@@ -349,3 +349,10 @@ the FERC/NERC staff report on the February 2021 cold weather outages, NERC relia
 standards, the AEP 2024 Factbook, and IEEE standards C37.112, C57.13, 80, 1366 and 1584.
 Figures quoted in Module 26 are cited in the lessons themselves; treat them as a study aid, not
 as a design authority.
+
+---
+
+## License
+
+MIT, see [`LICENSE`](LICENSE). This covers the course in this repository; the third-party reference
+books named in the `split_pdfs/` note above are not part of it.
