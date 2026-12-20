@@ -37,6 +37,8 @@ const GATING = [
      'a syntax error in one lesson fails at runtime, silently, in that lesson only'],
     ['check-diagram-nets.js',
      'every schematic pin is on a net; pnp drawn emitter-up the conventional way'],
+    ['check-drawn-shorts.js',
+     'one wire drawn over another, joining two nets that should be separate'],
     ['check-svg-nets.js',
      'the same, for the 58 lessons that draw by coordinate - wires that stop short of the pin'],
     ['check-raw-svg.js',

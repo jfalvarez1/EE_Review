@@ -25,7 +25,7 @@
         <h3>Circuit Topologies: Three Generations of Current Mirrors</h3>
         <p>Current mirror design evolved from simple to sophisticated as precision requirements increased:</p>
 
-        <div class="schematic-row" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin: 1rem 0;">
+        <div class="schematic-row" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), auto)); gap: 1rem; margin: 1rem 0;">
             <div>
                 <div class="schematic-container" id="sch-simple-mirror"></div>
                 <p class="schematic-caption" style="text-align: center; font-size: 0.85rem;">Simple Mirror (2 BJTs)</p>
@@ -50,8 +50,8 @@
             <tr>
                 <td>Output Impedance</td>
                 <td class="mono">r<sub>o</sub></td>
-                <td class="mono">β × r<sub>o</sub></td>
-                <td class="mono">β × r<sub>o</sub></td>
+                <td class="mono">≈ β × r<sub>o</sub> / 2</td>
+                <td class="mono">≈ β × r<sub>o</sub></td>
             </tr>
             <tr>
                 <td>Min Headroom</td>
@@ -531,14 +531,10 @@
         sch.wire([[baseRouteX, q2.base.y], [q2.base.x, q2.base.y]]);
         sch.dot(q1.collector.x, q1.collector.y);
 
-        const baseLinkX = q3.emitter.x + 10;
-        const baseLinkY = q2.base.y - 30;
-        sch.wire([[q2.base.x, q2.base.y], [q2.base.x, baseLinkY]]);
-        sch.wire([[q2.base.x, baseLinkY], [baseLinkX, baseLinkY]]);
-        sch.wire([[baseLinkX, baseLinkY], [baseLinkX, q3.emitter.y]]);
-        sch.wire([[baseLinkX, q3.emitter.y], [q3.emitter.x, q3.emitter.y]]);
-        sch.dot(q2.base.x, q2.base.y);
-        sch.dot(q3.emitter.x, q3.emitter.y);
+        // Q3's emitter runs left, above Q2's collector. At the collector's height
+        // it would lie on the input wire and short the mirror.
+        sch.wire([[q3.emitter.x, q3.emitter.y], [baseRouteX, q3.emitter.y], [baseRouteX, q1.collector.y]]);
+        sch.dot(baseRouteX, q1.collector.y);
 
         // Q1 diode-connected (collector to base) - left-side routing
         const diodeX = q1.base.x - 15;
@@ -688,14 +684,10 @@
         sch.wire([[baseRouteX, q2.base.y], [q2.base.x, q2.base.y]]);
         sch.dot(q1.collector.x, q1.collector.y);
 
-        const baseLinkX = q3.emitter.x + 15;
-        const baseLinkY = q2.base.y - 30;
-        sch.wire([[q2.base.x, q2.base.y], [q2.base.x, baseLinkY]]);
-        sch.wire([[q2.base.x, baseLinkY], [baseLinkX, baseLinkY]]);
-        sch.wire([[baseLinkX, baseLinkY], [baseLinkX, q3.emitter.y]]);
-        sch.wire([[baseLinkX, q3.emitter.y], [q3.emitter.x, q3.emitter.y]]);
-        sch.dot(q2.base.x, q2.base.y);
-        sch.dot(q3.emitter.x, q3.emitter.y);
+        // Q3's emitter runs left, above Q2's collector. At the collector's height
+        // it would lie on the input wire and short the mirror.
+        sch.wire([[q3.emitter.x, q3.emitter.y], [baseRouteX, q3.emitter.y], [baseRouteX, q1.collector.y]]);
+        sch.dot(baseRouteX, q1.collector.y);
 
         // Q1 diode-connected (collector to base) - left-side routing
         const diodeX = q1.base.x - 15;
@@ -711,7 +703,7 @@
         sch.ground((q1.emitter.x + q2.emitter.x) / 2, gndY);
 
         // Feedback annotation (text label)
-        sch.text(q3.emitter.x + 40, q3.emitter.y + 25, 'Feedback', { anchor: 'start' });
+        sch.text(baseRouteX - 8, q3.emitter.y + 4, 'Feedback', { anchor: 'end' });
 
         sch.finalize();
     }
@@ -783,10 +775,11 @@
                 break;
 
             case 'wilson':
-                ro = beta * (va / iref);
+                // About half of a cascode's
+                ro = beta * (va / iref) / 2;
                 vmin = 2 * vbe + vcesat - vbe; // ~0.9V
                 // Wilson compensates base current and Early effect
-                iout = iref * (1 + (vout - vmin) / (va * beta));
+                iout = iref * (1 + (vout - vmin) / (va * beta / 2));
                 accuracy = 1 - Math.abs((iout - iref) / iref);
                 break;
 
@@ -841,7 +834,7 @@
                 if (v < type.vmin) {
                     iout = iref * Math.pow(v / type.vmin, 2);
                 } else {
-                    const multiplier = type.name === 'Simple' ? 1 : beta;
+                    const multiplier = { Simple: 1, Wilson: beta / 2, Cascode: beta }[type.name];
                     iout = iref * (1 + (v - type.vmin) / (va * multiplier));
                 }
                 points.push({ v, iout });

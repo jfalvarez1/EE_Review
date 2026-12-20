@@ -153,6 +153,18 @@ const mirrors = read('module-05/lesson-12.html');
 const wilson = /A Wilson current mirror operates at Iref = 100µA with β = 150 and VA = 100V[\s\S]*?expected: ([\d.]+)/.exec(mirrors);
 close(+wilson[1], 150 * (100 / 100e-6) / 2 / 1e6, 0.5, '05-12 Wilson output resistance');
 assert.doesNotMatch(mirrors, /Both achieve β×r/, '05-12: a Wilson mirror does not reach the cascode figure');
+const [, ofWilson, ofCascode] = [.../<td>Output Impedance<\/td>([\s\S]*?)<\/tr>/.exec(mirrors)[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)]
+    .map(m => m[1].replace(/<[^>]+>|\s/g, ''));
+assert.equal(ofWilson, '≈β×ro/2', '05-12 table: Wilson output impedance');
+assert.equal(ofCascode, '≈β×ro', '05-12 table: cascode output impedance');
+// The calculator at its defaults: ro = 100 V / 100 µA = 1 MΩ and β = 150.
+const mirrorPage = render('lessons/module-05/lesson-12.html');
+for (const [type, megohms] of [['simple', 1], ['wilson', 75], ['cascode', 150]]) {
+    change(mirrorPage, 'cm-type', type, 'change');
+    const shown = text(mirrorPage, 'cm-rout');
+    assert.match(shown, /M/, `05-12 calculator, ${type}: ${shown} should be in megohms`);
+    close(number(shown), megohms, megohms * 0.01, `05-12 calculator, ${type}`);
+}
 
 // The header comment in curriculum.js must match the catalogue below it.
 const catalogue = fs.readFileSync(path.join(ROOT, 'assets/curriculum.js'), 'utf8');
