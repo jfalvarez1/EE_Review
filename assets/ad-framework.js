@@ -480,7 +480,7 @@ const AD = (() => {
     }
 
     // ===== CANVAS PLOTTING =====
-    function drawGrid(ctx, w, h, divX = 10, divY = 8, bgColor = '#0d1117') {
+    function drawGrid(ctx, w, h, divX = 10, divY = 8, bgColor = '#0d1117', centre = true) {
         // Clear and fill with dark background
         ctx.clearRect(0, 0, w, h);
         ctx.fillStyle = bgColor;
@@ -507,7 +507,8 @@ const AD = (() => {
             ctx.stroke();
         }
 
-        // Center crosshairs (brighter)
+        // Center crosshairs (brighter), unless the plot's centre means nothing
+        if (centre) {
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
         ctx.beginPath();
         ctx.moveTo(w / 2, 0);
@@ -517,6 +518,7 @@ const AD = (() => {
         ctx.moveTo(0, h / 2);
         ctx.lineTo(w, h / 2);
         ctx.stroke();
+        }
 
         ctx.restore();
     }
@@ -1212,13 +1214,18 @@ const AD = (() => {
         let info = `${fmt(actualVPerDiv, 2)}${yUnit}/div`;
         if (tPerDiv) info += `  ${fmt(tPerDiv, 2)}s/div`;
         if (doAutoScale || vPerDiv === 'auto') info += ' [AUTO]';
-        ctx.fillText(info, 10, 18);
-        if (label) ctx.fillText(label, 10, 36);
+        // A dark outline round every letter, so a trace passing behind does not cut the words.
+        ctx.strokeStyle = 'rgba(13, 17, 23, 0.9)';
+        ctx.lineWidth = 4;
+        ctx.lineJoin = 'round';
+        const say = (t, x, y) => { ctx.strokeText(t, x, y); ctx.fillText(t, x, y); };
+        say(info, 10, 18);
+        if (label) say(label, 10, 36);
 
         // Legend
         traces.forEach((trace, ti) => {
             ctx.fillStyle = trace.color || colors[ti % colors.length];
-            ctx.fillText(trace.name || `CH${ti + 1}`, 10, 56 + 16 * ti);
+            say(trace.name || `CH${ti + 1}`, 10, 56 + 16 * ti);
         });
         ctx.restore();
 

@@ -1,0 +1,561 @@
+#!/usr/bin/env node
+'use strict';
+
+// Module 1, lessons 11 to 17: technical errors that were live in the pages.
+// Each expected value is worked out again here from the circuit, the physics
+// or the maker's datasheet, never copied from the lesson, so a page and its
+// test cannot be wrong together. The drawings are read back as geometry: the
+// nets come from the wires as drawn, so a wire laid under a resistor, a lead
+// that stops short of its node, or a diode drawn backwards shows up here.
+//
+//   node tools/test-op-amp-lessons-c.js
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const { render } = require('./test-diagram-geometry');
+
+const ROOT = path.dirname(__dirname);
+const file = n => path.join(ROOT, `lessons/module-01/lesson-${n}.html`);
+const source = n => fs.readFileSync(file(n), 'utf8');
+const strip = html => String(html).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&mdash;/g, '—').replace(/&asymp;/g, '≈').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+const shown = (page, id) => strip(page.document.getElementById(id).innerHTML);
+const close = (got, want, tol, what) =>
+    assert(Math.abs(got - want) <= tol, `${what}: got ${got}, expected ${want} ± ${tol}`);
+const PREFIX = { p: 1e-12, n: 1e-9, 'µ': 1e-6, u: 1e-6, m: 1e-3, '': 1, k: 1e3, M: 1e6, G: 1e9 };
+/** "90.909 kHz" -> 90909. The unit must be the one asked for. */
+function eng(text, unit, what) {
+    const m = new RegExp(`(-?[\\d.]+)\\s*([pnµumkMG]?)${unit}`).exec(text);
+    assert(m, `${what}: no value in ${unit} in "${text}"`);
+    return Number(m[1]) * PREFIX[m[2]];
+}
+function setValue(page, id, value) {
+    const el = page.document.getElementById(id);
+    assert(el, `no control ${id}`);
+    el.value = String(value);
+}
+let checks = 0;
+const ok = () => { checks++; };
+const failures = [];
+let part = 0;
+function section(fn) { part++; try { fn(); } catch (e) { failures.push(`part ${part}: ${e.message}`); } }
+
+// ---------------------------------------------------------------------------
+// Reading a hand-drawn SVG back as geometry.
+function figures(src) {
+    return [...src.matchAll(/<svg\b[^>]*class="circuit-diagram"[^>]*>[\s\S]*?<\/svg>/g)].map(m => m[0]);
+}
+const attr = (tag, name) => { const m = new RegExp(`\\s${name}="([^"]*)"`).exec(tag); return m ? m[1] : null; };
+const num = (tag, name) => Number(attr(tag, name));
+function shift(tag) {
+    let dx = 0, dy = 0;
+    for (const t of (attr(tag, 'transform') || '').matchAll(/translate\(\s*(-?[\d.]+)[\s,]+(-?[\d.]+)\s*\)/g)) { dx += +t[1]; dy += +t[2]; }
+    return [dx, dy];
+}
+function pointsOf(list) {
+    const v = list.trim().split(/[\s,]+/).map(Number), out = [];
+    for (let i = 0; i + 1 < v.length; i += 2) out.push([v[i], v[i + 1]]);
+    return out;
+}
+/** Every line, polygon, polyline, path, circle, rect and text, in the drawing's own coordinates. */
+function parse(svg) {
+    const g = { lines: [], polygons: [], paths: [], circles: [], rects: [], texts: [] };
+    const stack = [[0, 0]];
+    const re = /<g\b[^>]*>|<\/g>|<line\b[^>]*>|<polyline\b[^>]*>|<polygon\b[^>]*>|<path\b[^>]*>|<circle\b[^>]*>|<rect\b[^>]*>|<text\b([^>]*)>([\s\S]*?)<\/text>/g;
+    for (const m of svg.matchAll(re)) {
+        const tag = m[0], [ox, oy] = stack[stack.length - 1];
+        const at = p => [p[0] + ox, p[1] + oy];
+        const dashed = !!attr(tag, 'stroke-dasharray'), stroke = attr(tag, 'stroke');
+        if (tag === '</g>') stack.pop();
+        else if (/^<g\b/.test(tag)) { const [dx, dy] = shift(tag); stack.push([ox + dx, oy + dy]); }
+        else if (/^<line\b/.test(tag)) g.lines.push({ a: at([num(tag, 'x1'), num(tag, 'y1')]), b: at([num(tag, 'x2'), num(tag, 'y2')]), stroke, dashed });
+        else if (/^<polyline\b/.test(tag)) {
+            const pts = pointsOf(attr(tag, 'points')).map(at);
+            for (let i = 1; i < pts.length; i++) g.lines.push({ a: pts[i - 1], b: pts[i], stroke, dashed });
+        } else if (/^<polygon\b/.test(tag)) g.polygons.push({ pts: pointsOf(attr(tag, 'points')).map(at), stroke });
+        else if (/^<path\b/.test(tag)) {
+            const tokens = (attr(tag, 'd') || '').match(/[MLQ]|-?[\d.]+/g) || [];
+            const pts = [], cmds = [];
+            let cmd = null, buf = [];
+            for (const t of tokens) {
+                if (/[MLQ]/.test(t)) { cmd = t; continue; }
+                buf.push(+t);
+                if (buf.length === 2) { pts.push(at(buf)); cmds.push(cmd); buf = []; }
+            }
+            g.paths.push({ pts, cmds, stroke, dashed, curved: cmds.includes('Q'), marker: !!attr(tag, 'marker-end') });
+        } else if (/^<circle\b/.test(tag)) g.circles.push({ c: at([num(tag, 'cx'), num(tag, 'cy')]), r: num(tag, 'r'), fill: attr(tag, 'fill') });
+        else if (/^<rect\b/.test(tag)) {
+            const x = num(tag, 'x') + ox, y = num(tag, 'y') + oy;
+            g.rects.push({ x1: x, y1: y, x2: x + num(tag, 'width'), y2: y + num(tag, 'height'), stroke });
+        } else if (m[1] !== undefined) {
+            const [dx, dy] = shift(m[1]);
+            g.texts.push({ x: num(m[1], 'x') + ox + dx, y: num(m[1], 'y') + oy + dy, s: strip(m[2]), anchor: attr(m[1], 'text-anchor') || 'start', fill: attr(m[1], 'fill') });
+        }
+    }
+    return g;
+}
+const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+function onSegment(p, a, b, tol = 1.5) {
+    const len = dist(a, b);
+    if (len < 1e-9) return dist(p, a) <= tol;
+    const t = ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / (len * len);
+    if (t < -tol / len || t > 1 + tol / len) return false;
+    const q = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+    return dist(p, q) <= tol;
+}
+/** A resistor: a zig-zag path, many corners in a narrow band. */
+function resistors(g) {
+    return g.paths.filter(p => !p.curved && !p.dashed && p.pts.length >= 6).map(p => {
+        const xs = p.pts.map(q => q[0]), ys = p.pts.map(q => q[1]);
+        const box = { x1: Math.min(...xs), x2: Math.max(...xs), y1: Math.min(...ys), y2: Math.max(...ys) };
+        return { ...p, box, ends: [p.pts[0], p.pts[p.pts.length - 1]], center: [(box.x1 + box.x2) / 2, (box.y1 + box.y2) / 2] };
+    }).filter(r => Math.min(r.box.x2 - r.box.x1, r.box.y2 - r.box.y1) <= 14);
+}
+/** Nets from the wires as drawn. Resistors and diodes separate nets; only wires join them. */
+function nets(g) {
+    const wires = g.lines.filter(l => !l.dashed);
+    const points = [];
+    wires.forEach(w => points.push(w.a, w.b));
+    resistors(g).forEach(r => points.push(...r.ends));
+    const parent = points.map((_, i) => i);
+    const find = i => parent[i] === i ? i : (parent[i] = find(parent[i]));
+    const join = (i, j) => { parent[find(i)] = find(j); };
+    wires.forEach((_, k) => join(2 * k, 2 * k + 1));
+    points.forEach((p, i) => {
+        points.forEach((q, j) => { if (j > i && dist(p, q) <= 1.5) join(i, j); });
+        wires.forEach((w, k) => { if (onSegment(p, w.a, w.b)) join(i, 2 * k); });
+    });
+    const netOf = p => {
+        let best = -1, d = Infinity;
+        points.forEach((q, i) => { const e = dist(p, q); if (e < d) { d = e; best = i; } });
+        if (d <= 1.5) return find(best);
+        const k = wires.findIndex(w => onSegment(p, w.a, w.b));
+        return k >= 0 ? find(2 * k) : null;
+    };
+    return { netOf, same: (p, q) => { const a = netOf(p), b = netOf(q); return a !== null && a === b; } };
+}
+/** The tip and base of a diode triangle: the tip is the vertex the other two do not line up with. */
+function diode(poly) {
+    const [p, q, r] = poly.pts;
+    const tip = p[0] === q[0] || p[1] === q[1] ? r : p[0] === r[0] || p[1] === r[1] ? q : p;
+    const base = poly.pts.filter(v => v !== tip);
+    return { tip, base: [(base[0][0] + base[1][0]) / 2, (base[0][1] + base[1][1]) / 2] };
+}
+/** An op-amp triangle: its output is the tip, its inputs sit on the flat side. */
+const opampOut = poly => diode(poly).tip;
+
+// A wire drawn straight through a resistor shorts it; a wire crossing its
+// zig-zag joins its middle. Either way the picture is a different circuit.
+function wiresThroughResistors(g) {
+    const hits = [];
+    for (const r of resistors(g)) {
+        const b = { x1: r.box.x1 + 1.5, x2: r.box.x2 - 1.5, y1: r.box.y1 + 1.5, y2: r.box.y2 - 1.5 };
+        for (const w of g.lines.filter(l => !l.dashed)) {
+            for (let t = 0; t <= 1; t += 0.01) {
+                const x = w.a[0] + t * (w.b[0] - w.a[0]), y = w.a[1] + t * (w.b[1] - w.a[1]);
+                if (x > b.x1 && x < b.x2 && y > b.y1 && y < b.y2) { hits.push(`wire ${w.a}→${w.b} runs through the resistor at ${r.center}`); break; }
+            }
+        }
+    }
+    return hits;
+}
+for (const n of [11, 12, 13, 14, 15]) {
+    figures(source(n)).forEach((svg, i) => {
+        section(() => {
+            const hits = wiresThroughResistors(parse(svg));
+            assert.deepEqual(hits, [], `lesson 1-${n}, figure ${i + 1}: ${hits.join('; ')}`);
+            ok();
+        });
+    });
+}
+
+// ---------------------------------------------------------------------------
+// 1-11. Fully differential amplifier.
+{
+    const src = source(11), figs = figures(src).map(parse);
+    section(() => {
+    // Figure 3. With OUT+ fed back to the minus input and OUT- to the plus
+    // input, V- = V+ gives VOD = (RF/Rin)(V at the plus-side Rin - V at the
+    // minus-side Rin). So the box's +RF/Rin needs IN+ on the plus side.
+    const g = figs[2], net = nets(g);
+    const fda = g.polygons.find(p => p.pts.length === 3);
+    const flat = fda.pts.filter(v => v !== opampOut(fda))[0][0];
+    const minusLabel = g.texts.find(t => t.s === '−' && t.x > flat && t.x < flat + 20 && t.y < opampOut(fda)[1]);
+    const plusLabel = g.texts.find(t => t.s === '+' && t.x > flat && t.x < flat + 20 && t.y > opampOut(fda)[1]);
+    const pin = label => g.lines.map(l => [l.a, l.b]).flat().filter(p => Math.abs(p[0] - flat) < 2).sort((p, q) => Math.abs(p[1] - label.y) - Math.abs(q[1] - label.y))[0];
+    const minusPin = pin(minusLabel), plusPin = pin(plusLabel);
+    const wireAt = label => g.lines.map(l => [l.a, l.b]).flat().sort((p, q) => dist(p, [label.x, label.y]) - dist(q, [label.x, label.y]))[0];
+    const through = (start, target) => {
+        if (net.same(start, target)) return true;
+        return resistors(g).some(r => (net.same(start, r.ends[0]) && net.same(r.ends[1], target)) || (net.same(start, r.ends[1]) && net.same(r.ends[0], target)));
+    };
+    const label = s => g.texts.find(t => t.s === s);
+    assert(through(wireAt(label('OUT+')), minusPin), '1-11 figure 3: OUT+ must feed back to the minus input');
+    assert(through(wireAt(label('OUT−')), plusPin), '1-11 figure 3: OUT− must feed back to the plus input');
+    assert(through(wireAt(label('IN+')), plusPin), '1-11 figure 3: for a gain of +RF/Rin, IN+ must drive the plus input through Rin');
+    assert(through(wireAt(label('IN−')), minusPin), '1-11 figure 3: IN− must drive the minus input through Rin');
+    ok();
+    });
+
+    section(() => {
+    // Figure 2. VOD = OUT+ - OUT- is largest where OUT+ peaks; the marker must stand there.
+    const w = figs[1];
+    const peak = stroke => { const p = w.paths.find(q => q.stroke === stroke && q.curved); const [a, c, b] = p.pts; return [(a[0] + 2 * c[0] + b[0]) / 4, (a[1] + 2 * c[1] + b[1]) / 4]; };
+    const top = peak('#4caf50'), bottom = peak('#ff6b6b');
+    close(top[0], bottom[0], 0.01, '1-11 figure 2: the two outputs peak at the same moment');
+    const marker = w.lines.find(l => l.stroke === '#4fc3f7' && l.a[0] === l.b[0]);
+    assert(marker, '1-11 figure 2: no VOD marker');
+    close(marker.a[0], top[0], 0.5, '1-11 figure 2: VOD marker position');
+    close(Math.min(marker.a[1], marker.b[1]), top[1], 0.5, '1-11 figure 2: VOD marker top, at the OUT+ peak');
+    close(Math.max(marker.a[1], marker.b[1]), bottom[1], 0.5, '1-11 figure 2: VOD marker bottom, at the OUT− trough');
+    ok();
+    });
+
+    section(() => {
+    // Calculator. VOCM = (OUT+ + OUT-)/2 and VOD = OUT+ - OUT-, so OUT+ = VOCM + VOD/2.
+    const page = render(file(11));
+    const vodPk = 1 * 2e3 / 1e3, vocm = 1.5;
+    const swing = /OUT\+ swing:\s*(-?[\d.]+)V to (-?[\d.]+)V/.exec(shown(page, 'fda-result'));
+    assert(swing, '1-11 calculator: no OUT+ swing');
+    close(+swing[1], vocm - vodPk / 2, 0.005, '1-11 calculator: OUT+ low');
+    close(+swing[2], vocm + vodPk / 2, 0.005, '1-11 calculator: OUT+ high');
+    // 1M is mega, not milli.
+    setValue(page, 'rf-fda', '1M');
+    page.context.calcFda();
+    close(Number(/Differential gain:\s*([\d.]+)/.exec(shown(page, 'fda-result'))[1]), 1e6 / 1e3, 0.01, '1-11 calculator: RF = 1M');
+    ok();
+    });
+
+    section(() => {
+    // Exercise 2: VOCM = 1.5 V, VOD = ±2 V, so OUT+ runs from 0.5 V to 2.5 V.
+    const ex = /If VOCM = 1\.5V and VOD = ±2V[\s\S]*?options: \[([\s\S]*?)\],\s*answer: (\d+)/.exec(src);
+    assert(ex, '1-11: exercise 2 not found');
+    const options = [...ex[1].matchAll(/"([^"]*)"/g)].map(m => m[1].replace('−', '-'));
+    assert.equal(options[+ex[2]], `${1.5 - 1}V to ${1.5 + 1}V`, '1-11 exercise 2: marked answer');
+    ok();
+    });
+
+    section(() => {
+    // Device table, from TI: THS4131 (SLOS318L) GBW 215 MHz, ±2.5 V to ±15 V;
+    // THS4551 (SBOS778D) differential output slew rate 220 V/µs.
+    const row = part => strip(new RegExp(`<td>${part}</td>([\\s\\S]*?)</tr>`).exec(src)[1]).split(/(?<=V\/µs|MHz|V)\s+/);
+    const ths4131 = strip(/<td>THS4131<\/td>([\s\S]*?)<\/tr>/.exec(src)[1]);
+    assert.match(ths4131, /^215 MHz 51 V\/µs ±2\.5 to ±15V/, '1-11 table: THS4131');
+    assert.match(strip(/<td>THS4551<\/td>([\s\S]*?)<\/tr>/.exec(src)[1]), /^135 MHz 220 V\/µs 2\.7 to 5\.4V/, '1-11 table: THS4551');
+    void row;
+    ok();
+    });
+}
+
+// ---------------------------------------------------------------------------
+// 1-12. Precision rectifiers.
+{
+    const src = source(12), figs = figures(src).map(parse);
+    section(() => {
+    // Figure 1. A series diode starts to conduct once Vin is about +0.6 V:
+    // for every input at or below zero the output is zero.
+    const f1 = figs[0];
+    const axisY = f1.lines.find(l => l.a[1] === l.b[1] && l.a[0] < 100 && l.b[0] > 150).a[1];
+    const axisX = f1.lines.find(l => l.a[0] === l.b[0] && l.a[0] > 100 && l.a[0] < 150).a[0];
+    const curve = f1.paths.find(p => p.curved && p.pts[0][0] < axisX);
+    assert(curve.pts.every(p => p[0] > axisX + 5 || p[1] === axisY), '1-12 figure 1: the conventional rectifier conducts only for Vin above zero');
+    const zone = f1.rects.find(r => r.stroke === null && r.x1 < 200);
+    assert(zone && zone.x1 >= axisX, '1-12 figure 1: the dead zone lies on the positive side');
+    assert(f1.texts.some(t => /diode/i.test(t.s)), '1-12 figure 1: the first diode of the course is named');
+    ok();
+    });
+
+    section(() => {
+    // Figures 3 and 4. In the inverting rectifier the output swings NEGATIVE
+    // for Vin > 0, so D1 conducts only with its cathode on the op-amp output;
+    // D2 conducts for Vin < 0, so its anode is on the output.
+    for (const [i, name] of [[2, 'figure 3'], [3, 'figure 4']]) {
+        const g = figs[i];
+        const amp = g.polygons.find(p => p.pts.length === 3 && p.stroke === '#4fc3f7');
+        const out = opampOut(amp);
+        const d1 = diode(g.polygons.find(p => p.stroke === '#ff9800'));
+        const d2 = diode(g.polygons.find(p => p.stroke === '#4caf50'));
+        assert(dist(d1.tip, out) < dist(d1.base, out), `1-12 ${name}: D1's cathode must face the op-amp output`);
+        assert(dist(d2.base, out) < dist(d2.tip, out), `1-12 ${name}: D2's anode must face the op-amp output`);
+    }
+    ok();
+    });
+
+    section(() => {
+    // Figure 4. A1 gives V1 = -Vin for Vin > 0 and 0 otherwise. A2 sums
+    // Vout = -(Rf/Rvin * Vin + Rf/Rv1 * V1); for |Vin| both halves must give +|Vin|.
+    const g = figs[3];
+    const value = label => { const m = /^(\d*)R(?:\/(\d+))?$/.exec(label); assert(m, `not a resistor value: ${label}`); return (m[1] ? +m[1] : 1) / (m[2] ? +m[2] : 1); };
+    const r = resistors(g);
+    const labelOf = res => g.texts.filter(t => /^\d*R(\/\d+)?$/.test(t.s)).sort((p, q) => dist([p.x, p.y], res.center) - dist([q.x, q.y], res.center))[0].s;
+    const near = (x, y) => r.sort((p, q) => dist(p.center, [x, y]) - dist(q.center, [x, y]))[0];
+    const r1 = value(labelOf(near(70, 90))), rf1 = value(labelOf(near(180, 50)));
+    const rv1 = value(labelOf(near(230, 140))), rvin = value(labelOf(near(240, 180))), rf2 = value(labelOf(near(335, 100)));
+    for (const vin of [1, -1]) {
+        const v1 = vin > 0 ? -vin * rf1 / r1 : 0;
+        close(-(rf2 / rvin * vin + rf2 / rv1 * v1), Math.abs(vin), 1e-9, `1-12 figure 4: output for Vin = ${vin}`);
+    }
+    assert.doesNotMatch(src, /let me reconsider/i, '1-12: the draft note is still in the page');
+    ok();
+    });
+
+    section(() => {
+    // The calculator's default slew rate is 10 V/µs; OPA2227 is 2.3 V/µs (TI SBOS110C), so it is not "faster".
+    assert.doesNotMatch(src, /faster op-amp \(OPA2227/, '1-12: OPA2227 offered as a faster part');
+    // A rectifier and an average give the mean of |v|, not the RMS.
+    assert.doesNotMatch(src, /Measuring RMS of small AC signals/, '1-12: a rectifier does not measure RMS');
+    ok();
+    });
+}
+
+// ---------------------------------------------------------------------------
+// 1-13. Voltage references.
+{
+    const src = source(13);
+    section(() => {
+    // TI SLOS456Q: "LM4040 Precision Micropower Shunt Voltage Reference", 35 µVrms, 10 Hz to 10 kHz.
+    // TI SLVS543S: the TL431 is a "three-terminal adjustable shunt regulator".
+    const series = /<li><strong>[^<]*[Ss]eries:<\/strong>([^<]*)<\/li>/.exec(src);
+    assert(series && !/LM4040/.test(series[1]), '1-13: the LM4040 is a shunt reference');
+    assert.doesNotMatch(src, /2-terminal shunt:<\/strong>[^<]*TL431/, '1-13: the TL431 has three terminals');
+    assert.match(strip(/<td>LM4040-2\.5<\/td>([\s\S]*?)<\/tr>/.exec(src)[1]), /35 µVrms \(10 Hz.10 kHz\)$/, '1-13 table: LM4040 noise');
+    ok();
+    });
+
+    section(() => {
+    // A divider k = R2/(R1+R2) has dk/k = (1-k)(d2 - d1). For the drawn 10k/10k
+    // divider (k = 1/2) two 0.1% resistors give at most 0.1%.
+    const k = 0.5, worst = (1 - k) * 2 * 0.001;
+    close(worst, 0.001, 1e-12, 'equal divider with 0.1% parts');
+    assert.doesNotMatch(src, /0\.1% divider requires each resistor to be better than 0\.05%/, '1-13: matching rule');
+    ok();
+    });
+
+    section(() => {
+    // Calculator: a first-order RC cuts 10 log10(1 + (f/fc)^2) dB at f.
+    const page = render(file(13));
+    const fc = 1 / (2 * Math.PI * 100 * 10e-6);
+    const att = /Attenuation at 10 Hz:\s*([\d.]+) dB/.exec(shown(page, 'ref-result'));
+    assert(att, `1-13 calculator: no attenuation at 10 Hz in "${shown(page, 'ref-result')}"`);
+    close(+att[1], 10 * Math.log10(1 + (10 / fc) ** 2), 0.005, '1-13 calculator: attenuation at 10 Hz');
+    setValue(page, 'rf-filter', '1M');
+    page.context.calcRef();
+    close(eng(/Filter cutoff:\s*([-\d.]+\s*[pnµumkMG]?Hz)/.exec(shown(page, 'ref-result'))[1], 'Hz', '1-13 cutoff'), 1 / (2 * Math.PI * 1e6 * 10e-6), 1e-4, '1-13 calculator: R = 1M');
+    ok();
+    });
+
+    section(() => {
+    // Figure 2: the reference must reach the plus input without touching RG.
+    const g = parse(figures(src)[1]), net = nets(g);
+    const amp = g.polygons.find(p => p.pts.length === 3);
+    const flat = amp.pts.filter(v => v !== opampOut(amp))[0][0];
+    const pins = g.lines.map(l => [l.a, l.b]).flat().filter(p => Math.abs(p[0] - flat) < 2);
+    const plusPin = pins.sort((p, q) => q[1] - p[1])[0], minusPin = pins.sort((p, q) => p[1] - q[1])[0];
+    assert(!net.same(plusPin, minusPin), '1-13 figure 2: the two inputs are shorted');
+    assert(net.same(plusPin, [90, 100]), '1-13 figure 2: the reference output reaches the plus input');
+    ok();
+    });
+}
+
+// ---------------------------------------------------------------------------
+// 1-14. Composite amplifiers.
+{
+    const src = source(14), page = render(file(14));
+    const gbw1 = page.context.AD.parseValue(page.document.getElementById('a1-gbw').value);
+    const gbw2 = page.context.AD.parseValue(page.document.getElementById('a2-gbw').value);
+    const gain = Number(page.document.getElementById('comp-gain').value);
+    close(gbw1, 1e6, 1, 'the A1 GBW field reads 1M as 1 MHz');
+    // Inverting gain -RF/R1: the loop sees the noise gain 1 + RF/R1.
+    const noiseGain = 1 + gain;
+    section(() => {
+    const out = shown(page, 'composite-result');
+    close(eng(/Closed-loop bandwidth:\s*([-\d.]+\s*[pnµumkMG]?Hz)/.exec(out)[1], 'Hz', '1-14 bandwidth'), gbw1 / noiseGain, 1, '1-14 calculator: closed-loop bandwidth');
+    const vos = 25e-6 + 2e-3 / 1e5;
+    close(eng(/Total output offset:\s*([-\d.]+\s*[pnµumkMG]?V)/.exec(out)[1], 'V', '1-14 offset'), vos * noiseGain, 1e-8, '1-14 calculator: output offset');
+    ok();
+    });
+
+    section(() => {
+    // Figure 2, the open-loop plot, read back through its own axes.
+    const g = parse(figures(src)[1]);
+    const freq = s => Number(s.replace(/k$/, 'e3').replace(/M$/, 'e6'));
+    const xt = g.texts.filter(t => t.anchor === 'middle' && /^\d+[kM]?$/.test(t.s)).map(t => [Math.log10(freq(t.s)), t.x]);
+    const yt = g.texts.filter(t => t.anchor === 'end' && /^\d+$/.test(t.s)).map(t => [+t.s, t.y]).sort((a, b) => a[0] - b[0]);
+    const zero = g.lines.find(l => l.a[1] === l.b[1] && !l.dashed && Math.abs(l.b[0] - l.a[0]) > 300).a[1];
+    const perDb = (yt[yt.length - 1][1] - yt[0][1]) / (yt[yt.length - 1][0] - yt[0][0]);
+    const perDecade = (xt[xt.length - 1][1] - xt[0][1]) / (xt[xt.length - 1][0] - xt[0][0]);
+    const toF = x => Math.pow(10, xt[0][0] + (x - xt[0][1]) / perDecade), toDb = y => (y - zero) / perDb;
+    const curve = stroke => g.paths.find(p => p.stroke === stroke && !p.dashed).pts.map(([x, y]) => [Math.log10(toF(x)), toDb(y)]);
+    for (const [stroke, gbw, name] of [['#4caf50', gbw1, 'A1'], ['#ff9800', gbw2, 'A2']]) {
+        const c = curve(stroke);
+        const last = c[c.length - 1], prev = c[c.length - 2];
+        close((last[1] - prev[1]) / (last[0] - prev[0]), -20, 1, `1-14 figure 2: ${name} falls at 20 dB/decade`);
+        close(prev[0] + (0 - prev[1]) / ((last[1] - prev[1]) / (last[0] - prev[0])), Math.log10(gbw), 0.05, `1-14 figure 2: ${name} reaches 0 dB at its GBW`);
+    }
+    const ng = g.lines.find(l => l.dashed && l.a[1] === l.b[1] && Math.abs(l.b[0] - l.a[0]) > 300);
+    assert(ng, '1-14 figure 2: the noise-gain line is missing');
+    close(toDb(ng.a[1]), 20 * Math.log10(noiseGain), 1, '1-14 figure 2: noise gain');
+    assert.doesNotMatch(src, /product A1 × A2 creates very high loop gain/, '1-14: A2 is a unity-gain buffer inside the loop');
+    ok();
+    });
+
+    section(() => {
+    // Figure 3: the plus input goes to ground, the minus input to the summing
+    // node, and CF sits across RF.
+    const h = parse(figures(src)[2]), net = nets(h);
+    const a1 = h.polygons.find(p => p.stroke === '#4fc3f7');
+    const flat = a1.pts.filter(v => v !== opampOut(a1))[0][0];
+    const pins = h.lines.map(l => [l.a, l.b]).flat().filter(p => Math.abs(p[0] - flat) < 2 && Math.abs(p[1] - opampOut(a1)[1]) < 15);
+    const minus = pins.reduce((p, q) => q[1] < p[1] ? q : p), plus = pins.reduce((p, q) => q[1] > p[1] ? q : p);
+    assert(!net.same(minus, plus), '1-14 figure 3: the input, both op-amp inputs and ground are one node');
+    const rf = resistors(h).find(r => r.center[1] < 100);
+    assert(!net.same(...rf.ends), '1-14 figure 3: RF is shorted');
+    const plates = h.lines.filter(l => l.stroke === '#ff6b6b' && l.a[1] === l.b[1] && Math.abs(l.b[0] - l.a[0]) <= 25);
+    assert.equal(plates.length, 2, '1-14 figure 3: CF plates');
+    const ends = rf.ends.map(e => net.netOf(e)).sort(), cf = plates.map(p => net.netOf(p.a)).sort();
+    assert.deepEqual(cf, ends, '1-14 figure 3: CF must be across RF');
+    ok();
+    });
+}
+
+// ---------------------------------------------------------------------------
+// 1-15. Current-feedback amplifiers. TI SLVA051, eq. 13: Vo/Vi = (1 + R2/R1)
+// / (1 + j2πf R2 Cc), so f = 1/(2π RF CT). TI SLOA021A, eq. 5: the loop gain is
+// Z / (ZF(1 + ZB/(ZF||ZG))) = Z / (ZF + G·ZB), so f = 1/(2π CT (RF + G·rin)).
+{
+    const src = source(15), page = render(file(15));
+    const cfaBw = (ct, rf, gain, rin) => 1 / (2 * Math.PI * ct * (rf + gain * rin));
+    const v = id => page.context.AD.parseValue(page.document.getElementById(id).value);
+    section(() => {
+    const ct = v('ct-val'), rf = v('rf-cfa'), rg = v('rg-cfa'), rin = v('rin-cfa');
+    const out = shown(page, 'cfa-result');
+    close(eng(/Estimated bandwidth:\s*([-\d.]+\s*[pnµumkMG]?Hz)/.exec(out)[1], 'Hz', '1-15 bandwidth'), cfaBw(ct, rf, 1 + rf / rg, rin), 1e5, '1-15 calculator: bandwidth');
+    ok();
+    });
+
+    section(() => {
+    // Exercise 1, worked from its own numbers.
+    const ex1 = /internal capacitance C_T is ([\d.]+) pF\. With RF = ([\d.]+)kΩ[\s\S]*?answer: ([\d.]+),\s*tolerance: ([\d.]+),\s*unit: "MHz"/.exec(src);
+    assert(ex1, '1-15 exercise 1 must give C_T, not a transimpedance in ohms');
+    close(+ex1[3], cfaBw(ex1[1] * 1e-12, ex1[2] * 1e3, 1, 0) / 1e6, +ex1[4], '1-15 exercise 1');
+    // Exercise 4: from G = 10 to G = 100 with RF = 680 and rin = 50, the bandwidth
+    // falls by (680 + 100·50)/(680 + 10·50) = 4.8: less than a VFA's 10.
+    const drop = cfaBw(1, 680, 10, 50) / cfaBw(1, 680, 100, 50);
+    assert(drop > 1.5 && drop < 10);
+    const ex4 = /change to G=100 \(same RF\)[\s\S]*?options: \[([\s\S]*?)\],\s*answer: (\d+)/.exec(src);
+    const options4 = [...ex4[1].matchAll(/"([^"]*)"/g)].map(m => m[1]);
+    assert.match(options4[+ex4[2]], /less than 10/, '1-15 exercise 4: marked answer');
+    // The page's own chart, 200 MHz/(1 + 0.05 G), falls 6x from G = 1 to 100: not "independent".
+    assert.doesNotMatch(src, /independent of (closed-loop )?gain|Nearly constant BW at all gains/, '1-15: bandwidth does depend on gain');
+    assert.doesNotMatch(src, /BW ≈ Z<tspan[^>]*>T<\/tspan> \/ R/, '1-15 figure 3: ohms over ohms is not a bandwidth');
+    ok();
+    });
+
+    section(() => {
+    // Figure 2: the minus input IS the buffer output, and RF returns to it.
+    const g = parse(figures(src)[1]), net = nets(g);
+    const minusLabel = g.texts.find(t => t.s === '−');
+    const minusEnd = g.lines.map(l => [l.a, l.b]).flat().sort((p, q) => dist(p, [minusLabel.x, minusLabel.y]) - dist(q, [minusLabel.x, minusLabel.y]))[0];
+    const rfR = resistors(g);
+    assert(rfR.length === 1, '1-15 figure 2: one feedback resistor');
+    assert(rfR[0].ends.some(e => net.same(e, minusEnd)), '1-15 figure 2: RF must return to the minus input');
+    const buffer = g.rects.find(r => r.stroke === '#4caf50');
+    const bufferOut = g.lines.map(l => [l.a, l.b]).flat().find(p => Math.abs(p[0] - buffer.x2) < 1.5 && p[1] > buffer.y1 && p[1] < buffer.y2);
+    assert(bufferOut && net.same(bufferOut, minusEnd), '1-15 figure 2: the buffer output is the minus input');
+    ok();
+    });
+
+    section(() => {
+    // TI SLOS423K: THS3091 305 MHz (G = 2), 6000 V/µs (G = 5), ±5 V to ±16 V.
+    assert.match(strip(/<td>THS3091<\/td>([\s\S]*?)<\/tr>/.exec(src)[1]), /^305 \(G = 2\) 6000 V\/µs ±5 to ±16V/, '1-15 table: THS3091');
+    ok();
+    });
+}
+
+// ---------------------------------------------------------------------------
+// 1-16. Selection guide.
+{
+    const src = source(16);
+    section(() => {
+    // Shot noise in = sqrt(2 q IB). The lesson's own bipolar range tops out at
+    // IB = 10 µA, which gives at most 1.8 pA/√Hz: 1 nA/√Hz is not a bipolar input.
+    const q = 1.602e-19, inMax = Math.sqrt(2 * q * 10e-6) * 1e12;
+    const call = /const n = totalNoise\(([\d.]+), ([\d.]+), r\);\s*\/\/ 1nV/.exec(src);
+    assert(call, '1-16: bipolar noise curve not found');
+    assert(+call[2] <= inMax, `1-16 noise chart: bipolar current noise ${call[2]} pA/√Hz is above the shot-noise limit ${inMax.toFixed(2)}`);
+    assert.match(src, new RegExp(`Bipolar \\(1nV, ${+call[2] >= 1 ? +call[2] + 'pA' : ''}`), '1-16 noise chart: legend');
+    // The label at 100 kΩ must name the quietest curve there.
+    const k = 1.38e-23, T = 300, total = (en, ipA, r) => Math.sqrt(en * en + (ipA * 1e-3 * r) ** 2 + 4 * k * T * r * 1e18);
+    const at100k = { Bipolar: total(1, +call[2], 1e5), JFET: total(10, 0.01, 1e5), CMOS: total(25, 0.001, 1e5) };
+    const quietest = Object.keys(at100k).sort((a, b) => at100k[a] - at100k[b])[0];
+    assert.notEqual(quietest, 'CMOS');
+    assert.doesNotMatch(src, /'CMOS wins →'/, `1-16 noise chart: at 100 kΩ the ${quietest} curve is lowest`);
+    ok();
+    });
+
+    section(() => {
+    // Example 3: 12 time constants in 500 ns gives tau = 41.7 ns, f = 1/(2π tau).
+    const f3 = /f<sub>-3dB<\/sub> > ([^≈]*)≈ ([\d.]+) MHz minimum/.exec(src);
+    close(+f3[2], 1 / (2 * Math.PI * 500e-9 / 12) / 1e6, 0.05, '1-16 example 3: bandwidth');
+    // Example 1: the drift limit worked out in Step 3, 5 µV / 90 °C.
+    close(Number(/Requirements: V<sub>OS<\/sub> &lt;5µV, drift &lt;([\d.]+)µV\/°C/.exec(src)[1]), 5 / 90, 0.001, '1-16 example 1: drift requirement');
+    // GBW row: bandwidth is GBW over the noise gain (lesson 1-08).
+    assert.doesNotMatch(src, /GBW\/A<sub>CL<\/sub> = your -3dB bandwidth/, '1-16: GBW is divided by the noise gain');
+    ok();
+    });
+
+    section(() => {
+    // The selector at its defaults must not recommend CMOS and call bipolar optimal.
+    const page = render(file(16));
+    const rec = shown(page, 'opamp-recommendation');
+    assert(!(/CMOS/.test(rec) && /bipolar is optimal/.test(rec)), `1-16 selector contradicts itself: ${rec}`);
+    ok();
+    });
+}
+
+// ---------------------------------------------------------------------------
+// 1-17. Problem 4: at 10 kHz a 1 MHz part has A = GBW/(jf) = -j100. With
+// Rf/R1 = 100 the gain is -100/(1 + 101/A), whose size is 70.4: 3 dB down.
+{
+    const src = source(17);
+    section(() => {
+    const A = { re: 0, im: -1e6 / 1e4 };
+    const den = { re: 1 + 101 * A.re / (A.re ** 2 + A.im ** 2), im: -101 * A.im / (A.re ** 2 + A.im ** 2) };
+    const size = 100 / Math.hypot(den.re, den.im);
+    const p4 = strip(/<span class="problem-num">4<\/span>([\s\S]*?)<span class="problem-num">5<\/span>/.exec(src)[1]);
+    assert.doesNotMatch(p4, /gain error of\s*100%/, '1-17 problem 4: the small-error formula does not hold at 10 kHz');
+    const said = /about (\d+) instead of 100/.exec(p4);
+    assert(said, '1-17 problem 4: the real gain at 10 kHz is not given');
+    close(+said[1], size, 1, '1-17 problem 4: gain at 10 kHz');
+    close(Number(/1 MHz\/101 ≈ ([\d.]+) kHz/.exec(p4)[1]), 1e3 / 101, 0.05, '1-17 problem 4: closed-loop corner');
+    ok();
+    });
+
+    section(() => {
+    // The top of the lesson opens with the whiteboard method on one drawn circuit.
+    // The harness does not load the symbol kit, so load it and run the page's scripts again.
+    const { createLessonContext, extractScripts } = require('./validate-schematics');
+    const kit = { window: {} };
+    new Function('window', 'document', 'console', fs.readFileSync(path.join(ROOT, 'assets/component-models.js'), 'utf8'))(kit.window, undefined, console);
+    assert(kit.window.ComponentModels, 'could not load the symbol kit');
+    const { context, document } = createLessonContext(src);
+    context.ComponentModels = kit.window.ComponentModels;
+    context.window.ComponentModels = kit.window.ComponentModels;
+    for (const script of extractScripts(src)) require('vm').runInContext(script, context);
+    const host = document.getElementById('iq-method-figure');
+    assert(host, '1-17: no host for the method figure');
+    const svg = String(host.innerHTML);
+    assert.match(svg, /^<svg[^>]*class="circuit-diagram"/, '1-17: the method figure did not render');
+    // The figure carries the derivation it illustrates: KCL at the summing node, then -Rf/R1.
+    assert.match(svg, /Vout = −\(Rf\/R1\)/, '1-17 figure: the result');
+    assert.match(svg, /v− = 0/, '1-17 figure: the virtual ground');
+    ok();
+    });
+}
+
+if (failures.length) {
+    console.error(failures.map(f => 'FAIL ' + f).join('\n'));
+    console.error(`${failures.length} failing part(s); ${checks} checks passed.`);
+    process.exit(1);
+}
+console.log(`PASS - ${checks} checks: FDA gain sign and swing, rectifier diodes and weights, reference classes and filter, composite Bode plot and noise gain, CFA bandwidth, noise and selector, inverting gain at 10 kHz.`);

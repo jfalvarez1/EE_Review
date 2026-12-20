@@ -3031,13 +3031,15 @@ const SchematicLib = (() => {
 
         // Rf: from junction to output
         sch.resistor(fbJunctionX + 20, fbJunctionY, 'horizontal');
-        sch.text(fbJunctionX - 35, fbJunctionY + 25, 'Rf', { size: 11, bold: true, anchor: 'end' });
-        sch.text(fbJunctionX - 35, fbJunctionY + 38, rf, { size: 10, color: COLORS.value, anchor: 'end' });
+        sch.text(fbJunctionX + 45, fbJunctionY + 22, 'Rf', { size: 11, bold: true, anchor: 'middle' });
+        sch.text(fbJunctionX + 45, fbJunctionY + 35, rf, { size: 10, color: COLORS.value, anchor: 'middle' });
         sch.wire([[fbJunctionX, fbJunctionY], [fbJunctionX + 20, fbJunctionY]]);
         sch.wire([[fbJunctionX + 70, fbJunctionY], [outX, fbJunctionY], [outX, op.output.y]]);
 
         // Rin: from junction to ground
-        sch.resistor(fbJunctionX, fbJunctionY + 10, 'vertical', { label: 'Rin', value: rin });
+        sch.resistor(fbJunctionX, fbJunctionY + 10, 'vertical');
+        sch.text(fbJunctionX - 15, fbJunctionY + 35, 'Rin', { size: 11, bold: true, anchor: 'end' });
+        sch.text(fbJunctionX - 15, fbJunctionY + 48, rin, { size: 10, color: COLORS.value, anchor: 'end' });
         sch.wire([[fbJunctionX, fbJunctionY], [fbJunctionX, fbJunctionY + 10]]);
         sch.wire([[fbJunctionX, fbJunctionY + 60], [fbJunctionX, fbJunctionY + 80]]);
         sch.ground(fbJunctionX, fbJunctionY + 80);
@@ -3515,7 +3517,7 @@ const SchematicLib = (() => {
         const sch = new Schematic(container, { width, height });
 
         // Op-amp position
-        const opX = 200, opY = 150;
+        const opX = 190, opY = 150;
         const op = Schematic.opampTerminals(opX, opY);
         sch.opamp(opX, opY);
 
@@ -3556,7 +3558,7 @@ const SchematicLib = (() => {
         const rfY = op.invInput.y - 60;
         const rfStartX = junctionX + 10;
         const rfEndX = rfStartX + 50;
-        const outX = op.output.x + 50;
+        const outX = op.output.x + 20;
         sch.resistor(rfStartX, rfY, 'horizontal', { label: 'Rf', value: rf });
         sch.wire([[junctionX, junctionY], [junctionX, rfY]]);
         sch.wire([[junctionX, rfY], [rfStartX, rfY]]);  // Junction to Rf start
@@ -3565,20 +3567,20 @@ const SchematicLib = (() => {
         sch.dot(outX, op.output.y);
 
         // Non-inverting input to ground
-        sch.wire([[op.nonInvInput.x, op.nonInvInput.y], [op.nonInvInput.x - 20, op.nonInvInput.y]]);
-        sch.wire([[op.nonInvInput.x - 20, op.nonInvInput.y], [op.nonInvInput.x - 20, op.nonInvInput.y + 30]]);
-        sch.ground(op.nonInvInput.x - 20, op.nonInvInput.y + 30);
+        sch.wire([[op.nonInvInput.x, op.nonInvInput.y], [op.nonInvInput.x - 12, op.nonInvInput.y]]);
+        sch.wire([[op.nonInvInput.x - 12, op.nonInvInput.y], [op.nonInvInput.x - 12, op.nonInvInput.y + 30]]);
+        sch.ground(op.nonInvInput.x - 12, op.nonInvInput.y + 30);
 
         // Output - wire ends exactly where nodeLabel is placed
-        const voutX = outX + 30;
+        const voutX = outX + 20;
         sch.wire([[op.output.x, op.output.y], [voutX, op.output.y]]);
         sch.nodeLabel(voutX, op.output.y, 'Vout');  // Node AT wire end
 
         // Virtual ground annotation
-        sch.text(junctionX - 20, junctionY - 25, 'V≈0', { size: 9, color: COLORS.annotation, anchor: 'end' });
+        sch.text(junctionX - 20, junctionY - 25, 'V≈0', { size: 10, color: COLORS.annotation, anchor: 'end' });
 
         // Formula
-        sch.text(200, height - 15, 'Vout = -Rf × (V1/R1 + V2/R2 + V3/R3)',
+        sch.text(175, height - 15, 'Vout = -Rf × (V1/R1 + V2/R2 + V3/R3)',
             { size: 10, color: COLORS.annotation });
 
         sch.finalize();

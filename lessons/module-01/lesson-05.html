@@ -73,15 +73,15 @@
 
         <div class="kv" style="margin-top: 1rem;">
             <div class="box">
-                <div class="k">V<sub>os</sub></div>
+                <div class="k">V<sub>os</sub> at this temperature (worst case)</div>
                 <div class="v mono" id="dc-vos">—</div>
             </div>
             <div class="box">
-                <div class="k">I<sub>b</sub></div>
+                <div class="k">I<sub>b</sub> at this temperature</div>
                 <div class="v mono" id="dc-ib">—</div>
             </div>
             <div class="box">
-                <div class="k">I<sub>os</sub></div>
+                <div class="k">I<sub>os</sub> at this temperature</div>
                 <div class="v mono" id="dc-ios">—</div>
             </div>
             <div class="box">
@@ -93,6 +93,9 @@
         <div class="canvas-wrap">
             <canvas id="dc-canvas" width="980" height="200"></canvas>
         </div>
+        <p class="fig-note">One source resistor carries one bias current, so the total adds the
+        V<sub>os</sub> and I<sub>b</sub> terms only. Fit R<sub>comp</sub> and the I<sub>os</sub> bar replaces the
+        I<sub>b</sub> bar. Offset drift can go either way, so V<sub>os</sub> grows on both sides of 25&nbsp;&deg;C.</p>
 
         <div class="kv">
             <div class="box">
@@ -104,11 +107,11 @@
                 <div class="v mono" id="dc-err-ib">—</div>
             </div>
             <div class="box">
-                <div class="k">Error from I<sub>os</sub></div>
+                <div class="k">Error from I<sub>os</sub> (instead of I<sub>b</sub>, if R<sub>comp</sub> is fitted)</div>
                 <div class="v mono" id="dc-err-ios">—</div>
             </div>
             <div class="box">
-                <div class="k">Total Error</div>
+                <div class="k">Total error without R<sub>comp</sub> (RSS: root-sum-square)</div>
                 <div class="v mono" id="dc-err-total">—</div>
             </div>
         </div>
@@ -147,7 +150,7 @@
                 <td>Ultra-low Ib, low power</td>
             </tr>
             <tr>
-                <td>Chopper/Auto-Zero</td>
+                <td>Chopper/Auto-Zero (measures and cancels its own offset, over and over)</td>
                 <td class="mono">1-50 µV</td>
                 <td class="mono">&lt;100 pA</td>
                 <td class="mono">10-50 nV/°C</td>
@@ -171,8 +174,8 @@
                 <div class="v mono">R<sub>comp</sub> = R<sub>1</sub> || R<sub>f</sub></div>
             </div>
             <div class="box">
-                <div class="k">Remaining Error</div>
-                <div class="v mono">ΔV = I<sub>os</sub> × R<sub>comp</sub></div>
+                <div class="k">Remaining output error</div>
+                <div class="v mono">ΔV<sub>out</sub> = I<sub>os</sub> × R<sub>f</sub></div>
             </div>
         </div>
 
@@ -207,7 +210,9 @@
             <canvas id="temp-sweep-canvas" width="980" height="240"></canvas>
         </div>
         <p style="text-align: center; font-size: 0.9rem; color: var(--text-secondary);">
-            Comparing Vos drift for different op-amp types across industrial temperature range (-40°C to +125°C)
+            Offset voltage of four op-amp types from &minus;40 to +125&nbsp;&deg;C. Each starts at its
+            25&nbsp;&deg;C value (dashed line) and moves by its typical drift, drawn here as a rise; a real part
+            may drift either way. The chopper stays between 7 and 15&nbsp;&micro;V, flat on this scale.
         </p>
     </div>
 
@@ -244,7 +249,7 @@
             <tr>
                 <td>Strain gauge / bridge sensor</td>
                 <td style="color: var(--success);">Chopper or precision BJT</td>
-                <td class="mono">INA333, AD8551, OPA335</td>
+                <td class="mono">OP07, AD8551, OPA335</td>
             </tr>
         </table>
 
@@ -380,7 +385,7 @@
             sch.ground(gndX, gndY);
 
             // Error annotation
-            sch.text(140, 180, 'Error = Ib × (R1||Rf)', {
+            sch.text(140, 180, 'Output error = Ib × Rf', {
                 fontSize: '10px', textAnchor: 'middle', color: 'rgba(251, 113, 133, 0.9)'
             });
 
@@ -431,7 +436,7 @@
             const rcX = op.nonInvInput.x - 55;
             const rcY = op.nonInvInput.y + 10;
             sch.resistor(rcX, rcY, 'horizontal');
-            sch.text(rcX + 70, rcY + 25, 'Rc', { size: 11, bold: true, anchor: 'start' });
+            sch.text(rcX + 70, rcY + 25, 'Rcomp', { size: 11, bold: true, anchor: 'start' });
             sch.text(rcX + 70, rcY + 38, 'R1||Rf', { size: 10, color: 'rgba(52, 211, 153, 0.9)', anchor: 'start' });
             const rc = Schematic.resistorTerminals(rcX, rcY, 'horizontal');
             // Wire from op-amp non-inverting input down to Rc
@@ -443,7 +448,7 @@
             sch.ground(rc.start.x, gndY);
 
             // Success annotation
-            sch.text(140, 192, 'Error = Ios × Rcomp (smaller!)', {
+            sch.text(140, 192, 'Output error = Ios × Rf (smaller)', {
                 fontSize: '10px', textAnchor: 'middle', color: 'rgba(52, 211, 153, 0.9)'
             });
 
@@ -456,10 +461,13 @@
         const canvas = document.getElementById('temp-sweep-canvas');
         if (!canvas) return;
         const ctx = canvas.getContext('2d');
+        canvas.width = Math.max(300, Math.round(canvas.clientWidth || canvas.width));
+        const narrow = canvas.width < 600;
+        canvas.height = narrow ? 300 : 240;
         const w = canvas.width, h = canvas.height;
 
-        // Draw grid first (this clears the canvas)
-        AD.drawGrid(ctx, w, h, 10, 6);
+        // Draw grid first (this clears the canvas); no centre cross, which reads as an axis
+        AD.drawGrid(ctx, w, h, 10, 6, '#0d1117', false);
 
         // Fill background BEHIND the grid using destination-over
         ctx.save();
@@ -470,7 +478,7 @@
 
         // Temperature range: -40 to 125
         const tMin = -40, tMax = 125;
-        const leftMargin = 60, rightMargin = 150, topMargin = 30, bottomMargin = 40;
+        const leftMargin = 60, rightMargin = narrow ? 20 : 150, topMargin = 30, bottomMargin = narrow ? 100 : 40;
         const plotW = w - leftMargin - rightMargin;
         const plotH = h - topMargin - bottomMargin;
 
@@ -517,7 +525,7 @@
         ctx.fillStyle = 'rgba(255,255,255,0.7)';
         ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('Temperature (°C)', leftMargin + plotW / 2, h - 8);
+        ctx.fillText('Temperature (°C)', leftMargin + plotW / 2, h - bottomMargin + 32);
 
         ctx.save();
         ctx.translate(15, topMargin + plotH / 2);
@@ -542,8 +550,8 @@
         // Legend
         ctx.save();
         types.forEach((t, i) => {
-            const lx = w - rightMargin + 10;
-            const ly = topMargin + 20 + i * 22;
+            const lx = narrow ? 20 + (i % 2) * 150 : w - rightMargin + 10;
+            const ly = narrow ? h - bottomMargin + 60 + Math.floor(i / 2) * 22 : topMargin + 20 + i * 22;
             ctx.fillStyle = t.color;
             ctx.fillRect(lx, ly - 6, 15, 3);
             ctx.fillStyle = 'rgba(255,255,255,0.8)';
@@ -590,26 +598,29 @@
         const specs = opampSpecs[type];
         const deltaT = temp - 25;
 
-        // Calculate Vos at temperature
-        const vosAtTemp = specs.vos + specs.drift * deltaT;
+        // Vos at temperature. The sign of the drift is not known, so a budget adds its size.
+        const vosAtTemp = specs.vos + specs.drift * Math.abs(deltaT);
 
         // FET input leakage doubles every 10°C. Bipolar base current is held at its 25°C value.
         let ibAtTemp = specs.ib;
         if (type === 'jfet' || type === 'cmos') {
             ibAtTemp = specs.ib * Math.pow(2, deltaT / 10);
         }
+        // Ios is the mismatch between the two input currents, so it scales with them.
+        const iosAtTemp = specs.ios * ibAtTemp / specs.ib;
 
         // Update specs display
-        document.getElementById('dc-vos').textContent = AD.fmtUnit(specs.vos, 'V');
-        document.getElementById('dc-ib').textContent = AD.fmtUnit(specs.ib, 'A');
-        document.getElementById('dc-ios').textContent = AD.fmtUnit(specs.ios, 'A');
+        document.getElementById('dc-vos').textContent = AD.fmtUnit(vosAtTemp, 'V');
+        document.getElementById('dc-ib').textContent = AD.fmtUnit(ibAtTemp, 'A');
+        document.getElementById('dc-ios').textContent = AD.fmtUnit(iosAtTemp, 'A');
         document.getElementById('dc-vos-drift').textContent = AD.fmtUnit(specs.drift, 'V/°C');
 
         // Calculate errors
         const errVos = vosAtTemp * gain;
         const errIb = ibAtTemp * rsrc * gain;
-        const errIos = specs.ios * rsrc * gain;
-        const errTotal = Math.sqrt(errVos*errVos + errIb*errIb + errIos*errIos);
+        const errIos = iosAtTemp * rsrc * gain;
+        // One resistor, one current: Ib without Rcomp, Ios with it, never both.
+        const errTotal = Math.sqrt(errVos*errVos + errIb*errIb);
 
         document.getElementById('dc-err-vos').textContent = AD.fmtUnit(errVos, 'V');
         document.getElementById('dc-err-ib').textContent = AD.fmtUnit(errIb, 'V');
@@ -625,6 +636,7 @@
     }
 
     function drawErrorBudget(errors) {
+        canvas.width = Math.max(300, Math.round(canvas.clientWidth || canvas.width));
         const w = canvas.width;
         const h = canvas.height;
 
@@ -669,7 +681,7 @@
         ctx.save();
         ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
         ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
-        ctx.fillText('Output Error (referred to output)', leftMargin, h - 10);
+        ctx.fillText('Error at the output from each source', leftMargin, 16);
         ctx.restore();
     }
 

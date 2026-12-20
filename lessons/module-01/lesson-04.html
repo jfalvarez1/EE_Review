@@ -120,7 +120,7 @@
         Start at 5 V peak and 50 kHz, then move through 1.57 V/µs to see the sine recover.</p>
         <div class="build-actions" aria-label="Slew-rate experiments">
             <button type="button" id="sr-limited">Show distortion</button>
-            <button type="button" id="sr-clean">Clear the sine threshold</button>
+            <button type="button" id="sr-clean">Give it 1.5× the slew rate the sine needs</button>
         </div>
         <p class="fig-note" id="sr-margin" aria-live="polite"></p>
 
@@ -167,6 +167,7 @@
         <div class="canvas-wrap">
             <canvas id="miller-canvas" width="980" height="260"></canvas>
         </div>
+        <p class="fig-note">Gain of the op-amp alone, without feedback. Without compensation, three poles make the gain fall ever faster, and the phase passes &minus;180° before the gain reaches 0 dB. With Miller compensation, one capacitor makes a single low pole, so the gain falls at &minus;20 dB per decade all the way to 0 dB.</p>
 
         <h4>Slew Rate Origin</h4>
         <p>Slew rate is limited by the current available to charge the compensation capacitor:</p>
@@ -178,7 +179,7 @@
             </div>
         </div>
 
-        <p>For a 741: I<sub>tail</sub> ≈ 20µA, C<sub>c</sub> ≈ 30pF → SR = 20µA/30pF = 0.67 V/µs (close to spec of 0.5 V/µs)</p>
+        <p>For a 741: I<sub>tail</sub> (the bias current shared by the input transistor pair) ≈ 20µA, C<sub>c</sub> ≈ 30pF → SR = 20µA/30pF = 0.67 V/µs (close to spec of 0.5 V/µs)</p>
 
         <div class="warn">
             <strong>Trade-off:</strong> Larger C<sub>c</sub> improves stability but reduces slew rate. High-speed op-amps use smaller compensation caps and higher bias currents.
@@ -218,7 +219,7 @@
             </tr>
             <tr>
                 <td>45° - 60°</td>
-                <td>Some overshoot (5-15%)</td>
+                <td>Some overshoot (about 9–23%)</td>
                 <td style="color: var(--success);">Good</td>
             </tr>
             <tr>
@@ -283,7 +284,7 @@
                 <th>Op-Amp</th>
                 <th>SR</th>
                 <th>GBW</th>
-                <th>I<sub>Q</sub></th>
+                <th>I<sub>Q</sub> (supply current)</th>
                 <th>Input Type</th>
                 <th>Best For</th>
             </tr>
@@ -292,7 +293,7 @@
                 <td class="mono">0.5 V/µs</td>
                 <td class="mono">1 MHz</td>
                 <td class="mono">1.7 mA</td>
-                <td>BJT</td>
+                <td>BJT (bipolar transistor input)</td>
                 <td>Learning, low-freq</td>
             </tr>
             <tr>
@@ -305,10 +306,10 @@
             </tr>
             <tr>
                 <td>TL072 (JFET)</td>
-                <td class="mono">13 V/µs</td>
-                <td class="mono">3 MHz</td>
+                <td class="mono">20 V/µs</td>
+                <td class="mono">5.25 MHz</td>
                 <td class="mono">1.4 mA</td>
-                <td>JFET</td>
+                <td>JFET (junction-FET input)</td>
                 <td>Audio, high-Z sources</td>
             </tr>
             <tr>
@@ -339,9 +340,9 @@
                 <td>OPA657</td>
                 <td class="mono">700 V/µs</td>
                 <td class="mono">1.6 GHz</td>
-                <td class="mono">11 mA</td>
+                <td class="mono">14 mA</td>
                 <td>JFET</td>
-                <td>TIA, photodiode</td>
+                <td>TIA (transimpedance amplifier), photodiode</td>
             </tr>
         </table>
 
@@ -364,7 +365,7 @@
         from the table below. Node names are just labels &mdash; anything
         sharing a name is one wire.</p>
 
-<div class="build-visual"><strong>Circuit template &middot; match these node names to the table</strong><div class="schematic-container" id="sch-build-bandwidth"></div><p class="fig-note">Connect <strong>one source at a time</strong>: VIN_AC for the frequency sweep, or VIN_SLEW for the transient run. Both source returns go to ground. Set the Real Op-Amp supply properties to &plusmn;15 V.</p></div>
+<div class="build-visual"><strong>Circuit template &middot; match these node names to the table</strong><div class="schematic-container" id="sch-build-bandwidth"></div><p class="fig-note">Connect <strong>one source at a time</strong>: VIN_AC for the frequency sweep, or VIN_SLEW for the transient run; VIN in the drawing is whichever one is connected. Both source returns go to ground. Set the Real Op-Amp supply properties to &plusmn;15 V.</p></div>
         <p><strong>Bandwidth and Slew Rate Analysis</strong></p>
 
         <div class="table-wrap">
@@ -421,54 +422,56 @@
         if (!millerCanvas || !millerCtx || typeof AD === 'undefined') return;
 
         const ctx = millerCtx;
-        const w = millerCanvas.width;
-        const h = millerCanvas.height;
+        // On a phone the two plots sit one above the other, each full width.
+        const w = millerCanvas.width = Math.max(300, Math.round(millerCanvas.clientWidth || millerCanvas.width));
+        const stacked = w < 600;
+        const h = millerCanvas.height = stacked ? 520 : 260;
 
-        AD.drawGrid(ctx, w, h, 10, 6);
+        AD.drawGrid(ctx, w, h, 1, 1, '#0d1117', false);
 
         const pad = { l: 55, r: 25, t: 28, b: 35, gap: 40 };
-        const plotW = (w - pad.l - pad.r - pad.gap) / 2;
-        const plotH = h - pad.t - pad.b;
+        const plotW = stacked ? w - pad.l - pad.r : (w - pad.l - pad.r - pad.gap) / 2;
+        const plotH = (stacked ? h / 2 : h) - pad.t - pad.b;
 
         const fMin = 10;
-        const fMax = 1e6;
+        const fMax = 1e7;
         const dbMin = 0;
         const dbMax = 100;
         const logSpan = Math.log10(fMax / fMin);
 
         const xFor = (f, x0) => x0 + (Math.log10(f / fMin) / logSpan) * plotW;
-        const yFor = (db) => pad.t + (1 - (db - dbMin) / (dbMax - dbMin)) * plotH;
+        const yFor = (db, top) => top + pad.t + (1 - (db - dbMin) / (dbMax - dbMin)) * plotH;
 
-        function drawAxes(x0, title) {
+        function drawAxes(x0, top, title) {
             ctx.save();
             ctx.strokeStyle = 'rgba(255,255,255,0.25)';
             ctx.lineWidth = 1.25;
-            ctx.strokeRect(x0, pad.t, plotW, plotH);
+            ctx.strokeRect(x0, top + pad.t, plotW, plotH);
 
             ctx.fillStyle = 'rgba(255,255,255,0.8)';
             ctx.font = '12px ui-sans-serif, system-ui, sans-serif';
             ctx.textAlign = 'center';
-            ctx.fillText(title, x0 + plotW / 2, 18);
+            ctx.fillText(title, x0 + plotW / 2, top + 18);
 
             // X decade ticks + labels
             ctx.fillStyle = 'rgba(255,255,255,0.65)';
             ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
-            const ticks = [10, 100, 1e3, 1e4, 1e5, 1e6];
+            const ticks = [10, 100, 1e3, 1e4, 1e5, 1e6, 1e7];
             ticks.forEach((f) => {
                 const x = xFor(f, x0);
                 ctx.beginPath();
-                ctx.moveTo(x, pad.t + plotH);
-                ctx.lineTo(x, pad.t + plotH + 5);
+                ctx.moveTo(x, top + pad.t + plotH);
+                ctx.lineTo(x, top + pad.t + plotH + 5);
                 ctx.stroke();
 
-                const label = f >= 1e6 ? '1M' : (f >= 1e3 ? `${f / 1e3}k` : `${f}`);
-                ctx.fillText(label, x, pad.t + plotH + 18);
+                const label = f >= 1e6 ? `${f / 1e6}M` : (f >= 1e3 ? `${f / 1e3}k` : `${f}`);
+                ctx.fillText(label, x, top + pad.t + plotH + 18);
             });
 
             // Y ticks
             ctx.textAlign = 'right';
             [0, 20, 40, 60, 80, 100].forEach((db) => {
-                const y = yFor(db);
+                const y = yFor(db, top);
                 ctx.beginPath();
                 ctx.moveTo(x0 - 4, y);
                 ctx.lineTo(x0, y);
@@ -479,21 +482,21 @@
             // Axis captions
             ctx.fillStyle = 'rgba(255,255,255,0.6)';
             ctx.textAlign = 'left';
-            ctx.fillText('Gain (dB)', x0, pad.t - 8);
+            ctx.fillText('Gain (dB)', x0, top + pad.t - 8);
             ctx.textAlign = 'right';
-            ctx.fillText('f (log)', x0 + plotW, pad.t + plotH + 30);
+            ctx.fillText('f (log)', x0 + plotW, top + pad.t + plotH + 30);
 
             ctx.restore();
         }
 
-        function drawCurve(x0, points, color, label) {
+        function drawCurve(x0, top, points, color, label) {
             ctx.save();
             ctx.strokeStyle = color;
             ctx.lineWidth = 2.5;
             ctx.beginPath();
             points.forEach(([f, db], i) => {
                 const x = xFor(f, x0);
-                const y = yFor(db);
+                const y = yFor(db, top);
                 if (i === 0) ctx.moveTo(x, y);
                 else ctx.lineTo(x, y);
             });
@@ -503,30 +506,27 @@
                 ctx.fillStyle = color;
                 ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
                 ctx.textAlign = 'left';
-                ctx.fillText(label, x0 + 10, pad.t + 16);
+                ctx.fillText(label, x0 + 10, top + pad.t + plotH - (stacked ? 46 : 30));
             }
             ctx.restore();
         }
 
         const leftX0 = pad.l;
-        const rightX0 = pad.l + plotW + pad.gap;
+        const rightX0 = stacked ? pad.l : pad.l + plotW + pad.gap;
+        const leftTop = 0, rightTop = stacked ? h / 2 : 0;
 
-        drawAxes(leftX0, 'Without Compensation');
-        drawAxes(rightX0, 'With Miller Compensation');
+        drawAxes(leftX0, leftTop, 'Without Compensation');
+        drawAxes(rightX0, rightTop, 'With Miller Compensation');
 
         // Uncompensated: multi-pole rolloff + peaking (illustrative)
         drawCurve(
-            leftX0,
+            leftX0, leftTop,
             [
                 [10, 100],
-                [100, 90],
-                [1e3, 70],
-                [6e3, 55],
-                [1e4, 58],
-                [3e4, 35],
-                [1e5, 20],
-                [3e5, 10],
-                [1e6, 0]
+                [1e4, 100],
+                [1e5, 80],
+                [1e6, 40],
+                [4.64e6, 0]
             ],
             'rgba(251, 113, 133, 0.95)',
             'Multiple poles → risk'
@@ -534,7 +534,7 @@
 
         // Compensated: single dominant pole (~20dB/dec)
         drawCurve(
-            rightX0,
+            rightX0, rightTop,
             [
                 [10, 100],
                 [100, 80],
@@ -544,17 +544,26 @@
                 [1e6, 0]
             ],
             'rgba(52, 211, 153, 0.95)',
-            'Dominant pole (≈20dB/dec)'
+            'Dominant pole (−20 dB/dec)'
         );
 
         // Annotations
         ctx.save();
         ctx.font = '12px ui-sans-serif, system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillStyle = 'rgba(251, 113, 133, 0.95)';
-        ctx.fillText('UNSTABLE (phase hits 180° before unity)', leftX0 + plotW / 2, pad.t + plotH - 10);
-        ctx.fillStyle = 'rgba(52, 211, 153, 0.95)';
-        ctx.fillText('STABLE (unity reached with margin)', rightX0 + plotW / 2, pad.t + plotH - 10);
+        const verdict = (x0, top, color, head, why) => {
+            const y = top + pad.t + plotH - 10;
+            ctx.fillStyle = color;
+            if (stacked) {
+                ctx.textAlign = 'left';
+                ctx.fillText(head, x0 + 10, y - 16);
+                ctx.fillText(why, x0 + 10, y);
+            } else {
+                ctx.textAlign = 'center';
+                ctx.fillText(head + ' ' + why, x0 + plotW / 2, y);
+            }
+        };
+        verdict(leftX0, leftTop, 'rgba(251, 113, 133, 0.95)', 'UNSTABLE', '(phase hits 180° before unity)');
+        verdict(rightX0, rightTop, 'rgba(52, 211, 153, 0.95)', 'STABLE', '(unity reached with margin)');
         ctx.restore();
     }
 
@@ -571,7 +580,7 @@
         document.getElementById('bw-aol-val').textContent = aolDb + ' dB';
 
         const freqLabels = ['1Hz', '10Hz', '100Hz', '1kHz', '10kHz', '100kHz', '1MHz', '10MHz', '100MHz'];
-        document.getElementById('bw-marker-val').textContent = freqLabels[Math.round(markerLog)] || (markerFreq/1000).toFixed(0) + 'kHz';
+        document.getElementById('bw-marker-val').textContent = AD.fmtUnit(markerFreq, 'Hz');
 
         const aol = Math.pow(10, aolDb / 20);
         const bw3db = gbw / gain;
@@ -583,9 +592,9 @@
         const loopGain = aolAtMarker * beta;
         const loopGainDb = 20 * Math.log10(loopGain);
 
-        // Phase (simplified single-pole)
-        const phase = -Math.atan(markerFreq / fPole) * 180 / Math.PI;
-        const phaseMargin = 180 + phase;
+        // Phase margin is read where the loop gain has fallen to 1 (0 dB), not at the marker.
+        const fCross = fPole * Math.sqrt(Math.max(0, Math.pow(aol * beta, 2) - 1));
+        const phaseMargin = 180 - Math.atan(fCross / fPole) * 180 / Math.PI;
 
         // Closed-loop gain at marker
         const clGainAtMarker = gain / Math.sqrt(1 + Math.pow(markerFreq / bw3db, 2));
@@ -599,10 +608,11 @@
     }
 
     function plotBode(aol, gbw, clGain, fPole, markerFreq) {
+        bwCanvas.width = Math.max(300, Math.round(bwCanvas.clientWidth || bwCanvas.width));
         const w = bwCanvas.width;
         const h = bwCanvas.height;
 
-        AD.drawGrid(bwCtx, w, h, 10, 8);
+        AD.drawGrid(bwCtx, w, h, 8, 7, '#0d1117', false);
 
         const fMin = 1;      // 1 Hz
         const fMax = 1e8;    // 100 MHz
@@ -683,11 +693,17 @@
         bwCtx.save();
         bwCtx.fillStyle = 'rgba(255, 255, 255, 0.7)';
         bwCtx.font = '12px ui-sans-serif, system-ui, sans-serif';
-        bwCtx.fillText('Frequency: 1Hz - 100MHz (log scale)  |  Gain: -20dB to 120dB', 10, 18);
+        ['1 Hz', '10', '100', '1 kHz', '10k', '100k', '1 MHz', '10M', '100 MHz'].forEach((t, i) => { if (w < 500 && i % 2) return; bwCtx.textAlign = i === 8 ? 'right' : (i ? 'center' : 'left'); bwCtx.fillText(t, i === 8 ? w - 4 : (i ? i * w / 8 : 4), h - 6); });
+        bwCtx.textAlign = 'left';
+        ['120 dB', '100', '80', '60', '40', '20', '0 dB'].forEach((t, i) => bwCtx.fillText(t, 4, i * h / 7 + (i ? -4 : 14)));
         bwCtx.fillStyle = 'rgba(251, 146, 60, 0.9)';
         bwCtx.fillText('Open-Loop', w - 180, 18);
         bwCtx.fillStyle = 'rgba(52, 211, 153, 0.9)';
         bwCtx.fillText('Closed-Loop', w - 100, 18);
+        bwCtx.fillStyle = 'rgba(110, 231, 255, 0.8)';
+        bwCtx.fillText('dashed: noise gain 1/β', w - 180, 36);
+        bwCtx.fillStyle = 'rgba(251, 113, 133, 0.9)';
+        bwCtx.fillText('red line: marker', w - 180, 54);
         bwCtx.restore();
     }
 
@@ -730,6 +746,7 @@
     }
 
     function plotSlewRate(sr, vpk, freq, waveType) {
+        srCanvas.width = Math.max(300, Math.round(srCanvas.clientWidth || srCanvas.width));
         const w = srCanvas.width;
         const h = srCanvas.height;
 
@@ -880,13 +897,13 @@
         {
             id: 'B1-2-3',
             type: 'numeric',
-            question: 'A TL072 has SR = 13V/µs. What is the maximum dV/dt in V/µs for a 3V amplitude sine at 500kHz?',
+            question: 'A TL072 has SR = 20V/µs. What is the maximum dV/dt in V/µs for a 3V amplitude sine at 500kHz?',
             hint: 'For a sine wave, max dV/dt = 2π × f × Vpk',
             expected: 9.42,
             tolerance: 0.1,
             unit: 'V/µs',
             solution: 'dV/dt = 2π × 500kHz × 3V = 9.42V/µs',
-            explanation: 'Since 9.42 < 13 V/µs, this signal will NOT be slew-limited.'
+            explanation: 'Since 9.42 < 20 V/µs, this signal will NOT be slew-limited.'
         },
         {
             id: 'B1-2-4',
@@ -915,7 +932,7 @@
         {
             id: 'B1-2-6',
             type: 'choice',
-            question: 'An LM741 (SR=0.5V/µs, GBW=1MHz) amplifies a 100Hz, 10Vpk square wave at gain=5. What limits the output?',
+            question: 'An LM741 (SR=0.5V/µs, GBW=1MHz) at gain=5 delivers a 100Hz, 10Vpk square wave at its output. What limits the output?',
             choices: [
                 { text: 'Bandwidth limits response', correct: false },
                 { text: 'Slew rate limits response', correct: true },
@@ -992,7 +1009,7 @@
                    'There is no setting of R<sub>F</sub> that gets you both, which ' +
                    'is why a high-gain, wide-band signal chain is built as several ' +
                    'modest stages rather than one ambitious one &mdash; two stages ' +
-                   'of 10 have ten times the bandwidth of one stage of 100 built ' +
+                   'of 10 have about six times the bandwidth of one stage of 100 built ' +
                    'from the same part.' },
             { action: 'Drive it hard and fast: replace the AC source with a 1 V ' +
                       'amplitude sine at 100 kHz. The output wants to be a 10 V sine.',
@@ -1005,7 +1022,7 @@
                    'roughly and destroys the shape, because the output is moving as ' +
                    'fast as it can for the whole half-cycle. The frequency at which ' +
                    'a given amplitude starts to triangulate is the full-power ' +
-                   'bandwidth, SR/(2&pi;V<sub>peak</sub>), and it is always far ' +
+                   'bandwidth, SR/(2&pi;V<sub>peak</sub>), and at this 10 V amplitude it is usually well ' +
                    'below the small-signal corner you measured in row 2. Halve the ' +
                    'amplitude and the triangle turns back into a sine, which no ' +
                    'bandwidth limit would ever do.' },
