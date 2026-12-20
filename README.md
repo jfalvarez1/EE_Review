@@ -326,21 +326,6 @@ Coordinates are local pixels with the origin at the body centre. A standard two-
 
 ---
 
-## A note on `split_pdfs/`
-
-The reference PDFs (*The Art of Electronics*, the *Analog Pocket Reference*, TI's *Analog
-Engineer's Circuit Cookbook*) are third-party copyrighted works and are **not** licensed for
-redistribution.
-
-They were **removed from git history on 2026-08-31** with `git filter-repo`, and `split_pdfs/`
-is now in `.gitignore`. Keep your own copies locally if you want them — nothing in the
-application reads them at runtime, so the app works without the directory present.
-
-The `split_pdfs.py`, `resplit_pdfs.py` and `split_analog_ref.py` scripts remain, so you can
-regenerate the split files from your own copies of the source documents.
-
----
-
 ## Acknowledgements
 
 Component models adapted from the [circuit_toy](https://github.com/jfalvarez1/circuit_toy)
@@ -354,5 +339,4 @@ as a design authority.
 
 ## License
 
-MIT, see [`LICENSE`](LICENSE). This covers the course in this repository; the third-party reference
-books named in the `split_pdfs/` note above are not part of it.
+MIT, see [`LICENSE`](LICENSE).
