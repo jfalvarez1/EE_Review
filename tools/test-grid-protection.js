@@ -618,6 +618,8 @@ const named = (p, id, i, ...words) => { const t = said(picture(p, id, i)).join('
     }
     // CT and PT: burden, secondary voltages, and the order of the shorting switch.
     assert(said(picture(p, 'it-pictures', 1)).includes(`all three: ${800 / (20 * 5)} Ω at most`), '09 C800 burden'); checked++;
+    // C57.13 relaying class: the voltage at 20 times rated current without exceeding 10% ratio error.
+    says(p, /secondary voltage it can deliver into its rated burden at 20\s*(×|&times;) rated current without exceeding 10% ratio error/); gone(p, /without saturating\./);
     assert(said(picture(p, 'it-pictures', 2)).includes((138000 / root3 / 1200).toFixed(1)), '09 PT secondary'); checked++;
     const star = picture(p, 'it-pictures', 3);
     for (const side of [115, 120]) {

@@ -14,6 +14,11 @@
  * Content inside <script> and inside HTML comments is skipped, because both
  * legitimately contain angle brackets that are not markup.
  *
+ * It also checks that a dollar sign stays a dollar sign. MathJax was told to read
+ * $...$ as a formula, so two prices in one sentence turned the words between them
+ * into run-together italics. Five lessons were garbled that way. TeX in a lesson
+ * goes between \\( and \\) or \\[ and \\].
+ *
  *   node tools/check-markup.js
  *   node tools/check-markup.js lessons/module-14/lesson-10.html
  */
@@ -94,17 +99,29 @@ if (!files.length) {
 
 let total = 0;
 const bad = [];
+
+// The page's maths settings must leave prices alone.
+const maths = /inlineMath:\s*(\[\[.*\]\]),\s*displayMath:\s*(\[\[.*\]\]),/.exec(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'));
+if (!maths || /\$/.test(maths[0])) {
+    total++;
+    bad.push({ file: 'index.html', problems: [{ line: 0, msg: maths ? 'MathJax reads $...$ as a formula, which garbles prices' : 'could not find the MathJax delimiters' }] });
+}
 files.forEach(f => {
     const p = check(f);
+    // With that setting off, TeX between dollars would be printed raw.
+    strip(fs.readFileSync(path.join(ROOT, f), 'utf8')).split(/<[^>]+>/).forEach(text => {
+        const tex = /\$[^$]*\\[a-zA-Z]+[^$]*\$/.exec(text);
+        if (tex) p.push({ line: 0, msg: 'TeX between dollar signs: ' + tex[0].slice(0, 50) });
+    });
     if (p.length) { bad.push({ file: f, problems: p }); total += p.length; }
 });
 
 console.log(files.length + ' lessons checked');
 if (!bad.length) {
-    console.log('PASS - markup is balanced.');
+    console.log('PASS - markup is balanced, and prices are not read as formulas.');
     process.exit(0);
 }
-console.log('\nUNBALANCED MARKUP (' + total + ' in ' + bad.length + ' files)');
+console.log('\nMARKUP PROBLEMS (' + total + ' in ' + bad.length + ' files)');
 bad.forEach(b => {
     console.log('  ' + b.file);
     b.problems.slice(0, 6).forEach(p => console.log('      line ' + p.line + ': ' + p.msg));

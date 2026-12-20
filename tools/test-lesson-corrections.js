@@ -203,6 +203,21 @@ close(+starts[1], stacked, 0.01, '05-12 plot: cascode minimum voltage');
 change(mirrorPage, 'cmp-vout', 1);
 for (const type of ['simple', 'wilson', 'cascode']) close(number(text(mirrorPage, 'cmp-i-' + type)), 100, 0.5, `05-12 plot: ${type} current at 1 V`);
 
+// 01-04 and 01-07. LM358 figures from TI's datasheets: SLOS068AB (October 2024), section 5.7, for the
+// LM358; SNOSBT3J (March 2022) for the older LM358-N. Neither guarantees a CMRR or PSRR better than 65 dB,
+// and only the LM358A has a maximum drift (20 µV/°C).
+const slew = read('module-01/lesson-04.html');
+const row358 = /<td>LM358<\/td>\s*<td class="mono">([^<]*)<\/td>\s*<td class="mono">([^<]*)<\/td>\s*<td class="mono">([^<]*)<\/td>/.exec(slew);
+assert(row358, '01-04: no LM358 row');
+assert.deepEqual(row358.slice(1), ['0.3 V/µs', '0.7 MHz', '0.35 mA'], '01-04: LM358 slew rate, bandwidth and current per amplifier');
+assert(/LM358 \(0\.35 mA per amplifier\)/.test(slew) && !/0\.5mA/.test(slew), '01-04: selection guide current');
+const sheet = read('module-01/lesson-07.html'), lm358 = /name: 'LM358 class',([\s\S]*?)\}/.exec(sheet);
+assert(lm358, '01-07: no LM358 class');
+const lmPair = k => new RegExp(k + ':\\s*\\[([^\\]]+)\\]').exec(lm358[1])[1].split(',').map(Number);
+assert.deepEqual([lmPair('cmrr'), lmPair('psrr')], [[85, 65], [100, 65]], '01-07: LM358-N CMRR and PSRR, typical and minimum');
+assert(/driftNote: '[^']*LM358A[^']*'/.test(lm358[1]) && /P\.driftNote/.test(sheet), '01-07: the worst-case drift must say it is the LM358A figure');
+assert(/<td>250 nA<\/td><td>85 typ \/ 65 min dB<\/td>/.test(sheet), '01-07: table CMRR of the LM358 class');
+
 // The header comment in curriculum.js must match the catalogue below it.
 const catalogue = fs.readFileSync(path.join(ROOT, 'assets/curriculum.js'), 'utf8');
 const CURRICULUM = new Function('window', 'document', 'localStorage',
@@ -211,4 +226,4 @@ const stated = /(\d+) Modules, (\d+) Lessons/.exec(catalogue);
 assert.deepEqual([+stated[1], +stated[2]],
     [CURRICULUM.modules.length, CURRICULUM.modules.reduce((n, m) => n + m.lessons.length, 0)]);
 
-console.log('PASS - loop compensation, CMRR, bias current, knee frequency, SRF, jitter and corrected sources.');
+console.log('PASS - loop compensation, CMRR, bias current, knee frequency, SRF, jitter, LM358 figures and corrected sources.');

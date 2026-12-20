@@ -405,7 +405,9 @@ attempt('16', () => {
     has('16', t, /Army Corps of Engineers/, /rider on a horse/, /0 °F \(-18 °C\) in the Heavy district/);
     gone('16', html, /non-navigable/, /goes slack/, /real sag is greater/, /tends to read slightly high/, /Lower tension helps more/, /tallest thing the rule allows/, /every picture uses/, /round again until/);
     // From the second review: the example's own tension on the coldest day, creep, and what the symbols mean.
-    figures('16', t, /pulled to 20% at 15 °C, which becomes ([\d.]+)% at -18 °C, so in the Heavy district it needs dampers/, 100 * hang(900, 6300, -18).T / DRAKE.strength);
+    // 25.8% is an as-strung tension: inside 35% initial; the 25% final limit needs creep, which the tool leaves out (NESC Rule 261H; RUS Table 9-3).
+    figures('16', t, /pulled to 20% at 15 °C, which becomes ([\d.]+)% at -18 °C as strung: inside the 35% limit for a new wire/, 100 * hang(900, 6300, -18).T / DRAKE.strength);
+    has('16 creep', t, /Whether it stays under 25% once years of load have stretched it needs the creep this calculator leaves out/); gone('16 dampers', t, /so in the Heavy district it needs dampers/);
     figures('16', t, /red zone is the ([\d.]+) ft that a road needs at 138 kV plus a ([\d.]+) ft design margin/, clear(18.5, 138), 2.5);
     has('16', t, /conductor of area A and elastic modulus E, going from state 1 to state 2/, /Since 2012 the NESC applies them at that temperature, unless dampers/);
     { const notes = run(html).shown['sag-notes'], wave = /<(?:polyline|path)[^>]*data-mark="wave"/.exec(notes), stem = /<line x1="([\d.]+)" y1="([\d.]+)" x2="\1" y2="[\d.]+"[^>]*data-mark="stem"/.exec(notes); checked++;

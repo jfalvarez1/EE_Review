@@ -692,7 +692,7 @@ if (pages['12']) {
     });
     run('27-12 night in steps', () => {
         const steps = p.steps['uri-night'], first = steps[0].svg, mw = scaleOf(first, 'mw-tick', [0, 1000, 2000], 'y1'), min = scaleOf(first, 'min-tick', [0, 30, 60, 90]);
-        marked(first, 'alert', 3).forEach((c, i) => { close(min(c.cx), [9, 15, 67][i], 0.5, 'time of the alert'); close(mw(c.cy), [2500, 2300, 1750][i], 15, 'reserve at the alert'); }); close(min(one(first, 'eea3').x1), 80, 0.5, 'EEA3');
+        marked(first, 'alert', 3).forEach((c, i) => { close(min(c.cx), [9, 15, 67][i], 0.5, 'time of the alert'); close(mw(c.cy), [2500, 2300, 1761][i], 15, 'reserve at the alert'); }); has(wordsOf(first).join('|'), /01:07 EEA2: frequency under 59\.91 Hz/); gone(wordsOf(first).join('|'), /below 1,750/); close(min(one(first, 'eea3').x1), 80, 0.5, 'EEA3');
         // Minutes after midnight that each picture reaches, and the running total of load shed.
         const at = [[83, 1000], [111.2, 5000], [114.5, 5000], [115.083, 8500], [119.6, 10500]]; assert.strictEqual(steps.length, 7, 'steps');
         at.forEach(([end, shed], i) => {
@@ -757,13 +757,17 @@ if (pages['12']) {
         figures(t, /below 59\.4 Hz for (\d+) minutes (\d+) seconds, not 4:37/, 4, 23);
         const left = 9 * 60 - (4 * 60 + 23);
         figures(t, /9:00 - 4:23 = (\d+):(\d+)/, Math.floor(left / 60), left % 60);
-        figures(t, /59\.302 Hz, only ([\d.]+) Hz above/, 59.302 - 59.3);
+        // ERCOT's chart says 59.302 Hz, the final FERC/NERC report 59.304 Hz (p. 137).
+        has(t, /low point was 59\.302 Hz on ERCOT's chart \(59\.304 Hz in the FERC\/NERC report\), a few thousandths of a hertz above/, /EEA2 declared — frequency could not be held above 59\.91 Hz for more than 7 minutes; reserves were 1,761 MW/);
+        gone(t, /0\.002 Hz above|reserves below 1,750 MW/);
         figures(t, /14,702 MW in the comparable 2011 cold event — ([\d.]+) times/, 52277 / 14702);
         has(t, /At the worst moment 52,277 MW/, /\$86-129B of lost output/, /\$197-296B, is total spending/);
         close(58 + 27 + 6 + 2 + 7, 100, 1, 'failed units by fuel');
         figures(t, /shut-ins explain ([\d.]+)% .*? explains ([\d.]+)%/, 18.0 + 25.3, 21.5);
         has(t, /246/, /77 counties/, /64%/, /\$4\.3B/, /70\.5 hours/, /19 February/);
-        gone(p.html, /59\.304/, /17,000/, /65,622/, /more than four times/, /59\.958/, /2,269/, /1,044/, /59\.401/, /00:42/, /At least 210/, /\$195/, /52\.2%/, /18\.1%/, /misquoted/, /1,430/);
+        // Figures from the final FERC/NERC report that the lesson does not print. 59.304 Hz is printed
+        // beside ERCOT's 59.302 since the report was read, p. 137.
+        gone(p.html, /17,000/, /65,622/, /more than four times/, /59\.958/, /2,269/, /1,044/, /59\.401/, /00:42/, /At least 210/, /\$195/, /52\.2%/, /18\.1%/, /misquoted/, /1,430/);
     });
     run('27-12 what changed', () => {
         has(t, /up to \$1,000,000/, /transmission service providers/, /at least one hour/, /real-time cap is now \$2,000/, /100 MW/);
@@ -799,7 +803,7 @@ if (pages['12']) {
     run('27-12 storm chart', () => {
         const at = (shed, delay) => { p.set({ 'uri-shed': shed, 'uri-delay': delay }); return ['uri-below', 'uri-margin', 'uri-nadir', 'uri-outcome'].map(p.out); };
         assert.deepStrictEqual(at(8500, 0).slice(0, 3), ['4 min 23 s', '4 min 37 s', '59.302 Hz']);
-        has(p.out('uri-outcome'), /arrested by manual shed/);
+        has(p.out('uri-outcome'), /arrested by manual shed/); has(p.out('uri-note'), /^As recorded: .*about 276 MW .*under-frequency relays/); gone(p.out('uri-note'), /before the automatic relays operated/);
         for (const d of [0.5, 2, 4.5]) { const s = 263 + d * 60; assert.strictEqual(at(8500, d)[0], `${Math.floor(s / 60)} min ${s % 60} s`, `delay ${d}`); has(p.out('uri-outcome'), /arrested/); }
         for (const d of [5, 9]) { at(8500, d); has(p.out('uri-margin'), /EXCEEDED/); has(p.out('uri-outcome'), /LIMIT PASSED/); }
         for (const shed of [0, 2500, 4500]) { at(shed, 0); has(p.out('uri-outcome'), /UFLS/); }
