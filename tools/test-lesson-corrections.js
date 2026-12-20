@@ -122,6 +122,38 @@ for (const [file, pattern, why] of [
 ]) assert.doesNotMatch(read(file), pattern, `${file}: ${why}`);
 assert.match(layout, /JESD209-5 \(LPDDR5\)/);
 
+// 03-04. Damping and overshoot for a two-pole loop. With phase margin PM,
+// zeta = sin(PM) / (2 sqrt(cos PM)), the closed form of the relation the page
+// solves by bisection.
+const margin = read('module-03/lesson-04.html');
+const zeta = pm => Math.sin(pm / 180 * Math.PI) / (2 * Math.sqrt(Math.cos(pm / 180 * Math.PI)));
+const overshoot = z => z >= 1 ? 0 : 100 * Math.exp(-Math.PI * z / Math.sqrt(1 - z * z));
+const damping = [...margin.matchAll(/<td>(\d+)&deg;<\/td>\s*<td>([\d.]+)<\/td>\s*<td>(\d+)%<\/td>/g)];
+assert(damping.length >= 4, `03-04: read only ${damping.length} rows of the damping table`);
+for (const [, pm, z, os] of damping) {
+    close(+z, zeta(+pm), 0.02, `03-04 damping ratio at ${pm} degrees`);
+    close(+os, overshoot(zeta(+pm)), 1, `03-04 overshoot at ${pm} degrees`);
+}
+assert.doesNotMatch(margin, /tan\(PM\) \/ 2/, '03-04: tan(PM)/2 is not the damping ratio');
+// Two poles, GBW and the second pole in MHz: where the loop gain really is 1.
+const crossover = (gbw, p2) => Math.sqrt(p2 * p2 * (Math.sqrt(1 + 4 * gbw * gbw / (p2 * p2)) - 1) / 2);
+const realMargin = (gbw, p2) => 90 - deg(Math.atan(crossover(gbw, p2) / p2));
+const exercise = (src, start) => +new RegExp(start + '[\\s\\S]*?answer: ([\\d.]+)').exec(src)[1];
+close(exercise(margin, 'An op-amp has 60'), overshoot(zeta(60)), 0.5, '03-04 exercise: overshoot at 60 degrees');
+close(exercise(margin, 'GBW = 10 MHz and two poles at 100 Hz and 5 MHz'), realMargin(10, 5), 0.5, '03-04 exercise: phase margin');
+const buffer = /crossover down to ([\d.]+) MHz\. There the phase margin is (\d+)&deg;, which gives about (\d+)% overshoot/.exec(margin);
+assert(buffer, '03-04: the worked buffer must state its real crossover');
+close(+buffer[1], crossover(1, 1), 0.01, '03-04 buffer crossover');
+close(+buffer[2], realMargin(1, 1), 0.5, '03-04 buffer phase margin');
+close(+buffer[3], overshoot(zeta(realMargin(1, 1))), 0.5, '03-04 buffer overshoot');
+
+// 05-12. A Wilson mirror reaches beta*ro/2, half of a cascode, as the
+// comparison table and the plot on the same page say.
+const mirrors = read('module-05/lesson-12.html');
+const wilson = /A Wilson current mirror operates at Iref = 100µA with β = 150 and VA = 100V[\s\S]*?expected: ([\d.]+)/.exec(mirrors);
+close(+wilson[1], 150 * (100 / 100e-6) / 2 / 1e6, 0.5, '05-12 Wilson output resistance');
+assert.doesNotMatch(mirrors, /Both achieve β×r/, '05-12: a Wilson mirror does not reach the cascode figure');
+
 // The header comment in curriculum.js must match the catalogue below it.
 const catalogue = fs.readFileSync(path.join(ROOT, 'assets/curriculum.js'), 'utf8');
 const CURRICULUM = new Function('window', 'document', 'localStorage',

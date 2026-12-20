@@ -87,7 +87,7 @@ the larger comparison figures carry the teaching overlays.
 | Measured LDO load steps | [ADI AN-1099, Figures 1–3/Table 1](https://www.analog.com/en/resources/app-notes/an-1099.html) | ADP151-3.3 at 5 V input, 1→200 mA, 500 mA/µs, 1/10/20 µF output |
 | Published mechanical FEM | [Murata downsizing study, pages 6–9](https://www.murata.com/-/media/webrenewal/products/capacitor/ceramiccapacitor/faq/mnt/small-mlcc-caution.ashx?cvid=20220425024756000000&la=en) | Stress depends on body and copper geometry; not a field failure-rate prediction |
 | PMIC placement guidance | [TI SSZTCC7](https://www.ti.com/document-viewer/lit/html/SSZTCC7/GUID-057A01FF-5A8D-463D-BC73-5B6EFEC047F1) | Practical priority order; the selected device's documentation still controls |
-| Expert return-path guidance | [Rick Hartley / Altium](https://resources.altium.com/p/pc-board-stack-up-best-practices-with-rick-hartley) | Stackup/reference continuity; not a substitute for the actual board analysis |
+| Expert return-path guidance | Altium OnTrack podcast, “PCB Stack-up Design Best Practices with Rick Hartley”, 2018 | Stackup/reference continuity; not a substitute for the actual board analysis |
 | TLVR equations and comparative example | [TI SLUP413](https://www.ti.com/lit/ml/slup413/slup413.pdf) | Coupled secondary loop and design tradeoffs; reported capacitor savings are example-specific |
 | Board noise-rejection evaluation | [Murata three-terminal capacitors](https://www.murata.com/en-us/products/capacitor/ceramiccapacitor/library/solution/3-terminal-capacitor) | Mounting and topology affect rejection; not product EMC certification |
 

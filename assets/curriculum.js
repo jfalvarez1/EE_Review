@@ -228,7 +228,7 @@ const CURRICULUM = {
         {
             id: 3,
             title: 'Feedback Theory & Stability',
-            description: 'Rigorous treatment of feedback systems following Razavi and Agarwal methodology',
+            description: 'Rigorous treatment of feedback systems, from loop gain to compensation',
             lessons: [
                 {
                     id: 1,
@@ -293,7 +293,7 @@ const CURRICULUM = {
                 {
                     id: 11,
                     title: 'Feedback Design Case Studies',
-                    description: 'Complete worked examples from Razavi and Art of Electronics',
+                    description: 'Complete worked examples, from a precision amplifier to a power supply compensator',
                     topics: ['Precision amplifier', 'High-speed buffer', 'Transimpedance amplifier', 'Power supply compensator']
                 },
                 {
@@ -2686,7 +2686,7 @@ const CURRICULUM = {
                 {
                     id: 2,
                     title: 'Stackup: The Decision That Constrains Everything',
-                    description: 'Hartley and Bogatin on why every signal layer needs an adjacent ground plane',
+                    description: 'Why every signal layer needs an adjacent ground plane',
                     topics: ['4, 6 and 8 layer stackups', 'Ground adjacency', 'Thin dielectrics', 'Plane capacitance and what it is really worth']
                 },
                 {

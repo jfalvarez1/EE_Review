@@ -99,6 +99,8 @@ const GATING = [
      'a wrong row in a table of computed values, invisible because its neighbours are right'],
     ['check-citations.js --gate',
      'a standards limit with nothing behind it: the reader cannot check what they cannot find'],
+    ['check-quotes.js',
+     'a quotation or a book credit that a reader cannot look up'],
     ['validate-path.js',
      'every syllabus step resolves to a lesson that exists on disk'],
     ['test-placement-evidence.js',

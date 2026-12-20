@@ -2889,7 +2889,7 @@ const SchematicLib = (() => {
     }
 
     /**
-     * Two-stage CE-CE Amplifier (from Art of Electronics)
+     * Two-stage CE-CE Amplifier
      */
     function twoStageCE(container, options = {}) {
         const {
@@ -2900,7 +2900,7 @@ const SchematicLib = (() => {
         const sch = new Schematic(container, { width, height });
 
         // Title
-        sch.text(300, 12, 'Two-Stage CE Amplifier (Art of Electronics Ch.2)',
+        sch.text(300, 12, 'Two-Stage CE Amplifier',
             { size: 14, bold: true });
 
         // Layout constants
