@@ -26,6 +26,8 @@ const FULL = process.argv.includes('--full');
 const VERBOSE = process.argv.includes('--verbose') || process.argv.includes('-v');
 
 const GATING = [
+    ['test-link-power.js', 'loss, eye, power-network, tolerance and trade-study numbers match independent calculations and LTspice'],
+    ['test-link-power-lessons.js', 'every figure printed in the signal, power and tolerance lessons matches the model'],
     ['test-course-storage.js', 'saved learning records survive storage failures and deletion stays scoped to the course'],
     ['check-structure.js',
      'lessons stay fragments: no standalone documents, stray nav, <h1> or netlists'],

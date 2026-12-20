@@ -133,6 +133,7 @@ assetBytes += inlineStylesheet('assets/styles.css');
     'assets/rf-matching.js',
     'assets/practical-schematics.js',
     'assets/pdn-layout-model.js',
+    'assets/link-power-model.js',
     'assets/protocol-signals.js',
     'assets/checkpoints.js',
     'assets/board-viewer.js',

@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 29 Modules, 416 Lessons, in teaching order.
+ * 30 Modules, 421 Lessons, in teaching order.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -1187,6 +1187,18 @@ const CURRICULUM = {
                     title: 'Design Margin and Derating',
                     description: 'Setting appropriate design margins',
                     topics: ['Why derate', 'Derating guidelines', 'Application factors', 'Margin analysis']
+                },
+                {
+                    id: 15,
+                    title: 'Tolerance Analysis: Worst Case, RSS and Monte Carlo',
+                    description: 'Three methods on one rail, and when each answer can be trusted',
+                    topics: ['Sensitivity', 'Worst case', 'RSS and its assumption', 'Monte Carlo in LTspice and Python']
+                },
+                {
+                    id: 16,
+                    title: 'Trade Studies and Requirements',
+                    description: 'Write testable requirements, score the options and test the decision',
+                    topics: ['Testable requirements', 'Mandatory criteria first', 'Weighted scoring', 'Sensitivity of the decision']
                 }
             ]
         },
@@ -2728,6 +2740,34 @@ const CURRICULUM = {
                 {id: 11, title: 'Stackups, Vias and Assembly Constraints', description: 'Carry return paths through layers and release a manufacturable layout', topics: ['Reference changes', 'Microvias and laser drilling', 'Stacked versus staggered', '0201 DFM']
                 },
                 {id: 12, title: 'PC, Server and Aerospace Power Implementation', description: 'Apply TLVR, multiphase modules, LDOs and power-domain load switches', topics: ['Phase transitions', 'Modular current sharing', 'Load-switch inrush', 'Application qualification']
+                }
+            ]
+        },
+        // ========== MODULE 30: SIGNAL AND POWER INTEGRITY ==========
+        // Opened in December 2026 with the three lessons that the rest of the
+        // module builds on. Its numbers come from assets/link-power-model.js.
+        {
+            id: 30,
+            title: 'Signal and Power Integrity',
+            description: 'Loss, multi-level signalling, error correction and the power network up to the die',
+            lessons: [
+                {
+                    id: 1,
+                    title: 'Lossy Lines: Why the Eye Closes',
+                    description: 'Predict loss per inch, choose a laminate and see what the loss does to data',
+                    topics: ['Dielectric loss', 'Skin effect and roughness', 'Intersymbol interference', 'Choosing a laminate']
+                },
+                {
+                    id: 2,
+                    title: 'NRZ, PAM3, PAM4 and Error Correction',
+                    description: 'What extra signal levels buy, what they cost and how links repair the errors',
+                    topics: ['Nyquist frequency', 'Level penalty', 'Forward error correction', 'USB4 version 2 and PCIe 6.0']
+                },
+                {
+                    id: 3,
+                    title: 'The Power Network from Regulator to Die',
+                    description: 'Which part of the impedance curve the board can fix, and which it cannot',
+                    topics: ['Target impedance', 'Package and die resonance', 'Flat impedance', 'Rogue waves']
                 }
             ]
         }

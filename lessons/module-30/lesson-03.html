@@ -1,0 +1,147 @@
+<!-- Module 30, Lesson 3: The Power Network from Regulator to Die -->
+<div class="lesson-content" data-module="30" data-lesson="3">
+<div class="card">
+<h2>The Power Network from Regulator to Die</h2>
+<p>A processor rail is a chain: regulator, bulk capacitors, ceramics, package and finally the silicon's own capacitance. Each part holds the voltage steady over one range of frequencies, then hands over to the next. This lesson shows which ranges a board designer controls, and which problem stays even on a perfect board. Prerequisites: <a href="#module-14/lesson-1">decoupling fundamentals</a> and <a href="#module-29/lesson-8">capacitor banks</a>.</p>
+<div class="notice"><strong>Design question:</strong> which part of this impedance curve can the board still change?</div>
+</div>
+
+<div class="card">
+<h3>Set the target, and say what you mean by it</h3>
+<p class="mono">Z<sub>target</sub> = ΔV / ΔI</p>
+<p>The example rail is 0.8 V. It allows ±3% of dynamic error, which is 24 mV to either side, and its load can step by 5 A. The target is 24 mV / 5 A = <strong>4.8 mΩ</strong>.</p>
+<p>The formula is simple and the inputs are not. Write down three choices with every target you quote:</p>
+<ul>
+<li><strong>ΔV:</strong> only the AC share of the tolerance, after DC accuracy and IR drop are taken out. State whether it is one-sided or peak to peak. This lesson uses one-sided.</li>
+<li><strong>ΔI:</strong> the largest load step, not the average current.</li>
+<li><strong>The band:</strong> the target applies only where the part you are choosing can act.</li>
+</ul>
+<p>AMD's guide for its Versal parts shows the split: <a href="https://docs.amd.com/r/en-US/ug863-versal-pcb-design/Target-Impedance" target="_blank" rel="noopener">a 0.80 V rail with 3% total tolerance keeps 1% for DC and 2% for AC, and the load step is 40 A</a>. That works out at 16 mV / 40 A = 0.4 mΩ.</p>
+<p><strong>How much capacitance hides an inductance?</strong> An inductance L meets a capacitance C at the characteristic impedance √(L/C). Set that equal to the target and solve:</p>
+<p class="mono">C = L / Z²</p>
+<p>The path from the ceramics to the die in this example is 78 pH. Holding 4.8 mΩ at the die would need at least 78 pH / (4.8 mΩ)² = <strong>3.4 µF</strong> on the silicon. The example die has 0.2 µF. Keep that gap in mind.</p>
+<p><strong>The capacitance is necessary and not sufficient.</strong> The handover is flat only when the resistance in each branch is close to the target as well. With less, the two parts still ring. Enter 3,390 nF for the die in the tool below: the curve still peaks at 6.1 mΩ near 12 MHz. <a href="https://www.keysight.com/zz/en/assets/9921-02185/miscellaneous/01-Slides-PI-BootCamp-Flat-Target-Z-v1.pdf#page=21" target="_blank" rel="noopener">Keysight's power-integrity slides</a> use the same relation on pages 21–23, together with choosing the capacitor's resistance.</p>
+</div>
+
+<div class="card">
+<h3>Who holds the rail, and when</h3>
+<div class="canvas-wrap" style="overflow-x:auto"><div id="pw-ladder" style="min-width:900px"></div></div>
+<p class="fig-note">The model, read from left to right. Each capacitor branch shows the values of one part, and the title gives the count. All grounds are the same return. The default has no package capacitors.</p>
+<div class="table-wrap"><table><thead><tr><th>Part</th><th>Range where it works</th><th>What stops it</th><th>Who controls it</th></tr></thead><tbody>
+<tr><td>Regulator</td><td>DC to its loop bandwidth, about 1 MHz at most</td><td>Control loop, output inductance</td><td>Board designer</td></tr>
+<tr><td>Bulk capacitors</td><td>Tens of kHz to about 1 MHz</td><td>Their resistance and inductance</td><td>Board designer</td></tr>
+<tr><td>Ceramics on the board</td><td>About 100 kHz to 10 MHz here, up to 100 MHz with very low inductance</td><td>Inductance of mounting, planes and balls</td><td>Board designer</td></tr>
+<tr><td>Package capacitors</td><td>About 10 to 100 MHz</td><td>Inductance of the bumps and package</td><td>Package designer</td></tr>
+<tr><td>Die capacitance</td><td>Above the package resonance</td><td>Nothing nearer to the load exists</td><td>Chip designer</td></tr>
+</tbody></table></div>
+<p>The ranges overlap and shift with every design. They follow <a href="https://arxiv.org/abs/2611.21982" target="_blank" rel="noopener">a November 2026 review of processor power delivery</a> and the example below. <a href="https://developer.arm.com/community/arm-research/b/articles/posts/power-delivery-networks-101" target="_blank" rel="noopener">Arm Research</a> puts the resonance between package and die at 50 to 150 MHz in typical systems, with slower ones near 1 to 10 MHz and 10 kHz.</p>
+</div>
+
+<div class="card">
+<h3>Interactive: try to fix it from the board</h3>
+<div class="controls">
+<div class="c3"><label for="pw-bulk">Bulk capacitors, 220 µF</label><input id="pw-bulk" type="number" min="0" max="20" step="1" value="2"></div>
+<div class="c3"><label for="pw-cer">Board ceramics, 10 µF</label><input id="pw-cer" type="number" min="0" max="200" step="1" value="12"></div>
+<div class="c3"><label for="pw-pkg">Package capacitors, 1 µF</label><input id="pw-pkg" type="number" min="0" max="40" step="1" value="0"></div>
+<div class="c3"><label for="pw-die">Die capacitance (nF)</label><input id="pw-die" type="number" min="10" max="5000" step="10" value="200"></div>
+<div class="c3"><label for="pw-dv">Allowed dynamic error (mV)</label><input id="pw-dv" type="number" min="1" max="200" step="1" value="24"></div>
+<div class="c3"><label for="pw-di">Load step (A)</label><input id="pw-di" type="number" min="0.1" max="200" step="0.1" value="5"></div>
+</div>
+<div class="kv">
+<div class="box"><div class="k">Target</div><div class="v mono" id="pw-target">&mdash;</div></div>
+<div class="box"><div class="k">Worst point up to 5 MHz</div><div class="v mono" id="pw-low">&mdash;</div></div>
+<div class="box"><div class="k">Peak between package and die</div><div class="v mono" id="pw-peak">&mdash;</div></div>
+</div>
+<p id="pw-verdict" role="status"></p>
+<div class="canvas-wrap" style="overflow-x:auto"><canvas id="pw-canvas" width="1000" height="460" style="min-width:640px" role="img" aria-label="Impedance seen from the die against frequency, for the default network and the network you entered, with the target"></canvas></div>
+<p class="fig-note">Both axes are logarithmic. The grey dashed curve is the default network, so you can see what each change does.</p>
+<p><strong>What to notice:</strong></p>
+<ul>
+<li>Remove the bulk capacitors. The curve rises to 28 mΩ near 0.2 MHz. That one is yours to fix.</li>
+<li>Go from 12 to 48 ceramics. The last peak only drops from 78 to 45 mΩ, because 28 pH of balls and bumps sits between the board and the die. Even an infinite number of perfect ceramics leaves those 28 pH to resonate with the die near 67 MHz.</li>
+<li>Put the ceramics back to 12 and add 8 package capacitors. The peak falls to 22 mΩ and moves to 81 MHz. Eight parts in the right place beat 36 in the wrong one.</li>
+</ul>
+</div>
+
+<div class="card">
+<h3>Why the peak matters: one step against a rhythm</h3>
+<p>A single load step rings the last peak and dies away. A load that switches <em>at</em> the peak frequency pushes the ringing every cycle, and the swing builds up. Power-integrity engineers call this a <strong>rogue wave</strong>. Software can cause it: a loop that alternates between heavy and light work at the wrong rate is enough.</p>
+<div class="canvas-wrap" style="overflow-x:auto"><img src="assets/figures/link-power/pdn-impedance.svg" alt="LTspice impedance sweep: with board capacitors only the peak is 78 milliohms at 41 megahertz; with eight package capacitors it is 22 milliohms at 80 megahertz; the target is 4.8 milliohms" style="width:100%;min-width:660px;height:auto" loading="lazy"></div>
+<div class="canvas-wrap" style="overflow-x:auto"><img src="assets/figures/link-power/pdn-load.svg" alt="LTspice die voltage: with board capacitors only, one 5 ampere step droops 86 millivolts and 5 amperes switched at 41 megahertz droops 256 millivolts; with package capacitors the droops are 42 and 76 millivolts" style="width:100%;min-width:660px;height:auto" loading="lazy"></div>
+<div class="table-wrap"><table id="pw-evidence"><thead><tr><th>Network</th><th>Peak impedance</th><th>One 5 A step, droop below 0.8 V</th><th>5 A switched at the peak, droop below 0.8 V</th></tr></thead><tbody>
+<tr><td>Board capacitors only</td><td>78 mΩ at 41 MHz</td><td>86 mV droop</td><td>256 mV droop</td></tr>
+<tr><td>Plus 8 × 1 µF in the package</td><td>22 mΩ at 80 MHz</td><td>42 mV droop</td><td>76 mV droop</td></tr>
+</tbody></table></div>
+<p><strong>Check it by hand.</strong> A square wave of 5 A has a fundamental of (4/π) · 5 A = 6.4 A peak to peak. Through 78 mΩ that is 0.50 V peak to peak, and the simulated steady swing is 0.49 V. The droop is about half of that, because the swing goes both ways. A quick test with a single step would have missed two-thirds of the problem.</p>
+<p>Neither network meets 24 mV. That is the honest result of this example: the remaining fix is inside the package and the chip, or in how fast the load is allowed to change.</p>
+<p><strong>Actually simulated:</strong> LTspice 26.2.1, AC sweep of 1,201 points and 600 ns load runs, each repeated with half the time step. The sweep matches a separate closed-form calculation to better than one part in 10<sup>8</sup>. <a href="docs/examples/link-pdn-board-only.cir" download>AC circuit</a> · <a href="docs/examples/link-load-burst-board-only.cir" download>Switched-load circuit</a> · <a href="docs/data/link-power/link-pdn-board-only.csv" download>Impedance data</a> · <a href="docs/data/link-power/manifest.json" download>Run record</a> · <a href="docs/LINK_POWER_EVIDENCE.md">How it was checked</a></p>
+<div class="warn"><strong>Model boundary:</strong> every value is illustrative and belongs to no product. The regulator is a fixed resistance and inductance, capacitors keep their full value under bias, and the planes are lumped. The real die and package values come from the chip vendor's power model. Ask for it early.</div>
+</div>
+
+<div class="lab">
+<h3>Lab — decide whose problem it is</h3>
+<ol>
+<li>Meet the target up to 5 MHz with the fewest board parts. Then read the last peak again: it has grown. Say what your saving cost.</li>
+<li>Reset the board. Find how many package capacitors bring the last peak under 20 mΩ, then under 15 mΩ. Describe the trend.</li>
+<li>Raise the die capacitance from 200 to 400 nF with no package capacitors. The peak falls from 78 to 40 mΩ. Explain the direction of the frequency change.</li>
+<li>Open the switched-load circuit in LTspice. Make the load switch at half the peak frequency by doubling both the pulse width and the period. Predict the droop first. Then double only the period. The droop is larger this time: a narrow pulse has a strong second harmonic, and it lands on the peak.</li>
+<li>Write one paragraph to the chip vendor asking for what you need: die capacitance, package inductance and the fastest load step.</li>
+</ol>
+</div>
+
+<div class="card"><h3>Before you sign off a core rail</h3><div id="pw-check"></div></div>
+<div class="card"><h3>Practice</h3><div id="pw-ex"></div></div>
+<div class="card"><p>Related: <a href="#module-29/lesson-9">placing the capacitors near a BGA</a>, and <a href="#module-11/lesson-15">tolerance analysis</a> for the DC share of the budget.</p></div>
+</div>
+<script>
+(function () {
+    const M = window.LinkPower, $ = id => document.getElementById(id);
+    M.ladderDiagram('pw-ladder');
+    const zOf = p => f => M.mag(M.pdnImpedance(f, p)) * 1e3;
+    function update() {
+        const p = {
+            ...M.PDN_DEFAULT, nBulk: Math.round(AD.num('pw-bulk')), nCer: Math.round(AD.num('pw-cer')),
+            nPkg: Math.round(AD.num('pw-pkg')), cDie: AD.num('pw-die') * 1e-9
+        };
+        const target = AD.num('pw-dv') / AD.num('pw-di'), z = zOf(p);
+        let low = { f: 0, z: 0 };
+        for (let i = 0; i <= 600; i++) { const f = 1e3 * 5000 ** (i / 600), v = z(f); if (v > low.z) low = { f, z: v }; }
+        const last = M.pdnPeaks(p, 5e6, 1e9).pop(), hz = f => f >= 1e6 ? (f / 1e6).toFixed(f < 1e7 ? 1 : 0) + ' MHz' : (f / 1e3).toFixed(0) + ' kHz';
+        AD.setText('pw-target', Number(target.toPrecision(3)) + ' mΩ');
+        AD.setText('pw-low', `${low.z.toFixed(1)} mΩ at ${hz(low.f)}`);
+        AD.setText('pw-peak', last ? `${(last.z * 1e3).toFixed(0)} mΩ at ${hz(last.f)}` : 'None above 5 MHz');
+        const board = low.z <= target, chip = !last || last.z * 1e3 <= target;
+        const best = M.pdnPeaks({ ...p, nCer: 1e6 }, 5e6, 1e9).pop(), floor = best ? best.z * 1e3 : 0;
+        AD.setText('pw-verdict', (board ? 'The board meets the target up to 5 MHz. ' : 'The board misses the target below 5 MHz: change the regulator, bulk or ceramics. ')
+            + (chip ? 'The last peak is under the target too.' : `The last peak is ${(last.z * 1e3 / target).toFixed(1)} times the target. ` + (floor > target
+                ? `Unlimited board ceramics would still leave ${floor.toFixed(0)} mΩ, so the rest is up to the package and die.`
+                : 'More board ceramics can fix this one.')));
+        M.plotImpedance($('pw-canvas'), {
+            target, curves: [
+                { label: 'Default network', color: '#8b9eae', dash: [7, 5], fn: zOf(M.PDN_DEFAULT) },
+                { label: 'Your network', color: '#ffce71', fn: z }]
+        });
+    }
+    ['pw-bulk', 'pw-cer', 'pw-pkg', 'pw-die', 'pw-dv', 'pw-di'].forEach(id => $(id).addEventListener('input', update));
+    update();
+
+    new ChecklistWidget('pw-check', {
+        title: 'Core rail sign-off', items: [
+            { id: 'conv', text: 'Target written with its ΔV share, ΔI step and frequency band', category: 'Target' },
+            { id: 'dc', text: 'DC accuracy and IR drop budgeted separately', category: 'Target' },
+            { id: 'model', text: 'Package and die model requested from the chip vendor', category: 'Model' },
+            { id: 'bias', text: 'Capacitors modelled at the rail voltage, not at their printed value', category: 'Model' },
+            { id: 'peaks', text: 'Every peak listed with its frequency and its owner', category: 'Result' },
+            { id: 'burst', text: 'Load switched at each peak frequency, not only a single step', category: 'Result' }
+        ]
+    });
+    new ExerciseWidget('pw-ex', {
+        exercises: [
+            { id: 'e1', title: 'Target with a budget', problem: 'A 1.1 V rail has ±5% total tolerance. DC accuracy takes 1.5% and IR drop 1%. The load steps by 8 A. Find the target impedance.', hints: ['Only the AC share counts', 'Convert the percentage to millivolts'], answer: 'The AC share is 5 − 1.5 − 1 = 2.5% of 1.1 V = 27.5 mV. Divided by 8 A that is 3.4 mΩ. Using the full 5% would have given 6.9 mΩ, twice as loose as the rail can stand.' },
+            { id: 'e2', title: 'Board or package?', problem: 'A rail shows a 30 mΩ peak at 90 MHz. A colleague wants to add forty 100 nF capacitors around the BGA. Respond.', hints: ['What lies between those capacitors and the die?', 'Which loop sets a peak near 90 MHz?'], answer: 'The peak is in the range where package and die resonate. Board capacitors reach the die through the balls, package planes and bumps, and that inductance does not change when you add parts. They lower the peak at first and then stop helping, because that inductance stays. First get the package and die model, then check package capacitors, more power and ground balls in parallel, and a slower load step. Keep the board parts the vendor requires.' },
+            { id: 'e3', title: 'Capacitance to hide an inductance', problem: 'A die sees 40 pH back to its package capacitors and needs 5 mΩ. How much die capacitance makes the handover flat?', hints: ['C = L / Z²'], answer: '40 pH / (5 mΩ)² = 1.6 µF, and each branch also needs about 5 mΩ of resistance. With 1 mΩ in each branch the same parts peak at 13 mΩ. With less capacitance than 1.6 µF, expect a peak whatever the resistance.' },
+            { id: 'e4', title: 'The failure that only one program shows', problem: 'A board passes every power test and crashes when one customer program runs. The average current is normal. What do you check?', hints: ['What can a program change about the load?', 'Compare one step with a rhythm'], answer: 'Check whether the program alternates between heavy and light work at a rate near an impedance peak. Measure the rail at the die sense pins with a fast probe while that program runs, look at the spectrum of the noise, and compare its strongest frequency with the peaks of the impedance curve. If they match, change the rhythm in software as a test, then lower the peak.' }
+        ]
+    });
+})();
+</script>
