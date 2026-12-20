@@ -224,7 +224,8 @@
     }
 
     /**
-     * The light-filled shape a text element sits on, or null.
+     * The colour a text element really sits on: the dark page with every filled
+     * shape under the text blended over it, in drawing order.
      *
      * Returns the colour rather than a boolean, because knowing there IS a
      * panel is only half the problem: text on a pale callout box needs DARK
@@ -232,26 +233,64 @@
      * unstyled labels, leaving those alone made them vanish into the panel
      * instead of into the page. Both directions have to be handled.
      */
-    function lightPanelUnder(svg, textEl) {
+    function backdrop(svg, textEl) {
         let tb;
-        try { tb = textEl.getBBox(); } catch (e) { return null; }
-        if (!tb || !tb.width) return null;
-        const cx = tb.x + tb.width / 2;
-        const cy = tb.y + tb.height / 2;
+        try { tb = textEl.getBBox(); } catch (e) { return PAGE_BG; }
+        if (!tb || !tb.width) return PAGE_BG;
+        // Each symbol sits in a group that is moved into place, so the label and a
+        // shape are measured in different coordinates. Compare them on the page.
+        const at = onPage(textEl, tb.x + tb.width / 2, tb.y + tb.height / 2);
         const shapes = svg.querySelectorAll('rect, circle, ellipse, polygon, path');
-        let best = null;
+        let seen = PAGE_BG;
         for (const s of shapes) {
             const f = s.getAttribute('fill');
             if (!f || f === 'none') continue;
             const rgb = hexToRgb(f);
             if (!rgb) continue;
-            if (relLum(rgb) < 0.35) continue;          // not a light panel
             let b;
             try { b = s.getBBox(); } catch (e) { continue; }
-            if (cx >= b.x && cx <= b.x + b.width &&
-                cy >= b.y && cy <= b.y + b.height) best = rgb;   // last wins
+            let under = insideFill(svg, s, at);
+            if (under === null) {
+                const p = onPage(s, b.x, b.y), q = onPage(s, b.x + b.width, b.y + b.height);
+                under = at.x >= Math.min(p.x, q.x) && at.x <= Math.max(p.x, q.x) &&
+                        at.y >= Math.min(p.y, q.y) && at.y <= Math.max(p.y, q.y);
+            }
+            if (!under) continue;
+            const a = solidity(s, svg);
+            seen = seen.map((v, i) => v * (1 - a) + rgb[i] * a);
         }
-        return best;
+        return seen;
+    }
+
+    /** How solid a shape's fill is, 0 to 1, with the opacity of the groups around it. */
+    function solidity(s, svg) {
+        const part = (el, name, prop) => {
+            let v;
+            try { v = getComputedStyle(el)[prop]; } catch (e) { /* use the attribute */ }
+            if (v === undefined || v === '') v = el.getAttribute(name);
+            return v === null || v === '' || isNaN(Number(v)) ? 1 : Number(v);
+        };
+        let a = part(s, 'fill-opacity', 'fillOpacity') * part(s, 'opacity', 'opacity');
+        for (let g = s.parentNode; g && g !== svg && g.getAttribute; g = g.parentNode) a *= part(g, 'opacity', 'opacity');
+        return a;
+    }
+
+    /** Where a point in an element's own coordinates lands on the page. */
+    function onPage(el, x, y) {
+        const m = el.getScreenCTM && el.getScreenCTM();
+        return m ? { x: m.a * x + m.c * y + m.e, y: m.b * x + m.d * y + m.f } : { x, y };
+    }
+
+    /** Is a point on the page inside a shape's true outline? Null if the browser cannot say. */
+    function insideFill(svg, s, at) {
+        if (!s.isPointInFill) return null;
+        try {
+            const m = s.getScreenCTM && s.getScreenCTM();
+            if (!m || !svg.createSVGPoint) return s.isPointInFill(at);
+            const p = svg.createSVGPoint();
+            p.x = at.x; p.y = at.y;
+            return s.isPointInFill(p.matrixTransform(m.inverse()));
+        } catch (e) { return null; }
     }
 
     const PANEL_INK = '#1b2430';
@@ -295,21 +334,18 @@
                     fill = normaliseColour(fill);
                 }
                 if (fill && fill !== 'none') {
-                    const panel = lightPanelUnder(svg, el);
-                    if (panel) {
-                        // On a pale callout, ink must be dark. Only intervene
-                        // when the current colour actually fails against it.
-                        const rgb = hexToRgb(fill);
-                        if (rgb && contrast(rgb, panel) < MIN_CONTRAST) {
-                            el.style.fill = PANEL_INK;
-                            el.setAttribute('data-contrast-fixed', fill);
+                    // Only intervene when the current colour fails against what
+                    // is really behind the text. Keep its hue where that works;
+                    // otherwise use whichever ink, dark or pale, reads better.
+                    const panel = backdrop(svg, el);
+                    const rgb = hexToRgb(fill);
+                    if (rgb && contrast(rgb, panel) < MIN_CONTRAST) {
+                        let ink = brighten(fill);
+                        if (!ink || contrast(hexToRgb(ink), panel) < MIN_CONTRAST) {
+                            ink = contrast(hexToRgb(PANEL_INK), panel) > contrast(hexToRgb(NEUTRAL_INK), panel) ? PANEL_INK : NEUTRAL_INK;
                         }
-                    } else {
-                        const fixed = brighten(fill);
-                        if (fixed) {
-                            el.style.fill = fixed;
-                            el.setAttribute('data-contrast-fixed', fill);
-                        }
+                        el.style.fill = ink;
+                        el.setAttribute('data-contrast-fixed', fill);
                     }
                 }
             }
@@ -351,6 +387,9 @@
         if (!root) return;
         const svgs = root.querySelectorAll('svg.circuit-diagram, svg.circuit-svg, svg');
         svgs.forEach(svg => {
+            // Figures from grid-art.js are drawn for this background and tested for
+            // layout at phone width, so they are left exactly as drawn.
+            if (svg.classList.contains('ga')) return;
             normalizeSvg(svg);
             normalizeContrast(svg);
             fitContent(svg);

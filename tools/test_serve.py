@@ -1,4 +1,5 @@
 """HTTP regression tests for the local launcher's public-file boundary."""
+import concurrent.futures
 import http.client
 import tempfile
 import threading
@@ -54,6 +55,22 @@ class PublicServerTests(unittest.TestCase):
                          "/assets/%5c../notes.txt", "/assets/%00", "/assets/"):
                 with self.subTest(path=path, method=method):
                     self.assertEqual(self.request(path, method)[0], 404)
+
+    def test_several_browsers_at_once_lose_nothing(self):
+        # One page asks for about 25 files; a few browsers opening together
+        # must not have any of them refused.
+        together = threading.Barrier(60)
+
+        def ask(_):
+            together.wait()
+            try:
+                return self.request("/assets/app.js")[0]
+            except OSError as error:
+                return type(error).__name__
+
+        with concurrent.futures.ThreadPoolExecutor(60) as pool:
+            answers = [a for _ in range(3) for a in pool.map(ask, range(60))]
+        self.assertEqual([a for a in answers if a != 200], [])
 
     def test_symlink_cannot_expose_private_content(self):
         link = self.root / "assets" / "private"

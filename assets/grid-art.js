@@ -1,0 +1,248 @@
+/* grid-art.js - a small drawing kit for the power-grid lessons (Module 27).
+
+   Every function returns SVG markup, so a figure is a plain function of its
+   numbers: it can be redrawn when a control moves, and tested without a browser
+   (tools/test-grid-figures.js checks every figure drawn with it).
+
+   What does NOT belong here: circuits. A one-line or schematic goes through
+   ComponentModels.diagram(), whose symbols and nets have their own checks. The
+   result is an SVG string too, so panels() and steps() below accept it.
+
+   Sizes. A figure is drawn in its own units and scaled to the column, so a
+   label that is 13 units high in a 320-unit panel is readable on a phone, and
+   the same label in a 600-unit drawing is not. Use panels of about 300 units,
+   which stack on a phone, and 15-unit text in the rare wide drawing. */
+(function (root) {
+    'use strict';
+
+    const INK = {
+        text: '#e6edf3', soft: '#9fb0c0', faint: '#3b4d66', wire: '#6ee7ff',
+        hot: '#fb7185', warn: '#fbbf24', ok: '#34d399', violet: '#a78bfa',
+        steel: '#8aa0b8', fill: '#16233a', earth: '#1c2a3d', water: '#123a5a', bg: '#0b0f16'
+    };
+    const n = v => { const r = Math.round(v * 100) / 100; return Object.is(r, -0) ? 0 : r; };
+    const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const join = parts => parts.flat(Infinity).filter(Boolean).join('');
+    /* o.mark names an element so that a test can find it and measure it. */
+    const mark = o => o.mark ? ` data-mark="${esc(o.mark)}"` : '';
+    const stroke = (o, color, width) => ` stroke="${o.color || color}" stroke-width="${o.width || width}"` +
+        (o.dash ? ` stroke-dasharray="${o.dash}"` : '') + (o.opacity ? ` opacity="${o.opacity}"` : '');
+
+    // ---------- Basic marks ----------
+    /* Text carries a dark outline so a line passing behind it does not make it
+       unreadable. Inside a filled box pass plain: true. */
+    function text(x, y, s, o = {}) {
+        const size = o.size || 13;
+        return [].concat(s).map((line, i) =>
+            `<text x="${n(x)}" y="${n(y + i * size * 1.25)}" font-size="${size}" text-anchor="${o.anchor || 'middle'}" fill="${o.color || INK.text}"` +
+            (o.bold ? ' font-weight="600"' : '') + mark(o) +
+            // In a style, because schematic-normalize.js brightens dark stroke attributes.
+            (o.plain ? '' : ` style="paint-order:stroke;stroke:${INK.bg};stroke-width:3px;stroke-linejoin:round"`) +
+            `>${esc(line)}</text>`).join('');
+    }
+    /* A solid arrowhead with its tip at (x, y), pointing along (dx, dy). */
+    function head(x, y, dx, dy, color, size = 8) {
+        const d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, bx = x - ux * size, by = y - uy * size, w = size * 0.42;
+        return `<polygon points="${n(x)},${n(y)} ${n(bx - uy * w)},${n(by + ux * w)} ${n(bx + uy * w)},${n(by - ux * w)}" fill="${color}"/>`;
+    }
+    /* arrow: 'end', 'start' or 'both'. */
+    function line(x1, y1, x2, y2, o = {}) {
+        const c = o.color || INK.soft;
+        return `<line x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}"${stroke(o, INK.soft, 1.6)} stroke-linecap="round"${mark(o)}/>` +
+            (o.arrow === 'end' || o.arrow === 'both' ? head(x2, y2, x2 - x1, y2 - y1, c) : '') +
+            (o.arrow === 'start' || o.arrow === 'both' ? head(x1, y1, x1 - x2, y1 - y2, c) : '');
+    }
+    const path = (d, o = {}) => `<path d="${d}" fill="${o.fill || 'none'}"${stroke(o, INK.soft, 1.8)} stroke-linecap="round" stroke-linejoin="round"${mark(o)}/>`;
+    const poly = (pts, o = {}) => path('M ' + pts.map(p => `${n(p[0])} ${n(p[1])}`).join(' L ') + (o.close ? ' Z' : ''), o);
+    const rect = (x, y, w, h, o = {}) => `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" rx="${o.r === undefined ? 3 : o.r}" fill="${o.fill || 'none'}"${stroke(o, 'none', 1.6)}${mark(o)}/>`;
+    const circle = (x, y, r, o = {}) => `<circle cx="${n(x)}" cy="${n(y)}" r="${n(r)}" fill="${o.fill || 'none'}"${stroke(o, 'none', 1.6)}${mark(o)}/>`;
+
+    /* A dimension: arrows at both ends and a label beside the middle.
+       side: 'left' | 'right' for an upright one, 'over' | 'under' for a flat one. */
+    function dim(x1, y1, x2, y2, label, o = {}) {
+        const size = o.size || 13, rows = [].concat(label), mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+        const side = o.side || (Math.abs(x2 - x1) < Math.abs(y2 - y1) ? 'right' : 'over');
+        const top = my - (rows.length - 1) * size * 0.625 + size * 0.35;
+        const at = { right: [mx + 8, top, 'start'], left: [mx - 8, top, 'end'], over: [mx, my - 7 - (rows.length - 1) * size * 1.25, 'middle'], under: [mx, my + size + 5, 'middle'] }[side];
+        return line(x1, y1, x2, y2, { color: o.color || INK.warn, width: 1.4, dash: o.dash, arrow: 'both', mark: o.mark }) +
+            text(at[0], at[1], rows, { size, anchor: at[2], color: o.color || INK.warn, bold: o.bold });
+    }
+    /* A labelled block. Circuit parts have symbols of their own; this is for
+       things that do not: a step, a company, a control room. */
+    function box(x, y, w, h, label, o = {}) {
+        const size = o.size || 13, rows = [].concat(label);
+        return rect(x, y, w, h, { fill: o.fill || INK.fill, color: o.color || INK.steel, r: 6, width: o.width, dash: o.dash, mark: o.mark }) +
+            text(x + w / 2, y + h / 2 - (rows.length - 1) * size * 0.625 + size * 0.35, rows, { size, plain: true, color: o.ink, bold: o.bold });
+    }
+
+    // ---------- Scenery ----------
+    const ground = (x1, x2, y, depth = 12) => rect(x1, y, x2 - x1, depth, { fill: INK.earth, r: 0 }) + line(x1, y, x2, y, { color: INK.soft, width: 1.6, mark: 'ground' });
+    const water = (x1, x2, y, depth = 18) => rect(x1, y, x2 - x1, depth, { fill: INK.water, r: 0 }) + line(x1, y, x2, y, { color: '#4aa8e0', width: 1.6, mark: 'ground' });
+    /* A hanging conductor. The parabola S = wL^2/8T is exactly a quadratic curve
+       whose control point lies 2S below the middle of the chord. */
+    const hang = (x1, y1, x2, y2, sag, o = {}) => path(`M ${n(x1)} ${n(y1)} Q ${n((x1 + x2) / 2)} ${n((y1 + y2) / 2 + 2 * sag)} ${n(x2)} ${n(y2)}`, Object.assign({ color: INK.wire, width: 2.2 }, o));
+    /* A string of insulator discs hanging from (x, y). */
+    function insulator(x, y, length, discs = 5, o = {}) {
+        const gap = length / (discs + 1), w = o.size || 5;
+        let s = line(x, y, x, y + length, { color: INK.steel, width: 1.4 });
+        for (let i = 1; i <= discs; i++) s += line(x - w, y + i * gap, x + w, y + i * gap, { color: o.color || '#c9d7e6', width: 2.6 });
+        return `<g data-art="insulator">${s}</g>`;
+    }
+
+    /* The same string pulled level by the wire, as at the end of a line section:
+       from (x, y) to the right, or to the left with dir = -1. */
+    const strain = (x, y, length, dir = 1, discs = 3, o = {}) => `<g transform="translate(${n(x)} ${n(y)}) rotate(${-90 * dir})">${insulator(0, 0, length, discs, o)}</g>`;
+
+    /* Pictures of things, each drawn 100 units tall on its own ground line and
+       scaled to the height asked for, so a 14 ft truck really is 14 ft tall on
+       the drawing's scale. x is the middle, y the ground. */
+    const art = (name, x, y, h, body) => `<g data-art="${name}" data-height="${n(h)}" transform="translate(${n(x)} ${n(y)}) scale(${n(h) / 100})">${body}</g>`;
+    const fine = { vector: ' vector-effect="non-scaling-stroke"' };
+    const shape = (d, fill, color = INK.steel, width = 1.4) => `<path d="${d}" fill="${fill}" stroke="${color}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round"${fine.vector}/>`;
+    const disc = (x, y, r, fill, color = INK.steel) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="${color}" stroke-width="1.4"${fine.vector}/>`;
+    const truck = (x, y, h) => art('truck', x, y, h,
+        shape('M -96 -100 H 34 V -18 H -96 Z', '#24364f') +
+        shape('M 40 -78 H 68 L 88 -50 L 97 -45 V -18 H 40 Z', '#31486a') +
+        shape('M 52 -70 H 66 L 80 -50 H 52 Z', '#0b1a2c') +
+        shape('M -96 -18 H 97', 'none') +
+        [-70, -42, 66].map(c => disc(c, -13, 13, '#0b0f16') + disc(c, -13, 5, INK.steel)).join(''));
+    const person = (x, y, h, color = '#c9d7e6') => art('person', x, y, h,
+        disc(0, -91, 9, color, color) +
+        shape('M -11 -78 H 11 L 14 -40 H 8 L 8 0 H 1 L 0 -36 L -1 0 H -8 L -8 -40 H -14 Z', color, color));
+    const loco = (x, y, h) => art('locomotive', x, y, h,
+        shape('M -36 -14 V -84 Q -34 -100 0 -100 Q 34 -100 36 -84 V -14 Z', '#31486a') +
+        shape('M -26 -80 H -4 V -60 H -26 Z', '#0b1a2c') + shape('M 4 -80 H 26 V -60 H 4 Z', '#0b1a2c') +
+        disc(0, -90, 4, INK.warn, INK.warn) + shape('M -36 -38 H 36', 'none', INK.warn, 2) +
+        shape('M -38 -14 H 38 L 30 -5 H -30 Z', '#24364f') + shape('M -26 -5 V 0 M 26 -5 V 0', 'none', INK.steel, 4));
+    const boat = (x, y, h) => art('boat', x, y, h,
+        shape('M -90 -26 H 92 L 70 0 H -78 Z', '#31486a') + shape('M -30 -26 V -62 H 22 L 40 -26 Z', '#24364f') +
+        shape('M -22 -56 H 17 L 26 -36 H -22 Z', '#0b1a2c') + shape('M -8 -62 V -100', 'none', INK.steel, 2));
+    const sailboat = (x, y, h) => art('sailboat', x, y, h,
+        shape('M 0 -100 V -12', 'none', '#c9d7e6', 2) + shape('M 3 -97 Q 34 -50 33 -18 H 3 Z', '#c9d7e6') +
+        shape('M -3 -90 Q -14 -45 -24 -18 H -3 Z', '#9fb0c0') + shape('M -34 -12 H 38 L 26 0 H -24 Z', '#31486a'));
+    /* A support seen from beside the line: a narrow tapered lattice mast.
+       hang: the wire attaches at height h, at the foot of an insulator string of
+       this length, and the steel reaches that much higher. A bare top is only
+       for a mast that carries nothing or a shield wire. */
+    function mast(x, y, h, o = {}) {
+        if (o.hang) return mast(x, y, h + o.hang, Object.assign({}, o, { hang: 0 })) +
+            insulator(x, y - h - o.hang, o.hang - 1, o.discs || 3, { size: o.size || 4 }) + circle(x, y - h, 2.6, { fill: INK.wire, mark: 'clamp' });
+        const w = o.base || 18, t = o.top || 7, bays = o.bays || Math.max(3, Math.round(h / 26)), half = k => (w + (t - w) * k) / 2;
+        let s = poly([[x - w / 2, y], [x - t / 2, y - h], [x + t / 2, y - h], [x + w / 2, y]], { color: INK.steel, width: 1.6 });
+        for (let i = 0; i < bays; i++) {
+            const a = i / bays, b = (i + 1) / bays;
+            s += line(x - half(a), y - h * a, x + half(b), y - h * b, { color: INK.steel, width: 1 }) + line(x + half(a), y - h * a, x - half(b), y - h * b, { color: INK.steel, width: 1 });
+        }
+        return `<g data-art="mast">${s}</g>`;
+    }
+    /* Two supports seen along the line, where the conductors are clear of the
+       steel. hframe: one circuit, three phases level, the middle one between the
+       poles. double: two circuits, one each side of a lattice body, the phases
+       one above another. phases(kind, x, y, h) says where the conductors hang
+       and shields(...) where the two shield wires sit. */
+    const SHAPE = {
+        hframe: { top: 0.86, drop: 0.1, arms: [[0.86, 0.4]] },
+        double: { drop: 0.09, arms: [[0.86, 0.2], [0.70, 0.27], [0.54, 0.2]] }
+    };
+    const arms = (kind, h) => SHAPE[kind].arms.map(a => [a[0] * h, a[1] * h]);
+    const phases = (kind, x, y, h) => arms(kind, h).flatMap(([up, out]) => (kind === 'hframe' ? [-1, 0, 1] : [-1, 1]).map(i => [x + i * out, y - up + SHAPE[kind].drop * h]));
+    const shields = (kind, x, y, h) => kind === 'hframe' ? [[x - 0.2 * h, y - h], [x + 0.2 * h, y - h]] : [[x - 0.14 * h, y - h], [x + 0.14 * h, y - h]];
+    function tower(kind, x, y, h) {
+        const steel = (pts, width = 1.6) => poly(pts, { color: INK.steel, width });
+        let s = '';
+        if (kind === 'hframe') {
+            const p = 0.2 * h, a = 0.4 * h + 4, up = SHAPE.hframe.top * h;
+            s = steel([[x - p, y], [x - p, y - h]], 4) + steel([[x + p, y], [x + p, y - h]], 4) + steel([[x - a, y - up], [x + a, y - up]], 4) +
+                steel([[x - p, y - 0.36 * h], [x + p, y - 0.72 * h]], 1.2) + steel([[x + p, y - 0.36 * h], [x - p, y - 0.72 * h]], 1.2);
+        } else {
+            const half = k => (0.13 - 0.09 * k) * h, body = 0.9;
+            s = steel([[x - half(0), y], [x - half(1), y - body * h], [x + half(1), y - body * h], [x + half(0), y]]);
+            for (let i = 0; i < 7; i++) {
+                const a = i / 7, b = (i + 1) / 7, at = k => y - k * body * h;
+                s += steel([[x - half(a), at(a)], [x + half(b), at(b)]], 1) + steel([[x + half(a), at(a)], [x - half(b), at(b)]], 1);
+            }
+            arms(kind, h).forEach(([up, out]) => [-1, 1].forEach(i => { const w = half(up / h / body); s += steel([[x + i * w, y - up - 0.05 * h], [x + i * out, y - up], [x + i * w, y - up]], 1.4); }));
+            [-1, 1].forEach(i => { s += steel([[x + i * half(1), y - body * h], [x + i * 0.14 * h, y - h], [x, y - body * h]], 1.4); });
+        }
+        return `<g data-art="tower">${s}</g>` + phases(kind, x, y, h).map(p => insulator(p[0], p[1] - SHAPE[kind].drop * h, SHAPE[kind].drop * h, 4, { size: h * 0.018 + 2 })).join('');
+    }
+    /* Earth symbol: the IEC three-bar ground, for pictures of equipment. */
+    const earth = (x, y, o = {}) => `<g data-art="earth">${[10, 6.5, 3].map((w, i) => line(x - w, y + i * 4, x + w, y + i * 4, { color: o.color || INK.ok, width: 1.8 })).join('')}</g>`;
+
+    // ---------- Frames ----------
+    /* A complete figure. title is read out by screen readers, so say what the
+       picture shows, not what it is called. max is its widest size on screen. */
+    function svg(w, h, title, ...parts) {
+        return `<svg viewBox="0 0 ${n(w)} ${n(h)}" class="ga" role="img" aria-label="${esc(title)}" style="max-width:${n(w * 1.35)}px">${join(parts)}</svg>`;
+    }
+    const hostOf = host => typeof host === 'string' ? document.getElementById(host) : host;
+    /* Small pictures side by side, each with a short caption. They stack on a
+       phone. list: [{ svg, title, text }]; text may hold simple HTML.
+       o.min is the narrowest a picture may get, o.cols the most in one row. */
+    function panels(host, list, o = {}) {
+        const el = hostOf(host);
+        if (!el) return;
+        const cols = o.cols || (list.length <= 3 ? list.length : list.length === 4 ? 2 : 3);   // no short last row
+        el.innerHTML = `<div class="ga-panels" style="--ga-min:${o.min || 250}px;--ga-cols:${cols}">` + list.map(p =>
+            `<figure class="ga-panel">${p.svg}<figcaption>${p.title ? `<strong>${p.title}</strong>` : ''}${p.text || ''}</figcaption></figure>`).join('') + '</div>';
+    }
+    /* One picture that advances a step at a time.
+       list: [{ title, text, svg }]. Returns a function that shows step i. */
+    function steps(host, list, o = {}) {
+        const el = hostOf(host);
+        if (!el) return () => {};
+        const make = (tag, cls, txt) => { const e = document.createElement(tag); e.className = cls; if (txt) e.textContent = txt; return e; };
+        const frame = make('div', 'ga-steps'), pic = make('div', 'ga-step-picture'), bar = make('div', 'ga-step-bar'), say = make('div', 'ga-step-text');
+        const back = make('button', 'ga-step-button', 'Back'), next = make('button', 'ga-step-button ga-step-next', 'Next'), where = make('span', 'ga-step-count');
+        back.type = next.type = 'button';
+        say.setAttribute('aria-live', 'polite');
+        let at = 0;
+        function show(i) {
+            at = Math.max(0, Math.min(list.length - 1, i));
+            const s = list[at];
+            pic.innerHTML = s.svg;
+            say.innerHTML = `<strong>${s.title}</strong> ${s.text || ''}`;
+            where.textContent = `${o.word || 'Step'} ${at + 1} of ${list.length}`;
+            back.disabled = at === 0;
+            next.disabled = at === list.length - 1;
+            if (o.onshow) o.onshow(at);
+        }
+        back.addEventListener('click', () => show(at - 1));
+        next.addEventListener('click', () => show(at + 1));
+        [back, where, next].forEach(e => bar.appendChild(e));
+        [pic, say, bar].forEach(e => frame.appendChild(e));
+        el.innerHTML = '';
+        el.appendChild(frame);
+        show(0);
+        return show;
+    }
+
+    /**
+     * A chart is drawn at a fixed width and shrunk to fit the screen, and its
+     * text shrinks with it: 10 px becomes 5 on a phone. Multiply chart font
+     * sizes by this. It is 1 at full width and never more than 2.
+     */
+    function textScale(canvas) {
+        return Math.max(1, Math.min(2, canvas.width / (canvas.clientWidth || canvas.width)));
+    }
+
+    /** Draw a chart again when its width on the screen changes, for textScale. */
+    function redraw(canvas, draw) {
+        if (!canvas || typeof ResizeObserver === 'undefined') return;
+        let scale = textScale(canvas);
+        new ResizeObserver(() => {
+            const now = textScale(canvas);
+            if (Math.abs(now - scale) < 0.02) return;
+            scale = now;
+            draw();
+        }).observe(canvas);
+    }
+
+    const api = {
+        textScale, redraw,
+        INK, text, head, line, path, poly, rect, circle, dim, box, ground, water, hang, insulator, strain,
+        truck, person, loco, boat, sailboat, mast, tower, phases, shields, earth, svg, panels, steps
+    };
+    if (typeof module !== 'undefined' && module.exports) module.exports = api;
+    root.GridArt = api;
+})(typeof window !== 'undefined' ? window : globalThis);

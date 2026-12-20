@@ -206,7 +206,7 @@ index.html               The application shell and welcome screen
 components.html          Searchable symbol + parameter reference
 assets/
   ad-framework.js        AD namespace: parsing, waveform generation, DSP, canvas plotting
-  component-models.js    Component model catalog — 67 symbols, ported from circuit_toy
+  component-models.js    Component model catalog — 69 symbols, ported from circuit_toy
   schematic-svg.js       Schematic engine: symbol drawing, DRC, pre-built circuit generators
   schematic-normalize.js Post-render normalisation of hand-written lesson SVGs
   curriculum.js          Curriculum data + AppState, Navigation and Router
@@ -279,7 +279,7 @@ it works.
 ## The component model catalog
 
 `assets/component-models.js` is the single source of truth for schematic symbols. It holds
-**67 components across 12 categories**, each carrying geometry, electrical parameters,
+**69 components across 12 categories**, each carrying geometry, electrical parameters,
 governing equations, and study notes.
 
 The models are ported from the component system in **circuit_toy**, a C/SDL2 circuit simulator

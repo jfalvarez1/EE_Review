@@ -104,6 +104,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 class Server(socketserver.ThreadingTCPServer):
     daemon_threads = True
 
+    # A page asks for about 25 files at once. With the default queue of 5, a few
+    # browsers opening together had a third of their requests refused, and a
+    # lesson whose script went missing drew nothing.
+    request_queue_size = 128
+
     # SO_REUSEADDR does not mean the same thing on both platforms. On POSIX it
     # allows rebinding a port still in TIME_WAIT, which is what you want when
     # restarting a server you just stopped. On Windows it allows binding a port

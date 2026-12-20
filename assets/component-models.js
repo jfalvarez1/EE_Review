@@ -188,7 +188,7 @@ const ComponentModels = (() => {
      * Turn one drawing op into SVG markup.
      * `color` is the symbol's stroke colour; ops opt into fill explicitly.
      */
-    function opToSVG(op, color) {
+    function opToSVG(op, color, turn) {
         const kind = op[0];
         const solid = 'vector-effect="non-scaling-stroke"';
 
@@ -237,7 +237,15 @@ const ComponentModels = (() => {
                 const style = o.italic ? ' font-style="italic"' : '';
                 const weight = o.weight ? ` font-weight="${o.weight}"` : '';
                 const fill = o.color || color;
-                return `<text x="${n(op[1])}" y="${n(op[2])}" font-size="${size}" text-anchor="${anchor}"` +
+                // A letter inside a symbol is read, not turned: undo the symbol's
+                // rotation and mirroring about the middle of the letter.
+                let upright = '';
+                if (turn && (turn.rotate || turn.mirror)) {
+                    const half = String(op[3]).length * size * 0.3;
+                    const cx = n(op[1] + (anchor === 'start' ? half : anchor === 'end' ? -half : 0)), cy = n(op[2] - size * 0.35);
+                    upright = ` transform="translate(${cx} ${cy})${turn.mirror ? ' scale(-1 1)' : ''}${turn.rotate ? ` rotate(${n(-turn.rotate)})` : ''} translate(${-cx} ${-cy})"`;
+                }
+                return `<text x="${n(op[1])}" y="${n(op[2])}"${upright} font-size="${size}" text-anchor="${anchor}"` +
                        `${style}${weight} fill="${fill}" stroke="none" font-family="ui-sans-serif, system-ui, sans-serif">${esc(op[3])}</text>`;
             }
 
@@ -909,6 +917,74 @@ const ComponentModels = (() => {
             gotchas: ['Never open-circuit a current source: the model demands infinite voltage.']
         },
         spice: 'I{ref} {in} {out} DC {I}'
+    });
+
+    // Controlled sources. The diamond is the standard mark for a source whose
+    // value is set by a voltage or a current somewhere else in the circuit; a
+    // circle would say that it holds the value by itself.
+    define({
+        key: 'vcvs',
+        name: 'Controlled Voltage Source',
+        category: 'Sources',
+        refdes: 'E',
+        aliases: ['dependent voltage source', 'voltage-controlled voltage source', 'ccvs'],
+        pins: [
+            { name: 'plus', x: 0, y: -25, dir: 'N' },
+            { name: 'minus', x: 0, y: 25, dir: 'S' }
+        ],
+        body: { x: -17, y: -17, w: 34, h: 34 },
+        ops: [
+            ['line', 0, -25, 0, -17],
+            ['poly', [[0, -17], [17, 0], [0, 17], [-17, 0]]],
+            ['line', 0, 17, 0, 25],
+            ['line', -4, -6, 4, -6],
+            ['line', 0, -10, 0, -2],
+            ['line', -4, 7, 4, 7]
+        ],
+        params: [
+            { key: 'A', label: 'Gain', unit: 'V/V', typ: '100k', note: 'V/A when a current controls it' }
+        ],
+        equations: [
+            { name: 'Voltage controlled', expr: 'Vout = A x Vcontrol' },
+            { name: 'Current controlled', expr: 'Vout = Rm x Icontrol' }
+        ],
+        study: {
+            what: 'A voltage source whose value follows a voltage or a current elsewhere in the circuit. It is how a model draws gain.',
+            remember: ['An ideal op-amp is one of these: its output is the input difference times a very large gain.'],
+            gotchas: ['Do not switch it off when you apply superposition. Only independent sources are set to zero.']
+        }
+    });
+
+    define({
+        key: 'vccs',
+        name: 'Controlled Current Source',
+        category: 'Sources',
+        refdes: 'G',
+        aliases: ['dependent current source', 'voltage-controlled current source', 'cccs'],
+        pins: [
+            { name: 'out', x: 0, y: -25, dir: 'N' },
+            { name: 'in', x: 0, y: 25, dir: 'S' }
+        ],
+        body: { x: -17, y: -17, w: 34, h: 34 },
+        ops: [
+            ['line', 0, -25, 0, -17],
+            ['poly', [[0, -17], [17, 0], [0, 17], [-17, 0]]],
+            ['line', 0, 17, 0, 25],
+            ['line', 0, 10, 0, -4],
+            ['poly', [[0, -10], [-4, -3], [4, -3]], { fill: true }]
+        ],
+        params: [
+            { key: 'gm', label: 'Transconductance', unit: 'S', typ: '40m', note: 'A/A when a current controls it' }
+        ],
+        equations: [
+            { name: 'Voltage controlled', expr: 'Iout = gm x Vcontrol' },
+            { name: 'Current controlled', expr: 'Iout = beta x Icontrol' }
+        ],
+        study: {
+            what: 'A current source whose value follows a voltage or a current elsewhere in the circuit. Every small-signal transistor model has one.',
+            remember: ['The arrow points the way conventional current flows through the source.'],
+            gotchas: ['Do not switch it off when you apply superposition. Only independent sources are set to zero.']
+        }
     });
 
     define({
@@ -2417,11 +2493,12 @@ const ComponentModels = (() => {
             { name: 'b', x: 25, y: 0, dir: 'E' }
         ],
         body: { x: -14, y: -14, w: 28, h: 28 },
+        opDefaults: { letter: 'A' },
         ops: [
             ['line', -25, 0, -14, 0],
             ['circle', 0, 0, 14],
             ['line', 14, 0, 25, 0],
-            ['text', 0, 5, 'A', { size: 13, weight: 'bold' }]
+            ['text', 0, 5, '$letter', { size: 13, weight: 'bold' }]
         ],
         params: [
             { key: 'Rin', label: 'Input resistance', unit: 'ohm', typ: '10M', note: 'Voltmeter; ammeters are milliohms' },
@@ -2992,7 +3069,7 @@ const ComponentModels = (() => {
                 drawOp[3] = (supplied === undefined || supplied === null || supplied === '')
                     ? fallback : String(supplied);
             }
-            parts.push(opToSVG(drawOp, o.color));
+            parts.push(opToSVG(drawOp, o.color, o));
         }
 
         // Labels are emitted OUTSIDE the rotated group, so text always reads
@@ -3146,6 +3223,16 @@ const ComponentModels = (() => {
 
         const body = [];
 
+        // Outlines: the boundary of a device whose inside is being drawn, such
+        // as the triangle of an op-amp around its model. Not a conductor.
+        for (const o of (s.outlines || [])) {
+            const pts = o.concat([o[0]]);
+            const d = pts.map((p, i) => `${i ? 'L' : 'M'} ${n(p[0])} ${n(p[1])}`).join(' ') + ' Z';
+            body.push(`<path d="${d}" fill="${COLORS.component}" fill-opacity="0.06" ` +
+                      `stroke="${COLORS.component}" stroke-opacity="0.55" stroke-width="${STROKE}" ` +
+                      `stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`);
+        }
+
         // Wires first, so symbol bodies paint over any stub that runs under them.
         for (const pts of wires) {
             if (!pts || pts.length < 2) continue;
@@ -3188,6 +3275,20 @@ const ComponentModels = (() => {
         for (const d of dots) {
             body.push(`<circle cx="${n(d[0])}" cy="${n(d[1])}" r="3.5" ` +
                       `fill="${wireColor}" stroke="none"/>`);
+        }
+
+        // Opens: a wire that ends on purpose, because nothing is connected there.
+        for (const p of (s.opens || [])) {
+            body.push(`<circle cx="${n(p[0])}" cy="${n(p[1])}" r="4" fill="#0b0f16" ` +
+                      `stroke="${COLORS.signal}" stroke-width="${STROKE}" vector-effect="non-scaling-stroke"/>`);
+        }
+
+        // Arrows: the direction of a current, drawn on the wire it flows in.
+        // dir is the way the arrow points: 'N', 'S', 'E' or 'W'.
+        for (const a of (s.arrows || [])) {
+            const [ux, uy] = { E: [1, 0], W: [-1, 0], N: [0, -1], S: [0, 1] }[a.dir];
+            const pts = [[a.x + ux * 6, a.y + uy * 6], [a.x - ux * 6 - uy * 5, a.y - uy * 6 + ux * 5], [a.x - ux * 6 + uy * 5, a.y - uy * 6 - ux * 5]];
+            body.push(`<polygon points="${polyPoints(pts)}" fill="${COLORS.signal}" stroke="none"/>`);
         }
 
         for (const t of texts) {

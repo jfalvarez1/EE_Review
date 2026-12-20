@@ -228,7 +228,9 @@ function loadFrameworks() {
     const widgetsCode = fs.readFileSync(path.join(basePath, 'assets', 'widgets.js'), 'utf8');
     const schematicCode = fs.readFileSync(path.join(basePath, 'assets', 'schematic-svg.js'), 'utf8');
 
-    cachedFrameworks = { adCode, widgetsCode, schematicCode };
+    const sharedCode = ['grid-line-model.js', 'grid-art.js'].map(name => [name, fs.readFileSync(path.join(basePath, 'assets', name), 'utf8')]);
+
+    cachedFrameworks = { adCode, widgetsCode, schematicCode, sharedCode };
     return cachedFrameworks;
 }
 
@@ -308,13 +310,16 @@ function testLesson(lessonPath) {
     });
 
     try {
-        const { adCode, widgetsCode, schematicCode } = loadFrameworks();
+        const { adCode, widgetsCode, schematicCode, sharedCode } = loadFrameworks();
 
         const storagePath = path.join(__dirname, '..', 'assets', 'course-storage.js');
         new vm.Script(fs.readFileSync(storagePath, 'utf8'), { filename: storagePath }).runInContext(context);
         new vm.Script(adCode, { filename: 'ad-framework.js' }).runInContext(context);
         new vm.Script(widgetsCode, { filename: 'widgets.js' }).runInContext(context);
         new vm.Script(schematicCode, { filename: 'schematic-svg.js' }).runInContext(context);
+
+        for (const [name, code] of sharedCode) new vm.Script(code, { filename: name }).runInContext(context);
+        context.GridArt = context.window.GridArt;
 
         context.window.AD = context.AD;
 

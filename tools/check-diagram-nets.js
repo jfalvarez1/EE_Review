@@ -69,8 +69,8 @@ function pinsOf(part) {
         // its symbol and reported six perfectly good connections as floating -
         // which is how a checker loses the reader's trust.
         const mx = part.mirror ? -dx : dx;
-        const r = rot(mx, dy, part.rotate);
-        return { name: p.name || p.id || '?', x: part.x + r[0], y: part.y + r[1] };
+        const r = rot(mx, dy, part.rotate), k = part.scale || 1;
+        return { name: p.name || p.id || '?', x: part.x + r[0] * k, y: part.y + r[1] * k };
     });
 }
 
@@ -244,8 +244,10 @@ function checkFile(file) {
         const inBlock = (x, y) => blocks.some(b =>
             x >= b.x - b.w / 2 - 1 && x <= b.x + b.w / 2 + 1 &&
             y >= b.y - b.h / 2 - 1 && y <= b.y + b.h / 2 + 1);
+        /** An end listed in `opens` is drawn as an open terminal on purpose. */
+        const isOpen = (x, y) => (d.opens || []).some(p => p[0] === x && p[1] === y);
         const nearPart = (x, y) => parts.some(p =>
-            Math.abs(p.x - x) <= 25 && Math.abs(p.y - y) <= 25);
+            Math.abs(p.x - x) <= 25 * (p.scale || 1) && Math.abs(p.y - y) <= 25 * (p.scale || 1));
         /** A tap landing anywhere along a bus bar has landed on the bus. */
         const onBusbar = (x, y) => parts.some(p => {
             if (p.key !== 'busbar') return false;
@@ -338,7 +340,7 @@ function checkFile(file) {
             [w[0], w[w.length - 1]].forEach(e => {
                 if (pinAt.has(key(e[0], e[1]))) return;
                 if (onAnySeg(e[0], e[1], w)) return;
-                if (inBlock(e[0], e[1]) || nearPart(e[0], e[1]) || onBusbar(e[0], e[1])) return;
+                if (isOpen(e[0], e[1]) || inBlock(e[0], e[1]) || nearPart(e[0], e[1]) || onBusbar(e[0], e[1])) return;
                 findings.push({
                     tag, kind: 'FLOATING WIRE',
                     msg: 'endpoint (' + e[0] + ',' + e[1] + ') lands on nothing'
