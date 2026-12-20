@@ -502,13 +502,13 @@ const EXERCISES = {
                 {
                     id: 'E1-2',
                     type: 'numeric',
-                    question: 'At what frequency does a 10cm trace become a transmission line? (Assume tr = λ/10)',
-                    hint: 'Critical length ≈ λ/10. Speed in FR4 ≈ 15cm/ns',
-                    expected: 150e6, // 150 MHz
-                    tolerance: 0.2,
-                    unit: 'Hz',
-                    solution: 'λ/10 = 10cm → λ = 100cm. f = v/λ = 15cm/ns / 100cm = 0.15GHz = 150MHz',
-                    explanation: 'Above this frequency, treat the trace as a transmission line requiring termination.'
+                    question: 'At what rise time does a 10 cm FR4 trace reach its critical length?',
+                    hint: 'Critical length = tr × v / 2, where v ≈ 15 cm/ns for FR4',
+                    expected: 1.33,
+                    tolerance: 0.1,
+                    unit: 'ns',
+                    solution: 'tr = 2 × 10 cm / 15 cm/ns = 1.33 ns',
+                    explanation: 'With a faster edge the reflection reaches full height, whatever the clock frequency. Ringing starts earlier, so plan for termination from about 2 ns (5 cm per ns).'
                 }
             ],
             2: [
@@ -670,7 +670,7 @@ const EXERCISES = {
                     tolerance: 0.1,
                     unit: 'Hz',
                     solution: 'f = 1/(2π×√(0.5nH × 100nF)) = 1/(2π×√50ps) = 1/(2π × 7.07µs) = 22.5MHz',
-                    explanation: 'Above SRF, the capacitor looks inductive. Use multiple values to cover wide frequency range.'
+                    explanation: 'Above SRF the part looks like its mounted inductance, whatever its value. To go higher, shorten the loop or add parts in parallel.'
                 }
             ],
             2: [
@@ -1046,7 +1046,7 @@ const EXERCISES = {
                     question: 'When is transmission line analysis required?',
                     choices: [
                         { text: 'Always for any PCB trace', correct: false, explanation: 'Not necessary for slow signals or short traces.' },
-                        { text: 'When trace length > λ/10 (critical length)', correct: true, explanation: 'Correct! When the trace is electrically long compared to rise time.' },
+                        { text: 'When one-way delay is more than half the rise time (critical length)', correct: true, explanation: 'Correct! When the trace is electrically long compared to rise time.' },
                         { text: 'Only for RF circuits', correct: false, explanation: 'Digital circuits also need TL analysis for fast edges.' },
                         { text: 'Never - lumped analysis is always adequate', correct: false, explanation: 'Fast edges require distributed analysis.' }
                     ]
@@ -1055,12 +1055,12 @@ const EXERCISES = {
                     id: 'K1-3',
                     type: 'numeric',
                     question: 'Calculate critical length for 1ns rise time signal on FR4.',
-                    hint: 'Critical length = rise_time × v / 6, where v ≈ 15cm/ns for FR4',
-                    expected: 2.5,
-                    tolerance: 0.2,
+                    hint: 'Critical length = tr × v / 2, where v ≈ 15 cm/ns for FR4',
+                    expected: 7.5,
+                    tolerance: 0.1,
                     unit: 'cm',
-                    solution: 'Critical length ≈ 1ns × 15cm/ns / 6 = 2.5cm',
-                    explanation: 'Traces longer than this need termination or controlled impedance.'
+                    solution: 'Critical length = 1 ns × 15 cm/ns / 2 = 7.5 cm',
+                    explanation: 'Past this length the reflection returns after the edge has finished and reaches full height. Plan controlled impedance and termination from about 5 cm.'
                 }
             ],
             2: [

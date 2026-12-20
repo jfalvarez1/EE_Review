@@ -61,6 +61,8 @@ const GATING = [
      'coupled-winding equations, magnetic modes and current summation agree at equal common-mode inductance'],
     ['test-lesson-corrections.js',
      'formulas, rules of thumb and sources that were wrong while every sum still evaluated'],
+    ['test-layout-rules.js',
+     'grounding, critical length, decoupling, stackup and spacing advice that differs between lessons'],
     ['check-bias.js',
      'no drawn BJT stage demands more voltage than its supply has'],
     ['check-canvas-circuits.js',

@@ -1407,7 +1407,7 @@ const CURRICULUM = {
                 {
                     id: 3,
                     title: 'Grounding Strategy for Mixed-Signal',
-                    description: 'Single plane, partitioning, star ground',
+                    description: 'One solid plane, partitioning by placement, converter ground pins',
                     topics: ['One solid ground plane', 'Partition by function', 'No trace over splits', 'ADC placement']
                 },
                 {

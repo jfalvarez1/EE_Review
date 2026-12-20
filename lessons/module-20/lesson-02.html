@@ -45,6 +45,11 @@
                 <span id="spi-length-val" class="mono">10 cm</span>
             </div>
             <div class="c3">
+                <label for="spi-tr">Driver Rise Time (ns)</label>
+                <input type="range" id="spi-tr" min="0.5" max="10" step="0.5" value="1">
+                <span id="spi-tr-val" class="mono">1 ns</span>
+            </div>
+            <div class="c3">
                 <label for="spi-z0">Z<sub>0</sub> (Ω)</label>
                 <input type="text" id="spi-z0" value="50">
             </div>
@@ -60,15 +65,15 @@
 
         <div class="kv">
             <div class="box">
-                <div class="k">Wavelength</div>
-                <div class="v mono" id="spi-wavelength">—</div>
+                <div class="k">Critical Length</div>
+                <div class="v mono" id="spi-lcrit">—</div>
             </div>
             <div class="box">
-                <div class="k">Trace as λ fraction</div>
-                <div class="v mono" id="spi-fraction">—</div>
+                <div class="k">Overshoot at Receiver</div>
+                <div class="v mono" id="spi-over">—</div>
             </div>
             <div class="box">
-                <div class="k">Propagation Delay</div>
+                <div class="k">One-Way Delay</div>
                 <div class="v mono" id="spi-tpd">—</div>
             </div>
             <div class="box">
@@ -76,6 +81,8 @@
                 <div class="v mono" id="spi-term">—</div>
             </div>
         </div>
+
+        <p>Move the clock slider and the verdict stays put; move the rise time and it changes. Critical length is t<sub>r</sub> × v / 2, where the round trip takes one rise time. The model is a lossless line into an open receiver: no input capacitance, no clamp diodes, and one receiver at the far end.</p>
     </div>
 
     <div class="card">
@@ -126,7 +133,7 @@
         <div class="kv">
             <div class="box">
                 <div class="k">Trace Length</div>
-                <div class="v">Keep < λ/10 for no termination</div>
+                <div class="v">One-way delay under 1/3 of the rise time: usually no termination</div>
             </div>
             <div class="box">
                 <div class="k">Impedance</div>
@@ -205,38 +212,74 @@
     function update() {
         const freq = AD.num('spi-freq') * 1e6;
         const length = AD.num('spi-length') / 100; // cm to m
+        // A clock cannot have an edge longer than half its period.
+        const tr = Math.min(AD.num('spi-tr') * 1e-9, 0.5 / freq);
         const z0 = AD.parseValue(document.getElementById('spi-z0').value) || 50;
         const zdrv = AD.parseValue(document.getElementById('spi-zdrv').value) || 25;
 
         document.getElementById('spi-freq-val').textContent = (freq / 1e6) + ' MHz';
-        document.getElementById('spi-length-val').textContent = (length * 100) + ' cm';
+        document.getElementById('spi-length-val').textContent = AD.num('spi-length') + ' cm';
+        document.getElementById('spi-tr-val').textContent = +(tr * 1e9).toFixed(1) + ' ns';
 
         // Signal velocity in FR4 (approximately 0.5c)
         const velocity = 0.5 * 3e8; // m/s
-        const wavelength = velocity / freq;
-        const fraction = length / wavelength;
         const tpd = length / velocity;
+        const ratio = tpd / tr;
+        const rhoLoad = (1e6 - z0) / (1e6 + z0); // CMOS input: very nearly open
+        const rhoDriver = (zdrv - z0) / (zdrv + z0);
 
-        document.getElementById('spi-wavelength').textContent = AD.fmtUnit(wavelength, 'm');
-        document.getElementById('spi-fraction').textContent = (fraction * 100).toFixed(1) + '% of λ';
+        // Bounce diagram. Every wave that reaches the receiver is an earlier
+        // wave that has been back to the driver, one round trip ago.
+        const receiver = (source, t) => {
+            let v = 0;
+            let gain = z0 / (z0 + zdrv) * (1 + rhoLoad);
+            for (let at = t - tpd; at > 0 && Math.abs(gain) > 1e-3; at -= 2 * tpd) {
+                v += gain * source(at);
+                gain *= rhoLoad * rhoDriver;
+            }
+            return v;
+        };
+
+        // Overshoot of one rising edge, as a fraction of the supply.
+        const ramp = t => Math.min(1, t / tr);
+        let peak = 1;
+        for (let i = 1; i <= 800; i++) {
+            peak = Math.max(peak, receiver(ramp, i / 800 * (tr + 4 * tpd)));
+        }
+        const overshoot = peak - 1;
+
+        document.getElementById('spi-lcrit').textContent = (tr * velocity / 2 * 100).toFixed(1) + ' cm';
+        document.getElementById('spi-over').textContent = (overshoot * 100).toFixed(0) + '%';
         document.getElementById('spi-tpd').textContent = AD.fmtUnit(tpd, 's');
 
         const termEl = document.getElementById('spi-term');
-        if (fraction < 0.1) {
-            termEl.textContent = 'No (< λ/10)';
+        let note;
+        if (Math.abs(rhoDriver) < 0.1) {
+            termEl.textContent = 'No (driver matches the line)';
             termEl.style.color = 'var(--ok)';
-        } else if (fraction < 0.25) {
-            termEl.textContent = 'Recommended';
+            note = 'Driver matches the line: no ringing';
+        } else if (rhoDriver > 0 && ratio > 1 / 3 + 1e-9) {
+            termEl.textContent = 'Not for ringing (weak driver)';
             termEl.style.color = 'var(--warn)';
+            note = 'Weak driver: no ringing, but the edge climbs in steps';
+        } else if (ratio <= 1 / 3 + 1e-9) {
+            termEl.textContent = 'Usually not (short for this edge)';
+            termEl.style.color = 'var(--ok)';
+            note = 'Short for this edge: limited ringing';
+        } else if (ratio < 0.5) {
+            termEl.textContent = 'Check (near critical length)';
+            termEl.style.color = 'var(--warn)';
+            note = 'Near critical length: check the ringing';
         } else {
-            termEl.textContent = 'Required';
+            termEl.textContent = 'Yes (past critical length)';
             termEl.style.color = 'var(--bad)';
+            note = 'Past critical length: full-height reflections';
         }
 
-        plotSPI(freq, z0, zdrv, tpd, fraction);
+        plotSPI(freq, tr, peak, receiver, note, termEl.style.color);
     }
 
-    function plotSPI(freq, z0, zdrv, tpd, fraction) {
+    function plotSPI(freq, tr, peak, receiver, note, noteColor) {
         const w = canvas.width;
         const h = canvas.height;
 
@@ -251,117 +294,52 @@
         });
         const totalTime = win.span;
 
+        const vcc = 3.3;
+        const over = (peak - 1) * vcc;
+        // One spare volt at each end keeps the legend and note off the trace.
+        const yMax = Math.ceil(vcc + over + 0.2) + 1;
+        const yMin = -Math.ceil(over + 0.2) - 1;
+
         // Draw labeled axes
         const axes = AD.drawAxes(ctx, w, h, {
             xMin: 0,
             xMax: totalTime,
-            yMin: -0.5,
-            yMax: 4,
+            yMin: yMin,
+            yMax: yMax,
             xLabel: 'Time',
             yLabel: 'Voltage',
             xUnit: 's',
             yUnit: 'V',
             xDivs: 10,
-            yDivs: 8
+            yDivs: yMax - yMin
         });
 
-        // Generate SPI clock waveform with reflections
-        const N = 600;
+        // Clock before the line: the driver's own edge, with no load on it.
+        const source = t => {
+            const within = t % period;
+            return within < period / 2
+                ? Math.min(1, within / tr)
+                : Math.max(0, 1 - (within - period / 2) / tr);
+        };
+
+        // Enough points to draw the edge even when the window is many edges long.
+        const N = Math.min(6000, Math.max(600, Math.ceil(8 * totalTime / tr)));
         const tData = [];
         const vDriverData = [];
         const vReceiverData = [];
 
-        const vcc = 3.3;
-        const riseTime = 2e-9; // 2ns rise time
-
-        // Reflection coefficient at receiver (assuming high-Z input)
-        const rhoLoad = (1e6 - z0) / (1e6 + z0); // ~1 (open circuit reflection)
-        const rhoDriver = (zdrv - z0) / (zdrv + z0);
-
         for (let i = 0; i < N; i++) {
             const t = (i / N) * totalTime;
             tData.push(t);
-
-            // Ideal clock at driver
-            const clockCycle = Math.floor(t / period);
-            const withinPeriod = t - clockCycle * period;
-            let vIdeal;
-            if (withinPeriod < period / 2) {
-                vIdeal = vcc;
-            } else {
-                vIdeal = 0;
-            }
-
-            // Driver output with finite rise time
-            const edgePhase = withinPeriod % (period / 2);
-            let vDriver;
-            if (withinPeriod < period / 2) {
-                // Rising edge
-                if (edgePhase < riseTime) {
-                    vDriver = vcc * (edgePhase / riseTime);
-                } else {
-                    vDriver = vcc;
-                }
-            } else {
-                // Falling edge
-                if (edgePhase < riseTime) {
-                    vDriver = vcc * (1 - edgePhase / riseTime);
-                } else {
-                    vDriver = 0;
-                }
-            }
-            vDriverData.push(vDriver);
-
-            // Receiver sees delayed signal with reflections
-            let vReceiver = 0;
-            const numReflections = 5;
-
-            for (let r = 0; r <= numReflections; r++) {
-                const delay = (2 * r + 1) * tpd;
-                const tDelayed = t - delay;
-                if (tDelayed >= 0) {
-                    // Calculate what driver was doing at tDelayed
-                    const delayedCycle = Math.floor(tDelayed / period);
-                    const delayedWithin = tDelayed - delayedCycle * period;
-                    let delayedV;
-                    if (delayedWithin < period / 2) {
-                        const ep = delayedWithin;
-                        if (ep < riseTime) {
-                            delayedV = vcc * (ep / riseTime);
-                        } else {
-                            delayedV = vcc;
-                        }
-                    } else {
-                        const ep = delayedWithin - period / 2;
-                        if (ep < riseTime) {
-                            delayedV = vcc * (1 - ep / riseTime);
-                        } else {
-                            delayedV = 0;
-                        }
-                    }
-
-                    // Apply reflection coefficient
-                    const reflectionFactor = Math.pow(rhoLoad * rhoDriver, r) * (1 + rhoLoad);
-                    vReceiver += delayedV * reflectionFactor * (r === 0 ? 0.5 : 0.25); // Simplified
-                }
-            }
-
-            // Add overshoot/ringing based on impedance mismatch
-            if (fraction > 0.1) {
-                const ringing = 0.3 * Math.sin(2 * Math.PI * freq * 3 * t) * Math.exp(-t / (period * 2));
-                vReceiver += ringing * (fraction > 0.25 ? 1 : 0.5);
-            }
-
-            // Clamp and normalize
-            vReceiver = Math.max(0, Math.min(vcc * 1.3, vReceiver));
-            vReceiverData.push(vReceiver);
+            vDriverData.push(vcc * source(t));
+            vReceiverData.push(vcc * receiver(source, t));
         }
 
-        // Plot driver output
+        // Plot driver edge
         AD.plotData(ctx, axes, tData, vDriverData, {
             color: 'rgba(110, 231, 255, 0.95)',
             lineWidth: 2,
-            label: 'Driver output'
+            label: 'Driver, unloaded'
         });
 
         // Plot receiver input
@@ -373,28 +351,21 @@
 
         // Legend
         AD.drawLegend(ctx, axes.left + 10, axes.top + 15, [
-            { color: 'rgba(110, 231, 255, 0.95)', label: 'SCLK at driver' },
+            { color: 'rgba(110, 231, 255, 0.95)', label: 'SCLK from driver, unloaded' },
             { color: 'rgba(251, 113, 133, 0.9)', label: 'SCLK at receiver' }
         ]);
 
         // Add note about trace length effect
         ctx.save();
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
-        ctx.font = '11px ui-sans-serif';
-        if (fraction > 0.25) {
-            ctx.fillStyle = 'rgba(251, 113, 133, 0.9)';
-            ctx.fillText('Significant ringing - termination required!', w - 280, h - 60);
-        } else if (fraction > 0.1) {
-            ctx.fillStyle = 'rgba(251, 191, 36, 0.9)';
-            ctx.fillText('Some ringing - consider termination', w - 250, h - 60);
-        } else {
-            ctx.fillStyle = 'rgba(52, 211, 153, 0.9)';
-            ctx.fillText('Clean signal - no termination needed', w - 250, h - 60);
-        }
+        ctx.fillStyle = { 'var(--ok)': 'rgba(52, 211, 153, 0.9)',
+                          'var(--warn)': 'rgba(251, 191, 36, 0.9)' }[noteColor] || 'rgba(251, 113, 133, 0.9)';
+        ctx.font = '12px system-ui, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(note, w - 40, h - 60);
         ctx.restore();
     }
 
-    ['spi-freq', 'spi-length', 'spi-z0', 'spi-zdrv'].forEach(id => {
+    ['spi-freq', 'spi-length', 'spi-tr', 'spi-z0', 'spi-zdrv'].forEach(id => {
         document.getElementById(id).addEventListener('input', update);
     });
 
@@ -406,8 +377,8 @@
         lessonKey: 'm20l2',
         items: [
             'Know SPI uses push-pull drivers',
-            'Calculate wavelength: λ = v/f, v ≈ 0.5c in FR4',
-            'Apply λ/10 rule for termination decision',
+            'Calculate one-way delay: length ÷ 15 cm/ns on FR4',
+            'Compare that delay with the rise time before deciding on termination',
             'Understand CPOL/CPHA mode definitions',
             'Length-match clock and data traces'
         ]

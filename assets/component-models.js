@@ -936,7 +936,7 @@ const ComponentModels = (() => {
             what: 'The node all other voltages are referenced to. It is a choice, not a physical property.',
             remember: [
                 'Ground is not zero impedance. Return current follows the path of least impedance, which above ~10 kHz is the path of least loop area, directly under the trace.',
-                'Separate analog and digital grounds meet at exactly one point, or not at all if you use a solid plane.'
+                'On a board, use one solid ground plane for analog and digital and separate them by placement. Star grounding is for low-frequency wiring.'
             ],
             gotchas: [
                 'A "ground loop" is a loop of ground conductor enclosing a changing magnetic field - it injects a real voltage.',

@@ -8,7 +8,7 @@
         <div class="kv">
             <div class="box">
                 <div class="k">Critical Speed</div>
-                <div class="v">When trace length > λ/10 (rise time dependent)</div>
+                <div class="v">When one-way delay passes half the rise time</div>
             </div>
             <div class="box">
                 <div class="k">Key Metric</div>
@@ -19,39 +19,45 @@
 
     <div class="card">
         <h3>When SI Matters</h3>
-        <p>A trace becomes a transmission line when its length is significant compared to the signal wavelength:</p>
+        <p>Every trace is a transmission line. It starts to matter when the trace delay is a large part of the signal's rise time. The clock frequency does not enter: a slow clock with a fast edge rings just as much.</p>
 
         <div class="formula">
-            <strong>Critical Length:</strong> L<sub>critical</sub> = t<sub>r</sub> × v<sub>p</sub> / 10
+            <strong>Critical Length:</strong> L<sub>critical</sub> = t<sub>r</sub> / (2 × t<sub>pd</sub>) = t<sub>r</sub> × v<sub>p</sub> / 2
             <br><br>
-            Where: t<sub>r</sub> = rise time, v<sub>p</sub> ≈ 6 in/ns (FR4)
+            Where: t<sub>r</sub> = rise time, t<sub>pd</sub> = one-way delay per unit length, v<sub>p</sub> = 1 / t<sub>pd</sub> ≈ 6 in/ns (FR4)
+            <br><br>
+            <strong>Assumption:</strong> the round trip takes exactly one rise time. On a longer trace the reflection comes back after the edge has finished, so ringing reaches its full height.
         </div>
 
         <table class="table">
             <tr>
                 <th>Rise Time</th>
                 <th>Critical Length</th>
+                <th>Design Limit</th>
                 <th>Examples</th>
             </tr>
             <tr>
                 <td>10 ns</td>
-                <td>6 inches</td>
-                <td>I²C at 100kHz</td>
+                <td>30 inches</td>
+                <td>20 inches</td>
+                <td>Slew-rate-limited GPIO</td>
             </tr>
             <tr>
                 <td>1 ns</td>
-                <td>0.6 inches</td>
-                <td>SPI at 10MHz, UART high speed</td>
+                <td>3 inches</td>
+                <td>2 inches</td>
+                <td>Fast CMOS outputs, including SPI clocks at any frequency</td>
             </tr>
             <tr>
                 <td>100 ps</td>
-                <td>0.06 inches</td>
+                <td>0.3 inches</td>
+                <td>0.2 inches</td>
                 <td>DDR memory, PCIe, USB 3.0</td>
             </tr>
         </table>
 
         <div class="notice">
-            <strong>Rule of Thumb:</strong> If the trace is longer than 1/10th of the rise time distance, you need controlled impedance and termination.
+            <strong>Design Limit:</strong> Ringing is already visible before the critical length, so plan controlled impedance and termination once the trace is longer than 2 inches (5 cm) per ns of rise time (<a href="https://www.polarinstruments.com/support/cits/Critical_length.pdf" target="_blank" rel="noopener">Bogatin, The Critical Length of a Transmission Line</a>). For a sine wave or RF signal there is no edge to compare with, so use a tenth of the wavelength instead: see <a href="#module-21/lesson-6">Module 21, lesson 6</a>.
         </div>
     </div>
 
@@ -285,7 +291,7 @@
         </div>
 
         <div class="formula">
-            <strong>3W Rule:</strong> Space traces at 3× trace width for <2% crosstalk
+            <strong>Spacing:</strong> Crosstalk depends on the gap compared with the height above the plane. For 50Ω lines, a gap of 2× the trace width gives about 2.5% near-end crosstalk from each neighbor (<a href="https://www.edn.com/how-far-is-far-enough-signal-line-spacing-for-acceptable-near-end-crosstalk-rule-of-thumb-20/" target="_blank" rel="noopener">Bogatin, Rule of Thumb #20</a>)
         </div>
 
         <div class="warn">
@@ -390,12 +396,12 @@
         {
             id: 'M4L6-1',
             type: 'numeric',
-            question: 'A signal has a 2ns rise time on FR4 (v ≈ 6 in/ns). What is the critical trace length where termination becomes necessary?',
-            hint: 'L_critical = tr × vp / 10',
-            expected: 1.2,
-            tolerance: 0.2,
+            question: 'A signal has a 2ns rise time on FR4 (v ≈ 6 in/ns). What is the critical trace length, where the round trip takes one rise time?',
+            hint: 'L_critical = tr × vp / 2',
+            expected: 6,
+            tolerance: 0.1,
             unit: 'inches',
-            solution: 'L_critical = 2ns × 6 in/ns / 10 = 1.2 inches. Traces longer than this need termination.'
+            solution: 'L_critical = 2ns × 6 in/ns / 2 = 6 inches. Longer traces ring at full height without termination. Plan for termination from 2 inches per ns, which is 4 inches here.'
         },
         {
             id: 'M4L6-2',
@@ -424,14 +430,14 @@
         {
             id: 'M4L6-4',
             type: 'choice',
-            question: 'The "3W rule" for crosstalk reduction means:',
+            question: 'Two long parallel 50Ω microstrips couple too much. Which change attacks the cause?',
             choices: [
-                { text: 'Use 3 watt resistors for termination', correct: false },
-                { text: 'Space parallel traces at 3× the trace width edge-to-edge', correct: true },
-                { text: 'Keep traces under 3 inches in length', correct: false },
-                { text: 'Use 3 ground vias per signal via', correct: false }
+                { text: 'Space them at 3× the trace width, whatever the stackup', correct: false },
+                { text: 'Increase the gap compared with the height above the ground plane', correct: true },
+                { text: 'Add a guard trace between them without changing the gap', correct: false },
+                { text: 'Replace 90° corners with 45° corners', correct: false }
             ],
-            solution: 'The 3W rule states that spacing traces 3× the trace width (edge-to-edge) reduces crosstalk to under 2%, which is acceptable for most digital designs.'
+            solution: 'Near-end crosstalk follows the gap divided by the dielectric height, so widen the gap or bring the plane closer. The "3W rule" uses the wrong variable: it works for 50Ω microstrip only because such a trace is about twice as wide as the dielectric is high. A guard trace on microstrip adds almost nothing beyond the spacing it needs, and corners have no effect on coupling.'
         }
     ];
 
