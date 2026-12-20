@@ -165,6 +165,43 @@ for (const [type, megohms] of [['simple', 1], ['wilson', 75], ['cascode', 150]])
     assert.match(shown, /M/, `05-12 calculator, ${type}: ${shown} should be in megohms`);
     close(number(shown), megohms, megohms * 0.01, `05-12 calculator, ${type}`);
 }
+// Minimum output voltage. In the self-biased cascode as drawn, the top bases
+// sit at 2 VBE, so the output device's emitter is at VBE and it needs VCE(sat)
+// above that: the same VBE + VCE(sat) as a Wilson. A bipolar cascode's output
+// resistance stops at beta*ro, because r_pi loads the upper emitter; gm*ro^2 is
+// the MOSFET result. Every table row about a mirror has to agree.
+const VBE = 0.65, stacked = VBE + 0.2;
+const plain = html => html.replace(/<[^>]+>/g, '').replace(/&beta;/g, 'β').replace(/&asymp;/g, '≈').replace(/&middot;/g, '·').replace(/\s+/g, ' ').trim();
+let resistances = 0, voltages = 0;
+for (const [, row] of mirrors.matchAll(/<tr>([\s\S]*?)<\/tr>/g)) {
+    const [name, ...cells] = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(m => plain(m[1]));
+    if (!/^(Wilson|Cascode|Wide-swing Cascode)$/.test(name || '')) continue;
+    for (const cell of cells) {
+        if (/\bro\b|ro[²·]|× ro/.test(cell)) {
+            assert.match(cell, /β/, `05-12 table, ${name}: ${cell}`);
+            assert.doesNotMatch(cell, /gm|²/, `05-12 table, ${name}: ${cell}`);
+            assert.equal(/\/ ?2/.test(cell), name === 'Wilson', `05-12 table, ${name}: ${cell}`);
+            resistances++;
+        }
+        const volts = /([\d.]+) ?V(?![A-Z(])/.exec(cell);
+        if (volts) {
+            if (name !== 'Wide-swing Cascode') close(+volts[1], stacked, 0.06, `05-12 table, ${name}: ${cell}`);
+            assert.doesNotMatch(cell, /2 ?VBE/, `05-12 table, ${name}: ${cell} is not 2 VBE`);
+            voltages++;
+        }
+    }
+}
+assert(resistances >= 5 && voltages >= 5, `05-12: read only ${resistances} resistances and ${voltages} voltages`);
+for (const type of ['wilson', 'cascode']) {
+    change(mirrorPage, 'cm-type', type, 'change');
+    close(number(text(mirrorPage, 'cm-vmin')), stacked, 0.11, `05-12 calculator minimum voltage, ${type}`);
+}
+const starts = /does not start working until ([\d.]+) V/.exec(text(mirrorPage, 'cmp-note'));
+assert(starts, '05-12: the comparison plot must state the cascode minimum voltage');
+close(+starts[1], stacked, 0.01, '05-12 plot: cascode minimum voltage');
+// At 1 V out every mirror is already working, so each copies about 100 µA.
+change(mirrorPage, 'cmp-vout', 1);
+for (const type of ['simple', 'wilson', 'cascode']) close(number(text(mirrorPage, 'cmp-i-' + type)), 100, 0.5, `05-12 plot: ${type} current at 1 V`);
 
 // The header comment in curriculum.js must match the catalogue below it.
 const catalogue = fs.readFileSync(path.join(ROOT, 'assets/curriculum.js'), 'utf8');

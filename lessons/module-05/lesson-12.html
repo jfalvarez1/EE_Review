@@ -149,21 +149,21 @@
             <tr>
                 <td>Wilson</td>
                 <td>3</td>
-                <td>β × r<sub>o</sub></td>
-                <td>~0.9V (2 VBE)</td>
+                <td>≈ β × r<sub>o</sub> / 2</td>
+                <td>~0.9V (V<sub>BE</sub> + V<sub>CE(sat)</sub>)</td>
                 <td>Good (base current compensation)</td>
             </tr>
             <tr>
                 <td>Cascode</td>
                 <td>4</td>
-                <td>β × r<sub>o</sub></td>
-                <td>~0.9V</td>
+                <td>≈ β × r<sub>o</sub></td>
+                <td>~0.9V (V<sub>BE</sub> + V<sub>CE(sat)</sub>)</td>
                 <td>Excellent</td>
             </tr>
             <tr>
                 <td>Wide-swing Cascode</td>
                 <td>4+bias</td>
-                <td>g<sub>m</sub> × r<sub>o</sub>²</td>
+                <td>≈ β × r<sub>o</sub></td>
                 <td>~0.4V</td>
                 <td>Excellent</td>
             </tr>
@@ -296,8 +296,9 @@
         <h3>Comparing the three mirrors</h3>
         <p>All three copy a current. They differ in one number &mdash; <strong>output
         resistance</strong> &mdash; and they charge for it in another: the minimum output
-        voltage at which they still work. Here are the two ends of that range; Wilson sits
-        between them, and the plot below compares all three.</p>
+        voltage at which they still work. Here are the simplest and the stiffest. Wilson sits
+        between them on resistance and needs the same minimum voltage as the cascode. The plot
+        below compares all three.</p>
 
         <div id="mirror-trio"></div>
 
@@ -309,16 +310,16 @@
                 <tbody>
                     <tr><td><strong>Simple</strong></td><td>r<sub>o</sub> = V<sub>A</sub>/I</td><td>V<sub>CE(sat)</sub> &asymp; 0.2 V</td><td>2</td></tr>
                     <tr><td><strong>Wilson</strong></td><td>&asymp; (&beta;/2)&middot;r<sub>o</sub></td><td>V<sub>BE</sub> + V<sub>CE(sat)</sub> &asymp; 0.9 V</td><td>3</td></tr>
-                    <tr><td><strong>Cascode</strong></td><td>&asymp; &beta;&middot;r<sub>o</sub></td><td>2V<sub>BE</sub> &asymp; 1.4 V</td><td>4</td></tr>
+                    <tr><td><strong>Cascode</strong></td><td>&asymp; &beta;&middot;r<sub>o</sub></td><td>V<sub>BE</sub> + V<sub>CE(sat)</sub> &asymp; 0.9 V</td><td>4</td></tr>
                 </tbody>
             </table>
         </div>
 
         <div class="notice">
-            <strong>The trade in one sentence:</strong> stacking devices multiplies the output
-            resistance by roughly &beta;, and costs you a V<sub>BE</sub> of headroom for each one
-            you stack. On a 12 V rail that is free; on 3.3 V a cascode mirror can eat half your
-            output swing.
+            <strong>The trade in one sentence:</strong> stacking a device on the output multiplies
+            the output resistance by roughly &beta; (half that for a Wilson) and costs you one
+            V<sub>BE</sub> of headroom. On a 12 V rail that hardly matters; on 3.3 V, a 0.9 V
+            minimum takes about a quarter of the supply.
         </div>
     </div>
 
@@ -994,7 +995,8 @@
         if (!canvas) return;
         const ctx = canvas.getContext('2d');
 
-        const VCE_REF = 0.65;          // the diode-connected side sits at a VBE
+        const VBE = 0.65;
+        const VCE_REF = VBE;           // the diode-connected side sits at a VBE
         const VSAT = 0.2;
 
         /**
@@ -1005,9 +1007,11 @@
         function topologies(iref, va, beta) {
             const ro = va / iref;
             return [
-                { name: 'simple',  ro: ro,               vmin: VSAT,          c: '#FF6B6B' },
-                { name: 'Wilson',  ro: ro * beta / 2,    vmin: 0.65 + VSAT,   c: '#FFD700' },
-                { name: 'cascode', ro: ro * beta,        vmin: 1.30,          c: '#00BFFF' }
+                { name: 'simple',  ro: ro,               vmin: VSAT,          c: '#FF6B6B', dash: [],     dot: 4 },
+                { name: 'Wilson',  ro: ro * beta / 2,    vmin: VBE + VSAT,    c: '#FFD700', dash: [],     dot: 6 },
+                // The top bases sit at 2 VBE, so the output device's emitter is at
+                // VBE. Dashed because it lies almost on top of the Wilson line.
+                { name: 'cascode', ro: ro * beta,        vmin: VBE + VSAT,    c: '#00BFFF', dash: [8, 7], dot: 3 }
             ];
         }
 
@@ -1053,7 +1057,8 @@
                     spread.toFixed(1) + '%, because its output resistance is only ' +
                     fmtR(ts[0].ro) + '. The cascode is ' + beta.toFixed(0) +
                     '× stiffer — and does not start working until ' + ts[2].vmin.toFixed(2) +
-                    ' V, which is what you are paying.';
+                    ' V, which is what you are paying. The Wilson line lies almost on the ' +
+                    'cascode one: both are nearly flat here, and both need the same voltage.';
             }
             draw(ts, iref, vout);
         }
@@ -1113,7 +1118,9 @@
                     const x = xOf(v);
                     started ? ctx.lineTo(x, y) : (ctx.moveTo(x, y), started = true);
                 }
+                ctx.setLineDash(t.dash);
                 ctx.stroke();
+                ctx.setLineDash([]);
             });
 
             // Where the sliders currently sit.
@@ -1126,7 +1133,7 @@
             ts.forEach(t => {
                 ctx.fillStyle = t.c;
                 ctx.beginPath();
-                ctx.arc(xOf(vout), yOf(iout(t, iref, vout)), 4, 0, 2 * Math.PI);
+                ctx.arc(xOf(vout), yOf(iout(t, iref, vout)), t.dot, 0, 2 * Math.PI);
                 ctx.fill();
             });
 
@@ -1134,7 +1141,7 @@
             ctx.textAlign = 'left';
             ts.forEach((t, i) => {
                 ctx.fillStyle = t.c;
-                ctx.fillText(t.name, ml + 10, mt + 16 + i * 15);
+                ctx.fillText(t.name, ml + pw - 60, mt + ph - 46 + i * 15);
             });
 
             ctx.textAlign = 'center';
@@ -1207,7 +1214,7 @@
         {
             id: 'A1-4-4',
             type: 'choice',
-            question: 'Which current mirror topology has the best output impedance but requires the most headroom?',
+            question: 'Which of these mirrors has the highest output impedance, at the cost of more headroom than a simple mirror?',
             choices: [
                 { text: 'Simple mirror', correct: false },
                 { text: 'Wilson mirror', correct: false },
