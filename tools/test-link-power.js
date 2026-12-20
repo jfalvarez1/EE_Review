@@ -77,6 +77,115 @@ close(M.swingPenalty(3), 6.02, 0.01, 'PAM3 level penalty'); close(M.swingPenalty
     assert(inner < eye.height / 2 + 0.15, 'worst-case eye is far from what random data reaches');
 }
 
+// ---------- Equalisation ----------
+{   // Transmit filter: send real patterns through it instead of using the gain formula.
+    const send = (taps, data) => data.map((_, n) => taps.reduce((a, c, k) => a + c * (data[n - k] || 0), 0)).slice(taps.length);
+    const steady = Array(12).fill(1), toggling = Array.from({ length: 12 }, (_, i) => i % 2 ? -1 : 1);
+    for (const taps of [[-0.131, 0.595, -0.274], [0, 0.75, -0.25], [-0.1, 0.7, -0.2]]) {
+        close(M.ffeGain(taps, 0), Math.abs(send(taps, steady)[0]), 1e-12, 'transmit filter on a long run of ones');
+        close(M.ffeGain(taps, 0.5), Math.abs(send(taps, toggling)[0]), 1e-12, 'transmit filter on 1010');
+    }
+    // Published values: 0.190 (-14.4 dB) and 1 for the first; PCIe preset 7 for the last.
+    close(20 * Math.log10(M.ffeGain([-0.131, 0.595, -0.274], 0)), -14.4, 0.05, 'published low-frequency gain');
+    close(20 * Math.log10(M.ffeGain([-0.1, 0.7, -0.2], 0) / 0.8), -6.0, 0.05, 'preset 7 de-emphasis');
+    // Taps are scaled to full swing, so doubling them all changes nothing.
+    const p = M.pulseResponse(1e9, () => 0);
+    assert.deepStrictEqual([...M.ffe(p, [0, 1.5, -0.5])], [...M.ffe(p, [0, 0.75, -0.25])], 'tap scaling');
+    const q = M.ffe(p, [-0.1, 0.7, -0.2]);
+    [-0.1, 0.7, -0.2, 0].forEach((c, k) => close(q[k * M.SPU + 16], c, 1e-9, `filtered pulse, symbol ${k}`));
+}
+{   // Receive stages against complex arithmetic on the circuit itself.
+    const div = (a, b) => { const d = b[0] ** 2 + b[1] ** 2; return [(a[0] * b[0] + a[1] * b[1]) / d, (a[1] * b[0] - a[0] * b[1]) / d]; };
+    const rc = { r1: 300, c1: 265e-15, r2: 100, c2: 25e-15 };
+    for (const f of [0, 1e8, 1e9, 2e9, 5e9, 1e10, 4e10]) {
+        const w = 2 * Math.PI * f, z1 = div([rc.r1, 0], [1, w * rc.r1 * rc.c1]), z2 = div([rc.r2, 0], [1, w * rc.r2 * rc.c2]);
+        close(M.passiveCtle(f, rc), Math.hypot(...div(z2, [z1[0] + z2[0], z1[1] + z2[1]])), 1e-12, `passive stage at ${f} Hz`);
+    }
+    const stage = { boost: 9, p1: 2.5e9, p2: 10e9 };
+    close(20 * Math.log10(M.ctle(0, stage)), -9, 1e-9, 'DC sits at the boost below the peak');
+    let top = 0; for (let f = 1e8; f < 1e11; f *= 1.02) top = Math.max(top, M.ctle(f, stage));
+    assert(top > 0.75 && top < 1, `peak gain ${top}`);
+    // Flat noise through one pole has an exact answer: fc·atan(B/fc).
+    close(M.noiseGain(10e9, f => 1 / Math.hypot(1, f / 2e9)), Math.sqrt(0.2 * Math.atan(5)), 1e-4, 'noise after one pole');
+    close(M.noiseGain(10e9, () => 1), 1, 1e-12, 'noise through a wire');
+}
+{   // A stage whose zero sits on the channel's pole leaves one faster pole, so the answer is exact.
+    const rate = 10e9, T = 1 / rate, fc = 2e9, rc = { r1: 300, c1: 1 / (2 * Math.PI * 300 * fc), r2: 100, c2: 0 };
+    const pulse = M.received(rate, f => 10 * Math.log10(1 + (f / fc) ** 2), f => M.passiveCtle(f, rc)), tau = 1 / (2 * Math.PI * 4 * fc);
+    for (const s of [4, 8, 16, 24, 32, 40, 48, 64]) {
+        const exact = t => 0.25 * (t <= T ? 1 - Math.exp(-t / tau) : (1 - Math.exp(-T / tau)) * Math.exp(-(t - T) / tau));
+        // Right height, and right time to within half a sample (1/64 of a symbol).
+        const around = [s, s + 1].map(x => exact(x * T / M.SPU));
+        assert(pulse[s] > Math.min(...around) - 0.002 && pulse[s] < Math.max(...around) + 0.002, `equalised RC pulse at sample ${s}: ${pulse[s]}, expected ${around}`);
+    }
+}
+{   // Decision feedback on an RC channel: each later sample is r times the one before.
+    const rate = 10e9, fc = 1e9, r = Math.exp(-2 * Math.PI * fc / rate), pulse = M.pulseResponse(rate, f => 10 * Math.log10(1 + (f / fc) ** 2));
+    for (const n of [0, 1, 3, 8]) {
+        const eye = M.eyeHeight(pulse, 2, n);
+        close(eye.main, 1 - r, 0.02, `${n} taps: main sample`);
+        close(eye.isi, (1 - r) * r ** (n + 1) / (1 - r), 0.02, `${n} taps: tail that is left`);
+    }
+    const capped = M.eyeHeight(pulse, 2, 1, 0.5);
+    close(capped.taps[0] / capped.main, 0.5, 1e-9, 'tap limit');
+    // Nothing a tap can do touches the samples before the main one.
+    const early = M.ffe(pulse, [0.3, 0.7]), all = M.eyeHeight(early, 2, 200);
+    assert(all.isi > 0.05, 'early samples must survive any number of taps');
+}
+{   // The worst-case eye must hold for random data with decision feedback too.
+    const pulse = M.pulseResponse(10e9, f => 16 * f / 5e9);
+    for (const levels of [2, 4]) {
+        const eye = M.eyeHeight(pulse, levels, 5), wave = M.waveform(pulse, levels, 3000, 9, eye), step = 2 / (levels - 1);
+        assert(eye.height > 0, 'this case must be open');
+        for (let i = eye.at + 8 * M.SPU; i < wave.length; i += M.SPU) {
+            const near = Math.round((wave[i] / eye.main + 1) / step) * step - 1;
+            assert(Math.abs(wave[i] - near * eye.main) <= eye.main / (levels - 1) - eye.height / 2 + 1e-3, `${levels} levels: random data left the worst case`);
+        }
+    }
+}
+{   // Decision feedback, every 10-bit pattern. A single wrong decision can only
+    // start another one, without any noise, when the tap exceeds half the main sample.
+    const spread = h1 => {
+        let more = false;
+        for (let m = 0; m < 1024; m++) {
+            const bits = Array.from({ length: 10 }, (_, i) => m >> i & 1 ? 1 : -1);
+            assert(M.dfeTrace(bits, [0.5, h1], [h1]).every(r => !r.wrong), 'a clean run must decide every bit correctly');
+            if (M.dfeTrace(bits, [0.5, h1], [h1], 3).filter(r => r.wrong).length > 1) more = true;
+        }
+        return more;
+    };
+    assert(!spread(0.24), 'a tap under half the main sample must not spread one error');
+    assert(spread(0.26), 'a tap over half the main sample must be able to spread one error');
+}
+{   // The search must agree with building the winning link by hand.
+    const rate = 10e9, lossDb = f => 16 * f / 5e9, b = M.bestEqualiser({ symbolRate: rate, lossDb, dfe: 2, limit: 0.5, boosts: [0, 6, 12], pre: [-0.1, 0], post: [-0.2, 0] });
+    const gain = b.boost ? f => M.ctle(f, { boost: b.boost, p1: rate / 4, p2: rate }) : () => 1;
+    const again = M.eyeHeight(M.ffe(M.received(rate, lossDb, gain), [b.pre, 1 + b.pre + b.post, b.post]), 2, 2, 0.5);
+    close(b.eye.height, again.height, 1e-9, 'best setting, rebuilt');
+    const plain = M.bestEqualiser({ symbolRate: rate, lossDb, dfe: 2, limit: 0.5 });
+    assert(b.margin >= plain.margin, 'the search lost to one of its own options');
+    close(plain.eye.height, M.eyeHeight(M.pulseResponse(rate, lossDb), 2, 2, 0.5).height, 1e-12, 'no boost must mean no stage');
+    close(plain.noise, 1, 1e-12, 'no stage, no change in the noise');
+    // Integrate the Gaussian tail directly: one crossing in 10^12.
+    let tail = 0; for (let x = M.Q12; x < 15; x += 1e-4) tail += Math.exp(-((x + 5e-5) ** 2) / 2) * 1e-4 / Math.sqrt(2 * Math.PI);
+    close(tail / 1e-12, 1, 0.01, 'noise crossings at the stated distance');
+}
+
+// ---------- Repeaters ----------
+{
+    const N = -50;
+    close(M.repeater('none', 20, 20, N).snr, 10, 1e-9, 'no repeater');
+    close(M.repeater('retimer', 20, 20, N).snr, 30, 1e-9, 'retimer in the middle: only half the loss counts');
+    // Equal halves and full gain: two equal noises arrive together, so 10·log10(2) worse than the retimer.
+    close(M.repeater('redriver', 20, 20, N).snr, 30 - 10 * Math.log10(2), 1e-9, 'redriver in the middle');
+    for (const at of [0, 10, 25, 40]) {
+        const a = M.repeater('none', at, 40 - at, N).snr, b = M.repeater('redriver', at, 40 - at, N).snr, c = M.repeater('retimer', at, 40 - at, N).snr;
+        assert(c >= b - 1e-9, 'a redriver cannot beat a retimer at the same place');
+        if (at === 0 || at === 40) for (const x of [b, c]) close(x, a, 3.02, 'a repeater at either end gains nothing');
+    }
+    assert(M.repeater('redriver', 30, 10, N, 12).gain === 12, 'redriver gain limit');
+}
+
 // ---------- Error correction ----------
 // Small block, every error pattern counted.
 {
@@ -167,7 +276,10 @@ const vout = ([v, top, bottom]) => v * (1 + top / bottom);
     const sha = file => crypto.createHash('sha256').update(fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n')).digest('hex');
     const rows = name => fs.readFileSync(path.join(root, 'docs/data/link-power', name + '.csv'), 'utf8')
         .trim().split(/\r?\n/).slice(1).map(r => r.split(',').map(Number));
-    const decks = { 'ac-board-only': 'link-pdn-board-only', 'ac-package-caps': 'link-pdn-package-caps', 'tolerance-mc': 'link-tolerance-mc' };
+    const decks = {
+        'ac-board-only': 'link-pdn-board-only', 'ac-package-caps': 'link-pdn-package-caps', 'tolerance-mc': 'link-tolerance-mc',
+        'ctle-ac': 'link-ctle-ac', 'ctle-pulse': 'link-ctle-pulse'
+    };
     for (const [name, record] of Object.entries(run.runs)) {
         const deck = decks[name] || 'link-load-' + name;
         assert.strictEqual(sha(`docs/examples/${deck}.cir`), record.deck_sha256, `${deck}.cir changed without a new run`);
@@ -183,6 +295,25 @@ const vout = ([v, top, bottom]) => v * (1 + top / bottom);
         const swing = Math.max(...late) - Math.min(...late);
         close(swing / (4 / Math.PI * 5 * run.runs['ac-' + name].peak_ohm), 1, 0.12, `steady swing, ${name}`);
         assert(load.droop_V > 1.2 * run.runs['step-' + name].droop_V, `${name}: a burst at the peak must be worse than one step`);
+    }
+    // The passive equaliser on the page, and a pulse through an RC channel with it and without it.
+    const stage = run.ctle;
+    for (const [f, , channel, stageGain, both] of rows('link-ctle-ac')) {
+        close(stageGain / M.passiveCtle(f, stage), 1, 1e-6, `LTspice passive equaliser at ${f} Hz`);
+        close(both / (channel * stageGain), 1, 1e-6, 'the buffer must keep the two stages independent');
+    }
+    {
+        const rate = stage.rate_bps, T = 1 / rate, lossDb = f => 10 * Math.log10(1 + (f / stage.channel_pole_hz) ** 2);
+        const models = [M.pulseResponse(rate, lossDb), M.received(rate, lossDb, f => M.passiveCtle(f, stage))];
+        const data = rows('link-ctle-pulse').filter(r => r[0] > stage.start_s);
+        [2, 3].forEach((column, i) => {
+            const at = t => { const k = data.findIndex(r => r[0] >= t), [a, b] = [data[k - 1] || data[k], data[k]]; return b[0] === a[0] ? b[column] : a[column] + (b[column] - a[column]) * (t - a[0]) / (b[0] - a[0]); };
+            for (let s = 4; s < 6 * M.SPU; s += 4) {
+                const around = [s - 0.25, s + 1.25].map(x => at(stage.start_s + x * T / M.SPU));
+                assert(models[i][s] > Math.min(...around) - 0.004 && models[i][s] < Math.max(...around) + 0.004,
+                    `LTspice pulse, column ${column}, sample ${s}: ${models[i][s]} against ${around}`);
+            }
+        });
     }
     const mc = rows('link-tolerance-mc').map(r => r[1]), ref = M.tolerance(rail, vout);
     assert(Math.min(...mc) >= ref.low && Math.max(...mc) <= ref.high, 'an LTspice run left the worst case');

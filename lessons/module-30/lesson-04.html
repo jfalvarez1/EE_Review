@@ -1,0 +1,400 @@
+<!-- Module 30, Lesson 4: Equalisation: Opening a Closed Eye -->
+<div class="lesson-content" data-module="30" data-lesson="4">
+<div class="card">
+<h2>Equalisation: Opening a Closed Eye</h2>
+<p><a href="#module-30/lesson-1">Lesson 1</a> showed that a long line smears each bit into the bits after it until the eye shuts. This lesson opens it again, with three tools, one at a time. Each step has one idea, a picture, something to move and a quick question. Answer the question before you go on.</p>
+<div class="notice"><strong>Design question:</strong> the eye is shut at the end of 16 inches of 370HR at 10 Gb/s. Which circuits open it, and what does each one cost?</div>
+<div class="canvas-wrap" style="overflow-x:auto"><div id="eq-chain" style="min-width:900px"></div></div>
+<p class="fig-note">The whole link, sender to receiver. Blue blocks are on the chips and yellow blocks are the path between them. The three tools are in steps 2, 3 and 4.</p>
+<p>That one line is the example for the whole lesson. It loses 16.2 dB at 5 GHz, the Nyquist frequency, and almost nothing at DC. All three tools do the same job in different ways: <strong>they make slow and fast patterns arrive at the same size again</strong>.</p>
+</div>
+
+<div class="card">
+<h3>Step 1 — see the tail you have to remove</h3>
+<p>Send a single 1 and look at what arrives. Sample it once per symbol, because that is all the receiver does.</p>
+<ul>
+<li>The tallest sample is the <strong>main</strong> sample. It is the bit you want.</li>
+<li>Samples after it are <strong>late</strong> samples (engineers say post-cursors). They land on the bits that follow.</li>
+<li>The sample before it is the <strong>early</strong> sample (the pre-cursor). It lands on the bit in front.</li>
+</ul>
+<div class="controls">
+<div class="c6"><label for="eq-len">Line length: <span class="mono" id="eq-len-v">16</span> in</label><input id="eq-len" type="range" min="4" max="24" step="1" value="16"></div>
+</div>
+<div class="kv">
+<div class="box"><div class="k">Main sample</div><div class="v mono" id="eq-main">&mdash;</div></div>
+<div class="box"><div class="k">First late ÷ main</div><div class="v mono" id="eq-ratio">&mdash;</div></div>
+<div class="box"><div class="k">All the others added up</div><div class="v mono" id="eq-isi">&mdash;</div></div>
+<div class="box"><div class="k">Worst-case eye</div><div class="v mono" id="eq-eye1">&mdash;</div></div>
+</div>
+<p id="eq-say1" role="status"></p>
+<div class="canvas-wrap" style="overflow-x:auto"><canvas id="eq-pulse" width="1000" height="430" style="min-width:600px" role="img" aria-label="One symbol at the end of the line, with the main sample, the early sample and the late samples marked"></canvas></div>
+<p class="fig-note">Calculated with the lesson 1 line model, 5 mil wide with 1.5 µm foil. Each dot is one sample.</p>
+<p>At 16 inches the main sample is 0.389 and everything else adds up to 0.611. The worst pattern stacks all of that against you, and 0.389 − 0.611 is negative: the eye is shut.</p>
+<div id="eq-q1"></div>
+</div>
+
+<div class="card">
+<h3>Step 2 — fix it before it is sent: the transmit filter</h3>
+<p>The transmitter knows which bits it is about to send. So it can send each bit with a small correction for its neighbours. The circuit is called a <strong>feed-forward equaliser</strong> (FFE): two one-bit delays, three weights and an adder.</p>
+<div class="canvas-wrap" style="overflow-x:auto"><div id="eq-ffe" style="min-width:640px"></div></div>
+<p class="fig-note">T is a delay of one symbol. The weights are C−1 for the next bit, C0 for this bit and C+1 for the last bit. C−1 and C+1 are normally zero or negative.</p>
+<p>The driver cannot exceed its supply, so the sizes of the three weights add up to 1. That has a simple result. A 1010 pattern still leaves at full swing, and a long run of ones leaves <strong>smaller</strong>. The filter does not boost fast patterns. It turns slow ones down.</p>
+<p><strong>By hand:</strong> take weights −0.131, 0.595 and −0.274. A long run of ones multiplies them all by the same value, so they simply add: −0.131 + 0.595 − 0.274 = 0.190, which is −14.4 dB. In a 1010 pattern the neighbours are opposite, so all three help: 0.131 + 0.595 + 0.274 = 1.000, or 0 dB. Slow patterns are now 14.4 dB smaller than fast ones, which cancels most of a line that does the reverse. (The weights come from <a href="https://people.engr.tamu.edu/spalermo/ecen689/ECEN689_lab5.pdf" target="_blank" rel="noopener">a Texas A&amp;M lab exercise</a>.)</p>
+<div class="controls">
+<div class="c4"><label for="eq-preset">PCIe 3.0 to 5.0 preset</label><select id="eq-preset"><option value="own" selected>My own weights</option></select></div>
+<div class="c4"><label for="eq-pre">Next bit, C−1: <span class="mono" id="eq-pre-v">0.00</span></label><input id="eq-pre" type="range" min="-0.2" max="0" step="0.01" value="0"></div>
+<div class="c4"><label for="eq-post">Last bit, C+1: <span class="mono" id="eq-post-v">-0.20</span></label><input id="eq-post" type="range" min="-0.4" max="0" step="0.01" value="-0.2"></div>
+</div>
+<div class="kv">
+<div class="box"><div class="k">This bit, C0</div><div class="v mono" id="eq-c0">&mdash;</div></div>
+<div class="box"><div class="k">Long run leaves at</div><div class="v mono" id="eq-dc">&mdash;</div></div>
+<div class="box"><div class="k">De-emphasis, pre-shoot</div><div class="v mono" id="eq-de">&mdash;</div></div>
+<div class="box"><div class="k">Worst-case eye at 16 in</div><div class="v mono" id="eq-eye2">&mdash;</div></div>
+</div>
+<p id="eq-say2" role="status"></p>
+<div class="canvas-wrap" style="overflow-x:auto"><canvas id="eq-sent" width="1000" height="340" style="min-width:600px" role="img" aria-label="Driver output for a fixed bit pattern, with the filter and without it"></canvas></div>
+<p class="fig-note">What leaves the driver. With C+1 alone, the first bit after a change is sent at full size and repeated bits are turned down. With C−1, the last bit before a change stands out as well.</p>
+<div class="canvas-wrap" style="overflow-x:auto"><canvas id="eq-ffepulse" width="1000" height="430" style="min-width:600px" role="img" aria-label="One symbol at the end of 16 inches, with the transmit filter and without it"></canvas></div>
+<p class="fig-note">What arrives. The tail shrinks and so does the main sample. That lost height is the price.</p>
+<p><strong>Try it:</strong> move C+1 slowly towards −0.40 and watch the eye. It opens, reaches its best at about −0.35 (16% of what was sent), then starts to shrink again because the main sample falls faster than the tail.</p>
+<p>Standards name a few fixed settings so that both ends can agree on one. The list offers the ten fixed presets of PCIe 3.0, 4.0 and 5.0 (an eleventh, P10, has no fixed value), from <a href="https://static.sw.cdn.siemens.com/siemens-disw-assets/public/5XpdNUl7JPO9kHJNrjBUV6/en-US/Siemens-SW-Overview-of-Channel-Equalization-Techniques-for-Serial-Interf....pdf" target="_blank" rel="noopener">Siemens' overview of equalisation</a>, Table 1. <strong>De-emphasis</strong> is how far a repeated bit sits below the first one after a change. <strong>Pre-shoot</strong> is the extra height of the last bit before a change.</p>
+<div id="eq-q2"></div>
+</div>
+
+<div class="card">
+<h3>Step 3 — fix it as it arrives: the peaking stage</h3>
+<p>The second tool sits at the receiver input. A <strong>continuous-time linear equaliser</strong> (CTLE) is a stage whose gain rises with frequency, the mirror image of the line. The simplest one has four parts and no supply.</p>
+<div class="canvas-wrap" style="overflow-x:auto"><div id="eq-passive" style="min-width:560px"></div></div>
+<p class="fig-note">A divider with a short cut. Slow signals see R1 and R2. Fast signals go through C1.</p>
+<p>Build the formula in two small steps:</p>
+<ul>
+<li><strong>Slow:</strong> the capacitors are open, so the gain is R2 / (R1 + R2) = 100 / 400 = 0.25, or −12.0 dB.</li>
+<li><strong>Fast:</strong> the capacitors take over, so the gain is C1 / (C1 + C2) = 265 / 290 = 0.91, or −0.8 dB.</li>
+</ul>
+<p>The difference, 11.3 dB, is the <strong>peaking</strong>. In between, the gain starts to rise at the zero, 1 / (2π·R1·C1) = 2.0 GHz, and stops at the pole, 1 / (2π·(R1∥R2)·(C1 + C2)) = 7.3 GHz. This stage never amplifies. Like the transmit filter, it turns slow patterns down.</p>
+<div class="canvas-wrap" style="overflow-x:auto"><img src="assets/figures/link-power/passive-ctle.svg" alt="LTspice results. Left: the channel falls above 2 gigahertz, the equaliser rises from 0.25 to 0.91, and together they stay flat for longer. Right: the pulse after the equaliser returns to zero sooner, but its peak is lower" style="width:100%;min-width:660px;height:auto"></div>
+<p class="fig-note">LTspice run of the circuit above, after a simple 2 GHz RC channel rather than the real line, with an ideal buffer between the two. The zero sits on the channel's pole, so the two cancel.</p>
+<p>Chips use a version with gain, so that the signal does not arrive tiny at the next stage. It is a differential pair with a resistor and a capacitor between the sources.</p>
+<div class="canvas-wrap" style="overflow-x:auto"><div id="eq-active" style="min-width:640px"></div></div>
+<p class="fig-note">At low frequency RS fights every change and the gain is low. At high frequency CS shorts RS out and the pair gives its full gain, gm·RD.</p>
+<p>The peaking is 1 + gm·RS/2. With gm = 20 mS and RS = 300 Ω that is 4, or 12.0 dB. With RD = 100 Ω the full gain is 20 mS × 100 Ω = 2.0, and the low-frequency gain is 2.0 / 4 = 0.50. You tune it by switching RS (which moves the low-frequency gain and the start of the boost) and CS (which moves only the start).</p>
+<div class="controls">
+<div class="c6"><label for="eq-boost">Boost: <span class="mono" id="eq-boost-v">6</span> dB (0 = no stage)</label><input id="eq-boost" type="range" min="0" max="15" step="1" value="6"></div>
+</div>
+<div class="kv">
+<div class="box"><div class="k">Line loss, DC to 5 GHz</div><div class="v mono" id="eq-slope">&mdash;</div></div>
+<div class="box"><div class="k">Left after the stage</div><div class="v mono" id="eq-left">&mdash;</div></div>
+<div class="box"><div class="k">Noise after the stage</div><div class="v mono" id="eq-noise3">&mdash;</div></div>
+<div class="box"><div class="k">Worst-case eye at 16 in</div><div class="v mono" id="eq-eye3">&mdash;</div></div>
+</div>
+<p id="eq-say3" role="status"></p>
+<div class="canvas-wrap" style="overflow-x:auto"><canvas id="eq-gain" width="1000" height="400" style="min-width:600px" role="img" aria-label="Gain in decibels against frequency for the line, the peaking stage and both together"></canvas></div>
+<p class="fig-note">In dB, the two curves simply add. A sum that is flat up to 5 GHz would undo the line completely, but that is not the best setting, as you will see.</p>
+<div class="canvas-wrap" style="overflow-x:auto"><canvas id="eq-ctlepulse" width="1000" height="430" style="min-width:600px" role="img" aria-label="One symbol at the end of 16 inches, with the peaking stage and without it"></canvas></div>
+<p class="fig-note">The stage here has poles at 2.5 and 10 GHz, and its gain between them is scaled to 1. The poles take a little back, so 10 dB on the slider gives 8.2 dB at 5 GHz.</p>
+<p><strong>Try it:</strong> raise the boost one step at a time. The eye opens at 6 dB and is tallest at 10 dB (11.5%), although 8.0 dB of slope is still left. More boost pushes the late samples below zero, and they close the eye from the other side: 9.9% at 15 dB.</p>
+<p><strong>The cost:</strong> the stage cannot tell signal from noise. It turns the slow part of both down and leaves the fast part, where the line hurt the signal most. Crosstalk is mostly fast as well, so it comes through at nearly full size.</p>
+<div id="eq-q3"></div>
+</div>
+
+<div class="card">
+<h3>Step 4 — subtract what you already know: decision feedback</h3>
+<p>The third tool uses a fact the other two ignore. Once the receiver has decided that the last bit was a 1, it knows exactly which tail that bit leaves. So it <strong>subtracts</strong> that tail before it decides the next bit. This is <strong>decision-feedback equalisation</strong> (DFE). The <strong>slicer</strong> is the part that decides: it compares the voltage with zero and answers 1 or 0. Each delay with its multiplier is one <strong>tap</strong>.</p>
+<div class="canvas-wrap" style="overflow-x:auto"><div id="eq-dfe" style="min-width:640px"></div></div>
+<p class="fig-note">Follow one bit: it is decided, waits one symbol in T, is multiplied by its known late sample and is taken off the next input. Two taps are shown. Fast links use more, and PCIe 6.0 uses sixteen.</p>
+<p>What comes back from the slicer is a clean 1 or 0 with no noise on it, so the feedback adds no noise. That is the big advantage over step 3.</p>
+<p>Step through 14 bits below. The yellow circle is what arrived, and the blue dot is what is left after the feedback has been taken off. Without an error every blue dot sits on a clean level.</p>
+<div class="controls">
+<div class="c6"><label for="eq-h1">First late ÷ main: <span class="mono" id="eq-h1-v">0.53</span></label><input id="eq-h1" type="range" min="0.1" max="0.9" step="0.01" value="0.53"></div>
+<div class="c6"><label for="eq-flip">Noise</label><select id="eq-flip"><option value="-1" selected>No noise</option><option value="3">A spike turns over the fourth bit</option></select></div>
+</div>
+<div class="btnrow"><button class="btn" id="eq-next" type="button">Next bit</button> <button class="btn" id="eq-all" type="button">Show all</button> <button class="btn" id="eq-reset" type="button">Start again</button></div>
+<p id="eq-say4" role="status"></p>
+<div class="canvas-wrap" style="overflow-x:auto"><canvas id="eq-steps" width="1000" height="460" style="min-width:600px" role="img" aria-label="Voltage at the slicer for each bit, as received and after the feedback, with the decisions"></canvas></div>
+<p class="fig-note">A purple frame marks the bit hit by noise. The spike itself is not drawn. A cross marks a wrong decision.</p>
+<p><strong>Now choose the noise spike and show all.</strong> One wrong decision feeds back a correction with the wrong sign. The next input is then off by twice the late sample. If the next bit is different from the last one, and twice the late sample is larger than the main sample, that bit goes wrong too:</p>
+<p class="mono">one error can cause another, with no extra noise, when h<sub>1</sub> / h<sub>0</sub> &gt; 0.5</p>
+<p>Move the slider below 0.50 and the chain stops after one error. (At exactly 0.50 the next input lands on the threshold, so it could go either way.) This is why designers cap the first tap. The PCI-SIG's <a href="https://snia.org/sites/default/files/2025-05/SNIA-SDC21-Mazumder-PCIe6p0-A-High-Performance-Interconnect-for-Storage-Networking-Challenges.pdf" target="_blank" rel="noopener">2021 overview of PCIe 6.0</a> studied a first tap of up to 0.55 of the main sample, and lists 16 taps with limits that keep error bursts short. That is a little above 0.5, so a short burst is still possible. Error correction has to repair whatever is left, as in <a href="#module-30/lesson-2">lesson 2</a>.</p>
+<p>Two more limits. The early sample belongs to a bit that has not been decided yet, so feedback <strong>cannot touch it</strong>. And the first tap has to be decided, multiplied and subtracted within one symbol: 100 ps at 10 Gb/s.</p>
+<div id="eq-q4"></div>
+</div>
+
+<div class="card">
+<h3>Step 5 — use all three together</h3>
+<p>Open this eye yourself before you press the button. Start with the boost, then add feedback taps, then use the transmit filter for what is left.</p>
+<div class="controls">
+<div class="c4"><label for="eq-l5">Line length: <span class="mono" id="eq-l5-v">16</span> in</label><input id="eq-l5" type="range" min="8" max="28" step="1" value="16"></div>
+<div class="c4"><label for="eq-b5">Receive boost: <span class="mono" id="eq-b5-v">0</span> dB</label><input id="eq-b5" type="range" min="0" max="15" step="1" value="0"></div>
+<div class="c4"><label for="eq-t5">Feedback taps: <span class="mono" id="eq-t5-v">0</span></label><input id="eq-t5" type="range" min="0" max="5" step="1" value="0"></div>
+<div class="c6"><label for="eq-p5">Transmit, next bit: <span class="mono" id="eq-p5-v">0.00</span></label><input id="eq-p5" type="range" min="-0.2" max="0" step="0.05" value="0"></div>
+<div class="c6"><label for="eq-q5v">Transmit, last bit: <span class="mono" id="eq-q5v-v">0.00</span></label><input id="eq-q5v" type="range" min="-0.4" max="0" step="0.05" value="0"></div>
+</div>
+<div class="btnrow"><button class="btn" id="eq-best" type="button">Find the best setting for these taps</button> <button class="btn" id="eq-zero" type="button">Switch everything off</button></div>
+<div class="kv">
+<div class="box"><div class="k">Worst-case eye</div><div class="v mono" id="eq-eye5">&mdash;</div></div>
+<div class="box"><div class="k">Noise after the stage</div><div class="v mono" id="eq-noise5">&mdash;</div></div>
+<div class="box"><div class="k">First tap ÷ main</div><div class="v mono" id="eq-tap5">&mdash;</div></div>
+<div class="box"><div class="k">Input noise it can stand</div><div class="v mono" id="eq-mv5">&mdash;</div></div>
+</div>
+<p id="eq-say5" role="status"></p>
+<div class="canvas-wrap" style="overflow-x:auto"><canvas id="eq-eyeplot" width="1000" height="420" style="min-width:600px" role="img" aria-label="Folded eye diagram at the slicer with the chosen transmit filter, boost and feedback taps"></canvas></div>
+<p class="fig-note">The eye at the slicer. Yellow boxes mark the worst-case opening. Each feedback tap is capped at half the main sample. The steps in the trace are the feedback changing between bits.</p>
+<p>The fourth result turns the eye into a budget you can compare. It is the noise, in mV RMS at the receiver input, that would cause one error in 10<sup>12</sup> on the worst pattern, for a transmitter that sends 800 mV peak to peak. It is the eye's half-height, divided by the noise gain of the boost and by 7.034, the number of standard deviations that belongs to that error rate.</p>
+<div class="table-wrap"><table id="eq-table"><thead><tr><th>16 inches at 10 Gb/s</th><th>Main sample</th><th>Others added up</th><th>Worst eye</th><th>Noise gain</th><th>Noise it can stand</th></tr></thead><tbody>
+<tr><td>Nothing</td><td>0.389</td><td>0.611</td><td>Closed</td><td>1.00</td><td>None</td></tr>
+<tr><td>Transmit filter, C+1 = −0.35</td><td>0.240</td><td>0.079</td><td>16.0%</td><td>1.00</td><td>9.1 mV</td></tr>
+<tr><td>Boost of 10 dB</td><td>0.233</td><td>0.118</td><td>11.5%</td><td>0.72</td><td>9.1 mV</td></tr>
+<tr><td>Three feedback taps</td><td>0.388</td><td>0.259</td><td>12.9%</td><td>1.00</td><td>7.3 mV</td></tr>
+<tr><td>Boost of 10 dB and three taps</td><td>0.230</td><td>0.046</td><td>18.4%</td><td>0.72</td><td>14.6 mV</td></tr>
+</tbody></table></div>
+<p>Read it row by row. Each tool opens the eye alone. Two together do much better than one, because they cover for each other: the boost shortens the long smooth tail, and a few taps remove what stays close to the main sample.</p>
+<p><strong>A surprise:</strong> set three taps and press the button. The search moves the weights in steps of 0.05, and its best setting leaves the transmit filter <em>off</em>. The weights take height away from a driver that has none to spare, and the receiver already does the job. Now set the taps to 0 and press again: without feedback, the search does use the filter. Settings depend on the channel and on the receiver, which is why fast links <strong>train</strong>: the two ends try settings and keep the one that works best.</p>
+<div id="eq-q5"></div>
+</div>
+
+<div class="card">
+<h3>Step 6 — know what each tool cannot do</h3>
+<div class="table-wrap"><table><thead><tr><th>Tool</th><th>Early sample</th><th>Late samples</th><th>Noise and crosstalk</th><th>Main cost</th></tr></thead><tbody>
+<tr><td>Transmit filter (FFE)</td><td>Yes, with C−1</td><td>Yes, one per weight</td><td>Adds none at the receiver</td><td>Smaller signal, and both ends must agree on a setting</td></tr>
+<tr><td>Peaking stage (CTLE)</td><td>Partly</td><td>The long smooth tail</td><td>Passes the fast part at full size</td><td>Power, and noise relative to the signal</td></tr>
+<tr><td>Decision feedback (DFE)</td><td>No</td><td>Yes, one per tap</td><td>Adds none</td><td>One-symbol timing, and bursts of errors</td></tr>
+</tbody></table></div>
+<p><strong>No tool gives back the lost signal-to-noise ratio.</strong> At 5 GHz the line took 16.2 dB off the signal, and the receiver's own noise did not shrink with it. A filter at the receiver multiplies signal and noise by the same number at every frequency, so their ratio stays where it was. <a href="https://people.engr.tamu.edu/spalermo/ecen689/lecture8_ee720_rxeq.pdf" target="_blank" rel="noopener">Texas A&amp;M's lecture on receive equalisation</a> makes the same point (slide 6). Equalisation fixes <em>shape</em>. Only a shorter line, a better laminate or a repeater fixes <em>loss</em>, and that is <a href="#module-30/lesson-5">the next lesson</a>.</p>
+<div class="warn"><strong>Model boundary:</strong> one smooth, matched line with two signal levels. There are no reflections, crosstalk, jitter or package effects, the feedback is ideal, and noise is flat up to 10 GHz. Use the numbers to compare tools, not to sign off a link. Real channels are checked with measured S-parameters and the receiver model in the standard.</div>
+<div id="eq-q6"></div>
+</div>
+
+<div class="lab">
+<h3>Lab — let the channel choose the tools</h3>
+<ol>
+<li>In step 5, open the 16-inch eye with <strong>one</strong> tool at a time. Compare your best results with the table.</li>
+<li>Set 24 inches and one feedback tap, then press the button. The search now uses the weight for the next bit. Which sample is it aiming at, and why can't the tap do that job?</li>
+<li>Stay at 24 inches and ask for the best setting with 0, 1, 3 and 5 taps. Write down the noise it can stand each time. Where does one more tap stop being worth it?</li>
+<li>Switch everything off. Then set the boost to 15 dB on an 8-inch line and look at the eye. Then find the best setting. Explain how a link can be equalised too much.</li>
+<li>In step 4, set the ratio to 0.60 with the noise spike. Which is the first bit that is right again? Compare it with the bit before it: what is special about the two?</li>
+</ol>
+</div>
+
+<div class="card"><h3>Before you trust the settings</h3><div id="eq-check"></div></div>
+<div class="card"><h3>Practice</h3><div id="eq-ex"></div></div>
+<div class="card">
+<h3>Sources</h3>
+<p>Transmit filter, peaking stage and decision-feedback behaviour: Texas A&amp;M <a href="https://people.engr.tamu.edu/spalermo/ecen689/ECEN689_lab5.pdf" target="_blank" rel="noopener">ECEN 689 lab 5</a> and <a href="https://people.engr.tamu.edu/spalermo/ecen689/lecture8_ee720_rxeq.pdf" target="_blank" rel="noopener">ECEN 720 lecture 8</a>. Presets: Siemens, linked in step 2. PCIe 6.0 tap count and limits: PCI-SIG at SNIA 2021, revision 0.9, linked in step 4. Every eye, sample and noise figure is calculated by <a href="assets/link-power-model.js">the model this page runs</a>. Tests compare it with exact solutions, with every 10-bit pattern through the feedback loop, and with LTspice for the passive stage.</p>
+<p>Next: <a href="#module-30/lesson-5">channel loss budgets</a>.</p>
+</div>
+</div>
+<script>
+(function () {
+    const M = window.LinkPower, $ = id => document.getElementById(id), RATE = 10e9, LINE = { w: 127e-6, t: 17.5e-6, dk: 3.92, df: 0.025, rms: 1.5e-6 };
+    const loss = inches => f => M.lineLoss(f, LINE).total * inches, dB = x => 20 * Math.log10(x);
+    const MINUS = '−', num = (x, d) => (x < 0 && Number(x.toFixed(d)) !== 0 ? MINUS : '') + Math.abs(x).toFixed(d);
+    const share = eye => eye.height > 0.001 ? (eye.height * 50).toFixed(1) + '%' : 'Closed';
+    const raw = M.pulseResponse(RATE, loss(16)), rawEye = M.eyeHeight(raw, 2);
+
+    // ---------- Schematics ----------
+    function arrow(s, points) { s.wire(points, { arrow: 'end' }); }
+    (function chain() {
+        const s = AD.Schematic.create($('eq-chain'), { width: 1164, height: 160 }), Y = '#ffce71', C = '#6ee7ff';
+        const parts = [['Serialiser', 'bits out', C], ['Transmit FFE', 'step 2', C], ['Package', '', Y], ['Board trace', '16 in, 16.2 dB', Y], ['Package', '', Y], ['CTLE', 'step 3', C], ['Slicer + DFE', 'step 4', C], ['Deserialiser', 'bits in', C]];
+        parts.forEach(([a, b, color], i) => {
+            const x = 25 + i * 143;
+            M.block(s, x, 40, 113, 64, b ? [a, b] : [a], { color });
+            if (i) arrow(s, [[x - 30, 72], [x, 72]]);
+        });
+        s.text(153, 135, 'Sending chip', { size: 12 }); s.text(510, 135, 'Path: packages and board', { size: 12 }); s.text(940, 135, 'Receiving chip', { size: 12 });
+        M.finish(s);
+    })();
+    (function ffe() {
+        const s = AD.Schematic.create($('eq-ffe'), { width: 680, height: 320 }), xs = [130, 310, 490];
+        s.nodeLabel(60, 80, 'Bits in', { dy: -16 });
+        s.wire([[60, 80], [xs[0], 80]]);
+        xs.forEach((x, i) => {
+            s.junction(x, 80);
+            if (i < 2) { s.wire([[x, 80], [x + 46, 80]]); M.block(s, x + 46, 56, 88, 48, ['T', 'one symbol']); s.wire([[x + 134, 80], [x + 180, 80]]); }
+            s.text(x, 40, ['Next bit', 'This bit', 'Last bit'][i], { size: 12 });
+            arrow(s, [[x, 80], [x, 150]]);
+            M.block(s, x - 42, 150, 84, 44, ['× ' + ['C−1', 'C0', 'C+1'][i]], { color: '#ffce71' });
+            arrow(s, [[x, 194], [x, 250]]);
+        });
+        M.block(s, 70, 250, 480, 50, ['Add and drive the line']);
+        arrow(s, [[550, 275], [630, 275]]); s.nodeLabel(630, 275, 'To line', { dy: -16 });
+        M.finish(s);
+    })();
+    (function passive() {
+        const s = AD.Schematic.create($('eq-passive'), { width: 610, height: 250 });
+        s.nodeLabel(50, 110, 'IN', { dy: -16 }); s.wire([[50, 110], [130, 110]]); s.junction(130, 110);
+        s.wire([[130, 110], [130, 60], [170, 60]]); s.resistor(170, 60, 'horizontal', { label: 'R1', value: '300 Ω' }); s.wire([[220, 60], [260, 60], [260, 110]]);
+        s.wire([[130, 110], [130, 160], [170, 160]]); s.capacitor(170, 160, 'horizontal', { label: 'C1', value: '265 fF' }); s.wire([[220, 160], [260, 160], [260, 110]]);
+        s.junction(260, 110); s.wire([[260, 110], [350, 110]]); s.junction(350, 110); s.wire([[350, 110], [460, 110]]); s.junction(460, 110); s.wire([[460, 110], [560, 110]]); s.nodeLabel(560, 110, 'OUT', { dy: -16 });
+        s.wire([[350, 110], [350, 140]]); s.resistor(350, 140, 'vertical', { label: 'R2', value: '100 Ω' }); s.wire([[350, 190], [350, 215]]); s.ground(350, 215);
+        s.wire([[460, 110], [460, 140]]); s.capacitor(460, 140, 'vertical', { label: 'C2', value: '25 fF' }); s.wire([[460, 190], [460, 215]]); s.ground(460, 215);
+        s.finalize();
+    })();
+    (function active() {
+        const s = AD.Schematic.create($('eq-active'), { width: 720, height: 460 }), L = 230, R = 490;
+        [[L, 'RD1'], [R, 'RD2']].forEach(([x, label]) => { s.vcc(x, 50, { label: 'VDD' }); s.wire([[x, 50], [x, 65]]); s.resistor(x, 65, 'vertical', { label, value: '100 Ω' }); s.wire([[x, 115], [x, 140]]); s.junction(x, 140); s.wire([[x, 140], [x, 170]]); });
+        s.nmos(L - 20, 200, { label: 'M1' }); s.nmos(R + 20, 200, { label: 'M2', flip: true });
+        s.wire([[L, 140], [L + 70, 140]]); s.nodeLabel(L + 70, 140, 'OUT−', { dy: -16 }); s.wire([[R, 140], [R - 70, 140]]); s.nodeLabel(R - 70, 140, 'OUT+', { dy: -16 });
+        s.wire([[110, 200], [L - 40, 200]]); s.nodeLabel(110, 200, 'IN+', { dy: -16 }); s.wire([[R + 40, 200], [610, 200]]); s.nodeLabel(610, 200, 'IN−', { dy: -16 });
+        for (const x of [L, R]) { s.wire([[x, 230], [x, 265]]); s.junction(x, 265); s.wire([[x, 265], [x, 340]]); s.junction(x, 340); s.wire([[x, 340], [x, 365]]); s.currentSource(x, 365, 'vertical', { label: 'I', direction: 'down' }); s.wire([[x, 415], [x, 430]]); s.ground(x, 430); }
+        s.wire([[L, 265], [335, 265]]); s.resistor(335, 265, 'horizontal', { label: 'RS', value: '300 Ω' }); s.wire([[385, 265], [R, 265]]);
+        s.wire([[L, 340], [335, 340]]); s.capacitor(335, 340, 'horizontal', { label: 'CS' }); s.wire([[385, 340], [R, 340]]);
+        s.finalize();
+    })();
+    (function dfe() {
+        const s = AD.Schematic.create($('eq-dfe'), { width: 740, height: 405 });
+        s.nodeLabel(60, 90, 'From CTLE', { dy: -16 }); arrow(s, [[60, 90], [140, 90]]);
+        M.block(s, 140, 65, 90, 50, ['Subtract']); arrow(s, [[230, 90], [360, 90]]); s.text(295, 70, 'corrected', { size: 11 });
+        M.block(s, 360, 65, 100, 50, ['Slicer', '1 or 0?']); s.wire([[460, 90], [590, 90]]); s.junction(590, 90); arrow(s, [[590, 90], [690, 90]]); s.nodeLabel(690, 90, 'Bits out', { dy: -16 });
+        arrow(s, [[590, 90], [590, 200], [552, 200]]); M.block(s, 464, 176, 88, 48, ['T', 'one symbol']);
+        s.wire([[464, 200], [420, 200]]); s.junction(420, 200); arrow(s, [[420, 200], [378, 200]]); M.block(s, 290, 176, 88, 48, ['T', 'one symbol']);
+        arrow(s, [[420, 200], [420, 260]]); arrow(s, [[290, 200], [255, 200], [255, 260]]);
+        M.block(s, 380, 260, 80, 40, ['× h1'], { color: '#ffce71' }); M.block(s, 215, 260, 80, 40, ['× h2'], { color: '#ffce71' });
+        arrow(s, [[420, 300], [420, 345]]); arrow(s, [[255, 300], [255, 345]]); M.block(s, 140, 345, 340, 42, ['Add the known tails']);
+        arrow(s, [[185, 345], [185, 115]]);
+        M.finish(s);
+    })();
+
+    // ---------- Step 1 ----------
+    function step1() {
+        const n = AD.num('eq-len'), pulse = M.pulseResponse(RATE, loss(n)), eye = M.eyeHeight(pulse, 2), next = pulse[eye.at + M.SPU];
+        AD.setText('eq-len-v', String(n)); AD.setText('eq-main', eye.main.toFixed(3)); AD.setText('eq-isi', eye.isi.toFixed(3));
+        AD.setText('eq-ratio', (next / eye.main).toFixed(2)); AD.setText('eq-eye1', share(eye));
+        AD.setText('eq-say1', `${n} inches lose ${loss(n)(RATE / 2).toFixed(1)} dB at 5 GHz. ` + (eye.height > 0.001
+            ? 'The main sample is larger than all the others together, so the eye is open.'
+            : 'The other samples together are at least as large as the main one, so the worst pattern shuts the eye.'));
+        M.drawPulse($('eq-pulse'), { now: { pulse, at: eye.at } });
+    }
+    $('eq-len').addEventListener('input', step1); step1();
+
+    // ---------- Step 2 ----------
+    const PRESETS = { P0: [0, -0.25], P1: [0, -0.166], P2: [0, -0.2], P3: [0, -0.125], P4: [0, 0], P5: [-0.1, 0], P6: [-0.125, 0], P7: [-0.1, -0.2], P8: [-0.125, -0.125], P9: [-0.166, 0] };
+    const BITS = [0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 0, 1, 0, 1, 1, 0, 0];
+    Object.entries(PRESETS).forEach(([k, [a, b]]) => { const o = document.createElement('option'); o.value = k; o.textContent = `${k} (${num(a, 3)}, ${(1 + a + b).toFixed(3)}, ${num(b, 3)})`; $('eq-preset').appendChild(o); });
+    function step2() {
+        const preset = PRESETS[$('eq-preset').value], a = preset ? preset[0] : AD.num('eq-pre'), b = preset ? preset[1] : AD.num('eq-post'), c = 1 + a + b;
+        const taps = [a, c, b], pulse = M.ffe(raw, taps), eye = M.eyeHeight(pulse, 2), low = a + c + b, digits = preset ? 3 : 2;
+        AD.setText('eq-pre-v', num(a, digits)); AD.setText('eq-post-v', num(b, digits)); AD.setText('eq-c0', c.toFixed(digits));
+        // From a total of 0.5 the side weights cancel a long run, and no dB figure exists.
+        AD.setText('eq-dc', low < 0.005 ? 'Nothing: it cancels' : `${low.toFixed(2)} (${num(dB(low), 1)} dB)`);
+        AD.setText('eq-de', low < 0.005 ? 'No dB figure' : `${num(dB(low / (a + c - b)), 1)} dB, ${num(dB((c + b - a) / low), 1)} dB`);
+        AD.setText('eq-eye2', share(eye));
+        AD.setText('eq-say2', `Main sample ${eye.main.toFixed(3)} (it was ${rawEye.main.toFixed(3)}), others ${eye.isi.toFixed(3)} (they were ${rawEye.isi.toFixed(3)}). ` + (eye.height > 0.001 ? 'The eye is open.' : 'The eye is still shut.'));
+        M.drawSent($('eq-sent'), { taps, bits: BITS });
+        M.drawPulse($('eq-ffepulse'), { now: { pulse, at: eye.at }, before: { pulse: raw, at: rawEye.at } });
+    }
+    $('eq-preset').addEventListener('input', () => { const p = PRESETS[$('eq-preset').value]; if (p) { $('eq-pre').value = p[0]; $('eq-post').value = p[1]; } step2(); });
+    ['eq-pre', 'eq-post'].forEach(id => $(id).addEventListener('input', () => { $('eq-preset').value = 'own'; step2(); })); step2();
+
+    // ---------- Step 3 ----------
+    function step3() {
+        const boost = AD.num('eq-boost'), gain = M.receiveStage(RATE, boost), pulse = M.received(RATE, loss(16), gain), eye = M.eyeHeight(pulse, 2), noise = M.noiseGain(RATE, gain);
+        const slope = loss(16)(RATE / 2), left = slope - dB(gain(RATE / 2) / gain(0));
+        AD.setText('eq-boost-v', String(boost)); AD.setText('eq-slope', slope.toFixed(1) + ' dB'); AD.setText('eq-left', left.toFixed(1) + ' dB');
+        AD.setText('eq-noise3', (noise * 100).toFixed(0) + '% of input'); AD.setText('eq-eye3', share(eye));
+        AD.setText('eq-say3', boost ? `The main sample fell to ${(100 * eye.main / rawEye.main).toFixed(0)}% of what it was, and the noise to ${(noise * 100).toFixed(0)}%. ` + (eye.height > 0.001 ? 'The tail shrank more than both, so the eye is open.' : 'The tail shrank more, but not yet enough to open the eye.') : 'No stage: the pulse arrives as it was in step 1.');
+        AD.circuitPlot($('eq-gain'), {
+            xMin: 0, xMax: 10, yMin: -35, yMax: 5, xLabel: 'Frequency (GHz); the Nyquist frequency is 5', yLabel: 'Gain (dB)', curves: [
+                { label: 'Line', color: '#ffce71', fn: x => -loss(16)(Math.max(x, 0.001) * 1e9) },
+                { label: 'Peaking stage', color: '#a78bfa', fn: x => dB(gain(x * 1e9)) },
+                { label: 'Both together', color: '#6ee7ff', fn: x => dB(gain(x * 1e9)) - loss(16)(Math.max(x, 0.001) * 1e9) }]
+        });
+        M.drawPulse($('eq-ctlepulse'), { now: { pulse, at: eye.at }, before: { pulse: raw, at: rawEye.at } });
+    }
+    $('eq-boost').addEventListener('input', step3); step3();
+
+    // ---------- Step 4 ----------
+    const DATA = [1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 1].map(b => b ? 1 : -1), H0 = 0.389;
+    let shown = 0;
+    function step4() {
+        const ratio = AD.num('eq-h1'), flip = Number($('eq-flip').value), steps = M.dfeTrace(DATA, [H0, H0 * ratio], [H0 * ratio], flip), now = steps[shown];
+        AD.setText('eq-h1-v', ratio.toFixed(2));
+        const bit = b => b > 0 ? 1 : 0, wrong = steps.slice(0, shown + 1).filter(s => s.wrong).length;
+        AD.setText('eq-say4', `Bit ${shown + 1}: ${num(now.input, 2)} arrives, ${num(now.correction, 2)} is subtracted, ${num(now.corrected, 2)} is left. Decided ${bit(now.decided)}, sent ${bit(now.sent)}` + (now.hit ? ', because noise turned this decision over. ' : now.wrong ? ': wrong, although this bit had no noise. ' : '. ')
+            + (shown === DATA.length - 1 ? (wrong ? `Wrong bits in total: ${wrong}.` : 'Every bit is right.') : ''));
+        M.drawDfe($('eq-steps'), { steps, last: shown, main: H0 });
+        $('eq-next').disabled = shown === DATA.length - 1;
+    }
+    $('eq-next').addEventListener('click', () => { shown = Math.min(DATA.length - 1, shown + 1); step4(); });
+    $('eq-all').addEventListener('click', () => { shown = DATA.length - 1; step4(); });
+    $('eq-reset').addEventListener('click', () => { shown = 0; step4(); });
+    ['eq-h1', 'eq-flip'].forEach(id => $(id).addEventListener('input', step4)); step4();
+
+    // ---------- Step 5 ----------
+    const LIMIT = 0.5, range = (a, b, s) => Array.from({ length: Math.round((b - a) / s) + 1 }, (_, i) => Number((a + i * s).toFixed(2)));
+    function step5() {
+        const n = AD.num('eq-l5'), boost = AD.num('eq-b5'), taps = AD.num('eq-t5'), a = AD.num('eq-p5'), b = AD.num('eq-q5v');
+        const gain = M.receiveStage(RATE, boost), noise = M.noiseGain(RATE, gain);
+        const pulse = M.ffe(M.received(RATE, loss(n), gain), [a, 1 + a + b, b]), eye = M.eyeHeight(pulse, 2, taps, LIMIT);
+        AD.setText('eq-l5-v', String(n)); AD.setText('eq-b5-v', String(boost)); AD.setText('eq-t5-v', String(taps)); AD.setText('eq-p5-v', num(a, 2)); AD.setText('eq-q5v-v', num(b, 2));
+        AD.setText('eq-eye5', share(eye)); AD.setText('eq-noise5', (noise * 100).toFixed(0) + '% of input');
+        AD.setText('eq-tap5', taps ? num(eye.taps[0] / eye.main, 2) : 'No taps');
+        AD.setText('eq-mv5', eye.height > 0.001 ? (400 * eye.height / 2 / noise / M.Q12).toFixed(1) + ' mV' : 'None');
+        AD.setText('eq-say5', `${loss(n)(RATE / 2).toFixed(1)} dB of line. Main sample ${eye.main.toFixed(3)}, others ${eye.isi.toFixed(3)}: ` + (eye.height > 0.001 ? 'the eye is open.' : 'the eye is shut.')
+            + (taps && Math.abs(eye.taps[0]) > 0.499 * eye.main ? ' The first tap is at its limit.' : ''));
+        M.drawEye($('eq-eyeplot'), { pulse, levels: 2, eye });
+    }
+    const FIVE = ['eq-l5', 'eq-b5', 'eq-t5', 'eq-p5', 'eq-q5v'];
+    FIVE.forEach(id => $(id).addEventListener('input', step5));
+    $('eq-best').addEventListener('click', () => {
+        const best = M.bestEqualiser({ symbolRate: RATE, lossDb: loss(AD.num('eq-l5')), dfe: AD.num('eq-t5'), limit: LIMIT, boosts: range(0, 15, 1), pre: range(-0.2, 0, 0.05), post: range(-0.4, 0, 0.05) });
+        $('eq-b5').value = best.boost; $('eq-p5').value = best.pre; $('eq-q5v').value = best.post; step5();
+    });
+    $('eq-zero').addEventListener('click', () => { FIVE.slice(1).forEach(id => { $(id).value = 0; }); step5(); });
+    step5();
+
+    // ---------- Quick questions ----------
+    const quiz = (host, q) => new ExerciseWidget(host, { exercises: [{ type: 'choice', title: 'Quick check', ...q }] });
+    quiz('eq-q1', {
+        id: 'm30l4-q1', question: 'The main sample is 0.40, the early sample is 0.05 and the late samples add up to 0.30. How tall is the worst-case eye, as a share of what was sent?',
+        choices: [{ text: '40%', explanation: 'That counts only the main sample. The worst pattern takes every other sample away from it.' }, { text: '5%', correct: true, explanation: '0.40 − 0.05 − 0.30 = 0.05.' }, { text: '10%', explanation: 'That leaves out the early sample. It belongs to a different bit too.' }, { text: 'Closed', explanation: 'The main sample is still larger than the rest together: 0.35 against 0.40.' }],
+        hint: 'Take every other sample off the main one.', solution: '0.40 − 0.05 − 0.30 = 0.05, so 5%.'
+    });
+    quiz('eq-q2', {
+        id: 'm30l4-q2', question: 'A transmit filter uses C0 = 0.75 and C+1 = −0.25. What happens to a long run of ones and to a 1010 pattern?',
+        choices: [{ text: 'The run leaves at half size, 1010 at full size', correct: true, explanation: 'Run: 0.75 − 0.25 = 0.50 (−6.0 dB). Alternating: 0.75 + 0.25 = 1. This is PCIe preset P0.' }, { text: 'The run stays at full size, 1010 is doubled', explanation: 'The driver is already at full swing, so nothing can be doubled.' }, { text: 'Both leave at half size', explanation: 'In a 1010 pattern the last bit is opposite, so the negative weight helps.' }],
+        hint: 'For a run the weights add. For 1010 their sizes add.', solution: 'Run: 0.50. Alternating: 1.00.'
+    });
+    quiz('eq-q3', {
+        id: 'm30l4-q3', question: 'A neighbouring lane leaks fast crosstalk into the line before the receiver. What does more CTLE boost do to it?',
+        choices: [{ text: 'It removes the crosstalk', explanation: 'A filter cannot tell your fast signal from the neighbour\'s.' }, { text: 'It passes it almost untouched while it turns the slow part of your signal down', correct: true, explanation: 'So the crosstalk becomes larger compared with the signal. This is one of the main limits on boost.' }, { text: 'Nothing, crosstalk is slow', explanation: 'Coupling between traces grows with how fast the signal changes.' }],
+        hint: 'Which frequencies does the stage let through at full size?', solution: 'The stage favours high frequencies, and crosstalk lives there.'
+    });
+    quiz('eq-q4', {
+        id: 'm30l4-q4', question: 'After tuning, the early sample is still large and the late samples are gone. Will more feedback taps help?',
+        choices: [{ text: 'Yes, each tap removes one more sample', explanation: 'Each tap removes one more late sample, and those are already gone.' }, { text: 'No, the early sample comes from a bit that is not decided yet', correct: true, explanation: 'Use the transmit weight C−1 for the early sample.' }, { text: 'Only if the tap is larger than half the main sample', explanation: 'That lets one error cause another, and it still does not reach the early sample.' }],
+        hint: 'What does the feedback need to know before it can subtract?', solution: 'Feedback needs a finished decision, so it only works on bits from the past.'
+    });
+    quiz('eq-q5', {
+        id: 'm30l4-q5', question: 'Two settings both give an open eye. Setting A: 16.0% eye, noise gain 1.00. Setting B: 11.5% eye, noise gain 0.72. Which one stands more noise at the input?',
+        choices: [{ text: 'A, its eye is taller', explanation: 'A taller eye helps only if the noise inside it did not grow as well.' }, { text: 'B, its noise gain is lower', explanation: 'Its eye is lower too. Divide one by the other.' }, { text: 'They are equal', correct: true, explanation: '16.0 / 1.00 = 16.0 and 11.5 / 0.72 = 16.0. Compare eye divided by noise, not eye alone.' }],
+        hint: 'Divide the eye by the noise gain.', solution: 'Both ratios are 16.0.'
+    });
+    quiz('eq-q6', {
+        id: 'm30l4-q6', question: 'A link has a perfectly shaped, wide open eye, and it still makes too many errors because of receiver noise. What helps?',
+        choices: [{ text: 'More CTLE boost', explanation: 'Signal and noise get the same gain at each frequency, so their ratio stays the same.' }, { text: 'More DFE taps', explanation: 'There is no tail left to remove.' }, { text: 'Less loss before the receiver', correct: true, explanation: 'A shorter line, a better laminate or a repeater brings a larger signal to the same noise.' }],
+        hint: 'Shape is fine. What is missing?', solution: 'The signal is too small compared with the noise, so cut the loss.'
+    });
+
+    new ChecklistWidget('eq-check', {
+        lessonKey: 'm30l4', title: 'Equaliser review', items: [
+            { id: 'pulse', text: 'Pulse response plotted, with early and late samples labelled', category: 'Channel' },
+            { id: 'worst', text: 'Longest and shortest channel both checked: one needs more help, the other can be over-equalised', category: 'Channel' },
+            { id: 'swing', text: 'Transmit weights checked against the swing the driver really has', category: 'Transmitter' },
+            { id: 'noise', text: 'Settings compared by eye divided by noise, not by eye height alone', category: 'Receiver' },
+            { id: 'xtalk', text: 'Crosstalk included before the boost is chosen', category: 'Receiver' },
+            { id: 'tap', text: 'First feedback tap below half the main sample, or error bursts covered by error correction', category: 'Receiver' },
+            { id: 'train', text: 'Training result logged on real boards, hot and cold', category: 'Bring-up' }
+        ]
+    });
+    new ExerciseWidget('eq-ex', {
+        exercises: [
+            { id: 'm30l4-e1', title: 'Passive stage, low frequency', question: 'A passive stage has R1 = 450 Ω and R2 = 150 Ω. By how many dB does it turn down a long run of ones?', expected: 12.04, unit: 'dB', tolerance: 0.02, hint: 'The capacitors are open, so it is a resistive divider.', solution: '150 / 600 = 0.25, and 20·log10(0.25) = −12.04 dB, so 12.04 dB down.' },
+            { id: 'm30l4-e2', title: 'Preset P7', question: 'P7 uses weights −0.100, 0.700 and −0.200. At what share of full swing does a long run leave the driver?', expected: 0.4, unit: '', tolerance: 0.02, hint: 'Add the weights with their signs.', solution: '−0.1 + 0.7 − 0.2 = 0.40, which is −8.0 dB. The 1010 pattern still leaves at full swing.' },
+            { id: 'm30l4-e3', title: 'Is this tap safe?', problem: 'On the 16-inch line the main sample is 0.389 and the first late sample is 0.205. You plan a one-tap DFE that removes it completely. Can one wrong bit cause another one by itself? What would you change?', hints: ['Find h1 / h0', 'Which other tool reduces the first late sample?'], answer: '0.205 / 0.389 = 0.53, above 0.5, so one error can start another when the next bit is different. Use some CTLE boost first. With 10 dB of boost and three taps the first tap is only 0.26 of the main sample, and the eye is better as well.' },
+            { id: 'm30l4-e4', title: 'Too much of a good thing', problem: 'A card works at 20 inches and fails at 4 inches with the same fixed settings. Explain why, and say what the two chips should do about it.', hints: ['What does the pulse look like after a filter made for a longer line?', 'Who chooses the settings?'], answer: 'The settings were made for a line that loses about 20 dB. The short line loses about 4 dB, so the filters now turn slow patterns down much too far. The late samples become negative, and they eat the eye from the other side. In this lesson\'s model a 4-inch line has a 68% eye with everything off, and only 17% with the best 20-inch settings (three taps). Reflections and noise can do the rest. The chips should train on each board, and a design with fixed settings must be checked on its shortest channel as well as its longest.' },
+            { id: 'm30l4-e5', title: 'Say it in an interview', problem: 'In five sentences, compare FFE, CTLE and DFE for someone who knows filters but not serial links.', hints: ['Say where each one sits', 'Say what each one cannot do'], answer: 'One good answer: the line turns fast patterns down, so each bit leaves a tail on the next ones. The FFE sits in the transmitter and turns slow patterns down in advance, at the cost of signal size. The CTLE sits at the receiver input and does the same with an analogue filter, but it lets fast noise and crosstalk through. The DFE subtracts the tail of bits it has already decided, so it adds no noise, but it cannot fix the bit in front and one error can cause more. Links combine them, because each covers a weakness of the others.' }
+        ]
+    });
+})();
+</script>

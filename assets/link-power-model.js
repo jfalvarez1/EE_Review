@@ -92,14 +92,22 @@
         return pr;
     }
     /* Worst-case eye height by peak distortion. Levels run from -1 to +1, so
-       adjacent levels are 2/(M-1) apart and a full-swing NRZ eye is 2. */
-    function eyeHeight(pulse, levels) {
-        let best = { height: -Infinity, at: 0, main: 0, isi: 0 };
-        for (let s = 0; s < 4 * SPU; s++) {
-            let sum = 0;
-            for (let i = s % SPU; i < pulse.length; i += SPU) sum += Math.abs(pulse[i]);
-            const isi = sum - Math.abs(pulse[s]), height = 2 * (pulse[s] / (levels - 1) - isi);
-            if (height > best.height) best = { height, at: s, main: pulse[s], isi };
+       adjacent levels are 2/(M-1) apart and a full-swing NRZ eye is 2.
+       dfe is the number of decision-feedback taps. Each one removes the sample
+       of one later symbol, up to limit times the main sample. */
+    function eyeHeight(pulse, levels, dfe = 0, limit = Infinity) {
+        let best = { height: -Infinity, at: 0, main: 0, isi: 0, taps: [] };
+        const sum = new Float64Array(SPU);              // all samples at each phase
+        for (let i = 0; i < pulse.length; i++) sum[i % SPU] += Math.abs(pulse[i]);
+        for (let s = 0; s < 6 * SPU; s++) {
+            let isi = sum[s % SPU] - Math.abs(pulse[s]);
+            const taps = [], most = limit * Math.abs(pulse[s]);
+            for (let k = 1; k <= dfe; k++) {
+                const h = pulse[s + k * SPU], tap = Math.max(-most, Math.min(most, h));
+                taps.push(tap); isi += Math.abs(h - tap) - Math.abs(h);
+            }
+            const height = 2 * (pulse[s] / (levels - 1) - isi);
+            if (height > best.height) best = { height, at: s, main: pulse[s], isi, taps };
         }
         return best;
     }
@@ -112,8 +120,10 @@
             return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
         };
     }
-    /* Random symbols through the pulse response; used to draw a folded eye. */
-    function waveform(pulse, levels, symbols, seed = 1) {
+    /* Random symbols through the pulse response; used to draw a folded eye.
+       With eye.taps, each decision is subtracted for one symbol, centred on
+       the moment the next decision is made. */
+    function waveform(pulse, levels, symbols, seed = 1, eye = null) {
         const next = random(seed), tail = 40, data = [];
         for (let i = 0; i < symbols + tail; i++) data.push(2 * Math.floor(next() * levels) / (levels - 1) - 1);
         const out = new Float64Array(symbols * SPU);
@@ -121,11 +131,109 @@
             const sym = Math.floor(i / SPU) + tail, phase = i % SPU;
             let v = 0;
             for (let k = 0; k < tail; k++) v += data[sym - k] * pulse[k * SPU + phase];
+            if (eye && eye.taps.length) {
+                const now = Math.floor((i - eye.at) / SPU + 0.5) + tail;
+                eye.taps.forEach((h, k) => { v -= h * (data[now - k - 1] || 0); });
+            }
             out[i] = v;
         }
         return out;
     }
     const swingPenalty = levels => 20 * Math.log10(levels - 1);
+
+    // ---------- Equalisation ----------
+    /* Transmit filter, taps one symbol apart and earliest first. The driver
+       already uses its full swing, so the magnitudes are scaled to add to 1. */
+    const unit = taps => {
+        const sum = taps.reduce((a, c) => a + Math.abs(c), 0) || 1;
+        return taps.map(c => c / sum);
+    };
+    function ffe(pulse, taps) {
+        const n = pulse.length, out = new Float64Array(n);
+        unit(taps).forEach((c, k) => { if (c) for (let i = 0; i < n; i++) out[(i + k * SPU) % n] += c * pulse[i]; });
+        return out;
+    }
+    /* Gain of that filter. x is frequency over symbol rate: 0 DC, 0.5 Nyquist. */
+    function ffeGain(taps, x) {
+        let re = 0, im = 0;
+        unit(taps).forEach((c, k) => { re += c * Math.cos(2 * Math.PI * k * x); im -= c * Math.sin(2 * Math.PI * k * x); });
+        return Math.hypot(re, im);
+    }
+    /* Receive peaking stage (CTLE): one zero, two poles. It is scaled so that
+       the gain between the poles is 1, and DC sits boost dB below that. */
+    const ctle = (f, { boost, p1, p2 }) => Math.hypot(10 ** (-boost / 20), f / p1) / Math.hypot(1, f / p1) / Math.hypot(1, f / p2);
+    /* The passive version: R1 and C1 in parallel, feeding R2 and C2 to ground. */
+    function passiveCtle(f, { r1, c1, r2, c2 }) {
+        const w = 2 * Math.PI * f, rp = r1 * r2 / (r1 + r2);
+        return r2 / (r1 + r2) * Math.hypot(1, w * r1 * c1) / Math.hypot(1, w * rp * (c1 + c2));
+    }
+    /* Pulse response of a line followed by a receive stage with gain(f). Both
+       are minimum phase, so their losses can be added before the phase is found. */
+    function received(symbolRate, lossDb, gain) {
+        const dc = gain(0), out = pulseResponse(symbolRate, f => lossDb(f) - 20 * Math.log10(gain(f) / dc));
+        return out.map(v => v * dc);
+    }
+    /* Noise after the receive stage over noise before it, for noise that is
+       flat up to the symbol rate. */
+    function noiseGain(symbolRate, gain, steps = 400) {
+        let sum = 0;
+        for (let i = 0; i < steps; i++) sum += gain((i + 0.5) * symbolRate / steps) ** 2;
+        return Math.sqrt(sum / steps);
+    }
+    /* The stage used on the lesson pages: poles at a quarter of the symbol rate
+       and at the symbol rate. A boost of 0 means there is no stage at all. */
+    const receiveStage = (symbolRate, boost) => boost
+        ? f => ctle(f, { boost, p1: symbolRate / 4, p2: symbolRate }) : () => 1;
+    /* Gaussian noise crosses 7.034 standard deviations once in 10^12 symbols. */
+    const Q12 = 7.034;
+    /* Try every setting in the lists and keep the one with the most eye per
+       unit of noise. Returns the settings with the eye they give. */
+    function bestEqualiser({ symbolRate, lossDb, levels = 2, dfe = 0, limit = Infinity, boosts = [0], pre = [0], post = [0] }) {
+        let best = null;
+        for (const boost of boosts) {
+            const gain = receiveStage(symbolRate, boost);
+            const line = received(symbolRate, lossDb, gain), noise = noiseGain(symbolRate, gain);
+            for (const a of pre) for (const b of post) {
+                const pulse = ffe(line, [a, 1 - Math.abs(a) - Math.abs(b), b]), eye = eyeHeight(pulse, levels, dfe, limit);
+                const margin = eye.height / 2 / noise;
+                if (!best || margin > best.margin) best = { boost, pre: a, post: b, pulse, eye, noise, margin };
+            }
+        }
+        return best;
+    }
+    /* A decision-feedback receiver, one symbol at a time. cursors are the main
+       sample and its tails; bits are +1 or -1. flip marks a decision that noise
+       turns over. */
+    function dfeTrace(bits, cursors, taps, flip = -1) {
+        const decided = [];
+        return bits.map((sent, n) => {
+            let input = 0, correction = 0;
+            cursors.forEach((h, k) => { input += h * (bits[n - k] || 0); });
+            taps.forEach((h, k) => { correction += h * (decided[n - k - 1] || 0); });
+            const corrected = input - correction, clean = corrected >= 0 ? 1 : -1;
+            decided.push(n === flip ? -clean : clean);
+            return { sent, input, correction, corrected, decided: decided[n], hit: n === flip, wrong: decided[n] !== sent };
+        });
+    }
+
+    // ---------- Repeaters ----------
+    /* Signal and noise in dB below the transmitter, at each point along a path
+       that loses before + after dB. Every receiver input adds the same noise. */
+    function repeater(mode, before, after, noise, maxGain = Infinity) {
+        const sum = (a, b) => 10 * Math.log10(10 ** (a / 10) + 10 ** (b / 10)), total = before + after;
+        if (mode === 'none') return { path: [[0, 0, -Infinity], [total, -total, noise]], snr: -total - noise, gain: 0 };
+        if (mode === 'retimer') return {
+            path: [[0, 0, -Infinity], [before, -before, noise], [before, 0, -Infinity], [total, -after, noise]],
+            snr: -Math.max(before, after) - noise, gain: before
+        };
+        need(mode === 'redriver', 'Unknown repeater');
+        const gain = Math.min(before, maxGain), signal = gain - before;
+        return {
+            path: [[0, 0, -Infinity], [before, -before, noise], [before, signal, noise + gain],
+                [total, signal - after, noise + gain - after], [total, signal - after, sum(noise + gain - after, noise)]],
+            snr: signal - after - sum(noise + gain - after, noise), gain
+        };
+    }
 
     // ---------- Error correction ----------
     /* Chance that a block of n symbols holds more than t errors, when errors
@@ -257,6 +365,7 @@
     const api = {
         skinDepth, dielectricLoss, conductorLoss, striplineZ0, striplineSpacing, roughness, lineLoss,
         SPU, pulseResponse, eyeHeight, waveform, swingPenalty, random, blockErrorLog10,
+        ffe, ffeGain, ctle, passiveCtle, received, noiseGain, receiveStage, bestEqualiser, dfeTrace, Q12, repeater,
         PDN_DEFAULT, pdnImpedance, pdnPeaks, mag, tolerance, trade, flipWeight
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -264,6 +373,155 @@
     if (!root.AD) return;
 
     // ---------- Drawing ----------
+    const INK = '#dce8f1', MUTED = '#a8b9c9', GRID = '#283645', CYAN = '#6ee7ff', GOLD = '#ffce71', VIOLET = '#a78bfa';
+    /* Labelled linear axes. x and y are [from, to, step]. */
+    function axes(canvas, { x, y, xLabel, yLabel, top = 50, showX = v => String(v), showY = v => String(v) }) {
+        const c = canvas.getContext('2d'), W = canvas.width, H = canvas.height, left = 80, right = W - 25, bottom = H - 58;
+        const X = v => left + (right - left) * (v - x[0]) / (x[1] - x[0]), Y = v => bottom - (bottom - top) * (v - y[0]) / (y[1] - y[0]);
+        c.clearRect(0, 0, W, H); c.font = '15px system-ui'; c.setLineDash([]); c.lineWidth = 1; c.strokeStyle = GRID;
+        for (let i = 0; x[0] + i * x[2] <= x[1] + 1e-9; i++) {
+            const v = Number((x[0] + i * x[2]).toFixed(6)); c.beginPath(); c.moveTo(X(v), top); c.lineTo(X(v), bottom); c.stroke();
+            c.fillStyle = MUTED; c.textAlign = 'center'; c.fillText(showX(v), X(v), bottom + 22);
+        }
+        for (let i = 0; y[0] + i * y[2] <= y[1] + 1e-9; i++) {
+            const v = Number((y[0] + i * y[2]).toFixed(6)); c.beginPath(); c.moveTo(left, Y(v)); c.lineTo(right, Y(v)); c.stroke();
+            c.fillStyle = MUTED; c.textAlign = 'right'; c.fillText(showY(v), left - 10, Y(v) + 5);
+        }
+        c.fillStyle = INK; c.textAlign = 'center'; c.fillText(xLabel, (left + right) / 2, H - 10);
+        c.save(); c.translate(22, (top + bottom) / 2); c.rotate(-Math.PI / 2); c.fillText(yLabel, 0, 0); c.restore();
+        return { c, X, Y, left, right, top, bottom };
+    }
+    /* Colour sample beside plain text, so colour is never the only clue. */
+    function legend(c, items, left, width) {
+        items.forEach((k, i) => {
+            const x = left + i * width / items.length;
+            if (k.dot) { c.fillStyle = k.color; c.beginPath(); c.arc(x + 10, 22, 6, 0, 7); c.fill(); }
+            else { c.strokeStyle = k.color; c.lineWidth = 3; c.setLineDash(k.dash || []); c.beginPath(); c.moveTo(x, 22); c.lineTo(x + 24, 22); c.stroke(); c.setLineDash([]); }
+            c.fillStyle = INK; c.textAlign = 'left'; c.fillText(k.label, x + 32, 27);
+        });
+    }
+    /* One symbol at the receiver, sampled once per symbol. The optional second
+       pulse is drawn dashed for comparison. Each is { pulse, at }. */
+    api.drawPulse = function (canvas, { now, before }) {
+        const v = k => now.pulse[(now.at + Math.round(k * SPU) + now.pulse.length) % now.pulse.length];
+        const { c, X, Y, left, right } = axes(canvas, { x: [-2, 8, 1], y: [-0.2, 1, 0.2], showY: n => n.toFixed(1), xLabel: 'Symbols after the main sample', yLabel: 'Voltage (sent: 1)' });
+        const trace = (p, color, dash) => {
+            c.strokeStyle = color; c.lineWidth = 2.4; c.setLineDash(dash); c.beginPath();
+            for (let i = -2 * SPU; i <= 8 * SPU; i++) { const y = Y(p.pulse[(p.at + i + p.pulse.length) % p.pulse.length]); if (i > -2 * SPU) c.lineTo(X(i / SPU), y); else c.moveTo(X(i / SPU), y); }
+            c.stroke(); c.setLineDash([]);
+        };
+        if (before) trace(before, '#8b9eae', [7, 6]);
+        trace(now, '#e3edf4', []);
+        for (let k = -2; k <= 8; k++) {
+            const color = k ? k < 0 ? VIOLET : GOLD : CYAN;
+            c.strokeStyle = color; c.lineWidth = 4; c.beginPath(); c.moveTo(X(k), Y(0)); c.lineTo(X(k), Y(v(k))); c.stroke();
+            c.fillStyle = color; c.beginPath(); c.arc(X(k), Y(v(k)), 6, 0, 7); c.fill();
+            if (Math.abs(v(k)) < 0.0005 || k === -2 || k === 8) continue;
+            // Early values go to the left of the rising edge, and a dark outline
+            // keeps the others readable where a curve passes behind them.
+            const x = X(k) - (k < 0 ? 12 : 0), y = Y(Math.max(0, v(k))) - (k < 0 ? 2 : 13);
+            c.textAlign = k < 0 ? 'right' : 'center'; c.strokeStyle = '#101d29'; c.lineWidth = 6; c.lineJoin = 'round';
+            c.strokeText(v(k).toFixed(3), x, y); c.fillStyle = INK; c.fillText(v(k).toFixed(3), x, y);
+        }
+        legend(c, [{ label: 'Early sample', color: VIOLET, dot: 1 }, { label: 'Main sample', color: CYAN, dot: 1 }, { label: 'Late samples', color: GOLD, dot: 1 }]
+            .concat(before ? [{ label: 'Without it', color: '#8b9eae', dash: [7, 6] }] : []), left, right - left);
+    };
+    /* Voltage left after a loss in dB, with the chosen loss marked. */
+    api.drawArrival = function (canvas, { sent, db }) {
+        const { c, X, Y, left, top, bottom } = axes(canvas, { x: [0, 40, 5], y: [0, sent, sent / 4], top: 25, xLabel: 'Loss (dB)', yLabel: 'Arrives (mV)' });
+        const at = x => sent * 10 ** (-x / 20), x = X(db), y = Y(at(db));
+        c.strokeStyle = CYAN; c.lineWidth = 3; c.beginPath(); c.moveTo(X(0), Y(sent));
+        for (let d = 0.25; d <= 40; d += 0.25) c.lineTo(X(d), Y(at(d)));
+        c.stroke();
+        c.strokeStyle = GOLD; c.lineWidth = 2; c.setLineDash([6, 5]); c.beginPath(); c.moveTo(left, y); c.lineTo(x, y); c.lineTo(x, bottom); c.stroke(); c.setLineDash([]);
+        c.fillStyle = GOLD; c.beginPath(); c.arc(x, y, 7, 0, 7); c.fill();
+        c.fillStyle = INK; c.textAlign = db > 30 ? 'right' : 'left'; c.fillText(`${at(db).toFixed(at(db) < 100 ? 1 : 0)} mV`, x + (db > 30 ? -4 : 14), Math.max(top + 18, y - 14));
+    };
+    /* What the transmitter puts on the line for a bit pattern (1s and 0s). */
+    api.drawSent = function (canvas, { taps, bits }) {
+        const t = unit(taps), data = bits.map(b => b ? 1 : -1), n = bits.length;
+        const out = data.map((_, i) => t.reduce((a, c, k) => a + c * (data[Math.max(0, Math.min(n - 1, i + 1 - k))]), 0));
+        const { c, X, Y, left, right } = axes(canvas, { x: [0, n, 1], y: [-1.5, 1.5, 0.5], showX: () => '', showY: v => v.toFixed(1), xLabel: 'Time (one symbol per box)', yLabel: 'Driver output' });
+        const steps = (values, color, dash, width) => {
+            c.strokeStyle = color; c.lineWidth = width; c.setLineDash(dash); c.beginPath();
+            values.forEach((v, i) => { if (i) c.lineTo(X(i), Y(v)); else c.moveTo(X(0), Y(v)); c.lineTo(X(i + 1), Y(v)); });
+            c.stroke(); c.setLineDash([]);
+        };
+        steps(data, '#8b9eae', [7, 6], 2); steps(out, CYAN, [], 3);
+        c.textAlign = 'center';
+        bits.forEach((b, i) => { c.fillStyle = INK; c.fillText(String(b), X(i + 0.5), Y(1.28)); });
+        legend(c, [{ label: 'With the filter', color: CYAN }, { label: 'Without it', color: '#8b9eae', dash: [7, 6] }], left, right - left);
+    };
+    /* Decision feedback, one column per symbol, up to and including step last. */
+    api.drawDfe = function (canvas, { steps, last, main }) {
+        const n = steps.length, top = Math.ceil(Math.max(0.5, ...steps.map(s => Math.max(Math.abs(s.input), Math.abs(s.corrected)))) * 5 + 0.5) / 5;
+        const { c, X, Y, left, right, bottom } = axes(canvas, { x: [0, n, 1], y: [-top - 0.4, top + 0.4, 0.2], top: 45, showX: () => '', showY: v => Math.abs(v) > top + 0.01 ? '' : v.toFixed(1), xLabel: 'One column per symbol: sent bit on top, decided bit below', yLabel: 'Voltage at the slicer' });
+        c.strokeStyle = '#e3edf4'; c.lineWidth = 1.8; c.beginPath(); c.moveTo(left, Y(0)); c.lineTo(right, Y(0)); c.stroke();
+        for (const v of [main, -main]) { c.strokeStyle = '#8b9eae'; c.setLineDash([3, 5]); c.beginPath(); c.moveTo(left, Y(v)); c.lineTo(right, Y(v)); c.stroke(); c.setLineDash([]); }
+        c.textAlign = 'center';
+        steps.forEach((s, i) => {
+            const x = X(i + 0.5), bit = b => b > 0 ? '1' : '0';
+            c.fillStyle = i > last ? '#5d6f7e' : INK; c.fillText(bit(s.sent), x, Y(top + 0.2) + 5);
+            if (i > last) return;
+            c.strokeStyle = GOLD; c.lineWidth = 2.5; c.beginPath(); c.moveTo(x, Y(s.input)); c.lineTo(x, Y(s.corrected)); c.stroke();
+            c.fillStyle = '#101d29'; c.beginPath(); c.arc(x, Y(s.input), 6, 0, 7); c.fill(); c.stroke();
+            c.fillStyle = CYAN; c.beginPath(); c.arc(x, Y(s.corrected), 7, 0, 7); c.fill();
+            c.fillStyle = s.wrong ? GOLD : INK; c.font = s.wrong ? 'bold 16px system-ui' : '15px system-ui';
+            c.fillText(bit(s.decided) + (s.wrong ? ' ✗' : ''), x, Y(-top - 0.2) + 5); c.font = '15px system-ui';
+            if (s.hit) { c.strokeStyle = VIOLET; c.lineWidth = 2; c.strokeRect(X(i) + 4, Y(top + 0.36), X(1) - X(0) - 8, bottom - Y(top + 0.36) - 4); }
+        });
+        legend(c, [{ label: 'As received', color: GOLD, dot: 1 }, { label: 'After the feedback', color: CYAN, dot: 1 }, { label: 'Clean level', color: '#8b9eae', dash: [3, 5] }], left, right - left);
+    };
+    /* A stacked bar against a limit. parts = [{ label, value, color }] in dB. */
+    api.drawBudget = function (canvas, { parts, limit }) {
+        const c = canvas.getContext('2d'), W = canvas.width, H = canvas.height, left = 25, right = W - 25, y = 70, h = 70;
+        const total = parts.reduce((a, p) => a + p.value, 0), max = Math.max(total, limit) * 1.06, X = v => left + (right - left) * v / max;
+        c.clearRect(0, 0, W, H); c.font = '15px system-ui';
+        let at = 0;
+        parts.forEach((p, i) => {
+            const a = X(at), b = X(at + p.value); at += p.value;
+            c.fillStyle = p.color; c.fillRect(a, y, Math.max(0, b - a - 2), h);
+            if (p.value > 0 && b - a > 42) { c.fillStyle = '#0b141c'; c.textAlign = 'center'; c.fillText(p.value.toFixed(1), (a + b) / 2, y + h / 2 + 5); }
+            const x = left + (i % 3) * (right - left) / 3, row = H - 52 + Math.floor(i / 3) * 28;
+            c.fillStyle = p.color; c.fillRect(x, row - 12, 14, 14);
+            c.fillStyle = INK; c.textAlign = 'left'; c.fillText(`${p.label}: ${p.value.toFixed(1)} dB`, x + 22, row);
+        });
+        c.strokeStyle = '#e3edf4'; c.lineWidth = 2.5; c.setLineDash([6, 5]); c.beginPath(); c.moveTo(X(limit), y - 18); c.lineTo(X(limit), y + h + 18); c.stroke(); c.setLineDash([]);
+        c.fillStyle = INK; c.textAlign = 'right'; c.fillText(`Limit ${limit.toFixed(1)} dB`, X(limit) - 8, y - 22);
+        c.fillStyle = MUTED; c.textAlign = 'left';
+        for (let v = 0; v <= max; v += 5) { c.fillRect(X(v), y + h + 4, 1, 8); c.fillText(String(v), X(v) + 3, y + h + 28); }
+    };
+    /* Signal and noise along a path with or without a repeater. */
+    api.drawLevels = function (canvas, { result, total, at, noise }) {
+        const { c, X, Y, left, right, top, bottom } = axes(canvas, { x: [0, total, 5], y: [-60, 10, 10], xLabel: 'Line loss from the transmitter (dB at Nyquist)', yLabel: 'Level (dB)' });
+        const line = (k, color, dash) => {
+            c.strokeStyle = color; c.lineWidth = 3; c.setLineDash(dash); c.beginPath(); let pen = false;
+            for (const p of result.path) { if (!Number.isFinite(p[k])) { pen = false; continue; } if (pen) c.lineTo(X(p[0]), Y(p[k])); else { c.moveTo(X(p[0]), Y(p[k])); pen = true; } }
+            c.stroke(); c.setLineDash([]);
+        };
+        c.strokeStyle = '#8b9eae'; c.lineWidth = 1.8; c.setLineDash([3, 5]); c.beginPath(); c.moveTo(left, Y(noise)); c.lineTo(right, Y(noise)); c.stroke(); c.setLineDash([]);
+        if (at !== null) { c.strokeStyle = VIOLET; c.lineWidth = 2; c.strokeRect(X(at) - 9, top, 18, bottom - top); }
+        line(1, CYAN, []); line(2, GOLD, [9, 5]);
+        const end = result.path[result.path.length - 1];
+        for (const [v, color] of [[end[1], CYAN], [Number.isFinite(end[2]) ? end[2] : noise, GOLD]]) { c.fillStyle = color; c.beginPath(); c.arc(X(total), Y(v), 7, 0, 7); c.fill(); }
+        legend(c, [{ label: 'Signal', color: CYAN }, { label: 'Noise carried along', color: GOLD, dash: [9, 5] }, { label: 'Noise of one receiver', color: '#8b9eae', dash: [3, 5] }]
+            .concat(at !== null ? [{ label: 'Repeater', color: VIOLET }] : []), left, right - left);
+    };
+    /* A labelled box for block diagrams, centred text, one line per entry. */
+    api.block = function (s, x, y, w, h, lines, { color = '#6ee7ff', fill = '#132230' } = {}) {
+        s.rect(x, y, w, h, { stroke: color, fill });
+        (s.blocks = s.blocks || []).push({ x, y, w, h });
+        lines.forEach((line, i) => s.text(x + w / 2, y + h / 2 + (i - (lines.length - 1) / 2) * 17, line, { size: i ? 11 : 13, bold: !i, color: i ? MUTED : INK }));
+    };
+    /* Finish a block diagram. A wire that ends on the edge of a block is
+       connected; one that ends anywhere else is still reported as loose. */
+    api.finish = function (s) {
+        for (const n of [...s.nodeRegistry.nodes.values()]) {
+            if (s.blocks.some(b => n.x >= b.x && n.x <= b.x + b.w && n.y >= b.y && n.y <= b.y + b.h
+                && (n.x === b.x || n.x === b.x + b.w || n.y === b.y || n.y === b.y + b.h))) s.nodeRegistry.register(n.x, n.y, null, 'pin');
+        }
+        return s.finalize();
+    };
     /* A folded eye, two symbols wide, with the worst-case opening boxed. */
     api.drawEye = function (canvas, { pulse, levels, eye, color = '#6ee7ff' }) {
         const c = canvas.getContext('2d'), W = canvas.width, H = canvas.height;
@@ -274,7 +532,7 @@
             c.strokeStyle = '#283645'; c.beginPath(); c.moveTo(left, Y(v)); c.lineTo(right, Y(v)); c.stroke();
             c.fillStyle = '#a8b9c9'; c.textAlign = 'right'; c.fillText(v.toFixed(1), left - 10, Y(v) + 5);
         }
-        const wave = waveform(pulse, levels, 420, 3), start = (eye.at % SPU + SPU / 2) % SPU;
+        const wave = waveform(pulse, levels, 420, 3, eye), start = (eye.at % SPU + SPU / 2) % SPU;
         c.save(); c.beginPath(); c.rect(left, top, pw, ph); c.clip();
         c.strokeStyle = color; c.globalAlpha = 0.22; c.lineWidth = 1.3;
         for (let s = 0; start + (s + 2) * SPU < wave.length; s++) {

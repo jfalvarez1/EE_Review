@@ -146,6 +146,125 @@ assert(Math.abs(M.lineLoss(5e9, FR4).rough * 300 / 25.4 - 5) < 0.5, '29-03: copp
     assert(peak({ nPkg: 8 }).z > 0.020 && peak({ nPkg: 40 }).z < 0.015, '30-03 lab: check what the page can reach');
 }
 
+// ---------- 30-04 ----------
+{
+    const html = read('module-30/lesson-04'), t = plain(html), RATE = 10e9, dB = x => 20 * Math.log10(x);
+    const line = n => f => M.lineLoss(f, FR4).total * n, mV = (e, noise) => 400 * e.height / 2 / noise / M.Q12;
+    const link = (n, { boost = 0, pre = 0, post = 0, taps = 0 } = {}) => {
+        const gain = M.receiveStage(RATE, boost), noise = M.noiseGain(RATE, gain);
+        return { ...M.eyeHeight(M.ffe(M.received(RATE, line(n), gain), [pre, 1 + pre + post, post]), 2, taps, 0.5), noise };
+    };
+    const range = (a, b, s) => Array.from({ length: Math.round((b - a) / s) + 1 }, (_, i) => Number((a + i * s).toFixed(2)));
+    const search = (n, dfe) => M.bestEqualiser({ symbolRate: RATE, lossDb: line(n), dfe, limit: 0.5, boosts: range(0, 15, 1), pre: range(-0.2, 0, 0.05), post: range(-0.4, 0, 0.05) });
+    const bare = link(16), raw = M.pulseResponse(RATE, line(16)), late = raw[M.eyeHeight(raw, 2).at + M.SPU];
+    figures(t, /It loses ([\d.]+) dB at 5 GHz, the Nyquist/, line(16)(5e9)); figures(html, /'16 in, ([\d.]+) dB'/, line(16)(5e9));
+    figures(t, /main sample is ([\d.]+) and everything else adds up to ([\d.]+)\. .*?, and ([\d.]+) - ([\d.]+) is negative/, bare.main, bare.isi, bare.main, bare.isi);
+    const lab = [-0.131, 0.595, -0.274];
+    figures(t, /- 0\.274 = ([\d.]+), which is -([\d.]+) dB/, M.ffeGain(lab, 0), -dB(M.ffeGain(lab, 0)));
+    figures(t, /0\.131 \+ 0\.595 \+ 0\.274 = ([\d.]+), or 0 dB\. .*? are now ([\d.]+) dB smaller/, M.ffeGain(lab, 0.5), dB(M.ffeGain(lab, 0.5) / M.ffeGain(lab, 0)));
+    const post = range(-0.4, 0, 0.01).map(x => ({ x, e: link(16, { post: x }).height })).sort((a, b) => b.e - a.e)[0];
+    close(post.x, -0.35, 0.021, '30-04: where the transmit filter works best');
+    figures(t, /at about -0\.35 \(([\d.]+)% of what was sent\)/, link(16, { post: -0.35 }).height * 50);
+    // Passive stage: values in the drawing, the text and the LTspice run must be the same parts.
+    const rc = require('../docs/data/link-power/manifest.json').ctle, fast = rc.c1 / (rc.c1 + rc.c2), slow = rc.r2 / (rc.r1 + rc.r2);
+    for (const v of [`R1', value: '${rc.r1} Ω'`, `C1', value: '${Math.round(rc.c1 * 1e15)} fF'`, `R2', value: '${rc.r2} Ω'`, `C2', value: '${Math.round(rc.c2 * 1e15)} fF'`]) assert(html.includes(v), `30-04 drawing: ${v}`);
+    figures(t, /100 \/ 400 = ([\d.]+), or -([\d.]+) dB/, slow, -dB(slow)); figures(t, /265 \/ 290 = ([\d.]+), or -([\d.]+) dB/, fast, -dB(fast));
+    figures(t, /The difference, ([\d.]+) dB, is the peaking/, dB(fast / slow));
+    figures(t, /π·R1·C1\) = ([\d.]+) GHz, and stops at the pole, .*? = ([\d.]+) GHz/, 1 / (2 * Math.PI * rc.r1 * rc.c1) / 1e9, 1 / (2 * Math.PI * rc.r1 * rc.r2 / (rc.r1 + rc.r2) * (rc.c1 + rc.c2)) / 1e9);
+    figures(html, /rises from ([\d.]+) to ([\d.]+), and together/, slow, fast);
+    figures(t, /RS = 300 Ω that is ([\d.]+), or ([\d.]+) dB/, 1 + 0.020 * 300 / 2, dB(1 + 0.020 * 300 / 2));
+    const rd = Number(/label, value: '(\d+) Ω' \}\);/.exec(html)[1]), full = 0.020 * rd;
+    figures(t, /With RD = (\d+) Ω the full gain is 20 mS × \d+ Ω = ([\d.]+), and the low-frequency gain is [\d.]+ \/ 4 = ([\d.]+)\./, rd, full, full / 4);
+    // Step 3: the best boost, what is left there, and what happens beyond it.
+    const boosted = range(0, 15, 1).map(b => ({ b, e: link(16, { boost: b }).height })), top = [...boosted].sort((x, y) => y.e - x.e)[0], given = b => { const g = M.receiveStage(RATE, b); return dB(g(5e9) / g(0)); };
+    figures(t, /so (\d+) dB on the slider gives ([\d.]+) dB at 5 GHz/, top.b, given(top.b));
+    figures(t, /The eye opens at (\d+) dB and is tallest at (\d+) dB \(([\d.]+)%\), although ([\d.]+) dB of slope is still left\. .*?: ([\d.]+)% at 15 dB/,
+        boosted.find(x => x.e > 0).b, top.b, top.e * 50, line(16)(5e9) - given(top.b), boosted[15].e * 50);
+    // Step 2 must never print NaN or Infinity, whatever the sliders say.
+    const guard = /const taps = \[a, c, b\][\s\S]*?AD\.setText\('eq-eye2'/.exec(html)[0];
+    assert.strictEqual((guard.match(/low < 0\.005 \?/g) || []).length, 2, '30-04 step 2: both readouts need the guard');
+    figures(t, /first tap has to be decided, .*?: (\d+) ps at 10 Gb\/s/, 1e12 / RATE);
+    // Step 4: the page's own bits. One hit spreads above 0.5 and stays alone below it.
+    const bits = new Function(`return ${/const DATA = (\[[^\]]+\])/.exec(html)[1]}`)().map(b => b ? 1 : -1), h0 = Number(/H0 = ([\d.]+)/.exec(html)[1]);
+    match(String(h0), bare.main, '30-04 step 4 main sample');
+    figures(html, /First late ÷ main: <span class="mono" id="eq-h1-v">([\d.]+)</, late / bare.main);
+    const wrongBits = r => M.dfeTrace(bits, [h0, h0 * r], [h0 * r], 3).map((s, i) => s.wrong ? i : -1).filter(i => i >= 0);
+    assert.deepStrictEqual(wrongBits(0.49), [3]); assert(wrongBits(0.53).length > 1 && wrongBits(0.6).length > 1);
+    const last = wrongBits(0.6).pop(); assert.strictEqual(bits[last + 1], bits[last], '30-04 lab: the first right bit should repeat the one before it');
+    assert(/Which is the first bit that is right again\? Compare it with the bit before it/.test(t), '30-04 lab 5 must ask about the first right bit');
+    // The table, the search it describes, and the lab's claims.
+    const table = rows(html, 'eq-table'), best = search(16, 3);
+    assert.deepStrictEqual([best.boost, best.pre + 0, best.post + 0], [10, 0, 0], '30-04: best setting for the example');
+    [{}, { post: -0.35 }, { boost: 10 }, { taps: 3 }, { boost: 10, taps: 3 }].forEach((set, i) => {
+        const x = link(16, set), [, main, rest, eyeCell, noise, stands] = table[i];
+        same(main, x.main, `30-04 row ${i} main`); same(rest, x.isi, `30-04 row ${i} rest`); same(noise, x.noise, `30-04 row ${i} noise gain`);
+        if (x.height <= 0) assert(eyeCell === 'Closed' && stands === 'None'); else { same(eyeCell, x.height * 50, `30-04 row ${i} eye`); same(stands, mV(x, x.noise), `30-04 row ${i} noise`); }
+    });
+    assert(/set three taps and press the button/.test(t) && search(16, 0).post < 0 && search(24, 1).pre < 0 && search(24, 1).eye.taps.length === 1, '30-04: when the search uses the transmit filter');
+    const strong = link(8, { boost: 15 }), right = search(8, 0);
+    assert(strong.height < 0.75 * right.eye.height, '30-04 lab: an 8-inch line can be equalised too much');
+    figures(html, /With 10 dB of boost and three taps the first tap is only ([\d.]+) of/, best.eye.taps[0] / best.eye.main);
+    figures(html, /([\d.]+) \/ 0\.389 = ([\d.]+), above 0\.5/, late, late / bare.main);
+    const a = link(16, { post: -0.35 }), b = link(16, { boost: 10 });
+    figures(html, /([\d.]+) \/ 1\.00 = ([\d.]+) and ([\d.]+) \/ 0\.72 = ([\d.]+)\./, a.height * 50, a.height * 50, b.height * 50, b.height * 50 / b.noise);
+    figures(html, /a line that loses about (\d+) dB\. The short line loses about (\d+) dB/, line(20)(5e9), line(4)(5e9));
+    figures(html, /−0\.1 \+ 0\.7 − 0\.2 = ([\d.]+), which is −([\d.]+) dB/, 0.4, -dB(0.4));
+    // A 4-inch line with the settings, and the frozen taps, that suit 20 inches.
+    const far = search(20, 3), near = M.ffe(M.received(RATE, line(4), M.receiveStage(RATE, far.boost)), [far.pre, 1 + far.pre + far.post, far.post]), peak = M.eyeHeight(near, 2).at;
+    const at = k => near[(peak + k * M.SPU + near.length) % near.length];
+    let tall = at(0); for (let k = -8; k <= 60; k++) if (k) tall -= Math.abs(at(k) - (far.eye.taps[k - 1] || 0));
+    figures(html, /4-inch line has a (\d+)% eye with everything off, and only (\d+)% with/, link(4).height * 50, tall * 100);
+    assert(at(1) < 0, '30-04: the late sample turns negative on a short line');
+    for (const [x, y] of Object.values(new Function(`return ${/const PRESETS = (\{[^;]+\});/.exec(html)[1]}`)())) assert(x <= 0 && y <= 0 && -x - y < 0.4, '30-04 presets');
+}
+
+// Checklist ticks are stored per lesson key, so both new lessons need their own.
+for (const n of [4, 5]) assert(read(`module-30/lesson-0${n}`).includes(`lessonKey: 'm30l${n}'`), `30-0${n}: checklist needs its own key`);
+
+// ---------- 30-05 ----------
+{
+    const html = read('module-30/lesson-05'), t = plain(html), GEN = new Function(`return ${/const GEN = (\{[\s\S]*?\});/.exec(html)[1]}`)();
+    const per = (f, l) => M.lineLoss(f, l).total, list = Object.values(GEN), arrives = (mv, db) => mv * 10 ** (-db / 20);
+    list.forEach(g => close(g.root + g.slot + g.card + g.board, g.total, 1e-9, '30-05: the shares must add up'));
+    rows(html, 'cb-table').forEach((r, i) => ['f', 'total', 'root', 'slot', 'card', 'board'].forEach((k, j) => {
+        if (k === 'slot' && !list[i].slot) assert.strictEqual(r[4], 'With board'); else same(r[j + 1], k === 'f' ? list[i].f / 1e9 : list[i][k], `30-05 ${r[0]} ${k}`);
+    }));
+    rows(html, 'cb-inches').forEach((r, i) => {
+        const g = list[i]; same(r[1], g.board, '30-05 board share');
+        [FR4, LOW].forEach((l, k) => { same(r[2 + 2 * k], per(g.f, l), `30-05 ${r[0]} dB/in`); same(r[3 + 2 * k], g.board / per(g.f, l), `30-05 ${r[0]} inches`); });
+    });
+    figures(t, /36 dB is six halvings, or one part in (\d+)/, 10 ** (36 / 20)); figures(t, /allows 36 dB at 16 GHz, which leaves ([\d.]+) mV of an 800 mV sine wave/, arrives(800, 36)); figures(t, /holds a sine wave ([\d.]+) times its own height/, 4 / Math.PI);
+    figures(t, /what those cost: ([\d.]+) dB of eye height/, M.swingPenalty(4));
+    figures(t, /board share grew by (\d+)%, but/, 100 * (GEN[5].board / GEN[3].board - 1)); assert(per(16e9, FR4) / per(4e9, FR4) > 3);
+    same(rows(html, 'cb-compare')[1][2], per(16e9, LOW), '30-05 model loss');
+    const share = M.dielectricLoss(16e9, 3.4, 0.002);
+    figures(t, /dielectric takes ([\d.]+) dB per inch, so TI's figure leaves ([\d.]+) for copper, .*? already loses ([\d.]+) in this model/, share, 0.336 - share, M.lineLoss(16e9, LOW).smooth);
+    const fit = (g, cold, via, hot, margin) => (g.board - via - margin * g.total) / (cold * (1 + hot));
+    figures(t, /([\d.]+) inches on Megtron 6 is the figure on paper\. .*? it is ([\d.]+) inches\. On 370HR .*? leave ([\d.]+) inches/,
+        fit(GEN[5], per(16e9, LOW), 0, 0, 0), fit(GEN[5], per(16e9, LOW), 4, 0.08, 0.1), fit(GEN[5], per(16e9, FR4), 4, 0.11, 0.1));
+    assert(html.includes('set(4, 8, 10)') && html.includes('Use 4 dB, 8% and 10%') && !/\b2 dB (of vias|, 8%)/.test(t), '30-05: the button, the text and the lab must use the same breakout figure');
+    figures(html, /sets (\d+) dB aside for noise that nobody/, 4);
+    // Repeater: the page's own line, noise and gain limit.
+    const snr = (mode, at) => M.repeater(mode, at, 40 - at, -50, 16).snr, all = mode => Array.from({ length: 39 }, (_, i) => ({ at: i + 1, snr: snr(mode, i + 1) })).sort((a, b) => b.snr - a.snr);
+    assert.strictEqual(all('redriver')[0].at, 16); assert.strictEqual(all('retimer')[0].at, 20);
+    figures(t, /best at (\d+) dB, .*? it reaches ([\d.]+) dB of signal above noise\. .*? with ([\d.]+) dB\. With nothing there you get ([\d.]+) dB/, 16, snr('redriver', 16), snr('retimer', 20), snr('none', 20));
+    figures(html, /grew by ([\d.]+) dB, from 6\.5 to 9\.5/, GEN[5].card - GEN[3].card);
+    figures(html, /10\.3 to 16\.0 dB is ([\d.]+) dB more\. .*? with ([\d.]+) dB/, GEN[5].board - GEN[3].board, GEN[5].root - GEN[3].root);
+    figures(html, /share grew by ([\d.]+) times and the loss per inch by ([\d.]+) times/, GEN[5].board / GEN[3].board, per(16e9, FR4) / per(4e9, FR4));
+    figures(html, /0\.10 × 36 = ([\d.]+) dB/, 3.6);
+    figures(html, /= ([\d.]+) dB, and 9\.2 \/ 0\.60 = ([\d.]+) inches/, 13.5 - 1.5 - 2.8, (13.5 - 1.5 - 2.8) / 0.6); figures(html, /10\^\(−28\/20\) = ([\d.]+) mV/, arrives(1000, 28));
+    figures(html, /7 dB \/ 8 inches = ([\d.]+) dB per inch\. Without margin: 14\.5 − 6 − 1\.5 = ([\d.]+) dB, which is ([\d.]+) inches\. With 1\.45 dB kept back: ([\d.]+) dB, which is ([\d.]+) inches/, 7 / 8, 7, 8, 5.55, 5.55 / 0.875);
+    const close1 = (mode, at) => snr('retimer', at) - snr(mode, at) < 1, near = Array.from({ length: 39 }, (_, i) => close1('redriver', i + 1));
+    assert(near[0] && near[38] && near.filter((v, i) => i && v !== near[i - 1]).length === 2, '30-05 lab: two ranges within 1 dB');
+    const room = GEN[5].board - 4 - 3.6, hot = per(16e9, FR4) * 1.11, low = 7 * per(16e9, LOW) * 1.08;
+    figures(html, /× 1\.11 = ([\d.]+) dB of trace, against .*? = ([\d.]+) dB allowed: ([\d.]+) dB over\. .*? × 1\.08 = ([\d.]+) dB, which fits with ([\d.]+) dB to spare/, 7 * hot, room, 7 * hot - room, low, room - low);
+    const first = 36 - GEN[5].root - 4 - 4 - 3.6, second = 36 - 4 - 4 - GEN[5].slot - GEN[5].card - 3.6;
+    figures(html, /halfway leaves ([\d.]+) dB of trace in each half, .*?First half: .*? = ([\d.]+) dB allowed\. Second half: .*? = ([\d.]+) dB allowed\. Both fit/, 3.5 * hot, first, second);
+    assert(3.5 * hot < first && 3.5 * hot < second, '30-05 practice 4: both halves must fit');
+    // "An inch takes about a tenth of the voltage" and "more than fifty times smaller".
+    close(1 - arrives(1, per(16e9, LOW)), 0.1, 0.02, '30-05 interview: one inch'); assert(10 ** (36 / 20) > 50);
+}
+
 // ---------- 11-15 ----------
 {
     const html = read('module-11/lesson-15'), t = plain(html), vout = ([a, b, c]) => a * (1 + b / c);
@@ -194,4 +313,4 @@ assert(Math.abs(M.lineLoss(5e9, FR4).rough * 300 / 25.4 - 5) < 0.5, '29-03: copp
     assert(OPTIONS[0].loss(0.142) <= 1 && OPTIONS[0].loss(0.143) > 1, '11-16 lab: where the linear regulator stops passing');
 }
 assert.strictEqual(wrong.length, 0, '\n' + wrong.join('\n'));
-console.log(`PASS - ${checked} printed figures in six lessons match the model and the LTspice results.`);
+console.log(`PASS - ${checked} printed figures in eight lessons match the model and the LTspice results.`);

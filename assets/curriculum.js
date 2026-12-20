@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 30 Modules, 421 Lessons, in teaching order.
+ * 30 Modules, 423 Lessons, in teaching order.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -2744,12 +2744,12 @@ const CURRICULUM = {
             ]
         },
         // ========== MODULE 30: SIGNAL AND POWER INTEGRITY ==========
-        // Opened in December 2026 with the three lessons that the rest of the
-        // module builds on. Its numbers come from assets/link-power-model.js.
+        // Opened in December 2026. Lessons 1-3 are the base the others build on.
+        // The numbers come from assets/link-power-model.js.
         {
             id: 30,
             title: 'Signal and Power Integrity',
-            description: 'Loss, multi-level signalling, error correction and the power network up to the die',
+            description: 'Loss, multi-level signalling, error correction, equalisation, loss budgets and the power network up to the die',
             lessons: [
                 {
                     id: 1,
@@ -2768,6 +2768,18 @@ const CURRICULUM = {
                     title: 'The Power Network from Regulator to Die',
                     description: 'Which part of the impedance curve the board can fix, and which it cannot',
                     topics: ['Target impedance', 'Package and die resonance', 'Flat impedance', 'Rogue waves']
+                },
+                {
+                    id: 4,
+                    title: 'Equalisation: Opening a Closed Eye',
+                    description: 'Three circuits that undo the line, one step at a time, and what each one costs',
+                    topics: ['Transmit filter (FFE)', 'Peaking stage (CTLE)', 'Decision feedback (DFE)', 'Error bursts and noise']
+                },
+                {
+                    id: 5,
+                    title: 'Channel Loss Budgets: From Chip to Chip',
+                    description: 'Share out the decibels, turn what is left into inches and choose a repeater',
+                    topics: ['PCIe loss budgets', 'Loss per inch to length', 'Heat and margin', 'Redrivers and retimers']
                 }
             ]
         }

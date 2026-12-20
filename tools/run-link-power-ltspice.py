@@ -1,4 +1,4 @@
-"""Reproduce the LTspice evidence for lessons 30-03 and 11-15.
+"""Reproduce the LTspice evidence for lessons 30-03, 30-04 and 11-15.
 
 Usage: python -X utf8 tools/run-link-power-ltspice.py --exe PATH_TO_LTSPICE
 Writes circuits to docs/examples, data to docs/data/link-power and plots to
@@ -181,6 +181,48 @@ def main():
     ax.grid(True, axis='y', alpha=.3)
     ax.set_axisbelow(True)
     save(fig, 'tolerance-mc')
+
+    # ---------- 4. A passive equaliser after an RC channel ----------
+    # The equaliser's zero sits on the channel's pole. A buffer keeps the
+    # equaliser from loading the channel, so the two responses multiply.
+    c = dict(r1=300.0, c1=265e-15, r2=100.0, c2=25e-15, channel_r=50.0, channel_c=1.59155e-12, rate_bps=10e9, start_s=100e-12)
+    c['channel_pole_hz'] = 1 / (2 * math.pi * c['channel_r'] * c['channel_c'])
+    manifest['ctle'] = c
+    circuit = [f"Rch in ch {c['channel_r']:g}", f"Cch ch 0 {c['channel_c']:g} Rser=0", 'Ebuf buf 0 ch 0 1',
+               f"R1 buf eq {c['r1']:g}", f"C1 buf eq {c['c1']:g} Rser=0", f"R2 eq 0 {c['r2']:g}", f"C2 eq 0 {c['c2']:g} Rser=0"]
+    variables, rows, record = pdn.run(args.exe, 'link-ctle-ac', ['Vin in 0 AC 1'] + circuit + ['.ac dec 100 10meg 100g', '.save V(ch) V(eq)'])
+    a, b = variables.index('v(ch)'), variables.index('v(eq)')
+    ac = [(r[0].real, math.degrees(np.angle(r[b] / r[a])), abs(r[a]), abs(r[b] / r[a]), abs(r[b])) for r in rows]
+    record.update(dc_gain=ac[0][3], peak_gain=max(x[3] for x in ac))
+    manifest['runs']['ctle-ac'] = record
+    pdn.csv_write('link-ctle-ac', ['frequency_Hz', 'equaliser_phase_deg', 'channel_gain', 'equaliser_gain', 'total_gain'], ac)
+    unit, edge = 1 / c['rate_bps'], 0.1e-12
+    source = f"Vin in 0 PULSE(0 1 {c['start_s']:g} {edge:g} {edge:g} {unit-edge:g} 1)"
+    traces = []
+    for suffix, dt in (('', 0.25e-12), ('-fine', 0.125e-12)):
+        variables, rows, record = pdn.run(args.exe, 'link-ctle-pulse' + suffix, [source] + circuit + [f'.tran 0 {c["start_s"] + 8 * unit:g} 0 {dt:g}', '.save V(in) V(ch) V(eq)'])
+        columns = [variables.index(x) for x in ('v(in)', 'v(ch)', 'v(eq)')]
+        traces.append((np.array([[r[0].real] + [r[k].real for k in columns] for r in rows]), record))
+    (trace, record), (fine, fine_record) = traces
+    gap = max(float(np.max(np.abs(trace[:, k] - np.interp(trace[:, 0], fine[:, 0], fine[:, k])))) for k in (2, 3))
+    if gap > 2e-3:
+        raise AssertionError(f'Time step is too coarse for the equaliser pulse: {gap}')
+    record.update(max_timestep_difference_V=gap, fine_run=fine_record)
+    manifest['runs']['ctle-pulse'] = record
+    pdn.csv_write('link-ctle-pulse', ['time_s', 'sent_V', 'channel_V', 'equalised_V'], trace)
+    fig, axes = plt.subplots(1, 2, figsize=(12, 5.2))
+    f = np.array([x[0] for x in ac]) / 1e9
+    for k, label, color, style in ((2, 'Channel', '#ffce71', '-'), (3, 'Equaliser', '#6ee7ff', '--'), (4, 'Both together', '#f1f5f9', '-')):
+        axes[0].semilogx(f, 20 * np.log10([x[k] for x in ac]), color=color, ls=style, lw=2.2, label=label)
+    axes[0].set(xlabel='Frequency (GHz)', ylabel='Gain (dB)', title='The sum stays flat for longer', xlim=(.01, 100), ylim=(-45, 5))
+    time = (trace[:, 0] - c['start_s']) / unit
+    for k, label, color, style in ((2, 'After the channel', '#ffce71', '-'), (3, 'After the equaliser', '#6ee7ff', '-')):
+        axes[1].plot(time, trace[:, k] / trace[:, k].max(), color=color, ls=style, lw=2.2, label=f'{label} (peak {trace[:, k].max():.2f} V)')
+    axes[1].set(xlabel='Time (symbols)', ylabel='Share of its own peak', title='The tail ends sooner', xlim=(-.2, 5))
+    for ax in axes:
+        ax.grid(True, which='both', alpha=.3)
+        ax.legend(loc='lower left' if ax is axes[0] else 'upper right', fontsize=10)
+    save(fig, 'passive-ctle')
 
     manifest['simulator_version'] = (DATA / 'link-pdn-board-only-log.txt').read_text(encoding='utf-8').splitlines()[0]
     (DATA / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
