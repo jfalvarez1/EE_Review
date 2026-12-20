@@ -2585,7 +2585,7 @@ const CURRICULUM = {
                     id: 14,
                     title: 'Field Safety and Practice',
                     description: 'Approach distances, arc flash, clearances and what goes wrong',
-                    topics: ['OSHA 1910.269 MAD table', 'NFPA 70E PPE categories', 'Bracket grounding', 'Induced voltage and backfeed']
+                    topics: ['OSHA approach distances', 'Choosing arc-rated PPE', 'Lock, test, then ground', 'Induced voltage and backfeed']
                 },
                 {
                     id: 15,
