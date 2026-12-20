@@ -32,12 +32,14 @@
                 </tbody>
             </table>
         </div>
+        <p class="fig-note">These are common setting ranges, and each utility has its own criteria. The
+        usual Zone 2 delay is 18&ndash;24 cycles at 60 Hz, or 0.3&ndash;0.4 s.</p>
 
         <div class="notice">
             <strong>Why Zone 1 deliberately under-reaches:</strong> CT and PT errors, line impedance
             uncertainty and fault resistance all blur the measurement. If Zone 1 reached 100% it
             would sometimes see past the remote bus and trip instantaneously for a fault that is not
-            on its line. Under-reaching by 10&ndash;20% guarantees it never does. The last stretch of
+            on its line. Under-reaching by 10&ndash;20% leaves room for those errors. The last stretch of
             line is covered by Zone 2 with a delay, or instantaneously by a pilot scheme.
         </div>
 
@@ -48,9 +50,12 @@
                 channel fails, no trip, and the relays fall back to Zone 2 timing.</li>
             <li><strong>DCB</strong> (directional comparison blocking) &mdash; trip immediately for a
                 forward fault <em>unless</em> blocked from the far end. Dependable: channel loss
-                still trips. Historically preferred on power-line carrier, because an internal fault
-                often disrupts the carrier on the very line that is faulted.</li>
+                still trips. The price is security: with the channel out, it can also trip for a fault
+                beyond the remote bus. It suits power-line carrier, because an internal fault can
+                disrupt the carrier on the very line that is faulted.</li>
         </ul>
+        <p>In a 2014 paper, AEP and relay-maker engineers reported that carrier-based DCB was the most
+        common pilot scheme on AEP's system, with POTT normally kept for lines that have fibre.</p>
     </div>
 
     <div class="card">
@@ -61,15 +66,17 @@
 
         <div class="eq">I<sub>diff</sub> = |I<sub>1</sub> + I<sub>2</sub>| &nbsp;&nbsp; I<sub>rest</sub> = (|I<sub>1</sub>| + |I<sub>2</sub>|)/2 &nbsp;&nbsp; trip if I<sub>diff</sub> &gt; slope &middot; I<sub>rest</sub></div>
 
-        <p>The <strong>percentage restraint slope</strong> (typically 25&ndash;40%) exists because
+        <p>The <strong>percentage restraint slope</strong> (commonly 25&ndash;40%) exists because
         the differential is never exactly zero: CT ratios do not match perfectly, tap changers move
         the turns ratio, and CTs saturate at high through-current. All of those errors grow with
-        through-current, so the trip threshold grows with it too.</p>
+        through-current, so the trip threshold grows with it too. Check how a relay defines its
+        restraint current before copying a slope: 25% on one relay can equal 50% on another.</p>
 
         <p>Transformer differential (87T) adds <strong>second-harmonic restraint</strong>: magnetising
         inrush on energisation looks exactly like an internal fault to a differential element, but it
-        is rich in second harmonic (typically &gt;15&ndash;20% of fundamental) while fault current is
-        not. Fifth-harmonic restraint similarly blocks on overexcitation.</p>
+        is rich in second harmonic while fault current is not. The traditional blocking threshold is
+        15&ndash;20% of the fundamental, although a deeply saturated core can produce inrush below
+        that. Fifth-harmonic restraint similarly blocks on overexcitation.</p>
     </div>
 
     <div class="card">
@@ -113,10 +120,14 @@
         <h3>Breaker failure (50BF)</h3>
         <p>Breakers do fail to open &mdash; a stuck mechanism, a failed trip coil, loss of DC. Since
         nothing else in the scheme would notice, a breaker-failure timer is started whenever a trip
-        is issued. If current is still flowing after roughly <strong>8&ndash;10 cycles</strong>, the
-        scheme trips every adjacent breaker that can still feed the fault.</p>
+        is issued. If current is still flowing when the timer runs out, the scheme trips every
+        adjacent breaker that can still feed the fault. The timer must outlast a normal opening:</p>
 
-        <div class="eq">t<sub>50BF</sub> = t<sub>breaker</sub> + t<sub>margin</sub> &nbsp; &asymp; 3 cycles + 5 cycles</div>
+        <div class="eq">t<sub>50BF</sub> = t<sub>breaker</sub> + t<sub>detect open</sub> + t<sub>margin</sub> = 3 cycles + 1.5 cycles + 2 cycles = 6.5 cycles</div>
+
+        <p>That is a 2011 worked example for a three-cycle breaker with ordinary relays. In practice
+        more margin is usual, because a longer timer is safer against a false trip. In the same example the relays and the backup breakers add their own
+        time, so the fault lasts up to about 13.47 cycles, or 0.22 s at 60 Hz.</p>
 
         <div class="danger-note">
             <strong>Why this matters on the ground:</strong> a stuck breaker means the fault burns
@@ -131,8 +142,9 @@
         <h3>Reclosing (79)</h3>
         <ul class="bullets">
             <li><strong>Transmission:</strong> single-shot, high-speed &mdash; typically 15&ndash;30
-                cycles dead time, enough for the arc path to de-ionise. Most transmission faults are
-                transient lightning flashovers. Where the line is fed from both ends, a
+                cycles dead time, enough for the arc path to de-ionise. Reclosing works because many
+                overhead-line faults are temporary: after a lightning flashover, the line is sound
+                again once the arc is out. Where the line is fed from both ends, a
                 synchronism-check element (device 25) confirms the two systems are still in step
                 before closing.</li>
             <li><strong>Distribution:</strong> multi-shot with increasing intervals, giving a
@@ -180,14 +192,16 @@
             <div class="box"><div class="k">Apparent impedance</div><div class="v mono" id="rx-z">&mdash;</div></div>
             <div class="box"><div class="k">Impedance angle</div><div class="v mono" id="rx-ang">&mdash;</div></div>
             <div class="box"><div class="k">Relay decision</div><div class="v mono" id="rx-zone">&mdash;</div></div>
-            <div class="box"><div class="k">Clearing time</div><div class="v mono" id="rx-time">&mdash;</div></div>
+            <div class="box"><div class="k">Relay operating time</div><div class="v mono" id="rx-time">&mdash;</div></div>
         </div>
         <p class="fig-note" id="rx-note"></p>
+        <p class="fig-note">The time shown is the relay's own. The fault lasts for that time plus
+        2&ndash;3 cycles for the breaker to interrupt it.</p>
 
         <div class="field-note">
             <strong>Try this:</strong> set fault location to 0 and push <em>load</em> to
-            160%. The operating point walks out along the resistive axis and into the
-            Zone 3 circle &mdash; with no fault anywhere on the system. That is
+            160%. The operating point moves in toward the origin, close to the resistive
+            axis, and into the Zone 3 circle &mdash; with no fault anywhere on the system. That is
             <strong>load encroachment</strong>, and it is the mechanism behind several
             historic cascading blackouts: a heavily loaded line sags in voltage, the
             apparent impedance falls into a backup zone, and the relay trips a healthy
@@ -248,6 +262,11 @@
             <ul>
                 <li><strong>IEEE C37.2</strong> &mdash; <em>Standard for Electrical Power System Device Function Numbers.</em> <span class="from">Devices 21, 79, 87 and 50BF as used here.</span></li>
                 <li><strong>J. Lewis Blackburn and Thomas J. Domin</strong>, <em>Protective Relaying: Principles and Applications</em>, 4th ed., CRC Press, 2014. <span class="from">Zone reach, differential slope characteristics and breaker-failure timing.</span></li>
+                <li><strong>Schweitzer Engineering Laboratories</strong> &mdash; <a href="https://selinc.com/api/download/106192" target="_blank" rel="noopener"><em>Transmission Line Setting Calculations</em>, 2015</a>. <span class="from">Zone 2 reach of 120&ndash;150% and its delay.</span></li>
+                <li><strong>AEP and Schweitzer Engineering Laboratories</strong> &mdash; <a href="https://selinc.com/api/download/102558" target="_blank" rel="noopener"><em>Coordinating Dissimilar Line Relays in a Communications-Assisted Scheme</em>, 2014</a>. <span class="from">POTT and DCB, and which one suits which channel.</span></li>
+                <li><strong>Hydro One and Schweitzer Engineering Laboratories</strong> &mdash; <a href="https://selinc.com/api/download/102550" target="_blank" rel="noopener"><em>Low Second-Harmonic Content in Transformer Inrush Currents</em></a>. <span class="from">The 15&ndash;20% threshold and when it fails.</span></li>
+                <li><strong>Schweitzer Engineering Laboratories</strong> &mdash; <a href="https://selinc.com/api/download/8484" target="_blank" rel="noopener"><em>Percentage Restrained Differential, Percentage of What?</em>, 2011</a>. <span class="from">A 25% slope compared across relays with different restraint definitions.</span></li>
+                <li><strong>Schweitzer Engineering Laboratories</strong> &mdash; <a href="https://selinc.com/api/download/6387" target="_blank" rel="noopener"><em>Improving Breaker Failure Clearing Times</em>, 2011</a>. <span class="from">The breaker-failure timer example. The paper's exact sum is 6.36 cycles, because it also counts contact times.</span></li>
             </ul>
         </div>
     </div>
@@ -280,16 +299,16 @@
         let resp, note;
         if (fpct <= pct1) {
             resp = 'Zone 1 — instantaneous';
-            note = 'Fault is inside the under-reaching Zone 1 element, so it clears in one to two cycles with no intentional delay.';
+            note = 'Fault is inside the under-reaching Zone 1 element, so the relay operates in one to two cycles with no intentional delay. The breaker then needs two to three more.';
         } else if (fpct <= 100) {
             resp = 'Zone 2 — ~0.3 s';
             note = 'Fault is on the protected line but beyond Zone 1 reach. Zone 2 clears it after its time delay — or a pilot scheme (POTT/DCB) clears it instantly by consulting the remote terminal.';
-        } else if (fpct <= 150) {
+        } else if (fpct <= 130) {
             resp = 'Zone 2 — backup';
             note = 'Fault is past the remote bus. Zone 2 overreaches into the next line and provides delayed backup; the next line’s own Zone 1 should clear it first.';
         } else {
             resp = 'Zone 3 — remote backup';
-            note = 'Well beyond the protected line. Only Zone 3 sees it, at 1–2 s. This is also the region where load encroachment can falsely look like a fault.';
+            note = 'Beyond the 130% reach of Zone 2. Only Zone 3 sees it, at about 1 s. This is also the region where load encroachment can falsely look like a fault.';
         }
         AD.setText('d-resp', resp);
         const n = document.getElementById('d-note');
@@ -429,7 +448,7 @@
             note = 'LOAD ENCROACHMENT — there is no fault, but load has pulled the ' +
                    'apparent impedance inside a tripping zone. A relay set like this ' +
                    'would trip a healthy, heavily loaded line.';
-        } else if (s.rf > 0 && !in1 && s.pct <= 0.85) {
+        } else if (!noFault && s.rf > 0 && !in1 && s.pct <= 0.85) {
             note = 'Fault resistance has pushed the point to the right, out of Zone 1 ' +
                    'even though the fault is inside Zone 1 reach. Resistive faults ' +
                    'under-reach — this is why ground distance elements use quadrilateral ' +
@@ -438,7 +457,7 @@
             note = 'Fault is past the remote bus. Zone 2 sees it as delayed backup; the ' +
                    'next line’s own Zone 1 should clear it first.';
         } else if (in1) {
-            note = 'Inside Zone 1 — cleared instantaneously with no communication needed.';
+            note = 'Inside Zone 1 — the relay trips with no intentional delay and no communication.';
         } else {
             note = 'Drag the fault location to move the point along the line impedance ' +
                    'vector. Add fault resistance to push it sideways.';

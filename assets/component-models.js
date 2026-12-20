@@ -2585,7 +2585,7 @@ const ComponentModels = (() => {
             { key: 'ratio', label: 'Voltage ratio', unit: 'kV', typ: '138/12.47' },
             { key: 'Z', label: 'Impedance', unit: '%', typ: '10' },
             { key: 'XR', label: 'X/R ratio', unit: '', typ: '20' },
-            { key: 'group', label: 'Vector group', unit: '', typ: 'Dyn11', note: '30 degree phase shift' }
+            { key: 'group', label: 'Vector group', unit: '', typ: 'Dyn1', note: '30 degree phase shift' }
         ],
         equations: [
             { name: 'Ohmic impedance', expr: 'Z_ohm = (%Z / 100) x kV^2 / MVA', note: '10%, 138 kV, 50 MVA -> 38 ohm' },
@@ -2596,7 +2596,7 @@ const ComponentModels = (() => {
             what: 'On a one-line diagram, two circles stand for the whole three-phase transformer bank.',
             remember: [
                 'Percent impedance is what limits through-fault current: a 10% transformer passes about 10x rated current into a bolted secondary fault.',
-                'Delta-wye (Dyn11) gives a 30 degree phase shift and blocks zero-sequence current from crossing the transformer.'
+                'Delta-wye (Dyn1) gives a 30 degree phase shift and blocks zero-sequence current from crossing the transformer.'
             ],
             gotchas: [
                 'You cannot parallel transformers of different vector groups or very different impedances - circulating current results.',
@@ -2629,7 +2629,7 @@ const ComponentModels = (() => {
             { key: 't', label: 'Interrupting time', unit: 'cycles', typ: '3' }
         ],
         equations: [
-            { name: 'Total clearing time', expr: 't_clear = t_relay + t_breaker', note: 'Typically 1 + 3 = 4-5 cycles on transmission' }
+            { name: 'Total clearing time', expr: 't_clear = t_relay + t_breaker', note: 'Typically 1 + 2 to 3 = 3-4 cycles on transmission' }
         ],
         study: {
             what: 'A switch that can interrupt fault current, not just load current. ANSI device number 52.',
@@ -2743,8 +2743,8 @@ const ComponentModels = (() => {
             { name: 'Secondary voltage', expr: 'Vs = Vp / ratio', note: '138 kV / 1200 = 115 V' }
         ],
         study: {
-            what: 'Scales system voltage down to the 120 V (or 69.3 V line-neutral) standard that relays and meters expect.',
-            remember: ['The 120 V secondary base is why every relay setting, regulator bandwidth and voltage schedule is quoted on a 120 V base.'],
+            what: 'Scales system voltage down to the 115 or 120 V level that relays and meters expect.',
+            remember: ['Distribution settings are commonly quoted on a 120 V base, but some ratios give a 115 V base. Check the ratio first.'],
             gotchas: [
                 'A CCVT (capacitor coupled) has a transient response that lags during a fault; distance relays must account for it.',
                 'Unlike a CT, a PT secondary must never be short-circuited.'
@@ -2776,16 +2776,16 @@ const ComponentModels = (() => {
             { key: 'Idis', label: 'Discharge current', unit: 'kA', typ: '10' }
         ],
         equations: [
-            { name: 'Protective margin', expr: 'margin = (BIL / Vprotective - 1) x 100%', note: 'IEEE 1313 wants at least 20%' }
+            { name: 'Protective margin', expr: 'margin = (BIL / Vprotective - 1) x 100%', note: 'At least 20% is the usual minimum' }
         ],
         study: {
             what: 'A metal-oxide varistor stack: an open circuit at normal voltage, a low-impedance path during a surge.',
             remember: [
                 'Insulation coordination is the whole game: the arrester must clamp below the equipment BIL with margin.',
-                'BIL by class: 110 kV at 23 kV, 550 kV at 138 kV, 1300 kV at 345 kV.'
+                'Typical BIL: 110 kV at 15 kV, 550 to 650 kV at 138 kV, 1050 to 1300 kV at 345 kV.'
             ],
             gotchas: [
-                'MCOV must exceed the highest continuous line-to-ground voltage including the temporary overvoltage during a ground fault, or the arrester cooks itself.',
+                'MCOV must cover the highest continuous line-to-ground voltage. Check the temporary overvoltage of a ground fault separately, against the time curve from the maker.',
                 'Arresters age with every operation; they do fail, usually short, which is why they have pressure-relief vents.'
             ]
         }

@@ -6,10 +6,11 @@
 // formula in 29 CFR 1910.269 Table R-3, runs the pages' own constants and
 // functions, and fails if a retired distance or statement comes back.
 const fs = require('fs'), path = require('path'), assert = require('assert');
+const { render } = require('./test-diagram-geometry');
 const root = path.dirname(__dirname);
 const read = n => fs.readFileSync(path.join(root, 'lessons', 'module-27', `lesson-${n}.html`), 'utf8').replace(/\r\n/g, '\n');
 const plain = html => html.replace(/<script>[\s\S]*?<\/script>/g, ' ').replace(/<[^>]+>/g, ' ')
-    .replace(/&ndash;/g, '-').replace(/&nbsp;/g, ' ').replace(/&sup2;/g, '²').replace(/&Omega;/g, 'Ω')
+    .replace(/&ndash;/g, '-').replace(/&nbsp;/g, ' ').replace(/&sup2;/g, '²').replace(/&Omega;/g, 'Ω').replace(/&deg;/g, '°').replace(/&micro;/g, 'µ')
     .replace(/&[a-z]+;/g, ' ').replace(/\s+/g, ' ');
 const rows = (html, id) => {
     const table = new RegExp(`<table[^>]*id="${id}"[^>]*>([\\s\\S]*?)</table>`).exec(html);
@@ -71,16 +72,21 @@ const R6 = [[0.75, 0.33, 1.09, 0.33, 1.09], [5, 0.63, 2.07, 0.63, 2.07], [15, 0.
     // Inches carry into feet, and always round up, away from the hazard.
     assert.deepStrictEqual([page.feet(11), page.feet(3.99), page.feet(4.27)], ['11′ 0″', '4′ 0″', '4′ 4″'], '27-14: feet and inches');
 
-    const arc = new Function(region(html, 'arcflash') + '\nreturn { EXPONENT, boundary, rating };')();
+    const arc = new Function(region(html, 'arcflash') + '\nreturn { EXPONENT, WORKING, boundary, rating };')();
     const want = { air: 2, panel: 1.641, switchgear: 1.473 };
     assert.deepStrictEqual(arc.EXPONENT, want, '27-14: distance exponents');
-    for (const [k, x] of Object.entries(want)) for (const e of [1.2, 3.5, 17.5, 40]) near(arc.boundary(e, k), 18 * Math.pow(e / 1.2, 1 / x), 1e-9, `27-14 boundary ${k} ${e}`);
+    // OSHA 1910.269 Appendix E, Table 4: 24 in for low-voltage switchgear, 18 in for panelboards.
+    assert.deepStrictEqual(arc.WORKING, { air: 18, panel: 18, switchgear: 24 }, '27-14: working distances');
+    for (const [k, x] of Object.entries(want)) for (const e of [1.2, 3.5, 17.5, 40]) near(arc.boundary(e, k), arc.WORKING[k] * Math.pow(e / 1.2, 1 / x), 1e-9, `27-14 boundary ${k} ${e}`);
     assert(/17\.5/.test(arc.rating(17.5)) && !/[Cc]ategory/.test([0.5, 3, 17.5, 60].map(arc.rating).join()), '27-14: a calculated energy must not become a category');
-    assert(/De-energise/.test(arc.rating(41)) && /At least 40\.0/.test(arc.rating(40)) && /None/.test(arc.rating(1.2)), '27-14: clothing advice at the limits');
+    assert(/De-energise/.test(arc.rating(41)) && /At least 40\.0/.test(arc.rating(40)) && /None.*melt/.test(arc.rating(1.2)), '27-14: clothing advice at the limits');
     const printed = /boundary about ([\d.]+) ft from low-voltage switchgear.*?about ([\d.]+) ft/.exec(t);
     assert(printed, '27-14: comparison of the two distances');
     near(Number(printed[1]), arc.boundary(17.5, 'switchgear') / 12, 0.05, '27-14 switchgear boundary');
     near(Number(printed[2]), 1.09, 1e-9, '27-14 approach distance at 480 V');
+    // Glove classes are chosen on the voltage between phases (note to 1910.137 Table I-4).
+    has(t, [/Highest system voltage, phase to phase/, /choose the glove for 12\.47 kV, not for the 7\.2 kV to ground/], '27-14');
+    gone(html, [/Maximum use voltage, AC/, /energy at 18 in/, /stays? much\s+further/], '27-14');
 
     const ratio = /voltage by a factor of (\d\.\d) and the distance by a factor of (\d\.\d)/.exec(t);
     assert(ratio, '27-14: growth from 242 to 362 kV');
@@ -126,6 +132,34 @@ const R6 = [[0.75, 0.33, 1.09, 0.33, 1.09], [5, 0.63, 2.07, 0.63, 2.07], [15, 0.
     near(page.testPower(4, 1000), 12000 * 12000 / 2, 1e-6, '27-19 available power');
     gone(html, [/thirty-six/, /adopted by reference/, /20&nbsp;kA|20 kA/, /fatalit|killed people/, /all of them agree/, /zero risk/, /single most common/,
         /commonest cause/, /most common way/, /<th>CAT I<\/th>/, /option value="1">/, /CAT I territory|Everything is CAT I\b/, /hasI \* hasI/], '27-19');
+    // The R-L load in Circuit Toy: 10 ohm and 26.5 mH at 60 Hz, corrected with 120 uF.
+    const w = 2 * Math.PI * 60, xl = w * 26.5e-3, z2 = 100 + xl * xl;
+    const lag = /lag shrink from 45° to about (\d+)°/.exec(t), exact = /exact value is (\d+) µF/.exec(t);
+    assert(lag && exact, '27-19: what the capacitor leaves behind');
+    near(Number(lag[1]), Math.atan((xl / z2 - w * 120e-6) / (10 / z2)) * 180 / Math.PI, 0.5, '27-19 remaining lag');
+    near(Number(exact[1]), xl / z2 / w * 1e6, 0.5, '27-19 exact capacitor');
+    has(t, [/one tenth of the current/, /440 mA fuse rated to interrupt 10 kA and an 11 A fuse rated for 17 kA/], '27-19');
+    gone(html, [/scaled by 10/, /lag collapse/], '27-19');
+    // Things a reader could build or touch.
+    has(html, [/non-polarised capacitor rated for AC/, /rated 15 W or more/, /ready-made line splitter/, /most modern adapters/], '27-19');
+    gone(html, [/split extension lead/, /touching both is exactly as bad/, /500 A through the instrument/], '27-19');
+    checked++; assert.strictEqual((html.match(/earthed again/g) || []).length, 2, '27-19: clipping on an earthed scope undoes the isolation');
+    has(t, [/more than 10 m \(30 ft\) from/], '27-19');
+    // The meter check, run with every meter at every location.
+    const run = render(path.join(root, 'lessons/module-27/lesson-19.html'));
+    const el = id => run.document.getElementById(id), fire = id => { for (const type of ['input', 'change']) for (const fn of el(id)._listeners.get(type) || []) fn(); };
+    const meters = [...html.matchAll(/<option value="([1-4])-(600|1000)"/g)].map(m => [Number(m[1]), Number(m[2])]);
+    assert(meters.length >= 6, '27-19: meters to choose from');
+    for (const cat of [2, 3, 4]) for (const volts of [600, 1000]) for (const [mCat, mV] of meters) {
+        el('ms-cat').value = String(cat); el('ms-v').value = String(volts); el('ms-meter').value = `${mCat}-${mV}`; fire('ms-meter');
+        const fits = mCat >= cat && mV >= volts, where = `CAT ${mCat} ${mV} V at CAT ${cat} ${volts} V`;
+        const verdict = el('ms-verdict').textContent, power = el('ms-e').textContent, note = el('ms-note').textContent;
+        checked += 3;
+        assert.strictEqual(verdict, fits ? 'ADEQUATE' : 'DO NOT USE', where);
+        assert(fits || /TOO WEAK|not rated/.test(power), `${where}: "${power}" reads like approval`);
+        const same = /through (\d+) Ω where.*through (\d+) Ω/.exec(note);
+        assert(!same || same[1] !== same[2], `${where}: the note contrasts two equal impedances`);
+    }
     has(t, [/six times the current/, /six times the available power/, /no longer/i, /1910\.333/], '27-19');
     ['standardinterpretations/2006-10-18', '1910/1910.333', 'IEC-61010-2-030-2017.pdf'].forEach(s => { checked++; assert(html.includes(s), `27-19: no link to ${s}`); });
 }

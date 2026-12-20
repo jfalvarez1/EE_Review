@@ -49,7 +49,7 @@
         <div class="warn">
             <strong>Read the conditions with the numbers.</strong>
             <ul class="bullets">
-                <li>They are for trained, <strong>qualified</strong> employees. Everyone else stays much
+                <li>They are for trained, <strong>qualified</strong> employees. Everyone else stays
                     further away: see the drawing below.</li>
                 <li>They hold up to 3,000 ft (900 m) above sea level. Higher up the air is thinner, and
                     the distance is multiplied by the factor in OSHA Table R-5.</li>
@@ -164,7 +164,7 @@
         further away than it would be in open air.</p>
         <div class="controls">
             <div class="c4">
-                <label for="af-base">Reference incident energy at 18 in (cal/cm&sup2;)</label>
+                <label for="af-base">Reference incident energy at the working distance (cal/cm&sup2;)</label>
                 <input type="number" id="af-base" value="3.5" min="0.1" max="40" step="0.1">
             </div>
             <div class="c4">
@@ -192,7 +192,7 @@
         </div>
 
         <div class="kv">
-            <div class="box"><div class="k">Incident energy at 18 in</div><div class="v mono" id="af-e">&mdash;</div></div>
+            <div class="box"><div class="k">Energy at the working distance</div><div class="v mono" id="af-e">&mdash;</div></div>
             <div class="box"><div class="k">Clothing arc rating</div><div class="v mono" id="af-cat">&mdash;</div></div>
             <div class="box"><div class="k">Clearing time</div><div class="v mono" id="af-ms">&mdash;</div></div>
             <div class="box"><div class="k">Arc-flash boundary</div><div class="v mono" id="af-afb">&mdash;</div></div>
@@ -203,10 +203,15 @@
             <strong>Two different hazards, two different distances.</strong>
             Approach distance protects against <em>flashover</em> and grows with voltage.
             The arc-flash boundary protects against <em>burns</em> and grows with fault energy and
-            clearing time. At the starting settings, 17.5 cal/cm&sup2; puts the boundary about
-            9.3 ft from low-voltage switchgear, while the approach distance for a qualified worker at
+            clearing time. At the starting settings, 17.5 cal/cm&sup2; at 24 in puts the boundary about
+            12.3 ft from low-voltage switchgear, while the approach distance for a qualified worker at
             480 V is only about 1.09 ft. Never reason about one from the other.
         </div>
+        <p class="fig-note">The <strong>working distance</strong> is how far the worker's face and chest
+        are from the arc, and an energy figure means nothing without it. OSHA's
+        <a href="https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.269AppE" target="_blank" rel="noopener">Appendix E, Table 4</a>
+        gives 24 in for low-voltage switchgear and 18 in for panelboards and motor control centres. The
+        18 in used for open air is an assumption.</p>
         <p class="fig-note">This drawing uses the simple distance rule from the 2002 edition of
         IEEE 1584 (<a href="https://patents.google.com/patent/US9146267B2/en" target="_blank" rel="noopener">exponents
         as reproduced in a patent, Table 2</a>). The 2018 edition replaced it with a longer
@@ -227,7 +232,9 @@
                 why interlocks exist.</li>
             <li><strong>Lock and tag.</strong> Make every opened switch inoperable and tag it
                 <em>before</em> anyone tests or touches the circuit, so nobody can close it behind
-                you. The crew holds the clearance from here on.</li>
+                you. If an automatic or remote control could close it, including a recloser, tag that
+                control point too and disable the control, unless its design does not allow that. The
+                crew holds the clearance from here on.</li>
             <li><strong>Test before touch.</strong> Verify absence of voltage with a rated tester,
                 and verify the tester itself before and after.</li>
             <li><strong>Apply protective grounds.</strong> Place them so that no dangerous voltage
@@ -270,7 +277,7 @@
         </ul>
         <div class="table-wrap">
             <table id="glove-table">
-                <thead><tr><th>Glove class</th><th>Maximum use voltage, AC</th></tr></thead>
+                <thead><tr><th>Glove class</th><th>Highest system voltage, phase to phase (AC)</th></tr></thead>
                 <tbody>
                     <tr><td>00</td><td>500 V</td></tr>
                     <tr><td>0</td><td>1,000 V</td></tr>
@@ -281,8 +288,13 @@
                 </tbody>
             </table>
         </div>
+        <div class="warn">
+            <strong>Use the voltage between phases.</strong> On a 12.47 kV line, choose the glove for
+            12.47 kV, not for the 7.2 kV to ground: that means Class 2, not Class 1. The voltage to
+            ground counts only where the worker cannot be exposed to more than one phase.
+        </div>
         <p class="fig-note">Source: <a href="https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.137" target="_blank" rel="noopener">OSHA
-        1910.137, Table I-4</a>.</p>
+        1910.137, Table I-4</a> and its note.</p>
     </div>
 
     <div class="card">
@@ -377,9 +389,11 @@
     /* arcflash:start */
     // Distance exponents for 0.208 to 1 kV in IEEE 1584-2002. The 2018 edition replaced this model.
     const EXPONENT = { air: 2, panel: 1.641, switchgear: 1.473 };
-    // Inches at which the energy stated at 18 in has fallen to 1.2 cal/cm².
-    const boundary = (energy, equipment) => 18 * Math.pow(energy / 1.2, 1 / EXPONENT[equipment]);
-    const rating = energy => energy <= 1.2 ? 'None below 1.2 cal/cm²'
+    // Inches from the arc at which the energy is stated: OSHA 1910.269 Appendix E, Table 4; open air assumed.
+    const WORKING = { air: 18, panel: 18, switchgear: 24 };
+    // Inches at which the energy stated at the working distance has fallen to 1.2 cal/cm².
+    const boundary = (energy, equipment) => WORKING[equipment] * Math.pow(energy / 1.2, 1 / EXPONENT[equipment]);
+    const rating = energy => energy <= 1.2 ? 'None, but wear nothing that can melt'
         : energy > 40 ? 'De-energise instead' : 'At least ' + energy.toFixed(1) + ' cal/cm²';
     /* arcflash:end */
 
@@ -399,7 +413,7 @@
         const e = base * mult;
         const inches = boundary(e, eq);
 
-        AD.setText('af-e', e.toFixed(1) + ' cal/cm²');
+        AD.setText('af-e', e.toFixed(1) + ' cal/cm² at ' + WORKING[eq] + ' in');
         AD.setText('af-cat', rating(e));
         AD.setText('af-ms', (t1 / 60 * 1000).toFixed(0) + ' ms (' + (t1 / 60).toFixed(3) + ' s)');
         AD.setText('af-afb', feet(inches));
@@ -436,19 +450,17 @@
             ctx.fillStyle = on ? '#ffffff' : 'rgba(230,237,243,0.65)';
             ctx.fillText(NAME[k], left - 12, y + 19);
             ctx.textAlign = 'left';
-            ctx.fillText(feet(boundary(e, k)), left + w + 8, y + 19);
+            // The label clears the working-distance mark when the boundary is closer than that.
+            ctx.fillText(feet(boundary(e, k)), left + Math.max(w, WORKING[k] * px) + 8, y + 19);
+            ctx.fillStyle = '#6ee7ff';
+            ctx.fillRect(left + WORKING[k] * px - 1.5, y - 5, 3, 38);
         });
 
-        // The distance at which the energy is stated.
-        const x = left + 18 * px;
-        ctx.strokeStyle = '#6ee7ff';
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([5, 4]);
-        ctx.beginPath(); ctx.moveTo(x, 42); ctx.lineTo(x, 198); ctx.stroke();
-        ctx.setLineDash([]);
+        // What the marks mean.
         ctx.fillStyle = '#6ee7ff';
+        ctx.fillRect(left, 206, 3, 16);
         ctx.textAlign = 'left';
-        ctx.fillText('18 in working distance: ' + e.toFixed(1) + ' cal/cm²', Math.min(x, W - 330), 218);
+        ctx.fillText('working distance (24 in switchgear, 18 in the others): ' + e.toFixed(1) + ' cal/cm² there', left + 12, 219);
     }
 
     ['af-base', 'af-t0', 'af-t1', 'af-eq'].forEach(id => {

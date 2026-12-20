@@ -14,14 +14,16 @@
             </div>
             <div class="box">
                 <div class="k">Shunt susceptance</div>
-                <div class="v">B = 5.79&times;10<sup>-6</sup> / log<sub>10</sub>(GMD/r) S/mi</div>
+                <div class="v">B = 14.66&times;10<sup>-6</sup> / log<sub>10</sub>(GMD/r) S/mi</div>
             </div>
         </div>
 
         <p><strong>GMD</strong> is the geometric mean distance between phases,
         <strong>GMR</strong> the geometric mean radius of the conductor (or bundle), and
-        <em>r</em> the physical outside radius. Both formulas are per phase, per mile, at
-        60 Hz.</p>
+        <em>r</em> the physical outside radius (or the bundle's equivalent radius built from
+        it). Both formulas are per phase, per mile, at 60 Hz. A quick test of any pair of line
+        constants: 377/&radic;(XB) is the speed of the waves in miles per second, and it must come
+        out just under the speed of light, 186,000 miles per second.</p>
 
         <div class="eq-list">
             <div class="eq">GMD = cbrt(D<sub>ab</sub> &middot; D<sub>bc</sub> &middot; D<sub>ca</sub>)</div>
@@ -77,8 +79,14 @@
             </table>
         </div>
 
+        <p class="fig-note">The lower count in each row up to 230 kV agrees with the USDA design
+        manual. The rows from 345 kV up, and all the string lengths and phase spacings, are typical
+        figures only: each utility sets its own in its design standard.</p>
+
         <p>A standard suspension disc is 5&frac34; in &times; 10 in and contributes roughly
-        <strong>15 kV</strong> of dry flashover each in a string. Add discs for
+        <strong>60 kV</strong> of dry flashover each in a string (485 kV for eight, 590 kV for
+        ten). Each disc works far below that: eight discs at 138 kV see about 10 kV per disc in
+        service. The margin is there for rain, dirt, switching surges and lightning. Add discs for
         contaminated environments (coastal salt, industrial, agricultural dust) and for
         altitude, where air density is lower.</p>
 
@@ -121,6 +129,7 @@
                     <option value="2" selected>2</option>
                     <option value="3">3</option>
                     <option value="4">4</option>
+                    <option value="6">6 (765 kV)</option>
                 </select>
             </div>
             <div class="c4">
@@ -173,8 +182,10 @@
             <p>X depends on log(GMD/GMR), and bundling raises the bundle's effective GMR
             substantially &mdash; two Drake sub-conductors 18 in apart give
             GMR<sub>b</sub> = &radic;(0.0375 &times; 1.5) = 0.237 ft, over six times the
-            single-conductor value. That drops the log term and typically cuts reactance
-            by 25&ndash;30%, which raises SIL by the same proportion.</p>
+            single-conductor value. That drops the log term and cuts reactance here by 27%.
+            The capacitance rises as well, for the same reason, so Z<sub>c</sub> =
+            &radic;(X/B) falls from 404 to 297 &Omega;. Bundling therefore raises SIL by 36%, more
+            than the cut in reactance alone suggests.</p>
         </details>
 
         <details class="qa">
@@ -187,13 +198,24 @@
             is buried in rocky soil.</p>
         </details>
     </div>
+
+    <div class="card">
+        <div class="sources">
+            <h4>Sources</h4>
+            <ul>
+                <li><strong>USDA Rural Utilities Service</strong>, <a href="https://www.govinfo.gov/content/pkg/GOVPUB-A68-PURL-LPS124223/pdf/GOVPUB-A68-PURL-LPS124223.pdf" target="_blank" rel="noopener">Bulletin 1724E-200, Design Manual for High Voltage Transmission Lines</a>. <span class="from">Table 8-1 for disc counts and flashover of a string up to 230 kV, section 8.7 for shield angle and footing resistance.</span></li>
+                <li><strong>Prysmian</strong>, <a href="https://na.prysmian.com/sites/na.prysmian.com/files/media/documents/TransPowr%C2%AE%20ACSR%20Bare%20Overhead%20Conductor%20%28US%29.pdf" target="_blank" rel="noopener">TransPowr ACSR conductor tables (US)</a>. <span class="from">Diameter, AC resistance and capacitive reactance of Drake. Its capacitive reactance gives the same susceptance constant within 0.2%.</span></li>
+            </ul>
+        </div>
+    </div>
 </div>
 
 <script>
 (function () {
-    const GMR = 0.0375;   // ft, Drake
-    const RAD = 0.0462;   // ft, Drake outside radius
-    const R60 = 0.129;    // ohm/mi at 60 Hz, 25 degC
+    // Drake's data, the bundle radii and both line constants come from the
+    // shared line model (assets/grid-line-model.js), where each assumption is
+    // stated. Resistance is the AC value at 50 degC, 0.127 ohm/mi.
+    const G = window.GridLine;
 
     const host = document.getElementById('struct-diagram');
     if (host && window.ComponentModels) {
@@ -230,54 +252,27 @@
         // (the ground line is part of the wire list above, so nothing extra here)
     }
 
-    function gmd(config, s) {
-        if (config === 'delta') return s;
-        // flat and vertical are the same geometry, rotated
-        return Math.cbrt(s * s * 2 * s);
-    }
-
-    function bundleGMR(n, gmr, d) {
-        if (n === 1) return gmr;
-        if (n === 2) return Math.sqrt(gmr * d);
-        if (n === 3) return Math.cbrt(gmr * d * d);
-        return 1.09 * Math.pow(gmr * d * d * d, 0.25);
-    }
-
-    function bundleRadius(n, r, d) {
-        if (n === 1) return r;
-        if (n === 2) return Math.sqrt(r * d);
-        if (n === 3) return Math.cbrt(r * d * d);
-        return 1.09 * Math.pow(r * d * d * d, 0.25);
-    }
-
     function update() {
         const config = document.getElementById('li-config').value;
         const s = AD.num('li-spacing');
         const n = AD.num('li-bundle');
         const len = AD.num('li-len');
         const kv = AD.num('li-kv');
+        // Without control values there is no result: the panel keeps its dashes.
+        if (![s, n, len, kv].every(isFinite)) return;
 
         AD.setText('li-spacing-val', s + ' ft');
         AD.setText('li-len-val', len + ' mi');
 
-        const d = 1.5;                        // 18 in sub-conductor spacing, ft
-        const D = gmd(config, s);
-        const gmrB = bundleGMR(n, GMR, d);
-        const radB = bundleRadius(n, RAD, d);
-
-        const X = 0.2794 * Math.log10(D / gmrB);          // ohm/mi
-        const R = R60 / n;                                 // ohm/mi
-        const B = 5.79e-6 / Math.log10(D / radB);          // S/mi
-        const Zc = Math.sqrt(X / (B * 2 * Math.PI * 60) * (2 * Math.PI * 60));
-        // Zc = sqrt(L/C) = sqrt(X/(wB/w)) -> sqrt(X/B) with both per mile
-        const zc = Math.sqrt(X / B);
-        const sil = (kv * kv) / zc;
-        const charge = kv * kv * B * len;                  // Mvar over the length
+        // ohm/mi, ohm/mi and S/mi; Zc = sqrt(L/C) = sqrt(X/B)
+        const { gmd: D, x: X, r: R, b: B, zc } = G.lineConstants({ config, spacing: s, n, temp: 50 });
+        const sil = G.sil(kv, zc);
+        const charge = G.charging(kv, B, len);             // Mvar over the length
 
         AD.setText('li-gmd', D.toFixed(2) + ' ft');
         AD.setText('li-z', R.toFixed(4) + ' + j' + X.toFixed(4) + ' Ω/mi');
         AD.setText('li-zc', zc.toFixed(0) + ' Ω');
-        AD.setText('li-sil', AD.fmt(sil, 0) + ' MW');
+        AD.setText('li-sil', AD.fmtInt(sil) + ' MW');
         AD.setText('li-xr', (X / R).toFixed(1));
         AD.setText('li-charge', charge.toFixed(1) + ' Mvar over ' + len + ' mi');
 

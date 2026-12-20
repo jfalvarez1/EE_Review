@@ -2531,7 +2531,7 @@ const CURRICULUM = {
                     id: 5,
                     title: 'Power Flow and the Power-Angle Equation',
                     description: 'P by angle, Q by magnitude, and the stability limit at 90 degrees',
-                    topics: ['P = (V1 V2/X) sin(delta)', 'Newton-Raphson and bus types', 'Reactive control devices', 'TPL-001 voltage envelopes']
+                    topics: ['P = (V1 V2/X) sin(delta)', 'Newton-Raphson and bus types', 'Reactive control devices', 'ERCOT voltage limits']
                 },
                 {
                     id: 6,

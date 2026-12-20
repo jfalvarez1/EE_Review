@@ -134,6 +134,7 @@ assetBytes += inlineStylesheet('assets/styles.css');
     'assets/practical-schematics.js',
     'assets/pdn-layout-model.js',
     'assets/link-power-model.js',
+    'assets/grid-line-model.js',
     'assets/protocol-signals.js',
     'assets/checkpoints.js',
     'assets/board-viewer.js',

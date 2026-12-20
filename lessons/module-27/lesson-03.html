@@ -31,26 +31,31 @@
         <p>A delta-wye transformer shifts phase by 30&deg; and blocks zero-sequence current from
         crossing between windings. Both facts are load-bearing:</p>
         <ul class="bullets">
-            <li><strong>Dyn11</strong> &mdash; delta HV, wye-grounded LV, HV leading LV by 30&deg;.
-                The near-universal distribution substation transformer.</li>
+            <li><strong>Dyn1</strong> &mdash; delta HV, wye-grounded LV, HV leading LV by 30&deg;.
+                This is the standard US arrangement
+                (<a href="https://library.e.abb.com/public/870998cf98bfae3385257bf0004e67dc/Transformer%20protection%20fudamentals.pdf" target="_blank" rel="noopener">ABB, slides 13&ndash;18</a>).
+                The number is a clock hour, with HV at 12: at 1 o'clock the LV sits 30&deg; behind.
+                <strong>Dyn11</strong> is the opposite: there the LV leads.</li>
             <li><strong>The delta traps zero sequence.</strong> A ground fault on the LV side draws
                 its zero-sequence current from the LV neutral, not from the HV system. That makes
                 the transformer a <em>zero-sequence source</em> for the LV network and isolates HV
                 ground relaying from LV ground faults.</li>
-            <li><strong>Generator step-ups are delta on the machine side.</strong> The delta keeps
+            <li><strong>Generator step-ups are delta on the machine side</strong> (YNd1). The delta keeps
                 triplen harmonics circulating in the winding instead of reaching the generator, and
                 the wye-grounded HV side provides the ground-fault current path the HV relays need.</li>
-            <li><strong>You cannot parallel different vector groups.</strong> A 30&deg; mismatch
-                between two banks on the same bus is a dead short through the phase difference.</li>
+            <li><strong>You cannot parallel banks with different phase shifts.</strong> A 30&deg;
+                mismatch on the same bus leaves 2 sin 15&deg; = 0.52 pu of voltage across the two
+                impedances. With two equal 8% units that drives about 3.2 times rated current round the
+                loop before any load is connected.</li>
         </ul>
     </div>
 
     <div class="card">
         <h3>Substation one-line</h3>
         <div id="tx-diagram"></div>
-        <p class="fig-note">138 kV source, high-side breaker, Dyn11 transformer with its CTs, and the
-        12.47 kV distribution bus. The CT on the neutral is what the ground overcurrent element
-        (51N) sees.</p>
+        <p class="fig-note">138 kV source, high-side breaker, Dyn1 transformer with its high-side CTs,
+        and the 12.47 kV distribution bus. Not drawn: the CT on the transformer's neutral, which feeds
+        the ground overcurrent element (51N).</p>
     </div>
 
     <div class="card">
@@ -116,16 +121,24 @@
             <div class="box"><div class="k">Multiple of rated</div><div class="v mono" id="tx-mult">&mdash;</div></div>
         </div>
         <p class="fig-note" id="tx-note"></p>
+        <p class="fig-note">The breaker steps are preferred ratings from
+        <a href="https://law.resource.org/pub/us/cfr/ibr/inc/ieee/ieee.c37.04.2018.pdf" target="_blank" rel="noopener">IEEE C37.04-2018</a>,
+        tables 8, 12 and 16. Not every voltage class has every step.</p>
     </div>
 
     <div class="card">
         <h3>Loading and loss of life</h3>
-        <p>Transformer insulation ages thermally. The working rule from IEEE C57.91:</p>
+        <p>Transformer insulation ages thermally. A working rule that follows the ageing equation in
+        IEEE C57.91-2011:</p>
         <div class="eq">Ageing acceleration &asymp; 2<sup>(&Delta;T / 7)</sup> for &Delta;T degrees above rated hottest-spot</div>
-        <p>So a 20% overload that raises hottest-spot temperature by 14&nbsp;&deg;C consumes
-        2<sup>2</sup> = <strong>4 hours of insulation life per hour</strong> of operation. Short
+        <p>So an overload that raises the hottest spot by 14&nbsp;&deg;C consumes
+        2<sup>2</sup> = <strong>4 hours of insulation life per hour</strong> of operation. How big an
+        overload does that depends on the cooling type and the transformer's ratings. Short
         emergency overloads are routine and accepted; sustained ones quietly buy a replacement
         transformer years early.</p>
+        <p class="fig-note">The current edition is
+        <a href="https://standards.ieee.org/ieee/C57.91/7163" target="_blank" rel="noopener">C57.91-2025</a>,
+        published in March 2026. This rule comes from the one before it.</p>
     </div>
 
     <div class="card">
@@ -187,7 +200,8 @@
                 [[300, 325], [300, 355]]     // transformer LV to the bus
             ],
             texts: [
-                { x: 470, y: 300, text: 'Dyn11 — 30° shift', size: 10, anchor: 'start' }
+                { x: 360, y: 287, text: 'Dyn1', size: 10, anchor: 'start' },
+                { x: 360, y: 302, text: 'HV leads LV by 30°', size: 10, anchor: 'start' }
             ]
         });
     }
@@ -211,7 +225,7 @@
 
         AD.setText('tx-mva-val', mva + ' MVA');
         AD.setText('tx-z-val', pz + ' %');
-        AD.setText('tx-src-val', AD.fmt(src, 0) + ' MVA');
+        AD.setText('tx-src-val', AD.fmtInt(src) + ' MVA');
         AD.setText('tx-irated', AD.fmtInt(irated) + ' A');
         AD.setText('tx-zohm', AD.fmt(zohm, 3) + ' Ω');
         AD.setText('tx-ifault', AD.fmtInt(ifault) + ' A');
@@ -220,13 +234,10 @@
         const note = document.getElementById('tx-note');
         if (note) {
             const kA = ifault / 1000;
-            let breaker;
-            if (kA <= 12.5) breaker = '12.5 kA';
-            else if (kA <= 20) breaker = '20 kA';
-            else if (kA <= 25) breaker = '25 kA';
-            else if (kA <= 40) breaker = '40 kA';
-            else if (kA <= 63) breaker = '63 kA';
-            else breaker = 'above 63 kA — needs current limiting or a higher-impedance transformer';
+            // Preferred ratings in IEEE C37.04-2018. Not every voltage class has every step.
+            const rating = [12.5, 16, 20, 25, 31.5, 40, 50, 63].find(r => kA <= r);
+            const breaker = rating ? rating + ' kA'
+                : 'above 63 kA — needs current limiting or a higher-impedance transformer';
             note.textContent =
                 'Source contributes ' + (100 * zpuS / ztot).toFixed(0) + '% of the total impedance. ' +
                 'Smallest standard breaker interrupting rating that covers this: ' + breaker + '.';

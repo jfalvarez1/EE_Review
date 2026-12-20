@@ -127,10 +127,16 @@
             </table>
         </div>
 
-        <p>Steady-state voltage is held inside the planning envelope: <strong>0.95&ndash;1.05 pu</strong>
-        pre-contingency and <strong>0.92&ndash;1.05 pu</strong> post-contingency under NERC TPL-001.
-        A post-contingency deviation greater than about 8% above 100 kV triggers mandatory engineering
-        review.</p>
+        <p>Steady-state voltage is held inside a planning envelope.
+        <a href="https://www.nerc.com/pa/Stand/Reliability%20Standards/TPL-001-5.1.pdf" target="_blank" rel="noopener">NERC TPL-001</a>
+        does not set the numbers: its requirement R5 makes each planner have its own. ERCOT's limits,
+        for buses above 100 kV, are <strong>0.95&ndash;1.05 pu</strong> before a contingency and
+        <strong>0.90&ndash;1.05 pu</strong> after one. If a load-serving bus moves by more than 8%
+        after a contingency, ERCOT requires further analysis of voltage stability
+        (<a href="https://www.ercot.com/files/docs/2026/11/30/December-1-2026-Planning-Guide.pdf" target="_blank" rel="noopener">Planning Guide, December 2026</a>,
+        section 4.1.1.4). A utility can be stricter: AEP plans its ERCOT system to 0.92 pu after a
+        contingency
+        (<a href="https://docs.aep.com/docs/requiredpostings/TransmissionStudies/docs/2024/TransmissionPlanningReliabilityCriteria-AEP_ERCOT-2024_Filing.pdf" target="_blank" rel="noopener">2024 filing</a>).</p>
     </div>
 
     <div class="card">
@@ -166,8 +172,8 @@
             </div>
             <div class="c4">
                 <label for="pv-load">Operating load (pu)</label>
-                <input type="range" id="pv-load" value="1.5" min="0" max="5" step="0.05">
-                <span class="range-value" id="pv-load-val">1.50 pu</span>
+                <input type="range" id="pv-load" value="0.45" min="0" max="5" step="0.05">
+                <span class="range-value" id="pv-load-val">0.45 pu</span>
             </div>
         </div>
 
@@ -252,9 +258,9 @@
         const note = document.getElementById('pa-note');
         if (note) {
             let msg;
-            if (d >= 90) msg = 'At and beyond 90° the machine cannot hold synchronism — this is past the steady-state stability limit.';
+            if (d >= 90) msg = 'At 90° the line is at its steady-state stability limit: any more angle delivers less power, so the two ends lose synchronism.';
             else if (d > 45) msg = 'Above about 45° there is little decelerating margin left for a fault. Planning studies would flag this corridor.';
-            else if (q < 0) msg = 'Q is negative: the receiving end is higher than the sending end, so reactive power flows backwards — a lightly loaded line generating VArs.';
+            else if (q < 0) msg = 'Q is negative: V₂ cos δ is larger than V₁, so the sending end absorbs reactive power instead of supplying it.';
             else msg = 'Comfortable operating region. Reducing X (series compensation or a parallel circuit) would raise Pmax proportionally.';
             note.textContent = msg;
         }
@@ -401,17 +407,30 @@
         return { hi, lo };
     }
 
+    // The nose is where the two roots meet (disc = 0), which solves exactly.
     function curve(X, phi) {
+        const s = Math.sin(phi);
+        const pmax = Math.cos(phi) / (2 * X * (1 + s));
+        const vcrit = 1 / Math.sqrt(2 * (1 + s));
         const upper = [], lower = [];
-        let pmax = 0, vcrit = 0;
-        for (let P = 0; P <= 8; P += 0.01) {
+        for (let i = 0; i < 200; i++) {
+            const P = pmax * i / 200;
             const r = branches(P, X, phi);
-            if (!r) break;
             upper.push([P, r.hi]);
             lower.push([P, r.lo]);
-            if (P > pmax) { pmax = P; vcrit = r.hi; }
         }
+        upper.push([pmax, vcrit]);
+        lower.push([pmax, vcrit]);
         return { upper, lower, pmax, vcrit };
+    }
+
+    // The axis follows X in steps, never the power factor, so the nose is seen
+    // to shrink when the power factor drops.
+    function axisFor(X) {
+        const unity = 1 / (2 * X);          // nose at unity power factor
+        if (unity * 1.2 <= 2.5) return { max: 2.5, divisions: 5 };
+        if (unity * 1.2 <= 6) return { max: 6, divisions: 6 };
+        return { max: 12, divisions: 6 };
     }
 
     function update() {
@@ -439,20 +458,23 @@
             note = 'Beyond the nose there is no steady-state solution at all. The system ' +
                    'cannot deliver this much power through this reactance at this power ' +
                    'factor — voltage collapses rather than settling anywhere.';
-        } else if (margin < 5) {
+        } else if (load * 1.05 >= c.pmax) {
             status = 'at the nose';
-            note = 'Operating within 5% of maximum deliverable power. Any load increase, ' +
-                   'or the loss of a parallel circuit, tips the system over the edge. ' +
-                   'Planning criteria typically require far more margin than this.';
+            note = 'Another 5% of load would reach maximum deliverable power, and the loss of ' +
+                   'a parallel circuit would pass it. ERCOT planners must show that voltage ' +
+                   'stays stable with 5% more than the expected peak (Planning Guide 4.1.1.3), ' +
+                   'so a peak load at this point would fail.';
         } else if (at.hi < 0.90) {
             status = 'voltage below limit';
-            note = 'Receiving voltage of ' + at.hi.toFixed(3) + ' pu is below the 0.92 pu ' +
-                   'post-contingency floor in NERC TPL-001. Needs reactive support before ' +
-                   'stability even becomes the binding issue.';
-        } else if (margin < 20) {
-            status = 'tight';
-            note = 'Loading margin of ' + margin.toFixed(0) + '% is workable but thin. ' +
-                   'Reducing X or adding shunt compensation both push the nose to the right.';
+            note = 'Receiving voltage of ' + at.hi.toFixed(3) + ' pu is below 0.90 pu, the ' +
+                   'lowest ERCOT allows after a contingency. It needs reactive support now, ' +
+                   'although ' + margin.toFixed(0) + '% of loading margin is left: the voltage ' +
+                   'limit binds before the nose.';
+        } else if (at.hi < 0.95) {
+            status = 'low for normal operation';
+            note = 'Receiving voltage of ' + at.hi.toFixed(3) + ' pu is allowed by ERCOT only ' +
+                   'after a contingency. Before one, the floor is 0.95 pu. Reducing X or adding ' +
+                   'shunt compensation raises it.';
         } else {
             status = 'stable';
             note = 'Comfortable operating point on the upper branch with ' +
@@ -462,10 +484,10 @@
         const el = document.getElementById('pv-note');
         if (el) el.textContent = note;
 
-        draw(c, load, at);
+        draw(c, load, at, axisFor(X));
     }
 
-    function draw(c, load, at) {
+    function draw(c, load, at, axis) {
         if (!ctx) return;
         const W = canvas.width, H = canvas.height;
         const padL = 62, padR = 22, padT = 28, padB = 46;
@@ -475,28 +497,31 @@
         ctx.fillRect(0, 0, W, H);
         ctx.strokeStyle = TEK.grid || 'rgba(0,255,0,0.15)';
         ctx.lineWidth = 1;
-        for (let i = 0; i <= 8; i++) {
-            const x = padL + (plotW * i) / 8;
+        for (let i = 0; i <= axis.divisions; i++) {
+            const x = padL + (plotW * i) / axis.divisions;
             ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + plotH); ctx.stroke();
         }
-        for (let i = 0; i <= 5; i++) {
-            const y = padT + (plotH * i) / 5;
+        for (let i = 0; i <= 6; i++) {
+            const y = padT + (plotH * i) / 6;
             ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + plotW, y); ctx.stroke();
         }
 
-        const pMax = 8, vMax = 1.2;
+        const pMax = axis.max, vMax = 1.2;
         const X = p => padL + (p / pMax) * plotW;
         const Y = v => padT + plotH - (v / vMax) * plotH;
 
-        // 0.92 pu floor
+        // ERCOT floors before and after a contingency
         ctx.strokeStyle = 'rgba(251,191,36,0.6)';
         ctx.setLineDash([5, 4]); ctx.lineWidth = 1.3;
-        ctx.beginPath(); ctx.moveTo(padL, Y(0.92)); ctx.lineTo(padL + plotW, Y(0.92)); ctx.stroke();
+        [Y(0.95), Y(0.90)].forEach(y => {
+            ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + plotW, y); ctx.stroke();
+        });
         ctx.setLineDash([]);
         ctx.fillStyle = 'rgba(251,191,36,0.9)';
         ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
-        ctx.textAlign = 'left';
-        ctx.fillText('0.92 pu — TPL-001 post-contingency floor', padL + 6, Y(0.92) - 5);
+        ctx.textAlign = 'right';
+        ctx.fillText('ERCOT floor, normal: 0.95 pu', padL + plotW - 6, Y(0.95) - 5);
+        ctx.fillText('ERCOT floor, contingency: 0.90 pu', padL + plotW - 6, Y(0.90) + 13);
 
         const plot = (pts, colour, dash) => {
             ctx.strokeStyle = colour;
@@ -516,8 +541,8 @@
         // nose
         ctx.fillStyle = '#fbbf24';
         ctx.beginPath(); ctx.arc(X(c.pmax), Y(c.vcrit), 5, 0, Math.PI * 2); ctx.fill();
-        ctx.textAlign = 'center';
-        ctx.fillText('nose — max power', X(c.pmax), Y(c.vcrit) - 12);
+        ctx.textAlign = 'left';
+        ctx.fillText('nose — max power', X(c.pmax) + 10, Y(c.vcrit) + 4);
 
         // operating point
         if (at) {
@@ -534,11 +559,14 @@
         ctx.textAlign = 'center';
         ctx.fillText('P-V nose curve — receiving-end voltage vs transferred power', padL + plotW / 2, 16);
         ctx.fillText('P (pu)', padL + plotW / 2, H - 12);
-        for (let i = 0; i <= 8; i++) ctx.fillText(String(i), X(i), padT + plotH + 18);
+        for (let i = 0; i <= axis.divisions; i++) {
+            const p = pMax * i / axis.divisions;
+            ctx.fillText(String(p), X(p), padT + plotH + 18);
+        }
         ctx.textAlign = 'right';
-        for (let i = 0; i <= 5; i++) {
-            const v = vMax * (1 - i / 5);
-            ctx.fillText(v.toFixed(1), padL - 8, padT + (plotH * i) / 5 + 4);
+        for (let i = 0; i <= 6; i++) {
+            const v = vMax * (1 - i / 6);
+            ctx.fillText(v.toFixed(1), padL - 8, padT + (plotH * i) / 6 + 4);
         }
         ctx.save();
         ctx.translate(16, padT + plotH / 2);
@@ -546,10 +574,10 @@
         ctx.textAlign = 'center';
         ctx.fillText('V2 (pu)', 0, 0);
         ctx.restore();
-        ctx.textAlign = 'left';
+        ctx.textAlign = 'right';
         ctx.fillStyle = 'rgba(251,113,133,0.8)';
         ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
-        ctx.fillText('lower branch — not an operating point', padL + 6, padT + plotH - 8);
+        ctx.fillText('dashed: lower branch — not an operating point', padL + plotW - 6, padT + plotH - 8);
     }
 
     ['pv-x', 'pv-pf', 'pv-load'].forEach(id => {
