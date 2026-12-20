@@ -2566,14 +2566,14 @@ const CURRICULUM = {
                 {
                     id: 11,
                     title: 'ERCOT: An Islanded Grid and Its Market',
-                    description: 'DC ties, nodal pricing, ORDC and connect-and-manage interconnection',
-                    topics: ['Why not FERC-jurisdictional', 'LMP = energy + congestion + loss', 'ELCC vs nameplate', 'Interconnection queue']
+                    description: 'DC ties, nodal pricing, reserve demand curves and connect-and-manage interconnection',
+                    topics: ['Why not FERC-jurisdictional', 'LMP = energy + congestion', 'ELCC vs nameplate', 'Interconnection queue']
                 },
                 {
                     id: 12,
                     title: 'ERCOT Operations and Winter Storm Uri',
                     description: 'Reserves, EEA escalation, UFLS, and the February 2021 timeline',
-                    topics: ['EEA1/2/3 triggers', 'UFLS at 59.3/58.9/58.5 Hz', 'The 4m23s / 9-minute margin', 'Gas-electric feedback loop']
+                    topics: ['EEA1/2/3 triggers', 'UFLS: five stages, 59.3 to 58.5 Hz', 'The 4m23s / 9-minute margin', 'Gas-electric feedback loop']
                 },
                 {
                     id: 13,

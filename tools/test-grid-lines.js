@@ -164,6 +164,8 @@ attempt('02', () => {
     figures('02', t, /= 205\.8\(([\d.]+) \+ ([\d.]+)\) = (\d+) V per phase.*?= ([\d,]+) V, so ([\d.]+)%/, 0.635 * 0.9, xx * s, drop, vln, 100 * drop / vln);
     figures('02', t, /reactive term is (\d+)% of the drop.*?A ([\d.]+) MVAr capacitor bank.*?falls to (\d+) A and the drop to about ([\d.]+)%/, 100 * xx * s / (rr * 0.9 + xx * s), 4 * Math.tan(Math.acos(0.9)), current(4, 12.47), 100 * current(4, 12.47) * rr / vln);
     figures('02', t, /about ([\d]+) MW at 365 Ω and ([\d]+) MW for a twin Drake bundle, so 700 MW is ([\d.]+) to ([\d.]+)× SIL/, sil(345, 365), line(345, 28, 2).sil, 700 / line(345, 28, 2).sil, 700 / sil(345, 365));
+    // ERCOT Nodal Protocols 3.22.1.2 to 3.22.1.4: the test counts line outages, not distance.
+    has('02', t, /fewer than 14 for a generator or battery/, /six or fewer for a large load/); gone('02', html, /how close each new/);
     gone('02', html, /0\.259/, /0\.734/, /427 V/, /5\.9%/, /154\.5/, /every new interconnection/, /three or four 345/, /mine-mouth/, /CHARGING/, /0\.89/, /0\.13 MVAr/, /AD\.fmt\([^)]*, 0\)/, /0\.85\]/);
     const base = run(html).shown;
     figures('02 page', base['tl-sil'], /([\d,]+) MW/, sil(138, 380)); figures('02 page', base['tl-limit'], /([\d.]+)× SIL \(([\d,]+) MW\)/, curve(80), curve(80) * sil(138, 380));
@@ -190,6 +192,12 @@ attempt('15', () => {
     near(/about (\d+) A with the 2 ft\/s breeze/, A('drake'), 0.005);
     near(/about ([\d,]+) A on a windy 10 °C night/, amps('drake', 75, 10, 10, 0), 0.01);
     figures('15', t, /= ([\d,]+) A at unity power factor/, current(800, 345));
+    // Heating time of Drake, from its own metal: heat stored per degree over heat lost per degree.
+    const alu = 795e3 * Math.PI / 4 * 1e-6, steel = 0.7264 - alu, stored = 6.4516e-4 * (alu * 2700 * 900 * 1.02 + steel * 7780 * 480);
+    const lost = T => amps('drake', T, 40, 2) ** 2 * ohm('drake', T) / MI, minutes = stored / ((lost(76) - lost(74)) / 2) / 60;
+    checked++; assert(minutes > 10 && minutes < 15, `Drake time constant ${minutes} min`); has('15', t, /Drake needs roughly 10–15 minutes/);
+    has('15', t, /names do not follow the order of size/, /10–70%/, /limited time/, /may lose strength/);
+    gone('15', html, /in ascending size/, /20&ndash;30%/, /catenary arithmetic/, /4-hour/, /much past/);
     near(/Two-conductor bundle gives about ([\d,]+) A/, 2 * A('drake'), 0.005); near(/at (\d+)% of its rating/, 100 * current(800, 345) / (2 * A('drake')), 0.01);
     near(/Cardinal, about ([\d,]+) A, brings that down/, 2 * A('cardinal'), 0.005); near(/brings that down to (\d+)%/, 100 * current(800, 345) / (2 * A('cardinal')), 0.01);
     const R = 0.127 * 40, loss = 3 * 700 ** 2 * R / 1e6;
@@ -200,14 +208,22 @@ attempt('15', () => {
         near2('15 page', first(page(c)['cd-amp']), want, 0.006);
     figures('15 page', page()['cd-i'], /([\d,]+) A/, current(600, 345)); figures('15 page', page()['cd-loss'], /([\d.]+) MW\/mi/, 3 * current(600, 345) ** 2 * ohm('drake', 50) / 1e6);
     has('15 page', page({ 'cd-mw': 4000, 'cd-kv': 69 })['cd-mw-val'], /4,000 MW/); has('15 page', page()['cd-note'], /OVER AMPACITY/);
+    for (const [kv, n, few] of [[345, 1, true], [345, 2, false], [500, 2, true], [500, 3, false], [765, 1, true], [765, 3, true], [765, 4, false], [765, 6, false], [230, 1, false]]) {
+        checked++; assert.strictEqual(/corona down/.test(page({ 'cd-kv': kv, 'cd-bundle': n, 'cd-mw': 100 })['cd-note']), few, `15: corona note at ${kv} kV with ${n}`);
+    }
 });
 function near2(where, got, want, tol) { checked++; if (Math.abs(got / want - 1) > tol) wrong.push(`${where}: ${got} against ${want}`); }
 
 // ==================== Lesson 16 ====================
 attempt('16', () => {
     const html = read('16'), t = plain(html);
-    const base = { 'Roads, streets, driveways': 18.5, 'Open land traversed by vehicles': 18.5, 'Pedestrian only': 14.5, 'Water, non-navigable': 17, 'Railroad track': 26.5 };
+    const base = { 'Roads, streets, driveways': 18.5, 'Open land traversed by vehicles': 18.5, 'Pedestrians only': 14.5, 'Water, no sailboats': 17, 'Railroad track': 26.5 };
     for (const [name, b] of Object.entries(base)) figures('16 table', t, new RegExp(`${name} ([\\d.]+) ft ([\\d.]+) ft ([\\d.]+) ft`), b, clear(b, 138), clear(b, 138) + 2.5);
+    // USDA Bulletin 1724E-200, Table 4-1: row 7 runs from under 20 acres to over 2,000 acres. Notes A, C and E.
+    figures('16 table', t, /Water with sailboats, by area ([\d.]+)–([\d.]+) ft ([\d.]+)–([\d.]+) ft ([\d.]+)–([\d.]+) ft/, 20.5, 40.5, clear(20.5, 138), clear(40.5, 138), clear(20.5, 138) + 2.5, clear(40.5, 138) + 2.5);
+    has('16', t, /Army Corps of Engineers/, /rider on a horse/, /98 kV to ground/, /5 mA/, /0 °F \(-18 °C\) in the Heavy district/);
+    figures('16', t, /\((\d+) °C\), must be 5 mA or less/, (120 - 32) / 1.8);
+    gone('16', html, /non-navigable/, /goes slack/, /real sag is greater/);
     figures('16', t, /which is ([\d.]+) kV to ground, so a road crossing needs 18\.5 \+ 0\.4\(83\.7 - 22\)\/12 = ([\d.]+) ft/, toGround(138), clear(18.5, 138));
     figures('16', t, /adds roughly ([\d.]+) ft of length/, 1000 * 19e-6 * 100);
     figures('16', t, /half an inch of ice gives ([\d.]+) ft at 0 °C, against ([\d.]+) ft bare at 100 °C/, hang(900, 6300, 0, loaded(0.5)).sag, hang(900, 6300, 100).sag);
@@ -219,6 +235,8 @@ attempt('16', () => {
         near2('16 page', first(page(c)['sg-sag']), sag, 0.015);
     near2('16 page tension', first(page()['sg-tn']), hang(900, 6300, 50).T, 0.008);
     assert(first(page({ 'sg-ice': 1.5 })['sg-tn']) > first(page({ 'sg-temp': 0 })['sg-tn']), 'ice must raise the tension'); has('16 page', page({ 'sg-ice': 0.5 })['sg-note'], /0 °C/);
+    has('16 page', page({ 'sg-temp': 120 })['sg-note'], /compression/, /slightly high/, /loses strength/); has('16 page', page({ 'sg-temp': 80 })['sg-note'], /loses strength/);
+    gone('16 page', page({ 'sg-temp': 70 })['sg-note'], /loses strength/, /compression/);
 });
 
 // ==================== Lesson 17 ====================
@@ -234,6 +252,11 @@ attempt('17', () => {
     figures('17 page', page()['li-zc'], /(\d+) Ω/, two.zc); figures('17 page', page()['li-sil'], /([\d,]+) MW/, two.sil); figures('17 page', page()['li-charge'], /([\d.]+) Mvar/, 345 ** 2 * two.b * 100);
     assert.strictEqual(first(page()['li-zc']), 297); assert.strictEqual(first(page()['li-sil']), 401);
     figures('17 page', page()['li-xr'], /([\d.]+)/, two.x / (ohm('drake', 50) / 2)); figures('17 page', page({ 'li-config': 'delta' })['li-gmd'], /([\d.]+) ft/, 28);
+    for (const [kv, n, few] of [[345, 1, true], [345, 2, false], [500, 2, true], [500, 3, false], [765, 2, true], [765, 4, false], [230, 1, false]]) {
+        checked++; assert.strictEqual(/corona down/.test(page({ 'li-kv': kv, 'li-bundle': n, 'li-spacing': 45 })['li-note']), few, `17: corona note at ${kv} kV with ${n}`);
+    }
+    has('17 page', page({ 'li-kv': 765, 'li-spacing': 6, 'li-bundle': 6 })['li-note'], /usually about 45 ft/); gone('17 page', page()['li-note'], /usually about/);
+    for (const [kv, ft] of [[138, 14], [230, 22], [345, 28], [500, 34], [765, 45]]) gone(`17 page ${kv} kV`, page({ 'li-kv': kv, 'li-spacing': ft })['li-note'], /usually about/);
     near2('17 page', first(page({ 'li-bundle': 6, 'li-kv': 765, 'li-spacing': 45 })['li-sil']), 2380, 0.01);
 });
 
@@ -255,6 +278,10 @@ attempt('18', () => {
     figures('18 step 4', t, /= ([\d.]+) ft at 15 °C/, 1.094 * 1e6 / (8 * 6300)); near(/sag grows to ([\d.]+) ft/, hot.sag, 0.15);
     figures('18 step 4', t, /18\.5 \+ 0\.4\(([\d.]+) - 22\)\/12 = ([\d.]+) ft/, toGround(345), clear(18.5, 345)); figures('18 step 4', t, /31\.4 \+ 24\.7 ≈ (\d+) ft/, 31.4 + 24.7);
     near(/tension rises to about ([\d,]+) lb/, heavy.T, 120); near(/([\d.]+)% of rated strength, inside/, 100 * heavy.T / 31500, 0.6);
+    // Unloaded tension at the Heavy district's own temperature, where the code's 25% applies (2012 edition on).
+    const still = hang(1000, 6300, -17.8).T;
+    near(/At -18 °C with no ice or wind it is about ([\d,]+) lb/, still, 15); near(/lb, or ([\d.]+)%, just inside/, 100 * still / 31500, 0.06);
+    gone('18', html, /extra sag/, /code limit is 25%/);
     const each = 85 * 5280 / 1000;
     figures('18 step 4', t, /about (\d+) structures for each line, and (\d+) for the two/, Math.ceil(each), 2 * Math.ceil(each));
     const n1 = 3 * I ** 2 * Rt / 1e6, normal = n1 / 2;
@@ -272,6 +299,17 @@ attempt('18', () => {
     const big = page({ 'sp-mw': 3000 }), left = Math.ceil(3000 / limit), Ib = current(3000, 345, 0.98);
     figures('18 page 3000 MW', big['sp-n'], /(\d+) circuits/, left + 1); figures('18 page 3000 MW', big['sp-i'], /([\d,]+) A/, Ib / left); figures('18 page 3000 MW', big['sp-loss'], /([\d.]+) MW/, 3 * Ib ** 2 * Rt / (left + 1) / 1e6);
     figures('18 sheet 3000 MW', big.cells['Full-load loss'], /([\d.]+) MW normal, ([\d.]+) MW with one circuit out/, 3 * Ib ** 2 * Rt / (left + 1) / 1e6, 3 * Ib ** 2 * Rt / left / 1e6);
+    for (const span of [400, 800, 950, 1000, 1200, 1800]) {
+        const cold = 100 * hang(span, 6300, -17.8).T / 31500, p = page({ 'sp-span': span }), shown = /([\d.]+)% at −18 °C \(code limit 25%\)/.exec(p.cells['Tension, no ice or wind']);
+        checked += 2; assert(shown && Math.abs(Number(shown[1]) - cold) < 0.1, `18: cold tension at ${span} ft, ${cold}`);
+        if (Math.abs(cold - 25) > 0.1) assert.strictEqual(/vibration dampers/.test(p['sp-note']), cold > 25, `18: cold tension warning at ${span} ft`);
+    }
+    // Reactors are judged on one circuit's charging, as in Lesson 17.
+    for (const [kv, mw, mi] of [[138, 3000, 300], [345, 900, 85], [765, 3000, 300], [765, 900, 50]]) {
+        const p = page({ 'sp-kv': kv, 'sp-mw': mw, 'sp-mi': mi }), one = first(p['sp-charge']) / first(p['sp-n']); checked++;
+        if (Math.abs(one - 300) > 5) assert.strictEqual(/shunt reactors/.test(p['sp-note']), one > 300, `18: reactor message at ${kv} kV over ${mi} mi, ${one} Mvar each`);
+    }
+    for (const [kv, more] of [[138, false], [230, true], [345, true], [500, true], [765, true]]) { checked++; assert.strictEqual(/5 mA/.test(page({ 'sp-kv': kv }).cells['Min attachment height']), more, `18: induced-current caveat at ${kv} kV`); }
     for (const span of [400, 1800]) near2(`18 hot sag at ${span} ft`, number(page({ 'sp-span': span }).cells['Sag at 15 °C / 100 °C'].split('/')[1].trim().split(' ')[0]), hang(span, 6300, 100).sag, 0.012);
     for (const [kv, s] of [[138, 18.5], [765, 18.5]]) { const c = page({ 'sp-kv': kv }).cells; near2(`18 height at ${kv} kV`, first(c['Min attachment height']), hot.sag + clear(s, kv), 0.004); }
     for (const kv of [138, 230, 345, 500, 765]) for (const mw of [100, 900, 3000]) for (const mi of [5, 85, 300]) {
@@ -286,11 +324,20 @@ attempt('20', () => {
     figures('20', html, /\\frac\{765\^2\}\{255\} \\approx (\d+)/, 765 ** 2 / 255); figures('20', html, /\\frac\{345\^2\}\{297\} \\approx (\d+)/, 345 ** 2 / 297);
     figures('20', t, /a ratio of ([\d.]+)/, (765 ** 2 / 255) / (345 ** 2 / 297)); figures('20', t, /can rise about (\d+)%/, 100 * (1 / Math.cos(W60 / C_MI * 200) - 1));
     figures('20', t, /total ([\d,]+) MW, about ([\d.]+)% of the record peak of ([\d,]+) MW/, 600 + 220 + 100 + 300, 100 * 1220 / 91155, 91155);
+    has('20', t, /the most the transformer alone can deliver/, /motors/i, /from the stronger end with the reactors in service/); has('03', plain(read('03')), /the most the transformer alone can deliver/);
+    gone('20', t, /conservative number/, /close the remote end first/); gone('03', read('03'), /reasonable worst case/);
     has('20', t, /75% of the copper/, /four or six/, /one third of its thermal/, /six single-circuit/, /22 July 2026/);
     gone('20', html, /\{400\}/, /≈ 400 Ω/, /1460/, /half the copper/, /bundle of six conductors/, /10% or/, /half its thermal/, /five 345 kV/i, /work of five/, /5 to 20/, /around 80 GW/, /a few hundred/);
 });
 
 // ==================== Across lessons ====================
+attempt('dollars', () => {
+    for (let i = 0; i <= 20; i++) {
+        const id = String(i).padStart(2, '0');
+        const open = read(id).replace(/<script>[\s\S]*?<\/script>/g, '').replace(/<(p|ul)\b[^>]*\bno-mathjax\b[^>]*>[\s\S]*?<\/\1>/g, '').replace(/\$\$[\s\S]*?\$\$/g, '');
+        for (const block of open.split(/<(?!\/?w?br\b)[^>]+>/)) { checked++; if ((block.match(/\$/g) || []).length > 1) wrong.push(`${id}: needs class no-mathjax: ${block.replace(/\s+/g, ' ').trim().slice(0, 70)}`); }
+    }
+});
 attempt('agreement', () => {
     has('02', plain(read('02')), /3–10× R up to 345 kV/); has('20', plain(read('20')), /3 to 10 up to 345 kV/);
     const ratio = (c, s, n, d) => { const r = TABLE[c], gmr = { hawk: 0.0288, drake: 0.0375 }[c]; return X10 * Math.log10(s * Math.cbrt(2) / bundle(n, gmr, d)) / (ohm(c, 50) / n); };

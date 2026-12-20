@@ -157,6 +157,7 @@ const R6 = [[0.75, 0.33, 1.09, 0.33, 1.09], [5, 0.63, 2.07, 0.63, 2.07], [15, 0.
         checked += 3;
         assert.strictEqual(verdict, fits ? 'ADEQUATE' : 'DO NOT USE', where);
         assert(fits || /TOO WEAK|not rated/.test(power), `${where}: "${power}" reads like approval`);
+        assert(!/[:,] and this|\. [a-z]/.test(note), `${where}: broken sentence: ${note}`);
         const same = /through (\d+) Ω where.*through (\d+) Ω/.exec(note);
         assert(!same || same[1] !== same[2], `${where}: the note contrasts two equal impedances`);
     }

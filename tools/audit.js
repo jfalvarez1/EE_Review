@@ -32,6 +32,7 @@ const GATING = [
     ['test-grid-faults.js', 'figures and calculators in the AC power, per-unit, transformer, fault and voltage lessons match separate calculations'],
     ['test-grid-protection.js', 'settings, clearing times, arrester checks and feeder figures in the protection, substation and distribution lessons match separate calculations'],
     ['test-grid-lines.js', 'overhead-line constants, ampacity, sag, clearance and loadability in the line lessons match separate calculations'],
+    ['test-grid-texas.js', 'inertia, ERCOT, 2021 storm and AEP figures match their sources and separate calculations'],
     ['test-course-storage.js', 'saved learning records survive storage failures and deletion stays scoped to the course'],
     ['check-structure.js',
      'lessons stay fragments: no standalone documents, stray nav, <h1> or netlists'],

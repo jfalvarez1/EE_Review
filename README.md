@@ -346,7 +346,7 @@ regenerate the split files from your own copies of the source documents.
 Component models adapted from the [circuit_toy](https://github.com/jfalvarez1/circuit_toy)
 simulator. Power-systems content draws on ERCOT Nodal Operating Guides and Planning Guide,
 the FERC/NERC staff report on the February 2021 cold weather outages, NERC reliability
-standards, the AEP 2024 Factbook, and IEEE standards C37.112, C57.13, 80, 1366 and 1584.
+standards, the AEP 2026 Factbook, and IEEE standards C37.112, C57.13, 80, 1366 and 1584.
 Figures quoted in Module 26 are cited in the lessons themselves; treat them as a study aid, not
 as a design authority.
 
