@@ -235,7 +235,7 @@
             </table>
 
             <div class="warn">
-                <strong>Critical Insight:</strong> With ceramic output capacitors (very low ESR), you MUST use Type III compensation. The ESR zero is pushed too high to help, so the compensator must provide all the phase boost.
+                <strong>Critical Insight:</strong> In a voltage-mode buck with ceramic output capacitors (very low ESR), you normally need Type III compensation. The ESR zero is pushed too high to help much, so the compensator must provide almost all the phase boost. Peak current-mode control removes the LC double pole, so Type II is usually enough there.
             </div>
         </div>
 
@@ -256,8 +256,8 @@
 
             <ol>
                 <li><strong>Set crossover frequency:</strong> f_c = f_sw/10 to f_sw/5 (typically f_sw/8)</li>
-                <li><strong>Calculate required phase boost:</strong> φ_boost = PM_target - 90° + tan⁻¹(f_c/f_LC)² - tan⁻¹(f_c/f_ESR)</li>
-                <li><strong>Place zeros at f_c / K:</strong> Where K = tan(45° + φ_boost/4), typically 0.2-0.5 × f_c</li>
+                <li><strong>Calculate required phase boost:</strong> φ_boost = PM_target − 90° − φ_plant, where φ_plant is the power-stage phase at f_c. For a voltage-mode buck crossing over well above f_LC, φ_plant ≈ −180° + tan⁻¹(f_c/f_ESR)</li>
+                <li><strong>Place zeros at f_c / K:</strong> Where K = tan(45° + φ_boost/4). K is typically 2 to 5, which puts the zeros at 0.2-0.5 × f_c</li>
                 <li><strong>Place poles at K × f_c:</strong> High-frequency poles limit noise gain</li>
                 <li><strong>Set mid-band gain:</strong> Compensate for power stage attenuation at crossover</li>
             </ol>
@@ -284,7 +284,13 @@
                 </div>
             </div>
 
+            <p class="small">The power-stage phase uses L, C and ESR from the calculator in Section 1, with the LC double pole and the ESR zero. It leaves out the modulator and sampling delay, which cost more phase as f_c approaches f_sw, so check the result with an AC simulation or a loop measurement.</p>
+
             <div class="kv">
+                <div class="box">
+                    <div class="k">Power-Stage Phase at Crossover</div>
+                    <div class="v mono" id="comp-plant">--</div>
+                </div>
                 <div class="box">
                     <div class="k">Zero Frequency (fz1, fz2)</div>
                     <div class="v mono" id="comp-fz">--</div>
@@ -294,7 +300,7 @@
                     <div class="v mono" id="comp-fp">--</div>
                 </div>
                 <div class="box">
-                    <div class="k">Phase Boost at Crossover</div>
+                    <div class="k">Phase Boost Needed at Crossover</div>
                     <div class="v mono" id="comp-boost">--</div>
                 </div>
                 <div class="box">
@@ -442,6 +448,18 @@
         document.getElementById('loop-fc').textContent = (fc / 1e3).toFixed(1) + ' kHz';
     }
 
+    // Phase of a voltage-mode buck power stage at f, in degrees: LC double pole plus ESR zero
+    function plantPhase(f) {
+        const l = AD.num('loop-l') * 1e-6;
+        const c = AD.num('loop-c') * 1e-6;
+        const esr = AD.num('loop-esr') * 1e-3;
+        const x = f * 2 * Math.PI * Math.sqrt(l * c);
+        const q = Math.sqrt(l / c) / (2 * esr);
+        const zero = Math.atan(2 * Math.PI * f * esr * c);
+        const doublePole = Math.atan2(x / q, 1 - x * x);
+        return (zero - doublePole) * 180 / Math.PI;
+    }
+
     // Compensator Calculator
     function updateCompensator() {
         const fc = AD.num('comp-fc') * 1e3;
@@ -452,8 +470,19 @@
         document.getElementById('comp-pm-val').textContent = pm + '°';
         document.getElementById('comp-r1-val').textContent = (r1 / 1e3).toFixed(0) + 'kΩ';
 
-        // Phase boost needed (simplified)
-        const phaseBoost = pm + 90 - 180; // Rough estimate for Type III
+        // PM = 180 + plant - 90 (integrator) + boost, solved for the boost
+        const plant = plantPhase(fc);
+        const phaseBoost = pm - 90 - plant;
+        document.getElementById('comp-plant').textContent = plant.toFixed(0) + '°';
+
+        if (phaseBoost <= 0) {
+            document.getElementById('comp-fz').textContent = 'not needed';
+            document.getElementById('comp-fp').textContent = 'not needed';
+            document.getElementById('comp-boost').textContent = '0°';
+            document.getElementById('comp-stable').textContent = 'No boost needed: crossover is below the LC resonance';
+            document.getElementById('comp-stable').style.color = '#fbbf24';
+            return;
+        }
 
         // K factor for zero/pole placement
         const k = Math.tan((45 + phaseBoost / 4) * Math.PI / 180);
@@ -466,7 +495,7 @@
 
         document.getElementById('comp-fz').textContent = (fz / 1e3).toFixed(1) + ' kHz';
         document.getElementById('comp-fp').textContent = (fp / 1e3).toFixed(0) + ' kHz';
-        document.getElementById('comp-boost').textContent = (2 * Math.atan(k) * 180 / Math.PI).toFixed(0) + '°';
+        document.getElementById('comp-boost').textContent = phaseBoost.toFixed(0) + '°';
 
         if (pm >= 45 && pm <= 65) {
             document.getElementById('comp-stable').textContent = 'Good stability';
@@ -482,7 +511,10 @@
 
     // Event listeners
     ['loop-vin', 'loop-vout', 'loop-l', 'loop-c', 'loop-esr', 'loop-fsw'].forEach(id => {
-        document.getElementById(id).addEventListener('input', updatePowerStage);
+        document.getElementById(id).addEventListener('input', () => {
+            updatePowerStage();
+            updateCompensator();
+        });
     });
     ['comp-fc', 'comp-pm', 'comp-r1'].forEach(id => {
         document.getElementById(id).addEventListener('input', updateCompensator);

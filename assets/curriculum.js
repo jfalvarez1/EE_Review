@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 26 Modules, 359 Lessons, in teaching order.
+ * 29 Modules, 416 Lessons, in teaching order.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -129,26 +129,26 @@ const CURRICULUM = {
                 {
                     id: 1,
                     title: 'Transimpedance Amplifiers (TIA)',
-                    description: 'Butterworth, Chebyshev, Bessel responses',
-                    topics: ['Filter type selection', 'Component value calculation', 'Cascading sections', 'Sensitivity analysis']
+                    description: 'Photodiode interface design, stability and noise',
+                    topics: ['Gain = Rf', 'Stability with Cpd', 'Compensation capacitor sizing', 'Noise gain peaking']
                 },
                 {
                     id: 2,
                     title: 'Instrumentation Amplifiers',
-                    description: 'Photodiode interface design',
-                    topics: ['Gain = Rf', 'Stability with Cpd', 'Compensation capacitor sizing', 'Noise gain peaking']
-                },
-                {
-                    id: 3,
-                    title: 'Active Filters',
                     description: 'Three op-amp topology, CMRR, bridge sensors',
                     topics: ['G = 1 + 2R/Rgain', 'High input impedance', 'Common-mode rejection', 'Bridge sensor interface']
                 },
                 {
+                    id: 3,
+                    title: 'Active Filters',
+                    description: 'Butterworth, Chebyshev, Bessel responses',
+                    topics: ['Filter type selection', 'Sallen-Key topology', 'Step response', '2nd-order Butterworth values']
+                },
+                {
                     id: 4,
                     title: 'Comparators and Schmitt Triggers',
-                    description: 'Noise sources, noise budget, low-noise design',
-                    topics: ['Voltage noise (en)', 'Current noise (in)', 'Thermal noise √(4kTR)', 'Total noise (RSS)']
+                    description: 'Hysteresis design, and why an op-amp is a poor comparator',
+                    topics: ['Hysteresis thresholds', 'Noise immunity', 'Open-collector vs push-pull', 'Propagation delay']
                 },
                 {
                     id: 5,
@@ -750,27 +750,27 @@ const CURRICULUM = {
             lessons: [
                 {
                     id: 1,
-                    title: 'Push-Pull Output Stages',
-                    description: 'Class B/AB, crossover distortion, biasing',
-                    topics: ['NPN/PNP complementary pair', 'Crossover distortion', 'Diode biasing', 'Quiescent current']
+                    title: 'Class A Output Stages',
+                    description: 'Class A topologies, efficiency and heat',
+                    topics: ['25% maximum efficiency', 'Quiescent power', 'Worst dissipation at idle', 'Thermal design']
                 },
                 {
                     id: 2,
                     title: 'Class AB Push-Pull Output Stages',
-                    description: 'Inverter, shoot-through, dynamic power',
-                    topics: ['PMOS pulls HIGH', 'NMOS pulls LOW', 'Transition current', 'Power dissipation']
+                    description: 'Class AB operation, bias methods and crossover distortion',
+                    topics: ['Complementary pair', 'Crossover distortion', 'Bias methods', 'Quiescent current']
                 },
                 {
                     id: 3,
                     title: 'Rail-to-Rail Output Stages',
-                    description: 'Pull-up sizing, wired-AND, level shifting',
-                    topics: ['When to use', 'Rise time calculation', 'I2C bus', 'Power trade-off']
+                    description: 'Getting the output swing close to both rails, and what it costs',
+                    topics: ['Common-source/emitter output', 'Vsat rises with load', 'Usable output swing', 'Trade-offs']
                 },
                 {
                     id: 4,
                     title: 'Output Protection Circuits',
-                    description: 'Simple mirror, cascode, Wilson',
-                    topics: ['Output impedance', 'Compliance range', 'MOSFET current sources', 'Accuracy']
+                    description: 'Current limiting, foldback, thermal shutdown and reverse voltage',
+                    topics: ['Sense-resistor current limit', 'Foldback and SOA', 'Short-circuit dissipation', 'ESD protection']
                 },
                 {
                     id: 5,
@@ -1021,14 +1021,14 @@ const CURRICULUM = {
                 {
                     id: 2,
                     title: 'Component Selection',
-                    description: 'Ground planes, bypass caps, analog/digital separation',
-                    topics: ['Single ground plane', 'Partition (not split)', 'Bypass cap placement', 'Trace routing']
+                    description: 'Choosing resistors, capacitors and inductors for the job',
+                    topics: ['Tolerance and tempco', 'Capacitor dielectrics', 'Power derating', 'Inductor saturation']
                 },
                 {
                     id: 3,
                     title: 'PCB Layout for Analog Circuits',
-                    description: 'Systematic debugging approach',
-                    topics: ['Power → Bias → Signal → Load', 'Common symptoms', 'Quick fix patterns', 'Isolation techniques']
+                    description: 'Ground planes, bypass caps, analog/digital separation',
+                    topics: ['Return paths', 'Bypass cap placement', 'Trace impedance', 'Layer stack']
                 },
                 {
                     id: 4,
@@ -1113,20 +1113,20 @@ const CURRICULUM = {
                 {
                     id: 2,
                     title: 'Power vs Performance Trade-offs',
-                    description: 'Matching op-amp to application requirements',
-                    topics: ['Primary constraint', 'Family selection', 'Trade-off awareness', 'Real examples']
+                    description: 'Power budgets, battery life and low-power techniques',
+                    topics: ['Slew rate vs bias current', 'Noise vs power', 'Battery life', 'Op-amp figure of merit']
                 },
                 {
                     id: 3,
                     title: 'Cost vs Performance Trade-offs',
-                    description: 'Resistor and capacitor tolerances, tempco',
-                    topics: ['Tolerance requirements', 'Tempco matching', 'Capacitor types', 'Cost vs precision']
+                    description: 'BOM cost, where to save and where to spend',
+                    topics: ['Cost vs tolerance', 'Calibration', 'Ratiometric design', 'Total cost of ownership']
                 },
                 {
                     id: 4,
                     title: 'System-Level Trade-offs',
-                    description: 'Allocating power across subsystems',
-                    topics: ['System power budget', 'Sleep current', 'Duty cycle', 'Active vs idle']
+                    description: 'Allocating error and gain across a signal chain',
+                    topics: ['RSS error combination', 'Dominant error source', 'Input-referred noise', 'Where to add gain']
                 },
                 {
                     id: 5,
@@ -1259,32 +1259,32 @@ const CURRICULUM = {
                 {
                     id: 11,
                     title: 'BJT Operating Regions & Practical Effects',
-                    description: 'BJT and FET bias calculations',
-                    topics: ['Level 1: VBE/gm calculation', 'Level 2: CE amplifier design', 'Level 3: Temperature effects', 'Level 4: Matching optimization']
+                    description: 'Cutoff, active and saturation, plus the non-ideal effects',
+                    topics: ['Operating regions', 'VCE(sat) and overdrive', 'Beta variation', 'Non-ideal effects']
                 },
                 {
                     id: 12,
                     title: 'MOSFET Parasitics & Gate Drive',
-                    description: 'Gain, bandwidth, stability',
-                    topics: ['Level 1: Gain calculation', 'Level 2: Filter design', 'Level 3: Stability analysis', 'Level 4: Noise optimization']
+                    description: 'Parasitic capacitances, gate charge and drive requirements',
+                    topics: ['Ciss, Coss, Crss', 'Miller plateau', 'Gate drive power', 'Gate resistor sizing']
                 },
                 {
                     id: 13,
                     title: 'Op-Amp Stability & Compensation',
-                    description: 'Buck, LDO, efficiency',
-                    topics: ['Level 1: Dropout calculation', 'Level 2: Inductor sizing', 'Level 3: Transient response', 'Level 4: Thermal design']
+                    description: 'Phase margin, capacitive loads and compensation',
+                    topics: ['Phase margin > 45 deg', 'Isolation resistor', 'Hidden capacitance', 'Step-response ringing']
                 },
                 {
                     id: 14,
                     title: 'Power Supply Noise & PSRR',
-                    description: 'ADC/DAC interface design',
-                    topics: ['Level 1: Resolution/LSB', 'Level 2: Driver design', 'Level 3: Error budget', 'Level 4: Noise analysis']
+                    description: 'PSRR against frequency, and what supply noise does to a signal chain',
+                    topics: ['PSRR at the switching frequency', 'LDO post-regulation', 'Ferrite and capacitor filtering', 'Noise budget']
                 },
                 {
                     id: 15,
                     title: 'Design Exercise: Precision Sensor Amplifier',
-                    description: 'Transmission lines, termination, crosstalk',
-                    topics: ['Level 1: Rise time/BW', 'Level 2: Termination', 'Level 3: Crosstalk', 'Level 4: Eye diagram']
+                    description: 'A sensor amplifier from gain stages to a complete error budget',
+                    topics: ['Gain staging', 'Input EMI filtering', 'Error budget (RTI)', 'Anti-alias filter']
                 }
             ]
         },
@@ -1297,8 +1297,8 @@ const CURRICULUM = {
                 {
                     id: 1,
                     title: 'Linear Regulators',
-                    description: 'RDS(on) vs Qg trade-off, loss calculation',
-                    topics: ['Conduction loss', 'Switching loss', 'Gate charge', 'SOA']
+                    description: 'Dropout, PSRR, noise, efficiency',
+                    topics: ['When to use LDO', 'Dropout voltage', 'PSRR vs frequency', 'Thermal limits']
                 },
                 {
                     id: 2,
@@ -1309,14 +1309,14 @@ const CURRICULUM = {
                 {
                     id: 3,
                     title: 'Boost (Step-Up) Converter',
-                    description: 'Dropout, PSRR, noise, efficiency',
-                    topics: ['When to use LDO', 'Dropout voltage', 'PSRR vs frequency', 'Thermal limits']
+                    description: 'Vout = Vin/(1-D), inductor sizing and the RHP zero',
+                    topics: ['Duty cycle', 'Pulsating output current', 'RHP zero', 'Maximum boost ratio']
                 },
                 {
                     id: 4,
                     title: 'Flyback and Isolated Topologies',
-                    description: 'Integrated power management for portable devices',
-                    topics: ['Multiple rails', 'Sequencing', 'Battery charging', 'Power path']
+                    description: 'Isolated conversion, turns ratio and feedback across the barrier',
+                    topics: ['Turns ratio', 'VDS stress and leakage', 'Optocoupler + TL431', 'CCM vs DCM']
                 },
                 {
                     id: 5,
@@ -1531,20 +1531,20 @@ const CURRICULUM = {
                 {
                     id: 1,
                     title: 'Audio Amplifier Fundamentals',
-                    description: 'Output power, impedance matching, distortion',
-                    topics: ['Power calculation', 'Op-amp selection', 'Output coupling', 'Volume control']
+                    description: 'Audio bandwidth, gain staging and distortion',
+                    topics: ['20 Hz to 20 kHz', 'Coupling capacitors', 'THD targets', 'Headroom']
                 },
                 {
                     id: 2,
                     title: 'Headphone and Line Drivers',
-                    description: 'Gain, input impedance, noise floor',
-                    topics: ['Electret bias', 'High-Z guitar input', 'Gain selection', 'RIAA equalization']
+                    description: 'Driving headphones and line inputs',
+                    topics: ['Power from SPL and sensitivity', 'Line levels', 'Output impedance and damping', 'DC protection']
                 },
                 {
                     id: 3,
                     title: 'Microphone Preamps',
-                    description: 'Bass/Mid/Treble control, shelving filters',
-                    topics: ['Center frequencies', 'Q factor', 'Boost/cut range', 'Topology']
+                    description: 'Low-noise gain, phantom power and balanced inputs',
+                    topics: ['Equivalent input noise', 'Thermal noise', '48 V phantom power', 'Balanced inputs']
                 },
                 {
                     id: 4,
@@ -1623,26 +1623,26 @@ const CURRICULUM = {
                 {
                     id: 1,
                     title: 'DAC Fundamentals',
-                    description: 'RC filter, settling time, kickback',
-                    topics: ['tACQ ≥ k × R × C', 'Op-amp selection', 'Kickback absorption', 'Settling to 0.5 LSB']
+                    description: 'Resolution, architectures and key DAC specifications',
+                    topics: ['LSB = Vref / 2^N', 'Dynamic range', 'DNL and INL', 'DAC architectures']
                 },
                 {
                     id: 2,
-                    title: 'Delta-Sigma ADC Intuition',
-                    description: 'Noise shaping, oversampling, decimation',
-                    topics: ['Oversampling ratio', 'Noise spectrum', 'Effective bits', 'Latency']
+                    title: 'ADC Fundamentals',
+                    description: 'Quantization, sampling theory and ADC architectures',
+                    topics: ['Quantization step', 'SNR = 6.02N + 1.76 dB', 'Nyquist criterion', 'SAR, sigma-delta, pipeline']
                 },
                 {
                     id: 3,
                     title: 'Sample and Hold Circuits',
-                    description: 'Sinc rolloff, image rejection',
-                    topics: ['Zero-order hold', 'Nyquist images', 'Filter order', 'Oversampling DACs']
+                    description: 'Acquisition, droop, charge injection and aperture jitter',
+                    topics: ['Settling to N bits', 'Charge injection', 'Aperture jitter', 'Droop rate']
                 },
                 {
                     id: 4,
                     title: 'Delta-Sigma (ΣΔ) Conversion',
-                    description: 'Initial accuracy, tempco, noise',
-                    topics: ['Error budget', 'Temperature drift', 'Long-term stability', 'PSRR']
+                    description: 'Noise shaping, oversampling, decimation',
+                    topics: ['Oversampling ratio', 'Noise shaping', 'Modulator order', 'Decimation filter']
                 },
                 {
                     id: 5,
@@ -1831,8 +1831,8 @@ const CURRICULUM = {
                 {
                     id: 4,
                     title: 'GPIO Electrical Characteristics',
-                    description: 'Internal diodes, series resistors, TVS',
-                    topics: ['Clamp current limit', 'Series R sizing', 'ESD rating', 'Layout']
+                    description: 'Drive modes, current limits and input protection',
+                    topics: ['Key GPIO specifications', 'Output drive modes', 'Input protection and ESD', 'Current calculation']
                 },
                 {
                     id: 5,
@@ -1905,8 +1905,8 @@ const CURRICULUM = {
                 {
                     id: 4,
                     title: 'Analog Signal Conditioning for ADCs',
-                    description: 'D+/D- differential, speed detection',
-                    topics: ['Pull-up detection', 'Differential signaling', 'Impedance matching', 'ESD protection']
+                    description: 'Gain, level shift and anti-alias filtering ahead of an ADC',
+                    topics: ['Filling the ADC range', 'Anti-alias filter', 'Input clamping', 'Level shift for bipolar signals']
                 },
                 {
                     id: 5,
