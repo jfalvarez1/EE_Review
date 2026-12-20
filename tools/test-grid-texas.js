@@ -98,7 +98,8 @@ const TITLES = {
 };
 for (const [id, p] of Object.entries(pages)) {
     run(`27-${id} title`, () => assert(p.html.includes(`<h2>${TITLES[id]}</h2>`), 'title changed'));
-    run(`27-${id} line endings`, () => assert(!/[^\r]\n/.test(p.html), 'a line lost its CRLF ending'));
+    // Windows checkouts use CRLF and the publishing machine LF; a mixture means an edit went wrong.
+    run(`27-${id} line endings`, () => assert(!(/\r\n/.test(p.html) && /(^|[^\r])\n/.test(p.html)), 'CRLF and LF endings are mixed'));
     run(`27-${id} rounding`, () => gone(p.code, /AD\.fmt\([^;]*?, 0\)/));
     run(`27-${id} sources`, () => {
         const card = /<div class="sources">([\s\S]*?)<\/div>/.exec(p.html);
