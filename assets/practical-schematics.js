@@ -485,7 +485,7 @@ AD.parallelPair = function () {
         [['Reference (V)',-0.8,0.8,0.1,0.2],['High level (V)',1.8,5,0.1,3.3]],voltage,(a,b)=>timed(t=>[sine(t),sine(t)>a?b:0]));
     for(const high of [false,true]) register(high?'hp':'lp',high?"5-19":"2-3 2-16 3-3 3-5 5-3 5-15 9-9 10-8 11-5 12-10 13-10 14-7 16-7 16-9 17-9 18-2 18-10 20-4 22-5 25-19",high?'hp':'lp',high?'AC coupling':'One-pole filtering',
         'Set the input frequency equal to the corner. Compare the peaks and the zero crossings.',
-        'A 1 V peak sine drives an unloaded RC network in steady state. The corner is 1/(2πRC). The two traces use the same scale.',
+        'A 1 V peak sine drives an unloaded RC network in steady state. The corner is 1/(2πRC). The two traces start on the same scale.',
         [frequency,corner],voltage,(a,b)=>{
             const r=a/b,mag=(high?r:1)/Math.hypot(1,r),phase=(high?Math.PI/2:0)-Math.atan(r);
             return timed(t=>[sine(t),mag*Math.sin(4*Math.PI*t+phase)],'0 to '+Number((2/a).toPrecision(3))+' ms');
@@ -1186,33 +1186,44 @@ AD.parallelPair = function () {
                 A.line(131,19,131,83,{arrow:'end',color:C.warn}),A.text(192,42,'Return',{color:C.warn})]:[]);
     }
     function trace(key,a,b,separate=false){
-        const m=examples[key],{fn,time}=m.evaluate(a,b);
+        const m=examples[key], [x0,y0]=m.inputs.map(row=>row[4]);
+        const start=m.evaluate(x0,y0), live=m.evaluate(a,b);
         const [il,iu,ol,ou]=m.units;
-        const input=[],output=[];
+        // Filter and PWM models express time as a fraction of two cycles.
+        // Keep the physical window at the initial duration even as frequency changes.
+        const ratio=key==='lp'||key==='hp'?a/x0:key==='pwm'?b/y0:1;
         const M=400;
-        for(let i=0;i<=M;i++){
-            const [x,y]=fn(i/M);
-            input.push(x);
-            output.push(y);
+        function sample(model,speed){
+            const input=[],output=[];
+            for(let i=0;i<=M;i++){
+                const [x,y]=model.fn(i*speed/M);
+                input.push(x);
+                output.push(y);
+            }
+            return [input,output];
         }
-        function channel(series,label,unit,instant){
-            const points=[];
-            series.forEach((v,i)=>{
-                if(i && instant && v!==series[i-1])points.push([i/M,series[i-1]]);
-                points.push([i/M,v]);
-            });
-            return {label,unit,points};
+        const [input,output]=sample(live,ratio);
+        const [originalIn,originalOut]=sample(start,1);
+        function channel(series,original,label,unit,instant){
+            function points(samples){
+                const path=[];
+                samples.forEach((v,i)=>{
+                    if(i && instant && v!==samples[i-1])path.push([i/M,samples[i-1]]);
+                    path.push([i/M,v]);
+                });
+                return path;
+            }
+            return {label,unit,points:points(series),reference:points(original)};
         }
         const tracks=[
-            channel(input,il,iu,['edge','pull','rise','sw','bjt','droop','ring','led','delay'].includes(key)),
-            channel(output,ol,ou,['hold','compare','quant','pwm','window','led','sw','bjt','delay'].includes(key))
+            channel(input,originalIn,il,iu,['edge','pull','rise','sw','bjt','droop','ring','led','delay'].includes(key)),
+            channel(output,originalOut,ol,ou,['hold','compare','quant','pwm','window','led','sw','bjt','delay'].includes(key))
         ];
-        // Use the same vertical scale for equal units, so gain stays visible.
         if(iu===ou && !separate){
-            const hi=Math.max(...input,...output,0),lo=Math.min(...input,...output,0);
-            for(const tr of tracks)tr.range=[lo,hi];
+            const limits=root.GridArt.scopeRange([...originalIn,...originalOut,0],[...input,...output,0]);
+            for(const tr of tracks)tr.range=limits;
         }
-        const graph=root.GridArt.scope(m.name+' · '+il+' and '+ol,time,tracks);
+        const graph=root.GridArt.scope(m.name+' · '+il+' and '+ol,start.time,tracks);
         const fmt=value=>String(Number(value.toPrecision(4)));
         const min=Math.min(...output),max=Math.max(...output);
         const readout=ol+'   '+fmt(min)+' to '+fmt(max)+' '+ou+'   ·   '+fmt(max-min)+' '+ou+' peak to peak';
@@ -1233,7 +1244,7 @@ AD.parallelPair = function () {
             '<div class="lab-sliders">'+m.inputs.map(([label,min,max,step,value],i)=>
                 '<div><label for="response-var-'+i+'">'+label+'</label><output for="response-var-'+i+'"></output>'+
                 '<input id="response-var-'+i+'" type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'"></div>').join('')+'</div>'+
-            '<p class="lab-result"></p><p class="figure-caption">'+m.scope+'</p>';
+            `<p class="lab-result"></p><p class="figure-caption">Solid traces show the current setting. Dashed violet marks the start. Time stays fixed and the vertical limits expand in steps when needed. ${m.scope}</p>`;
         const fields=[...card.querySelectorAll('input')],values=card.querySelectorAll('output');
         function refresh(){
             const args=fields.map((field,i)=>{

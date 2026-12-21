@@ -40,6 +40,30 @@ for(const key of routes){
         if(other.svg===base.svg && other.readout===base.readout)errors.push([key,'unchanged']);
 }
 assert.deepStrictEqual(errors,[]);
+// Compare actual drawing coordinates. A change to axis text alone fails.
+function pathFor(svg,mark){
+    const path=svg.match(/<path [^>]+>/g).find(p=>p.includes('data-mark="'+mark+'"'));
+    assert(path,mark+' missing from waveform');
+    return path.match(/ d="([^"]+)"/)[1];
+}
+for(const key of routes){
+    const [x,y]=api.examples[key].inputs;
+    const start=api.trace(key,x[4],y[4]).svg;
+    assert(!start.includes('data-mark="reference-'),key+' redundant starting trace');
+    for(const field of [0,1]){
+        const range=field?y:x;
+        const changed=[range[1],(range[1]+range[2])/2,range[2]].map(v=>
+            api.trace(key,field?x[4]:v,field?v:y[4]).svg);
+        assert(changed.some(svg=>pathFor(svg,'output')!==pathFor(start,'output')),key+' control '+field+' changes only labels');
+        assert(changed.some(svg=>svg.includes('data-mark="reference-output"')),key+' needs a visible comparison');
+    }
+}
+for(const [key,a,b] of [['gain',3,0.2],['sense',10,10],['lp',2,8],['pwm',400,2]]){
+    const base=api.trace(key,...api.examples[key].inputs.map(x=>x[4])).svg;
+    const moved=api.trace(key,a,b).svg;
+    assert.equal(pathFor(base,'output'),pathFor(moved,'reference-output'),key+' lost the initial scale');
+    assert.notEqual(pathFor(moved,'output'),pathFor(moved,'reference-output'),key+' rescaled the signal away');
+}
 const near=(a,b,e=1e-5)=>assert(Math.abs(a-b)<e,a+' vs '+b);
 const peak=(...args)=>Math.max(...api.trace(...args).output);
 near(peak('gain',2,0.5),1);
@@ -54,7 +78,12 @@ near(at('edge',100,100,80),3.3*(1-1/Math.E));
 near(at('rise',2,5,80),0.63212051);
 near(at('decay',2,5,40),5/Math.E);
 near(at('pull',5,200,140),3.3*(1-1/Math.E));
-near(at('lp',1,1,50),0.5);
+// On the initial 0.5 ms window a 1 kHz quarter-cycle ends at sample 200.
+near(at('lp',1,1,200),0.5);
+near(at('lp',1,1,50),Math.SQRT1_2*Math.sin(Math.PI/8-Math.PI/4));
+near(at('lp',4,4,50),0.5);
+near(at('pwm',200,1,199),3.3);
+near(at('pwm',200,1,200),0);
 near(at('hp',1,1,0),0.5);
 near(peak('diode',2,0.6),1.4);
 near(at('peak',2,0.6,350),1.4);

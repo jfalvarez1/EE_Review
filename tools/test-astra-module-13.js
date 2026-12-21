@@ -24,6 +24,17 @@ for (const [index,id] of ['ldo','buck','boost','fly'].entries()){
     assert.deepStrictEqual(issues({spec,svg}),[],id+' geometry');
     const run=()=>context[id+'Response']();
     const m=run();
+    const trace=()=>el(id+'-scope').innerHTML.match(/<path d="([^"]+)"[^>]*data-mark="output"/)[1];
+    const initial=trace();
+    const change=el(id+(index===0?'-vout':index===3?'-pout':'-fsw'));
+    const original=change.value;
+    change.value=['3.2','1000','600','20'][index];
+    run();
+    assert.notEqual(trace(),initial,id+' must change the output path');
+    assert(el(id+'-scope').innerHTML.includes('data-mark="reference-output"'),id+' reference');
+    change.value=original;
+    run();
+    assert.equal(trace(),initial,id+' return to start');
     if(index===0){
         close(m.pout,0.66);close(m.pdiss,1.74);close(m.eff,27.5);
         assert(html.includes('source <span class="mono">vin') && html.includes('+ input <span class="mono">fb'));

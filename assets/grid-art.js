@@ -278,16 +278,40 @@
 
     // Two time tracks share an x axis. Each series is [time fraction, physical value].
     // Repeated x values preserve vertical switching edges with no interpolation.
+    // Grow in discrete steps from the original physical range. For ripple
+    // on a DC bias keep a local scale, for unipolar pulses preserve zero.
+    function scopeRange(original,current) {
+        const low=Math.min(...original), high=Math.max(...original);
+        const min=Math.min(...current), max=Math.max(...current);
+        const center=(high+low)/2;
+        const span=high-low;
+        let size=span>1e-10?span:Math.max(Math.abs(center)*0.1,0.1);
+        if(low===0 && min>=0){
+            while(max>size*(1+1e-10))size*=2;
+            return [0,size];
+        }
+        if(high===0 && max<=0){
+            while(-min>size*(1+1e-10))size*=2;
+            return [-size,0];
+        }
+        while(Math.max(max-center,center-min)>size*(0.5+1e-10))size*=2;
+        return [center-size/2,center+size/2];
+    }
+
     function scope(title, duration, tracks) {
         if(tracks.length!==2) throw Error('A scope needs two tracks');
         const layers=[];
+        let changed=false;
         for(const [i,series] of tracks.entries()){
-            const {points,label,unit,range}=series;
+            const {points,label,unit,reference,range}=series;
             const color=i?INK.wire:INK.warn, top=36+i*124;
             const values=points.map(p=>p[1]);
-            if(points.length<2 || points.some(([t,v])=>!Number.isFinite(t+v)||t<0||t>1))
-                throw Error('Invalid waveform sample');
-            const lo=range?range[0]:Math.min(...values),hi=range?range[1]:Math.max(...values);
+            for(const samples of reference?[points,reference]:[points]){
+                if(samples.length<2 || samples.some(([t,v])=>!Number.isFinite(t+v)||t<0||t>1))
+                    throw Error('Invalid waveform sample');
+            }
+            const [lo,hi]=range || (reference?scopeRange(reference.map(p=>p[1]),values):
+                [Math.min(...values),Math.max(...values)]);
             const span=hi-lo || Math.max(Math.abs(lo)*0.05,0.01);
             const y=v=>top+37-70*(v-(lo+hi)/2)/span;
             const fmt=v=>Number(v.toPrecision(4)).toString();
@@ -295,34 +319,71 @@
             for(let j=0;j<=4;j++) layers.push(line(65+58*j,top,65+58*j,top+74,{width:1,color:INK.faint}));
             for(const v of hi===lo?[lo]:[lo,hi]) layers.push(
                 text(56,y(v)+4,fmt(v),{anchor:'end',size:13}),line(65,y(v),297,y(v),{width:1,color:INK.faint}));
-            layers.push(poly(points.map(([t,v])=>[65+232*t,y(v)]),{color,width:2.2,mark:i?'output':'input'}));
+            if(lo<0 && hi>0)layers.push(line(65,y(0),297,y(0),{width:1,color:INK.steel,dash:'2 4'}));
+            const channel=i?'output':'input';
+            const map=samples=>samples.map(([t,v])=>[65+232*t,y(v)]);
+            const live=map(points);
+            if(reference){
+                const base=map(reference);
+                if(base.length!==live.length||base.some(([x,y],j)=>n(x)!==n(live[j][0])||n(y)!==n(live[j][1]))){
+                    layers.push(poly(base,{color:INK.violet,width:1.8,dash:'5 4',mark:'reference-'+channel}));
+                    changed=true;
+                }
+            }
+            layers.push(poly(live,{color,width:2.2,mark:channel}));
         }
-        return svg(316,273,title,layers,text(181,260,duration,{size:13,color:INK.soft}));
+        const compare=tracks.some(tr=>tr.reference);
+        const note=changed?'Starting waveform':'Traces match the start';
+        if(compare){
+            if(changed)layers.push(line(63,285,96,285,{color:INK.violet,width:2,dash:'5 4'}));
+            layers.push(text(changed?175:158,289,note,{size:14,color:changed?INK.violet:INK.soft}));
+        }
+        return svg(316,compare?305:273,title+' · '+duration+(compare?' · '+note:''),layers,
+            text(181,260,duration,{size:13,color:INK.soft}));
     }
 
     // Two linear capacitor-current intervals per period. Integrate charge exactly
     // within each interval. Include the current zeroes to capture voltage extrema.
-    function switchScope(title, f, d, voltage, currents, capacitance) {
+    function switchScope(title, f, d, voltage, currents, capacitance, reference) {
         let q=0;
         const samples=[], pulses=[];
-        for(let cycle=0;cycle<2;cycle++){
-            for(const [i,[a,b]] of currents.entries()){
-                const dt=(i?1-d:d), start=cycle+(i?d:0);
-                const positions=Array.from({length:41},(_,j)=>j/40);
-                if(a*b<0) positions.push(a/(a-b));
-                for(const u of positions.sort((a,b)=>a-b)){
-                    samples.push([(start+dt*u)/2,(q+dt*(a*u+(b-a)*u*u/2))/(f*capacitance)]);
-                }
-                q+=dt*(a+b)/2;
-                pulses.push([start/2,voltage[i]],[(start+dt)/2,voltage[i]]);
+        for(const [i,[a,b]] of currents.entries()){
+            const dt=i?1-d:d, start=i?d:0;
+            const positions=Array.from({length:41},(_,j)=>j/40);
+            if(a*b<0) positions.push(a/(a-b));
+            for(const u of positions.sort((a,b)=>a-b)){
+                samples.push([start+dt*u,(q+dt*(a*u+(b-a)*u*u/2))/(f*capacitance)]);
             }
+            q+=dt*(a+b)/2;
+            pulses.push([start,voltage[i]],[start+dt,voltage[i]]);
         }
         const vv=samples.map(p=>p[1]),min=Math.min(...vv),max=Math.max(...vv);
-        const graph=scope(title,'Time   0 to '+Number((2e6/f).toPrecision(4))+' µs',[
-            {label:'Switch node',unit:'V',points:pulses},
-            {label:'Output above trough',unit:'mV',points:samples.map(([t,v])=>[t,1000*(v-min)])}
+        const current={f,pulses,ripple:samples.map(([t,v])=>[t,1000*(v-min)])};
+        const initial=reference||current;
+        // Compare on one clock. At slow settings widen it only far enough
+        // to retain at least one complete live period, including its extrema.
+        let duration=2/initial.f;
+        while(duration*f<1-1e-10)duration*=2;
+        function repeat(wave,channel){
+            const path=[],cycles=duration*wave.f;
+            for(let i=0;i<Math.ceil(cycles-1e-10);i++){
+                for(const [t,v] of wave[channel]){
+                    const x=(i+t)/cycles;
+                    if(x>1){
+                        const [prev,y]=path[path.length-1];
+                        if(prev<1)path.push([1,y+(v-y)*(1-prev)/(x-prev)]);
+                        return path;
+                    }
+                    path.push([x,v]);
+                }
+            }
+            return path;
+        }
+        const graph=scope(title,'Time   0 to '+Number((duration*1e6).toPrecision(4))+' µs',[
+            {label:'Switch node',unit:'V',points:repeat(current,'pulses'),reference:repeat(initial,'pulses')},
+            {label:'Output above trough',unit:'mV',points:repeat(current,'ripple'),reference:repeat(initial,'ripple')}
         ]);
-        return {graph,pp:max-min};
+        return {graph,pp:max-min,initial};
     }
 
     // The reader can start on any lesson. Use the very same symbols as its diagrams.
@@ -437,7 +498,7 @@
 
     const api = {
         profile, sequence,
-        installSymbolGuide, symbolGuide, textScale, redraw, prediction, scope, switchScope,
+        installSymbolGuide, symbolGuide, textScale, redraw, prediction, scopeRange, scope, switchScope,
         INK, text, head, line, path, poly, rect, circle, dim, box, ground, water, hang, insulator, strain,
         truck, person, loco, boat, sailboat, mast, tower, phases, shields, earth, svg, panels, steps
     };

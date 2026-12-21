@@ -53,7 +53,7 @@
             <div class="ga-figure" id="ldo-scope"></div>
         </div>
         <p id="ldo-state" class="results" aria-live="polite"></p>
-        <p>Use the top trace as a slow 100 Hz input with 0.5 V peak ripple. The lower trace is the smaller of the target and input minus the assumed dropout. DC readings ignore ripple, divider and ground current, protection and self-heating. The 50 °C/W rise estimate assumes constant thermal resistance. Check component ratings and the actual board before drawing thermal conclusions.</p>
+        <p>Dashed violet shows the start when a trace changes. In this model, changing load affects power and temperature. Dropout changes the waveform only when headroom runs out. Use the top trace as a slow 100 Hz input with 0.5 V peak ripple. The lower trace is the smaller of the target and input minus the assumed dropout. DC readings ignore ripple, divider and ground current, protection and self-heating. The 50 °C/W rise estimate assumes constant thermal resistance. Check component ratings and the actual board before drawing thermal conclusions.</p>
 
         <div class="kv">
             <div class="box">
@@ -115,7 +115,7 @@
 
     <div class="card">
         <h3>Ripple rejection at one frequency</h3>
-        <p>Power supply rejection ratio (PSRR) is 20 log₁₀(input ripple / output ripple) at the same frequency. Set the value from a datasheet at 500 kHz for the actual load, headroom and capacitors. This separate small-signal example assumes the regulator stays in regulation. Only the amplitudes are modeled.</p>
+        <p>Power supply rejection ratio (PSRR) is 20 log₁₀(input ripple / output ripple) at the same frequency. Set the value from a datasheet at 500 kHz for the actual load, headroom and capacitors. This separate small-signal example assumes the regulator stays in regulation. Only the amplitudes are modeled. The dashed reference keeps the starting ripple visible as rejection changes.</p>
         <div class="controls">
             <label for="ldo-reject">PSRR at 500 kHz (dB)</label>
             <input type="range" id="ldo-reject" min="20" max="80" step="1" value="40">
@@ -259,7 +259,16 @@
         return v*scale;
     };
     const print=(k,v)=>{el(k).textContent=v;};
-    const row=(label,unit,points)=>({label,unit,points});
+    let originalSupply,originalOutput,originalRipple;
+    function row(label,unit,points,reference){
+        if(!reference||unit!=='V')return {label,unit,points,reference};
+        // Keep the 100 Hz ripple readable when only the DC level shifts.
+        const values=[...reference,...points].map(p=>p[1]);
+        const low=Math.min(...values), high=Math.max(...values);
+        const margin=Math.max(0.1,0.05*(high-low));
+        const range=[Math.max(0,Math.floor((low-margin)*10)/10),Math.ceil((high+margin)*10)/10];
+        return {label,unit,points,reference,range};
+    }
     el('circuit').innerHTML=ComponentModels.diagram({
         width: 316, height: 330, title: "PMOS regulator with feedback to plus and reference to minus",
         parts: [
@@ -306,10 +315,12 @@
         print('thermal','+'+(pdiss*50).toFixed(0)+' °C at 50 °C/W');
         const input=Array.from({length:161},(_,i)=>[i/160,vin+0.5*Math.sin(4*Math.PI*i/160)]);
         const output=input.map(([t,v])=>[t,cap(v)]);
+        originalSupply ??= input;
+        originalOutput ??= output;
         const low=cap(vin-0.5);
         const status=low>=set-1e-9?'Regulated throughout':regulated?'Dropout at ripple troughs':'DC target unavailable';
         el('scope').innerHTML=GridArt.scope('Slow supply ripple and approximate PMOS output','Time   0 to 20 ms',
-            [row('Supply','V',input),row('Output','V',output)]);
+            [row('Supply','V',input,originalSupply),row('Output','V',output,originalOutput)]);
         print('state',status+' · DC output '+actual.toFixed(2)+' V · Minimum '+low.toFixed(2)+' V');
         return {actual,regulated,pout,pdiss,eff};
     }
@@ -317,8 +328,9 @@
         const db=read('reject','dB');
         const peak=25*10**(-db/20);
         const wave=a=>Array.from({length:161},(_,i)=>[i/160,a*Math.sin(Math.PI*i/40)]);
+        originalRipple ??= wave(peak);
         el('psrr').innerHTML=GridArt.scope('Effect of PSRR on 500 kHz supply ripple','Time   0 to 8 µs',
-            [row('Input ripple','mV',wave(25)),{...row('Output ripple','mV',wave(peak)),range:[-2.5,2.5]}]);
+            [row('Input ripple','mV',wave(25)),row('Output ripple','mV',wave(peak),originalRipple)]);
         print('residual',(2*peak).toPrecision(3)+' mV peak to peak');
     }
     for(const key of ['vin','vout','iload','dropout']) el(key).addEventListener('input',update);
