@@ -366,3 +366,840 @@ AD.circuitPlot=function(canvas,{xMin,xMax,yMin,yMax,xLabel='',yLabel='',log=fals
  curves.forEach((curve,k)=>{const color=curve.color||['#6ee7ff','#34d399','#f8cf70'][k%3];c.strokeStyle=color;c.lineWidth=2.2;c.save();c.beginPath();c.rect(left,top,pw,ph);c.clip();c.beginPath();let pen=false;for(let i=0;i<=500;i++){const x=log?xMin*(xMax/xMin)**(i/500):xMin+(xMax-xMin)*i/500,y=curve.fn(x);if(!Number.isFinite(y)){pen=false;continue;}if(pen)c.lineTo(xx(x),yy(y));else{c.moveTo(xx(x),yy(y));pen=true;}}c.stroke();c.restore();c.fillStyle=color;c.textAlign='left';c.fillText(curve.label||'',left+k*(pw/curves.length),25);});
 };
 })();
+
+// Output experiments shared by lessons that use the same transfer law.
+// Each is a separate, explicitly labelled example with its own component values.
+(function(root) {
+    'use strict';
+    const pages=new Map();
+    const examples={};
+    const sine=t=>Math.sin(4*Math.PI*t);
+    const step=t=>t>=0.1?1:0;
+    const pulse=(t,d=0.5)=>((t*2)%1<d?1:0);
+    const bound=(v,a,b)=>Math.min(b,Math.max(a,v));
+    function register(key, routes, model, name, prompt, scope, inputs, units, evaluate) {
+        for(const page of routes.split(' ')){
+            if(pages.has(page))throw Error('Duplicate circuit experiment '+page);
+            pages.set(page,key);
+        }
+        examples[key]={model,name,prompt,scope,inputs,units,evaluate};
+    }
+
+    const frequency=['Frequency (kHz)',1,20,1,4], corner=['Corner (kHz)',1,30,1,8];
+    const amp=['Peak input (V)',0.1,2,0.1,0.5];
+    const resistor=['Resistance (kΩ)',1,10,1,3],cap=['Capacitance (nF)',1,10,1,4];
+    const voltage=['In','V','Out','V'];
+    const op=['Rf / Rin',1,10,1,4];
+    const power=['Duty (%)',10,90,5,40];
+    const gm=['Transconductance (mS)',1,30,1,10], load=['Load (kΩ)',1,5,0.5,2];
+    const timed=(fn,time='0 to 2 ms')=>({fn,time});
+    function sinusoid(gain,a,limit){
+        return timed(t=>[a*sine(t),bound(gain*a*sine(t),-limit,limit)]);
+    }
+    register('gain',"2-2 3-1 3-2 3-11 5-33 11-10 12-2 12-15 16-1 16-2 16-3 18-6 18-9 23-4 23-6 23-8 25-8 25-15 26-6 26-9 28-1 28-4 28-7 7-3 11-1 8-3",'gain','Gain and headroom','Raise the input until one of the peaks flattens.',
+        'Ideal noninverting gain is 1 + Rf/Rg. A hard limit at ±5 V represents the available swing. Real limits depend on load, supply and frequency.',
+        [['Gain (V/V)',1.5,10,0.5,3],amp],voltage,(a,b)=>sinusoid(a,b,5));
+    register('invert',"8-10 17-12 18-4 25-1 28-3",'invert','Inverting gain','Track the polarity of the first peak as you change the resistor ratio.',
+        'The output is −Rf/Rin times the input with an illustrative ±5 V swing limit. Assume negligible input current and adequate bandwidth.',
+        [op,amp],voltage,(a,b)=>sinusoid(-a,b,5));
+    register('tia',"2-1 17-7",'tia','Current to voltage','Increase Rf while keeping the current fixed. Which way does the output move?',
+        'Positive current enters the summing node. Vo = −I × Rf for an ideal amplifier with a virtual ground. Detector capacitance and swing limits are omitted.',
+        [['Rf (kΩ)',1,50,1,10],['Peak current (µA)',1,60,1,20]],['Current','µA','Output','mV'],(a,b)=>sinusoid(-a,b,1e6));
+    register('diode',"4-1 4-2",'diode','Half-wave conduction','Lower the input peak toward the assumed forward drop.',
+        'Constant-drop illustration into a resistive load. The actual forward voltage depends on temperature and current.',
+        [['Peak input (V)',1,5,0.1,2],['Forward drop (V)',0.1,0.9,0.1,0.6]],voltage,(a,b)=>timed(t=>[a*sine(t),Math.max(0,a*sine(t)-b)]));
+    register('peak',"2-5 8-7",'peak','Peak storage','Watch the capacitor after the first crest.',
+        'An ideal voltage source charges an initially empty capacitor through a fixed diode drop. Neglect source resistance and leakage. A precision detector tries to reduce that drop.',
+        [['Peak input (V)',1,5,0.1,2],['Effective drop (V)',0,0.9,0.05,0.5]],voltage,(a,b)=>timed(t=>[a*sine(t),Math.max(0,a*sine(Math.min(t,0.125))-b)]));
+    register('hold',"2-8 8-5 8-6 17-3 17-11",'hold','Acquisition and hold','Reduce the sampling rate. Watch the time between updates grow.',
+        'Ideal instantaneous acquisition of a 1 kHz sine, followed by a constant hold. Switch resistance, charge injection and leakage are omitted.',
+        [['Rate (kS/s)',3,20,1,8],amp],['In','V','Held','V'],(a,b)=>timed(t=>[b*sine(t),b*sine(Math.floor(t*2*a)/(2*a))]));
+    register('compare',"2-4 9-5 9-14 19-1 19-6 23-3",'compare','Threshold crossing','Move the reference. Which part of the input is now above it?',
+        'A push-pull comparator goes high when In exceeds Ref. This example has one threshold, no hysteresis and zero delay.',
+        [['Reference (V)',-0.8,0.8,0.1,0.2],['High level (V)',1.8,5,0.1,3.3]],voltage,(a,b)=>timed(t=>[sine(t),sine(t)>a?b:0]));
+    for(const high of [false,true]) register(high?'hp':'lp',high?"5-19":"2-3 2-16 3-3 3-5 5-3 5-15 9-9 10-8 11-5 12-10 13-10 14-7 16-7 16-9 17-9 18-2 18-10 20-4 22-5 25-19",high?'hp':'lp',high?'AC coupling':'One-pole filtering',
+        'Set the input frequency equal to the corner. Compare the peaks and the zero crossings.',
+        'A 1 V peak sine drives an unloaded RC network in steady state. The corner is 1/(2πRC). The two traces use the same scale.',
+        [frequency,corner],voltage,(a,b)=>{
+            const r=a/b,mag=(high?r:1)/Math.hypot(1,r),phase=(high?Math.PI/2:0)-Math.atan(r);
+            return timed(t=>[sine(t),mag*Math.sin(4*Math.PI*t+phase)],'0 to '+Number((2/a).toPrecision(3))+' ms');
+        });
+    register('edge',"6-13 6-14 7-7 7-12 9-8 10-1 10-6 11-11 12-12 19-4 19-7 19-9 20-2 20-3 20-8 20-10 24-11 24-13 25-23",'lp','Edge speed under load','Double the load capacitance and compare the rising edges.',
+        'A 3.3 V step drives a lumped RC load. One time constant is R × C and the 10–90% interval is about 2.20 time constants. Distributed lines need a reflection model.',
+        [['Driver R (Ω)',10,200,5,50],['Load C (pF)',10,500,10,100]],voltage,
+        (a,b)=>timed(t=>[3.3*step(t),3.3*(1-Math.exp(-Math.max(t-0.1,0)*100000/(a*b)))],'0 to 100 ns'));
+    register('pull',"7-8 12-4 19-3 19-10 19-11 20-1 20-7 20-11",'pull','Open-drain release','Reduce the pull-up resistance and watch the bus recharge.',
+        'The switch opens once and stays open. Rp charges a lumped bus capacitance toward 3.3 V. A stronger pull-up also demands more sink current in the low state.',
+        [['Pull-up (kΩ)',1,10,0.5,4.5],['Bus C (pF)',20,400,10,100]],['Released','0 or 1','Bus','V'],
+        (a,b)=>timed(t=>[step(t),3.3*(1-Math.exp(-Math.max(t-0.1,0)*4000/(a*b)))],'0 to 4 µs'));
+    register('rise',"9-4 13-12 14-8 14-10 18-8 23-1 24-3 25-18 26-3",'lp','Charging toward a threshold','Find when the output first reaches 63% of its final value.',
+        'A 1 V step charges an initially empty capacitor through R. This is the unloaded RC timing element. An active current limiter gives a different ramp.',
+        [resistor,cap],voltage,(a,b)=>timed(t=>[step(t),1-Math.exp(-Math.max(t-0.1,0)*100/(a*b))],'0 to 100 µs'));
+    register('decay',"14-12 23-2",'decay','Rail discharge','Watch how a larger R extends the discharge time.',
+        'A 5 V capacitor with the supply removed discharges only through R. The comparison trace shows the initial level.',
+        [resistor,cap],['Initial','V','Remaining','V'],(a,b)=>timed(t=>[5,5*Math.exp(-t*100/(a*b))],'0 to 100 µs'));
+    for(const fet of [false,true])register(fet?'cs':'ce',fet?"6-1 6-3 6-8 6-23 12-3":"5-1 5-2 5-5 5-6 5-13 5-16 5-24 5-27 5-30 5-38 7-1 12-1 12-11",fet?'cs':'ce',fet?'Common-source gain':'Common-emitter gain',
+        'Increase the load resistance. Look for the polarity reversal.',
+        'Local model at a valid DC bias point. The small output change is −gm × load × input change. Input is 1 mV peak. Ignore output resistance, capacitance and clipping.',
+        [gm,load],['Input change','mV','Output change','mV'],(a,b)=>sinusoid(-a*b,1,1e6));
+    for(const [id,ids] of [['cb',"5-8"],['cg',"6-5"]]) register(id,ids,id,'Noninverting transistor stage',
+        'Compare the phase here with a collector or drain driven from the base or gate.',
+        'Small-signal model with the control terminal at AC ground. A 1 mV emitter or source signal sees a gain near +gm × load. Ignore body effect and output resistance.',
+        [gm,load],['Input change','mV','Output change','mV'],(a,b)=>sinusoid(a*b,1,1e6));
+    register('bjt',"5-9 5-26",'bjt','Base drive and saturation','Increase Rb until the low level begins to rise.',
+        'Illustrative switch model with a 5 V supply, 1 kΩ load, 0.7 V base drop and 0.2 V saturation floor. Actual switching requires device data and stored-charge timing.',
+        [['Rb (kΩ)',10,150,5,80],['Forward β',20,100,5,60]],['Drive','V','Collector','V'],
+        (a,b)=>timed(t=>[5*pulse(t),Math.max(0.2,5-pulse(t)*4.3*b/a)]));
+    register('sw',"6-11 6-12 6-17 6-19 6-24 6-25 7-6 7-11",'cs','Switch voltage drop','Compare the drain low level for two on-resistances.',
+        'Use Rd = 1 Ω and a 5 V supply. A high gate command inserts the selected on-resistance. This ideal pulse model omits transitions, inductance and heating.',
+        [['On resistance (mΩ)',10,300,10,100],power],['Gate','V','Drain','V'],
+        (a,b)=>timed(t=>{const on=pulse(t,b/100);return [5*on,on?5*a/(1000+a):5];}));
+    for(const fet of [false,true])register(fet?'mf':'follower',fet?"6-4":"5-7",fet?'mf':'follower','Follower loading',
+        'Try a heavier load. See how closely the output follows the input.',
+        'At a fixed operating point, gain is approximately gm × RL / (1 + gm × RL). Ignore finite beta, body effect, output resistance and clipping. Only the AC component is plotted.',
+        [gm,load],['Input change','mV','Output change','mV'],(a,b)=>sinusoid(a*b/(1+a*b),10,1e6));
+    register('sense',"2-9 6-21 7-4 7-9 14-9 15-1 15-6 25-4 25-12 26-5",'sense','Current sense voltage','Double the shunt value. Notice what happens to the voltage burden.',
+        'The current source is ideal. The voltage across Rs is I × Rs. A real source must have enough compliance and the resistor dissipates I²R.',
+        [['Peak current (mA)',5,100,5,20],['Shunt (Ω)',1,250,1,50]],['Current','mA','Across Rs','mV'],
+        (a,b)=>timed(t=>{const i=a*(1+sine(t))/2;return [i,i*b];}));
+    register('ring',"2-11 3-4 3-7 3-8 3-10 5-22 9-1 11-7 12-6 12-13 13-7 13-9 14-2 21-1 21-5 25-16 29-8 30-3",'ring','Damping a second-order step','Increase R until the overshoot disappears.',
+        'An ideal series RLC isolates the pole pair. L = 100 µH. Critical resistance is 2√(L/C). This is a reference response, not a prediction of a complete control loop.',
+        [['Series R (Ω)',2,160,2,20],['C (nF)',50,250,10,100]],voltage,(r,c)=>{
+            const w=1/Math.sqrt(1e-4*c*1e-9),a=r/2e-4,b=Math.sqrt(Math.abs(a*a-w*w));
+            return timed(t=>{
+                const s=Math.max(0,t-0.1)*60e-6;
+                const k=b<0.01?1+a*s:a>w?Math.cosh(b*s)+a/b*Math.sinh(b*s):Math.cos(b*s)+a/b*Math.sin(b*s);
+                return [step(t),1-Math.exp(-a*s)*k];
+            },'0 to 60 µs');
+        });
+    register('droop',"8-9 10-3 12-14 14-1 17-8 18-5 24-4 24-12 29-9 29-10 29-12",'droop','Charge supplied by a bypass capacitor','Double the load step. How much capacitance would restore the same droop?',
+        'The capacitor alone supplies a 10 µs current pulse. The lost voltage is I × time / C. No replenishment, ESR, ESL or regulator action is included.',
+        [['Load step (mA)',10,200,10,80],['Effective C (µF)',5,100,5,20]],['Load','mA','Rail change','mV'],
+        (a,b)=>timed(t=>[t>=0.25&&t<0.75?a:0,-a*bound((t-0.25)*20,0,10)/b],'0 to 20 µs'));
+    register('clip',"19-5",'clip','Upper clamp','Which half of the waveform remains unaffected?',
+        'Illustrative 1 kΩ resistor and constant forward drop. Only positive excursions are limited. Check diode current and pulse ratings in a real design.',
+        [['Input peak (V)',1,5,0.1,2],['Clamp (V)',0.2,0.9,0.1,0.6]],voltage,
+        (a,b)=>timed(t=>[a*sine(t),Math.min(a*sine(t),b)]));
+    register('divider',"11-14 11-15 16-10 19-2 21-6",'divider','Voltage division','Try equal resistor values, then double R2.',
+        'A 1 V peak sinusoid drives R1 and R2 in series. The output is the fraction R2/(R1+R2) of the input. A finite load would appear in parallel with R2.',
+        [['R1 (kΩ)',1,10,1,2],['R2 (kΩ)',1,10,1,4]],voltage,(a,b)=>sinusoid(b/(a+b),1,2));
+    register('diff',"5-11 5-34",'diff','Current steering','Increase the differential input until the output begins to compress.',
+        'For matched active BJTs at VT = 26 mV, the right collector rises by R × Itail × tanh((A−B)/(2VT))/2 from its bias point. R = 1 kΩ. Assume adequate headroom.',
+        [['Peak A − B (mV)',5,180,5,60],['Tail current (mA)',0.1,2,0.1,1]],['A − B','mV','Output change','mV'],
+        (a,b)=>timed(t=>[a*sine(t),500*b*Math.tanh(a*sine(t)/52)]));
+    register('mirror',"5-12 5-39",'mirror','Current lost to the bases','Watch the output approach the reference as β rises.',
+        'Identical active transistors share a base voltage. Both draw base current, so Iout = Iref × β/(β+2). Neglect Early effect and dynamic storage.',
+        [['Forward β',10,200,5,50],['Reference peak (mA)',1,5,0.5,2]],['Reference','mA','Mirrored','mA'],
+        (a,b)=>timed(t=>{const i=b*(0.6+0.4*sine(t));return [i,i*a/(a+2)];}));
+    register('pair',"5-29 7-2 7-5 16-8 28-2 28-5",'pair','Crossover dead zone','Look at the output as the input crosses zero.',
+        'An unbiased complementary pair with a fixed junction drop models class B crossover. Real class AB bias makes this dead zone smaller. Assume ample supply headroom.',
+        [['Peak input (V)',1,5,0.1,2],['Junction drop (V)',0.3,0.8,0.05,0.65]],voltage,
+        (a,b)=>timed(t=>{const v=a*sine(t);return [v,Math.sign(v)*Math.max(0,Math.abs(v)-b)];}));
+    register('quant',"17-1 17-2 17-4 17-5 17-6 17-10 17-14 17-15 17-16 12-8 11-8 11-9",'quant','Sampling and quantization','Reduce the bit depth and look for longer runs of the same code.',
+        'A unipolar 0–1 V converter samples a 1 kHz sine. Codes truncate toward zero with a 1/2ᴺ V step. The second trace is a held ideal DAC reconstruction. No noise or nonlinearity.',
+        [['Bits',2,10,1,4],['Rate (kS/s)',4,40,1,16]],['Analog','V','Reconstructed','V'],
+        (a,b)=>timed(t=>{const sample=(1+sine(Math.floor(t*2*b)/(2*b)))/2,N=2**a;return [(1+sine(t))/2,Math.min(N-1,Math.floor(sample*N))/N];}));
+    register('pwm',"9-13 16-4 28-6 25-6 26-1 26-8 13-14",'pwm','From a ramp to a pulse','Raise the control level. See how long the output stays high.',
+        'A comparator goes high while a 0–1 V sawtooth is below the control level. Logic output is 3.3 V. Switching delays and dead time are omitted.',
+        [['Level (mV)',100,900,50,400],['Carrier (kHz)',1,20,1,5]],['Ramp','V','PWM','V'],
+        (a,b)=>timed(t=>{const v=t*2%1;return [v,v<a/1000?3.3:0];},'0 to '+Number((2/b).toPrecision(3))+' ms'));
+    register('led',"5-36 5-37 25-7 26-2",'led','Pulsed LED current','Watch how R sets the height of each pulse.',
+        'A 5 V source drives an LED with assumed 2 V drop through an ideal switch. Current is (5 − 2)/R while on. Check the actual forward voltage and ratings.',
+        [['Series R (Ω)',150,600,10,300],power],['Gate','V','LED current','mA'],
+        (a,b)=>timed(t=>[5*pulse(t,b/100),3000/a*pulse(t,b/100)]));
+    register('delay',"19-8 20-5 20-6 20-9 24-9 30-1 30-2 30-5",'delay','The first reflection','Match the load to the line and watch the reflected pulse disappear.',
+        'A matched source absorbs the return. A 1 V incident pulse travels down a lossless line. The reflected amplitude is (RL − Z₀)/(RL + Z₀) volts. Ignore loss and dispersion.',
+        [['Load (Ω)',20,200,5,150],['Line Z₀ (Ω)',40,120,5,100]],['Incident','V','Return at source','V'],
+        (a,b)=>timed(t=>[t>=0.1&&t<0.35?1:0,t>=0.5&&t<0.75?(a-b)/(a+b):0],'0 to 50 ns · 10 ns one way'));
+    register('bridge',"18-7 18-3 26-4",'bridge','Bridge imbalance','Compare a small resistance change with the bridge supply.',
+        'Three arms are R. Rx is R plus the indicated sinusoidal fractional change. The unloaded differential signal is Vs × (Rx/(R+Rx) − 1/2).',
+        [['Excitation (V)',1,5,0.5,3],['Peak ΔR/R (%)',0.1,5,0.1,1]],['ΔR/R','%','A − B','mV'],
+        (a,b)=>timed(t=>{const x=b*sine(t)/100;return [x*100,1000*a*x/(4+2*x)];}));
+    register('log',"2-6 8-4",'log','Compress a positive signal','Increase the input and compare the voltage swings.',
+        'Ideal feedback diode with thermal voltage 26 mV and ideality one. Vo = −VT ln(1 + Vin/(Rin Is)). Assume a positive input, stable temperature and adequate output swing.',
+        [['Rin (kΩ)',1,20,1,10],['Saturation current (pA)',1,100,1,10]],['In','V','Output','mV'],
+        (a,b)=>timed(t=>{const v=1+0.95*sine(t);return [v,-26*Math.log1p(v/(a*b*1e-9))];}));
+    register('window',"2-10 15-3 24-2",'window','Two thresholds','Narrow the window and follow both crossings.',
+        'Logic is high only for samples between the lower and upper thresholds. Both comparators are ideal. Practical supervisors add hysteresis and delay.',
+        [['Lower (V)',0.1,1.4,0.1,0.8],['Upper (V)',1.6,2.9,0.1,2.2]],['Signal','V','Inside','V'],
+        (a,b)=>timed(t=>{const v=1.5*(1+sine(t));return [v,v>a&&v<b?3.3:0];}));
+    register('band',"5-20 8-2",'band','Cancel opposite temperature slopes','Adjust the weight until the reference is almost flat.',
+        'Local linear example. Combine a 650 mV junction term falling 2 mV/°C with a scaled difference voltage increasing 0.2 mV/°C from 60 mV at 25 °C. Real curvature and mismatch remain.',
+        [['Scale',5,15,0.5,9],['Temperature span (°C)',5,45,5,30]],['Temperature','°C','Reference','mV'],
+        (a,b)=>timed(t=>{const x=b*sine(t);return [25+x,650-2*x+a*(60+0.2*x)];},'Two slow thermal cycles'));
+    const drawings={
+        lp:()=>ComponentModels.diagram({
+            width: 316, height: 210, title: "Series resistance feeding a shunt capacitor",
+            parts: [
+                {key: "port", x: 29, y: 68, label: "In", labelPos: "top", rotate: 180},
+                {key: "resistor", x: 108, y: 68, label: "R", labelPos: "top"},
+                {key: "capacitor", x: 196, y: 131, label: "C", labelPos: "right", rotate: 90},
+                {key: "port", x: 281, y: 68, label: "Out", labelPos: "top"},
+                {key: "ground", x: 196, y: 183}
+            ],
+            wires: [
+                [[44,68], [83,68]],
+                [[133,68], [266,68]],
+                [[196,68], [196,106]],
+                [[196,156], [196,173]]
+            ],
+            dots: [[196,68]]
+        }),
+        hp:()=>ComponentModels.diagram({
+            width: 316, height: 210, title: "AC coupling into a resistive load",
+            parts: [
+                {key: "port", x: 29, y: 68, label: "In", labelPos: "top", rotate: 180},
+                {key: "capacitor", x: 108, y: 68, label: "C", labelPos: "top"},
+                {key: "resistor", x: 196, y: 131, label: "R", labelPos: "right", rotate: 90},
+                {key: "port", x: 281, y: 68, label: "Out", labelPos: "top"},
+                {key: "ground", x: 196, y: 183}
+            ],
+            wires: [
+                [[44,68], [83,68]],
+                [[133,68], [266,68]],
+                [[196,68], [196,106]],
+                [[196,156], [196,173]]
+            ],
+            dots: [[196,68]]
+        }),
+        divider:()=>ComponentModels.diagram({
+            width: 316, height: 210, title: "Unloaded two-resistor voltage divider",
+            parts: [
+                {key: "port", x: 29, y: 68, label: "In", labelPos: "top", rotate: 180},
+                {key: "resistor", x: 108, y: 68, label: "R1", labelPos: "top"},
+                {key: "resistor", x: 196, y: 131, label: "R2", labelPos: "right", rotate: 90},
+                {key: "port", x: 281, y: 68, label: "Out", labelPos: "top"},
+                {key: "ground", x: 196, y: 183}
+            ],
+            wires: [
+                [[44,68], [83,68]],
+                [[133,68], [266,68]],
+                [[196,68], [196,106]],
+                [[196,156], [196,173]]
+            ],
+            dots: [[196,68]]
+        }),
+        diode:()=>ComponentModels.diagram({
+            width: 316, height: 210, title: "Constant-drop rectifier with a resistive load",
+            parts: [
+                {key: "port", x: 29, y: 68, label: "In", labelPos: "top", rotate: 180},
+                {key: "diode", x: 108, y: 68, label: "D", labelPos: "top"},
+                {key: "resistor", x: 196, y: 131, label: "RL", labelPos: "right", rotate: 90},
+                {key: "port", x: 281, y: 68, label: "Out", labelPos: "top"},
+                {key: "ground", x: 196, y: 183}
+            ],
+            wires: [
+                [[44,68], [83,68]],
+                [[133,68], [266,68]],
+                [[196,68], [196,106]],
+                [[196,156], [196,173]]
+            ],
+            dots: [[196,68]]
+        }),
+        peak:()=>ComponentModels.diagram({
+            width: 316, height: 210, title: "Diode charging an initially empty capacitor",
+            parts: [
+                {key: "port", x: 29, y: 68, label: "In", labelPos: "top", rotate: 180},
+                {key: "diode", x: 108, y: 68, label: "D", labelPos: "top"},
+                {key: "capacitor", x: 196, y: 131, label: "C", labelPos: "right", rotate: 90},
+                {key: "port", x: 281, y: 68, label: "Out", labelPos: "top"},
+                {key: "ground", x: 196, y: 183}
+            ],
+            wires: [
+                [[44,68], [83,68]],
+                [[133,68], [266,68]],
+                [[196,68], [196,106]],
+                [[196,156], [196,173]]
+            ],
+            dots: [[196,68]]
+        }),
+        hold:()=>ComponentModels.diagram({
+            width: 316, height: 210, title: "Briefly close the switch to sample a voltage",
+            parts: [
+                {key: "port", x: 29, y: 68, label: "In", labelPos: "top", rotate: 180},
+                {key: "switch_spst", x: 108, y: 68, label: "Sample", labelPos: "top"},
+                {key: "capacitor", x: 196, y: 131, label: "Hold", labelPos: "right", rotate: 90},
+                {key: "port", x: 281, y: 68, label: "Out", labelPos: "top"},
+                {key: "ground", x: 196, y: 183}
+            ],
+            wires: [
+                [[44,68], [83,68]],
+                [[133,68], [266,68]],
+                [[196,68], [196,106]],
+                [[196,156], [196,173]]
+            ],
+            dots: [[196,68]]
+        }),
+        clip:()=>ComponentModels.diagram({
+            width: 316, height: 210, title: "Series current limiter with a positive ground clamp",
+            parts: [
+                {key: "port", x: 29, y: 68, label: "In", labelPos: "top", rotate: 180},
+                {key: "resistor", x: 108, y: 68, label: "R", labelPos: "top"},
+                {key: "diode", x: 196, y: 131, label: "D", labelPos: "right", rotate: 90},
+                {key: "port", x: 281, y: 68, label: "Out", labelPos: "top"},
+                {key: "ground", x: 196, y: 183}
+            ],
+            wires: [
+                [[44,68], [83,68]],
+                [[133,68], [266,68]],
+                [[196,68], [196,106]],
+                [[196,156], [196,173]]
+            ],
+            dots: [[196,68]]
+        }),
+        decay:()=>ComponentModels.diagram({
+            width: 316, height: 210, title: "Initially charged capacitor discharges into R",
+            parts: [
+                {key: "resistor", x: 208, y: 117, label: "R", labelPos: "right", rotate: 90},
+                {key: "capacitor", x: 99, y: 117, label: "C", labelPos: "left", rotate: 90},
+                {key: "port", x: 268, y: 57, label: "Out", labelPos: "top"},
+                {key: "ground", x: 99, y: 182},
+                {key: "ground", x: 208, y: 182}
+            ],
+            wires: [
+                [[99,172], [99,142]],
+                [[99,92], [99,57], [253,57]],
+                [[208,57], [208,92]],
+                [[208,142], [208,172]]
+            ],
+            dots: [[208,57]]
+        }),
+        pull:()=>ComponentModels.diagram({
+            width: 316, height: 220, title: "Pulled-up output released by an open switch",
+            parts: [
+                {key: "port", x: 31, y: 44, label: "3.3 V", labelPos: "top", rotate: 180},
+                {key: "resistor", x: 101, y: 44, label: "Rp", labelPos: "top"},
+                {key: "capacitor", x: 206, y: 135, label: "Bus", labelPos: "right", rotate: 90},
+                {key: "switch_spst", x: 124, y: 135, label: "Pull low", labelPos: "left", rotate: 90},
+                {key: "port", x: 284, y: 79, label: "Out", labelPos: "top"},
+                {key: "ground", x: 124, y: 191},
+                {key: "ground", x: 206, y: 191}
+            ],
+            wires: [
+                [[46,44], [76,44]],
+                [[126,44], [166,44], [166,79]],
+                [[124,110], [124,79], [269,79]],
+                [[206,79], [206,110]],
+                [[124,160], [124,181]],
+                [[206,160], [206,181]]
+            ],
+            dots: [[166,79],[206,79]]
+        }),
+        ring:()=>ComponentModels.diagram({
+            width: 316, height: 212, title: "A series RLC with output across C",
+            parts: [
+                {key: "port", x: 20, y: 62, label: "In", labelPos: "top", rotate: 180},
+                {key: "resistor", x: 80, y: 62, label: "R", labelPos: "top"},
+                {key: "inductor", x: 156, y: 62, label: "L", labelPos: "top"},
+                {key: "capacitor", x: 222, y: 128, label: "C", labelPos: "right", rotate: 90},
+                {key: "ground", x: 222, y: 183},
+                {key: "port", x: 286, y: 62, label: "Out", labelPos: "top"}
+            ],
+            wires: [
+                [[35,62], [55,62]],
+                [[105,62], [131,62]],
+                [[181,62], [271,62]],
+                [[222,62], [222,103]],
+                [[222,153], [222,173]]
+            ],
+            dots: [[222,62]]
+        }),
+        sense:()=>ComponentModels.diagram({
+            width: 316, height: 209, title: "Sense the voltage across a grounded shunt",
+            parts: [
+                {key: "isource", x: 94, y: 116, label: "I", labelPos: "left"},
+                {key: "resistor", x: 198, y: 116, label: "Rs", labelPos: "right", rotate: 90},
+                {key: "ground", x: 94, y: 176},
+                {key: "ground", x: 198, y: 176},
+                {key: "port", x: 277, y: 61, label: "Out", labelPos: "top"}
+            ],
+            wires: [
+                [[94,141], [94,166]],
+                [[198,141], [198,166]],
+                [[94,91], [94,61], [262,61]],
+                [[198,61], [198,91]]
+            ],
+            dots: [[198,61]]
+        }),
+        droop:()=>ComponentModels.diagram({
+            width: 316, height: 210, title: "Incremental current pulse drawn from an output capacitor",
+            parts: [
+                {key: "isource", x: 98, y: 119, label: "Load", labelPos: "left", rotate: 180},
+                {key: "capacitor", x: 200, y: 119, label: "C", labelPos: "right", rotate: 90},
+                {key: "ground", x: 98, y: 179},
+                {key: "ground", x: 200, y: 179},
+                {key: "port", x: 275, y: 61, label: "Rail", labelPos: "top"}
+            ],
+            wires: [
+                [[98,94], [98,61], [260,61]],
+                [[200,61], [200,94]],
+                [[98,144], [98,169]],
+                [[200,144], [200,169]]
+            ],
+            dots: [[200,61]]
+        }),
+        pwm:()=>ComponentModels.diagram({
+            width: 316, height: 206, title: "Comparator checks the ramp against a fixed control voltage",
+            parts: [
+                {key: "comparator", x: 158, y: 115},
+                {key: "port", x: 38, y: 105, label: "Ramp", labelPos: "top", rotate: 180},
+                {key: "port", x: 93, y: 125, label: "Level", labelPos: "bottom", rotate: 180},
+                {key: "port", x: 267, y: 115, label: "PWM", labelPos: "top"}
+            ],
+            wires: [
+                [[53,105], [123,105]],
+                [[108,125], [123,125]],
+                [[193,115], [252,115]]
+            ],
+            dots: []
+        }),
+        compare:()=>ComponentModels.diagram({
+            width: 316, height: 206, title: "Compare the input voltage against a fixed reference",
+            parts: [
+                {key: "comparator", x: 158, y: 115},
+                {key: "port", x: 38, y: 105, label: "Ref", labelPos: "top", rotate: 180},
+                {key: "port", x: 93, y: 125, label: "In", labelPos: "bottom", rotate: 180},
+                {key: "port", x: 267, y: 115, label: "Out", labelPos: "top"}
+            ],
+            wires: [
+                [[53,105], [123,105]],
+                [[108,125], [123,125]],
+                [[193,115], [252,115]]
+            ],
+            dots: []
+        }),
+        gain:()=>ComponentModels.diagram({
+            width: 316, height: 223, title: "Noninverting amplifier with grounded gain resistor",
+            parts: [
+                {key: "opamp", x: 151, y: 132},
+                {key: "resistor", x: 155, y: 53, label: "Rf", labelPos: "top"},
+                {key: "resistor", x: 70, y: 122, label: "Rg", labelPos: "left", rotate: 90},
+                {key: "ground", x: 70, y: 193},
+                {key: "port", x: 96, y: 142, label: "In", labelPos: "bottom", rotate: 180},
+                {key: "port", x: 274, y: 132, label: "Out", labelPos: "top"}
+            ],
+            wires: [
+                [[70,97], [70,53], [130,53]],
+                [[70,87], [104,87], [104,122], [116,122]],
+                [[70,147], [70,183]],
+                [[180,53], [226,53], [226,132]],
+                [[186,132], [259,132]],
+                [[111,142], [116,142]]
+            ],
+            dots: [[70,87],[226,132]]
+        }),
+        invert:()=>ComponentModels.diagram({
+            width: 316, height: 215, title: "Inverting gain stage with resistive feedback",
+            parts: [
+                {key: "opamp", x: 160, y: 132},
+                {key: "resistor", x: 158, y: 53, label: "Rf", labelPos: "top"},
+                {key: "resistor", x: 73, y: 122, label: "Rin", labelPos: "top"},
+                {key: "port", x: 21, y: 122, label: "In", labelPos: "top", rotate: 180},
+                {key: "port", x: 277, y: 132, label: "Out", labelPos: "top"},
+                {key: "ground", x: 109, y: 187}
+            ],
+            wires: [
+                [[36,122], [48,122]],
+                [[98,122], [125,122]],
+                [[111,122], [111,53], [133,53]],
+                [[183,53], [232,53], [232,132]],
+                [[195,132], [262,132]],
+                [[125,142], [109,142], [109,177]]
+            ],
+            dots: [[111,122],[232,132]]
+        }),
+        log:()=>ComponentModels.diagram({
+            width: 316, height: 215, title: "Inverting log amplifier with a feedback diode",
+            parts: [
+                {key: "opamp", x: 160, y: 132},
+                {key: "diode", x: 158, y: 53, label: "D", labelPos: "top"},
+                {key: "resistor", x: 73, y: 122, label: "Rin", labelPos: "top"},
+                {key: "port", x: 21, y: 122, label: "In", labelPos: "top", rotate: 180},
+                {key: "port", x: 277, y: 132, label: "Out", labelPos: "top"},
+                {key: "ground", x: 109, y: 187}
+            ],
+            wires: [
+                [[36,122], [48,122]],
+                [[98,122], [125,122]],
+                [[111,122], [111,53], [133,53]],
+                [[183,53], [232,53], [232,132]],
+                [[195,132], [262,132]],
+                [[125,142], [109,142], [109,177]]
+            ],
+            dots: [[111,122],[232,132]]
+        }),
+        tia:()=>ComponentModels.diagram({
+            width: 316, height: 250, title: "Photocurrent flowing into an inverting input",
+            parts: [
+                {key: "opamp", x: 161, y: 129},
+                {key: "resistor", x: 164, y: 55, label: "Rf", labelPos: "top"},
+                {key: "isource", x: 57, y: 166, label: "I", labelPos: "left"},
+                {key: "port", x: 280, y: 129, label: "Out", labelPos: "top"},
+                {key: "ground", x: 57, y: 220},
+                {key: "ground", x: 108, y: 220}
+            ],
+            wires: [
+                [[57,141], [57,119], [126,119]],
+                [[94,119], [94,55], [139,55]],
+                [[189,55], [236,55], [236,129]],
+                [[196,129], [265,129]],
+                [[57,191], [57,210]],
+                [[126,139], [108,139], [108,210]]
+            ],
+            dots: [[94,119],[236,129]]
+        }),
+        bridge:()=>ComponentModels.diagram({
+            width: 316, height: 260, title: "Wheatstone bridge sensed between its two midpoints",
+            parts: [
+                {key: "port", x: 30, y: 42, label: "Vs", labelPos: "top", rotate: 180},
+                {key: "resistor", x: 96, y: 95, label: "R", labelPos: "left", rotate: 90},
+                {key: "resistor", x: 96, y: 179, label: "Rx", labelPos: "left", rotate: 90},
+                {key: "resistor", x: 222, y: 95, label: "R", labelPos: "right", rotate: 90},
+                {key: "resistor", x: 222, y: 179, label: "R", labelPos: "right", rotate: 90},
+                {key: "port", x: 139, y: 137, label: "A", labelPos: "top"},
+                {key: "port", x: 178, y: 137, label: "B", labelPos: "top", rotate: 180},
+                {key: "ground", x: 96, y: 234},
+                {key: "ground", x: 222, y: 234}
+            ],
+            wires: [
+                [[45,42], [222,42], [222,70]],
+                [[96,42], [96,70]],
+                [[96,120], [96,154]],
+                [[222,120], [222,154]],
+                [[96,137], [124,137]],
+                [[222,137], [193,137]],
+                [[96,204], [96,224]],
+                [[222,204], [222,224]]
+            ],
+            dots: [[96,42],[96,137],[222,137]]
+        }),
+        ce:()=>ComponentModels.diagram({
+            width: 316, height: 243, title: "Common emitter with collector load",
+            parts: [
+                {key: "npn", x: 139, y: 155},
+                {key: "resistor", x: 154, y: 81, label: "Rc", labelPos: "left", rotate: 90},
+                {key: "port", x: 41, y: 155, label: "In", labelPos: "top", rotate: 180},
+                {key: "port", x: 275, y: 113, label: "Out", labelPos: "top"},
+                {key: "port", x: 93, y: 40, label: "VDD", labelPos: "bottom", rotate: 180},
+                {key: "ground", x: 154, y: 215}
+            ],
+            wires: [
+                [[108,40], [154,40], [154,56]],
+                [[154,106], [154,120]],
+                [[154,113], [260,113]],
+                [[56,155], [114,155]],
+                [[154,190], [154,205]]
+            ],
+            dots: [[154,113]]
+        }),
+        cs:()=>ComponentModels.diagram({
+            width: 316, height: 243, title: "Common source with drain load",
+            parts: [
+                {key: "nmos", x: 139, y: 155},
+                {key: "resistor", x: 154, y: 81, label: "Rd", labelPos: "left", rotate: 90},
+                {key: "port", x: 41, y: 155, label: "In", labelPos: "top", rotate: 180},
+                {key: "port", x: 275, y: 113, label: "Out", labelPos: "top"},
+                {key: "port", x: 93, y: 40, label: "VDD", labelPos: "bottom", rotate: 180},
+                {key: "ground", x: 154, y: 215}
+            ],
+            wires: [
+                [[108,40], [154,40], [154,56]],
+                [[154,106], [154,120]],
+                [[154,113], [260,113]],
+                [[56,155], [114,155]],
+                [[154,190], [154,205]]
+            ],
+            dots: [[154,113]]
+        }),
+        bjt:()=>ComponentModels.diagram({
+            width: 316, height: 250, title: "A base resistor sets the current into the switch",
+            parts: [
+                {key: "npn", x: 165, y: 156},
+                {key: "resistor", x: 180, y: 81, label: "1 kΩ", labelPos: "left", rotate: 90},
+                {key: "resistor", x: 90, y: 156, label: "Rb", labelPos: "top"},
+                {key: "port", x: 31, y: 156, label: "In", labelPos: "top", rotate: 180},
+                {key: "port", x: 274, y: 115, label: "Out", labelPos: "top"},
+                {key: "port", x: 103, y: 42, label: "5 V", labelPos: "top", rotate: 180},
+                {key: "ground", x: 180, y: 221}
+            ],
+            wires: [
+                [[118,42], [180,42], [180,56]],
+                [[180,106], [180,121]],
+                [[180,115], [259,115]],
+                [[46,156], [65,156]],
+                [[115,156], [140,156]],
+                [[180,191], [180,211]]
+            ],
+            dots: [[180,115]]
+        }),
+        led:()=>ComponentModels.diagram({
+            width: 316, height: 285, title: "Switch an LED through its current limiting resistor",
+            parts: [
+                {key: "nmos", x: 150, y: 200},
+                {key: "led", x: 165, y: 128, label: "LED", labelPos: "right", rotate: 90},
+                {key: "resistor", x: 165, y: 60, label: "R", labelPos: "right", rotate: 90},
+                {key: "port", x: 45, y: 200, label: "Gate", labelPos: "top", rotate: 180},
+                {key: "port", x: 58, y: 26, label: "5 V", labelPos: "bottom", rotate: 180},
+                {key: "ground", x: 165, y: 260}
+            ],
+            wires: [
+                [[73,26], [165,26], [165,35]],
+                [[165,85], [165,103]],
+                [[165,153], [165,165]],
+                [[60,200], [125,200]],
+                [[165,235], [165,250]]
+            ],
+            dots: []
+        }),
+        follower:()=>ComponentModels.diagram({
+            width: 316, height: 266, title: "Follower with a resistive load and AC-grounded supply",
+            parts: [
+                {key: "npn", x: 133, y: 101},
+                {key: "port", x: 54, y: 101, label: "In", labelPos: "top", rotate: 180},
+                {key: "port", x: 82, y: 45, label: "VDD", labelPos: "top", rotate: 180},
+                {key: "resistor", x: 148, y: 189, label: "RL", labelPos: "right", rotate: 90},
+                {key: "port", x: 265, y: 149, label: "Out", labelPos: "top"},
+                {key: "ground", x: 148, y: 240}
+            ],
+            wires: [
+                [[97,45], [148,45], [148,66]],
+                [[69,101], [108,101]],
+                [[148,136], [148,164]],
+                [[148,149], [250,149]],
+                [[148,214], [148,230]]
+            ],
+            dots: [[148,149]]
+        }),
+        mf:()=>ComponentModels.diagram({
+            width: 316, height: 266, title: "Follower with a resistive load and AC-grounded supply",
+            parts: [
+                {key: "nmos", x: 133, y: 101},
+                {key: "port", x: 54, y: 101, label: "In", labelPos: "top", rotate: 180},
+                {key: "port", x: 82, y: 45, label: "VDD", labelPos: "top", rotate: 180},
+                {key: "resistor", x: 148, y: 189, label: "RL", labelPos: "right", rotate: 90},
+                {key: "port", x: 265, y: 149, label: "Out", labelPos: "top"},
+                {key: "ground", x: 148, y: 240}
+            ],
+            wires: [
+                [[97,45], [148,45], [148,66]],
+                [[69,101], [108,101]],
+                [[148,136], [148,164]],
+                [[148,149], [250,149]],
+                [[148,214], [148,230]]
+            ],
+            dots: [[148,149]]
+        }),
+        cb:()=>ComponentModels.diagram({
+            width: 316, height: 235, title: "Common base with emitter input and AC-grounded base",
+            parts: [
+                {key: "npn", x: 142, y: 153},
+                {key: "resistor", x: 157, y: 79, label: "Rc", labelPos: "left", rotate: 90},
+                {key: "port", x: 227, y: 43, label: "VCC", labelPos: "top"},
+                {key: "ground", x: 90, y: 199},
+                {key: "port", x: 266, y: 111, label: "Out", labelPos: "top"},
+                {key: "port", x: 253, y: 205, label: "In", labelPos: "top"}
+            ],
+            wires: [
+                [[212,43], [157,43], [157,54]],
+                [[157,104], [157,118]],
+                [[157,111], [251,111]],
+                [[117,153], [90,153], [90,189]],
+                [[157,188], [157,205], [238,205]]
+            ],
+            dots: [[157,111]]
+        }),
+        diff:()=>ComponentModels.diagram({
+            width: 316, height: 280, title: "Matched differential pair with ideal tail sink",
+            parts: [
+                {key: "npn", x: 92, y: 141},
+                {key: "npn", x: 224, y: 141, mirror: true},
+                {key: "resistor", x: 107, y: 74, label: "R", labelPos: "left", rotate: 90},
+                {key: "resistor", x: 209, y: 74, label: "R", labelPos: "right", rotate: 90},
+                {key: "port", x: 28, y: 141, label: "A", labelPos: "top", rotate: 180},
+                {key: "port", x: 288, y: 141, label: "B", labelPos: "bottom"},
+                {key: "port", x: 48, y: 39, label: "VCC", labelPos: "bottom", rotate: 180},
+                {key: "isource", x: 158, y: 220, label: "Tail", labelPos: "left", rotate: 180},
+                {key: "port", x: 235, y: 257, label: "VEE", labelPos: "top"},
+                {key: "port", x: 276, y: 104, label: "Out", labelPos: "top"}
+            ],
+            wires: [
+                [[63,39], [209,39], [209,49]],
+                [[107,39], [107,49]],
+                [[107,99], [107,106]],
+                [[209,99], [209,106]],
+                [[209,104], [261,104]],
+                [[43,141], [67,141]],
+                [[273,141], [249,141]],
+                [[107,176], [107,183], [209,183], [209,176]],
+                [[158,183], [158,195]],
+                [[158,245], [158,257], [220,257]]
+            ],
+            dots: [[107,39],[209,104],[158,183]]
+        }),
+        mirror:()=>ComponentModels.diagram({
+            width: 316, height: 230, title: "A matched base pair with the first collector diode connected",
+            parts: [
+                {key: "npn", x: 99, y: 139, mirror: true},
+                {key: "npn", x: 217, y: 139},
+                {key: "port", x: 34, y: 60, label: "Iref", labelPos: "top", rotate: 180},
+                {key: "port", x: 280, y: 60, label: "Iout", labelPos: "top"},
+                {key: "ground", x: 84, y: 202},
+                {key: "ground", x: 232, y: 202}
+            ],
+            wires: [
+                [[49,60], [84,60], [84,104]],
+                [[84,82], [154,82], [154,139]],
+                [[124,139], [192,139]],
+                [[232,104], [232,60], [265,60]],
+                [[84,174], [84,192]],
+                [[232,174], [232,192]]
+            ],
+            dots: [[84,82],[154,139]]
+        }),
+        pair:()=>ComponentModels.diagram({
+            width: 316, height: 280, title: "Unbiased complementary emitter follower driving RL",
+            parts: [
+                {key: "npn", x: 130, y: 93},
+                {key: "pnp", x: 130, y: 200, rotate: 180, mirror: true},
+                {key: "port", x: 36, y: 145, label: "In", labelPos: "top", rotate: 180},
+                {key: "port", x: 77, y: 46, label: "+V", labelPos: "top", rotate: 180},
+                {key: "port", x: 77, y: 248, label: "−V", labelPos: "top", rotate: 180},
+                {key: "resistor", x: 230, y: 200, label: "RL", labelPos: "right", rotate: 90},
+                {key: "ground", x: 230, y: 254},
+                {key: "port", x: 283, y: 145, label: "Out", labelPos: "top"}
+            ],
+            wires: [
+                [[92,46], [145,46], [145,58]],
+                [[145,128], [145,165]],
+                [[145,145], [268,145]],
+                [[230,145], [230,175]],
+                [[230,225], [230,244]],
+                [[145,235], [145,248], [92,248]],
+                [[105,93], [76,93], [76,200], [105,200]],
+                [[51,145], [76,145]]
+            ],
+            dots: [[76,145],[145,145],[230,145]]
+        }),
+        cg:()=>ComponentModels.diagram({
+            width: 316, height: 235, title: "Common gate with source input and AC-grounded gate",
+            parts: [
+                {key: "nmos", x: 142, y: 153},
+                {key: "resistor", x: 157, y: 79, label: "Rd", labelPos: "left", rotate: 90},
+                {key: "port", x: 227, y: 43, label: "VDD", labelPos: "top"},
+                {key: "ground", x: 90, y: 199},
+                {key: "port", x: 266, y: 111, label: "Out", labelPos: "top"},
+                {key: "port", x: 253, y: 205, label: "In", labelPos: "top"}
+            ],
+            wires: [
+                [[212,43], [157,43], [157,54]],
+                [[157,104], [157,118]],
+                [[157,111], [251,111]],
+                [[117,153], [90,153], [90,189]],
+                [[157,188], [157,205], [238,205]]
+            ],
+            dots: [[157,111]]
+        })
+    };
+    const paths={
+        quant:['Signal',['Sample','and hold'],['Quantize','and hold'],'DAC out'],
+        delay:['Pulse',['Matched','source'],['Line','Z₀'],'Load RL'],
+        window:['Signal',['Check','both limits'],['Both','true?'],'Logic'],
+        band:['Temp.',['Junction','and ΔV'],['Scale ΔV','and add'],'Vref']
+    };
+    function circuit(key){
+        const id=examples[key].model;
+        if(drawings[id])return drawings[id]();
+        const A=root.GridArt,C=A.INK,[input,a,b,out]=paths[id];
+        const arrow={arrow:'end',color:C.wire};
+        return A.svg(316,196,examples[key].name+' signal path',
+            A.text(50,34,input,{size:14}),A.line(50,46,50,70,arrow),
+            A.box(7,70,93,59,a,{size:14,color:C.wire}),A.line(100,99,161,99,arrow),
+            A.box(161,70,102,59,b,{size:14,color:C.wire}),A.line(210,129,210,158,arrow),
+            A.text(210,180,out,{size:14,color:C.wire}),
+            id==='delay'?[A.line(263,99,290,99),A.line(290,99,290,19),A.line(290,19,131,19),
+                A.line(131,19,131,83,{arrow:'end',color:C.warn}),A.text(192,42,'Return',{color:C.warn})]:[]);
+    }
+    function trace(key,a,b,separate=false){
+        const m=examples[key],{fn,time}=m.evaluate(a,b);
+        const [il,iu,ol,ou]=m.units;
+        const input=[],output=[];
+        const M=400;
+        for(let i=0;i<=M;i++){
+            const [x,y]=fn(i/M);
+            input.push(x);
+            output.push(y);
+        }
+        function channel(series,label,unit,instant){
+            const points=[];
+            series.forEach((v,i)=>{
+                if(i && instant && v!==series[i-1])points.push([i/M,series[i-1]]);
+                points.push([i/M,v]);
+            });
+            return {label,unit,points};
+        }
+        const tracks=[
+            channel(input,il,iu,['edge','pull','rise','sw','bjt','droop','ring','led','delay'].includes(key)),
+            channel(output,ol,ou,['hold','compare','quant','pwm','window','led','sw','bjt','delay'].includes(key))
+        ];
+        // Use the same vertical scale for equal units, so gain stays visible.
+        if(iu===ou && !separate){
+            const hi=Math.max(...input,...output,0),lo=Math.min(...input,...output,0);
+            for(const tr of tracks)tr.range=[lo,hi];
+        }
+        const graph=root.GridArt.scope(m.name+' · '+il+' and '+ol,time,tracks);
+        const fmt=value=>String(Number(value.toPrecision(4)));
+        const min=Math.min(...output),max=Math.max(...output);
+        const readout=ol+'   '+fmt(min)+' to '+fmt(max)+' '+ou+'   ·   '+fmt(max-min)+' '+ou+' peak to peak';
+        return {svg:graph,output,readout};
+    }
+    function mount(host,moduleId,lessonId){
+        const key=pages.get(moduleId+'-'+lessonId);
+        if(!key || host.querySelector('.response-lab'))return;
+        const m=examples[key];
+        const card=document.createElement('section');
+        card.className='card response-lab';
+        card.dataset.example=key;
+        const canZoom=m.units[1]===m.units[3];
+        let separate=['ce','cs','cb','cg','diff'].includes(key);
+        card.innerHTML='<div class="lab-header"><span>Signal lab</span><div>'+(canZoom?'<button class="lab-zoom" type="button"></button>':'')+'<button class="lab-reset" type="button">Reset</button></div></div>'+
+            '<h3>'+m.name+'</h3><p>'+m.prompt+'</p>'+
+            '<div class="response-pair"><div class="lab-drawing">'+circuit(key)+'</div><div class="ga-figure lab-plot"></div></div>'+
+            '<div class="lab-sliders">'+m.inputs.map(([label,min,max,step,value],i)=>
+                '<div><label for="response-var-'+i+'">'+label+'</label><output for="response-var-'+i+'"></output>'+
+                '<input id="response-var-'+i+'" type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'"></div>').join('')+'</div>'+
+            '<p class="lab-result"></p><p class="figure-caption">'+m.scope+'</p>';
+        const fields=[...card.querySelectorAll('input')],values=card.querySelectorAll('output');
+        function refresh(){
+            const args=fields.map((field,i)=>{
+                values[i].textContent=field.value;
+                return Number(field.value);
+            });
+            const data=trace(key,...args,separate);
+            if(canZoom){
+                const button=card.querySelector('.lab-zoom');
+                button.textContent=separate?'Match scales':'Fit each trace';
+                button.title=separate?'Using separate vertical scales':'Using one vertical scale';
+            }
+            card.querySelector('.lab-plot').innerHTML=data.svg;
+            card.querySelector('.lab-result').textContent=data.readout;
+        }
+        for(const e of fields)e.addEventListener('input',refresh);
+        if(canZoom)card.querySelector('.lab-zoom').addEventListener('click',()=>{
+            separate=!separate;
+            refresh();
+        });
+        card.querySelector('.lab-reset').addEventListener('click',()=>{
+            separate=['ce','cs','cb','cg','diff'].includes(key);
+            for(const field of fields)field.value=field.defaultValue;
+            refresh();
+        });
+        const page=host.querySelector('.lesson-content')||host;
+        const first=page.querySelector(':scope > .card');
+        const before=page.querySelector(':scope > h3');
+        if(first)first.after(card);
+        else if(before)before.before(card);
+        else page.appendChild(card);
+        refresh();
+    }
+    root.ResponseLabs={examples,pages,circuit,trace,mount};
+})(typeof window==='undefined'?globalThis:window);

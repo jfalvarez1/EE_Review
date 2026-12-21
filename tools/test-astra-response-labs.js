@@ -1,0 +1,82 @@
+'use strict';
+const assert=require('assert'),fs=require('fs'),vm=require('vm');
+const {createLessonContext}=require('./validate-schematics');
+const {issues}=require('./test-diagram-geometry');
+const {faults}=require('./test-grid-figures');
+const {context}=createLessonContext('');
+vm.runInContext(fs.readFileSync('assets/component-models.js','utf8'),context);
+const api=context.ResponseLabs;
+assert(api && api.pages.size>=200,'Missing paired circuit labs');
+const routes=new Set();
+for(const [id,key] of api.pages){
+    const [m,l]=id.split('-');
+    assert(m!=='1' && fs.existsSync('lessons/module-'+m.padStart(2,'0')+'/lesson-'+l.padStart(2,'0')+'.html'),id);
+    routes.add(key);
+}
+const errors=[];
+let trials=0;
+for(const key of routes){
+    const m=api.examples[key], [x,y]=m.inputs;
+    let spec;
+    const orig=context.ComponentModels.diagram;
+    context.ComponentModels.diagram=s=>{spec=s;return orig(s)};
+    const svg=api.circuit(key);
+    context.ComponentModels.diagram=orig;
+    const f=spec?issues({spec,svg}).map(p=>p.type+' '+p.message):faults(svg);
+    if(f.length)errors.push([key,f]);
+    for(const a of [x[1],x[4],x[2]])for(const b of [y[1],y[4],y[2]]){
+        const out=api.trace(key,a,b);
+        assert(out.svg.includes('data-mark="output"') && !/NaN|undefined|Infinity/.test(out.svg+out.readout),key);
+        assert(out.output.length>=40 && out.output.every(Number.isFinite),key);
+        const bad=faults(out.svg);
+        if(bad.length)errors.push([key,a,b,bad]);
+        trials++;
+    }
+    const base=api.trace(key,x[4],y[4]);
+    for(const other of [api.trace(key,x[1],y[4]),api.trace(key,x[2],y[4]),api.trace(key,x[4],y[1]),api.trace(key,x[4],y[2])])
+        if(other.svg===base.svg && other.readout===base.readout)errors.push([key,'unchanged']);
+}
+assert.deepStrictEqual(errors,[]);
+const near=(a,b,e=1e-5)=>assert(Math.abs(a-b)<e,a+' vs '+b);
+const peak=(...args)=>Math.max(...api.trace(...args).output);
+near(peak('gain',2,0.5),1);
+near(peak('invert',2,0.5),1);
+near(peak('gain',10,1),5);
+near(peak('tia',10,10),100);
+near(peak('divider',1,1),0.5);
+near(peak('ce',10,2),20);
+near(peak('quant',4,8),15/16);
+const at=(key,a,b,i)=>api.trace(key,a,b).output[i];
+near(at('edge',100,100,80),3.3*(1-1/Math.E));
+near(at('rise',2,5,80),0.63212051);
+near(at('decay',2,5,40),5/Math.E);
+near(at('pull',5,200,140),3.3*(1-1/Math.E));
+near(at('lp',1,1,50),0.5);
+near(at('hp',1,1,0),0.5);
+near(peak('diode',2,0.6),1.4);
+near(at('peak',2,0.6,350),1.4);
+near(at('hold',4,1,74),1);
+near(at('compare',0.4,3.3,50),3.3);
+near(at('compare',0.4,3.3,150),0);
+near(at('sw',100,50,10),5/11);
+near(at('bjt',10,50,10),0.2);
+near(at('pwm',500,5,99),3.3);
+near(at('pwm',500,5,100),0);
+near(peak('led',300,50),10);
+near(peak('mirror',98,2),1.96);
+near(peak('bridge',3,1),3*1000*(101/201-0.5));
+near(peak('diff',52,1),500*(Math.exp(2)-1)/(Math.exp(2)+1));
+near(peak('delay',150,50),0.5);
+near(peak('window',0.5,2.5),3.3);
+near(peak('band',10,40),1250);
+near(peak('sense',20,50),1000);
+near(at('droop',80,20,400),-40);
+near(peak('clip',2,0.6),0.6);
+near(peak('pair',2,0.65),1.35);
+near(at('log',10,10,0),-26*Math.log(1 + 1/(10e3*10e-12)));
+for(const key of ['ce','cs'])near(at(key,10,2,50),-20);
+for(const key of ['cb','cg'])near(at(key,10,2,50),20);
+for(const key of ['follower','mf'])near(at(key,10,2,50),200/21);
+near(at('ring',40,250,400),1-(1+10.8)*Math.exp(-10.8));
+assert(fs.readFileSync('assets/curriculum.js','utf8').includes('ResponseLabs.mount('));
+console.log('PASS - '+api.pages.size+' routes, '+routes.size+' circuit labs and '+trials+' control combinations.');

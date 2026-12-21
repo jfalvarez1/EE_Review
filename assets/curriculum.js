@@ -3512,6 +3512,7 @@ const Router = {
                 // Wire up any inline checkpoints. Markup-driven, so a lesson
                 // only writes HTML and never has to construct a widget.
                 if (window.Checkpoints) window.Checkpoints.scan(content);
+                if (window.ResponseLabs) window.ResponseLabs.mount(content, module.id, lesson.id);
 
                 // Normalize manual SVG schematics (supply rails, etc.)
                 if (window.SchematicNormalizer) {
