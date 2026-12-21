@@ -276,49 +276,67 @@ for (const n of [11, 12, 13, 14, 15]) {
 }
 
 // ---------------------------------------------------------------------------
+// The net reader still works from the actual wire segments. Resolve terminal
+// positions with the renderer, including any rotation of a diode or port.
+function modelCircuit(page,n,id) {
+    const {spec}=page.figures.get('study-1-'+n+'-'+id);
+    assert.deepStrictEqual(require('./check-diagram-nets').checkDrawings(file(n),[spec]).findings,[]);
+    const net=nets({lines:spec.wires.flatMap(w=>w.slice(1).map((b,i)=>({a:w[i],b}))),paths:[]});
+    const pins=p=>{
+        if(typeof p==='string') p=spec.parts.find(q=>q.label===p);
+        return Object.fromEntries(Object.entries(page.context.ComponentModels.draw(p.key,p).pins).map(([key,q])=>{
+            const node=net.netOf([q.x,q.y]);
+            if(key!=='vee'&&key!=='vcc') assert.notEqual(node,null,p.label+'.'+key+' unconnected');
+            return [key,node];
+        }));
+    };
+    const resistors=spec.parts.filter(p=>p.key==='resistor').map(p=>({label:p.label,ends:Object.values(pins(p))}));
+    const ratio=(source,amp)=>{
+        const r=resistors.find(r=>r.ends.includes(pins(source).a)&&r.ends.includes(pins(amp).in_neg));
+        assert(r&&/^R(\/2)?$/.test(r.label),'missing resistor from '+source);
+        return r.label==='R'?1:0.5;
+    };
+    return {spec,net,pins,resistors,ratio};
+}
+
 // 1-12. Precision rectifiers.
 {
-    const src = source(12), figs = figures(src).map(parse);
+    const src = source(12), page = render(file(12),undefined,true);
     section(() => {
-    // Figure 1. A series diode starts to conduct once Vin is about +0.6 V:
-    // for every input at or below zero the output is zero.
-    const f1 = figs[0];
-    const axisY = f1.lines.find(l => l.a[1] === l.b[1] && l.a[0] < 100 && l.b[0] > 150).a[1];
-    const axisX = f1.lines.find(l => l.a[0] === l.b[0] && l.a[0] > 100 && l.a[0] < 150).a[0];
-    const curve = f1.paths.find(p => p.curved && p.pts[0][0] < axisX);
-    assert(curve.pts.every(p => p[0] > axisX + 5 || p[1] === axisY), '1-12 figure 1: the conventional rectifier conducts only for Vin above zero');
-    const zone = f1.rects.find(r => r.stroke === null && r.x1 < 200);
-    assert(zone && zone.x1 >= axisX, '1-12 figure 1: the dead zone lies on the positive side');
-    assert(f1.texts.some(t => /diode/i.test(t.s)), '1-12 figure 1: the first diode of the course is named');
-    ok();
+        // Read back the physical plot. Convert every vertex to volts.
+        const svg=page.document.getElementById('study-1-12-1-2').innerHTML;
+        const curve = svg.match(/<path d="([^"]+)"[^>]*data-mark="trace-0"/)[1];
+        const points = [...curve.matchAll(/([\d.]+) ([\d.]+)/g)];
+        assert.equal(points.length,3);
+        for (const [,x,y] of points) {
+            const vin = (x-48)*3/244-1;
+            close((174-y)*2/134,Math.max(0,vin-0.6),0.001,'1-12 series diode');
+        }
+        const band = /<rect x="([\d.]+)" y="40" width="([\d.]+)"[^>]*data-mark="interval"/.exec(svg);
+        close((band[1]-48)*3/244-1,0,0.001,'1-12 start of dead zone');
+        close(band[2]*3/244,0.6,0.001,'1-12 dead zone width');
+        assert.match(svg,/diode/i);
+        ok();
     });
-
     section(() => {
-    // Figures 3 and 4. In the inverting rectifier the output swings NEGATIVE
-    // for Vin > 0, so D1 conducts only with its cathode on the op-amp output;
-    // D2 conducts for Vin < 0, so its anode is on the output.
-    for (const [i, name] of [[2, 'figure 3'], [3, 'figure 4']]) {
-        const g = figs[i];
-        const amp = g.polygons.find(p => p.pts.length === 3 && p.stroke === '#4fc3f7');
-        const out = opampOut(amp);
-        const d1 = diode(g.polygons.find(p => p.stroke === '#ff9800'));
-        const d2 = diode(g.polygons.find(p => p.stroke === '#4caf50'));
-        assert(dist(d1.tip, out) < dist(d1.base, out), `1-12 ${name}: D1's cathode must face the op-amp output`);
-        assert(dist(d2.base, out) < dist(d2.tip, out), `1-12 ${name}: D2's anode must face the op-amp output`);
-    }
-    ok();
+        const basic=modelCircuit(page,12,'2-1');
+        assert.equal(basic.pins('A1').out,basic.pins('D1').anode);
+        assert.equal(basic.pins('A1').in_neg,basic.pins('D1').cathode);
+        for(const i of [3,4]){
+            const {pins}=modelCircuit(page,12,i+'-1'), a=pins('A1');
+            assert.equal(pins('D1').cathode,a.out,'D1 cathode on A1 output');
+            assert.equal(pins('D2').anode,a.out,'D2 anode on A1 output');
+            assert.equal(pins('D2').cathode,a.in_neg);
+            assert.equal(pins('D1').anode,pins(i===3?'Vout':'V1').a);
+            assert.equal(pins('Vin').a===a.in_neg,false);
+        }
+        ok();
     });
-
     section(() => {
-    // Figure 4. A1 gives V1 = -Vin for Vin > 0 and 0 otherwise. A2 sums
-    // Vout = -(Rf/Rvin * Vin + Rf/Rv1 * V1); for |Vin| both halves must give +|Vin|.
-    const g = figs[3];
-    const value = label => { const m = /^(\d*)R(?:\/(\d+))?$/.exec(label); assert(m, `not a resistor value: ${label}`); return (m[1] ? +m[1] : 1) / (m[2] ? +m[2] : 1); };
-    const r = resistors(g);
-    const labelOf = res => g.texts.filter(t => /^\d*R(\/\d+)?$/.test(t.s)).sort((p, q) => dist([p.x, p.y], res.center) - dist([q.x, q.y], res.center))[0].s;
-    const near = (x, y) => r.sort((p, q) => dist(p.center, [x, y]) - dist(q.center, [x, y]))[0];
-    const r1 = value(labelOf(near(70, 90))), rf1 = value(labelOf(near(180, 50)));
-    const rv1 = value(labelOf(near(230, 140))), rvin = value(labelOf(near(240, 180))), rf2 = value(labelOf(near(335, 100)));
+    // Find resistor values by their physical nets, including the weight of V1.
+    const a = modelCircuit(page,12,'4-1'), b = modelCircuit(page,12,'4-2');
+    const r1=a.ratio('Vin','A1'), rf1=a.ratio('V1','A1');
+    const rv1=b.ratio('V1','A2'), rvin=b.ratio('Vin','A2'), rf2=b.ratio('Vout','A2');
     for (const vin of [1, -1]) {
         const v1 = vin > 0 ? -vin * rf1 / r1 : 0;
         close(-(rf2 / rvin * vin + rf2 / rv1 * v1), Math.abs(vin), 1e-9, `1-12 figure 4: output for Vin = ${vin}`);
@@ -373,14 +391,14 @@ for (const n of [11, 12, 13, 14, 15]) {
     });
 
     section(() => {
-    // Figure 2: the reference must reach the plus input without touching RG.
-    const g = parse(figures(src)[1]), net = nets(g);
-    const amp = g.polygons.find(p => p.pts.length === 3);
-    const flat = amp.pts.filter(v => v !== opampOut(amp))[0][0];
-    const pins = g.lines.map(l => [l.a, l.b]).flat().filter(p => Math.abs(p[0] - flat) < 2);
-    const plusPin = pins.sort((p, q) => q[1] - p[1])[0], minusPin = pins.sort((p, q) => p[1] - q[1])[0];
-    assert(!net.same(plusPin, minusPin), '1-13 figure 2: the two inputs are shorted');
-    assert(net.same(plusPin, [90, 100]), '1-13 figure 2: the reference output reaches the plus input');
+    const {pins,resistors}=modelCircuit(render(file(13),undefined,true),13,'2-1');
+    const amp=pins('A1');
+    assert.notEqual(amp.in_pos,amp.in_neg,'1-13 figure 2: the two inputs are shorted');
+    assert.equal(amp.in_pos,pins('2.5 V').a,'1-13 reference reaches plus input');
+    assert.equal(amp.out,pins('5 V').a);
+    assert.equal(resistors.length,2);
+    assert(resistors.every(r=>r.ends.includes(amp.in_neg)&&!r.ends.includes(amp.in_pos)&&r.label==='10 kΩ'));
+    assert(resistors.some(r=>r.ends.includes(amp.out)));
     ok();
     });
 }
@@ -497,16 +515,13 @@ for (const n of [11, 12, 13, 14, 15]) {
     });
 
     section(() => {
-    // Figure 2: the minus input IS the buffer output, and RF returns to it.
-    const g = parse(figures(src)[1]), net = nets(g);
-    const minusLabel = g.texts.find(t => t.s === '−');
-    const minusEnd = g.lines.map(l => [l.a, l.b]).flat().sort((p, q) => dist(p, [minusLabel.x, minusLabel.y]) - dist(q, [minusLabel.x, minusLabel.y]))[0];
-    const rfR = resistors(g);
-    assert(rfR.length === 1, '1-15 figure 2: one feedback resistor');
-    assert(rfR[0].ends.some(e => net.same(e, minusEnd)), '1-15 figure 2: RF must return to the minus input');
-    const buffer = g.rects.find(r => r.stroke === '#4caf50');
-    const bufferOut = g.lines.map(l => [l.a, l.b]).flat().find(p => Math.abs(p[0] - buffer.x2) < 1.5 && p[1] > buffer.y1 && p[1] < buffer.y2);
-    assert(bufferOut && net.same(bufferOut, minusEnd), '1-15 figure 2: the buffer output is the minus input');
+    const {spec,net,pins,resistors}=modelCircuit(render(file(15),undefined,true),15,'2-1');
+    const minus=pins('−').a;
+    assert.equal(resistors.length,1,'one feedback resistor');
+    assert(resistors[0].ends.includes(minus),'RF returns to the minus input');
+    assert(resistors[0].ends.includes(pins('Vout').a),'RF senses the output');
+    const b=spec.blocks.find(p=>p.label==='Buffer');
+    assert.equal(net.netOf([b.x+b.w/2,b.y]),minus,'the buffer output is the minus input');
     ok();
     });
 

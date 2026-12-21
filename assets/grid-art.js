@@ -385,7 +385,58 @@
         anchor.before(guide);
     }
 
+    // Compact, stacked signal paths. A return arrow names the quantity
+    // reaching the first stage, not a second forward path.
+    function sequence(title, stages, feedback) {
+        const last = stages.length - 1, marks = [];
+        stages.forEach(([name, detail], i) => {
+            const y = 14 + 78 * i, color = i === last ? INK.ok : i ? INK.wire : INK.warn;
+            if (i) marks.push(line(148, y - 24, 148, y - 1, { color: INK.wire, arrow: 'end' }));
+            marks.push(rect(18, y, 260, 54, { r: 7, color, fill: INK.fill }),
+                text(148, y + 21, name, { bold: true, size: 15, color, plain: true }),
+                text(148, y + 41, detail, { size: 14, plain: true }));
+        });
+        if (feedback) {
+            const end = 41 + last * 78;
+            marks.push(poly([[278,end],[302,end],[302,41]], { color: INK.violet }),
+                line(302,41,278,41,{ color: INK.violet, arrow: 'end' }),
+                text(160,end+56,feedback,{ size:14,color:INK.violet,bold:true }));
+        }
+        return svg(320, (feedback ? 112 : 82) + last * 78, title, marks);
+    }
+
+    // Axes are in lesson units. Provide exact corners for switching edges
+    // or a function of x for a smooth response. Never clamp bad samples.
+    function profile(title, xLabel, yLabel, xs, ys, traces, band) {
+        const scale = (ticks, a, b) => v => a + (b-a)*(v-ticks[0])/(ticks[ticks.length-1]-ticks[0]);
+        const X = scale(xs,48,292), Y = scale(ys,174,40);
+        const marks = [text(16,22,yLabel,{ anchor:'start', bold:true, size:14 }),
+            text(170,217,xLabel,{ bold:true, size:14 })];
+        if (band) marks.push(rect(X(band[0]),40,X(band[1])-X(band[0]),134,{fill:INK.warn,opacity:0.16,r:0,mark:'interval'}));
+        for (const x of xs) marks.push(line(X(x),40,X(x),174,{color:x===0?INK.soft:INK.faint,width:1}),
+            text(X(x),194,x,{size:14}));
+        for (const y of ys) marks.push(line(48,Y(y),292,Y(y),{color:y===0?INK.soft:INK.faint,width:1}),
+            text(39,Y(y)+5,y,{anchor:'end',size:14}));
+        traces.forEach(([name, samples], i) => {
+            const color = [INK.wire,INK.warn,INK.ok,INK.violet][i], dash = i===1?'6 4':'';
+            const points = typeof samples === 'function' ? Array.from({length:241}, (_,j) => {
+                const x = xs[0] + (xs[xs.length-1]-xs[0])*j/240;
+                return [x,samples(x)];
+            }) : samples;
+            const scaled = points.map(([x,y]) => [X(x),Y(y)]);
+            if (scaled.some(([x,y]) => !(x>=47.99 && x<=292.01 && y>=39.99 && y<=174.01))) {
+                throw new RangeError(title + ' outside axes');
+            }
+            const y = 240+21*i;
+            marks.push(poly(scaled,{color,dash,width:2.5,mark:'trace-'+i}),
+                line(24,y,54,y,{color,dash,width:2.5}),
+                text(64,y+5,name,{anchor:'start',size:14,color,bold:true}));
+        });
+        return svg(320,232+21*traces.length,title,marks);
+    }
+
     const api = {
+        profile, sequence,
         installSymbolGuide, symbolGuide, textScale, redraw, prediction, scope, switchScope,
         INK, text, head, line, path, poly, rect, circle, dim, box, ground, water, hang, insulator, strain,
         truck, person, loco, boat, sailboat, mast, tower, phases, shields, earth, svg, panels, steps
