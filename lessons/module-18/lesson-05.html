@@ -1,540 +1,201 @@
-<!-- Module 18, Lesson 5: FPGA Power System Design -->
 <div class="lesson-content" data-module="18" data-lesson="5">
-
     <div class="card">
         <h2>Scenario: FPGA Power System Design</h2>
-        <p>Design the power system for a mid-range FPGA with multiple voltage rails, sequencing requirements, and high transient current demands.</p>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Core</div>
-                <div class="v">1.0V @ 10A</div>
-            </div>
-            <div class="box">
-                <div class="k">Aux</div>
-                <div class="v">1.8V @ 2A</div>
-            </div>
-            <div class="box">
-                <div class="k">I/O</div>
-                <div class="v">3.3V @ 1A</div>
-            </div>
-        </div>
-
-        <div class="notice">
-            <strong>Key Challenge:</strong> FPGA core power can have di/dt of 10A/µs during logic transitions. This requires low-impedance power delivery with extensive decoupling and fast transient response.
-        </div>
+        <div id="picture-1"></div>
+        <p>A field-programmable gate array (FPGA) can change current faster than a regulator can respond. Work back from the voltage allowed at its power pins. All three rails here are examples. Verify the actual device limits, ramp order and current estimates.</p>
+        <p><strong>Try it.</strong> Follow the local current loop from capacitor to package and back through ground. Short, close connections reduce loop inductance.</p>
+        <details><summary>Which limit should include regulator error?</summary><p>Reserve part of the voltage window for DC tolerance, ripple and distribution loss before allocating the remainder to a transient.</p></details>
     </div>
 
     <div class="card">
-        <h3>Interactive: Power Rail Analysis</h3>
-
+        <h3>The first microsecond</h3>
+        <div id="picture-2"></div>
+        <p>Use a linear load ramp from zero to ΔI. With the regulator current fixed, the bank supplies a triangle of charge ΔI × rise time / 2. At the end of the rise, the charge term is this area divided by capacitance. The equivalent series inductance (ESL) adds L × slope during the ramp. Equivalent series resistance (ESR) adds current × ESR.</p>
         <div class="controls">
-            <div class="c3">
-                <label for="fpga-rail">Power Rail</label>
-                <select id="fpga-rail">
-                    <option value="core" selected>1.0V Core</option>
-                    <option value="aux">1.8V Aux</option>
-                    <option value="io">3.3V I/O</option>
-                </select>
-            </div>
-            <div class="c3">
-                <label for="fpga-didt">Load Step di/dt (A/µs)</label>
-                <input type="range" id="fpga-didt" min="1" max="20" step="1" value="10">
-                <span id="fpga-didt-val" class="mono">10A/µs</span>
-            </div>
-            <div class="c3">
-                <label for="fpga-caps">Decoupling (µF total)</label>
-                <input type="range" id="fpga-caps" min="100" max="2000" step="100" value="500">
-                <span id="fpga-caps-val" class="mono">500µF</span>
-            </div>
-            <div class="c3">
-                <label for="fpga-esl">Effective ESL (nH)</label>
-                <input type="range" id="fpga-esl" min="0.1" max="5" step="0.1" value="1">
-                <span id="fpga-esl-val" class="mono">1nH</span>
-            </div>
+            <label for="fpga-rail">Rail and current step <select id="fpga-rail"><option value="core">Core · 1 V, 10 A</option><option value="aux">Auxiliary · 1.8 V, 2 A</option><option value="io">I/O · 3.3 V, 1 A</option></select></label>
+            <label for="fpga-didt">Ramp slope (A/µs) <input type="range" id="fpga-didt" min="1" max="20" step="1" value="10"><span class="range-value" id="fpga-didt-val"></span></label>
+            <label for="fpga-caps">Effective bank (µF) <input type="range" id="fpga-caps" min="100" max="2000" step="100" value="500"><span class="range-value" id="fpga-caps-val"></span></label>
+            <label for="fpga-esl">Mounted loop (nH) <input type="range" id="fpga-esl" min="0.1" max="5" step="0.1" value="1"><span class="range-value" id="fpga-esl-val"></span></label>
         </div>
-
-        <div class="canvas-wrap">
-            <canvas id="fpga-canvas" width="980" height="280"></canvas>
-        </div>
-
         <div class="kv">
-            <div class="box">
-                <div class="k">Inductive Drop</div>
-                <div class="v mono" id="fpga-ldrop">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Cap Response</div>
-                <div class="v mono" id="fpga-cdrop">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Total Droop</div>
-                <div class="v mono" id="fpga-droop">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Margin</div>
-                <div class="v mono" id="fpga-margin">—</div>
-            </div>
+            <div class="box">Target impedance <strong id="target"></strong></div>
+            <div class="box">Rise time <strong id="time"></strong></div>
+            <div class="box">Inductive drop <strong id="kick"></strong></div>
+            <div class="box">Charge loss <strong id="sag"></strong></div>
+            <div class="box">With 1 mΩ ESR <strong id="total"></strong></div>
+            <div class="box">Example budget <strong id="warning"></strong></div>
         </div>
+        <p><strong>Try it.</strong> Double the slope. The inductive drop doubles, but the capacitor supplies charge for half as long. Compare against 30 mV on core, 90 mV on auxiliary and 165 mV on I/O.</p>
+        <details><summary>What happens after the ramp?</summary><p>The inductive term changes with the current slope. If the regulator still supplies no increment, the capacitor keeps losing voltage at ΔI / C. The minimum may occur later. In the default example all 30 mV is already used at the end of the rise.</p></details>
     </div>
 
     <div class="card">
-        <h3>Power Architecture</h3>
-        <div class="diagram-container">
-            <canvas id="fpga-power-tree-canvas" width="850" height="550" style="width:100%;max-width:850px;background:#0d1117;border-radius:8px;"></canvas>
-        </div>
+        <h3>Choose the impedance over frequency</h3>
+        <div id="picture-3"></div>
+        <p>A first target is the available transient budget divided by ΔI. For core, 30 mV / 10 A gives 3 mΩ. <strong>Holds when</strong> this is the residual allowance at the load. <strong>Breaks when</strong> a single lumped bank hides package impedance, resonances or control-loop dynamics. Check the impedance versus frequency and simulate the real load profile.</p>
+        <p><strong>Try it.</strong> Trace one branch from the rail to ground through its ESR, ESL and capacitance. A multilayer ceramic capacitor (MLCC) can lose capacitance under DC bias. Use its effective value.</p>
+        <details><summary>Why can a smaller nominal value fail to help at high frequency?</summary><p>Above self-resonance, the magnitude of a series branch approaches 2πfL. Mounted inductance includes vias and return geometry. Check branch interaction and damping before adding more components.</p></details>
     </div>
 
     <div class="card">
-        <h3>Transient Response Requirements</h3>
-
-        <table class="table">
-            <tr>
-                <th>Rail</th>
-                <th>Tolerance</th>
-                <th>Transient</th>
-                <th>Challenge</th>
-            </tr>
-            <tr>
-                <td>1.0V Core</td>
-                <td>±3% (970-1030mV)</td>
-                <td>10A step in 100ns</td>
-                <td>Only 30mV margin!</td>
-            </tr>
-            <tr>
-                <td>1.8V Aux</td>
-                <td>±5% (1.71-1.89V)</td>
-                <td>2A step</td>
-                <td>Moderate</td>
-            </tr>
-            <tr>
-                <td>3.3V I/O</td>
-                <td>±5% (3.13-3.47V)</td>
-                <td>1A step</td>
-                <td>Least critical</td>
-            </tr>
-        </table>
-
-        <div class="warn">
-            <strong>Layout Critical:</strong>
-            <ul style="margin: 10px 0 0 20px;">
-                <li>Place decoupling caps as close to FPGA power pins as possible</li>
-                <li>Use multiple vias for each cap to reduce inductance</li>
-                <li>Wide power planes, avoid routing signals through power area</li>
-                <li>Separate analog power from digital if FPGA has analog blocks</li>
-            </ul>
-        </div>
-    </div>
-
-        <div class="card">
         <h3>Build it in Circuit Toy</h3>
-        <p>The interactives above are models with the physics written into them.
-        To put this circuit in front of a real solver, build it in
-        <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-        from the table below. Node names are just labels &mdash; anything
-        sharing a name is one wire.</p>
-
-        <p><strong>FPGA Core Power PDN</strong></p>
-
+        <p>Use <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> for this separate simulation. A repeated node name means the same wire. The three branches share only vcore and ground. Each capacitor has a private series resistor and inductor. Branches 1, 2 and 3 correspond to bulk, MLCC and high-frequency parts. This network differs from the single equivalent bank above.</p>
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
                 <tbody>
-                    <tr><td class="mono">VREG</td><td>Voltage source</td><td>1&nbsp;V DC</td><td>from <span class="mono">reg_out</span> to ground</td></tr>
-                    <tr><td class="mono">RREG</td><td>Resistor</td><td>5&nbsp;m&Omega;</td><td>between <span class="mono">reg_out</span> and <span class="mono">pdn_in</span></td></tr>
-                    <tr><td class="mono">LPDN</td><td>Inductor</td><td>500&nbsp;pH</td><td>between <span class="mono">pdn_in</span> and <span class="mono">pdn_mid</span></td></tr>
-                    <tr><td class="mono">RPDN</td><td>Resistor</td><td>2&nbsp;m&Omega;</td><td>between <span class="mono">pdn_mid</span> and <span class="mono">vcore</span></td></tr>
-                    <tr><td class="mono">C_BULK</td><td>Capacitor</td><td>470&nbsp;&micro;F</td><td>between <span class="mono">vcore</span> and ground</td></tr>
-                    <tr><td class="mono">R_ESR_BULK</td><td>Resistor</td><td>5&nbsp;m&Omega;</td><td>between <span class="mono">vcore</span> and <span class="mono">vcore_bulk</span></td></tr>
-                    <tr><td class="mono">L_ESL_BULK</td><td>Inductor</td><td>1&nbsp;nH</td><td>between <span class="mono">vcore_bulk</span> and ground</td></tr>
-                    <tr><td class="mono">C_MLCC</td><td>Capacitor</td><td>100&nbsp;&micro;F</td><td>between <span class="mono">vcore</span> and ground</td></tr>
-                    <tr><td class="mono">R_ESR_MLCC</td><td>Resistor</td><td>2&nbsp;m&Omega;</td><td>between <span class="mono">vcore</span> and <span class="mono">vcore_mlcc</span></td></tr>
-                    <tr><td class="mono">L_ESL_MLCC</td><td>Inductor</td><td>300&nbsp;pH</td><td>between <span class="mono">vcore_mlcc</span> and ground</td></tr>
-                    <tr><td class="mono">C_HF</td><td>Capacitor</td><td>10&nbsp;&micro;F</td><td>between <span class="mono">vcore</span> and ground</td></tr>
-                    <tr><td class="mono">R_ESR_HF</td><td>Resistor</td><td>3&nbsp;m&Omega;</td><td>between <span class="mono">vcore</span> and <span class="mono">vcore_hf</span></td></tr>
-                    <tr><td class="mono">L_ESL_HF</td><td>Inductor</td><td>100&nbsp;pH</td><td>between <span class="mono">vcore_hf</span> and ground</td></tr>
-                    <tr><td class="mono">ILOAD</td><td>Current source</td><td>pulse 0&nbsp;A to 10&nbsp;A, 1&nbsp;ns rise, period 100&nbsp;ns &mdash; an FPGA core current step</td><td>from <span class="mono">vcore</span> to ground</td></tr>
+                    <tr><td>VREG</td><td>Voltage source</td><td>1&nbsp;V DC</td><td>from reg_out to ground</td></tr>
+                    <tr><td>RREG</td><td>Resistor</td><td>5&nbsp;m&Omega;</td><td>between reg_out and pdn_in</td></tr>
+                    <tr><td>LPDN</td><td>Inductor</td><td>500&nbsp;pH</td><td>between pdn_in and pdn_mid</td></tr>
+                    <tr><td>RPDN</td><td>Resistor</td><td>2&nbsp;m&Omega;</td><td>between pdn_mid and vcore</td></tr>
+                    <tr><td>C_BULK</td><td>Capacitor</td><td>470&nbsp;&micro;F</td><td>between cap_bulk and ground</td></tr>
+                    <tr><td>R_ESR_BULK</td><td>Resistor</td><td>5&nbsp;m&Omega;</td><td>between vcore and vcore_bulk</td></tr>
+                    <tr><td>L_ESL_BULK</td><td>Inductor</td><td>1&nbsp;nH</td><td>between vcore_bulk and cap_bulk</td></tr>
+                    <tr><td>C_MLCC</td><td>Capacitor</td><td>100&nbsp;&micro;F</td><td>between cap_mlcc and ground</td></tr>
+                    <tr><td>R_ESR_MLCC</td><td>Resistor</td><td>2&nbsp;m&Omega;</td><td>between vcore and vcore_mlcc</td></tr>
+                    <tr><td>L_ESL_MLCC</td><td>Inductor</td><td>300&nbsp;pH</td><td>between vcore_mlcc and cap_mlcc</td></tr>
+                    <tr><td>C_HF</td><td>Capacitor</td><td>10&nbsp;&micro;F</td><td>between cap_hf and ground</td></tr>
+                    <tr><td>R_ESR_HF</td><td>Resistor</td><td>3&nbsp;m&Omega;</td><td>between vcore and vcore_hf</td></tr>
+                    <tr><td>L_ESL_HF</td><td>Inductor</td><td>100&nbsp;pH</td><td>between vcore_hf and cap_hf</td></tr>
+                    <tr><td>ILOAD</td><td>Current source</td><td>pulse 0&nbsp;A to 10&nbsp;A, 1&nbsp;µs rise, 5&nbsp;µs plateau, 1&nbsp;µs fall, period 20&nbsp;µs</td><td>from vcore to ground</td></tr>
                 </tbody>
             </table>
         </div>
-
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 15&nbsp;&micro;s in steps of 10&nbsp;ns.</p>
-        <p><strong>What to watch:</strong> <span class="mono">V(vcore)</span>, <span class="mono">I(VREG)</span>.</p>
-
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
+        <p>Probe V(vcore). Run 40 µs with a maximum step of 10 ns. Halve the step and compare the minima. Separately hold ILOAD at 10 A for DC. The capacitors then draw zero current. The 7 mΩ path loses 70 mV, so vcore settles at 0.93 V even before considering regulator tolerance.</p>
     </div>
 
     <div class="card">
-        <h3>Design Checklist</h3>
+        <h3>Design checklist</h3>
         <div id="checklist-container"></div>
     </div>
-
     <div class="card">
-        <h3>Practice Exercise</h3>
+        <h3>Practice exercises</h3>
         <div id="exercise-container"></div>
     </div>
-
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://docs.amd.com/r/en-US/ug863-versal-pcb-design/Target-Impedance" target="_blank" rel="noopener">AMD UG863, Target Impedance</a></li>
+            <li><a href="https://www.analog.com/media/en/training-seminars/tutorials/MT-101.pdf" target="_blank" rel="noopener">Analog Devices, MT-101, capacitor parasitics and decoupling</a></li>
+            <li><a href="https://www.analog.com/en/resources/technical-articles/2022/07/16/09/01/line-and-load-transient-testing-for-power-supplies.html" target="_blank" rel="noopener">Analog Devices, line and load transient testing</a></li>
+        </ul>
+    </div>
 </div>
 
 <script>
-(function() {
-    const canvas = document.getElementById('fpga-canvas');
-    const ctx = canvas.getContext('2d');
-
-    const rails = {
-        core: { v: 1.0, i: 10, tol: 0.03 },
-        aux: { v: 1.8, i: 2, tol: 0.05 },
-        io: { v: 3.3, i: 1, tol: 0.05 }
-    };
-
-    function update() {
-        const railName = document.getElementById('fpga-rail').value || 'core';
-        const rail = rails[railName] || rails.core;
-        const didt = AD.num('fpga-didt'); // A/µs
-        const caps = AD.num('fpga-caps'); // µF
-        const esl = AD.num('fpga-esl'); // nH
-
-        document.getElementById('fpga-didt-val').textContent = didt + 'A/µs';
-        document.getElementById('fpga-caps-val').textContent = caps + 'µF';
-        document.getElementById('fpga-esl-val').textContent = esl + 'nH';
-
-        // Inductive voltage drop: V = L × di/dt
-        const lDrop = esl * 1e-9 * didt * 1e6; // V
-        document.getElementById('fpga-ldrop').textContent = (lDrop * 1000).toFixed(1) + 'mV';
-
-        // Capacitive response during transient
-        // Assume step lasts 1µs, C provides current
-        const dt = 1e-6; // 1µs step
-        const di = didt * 1; // A change in 1µs
-        const cDrop = di * dt / (caps * 1e-6); // V = I×t/C
-        document.getElementById('fpga-cdrop').textContent = (cDrop * 1000).toFixed(1) + 'mV';
-
-        // Total droop (approximate, dominated by inductance initially)
-        const totalDroop = lDrop + cDrop * 0.5;
-        document.getElementById('fpga-droop').textContent = (totalDroop * 1000).toFixed(1) + 'mV';
-
-        // Margin
-        const allowed = rail.v * rail.tol;
-        const margin = allowed - totalDroop;
-        const marginEl = document.getElementById('fpga-margin');
-        marginEl.textContent = (margin * 1000).toFixed(1) + 'mV';
-        marginEl.style.color = margin > 0 ? 'var(--ok)' : 'var(--bad)';
-
-        plotTransient(rail, didt, caps, esl);
+(function () {
+    'use strict';
+    if (!window.GridArt || !window.ComponentModels) return;
+    const A = window.GridArt, K = A.INK;
+    const el = id => document.getElementById(id);
+    const v = id => +el(id).value;
+    const put = (id, s) => { el(id).textContent = s; };
+    const show = (id, x, unit) => put(id, x.toFixed(4) + ' ' + unit);
+    const panel = (svg, title, text) => ({ svg, title, text });
+    const view = (i, ...items) => A.panels('picture-' + i, items);
+    const art = (title, ...marks) => A.svg(300, 180, title, ...marks);
+    const txt = (x, y, s, color = K.text) => A.text(x, y, s, { size: 14, color });
+    const line = (a, b, x, y, color = K.wire, arrow) => A.line(a, b, x, y, { color, width: 2, arrow });
+    const block = (x, y, w, h, color = K.steel) => A.rect(x, y, w, h, { color, fill: K.fill });
+    const disk = (x, y, r, color) => A.circle(x, y, r, { fill: color });
+    const clip = x => Math.min(1, Math.max(0, x));
+    // Normalised horizontal and vertical coordinates. Labels give the physical scales.
+    function plot(title, left, right, low, high, curve, at) {
+        const X = t => 55 + 218*t, Y = t => 138 - 96*clip(t);
+        const points = Array.from({length: 101}, (_,i) => [X(i/100), Y(curve(i/100))]);
+        return art(title, txt(150,20,title), line(55,39,55,138,K.steel), line(55,138,278,138,K.steel),
+            txt(26,48,high,K.soft), txt(26,142,low,K.soft), txt(62,163,left), txt(243,163,right),
+            A.poly(points,{color:K.wire,width:2.5}), disk(X(at),Y(curve(at)),5,K.warn));
     }
 
-    function plotTransient(rail, didt, caps, esl) {
-        const w = canvas.width;
-        const h = canvas.height;
-
-        const totalTime = 10; // µs
-        const vNom = rail.v;
-        const vMin = vNom * (1 - rail.tol);
-        const vMax = vNom * (1 + rail.tol);
-
-        const axes = AD.drawAxes(ctx, w, h, {
-            xMin: 0,
-            xMax: totalTime,
-            yMin: vNom * 0.9,
-            yMax: vNom * 1.05,
-            xLabel: 'Time',
-            yLabel: 'Voltage',
-            xUnit: 'µs',
-            yUnit: 'V',
-            xDivs: 10,
-            yDivs: 6
-        });
-
-        const N = 300;
-        const tData = [];
-        const vData = [];
-
-        const tStep = 2; // Step occurs at 2µs
-        const tRise = 0.1; // 100ns rise
-        const lDrop = esl * 1e-9 * didt * 1e6;
-
-        for (let i = 0; i < N; i++) {
-            const t = (i / N) * totalTime;
-            tData.push(t);
-
-            let v = vNom;
-
-            if (t >= tStep) {
-                const tEvt = t - tStep;
-
-                if (tEvt < tRise) {
-                    // During fast edge - inductive drop dominates
-                    v = vNom - lDrop * (tEvt / tRise);
-                } else {
-                    // After edge - capacitor supplies current, regulator recovers
-                    const tRecover = tEvt - tRise;
-                    const tau = caps * 1e-6 * 0.01; // Simplified recovery time
-                    const droopPeak = lDrop + (didt * tRise / (caps));
-                    v = vNom - droopPeak * Math.exp(-tRecover * 1e-6 / tau);
-                }
-            }
-
-            vData.push(v);
-        }
-
-        // Draw tolerance band
-        ctx.save();
-        ctx.fillStyle = 'rgba(52, 211, 153, 0.15)';
-        const ptMin = axes.toCanvas(0, vMin);
-        const ptMax = axes.toCanvas(0, vMax);
-        ctx.fillRect(axes.left, ptMax.y, axes.width, ptMin.y - ptMax.y);
-
-        ctx.strokeStyle = 'rgba(52, 211, 153, 0.5)';
-        ctx.setLineDash([3, 3]);
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(axes.left, ptMin.y);
-        ctx.lineTo(axes.left + axes.width, ptMin.y);
-        ctx.moveTo(axes.left, ptMax.y);
-        ctx.lineTo(axes.left + axes.width, ptMax.y);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
-
-        // Plot voltage
-        AD.plotData(ctx, axes, tData, vData, {
-            color: 'rgba(110, 231, 255, 0.95)',
-            lineWidth: 2
-        });
-
-        // Draw nominal
-        ctx.save();
-        ctx.strokeStyle = 'rgba(251, 191, 36, 0.5)';
-        ctx.setLineDash([5, 5]);
-        ctx.lineWidth = 1;
-        const nomPt = axes.toCanvas(0, vNom);
-        ctx.beginPath();
-        ctx.moveTo(axes.left, nomPt.y);
-        ctx.lineTo(axes.left + axes.width, nomPt.y);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
-
-        AD.drawLegend(ctx, axes.left + 10, axes.top + 15, [
-            { color: 'rgba(110, 231, 255, 0.95)', label: 'Rail voltage' },
-            { color: 'rgba(52, 211, 153, 0.5)', label: 'Tolerance band' },
-            { color: 'rgba(251, 191, 36, 0.5)', label: 'Nominal' }
-        ]);
+    const ranges = ["fpga-didt", "fpga-caps", "fpga-esl"];
+    function draw() {
+        ranges.forEach(id => put(id + '-val', el(id).value));
+        const [step,allow] = {core:[10,30],aux:[2,90],io:[1,165]}[el('fpga-rail').value];
+        const slope = v('fpga-didt'), tr = step/slope, kick = v('fpga-esl')*slope;
+        const sag = 1000*(step/2)*tr/v('fpga-caps'), total = kick+sag+step;
+        show('target',allow/step,'mΩ');
+        show('time',tr,'µs');
+        show('kick',kick,'mV');
+        show('sag',sag,'mV');
+        show('total',total,'mV');
+        put('warning',total>allow?'Over budget during rise':'Within budget at end of rise only');
+        view(1, panel(art('Three supply rails',txt(150,22,'Example supply tree'),
+            ...['Core   1.0 V','Aux    1.8 V','I/O      3.3 V'].map((s,i)=>[block(19,37+46*i,131,34),txt(84,59+46*i,s),
+                line(150,54+i*46,202,54+i*46,K.wire,'end')]),block(202,37,82,126,K.ok),txt(243,104,'FPGA')),
+            'Separate rail limits','Check each operating mode and the power-up sequence.'),
+            panel(art('Short bypass loop',txt(150,25,'Local transient current'),block(26,52,91,54),txt(71,84,'Bank'),block(188,52,88,54),txt(232,84,'Load'),
+                line(117,76,188,76,K.wire,'end'),line(232,106,232,135,K.warn),line(232,135,71,135,K.warn),line(71,135,71,106,K.warn,'end'),txt(150,161,'Ground return',K.warn)),
+            'Loop area matters','Package, planes and vias all contribute.'));
+        view(2, panel(art('Current ramp and charge',txt(150,22,'Current during rise'),A.poly([[33,135],[262,135],[262,51]],{close:true,fill:K.water,color:K.wire}),
+            txt(197,117,'Charge'),txt(243,42,step+' A'),txt(150,162,tr.toFixed(2)+' µs')),
+            'Area is missing charge','Time is rescaled for the selected rise.'),
+            panel(plot('Drop during ramp (mV)','Start','End','0',Math.ceil(Math.max(total,allow)),
+                x=>(kick+step*x+sag*x*x)/Math.ceil(Math.max(total,allow)),1),
+            'Just before the slope ends','Includes the example 1 mΩ ESR.'),
+            panel(art('Voltage budget',txt(150,25,'End of rise vs allowance'),
+                ...[total,allow].map((z,i)=>[txt(150,56+i*63,(i?'Allowed   ':'Demand   ')+z.toFixed(2)+' mV'),
+                    A.rect(22,66+i*63,256*z/Math.max(total,allow),26,{fill:i?K.ok:total>allow?K.hot:K.wire})])),
+            'Check the margin','A passing ramp does not guarantee later recovery.'));
+        view(3, panel(ComponentModels.diagram({
+                    width: 300, height: 289, title: "Three parallel series RLC branches",
+                    parts: [
+                        {key: "resistor",x: 48,y: 70,label: "R1",rotate: 90},
+                        {key: "inductor",x: 48,y: 140,label: "L1",rotate: 90},
+                        {key: "capacitor",x: 48,y: 210,label: "C1",rotate: 90},
+                        {key: "resistor",x: 146,y: 70,label: "R2",rotate: 90},
+                        {key: "inductor",x: 146,y: 140,label: "L2",rotate: 90},
+                        {key: "capacitor",x: 146,y: 210,label: "C2",rotate: 90},
+                        {key: "resistor",x: 244,y: 70,label: "R3",rotate: 90},
+                        {key: "inductor",x: 244,y: 140,label: "L3",rotate: 90},
+                        {key: "capacitor",x: 244,y: 210,label: "C3",rotate: 90},
+                        {key: "ground",x: 146,y: 248}
+                    ],
+                    wires: [
+                        [[48,28],[244,28]],
+                        [[48,248],[244,248]],
+                        [[48,28],[48,45]],
+                        [[48,95],[48,115]],
+                        [[48,165],[48,185]],
+                        [[48,235],[48,248]],
+                        [[146,28],[146,45]],
+                        [[146,95],[146,115]],
+                        [[146,165],[146,185]],
+                        [[146,235],[146,248]],
+                        [[244,28],[244,45]],
+                        [[244,95],[244,115]],
+                        [[244,165],[244,185]],
+                        [[244,235],[244,248]]
+                    ], dots: [[146,28],[146,248]]
+                }),
+            'Bulk caps for low f, many low-L MLCCs above that','The top line is the local rail. Here f means frequency and L means loop inductance. Verify how many capacitors the design needs.'),
+            panel(art('One branch at resonance',txt(150,23,'Branch impedance · log scale'),
+                line(29,41,29,139,K.steel),line(29,139,276,139,K.steel,'end'),A.path('M 35 47 Q 133 132 148 132 Q 167 132 265 47',{color:K.wire,width:3}),
+                txt(60,105,'C'),txt(239,105,'L'),txt(150,105,'ESR'),txt(150,164,'Increasing frequency')),
+            'Mounted inductance sets the high-f end, not value','Qualitative series model. Above resonance, the branch becomes inductive.'));
     }
+    ranges.forEach(id => el(id).addEventListener('input', draw));
+    el('fpga-rail').addEventListener('change', draw);
+    draw();
 
-    ['fpga-rail', 'fpga-didt', 'fpga-caps', 'fpga-esl'].forEach(id => {
-        document.getElementById(id).addEventListener('input', update);
-    });
-
-    update();
-
-    
-
-    new ChecklistWidget('checklist-container', {
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('checklist-container', {
         lessonKey: 'm18l5',
         items: [
-            'Follow vendor power sequencing requirements',
-            'Calculate decoupling for di/dt transients',
-            'Minimize loop inductance in layout',
-            'Use impedance target (milliohms at MHz)',
-            'Verify with load step testing'
+            "Allocate static and dynamic errors separately",
+            "Include mounting and package inductance",
+            "Check bias, resonances and damping",
+            "Verify sequencing against the selected FPGA"
         ]
     });
-
-    new ExerciseWidget('exercise-container', {
-        id: 'SC5-1',
-        type: 'numeric',
-        question: 'An FPGA core experiences a 5A load step in 100ns through 1nH of inductance. What is the voltage drop?',
-        hint: 'V = L × di/dt',
-        expected: 50,
-        tolerance: 0.1,
-        unit: 'mV',
-        solution: 'di/dt = 5A / 100ns = 50×10⁶ A/s. V = 1nH × 50×10⁶ = 50mV',
-        explanation: 'With only 30mV tolerance on a 1V rail, this 50mV drop is unacceptable. Reduce inductance by using more caps in parallel, shorter traces, and more vias.'
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('exercise-container', {
+        exercises: [
+            { id: 'SC5-1', type: 'numeric', question: "What is the inductive drop in mV for a 5 A rise in 100 ns through 1 nH?",
+              expected: 50, tolerance: 0.01, unit: 'mV',
+              hint: "Convert to A/µs.", solution: "The slope is 50 A/µs. Each nH gives 50 mV at this slope." },
+            { id: 'SC5-2', type: 'numeric', question: "A 10 A load rises linearly in 1 µs. A 500 µF bank supplies all the change. Find only the charge droop in mV.",
+              expected: 10, tolerance: 0.01, unit: 'mV',
+              hint: "Use the triangular area.", solution: "5 µC divided by 500 µF gives 10 mV." }
+        ]
     });
-})();
-
-// FPGA Power Tree Canvas
-(function() {
-    const canvas = document.getElementById('fpga-power-tree-canvas');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const TEK = { ch1: '#FFFF00', ch2: '#00FFFF', ch3: '#FF66FF', ch4: '#00FF00' };
-
-    ctx.fillStyle = '#0d1117';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    // Title
-    ctx.fillStyle = TEK.ch1;
-    ctx.font = 'bold 14px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('FPGA Power Architecture', 30, 30);
-
-    // Helper to draw rounded rect
-    function roundRect(x, y, w, h, r, color, fill) {
-        ctx.beginPath();
-        ctx.roundRect(x, y, w, h, r);
-        if (fill) {
-            ctx.fillStyle = fill;
-            ctx.fill();
-        }
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 2;
-        ctx.stroke();
-    }
-
-    // Input power
-    roundRect(30, 80, 100, 50, 6, TEK.ch3, 'rgba(255,102,255,0.1)');
-    ctx.fillStyle = '#e6edf3';
-    ctx.font = '12px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('12V Input', 80, 110);
-
-    // Main DC-DC stages
-    const regulators = [
-        { x: 200, y: 60, w: 120, h: 50, label: 'Buck 1', out: '1.0V @ 10A', color: TEK.ch2 },
-        { x: 200, y: 150, w: 120, h: 50, label: 'Buck 2', out: '1.8V @ 2A', color: TEK.ch2 },
-        { x: 200, y: 240, w: 120, h: 50, label: 'Buck 3', out: '3.3V @ 1A', color: TEK.ch2 }
-    ];
-
-    regulators.forEach(r => {
-        roundRect(r.x, r.y, r.w, r.h, 6, r.color);
-        ctx.fillStyle = '#e6edf3';
-        ctx.font = '11px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(r.label, r.x + r.w/2, r.y + 20);
-        ctx.fillStyle = TEK.ch1;
-        ctx.font = '10px monospace';
-        ctx.fillText(r.out, r.x + r.w/2, r.y + 38);
-    });
-
-    // Lines from input to regulators
-    ctx.strokeStyle = TEK.ch3;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(130, 105);
-    ctx.lineTo(160, 105);
-    ctx.lineTo(160, 85);
-    ctx.lineTo(200, 85);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(160, 105);
-    ctx.lineTo(160, 175);
-    ctx.lineTo(200, 175);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(160, 175);
-    ctx.lineTo(160, 265);
-    ctx.lineTo(200, 265);
-    ctx.stroke();
-
-    // Decoupling networks
-    const decoupling = [
-        { x: 380, y: 50, w: 150, h: 70, rail: 'VCORE (1.0V)', caps: ['10×22µF MLCC', '100×0.1µF HF', '10×470µF bulk'] },
-        { x: 380, y: 140, w: 150, h: 70, rail: 'VAUX (1.8V)', caps: ['4×22µF MLCC', '20×0.1µF HF'] },
-        { x: 380, y: 230, w: 150, h: 70, rail: 'VIO (3.3V)', caps: ['2×22µF MLCC', '10×0.1µF HF'] }
-    ];
-
-    decoupling.forEach((d, i) => {
-        roundRect(d.x, d.y, d.w, d.h, 4, '#555');
-        ctx.fillStyle = TEK.ch4;
-        ctx.font = 'bold 10px monospace';
-        ctx.textAlign = 'left';
-        ctx.fillText(d.rail, d.x + 10, d.y + 18);
-        ctx.fillStyle = '#888';
-        ctx.font = '9px monospace';
-        d.caps.forEach((c, j) => {
-            ctx.fillText(c, d.x + 10, d.y + 35 + j * 12);
-        });
-
-        // Connection line
-        ctx.strokeStyle = TEK.ch2;
-        ctx.beginPath();
-        ctx.moveTo(320, regulators[i].y + 25);
-        ctx.lineTo(380, d.y + 35);
-        ctx.stroke();
-    });
-
-    // FPGA block
-    roundRect(580, 100, 140, 180, 8, TEK.ch4, 'rgba(0,255,0,0.05)');
-    ctx.fillStyle = TEK.ch4;
-    ctx.font = 'bold 14px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('FPGA', 650, 140);
-
-    // Power pins
-    const pins = [
-        { y: 160, label: 'VCCINT', rail: '1.0V' },
-        { y: 190, label: 'VCCAUX', rail: '1.8V' },
-        { y: 220, label: 'VCCO', rail: '3.3V' },
-        { y: 250, label: 'GND', rail: '' }
-    ];
-
-    pins.forEach(p => {
-        ctx.fillStyle = '#e6edf3';
-        ctx.font = '10px monospace';
-        ctx.textAlign = 'left';
-        ctx.fillText(p.label, 600, p.y);
-        if (p.rail) {
-            ctx.fillStyle = '#888';
-            ctx.fillText(p.rail, 680, p.y);
-        }
-    });
-
-    // Power connections to FPGA
-    ctx.strokeStyle = TEK.ch2;
-    ctx.lineWidth = 2;
-    [[530, 85, 580, 157], [530, 175, 580, 187], [530, 265, 580, 217]].forEach(c => {
-        ctx.beginPath();
-        ctx.moveTo(c[0], c[1]);
-        ctx.lineTo(c[2], c[3]);
-        ctx.stroke();
-    });
-
-    // Sequencing note
-    ctx.strokeStyle = '#374151';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(30, 340, 400, 100);
-    ctx.fillStyle = TEK.ch1;
-    ctx.font = 'bold 11px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('Power Sequencing (Critical!):', 50, 365);
-
-    ctx.fillStyle = '#e6edf3';
-    ctx.font = '10px monospace';
-    const seq = [
-        '1. VCCINT (1.0V) must power up first',
-        '2. VCCAUX (1.8V) ramps after VCCINT stable',
-        '3. VCCO (3.3V) last, after config complete',
-        '4. Use supervisor IC or soft-start control'
-    ];
-    seq.forEach((s, i) => {
-        ctx.fillText(s, 50, 385 + i * 15);
-    });
-
-    // PDN impedance note
-    ctx.strokeRect(450, 340, 370, 100);
-    ctx.fillStyle = TEK.ch2;
-    ctx.font = 'bold 11px monospace';
-    ctx.fillText('PDN Impedance Target:', 470, 365);
-
-    ctx.fillStyle = '#e6edf3';
-    ctx.font = '10px monospace';
-    const pdn = [
-        'Z_target = ΔV / ΔI = 30mV / 10A = 3mΩ',
-        'From DC to ~10MHz frequency range',
-        'Bulk caps for low f, many low-L MLCCs above that',
-        'Mounted inductance sets the high-f end, not value'
-    ];
-    pdn.forEach((p, i) => {
-        ctx.fillText(p, 470, 385 + i * 15);
-    });
-
-    // Ground plane note
-    ctx.fillStyle = TEK.ch3;
-    ctx.font = '10px monospace';
-    ctx.fillText('Solid ground plane under FPGA - no splits!', 30, 460);
 })();
 </script>

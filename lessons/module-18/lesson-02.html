@@ -1,514 +1,239 @@
-<!-- Module 18, Lesson 2: Automotive 12V System EMC -->
 <div class="lesson-content" data-module="18" data-lesson="2">
-
     <div class="card">
         <h2>Scenario: Automotive 12V System EMC</h2>
-        <p>Design a robust power input stage for automotive electronics that survives load dumps, cold crank, and EMC requirements.</p>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Nominal</div>
-                <div class="v">13.5V (engine on)</div>
-            </div>
-            <div class="box">
-                <div class="k">Cold Crank</div>
-                <div class="v">Down to 4V</div>
-            </div>
-            <div class="box">
-                <div class="k">Load Dump</div>
-                <div class="v">Up to 40V+</div>
-            </div>
-        </div>
-
-        <div class="notice">
-            <strong>Key Challenge:</strong> ISO 7637-2 defines transients that can reach +100V or -150V for microseconds. Protection must clamp these while maintaining operation during the "normal" 4V-16V range.
-        </div>
+        <div id="picture-1"></div>
+        <p>Electromagnetic compatibility (EMC) includes surviving disturbances and limiting noise sent back onto the harness. A 3.3 V controller must ride through a starter dip and survive a disconnected battery while the alternator is supplying current. Check low input, high input and heating separately. These are illustrative supply events, not qualification waveforms.</p>
+        <p><strong>Try it.</strong> Follow the current in the suppressor when the input rises. Its short return to ground matters during a fast edge.</p>
+        <details><summary>Why include resistance ahead of the clamp?</summary><p>Source and cable impedance limit current. The same impedance reduces the voltage available during cranking.</p></details>
     </div>
 
     <div class="card">
-        <h3>Interactive: Automotive Voltage Profile</h3>
-
+        <h3>What reaches the converter?</h3>
+        <div id="picture-2"></div>
+        <p>The source sees 1.05 Ω in series and a 10.02 Ω load. The regulator check uses the voltage across 10 Ω after 0.02 Ω of filter winding loss. With the transient voltage suppressor (TVS) off, use the divider. Above its model knee Vk, the TVS draws (Vbus − Vk) / 0.07 Ω. Solve for the bus where source current equals load plus TVS current.</p>
         <div class="controls">
-            <div class="c3">
-                <label for="auto-event">Transient Event</label>
-                <select id="auto-event">
-                    <option value="normal">Normal operation</option>
-                    <option value="crank">Cold crank (4V dip)</option>
-                    <option value="dump">Load dump (40V spike)</option>
-                    <option value="pulse2b">ISO 7637 Pulse 2b</option>
-                </select>
-            </div>
-            <div class="c3">
-                <label for="auto-clamp">TVS Clamp (V)</label>
-                <input type="range" id="auto-clamp" min="18" max="36" step="1" value="24">
-                <span id="auto-clamp-val" class="mono">24V</span>
-            </div>
-            <div class="c3">
-                <label for="auto-reg">Regulator Type</label>
-                <select id="auto-reg">
-                    <option value="ldo">LDO (Vin ≥ Vout+1V)</option>
-                    <option value="buck">Buck (wide Vin)</option>
-                    <option value="buckboost">Buck-Boost (all Vin)</option>
-                </select>
-            </div>
+            <label for="auto-event">Supply event <select id="auto-event"><option value="normal">Running · 13.5 V</option><option value="crank">Crank · 4 V</option><option value="dump" selected>Surge · 40 V</option><option value="jump">Jump supply · 24 V</option></select></label>
+            <label for="auto-clamp">Model knee (V) <input type="range" id="auto-clamp" min="18" max="36" step="1" value="24"><span class="range-value" id="auto-clamp-val"></span></label>
+            <label for="auto-reg">3.3 V regulator <select id="auto-reg"><option value="ldo">Linear · 1 V dropout</option><option value="buck">Buck · 90% duty limit</option><option value="buckboost">Buck-boost · 2.5 V minimum</option></select></label>
         </div>
-
-        <div class="canvas-wrap">
-            <canvas id="auto-canvas" width="980" height="300"></canvas>
-        </div>
-
         <div class="kv">
-            <div class="box">
-                <div class="k">Min Vin</div>
-                <div class="v mono" id="auto-vmin">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Max Vin</div>
-                <div class="v mono" id="auto-vmax">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Regulator Status</div>
-                <div class="v mono" id="auto-status">—</div>
-            </div>
+            <div class="box">Protected bus <strong id="bus"></strong></div>
+            <div class="box">TVS current <strong id="shunt"></strong></div>
+            <div class="box">TVS power <strong id="heat"></strong></div>
+            <div class="box">Converter <strong id="status"></strong></div>
         </div>
+        <p><strong>Try it.</strong> Compare crank with 6 V at the source. The divider would deliver about 5.43 V at the bus at 6 V. A buck can have enough headroom there. At 4 V even a 90% duty limit can be restrictive.</p>
+        <details><summary>Does enough headroom guarantee survival?</summary><p>No. Check the absolute maximum input voltage, undervoltage lockout, losses and current limit. A linear regulator also dissipates roughly (Vin − Vout) × load current.</p></details>
     </div>
 
     <div class="card">
-        <h3>Protection Network</h3>
-        <div class="diagram-container">
-            <div id="auto-input-protection"></div><p class="figure-caption">Topology template: Dreverse is in series with the positive input, while the TVS is a shunt protection device. Its labeled block represents a selected TVS, not a generic rectifier. Select surge, fuse, filter and regulator ratings together from the vehicle transient requirement; no universal clamp voltage is implied. <a href="https://www.ti.com/video/5401252710001" target="_blank" rel="noopener">TI: Automotive reverse-polarity protection</a>.</p>
-        </div>
-
-        <div class="warn">
-            <strong>ISO 7637-2 test pulses, 12&nbsp;V systems</strong>
-            (severity level&nbsp;III / level&nbsp;IV):
-            <ul style="margin: 10px 0 0 20px;">
-                <li><strong>Pulse 1:</strong> &minus;75&nbsp;V / &minus;100&nbsp;V,
-                    t<sub>d</sub> = 2&nbsp;ms, R<sub>i</sub> = 10&nbsp;&Omega;
-                    &mdash; an inductive load being disconnected while the
-                    module stays powered.</li>
-                <li><strong>Pulse 2a:</strong> +37&nbsp;V / +50&nbsp;V,
-                    t<sub>d</sub> = 50&nbsp;&micro;s, R<sub>i</sub> = 2&nbsp;&Omega;
-                    &mdash; current interrupted in a harness inductance.</li>
-                <li><strong>Pulse 2b:</strong> +10&nbsp;V,
-                    <strong>t<sub>d</sub> = 0.2&nbsp;s</strong>,
-                    R<sub>i</sub> = 0.05&nbsp;&Omega; &mdash; a DC motor
-                    acting as a generator after the ignition is switched
-                    off. Note the duration: two hundred milliseconds, not
-                    microseconds, and from a near-zero source impedance.
-                    It carries far more energy than either pulse&nbsp;2a or
-                    pulse&nbsp;3, and it is the one most often
-                    under-designed for.</li>
-                <li><strong>Pulse 3a:</strong> &minus;112&nbsp;V / &minus;150&nbsp;V
-                    and <strong>Pulse 3b:</strong> +75&nbsp;V / +100&nbsp;V,
-                    t<sub>r</sub> = 5&nbsp;ns, t<sub>d</sub> = 100&nbsp;ns,
-                    R<sub>i</sub> = 50&nbsp;&Omega; &mdash; switching bursts
-                    superimposed on the supply. Fast, low energy, and an
-                    EMC problem rather than a survival one.</li>
-                <li><strong>Load dump</strong> is specified in
-                    <strong>ISO 16750-2</strong> since the 2011 edition of
-                    7637-2 (it was pulse&nbsp;5 before that):
-                    <strong>65&nbsp;V to 87&nbsp;V</strong> unsuppressed for
-                    a 12&nbsp;V system, t<sub>d</sub> = 40&ndash;400&nbsp;ms,
-                    alternator R<sub>i</sub> = 0.5&ndash;4&nbsp;&Omega;. A
-                    24&nbsp;V system is 123&nbsp;V to 174&nbsp;V. Test&nbsp;B
-                    is the suppressed case, where a central load-dump
-                    suppressor holds the bus near 35&nbsp;V and the module
-                    only has to survive that.</li>
-            </ul>
-        </div>
+        <h3>Check the pulse rating</h3>
+        <div id="picture-3"></div>
+        <p><strong>Holds when</strong> the plateau is long compared with electrical settling and a straight-line fit is adequate. <strong>Breaks when</strong> edges excite parasitics or the device heats appreciably. Use the actual pulse shape, clamp curves and thermal derating. For EMC, check conducted noise separately with the specified source impedance and filter damping.</p>
+        <p><strong>Try it.</strong> For a Vishay SM8S24A, distinguish 24 V stand-off from 26.7 to 29.5 V breakdown at 5 mA. The table gives 38.9 V maximum at 170 A for a 10/1000 µs pulse at the stated 25 °C conditions.</p>
+        <details><summary>Can that rating establish a 200 ms load-dump limit?</summary><p>No. Integrate voltage times current over the specified event and check the pulse rating, repetition, starting temperature and worst-case wiring. Use the applicable vehicle test plan.</p></details>
     </div>
 
     <div class="card">
-        <h3>Cold Crank Considerations</h3>
-
-        <table class="table">
-            <tr>
-                <th>Issue</th>
-                <th>Impact</th>
-                <th>Solution</th>
-            </tr>
-            <tr>
-                <td>Voltage drops to 4V</td>
-                <td>LDO can't maintain 3.3V</td>
-                <td>Use buck-boost or pre-boost</td>
-            </tr>
-            <tr>
-                <td>Duration 100-500ms</td>
-                <td>MCU may reset</td>
-                <td>Holdup capacitor or battery backup</td>
-            </tr>
-            <tr>
-                <td>Repeated cycles</td>
-                <td>Stress on capacitors</td>
-                <td>Rate for ripple current</td>
-            </tr>
-            <tr>
-                <td>Low temp (-40°C)</td>
-                <td>Battery ESR increases</td>
-                <td>Design for worst case</td>
-            </tr>
-        </table>
+        <h3>Look for input filter peaking</h3>
+        <div id="picture-4"></div>
+        <p>A series inductor and shunt capacitor can attenuate supply ripple and also magnify it near resonance. The ideal LC frequency is 1 / (2π√LC). The two traces use the same 10 Ω load and different total series resistances, including winding loss.</p>
+        <div class="controls">
+            <label for="auto-l">Inductance (µH) <input type="range" id="auto-l" min="5" max="20" step="1" value="10"><span class="range-value" id="auto-l-val"></span></label>
+            <label for="auto-c">Capacitance (µF) <input type="range" id="auto-c" min="47" max="220" step="1" value="100"><span class="range-value" id="auto-c-val"></span></label>
+        </div>
+        <div class="kv">
+            <div class="box">LC frequency <strong id="resonance"></strong></div>
+            <div class="box">Low-loss gain there <strong id="transfer"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> Double capacitance. Find the dots again. A ratio above one means more ripple at the load than at the input.</p>
+        <details><summary>Does that prove an emissions limit is met?</summary><p>No. This is a linear voltage transfer with the TVS off. A switching converter has its own input impedance and generates noise. Check damping and stability, then measure conducted noise with the specified line impedance stabilization network (LISN).</p></details>
     </div>
 
-        <div class="card">
+    <div class="card">
         <h3>Build it in Circuit Toy</h3>
-        <p>The interactives above are models with the physics written into them.
-        To put this circuit in front of a real solver, build it in
-        <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-        from the table below. Node names are just labels &mdash; anything
-        sharing a name is one wire.</p>
-
-        <p><strong>Automotive Input Protection</strong></p>
-
+        <p>Use <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> for this separate simulation. A repeated node name means the same wire. Use the pulse as a simulation only. The gain-one controlled source adds 73.5 V to the battery for an 87 V test. RPFET models conduction only. It cannot demonstrate reverse blocking.</p>
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
                 <tbody>
-                    <tr><td class="mono">VBATT</td><td>Voltage source</td><td>13.5&nbsp;V DC <em>(U<sub>A</sub>, the level the test pulse is added to)</em></td><td>from <span class="mono">batt</span> to ground</td></tr>
-                    <tr><td class="mono">VDUMP</td><td>Voltage source</td><td>pulse 0&nbsp;V to 73.5&nbsp;V, rise 10&nbsp;ms, duration 200&nbsp;ms</td><td>from <span class="mono">dump</span> to ground</td></tr>
-                    <tr><td class="mono">EDUMP</td><td>VCVS</td><td>gain 1</td><td>output <span class="mono">vsrc</span> to <span class="mono">batt</span>, sensing <span class="mono">dump</span> to ground <em>(puts the pulse in series with U<sub>A</sub>: 87&nbsp;V peak)</em></td></tr>
-                    <tr><td class="mono">RI</td><td>Resistor</td><td>1&nbsp;&Omega; &mdash; the test generator&rsquo;s R<sub>i</sub></td><td>between <span class="mono">vsrc</span> and <span class="mono">vin</span></td></tr>
-                    <tr><td class="mono">RPFET</td><td>Resistor</td><td>50&nbsp;m&Omega; &mdash; the reverse-polarity FET, fully on</td><td>between <span class="mono">vin</span> and <span class="mono">prot</span></td></tr>
-                    <tr><td class="mono">D_TVS</td><td>Diode</td><td>Zener Diode, 26.7&nbsp;V, rz = 70&nbsp;m&Omega; <em>(an SM8S24A-class load-dump TVS)</em></td><td>anode ground, cathode <span class="mono">prot</span></td></tr>
-                    <tr><td class="mono">L_FILT</td><td>Inductor</td><td>10&nbsp;&micro;H</td><td>between <span class="mono">prot</span> and <span class="mono">filt</span></td></tr>
-                    <tr><td class="mono">R_DCR</td><td>Resistor</td><td>20&nbsp;m&Omega;</td><td>between <span class="mono">filt</span> and <span class="mono">filt2</span></td></tr>
-                    <tr><td class="mono">C_IN</td><td>Capacitor</td><td>100&nbsp;&micro;F</td><td>between <span class="mono">filt2</span> and ground</td></tr>
-                    <tr><td class="mono">RLOAD</td><td>Resistor</td><td>10&nbsp;&Omega;</td><td>between <span class="mono">filt2</span> and ground</td></tr>
+                    <tr><td>VBATT</td><td>Voltage source</td><td>13.5&nbsp;V DC <em>(U<sub>A</sub>, the level the test pulse is added to)</em></td><td>from batt to ground</td></tr>
+                    <tr><td>VDUMP</td><td>Voltage source</td><td>pulse 0&nbsp;V to 73.5&nbsp;V, rise 10&nbsp;ms, duration 200&nbsp;ms</td><td>from dump to ground</td></tr>
+                    <tr><td>EDUMP</td><td>VCVS</td><td>gain 1</td><td>output vsrc to batt, sensing dump to ground <em>(puts the pulse in series with U<sub>A</sub>: 87&nbsp;V peak)</em></td></tr>
+                    <tr><td>RI</td><td>Resistor</td><td>1&nbsp;&Omega; &mdash; the test generator&rsquo;s R<sub>i</sub></td><td>between vsrc and vin</td></tr>
+                    <tr><td>RPFET</td><td>Resistor</td><td>50&nbsp;m&Omega; &mdash; the reverse-polarity FET, fully on</td><td>between vin and prot</td></tr>
+                    <tr><td>D_TVS</td><td>Diode</td><td>Zener Diode, 26.7&nbsp;V, rz = 70&nbsp;m&Omega; <em>(illustrative diode model)</em></td><td>anode ground, cathode prot</td></tr>
+                    <tr><td>L_FILT</td><td>Inductor</td><td>10&nbsp;&micro;H</td><td>between prot and filt</td></tr>
+                    <tr><td>R_DCR</td><td>Resistor</td><td>20&nbsp;m&Omega;</td><td>between filt and filt2</td></tr>
+                    <tr><td>C_IN</td><td>Capacitor</td><td>100&nbsp;&micro;F</td><td>between filt2 and ground</td></tr>
+                    <tr><td>RLOAD</td><td>Resistor</td><td>10&nbsp;&Omega;</td><td>between filt2 and ground</td></tr>
                 </tbody>
             </table>
         </div>
-
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 300&nbsp;ms in steps of 10&nbsp;&micro;s,
-        long enough to see the whole 200&nbsp;ms pulse and the filter settle after it.</p>
-        <p><strong>What to watch:</strong> <span class="mono">V(vin)</span>, <span class="mono">V(prot)</span>, <span class="mono">V(filt2)</span>, <span class="mono">I(D_TVS)</span>.</p>
-
-        <h4>This is the test bench, not the vehicle</h4>
-        <p>In a car, load dump is what happens when the battery is disconnected and the alternator drives
-        the bus alone. ISO 16750-2 Test&nbsp;A reproduces it with a generator: U<sub>A</sub> = 13.5&nbsp;V plus a
-        pulse to U<sub>S</sub> = 87&nbsp;V, the top of the 65&ndash;87&nbsp;V range, behind R<sub>i</sub>, here 1&nbsp;&Omega;
-        from the standard&rsquo;s 0.5&ndash;4&nbsp;&Omega;. So even with no pulse the generator&rsquo;s R<sub>i</sub> sags the
-        10&nbsp;&Omega; load to 13.5 &times; 10/11.07 = 12.20&nbsp;V. The 200&nbsp;ms rectangle holds the peak for the whole
-        duration and so carries more energy than the standard&rsquo;s decaying pulse of the same t<sub>d</sub>; treat it
-        as a worst case.</p>
-        <p><strong>Choosing the clamp.</strong> The TVS must stay off through every sustained abnormal voltage,
-        and for a 12&nbsp;V module the highest is the jump-start test: 24&nbsp;V for 60&nbsp;s. That sets a 24&nbsp;V
-        stand-off. Vishay&rsquo;s SM8S24A row gives V<sub>BR</sub> = 26.7&nbsp;V minimum at 5&nbsp;mA and V<sub>C</sub> =
-        38.9&nbsp;V at 170&nbsp;A, modelled as BV = 26.7&nbsp;V and rz = (38.9 &minus; 26.7)/170 = 70&nbsp;m&Omega;. Its cathode
-        goes to the rail: a unidirectional TVS turned round is a forward-biased diode across the supply.</p>
-        <p>On the plateau, 87&nbsp;V behind 1.05&nbsp;&Omega; pushes about 53.8&nbsp;A into <span class="mono">prot</span>: 3.05&nbsp;A
-        to the load and <strong>50.7&nbsp;A in the TVS</strong>, which holds <strong>30.53&nbsp;V</strong>. That is
-        26.7 + 50.7 &times; 0.07 = 30.25&nbsp;V plus the junction&rsquo;s rise above its knee. The regulator behind
-        the filter sees about 30.5&nbsp;V, so it needs a rating above that with margin for the TVS spread
-        (V<sub>BR</sub> up to 29.5&nbsp;V). The TVS dissipates about <strong>1.55&nbsp;kW for 200&nbsp;ms</strong>, roughly
-        310&nbsp;J. Vishay rates the SM8S series at 5200&nbsp;W for a 10/10&nbsp;000&nbsp;&micro;s pulse, which carries about
-        75&nbsp;J, and draws its load-dump curve for a 10&nbsp;ms exponential waveform. This pulse carries about
-        four times the energy of that rating pulse, so one module TVS is not a credible answer to an
-        unsuppressed 87&nbsp;V, 1&nbsp;&Omega; dump. That is the arithmetic behind Test&nbsp;B: a central suppressor
-        holds the bus near 35&nbsp;V, or the module uses an active surge stopper rather than a clamp.</p>
-        <p><strong>Bench acceptance:</strong> confirm TVS polarity and leakage first with a current-limited
-        supply at 24&nbsp;V; Vishay specifies 10&nbsp;&micro;A maximum at stand-off at 25&nbsp;&deg;C. Then run the pulse
-        from a generator whose U<sub>S</sub>, R<sub>i</sub> and t<sub>d</sub> are stated, and record V(prot), the TVS
-        current and the regulator input together. Check the TVS case temperature and the filter capacitor&rsquo;s
-        voltage rating against the measured peak, not the nominal clamp.</p>
-        <p><strong>What this build cannot tell you:</strong> the straight-line rz fit is exact only at its two
-        datasheet points; a hot TVS clamps higher; and nothing in the solver limits pulse energy, so it will
-        clamp a pulse the real part cannot survive. The FET is a fixed 50&nbsp;m&Omega;, not a device.</p>
-        <p><strong>References:</strong>
-        <a href="https://www.vishay.com/docs/88387/sm8s.pdf" target="_blank" rel="noopener">Vishay SM8S10A thru SM8S43A datasheet (document 88387)</a>:
-        maximum ratings, the SM8S24A row and Fig.&nbsp;2;
-        <a href="https://www.analog.com/en/resources/technical-articles/low-quiescent-current-surge-stopper-robust-automotive-supply-protection.html" target="_blank" rel="noopener">Analog Devices, &ldquo;Low Quiescent Current Surge Stopper&rdquo;</a>,
-        which summarises the ISO 16750-2 jump-start and load-dump tests and the surge-stopper alternative.
-        Neither endorses this build.</p>
-
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
-
+        <p>Hold the pulse at each level for the DC checks. At the high level expect roughly 30 V at prot. Probe V(filt2) at the regulator input. The diode model includes a junction as well as series resistance, so the probe values differ from the straight-line calculator. Neither predicts survival.</p>
         <div id="m18l02-verified-practice"></div>
     </div>
 
     <div class="card">
-        <h3>Design Checklist</h3>
+        <h3>Design checklist</h3>
         <div id="checklist-container"></div>
     </div>
-
     <div class="card">
-        <h3>Practice Exercise</h3>
+        <h3>Practice exercises</h3>
         <div id="exercise-container"></div>
     </div>
-
-    <div class="card">
-        <div class="sources">
-            <h4>Sources</h4>
-            <ul>
-                <li><strong>ISO 7637-2:2011</strong> &mdash; <em>Road vehicles &mdash;
-                    Electrical disturbances from conduction and coupling &mdash; Part 2:
-                    Electrical transient conduction along supply lines only.</em>
-                    <span class="from">Pulse designations, amplitudes, durations and
-                    source impedances above are its 12&nbsp;V test-pulse tables. This is
-                    the edition that moved load dump out to ISO 16750-2, so a pre-2011
-                    reference will still call load dump &ldquo;pulse&nbsp;5&rdquo; &mdash;
-                    which is why you see both in circulation.</span></li>
-
-                <li><strong>ISO 16750-2</strong> &mdash; <em>Road vehicles &mdash;
-                    Environmental conditions and testing for electrical and electronic
-                    equipment &mdash; Part 2: Electrical loads.</em>
-                    <span class="from">Load dump in both forms: Test&nbsp;A unsuppressed
-                    and Test&nbsp;B suppressed, with the 0.5&ndash;4&nbsp;&Omega;
-                    alternator source impedance and the 40&ndash;400&nbsp;ms duration
-                    used in the energy calculation.</span></li>
-
-                <li><strong>Henry W. Ott</strong>, <em>Electromagnetic Compatibility
-                    Engineering</em>, Wiley, 2009.
-                    <span class="from">Why a transient does what it does rather than
-                    merely what its envelope looks like. The chapters on transient
-                    suppression and on grounding cover the filter and clamp choices
-                    here.</span></li>
-
-                <li><span class="from"><strong>On the energy arithmetic.</strong> The
-                    TVS dissipation figure is not taken from a vendor note; it follows
-                    from the standard's own source impedance. With the bus behind
-                    R<sub>i</sub> and the diode clamping at V<sub>C</sub>, the diode has
-                    V<sub>C</sub> across it and (V<sub>S</sub> &minus; V<sub>C</sub>) is
-                    dropped in R<sub>i</sub>. Any vendor selection guide will agree; the
-                    point of deriving it is that you can check the guide.</span></li>
-            </ul>
-        </div>
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.ti.com/lit/an/snva489c/snva489c.pdf" target="_blank" rel="noopener">TI, AN-2162 §§4.4 and 6, damping and conducted noise measurements</a></li>
+            <li><a href="https://www.analog.com/en/resources/technical-articles/low-quiescent-current-surge-stopper-robust-automotive-supply-protection.html" target="_blank" rel="noopener">Analog Devices, automotive supply protection, load dump and cold crank</a></li>
+            <li><a href="https://www.vishay.com/docs/88387/sm8s.pdf" target="_blank" rel="noopener">Vishay SM8S series, p. 2, electrical characteristics and pulse notes</a></li>
+            <li><a href="https://www.iso.org/standard/76119.html" target="_blank" rel="noopener">ISO 16750-2:2023, scope of electrical loads</a></li>
+        </ul>
     </div>
-
 </div>
 
 <script>
-(function() {
-    const canvas = document.getElementById('auto-canvas');
-    const ctx = canvas.getContext('2d');
-
-    function update() {
-        const event = document.getElementById('auto-event').value || 'normal';
-        const clamp = AD.num('auto-clamp');
-        const reg = document.getElementById('auto-reg').value;
-
-        document.getElementById('auto-clamp-val').textContent = clamp + 'V';
-
-        let vmin = 13.5, vmax = 13.5;
-
-        if (event === 'normal') {
-            vmin = 12;
-            vmax = 14.5;
-        } else if (event === 'crank') {
-            vmin = 4;
-            vmax = 14.5;
-        } else if (event === 'dump') {
-            vmin = 12;
-            vmax = Math.min(40, clamp);
-        } else if (event === 'pulse2b') {
-            vmin = 10;
-            vmax = 23;
-        }
-
-        document.getElementById('auto-vmin').textContent = vmin.toFixed(1) + 'V';
-        document.getElementById('auto-vmax').textContent = vmax.toFixed(1) + 'V';
-
-        // Check if regulator can handle it
-        const statusEl = document.getElementById('auto-status');
-        let regOk = false;
-
-        if (reg === 'ldo') {
-            regOk = vmin >= 4.3; // Need 3.3V + 1V dropout
-        } else if (reg === 'buck') {
-            regOk = vmin >= 3.8 && vmax <= 40;
-        } else if (reg === 'buckboost') {
-            regOk = vmax <= 40;
-        }
-
-        if (regOk) {
-            statusEl.textContent = 'Can maintain output';
-            statusEl.style.color = 'var(--ok)';
-        } else {
-            statusEl.textContent = 'Output may drop out';
-            statusEl.style.color = 'var(--bad)';
-        }
-
-        plotAutomotive(event, clamp);
+(function () {
+    'use strict';
+    if (!window.GridArt || !window.ComponentModels) return;
+    const A = window.GridArt, K = A.INK;
+    const el = id => document.getElementById(id);
+    const v = id => +el(id).value;
+    const put = (id, s) => { el(id).textContent = s; };
+    const show = (id, x, unit) => put(id, x.toFixed(4) + ' ' + unit);
+    const panel = (svg, title, text) => ({ svg, title, text });
+    const view = (i, ...items) => A.panels('picture-' + i, items);
+    const art = (title, ...marks) => A.svg(300, 180, title, ...marks);
+    const txt = (x, y, s, color = K.text) => A.text(x, y, s, { size: 14, color });
+    const line = (a, b, x, y, color = K.wire, arrow) => A.line(a, b, x, y, { color, width: 2, arrow });
+    const block = (x, y, w, h, color = K.steel) => A.rect(x, y, w, h, { color, fill: K.fill });
+    const disk = (x, y, r, color) => A.circle(x, y, r, { fill: color });
+    const clip = x => Math.min(1, Math.max(0, x));
+    // Normalised horizontal and vertical coordinates. Labels give the physical scales.
+    function plot(title, left, right, low, high, curve, at) {
+        const X = t => 55 + 218*t, Y = t => 138 - 96*clip(t);
+        const points = Array.from({length: 101}, (_,i) => [X(i/100), Y(curve(i/100))]);
+        return art(title, txt(150,20,title), line(55,39,55,138,K.steel), line(55,138,278,138,K.steel),
+            txt(26,48,high,K.soft), txt(26,142,low,K.soft), txt(62,163,left), txt(243,163,right),
+            A.poly(points,{color:K.wire,width:2.5}), disk(X(at),Y(curve(at)),5,K.warn));
     }
 
-    function plotAutomotive(event, clamp) {
-        const w = canvas.width;
-        const h = canvas.height;
-
-        let totalTime, events;
-
-        if (event === 'normal') {
-            totalTime = 100; // ms
-            events = [];
-        } else if (event === 'crank') {
-            totalTime = 500; // ms
-            events = [{ start: 50, duration: 300, voltage: 4 }];
-        } else if (event === 'dump') {
-            totalTime = 50; // ms
-            events = [{ start: 10, duration: 20, voltage: 65, clamp: clamp }];
-        } else if (event === 'pulse2b') {
-            totalTime = 5; // ms
-            events = [{ start: 1, duration: 0.5, voltage: 23 }];
+    const ranges = ["auto-clamp", "auto-l", "auto-c"];
+    function draw() {
+        ranges.forEach(id => put(id + '-val', el(id).value));
+        const source = {normal:13.5,crank:4,dump:40,jump:24}[el('auto-event').value];
+        const knee = v('auto-clamp');
+        function protectedBus(s) {
+            const off = s*10.02/11.07;
+            return off <= knee ? off : (s/1.05+knee/0.07)/(1/1.05+1/10.02+1/0.07);
         }
-        if (!events) {
-            totalTime = 100;
-            events = [];
+        const bus = protectedBus(source), amps = Math.max(0,(bus-knee)/0.07);
+        const mode = el('auto-reg').value, need = {ldo:4.3,buck:3.3/0.9,buckboost:2.5}[mode];
+        show('bus',bus,'V');
+        show('shunt',amps,'A');
+        show('heat',amps*bus,'W');
+        put('status',(bus*10/10.02>=need?'Enough headroom':'Dropout risk')+' · check input rating');
+        view(1, panel(ComponentModels.diagram({
+                    width: 300, height: 185, title: "Positive surge shunt",
+                    parts: [
+                        {key: "vsource",x: 34,y: 91,label: "Bus",labelPos: "right"},
+                        {key: "resistor",x: 103,y: 44,label: "1.05 Ω"},
+                        {key: "zener",x: 157,y: 91,label: "TVS",rotate: 270},
+                        {key: "resistor",x: 264,y: 91,label: "Load",rotate: 90,labelPos: "left"},
+                        {key: "ground",x: 157,y: 142}
+                    ],
+                    wires: [
+                        [[34,66],[34,44],[78,44]],
+                        [[128,44],[264,44],[264,66]],
+                        [[157,44],[157,66]],
+                        [[34,116],[34,142],[264,142],[264,116]],
+                        [[157,116],[157,142]]
+                    ], dots: [[157,44],[157,142]]
+                }),
+            'Positive surge','The TVS cathode faces the positive rail. The series path includes an already conducting protection FET.'),
+            panel(art('Example battery events',txt(110,22,'Source voltage (V)'),line(25,142,277,142,K.steel,'end'),
+            A.poly([[27,107],[72,107],[72,132],[122,132],[122,107],[175,107],[188,42],[240,42],[254,107],[273,107]],{color:K.wire,width:2.5}),
+            txt(47,89,'13.5'),txt(96,118,'4'),txt(224,31,'40'),txt(97,163,'Crank'),txt(212,163,'Surge')),
+            'Separate tests','Time runs to the right. Durations are schematic.'));
+        view(2, panel(plot('Protected voltage (V)','0 V','40 V','0','40',x=>protectedBus(40*x)/40,source/40),
+            'Sweep the source','The slope decreases when the TVS conducts.'),
+            panel(plot('Shunt current (A)','0 V','40 V','0','20',x=>Math.max(0,(protectedBus(40*x)-knee)/0.07)/20,source/40),
+            'The price of a lower knee','More surge current flows through the TVS.'));
+        view(3, panel(art('Voltage definitions',txt(150,22,'SM8S24A · different tests'),
+            ...['24 V     stand-off','26.7–29.5 V     breakdown','38.9 V     clamp limit'].map((s,i)=>[block(29,36+i*47,242,35),txt(150,59+i*47,s,[K.ok,K.warn,K.hot][i])])),
+            'Read across the data sheet','The column headings specify the current and waveform.'),
+            panel(art('Pulse duration and heating',txt(150,23,'Equal power, different energy'),line(29,139,276,139,K.steel,'end'),
+            A.rect(48,55,15,83,{fill:K.warn}),A.rect(133,55,113,83,{fill:K.hot}),txt(56,163,'Short'),txt(188,163,'Long')),
+            'Area represents energy','For a flat pulse, energy equals power times duration.'));
+
+        const henries = 1e-6*v('auto-l'), farads = 1e-6*v('auto-c');
+        const f0 = 1/(2*Math.PI*Math.sqrt(henries*farads));
+        // Voltage division with Zseries = Rs + jωL and Yload = 1/R + jωC.
+        function gain(rs,f) {
+            const w = 2*Math.PI*f;
+            return 1/Math.hypot(1+rs/10-w*w*henries*farads, w*(henries/10+rs*farads));
         }
-
-        const yMax = event === 'dump' ? 70 : 20;
-
-        const axes = AD.drawAxes(ctx, w, h, {
-            xMin: 0,
-            xMax: totalTime,
-            yMin: 0,
-            yMax: yMax,
-            xLabel: 'Time',
-            yLabel: 'Voltage',
-            xUnit: 'ms',
-            yUnit: 'V',
-            xDivs: 10,
-            yDivs: 8
-        });
-
-        const N = 500;
-        const tData = [];
-        const vData = [];
-        const vClampedData = [];
-
-        const nominalV = 13.5;
-
-        for (let i = 0; i < N; i++) {
-            const t = (i / N) * totalTime;
-            tData.push(t);
-
-            let v = nominalV;
-
-            // Apply events
-            for (const evt of events) {
-                if (t >= evt.start && t < evt.start + evt.duration) {
-                    if (event === 'crank') {
-                        // Exponential dip and recovery
-                        const tEvt = t - evt.start;
-                        const dipTime = evt.duration * 0.3;
-                        if (tEvt < dipTime) {
-                            v = nominalV - (nominalV - evt.voltage) * (tEvt / dipTime);
-                        } else {
-                            v = evt.voltage + (nominalV - evt.voltage) * ((tEvt - dipTime) / (evt.duration - dipTime));
-                        }
-                    } else if (event === 'dump') {
-                        // Sharp spike with exponential decay
-                        const tEvt = t - evt.start;
-                        v = nominalV + (evt.voltage - nominalV) * Math.exp(-tEvt / (evt.duration * 0.3));
-                    } else {
-                        v = evt.voltage;
-                    }
-                }
-            }
-
-            vData.push(v);
-
-            // Clamped version (after TVS)
-            let vClamped = v;
-            if (v > clamp) {
-                vClamped = clamp + (v - clamp) * 0.1; // TVS has some dynamic impedance
-            }
-            vClampedData.push(vClamped);
+        function trace(rs,color) {
+            const point = f => [55+72*Math.log10(f/100),42+1.1*(20-20*Math.log10(gain(rs,f)))];
+            const samples = Array.from({length:241},(_,i)=>point(100*10**(i/80)));
+            return [A.poly(samples,{color,width:2}),disk(...point(f0),4,color)];
         }
-
-        // Plot unclamped (dashed)
-        if (event === 'dump') {
-            ctx.save();
-            ctx.setLineDash([5, 5]);
-            AD.plotData(ctx, axes, tData, vData, {
-                color: 'rgba(251, 113, 133, 0.5)',
-                lineWidth: 1
-            });
-            ctx.setLineDash([]);
-            ctx.restore();
-        }
-
-        // Plot clamped/actual voltage
-        AD.plotData(ctx, axes, tData, vClampedData, {
-            color: 'rgba(110, 231, 255, 0.95)',
-            lineWidth: 2
-        });
-
-        // Draw nominal range
-        ctx.save();
-        ctx.fillStyle = 'rgba(52, 211, 153, 0.1)';
-        const pt12 = axes.toCanvas(0, 12);
-        const pt16 = axes.toCanvas(0, 16);
-        ctx.fillRect(axes.left, pt16.y, axes.width, pt12.y - pt16.y);
-
-        ctx.strokeStyle = 'rgba(52, 211, 153, 0.5)';
-        ctx.setLineDash([3, 3]);
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(axes.left, pt12.y);
-        ctx.lineTo(axes.left + axes.width, pt12.y);
-        ctx.moveTo(axes.left, pt16.y);
-        ctx.lineTo(axes.left + axes.width, pt16.y);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
-
-        const legendItems = [
-            { color: 'rgba(110, 231, 255, 0.95)', label: 'Battery voltage (clamped)' },
-            { color: 'rgba(52, 211, 153, 0.5)', label: 'Normal operating range' }
-        ];
-        if (event === 'dump') {
-            legendItems.push({ color: 'rgba(251, 113, 133, 0.5)', label: 'Unclamped transient' });
-        }
-
-        AD.drawLegend(ctx, axes.left + 10, axes.top + 15, legendItems);
+        show('resonance',f0/1000,'kHz');
+        show('transfer',gain(0.05,f0),'V/V');
+        view(4, panel(ComponentModels.diagram({
+                    width: 300, height: 209, title: "Filter small-signal model",
+                    parts: [
+                        {key: "port",x: 32,y: 56,label: "In",rotate: 180,labelPos: "bottom"},
+                        {key: "resistor",x: 85,y: 56,label: "Rs"},
+                        {key: "inductor",x: 155,y: 56,label: "L"},
+                        {key: "capacitor",x: 192,y: 118,label: "C",rotate: 90,labelPos: "left"},
+                        {key: "resistor",x: 261,y: 118,label: "10 Ω",rotate: 90,labelPos: "left"},
+                        {key: "ground",x: 192,y: 172}
+                    ],
+                    wires: [
+                        [[47,56],[60,56]],
+                        [[110,56],[130,56]],
+                        [[180,56],[261,56],[261,93]],
+                        [[192,56],[192,93]],
+                        [[192,143],[192,172]],
+                        [[261,143],[261,172],[192,172]]
+                    ], dots: [[192,56],[192,172]]
+                }),
+            'Small ripple at the input','Read the output across 10 Ω. The TVS is inactive.'),
+            panel(art('Input voltage transfer in decibels',txt(150,21,'Voltage gain (dB)'),
+                line(55,42,55,130,K.steel),line(55,64,274,64,K.steel),
+                txt(27,46,'+20'),txt(27,69,'0'),txt(27,133,'−60'),
+                trace(0.05,K.wire),trace(1.07,K.warn),
+                ...['0.1','1','10','100'].map((s,i)=>txt(55+i*72,148,s)),txt(150,170,'Frequency (kHz)')),
+            'Cyan 0.05 Ω · amber 1.07 Ω','The dots mark the ideal LC frequency. Loading can move the peak or remove it.'));
     }
+    ranges.forEach(id => el(id).addEventListener('input', draw));
+    el('auto-event').addEventListener('change', draw);
+    el('auto-reg').addEventListener('change', draw);
+    draw();
 
-    ['auto-event', 'auto-clamp', 'auto-reg'].forEach(id => {
-        document.getElementById(id).addEventListener('change', update);
-    });
-
-    update();
-
-    
-
-    new ChecklistWidget('checklist-container', {
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('checklist-container', {
         lessonKey: 'm18l2',
         items: [
-            'Select TVS for ISO 7637 load dump',
-            'Handle cold crank voltage dip',
-            'Include reverse polarity protection',
-            'Use AEC-Q components for automotive',
-            'Test at temperature extremes (-40 to +125°C)'
+            "Check cold start at the converter pins",
+            "Rate the FET and suppressor for the same event",
+            "Verify negative transients separately",
+            "Measure the input filter response under load"
         ]
     });
-
-    new ExerciseWidget('exercise-container', {
-        id: 'SC2-1',
-        type: 'choice',
-        question: 'During cold crank, battery voltage drops to 6V for 200ms. You need to maintain 3.3V output. What regulator type is best?',
-        options: [
-            { id: 'a', text: 'LDO with 0.5V dropout', correct: false },
-            { id: 'b', text: 'Buck converter (step-down only)', correct: false },
-            { id: 'c', text: 'Buck-boost converter', correct: true },
-            { id: 'd', text: 'Boost converter', correct: false }
-        ],
-        solution: 'A buck-boost can regulate 3.3V from inputs below and above 3.3V.',
-        explanation: 'During crank, Vin=6V > Vout=3.3V, so buck works. But if Vin drops to 4V, you need boost. Buck-boost handles the full range from 4V to 16V.'
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('exercise-container', {
+        exercises: [
+            { id: 'SC2-1', type: 'numeric', question: "A 3.3 V rail has a worst-case dropout of 1 V. What input voltage just meets this limit?",
+              expected: 4.3, tolerance: 0.01, unit: 'V',
+              hint: "Add dropout to output.", solution: "3.3 V plus 1 V gives 4.3 V. A 6 V input can be sufficient." },
+            { id: 'SC2-2', type: 'numeric', question: "How much energy does a flat 30 V, 10 A clamp pulse deposit in 200 ms?",
+              expected: 60, tolerance: 0.1, unit: 'J',
+              hint: "Convert milliseconds to seconds.", solution: "300 W for 0.2 s gives 60 J." }
+        ]
     });
-})();
-
-// Auto Protection Canvas
-(function(){AD.Schematic.inputProtectionTemplate(document.getElementById('auto-input-protection'));})();
-/* What a correct build reads, and what to do to it next. Every number
-   below is derived from the values in the build table above - if it cannot
-   be derived from what is on this page, it does not belong here. */
-(function () {
-    if (typeof SimCheckWidget === 'undefined') return;
-    new SimCheckWidget('m18l02-verified-practice', { id: 'm18l02-verified-practice',
-        title: 'Read the bus before and during the load dump',
-        intro: 'The pulse source has no single DC value, so each probe holds VDUMP at one level. The 200 ms plateau is far longer than the 10 uH / 100 uF filter settles, so the DC answer is the plateau value. Tolerances refer to the straight-line TVS fit in the table.',
+    if (typeof SimCheckWidget !== 'undefined') new SimCheckWidget('m18l02-verified-practice', {
+        id: 'm18l02-verified-practice', title: 'Check the operating points', intro: 'Start each check from the fixed circuit above. On a narrow screen, scroll the table across to enter your readings.',
         probes: [
             { id: 'rest',
                 label: 'VDUMP = 0 V DC: regulator input, V(filt2)',
@@ -517,7 +242,7 @@
                 expect: '12.1951',
                 unit: 'V',
                 tol: 0.002,
-                why: '13.5 V x 10/(10 + 1 + 0.05 + 0.02). The generator Ri sags the bus by 1.2 V before any pulse arrives.',
+                why: "The inductor is a short at DC. The three series resistances total 1.07 Ω before the 10 Ω load.",
                 dcValues: { VDUMP: '0 V DC' }
             },
             { id: 'clamp',
@@ -527,7 +252,7 @@
                 expect: '30.531',
                 unit: 'V',
                 tol: 0.02,
-                why: '26.7 V + 50.7 A x 70 mohm = 30.25 V, plus the junction rising above its 1 mA knee.',
+                why: "The diode conducts most of the surge. The inductor feeds about 3.05 A to the load.",
                 dcValues: { VDUMP: '73.5 V DC' }
             },
             { id: 'ri',
@@ -537,7 +262,7 @@
                 expect: '53.780',
                 unit: 'V',
                 tol: 0.05,
-                why: 'Divide by 1 ohm: 53.8 A. The load takes 3.05 A, so 50.7 A goes through the TVS, about 1.55 kW.',
+                why: "The voltage across 1 Ω in volts equals source current in amperes. Check that it also accounts for the 50 mΩ FET.",
                 dcValues: { VDUMP: '73.5 V DC' }
             },
             { id: 'lowri',
@@ -547,23 +272,14 @@
                 expect: '33.563',
                 unit: 'V',
                 tol: 0.02,
-                why: 'The lowest Ri the standard allows: about 97 A from the generator and 94 A in the TVS, over 3 kW. The clamp moves by 3 V; the dissipation doubles.',
+                why: "Reducing generator resistance increases current and the voltage across the diode series resistance.",
                 dcValues: { VDUMP: '73.5 V DC', RI: '0.5 ohm' }
             }
         ],
         experiments: [
-            { action: 'Turn D_TVS round, anode on prot, with no pulse.',
-                expect: 'The bus collapses to one forward drop and about 12 A flows from the 13.5 V level.',
-                why: 'Only Ri limits it. On a vehicle there is no Ri, and the fuse or the TVS opens.'
-            },
-            { action: 'Restore it, hold VDUMP at 0 V, set VBATT to 24 V for the jump-start test, and change D_TVS to Zener Diode, 17.8 V, rz = 70 mohm (a 16 V stand-off part).',
-                expect: 'V(prot) clamps near 18.3 V and the TVS carries about 3.6 A: roughly 66 W.',
-                why: 'For 60 seconds, against a part whose steady dissipation rating is 8 W on an infinite heatsink. Stand-off is chosen from sustained abnormal voltages, not from the nominal rail.'
-            },
-            { action: 'Restore the 26.7 V part and set RI to 4 ohm.',
-                expect: 'The clamp falls to about 27.8 V and the TVS current to about 11.9 A.',
-                why: 'The generator source impedance sets the energy. State Ri with every load-dump requirement.'
-            }
+            { action: "Set VDUMP to zero and reverse D_TVS.", expect: "The positive bus collapses.", why: "The diode is now forward biased." },
+            { action: "Hold VDUMP at 73.5 V and increase RI to 4 Ω.", expect: "The clamp voltage falls.", why: "The generator can deliver less current." },
+            { action: "Hold VBATT at 24 V with VDUMP zero. Lower breakdown to 17.8 V.", expect: "The clamp conducts continuously.", why: "Check sustained heating separately." }
         ]
     });
 })();

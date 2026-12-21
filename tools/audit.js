@@ -35,6 +35,7 @@ const GATING = [
     ['test-grid-texas.js', 'inertia, ERCOT, 2021 storm and AEP figures match their sources and separate calculations'],
     ['test-figure-quality.js', 'Canvas typeface and resolution, resize and standalone build'],
     ['test-emc-figures.js', 'EMC figures, circuit models, units and control limits'],
+    ['test-astra-module-18.js', 'Sensor interfaces, figures, limits and worked results'],
     ['test-astra-module-22.js', 'EMC scope, source labels and distance conversion'],
     ['test-grid-figures.js', 'labels in the grid drawings lie inside the picture, apart, clear of lines and readable on a phone, at every control setting'],
     ['test-grid-terms.js', 'every abbreviation in the grid lessons is spelled out where it is first used, or earlier'],

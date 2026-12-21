@@ -1,663 +1,223 @@
-<!-- Module 18, Lesson 3: Precision RTD Temperature Measurement -->
 <div class="lesson-content" data-module="18" data-lesson="3">
-
     <div class="card">
         <h2>Scenario: Precision RTD Temperature Measurement</h2>
-        <p>Design a PT100 RTD interface with 0.1°C accuracy over -50°C to +200°C range. This requires careful attention to excitation current, lead resistance, and signal conditioning.</p>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Sensor</div>
-                <div class="v">PT100 (100Ω @ 0°C)</div>
-            </div>
-            <div class="box">
-                <div class="k">Sensitivity</div>
-                <div class="v">0.385Ω/°C</div>
-            </div>
-            <div class="box">
-                <div class="k">Target Accuracy</div>
-                <div class="v">±0.1°C</div>
-            </div>
-        </div>
-
-        <div class="notice">
-            <strong>Key Challenge:</strong> 0.1°C accuracy requires measuring 0.0385Ω change (38.5mΩ). With 1mA excitation, this is 38.5µV - easily swamped by noise, offset, and lead resistance errors.
-        </div>
+        <div id="picture-1"></div>
+        <p>A resistance temperature detector (RTD) converts temperature into resistance. A Pt100 has a nominal resistance of 100 Ω at 0 °C. Drive it with a known current and read the voltage at the sensing element.</p>
+        <p><strong>Try it.</strong> Follow the current through the RTD and reference. If both voltages use the same current, their ratio is RRTD / Rref.</p>
+        <details><summary>Why measure the reference as well?</summary><p>The ratio removes common current error. An analog-to-digital converter (ADC) can do this by using the drop across the reference resistor as its reference voltage. It still depends on the reference resistor, amplifier gain and the timing of the two readings.</p></details>
     </div>
 
     <div class="card">
-        <h3>Interactive: RTD Signal Chain</h3>
-
+        <h3>Separate the leads from the element</h3>
+        <div id="picture-2"></div>
+        <p>Two wires measure R + 2r for equal leads of resistance r. A compensated three-wire circuit subtracts a matching lead drop. Simply adding a third lead does not perform this subtraction. Four wires let a high-impedance input sense directly at the RTD.</p>
         <div class="controls">
-            <div class="c3">
-                <label for="rtd-temp">Temperature (°C)</label>
-                <input type="range" id="rtd-temp" min="-50" max="200" step="1" value="25">
-                <span id="rtd-temp-val" class="mono">25°C</span>
-            </div>
-            <div class="c3">
-                <label for="rtd-iex">Excitation (mA)</label>
-                <input type="range" id="rtd-iex" min="0.1" max="2" step="0.1" value="1">
-                <span id="rtd-iex-val" class="mono">1mA</span>
-            </div>
-            <div class="c3">
-                <label for="rtd-wire">Wiring Config</label>
-                <select id="rtd-wire">
-                    <option value="2">2-wire</option>
-                    <option value="3" selected>3-wire</option>
-                    <option value="4">4-wire (Kelvin)</option>
-                </select>
-            </div>
-            <div class="c3">
-                <label for="rtd-rlead">Lead R (Ω each)</label>
-                <input type="range" id="rtd-rlead" min="0" max="5" step="0.1" value="1">
-                <span id="rtd-rlead-val" class="mono">1Ω</span>
-            </div>
+            <label for="rtd-temp">Element (°C) <input type="range" id="rtd-temp" min="-50" max="200" step="1" value="25"><span class="range-value" id="rtd-temp-val"></span></label>
+            <label for="rtd-iex">Excitation (mA) <input type="range" id="rtd-iex" min="0.1" max="2" step="0.1" value="1"><span class="range-value" id="rtd-iex-val"></span></label>
+            <label for="rtd-rlead">Each lead (Ω) <input type="range" id="rtd-rlead" min="0" max="5" step="0.1" value="1"><span class="range-value" id="rtd-rlead-val"></span></label>
+            <label for="rtd-wire">Connection <select id="rtd-wire"><option value="2">Two wires</option><option value="3" selected>Three wires</option><option value="4">Four wires</option></select></label>
         </div>
-
-        <div class="canvas-wrap">
-            <canvas id="rtd-canvas" width="980" height="280"></canvas>
-        </div>
-
         <div class="kv">
-            <div class="box">
-                <div class="k">RTD Resistance</div>
-                <div class="v mono" id="rtd-r">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Signal Voltage</div>
-                <div class="v mono" id="rtd-v">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Lead Error</div>
-                <div class="v mono" id="rtd-err">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Self-Heating</div>
-                <div class="v mono" id="rtd-heat">—</div>
-            </div>
+            <div class="box">Element voltage <strong id="sensor"></strong></div>
+            <div class="box">Force terminals <strong id="force"></strong></div>
+            <div class="box">Indicated resistance <strong id="measured"></strong></div>
+            <div class="box">Lead error <strong id="error"></strong></div>
         </div>
+        <p><strong>Try it.</strong> Select two wires. Increase the lead resistance, then change to four. The force voltage still includes the leads.</p>
+        <details><summary>What survives three-wire compensation?</summary><p>A difference of 0.1 Ω between the compensated leads leaves about 0.26 °C error near 0 °C on a Pt100. Excitation mismatch and input currents also matter.</p></details>
     </div>
 
     <div class="card">
-        <h3>Wiring Configurations</h3>
-        <div class="diagram-container">
-            <canvas id="rtd-wiring-canvas" width="800" height="450" style="width:100%;max-width:800px;background:#0d1117;border-radius:8px;"></canvas>
+        <h3>Pay for signal with heat</h3>
+        <div id="picture-3"></div>
+        <p>For an illustrative 50 °C/W installation, the first estimate is ΔT ≈ 50 × current² × R with current in amperes. The lead error above excludes heating. Assume 3 V available for the sensor and leads and allow 0.1 °C rise.</p>
+        <div class="kv">
+            <div class="box">Estimated rise <strong id="rise"></strong></div>
+            <div class="box">Operating point <strong id="rtd-note"></strong></div>
         </div>
-
-        <div class="warn">
-            <strong>3-Wire Assumption:</strong> 3-wire compensation assumes Rlead1 = Rlead2. Use matched cables and connectors. For critical applications, use 4-wire.
-        </div>
+        <p><strong>Try it.</strong> Double the current from 1 to 2 mA. The useful voltage doubles and heating quadruples. Check the sensor in its actual medium or pulse the excitation and allow settling.</p>
+        <details><summary>How is resistance converted back to temperature?</summary><p>The nominal Callendar–Van Dusen curve is R/R₀ = 1 + AT + BT², adding C(T − 100)T³ below zero. For T in °C, A = 0.0039083, B = −5.775 × 10⁻⁷ and C = −4.183 × 10⁻¹². The calculator searches this curve from −200 to 850 °C. <strong>Holds when</strong> the element follows this curve. <strong>Breaks when</strong> the sensor is outside its own range or the source cannot force the requested current. Use the probe calibration for precision work.</p></details>
     </div>
 
     <div class="card">
-        <h3>Error Sources</h3>
-
-        <table class="table">
-            <tr>
-                <th>Error Source</th>
-                <th>Typical Magnitude</th>
-                <th>Mitigation</th>
-            </tr>
-            <tr>
-                <td>Lead resistance</td>
-                <td>1-10Ω per wire</td>
-                <td>3-wire or 4-wire compensation</td>
-            </tr>
-            <tr>
-                <td>Self-heating</td>
-                <td>0.1-1°C with 1mA</td>
-                <td>Reduce excitation, pulsed measurement</td>
-            </tr>
-            <tr>
-                <td>Reference current</td>
-                <td>0.1-1% drift</td>
-                <td>Ratiometric measurement</td>
-            </tr>
-            <tr>
-                <td>Amplifier offset</td>
-                <td>10-100µV</td>
-                <td>Chopper amp or calibration</td>
-            </tr>
-            <tr>
-                <td>ADC noise</td>
-                <td>1-10 LSB</td>
-                <td>Oversampling and averaging</td>
-            </tr>
-        </table>
-    </div>
-
-        <div class="card">
         <h3>Build it in Circuit Toy</h3>
-        <p>The interactives above are models with the physics written into them.
-        To put this circuit in front of a real solver, build it in
-        <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-        from the table below. Node names are just labels &mdash; anything
-        sharing a name is one wire.</p>
-
-        <p><strong>RTD Signal Conditioning</strong></p>
-
+        <p>Use <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> for this separate simulation. A repeated node name means the same wire. Use a fixed 109.63 Ω test resistor. This is the simple straight-line approximation at 25 °C. The nominal platinum curve gives 109.735 Ω. RLEAD1 and RLEAD2 here are the sense leads only.</p>
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
                 <tbody>
-                    <tr><td class="mono">IEX</td><td>Current source</td><td>1&nbsp;mA DC</td><td>from ground to <span class="mono">rtd_hi</span></td></tr>
-                    <tr><td class="mono">RRTD</td><td>Resistor</td><td>109.63&nbsp;&Omega;</td><td>between <span class="mono">rtd_hi</span> and <span class="mono">rtd_lo</span></td></tr>
-                    <tr><td class="mono">RLEAD1</td><td>Resistor</td><td>1&nbsp;&Omega;</td><td>between <span class="mono">rtd_hi</span> and <span class="mono">sense_hi</span></td></tr>
-                    <tr><td class="mono">RLEAD2</td><td>Resistor</td><td>1&nbsp;&Omega;</td><td>between <span class="mono">rtd_lo</span> and <span class="mono">sense_lo</span></td></tr>
-                    <tr><td class="mono">EAMP</td><td>Controlled source</td><td>10</td><td>output <span class="mono">amp_out</span> to ground, sensing <span class="mono">sense_hi</span> to <span class="mono">sense_lo</span></td></tr>
-                    <tr><td class="mono">RFILT</td><td>Resistor</td><td>1&nbsp;k&Omega;</td><td>between <span class="mono">amp_out</span> and <span class="mono">adc_in</span></td></tr>
-                    <tr><td class="mono">CFILT</td><td>Capacitor</td><td>100&nbsp;nF</td><td>between <span class="mono">adc_in</span> and ground</td></tr>
-                    <tr><td class="mono">RREF</td><td>Resistor</td><td>1&nbsp;k&Omega;</td><td>between <span class="mono">rtd_lo</span> and ground <em>(the excitation returns through here &mdash; that is what makes the reading ratiometric)</em></td></tr>
+                    <tr><td>IEX</td><td>Current source</td><td>1&nbsp;mA DC</td><td>from ground to rtd_hi</td></tr>
+                    <tr><td>RRTD</td><td>Resistor</td><td>109.63&nbsp;&Omega;</td><td>between rtd_hi and rtd_lo</td></tr>
+                    <tr><td>RLEAD1</td><td>Resistor</td><td>1&nbsp;&Omega;</td><td>between rtd_hi and sense_hi</td></tr>
+                    <tr><td>RLEAD2</td><td>Resistor</td><td>1&nbsp;&Omega;</td><td>between rtd_lo and sense_lo</td></tr>
+                    <tr><td>EAMP</td><td>Controlled source</td><td>10</td><td>output amp_out to ground, sensing sense_hi to sense_lo</td></tr>
+                    <tr><td>RFILT</td><td>Resistor</td><td>1&nbsp;k&Omega;</td><td>between amp_out and adc_in</td></tr>
+                    <tr><td>CFILT</td><td>Capacitor</td><td>100&nbsp;nF</td><td>between adc_in and ground</td></tr>
+                    <tr><td>RREF</td><td>Resistor</td><td>1&nbsp;k&Omega;</td><td>between rtd_lo and ground <em>(the excitation returns through here &mdash; that is what makes the reading ratiometric)</em></td></tr>
                 </tbody>
             </table>
         </div>
-
-        <p><strong>What to run:</strong> a <strong>DC sweep</strong> of <span class="mono">IEX</span> from 500&nbsp;&micro; to 1.50&nbsp;m.</p>
-        <p><strong>What to watch:</strong> <span class="mono">V(amp_out)</span>, <span class="mono">V(adc_in)</span>, <span class="mono">V(rtd_lo)</span> &mdash; the last one is the drop across RREF, and it is the measurement's own reference.</p>
-        <p>The two sense leads carry no current, because EAMP's inputs take none. That is the entire point of a Kelvin connection: RLEAD1 and RLEAD2 are in the circuit and drop nothing, so their 1&nbsp;&Omega; &mdash; almost 1% of a Pt100 at 0&nbsp;&deg;C, which would be two and a half degrees of error &mdash; disappears from the answer. Sweep them from 1&nbsp;&Omega; to 100&nbsp;&Omega; and watch V(amp_out) not move.</p>
-
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
-
+        <p>Run DC and probe V(adc_in). The ideal gain of ten produces 1.0963 V against a 1 V reference. A converter restricted to 0 through Vref would clip. Reduce gain or select a compatible input range. The 1 kΩ and 100 nF filter has a 100 µs time constant for an unloaded output.</p>
         <div id="m18l03-rtd"></div>
     </div>
 
     <div class="card">
-        <h3>Design Checklist</h3>
+        <h3>Design checklist</h3>
         <div id="checklist-container"></div>
     </div>
-
     <div class="card">
-        <h3>Practice Exercise</h3>
+        <h3>Practice exercises</h3>
         <div id="exercise-container"></div>
     </div>
-
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.ti.com/lit/an/sbaa275a/sbaa275a.pdf" target="_blank" rel="noopener">TI, SBAA275A §1.1 and wiring circuits, platinum coefficients and lead compensation</a></li>
+            <li><a href="https://webstore.iec.ch/en/publication/63753" target="_blank" rel="noopener">IEC 60751, scope of industrial platinum sensors</a></li>
+        </ul>
+    </div>
 </div>
 
 <script>
-(function() {
-    const canvas = document.getElementById('rtd-canvas');
-    const ctx = canvas.getContext('2d');
-
-    // PT100 Callendar-Van Dusen coefficients
-    const R0 = 100; // Ω at 0°C
-    const alpha = 0.00385;
-    const A = 3.9083e-3;
-    const B = -5.775e-7;
-
-    function rtdResistance(temp) {
-        // Simplified linear for positive temps
-        return R0 * (1 + alpha * temp);
+(function () {
+    'use strict';
+    if (!window.GridArt || !window.ComponentModels) return;
+    const A = window.GridArt, K = A.INK;
+    const el = id => document.getElementById(id);
+    const v = id => +el(id).value;
+    const put = (id, s) => { el(id).textContent = s; };
+    const show = (id, x, unit) => put(id, x.toFixed(4) + ' ' + unit);
+    const panel = (svg, title, text) => ({ svg, title, text });
+    const view = (i, ...items) => A.panels('picture-' + i, items);
+    const art = (title, ...marks) => A.svg(300, 180, title, ...marks);
+    const txt = (x, y, s, color = K.text) => A.text(x, y, s, { size: 14, color });
+    const line = (a, b, x, y, color = K.wire, arrow) => A.line(a, b, x, y, { color, width: 2, arrow });
+    const block = (x, y, w, h, color = K.steel) => A.rect(x, y, w, h, { color, fill: K.fill });
+    const disk = (x, y, r, color) => A.circle(x, y, r, { fill: color });
+    const clip = x => Math.min(1, Math.max(0, x));
+    // Normalised horizontal and vertical coordinates. Labels give the physical scales.
+    function plot(title, left, right, low, high, curve, at) {
+        const X = t => 55 + 218*t, Y = t => 138 - 96*clip(t);
+        const points = Array.from({length: 101}, (_,i) => [X(i/100), Y(curve(i/100))]);
+        return art(title, txt(150,20,title), line(55,39,55,138,K.steel), line(55,138,278,138,K.steel),
+            txt(26,48,high,K.soft), txt(26,142,low,K.soft), txt(62,163,left), txt(243,163,right),
+            A.poly(points,{color:K.wire,width:2.5}), disk(X(at),Y(curve(at)),5,K.warn));
+    }
+    // Nominal platinum curve. Invert only over the defined temperature range.
+    function resistance(r0, t) {
+        const belowZero = t < 0 ? -4.183e-12*(t-100)*t*t*t : 0;
+        return r0*(1 + 3.9083e-3*t - 5.775e-7*t*t + belowZero);
+    }
+    function temperature(r0, ohms) {
+        let a = -200, b = 850;
+        if (ohms < resistance(r0,a) || ohms > resistance(r0,b)) return null;
+        for (let i=0; i<48; ++i) {
+            const mid = (a+b)/2;
+            if (resistance(r0,mid)<ohms) a=mid;
+            else b=mid;
+        }
+        return (a+b)/2;
     }
 
-    function update() {
-        const temp = AD.num('rtd-temp');
-        const iex = AD.num('rtd-iex');
-        const wire = document.getElementById('rtd-wire').value;
-        const rlead = AD.num('rtd-rlead');
+    const ranges = ["rtd-temp", "rtd-iex", "rtd-rlead"];
+    function draw() {
+        ranges.forEach(id => put(id + '-val', el(id).value));
+        const r0 = 100, wires = v('rtd-wire'), end = 200, maxI = 2, scale = 200;
+        const t = v('rtd-temp'), current = v('rtd-iex'), lead = v('rtd-rlead');
+        const r = resistance(r0,t), terminal = (r+2*lead)*current;
+        const measured = r + (wires===2 ? 2*lead : 0), indicated = temperature(r0,measured);
+        const warm = 50*r*(current/1000)**2;
+        show('sensor',r*current,'mV');
+        show('force',terminal,'mV');
+        show('measured',measured,'Ω');
+        put('error',indicated===null?'Outside curve':(indicated-t).toFixed(3)+' °C');
+        show('rise',warm,'°C');
+        put('rtd-note',terminal>3000?'Insufficient headroom · requested values only':
+            warm>0.1?'Self-heating exceeds 0.1 °C':'Within example limits');
 
-        document.getElementById('rtd-temp-val').textContent = temp + '°C';
-        document.getElementById('rtd-iex-val').textContent = iex + 'mA';
-        document.getElementById('rtd-rlead-val').textContent = rlead + 'Ω';
-
-        const rRtd = rtdResistance(temp);
-        document.getElementById('rtd-r').textContent = rRtd.toFixed(2) + 'Ω';
-
-        // Signal voltage
-        const vSig = rRtd * iex / 1000;
-        document.getElementById('rtd-v').textContent = (vSig * 1000).toFixed(2) + 'mV';
-
-        // Lead resistance error
-        let leadError;
-        if (wire === '2') {
-            leadError = 2 * rlead; // Both leads add
-        } else if (wire === '3') {
-            leadError = 0.1 * rlead; // ~10% mismatch assumed
-        } else {
-            leadError = 0; // 4-wire eliminates it
-        }
-        const tempError = leadError / 0.385;
-        document.getElementById('rtd-err').textContent =
-            leadError.toFixed(2) + 'Ω (' + tempError.toFixed(1) + '°C)';
-
-        // Self-heating (assuming 0.5°C/mW typical for small RTD)
-        const power = iex * iex * rRtd / 1000; // mW
-        const selfHeat = power * 0.5;
-        document.getElementById('rtd-heat').textContent =
-            power.toFixed(2) + 'mW (' + selfHeat.toFixed(2) + '°C)';
-
-        plotRTD(temp, iex, wire, rlead);
+        view(1, panel(ComponentModels.diagram({
+                    width: 300, height: 241, title: "Kelvin sense and series reference",
+                    parts: [
+                        {key: "isource",x: 38,y: 110,label: "Bias",labelPos: "right"},
+                        {key: "resistor",x: 155,y: 80,label: "RTD",rotate: 90,labelPos: "left"},
+                        {key: "resistor",x: 155,y: 171,label: "Ref",rotate: 90},
+                        {key: "port",x: 249,y: 36,label: "Sense +", labelPos: "bottom"},
+                        {key: "port",x: 249,y: 125,label: "Sense −"},
+                        {key: "ground",x: 155,y: 211}
+                    ],
+                    wires: [
+                        [[38,85],[38,36],[234,36]],
+                        [[155,36],[155,55]],
+                        [[155,105],[155,146]],
+                        [[155,125],[234,125]],
+                        [[155,196],[155,211]],
+                        [[38,135],[38,211],[155,211]]
+                    ], dots: [[155,36],[155,125],[155,211]]
+                }),
+            'Four-wire reference circuit','The force loop carries the bias current. Separate sense taps read the element.'),
+            panel(plot('Nominal resistance (Ω)','−50 °C',end+' °C','0',scale,
+                x=>resistance(r0,-50+x*(end+50))/scale,(t+50)/(end+50)),
+            'Platinum curve','The dot marks the selected temperature.'));
+        view(2, panel(art('Which resistance is included?',txt(150,23,wires+'-wire reading'),
+            ...['Outward lead','Platinum','Return lead'].map((s,i)=>[block(17,39+45*i,266,34,i===1||wires===2?K.wire:K.steel),
+                txt(92,61+45*i,s),txt(218,61+45*i,i===1?r.toFixed(2)+' Ω':wires===2?lead+' Ω':wires===3?'Cancelled':'Excluded',K.wire)])),
+            'Resistance seen by the meter','Three-wire cancellation assumes matched paths.'),
+            panel(plot('RTD voltage (mV)','0 mA',maxI+' mA','0',Math.ceil(r*maxI),x=>x*r*maxI/Math.ceil(r*maxI),current/maxI),
+            'Signal grows with current','Only the voltage between the element terminals is shown.'));
+        view(3, panel(plot('Heating (m°C)','0 mA',maxI+' mA','0',Math.ceil(0.05*r*maxI**2),
+                x=>0.05*r*(maxI*x)**2/Math.ceil(0.05*r*maxI**2),current/maxI),
+            'The cost of more signal','A first estimate at fixed resistance. Multiply millidegrees by 0.001 to get °C.'),
+            panel(art('Available excitation voltage',txt(150,23,'Voltage across both leads + RTD'),
+                block(28,56,244,36),A.rect(29,57,242*clip(terminal/3000),34,{fill:terminal>3000?K.hot:K.ok}),
+                txt(150,120,(terminal/1000).toFixed(3)+' V requested'),txt(150,150,'3 V available',K.soft)),
+            'Current-source compliance','This is the voltage left after the reference and current source take their share.'));
     }
+    ranges.forEach(id => el(id).addEventListener('input', draw));
+    el('rtd-wire').addEventListener('change', draw);
+    draw();
 
-    function plotRTD(currentTemp, iex, wire, rlead) {
-        const w = canvas.width;
-        const h = canvas.height;
-
-        const tempMin = -50;
-        const tempMax = 200;
-
-        const rMin = rtdResistance(tempMin);
-        const rMax = rtdResistance(tempMax);
-
-        const axes = AD.drawAxes(ctx, w, h, {
-            xMin: tempMin,
-            xMax: tempMax,
-            yMin: rMin * 0.9,
-            yMax: rMax * 1.1,
-            xLabel: 'Temperature',
-            yLabel: 'Resistance',
-            xUnit: '°C',
-            yUnit: 'Ω',
-            xDivs: 10,
-            yDivs: 6
-        });
-
-        const N = 200;
-        const tData = [];
-        const rData = [];
-        const rMeasData = [];
-
-        // Lead resistance addition
-        let leadAdd = 0;
-        if (wire === '2') leadAdd = 2 * rlead;
-        else if (wire === '3') leadAdd = 0.1 * rlead;
-
-        for (let i = 0; i < N; i++) {
-            const temp = tempMin + (i / N) * (tempMax - tempMin);
-            tData.push(temp);
-            rData.push(rtdResistance(temp));
-            rMeasData.push(rtdResistance(temp) + leadAdd);
-        }
-
-        // Plot true resistance
-        AD.plotData(ctx, axes, tData, rData, {
-            color: 'rgba(52, 211, 153, 0.95)',
-            lineWidth: 2
-        });
-
-        // Plot measured resistance (with lead error)
-        if (leadAdd > 0.1) {
-            AD.plotData(ctx, axes, tData, rMeasData, {
-                color: 'rgba(251, 113, 133, 0.8)',
-                lineWidth: 2
-            });
-        }
-
-        // Mark current operating point
-        const currentR = rtdResistance(currentTemp);
-        const opPt = axes.toCanvas(currentTemp, currentR);
-
-        ctx.save();
-        ctx.fillStyle = 'rgba(110, 231, 255, 0.95)';
-        ctx.beginPath();
-        ctx.arc(opPt.x, opPt.y, 8, 0, 2 * Math.PI);
-        ctx.fill();
-
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
-        ctx.font = '10px ui-sans-serif';
-        ctx.fillText(currentTemp + '°C: ' + currentR.toFixed(1) + 'Ω', opPt.x + 12, opPt.y + 4);
-        ctx.restore();
-
-        const legendItems = [
-            { color: 'rgba(52, 211, 153, 0.95)', label: 'True RTD resistance' }
-        ];
-        if (leadAdd > 0.1) {
-            legendItems.push({ color: 'rgba(251, 113, 133, 0.8)', label: 'With lead error' });
-        }
-
-        AD.drawLegend(ctx, axes.left + 10, axes.top + 15, legendItems);
-    }
-
-    ['rtd-temp', 'rtd-iex', 'rtd-wire', 'rtd-rlead'].forEach(id => {
-        document.getElementById(id).addEventListener('input', update);
-    });
-
-    update();
-
-    
-
-    new ChecklistWidget('checklist-container', {
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('checklist-container', {
         lessonKey: 'm18l3',
         items: [
-            'Use 3-wire or 4-wire for lead compensation',
-            'Limit excitation to reduce self-heating',
-            'Use ratiometric measurement',
-            'Apply linearization for wide temp range',
-            'Shield signal wires from noise'
+            "Set a lead-error budget",
+            "Allow compliance for leads and reference",
+            "Verify settling before sampling",
+            "Check self-heating in the final mounting"
         ]
     });
-
-    new ExerciseWidget('exercise-container', {
-        id: 'SC3-1',
-        type: 'numeric',
-        question: 'A PT100 reads 119.4Ω in a 2-wire configuration with 0.5Ω lead resistance per wire. What is the true RTD resistance?',
-        hint: 'In 2-wire, both leads add to the measurement',
-        expected: 118.4,
-        tolerance: 0.05,
-        unit: 'Ω',
-        solution: 'Rmeas = Rrtd + 2×Rlead → Rrtd = 119.4 - 2×0.5 = 118.4Ω',
-        explanation: '118.4Ω corresponds to (118.4-100)/0.385 = 47.8°C. The 1Ω lead error would have indicated 50.4°C - a 2.6°C error!'
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('exercise-container', {
+        exercises: [
+            { id: 'SC3-1', type: 'numeric', question: "A two-wire Pt100 reads 119.4 Ω. Each lead adds 0.5 Ω. Find the sensor resistance.",
+              expected: 118.4, tolerance: 0.01, unit: 'Ω',
+              hint: "Remove both leads.", solution: "119.4 − 1.0 gives 118.4 Ω." },
+            { id: 'SC3-2', type: 'numeric', question: "A 1 mA source drives a 100 Ω element through two 1 Ω leads. What is the four-wire sense voltage in mV?",
+              expected: 100, tolerance: 0.01, unit: 'mV',
+              hint: "Use the voltage between the taps.", solution: "The element drops 100 mV. The force pair needs 102 mV." }
+        ]
     });
-})();
-
-// RTD Wiring Configurations Canvas
-(function() {
-    const canvas = document.getElementById('rtd-wiring-canvas');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const TEK = { ch1: '#FFFF00', ch2: '#00FFFF', ch3: '#FF66FF', ch4: '#00FF00' };
-
-    ctx.fillStyle = '#0d1117';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    // Title
-    ctx.fillStyle = TEK.ch1;
-    ctx.font = 'bold 14px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('RTD Wiring Configurations', 30, 30);
-
-    // Helper function to draw RTD symbol
-    function drawRTD(x, y) {
-        ctx.strokeStyle = TEK.ch2;
-        ctx.lineWidth = 2;
-        ctx.strokeRect(x - 20, y - 15, 40, 30);
-        ctx.fillStyle = '#e6edf3';
-        ctx.font = '10px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText('RTD', x, y + 5);
-    }
-
-    // 2-Wire Configuration
-    ctx.fillStyle = TEK.ch3;
-    ctx.font = 'bold 12px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('2-Wire', 50, 80);
-
-    // Current source
-    ctx.strokeStyle = TEK.ch1;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(80, 120, 12, 0, 2 * Math.PI);
-    ctx.stroke();
-    ctx.fillStyle = TEK.ch1;
-    ctx.font = '10px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('Iex', 80, 125);
-
-    // Wires with resistance
-    ctx.strokeStyle = '#888';
-    ctx.beginPath();
-    ctx.moveTo(92, 120);
-    ctx.lineTo(130, 120);
-    ctx.stroke();
-    ctx.fillStyle = '#fb7185';
-    ctx.fillText('Rlead', 110, 110);
-
-    drawRTD(160, 120);
-
-    ctx.strokeStyle = '#888';
-    ctx.beginPath();
-    ctx.moveTo(180, 120);
-    ctx.lineTo(220, 120);
-    ctx.lineTo(220, 180);
-    ctx.lineTo(80, 180);
-    ctx.lineTo(80, 132);
-    ctx.stroke();
-    ctx.fillStyle = '#fb7185';
-    ctx.fillText('Rlead', 200, 110);
-
-    // Error note
-    ctx.fillStyle = '#fb7185';
-    ctx.font = '9px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('Error: 2 × Rlead added', 50, 210);
-
-    // 3-Wire Configuration
-    ctx.fillStyle = TEK.ch3;
-    ctx.font = 'bold 12px monospace';
-    ctx.fillText('3-Wire', 290, 80);
-
-    // Current source
-    ctx.strokeStyle = TEK.ch1;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(320, 120, 12, 0, 2 * Math.PI);
-    ctx.stroke();
-    ctx.fillStyle = TEK.ch1;
-    ctx.font = '10px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('Iex', 320, 125);
-
-    // Wires
-    ctx.strokeStyle = '#888';
-    ctx.beginPath();
-    ctx.moveTo(332, 120);
-    ctx.lineTo(370, 120);
-    ctx.stroke();
-
-    drawRTD(400, 120);
-
-    // Three return wires
-    ctx.strokeStyle = TEK.ch4;
-    ctx.beginPath();
-    ctx.moveTo(420, 110);
-    ctx.lineTo(460, 110);
-    ctx.stroke();
-    ctx.strokeStyle = TEK.ch4;
-    ctx.beginPath();
-    ctx.moveTo(420, 130);
-    ctx.lineTo(460, 130);
-    ctx.stroke();
-    ctx.strokeStyle = '#888';
-    ctx.beginPath();
-    ctx.moveTo(380, 135);
-    ctx.lineTo(380, 180);
-    ctx.lineTo(320, 180);
-    ctx.lineTo(320, 132);
-    ctx.stroke();
-
-    // Sense labels
-    ctx.fillStyle = TEK.ch4;
-    ctx.font = '9px monospace';
-    ctx.fillText('Sense+', 465, 113);
-    ctx.fillText('Sense-', 465, 133);
-
-    // Compensation note
-    ctx.fillStyle = TEK.ch4;
-    ctx.font = '9px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('Compensates if leads match', 290, 210);
-
-    // 4-Wire Configuration
-    ctx.fillStyle = TEK.ch3;
-    ctx.font = 'bold 12px monospace';
-    ctx.fillText('4-Wire (Kelvin)', 550, 80);
-
-    // Current source
-    ctx.strokeStyle = TEK.ch1;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(580, 120, 12, 0, 2 * Math.PI);
-    ctx.stroke();
-    ctx.fillStyle = TEK.ch1;
-    ctx.font = '10px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('Iex', 580, 125);
-
-    // Force wires
-    ctx.strokeStyle = '#888';
-    ctx.beginPath();
-    ctx.moveTo(592, 120);
-    ctx.lineTo(620, 120);
-    ctx.stroke();
-
-    drawRTD(650, 120);
-
-    ctx.strokeStyle = '#888';
-    ctx.beginPath();
-    ctx.moveTo(630, 135);
-    ctx.lineTo(630, 180);
-    ctx.lineTo(580, 180);
-    ctx.lineTo(580, 132);
-    ctx.stroke();
-
-    // Sense wires (separate)
-    ctx.strokeStyle = TEK.ch4;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(670, 110);
-    ctx.lineTo(750, 110);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(670, 130);
-    ctx.lineTo(750, 130);
-    ctx.stroke();
-
-    ctx.fillStyle = TEK.ch4;
-    ctx.font = '9px monospace';
-    ctx.fillText('V+', 755, 113);
-    ctx.fillText('V-', 755, 133);
-
-    // Best accuracy note
-    ctx.fillStyle = TEK.ch4;
-    ctx.font = '9px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('Best: No lead error', 550, 210);
-
-    // Comparison table
-    ctx.strokeStyle = '#374151';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(50, 260, 700, 160);
-
-    ctx.fillStyle = TEK.ch1;
-    ctx.font = 'bold 11px monospace';
-    ctx.fillText('Comparison:', 70, 285);
-
-    // Headers
-    ctx.fillStyle = TEK.ch2;
-    ctx.font = '10px monospace';
-    ctx.fillText('Config', 70, 310);
-    ctx.fillText('Wires', 170, 310);
-    ctx.fillText('Lead Compensation', 270, 310);
-    ctx.fillText('Accuracy', 470, 310);
-    ctx.fillText('Cost', 600, 310);
-
-    // Data rows
-    const rows = [
-        ['2-Wire', '2', 'None', 'Poor (±2-5°C)', 'Low'],
-        ['3-Wire', '3', 'Assumes matched leads', 'Good (±0.5°C)', 'Medium'],
-        ['4-Wire', '4', 'Complete elimination', 'Best (±0.1°C)', 'High']
-    ];
-
-    ctx.fillStyle = '#e6edf3';
-    rows.forEach((row, i) => {
-        const y = 335 + i * 25;
-        ctx.fillText(row[0], 70, y);
-        ctx.fillText(row[1], 170, y);
-        ctx.fillText(row[2], 270, y);
-        ctx.fillText(row[3], 470, y);
-        ctx.fillText(row[4], 600, y);
-    });
-})();
-</script>
-
-<script>
-/* What a correct build reads, and what to do to it next. Every number
-   below is derived from the values in the build table above - if it cannot
-   be derived from what is on this page, it does not belong here. */
-(function () {
-    if (typeof SimCheckWidget === 'undefined') return;
-    new SimCheckWidget('m18l03-rtd', {
-        id: 'm18l03-rtd',
-        title: 'The excitation current should cancel out',
-        intro: 'A ratiometric measurement is one where the thing you are least sure of ' +
-               '&mdash; here the excitation current &mdash; divides out of the answer. ' +
-               'Check the absolute readings first, then change IEX and check that the ' +
-               '<em>ratio</em> does not move. That second check is the design.',
+    if (typeof SimCheckWidget !== 'undefined') new SimCheckWidget('m18l03-rtd', {
+        id: 'm18l03-rtd', title: 'Check the operating points', intro: 'Start each check from the fixed circuit above. On a narrow screen, scroll the table across to enter your readings.',
         probes: [
             { id: 'ref', node: 'rtd_lo', dc: true, label: 'V(rtd_lo) — across the reference resistor',
               expect: '1.000', unit: 'V', tol: 0.005,
-              why: '1&nbsp;mA through 1&nbsp;k&Omega;. Every bit of the excitation goes ' +
-                   'through here on its way to ground, which is what makes it a valid ' +
-                   'reference &mdash; and it is the return path the table used to be ' +
-                   'missing entirely, leaving the RTD with nowhere to send its current.' },
+              why: "All the excitation current passes through 1 kΩ." },
             { id: 'rtdv', node: 'sense_hi,sense_lo', dc: true, label: 'V(sense_hi, sense_lo) — across the RTD',
               expect: '109.63', unit: 'mV', tol: 0.5,
-              why: '1&nbsp;mA &times; 109.63&nbsp;&Omega;. That resistance is a Pt100 at ' +
-                   '25&nbsp;&deg;C by the linear form, 100(1 + 0.00385&nbsp;&times;&nbsp;25). ' +
-                   'The Callendar&ndash;Van&nbsp;Dusen equation gives 109.73 instead &mdash; ' +
-                   '0.1&nbsp;&Omega;, a quarter of a degree. <strong>At 25&nbsp;&deg;C the ' +
-                   'linear approximation is nearly free; a real 500&nbsp;&deg;C sensor ' +
-                   'reads 470&nbsp;&deg;C through it</strong> &mdash; 30 degrees out. That ' +
-                   'is what the quadratic term in Callendar&ndash;Van&nbsp;Dusen is for, ' +
-                   'and why it can be skipped near room temperature and cannot be skipped ' +
-                   'in a furnace.' },
+              why: "The ideal sense inputs draw zero current." },
             { id: 'amp', node: 'amp_out', dc: true, label: 'V(amp_out)',
               expect: '1.0963', unit: 'V', tol: 0.005,
-              why: '109.63&nbsp;mV &times; 10. Worth confirming against the sense voltage ' +
-                   'directly: if the gain looks like 9-point-something, the sense leads are ' +
-                   'carrying current they should not be.' },
+              why: "Multiply the differential voltage by ten." },
             { id: 'adc', node: 'adc_in', dc: true, label: 'V(adc_in)',
               expect: '1.0963', unit: 'V', tol: 0.005,
-              why: 'Identical, because at DC no current flows through RFILT into a ' +
-                   'capacitor. RFILT and CFILT are the anti-alias filter and they cost ' +
-                   'nothing in accuracy &mdash; their corner is 1/(2&pi;&nbsp;&times;&nbsp;' +
-                   '1&nbsp;k&nbsp;&times;&nbsp;100&nbsp;nF) = <strong>1.59&nbsp;kHz</strong>. ' +
-                   'If V(adc_in) differs from V(amp_out) at DC, something is loading that ' +
-                   'node, and on real hardware that something is usually the converter\'s ' +
-                   'own input current.' },
+              why: "A settled capacitor draws no DC current." },
             { id: 'ratio', label: 'V(amp_out) divided by V(rtd_lo)',
               expect: '1.0963', unit: '', tol: 0.005,
-              why: 'The whole point. This ratio is 10&nbsp;&times;&nbsp;R<sub>RTD</sub>/' +
-                   'R<sub>REF</sub>, and the excitation current has cancelled out of it ' +
-                   'completely. <strong>A converter that measures the RTD against ' +
-                   'V(rtd_lo) as its reference gets the temperature right even if IEX is ' +
-                   '20% off and drifting</strong> &mdash; which is why nearly every RTD ' +
-                   'front end sold today works this way, and why the current source in one ' +
-                   'is allowed to be cheap.' }
+              why: "The common current cancels. A ratio above one can exceed ADC full scale." }
         ],
         experiments: [
-            { action: 'Change IEX from 1 mA to 1.5 mA and re-run.',
-              expect: 'V(amp_out) rises to 1.644 V, V(rtd_lo) rises to 1.5 V, and the ' +
-                      '<strong>ratio is still 1.0963</strong>.',
-              why: 'A 50% error in the excitation, and the measurement does not notice. ' +
-                   'That is what ratiometric buys, and it is worth doing once at an absurd ' +
-                   'value to see how completely the current drops out. The reference ' +
-                   '<em>resistor</em> still has to be accurate &mdash; the accuracy has been ' +
-                   'moved, not removed, from a current source to a resistor, which is the ' +
-                   'better place for it because a precision resistor is cheap and stable ' +
-                   'and a precision current source is neither.' },
-            { action: 'Make RLEAD1 and RLEAD2 100 Ω instead of 1 Ω.',
-              expect: 'V(amp_out) does <strong>not move at all</strong>.',
-              why: 'The sense leads carry no current, because the amplifier\'s inputs take ' +
-                   'none, so a hundred ohms in them drops nothing. This is the Kelvin ' +
-                   'connection and it is the entire reason RTDs are wired with more than ' +
-                   'two wires: at 1&nbsp;&Omega; per lead, a two-wire connection would add ' +
-                   '2&nbsp;&Omega; to a 109&nbsp;&Omega; measurement &mdash; <strong>five ' +
-                   'degrees of error from the cable</strong>, which changes as the cable ' +
-                   'warms.' },
-            { action: 'Raise IEX to 10 mA.',
-              expect: 'Everything scales, and the ratio still holds. In hardware the ' +
-                      'reading would <strong>drift upward and keep drifting</strong>.',
-              why: 'Self-heating, the error a simulation will never show you. 10&nbsp;mA ' +
-                   'through 109.63&nbsp;&Omega; is 11&nbsp;mW dissipated inside the sensor. ' +
-                   'A Pt100 in still air has a self-heating coefficient around ' +
-                   '0.5&nbsp;&deg;C/mW, so that is <strong>five degrees of error the sensor ' +
-                   'itself creates</strong>, and it settles over minutes rather than ' +
-                   'milliseconds so it looks like a real thermal transient. This is why ' +
-                   'RTD excitation is kept near 1&nbsp;mA even though more current would ' +
-                   'mean more signal, and why datasheets quote the coefficient separately ' +
-                   'for still air and for immersion.' },
-            { action: 'Make RREF 1.001 kΩ — a 0.1% error in the reference resistor.',
-              expect: 'The ratio shifts by 0.1%, which is about <strong>0.28 °C</strong>.',
-              why: 'Follow where the accuracy actually lives. The current source can be ' +
-                   '20% off; the reference resistor cannot be 0.1% off without costing you ' +
-                   'a quarter of a degree. <strong>Ratiometric design does not make error go ' +
-                   'away, it decides which component owns it</strong> &mdash; and the whole ' +
-                   'reason it is a good trade is that a 0.01% foil resistor with a ' +
-                   '2&nbsp;ppm/&deg;C tempco is an ordinary thing to buy, while a current ' +
-                   'source of that stability is not.' }
+            { action: "Raise IEX to 1.5 mA.", expect: "The output rises to about 1.644 V. The ratio stays at 1.0963.", why: "The reference rises in proportion." },
+            { action: "Raise both sense resistors to 100 Ω.", expect: "The ideal output stays fixed.", why: "Input bias current would introduce an error in hardware." },
+            { action: "Increase RREF by 0.1%.", expect: "The ratio falls by about 0.1%.", why: "Assuming the old reference would underestimate temperature by about 0.28 °C near room temperature." }
         ]
     });
 })();
