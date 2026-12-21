@@ -1037,7 +1037,7 @@ const AD = (() => {
         if (showClipIndicator && (hasClipTop || hasClipBottom)) {
             ctx.save();
             ctx.fillStyle = 'rgba(251, 113, 133, 0.8)';
-            ctx.font = 'bold 11px ui-sans-serif';
+            ctx.font = 'bold 11px ui-sans-serif, system-ui, sans-serif';
 
             if (hasClipTop) {
                 ctx.fillText('▲ CLIP', w - 60, 15);
@@ -1202,7 +1202,7 @@ const AD = (() => {
         if (showClipIndicator && hasClip) {
             ctx.save();
             ctx.fillStyle = 'rgba(251, 113, 133, 0.8)';
-            ctx.font = 'bold 11px ui-sans-serif';
+            ctx.font = 'bold 11px ui-sans-serif, system-ui, sans-serif';
             ctx.fillText('⚠ CLIP', w - 55, 15);
             ctx.restore();
         }

@@ -8148,7 +8148,8 @@ class SchematicSVGBuilder {
         const textAnchor = opts.anchor || 'start';
         const domBaseline = opts.baseline || 'middle';
         const weight = opts.weight || (opts.bold ? '700' : '400');
-        const family = opts.fontFamily || 'monospace';
+        // The site's text stack (--font-body in styles.css), not a typewriter face.
+        const family = opts.fontFamily || "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
         return this._push(`<text x="${x}" y="${y}" font-size="${size}" fill="${fill}" text-anchor="${textAnchor}" dominant-baseline="${domBaseline}" font-family="${family}" font-weight="${weight}">${this._escapeText(content)}</text>`);
     }

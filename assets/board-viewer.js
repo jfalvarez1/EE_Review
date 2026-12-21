@@ -43,6 +43,9 @@
         return t.top;
     }
 
+    // Labels in the figure use the site's text stack (--font-body in styles.css).
+    var LABEL_FONT = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+
     var NS = 'http://www.w3.org/2000/svg';
     function el(name, attrs) {
         var n = document.createElementNS(NS, name);
@@ -226,7 +229,7 @@
                     var above = a.y - fs * 0.5 > bb.y;
                     var tx = el('text', {
                         x: a.x, y: above ? a.y - fs * 0.45 : a.y + a.h + fs * 1.1,
-                        'font-family': 'monospace', 'font-size': fs,
+                        'font-family': LABEL_FONT, 'font-size': fs,
                         fill: stroke, 'font-weight': '700'
                     });
                     tx.textContent = a.label;
@@ -239,7 +242,7 @@
             // the layer name, in the figure, so a panel is never ambiguous
             var label = el('text', {
                 x: bb.x + bb.w * 0.012, y: bb.y + bb.h * 0.075,
-                'font-family': 'monospace',
+                'font-family': LABEL_FONT,
                 'font-size': Math.max(bb.h * 0.05, 1.4),
                 fill: theme.silk, opacity: '0.92', 'pointer-events': 'none'
             });
