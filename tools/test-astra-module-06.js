@@ -91,3 +91,27 @@ assert(lesson(18).includes('mosfet-plan.svg') && lesson(18).includes('mosfet-dra
     assert.equal(el('ptotal').textContent,'—');
 }
 console.log('PASS - MOSFET pins, common gate, SOA panels, switch references and body diodes.');
+
+// Public lesson views, including panels that stack on a phone.
+{
+    const panels = require('./check-study-figures').studyFigures(6, {"14":[1],"15":[2,1,1],"20":[2,1,1,1],"21":[2,1,1,1,1,1],"22":[1,1,1,1,1],"25":[1,1,2,1]});
+    const verify = require('assert');
+    const ui=panels.get('6-20-1-1').spec;
+    verify(ui.parts.some(p=>p.key==='inductor'));
+    verify(ui.parts.some(p=>p.key==='nmos'));
+    verify.match(panels.get('6-21-3-1').svg,/0.5%/);
+    verify.match(panels.get('6-22-2-1').svg,/2DEG/);
+    verify.match(panels.get('6-22-3-1').svg,/drift/);
+    const file=require('path').join(__dirname,'../lessons/module-06/lesson-20.html');
+    for(const v of [0,50,75,100,120]) {
+        const page=require('./test-diagram-geometry').render(file,s=>s.replace('id="uis-vdd" value="50"','id="uis-vdd" value="'+v+'"'),true);
+        const html=page.document.getElementById('uis-results').innerHTML;
+        verify.doesNotMatch(html,/NaN|Infinity/);
+        if(v>=100) verify.match(html,/above the supply/);
+        else {
+            const energy=100*20*(100e-6*20/(100-v))/2;
+            verify(html.includes((energy*1000).toFixed(2)+' mJ'),'integrate triangular avalanche power');
+        }
+    }
+    console.log('Module 06 verified',panels.size,'rendered panels');
+}
