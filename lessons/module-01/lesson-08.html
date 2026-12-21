@@ -35,7 +35,7 @@
                 <li><strong>Phase Margin (PM):</strong> How much additional phase lag would cause oscillation at the unity-gain crossover frequency. PM = 180° + phase at |Aβ| = 1.</li>
                 <li><strong>Gain Margin (GM):</strong> How much additional gain would cause oscillation when phase = -180°. GM = 1/|Aβ| when phase = -180°.</li>
             </ul>
-            <p><strong>Rule of thumb:</strong> PM ≥ 45° and GM ≥ 6dB for stable operation</p>
+            <p><strong>Stable</strong> means PM &gt; 0° and GM &gt; 0 dB. <strong>Design rule:</strong> PM ≥ 45° and GM ≥ 6 dB, so that ringing stays moderate (table below the calculator) and part tolerances cannot use up the margin.</p>
         </div>
     </div>
 
@@ -66,6 +66,7 @@
         <p class="fig-note"><strong>Build distinction:</strong> connect feedback to <span class="mono">amp_out</span>, before Riso.
         Probe both amp_out and load_out when checking the small-signal step response. The load voltage can differ because current flows through Riso.
         Choose Riso using the amplifier's capacitive-load guidance and verify it with your load; no single resistance range fits every op-amp.
+        Moving the feedback after Riso with nothing else puts the load pole back in the loop. To remove the DC drop across Riso, use dual feedback: R<sub>F</sub> from load_out to the inverting input and a small C<sub>F</sub> from amp_out to it, sized by simulation.
         <a href="https://www.analog.com/en/resources/analog-dialogue/articles/ask-the-applications-engineer-25.html" target="_blank" rel="noopener">ADI, out-of-loop compensation</a>.</p>
 
         <h4>2. Feedback Capacitor to Shape the Noise Gain</h4>
@@ -80,7 +81,7 @@
     <div class="card">
         <h3>Explore a two-pole stability model</h3>
         <p>Assume a dominant-pole amplifier \(A(jf)\approx GBW/(jf)\), constant resistive noise gain, and one load pole.
-        The calculator solves \(|L|=1\), including the load pole's attenuation. It excludes higher internal poles and frequency-dependent output impedance;
+        The calculator solves \(|L|=1\), including the load pole's attenuation. It excludes frequency-dependent output impedance, and higher internal poles unless you give one;
         use a device model and bench measurements for a real design. The plot above updates with these values.</p>
         <div class="calculator-section">
             <div class="input-group">
@@ -99,7 +100,27 @@
                 <label for="gain-val">Noise Gain:</label>
                 <input type="number" id="gain-val" value="1" oninput="calcStability()" min="1" max="1000">
             </div>
+            <div class="input-group">
+                <label for="pole2-val">Op-amp's second pole (Hz, blank for none):</label>
+                <input type="text" id="pole2-val" value="" placeholder="e.g. 15M" oninput="calcStability()">
+            </div>
             <div id="stability-result" class="result-box"></div>
+        </div>
+
+        <h4>What the margin buys</h4>
+        <table class="data-table" id="pm-ringing">
+            <thead><tr><th>Phase margin</th><th>Damping ratio <span style="text-transform: none">ζ</span></th><th>Step overshoot</th><th>Closed-loop peaking</th></tr></thead>
+            <tbody>
+                <tr><td>30°</td><td>0.27</td><td>42 %</td><td>5.7 dB</td></tr>
+                <tr><td>45°</td><td>0.42</td><td>23 %</td><td>2.3 dB</td></tr>
+                <tr><td>60°</td><td>0.61</td><td>8.8 %</td><td>0.3 dB</td></tr>
+                <tr><td>65.5°</td><td>0.71</td><td>4.3 %</td><td>none</td></tr>
+                <tr><td>76°</td><td>0.99</td><td>none</td><td>none</td></tr>
+            </tbody>
+        </table>
+        <div class="kv">
+            <div class="kv-item"><span class="kv-label">Holds when</span><span class="kv-value">The loop is an integrator plus one pole with resistive feedback: the calculator with the second-pole box blank</span></div>
+            <div class="kv-item"><span class="kv-label">Breaks when</span><span class="kv-value">A third pole, or a zero from C<sub>F</sub> or R<sub>iso</sub>, sits near crossover: take overshoot from simulation or the bench</span></div>
         </div>
     </div>
 
@@ -121,7 +142,8 @@
 
     <div class="card">
         <h3>Decompensated Op-Amps</h3>
-        <p>Some op-amps are "decompensated" to achieve higher slew rate and bandwidth. They are stable only above a minimum gain.</p>
+        <p>Some op-amps are "decompensated" to achieve higher slew rate and bandwidth. They are stable only above a minimum gain.
+        Inside, compensation is a Miller capacitor across the gain stage: it sets the dominant pole and pushes the next pole out (pole splitting). A decompensated part has a smaller one.</p>
 
         <table class="data-table">
             <thead>
@@ -149,7 +171,7 @@
                     <td>AD8099 (decompensated)</td>
                     <td>2</td>
                     <td>3.8 GHz</td>
-                    <td>1350 V/µs</td>
+                    <td>1350 V/µs at G = +10 (470 at G = +2)</td>
                 </tr>
                 <tr>
                     <td>LT1128 (compensated)</td>
@@ -200,7 +222,7 @@
         const canvas = document.getElementById('bode-canvas');
         const ctx = canvas.getContext('2d');
 
-        function drawBodePlot(gbw, gain, pole, crossover, pm) {
+        function drawBodePlot(gbw, gain, pole, crossover, pm, pole2) {
             const w = canvas.width, h = canvas.height, left = 65, right = w - 25;
             const fmin = crossover / 100, fmax = crossover * 100;
             const xAt = f => left + Math.log10(f / fmin) / 4 * (right - left);
@@ -228,11 +250,12 @@
                 ctx.strokeStyle = kind === 'gain' ? '#6ee7ff' : '#34d399'; ctx.lineWidth = 2; ctx.beginPath();
                 for (let i = 0; i <= 400; i++) {
                     const f = fmin * Math.pow(10, i / 100), x = xAt(f);
-                    const value = kind === 'gain' ? 20 * Math.log10(gbw / gain / f / Math.hypot(1, f / pole)) :
-                        -90 - Math.atan(f / pole) * 180 / Math.PI;
+                    const value = kind === 'gain' ? 20 * Math.log10(gbw / gain / f / Math.hypot(1, f / pole) / Math.hypot(1, f / pole2)) :
+                        -90 - Math.atan(f / pole) * 180 / Math.PI - Math.atan(f / pole2) * 180 / Math.PI;
                     const y = kind === 'gain' ? yGain(value) : yPhase(value);
-                    // Off the gain axes: leave it out. The gain only falls, so it does not come back.
+                    // Off the axes: leave it out. Gain and phase only fall, so they do not come back.
                     if (kind === 'gain' && (y < 30 || y > 195)) continue;
+                    if (kind === 'phase' && y > 370) continue;
                     if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
                 }
                 ctx.stroke();
@@ -241,7 +264,10 @@
             ctx.strokeStyle = '#fbbf24'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(x, 30); ctx.lineTo(x, 365); ctx.stroke(); ctx.setLineDash([]);
             ctx.fillStyle = '#fbbf24'; ctx.textAlign = 'left'; ctx.fillText('Crossover ' + formatEng(crossover, 'Hz'), x + 8, 45);
             ctx.beginPath(); ctx.moveTo(x, yPhase(-180 + pm)); ctx.lineTo(x, yPhase(-180)); ctx.stroke();
-            ctx.fillText('PM ' + pm.toFixed(1) + '°', x + 8, 340);
+            // With a second op-amp pole the phase curve falls through this spot right of the
+            // crossover, so the label moves to the left, where the curve is still higher.
+            if (Number.isFinite(pole2)) { ctx.textAlign = 'right'; ctx.fillText('PM ' + pm.toFixed(1) + '°', x - 8, 340); }
+            else ctx.fillText('PM ' + pm.toFixed(1) + '°', x + 8, 340);
         }
 
         window.calcStability = function() {
@@ -249,27 +275,53 @@
             const rout = parseEng(document.getElementById('rout-val').value);
             const cload = parseEng(document.getElementById('cload-val').value);
             const gain = parseEng(document.getElementById('gain-val').value);
-            if (![gbw, rout, cload, gain].every(v => Number.isFinite(v) && v > 0) || gain < 1) {
+            // A blank second-pole box means no internal pole: the two-pole model.
+            const pole2Text = String(document.getElementById('pole2-val').value || '').trim();
+            const pole2 = pole2Text ? parseEng(pole2Text) : Infinity;
+            if (![gbw, rout, cload, gain].every(v => Number.isFinite(v) && v > 0) || gain < 1 || !(pole2 > 0)) {
                 document.getElementById('stability-result').textContent = 'Enter positive finite values and a noise gain of at least 1.';
                 ctx.clearRect(0, 0, canvas.width, canvas.height);
                 return;
             }
             const f0 = gbw / gain;
             const fpole = 1 / (2 * Math.PI * rout * cload);
-            const fcrossover = f0 * Math.sqrt(2 / (1 + Math.hypot(1, 2 * f0 / fpole)));
-            const phaseMargin = 90 - Math.atan(fcrossover / fpole) * 180 / Math.PI;
+            const twoPole = !Number.isFinite(pole2);
+            const lag = f => Math.atan(f / fpole) * 180 / Math.PI + Math.atan(f / pole2) * 180 / Math.PI;
+            const loopMag = f => f0 / f / Math.hypot(1, f / fpole) / Math.hypot(1, f / pole2);
+            const bisect = (lo, hi, above) => {
+                for (let i = 0; i < 200; i++) { const m = Math.sqrt(lo * hi); if (above(m)) lo = m; else hi = m; }
+                return Math.sqrt(lo * hi);
+            };
+            // Two poles: the exact root of |L| = 1. Three: |L| falls steadily, so bisect for it.
+            const fcrossover = twoPole ? f0 * Math.sqrt(2 / (1 + Math.hypot(1, 2 * f0 / fpole)))
+                : bisect(f0 * 1e-9, f0, f => loopMag(f) > 1);
+            const phaseMargin = 90 - lag(fcrossover);
+            // Gain margin exists only where the phase reaches -180°, which needs the third pole.
+            const f180 = twoPole ? Infinity : bisect(1e-6, 1e6 * Math.max(fpole, pole2), f => lag(f) < 90);
+            const gainMargin = twoPole ? Infinity : -20 * Math.log10(loopMag(f180));
             if (![fpole, fcrossover, phaseMargin].every(Number.isFinite) || fcrossover <= 0) {
                 document.getElementById('stability-result').textContent = 'Values are outside this calculator’s numeric range.';
                 ctx.clearRect(0, 0, canvas.width, canvas.height); return;
             }
+            // Closed loop of an integrator plus one pole: zeta = sqrt(fp/f0)/2.
+            const zeta = Math.sqrt(fpole / f0) / 2;
+            const overshoot = zeta < 1 ? 100 * Math.exp(-Math.PI * zeta / Math.sqrt(1 - zeta * zeta)) : 0;
+            const peaking = zeta < Math.SQRT1_2 ? 20 * Math.log10(1 / (2 * zeta * Math.sqrt(1 - zeta * zeta))) : 0;
+            const ringing = !twoPole ? 'Overshoot: the table below holds for two poles only; simulate or measure this one.'
+                : `Damping ratio ζ ${zeta.toFixed(2)}: ${overshoot >= 0.05 ? 'step overshoot about ' + overshoot.toFixed(1) + ' %' : 'no overshoot'}, ` +
+                  `${peaking >= 0.01 ? 'peaking about ' + peaking.toFixed(2) + ' dB' : 'no peaking'}.`;
+            const verdict = phaseMargin <= 0 || gainMargin <= 0 ? 'No margin: this loop oscillates.'
+                : phaseMargin >= 45 && gainMargin >= 6 ? 'Meets the 45° and 6 dB design rule.'
+                : 'Stable, but short of the 45° and 6 dB design rule.';
             document.getElementById('stability-result').innerHTML = `
                 <p><strong>Modeled unity-loop-gain crossover:</strong> ${formatEng(fcrossover, 'Hz')}</p>
                 <p><strong>Load pole:</strong> ${formatEng(fpole, 'Hz')}</p>
                 <p><strong>Modeled phase margin:</strong> ${phaseMargin.toFixed(1)}°</p>
-                <p>${phaseMargin >= 45 ? 'At least 45° in this two-pole model.' : 'Below 45° in this model; investigate ringing and compensation.'}
-                This is not a stability guarantee for a particular op-amp.</p>
+                <p><strong>Gain margin:</strong> ${twoPole ? 'none to read: a two-pole loop has no −180° crossing' : gainMargin.toFixed(1) + ' dB'}</p>
+                <p>${ringing}</p>
+                <p>${verdict} This is not a stability guarantee for a particular op-amp.</p>
                 <p>Choose Riso from the device's load guidance, then verify the loop and step response with that resistor included.</p>`;
-            drawBodePlot(gbw, gain, fpole, fcrossover, phaseMargin);
+            drawBodePlot(gbw, gain, fpole, fcrossover, phaseMargin, pole2);
         };
         calcStability();
 
@@ -292,7 +344,7 @@
                 hint: "f_pole = 1 / (2π × Rout × CL)"
             },
             {
-                question: "What is the minimum phase margin recommended for stable operation?",
+                question: "Any phase margin above 0° is stable. What minimum is recommended as a design rule?",
                 type: "multiple-choice",
                 options: [
                     "15°",
@@ -301,7 +353,7 @@
                     "90°"
                 ],
                 answer: 2,
-                hint: "Rule of thumb for stability without excessive ringing"
+                hint: "In a two-pole loop it keeps step overshoot near 23 %"
             },
             {
                 question: "An OP37 is decompensated with minimum stable gain of 5. Can it be used as a unity-gain buffer?",
@@ -325,7 +377,7 @@
                     "Through a voltage divider"
                 ],
                 answer: 1,
-                hint: "Riso must be outside the feedback loop to be effective"
+                hint: "Taken after Riso with nothing else, feedback puts the load pole back in the loop; dual feedback (figure note) is the exception"
             }
         ];
 

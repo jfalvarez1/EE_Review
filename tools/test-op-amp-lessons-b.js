@@ -184,21 +184,21 @@ assert(row && /standard regulator/.test(row[0]) && /2 V dropout/.test(row[0]) &&
 });
 
 check(() => {
-// PSRR falls at 20 dB per decade past its corner (1-7, section 2). Read both curves
-// off the canvas: x = 70 + 80 log10(f / 10 Hz), y = 280 - 2.6 (PSRR - 20 dB).
-const lines = polylines(l6.document.getElementById('psrr-freq-canvas')).filter(p => p.length === 3 && p[0][0] === 70 && p[1][0] !== 70);
-assert.strictEqual(lines.length, 2, `1-6 PSRR chart: ${lines.length} curves`);
-const dB = y => 20 + (280 - y) / 2.6, dec = x => (x - 70) / 80;
-for (const [start, corner, end] of lines) {
-    close((dB(corner[1]) - dB(end[1])) / (dec(end[0]) - dec(corner[0])), 20, 0.5, '1-6 PSRR roll-off, dB per decade');
-    assert.strictEqual(start[1], corner[1], '1-6 PSRR: flat below the corner');
-}
-// The typical part, in the switcher band 100 kHz to 1 MHz (the orange band): 40 to 60 dB.
-const typical = lines.find(p => dB(p[0][1]) < 110), at = x => {
-    const [, c, e] = typical; return x <= c[0] ? dB(c[1]) : dB(c[1]) + (dB(e[1]) - dB(c[1])) * (x - c[0]) / (e[0] - c[0]);
-};
-close(at(70 + 80 * 4), 60, 0.5, '1-6 typical PSRR at 100 kHz');
-close(at(70 + 80 * 5), 40, 0.5, '1-6 typical PSRR at 1 MHz');
+// PSRR against frequency for the parts the table names, typical, read from the vector
+// paths of TI SBOS377L Fig. 6 (OPA211, + rail) and SBOS079C Fig. 6-2 (OPA2277, both
+// rails). The generic curves drawn before (flat to 1 kHz, then 20 dB per decade)
+// matched neither part: redditor review, callout 11. Two fall about 20 dB per decade;
+// the OPA2277's + rail about 40. x = 70 + (460/6) log10(f / 1 Hz), y = 280 - (260/140) PSRR.
+const lines = polylines(l6.document.getElementById('psrr-freq-canvas')).filter(p => p.length > 8);
+assert.strictEqual(lines.length, 3, `1-6 PSRR chart: ${lines.length} curves`);
+const dB = y => (280 - y) * 140 / 260, X = f => 70 + 460 / 6 * Math.log10(f);
+const at = (p, f) => { const i = p.findIndex(q => q[0] >= X(f) - 1e-6), [a, b] = [p[i - 1] || p[i], p[i]];
+    return b[0] === a[0] ? dB(b[1]) : dB(a[1] + (b[1] - a[1]) * (X(f) - a[0]) / (b[0] - a[0])); };
+const slopes = lines.map(p => at(p, 1e4) - at(p, 1e5)).sort((a, b) => a - b);
+[19.9, 20.4, 41.7].forEach((s, i) => close(slopes[i], s, 1, '1-6 PSRR roll-off from 10 to 100 kHz, dB per decade'));
+// In the switcher band, at 100 kHz: OPA2277 29.5 (V-) and 33.4 (V+), OPA211 53.9.
+const at100k = lines.map(p => at(p, 1e5)).sort((a, b) => a - b);
+[29.5, 33.4, 53.9].forEach((v, i) => close(at100k[i], v, 1, '1-6 PSRR at 100 kHz'));
 });
 
 check(() => {

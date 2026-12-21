@@ -128,8 +128,8 @@
                 </tr>
                 <tr>
                     <td>Capacitive load tolerance</td>
-                    <td>Moderate (with series R)</td>
-                    <td>Generally better</td>
+                    <td>Varies by part; an isolation R into heavy C<sub>L</sub></td>
+                    <td>Needs an isolation R; use the datasheet's R<sub>S</sub>-versus-C<sub>L</sub> curve</td>
                 </tr>
             </tbody>
         </table>
@@ -222,12 +222,14 @@
                 <li><strong>R<sub>F</sub> too small:</strong> Potential oscillation (too much bandwidth)</li>
                 <li><strong>R<sub>F</sub> too large:</strong> Reduced bandwidth, sluggish response</li>
             </ul>
+            <p>For a gain the datasheet does not list, keeping R<sub>F</sub> + G&middot;r<sub>in</sub> constant gives a starting value; TI SLOA021A calls any computed R<sub>F</sub> at best a starting point, so confirm it on the bench.</p>
         </div>
     </div>
 
     <div class="card">
         <h3>Bandwidth Comparison: VFA vs CFA</h3>
         <canvas id="bw-comparison-canvas" width="500" height="300"></canvas>
+        <p class="schematic-caption">Both amplifiers have 200 MHz at a gain of 1, so the difference drawn is the slope. VFA: GBW/noise gain. CFA: 1/(2&pi;C<sub>T</sub>(R<sub>F</sub> + G&middot;r<sub>in</sub>)) with R<sub>F</sub> fixed and r<sub>in</sub>/R<sub>F</sub> = 0.05. Gain is on a log axis.</p>
 
         <div class="calculator-section">
             <h4>CFA Bandwidth Calculator</h4>
@@ -246,6 +248,10 @@
             <div class="input-group">
                 <label for="rin-cfa">− input resistance r<sub>in</sub> (Ω):</label>
                 <input type="text" id="rin-cfa" value="50" oninput="calcCfaBw()">
+            </div>
+            <div class="input-group">
+                <label for="rf-ds">Datasheet R<sub>F</sub> for your part at this gain (Ω):</label>
+                <input type="text" id="rf-ds" value="680" oninput="calcCfaBw()">
             </div>
             <div id="cfa-result" class="result-box"></div>
         </div>
@@ -291,10 +297,13 @@
         </svg>
 
         <h4>2. Using with Integrator Configurations</h4>
-        <p>CFAs are <strong>NOT suitable</strong> for integrator or differentiator circuits. The low inverting input impedance interacts with the reactive feedback element, causing instability or incorrect behavior.</p>
+        <p>A capacitor wired straight from the output to the inverting input defeats a CFA's compensation and it oscillates, so integrators and filters with a feedback capacitor cannot be wired the usual way. Inserting a resistance between the feedback network and the inverting input restores the compensation (TI SLYT099), at the cost of some offset from the bias current through it. Otherwise use a VFA.</p>
 
         <h4>3. Input Current at Inverting Node</h4>
         <p>Unlike VFAs, the inverting input of a CFA sinks/sources significant current (error current). Source impedances driving this node should be low to avoid distortion.</p>
+
+        <h4>4. Stray Capacitance at the Inverting Input</h4>
+        <p>TI SLOA021A names stray capacitance as the primary cause of ringing and overshoot in CFAs: in its example 2 pF from the inverting node to ground gives more than 3 dB of peaking, and a sloppy layout easily adds 4 pF. Keep the copper on that node to a minimum, with R<sub>F</sub> and R<sub>G</sub> right at the pin.</p>
     </div>
 
     <div class="card">
@@ -326,8 +335,8 @@
                 </tr>
                 <tr>
                     <td>OPA695</td>
-                    <td>1700</td>
-                    <td>4300 V/µs</td>
+                    <td>1700&ndash;1900</td>
+                    <td>4300&ndash;5000 V/µs (by package)</td>
                     <td>±5V</td>
                     <td>Wideband, ADC driver</td>
                 </tr>
@@ -355,7 +364,7 @@
             <tbody>
                 <tr>
                     <td>Need high bandwidth at high gain</td>
-                    <td>Need integrator/differentiator</td>
+                    <td>Integrator or differentiator (simplest with a VFA; see pitfall 2)</td>
                 </tr>
                 <tr>
                     <td>Video distribution amplifier</td>
@@ -363,11 +372,11 @@
                 </tr>
                 <tr>
                     <td>Pulse amplification (fast edges)</td>
-                    <td>High input impedance required</td>
+                    <td>High impedance at the inverting node (difference amplifiers, high-value feedback networks)</td>
                 </tr>
                 <tr>
                     <td>Large signal, high slew rate</td>
-                    <td>Capacitive feedback needed</td>
+                    <td>Capacitive feedback (a CFA needs a series resistance at its &minus; input, TI SLYT099)</td>
                 </tr>
                 <tr>
                     <td>ADC driver with varying gains</td>
@@ -375,6 +384,11 @@
                 </tr>
             </tbody>
         </table>
+    </div>
+
+    <div class="card">
+        <h3>Sources</h3>
+        <p>TI SLOA021A, <a href="https://www.ti.com/lit/pdf/sloa021" target="_blank" rel="noopener">Current Feedback Amplifier Analysis and Compensation</a> (bandwidth, R<sub>F</sub>, stray capacitance, the difference amplifier); TI SLYT099, <a href="https://www.ti.com/lit/an/slyt099/slyt099.pdf" target="_blank" rel="noopener">Expanding the usability of current-feedback amplifiers</a> (integrators). Parts: TI datasheets for the <a href="https://www.ti.com/lit/ds/symlink/opa695.pdf" target="_blank" rel="noopener">OPA695 (SBOS293J)</a>, <a href="https://www.ti.com/lit/ds/symlink/ths3091.pdf" target="_blank" rel="noopener">THS3091 (SLOS423K)</a> and <a href="https://www.ti.com/lit/ds/symlink/lmh6702.pdf" target="_blank" rel="noopener">LMH6702 (SNOSA03H)</a>.</p>
     </div>
 
     <div class="card">
@@ -410,6 +424,9 @@
         const ctx = canvas.getContext('2d');
 
         function drawBwChart() {
+            // k enlarges the words on a narrow screen, where the whole chart is shrunk.
+            const k = window.GridArt && GridArt.textScale ? GridArt.textScale(canvas) : 1;
+            const font = px => Math.round(px * k) + 'px ui-sans-serif, system-ui, sans-serif';
             ctx.fillStyle = '#1a1a2e';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -424,9 +441,9 @@
 
             // Labels
             ctx.fillStyle = '#b0b0b0';
-            ctx.font = '11px monospace';
+            ctx.font = font(12);
             ctx.textAlign = 'center';
-            ctx.fillText('Closed-Loop Gain', 270, 285);
+            ctx.fillText('Closed-loop gain (log scale)', 240, 288);
 
             ctx.save();
             ctx.translate(20, 150);
@@ -434,53 +451,40 @@
             ctx.fillText('Bandwidth (Hz)', 0, 0);
             ctx.restore();
 
-            // Gain ticks (1, 2, 5, 10, 20, 50, 100)
-            const gains = [1, 2, 5, 10, 20, 50, 100];
-            gains.forEach((g, i) => {
-                const x = 60 + i * 60;
-                ctx.fillStyle = '#808080';
-                ctx.fillText(g.toString(), x, 268);
+            // Gain on a log axis: 1 to 100 over 360 px.
+            const gx = g => 60 + Math.log10(g) * 180;
+            const by = bw => 250 - (Math.log10(bw) - 4) * 50;
+            [1, 2, 5, 10, 20, 50, 100].forEach(g => {
+                ctx.fillStyle = '#9fb0c0';
+                ctx.fillText(g.toString(), gx(g), 268);
             });
 
-            // VFA curve (BW = GBW/Gain)
-            ctx.strokeStyle = '#4fc3f7';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            const gbw = 10e6; // 10 MHz GBW
-            for (let i = 0; i < gains.length; i++) {
-                const x = 60 + i * 60;
-                const bw = gbw / gains[i];
-                const y = 250 - (Math.log10(bw) - 4) * 50; // Scale for display
-                if (i === 0) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
-            }
-            ctx.stroke();
+            // Both 200 MHz at G = 1, so the difference drawn is the slope.
+            const f1 = 200e6, r = 0.05;  // CFA: R_F fixed, r_in/R_F = 0.05
+            const curve = (colour, bwAt) => {
+                ctx.strokeStyle = colour;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                for (let i = 0; i <= 100; i++) {
+                    const g = Math.pow(10, i / 50);
+                    if (i === 0) ctx.moveTo(gx(g), by(bwAt(g)));
+                    else ctx.lineTo(gx(g), by(bwAt(g)));
+                }
+                ctx.stroke();
+            };
+            curve('#4fc3f7', g => f1 / g);
+            curve('#ff9800', g => f1 * (1 + r) / (1 + r * g));
 
-            // CFA curve (BW nearly constant)
-            ctx.strokeStyle = '#ff9800';
-            ctx.beginPath();
-            const cfaBw = 200e6; // 200 MHz at optimal RF
-            for (let i = 0; i < gains.length; i++) {
-                const x = 60 + i * 60;
-                // CFA bandwidth drops slightly at very high gains
-                const bw = cfaBw / (1 + 0.05 * gains[i]);
-                const y = 250 - (Math.log10(bw) - 4) * 50;
-                if (i === 0) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
-            }
-            ctx.stroke();
-
-            // Legend
-            ctx.fillStyle = '#4fc3f7';
-            ctx.fillRect(350, 30, 25, 3);
-            ctx.fillStyle = '#b0b0b0';
+            // Legend, in the empty lower part of the plot
             ctx.textAlign = 'left';
-            ctx.fillText('VFA (GBW = 10MHz)', 380, 35);
-
+            ctx.fillStyle = '#4fc3f7';
+            ctx.fillRect(80, 196 - 4 * k, 25, 3);
+            ctx.fillStyle = '#e6edf3';
+            ctx.fillText('VFA (200 MHz at G = 1)', 112, 196);
             ctx.fillStyle = '#ff9800';
-            ctx.fillRect(350, 50, 25, 3);
-            ctx.fillStyle = '#b0b0b0';
-            ctx.fillText('CFA (BW ≈ 200MHz)', 380, 55);
+            ctx.fillRect(80, 222 - 4 * k, 25, 3);
+            ctx.fillStyle = '#e6edf3';
+            ctx.fillText('CFA (200 MHz at G = 1, RF fixed)', 112, 222);
 
             // BW scale
             ctx.textAlign = 'right';
@@ -492,6 +496,7 @@
         }
 
         drawBwChart();
+        if (window.GridArt && GridArt.redraw) GridArt.redraw(canvas, drawBwChart);
 
         // CFA calculator
         window.calcCfaBw = function() {
@@ -509,21 +514,28 @@
             const bw = 1 / (2 * Math.PI * ct * (rf + gain * rin));  // loop gain Z/(RF + G·rin), TI SLOA021A eq. 5
             const slewRate = bw * 2 * Math.PI * 1;  // Approximate for 1V amplitude
 
-            let stability = 'Optimal';
-            let stabilityColor = '#4caf50';
-            if (rf < 400) {
-                stability = 'Potentially unstable - RF too low';
-                stabilityColor = '#ff6b6b';
-            } else if (rf > 2000) {
-                stability = 'Reduced bandwidth - RF high';
+            // The right R_F belongs to the part and the gain (TI SLOA021A): judge against the datasheet's.
+            const rfDs = parseEng(document.getElementById('rf-ds').value);
+            let stability, stabilityColor, bwText = formatEng(bw, 'Hz');
+            if (!(rfDs > 0)) {
+                stability = 'Enter the datasheet R<sub>F</sub> for your part at this gain: the right value depends on the part.';
                 stabilityColor = '#ff9800';
+            } else if (rf < 0.95 * rfDs) {
+                stability = `R<sub>F</sub> is ${Math.round((1 - rf / rfDs) * 100)}% below the datasheet value: less phase margin, so peaking or ringing; far below, oscillation.`;
+                stabilityColor = '#ff6b6b';
+                bwText = 'not valid below the datasheet R<sub>F</sub> (the one-pole estimate assumes a well-damped loop)';
+            } else if (rf > 1.05 * rfDs) {
+                stability = 'R<sub>F</sub> is above the datasheet value: stable, with less bandwidth than the part can give.';
+                stabilityColor = '#ff9800';
+            } else {
+                stability = 'At the datasheet value (within 5%): the bandwidth above is a starting estimate; confirm it on the bench.';
+                stabilityColor = '#4caf50';
             }
 
             document.getElementById('cfa-result').innerHTML = `
                 <p><strong>Closed-loop gain:</strong> ${gain.toFixed(1)} (${(20 * Math.log10(gain)).toFixed(1)} dB)</p>
-                <p><strong>Estimated bandwidth:</strong> ${formatEng(bw, 'Hz')}</p>
+                <p><strong>Estimated bandwidth:</strong> ${bwText}</p>
                 <p style="color:${stabilityColor}"><strong>Stability:</strong> ${stability}</p>
-                <p><strong>Recommended R<sub>F</sub>:</strong> from the datasheet's R<sub>F</sub>-versus-gain curve (OPA695: 402 Ω at G = 8)</p>
             `;
         };
 
@@ -576,7 +588,7 @@
                 hint: "BW ≈ 1/(2π C_T (RF + G·r_in)): with r_in ≈ 50 Ω the G·r_in term grows from 500 Ω to 5 kΩ, against RF = 680 Ω"
             },
             {
-                question: "Which application is NOT suitable for a CFA?",
+                question: "Which application is NOT suitable for a CFA wired directly, with no resistance at its inverting input?",
                 type: "multiple-choice",
                 options: [
                     "Video buffer at gain of 2",
@@ -585,7 +597,7 @@
                     "Pulse amplifier"
                 ],
                 answer: 1,
-                hint: "CFAs don't work well with reactive feedback elements"
+                hint: "A capacitor straight to the inverting input defeats a CFA's compensation; TI SLYT099 adds a resistance there to make integrators work"
             }
         ];
 

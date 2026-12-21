@@ -204,10 +204,11 @@ check(() => {
     assert.match(fcName, /[Uu]nity-gain/, `1-3: "${fcName}" names 1/(2πRC), which is where the gain is 1`);
 });
 check(() => {
-    // Wave generator: f = R2/(4 R1 R C), so the R1 = R2 the code assumes gives 1/(4RC).
-    close(si(text(page3, 'wg-freq')), 1 / (4 * 10e3 * 100e-9), 0.5, '1-3 wave generator frequency');
+    // Wave generator: f = R2/(4 R1 R C); the demo starts at R1/R2 = 0.5, so 1/(2RC).
+    // (R1 = R2 would need the integrator to reach its own rail: redditor review, callout 20.)
+    close(si(text(page3, 'wg-freq')), 1 / (4 * 0.5 * 10e3 * 100e-9), 0.5, '1-3 wave generator frequency');
     const formula = /<div class="k">Formula<\/div>\s*<div[^>]*>([\s\S]*?)<\/div>/.exec(l3)[1];
-    assert.match(formula, /R<sub>1<\/sub> = R<sub>2<\/sub>/, '1-3 wave generator: state the R1 = R2 the demo uses');
+    assert.match(formula, /R<sub>2<\/sub>\/\(4 R<sub>1<\/sub> R C\)/, '1-3 wave generator: state f = R2/(4 R1 R C)');
 });
 
 // SimCheck: the DC error is (R_F_DC / R_IN) * V_DC, so halving it halves R_F_DC,
@@ -237,9 +238,14 @@ check(() => {
 check(() => {
     const page = render('lessons/module-01/lesson-04.html');
     // Phase margin is taken where the loop gain is 1, wherever the marker is.
-    // One pole at GBW/A0; |A0 β / (1 + j f/fp)| = 1 at f = fp sqrt((A0 β)² - 1).
-    const gain = 10, gbw = 10e6, a0 = 10 ** (100 / 20), fp = gbw / a0;
-    const fc = fp * Math.sqrt((a0 / gain) ** 2 - 1), pm = 180 - deg(Math.atan(fc / fp));
+    // Poles at GBW/A0 and at the second-pole slider's default, 1 × GBW (a one-pole
+    // model gave 90° at every setting: redditor review, callout 9). Loop gain
+    // A0 β / |(1 + j f/fp)(1 + j f/fp2)| = 1 at fc, found by bisection.
+    const gain = 10, gbw = 10e6, a0 = 10 ** (100 / 20), fp = gbw / a0, fp2 = 1 * gbw;
+    const loop = f => a0 / gain / Math.hypot(1, f / fp) / Math.hypot(1, f / fp2);
+    let lo = fp, hi = 1e12;
+    for (let i = 0; i < 200; i++) { const m = Math.sqrt(lo * hi); if (loop(m) > 1) lo = m; else hi = m; }
+    const fc = Math.sqrt(lo * hi), pm = 180 - deg(Math.atan(fc / fp)) - deg(Math.atan(fc / fp2));
     for (const at of [1, 4, 7]) {
         change(page, 'bw-marker', at);
         close(number(text(page, 'bw-pm')), pm, 0.6, `1-4 phase margin with the marker at 10^${at} Hz`);

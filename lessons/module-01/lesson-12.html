@@ -2,7 +2,7 @@
 <div class="lesson-content" data-module="1" data-lesson="12">
     <div class="card">
         <h2>Precision Rectifiers</h2>
-        <p>Precision rectifiers (also called "super diodes" or "ideal diode circuits") use op-amps to overcome the forward voltage drop of diodes (a diode conducts in one direction only, and only once about 0.6 V, its V<sub>F</sub>, is across it). This enables accurate rectification of millivolt-level signals that would be completely lost in a conventional diode's V<sub>F</sub> drop.</p>
+        <p>Precision rectifiers (also called "super diodes" or "ideal diode circuits") use op-amps to overcome the forward voltage drop of diodes (a diode conducts in one direction only, and only once about 0.6 V, its V<sub>F</sub>, is across it). The op-amp's gain divides V<sub>F</sub> rather than removing it: the dead zone shrinks to about V<sub>F</sub>/A(f), where A(f) &asymp; GBW/f is the op-amp's gain at the signal frequency (0.6&nbsp;mV at 1&nbsp;kHz with a 1&nbsp;MHz part), and the offset voltage adds to it. Millivolt signals need a low-offset op-amp and a low frequency.</p>
     </div>
 
     <div class="card">
@@ -49,10 +49,10 @@
             <line x1="280" y1="140" x2="420" y2="140" stroke="#4a4a6a" stroke-width="1"/>
             <line x1="350" y1="180" x2="350" y2="110" stroke="#4a4a6a" stroke-width="1"/>
 
-            <!-- No dead zone -->
+            <!-- Dead zone divided by the loop gain: too small to draw -->
             <path d="M 280 140 L 350 140 L 420 110"
                   stroke="#4caf50" stroke-width="2" fill="none"/>
-            <text x="350" y="168" fill="#4caf50" font-size="9" text-anchor="middle" transform="translate(0 24)">No dead zone!</text>
+            <text x="350" y="168" fill="#4caf50" font-size="9" text-anchor="middle" transform="translate(0 24)">Dead zone ÷ loop gain</text>
         </svg>
     </div>
 
@@ -115,7 +115,7 @@
             <h4>How It Works</h4>
             <ul>
                 <li>When V<sub>in</sub> > 0: Op-amp output goes positive, D1 conducts, feedback forces V<sub>out</sub> = V<sub>in</sub></li>
-                <li>When V<sub>in</sub> < 0: Op-amp output goes negative, D1 blocks, V<sub>out</sub> = 0</li>
+                <li>When V<sub>in</sub> < 0: Op-amp output goes negative, D1 blocks, V<sub>out</sub> = 0. The inputs then sit |V<sub>in</sub>| apart, so the op-amp must accept that differential input: parts with diodes across the inputs (OP27, NE5532, about 0.7 V) pass the negative half to the output. Use the improved circuit with those.</li>
                 <li>The op-amp's gain "absorbs" the diode's V<sub>F</sub> drop, making it invisible to the output</li>
             </ul>
         </div>
@@ -332,6 +332,7 @@
                 <li><strong>V<sub>in</sub> &gt; 0:</strong> D1 conducts and A1 gives V1 = −V<sub>in</sub>. A2 sums V<sub>in</sub> through R and V1 through R/2: V<sub>out</sub> = −(V<sub>in</sub> + 2V1) = −V<sub>in</sub> + 2V<sub>in</sub> = +V<sub>in</sub>.</li>
                 <li><strong>V<sub>in</sub> &lt; 0:</strong> D2 conducts and D1 is off, so V1 = 0. A2 gives −V<sub>in</sub>, which is positive.</li>
                 <li>The circuit produces |V<sub>in</sub>| at the output by inverting negative inputs and passing positive inputs.</li>
+                <li>Holds when the five resistors match: with 1&nbsp;% parts the positive half can be 8&nbsp;% off while the negative half stays within 2&nbsp;%, so use 0.1&nbsp;% parts or a matched network.</li>
             </ul>
         </div>
     </div>
@@ -348,8 +349,19 @@
         <div class="calculator-section">
             <h4>Maximum Frequency Calculator</h4>
             <div class="input-group">
+                <label for="rect-type">Circuit:</label>
+                <select id="rect-type" onchange="calcMaxFreq()">
+                    <option value="improved" selected>Improved half-wave, with clamp diode D2</option>
+                    <option value="basic">Basic super diode</option>
+                </select>
+            </div>
+            <div class="input-group">
                 <label for="slew-rate">Slew Rate (V/µs):</label>
                 <input type="number" id="slew-rate" value="10" oninput="calcMaxFreq()">
+            </div>
+            <div class="input-group">
+                <label for="gbw-rect">GBW (MHz):</label>
+                <input type="number" id="gbw-rect" value="10" step="0.1" oninput="calcMaxFreq()">
             </div>
             <div class="input-group">
                 <label for="vpk">Peak Voltage (V):</label>
@@ -366,7 +378,7 @@
             <li><strong>Peak detection:</strong> Combined with hold capacitor</li>
             <li><strong>Audio processing:</strong> Envelope detection, compressors</li>
             <li><strong>Instrumentation:</strong> Signal conditioning for ADCs</li>
-            <li><strong>Power measurement:</strong> Average power calculation</li>
+            <li><strong>Average-responding meters:</strong> Scaled by 1.11 they read RMS for a sine only; a square wave reads 11 % high and a triangle 3.8 % low. Power needs true RMS or v × i</li>
         </ul>
     </div>
 
@@ -378,31 +390,50 @@
     <script>
     (function() {
         window.calcMaxFreq = function() {
-            const sr = AD.num('slew-rate');
-            const vpk = AD.num('vpk');
+            const out = document.getElementById('freq-result');
+            const basic = document.getElementById('rect-type').value === 'basic';
+            const sr = AD.num('slew-rate');    // V/µs
+            const gbw = AD.num('gbw-rect');    // MHz
+            const vpk = AD.num('vpk');         // V
+            // Model: ±15 V supplies, output saturating 1 V inside each rail, silicon diodes, RF = R1.
+            const VF = 0.6, VSAT = 14, VMAX = 13;
 
-            if (isNaN(sr) || isNaN(vpk) || vpk <= 0) {
-                document.getElementById('freq-result').innerHTML = '<p style="color:#ff6b6b">Invalid input</p>';
+            if (![sr, gbw, vpk].every(v => Number.isFinite(v) && v > 0)) {
+                out.innerHTML = '<p style="color:#ff6b6b">Enter positive values.</p>';
+                return;
+            }
+            if (vpk > VMAX) {
+                out.innerHTML = `<p style="color:#ff6b6b">A ${vpk} V peak is outside the ±${VMAX} V this model allows on ±15 V supplies.</p>`;
                 return;
             }
 
-            // For sine wave: max dV/dt = 2πfVpk
-            // f_max = SR / (2π × Vpk)
-            const fmax = (sr * 1e6) / (2 * Math.PI * vpk);
+            const p3 = x => x >= 1000 ? x.toFixed(0) : x.toPrecision(3);
+            const hz = f => f >= 1e6 ? p3(f / 1e6) + ' MHz' : f >= 1e3 ? p3(f / 1e3) + ' kHz' : p3(f) + ' Hz';
+            const volts = v => v >= 1 ? p3(v) + ' V' : p3(v * 1e3) + ' mV';
 
-            let freqStr;
-            if (fmax >= 1e6) {
-                freqStr = (fmax / 1e6).toFixed(1) + ' MHz';
-            } else if (fmax >= 1e3) {
-                freqStr = (fmax / 1e3).toFixed(1) + ' kHz';
-            } else {
-                freqStr = fmax.toFixed(0) + ' Hz';
-            }
+            // At each zero crossing the op-amp output must cross from one diode to the other
+            // (improved: 2·VF, both crossings) or leave negative saturation (basic: one crossing).
+            const jump = basic ? VSAT + VF : 2 * VF;
+            const crossings = basic ? 1 : 2;
+            const tDead = jump / sr;                               // µs
+            const f1 = 0.01 * sr * 1e6 / (crossings * jump);       // dead for 1 % of each period
+            const loop = gbw * 1e6 / f1;                           // open-loop gain left at f1
+            const zone = VF / loop;                                // input dead zone, V
+            const fpbw = sr * 1e6 / (2 * Math.PI * vpk);
 
-            document.getElementById('freq-result').innerHTML = `
-                <p><strong>Maximum undistorted frequency:</strong> ${freqStr}</p>
-                <p><strong>Required slew rate at zero-crossing:</strong> ${(2 * Math.PI * vpk).toFixed(1)} V/µs per MHz</p>
-                <p style="color:#ff9800">⚠ For higher frequencies use a faster op-amp, for example the AD8099 (1350 V/µs)</p>
+            const warn = [];
+            if (zone > 0.01 * vpk) warn.push(`the ${volts(zone)} dead zone is more than 1 % of the ${vpk} V peak`);
+            if (loop < 10) warn.push('loop gain is below 10 there, so treat these figures as rough');
+            if (basic) warn.push('recovery from saturation adds to the dead time and is not counted');
+
+            out.innerHTML = `
+                <p><strong>Op-amp output jump at each zero crossing:</strong> ${p3(jump)} V (${basic ? 'out of negative saturation to +V<sub>F</sub>' : '2 × V<sub>F</sub>, from one diode to the other'})</p>
+                <p><strong>Dead time per crossing:</strong> ${p3(tDead)} µs</p>
+                <p><strong>Frequency where the dead time is 1 % of each period:</strong> ${hz(f1)}</p>
+                <p><strong>Small-signal limit there:</strong> loop gain about ${p3(loop)}, dead zone about ${volts(zone)}</p>
+                <p><strong>Full-power bandwidth of the op-amp</strong> (an upper bound, not the rectifier's limit): ${hz(fpbw)}</p>
+                ${warn.length ? `<p style="color:#ff9800">⚠ ${warn.join('; ')}.</p>` : ''}
+                <p class="small">Assumes ±15 V supplies with the output saturating 1 V inside each rail, silicon diodes (V<sub>F</sub> = 0.6 V) and R<sub>F</sub> = R<sub>1</sub>. Schottky diodes shrink the jump of the improved circuit. For more speed choose a unity-gain-stable op-amp with more slew rate and GBW.</p>
             `;
         };
 
@@ -435,12 +466,12 @@
                 hint: "Without D2, the op-amp output would rail negative and take time to recover"
             },
             {
-                question: "An op-amp with SR = 5 V/µs is used in a precision rectifier. What is the max frequency for a 2V peak sine wave?",
+                question: "An op-amp with SR = 5 V/µs is used in the improved half-wave rectifier with silicon diodes (VF ≈ 0.6 V). How long is its output dead at each zero crossing?",
                 type: "numeric",
-                answer: 398,
-                tolerance: 20,
-                unit: "kHz",
-                hint: "f_max = SR / (2π × Vpk)"
+                answer: 0.24,
+                tolerance: 0.02,
+                unit: "µs",
+                hint: "The op-amp output must jump from one diode to the other, about 2 × VF = 1.2 V: t = 1.2 V / SR"
             },
             {
                 question: "Which diode type is preferred for high-frequency precision rectifiers?",

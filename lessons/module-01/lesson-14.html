@@ -21,17 +21,17 @@
                 <tr>
                     <td>Low noise + high output current</td>
                     <td>Low-noise front-end + power output</td>
-                    <td>OP27 input + OPA548 output</td>
+                    <td>OP27 input + OPA548 output (the OPA548 is a 1MHz part behind an 8MHz one: the 3× rule holds only above a gain of about 23; below that, add C<sub>F</sub> or slow A1)</td>
                 </tr>
                 <tr>
                     <td>High speed + low V<sub>OS</sub></td>
                     <td>Precision + wideband</td>
-                    <td>Chopper + fast op-amp</td>
+                    <td>Chopper + fast op-amp with gain in the loop (a buffer adds no speed)</td>
                 </tr>
                 <tr>
                     <td>Rail-to-rail input + high GBW</td>
                     <td>CMOS input + bipolar gain</td>
-                    <td>OPA340 input + AD8099</td>
+                    <td>OPA340 input + AD8099 at a gain of 2 or more (it is not unity-gain stable)</td>
                 </tr>
                 <tr>
                     <td>FET input + high output drive</td>
@@ -158,8 +158,9 @@
             <h4>How It Works</h4>
             <ul>
                 <li><strong>A1</strong> is the precision front-end (low V<sub>OS</sub>, low noise) with high open-loop gain</li>
-                <li><strong>A2</strong> runs as a unity-gain buffer inside A1's feedback loop</li>
-                <li>A2's errors (V<sub>OS</sub>, nonlinearity) are divided by A1's open-loop gain</li>
+                <li><strong>A2</strong> runs as a unity-gain buffer inside A1's feedback loop (the form taught here; A2 with gain comes below)</li>
+                <li>A2's errors are divided by the loop gain around it, A1(f)/noise gain: 10<sup>5</sup>/11 at DC for offset, but only about 9 at 10 kHz for a 1 MHz A1 at a gain of 10, so distortion gets far less help than offset</li>
+                <li>A buffer A2 adds output drive, not speed: bandwidth stays GBW<sub>1</sub>/noise gain and the slew rate stays A1's</li>
             </ul>
         </div>
     </div>
@@ -211,6 +212,11 @@
         <div class="info-box warning">
             <h4>Stability Consideration</h4>
             <p>A2 sits inside A1's loop as a unity-gain buffer, so up to A2's own bandwidth the loop gain is A1's open-loop gain divided by the noise gain: on the chart, the gap between A1's line and the dashed line. The loop crosses unity at f<sub>c</sub>, where they meet: 1 MHz/11 &asymp; 91 kHz. A2's closed-loop pole sits at GBW<sub>2</sub> = 10 MHz, 110&times; higher, so it adds only about 0.5&deg; of lag there. If A2 is too slow, its pole adds lag near f<sub>c</sub> and the loop rings or oscillates. The inner loop (A2) must be stable on its own before closing the outer loop around A1.</p>
+        </div>
+
+        <div class="info-box">
+            <h4>A2 with gain</h4>
+            <p>Give A2 a gain G<sub>2</sub> inside the loop and the loop gain becomes A1&middot;G<sub>2</sub>/noise gain, so the crossover moves up to GBW<sub>1</sub>&middot;G<sub>2</sub>/noise gain. This is where a composite gets its extra speed and loop gain (TI SBOA015). A2's closed-loop pole, GBW<sub>2</sub>/G<sub>2</sub>, must still sit about 3&times; above that crossover, and A1 now swings only V<sub>out</sub>/G<sub>2</sub>. Example: A1 = 1 MHz, noise gain 11, A2 = 100 MHz at G<sub>2</sub> = 10: crossover 0.91 MHz, A2's pole 10 MHz, 11&times; above. <em>The Art of Electronics</em> (3rd ed., &sect;5.10.12) builds one: a precision op-amp driving a 100 V power booster.</p>
         </div>
     </div>
 
@@ -301,8 +307,20 @@
             <!-- Compensation explanation -->
             <rect x="30" y="220" width="390" height="50" fill="#ff6b6b" fill-opacity="0.1" stroke="#ff6b6b" stroke-width="1" rx="5"/>
             <text x="225" y="240" fill="#ff6b6b" font-size="10" text-anchor="middle">C<tspan baseline-shift="sub" font-size="8">F</tspan> creates a zero at f<tspan baseline-shift="sub" font-size="8">z</tspan> = 1/(2πR<tspan baseline-shift="sub" font-size="8">F</tspan>C<tspan baseline-shift="sub" font-size="8">F</tspan>)</text>
-            <text x="225" y="258" fill="#b0b0b0" font-size="10" text-anchor="middle">Place zero near A2's dominant pole for phase boost</text>
+            <text x="225" y="258" fill="#b0b0b0" font-size="10" text-anchor="middle">Put f<tspan baseline-shift="sub" font-size="8">z</tspan> near A2's closed-loop pole; the lead is capped by noise gain</text>
         </svg>
+
+        <h4>How much lead can C<sub>F</sub> give?</h4>
+        <p>C<sub>F</sub> brings a pole at noise gain &times; f<sub>z</sub> along with its zero, so the lead is at most asin((NG &minus; 1)/(NG + 1)) (ideal C<sub>F</sub>, op-amp input capacitance ignored). At low gain this compensation does little. Move the noise gain:</p>
+        <div class="controls">
+            <div class="c6">
+                <label for="lead-ng">Noise gain 1 + R<sub>F</sub>/R<sub>1</sub></label>
+                <input type="range" id="lead-ng" min="2" max="101" step="1" value="11">
+                <span class="range-value" id="lead-ng-val">11</span>
+            </div>
+        </div>
+        <div class="ga-figure" id="lead-figure"></div>
+        <p class="fig-note" id="lead-readout">Noise gain 11: C<sub>F</sub> can add at most 56.4&deg; of lead, at 3.32 &times; f<sub>z</sub>.</p>
     </div>
 
     <div class="card">
@@ -328,6 +346,10 @@
                 <label for="a2-vos">A2 V<sub>OS</sub> (V):</label>
                 <input type="text" id="a2-vos" value="2m" oninput="calcComposite()">
             </div>
+            <div class="input-group">
+                <label for="a1-aol">A1 DC open-loop gain (V/V):</label>
+                <input type="text" id="a1-aol" value="100k" oninput="calcComposite()">
+            </div>
             <div id="composite-result" class="result-box"></div>
         </div>
     </div>
@@ -338,17 +360,17 @@
         <h4>1. High-Current Precision Source</h4>
         <p>Use case: Driving heavy loads (motors, heaters) with precision control</p>
         <ul>
-            <li>A1: OP07 (V<sub>OS</sub> = 30µV, I<sub>out</sub> = 25mA)</li>
-            <li>A2: OPA548 (I<sub>out</sub> = 3A continuous)</li>
-            <li>Result: 30µV precision with 3A drive capability</li>
+            <li>A1: OP07C (TI): V<sub>OS</sub> = 60µV typical</li>
+            <li>A2: OPA548 (I<sub>out</sub> = 3A continuous, GBW 1MHz)</li>
+            <li>Result: OP07-class offset with 3A drive capability</li>
         </ul>
 
         <h4>2. Wideband Precision Amplifier</h4>
         <p>Use case: Data acquisition with high accuracy and speed</p>
         <ul>
-            <li>A1: LTC1150 (chopper, V<sub>OS</sub> = 0.5µV)</li>
-            <li>A2: AD8099 (GBW = 3.8GHz)</li>
-            <li>Result: Sub-microvolt offset with MHz bandwidth</li>
+            <li>A1: LTC1150 (chopper: V<sub>OS</sub> = 0.5µV typical, 10µV maximum; GBW 2.5MHz)</li>
+            <li>A2: a fast amplifier at a gain of 10 inside the loop (the AD8099 suits gains of 2 to 10; it is not unity-gain stable)</li>
+            <li>Result: the LTC1150's offset with a loop crossover of 2.5MHz &times; 10/noise gain, ten times what a buffer A2 gives, once compensated (see A2 with gain)</li>
         </ul>
 
         <h4>3. Low-Noise Photodiode Amplifier</h4>
@@ -373,6 +395,11 @@
                 <li><strong>Power supply decoupling:</strong> Each op-amp needs its own bypass capacitors</li>
             </ol>
         </div>
+    </div>
+
+    <div class="card">
+        <h3>Sources</h3>
+        <p>Composite amplifiers and their compensation: TI SBOA015, J. Graeme, <a href="https://www.ti.com/lit/an/sboa015/sboa015.pdf" target="_blank" rel="noopener">Feedback Plots Define Op Amp AC Performance</a>; Horowitz and Hill, <em>The Art of Electronics</em>, 3rd ed., &sect;5.10.12. Parts: TI <a href="https://www.ti.com/lit/ds/symlink/op07.pdf" target="_blank" rel="noopener">OP07 datasheet (SLOS099H)</a>; TI product pages for the <a href="https://www.ti.com/product/OP27" target="_blank" rel="noopener">OP27</a> and <a href="https://www.ti.com/product/OPA548" target="_blank" rel="noopener">OPA548</a> (GBW 8 MHz and 1 MHz, typical); Analog Devices AD8099 data sheet, Rev. B (gain range &minus;1, +2 to +10: not unity-gain stable); Linear Technology LTC1150 data sheet (1150fb).</p>
     </div>
 
     <div class="card">
@@ -412,8 +439,9 @@
             const gain = AD.num('comp-gain');
             const a1Vos = parseEng(document.getElementById('a1-vos').value);
             const a2Vos = parseEng(document.getElementById('a2-vos').value);
+            const a1DcGain = parseEng(document.getElementById('a1-aol').value);
 
-            if (isNaN(a1Gbw) || isNaN(a2Gbw) || isNaN(gain)) {
+            if (isNaN(a1Gbw) || isNaN(a2Gbw) || isNaN(gain) || !(a1DcGain > 0)) {
                 document.getElementById('composite-result').innerHTML = '<p style="color:#ff6b6b">Invalid input</p>';
                 return;
             }
@@ -421,47 +449,89 @@
             // Bandwidth calculations
             const clBw = a1Gbw / (gain + 1);  // GBW / noise gain (inverting: 1 + RF/R1)
             const a2BwMargin = a2Gbw / clBw;
+            // A1 one pole, buffer A2 one pole at GBW2: |T| = 1 where (clBw/f)^2 = 1 + (f/GBW2)^2.
+            const fc = Math.sqrt((-1 + Math.sqrt(1 + 4 * (clBw / a2Gbw) ** 2)) * a2Gbw * a2Gbw / 2);
+            const pm = 90 - Math.atan(fc / a2Gbw) * 180 / Math.PI;
 
             // Offset analysis
-            // A2's offset is divided by A1's DC gain (assume ~100dB = 100000)
-            const a1DcGain = 100000;
+            // A2's offset, referred to A1's input, is divided by A1's DC gain.
             const a2VosReferred = a2Vos / a1DcGain;
             const totalVos = a1Vos + a2VosReferred;
 
             const resultDiv = document.getElementById('composite-result');
             resultDiv.innerHTML = `
                 <p><strong>Closed-loop bandwidth:</strong> ${formatEng(clBw, 'Hz')}</p>
-                <p><strong>A2 bandwidth margin:</strong> ${a2BwMargin.toFixed(1)}× (should be >3×)</p>
-                <p class="${a2BwMargin > 3 ? 'text-success' : 'text-warning'}">${a2BwMargin > 3 ? '✓ Good margin' : '⚠ May need compensation'}</p>
+                <p><strong>A2 bandwidth margin:</strong> ${a2BwMargin.toFixed(1)}× (3× gives about 70°)</p>
+                <p><strong>Phase margin (one-pole estimate):</strong> ${pm.toFixed(1)}°</p>
+                <p class="${pm >= 60 ? 'text-success' : 'text-warning'}">${pm >= 60 ? '✓ Good margin' : pm >= 45 ? '⚠ Stable, with some peaking' : '⚠ Rings: compensate with C<sub>F</sub> or a faster A2'}</p>
                 <hr style="border-color:#444; margin: 10px 0;">
                 <p><strong>Total output offset:</strong> ${formatEng(totalVos * (gain + 1), 'V')}</p>
                 <p><strong>A1 contribution:</strong> ${formatEng(a1Vos * (gain + 1), 'V')}</p>
-                <p><strong>A2 contribution (divided):</strong> ${formatEng(a2VosReferred * (gain + 1), 'V')}</p>
+                <p><strong>A2 contribution (divided by A1's DC gain):</strong> ${formatEng(a2VosReferred * (gain + 1), 'V')}</p>
             `;
         };
 
         calcComposite();
 
+        // Lead from C_F across R_F: beta has a zero at fz and a pole at NG·fz.
+        function drawLead() {
+            const input = document.getElementById('lead-ng');
+            if (!input) return;
+            const ng = Math.max(2, Math.min(101, Math.round(Number(input.value) || 11)));
+            const peak = Math.asin((ng - 1) / (ng + 1)) * 180 / Math.PI, at = Math.sqrt(ng);
+            AD.setText('lead-ng-val', String(ng));
+            const out = document.getElementById('lead-readout');
+            if (out) out.innerHTML = `Noise gain ${ng}: C<sub>F</sub> can add at most ${peak.toFixed(1)}&deg; of lead, at ${at.toFixed(2)} &times; f<sub>z</sub>.` +
+                (peak < 30 ? ' Under 30&deg;: C<sub>F</sub> helps little at this gain; compensate A2 or slow A1 instead.' : '');
+            const G = window.GridArt, host = document.getElementById('lead-figure');
+            if (!G || !host) return;
+            const I = G.INK, x0 = 48, x1 = 306, y0 = 24, y1 = 170;
+            const X = r => x0 + (Math.log10(r) + 1) / 4 * (x1 - x0), Y = d => y1 - d / 90 * (y1 - y0);
+            const lead = r => (Math.atan(r) - Math.atan(r / ng)) * 180 / Math.PI;
+            const pts = [];
+            for (let i = 0; i <= 160; i++) { const r = Math.pow(10, -1 + i * 4 / 160); pts.push([X(r), Y(lead(r))]); }
+            const parts = [];
+            [0, 30, 60, 90].forEach(d => {
+                parts.push(G.line(x0, Y(d), x1, Y(d), { color: I.faint, width: 1 }));
+                parts.push(G.text(x0 - 6, Y(d) + 4, d + '°', { size: 12, anchor: 'end', color: I.soft }));
+            });
+            [[0.1, '0.1'], [1, '1'], [10, '10'], [100, '100'], [1000, '1000']].forEach(([r, t]) => parts.push(G.text(X(r), y1 + 17, t, { size: 12, color: I.soft })));
+            parts.push(G.text((x0 + x1) / 2, y1 + 36, 'frequency ÷ fz (log scale)', { size: 13, color: I.soft }));
+            parts.push(G.line(X(1), y0, X(1), y1, { color: I.ok, width: 1.2, dash: '4 3' }));
+            parts.push(G.text(X(1) - 4, y0 + 12, 'zero', { size: 12, anchor: 'end', color: I.ok }));
+            parts.push(G.line(X(ng), y0, X(ng), y1, { color: I.hot, width: 1.2, dash: '4 3' }));
+            parts.push(G.text(X(ng) + 4, y0 + 12, 'pole', { size: 12, anchor: 'start', color: I.hot }));
+            parts.push(G.poly(pts, { color: I.warn, width: 2.4 }));
+            parts.push(G.circle(X(at), Y(peak), 4, { fill: I.warn }));
+            parts.push(G.text(X(at), Y(peak) - 10, `max ${peak.toFixed(1)}°`, { size: 13, color: I.text, bold: true }));
+            parts.push(G.line(x0, y1, x1, y1, { color: I.soft, width: 1.2 }));
+            parts.push(G.text(x0 - 6, y0 - 10, 'lead', { size: 12, anchor: 'start', color: I.soft }));
+            host.innerHTML = G.svg(330, 216, `Phase lead from CF across RF against frequency at a noise gain of ${ng}: zero at fz, pole at ${ng} fz, at most ${peak.toFixed(1)} degrees at ${at.toFixed(2)} fz`, ...parts);
+        }
+        const leadInput = document.getElementById('lead-ng');
+        if (leadInput) leadInput.addEventListener('input', drawLead);
+        drawLead();
+
         // Exercises
         const exercises = [
             {
-                question: "In a composite amplifier, A1 has Aol = 100,000 and A2 has VOS = 3mV. What is A2's effective contribution to total offset?",
+                question: "In a composite amplifier, A1 has Aol = 100,000 and A2 has VOS = 3mV. What is A2's effective contribution to total offset, referred to the input?",
                 type: "numeric",
                 answer: 30,
                 tolerance: 2,
                 unit: "nV",
-                hint: "A2's offset is divided by A1's open-loop gain"
+                hint: "Referred to A1's input, A2's offset is divided by A1's DC open-loop gain: 3mV / 100,000"
             },
             {
-                question: "A1 has GBW = 1MHz and closed-loop gain = 100. What minimum GBW should A2 have for stable operation?",
+                question: "A1 has GBW = 1MHz and closed-loop gain = 100 (noise gain 101), with A2 as a buffer. What A2 bandwidth gives the 3× margin (about 70° of phase margin)?",
                 type: "numeric",
-                answer: 30,
-                tolerance: 10,
+                answer: 29.7,
+                tolerance: 1,
                 unit: "kHz",
-                hint: "A2's BW should be 3× the composite's closed-loop BW"
+                hint: "3 × GBW1/noise gain = 3 × 1MHz/101. At 1× (9.9kHz) the loop is still stable, with about 52° of margin and some peaking."
             },
             {
-                question: "Why is the inner loop (A2) typically configured as a unity-gain buffer?",
+                question: "In this lesson's buffer form, why is A2 configured as a unity-gain buffer?",
                 type: "multiple-choice",
                 options: [
                     "Maximizes A2's bandwidth inside the loop",
@@ -470,19 +540,27 @@
                     "Simplifies the feedback network"
                 ],
                 answer: 0,
-                hint: "Buffer configuration has the widest bandwidth"
+                hint: "A buffer has A2's widest bandwidth. With gain, A2 is slower but the loop gain and crossover rise (see A2 with gain)."
             },
             {
-                question: "If CF in the global feedback creates a zero at 100kHz and A2's dominant pole is at 100kHz, what happens to phase margin?",
+                question: "CF puts a zero at 100kHz, on A2's closed-loop pole (also 100kHz), with A1 = 1MHz at a noise gain of 11. What happens to phase margin?",
                 type: "multiple-choice",
                 options: [
                     "Decreases by 45°",
-                    "Increases by up to 90°",
+                    "Increases, by about 30° here: the lead CF can give is capped near 56° at this noise gain",
                     "Remains unchanged",
                     "Becomes unstable"
                 ],
                 answer: 1,
-                hint: "A zero boosts phase, counteracting the pole"
+                hint: "CF brings a pole at noise gain × fz along with its zero, so the lead is at most asin((NG − 1)/(NG + 1))"
+            },
+            {
+                question: "In the lead figure, set the noise-gain slider to 2. What is the most phase lead CF across RF can add?",
+                type: "numeric",
+                answer: 19.5,
+                tolerance: 0.5,
+                unit: "°",
+                hint: "asin((2 − 1)/(2 + 1)) = asin(1/3). At a gain of 2 this compensation does little."
             }
         ];
 

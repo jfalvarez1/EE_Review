@@ -86,8 +86,12 @@
                 <div class="v mono" id="int-fc">—</div>
             </div>
             <div class="box">
-                <div class="k">Gain at f<sub>in</sub></div>
+                <div class="k">Sine-wave gain at f<sub>in</sub>, 1/(2&pi;fRC)</div>
                 <div class="v mono" id="int-gain">—</div>
+            </div>
+            <div class="box">
+                <div class="k">Triangle &divide; square, pk-pk, 1/(4fRC)</div>
+                <div class="v mono" id="int-ratio">—</div>
             </div>
             <div class="box">
                 <div class="k">V<sub>out</sub> pk-pk</div>
@@ -144,8 +148,17 @@
         </div>
 
         <div class="warn">
-            <strong>Stability Issue:</strong> Differentiators have gain that rises with frequency. High-frequency noise is amplified enormously, and the circuit can oscillate.
+            <strong>Stability Issue:</strong> Differentiators have gain that rises with frequency. High-frequency noise is amplified enormously, and the circuit can oscillate: R and C put a second pole inside the loop, so the loop gain crosses 1 with almost no phase margin. Move R<sub>s</sub> to see the margin come back.
         </div>
+
+        <div class="controls">
+            <div class="c4">
+                <label for="diff-rs">R<sub>s</sub> in series with C (&Omega;)</label>
+                <input type="range" id="diff-rs" min="0" max="1000" step="10" value="0">
+                <span class="range-value" id="diff-rs-val">0 &Omega;</span>
+            </div>
+        </div>
+        <div id="diff-loop"></div>
     </div>
 
     <div class="card">
@@ -174,13 +187,13 @@
                 <td>Differentiator</td>
                 <td>HF noise amplification</td>
                 <td>Add R<sub>s</sub> in series with C</td>
-                <td>Rolls off gain above 1/(2πR<sub>s</sub>C)</td>
+                <td>Stops the rise: gain levels off at R/R<sub>s</sub> above 1/(2πR<sub>s</sub>C)</td>
             </tr>
             <tr>
                 <td>Differentiator</td>
                 <td>Oscillation</td>
                 <td>Add C<sub>f</sub> across R</td>
-                <td>Creates additional pole for stability</td>
+                <td>Adds the pole that makes the gain fall again above 1/(2πRC<sub>f</sub>)</td>
             </tr>
         </table>
     </div>
@@ -214,6 +227,11 @@
                 <input type="range" id="wg-vsat" min="5" max="15" step="0.5" value="12">
                 <span id="wg-vsat-val" class="mono">±12V</span>
             </div>
+            <div class="c4">
+                <label for="wg-ratio">R<sub>1</sub>/R<sub>2</sub> (sets the trip points)</label>
+                <input type="range" id="wg-ratio" min="0.1" max="0.9" step="0.05" value="0.5">
+                <span class="range-value" id="wg-ratio-val">0.50</span>
+            </div>
         </div>
 
         <div class="canvas-wrap">
@@ -231,12 +249,12 @@
             </div>
             <div class="box">
                 <div class="k">Formula</div>
-                <div class="v mono">f = R<sub>2</sub>/(4 R<sub>1</sub> R C); this demo uses R<sub>1</sub> = R<sub>2</sub>, so f = 1/(4RC)</div>
+                <div class="v mono">Triangle = &plusmn;V<sub>sat</sub> &times; R<sub>1</sub>/R<sub>2</sub>; f = R<sub>2</sub>/(4 R<sub>1</sub> R C)</div>
             </div>
         </div>
 
         <div class="notice">
-            <strong>How it works:</strong> The comparator output (±Vsat) is integrated into a ramp. When the ramp crosses the comparator's threshold, the output flips, reversing the ramp direction. This creates continuous triangle and square wave outputs.
+            <strong>How it works:</strong> The comparator output (±Vsat) is integrated into a ramp. When the ramp crosses the comparator's threshold, the output flips, reversing the ramp direction. This creates continuous triangle and square wave outputs. The comparator is a Schmitt trigger: R1 runs from the triangle output to the comparator's + input and R2 from the comparator output back to it, so it trips at &plusmn;V<sub>sat</sub>R<sub>1</sub>/R<sub>2</sub>. Keep R<sub>1</sub> &lt; R<sub>2</sub>: at R<sub>1</sub> = R<sub>2</sub> the integrator would have to reach its own rail before anything trips.
         </div>
     </div>
 
@@ -347,6 +365,46 @@
             { title: 'What the output does', text: 'C charges at I/C = 100 &micro;A/100 nF = 1 V per ms. Its left plate stays at 0 V, so V<sub>out</sub> falls at 1 V/ms.',
               svg: plot }
         ], { cols: 2 });
+    })();
+
+    // ===== Why the bare differentiator rings: its loop gain =====
+    // T = A·β with A = GBW/jf and 1/β = 1 + R/(Rs + 1/jωC): flat at 1, rising from
+    // f1 = 1/(2π(R+Rs)C), flat again at 1 + R/Rs above fs = 1/(2πRsC).
+    (function() {
+        const host = document.getElementById('diff-loop'), slider = document.getElementById('diff-rs');
+        if (!host || !slider || !window.GridArt) return;
+        const G = GridArt, I = G.INK, R = 10e3, C = 100e-9, GBW = 1e6;
+        const X = f => 44 + 46 * (Math.log10(f) - 1), Y = db => 180 - 1.5 * db;
+        function draw() {
+            const rs = AD.num('diff-rs');
+            document.getElementById('diff-rs-val').textContent = rs + ' Ω';
+            const f1 = 1 / (2 * Math.PI * (R + rs) * C), fs = rs > 0 ? 1 / (2 * Math.PI * rs * C) : Infinity;
+            const invBeta = f => Math.hypot(1, f / f1) / Math.hypot(1, f / fs);
+            const loop = f => GBW / f / invBeta(f);
+            let lo = 10, hi = 1e8;
+            for (let i = 0; i < 100; i++) { const m = Math.sqrt(lo * hi); if (loop(m) > 1) lo = m; else hi = m; }
+            const fc = Math.sqrt(lo * hi);
+            const pm = 90 - Math.atan(fc / f1) * 180 / Math.PI + Math.atan(fc / fs) * 180 / Math.PI;
+            const pts = [];
+            for (let i = 0; i <= 60; i++) { const f = 10 ** (1 + i / 10); pts.push([X(f), Y(20 * Math.log10(invBeta(f)))]); }
+            const kHz = (fc / 1e3).toFixed(fc < 1e5 ? 1 : 0);
+            const ticks = ['10 Hz', '100', '1k', '10k', '100k', '1M', '10M'].map((t, i) =>
+                G.text(44 + 46 * i, 198, t, { size: 11, anchor: i === 0 ? 'start' : i === 6 ? 'end' : 'middle', color: I.soft }));
+            const svg = G.svg(330, 206, `Loop gain of the differentiator: the op-amp's gain line and the 1/beta line meet at ${kHz} kHz with ${pm.toFixed(1)} degrees of phase margin`,
+                [0, 40, 80].map(db => G.line(44, Y(db), 320, Y(db), { color: I.faint, width: 1, dash: '3 4' })),
+                [0, 40, 80].map(db => G.text(40, Y(db) + 4, db + (db ? '' : ' dB'), { size: 11, anchor: 'end', color: I.soft })),
+                ticks,
+                G.line(X(10), Y(100), X(1e6), Y(0), { color: '#fb923c', width: 2.2 }),
+                G.text(100, 48, 'op-amp, GBW 1 MHz', { size: 12, anchor: 'start', color: '#fb923c' }),
+                G.poly(pts, { color: '#6ee7ff', width: 2.2 }),
+                G.text(318, pts[60][1] - 8, '1/β', { size: 12, anchor: 'end', color: '#6ee7ff' }),
+                G.circle(X(fc), Y(20 * Math.log10(invBeta(fc))), 4, { fill: I.warn }),
+                G.text(50, 118, 'crosses 1 at ' + kHz + ' kHz', { size: 12, anchor: 'start', color: I.warn }),
+                G.text(50, 134, 'phase margin ' + pm.toFixed(1) + '°', { size: 12, anchor: 'start', color: pm < 45 ? I.hot : I.ok, bold: true }));
+            G.panels(host, [{ svg, title: 'Loop gain, R = 10 kΩ, C = 100 nF', text: 'Where the two lines meet, the loop gain is 1. The 1/β line rises at 20&nbsp;dB per decade from 1/(2&pi;RC) = 159&nbsp;Hz while the op-amp falls at 20, so they close at 40&nbsp;dB per decade: almost 180° of phase. R<sub>s</sub> flattens 1/&beta; above 1/(2&pi;R<sub>s</sub>C) and gives the margin back. Single-pole op-amp model; a real part&rsquo;s second pole takes a little more.' }], { cols: 1 });
+        }
+        slider.addEventListener('input', draw);
+        draw();
     })();
 
     // ===== Integrator Schematic =====
@@ -582,6 +640,8 @@
         document.getElementById('int-tau').textContent = AD.fmtUnit(tau, 's');
         document.getElementById('int-fc').textContent = AD.fmtUnit(fc, 'Hz');
         document.getElementById('int-gain').textContent = gain.toFixed(2);
+        // A square of ±V ramps for half a period: the triangle spans (V/RC)(1/2f), so pk-pk out / pk-pk in = 1/(4fRC).
+        document.getElementById('int-ratio').textContent = (1 / (4 * freq * tau)).toFixed(2);
 
         // Generate waveforms
         const N = 1200;
@@ -639,7 +699,7 @@
               color: isClipping ? 'rgba(251, 113, 133, 0.9)' : 'rgba(52, 211, 153, 0.9)' }
         ], vPerDiv, 0, periods / (freq * 10), {
             label: `τ = ${AD.fmtUnit(tau, 's')}  |  f(G=1) = ${AD.fmtUnit(fc, 'Hz')}  |  ` +
-                   `Gain = ${gain.toFixed(2)}  |  ${periods} cycles${isClipping ? '  |  clipped at the ±10 V rail' : ''}`
+                   `Sine gain = ${gain.toFixed(2)}  |  ${periods} cycles${isClipping ? '  |  clipped at the ±10 V rail' : ''}`
         });
 
         updateBode(r, c);
@@ -851,13 +911,16 @@
         const c = AD.num('wg-c');
         const vsat = AD.num('wg-vsat');
 
-        document.getElementById('wg-vsat-val').textContent = '±' + vsat + 'V';
+        const ratio = AD.num('wg-ratio');   // R1/R2 of the Schmitt trigger
 
-        // Simplified formula: f = 1/(4*R*C) for symmetric triangle/square
-        // Assuming R2/R1 = 1 for hysteresis ratio
+        document.getElementById('wg-vsat-val').textContent = '±' + vsat + 'V';
+        document.getElementById('wg-ratio-val').textContent = ratio.toFixed(2);
+
+        // Trips at ±Vsat·R1/R2; the ramp covers 2·Vsat·R1/R2 at Vsat/(RC) per second,
+        // twice a period: f = R2/(4·R1·R·C).
         const tau = r * c;
-        const freq = 1 / (4 * tau);
-        const triAmp = vsat; // Triangle amplitude equals Vsat with proper design
+        const freq = 1 / (4 * ratio * tau);
+        const triAmp = vsat * ratio;
 
         document.getElementById('wg-freq').textContent = AD.fmtUnit(freq, 'Hz');
         document.getElementById('wg-tri-amp').textContent = '±' + triAmp.toFixed(1) + 'V';
@@ -906,8 +969,10 @@
         const el = document.getElementById(id);
         if (el) el.addEventListener('input', updateWaveGen);
     });
-    const wgVsat = document.getElementById('wg-vsat');
-    if (wgVsat) wgVsat.addEventListener('input', updateWaveGen);
+    ['wg-vsat', 'wg-ratio'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('input', updateWaveGen);
+    });
 
     updateWaveGen();
 
@@ -919,7 +984,7 @@
         items: [
             'Know integrator output: Vout = -(1/RC)∫Vin dt',
             'Know differentiator output: Vout = -RC(dVin/dt)',
-            'Calculate corner frequency: fc = 1/(2πRC)',
+            'Calculate the unity-gain frequency f0 = 1/(2πRC); the corner is 1/(2πRfC)',
             'Understand integrator DC stability problem (Vos integration)',
             'Understand differentiator HF noise/stability issues',
             'Know practical fix for integrator: Rf in parallel with C',
@@ -955,12 +1020,12 @@
         {
             id: 'B1-4-L1b',
             type: 'numeric',
-            question: '<span class="difficulty">Level 1</span> An integrator has R = 10kΩ and C = 1µF. What is the corner frequency where gain = 1 (0dB)?',
-            hint: 'fc = 1/(2πRC)',
+            question: '<span class="difficulty">Level 1</span> An integrator has R = 10kΩ and C = 1µF. What is its unity-gain frequency, where gain = 1 (0dB)?',
+            hint: 'f0 = 1/(2πRC)',
             expected: 15.9,
             tolerance: 0.5,
             unit: 'Hz',
-            solution: 'fc = 1/(2πRC) = 1/(2π × 10k × 1µ) = 1/(0.0628) = 15.9 Hz',
+            solution: 'f0 = 1/(2πRC) = 1/(2π × 10k × 1µ) = 1/(0.0628) = 15.9 Hz',
             explanation: 'At this frequency the integrator has unity gain. Below this, gain > 1; above, gain < 1.'
         },
         // Level 2: Gain calculations
@@ -1011,17 +1076,28 @@
             solution: 'Rf = DC_gain × Rin = 100 × 10kΩ = 1MΩ = 1000kΩ',
             explanation: 'At DC, the capacitor is open, so gain = Rf/Rin. This creates a low-frequency pole.'
         },
+        {
+            id: 'B1-4-L3c',
+            type: 'numeric',
+            question: '<span class="difficulty">Level 3</span> A differentiator has R = 10kΩ, C = 100nF and no Rs, on an op-amp with GBW = 1MHz. At what frequency does its loop gain cross 1?',
+            hint: '1/β rises from 1/(2πRC) = 159 Hz at 20 dB per decade; the op-amp gain falls as GBW/f.',
+            expected: 12.6,
+            tolerance: 0.3,
+            unit: 'kHz',
+            solution: 'GBW/f = f/159 Hz, so f = √(1MHz × 159Hz) = 12.6 kHz',
+            explanation: 'Both lines close there at 40 dB per decade: about 0.7° of phase margin, which is why the bare differentiator rings or oscillates.'
+        },
         // Level 4: Complete design
         {
             id: 'B1-4-L4a',
             type: 'numeric',
-            question: '<span class="difficulty">Level 4</span> Design: You need an integrator with fc = 1kHz and DC gain limited to 50. If Rin = 10kΩ, find C.',
-            hint: 'fc = 1/(2πRC) for the integrating capacitor.',
+            question: '<span class="difficulty">Level 4</span> Design: You need an integrator with a unity-gain frequency of 1kHz and DC gain limited to 50. If Rin = 10kΩ, find C.',
+            hint: 'f0 = 1/(2πRC) for the integrating capacitor.',
             expected: 15.9,
             tolerance: 0.5,
             unit: 'nF',
-            solution: 'C = 1/(2π × fc × R) = 1/(2π × 1000 × 10k) = 15.9nF',
-            explanation: 'Then add Rf = 50 × 10k = 500kΩ in parallel with C.'
+            solution: 'C = 1/(2π × f0 × R) = 1/(2π × 1000 × 10k) = 15.9nF',
+            explanation: 'Then add Rf = 50 × 10k = 500kΩ in parallel with C. The corner then sits at 1/(2π × 500kΩ × 15.9nF) = 20 Hz, so it integrates properly only above about 200 Hz.'
         },
         {
             id: 'B1-4-L4b',
@@ -1134,8 +1210,9 @@
                    'amplitude tells you the input frequency as surely as its ' +
                    'slope tells you the input amplitude.' },
             { action: 'Inject an offset: put a 10 mV DC source in series with VIN1.',
-              expect: 'The whole triangle lifts by <strong>−1.0 V</strong> of DC. ' +
-                      'Its shape and size are untouched.',
+              expect: 'The centre of the triangle settles at <strong>−1.0 V</strong> of DC, its ' +
+                      'shape and size untouched. It gets there with R<sub>F_DC</sub>C<sub>INT</sub> = 0.1 s, ' +
+                      'so lengthen the run to 500 ms; from a zero start the 5 ms run shows only about &minus;49&nbsp;mV.',
               why: 'The 1&nbsp;M&Omega; sets the DC gain at ' +
                    '&minus;R<sub>F_DC</sub>/R<sub>IN</sub> = &minus;100, so ' +
                    '10&nbsp;mV becomes a whole volt. That is the price of the ' +

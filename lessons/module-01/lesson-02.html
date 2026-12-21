@@ -3,7 +3,7 @@
 
     <div class="card">
         <h2>Golden Rules and Basic Configurations</h2>
-        <p>The operational amplifier with negative feedback follows two simple rules that make circuit analysis remarkably easy. These rules are valid when: negative feedback is applied, the op-amp is in its linear region, and the signal frequency is below the bandwidth.</p>
+        <p>The operational amplifier with negative feedback follows two simple rules that make circuit analysis remarkably easy. These rules are valid when: negative feedback is applied, the op-amp is in its linear region, and the signal frequency is well below the closed-loop bandwidth (at one tenth of it the two inputs of a follower already differ by 10&nbsp;% of the signal).</p>
 
         <div class="kv">
             <div class="box">
@@ -17,7 +17,7 @@
         </div>
 
         <div class="notice">
-            <strong>Key Insight:</strong> Rule I (no current into the inputs) comes from the op-amp itself, so it holds with or without feedback. Rule II (V<sup>+</sup> = V<sup>&minus;</sup>) needs negative feedback: without it, or with positive feedback, the output runs to a supply rail and the two inputs are no longer equal. Negative feedback means part of the output is wired back to the &minus; input, so a rise at the output lowers v<sup>+</sup> &minus; v<sup>&minus;</sup> and pulls the output back.
+            <strong>Key Insight:</strong> Rule I (no current into the inputs) comes from the op-amp itself, so it holds with or without feedback, until the inputs are a diode drop apart: many low-noise parts (OPA1612) have diodes across their inputs, and those conduct when feedback is lost or the output is slewing. Rule II (V<sup>+</sup> = V<sup>&minus;</sup>) needs negative feedback: without it, or with positive feedback, the output runs to a supply rail and the two inputs are no longer equal. Negative feedback means part of the output is wired back to the &minus; input, so a rise at the output lowers v<sup>+</sup> &minus; v<sup>&minus;</sup> and pulls the output back. (Horowitz and Hill number the two rules the other way round: The Art of Electronics, 3rd ed., &sect;4.1.3.)
         </div>
         <div id="nf-steps"></div>
     </div>
@@ -105,8 +105,8 @@
                     resistors or the input, the op-amp moves its output until the two inputs are
                     equal &mdash; and the + input is tied to ground, so the &minus; input sits at
                     0 V. It is <em>held</em> there rather than <em>connected</em> there, which is
-                    why it is called virtual. Break the feedback loop and it stops being 0 V
-                    immediately.</div></li>
+                    why it is called virtual. That holds only while the output is off its rails:
+                    ask for more than 12 V and the readout leaves 0 V, because the loop is broken.</div></li>
                 <li data-k="c">The gain
                     <div class="cp-why">The gain is \(-R_f/R_1\), so it changes the moment you
                     move either resistor. It is independent of the <em>input</em>, which is a
@@ -228,7 +228,7 @@
             <tr>
                 <td>Difference</td>
                 <td class="mono">R<sub>f</sub>/R<sub>1</sub> × (V<sub>2</sub>−V<sub>1</sub>)</td>
-                <td>R<sub>1</sub> at V<sub>1</sub>, R<sub>1</sub>+R<sub>2</sub> at V<sub>2</sub> (2R<sub>1</sub> differential)</td>
+                <td>R<sub>1</sub> at V<sub>1</sub> only while V<sub>2</sub> = 0 (R<sub>1</sub>+R<sub>f</sub> when V<sub>2</sub> = V<sub>1</sub>), R<sub>1</sub>+R<sub>2</sub> at V<sub>2</sub> (2R<sub>1</sub> differential)</td>
                 <td>Varies</td>
                 <td>CMRR (rejection of a voltage common to both inputs) needs matched resistors</td>
             </tr>
@@ -664,13 +664,15 @@
         AD.setText('vg-r1-val', eng(r1, 'Ω', 1));
         AD.setText('vg-rf-val', eng(rf, 'Ω', 1));
 
-        // The golden rules, applied literally. V- equals V+, which is ground.
-        const vminus = 0;
+        // The golden rules, applied literally, until the output reaches a ±12 V rail.
+        // There feedback stops: Vout is stuck and Rf, R1 divide Vin against it.
+        const gain = -rf / r1;
+        const vout = Math.max(-12, Math.min(12, gain * vin));
+        const clipped = Math.abs(gain * vin) > 12;
+        const vminus = clipped ? (vin * rf + vout * r1) / (r1 + rf) : 0;
         const ir1 = (vin - vminus) / r1;
         const iin = 0;                       // an ideal op-amp input draws none
         const irf = ir1 - iin;               // so all of it continues through Rf
-        const vout = vminus - irf * rf;
-        const gain = -rf / r1;
 
         AD.setText('vg-vminus', vminus.toFixed(3) + ' V');
         AD.setText('vg-ir1', eng(ir1, 'A'));
@@ -678,20 +680,21 @@
         AD.setText('vg-irf', eng(irf, 'A'));
         AD.setText('vg-gain', gain.toFixed(2) + '×');
         AD.setText('vg-vout', vout.toFixed(3) + ' V');
+        document.getElementById('vg-vminus').style.color = clipped ? 'var(--warn, #fbbf24)' : '';
+        document.getElementById('vg-vout').style.color = clipped ? 'var(--warn, #fbbf24)' : '';
 
-        const clipped = Math.abs(vout) > 12;
-        AD.setText('vg-note',
-            'The minus input sits at 0.000 V for every setting on these sliders, and that is ' +
-            'the point: it is held there by the output moving, not by a wire to ground. ' +
-            'With ' + vin.toFixed(2) + ' V across ' + eng(r1, 'Ω', 1) + ', ' + eng(ir1, 'A') +
-            ' flows into the node. The op-amp takes none of it, so all of it continues through ' +
-            'Rf, and the output must sit at ' + vout.toFixed(2) + ' V to pull it. ' +
-            (clipped
-                ? 'Note that ' + vout.toFixed(1) + ' V is beyond what a real op-amp on ±12 V ' +
-                  'rails could produce — past that the output saturates, feedback stops working, ' +
-                  'and the minus input is no longer held at zero. The virtual ground is a ' +
-                  'consequence of feedback, so it fails exactly when feedback does.'
-                : 'Every number here follows from two rules and no algebra about transistors.'));
+        AD.setText('vg-note', clipped
+            ? 'The output asks for ' + (gain * vin).toFixed(1) + ' V, and an op-amp on ±12 V rails ' +
+              'stops at ' + vout.toFixed(0) + ' V. Feedback stops working there, and the minus input ' +
+              'is no longer held at zero: Rf and R1 divide ' + vin.toFixed(2) + ' V against the stuck ' +
+              'output, which leaves it at ' + vminus.toFixed(3) + ' V. The virtual ground is a ' +
+              'consequence of feedback, so it fails exactly when feedback does.'
+            : 'The minus input sits at 0 V for every setting that keeps the output inside the rails, ' +
+              'and that is the point: it is held there by the output moving, not by a wire to ground. ' +
+              'With ' + vin.toFixed(2) + ' V across ' + eng(r1, 'Ω', 1) + ', ' + eng(ir1, 'A') +
+              ' flows into the node. The op-amp takes none of it, so all of it continues through ' +
+              'Rf, and the output must sit at ' + vout.toFixed(2) + ' V to pull it. ' +
+              'Every number here follows from two rules and no algebra about transistors.');
     }
 
     ['vg-vin', 'vg-r1', 'vg-rf'].forEach(id => {

@@ -179,6 +179,10 @@
             <text x="415" y="35" fill="#4fc3f7" font-size="11" text-anchor="middle">Gain = R<tspan baseline-shift="sub" font-size="9">F</tspan>/R<tspan baseline-shift="sub" font-size="9">in</tspan></text>
             <text x="415" y="55" fill="#b0b0b0" font-size="9" text-anchor="middle">(differential gain)</text>
         </svg>
+        <div class="kv">
+            <div class="kv-item"><span class="kv-label">Holds when</span><span class="kv-value">Both halves match: the same R<sub>F</sub>/R<sub>in</sub> on each side</span></div>
+            <div class="kv-item"><span class="kv-label">Breaks when</span><span class="kv-value">The resistors differ. With 1&nbsp;% parts V<sub>OCM</sub> leaks into V<sub>OD</sub>, up to 40&nbsp;mV for 1&nbsp;k/2&nbsp;k at 1.5&nbsp;V, and CMRR falls to about 38&nbsp;dB; 0.1&nbsp;% parts give about 58&nbsp;dB (TI SLOA054)</span></div>
+        </div>
     </div>
 
     <div class="card">
@@ -265,6 +269,7 @@
             <line x1="247" y1="200" x2="360" y2="200" stroke="#4caf50" stroke-width="2"/>
             <text x="305" y="218" fill="#4caf50" font-size="9" text-anchor="middle">V<tspan baseline-shift="sub" font-size="7">OCM</tspan> from ADC</text>
         </svg>
+        <p class="fig-note">The input pins move with the signal, by a third of V<sub>in</sub> for 1&nbsp;k/2&nbsp;k, so the source sees 1.5&nbsp;k&Omega;, not R<sub>in</sub>: R<sub>in</sub>/(1 &minus; R<sub>F</sub>/(2(R<sub>in</sub> + R<sub>F</sub>))). A source with its own resistance needs the same resistance added to the grounded R<sub>in</sub>. The calculator shows where the pins sit, to check against the input common-mode range.</p>
 
         <div class="info-box">
             <h4>Key Point</h4>
@@ -317,17 +322,17 @@
                 </tr>
                 <tr>
                     <td>ADA4930</td>
-                    <td>1.35 GHz</td>
-                    <td>3500 V/µs</td>
-                    <td>±5V</td>
-                    <td>High-speed ADC driver</td>
+                    <td>1.43 GHz (&minus;3 dB, G = 1)</td>
+                    <td>2877 V/µs</td>
+                    <td>3.3 or 5 V</td>
+                    <td>High-speed ADC driver (data sheet Rev. D, typical)</td>
                 </tr>
                 <tr>
                     <td>LTC6362</td>
-                    <td>-</td>
-                    <td>0.5 V/µs</td>
+                    <td>34 MHz (&minus;3 dB, G = 1)</td>
+                    <td>45 V/µs</td>
                     <td>2.8 to 5.25V</td>
-                    <td>Low power, precision</td>
+                    <td>Low power, precision; Last Time Buy (data sheet Rev. A, typical)</td>
                 </tr>
                 <tr>
                     <td>THS4551</td>
@@ -345,7 +350,7 @@
         <ul>
             <li><strong>Double the signal swing:</strong> V<sub>OD</sub> = 2 × single-ended swing for same supply</li>
             <li><strong>Common-mode noise rejection:</strong> Noise coupling equally to both outputs cancels</li>
-            <li><strong>Even harmonic cancellation:</strong> Push-pull symmetry cancels the second harmonic (HD2)</li>
+            <li><strong>Even harmonics reduced:</strong> Symmetry removes the second harmonic (HD2) only as far as the two halves and the four resistors match; TI measured a THS4141 at 1&nbsp;MHz with about 6&nbsp;dB less HD2, not none (SLOA054)</li>
             <li><strong>Optimal ADC interface:</strong> Matches differential ADC inputs directly</li>
             <li><strong>Reduced EMI:</strong> Equal and opposite currents reduce radiated emissions</li>
         </ul>
@@ -380,6 +385,11 @@
             const vodPP = 2 * vodPk;
             const voutPlus = vocm + vodPk / 2;
             const voutMinus = vocm - vodPk / 2;
+            // Single-ended drive, matched halves: the input pins sit at VOCM*Rin/(Rin+RF) and move
+            // RF/(2(Rin+RF)) per volt of input, so the source sees more than Rin.
+            const pinRest = vocm * rin / (rin + rf);
+            const pinSwing = vinPk * rf / (2 * (rin + rf));
+            const rinSeen = rin / (1 - rf / (2 * (rin + rf)));
 
             document.getElementById('fda-result').innerHTML = `
                 <p><strong>Differential gain:</strong> ${gain.toFixed(2)} (${(20*Math.log10(gain)).toFixed(1)} dB)</p>
@@ -389,6 +399,10 @@
                 <p><strong>OUT+ swing:</strong> ${voutMinus.toFixed(2)}V to ${voutPlus.toFixed(2)}V</p>
                 <p><strong>OUT− swing:</strong> ${voutPlus.toFixed(2)}V to ${voutMinus.toFixed(2)}V</p>
                 <p><strong>Common-mode:</strong> ${vocm.toFixed(2)}V (constant)</p>
+                <hr style="border-color:#444; margin: 10px 0;">
+                <p><strong>Input pins:</strong> ${pinRest.toFixed(2)} V at rest, ${(pinRest - pinSwing).toFixed(2)} V to ${(pinRest + pinSwing).toFixed(2)} V with single-ended drive; check the input common-mode range</p>
+                <p><strong>Source sees (single-ended drive):</strong> ${(rinSeen / 1e3).toFixed(2)} kΩ</p>
+                <p class="small">Assumes matched resistors on both sides.</p>
             `;
         };
 
