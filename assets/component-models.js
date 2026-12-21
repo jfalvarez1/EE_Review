@@ -1896,6 +1896,33 @@ const ComponentModels = (() => {
         ['text', -18, 17, '+', { size: 12 }]
     ];
 
+    // Signal pins only. The common-mode control enters between the two inputs.
+    define({
+        key: 'fda',
+        name: 'Fully Differential Amplifier',
+        category: 'Analog ICs',
+        refdes: 'U',
+        pins: [
+            {name:'in_neg',x:-45,y:-27,dir:'W'}, {name:'in_pos',x:-45,y:27,dir:'W'},
+            {name:'vocm',x:-45,y:0,dir:'W'},
+            {name:'out_pos',x:52,y:-16,dir:'E'}, {name:'out_neg',x:52,y:16,dir:'E'}
+        ],
+        body: {x:-30,y:-48,w:72,h:96},
+        ops: [
+            ['poly',[[-30,-48],[-30,48],[42,0]]],
+            ['line',-45,-27,-30,-27],['line',-45,27,-30,27],['line',-45,0,-30,0],
+            ['line',18,-16,52,-16],['line',18,16,52,16],
+            ['text',-20,-22,'−',{size:15}],['text',-20,32,'+',{size:15}],
+            ['text',-18,5,'CM',{size:12}],
+            ['text',2,-11,'+',{size:14}],['text',2,21,'−',{size:14}]
+        ],
+        study: {
+            what:'Drives two outputs in opposite directions around a controlled average voltage.',
+            remember:['Feed OUT+ back to IN− and OUT− back to IN+ for negative feedback.'],
+            gotchas:['The CM pin controls the output average. Check the input common-mode range separately.']
+        }
+    });
+
     define({
         key: 'opamp',
         name: 'Operational Amplifier',

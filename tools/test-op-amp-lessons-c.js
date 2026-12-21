@@ -172,43 +172,71 @@ for (const n of [11, 12, 13, 14, 15]) {
 // ---------------------------------------------------------------------------
 // 1-11. Fully differential amplifier.
 {
-    const src = source(11), figs = figures(src).map(parse);
+    // Exercise the actual symbol pins, traces and slider outputs. This checks both
+    // diagrams and distinguishes a shorted resistor from a connected one.
+    const src=source(11), demo=render(file(11),undefined,true);
+    for(const [n,hosts] of [[11,['fda-gain','fda-drive']],[14,['cmp-pair','cmp-lead']]]){
+        const snapshot=n===11 ? demo : render(file(n),undefined,true);
+        for(const host of hosts) section(()=>{
+            const {spec,svg}=snapshot.figures.get(host);
+            const result=require('./check-diagram-nets').checkDrawings(file(n),[spec]);
+            assert.deepStrictEqual(result.findings,[],host+' net geometry');
+            assert(!/NaN|undefined|Infinity/.test(svg));
+            ok();
+        });
+    }
     section(() => {
-    // Figure 3. With OUT+ fed back to the minus input and OUT- to the plus
-    // input, V- = V+ gives VOD = (RF/Rin)(V at the plus-side Rin - V at the
-    // minus-side Rin). So the box's +RF/Rin needs IN+ on the plus side.
-    const g = figs[2], net = nets(g);
-    const fda = g.polygons.find(p => p.pts.length === 3);
-    const flat = fda.pts.filter(v => v !== opampOut(fda))[0][0];
-    const minusLabel = g.texts.find(t => t.s === '−' && t.x > flat && t.x < flat + 20 && t.y < opampOut(fda)[1]);
-    const plusLabel = g.texts.find(t => t.s === '+' && t.x > flat && t.x < flat + 20 && t.y > opampOut(fda)[1]);
-    const pin = label => g.lines.map(l => [l.a, l.b]).flat().filter(p => Math.abs(p[0] - flat) < 2).sort((p, q) => Math.abs(p[1] - label.y) - Math.abs(q[1] - label.y))[0];
-    const minusPin = pin(minusLabel), plusPin = pin(plusLabel);
-    const wireAt = label => g.lines.map(l => [l.a, l.b]).flat().sort((p, q) => dist(p, [label.x, label.y]) - dist(q, [label.x, label.y]))[0];
-    const through = (start, target) => {
-        if (net.same(start, target)) return true;
-        return resistors(g).some(r => (net.same(start, r.ends[0]) && net.same(r.ends[1], target)) || (net.same(start, r.ends[1]) && net.same(r.ends[0], target)));
-    };
-    const label = s => g.texts.find(t => t.s === s);
-    assert(through(wireAt(label('OUT+')), minusPin), '1-11 figure 3: OUT+ must feed back to the minus input');
-    assert(through(wireAt(label('OUT−')), plusPin), '1-11 figure 3: OUT− must feed back to the plus input');
-    assert(through(wireAt(label('IN+')), plusPin), '1-11 figure 3: for a gain of +RF/Rin, IN+ must drive the plus input through Rin');
-    assert(through(wireAt(label('IN−')), minusPin), '1-11 figure 3: IN− must drive the minus input through Rin');
-    ok();
+        const models=demo.context.ComponentModels;
+        for(const host of ['fda-gain','fda-drive']){
+            const {spec}=demo.figures.get(host);
+            const lines=spec.wires.flatMap(w=>w.slice(1).map((b,i)=>({a:w[i],b})));
+            const net=nets({lines,paths:[]});
+            function pins(p){
+                return Object.fromEntries(Object.entries(models.draw(p.key,p).pins).map(([key,q])=>[key,[q.x,q.y]]));
+            }
+            const inputs=pins(spec.parts.find(p=>p.key==='fda'));
+            const port=label=>Object.values(pins(spec.parts.find(p=>p.label===label)))[0];
+            const pairs=spec.parts.filter(p=>p.key==='resistor').map(p=>[p.label,...Object.values(pins(p))]);
+            assert.equal(pairs.length,4);
+            assert.equal(new Set(Object.values(inputs).map(net.netOf)).size,5);
+            function via(r,a,b){
+                assert(!net.same(a,b),host+' bypassed '+r);
+                assert(pairs.some(([k,p,q])=>k===r&&((net.same(a,p)&&net.same(b,q))||(net.same(a,q)&&net.same(b,p)))),host+' missing '+r);
+            }
+            const gain=host==='fda-gain';
+            for(const sign of ['+','−']){
+                const plus=sign==='+', out=port((gain?'OUT':'ADC')+sign);
+                assert(net.same(out,plus?inputs.out_pos:inputs.out_neg));
+                via('RF',out,plus?inputs.in_neg:inputs.in_pos);
+                via('Rin',port(gain?'IN'+sign:plus?'Vin':'0 V'),plus?inputs.in_pos:inputs.in_neg);
+            }
+            assert(net.same(port(''),inputs.vocm));
+        }
+        ok();
     });
 
     section(() => {
-    // Figure 2. VOD = OUT+ - OUT- is largest where OUT+ peaks; the marker must stand there.
-    const w = figs[1];
-    const peak = stroke => { const p = w.paths.find(q => q.stroke === stroke && q.curved); const [a, c, b] = p.pts; return [(a[0] + 2 * c[0] + b[0]) / 4, (a[1] + 2 * c[1] + b[1]) / 4]; };
-    const top = peak('#4caf50'), bottom = peak('#ff6b6b');
-    close(top[0], bottom[0], 0.01, '1-11 figure 2: the two outputs peak at the same moment');
-    const marker = w.lines.find(l => l.stroke === '#4fc3f7' && l.a[0] === l.b[0]);
-    assert(marker, '1-11 figure 2: no VOD marker');
-    close(marker.a[0], top[0], 0.5, '1-11 figure 2: VOD marker position');
-    close(Math.min(marker.a[1], marker.b[1]), top[1], 0.5, '1-11 figure 2: VOD marker top, at the OUT+ peak');
-    close(Math.max(marker.a[1], marker.b[1]), bottom[1], 0.5, '1-11 figure 2: VOD marker bottom, at the OUT− trough');
-    ok();
+        const el=id=>demo.document.getElementById('fda-'+id);
+        const set=(id,value)=>{el(id).value=String(value);el(id)._listeners.get('input').forEach(fn=>fn());};
+        for(const cm of [1,1.5,2]) for(const pk of [0.5,1.25,2]){
+            set('center',cm);set('swing',pk);
+            const svg=el('scope').innerHTML;
+            const trace=k=>svg.match(new RegExp('<path d="([^"]+)"[^>]*data-mark="'+k+'"'))[1]
+                .split(/ [L] /).map(q=>q.replace(/^M /,'').split(' ').map(Number));
+            const pos=trace('plus'),neg=trace('minus');
+            assert.equal(pos.length,161);assert.equal(neg.length,161);
+            pos.forEach(([x,y],i)=>{
+                const a=(174-y)/44, b=(174-neg[i][1])/44;
+                close(x,neg[i][0],0.001,'time alignment');
+                close((a+b)/2,cm,0.001,'common mode');
+                close(a-b,pk*Math.sin(i*Math.PI/80),0.001,'output subtraction');
+            });
+            const marker=svg.match(/<line x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)" y2="([\d.]+)"[^>]*data-mark="peak"/);
+            assert(marker,'VOD arrow');
+            for(const [i,v] of [...pos[40],...neg[40]].entries())close(+marker[i+1],v,.01,'peak marker');
+            assert(el('read').textContent.includes('difference is '+pk.toFixed(2)+' V'));
+        }
+        ok();
     });
 
     section(() => {
@@ -360,7 +388,7 @@ for (const n of [11, 12, 13, 14, 15]) {
 // ---------------------------------------------------------------------------
 // 1-14. Composite amplifiers.
 {
-    const src = source(14), page = render(file(14));
+    const src = source(14), page = render(file(14)), cmp=render(file(14),undefined,true);
     const gbw1 = page.context.AD.parseValue(page.document.getElementById('a1-gbw').value);
     const gbw2 = page.context.AD.parseValue(page.document.getElementById('a2-gbw').value);
     const gain = Number(page.document.getElementById('comp-gain').value);
@@ -377,7 +405,7 @@ for (const n of [11, 12, 13, 14, 15]) {
 
     section(() => {
     // Figure 2, the open-loop plot, read back through its own axes.
-    const g = parse(figures(src)[1]);
+    const g = parse(cmp.document.getElementById('cmp-bode').innerHTML);
     const freq = s => Number(s.replace(/k$/, 'e3').replace(/M$/, 'e6'));
     const xt = g.texts.filter(t => t.anchor === 'middle' && /^\d+[kM]?$/.test(t.s)).map(t => [Math.log10(freq(t.s)), t.x]);
     const yt = g.texts.filter(t => t.anchor === 'end' && /^\d+$/.test(t.s)).map(t => [+t.s, t.y]).sort((a, b) => a[0] - b[0]);
@@ -386,7 +414,7 @@ for (const n of [11, 12, 13, 14, 15]) {
     const perDecade = (xt[xt.length - 1][1] - xt[0][1]) / (xt[xt.length - 1][0] - xt[0][0]);
     const toF = x => Math.pow(10, xt[0][0] + (x - xt[0][1]) / perDecade), toDb = y => (y - zero) / perDb;
     const curve = stroke => g.paths.find(p => p.stroke === stroke && !p.dashed).pts.map(([x, y]) => [Math.log10(toF(x)), toDb(y)]);
-    for (const [stroke, gbw, name] of [['#4caf50', gbw1, 'A1'], ['#ff9800', gbw2, 'A2']]) {
+    for (const [stroke, gbw, name] of [['#6ee7ff', gbw1, 'A1'], ['#fbbf24', gbw2, 'A2']]) {
         const c = curve(stroke);
         const last = c[c.length - 1], prev = c[c.length - 2];
         close((last[1] - prev[1]) / (last[0] - prev[0]), -20, 1, `1-14 figure 2: ${name} falls at 20 dB/decade`);
@@ -400,20 +428,37 @@ for (const n of [11, 12, 13, 14, 15]) {
     });
 
     section(() => {
-    // Figure 3: the plus input goes to ground, the minus input to the summing
-    // node, and CF sits across RF.
-    const h = parse(figures(src)[2]), net = nets(h);
-    const a1 = h.polygons.find(p => p.stroke === '#4fc3f7');
-    const flat = a1.pts.filter(v => v !== opampOut(a1))[0][0];
-    const pins = h.lines.map(l => [l.a, l.b]).flat().filter(p => Math.abs(p[0] - flat) < 2 && Math.abs(p[1] - opampOut(a1)[1]) < 15);
-    const minus = pins.reduce((p, q) => q[1] < p[1] ? q : p), plus = pins.reduce((p, q) => q[1] > p[1] ? q : p);
-    assert(!net.same(minus, plus), '1-14 figure 3: the input, both op-amp inputs and ground are one node');
-    const rf = resistors(h).find(r => r.center[1] < 100);
-    assert(!net.same(...rf.ends), '1-14 figure 3: RF is shorted');
-    const plates = h.lines.filter(l => l.stroke === '#ff6b6b' && l.a[1] === l.b[1] && Math.abs(l.b[0] - l.a[0]) <= 25);
-    assert.equal(plates.length, 2, '1-14 figure 3: CF plates');
-    const ends = rf.ends.map(e => net.netOf(e)).sort(), cf = plates.map(p => net.netOf(p.a)).sort();
-    assert.deepEqual(cf, ends, '1-14 figure 3: CF must be across RF');
+    for(const id of ['cmp-pair','cmp-lead']){
+        const {spec}=cmp.figures.get(id);
+        const lines=spec.wires.flatMap(w=>w.slice(1).map((b,i)=>({a:w[i],b})));
+        const net=nets({lines,paths:[]});
+        const nodes=p=>Object.fromEntries(Object.entries(cmp.context.ComponentModels.draw(p.key,p).pins)
+            .map(([key,q])=>[key,net.netOf([q.x,q.y])]));
+        const byLabel=k=>nodes(spec.parts.find(p=>p.label===k));
+        const [a,b]=['A1','A2'].map(byLabel);
+        assert.equal(a.out,b.in_pos,'A1 drives the positive input of A2');
+        assert.equal(b.in_neg,b.out,'A2 has local negative feedback');
+        const output=byLabel('Vout').a, vin=byLabel('Vin').a;
+        assert.equal(b.out,output);
+        const ref=nodes(spec.parts.find(p=>p.key==='ground'));
+        assert.equal(a.in_pos,Object.values(ref)[0]);
+        const distinct=[vin,output,a.in_pos,a.in_neg,a.out];
+        assert(!distinct.includes(null)&&new Set(distinct).size===5,'no missing or merged signal nodes');
+        function pair(label,left,right) {
+            assert.deepStrictEqual(Object.values(byLabel(label)).sort(),[left,right].sort(),id+' '+label);
+        }
+        pair('R1',vin,a.in_neg);
+        pair('RF',a.in_neg,output);
+        pair('RL',output,Object.values(nodes(spec.parts.filter(p=>p.key==='ground')[1]))[0]);
+        if(id==='cmp-lead')pair('CF',a.in_neg,output);
+    }
+    const el=id=>cmp.document.getElementById('cmp-'+id);
+    for(const load of [10,100,1000]){
+        el('load').value=String(load);
+        el('load')._listeners.get('input').forEach(fn=>fn());
+        assert(el('read').textContent.includes((1000/load).toFixed(1)+' mA'));
+        assert(el('scope').innerHTML.includes('data-mark="output"'));
+    }
     ok();
     });
 }
