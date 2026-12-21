@@ -27,7 +27,7 @@
             <div class="box">Model load peak <strong id="model-peak"></strong></div>
             <div class="box">One cycle <strong id="period"></strong></div>
         </div>
-        <p><strong>Try it.</strong> Choose 0.5 V peak and zero bias. Restore 5 mA. Change frequency. The period changes but the shape in cycles stays fixed.</p>
+        <p><strong>Try it.</strong> Choose 0.5 V peak and zero bias. Restore 5 mA. Set the drive back to 2 V peak. Raise frequency from 1 to 2 kHz and count the cycles in 2 ms. This static transfer model ignores frequency-dependent distortion.</p>
         <details><summary>How is the rounded transfer calculated?</summary><p>For bias B in amperes, drive minus output is 26 mV times asinh(output / (2 × 8 Ω × B)). Here asinh is the inverse hyperbolic sine. This follows by subtracting the two exponential currents. <strong>Holds when</strong> both devices follow that ideal law. <strong>Breaks when</strong> drive current or bandwidth runs out. Measure a spectrum for distortion.</p></details>
     </div>
 
@@ -97,11 +97,11 @@
     const art = (title, ...marks) => A.svg(300, 180, title, ...marks);
     const txt = (x, y, s, color = K.text) => A.text(x, y, s, { size: 14, color });
     const line = (a, b, x, y, color = K.wire, arrow) => A.line(a, b, x, y, { color, width: 2, arrow });
-    function bars(title, rows) {
-        const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
+    function bars(title, rows, limit) {
+        const max = limit || Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
         return art(title, txt(150,21,title), rows.map(([name,x,unit],i)=>[
             txt(150,53+62*i,name+'   '+Number(x.toPrecision(4))+' '+unit),
-            A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:i?K.warn:K.wire})
+            A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:limit?(i?K.wire:K.warn):(i?K.warn:K.wire)})
         ]));
     }
 
@@ -123,12 +123,12 @@
         show('period',1e6/freq,'µs');
         put('bias-case',bias?'Exponential pair':'Zero bias · dead band');
         // Solve for positive output magnitude and restore odd symmetry.
-        function output(x) {
-            if(!bias) return Math.sign(x)*Math.max(0,Math.abs(x)-.6);
+        function output(x,idle=bias) {
+            if(!idle) return Math.sign(x)*Math.max(0,Math.abs(x)-.6);
             let lo=0, hi=Math.abs(x);
             for(let i=0;i<26;i++) {
                 const y=(lo+hi)/2;
-                if(y+.026*Math.asinh(y/(.016*bias))>Math.abs(x)) hi=y;
+                if(y+.026*Math.asinh(y/(.016*idle))>Math.abs(x)) hi=y;
                 else lo=y;
             }
             return Math.sign(x)*(lo+hi)/2;
@@ -158,9 +158,19 @@
             ], dots: [[150,195]]
         }),'Complementary pair','Upper drives the NPN and Lower drives the PNP. Re marks each emitter resistor. Out feeds the load.'),
             panel(traces('Transfer near zero',[t=>t,t=>.5+output(2*t-1)/2],'Drive −1 V to +1 V'),'Output from −1 V to +1 V','Cyan is unity gain. Gold is the simplified pair without Re.'));
-        const sine=t=>amp*Math.sin(2*Math.PI*t);
-        view(2,panel(traces('One cycle, same scales',[t=>.5+sine(t)/(2*amp),t=>.5+output(sine(t))/(2*amp)],'0 to '+Number((1e6/freq).toFixed(1))+' µs'),'Drive and output','Cyan is the drive, gold the model output. Vertical limits equal the positive and negative drive peaks.'),
-            panel(bars('Positive peak into 8 Ω',[['Ideal',125*amp,'mA'],['Model',125*output(amp),'mA']]),'Drive is a voltage','The peak difference includes gain loss. It is not a distortion measurement.'));
+        const ms=freq<200?10:freq<500?5:2;
+        const wave=(level,hz,transfer)=>Array.from({length:801},(_,i)=>{
+            const t=i/800, drive=level*Math.sin(2*Math.PI*hz*t*ms/1000);
+            return [t,transfer?transfer(drive):drive];
+        });
+        const span=amp<=2?2:amp<=4?4:5;
+        const range=[-span,span];
+        const comparison=A.scope('Audio crossover at '+freq+' Hz','Time   0 to '+ms+' ms',[
+            {label:'Sine drive',unit:'V',range,points:wave(amp,freq),reference:wave(2,1000)},
+            {label:'Across 8 Ω',unit:'V',range,points:wave(amp,freq,output),reference:wave(2,1000,x=>output(x,5))}
+        ]);
+        view(2,panel(comparison,'Drive and output','Gold is the drive. Cyan is the modeled output. Dashed violet marks the 2 V peak, 1 kHz, 5 mA start. Both channels share one scale. Below 500 Hz the window widens to fit a cycle.'),
+            panel(bars('Positive peak into 8 Ω',[['Ideal',125*amp,'mA'],['Model',125*output(amp),'mA']],625),'Peak current','Both bars use 0 to 625 mA. Their difference includes gain loss. Measure distortion with a spectrum.'));
         view(3,panel(ComponentModels.diagram({
             width: 300, height: 240, title: "Bias voltage multiplier",
             parts: [

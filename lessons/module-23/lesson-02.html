@@ -96,11 +96,16 @@
     const disk = (x, y, r, color) => A.circle(x, y, r, { fill: color });
     const clip = x => Math.min(1, Math.max(0, x));
     // Normalised horizontal and vertical coordinates. Labels give the physical scales.
-    function plot(title, left, right, low, high, curve, at) {
+    function plot(title, left, right, low, high, curve, at, original) {
         const X = t => 55 + 218*t, Y = t => 138 - 96*clip(t);
-        const points = Array.from({length: 101}, (_,i) => [X(i/100), Y(curve(i/100))]);
+        const points = Array.from({length:301}, (_,i) => {
+            const x=(i/300)**2;
+            return [X(x),Y(curve(x))];
+        });
         return art(title, txt(150,20,title), line(55,39,55,138,K.steel), line(55,138,278,138,K.steel),
             txt(26,48,high,K.soft), txt(26,142,low,K.soft), txt(62,163,left), txt(243,163,right),
+            A.poly(Array.from({length:301},(_,i)=>[X(i/300),Y(original(i/300))]),
+                {color:K.violet,width:2,dash:'5 4',mark:'reference-output'}),
             A.poly(points,{color:K.wire,width:2.5}), disk(X(at),Y(curve(at)),5,K.warn));
     }
     // Keep the stages in signal order on a narrow screen.
@@ -130,9 +135,12 @@
         show('off',1000*3.3**2/r,'mW');
         put('budget',total>500?'Over budget':'Within budget');
         view(1,panel(flow('Charging an output capacitor',['3.3 V supply','Switch sets the rise time','Load and '+c+' µF in parallel']),'Switch on','Capacitor and load share the same voltage.'),
-            panel(plot('Requested ramp (V)','0',t+' ms','0','3.3',x=>x,1),'Full voltage swing',total>500?'Demand exceeds the source limit.':'A 10% to 90% time would span only part of this ramp.'));
+            panel(plot('Requested ramp (V)','0','10 ms','0','3.3',x=>Math.min(1,10*x/t),t/10,x=>Math.min(1,5*x)),
+                'Full voltage swing','The dot marks the requested rise time. Dashed violet shows the 2 ms start. '+(total>500?'Demand exceeds the source limit.':'The demand fits the 500 mA budget.')));
         view(2,panel(bars('Input current demand',[['Charging',q,'mA'],['Load',load,'mA']]),'Add the two branches','The capacitor stops drawing current at constant voltage.'),
             panel(bars(total>500?'Ramp exceeds budget':'Source current check',[['Sum',total,'mA'],['Limit',500,'mA']]),'Compare at turn-on','A current limit changes the rise time.'));
+        let windowMs=40;
+        while(tau*Math.log(10)>windowMs)windowMs*=2;
         view(3,panel(ComponentModels.diagram({
             width: 300, height: 190, title: "Discharge after switch opens",
             parts: [
@@ -149,7 +157,8 @@
                 [[175,121],[175,156]]
             ], dots: [[175,42]]
         }),'Discharge equivalent','The left port is tied to the same reference as the bottom of C. The supply is disconnected.'),
-            panel(plot('Remaining voltage (V)','0',Number((4*tau).toFixed(2))+' ms','0','3.3',x=>Math.exp(-4*x),Math.log(10)/4),'One tenth remains','Dot at 2.303 time constants. This threshold is a design choice.'));
+            panel(plot('Remaining voltage (V)','0',windowMs+' ms','0','3.3',x=>Math.exp(-windowMs*x/tau),
+                tau*Math.log(10)/windowMs,x=>Math.exp(-windowMs*x/10)),'One tenth remains','The dot marks 0.33 V after 2.303 time constants. Dashed violet shows the 100 Ω, 100 µF start. The window doubles only to keep the dot in view.'));
     }
     ranges.forEach(id => el(id).addEventListener('input', draw));
     draw();
