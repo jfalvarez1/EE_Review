@@ -45,6 +45,7 @@ const GATING = [
     ['test-astra-module-24.js', 'Troubleshooting models, diagnostic decisions and figures'],
     ['test-astra-module-03.js', 'Feedback and op-amp input nets, load and TIA crossovers, injected opens and shorts'],
     ['test-astra-module-06.js', 'MOSFET pin orientation, gate references, SOA and diode paths'],
+    ['test-astra-module-28.js', 'Mic preamp input polarity, feedback, subtraction and noise controls'],
     ['test-astra-module-25.js', 'System design cases, diagrams, prediction controls and quiz units'],
     ['test-astra-module-22.js', 'EMC scope, source labels and distance conversion'],
     ['test-grid-figures.js', 'labels in the grid drawings lie inside the picture, apart, clear of lines and readable on a phone, at every control setting'],
