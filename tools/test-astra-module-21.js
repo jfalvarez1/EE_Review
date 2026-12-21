@@ -156,6 +156,28 @@ const errors=[];
 for(let n=1;n<=12;n++) {
     try {
         const L=open(n), {html,set,text}=L, v=id=>Number(L.document.getElementById(id).value);
+        // Carry the opening prediction through to the live RF calculator.
+        const prediction = [null,
+            ['match-rs', 200, 'q', before => Math.sqrt(200/150-1)],
+            ['lna-gain', 30, 'nf', before => 10*Math.log10(10**0.1+(10**0.8-1)/1000+(10**0.5-1)/10**2.4)],
+            ['pin', 10, 'drive', before => 10],
+            ['lo-freq', 2400, 'diff', before => 0],
+            ['filter-order', 4, 'octave', before => 10*Math.log10(257)],
+            ['tl-f', 1200, 'wave', before => 299792458e3/(1200e6*Math.sqrt(3))],
+            ['nf-bw', 2, 'thermal', before => 10*Math.log10(1.380649e-23*290*5e8)],
+            ['lin-pin', -35, 'im3', before => before-15],
+            ['pn-q', 24, 'knee', before => 2400/48],
+            ['ar-side', "low", 'image', before => 825],
+            ['an-f', 915, 'length', before => 299792458e3/(4*915e6)],
+            ['pa-papr', 10, 'avg', before => 100*10**(-13/10)]
+        ][n];
+        const [input, next, reading, expected] = prediction;
+        assert(/<p><strong>Predict first\.<\/strong>[^<]+<\/p>\s*<div class="controls">/.test(html), 'missing prediction before controls');
+        assert(/<details class="qa"><summary>Check your prediction<\/summary>/.test(html), 'missing answer reveal');
+        if (n === 6) assert(/id="tl-len"[^>]+step="0\.5"/.test(html), 'half percent step for the eighth wave');
+        const trial = open(n), baseline = number(trial.text(reading));
+        trial.set(input, next);
+        close(number(trial.text(reading)), expected(baseline), 0.011, 'prediction ' + input);
         assert(/<h2>[^<]+<\/h2>\s*<div id="picture-1"/.test(html),'missing opening picture');
         assert(/ComponentModels\.diagram\(\{/.test(html),'missing literal circuit');
         assert(html.includes("lessonKey: 'm21l"+n+"'"),'checklist belongs to a different lesson');
