@@ -124,3 +124,47 @@ for(const n of [9,10,11]){
     }
 }
 console.log('PASS - LDO, buck, boost and flyback connections, scope traces, limits and controls.');
+
+// Public lesson views, including panels that stack on a phone.
+{
+    const panels = require('./check-study-figures').studyFigures(13, {"5":[1,1,1],"6":[1,1,1],"7":[1,2,2],"8":[1,1,1],"12":[2,1,1],"13":[2,1,1,1],"14":[1,2,1]});
+    const verify = require('assert');
+    const connects=(key,a,pinA,b,pinB)=>{
+        const {parts,wires}=panels.get(key).spec;
+        const terminal=(label,pin)=>{
+            const part=parts.find(v=>v.label===label);
+            const pins=require('../assets/component-models').draw(part.key,part).pins;
+            const p=pin?pins[pin]:Object.values(pins)[0];
+            return [p.x,p.y];
+        };
+        const touches=([x,y],line)=>line.some(([u,v],i)=>{
+            if (!i) return false;
+            const [s,t]=line[i-1];
+            return (x-u)*(x-s)<=0 && (y-v)*(y-t)<=0;
+        });
+        verify(wires.some(w=>touches(terminal(a,pinA),w) && touches(terminal(b,pinB),w)),key+' '+a+' to '+b);
+    };
+    const read=l=>require('./test-diagram-geometry').render(require('path').join(__dirname,'../lessons/module-13/lesson-'+String(l).padStart(2,'0')+'.html'),undefined,true);
+    connects('13-5-1-1','D','anode','Vneg');
+    connects('13-5-3-1','D','cathode','Out');
+    connects('13-8-1-1','D','cathode','Bus');
+    const sr=read(6);
+    const losses=sr.context.calculateSRLoss();
+    verify(Math.abs(losses.sync-(0.65*0.3+0.05*7))<1e-8);
+    verify(Math.abs(losses.diode-2.8)<1e-8);
+    const charger=read(13);
+    charger.document.getElementById('init-soc').value='100';
+    verify.equal(charger.context.calculateChargeTime(),0);
+    const vrm=read(14);
+    for(const n of [1,2,3,4,6])for(const v of [1,3,5,6,9]){
+        vrm.document.getElementById('vrm-phases').value=String(n);
+        vrm.document.getElementById('vrm-vout').value=String(v);
+        const sum=t=>Array.from({length:n},(_,k)=>{
+            const x=(t+k/n)%1;
+            return Math.min((12-v)*x,v*(1-x))/(220e-9*500e3);
+        }).reduce((a,b)=>a+b,0);
+        const samples=Array.from({length:121},(_,k)=>sum(k/120));
+        verify(Math.abs(vrm.context.calculateVRM()-(Math.max(...samples)-Math.min(...samples)))<1e-7);
+    }
+    console.log('Module 13 verified',panels.size,'rendered panels');
+}
