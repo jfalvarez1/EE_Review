@@ -167,10 +167,35 @@ assert(trials>0);
 }
 console.log('PASS - 40 BJT lessons, '+trials+' slider trials and independent circuit and quiz checks.');
 
+{
+    const T=run(18);
+    T.el('temp-delta').value='5';
+    T.el('temp-delta')._listeners.get('input').forEach(f=>f());
+    assert.equal(parseFloat(T.el('temp-dic-no-re').textContent),0.40);
+    assert.equal(parseFloat(T.el('temp-dic-with-re').textContent),0.08);
+    const band=run(20);
+    assert(Math.abs(parseFloat(band.el('bg-vref').textContent)-1.205)<.003);
+    assert.match(band.el('bandgap-plot').innerHTML,/data-mark="transfer"/);
+    const limiter=run(21);
+    assert(Math.abs(parseFloat(limiter.el('fb-rs').textContent)-.65/(.2-.65*.8/5))<.01);
+    assert.match(limiter.el('foldback-plot').innerHTML,/data-mark="limit"/);
+    limiter.el('fb-isc').value='1';
+    limiter.el('fb-isc')._listeners.get('input').forEach(f=>f());
+    assert.match(limiter.el('fb-check').textContent,/below/i);
+}
 // Public lesson views, including panels that stack on a phone.
 {
-    const panels = require('./check-study-figures').studyFigures(5, {"2":[1],"4":[2]});
+    const panels = require('./check-study-figures').studyFigures(5, {"2":[1],"4":[2],"14":[1,1],"18":[1,1],"19":[1,1],"20":[1],"21":[1,1],"22":[1,1]});
     const verify = require('assert');
+    const models=(l,i)=>panels.get('5-'+l+'-'+i+'-1').spec.parts.map(p=>p.key);
+    verify.equal(models(14,1).filter(k=>k==='npn').length,2);
+    verify(models(14,2).includes('pnp'));
+    verify.equal(models(18,2).filter(k=>k==='npn').length,2);
+    verify(models(19,1).includes('capacitor') && !models(19,2).includes('capacitor'));
+    verify.equal(models(20,1).filter(k=>k==='npn').length,2);
+    verify.equal(models(21,2).filter(k=>k==='resistor').length,3);
+    verify.equal(models(22,1).filter(k=>k==='capacitor').length,2);
+    verify.equal(models(22,2).filter(k=>k==='inductor').length,2);
     const model=panels.get('5-2-1-1').spec;
     verify.equal(model.parts.find(p=>p.key==='vccs').rotate,180,'gm vbe points toward E');
     verify.equal(model.parts.filter(p=>p.key==='resistor').length,2);
