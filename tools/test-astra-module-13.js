@@ -74,4 +74,53 @@ for (const [index,id] of ['ldo','buck','boost','fly'].entries()){
         }
     }
 }
+for(const n of [9,10,11]){
+    const path='lessons/module-13/lesson-'+String(n).padStart(2,'0')+'.html';
+    const {context,document,figures}=require('./test-diagram-geometry').render(path,undefined,true);
+    const el=id=>document.getElementById(id);
+    assert(!fs.readFileSync(path,'utf8').includes('<svg '),'replace raw artwork '+n);
+    const set=(key,v)=>{el(key).value=String(v);el(key)._listeners.get('input').forEach(f=>f());};
+    function checkCircuit(host,expected){
+        const {spec}=figures.get(host);
+        assert.deepStrictEqual(require('./check-diagram-nets').checkDrawings(host,[spec]).findings,[]);
+        for(const [k,v] of Object.entries(expected))assert.equal(spec.parts.filter(p=>p.key===k).length,v);
+    }
+    if(n===9){
+        checkCircuit('llc-bridge',{nmos:2,port:3});
+        checkCircuit('llc-network',{inductor:2,capacitor:1,resistor:1});
+        for(const q of [.4,.7,1.2]){
+            set('llc-q',q);
+            const path=el('llc-curve').innerHTML.match(/<path d="([^"]+)"[^>]*data-mark="gain"/)[1];
+            const pts=path.replace(/^M /,'').split(' L ').map(p=>p.split(' ').map(Number));
+            for(const [x,y] of pts){
+                const f=(x-44)/160+.5;
+                // Independent complex division of series and shunt impedances.
+                const t=5*f, r=1/q, re=r*t*t/(r*r+t*t), im=t*r*r/(r*r+t*t);
+                const expected=Math.hypot(re,im)/Math.hypot(re,im+f-1/f);
+                assert(Math.abs((204-y)/60-expected)<.001);
+            }
+        }
+        assert(el('llc-results').innerHTML.includes('0.408'));
+    }
+    if(n===10){
+        checkCircuit('emi-buck',{nmos:2,capacitor:2,inductor:1,resistor:1});
+        for(const order of [1,2,3]){
+            el('filter-order').value=String(order);
+            const m=context.calculateEmiFilter();
+            close(m.cornerFreq,5e5*10**(-30/(20*order)));
+            assert.equal(el('emi-results').innerHTML.includes('100 µH'),order===2);
+        }
+        el('measured-noise').value='0';
+        assert.equal(context.calculateEmiFilter().requiredAtten,0);
+    }
+    if(n===11){
+        close(context.calculateHeatsink().rthSa,4.1);
+        el('ta').value='0';close(context.calculateHeatsink().rthSa,125/15-.9);
+        el('power-diss').value='0';assert.equal(context.calculateHeatsink(),null);
+        for(const t of [0,1,2,5]){
+            set('heat-time',t);
+            assert(el('heat-note').textContent.includes((100*(1-Math.exp(-t))).toFixed(1)+'%'));
+        }
+    }
+}
 console.log('PASS - LDO, buck, boost and flyback connections, scope traces, limits and controls.');
