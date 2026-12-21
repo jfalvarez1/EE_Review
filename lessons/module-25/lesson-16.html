@@ -1,454 +1,204 @@
-<!-- Module 25, Lesson 16: DC-DC Converter Loop Compensation -->
 <div class="lesson-content" data-module="25" data-lesson="16">
-
     <div class="card">
         <h2>DC-DC Converter Loop Compensation & Stability</h2>
-        <p>Understanding control loop compensation is the #1 skill that separates junior from senior power electronics engineers. This lesson covers the complete design process for stable, fast-responding switching regulators.</p>
-
-        <div class="notice">
-            <strong>Industry Reference:</strong> Based on <a href="https://www.ti.com/lit/an/slva662/slva662.pdf" target="_blank">TI Compensator Design Procedure</a>, <a href="https://www.analog.com/en/resources/technical-articles/a-practical-introduction-to-dc-dc-converter-control-loops.html" target="_blank">Analog Devices Control Loop Tutorial</a>, and Christophe Basso's "Switch-Mode Power Supplies" textbook.
-        </div>
+        <div id="system-picture" class="ga-figure"></div>
+        <h3>Close the voltage loop</h3>
+        <p>A voltage-mode buck converter compares a divided output with a reference. Negative feedback raises duty when the output falls. The inductor and capacitor store energy and introduce lag. Trace gain and phase together to predict whether the correction settles.</p>
+        <details class="qa"><summary>Why can a lower-loss capacitor reduce phase margin?</summary><p>The capacitor’s equivalent series resistance (ESR) introduces a zero which adds phase lead. Lower ESR moves that zero up and can reduce damping near the LC double pole. Recompute the loop and verify crossings at line and load extremes.</p></details>
     </div>
 
     <div class="card">
-        <h3>Why Loop Compensation Matters</h3>
+        <h3>Power stage behind the feedback loop</h3>
+        <div id="circuit-picture"></div>
+        <p>Treat the inductor as 10 µH and capacitor as 100 µF. In continuous conduction, a small duty increase raises the average switching-node voltage. Compare this positive plant gain with the negative feedback sign.</p>
+        <details class="qa">
+            <summary>Build it in Circuit Toy</summary>
+            <p>Use the simplified circuit above in <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> as a virtual experiment. With a 12 V input and 3.3 V output the ideal duty is 27.5%. Increase it by one percentage point. The ideal steady output rises by 120 mV before feedback corrects it.</p>
+        </details>
+        <details class="qa">
+            <summary>Implement the pole and zero pairs</summary>
+            <div id="comp-type3-template"></div>
+            <p>For an ideal op-amp the incremental gain is −Zf/Zi. Use R1 in parallel with the R3 and C2 series path for Zi. Use C3 in parallel with the R2 and C1 series path for Zf. R4 sets the DC division. An amplifier with a current output needs a different design.</p>
+        </details>
+        <p class="small">Predict each change before moving the slider. The four examples are independent estimates. Use the units on each control and reset to the starting value to repeat the example.</p>
+    </div>
 
-        <p>A switching regulator without proper compensation will either:</p>
+    <div class="card">
+        <h3>1. LC resonance</h3>
+        <p>Which way does the double pole move with 100 µF when inductance increases?</p>
+        <div class="controls">
+            <label for="trial-1-x">Inductance (µH) <input type="range" id="trial-1-x" min="2" max="30" step="1" value="10"><span id="trial-1-x-val" class="range-value"></span></label>
+        </div>
+        <div class="ga-figure" id="trial-1-graph"></div>
+        <p>LC resonance <strong id="trial-1-answer" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>Use 1/(2π√(LC)). Doubling inductance divides the frequency by √2.</p>
+            <div class="eq">LC resonance (kHz) = 1000 / (2π · √(100 · L))</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> Loading and losses affect peaking. Current-mode control can change the effective plant order.</p>
+    </div>
+
+    <div class="card">
+        <h3>2. Capacitor zero</h3>
+        <p>How far does the zero move when ESR falls from 10 to 1 mΩ?</p>
+        <div class="controls">
+            <label for="trial-2-x">ESR (mΩ) <input type="range" id="trial-2-x" min="1" max="50" step="1" value="10"><span id="trial-2-x-val" class="range-value"></span></label>
+        </div>
+        <div class="ga-figure" id="trial-2-graph"></div>
+        <p>Capacitor zero <strong id="trial-2-answer" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>Divide one by 2π times ESR times 100 µF, then convert to kHz.</p>
+            <div class="eq">Capacitor zero (kHz) = 10⁶ / (2π · 100 · R)</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> Use the actual capacitor bank impedance including bias and parasitics near resonance.</p>
+    </div>
+
+    <div class="card">
+        <h3>3. Phase left after delay</h3>
+        <p>How much of a 52° margin survives a 500 ns delay at 50 kHz?</p>
+        <div class="controls">
+            <label for="trial-3-x">Delay (ns) <input type="range" id="trial-3-x" min="0" max="1000" step="25" value="500"><span id="trial-3-x-val" class="range-value"></span></label>
+        </div>
+        <div class="ga-figure" id="trial-3-graph"></div>
+        <p>Phase left after delay <strong id="trial-3-answer" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>A pure delay adds 360 times frequency times delay degrees of lag without changing gain.</p>
+            <div class="eq">Phase left after delay (°) = 52 − 0.018 · t</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> A sampled controller also changes magnitude. Check the discrete-time response and switching-frequency constraints.</p>
+    </div>
+
+    <div class="card">
+        <h3>4. Load step</h3>
+        <p>How much droop develops over 5 µs before the inductor current changes?</p>
+        <div class="controls">
+            <label for="trial-4-x">Step current (A) <input type="range" id="trial-4-x" min="0.5" max="5" step="0.5" value="2"><span id="trial-4-x-val" class="range-value"></span></label>
+        </div>
+        <div class="ga-figure" id="trial-4-graph"></div>
+        <p>Load step <strong id="trial-4-answer" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>Add the immediate 10 mΩ step to the charge deficit on 100 µF. For a constant step the two contributions are 10 and 50 mV per ampere.</p>
+            <div class="eq">Load step (mV) = 60 · ΔI</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> A real inductor current ramps and capacitor inductance adds an edge spike. A transient alone cannot prove phase margin.</p>
+    </div>
+
+    <div class="card">
+        <h3>Place two zeros and two poles</h3>
+        <p>At unity loop gain, phase margin is the angle left before −180°. Start with an integrator at −90°. Ask two identical lead sections for the remaining phase boost at crossover. Changing the switching rate tests the model limit.</p>
+        <div class="controls">
+            <label for="loop-l">Inductance (µH) <input type="range" id="loop-l" min="2" max="30" step="1" value="10"><span id="loop-l-val" class="range-value"></span></label>
+            <label for="loop-c">Capacitance (µF) <input type="range" id="loop-c" min="20" max="220" step="10" value="100"><span id="loop-c-val" class="range-value"></span></label>
+            <label for="loop-esr">ESR (mΩ) <input type="range" id="loop-esr" min="1" max="50" step="1" value="10"><span id="loop-esr-val" class="range-value"></span></label>
+            <label for="loop-fsw">Switching rate (kHz) <input type="range" id="loop-fsw" min="100" max="1000" step="25" value="500"><span id="loop-fsw-val" class="range-value"></span></label>
+            <label for="comp-fc">Crossover (kHz) <input type="range" id="comp-fc" min="10" max="100" step="5" value="50"><span id="comp-fc-val" class="range-value"></span></label>
+            <label for="comp-pm">Target margin (°) <input type="range" id="comp-pm" min="40" max="75" step="1" value="52"><span id="comp-pm-val" class="range-value"></span></label>
+        </div>
+        <p>Plant phase <strong id="comp-plant"></strong> · Both zeros <strong id="comp-fz"></strong> · Both finite poles <strong id="comp-fp"></strong></p>
+        <p id="comp-stable" aria-live="polite"></p>
+        <details class="qa"><summary>Where do these frequencies come from?</summary>
+            <p>Let β be the desired margin minus 90° minus the plant phase. Choose k = tan(45° + β/4). Both zeros go at crossover divided by k and the two poles at crossover times k. The paired sections supply 2[atan(k) − atan(1/k)] degrees of lead when the angles are in degrees.</p>
+            <p>Use the unloaded small-signal approximation for a continuous voltage-mode stage. Set winding resistance equal to ESR. With s = j2πf, use H = (1 + sRC)/(1 + 2sRC + s²LC) where R is ESR. A finite load, current loop or digital delay changes this approximation. Set gain independently and measure the full loop.</p>
+        </details>
+    </div>
+    <div class="card">
+        <h3>Design checks</h3>
+        <details class="qa"><summary>When is Type II enough?</summary><p>A conventional Type II compensator adds one zero and one high-frequency pole to an integrator. One lead section supplies less than 90° of boost. If the required boost exceeds that, change crossover or examine Type III with two lead sections. Check gain as well as phase.</p></details>
+        <div id="debug-checks"></div>
+    </div>
+    <div class="card">
+        <h3>Try a different operating point</h3>
+        <p>Use the units shown. Give at least two decimal places where needed.</p>
+        <div id="debug-quiz"></div>
+    </div>
+    <div class="sources">
+        <h3>Sources</h3>
         <ul>
-            <li><strong>Oscillate</strong> - Insufficient phase margin causes instability</li>
-            <li><strong>Ring excessively</strong> - Poor damping on load transients</li>
-            <li><strong>Respond too slowly</strong> - Low bandwidth can't track load changes</li>
-            <li><strong>Have poor noise rejection</strong> - Low DC gain means poor line regulation</li>
+            <li><a href="https://www.ti.com/lit/an/slva662/slva662.pdf" target="_blank" rel="noopener">TI SLVA662, Type II and Type III compensators</a></li>
+            <li><a href="https://www.ti.com/lit/an/slva477b/slva477b.pdf" target="_blank" rel="noopener">TI SLVA477B, buck power stage</a></li>
         </ul>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Target Phase Margin</div>
-                <div class="v">45-65° (typically 52°)</div>
-            </div>
-            <div class="box">
-                <div class="k">Target Gain Margin</div>
-                <div class="v">&gt;10 dB</div>
-            </div>
-            <div class="box">
-                <div class="k">Crossover Frequency</div>
-                <div class="v">f_sw/10 to f_sw/5</div>
-            </div>
-        </div>
     </div>
-
-    <div class="card">
-        <h3>Control Loop Block Diagram</h3>
-
-        <div class="system-diagram" style="background:#1a1f2e;padding:20px;border-radius:8px;overflow-x:auto;">
-            <svg viewBox="0 0 700 250" style="width:100%;max-width:700px;height:auto;">
-                <defs>
-                    <marker id="arrow-loop" viewBox="0 0 5 4" refX="5" refY="2" markerWidth="5" markerHeight="4" orient="auto">
-                        <path d="M 0 0 L 5 2 L 0 4 z" fill="#fbbf24"/>
-                    </marker>
-                </defs>
-
-                <!-- Title -->
-                <text x="350" y="20" fill="#6ee7ff" font-size="14" font-weight="bold" text-anchor="middle">VOLTAGE-MODE BUCK CONVERTER CONTROL LOOP</text>
-
-                <!-- Reference voltage -->
-                <text x="30" y="100" fill="#34d399" font-size="10">Vref</text>
-                <line x1="50" y1="95" x2="80" y2="95" stroke="#34d399" stroke-width="1.5"/>
-
-                <!-- Summing junction -->
-                <circle cx="100" cy="95" r="15" fill="none" stroke="#e6edf3" stroke-width="1.5"/>
-                <text x="100" y="100" fill="#e6edf3" font-size="12" text-anchor="middle">Σ</text>
-                <text x="90" y="88" fill="#34d399" font-size="10">+</text>
-                <text x="90" y="108" fill="#ff6b6b" font-size="10">−</text>
-
-                <!-- Error amplifier (compensator) -->
-                <line x1="115" y1="95" x2="140" y2="95" stroke="#fbbf24" stroke-width="1.5" marker-end="url(#arrow-loop)"/>
-                <rect x="145" y="70" width="80" height="50" rx="4" fill="#1e3a5f" stroke="#6ee7ff" stroke-width="1.5"/>
-                <text x="185" y="90" fill="#6ee7ff" font-size="10" text-anchor="middle">Error Amp</text>
-                <text x="185" y="105" fill="#9fb0c0" font-size="9" text-anchor="middle">H(s)</text>
-
-                <!-- PWM Modulator -->
-                <line x1="225" y1="95" x2="260" y2="95" stroke="#fbbf24" stroke-width="1.5" marker-end="url(#arrow-loop)"/>
-                <rect x="265" y="70" width="70" height="50" rx="4" fill="#1e3a5f" stroke="#6ee7ff" stroke-width="1.5"/>
-                <text x="300" y="90" fill="#6ee7ff" font-size="10" text-anchor="middle">PWM</text>
-                <text x="300" y="105" fill="#9fb0c0" font-size="9" text-anchor="middle">Fm</text>
-
-                <!-- Power Stage -->
-                <line x1="335" y1="95" x2="370" y2="95" stroke="#fbbf24" stroke-width="1.5" marker-end="url(#arrow-loop)"/>
-                <rect x="375" y="70" width="90" height="50" rx="4" fill="#2d4a3e" stroke="#34d399" stroke-width="1.5"/>
-                <text x="420" y="90" fill="#34d399" font-size="10" text-anchor="middle">Power Stage</text>
-                <text x="420" y="105" fill="#9fb0c0" font-size="9" text-anchor="middle">Gvd(s)</text>
-
-                <!-- Output -->
-                <line x1="465" y1="95" x2="520" y2="95" stroke="#fbbf24" stroke-width="1.5"/>
-                <circle cx="520" cy="95" r="4" fill="#fbbf24"/>
-                <line x1="520" y1="95" x2="580" y2="95" stroke="#fbbf24" stroke-width="1.5" marker-end="url(#arrow-loop)"/>
-                <text x="600" y="100" fill="#fbbf24" font-size="11">Vout</text>
-
-                <!-- Feedback divider -->
-                <line x1="520" y1="95" x2="520" y2="150" stroke="#e6edf3" stroke-width="1.5"/>
-                <rect x="505" y="150" width="30" height="40" rx="3" fill="none" stroke="#6ee7ff" stroke-width="1.5"/>
-                <text x="520" y="175" fill="#6ee7ff" font-size="9" text-anchor="middle">β</text>
-                <line x1="520" y1="190" x2="520" y2="210" stroke="#e6edf3" stroke-width="1.5"/>
-                <line x1="520" y1="210" x2="100" y2="210" stroke="#e6edf3" stroke-width="1.5"/>
-                <line x1="100" y1="210" x2="100" y2="110" stroke="#e6edf3" stroke-width="1.5" marker-end="url(#arrow-loop)"/>
-
-                <!-- Labels -->
-                <text x="185" y="140" fill="#9fb0c0" font-size="9" text-anchor="middle">Compensator</text>
-                <text x="300" y="140" fill="#9fb0c0" font-size="9" text-anchor="middle">1/Vosc</text>
-                <text x="420" y="140" fill="#9fb0c0" font-size="9" text-anchor="middle">LC Filter</text>
-                <text x="520" y="225" fill="#9fb0c0" font-size="9" text-anchor="middle">R1/(R1+R2)</text>
-
-                <!-- Loop gain equation -->
-                <rect x="50" y="235" width="600" height="25" rx="4" fill="#2d2d4a" stroke="#9fb0c0" stroke-width="1"/>
-                <text x="350" y="252" fill="#e6edf3" font-size="11" text-anchor="middle">Loop Gain T(s) = H(s) × Fm × Gvd(s) × β</text>
-            </svg>
-        </div>
-    </div>
-
-    <div class="card">
-        <h3>Section 1: Power Stage Transfer Function</h3>
-
-        <p>For a voltage-mode buck converter, the control-to-output transfer function Gvd(s) has two poles from the LC filter and one ESR zero:</p>
-
-        <div class="subsection">
-            <h4>Buck Converter Power Stage</h4>
-
-            <table class="table">
-                <tr>
-                    <th>Parameter</th>
-                    <th>Formula</th>
-                    <th>Typical Value</th>
-                </tr>
-                <tr>
-                    <td>DC Gain</td>
-                    <td>Vin (for duty cycle = 1)</td>
-                    <td>12V</td>
-                </tr>
-                <tr>
-                    <td>LC Double Pole (f_LC)</td>
-                    <td>1 / (2π√(LC))</td>
-                    <td>1-10 kHz</td>
-                </tr>
-                <tr>
-                    <td>ESR Zero (f_ESR)</td>
-                    <td>1 / (2π × ESR × C)</td>
-                    <td>10-100 kHz</td>
-                </tr>
-                <tr>
-                    <td>Q Factor</td>
-                    <td>√(L/C) / (ESR + DCR)</td>
-                    <td>2-20 (underdamped)</td>
-                </tr>
-            </table>
-        </div>
-
-        <div class="subsection">
-            <h4>Interactive: Power Stage Calculator</h4>
-
-            <div class="controls">
-                <div class="c3">
-                    <label for="loop-vin">Input Voltage (V)</label>
-                    <input type="range" id="loop-vin" min="5" max="48" step="1" value="12">
-                    <span id="loop-vin-val" class="mono">12V</span>
-                </div>
-                <div class="c3">
-                    <label for="loop-vout">Output Voltage (V)</label>
-                    <input type="range" id="loop-vout" min="1" max="24" step="0.1" value="3.3">
-                    <span id="loop-vout-val" class="mono">3.3V</span>
-                </div>
-                <div class="c3">
-                    <label for="loop-l">Inductance (µH)</label>
-                    <input type="range" id="loop-l" min="1" max="100" step="1" value="10">
-                    <span id="loop-l-val" class="mono">10µH</span>
-                </div>
-                <div class="c3">
-                    <label for="loop-c">Output Capacitance (µF)</label>
-                    <input type="range" id="loop-c" min="10" max="1000" step="10" value="100">
-                    <span id="loop-c-val" class="mono">100µF</span>
-                </div>
-                <div class="c3">
-                    <label for="loop-esr">ESR (mΩ)</label>
-                    <input type="range" id="loop-esr" min="1" max="100" step="1" value="10">
-                    <span id="loop-esr-val" class="mono">10mΩ</span>
-                </div>
-                <div class="c3">
-                    <label for="loop-fsw">Switching Freq (kHz)</label>
-                    <input type="range" id="loop-fsw" min="100" max="2000" step="50" value="500">
-                    <span id="loop-fsw-val" class="mono">500kHz</span>
-                </div>
-            </div>
-
-            <div class="kv">
-                <div class="box">
-                    <div class="k">LC Pole Frequency (f_LC)</div>
-                    <div class="v mono" id="loop-flc">--</div>
-                </div>
-                <div class="box">
-                    <div class="k">ESR Zero Frequency (f_ESR)</div>
-                    <div class="v mono" id="loop-fesr">--</div>
-                </div>
-                <div class="box">
-                    <div class="k">Q Factor (ESR damping only &mdash; unloaded)</div>
-                    <div class="v mono" id="loop-q">--</div>
-                    <div class="v" style="font-size:11px;opacity:.85;margin-top:4px">The load damps it far more than the ESR does: loaded Q &asymp; R<sub>load</sub>&radic;(C/L), and the two combine as 1/Q = 1/Q<sub>ESR</sub> + 1/Q<sub>load</sub>. At the default 3.3&nbsp;V into 3.3&nbsp;A that is 1&nbsp;&Omega;, giving Q<sub>load</sub> = 3.2 and a combined Q of about <strong>2.6</strong> against the 15.8 the readout shows at its defaults. There is no load input here, so this readout shows the worst case, not the operating one.</div>
-                </div>
-                <div class="box">
-                    <div class="k">Recommended Crossover (f_c)</div>
-                    <div class="v mono" id="loop-fc">--</div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="card">
-        <h3>Section 2: Compensator Types</h3>
-
-        <div class="subsection">
-            <h4>Type II vs Type III Compensation</h4>
-
-            <table class="table">
-                <tr>
-                    <th>Compensator</th>
-                    <th>Poles/Zeros</th>
-                    <th>Phase Boost</th>
-                    <th>Use Case</th>
-                </tr>
-                <tr>
-                    <td>Type I (Integrator)</td>
-                    <td>1 pole at origin</td>
-                    <td>0°</td>
-                    <td>Slow systems only</td>
-                </tr>
-                <tr>
-                    <td>Type II</td>
-                    <td>1 pole at origin, 1 zero, 1 high-freq pole</td>
-                    <td>Up to 90°</td>
-                    <td>Current-mode, high ESR caps</td>
-                </tr>
-                <tr>
-                    <td>Type III</td>
-                    <td>1 pole at origin, 2 zeros, 2 high-freq poles</td>
-                    <td>Up to 180°</td>
-                    <td>Voltage-mode, ceramic caps</td>
-                </tr>
-            </table>
-
-            <div class="warn">
-                <strong>Critical Insight:</strong> In a voltage-mode buck with ceramic output capacitors (very low ESR), you normally need Type III compensation. The ESR zero is pushed too high to help much, so the compensator must provide almost all the phase boost. Peak current-mode control removes the LC double pole, so Type II is usually enough there.
-            </div>
-        </div>
-
-        <div class="subsection">
-            <h4>Type III Compensator Circuit</h4>
-
-            <div class="system-diagram" style="background:#1a1f2e;padding:15px;border-radius:8px;overflow-x:auto;">
-                <div id="comp-type3-template" class="schematic-container"></div><p class="small">Op-amp Type III template, using the component names in <a href="https://www.ti.com/lit/an/slva662/slva662.pdf" target="_blank" rel="noopener">TI SLVA662, Figure 7</a>. Zi = R1 ∥ (R3 + 1/sC2), Zf = (R2 + 1/sC1) ∥ 1/sC3 and the signed incremental gain is −Zf/Zi. R4 sets the DC divider ratio; Vref is AC ground. The zeros are 1/[2π(R1+R3)C2] and 1/(2πR2C1); besides the origin pole, the poles are 1/(2πR3C2) and (C1+C3)/(2πR2C1C3). Supply connections are omitted. Check the actual controller error-amplifier type: an OTA needs a different network.</p>
-            </div>
-        </div>
-    </div>
-
-    <div class="card">
-        <h3>Section 3: Compensation Design Procedure</h3>
-
-        <div class="subsection">
-            <h4>Step-by-Step Type III Design</h4>
-
-            <ol>
-                <li><strong>Set crossover frequency:</strong> f_c = f_sw/10 to f_sw/5 (typically f_sw/8)</li>
-                <li><strong>Calculate required phase boost:</strong> φ_boost = PM_target − 90° − φ_plant, where φ_plant is the power-stage phase at f_c. For a voltage-mode buck crossing over well above f_LC, φ_plant ≈ −180° + tan⁻¹(f_c/f_ESR)</li>
-                <li><strong>Place zeros at f_c / K:</strong> Where K = tan(45° + φ_boost/4). K is typically 2 to 5, which puts the zeros at 0.2-0.5 × f_c</li>
-                <li><strong>Place poles at K × f_c:</strong> High-frequency poles limit noise gain</li>
-                <li><strong>Set mid-band gain:</strong> Compensate for power stage attenuation at crossover</li>
-            </ol>
-        </div>
-
-        <div class="subsection">
-            <h4>Interactive: Compensator Design Calculator</h4>
-
-            <div class="controls">
-                <div class="c3">
-                    <label for="comp-fc">Crossover Frequency (kHz)</label>
-                    <input type="range" id="comp-fc" min="5" max="100" step="5" value="50">
-                    <span id="comp-fc-val" class="mono">50kHz</span>
-                </div>
-                <div class="c3">
-                    <label for="comp-pm">Target Phase Margin (°)</label>
-                    <input type="range" id="comp-pm" min="40" max="70" step="1" value="52">
-                    <span id="comp-pm-val" class="mono">52°</span>
-                </div>
-                <div class="c3">
-                    <label for="comp-r1">R1 (kΩ)</label>
-                    <input type="range" id="comp-r1" min="1" max="100" step="1" value="10">
-                    <span id="comp-r1-val" class="mono">10kΩ</span>
-                </div>
-            </div>
-
-            <p class="small">The power-stage phase uses L, C and ESR from the calculator in Section 1, with the LC double pole and the ESR zero. It leaves out the modulator and sampling delay, which cost more phase as f_c approaches f_sw, so check the result with an AC simulation or a loop measurement.</p>
-
-            <div class="kv">
-                <div class="box">
-                    <div class="k">Power-Stage Phase at Crossover</div>
-                    <div class="v mono" id="comp-plant">--</div>
-                </div>
-                <div class="box">
-                    <div class="k">Zero Frequency (fz1, fz2)</div>
-                    <div class="v mono" id="comp-fz">--</div>
-                </div>
-                <div class="box">
-                    <div class="k">Pole Frequency (fp1, fp2)</div>
-                    <div class="v mono" id="comp-fp">--</div>
-                </div>
-                <div class="box">
-                    <div class="k">Phase Boost Needed at Crossover</div>
-                    <div class="v mono" id="comp-boost">--</div>
-                </div>
-                <div class="box">
-                    <div class="k">Stability Assessment</div>
-                    <div class="v mono" id="comp-stable">--</div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="card">
-        <h3>Section 4: Practical Considerations</h3>
-
-        <div class="subsection">
-            <h4>Common Pitfalls</h4>
-
-            <table class="table">
-                <tr>
-                    <th>Problem</th>
-                    <th>Symptom</th>
-                    <th>Solution</th>
-                </tr>
-                <tr>
-                    <td>Crossover too high</td>
-                    <td>Noise sensitivity, jitter, EMI</td>
-                    <td>Reduce f_c to f_sw/10</td>
-                </tr>
-                <tr>
-                    <td>Crossover too low</td>
-                    <td>Slow transient response, large Vout deviation</td>
-                    <td>Increase f_c, reduce output cap</td>
-                </tr>
-                <tr>
-                    <td>Insufficient phase margin</td>
-                    <td>Ringing on load step, oscillation</td>
-                    <td>Move zeros lower, poles higher</td>
-                </tr>
-                <tr>
-                    <td>Conditional stability</td>
-                    <td>Stable at full load, oscillates at light load</td>
-                    <td>Add load resistor or adjust compensation</td>
-                </tr>
-                <tr>
-                    <td>Right-half-plane zero (boost)</td>
-                    <td>Limited bandwidth in boost/buck-boost</td>
-                    <td>Crossover must be below f_RHP</td>
-                </tr>
-            </table>
-        </div>
-
-        <div class="subsection">
-            <h4>Verification Methods</h4>
-
-            <ul>
-                <li><strong>Bode Plot Measurement:</strong> Use network analyzer or Bode 100 to measure actual loop gain</li>
-                <li><strong>Load Step Test:</strong> Apply fast load transient, observe undershoot/overshoot and recovery</li>
-                <li><strong>Simulation:</strong> SIMPLIS, LTspice with AC analysis at operating point</li>
-                <li><strong>Pulse Response:</strong> Inject small pulse at COMP pin, observe response</li>
-            </ul>
-        </div>
-    </div>
-
-        <div class="card">
-        <h3>Build it in Circuit Toy</h3>
-        <p>The interactives above are models with the physics written into them.
-        To put this circuit in front of a real solver, build it in
-        <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-        from the table below. Node names are just labels &mdash; anything
-        sharing a name is one wire.</p>
-
-        <p><strong>Type III Compensator</strong></p>
-
-        <div class="table-wrap">
-            <table>
-                <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
-                <tbody>
-                    <tr><td class="mono">Vfb</td><td>Voltage source</td><td>500&nbsp;mV DC, AC 1&nbsp;V for a frequency sweep</td><td>from <span class="mono">fb</span> to ground</td></tr>
-                    <tr><td class="mono">R1</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between <span class="mono">fb</span> and <span class="mono">inv</span></td></tr>
-                    <tr><td class="mono">R3</td><td>Resistor</td><td>1&nbsp;k&Omega;</td><td>between <span class="mono">fb</span> and <span class="mono">node1</span></td></tr>
-                    <tr><td class="mono">C3</td><td>Capacitor</td><td>10&nbsp;nF</td><td>between <span class="mono">node1</span> and <span class="mono">inv</span> <em>(in SERIES with R3, the pair in parallel with R1)</em></td></tr>
-                    <tr><td class="mono">R2</td><td>Resistor</td><td>100&nbsp;k&Omega;</td><td>between <span class="mono">inv</span> and <span class="mono">node2</span></td></tr>
-                    <tr><td class="mono">C2</td><td>Capacitor</td><td>2.20&nbsp;nF</td><td>between <span class="mono">node2</span> and <span class="mono">out</span> <em>(in SERIES with R2 &mdash; in parallel it is an open at DC that never opens, and the compensator loses the infinite DC gain it exists for)</em></td></tr>
-                    <tr><td class="mono">C1</td><td>Capacitor</td><td>100&nbsp;pF</td><td>between <span class="mono">inv</span> and <span class="mono">out</span></td></tr>
-                    <tr><td class="mono">Vref</td><td>Voltage source</td><td>600&nbsp;mV DC</td><td>from <span class="mono">ref</span> to ground</td></tr>
-                    <tr><td class="mono">U1</td><td>Op-amp</td><td><span class="mono">Op-Amp</span></td><td>+ input <span class="mono">ref</span>, &minus; input <span class="mono">inv</span>, output <span class="mono">out</span></td></tr>
-                </tbody>
-            </table>
-        </div>
-
-        <p><strong>What to run:</strong> an <strong>AC sweep</strong> from 10&nbsp;Hz to 10&nbsp;MHz.</p>
-        <p><strong>What to watch:</strong> <span class="mono">V(out)</span>, <span class="mono">V(fb)</span>.</p>
-
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
-
-        <div id="m25l16-typeiii"></div>
-    </div>
-
-    <div class="card">
-        <h3>Verification Checklist</h3>
-        <div id="checklist-container"></div>
-    </div>
-
-    <div class="card">
-        <h3>Practice Exercises</h3>
-        <div id="exercise-container"></div>
-    </div>
-
 </div>
 
 <script>
 (function() {
-    // Power Stage Calculator
-    function updatePowerStage() {
-        const vin = AD.num('loop-vin');
-        const vout = AD.num('loop-vout');
-        const l = AD.num('loop-l') * 1e-6;
-        const c = AD.num('loop-c') * 1e-6;
-        const esr = AD.num('loop-esr') * 1e-3;
-        const fsw = AD.num('loop-fsw') * 1e3;
-
-        document.getElementById('loop-vin-val').textContent = vin + 'V';
-        document.getElementById('loop-vout-val').textContent = vout + 'V';
-        document.getElementById('loop-l-val').textContent = (l * 1e6).toFixed(0) + 'µH';
-        document.getElementById('loop-c-val').textContent = (c * 1e6).toFixed(0) + 'µF';
-        document.getElementById('loop-esr-val').textContent = (esr * 1e3).toFixed(0) + 'mΩ';
-        document.getElementById('loop-fsw-val').textContent = (fsw / 1e3).toFixed(0) + 'kHz';
-
-        // LC double pole frequency
-        const flc = 1 / (2 * Math.PI * Math.sqrt(l * c));
-
-        // ESR zero frequency
-        const fesr = 1 / (2 * Math.PI * esr * c);
-
-        // Q factor (assuming DCR ≈ ESR for simplicity)
-        const q = Math.sqrt(l / c) / (2 * esr);
-
-        // Recommended crossover (fsw/8)
-        const fc = fsw / 8;
-
-        document.getElementById('loop-flc').textContent = (flc / 1e3).toFixed(2) + ' kHz';
-        document.getElementById('loop-fesr').textContent = (fesr / 1e3).toFixed(1) + ' kHz';
-        document.getElementById('loop-q').textContent = q.toFixed(1);
-        document.getElementById('loop-fc').textContent = (fc / 1e3).toFixed(1) + ' kHz';
+    const el = id => document.getElementById(id);
+    const A = GridArt;
+    const stages = ["Error amplifier","Switching stage","LC output"];
+    const links = ["duty command","switched voltage"];
+    el('system-picture').innerHTML = A.svg(308, 202, "Close the voltage loop. Error amplifier → Switching stage → LC output",
+        stages.map((v, i) => A.box(6, 6 + i*76, 192, 38, v, { size: 15, color: i === 1 ? A.INK.warn : A.INK.wire })),
+        links.map((v, i) => A.line(102, 44 + i*76, 102, 82 + i*76, { arrow: 'end' }) +
+            A.text(114, 68 + i*76, v, { size: 14, anchor: 'start' })));
+    if (typeof ComponentModels !== 'undefined') {
+        el('circuit-picture').innerHTML = ComponentModels.diagram({
+          width: 330,
+          height: 210,
+          title: "Power stage behind the feedback loop",
+          parts: [
+            { key: "vsource", x: 46, y: 108, label: "Vin", rotate: 0, labelPos: "right" },
+            { key: "switch_spst", x: 90, y: 46, label: "S", rotate: 0, labelPos: "top" },
+            { key: "capacitor", x: 228, y: 108, label: "C", rotate: 90, labelPos: "left" },
+            { key: "resistor", x: 302, y: 108, label: "Load", rotate: 90, labelPos: "left" },
+            { key: "ground", x: 46, y: 170 },
+            { key: "diode", x: 141, y: 108, label: "D", rotate: 270, labelPos: "left" },
+            { key: "inductor", x: 184, y: 46, label: "L", rotate: 0, labelPos: "top" }
+          ],
+          wires: [
+            [
+              [46,83],
+              [46,46],
+              [65,46]
+            ],
+            [
+              [302,133],
+              [302,170],
+              [46,170],
+              [46,133]
+            ],
+            [
+              [228,83],
+              [228,46]
+            ],
+            [
+              [228,133],
+              [228,170]
+            ],
+            [
+              [115,46],
+              [159,46]
+            ],
+            [
+              [209,46],
+              [302,46],
+              [302,83]
+            ],
+            [
+              [141,83],
+              [141,46]
+            ],
+            [
+              [141,133],
+              [141,170]
+            ]
+          ],
+          dots: [
+            [228,46],
+            [228,170],
+            [141,46],
+            [141,170]
+          ]
+        });
     }
+    A.prediction('trial-1', 'Inductance (µH)', 'kHz', 3, 2, 30, x => 1000/(2*Math.PI*Math.sqrt(x*100)));
+    A.prediction('trial-2', 'ESR (mΩ)', 'kHz', 2, 1, 50, x => 1e6/(2*Math.PI*x*100));
+    A.prediction('trial-3', 'Delay (ns)', '°', 2, 0, 1000, x => 52-360*50000*x*1e-9);
+    A.prediction('trial-4', 'Step current (A)', 'mV', 2, 0.5, 5, x => x*(10+5/100*1000));
 
-    // Phase of a voltage-mode buck power stage at f, in degrees: LC double pole plus ESR zero
     function plantPhase(f) {
         const l = AD.num('loop-l') * 1e-6;
         const c = AD.num('loop-c') * 1e-6;
@@ -459,237 +209,70 @@
         const doublePole = Math.atan2(x / q, 1 - x * x);
         return (zero - doublePole) * 180 / Math.PI;
     }
-
-    // Compensator Calculator
-    function updateCompensator() {
-        const fc = AD.num('comp-fc') * 1e3;
-        const pm = AD.num('comp-pm');
-        const r1 = AD.num('comp-r1') * 1e3;
-
-        document.getElementById('comp-fc-val').textContent = (fc / 1e3).toFixed(0) + 'kHz';
-        document.getElementById('comp-pm-val').textContent = pm + '°';
-        document.getElementById('comp-r1-val').textContent = (r1 / 1e3).toFixed(0) + 'kΩ';
-
-        // PM = 180 + plant - 90 (integrator) + boost, solved for the boost
-        const plant = plantPhase(fc);
-        const phaseBoost = pm - 90 - plant;
-        document.getElementById('comp-plant').textContent = plant.toFixed(0) + '°';
-
-        if (phaseBoost <= 0) {
-            document.getElementById('comp-fz').textContent = 'not needed';
-            document.getElementById('comp-fp').textContent = 'not needed';
-            document.getElementById('comp-boost').textContent = '0°';
-            document.getElementById('comp-stable').textContent = 'No boost needed: crossover is below the LC resonance';
-            document.getElementById('comp-stable').style.color = '#fbbf24';
-            return;
-        }
-
-        // K factor for zero/pole placement
-        const k = Math.tan((45 + phaseBoost / 4) * Math.PI / 180);
-
-        // Zero frequency
-        const fz = fc / k;
-
-        // Pole frequency
-        const fp = fc * k;
-
-        document.getElementById('comp-fz').textContent = (fz / 1e3).toFixed(1) + ' kHz';
-        document.getElementById('comp-fp').textContent = (fp / 1e3).toFixed(0) + ' kHz';
-        document.getElementById('comp-boost').textContent = phaseBoost.toFixed(0) + '°';
-
-        if (pm >= 45 && pm <= 65) {
-            document.getElementById('comp-stable').textContent = 'Good stability';
-            document.getElementById('comp-stable').style.color = '#34d399';
-        } else if (pm >= 30 && pm < 45) {
-            document.getElementById('comp-stable').textContent = 'Marginal - may ring';
-            document.getElementById('comp-stable').style.color = '#fbbf24';
-        } else {
-            document.getElementById('comp-stable').textContent = 'Risk of instability';
-            document.getElementById('comp-stable').style.color = '#ff6b6b';
-        }
+    const knobs = ["loop-l","loop-c","loop-esr","loop-fsw","comp-fc","comp-pm"];
+    function placePairs() {
+        for (const id of knobs) el(id + '-val').textContent = el(id).value;
+        const fc = AD.num('comp-fc'), phase = plantPhase(fc * 1000);
+        const boost = AD.num('comp-pm') - 90 - phase;
+        const k = Math.tan((45 + boost / 4) * Math.PI / 180);
+        const usable = boost > 0 && boost < 180 && fc <= AD.num('loop-fsw') / 5;
+        el('comp-plant').textContent = usable ? phase.toFixed(2) + '°' : '—';
+        el('comp-fz').textContent = usable ? (fc / k).toFixed(4) + ' kHz' : '—';
+        el('comp-fp').textContent = usable ? (fc * k).toFixed(4) + ' kHz' : '—';
+        el('comp-stable').textContent = usable
+            ? 'This places phase lead only. Verify gain, other crossings and switching delay.'
+            : 'Outside this exercise. Keep crossover at or below one fifth of switching rate and required lead strictly between 0° and 180°.';
     }
-
-    // Event listeners
-    ['loop-vin', 'loop-vout', 'loop-l', 'loop-c', 'loop-esr', 'loop-fsw'].forEach(id => {
-        document.getElementById(id).addEventListener('input', () => {
-            updatePowerStage();
-            updateCompensator();
-        });
+    for (const id of knobs) el(id).addEventListener('input', placePairs);
+    placePairs();
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('debug-checks', {
+        lessonKey: 'm25l16',
+        items: [
+            "Identify continuous conduction and control mode.",
+            "Set gain for unity at the chosen crossover.",
+            "Check every crossing and the effect of delay.",
+            "Retest at light load and with biased capacitance."
+        ]
     });
-    ['comp-fc', 'comp-pm', 'comp-r1'].forEach(id => {
-        document.getElementById(id).addEventListener('input', updateCompensator);
-    });
-
-    updatePowerStage();
-    updateCompensator();
-
-    // Checklist
-    if (typeof ChecklistWidget !== 'undefined') {
-        new ChecklistWidget('checklist-container', {
-            lessonKey: 'm25l16',
-            items: [
-                'Understand control loop block diagram and transfer functions',
-                'Calculate LC pole and ESR zero frequencies',
-                'Know when to use Type II vs Type III compensation',
-                'Design compensator zeros and poles for target phase margin',
-                'Verify stability with Bode plot or load step test',
-                'Recognize symptoms of instability and conditional stability'
-            ]
-        });
-    }
-
-    // Exercises
-    const container = document.getElementById('exercise-container');
-    if (typeof ExerciseWidget !== 'undefined') {
-        const exercises = [
-            {
-                id: 'M23-16-L1',
-                type: 'numeric',
-                question: 'A buck converter has L=10µH and C=100µF. Calculate the LC double-pole frequency in kHz.',
-                hint: 'f_LC = 1 / (2π√(LC))',
-                expected: 5.03,
-                tolerance: 0.2,
-                unit: 'kHz'
-            },
-            {
-                id: 'M23-16-L2',
-                type: 'choice',
-                question: 'You switch from electrolytic (high ESR) to ceramic (low ESR) output capacitors. What compensation change is needed?',
-                choices: [
-                    { text: 'Change from Type III to Type II', correct: false },
-                    { text: 'Change from Type II to Type III', correct: true },
-                    { text: 'No change needed', correct: false },
-                    { text: 'Just increase the crossover frequency', correct: false }
-                ]
-            },
-            {
-                id: 'M23-16-L3',
-                type: 'choice',
-                question: 'Your converter oscillates only at light load but is stable at full load. What is the likely cause?',
-                choices: [
-                    { text: 'Crossover frequency too high', correct: false },
-                    { text: 'Conditional stability due to load-dependent Q', correct: true },
-                    { text: 'ESR zero is too low', correct: false },
-                    { text: 'Input voltage is too high', correct: false }
-                ]
-            }
-        ];
-        exercises.forEach((ex, i) => {
-            const div = document.createElement('div');
-            div.id = `ex-m23l16-${i}`;
-            container.appendChild(div);
-            new ExerciseWidget(`ex-m23l16-${i}`, ex);
-        });
-    }
-})();
-</script>
-
-<script>
-/* What a correct build reads, and what to do to it next. Every number
-   below is derived from the values in the build table above - if it cannot
-   be derived from what is on this page, it does not belong here. */
-(function () {
-    if (typeof SimCheckWidget === 'undefined') return;
-    new SimCheckWidget('m25l16-typeiii', {
-        id: 'm25l16-typeiii',
-        title: 'Infinite gain at DC, and 124 degrees where you need them',
-        intro: 'A Type III compensator is not a filter and its gain plot is not the ' +
-               'point &mdash; the phase is. Check the shape in three places: falling at ' +
-               '&minus;20&nbsp;dB/decade at the bottom, a boost region in the middle, ' +
-               'falling again at the top. If the low-frequency end is flat rather than ' +
-               'falling, the compensator is not integrating and the converter will have ' +
-               'a steady-state error nothing can remove.',
-        probes: [
-            { id: 'g1', label: 'Gain at 1 Hz', acNode: 'out', acAt: 1,
-              expect: '76.8', unit: 'dB', tol: 1,
-              why: 'Large, and getting larger the lower you sweep, because C1 and C2 are ' +
-                   'both open at DC and the feedback impedance is infinite. <strong>That ' +
-                   'is the whole reason for a Type III</strong>: infinite DC gain drives ' +
-                   'the converter\'s output error to exactly zero, the same way the ' +
-                   'integrator in module 17\'s servo does. A finite number here means one ' +
-                   'of the two capacitors is in parallel with its resistor instead of in ' +
-                   'series with it, which is a topology error rather than a value one.' },
-            { id: 'g10', label: 'Gain at 10 Hz', acNode: 'out', acAt: 10,
-              expect: '56.8', unit: 'dB', tol: 1,
-              why: 'Exactly 20&nbsp;dB below the 1&nbsp;Hz reading, which is what ' +
-                   '&minus;20&nbsp;dB/decade means. Worth taking both points rather than ' +
-                   'one: a single number tells you the gain is large, and the pair tells ' +
-                   'you it is <em>integrating</em>, which is the property that matters.' },
-            { id: 'gdip', label: 'Gain at 1 kHz — the bottom of the dip',
-              acNode: 'out', acAt: 1000,
-              expect: '23.1', unit: 'dB', tol: 1,
-              why: 'The two zeros sit at 1/(2&pi;R2C2) = 723&nbsp;Hz and ' +
-                   '1/(2&pi;(R1+R3)C3) = 1447&nbsp;Hz, and between them the falling ' +
-                   'integrator slope is cancelled. In the textbook picture this is a flat ' +
-                   'midband at R2/R1 = 20&nbsp;dB; here the two zeros are only an octave ' +
-                   'apart, so it is a shallow minimum at 23&nbsp;dB rather than a plateau. ' +
-                   '<strong>Spreading the zeros further apart flattens it and narrows the ' +
-                   'phase boost</strong>, which is the trade this component set makes.' },
-            { id: 'gpeak', label: 'Gain at 16 kHz — the top of the boost',
-              acNode: 'out', acAt: 16000,
-              expect: '34.7', unit: 'dB', tol: 1,
-              why: 'The two poles are at 1/(2&pi;R3C3) = 15.9&nbsp;kHz and ' +
-                   '1/(2&pi;R2(C1&#8214;C2)) = 16.6&nbsp;kHz, and the gain has been ' +
-                   'climbing at +20&nbsp;dB/decade since the zeros. 11.5&nbsp;dB of rise ' +
-                   'between the dip and the peak, and above the poles it falls again.' },
-            { id: 'ghf', label: 'Gain at 1 MHz', acNode: 'out', acAt: 1000000,
-              expect: '4.9', unit: 'dB', tol: 1.5,
-              why: 'Back down, and still falling. The high-frequency roll-off is what keeps ' +
-                   'switching ripple out of the control loop: the compensator has to boost ' +
-                   'phase near crossover and then <em>stop paying attention</em> well below ' +
-                   'the switching frequency, or the loop chases its own ripple. ' +
-                   '<strong>Those two requirements set the poles</strong>, which is why ' +
-                   'they are placed at about half the switching frequency in a real ' +
-                   'design.' }
-        ],
-        experiments: [
-            { action: 'Measure the phase at 4.08 kHz and compare it with the phase at 1 Hz.',
-              expect: 'About <strong>124 degrees</strong> more positive.',
-              why: 'This is the number the whole circuit exists to produce, and it is ' +
-                   'predictable to a degree: with a double zero at the geometric mean of ' +
-                   '723 and 1447 (1023&nbsp;Hz) and a double pole at the geometric mean of ' +
-                   '15.9 and 16.6&nbsp;kHz (16.3&nbsp;kHz), the maximum boost is ' +
-                   '2[arctan(f/z) &minus; arctan(f/p)] = 123.7&deg;, at the geometric mean ' +
-                   'of those two, 4.08&nbsp;kHz. <strong>A buck converter\'s LC output ' +
-                   'filter contributes &minus;180&deg; of its own</strong>, so without a ' +
-                   'boost of roughly this size there is no phase margin at all &mdash; ' +
-                   'which is why voltage-mode buck converters need Type III and ' +
-                   'current-mode ones, whose inductor pole is already inside another loop, ' +
-                   'usually do not.' },
-            { action: 'Put C2 in parallel with R2 instead of in series with it.',
-              expect: 'The DC gain collapses from 77 dB to <strong>20 dB</strong> and the ' +
-                      'shape becomes a notch instead of a boost.',
-              why: 'Worth doing because it is the mistake this table used to contain, and ' +
-                   'because it is invisible on a schematic if you are not looking for it. ' +
-                   'In parallel, the feedback impedance at DC is R3&nbsp;+&nbsp;R2 = ' +
-                   '101&nbsp;k&Omega;, which is finite, so the amplifier stops integrating. ' +
-                   'The gain plot still has features in roughly the right places, so it ' +
-                   'looks plausible; what it no longer has is <strong>the infinite DC gain ' +
-                   'that makes the output error zero</strong>. The converter would regulate ' +
-                   'to within a percent or so and never better, and the fault would be ' +
-                   'blamed on the reference.' },
-            { action: 'Make C3 100 nF instead of 10 nF.',
-              expect: 'The second zero drops to <strong>145 Hz</strong> and the first pole ' +
-                      'to <strong>1.6 kHz</strong>.',
-              why: 'Both move together, because R3 and C3 set one of each: the zero at ' +
-                   '1/(2&pi;(R1+R3)C3) and the pole at 1/(2&pi;R3C3). <strong>Their ratio ' +
-                   'is fixed at (R1+R3)/R3 = 11 regardless of the capacitor</strong>, so C3 ' +
-                   'slides the pair up and down the frequency axis and R3 sets how far ' +
-                   'apart they sit. That decomposition is what makes a Type III designable ' +
-                   'by hand rather than by iteration: two components choose a frequency, ' +
-                   'the third chooses a spread.' },
-            { action: 'Short R3 out entirely.',
-              expect: 'The first pole runs off to infinity and the gain <strong>keeps ' +
-                      'climbing</strong> above the zeros.',
-              why: 'With R3 = 0 the pole at 1/(2&pi;R3C3) is at infinity, so nothing stops ' +
-                   'the +20&nbsp;dB/decade rise the zeros started. In a real loop that means ' +
-                   'the compensator amplifies switching ripple more than it amplifies the ' +
-                   'signal, and the error amplifier saturates on its own output noise. ' +
-                   '<strong>Every zero in a compensator needs a pole above it</strong>, and ' +
-                   'R3 is the only reason this one has one.' }
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('debug-quiz', {
+        exercises: [
+            { id: 'm25l16-q1', type: 'numeric', question: "LC resonance. Keep the example assumptions. Set Inductance (µH) to 30. What result does the model predict in kHz?",
+              expected: 2.90576, tolerance: 0.01, unit: 'kHz',
+              hint: "Use 1/(2π√(LC)). Doubling inductance divides the frequency by √2.", solution: "Evaluate 1000 / (2π · √(100 · L)) with 30 as the input. The result is about 2.90576 kHz. Loading and losses affect peaking. Current-mode control can change the effective plant order." },
+            { id: 'm25l16-q2', type: 'numeric', question: "Capacitor zero. Keep the example assumptions. Set ESR (mΩ) to 50. What result does the model predict in kHz?",
+              expected: 31.83099, tolerance: 0.01, unit: 'kHz',
+              hint: "Divide one by 2π times ESR times 100 µF, then convert to kHz.", solution: "Evaluate 10⁶ / (2π · 100 · R) with 50 as the input. The result is about 31.83099 kHz. Use the actual capacitor bank impedance including bias and parasitics near resonance." },
+            { id: 'm25l16-q3', type: 'numeric', question: "Phase left after delay. Keep the example assumptions. Set Delay (ns) to 1000. What result does the model predict in °?",
+              expected: 34, tolerance: 0.01, unit: '°',
+              hint: "A pure delay adds 360 times frequency times delay degrees of lag without changing gain.", solution: "Evaluate 52 − 0.018 · t with 1000 as the input. The result is about 34 °. A sampled controller also changes magnitude. Check the discrete-time response and switching-frequency constraints." },
+            { id: 'm25l16-q4', type: 'numeric', question: "Load step. Keep the example assumptions. Set Step current (A) to 5. What result does the model predict in mV?",
+              expected: 300, tolerance: 0.01, unit: 'mV',
+              hint: "Add the immediate 10 mΩ step to the charge deficit on 100 µF. For a constant step the two contributions are 10 and 50 mV per ampere.", solution: "Evaluate 60 · ΔI with 5 as the input. The result is about 300 mV. A real inductor current ramps and capacitor inductance adds an edge spike. A transient alone cannot prove phase margin." }
         ]
     });
 })();
 </script>
+<script>
+AD.Schematic.typeThreeTemplate(document.getElementById('comp-type3-template'));
 
-<script>AD.Schematic.typeThreeTemplate(document.getElementById('comp-type3-template'));</script>
+// Each wide reference supplements the compact diagram and its text alternative.
+if (typeof ResizeObserver !== 'undefined') {
+    for (const id of ["comp-type3-template"]) {
+        const host = document.getElementById(id);
+        const svg = host.querySelector('svg');
+        if (!svg) continue;
+        const parent = host.parentElement;
+        const labels = Array.from(svg.querySelectorAll('text'), t => [t, +t.getAttribute('font-size') || 12]);
+        new ResizeObserver(([entry]) => {
+            const w = entry.contentRect.width - 4;
+            const box = svg.viewBox.baseVal;
+            host.hidden = w < box.width * 0.85;
+            if (host.hidden) return;
+            const scale = Math.min(1.1, w / box.width);
+            svg.setAttribute('width', box.width * scale);
+            svg.setAttribute('height', box.height * scale);
+            for (const [t, size] of labels) t.setAttribute('font-size', Math.max(size, 11 / scale));
+        }).observe(parent);
+    }
+}
+</script>

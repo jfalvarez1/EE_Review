@@ -1,410 +1,218 @@
-<!-- Module 25, Lesson 6: BLDC Motor Driver Design -->
 <div class="lesson-content" data-module="25" data-lesson="6">
-
     <div class="card">
         <h2>BLDC Motor Driver Design</h2>
-        <p>Brushless DC (BLDC) motors power everything from drone propellers to electric vehicles. This lesson covers the complete motor driver design including gate drive, current sensing, and control algorithms.</p>
-
-        <div class="notice">
-            <strong>Industry Reference:</strong> Based on <a href="https://www.ti.com/lit/an/slva488c/slva488c.pdf" target="_blank">TI DRV8301 Application Guide</a>, <a href="https://www.analog.com/en/resources/technical-articles/power-stage-design-for-bldc-motor-drive.html" target="_blank">Analog Devices BLDC Drive Power Stage</a>, and <a href="https://www.infineon.com/cms/en/applications/solutions/motor-control/bldc-motor-control/" target="_blank">Infineon Motor Control Solutions</a>.
-        </div>
+        <div id="system-picture" class="ga-figure"></div>
+        <h3>Follow one commutation interval</h3>
+        <p>A brushless DC (BLDC) motor uses electronic commutation. In one six-step sector the upper switch on phase A feeds the star point through winding A. Winding B returns current through its lower switch. Phase C is undriven. A winding can keep conducting after its switch opens.</p>
+        <details class="qa"><summary>Why does an undriven phase matter?</summary><p>After the freewheel interval, its induced voltage can help locate the rotor. At standstill that voltage vanishes. Position sensors or a controlled starting strategy must establish the first sector. Field-oriented control instead resolves measured phase currents along and across the rotor flux.</p></details>
     </div>
 
     <div class="card">
-        <h3>Three-Phase Inverter Architecture</h3>
-
-        <div class="system-diagram" style="background:#1a1f2e;padding:20px;border-radius:8px;overflow-x:auto;">
-            <div id="motor-three-phase" class="schematic-container"></div><p class="small">Three-phase inverter power-stage template with one low-side shunt per leg. Take Kelvin sense traces from each shunt and sample only in switching states that expose the required phase current. Gate drivers, bootstrap networks, dead time, current-sense amplifiers and intrinsic FET diodes are omitted here. For the full driver and power-stage connections see <a href="https://www.ti.com/lit/ds/symlink/drv8301.pdf" target="_blank" rel="noopener">TI DRV8301 typical application</a>; that IC includes two current-shunt amplifiers, so a third measurement requires another channel.</p>
-        </div>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Gate Driver ICs</div>
-                <div class="v">DRV8301, IR2110, FD6288, L6234</div>
-            </div>
-            <div class="box">
-                <div class="k">Integrated Solutions</div>
-                <div class="v">DRV8302/8303, TMC6100, MP6540</div>
-            </div>
-        </div>
+        <h3>Two conducting phases reduced to one path</h3>
+        <div id="circuit-picture"></div>
+        <p>Combine the two active windings into a single series resistance and inductance. This is the starting interval with zero back EMF, the voltage induced by rotation. Switch drops are omitted.</p>
+        <details class="qa">
+            <summary>Build it in Circuit Toy</summary>
+            <p>Use the simplified circuit above in <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> as a virtual experiment. Apply a simulated 24 V step from zero current. The initial slope is 0.12 A/µs. At the 200 µs time constant current is about 15.2 A. Add an opposing source to model speed.</p>
+        </details>
+        <details class="qa">
+            <summary>Three switching legs</summary>
+            <div id="motor-three-phase"></div>
+            <p>Follow the upper A and lower B switches. The bottom shunts need separate sense connections. Drivers and timing protection are omitted.</p>
+        </details>
+        <details class="qa">
+            <summary>Current control in a rotating frame</summary>
+            <div id="foc-signal-flow"></div>
+            <p>Rotor angle rotates the measured currents into flux and torque components. The inverse transform converts the controller output back to phase commands.</p>
+        </details>
+        <details class="qa">
+            <summary>Charge the floating supply</summary>
+            <div id="motor-bootstrap-template"></div>
+            <p>During the low interval the diode charges a capacitor. The driver rides up with the switch node. Check available recharge time at high duty.</p>
+        </details>
+        <p class="small">Predict each change before moving the slider. The four examples are independent estimates. Use the units on each control and reset to the starting value to repeat the example.</p>
     </div>
 
     <div class="card">
-        <h3>Section 1: MOSFET Selection</h3>
-
-        <p>The power stage MOSFETs must handle the motor current and voltage with acceptable losses:</p>
-
-        <table class="table">
-            <tr>
-                <th>Parameter</th>
-                <th>Selection Criteria</th>
-                <th>Typical Range</th>
-            </tr>
-            <tr>
-                <td>V<sub>DS</sub> Rating</td>
-                <td>&gt;1.5× DC bus voltage</td>
-                <td>30V for 12V, 100V for 48V</td>
-            </tr>
-            <tr>
-                <td>I<sub>D</sub> Rating</td>
-                <td>&gt;2× peak motor current</td>
-                <td>10-100A continuous</td>
-            </tr>
-            <tr>
-                <td>R<sub>DS(on)</sub></td>
-                <td>Low for efficiency</td>
-                <td>1-20 mΩ</td>
-            </tr>
-            <tr>
-                <td>Q<sub>g</sub></td>
-                <td>Low for fast switching</td>
-                <td>10-100 nC</td>
-            </tr>
-            <tr>
-                <td>Package</td>
-                <td>Good thermal path</td>
-                <td>TO-220, DPAK, PowerPAK</td>
-            </tr>
-        </table>
-
-        <div class="subsection">
-            <h4>Interactive: MOSFET Loss Calculator</h4>
-
-            <div class="controls">
-                <div class="c3">
-                    <label for="bldc-vbus">Bus Voltage (V)</label>
-                    <input type="range" id="bldc-vbus" min="12" max="72" step="1" value="24">
-                    <span id="bldc-vbus-val" class="mono">24V</span>
-                </div>
-                <div class="c3">
-                    <label for="bldc-irms">Motor Current RMS (A)</label>
-                    <input type="range" id="bldc-irms" min="1" max="50" step="1" value="10">
-                    <span id="bldc-irms-val" class="mono">10A</span>
-                </div>
-                <div class="c3">
-                    <label for="bldc-rdson">R<sub>DS(on)</sub> (mΩ)</label>
-                    <input type="range" id="bldc-rdson" min="1" max="50" step="1" value="10">
-                    <span id="bldc-rdson-val" class="mono">10mΩ</span>
-                </div>
-                <div class="c3">
-                    <label for="bldc-fsw">PWM Frequency (kHz)</label>
-                    <input type="range" id="bldc-fsw" min="10" max="100" step="5" value="20">
-                    <span id="bldc-fsw-val" class="mono">20kHz</span>
-                </div>
-                <div class="c3">
-                    <label for="bldc-tsw">Switching Time (ns)</label>
-                    <input type="range" id="bldc-tsw" min="20" max="200" step="10" value="50">
-                    <span id="bldc-tsw-val" class="mono">50ns</span>
-                </div>
-            </div>
-
-            <div class="kv">
-                <div class="box">
-                    <div class="k">Conduction Loss (per FET)</div>
-                    <div class="v mono" id="bldc-pcond">--</div>
-                </div>
-                <div class="box">
-                    <div class="k">Switching Loss (per FET)</div>
-                    <div class="v mono" id="bldc-psw">--</div>
-                </div>
-                <div class="box">
-                    <div class="k">Total Loss (6 FETs)</div>
-                    <div class="v mono" id="bldc-ptotal">--</div>
-                </div>
-                <div class="box">
-                    <div class="k">Efficiency</div>
-                    <div class="v mono" id="bldc-eff">--</div>
-                </div>
-            </div>
+        <h3>1. Conduction loss</h3>
+        <p>How many switches heat up in the conducting path?</p>
+        <div class="controls">
+            <label for="trial-1-x">Path current (A) <input type="range" id="trial-1-x" min="1" max="30" step="1" value="10"><span id="trial-1-x-val" class="range-value"></span></label>
         </div>
+        <div class="ga-figure" id="trial-1-graph"></div>
+        <p>Conduction loss <strong id="trial-1-answer" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>Two conducting devices of 6 mΩ each carry the same current in this sector. Count both when finding total loss.</p>
+            <div class="eq">Conduction loss (W) = 0.012 · I²</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> Use the actual hot on-resistance and integrate current squared over each switch interval. Freewheel paths add loss.</p>
     </div>
 
     <div class="card">
-        <h3>Section 2: Gate Drive Design</h3>
-
-        <p>The gate driver must provide sufficient current to switch the MOSFETs quickly while managing dead time to prevent shoot-through:</p>
-
-        <div class="subsection">
-            <h4>Bootstrap vs. Isolated Gate Drive</h4>
-
-            <table class="table">
-                <tr>
-                    <th>Topology</th>
-                    <th>Advantages</th>
-                    <th>Disadvantages</th>
-                    <th>Use Case</th>
-                </tr>
-                <tr>
-                    <td>Bootstrap</td>
-                    <td>Simple, low cost, integrated</td>
-                    <td>100% duty cycle limit, refresh needed</td>
-                    <td>Motor drives, general inverters</td>
-                </tr>
-                <tr>
-                    <td>Charge Pump</td>
-                    <td>100% duty cycle capable</td>
-                    <td>Limited current, more complex</td>
-                    <td>DC-DC, always-on switches</td>
-                </tr>
-                <tr>
-                    <td>Isolated (transformer)</td>
-                    <td>Full isolation, 100% duty</td>
-                    <td>Expensive, larger, more parts</td>
-                    <td>High-voltage, safety critical</td>
-                </tr>
-            </table>
-
-            <div class="warn">
-                <strong>Dead Time Requirement:</strong> A dead time of 50-500ns between high-side turn-off and low-side turn-on (and vice versa) prevents shoot-through current. Too much dead time increases distortion; too little risks destruction.
-            </div>
+        <h3>2. Gate supply</h3>
+        <p>What if all six gates cycle at 20 kHz with a 10 V drive?</p>
+        <div class="controls">
+            <label for="trial-2-x">Gate charge (nC) <input type="range" id="trial-2-x" min="10" max="150" step="5" value="60"><span id="trial-2-x-val" class="range-value"></span></label>
         </div>
-
-        <div class="subsection">
-            <h4>Bootstrap Circuit Design</h4>
-
-            <div class="system-diagram" style="background:#1a1f2e;padding:15px;border-radius:8px;overflow-x:auto;">
-                <div id="motor-bootstrap-template" class="schematic-container"></div><p class="small">Bootstrap capacitor and driver supply template. Cboot is between VB and VS; it is not in series with the charging diode. Gate outputs must be referenced to the appropriate source node. <a href="https://www.ti.com/lit/an/slua887a/slua887a.pdf" target="_blank" rel="noopener">TI bootstrap design guidance</a>.</p>
-            </div>
-        </div>
+        <div class="ga-figure" id="trial-2-graph"></div>
+        <p>Gate supply <strong id="trial-2-answer" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>Multiply charge per cycle by voltage, switching frequency and the number of active gates. This estimates gate supply power.</p>
+            <div class="eq">Gate supply (mW) = 6 · Q · 10 · 20 / 1000</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> A six-step scheme may switch fewer gates at high frequency. Count transitions and include quiescent current.</p>
     </div>
 
     <div class="card">
-        <h3>Section 3: Current Sensing</h3>
-
-        <p>Accurate current sensing is essential for torque control and overcurrent protection:</p>
-
-        <div class="subsection">
-            <h4>Current Sensing Methods</h4>
-
-            <table class="table">
-                <tr>
-                    <th>Method</th>
-                    <th>Location</th>
-                    <th>Accuracy</th>
-                    <th>Cost</th>
-                    <th>Notes</th>
-                </tr>
-                <tr>
-                    <td>DC Bus Shunt</td>
-                    <td>Single shunt, bus return</td>
-                    <td>Medium</td>
-                    <td>Low</td>
-                    <td>Requires reconstruction</td>
-                </tr>
-                <tr>
-                    <td>Three Shunts</td>
-                    <td>Each low-side leg</td>
-                    <td>High</td>
-                    <td>Medium</td>
-                    <td>Most accurate for FOC</td>
-                </tr>
-                <tr>
-                    <td>In-Line Shunts</td>
-                    <td>Phase outputs</td>
-                    <td>Highest</td>
-                    <td>High</td>
-                    <td>Best for high-performance</td>
-                </tr>
-                <tr>
-                    <td>FET R<sub>DS(on)</sub></td>
-                    <td>Low-side FETs</td>
-                    <td>Low</td>
-                    <td>Free</td>
-                    <td>Temperature dependent</td>
-                </tr>
-            </table>
+        <h3>3. Current sample</h3>
+        <p>Will reverse current appear below the 1.65 V reference?</p>
+        <div class="controls">
+            <label for="trial-3-x">Phase current (A) <input type="range" id="trial-3-x" min="-20" max="20" step="1" value="10"><span id="trial-3-x-val" class="range-value"></span></label>
         </div>
+        <div class="ga-figure" id="trial-3-graph"></div>
+        <p>Current sample <strong id="trial-3-answer" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>A 3 mΩ shunt and gain of 20 give 60 mV per ampere. The sign follows the chosen winding direction.</p>
+            <div class="eq">Current sample (V) = 1.65 + 0.06 · I</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> A low-side shunt sees only its conducting intervals. Reconstruct missing samples from other legs or change the sample time.</p>
     </div>
 
     <div class="card">
-        <h3>Section 4: Control Algorithms</h3>
-
-        <div class="subsection">
-            <h4>Six-Step Commutation (Trapezoidal)</h4>
-
-            <p>Simple control using Hall sensors or back-EMF sensing. One phase is always off, one sourcing, one sinking.</p>
-
-            <table class="table">
-                <tr>
-                    <th>Step</th>
-                    <th>Phase U</th>
-                    <th>Phase V</th>
-                    <th>Phase W</th>
-                    <th>Hall State (CBA)</th>
-                </tr>
-                <tr><td>1</td><td>+</td><td>-</td><td>Z</td><td>101</td></tr>
-                <tr><td>2</td><td>+</td><td>Z</td><td>-</td><td>100</td></tr>
-                <tr><td>3</td><td>Z</td><td>+</td><td>-</td><td>110</td></tr>
-                <tr><td>4</td><td>-</td><td>+</td><td>Z</td><td>010</td></tr>
-                <tr><td>5</td><td>-</td><td>Z</td><td>+</td><td>011</td></tr>
-                <tr><td>6</td><td>Z</td><td>-</td><td>+</td><td>001</td></tr>
-            </table>
-
-            <p><strong>+</strong> = PWM high, <strong>-</strong> = PWM low (or low-side on), <strong>Z</strong> = both off (floating)</p>
+        <h3>4. Six-step sector duration</h3>
+        <p>How long is a sector for a four-pole-pair rotor?</p>
+        <div class="controls">
+            <label for="trial-4-x">Speed (rpm) <input type="range" id="trial-4-x" min="300" max="6000" step="100" value="3000"><span id="trial-4-x-val" class="range-value"></span></label>
         </div>
-
-        <div class="subsection">
-            <h4>Field-Oriented Control (FOC)</h4>
-
-            <p>Advanced control treating the motor as a DC machine in a rotating reference frame. Provides smooth torque and efficiency at all speeds.</p>
-
-            <div class="system-diagram" style="background:#1a1f2e;padding:15px;border-radius:8px;overflow-x:auto;">
-                <div id="foc-signal-flow" class="schematic-container"></div><p class="small">The d- and q-axis PI controllers act on reference minus measured current. Inverse Park transforms their two voltage commands; SVPWM generates the inverter commands. Both Park transforms use electrical rotor angle. This view omits the outer speed loop, voltage limiting and decoupling terms. For the complete implementation and staged bring-up see <a href="https://www.ti.com/lit/pdf/tidub03" target="_blank" rel="noopener">TI Sensored Field Oriented Control of 3-Phase PMSM</a>.</p>
-            </div>
-        </div>
-    </div>
-
-        <div class="card">
-        <h3>Build it in Circuit Toy</h3>
-        <p>The interactives above are models with the physics written into them.
-        To put this circuit in front of a real solver, build it in
-        <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-        from the table below. Node names are just labels &mdash; anything
-        sharing a name is one wire.</p>
-
-        <p><strong>BLDC Three-Phase Inverter</strong></p>
-
-        <div class="table-wrap">
-            <table>
-                <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
-                <tbody>
-                    <tr><td class="mono">VDC</td><td>Voltage source</td><td>48&nbsp;V DC &mdash; the motor bus</td><td>from <span class="mono">vdc</span> to ground</td></tr>
-                    <tr><td class="mono">Cbus</td><td>Capacitor</td><td>100&nbsp;&micro;F</td><td>between <span class="mono">vdc</span> and ground</td></tr>
-                    <tr><td class="mono">M1</td><td>Transistor (MOSFET)</td><td><span class="mono">NMOS</span></td><td>drain <span class="mono">vdc</span>, gate <span class="mono">gate1</span>, source <span class="mono">phase</span></td></tr>
-                    <tr><td class="mono">M2</td><td>Transistor (MOSFET)</td><td><span class="mono">NMOS</span></td><td>drain <span class="mono">phase</span>, gate <span class="mono">gate2</span>, source ground</td></tr>
-                    <tr><td class="mono">Vg1</td><td>Voltage source</td><td>pulse 0&nbsp;V to 10&nbsp;V, high 1&ndash;24&nbsp;&micro;s, period 50&nbsp;&micro;s</td><td>from <span class="mono">gate1</span> to <span class="mono">phase</span></td></tr>
-                    <tr><td class="mono">Vg2</td><td>Voltage source</td><td>pulse 0&nbsp;V to 10&nbsp;V, high 26&ndash;49&nbsp;&micro;s, period 50&nbsp;&micro;s <em>(1&nbsp;&micro;s of dead time at each crossing)</em></td><td>from <span class="mono">gate2</span> to ground</td></tr>
-                    <tr><td class="mono">Lm</td><td>Inductor</td><td>1&nbsp;mH &mdash; one motor winding</td><td>between <span class="mono">phase</span> and <span class="mono">vout</span></td></tr>
-                    <tr><td class="mono">Rm</td><td>Resistor</td><td>5&nbsp;&Omega;</td><td>between <span class="mono">vout</span> and ground</td></tr>
-                </tbody>
-            </table>
-        </div>
-
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 200&nbsp;&micro;s in steps of 1&nbsp;ns.</p>
-        <p><strong>What to watch:</strong> <span class="mono">V(phase)</span>, <span class="mono">V(vout)</span>, <span class="mono">I(Lm)</span>.</p>
-
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
+        <div class="ga-figure" id="trial-4-graph"></div>
+        <p>Six-step sector duration <strong id="trial-4-answer" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>Each mechanical turn takes four electrical cycles of six sectors each. Divide a minute by speed and 24.</p>
+            <div class="eq">Six-step sector duration (ms) = 60,000 / (24 · rpm)</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> This assumes steady speed. Accelerating rotors need an updated timing estimate.</p>
     </div>
 
     <div class="card">
-        <h3>Verification Checklist</h3>
-        <div id="checklist-container"></div>
+        <h3>Design checks</h3>
+        <details class="qa"><summary>Why leave a gap between gate commands?</summary><p>A still-conducting upper transistor and a newly enabled lower transistor can short the rail. Compare turn-off and turn-on extremes with driver delays. Excessive dead time extends diode conduction. A bootstrap capacitor must also recharge while the switch node is low.</p></details>
+        <div id="debug-checks"></div>
     </div>
-
     <div class="card">
-        <h3>Practice Exercises</h3>
-        <div id="exercise-container"></div>
+        <h3>Try a different operating point</h3>
+        <p>Use the units shown. Give at least two decimal places where needed.</p>
+        <div id="debug-quiz"></div>
     </div>
-
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.ti.com/lit/ml/slyp711/slyp711.pdf" target="_blank" rel="noopener">TI SLYP711, motor commutation and field-oriented control</a></li>
+            <li><a href="https://www.ti.com/lit/ml/slua618a/slua618a.pdf" target="_blank" rel="noopener">TI SLUA618A, MOSFET and IGBT gate drivers</a></li>
+        </ul>
+    </div>
 </div>
 
 <script>
 (function() {
-    // BLDC Loss Calculator
-    function updateBLDC() {
-        const vbus = AD.num('bldc-vbus');
-        const irms = AD.num('bldc-irms');
-        const rdson = AD.num('bldc-rdson') / 1000;
-        const fsw = AD.num('bldc-fsw') * 1000;
-        const tsw = AD.num('bldc-tsw') * 1e-9;
-
-        document.getElementById('bldc-vbus-val').textContent = vbus + 'V';
-        document.getElementById('bldc-irms-val').textContent = irms + 'A';
-        document.getElementById('bldc-rdson-val').textContent = (rdson * 1000).toFixed(0) + 'mΩ';
-        document.getElementById('bldc-fsw-val').textContent = (fsw / 1000) + 'kHz';
-        document.getElementById('bldc-tsw-val').textContent = (tsw * 1e9).toFixed(0) + 'ns';
-
-        // Conduction loss per FET (each FET conducts ~1/3 of time in 3-phase)
-        const dutyCycle = 0.5; // Average duty cycle
-        const pcond = irms * irms * rdson * dutyCycle / 3;
-
-        // Switching loss per FET
-        const psw = 0.5 * vbus * irms * (2 * tsw) * fsw;
-
-        // Total for 6 FETs
-        const ptotal = (pcond + psw) * 6;
-
-        // Output power (approximate)
-        const pout = vbus * irms * 0.866 * 0.5; // 3-phase power approx
-        const eff = pout / (pout + ptotal) * 100;
-
-        document.getElementById('bldc-pcond').textContent = (pcond * 1000).toFixed(1) + ' mW';
-        document.getElementById('bldc-psw').textContent = (psw * 1000).toFixed(1) + ' mW';
-        document.getElementById('bldc-ptotal').textContent = ptotal.toFixed(2) + ' W';
-        document.getElementById('bldc-eff').textContent = eff.toFixed(1) + '%';
-    }
-
-    ['bldc-vbus', 'bldc-irms', 'bldc-rdson', 'bldc-fsw', 'bldc-tsw'].forEach(id => {
-        document.getElementById(id).addEventListener('input', updateBLDC);
-    });
-    updateBLDC();
-
-    // Checklist
-    if (typeof ChecklistWidget !== 'undefined') {
-        new ChecklistWidget('checklist-container', {
-            lessonKey: 'm25l6',
-            items: [
-                'Understand three-phase inverter topology',
-                'Calculate MOSFET conduction and switching losses',
-                'Know bootstrap capacitor sizing requirements',
-                'Understand dead time and shoot-through prevention',
-                'Know current sensing methods for motor control',
-                'Understand six-step commutation sequence',
-                'Know FOC block diagram and transforms'
+    const el = id => document.getElementById(id);
+    const A = GridArt;
+    const stages = ["Rotor position","Bridge driver","Three windings"];
+    const links = ["sector","gate commands"];
+    el('system-picture').innerHTML = A.svg(308, 202, "Follow one commutation interval. Rotor position → Bridge driver → Three windings",
+        stages.map((v, i) => A.box(6, 6 + i*76, 192, 38, v, { size: 15, color: i === 1 ? A.INK.warn : A.INK.wire })),
+        links.map((v, i) => A.line(102, 44 + i*76, 102, 82 + i*76, { arrow: 'end' }) +
+            A.text(114, 68 + i*76, v, { size: 14, anchor: 'start' })));
+    if (typeof ComponentModels !== 'undefined') {
+        el('circuit-picture').innerHTML = ComponentModels.diagram({
+          width: 312,
+          height: 210,
+          title: "Two conducting phases reduced to one path",
+          parts: [
+            { key: "battery", x: 46, y: 108, label: "24 V", rotate: 0, labelPos: "right", labelDx: 18 },
+            { key: "inductor", x: 152, y: 46, label: "200 µH", rotate: 0, labelPos: "top" },
+            { key: "resistor", x: 265, y: 108, label: "1 Ω", rotate: 90, labelPos: "left" },
+            { key: "ground", x: 46, y: 170 }
+          ],
+          wires: [
+            [
+              [46,83],
+              [46,46],
+              [127,46]
+            ],
+            [
+              [177,46],
+              [265,46],
+              [265,83]
+            ],
+            [
+              [265,133],
+              [265,170],
+              [46,170],
+              [46,133]
             ]
+          ],
+          dots: []
         });
     }
+    A.prediction('trial-1', 'Path current (A)', 'W', 2, 1, 30, x => x*x*0.012);
+    A.prediction('trial-2', 'Gate charge (nC)', 'mW', 1, 10, 150, x => 6*x*10*20/1000);
+    A.prediction('trial-3', 'Phase current (A)', 'V', 3, -20, 20, x => 1.65+x*0.003*20);
+    A.prediction('trial-4', 'Speed (rpm)', 'ms', 3, 300, 6000, x => 60000/(x*4*6));
 
-    // Exercises
-    const container = document.getElementById('exercise-container');
-    if (typeof ExerciseWidget !== 'undefined') {
-        const exercises = [
-            {
-                id: 'M23-6-L1',
-                type: 'numeric',
-                question: 'Calculate conduction loss in a MOSFET with RDS(on)=10mΩ carrying 15A RMS at 50% duty cycle.',
-                hint: 'P = I²R × duty cycle',
-                expected: 1.125,
-                tolerance: 0.05,
-                unit: 'W'
-            },
-            {
-                id: 'M23-6-L2',
-                type: 'choice',
-                question: 'Why is dead time necessary between high and low-side gate signals?',
-                choices: [
-                    { text: 'To reduce EMI emissions', correct: false },
-                    { text: 'To prevent shoot-through current from VDC to GND', correct: true },
-                    { text: 'To improve motor efficiency', correct: false },
-                    { text: 'To reduce acoustic noise', correct: false }
-                ]
-            },
-            {
-                id: 'M23-6-L3',
-                type: 'choice',
-                question: 'Which control method provides the smoothest torque at low speeds?',
-                choices: [
-                    { text: 'Six-step trapezoidal commutation', correct: false },
-                    { text: 'Field-Oriented Control (FOC)', correct: true },
-                    { text: 'Simple PWM duty cycle control', correct: false },
-                    { text: 'Bang-bang control', correct: false }
-                ]
-            }
-        ];
-        exercises.forEach((ex, i) => {
-            const div = document.createElement('div');
-            div.id = `ex-m23l6-${i}`;
-            container.appendChild(div);
-            new ExerciseWidget(`ex-m23l6-${i}`, ex);
-        });
-    }
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('debug-checks', {
+        lessonKey: 'm25l6',
+        items: [
+            "Map the phase sequence to the position sensor.",
+            "Check non-overlap at the transistor terminals.",
+            "Sample current away from switching spikes.",
+            "Check stall current and regenerative bus rise."
+        ]
+    });
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('debug-quiz', {
+        exercises: [
+            { id: 'm25l6-q1', type: 'numeric', question: "Conduction loss. Keep the example assumptions. Set Path current (A) to 30. What result does the model predict in W?",
+              expected: 10.8, tolerance: 0.01, unit: 'W',
+              hint: "Two conducting devices of 6 mΩ each carry the same current in this sector. Count both when finding total loss.", solution: "Evaluate 0.012 · I² with 30 as the input. The result is about 10.8 W. Use the actual hot on-resistance and integrate current squared over each switch interval. Freewheel paths add loss." },
+            { id: 'm25l6-q2', type: 'numeric', question: "Gate supply. Keep the example assumptions. Set Gate charge (nC) to 150. What result does the model predict in mW?",
+              expected: 180, tolerance: 0.01, unit: 'mW',
+              hint: "Multiply charge per cycle by voltage, switching frequency and the number of active gates. This estimates gate supply power.", solution: "Evaluate 6 · Q · 10 · 20 / 1000 with 150 as the input. The result is about 180 mW. A six-step scheme may switch fewer gates at high frequency. Count transitions and include quiescent current." },
+            { id: 'm25l6-q3', type: 'numeric', question: "Current sample. Keep the example assumptions. Set Phase current (A) to 20. What result does the model predict in V?",
+              expected: 2.85, tolerance: 0.01, unit: 'V',
+              hint: "A 3 mΩ shunt and gain of 20 give 60 mV per ampere. The sign follows the chosen winding direction.", solution: "Evaluate 1.65 + 0.06 · I with 20 as the input. The result is about 2.85 V. A low-side shunt sees only its conducting intervals. Reconstruct missing samples from other legs or change the sample time." },
+            { id: 'm25l6-q4', type: 'numeric', question: "Six-step sector duration. Keep the example assumptions. Set Speed (rpm) to 6000. What result does the model predict in ms?",
+              expected: 0.41667, tolerance: 0.01, unit: 'ms',
+              hint: "Each mechanical turn takes four electrical cycles of six sectors each. Divide a minute by speed and 24.", solution: "Evaluate 60,000 / (24 · rpm) with 6000 as the input. The result is about 0.41667 ms. This assumes steady speed. Accelerating rotors need an updated timing estimate." }
+        ]
+    });
 })();
 </script>
+<script>
+AD.Schematic.threePhaseTemplate(document.getElementById('motor-three-phase'));
+AD.Schematic.focFlowTemplate(document.getElementById('foc-signal-flow'));
+AD.Schematic.bootstrapTemplate(document.getElementById('motor-bootstrap-template'));
 
-<script>AD.Schematic.threePhaseTemplate(document.getElementById('motor-three-phase'));</script>
-
-<script>AD.Schematic.focFlowTemplate(document.getElementById('foc-signal-flow'));</script>
-
-<script>AD.Schematic.bootstrapTemplate(document.getElementById('motor-bootstrap-template'));</script>
+// Each wide reference supplements the compact diagram and its text alternative.
+if (typeof ResizeObserver !== 'undefined') {
+    for (const id of ["motor-three-phase","foc-signal-flow","motor-bootstrap-template"]) {
+        const host = document.getElementById(id);
+        const svg = host.querySelector('svg');
+        if (!svg) continue;
+        const parent = host.parentElement;
+        const labels = Array.from(svg.querySelectorAll('text'), t => [t, +t.getAttribute('font-size') || 12]);
+        new ResizeObserver(([entry]) => {
+            const w = entry.contentRect.width - 4;
+            const box = svg.viewBox.baseVal;
+            host.hidden = w < box.width * 0.85;
+            if (host.hidden) return;
+            const scale = Math.min(1.1, w / box.width);
+            svg.setAttribute('width', box.width * scale);
+            svg.setAttribute('height', box.height * scale);
+            for (const [t, size] of labels) t.setAttribute('font-size', Math.max(size, 11 / scale));
+        }).observe(parent);
+    }
+}
+</script>

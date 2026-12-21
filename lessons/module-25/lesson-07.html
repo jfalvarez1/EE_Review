@@ -1,378 +1,213 @@
-<!-- Module 25, Lesson 7: LED Driver Design -->
 <div class="lesson-content" data-module="25" data-lesson="7">
-
     <div class="card">
         <h2>LED Driver Design</h2>
-        <p>LEDs require constant current drive for consistent brightness and long life. This lesson covers LED driver topologies from simple linear regulators to high-efficiency switch-mode drivers for automotive, display, and general lighting applications.</p>
-
-        <div class="notice">
-            <strong>Industry Reference:</strong> Based on <a href="https://www.ti.com/lit/an/snva557/snva557.pdf" target="_blank">TI LED Driver Design Guide</a>, <a href="https://www.analog.com/en/resources/technical-articles/driving-leds-with-boost-converters.html" target="_blank">Analog Devices LED Driver Fundamentals</a>, and <a href="https://www.diodes.com/assets/Evaluation-Notes/AN1028.pdf" target="_blank">Diodes Inc. Application Notes</a>.
-        </div>
+        <div id="system-picture" class="ga-figure"></div>
+        <h3>Regulate the string current</h3>
+        <p>Light-emitting diodes (LEDs) in series carry the same current. Their forward voltages add and change with temperature. A buck driver can reduce the input voltage. Use a boost stage when the string always needs more voltage, or buck-boost when the ranges overlap.</p>
+        <details class="qa"><summary>Why can the current loop saturate?</summary><p>At low input and high cold forward voltage, even maximum duty may be inadequate. At high input the minimum on-time can limit dimming. Compare the measured current pulse with the command before changing the sense resistor.</p></details>
     </div>
 
     <div class="card">
-        <h3>LED Driver Topologies</h3>
-
-        <table><thead><tr><th>Voltage relationship over the full range</th><th>Topology template</th><th>Implementation check</th></tr></thead><tbody><tr><td>Vin above LED-string voltage</td><td>Buck circuit below</td><td>Allow switch, shunt and control headroom.</td></tr><tr><td>Vin below LED-string voltage</td><td><a href="#module-14/lesson-4">Boost converter circuit</a></td><td>Use current regulation and open-LED overvoltage protection.</td></tr><tr><td>Vin crosses LED-string voltage</td><td><a href="#module-14/lesson-5">Buck-boost and SEPIC circuits</a></td><td>Check polarity, switch stress and operating range.</td></tr></tbody></table>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Buck ICs</div>
-                <div class="v">LM3414, TPS92515, AL8860</div>
-            </div>
-            <div class="box">
-                <div class="k">Boost ICs</div>
-                <div class="v">LT3755, TPS61169, MAX16832</div>
-            </div>
-            <div class="box">
-                <div class="k">Buck-Boost ICs</div>
-                <div class="v">LT3756, TPS92692, LM3423</div>
-            </div>
-            <div class="box">
-                <div class="k">Linear ICs</div>
-                <div class="v">CAT4101, BCR421, TLC5917</div>
-            </div>
-        </div>
+        <h3>Closed-loop LED current equivalent</h3>
+        <div id="circuit-picture"></div>
+        <p>An ideal current source replaces the switching stage only for this DC test. The diode points from the source towards the sense resistor. The voltage across the resistor is the feedback signal.</p>
+        <details class="qa">
+            <summary>Build it in Circuit Toy</summary>
+            <p>Use the simplified circuit above in <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> as a virtual experiment. Check for 100 mV across the resistor. Halving commanded current gives 50 mV. The ideal source has unlimited compliance, so separately check the voltage needed to drive the diode string.</p>
+        </details>
+        <details class="qa">
+            <summary>Follow the freewheel loop</summary>
+            <div id="led-buck-power"></div>
+            <p>During the off interval the inductor keeps current flowing through the string. Find the path that closes through the diode.</p>
+        </details>
+        <p class="small">Predict each change before moving the slider. The four examples are independent estimates. Use the units on each control and reset to the starting value to repeat the example.</p>
     </div>
 
     <div class="card">
-        <h3>Section 1: LED Characteristics</h3>
-
-        <p>LEDs are current-driven devices with an exponential V-I relationship:</p>
-
-        <table class="table">
-            <tr>
-                <th>LED Type</th>
-                <th>Forward Voltage</th>
-                <th>Typical Current</th>
-                <th>Luminous Efficacy</th>
-            </tr>
-            <tr>
-                <td>Red (AlGaInP)</td>
-                <td>1.8 - 2.2V</td>
-                <td>20mA - 1A</td>
-                <td>50-100 lm/W</td>
-            </tr>
-            <tr>
-                <td>Green (InGaN)</td>
-                <td>2.9 - 3.5V</td>
-                <td>20mA - 1A</td>
-                <td>100-150 lm/W</td>
-            </tr>
-            <tr>
-                <td>Blue (InGaN)</td>
-                <td>2.8 - 3.4V</td>
-                <td>20mA - 1A</td>
-                <td>30-50 lm/W</td>
-            </tr>
-            <tr>
-                <td>White (Blue + Phosphor)</td>
-                <td>2.9 - 3.6V</td>
-                <td>20mA - 3A</td>
-                <td>150-200+ lm/W</td>
-            </tr>
-            <tr>
-                <td>High-Power (Cree, Lumileds)</td>
-                <td>2.7 - 3.5V</td>
-                <td>350mA - 3A</td>
-                <td>150-200 lm/W</td>
-            </tr>
-        </table>
-
-        <div class="warn">
-            <strong>Temperature Coefficient:</strong> LED V<sub>F</sub> decreases ~2-4mV/°C. This means constant voltage drive causes thermal runaway! Always use constant current drive.
+        <h3>1. Voltage left for the driver</h3>
+        <p>Are four 3 V LEDs a good fit for a 12 V buck?</p>
+        <div class="controls">
+            <label for="trial-1-x">Forward drop per LED (V) <input type="range" id="trial-1-x" min="2.5" max="3.5" step="0.1" value="3"><span id="trial-1-x-val" class="range-value"></span></label>
         </div>
+        <div class="ga-figure" id="trial-1-graph"></div>
+        <p>Voltage left for the driver <strong id="trial-1-answer" aria-live="polite"></strong> <strong id="trial-1-limit" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>Subtract four forward drops from 12 V. Zero leaves no allowance for the regulating stage. A negative value requires a different voltage ratio.</p>
+            <div class="eq">Voltage left for the driver (V) = 12 − 4 · Vf</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> Use minimum input, maximum cold forward voltage and driver dropout for a design decision.</p>
     </div>
 
     <div class="card">
-        <h3>Section 2: Current Regulation</h3>
-
-        <div class="subsection">
-            <h4>Interactive: LED Current Regulator Calculator</h4>
-
-            <div class="controls">
-                <div class="c3">
-                    <label for="led-vin">Input Voltage (V)</label>
-                    <input type="range" id="led-vin" min="3" max="48" step="0.5" value="12">
-                    <span id="led-vin-val" class="mono">12V</span>
-                </div>
-                <div class="c3">
-                    <label for="led-vf">LED V<sub>F</sub> per LED (V)</label>
-                    <input type="range" id="led-vf" min="1.8" max="3.6" step="0.1" value="3.2">
-                    <span id="led-vf-val" class="mono">3.2V</span>
-                </div>
-                <div class="c3">
-                    <label for="led-num">Number of LEDs in Series</label>
-                    <input type="range" id="led-num" min="1" max="12" step="1" value="3">
-                    <span id="led-num-val" class="mono">3</span>
-                </div>
-                <div class="c3">
-                    <label for="led-if">LED Current (mA)</label>
-                    <input type="range" id="led-if" min="10" max="1000" step="10" value="350">
-                    <span id="led-if-val" class="mono">350mA</span>
-                </div>
-                <div class="c3">
-                    <label for="led-eff">Driver Efficiency (%)</label>
-                    <input type="range" id="led-eff" min="70" max="98" step="1" value="90">
-                    <span id="led-eff-val" class="mono">90%</span>
-                </div>
-            </div>
-
-            <div class="kv">
-                <div class="box">
-                    <div class="k">Total LED Voltage</div>
-                    <div class="v mono" id="led-vled">--</div>
-                </div>
-                <div class="box">
-                    <div class="k">Recommended Topology</div>
-                    <div class="v mono" id="led-topology">--</div>
-                </div>
-                <div class="box">
-                    <div class="k">LED Power</div>
-                    <div class="v mono" id="led-pled">--</div>
-                </div>
-                <div class="box">
-                    <div class="k">Input Power</div>
-                    <div class="v mono" id="led-pin">--</div>
-                </div>
-                <div class="box">
-                    <div class="k">Sense Resistor (100mV)</div>
-                    <div class="v mono" id="led-rsense">--</div>
-                </div>
-                <div class="box">
-                    <div class="k">Sense Resistor Power</div>
-                    <div class="v mono" id="led-prsense">--</div>
-                </div>
-            </div>
+        <h3>2. Regulated current</h3>
+        <p>A controller holds its sense pins 100 mV apart. What happens if the resistor halves?</p>
+        <div class="controls">
+            <label for="trial-2-x">Sense resistor (mΩ) <input type="range" id="trial-2-x" min="100" max="500" step="10" value="200"><span id="trial-2-x-val" class="range-value"></span></label>
         </div>
-
-        <div class="subsection">
-            <h4>Current Sensing Methods</h4>
-
-            <div id="led-buck-power"></div><p class="figure-caption">Conceptual P-channel buck stage with low-side LED-current sensing. Dfreewheel connects ground to SW before L1. The two sense leads go to the current-control circuit; the source-referenced gate driver, control loop and bypass capacitors are omitted. Values depend on the selected driver. <a href="https://www.ti.com/lit/ds/symlink/lm3409.pdf" target="_blank" rel="noopener">TI LM3409: PFET buck-stage operation</a>.</p>
-        </div>
+        <div class="ga-figure" id="trial-2-graph"></div>
+        <p>Regulated current <strong id="trial-2-answer" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>Divide 100 mV by the resistance. A 200 mΩ shunt sets 500 mA and dissipates 50 mW at steady current.</p>
+            <div class="eq">Regulated current (mA) = 100,000 / R</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> A peak comparator sets a peak. Subtract half the triangular ripple for a continuous average.</p>
     </div>
 
     <div class="card">
-        <h3>Section 3: Dimming Methods</h3>
-
-        <table class="table">
-            <tr>
-                <th>Method</th>
-                <th>Range</th>
-                <th>Color Shift</th>
-                <th>EMI</th>
-                <th>Use Case</th>
-            </tr>
-            <tr>
-                <td>PWM Dimming</td>
-                <td>1000:1 or better</td>
-                <td>None (constant I<sub>F</sub>)</td>
-                <td>Can cause issues at low frequency</td>
-                <td>Display backlights, general</td>
-            </tr>
-            <tr>
-                <td>Analog (DC) Dimming</td>
-                <td>~10:1</td>
-                <td>Yes (chromaticity shifts)</td>
-                <td>Low</td>
-                <td>Simple, cost-sensitive</td>
-            </tr>
-            <tr>
-                <td>Hybrid</td>
-                <td>1000:1+</td>
-                <td>Minimal</td>
-                <td>Medium</td>
-                <td>High-end displays</td>
-            </tr>
-        </table>
-
-        <div class="info">
-            <strong>PWM Frequency Selection:</strong>
-            <ul>
-                <li><strong>&lt;100Hz:</strong> Visible flicker (unacceptable)</li>
-                <li><strong>100-400Hz:</strong> Minimal flicker, some video artifacts</li>
-                <li><strong>1-2kHz:</strong> Good for most applications</li>
-                <li><strong>&gt;20kHz:</strong> Above audible range, no flicker concerns</li>
-            </ul>
+        <h3>3. Average LED current</h3>
+        <p>What average current does a 500 mA pulse train produce?</p>
+        <div class="controls">
+            <label for="trial-3-x">On fraction (%) <input type="range" id="trial-3-x" min="0" max="100" step="5" value="25"><span id="trial-3-x-val" class="range-value"></span></label>
         </div>
+        <div class="ga-figure" id="trial-3-graph"></div>
+        <p>Average LED current <strong id="trial-3-answer" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>Multiply on-current by the fraction of time on. Keep peak stress separate from average heating.</p>
+            <div class="eq">Average LED current (mA) = 5 · duty</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> If the pulse ends before current settles, integrate the measured pulse. Light output need not be exactly proportional.</p>
     </div>
 
     <div class="card">
-        <h3>Section 4: Automotive LED Driver</h3>
-
-        <p>Automotive applications require robust protection against load dump (up to 40V), reverse polarity, and wide temperature range:</p>
-
-        <div id="automotive-led-flow"></div><p class="figure-caption">System architecture: apply the vehicle input-protection design before the regulated LED power stage. The schematic above shows its switching path. A complete LM3409 implementation instead uses its specified high-side peak-current sensing and source-referenced gate drive; follow its actual application circuit. <a href="https://www.ti.com/lit/ds/symlink/lm3409.pdf" target="_blank" rel="noopener">TI LM3409 datasheet</a>.</p>
-    </div>
-
-        <div class="card">
-        <h3>Build it in Circuit Toy</h3>
-        <p>The interactives above are models with the physics written into them.
-        To put this circuit in front of a real solver, build it in
-        <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-        from the table below. Node names are just labels &mdash; anything
-        sharing a name is one wire.</p>
-
-        <p><strong>Buck LED Driver</strong></p>
-
-        <div class="table-wrap">
-            <table>
-                <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
-                <tbody>
-                    <tr><td class="mono">VIN</td><td>Voltage source</td><td>24&nbsp;V DC</td><td>from <span class="mono">vin</span> to ground</td></tr>
-                    <tr><td class="mono">Vth_hi</td><td>Voltage source</td><td>550&nbsp;mV DC</td><td>from <span class="mono">ith_hi</span> to ground</td></tr>
-                    <tr><td class="mono">Vth_lo</td><td>Voltage source</td><td>450&nbsp;mV DC</td><td>from <span class="mono">ith_lo</span> to ground</td></tr>
-                    <tr><td class="mono">U1</td><td>Op-Amp</td><td>open loop &mdash; a comparator</td><td>+ input <span class="mono">led_cathode</span>, &minus; input <span class="mono">ith_hi</span>, output <span class="mono">rst</span></td></tr>
-                    <tr><td class="mono">U2</td><td>Op-Amp</td><td>open loop &mdash; a comparator</td><td>+ input <span class="mono">ith_lo</span>, &minus; input <span class="mono">led_cathode</span>, output <span class="mono">set</span></td></tr>
-                    <tr><td class="mono">FF1</td><td>SR Latch</td><td>SR Latch</td><td>S input <span class="mono">set</span>, reset <span class="mono">rst</span>, output <span class="mono">pwm</span></td></tr>
-                    <tr><td class="mono">Ssw</td><td>Analog Switch</td><td>Analog Switch</td><td>pins <span class="mono">vin</span>, <span class="mono">sw</span>, <span class="mono">pwm</span></td></tr>
-                    <tr><td class="mono">L1</td><td>Inductor</td><td>100&nbsp;&micro;H</td><td>between <span class="mono">sw</span> and <span class="mono">led_a</span></td></tr>
-                    <tr><td class="mono">D1</td><td>Diode</td><td><span class="mono">Schottky Diode</span></td><td>anode ground, cathode <span class="mono">sw</span></td></tr>
-                    <tr><td class="mono">DLED1</td><td>Diode</td><td><span class="mono">LED</span></td><td>anode <span class="mono">led_a</span>, cathode <span class="mono">led_b</span></td></tr>
-                    <tr><td class="mono">DLED2</td><td>Diode</td><td><span class="mono">LED</span></td><td>anode <span class="mono">led_b</span>, cathode <span class="mono">led_c</span></td></tr>
-                    <tr><td class="mono">DLED3</td><td>Diode</td><td><span class="mono">LED</span></td><td>anode <span class="mono">led_c</span>, cathode <span class="mono">led_cathode</span></td></tr>
-                    <tr><td class="mono">Rsense</td><td>Resistor</td><td>286&nbsp;m&Omega;</td><td>between <span class="mono">led_cathode</span> and ground</td></tr>
-                </tbody>
-            </table>
+        <h3>4. Power drawn from the rail</h3>
+        <p>Three 3 V emitters carry 500 mA continuously. How much input power is required?</p>
+        <div class="controls">
+            <label for="trial-4-x">Efficiency (%) <input type="range" id="trial-4-x" min="70" max="98" step="1" value="90"><span id="trial-4-x-val" class="range-value"></span></label>
         </div>
-
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 1&nbsp;ms in steps of 100&nbsp;ns. At 1&nbsp;&micro;s you would get six samples per switching cycle, which draws the ripple as noise.</p>
-        <p><strong>What to watch:</strong> <span class="mono">I(L1)</span>, <span class="mono">V(led_cathode)</span>, <span class="mono">V(sw)</span>, <span class="mono">V(pwm)</span>.</p>
-        <p>This is a hysteretic regulator rather than a fixed-frequency one, which is what most LED drivers actually are: the two comparators watch the sense resistor against a 450&ndash;550&nbsp;mV band and the latch remembers which fired last. Across 286&nbsp;m&Omega; that band is <strong>1.573 to 1.923&nbsp;A</strong>, so 1.748&nbsp;A average with 350&nbsp;mA of ripple, and the current is regulated <em>directly</em> &mdash; there is no error amplifier and nothing to compensate.</p>
-        <p>The price is that the frequency is an outcome rather than a choice. t<sub>on</sub> = &Delta;I&nbsp;L/(V<sub>IN</sub>&nbsp;&minus;&nbsp;V<sub>LED</sub>) = 2.52&nbsp;&micro;s and t<sub>off</sub> = &Delta;I&nbsp;L/V<sub>LED</sub> = 3.47&nbsp;&micro;s, giving <strong>167&nbsp;kHz</strong> &mdash; but raise V<sub>IN</sub> and t<sub>on</sub> shortens while t<sub>off</sub> does not, so the frequency climbs. <strong>A hysteretic converter trades a predictable spectrum for a loop that cannot be unstable</strong>, which is a fine trade for a lamp and a bad one for anything that has to pass conducted emissions.</p>
-
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
+        <div class="ga-figure" id="trial-4-graph"></div>
+        <p>Power drawn from the rail <strong id="trial-4-answer" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>The string needs 4.5 W. Divide by efficiency as a fraction. Compare input and output watts to estimate driver loss.</p>
+            <div class="eq">Power drawn from the rail (W) = 450 / η</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> Use the efficiency at the actual temperature and operating point. Include standby power when dimmed.</p>
     </div>
 
     <div class="card">
-        <h3>Verification Checklist</h3>
-        <div id="checklist-container"></div>
+        <h3>Design checks</h3>
+        <details class="qa"><summary>What changes on a vehicle supply?</summary><p>Check the cold-crank minimum against the cold string voltage. A step-down stage may lose regulation. Check the high-voltage transient separately against the input protection and switch ratings. For pulse-width modulation, verify the current reaches its plateau within the narrowest pulse.</p></details>
+        <div id="debug-checks"></div>
     </div>
-
     <div class="card">
-        <h3>Practice Exercises</h3>
-        <div id="exercise-container"></div>
+        <h3>Try a different operating point</h3>
+        <p>Use the units shown. Give at least two decimal places where needed.</p>
+        <div id="debug-quiz"></div>
     </div>
-
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.ti.com/lit/an/snva605/snva605.pdf" target="_blank" rel="noopener">TI SNVA605, switched LED dimming</a></li>
+            <li><a href="https://www.ti.com/lit/an/slva477b/slva477b.pdf" target="_blank" rel="noopener">TI SLVA477B, buck power stage</a></li>
+            <li><a href="https://www.ti.com/content/dam/videos/external-videos/en-us/3/3816841626001/5768453511001.mp4/subassets/InnovatinginAutomotiveLighting.pdf" target="_blank" rel="noopener">TI, automotive LED drive and supply disturbances</a></li>
+        </ul>
+    </div>
 </div>
 
 <script>
-// ==================== LED TOPOLOGY CANVAS ====================
-
-
-// ==================== CURRENT SENSING CANVAS ====================
-(function(){AD.Schematic.buckLedTemplate(document.getElementById('led-buck-power'));})();
-
-// ==================== AUTOMOTIVE LED CANVAS ====================
-(function(){AD.Schematic.simpleArchitecture(document.getElementById('automotive-led-flow'),['Vehicle input','Protection','LED regulator','LED string']);})();
-
 (function() {
-    // LED Driver Calculator
-    function updateLED() {
-        const vin = AD.num('led-vin');
-        const vf = AD.num('led-vf');
-        const num = parseInt(document.getElementById('led-num').value);
-        const iF = AD.num('led-if') / 1000; // A
-        const eff = AD.num('led-eff') / 100;
-
-        document.getElementById('led-vin-val').textContent = vin + 'V';
-        document.getElementById('led-vf-val').textContent = vf.toFixed(1) + 'V';
-        document.getElementById('led-num-val').textContent = num;
-        document.getElementById('led-if-val').textContent = (iF * 1000).toFixed(0) + 'mA';
-        document.getElementById('led-eff-val').textContent = (eff * 100).toFixed(0) + '%';
-
-        const vled = vf * num;
-        const pled = vled * iF;
-        const pin = pled / eff;
-
-        // Topology selection
-        let topology;
-        const ratio = vled / vin;
-        if (ratio < 0.8) {
-            topology = 'Buck';
-        } else if (ratio > 1.2) {
-            topology = 'Boost';
-        } else {
-            topology = 'Buck-Boost';
-        }
-
-        // Sense resistor for 100mV
-        const rsense = 0.1 / iF;
-        const prsense = iF * iF * rsense * 1000; // mW
-
-        document.getElementById('led-vled').textContent = vled.toFixed(1) + 'V';
-        document.getElementById('led-topology').textContent = topology;
-        document.getElementById('led-pled').textContent = (pled * 1000).toFixed(0) + 'mW';
-        document.getElementById('led-pin').textContent = (pin * 1000).toFixed(0) + 'mW';
-        document.getElementById('led-rsense').textContent = rsense.toFixed(2) + 'Ω';
-        document.getElementById('led-prsense').textContent = prsense.toFixed(1) + 'mW';
-    }
-
-    ['led-vin', 'led-vf', 'led-num', 'led-if', 'led-eff'].forEach(id => {
-        document.getElementById(id).addEventListener('input', updateLED);
-    });
-    updateLED();
-
-    // Checklist
-    if (typeof ChecklistWidget !== 'undefined') {
-        new ChecklistWidget('checklist-container', {
-            lessonKey: 'm25l7',
-            items: [
-                'Understand why LEDs need constant current drive',
-                'Select appropriate topology based on VIN vs VLED',
-                'Calculate sense resistor for target current',
-                'Know difference between PWM and analog dimming',
-                'Understand automotive LED driver requirements'
+    const el = id => document.getElementById(id);
+    const A = GridArt;
+    const stages = ["DC input","Buck switch","Series LEDs"];
+    const links = ["DC supply","controlled current"];
+    el('system-picture').innerHTML = A.svg(308, 202, "Regulate the string current. DC input → Buck switch → Series LEDs",
+        stages.map((v, i) => A.box(6, 6 + i*76, 192, 38, v, { size: 15, color: i === 1 ? A.INK.warn : A.INK.wire })),
+        links.map((v, i) => A.line(102, 44 + i*76, 102, 82 + i*76, { arrow: 'end' }) +
+            A.text(114, 68 + i*76, v, { size: 14, anchor: 'start' })));
+    if (typeof ComponentModels !== 'undefined') {
+        el('circuit-picture').innerHTML = ComponentModels.diagram({
+          width: 312,
+          height: 210,
+          title: "Closed-loop LED current equivalent",
+          parts: [
+            { key: "isource", x: 46, y: 108, label: "0.5 A", rotate: 0, labelPos: "right" },
+            { key: "led", x: 152, y: 46, label: "LED", rotate: 0, labelPos: "top" },
+            { key: "resistor", x: 265, y: 108, label: "0.2 Ω", rotate: 90, labelPos: "left" },
+            { key: "ground", x: 46, y: 170 }
+          ],
+          wires: [
+            [
+              [46,83],
+              [46,46],
+              [127,46]
+            ],
+            [
+              [177,46],
+              [265,46],
+              [265,83]
+            ],
+            [
+              [265,133],
+              [265,170],
+              [46,170],
+              [46,133]
             ]
+          ],
+          dots: []
         });
     }
+    A.prediction('trial-1', 'Forward drop per LED (V)', 'V', 2, 2.5, 3.5, x => 12-4*x);
+    function warn1() {
+        const x = +el('trial-1-x').value;
+        el('trial-1-limit').textContent = x >= 3 ? 'No voltage is left to regulate the current.' : '';
+    }
+    el('trial-1-x').addEventListener('input', warn1);
+    warn1();
+    A.prediction('trial-2', 'Sense resistor (mΩ)', 'mA', 1, 100, 500, x => 100000/x);
+    A.prediction('trial-3', 'On fraction (%)', 'mA', 1, 0, 100, x => 5*x);
+    A.prediction('trial-4', 'Efficiency (%)', 'W', 2, 70, 98, x => 450/x);
 
-    // Exercises
-    const container = document.getElementById('exercise-container');
-    if (typeof ExerciseWidget !== 'undefined') {
-        const exercises = [
-            {
-                id: 'M23-7-L1',
-                type: 'numeric',
-                question: 'Calculate the sense resistor for 500mA LED current with 100mV sense voltage.',
-                hint: 'R = V/I',
-                expected: 0.2,
-                tolerance: 0.01,
-                unit: 'Ω'
-            },
-            {
-                id: 'M23-7-L2',
-                type: 'choice',
-                question: 'You have 12V input and need to drive 4 white LEDs (3.2V each) in series. What topology?',
-                choices: [
-                    { text: 'Buck (step-down)', correct: false },
-                    { text: 'Boost (step-up)', correct: true },
-                    { text: 'Linear regulator', correct: false },
-                    { text: 'Charge pump', correct: false }
-                ],
-                solution: '4 LEDs × 3.2V = 12.8V > 12V input, so boost is needed.'
-            },
-            {
-                id: 'M23-7-L3',
-                type: 'choice',
-                question: 'Why does analog dimming cause color shift in white LEDs?',
-                choices: [
-                    { text: 'The phosphor changes color at different temperatures', correct: false },
-                    { text: 'Blue and red chips have different current-efficacy curves', correct: true },
-                    { text: 'The driver introduces harmonic distortion', correct: false },
-                    { text: 'The sense resistor changes value', correct: false }
-                ]
-            }
-        ];
-        exercises.forEach((ex, i) => {
-            const div = document.createElement('div');
-            div.id = `ex-m23l7-${i}`;
-            container.appendChild(div);
-            new ExerciseWidget(`ex-m23l7-${i}`, ex);
-        });
-    }
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('debug-checks', {
+        lessonKey: 'm25l7',
+        items: [
+            "Check the cold string at low supply.",
+            "Allow for sense and switch drops.",
+            "Check open and shorted strings.",
+            "Measure both peak and average LED current."
+        ]
+    });
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('debug-quiz', {
+        exercises: [
+            { id: 'm25l7-q1', type: 'numeric', question: "Voltage left for the driver. Keep the example assumptions. Set Forward drop per LED (V) to 3.5. What result does the model predict in V?",
+              expected: -2, tolerance: 0.01, unit: 'V',
+              hint: "Subtract four forward drops from 12 V. Zero leaves no allowance for the regulating stage. A negative value requires a different voltage ratio.", solution: "Evaluate 12 − 4 · Vf with 3.5 as the input. The result is about -2 V. Use minimum input, maximum cold forward voltage and driver dropout for a design decision." },
+            { id: 'm25l7-q2', type: 'numeric', question: "Regulated current. Keep the example assumptions. Set Sense resistor (mΩ) to 500. What result does the model predict in mA?",
+              expected: 200, tolerance: 0.01, unit: 'mA',
+              hint: "Divide 100 mV by the resistance. A 200 mΩ shunt sets 500 mA and dissipates 50 mW at steady current.", solution: "Evaluate 100,000 / R with 500 as the input. The result is about 200 mA. A peak comparator sets a peak. Subtract half the triangular ripple for a continuous average." },
+            { id: 'm25l7-q3', type: 'numeric', question: "Average LED current. Keep the example assumptions. Set On fraction (%) to 100. What result does the model predict in mA?",
+              expected: 500, tolerance: 0.01, unit: 'mA',
+              hint: "Multiply on-current by the fraction of time on. Keep peak stress separate from average heating.", solution: "Evaluate 5 · duty with 100 as the input. The result is about 500 mA. If the pulse ends before current settles, integrate the measured pulse. Light output need not be exactly proportional." },
+            { id: 'm25l7-q4', type: 'numeric', question: "Power drawn from the rail. Keep the example assumptions. Set Efficiency (%) to 98. What result does the model predict in W?",
+              expected: 4.59184, tolerance: 0.01, unit: 'W',
+              hint: "The string needs 4.5 W. Divide by efficiency as a fraction. Compare input and output watts to estimate driver loss.", solution: "Evaluate 450 / η with 98 as the input. The result is about 4.59184 W. Use the efficiency at the actual temperature and operating point. Include standby power when dimmed." }
+        ]
+    });
 })();
+</script>
+<script>
+AD.Schematic.buckLedTemplate(document.getElementById('led-buck-power'));
+
+// Each wide reference supplements the compact diagram and its text alternative.
+if (typeof ResizeObserver !== 'undefined') {
+    for (const id of ["led-buck-power"]) {
+        const host = document.getElementById(id);
+        const svg = host.querySelector('svg');
+        if (!svg) continue;
+        const parent = host.parentElement;
+        const labels = Array.from(svg.querySelectorAll('text'), t => [t, +t.getAttribute('font-size') || 12]);
+        new ResizeObserver(([entry]) => {
+            const w = entry.contentRect.width - 4;
+            const box = svg.viewBox.baseVal;
+            host.hidden = w < box.width * 0.85;
+            if (host.hidden) return;
+            const scale = Math.min(1.1, w / box.width);
+            svg.setAttribute('width', box.width * scale);
+            svg.setAttribute('height', box.height * scale);
+            for (const [t, size] of labels) t.setAttribute('font-size', Math.max(size, 11 / scale));
+        }).observe(parent);
+    }
+}
 </script>

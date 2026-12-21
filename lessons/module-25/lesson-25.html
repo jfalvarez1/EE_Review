@@ -1,546 +1,184 @@
-<!-- Module 25, Lesson 25 -->
 <div class="lesson-content" data-module="25" data-lesson="25">
-    
-
-    
-        <article class="lesson">
-            <h2>Medical Analog Front-End (ECG/PPG)</h2>
-
-            <section class="intro">
-                <p>Medical devices require specialized analog front-ends (AFE) to acquire tiny biopotential signals from the human body. ECG (electrocardiogram) and PPG (photoplethysmography) are foundational biosignal types found in wearables, patient monitors, and diagnostic equipment. This lesson covers the circuit design challenges unique to medical applications.</p>
-
-                <div class="key-concepts">
-                    <h3>Industry Applications</h3>
-                    <ul>
-                        <li><strong>Wearable Health Monitors</strong> - Smartwatches, fitness bands</li>
-                        <li><strong>Patient Monitors</strong> - Hospital bedside units</li>
-                        <li><strong>Diagnostic ECG</strong> - 12-lead clinical systems</li>
-                        <li><strong>Pulse Oximeters</strong> - SpO2 measurement</li>
-                        <li><strong>Implantable Devices</strong> - Pacemakers, ICDs</li>
-                    </ul>
-                </div>
-            </section>
-
-            <section>
-                <h2>1. ECG Signal Characteristics</h2>
-
-                <table class="data-table">
-                    <thead>
-                        <tr>
-                            <th>Parameter</th>
-                            <th>Typical Value</th>
-                            <th>Design Implication</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>Signal Amplitude</td>
-                            <td>0.5 - 5 mV</td>
-                            <td>Requires high gain (1000×)</td>
-                        </tr>
-                        <tr>
-                            <td>Frequency Range</td>
-                            <td>0.05 - 150 Hz</td>
-                            <td>Careful filtering needed</td>
-                        </tr>
-                        <tr>
-                            <td>DC Offset (electrode)</td>
-                            <td>±300 mV</td>
-                            <td>AC coupling or DC servo</td>
-                        </tr>
-                        <tr>
-                            <td>Common-Mode Signal</td>
-                            <td>Up to 1.5 V</td>
-                            <td>High CMRR needed (>80dB)</td>
-                        </tr>
-                        <tr>
-                            <td>Source Impedance</td>
-                            <td>1 kΩ - 1 MΩ</td>
-                            <td>Very high input impedance</td>
-                        </tr>
-                    </tbody>
-                </table>
-
-                <h3>ECG Waveform Components</h3>
-
-<div class="svg-container" style="max-width: 600px; margin: 20px auto;">
-    <canvas id="ecg-waveform-canvas" width="600" height="320" style="width: 100%; height: auto; background: #1a1a2e; border-radius: 8px;"></canvas>
     <div class="card">
-        <div class="sources">
-            <h4>Sources</h4>
-            <ul>
-                <li><strong>IEC 60601-1</strong> &mdash; <em>Medical electrical equipment &mdash; Part 1: General requirements for basic safety and essential performance.</em> <span class="from">Patient-applied part classification, leakage current limits and the means-of-protection framework the isolation barrier is designed to.</span></li>
-                <li><strong>IEC 60601-1-2</strong> &mdash; <em>Collateral standard: Electromagnetic disturbances.</em></li>
-                <li><strong>IEC 60601-2-25</strong> &mdash; <em>Particular requirements for the basic safety and essential performance of electrocardiographs.</em> <span class="from">The source of the ECG bandwidth, CMRR and input-impedance numbers, rather than convention.</span></li>
-            </ul>
-        </div>
+        <h2>Medical Analog Front-End (ECG/PPG)</h2>
+        <div id="system-picture" class="ga-figure"></div>
+        <h3>Keep the electrical and optical paths separate</h3>
+        <p>An electrocardiogram (ECG) channel measures a differential voltage. A photoplethysmography (PPG) channel measures changes in detected light with a photodiode. Both need headroom for a large background. Use simulated sources only. Never connect a demonstration circuit, scope or bench supply to a person.</p>
+        <details class="qa"><summary>Why can a clean trace still be wrong?</summary><p>An ECG channel can turn common-mode interference into differential error through unequal input networks. PPG can confuse motion or changing ambient light with a pulse. Compare a known synthetic reference with the raw samples before interpreting a filtered display. These models are not diagnostic.</p></details>
     </div>
 
+    <div class="card">
+        <h3>Synthetic light-current test</h3>
+        <div id="circuit-picture"></div>
+        <p>The current source substitutes for a photodetector. Measure the drop across the 100 kΩ resistor as a passive conversion check. An active transimpedance stage would hold the detector node nearly fixed.</p>
+        <details class="qa">
+            <summary>Test the model on paper</summary>
+            <p>A 5 µA background gives 0.5 V. Add a simulated 0.1 µA change for 10 mV more. Compare subtracting the background before and after imposing an output limit.</p>
+        </details>
+        <p class="small">Predict each change before moving the slider. The four examples are independent estimates. Use the units on each control and reset to the starting value to repeat the example.</p>
+    </div>
+
+    <div class="card">
+        <h3>1. Offset headroom</h3>
+        <p>A simulated 1 mV peak signal rides on 100 mV of differential offset. Does a gain of 20 fit within ±1.2 V?</p>
+        <div class="controls">
+            <label for="trial-1-x">Gain (V/V) <input type="range" id="trial-1-x" min="1" max="30" step="1" value="10"><span id="trial-1-x-val" class="range-value"></span></label>
+        </div>
+        <div class="ga-figure" id="trial-1-graph"></div>
+        <p>Offset headroom <strong id="trial-1-answer" aria-live="polite"></strong> <strong id="trial-1-limit" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>Multiply the worst combined peak by gain and subtract it from the available 1.2 V. A negative margin means clipping.</p>
+            <div class="eq">Offset headroom (V) = 1.2 − 0.101 · gain</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> Remove or accommodate offset before adding more gain. A later digital filter cannot restore clipped samples.</p>
+    </div>
+
+    <div class="card">
+        <h3>2. Common-mode residual</h3>
+        <p>What differential input error is equivalent to 1 V common mode?</p>
+        <div class="controls">
+            <label for="trial-2-x">Rejection (dB) <input type="range" id="trial-2-x" min="60" max="120" step="5" value="80"><span id="trial-2-x-val" class="range-value"></span></label>
+        </div>
+        <div class="ga-figure" id="trial-2-graph"></div>
+        <p>Common-mode residual <strong id="trial-2-answer" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>Divide by the voltage rejection ratio. At 80 dB the residual is 100 µV referred to the input.</p>
+            <div class="eq">Common-mode residual (µV) = 10⁶ / 10^(CMRR/20)</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> Use rejection at the interference frequency. Source and filter mismatch can dominate amplifier specifications.</p>
+    </div>
+
+    <div class="card">
+        <h3>3. Optical current conversion</h3>
+        <p>A transimpedance stage has 100 kΩ feedback. How much output excursion does the background use?</p>
+        <div class="controls">
+            <label for="trial-3-x">Photocurrent (µA) <input type="range" id="trial-3-x" min="0" max="10" step="0.5" value="5"><span id="trial-3-x-val" class="range-value"></span></label>
+        </div>
+        <div class="ga-figure" id="trial-3-graph"></div>
+        <p>Optical current conversion <strong id="trial-3-answer" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>Multiply photocurrent by feedback resistance for the magnitude. The sign follows photodiode orientation.</p>
+            <div class="eq">Optical current conversion (V) = 0.1 · I</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> Check saturation from ambient light and stability with detector capacitance. An LED-off sample can estimate background only while the channel remains linear.</p>
+    </div>
+
+    <div class="card">
+        <h3>4. Average light-source current</h3>
+        <p>A synthetic drive model uses 20 mA pulses at 100 Hz. How much average current does that consume?</p>
+        <div class="controls">
+            <label for="trial-4-x">Light pulse (µs) <input type="range" id="trial-4-x" min="10" max="500" step="10" value="100"><span id="trial-4-x-val" class="range-value"></span></label>
+        </div>
+        <div class="ga-figure" id="trial-4-graph"></div>
+        <p>Average light-source current <strong id="trial-4-answer" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>One period lasts 10 ms. Multiply peak current by pulse width divided by period.</p>
+            <div class="eq">Average light-source current (mA) = 0.002 · t</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> A current calculation does not establish optical or patient safety. This example gives no exposure or clinical limits.</p>
+    </div>
+
+    <div class="card">
+        <h3>Design checks</h3>
+        <details class="qa"><summary>What does the right-leg drive loop control?</summary><p>In an ECG model an instrumentation amplifier senses the difference. A separate feedback path senses common mode and drives a compensating signal into the simulated reference. Test loop stability with unequal source impedances. This model omits patient protection and isolation verification.</p></details>
+        <div id="debug-checks"></div>
+    </div>
+    <div class="card">
+        <h3>Try a different operating point</h3>
+        <p>Use the units shown. Give at least two decimal places where needed.</p>
+        <div id="debug-quiz"></div>
+    </div>
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.ti.com/product/AFE4950" target="_blank" rel="noopener">TI AFE4950, ECG and optical signal paths</a></li>
+            <li><a href="https://webstore.iec.ch/en/publication/2606" target="_blank" rel="noopener">IEC 60601-1, basic safety and essential performance scope</a></li>
+            <li><a href="https://www.ti.com/lit/an/sbaa188b/sbaa188b.pdf" target="_blank" rel="noopener">TI SBAA188B, right-leg drive and common-mode rejection</a></li>
+        </ul>
+    </div>
 </div>
+
 <script>
 (function() {
-    const canvas = document.getElementById('ecg-waveform-canvas');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const W = canvas.width, H = canvas.height;
-
-    // Background
-    ctx.fillStyle = '#0d1117';
-    ctx.fillRect(0, 0, W, H);
-
-    // Title
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 14px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('ECG Waveform Components', W/2, 25);
-
-    // Grid lines
-    ctx.strokeStyle = '#333';
-    ctx.lineWidth = 0.5;
-    for (let x = 50; x < 560; x += 40) {
-        ctx.beginPath();
-        ctx.moveTo(x, 50);
-        ctx.lineTo(x, 200);
-        ctx.stroke();
+    const el = id => document.getElementById(id);
+    const A = GridArt;
+    const stages = ["Synthetic source","Analogue front end","Sample buffer"];
+    const links = ["test stimulus","digital samples"];
+    el('system-picture').innerHTML = A.svg(308, 202, "Keep the electrical and optical paths separate. Synthetic source → Analogue front end → Sample buffer",
+        stages.map((v, i) => A.box(6, 6 + i*76, 192, 38, v, { size: 15, color: i === 1 ? A.INK.warn : A.INK.wire })),
+        links.map((v, i) => A.line(102, 44 + i*76, 102, 82 + i*76, { arrow: 'end' }) +
+            A.text(114, 68 + i*76, v, { size: 14, anchor: 'start' })));
+    if (typeof ComponentModels !== 'undefined') {
+        el('circuit-picture').innerHTML = ComponentModels.diagram({
+          width: 312,
+          height: 210,
+          title: "Synthetic light-current test",
+          parts: [
+            { key: "isource", x: 46, y: 108, label: "5 µA", rotate: 0, labelPos: "right" },
+            { key: "resistor", x: 152, y: 46, label: "1 kΩ", rotate: 0, labelPos: "top" },
+            { key: "resistor", x: 265, y: 108, label: "100 kΩ", rotate: 90, labelPos: "left" },
+            { key: "ground", x: 46, y: 170 }
+          ],
+          wires: [
+            [
+              [46,83],
+              [46,46],
+              [127,46]
+            ],
+            [
+              [177,46],
+              [265,46],
+              [265,83]
+            ],
+            [
+              [265,133],
+              [265,170],
+              [46,170],
+              [46,133]
+            ]
+          ],
+          dots: []
+        });
     }
-    for (let y = 70; y < 220; y += 25) {
-        ctx.beginPath();
-        ctx.moveTo(50, y);
-        ctx.lineTo(550, y);
-        ctx.stroke();
+    A.prediction('trial-1', 'Gain (V/V)', 'V', 2, 1, 30, x => 1.2-0.101*x);
+    function warn1() {
+        const x = +el('trial-1-x').value;
+        el('trial-1-limit').textContent = x > 1.2/0.101 ? 'Clipping in the synthetic channel. Reduce gain or correct offset.' : '';
     }
+    el('trial-1-x').addEventListener('input', warn1);
+    warn1();
+    A.prediction('trial-2', 'Rejection (dB)', 'µV', 3, 60, 120, x => 1e6*10**(-x/20));
+    A.prediction('trial-3', 'Photocurrent (µA)', 'V', 3, 0, 10, x => 0.1*x);
+    A.prediction('trial-4', 'Light pulse (µs)', 'mA', 3, 10, 500, x => 20*x/10000);
 
-    // Baseline
-    const baseY = 145;
-    ctx.strokeStyle = '#666';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath();
-    ctx.moveTo(50, baseY);
-    ctx.lineTo(550, baseY);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // ECG waveform
-    ctx.strokeStyle = '#4ade80';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(50, baseY);
-    // Flat before P
-    ctx.lineTo(100, baseY);
-    // P wave
-    ctx.quadraticCurveTo(120, baseY - 20, 140, baseY);
-    // PR segment
-    ctx.lineTo(170, baseY);
-    // Q wave
-    ctx.lineTo(180, baseY + 10);
-    // R wave (big spike)
-    ctx.lineTo(200, baseY - 80);
-    // S wave
-    ctx.lineTo(220, baseY + 25);
-    // ST segment
-    ctx.lineTo(260, baseY);
-    // T wave
-    ctx.quadraticCurveTo(290, baseY - 35, 320, baseY);
-    // Flat after T
-    ctx.lineTo(380, baseY);
-    // Second heartbeat - P wave
-    ctx.quadraticCurveTo(400, baseY - 20, 420, baseY);
-    ctx.lineTo(450, baseY);
-    // Q
-    ctx.lineTo(460, baseY + 10);
-    // R
-    ctx.lineTo(480, baseY - 80);
-    // S
-    ctx.lineTo(500, baseY + 25);
-    ctx.lineTo(540, baseY);
-    ctx.lineTo(550, baseY);
-    ctx.stroke();
-
-    // Labels
-    ctx.fillStyle = '#ff6b6b';
-    ctx.font = '12px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('P', 130, baseY - 30);
-    ctx.fillText('Q', 180, baseY + 30);
-    ctx.fillText('R', 200, baseY - 90);
-    ctx.fillText('S', 220, baseY + 45);
-    ctx.fillStyle = '#fbbf24';
-    ctx.fillText('T', 290, baseY - 45);
-
-    // Time axis
-    ctx.strokeStyle = '#888';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(50, 210);
-    ctx.lineTo(550, 210);
-    ctx.stroke();
-
-    // Time markers
-    ctx.fillStyle = '#888';
-    ctx.font = '10px monospace';
-    ctx.fillText('0', 50, 225);
-    ctx.fillText('0.2', 170, 225);
-    ctx.fillText('0.4', 290, 225);
-    ctx.fillText('0.6', 410, 225);
-    ctx.fillText('seconds', 500, 225);
-
-    // Legend
-    ctx.fillStyle = '#0d0d1a';
-    ctx.fillRect(50, 245, 500, 65);
-    ctx.strokeStyle = '#444';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(50, 245, 500, 65);
-
-    ctx.fillStyle = '#ff6b6b';
-    ctx.font = '10px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('P wave: Atrial depolarization (~0.1mV)', 70, 265);
-    ctx.fillStyle = '#4ade80';
-    ctx.fillText('QRS complex: Ventricular depolarization (~1mV)', 70, 283);
-    ctx.fillStyle = '#fbbf24';
-    ctx.fillText('T wave: Ventricular repolarization (~0.3mV)', 70, 301);
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('debug-checks', {
+        lessonKey: 'm25l25',
+        items: [
+            "Use only a synthetic differential source or optical phantom.",
+            "Check input offset and overload recovery.",
+            "Compare dark, ambient and illuminated measurements.",
+            "Require qualified review of isolation, leakage and applicable medical standards."
+        ]
+    });
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('debug-quiz', {
+        exercises: [
+            { id: 'm25l25-q1', type: 'numeric', question: "Offset headroom. Keep the example assumptions. Set Gain (V/V) to 30. What result does the model predict in V?",
+              expected: -1.83, tolerance: 0.01, unit: 'V',
+              hint: "Multiply the worst combined peak by gain and subtract it from the available 1.2 V. A negative margin means clipping.", solution: "Evaluate 1.2 − 0.101 · gain with 30 as the input. The result is about -1.83 V. Remove or accommodate offset before adding more gain. A later digital filter cannot restore clipped samples." },
+            { id: 'm25l25-q2', type: 'numeric', question: "Common-mode residual. Keep the example assumptions. Set Rejection (dB) to 120. What result does the model predict in µV?",
+              expected: 1, tolerance: 0.01, unit: 'µV',
+              hint: "Divide by the voltage rejection ratio. At 80 dB the residual is 100 µV referred to the input.", solution: "Evaluate 10⁶ / 10^(CMRR/20) with 120 as the input. The result is about 1 µV. Use rejection at the interference frequency. Source and filter mismatch can dominate amplifier specifications." },
+            { id: 'm25l25-q3', type: 'numeric', question: "Optical current conversion. Keep the example assumptions. Set Photocurrent (µA) to 10. What result does the model predict in V?",
+              expected: 1, tolerance: 0.01, unit: 'V',
+              hint: "Multiply photocurrent by feedback resistance for the magnitude. The sign follows photodiode orientation.", solution: "Evaluate 0.1 · I with 10 as the input. The result is about 1 V. Check saturation from ambient light and stability with detector capacitance. An LED-off sample can estimate background only while the channel remains linear." },
+            { id: 'm25l25-q4', type: 'numeric', question: "Average light-source current. Keep the example assumptions. Set Light pulse (µs) to 500. What result does the model predict in mA?",
+              expected: 1, tolerance: 0.01, unit: 'mA',
+              hint: "One period lasts 10 ms. Multiply peak current by pulse width divided by period.", solution: "Evaluate 0.002 · t with 500 as the input. The result is about 1 mA. A current calculation does not establish optical or patient safety. This example gives no exposure or clinical limits." }
+        ]
+    });
 })();
 </script>
-            </section>
-
-            <section>
-                <h2>2. ECG Front-End Architecture</h2>
-
-                <div class="svg-container" style="max-width: 700px; margin: 20px auto;">
-                    <svg viewBox="0 0 700 280" xmlns="http://www.w3.org/2000/svg" style="width: 100%; height: auto; background: #1a1a2e; border-radius: 8px;">
-                        <text x="350" y="25" fill="#ffffff" font-size="14" font-weight="bold" text-anchor="middle">Single-Lead ECG Front-End</text>
-
-                        <!-- Electrodes -->
-                        <circle cx="50" cy="100" r="15" fill="none" stroke="#ff6b6b" stroke-width="2"/>
-                        <text x="50" y="105" fill="#ff6b6b" font-size="10" text-anchor="middle">LA</text>
-
-                        <circle cx="50" cy="180" r="15" fill="none" stroke="#4ade80" stroke-width="2"/>
-                        <text x="50" y="185" fill="#4ade80" font-size="10" text-anchor="middle">RA</text>
-
-                        <circle cx="50" cy="240" r="15" fill="none" stroke="#888" stroke-width="2"/>
-                        <text x="50" y="245" fill="#888" font-size="10" text-anchor="middle">RL</text>
-
-                        <!-- Protection and filtering -->
-                        <line x1="65" y1="100" x2="100" y2="100" stroke="#ff6b6b" stroke-width="2"/>
-                        <line x1="65" y1="180" x2="100" y2="180" stroke="#4ade80" stroke-width="2"/>
-
-                        <rect x="100" y="80" width="50" height="120" fill="#1a2a3a" stroke="#fbbf24" stroke-width="1"/>
-                        <text x="125" y="130" fill="#fbbf24" font-size="8" text-anchor="middle">ESD</text>
-                        <text x="125" y="145" fill="#fbbf24" font-size="8" text-anchor="middle">RFI</text>
-                        <text x="125" y="160" fill="#fbbf24" font-size="8" text-anchor="middle">Filter</text>
-
-                        <!-- Instrumentation Amp -->
-                        <line x1="150" y1="100" x2="200" y2="100" stroke="#ff6b6b" stroke-width="2"/>
-                        <line x1="150" y1="180" x2="200" y2="180" stroke="#4ade80" stroke-width="2"/>
-
-                        <polygon points="200,80 200,200 280,140" fill="#1a3a2a" stroke="#00d4ff" stroke-width="2"/>
-                        <text x="230" y="135" fill="#00d4ff" font-size="9" text-anchor="middle">INA</text>
-                        <text x="230" y="150" fill="#888" font-size="8" text-anchor="middle">G=10</text>
-
-                        <!-- INA output -->
-                        <line x1="280" y1="140" x2="320" y2="140" stroke="#00d4ff" stroke-width="2"/>
-
-                        <!-- High-pass filter -->
-                        <rect x="320" y="120" width="60" height="40" fill="#1a2a3a" stroke="#a855f7" stroke-width="1"/>
-                        <text x="350" y="135" fill="#a855f7" font-size="8" text-anchor="middle">HPF</text>
-                        <text x="350" y="150" fill="#888" font-size="7" text-anchor="middle">0.05Hz</text>
-
-                        <line x1="380" y1="140" x2="420" y2="140" stroke="#a855f7" stroke-width="2"/>
-
-                        <!-- Second stage gain -->
-                        <polygon points="420,120 420,160 480,140" fill="#1a3a2a" stroke="#00d4ff" stroke-width="2"/>
-                        <text x="445" y="145" fill="#00d4ff" font-size="9" text-anchor="middle">G=100</text>
-
-                        <line x1="480" y1="140" x2="520" y2="140" stroke="#00d4ff" stroke-width="2"/>
-
-                        <!-- Low-pass filter -->
-                        <rect x="520" y="120" width="60" height="40" fill="#1a2a3a" stroke="#4ade80" stroke-width="1"/>
-                        <text x="550" y="135" fill="#4ade80" font-size="8" text-anchor="middle">LPF</text>
-                        <text x="550" y="150" fill="#888" font-size="7" text-anchor="middle">150Hz</text>
-
-                        <line x1="580" y1="140" x2="620" y2="140" stroke="#4ade80" stroke-width="2"/>
-
-                        <!-- ADC -->
-                        <rect x="620" y="120" width="50" height="40" fill="#1a3a2a" stroke="#fbbf24" stroke-width="2"/>
-                        <text x="645" y="145" fill="#fbbf24" font-size="10" text-anchor="middle">ADC</text>
-
-                        <!-- Right leg drive -->
-                        <line x1="65" y1="240" x2="240" y2="240" stroke="#888" stroke-width="2"/>
-                        <line x1="240" y1="240" x2="240" y2="200" stroke="#888" stroke-width="2"/>
-
-                        <rect x="220" y="220" width="40" height="30" fill="#1a2a3a" stroke="#ff6b6b" stroke-width="1"/>
-                        <text x="240" y="238" fill="#ff6b6b" font-size="7" text-anchor="middle">RLD</text>
-
-                        <line x1="240" y1="200" x2="260" y2="200" stroke="#888" stroke-width="1" stroke-dasharray="3,2"/>
-                        <text x="265" y="195" fill="#888" font-size="7">CM sense</text>
-
-                        <!-- Labels -->
-                        <text x="350" y="265" fill="#888" font-size="9" text-anchor="middle">Total Gain: 10 × 100 = 1000 | Signal: 0.5-5mV → 0.5-5V</text>
-                    </svg>
-                </div>
-
-                <h3>Key Design Blocks</h3>
-
-                <h4>Instrumentation Amplifier (INA)</h4>
-                <ul>
-                    <li>Very high input impedance (>10 GΩ)</li>
-                    <li>High CMRR (>100 dB at DC, >80 dB at 50/60 Hz)</li>
-                    <li>Low noise (&lt;1 µVpp in 0.1-10Hz band)</li>
-                    <li>Examples: AD8421, INA333, MAX30003 (integrated AFE)</li>
-                </ul>
-
-                <h4>Right Leg Drive (RLD)</h4>
-                <ul>
-                    <li>Senses common-mode signal</li>
-                    <li>Inverts and feeds back to body via RL electrode</li>
-                    <li>Reduces effective CM voltage seen by INA</li>
-                    <li>Improves CMRR by 20-40 dB</li>
-                </ul>
-
-                <div class="formula-box">
-                    <h4>CMRR Requirement</h4>
-                    <p>With 1.5V CM signal and 1mV ECG, to keep CM interference < 10µV:</p>
-                    <p>\[ CMRR > 20\log_{10}\left(\frac{1.5V}{10\mu V}\right) = 103 \text{ dB} \]</p>
-                </div>
-            </section>
-
-            <section>
-                <h2>3. PPG Signal Acquisition</h2>
-
-                <p>Photoplethysmography measures blood volume changes using light absorption:</p>
-
-                <h3>PPG Principle</h3>
-                <ul>
-                    <li>LED illuminates tissue (red ~660nm, IR ~940nm)</li>
-                    <li>Photodiode detects transmitted/reflected light</li>
-                    <li>Pulsatile blood flow modulates light absorption</li>
-                    <li>AC component (pulsatile) carries heart rate info</li>
-                    <li>Ratio of red/IR gives SpO2 (oxygen saturation)</li>
-                </ul>
-
-                <div class="svg-container" style="max-width: 600px; margin: 20px auto;">
-                    <svg viewBox="0 0 600 200" xmlns="http://www.w3.org/2000/svg" style="width: 100%; height: auto; background: #1a1a2e; border-radius: 8px;">
-                        <text x="300" y="25" fill="#ffffff" font-size="14" font-weight="bold" text-anchor="middle">PPG Signal Components</text>
-
-                        <!-- Waveform -->
-                        <rect x="50" y="45" width="500" height="130" fill="#0d0d1a" stroke="#444" stroke-width="1"/>
-
-                        <!-- DC component baseline -->
-                        <line x1="60" y1="130" x2="540" y2="130" stroke="#666" stroke-width="1" stroke-dasharray="4,4"/>
-                        <text x="545" y="135" fill="#666" font-size="9">DC</text>
-
-                        <!-- AC pulsatile waveform on top of DC -->
-                        <path d="M 60 130
-                                 C 80 130 90 100 110 100 C 130 100 140 125 160 130
-                                 C 180 130 190 100 210 100 C 230 100 240 125 260 130
-                                 C 280 130 290 100 310 100 C 330 100 340 125 360 130
-                                 C 380 130 390 100 410 100 C 430 100 440 125 460 130
-                                 C 480 130 490 100 510 100 C 530 100 540 125 540 130"
-                              stroke="#ff6b6b" stroke-width="2" fill="none"/>
-
-                        <!-- AC amplitude annotation -->
-                        <line x1="110" y1="100" x2="110" y2="130" stroke="#4ade80" stroke-width="1"/>
-                        <text x="125" y="118" fill="#4ade80" font-size="9" transform="translate(0 -12)">AC (0.5-2%)</text>
-
-                        <!-- DC level -->
-                        <line x1="60" y1="160" x2="60" y2="130" stroke="#fbbf24" stroke-width="2"/>
-                        <text x="75" y="155" fill="#fbbf24" font-size="9">DC (98%+)</text>
-
-                        <!-- Legend -->
-                        <text x="300" y="185" fill="#888" font-size="10" text-anchor="middle">AC/DC ratio: ~0.5-2% | Requires high dynamic range ADC or log amp</text>
-                    </svg>
-                </div>
-
-                <h3>PPG Front-End Design</h3>
-
-                <table class="data-table">
-                    <thead>
-                        <tr>
-                            <th>Component</th>
-                            <th>Function</th>
-                            <th>Key Specs</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>LED Driver</td>
-                            <td>Pulsed current source, multiplexed R/IR</td>
-                            <td>10-50mA peak, fast settling</td>
-                        </tr>
-                        <tr>
-                            <td>Photodiode</td>
-                            <td>Light to current conversion</td>
-                            <td>Large area, low dark current</td>
-                        </tr>
-                        <tr>
-                            <td>TIA</td>
-                            <td>Current to voltage conversion</td>
-                            <td>Low noise, high bandwidth</td>
-                        </tr>
-                        <tr>
-                            <td>Ambient Light Reject</td>
-                            <td>Cancel DC from room lighting</td>
-                            <td>Synchronous sampling or modulation</td>
-                        </tr>
-                        <tr>
-                            <td>ADC</td>
-                            <td>Digitize signal</td>
-                            <td>18+ bits for AC/DC ratio</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </section>
-
-            <section>
-                <h2>4. Integrated AFE Solutions</h2>
-
-                <p>Modern medical AFEs integrate most analog signal chain in a single chip:</p>
-
-                <table class="data-table">
-                    <thead>
-                        <tr>
-                            <th>Part</th>
-                            <th>Application</th>
-                            <th>Features</th>
-                            <th>Power</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>MAX30003</td>
-                            <td>ECG</td>
-                            <td>Single-lead, integrated RLD, 85µW</td>
-                            <td>Ultra-low power</td>
-                        </tr>
-                        <tr>
-                            <td>ADS1292R</td>
-                            <td>ECG</td>
-                            <td>2-ch, 24-bit, respiration detection</td>
-                            <td>335µW/ch</td>
-                        </tr>
-                        <tr>
-                            <td>MAX30102</td>
-                            <td>PPG (SpO2)</td>
-                            <td>Integrated LED driver + PD + ADC</td>
-                            <td>600µA active</td>
-                        </tr>
-                        <tr>
-                            <td>AFE4900</td>
-                            <td>ECG + PPG</td>
-                            <td>Combo biosensor AFE</td>
-                            <td>Configurable</td>
-                        </tr>
-                    </tbody>
-                </table>
-
-                <div class="tip-box">
-                    <h4>Integrated vs Discrete Trade-offs</h4>
-                    <ul>
-                        <li><strong>Integrated:</strong> Smaller, faster design, optimized for application</li>
-                        <li><strong>Discrete:</strong> More flexibility, easier to debug, can optimize each stage</li>
-                        <li>For learning: Start with integrated AFE, understand signal chain</li>
-                        <li>For production: Integrated preferred for size/power</li>
-                    </ul>
-                </div>
-            </section>
-
-            <section>
-                <h2>5. Safety and Regulatory</h2>
-
-                <h3>Patient Safety (IEC 60601-1)</h3>
-                <ul>
-                    <li><strong>Patient Leakage Current:</strong> < 10µA normal, < 50µA fault</li>
-                    <li><strong>Isolation:</strong> 4kV for CF (cardiac floating) devices</li>
-                    <li><strong>Defibrillator Protection:</strong> Withstand 5kV, 360J discharge</li>
-                </ul>
-
-                <div class="warning-box">
-                    <h4>Critical Safety Requirements</h4>
-                    <ul>
-                        <li>Use medical-rated isolation (reinforced insulation)</li>
-                        <li>Include input protection networks for defibrillator events</li>
-                        <li>Current-limit all electrode connections</li>
-                        <li>Fail-safe design: Fault conditions must not harm patient</li>
-                        <li>EMC compliance: IEC 60601-1-2 for immunity</li>
-                    </ul>
-                </div>
-
-                <h3>Electrode input filtering and protection boundaries</h3>
-<div class="svg-container" style="max-width: 600px; margin: 20px auto;">
-    <div id="electrode-input-filter"></div><p class="figure-caption">Signal-path template for bench analysis: series resistance and shunt capacitance form input filtering; the ADC input limits and any external clamps require separate design. This is not a defibrillator-protection circuit. TI’s evaluation-board schematic and BOM distinguish installed filters from optional, unpopulated clamps. Use an ECG simulator for evaluation: <a href="https://www.ti.com/lit/ug/sbau171d/sbau171d.pdf" target="_blank" rel="noopener">ADS1298ECG-FE guide, §5.7 and Appendix A</a>.</p>
-</div>
-<script>
-(function(){
- const s=AD.Schematic.create(document.getElementById('electrode-input-filter'),{width:720,height:300});
- s.nodeLabel(65,95,'Signal in');s.wire([[65,95],[145,95]]);s.resistor(145,95,'horizontal',{label:'R1'});s.wire([[195,95],[260,95],[350,95]]);s.resistor(350,95,'horizontal',{label:'R2'});s.wire([[400,95],[480,95],[620,95]]);s.nodeLabel(620,95,'AFE input');
- [260,480].forEach((x,i)=>{s.junction(x,95);s.wire([[x,95],[x,170]]);s.capacitor(x,170,'vertical',{label:'C'+(i+1)});s.wire([[x,220],[x,260]]);s.ground(x,260);});s.finalize();
-})();
-</script>
-            </section>
-
-            <section>
-                <h2>6. Design Checklist</h2>
-
-                <div class="checklist">
-                    <h4>ECG Design</h4>
-                    <ul>
-                        <li>☐ INA with CMRR > 100dB at DC, >80dB at line frequency</li>
-                        <li>☐ Input impedance > 10MΩ (ideally > 1GΩ)</li>
-                        <li>☐ Noise < 10µVpp in ECG band</li>
-                        <li>☐ Right leg drive for improved CMRR</li>
-                        <li>☐ High-pass filter (0.05-0.5Hz) for DC rejection</li>
-                        <li>☐ Low-pass filter (40-150Hz depending on application)</li>
-                        <li>☐ Notch filter for 50/60Hz if needed</li>
-                    </ul>
-
-                    <h4>PPG Design</h4>
-                    <ul>
-                        <li>☐ LED driver with precise current control</li>
-                        <li>☐ Ambient light cancellation</li>
-                        <li>☐ High dynamic range for small AC/large DC</li>
-                        <li>☐ Synchronized sampling with LED pulses</li>
-                    </ul>
-
-                    <h4>Safety</h4>
-                    <ul>
-                        <li>☐ Patient leakage current within limits</li>
-                        <li>☐ Appropriate isolation for device classification</li>
-                        <li>☐ Defibrillator protection on electrode inputs</li>
-                        <li>☐ ESD protection for user contact</li>
-                    </ul>
-                </div>
-            </section>
-
-            <section>
-                <h2>7. Exercises</h2>
-
-                <div class="exercise-box">
-                    <h4>Exercise 1: ECG Gain Distribution</h4>
-                    <p>An ECG system needs 1000× total gain. Propose a gain distribution for:</p>
-                    <ol>
-                        <li>INA stage (considering DC offset headroom)</li>
-                        <li>Second stage (after high-pass filter)</li>
-                        <li>Calculate the DC offset rejection needed if electrode offset is 300mV</li>
-                    </ol>
-                </div>
-
-                <div class="exercise-box">
-                    <h4>Exercise 2: CMRR Budget</h4>
-                    <p>A patient has 2V of 60Hz common-mode signal on their body. The ECG system should keep 60Hz interference below 50µV at the ADC input. Calculate required system CMRR.</p>
-                </div>
-
-                <div class="exercise-box">
-                    <h4>Exercise 3: PPG Dynamic Range</h4>
-                    <p>A PPG system has DC level of 2V and AC component of 20mV. If using a 16-bit ADC with 3V reference:</p>
-                    <ol>
-                        <li>What is the LSB size?</li>
-                        <li>How many bits represent the AC component?</li>
-                        <li>Would an 18-bit or 24-bit ADC provide significant benefit?</li>
-                    </ol>
-                </div>
-            </section>
-
-        </article>
-    
-</div>

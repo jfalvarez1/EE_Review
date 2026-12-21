@@ -1,922 +1,175 @@
-<!-- Module 25, Lesson 18 -->
 <div class="lesson-content" data-module="25" data-lesson="18">
-    
-
-    
-        <article class="lesson">
-            <h2>Hot-Swap & Inrush Current Control</h2>
-
-            <section class="intro">
-                <p>Hot-swap circuits enable safe insertion and removal of circuit boards in live systems without causing voltage transients, connector damage, or system disruption. This capability is essential in servers, telecom equipment, and mission-critical systems requiring high availability.</p>
-
-                <div class="key-concepts">
-                    <h3>Industry Applications</h3>
-                    <ul>
-                        <li><strong>Server Blades</strong> - Compute modules inserted into live backplanes</li>
-                        <li><strong>Storage Arrays</strong> - Hot-swappable disk drives and controllers</li>
-                        <li><strong>Telecom Carriers</strong> - -48V line cards in central offices</li>
-                        <li><strong>Industrial PLCs</strong> - I/O modules replaced during operation</li>
-                        <li><strong>USB/PCIe</strong> - Consumer hot-plug interfaces</li>
-                    </ul>
-                </div>
-            </section>
-
-            <section>
-                <h2>1. The Inrush Current Problem</h2>
-
-                <p>When a board with bulk capacitors is connected to a power bus, the discharged capacitors appear as a short circuit, causing massive inrush current:</p>
-
-                <div class="svg-container" style="max-width: 650px; margin: 20px auto;">
-                    <svg viewBox="0 0 650 300" xmlns="http://www.w3.org/2000/svg" style="width: 100%; height: auto; background: #1a1a2e; border-radius: 8px;">
-                        <defs>
-                            <marker id="arrow-curr" viewBox="0 0 5 4" refX="5" refY="2" markerWidth="5" markerHeight="4" orient="auto">
-                                <path d="M 0 0 L 5 2 L 0 4 z" fill="#ff6b6b"/>
-                            </marker>
-                        </defs>
-
-                        <text x="325" y="25" fill="#ffffff" font-size="14" font-weight="bold" text-anchor="middle">Uncontrolled Hot Insertion - Inrush Problem</text>
-
-                        <!-- Backplane bus -->
-                        <rect x="40" y="60" width="60" height="180" fill="#1a3a1a" stroke="#4ade80" stroke-width="2"/>
-                        <text x="70" y="150" fill="#4ade80" font-size="12" text-anchor="middle" transform="rotate(-90, 70, 150)">BACKPLANE</text>
-
-                        <!-- Connector pins -->
-                        <line x1="100" y1="90" x2="150" y2="90" stroke="#fbbf24" stroke-width="4"/>
-                        <line x1="100" y1="210" x2="150" y2="210" stroke="#fbbf24" stroke-width="4"/>
-                        <text x="125" y="80" fill="#888" font-size="10" text-anchor="middle">+12V</text>
-                        <text x="125" y="230" fill="#888" font-size="10" text-anchor="middle">GND</text>
-
-                        <!-- PCB being inserted -->
-                        <rect x="150" y="50" width="200" height="200" fill="#1a1a3a" stroke="#00d4ff" stroke-width="2"/>
-                        <text x="250" y="75" fill="#00d4ff" font-size="11" text-anchor="middle">INSERTED CARD</text>
-
-                        <!-- Input bulk capacitors -->
-                        <line x1="180" y1="90" x2="180" y2="130" stroke="#666" stroke-width="2"/>
-                        <line x1="170" y1="130" x2="190" y2="130" stroke="#00d4ff" stroke-width="3"/>
-                        <line x1="170" y1="140" x2="190" y2="140" stroke="#00d4ff" stroke-width="3"/>
-                        <line x1="180" y1="140" x2="180" y2="210" stroke="#666" stroke-width="2"/>
-                        <text x="200" y="138" fill="#888" font-size="9" transform="translate(-12 0)">1000µF</text>
-
-                        <line x1="230" y1="90" x2="230" y2="130" stroke="#666" stroke-width="2"/>
-                        <line x1="220" y1="130" x2="240" y2="130" stroke="#00d4ff" stroke-width="3"/>
-                        <line x1="220" y1="140" x2="240" y2="140" stroke="#00d4ff" stroke-width="3"/>
-                        <line x1="230" y1="140" x2="230" y2="210" stroke="#666" stroke-width="2"/>
-                        <text x="250" y="138" fill="#888" font-size="9">1000µF</text>
-
-                        <!-- Connect to POL regulator symbol -->
-                        <rect x="290" y="120" width="40" height="60" fill="none" stroke="#4ade80" stroke-width="2"/>
-                        <text x="310" y="155" fill="#4ade80" font-size="9" text-anchor="middle">POL</text>
-                        <line x1="150" y1="90" x2="290" y2="90" stroke="#666" stroke-width="2"/>
-                        <line x1="290" y1="90" x2="290" y2="120" stroke="#666" stroke-width="2"/>
-                        <line x1="290" y1="180" x2="290" y2="210" stroke="#666" stroke-width="2"/>
-                        <line x1="150" y1="210" x2="290" y2="210" stroke="#666" stroke-width="2"/>
-
-                        <!-- Inrush current arrow -->
-                        <path d="M 125 100 L 165 100" stroke="#ff6b6b" stroke-width="3" marker-end="url(#arrow-curr)"/>
-                        <text x="145" y="118" fill="#ff6b6b" font-size="10" font-weight="bold" text-anchor="middle">100A+</text>
-                        <text x="145" y="132" fill="#ff6b6b" font-size="9" text-anchor="middle">INRUSH!</text>
-
-                        <!-- Problem indicators -->
-                        <text x="380" y="70" fill="#ff6b6b" font-size="11" font-weight="bold">Problems:</text>
-                        <text x="380" y="90" fill="#888" font-size="10">• Connector arcing/pitting</text>
-                        <text x="380" y="108" fill="#888" font-size="10">• Bus voltage droop</text>
-                        <text x="380" y="126" fill="#888" font-size="10">• Upstream fuse/breaker trip</text>
-                        <text x="380" y="144" fill="#888" font-size="10">• Adjacent card brownout</text>
-                        <text x="380" y="162" fill="#888" font-size="10">• EMI burst</text>
-
-                        <!-- Waveform box -->
-                        <rect x="380" y="180" width="250" height="100" fill="#0d0d1a" stroke="#444" stroke-width="1"/>
-                        <text x="505" y="200" fill="#888" font-size="10" text-anchor="middle">Current vs Time</text>
-
-                        <!-- Inrush waveform (uncontrolled) -->
-                        <polyline points="400,265 405,265 406,200 420,230 440,250 480,260 540,265 600,265"
-                                  stroke="#ff6b6b" stroke-width="2" fill="none"/>
-                        <text x="415" y="195" fill="#ff6b6b" font-size="9">Peak: 100A+</text>
-                        <text x="550" y="258" fill="#888" font-size="8">time</text>
-
-                        <!-- Controlled waveform (dashed) -->
-                        <polyline points="400,265 420,265 430,250 480,250 530,260 600,265"
-                                  stroke="#4ade80" stroke-width="2" fill="none" stroke-dasharray="5,3"/>
-                        <text x="460" y="243" fill="#4ade80" font-size="9">Controlled: 5A</text>
-                    </svg>
-                </div>
-
-                <div class="formula-box">
-                    <h4>Inrush Current Magnitude</h4>
-                    <p>For an ideal capacitor connected through trace/connector resistance:</p>
-                    <p>\[ I_{peak} = \frac{V_{bus}}{R_{trace} + R_{conn}} \]</p>
-                    <p>With typical Rtrace ≈ 10mΩ and Rconn ≈ 50mΩ at 12V: <strong>Ipeak ≈ 200A!</strong></p>
-
-                    <h4>Energy Dissipated in Resistance</h4>
-                    <p>\[ E = \frac{1}{2} C V^2 \]</p>
-                    <p>For 2000µF at 12V: E = 0.144J per insertion (causes connector wear)</p>
-                </div>
-
-                <div class="warning-box">
-                    <h4>Why Thermistors Are Not Enough</h4>
-                    <ul>
-                        <li>NTC thermistors limit cold inrush but have low resistance when warm</li>
-                        <li>Repeated insertions while thermistor is warm = no protection</li>
-                        <li>Thermistors waste power continuously after startup</li>
-                        <li>Not suitable for true hot-swap (live systems)</li>
-                    </ul>
-                </div>
-            </section>
-
-            <section>
-                <h2>2. Hot-Swap Controller Architecture</h2>
-
-                <p>Dedicated hot-swap controllers use a series MOSFET to implement controlled turn-on, current limiting, and fault protection.</p>
-
-                <div class="svg-container" style="max-width: 700px; margin: 20px auto;">
-                    <div id="hotswap-block-diagram"></div>
-                </div>
-
-                <h3>Key Controller Functions</h3>
-
-                <table class="data-table">
-                    <thead>
-                        <tr>
-                            <th>Function</th>
-                            <th>Purpose</th>
-                            <th>Typical Implementation</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>Soft-Start</td>
-                            <td>Ramp gate voltage slowly to limit dV/dt</td>
-                            <td>Internal current source (10-50µA) charges gate</td>
-                        </tr>
-                        <tr>
-                            <td>Current Limit</td>
-                            <td>Prevent overcurrent during startup and faults</td>
-                            <td>50mV sense threshold → Ilim = 50mV/Rsense</td>
-                        </tr>
-                        <tr>
-                            <td>Circuit Breaker</td>
-                            <td>Latch off after prolonged overcurrent</td>
-                            <td>Timer expires → MOSFET off, requires reset</td>
-                        </tr>
-                        <tr>
-                            <td>Power Good</td>
-                            <td>Signal downstream that power is stable</td>
-                            <td>Open-drain output, active after Vout > threshold</td>
-                        </tr>
-                        <tr>
-                            <td>UV/OV Protection</td>
-                            <td>Protect against out-of-range input voltage</td>
-                            <td>Comparators with hysteresis</td>
-                        </tr>
-                        <tr>
-                            <td>Reverse Polarity</td>
-                            <td>Protect against wrong insertion</td>
-                            <td>Body diode blocks, MOSFET stays off</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </section>
-
-            <section>
-                <h2>3. MOSFET Safe Operating Area (SOA)</h2>
-
-                <p>The most critical aspect of hot-swap design is ensuring the series MOSFET survives the turn-on transient. During soft-start, the MOSFET operates in its linear region with both high VDS and high ID, causing significant power dissipation.</p>
-
-                <div class="svg-container" style="max-width: 550px; margin: 20px auto;">
-                    <svg viewBox="0 0 550 350" xmlns="http://www.w3.org/2000/svg" style="width: 100%; height: auto; background: #1a1a2e; border-radius: 8px;">
-                        <text x="275" y="25" fill="#ffffff" font-size="14" font-weight="bold" text-anchor="middle">MOSFET Safe Operating Area (SOA)</text>
-
-                        <!-- Axes -->
-                        <line x1="80" y1="300" x2="500" y2="300" stroke="#666" stroke-width="2"/>
-                        <line x1="80" y1="300" x2="80" y2="50" stroke="#666" stroke-width="2"/>
-
-                        <!-- Axis labels -->
-                        <text x="290" y="330" fill="#888" font-size="11" text-anchor="middle">V_DS (V)</text>
-                        <text x="40" y="175" fill="#888" font-size="11" text-anchor="middle" transform="rotate(-90, 40, 175)">I_D (A)</text>
-
-                        <!-- Log scale markings - VDS -->
-                        <text x="80" y="315" fill="#888" font-size="9" text-anchor="middle">0.1</text>
-                        <text x="150" y="315" fill="#888" font-size="9" text-anchor="middle">1</text>
-                        <text x="250" y="315" fill="#888" font-size="9" text-anchor="middle">10</text>
-                        <text x="370" y="315" fill="#888" font-size="9" text-anchor="middle">100</text>
-                        <text x="480" y="315" fill="#888" font-size="9" text-anchor="middle">Vmax</text>
-
-                        <!-- Log scale markings - ID -->
-                        <text x="70" y="280" fill="#888" font-size="9" text-anchor="end">0.1</text>
-                        <text x="70" y="220" fill="#888" font-size="9" text-anchor="end">1</text>
-                        <text x="70" y="150" fill="#888" font-size="9" text-anchor="end">10</text>
-                        <text x="70" y="80" fill="#888" font-size="9" text-anchor="end">100</text>
-
-                        <!-- SOA boundaries - DC (most restrictive) -->
-                        <path d="M 80 80 L 150 80 L 200 100 L 280 150 L 350 220 L 420 280 L 480 300"
-                              stroke="#ff6b6b" stroke-width="2" fill="rgba(255,107,107,0.1)"/>
-                        <text x="200" y="70" fill="#ff6b6b" font-size="10" transform="translate(0 12)">DC</text>
-
-                        <!-- SOA boundaries - 10ms -->
-                        <path d="M 80 60 L 180 60 L 250 80 L 330 130 L 400 200 L 480 280"
-                              stroke="#fbbf24" stroke-width="2" fill="none"/>
-                        <text x="250" y="55" fill="#fbbf24" font-size="10" transform="translate(0 -12)">10ms</text>
-
-                        <!-- SOA boundaries - 1ms -->
-                        <path d="M 80 50 L 220 50 L 300 65 L 380 110 L 450 180 L 480 220"
-                              stroke="#4ade80" stroke-width="2" fill="none"/>
-                        <text x="320" y="45" fill="#4ade80" font-size="10">1ms</text>
-
-                        <!-- SOA boundaries - 100µs -->
-                        <path d="M 80 50 L 300 50 L 380 60 L 450 100 L 480 150"
-                              stroke="#00d4ff" stroke-width="2" fill="none"/>
-                        <text x="400" y="40" fill="#00d4ff" font-size="10">100µs</text>
-
-                        <!-- Hot-swap operating trajectory -->
-                        <path d="M 430 280 C 400 230, 350 180, 250 150 C 180 130, 120 110, 90 100"
-                              stroke="#a855f7" stroke-width="3" fill="none" stroke-dasharray="8,4"/>
-
-                        <!-- Trajectory points -->
-                        <circle cx="430" cy="280" r="5" fill="#a855f7"/>
-                        <text x="445" y="275" fill="#a855f7" font-size="9">Start</text>
-
-                        <circle cx="90" cy="100" r="5" fill="#a855f7"/>
-                        <text x="100" y="95" fill="#a855f7" font-size="9">End</text>
-
-                        <!-- Legend -->
-                        <rect x="100" y="190" width="130" height="90" fill="#0d0d1a" stroke="#444" stroke-width="1"/>
-                        <text x="165" y="208" fill="#888" font-size="10" text-anchor="middle">Pulse Duration</text>
-                        <line x1="110" y1="225" x2="130" y2="225" stroke="#ff6b6b" stroke-width="2"/>
-                        <text x="140" y="229" fill="#888" font-size="9">DC (continuous)</text>
-                        <line x1="110" y1="245" x2="130" y2="245" stroke="#fbbf24" stroke-width="2"/>
-                        <text x="140" y="249" fill="#888" font-size="9">10ms</text>
-                        <line x1="110" y1="265" x2="130" y2="265" stroke="#4ade80" stroke-width="2"/>
-                        <text x="140" y="269" fill="#888" font-size="9">1ms</text>
-
-                        <!-- Danger zone annotation -->
-                        <text x="340" y="250" fill="#ff6b6b" font-size="10" font-weight="bold" transform="translate(-12 0)">DANGER</text>
-                        <text x="340" y="265" fill="#ff6b6b" font-size="9" transform="translate(-12 0)">Stay inside SOA!</text>
-                    </svg>
-                </div>
-
-                <div class="formula-box">
-                    <h4>SOA Energy Calculation</h4>
-                    <p>During soft-start, the MOSFET dissipates energy charging the output capacitor:</p>
-                    <p>\[ E_{MOSFET} = \frac{1}{2} C_{load} \cdot V_{bus}^2 \]</p>
-                    <p>This is independent of soft-start time! Longer soft-start spreads power over time, reducing peak dissipation.</p>
-
-                    <h4>Required Soft-Start Time</h4>
-                    <p>For a given current limit and load capacitance:</p>
-                    <p>\[ t_{ss} = \frac{C_{load} \cdot V_{bus}}{I_{limit}} \]</p>
-                    <p>The MOSFET must handle the SOA for this duration.</p>
-
-                    <h4>Peak Power Dissipation</h4>
-                    <p>At the midpoint of soft-start (VDS ≈ Vbus/2, ID = Ilimit):</p>
-                    <p>\[ P_{peak} = \frac{V_{bus}}{2} \cdot I_{limit} \]</p>
-                </div>
-
-                <div class="calculator-section">
-                    <h4>Hot-Swap SOA Calculator</h4>
-                    <div class="input-grid">
-                        <div class="input-group">
-                            <label>Bus Voltage (V):</label>
-                            <input type="number" id="vbus" value="12" step="0.1" min="1" max="600">
-                        </div>
-                        <div class="input-group">
-                            <label>Load Capacitance (µF):</label>
-                            <input type="number" id="cload" value="2000" step="100" min="1" max="100000">
-                        </div>
-                        <div class="input-group">
-                            <label>Current Limit (A):</label>
-                            <input type="number" id="ilimit" value="5" step="0.1" min="0.1" max="200">
-                        </div>
-                        <div class="input-group">
-                            <label>Sense Resistor (mΩ):</label>
-                            <input type="number" id="rsense" value="10" step="1">
-                        </div>
-                    </div>
-                    <button onclick="calculateSOA()" class="calc-button">Calculate SOA Requirements</button>
-
-                    <div id="soa-results" class="results-section" style="display: none;">
-                        <h4>Results</h4>
-                        <div class="results-grid" id="soa-results-grid"></div>
-                    </div>
-                </div>
-            </section>
-
-            <section>
-                <h2>4. Practical Design Example: 12V/10A Hot-Swap</h2>
-
-                <h3>Specifications</h3>
-                <ul>
-                    <li>Input: 12V ± 10% (10.8V to 13.2V)</li>
-                    <li>Load: 10A continuous, 2000µF bulk capacitance</li>
-                    <li>Current limit: 15A (50% headroom)</li>
-                    <li>Soft-start: < 10ms for SOA compliance</li>
-                </ul>
-
-                <h3>Component Selection</h3>
-
-                <h4>Sense Resistor</h4>
-                <p>For 15A limit with 50mV sense threshold:</p>
-                <div class="formula-box">
-                    <p>\[ R_{sense} = \frac{50mV}{15A} = 3.3m\Omega \]</p>
-                    <p>Power dissipation: \( P = I^2 R = 10^2 \times 0.0033 = 0.33W \)</p>
-                    <p>Select: 3mΩ, 1W, 1% sense resistor (e.g., Vishay WSL2512)</p>
-                </div>
-
-                <h4>MOSFET Selection</h4>
-                <p>Calculate soft-start time and peak dissipation:</p>
-                <div class="formula-box">
-                    <p>\[ t_{ss} = \frac{2000\mu F \times 13.2V}{15A} = 1.76ms \quad \text{(if the load draws nothing yet)} \]</p>
-                    <p>\[ P_{peak} = 13.2V \times 15A = 198W \text{ at } t=0, \qquad \bar{P} = \frac{13.2V}{2} \times 15A = 99W \text{ over the ramp} \]</p>
-                    <p>\[ E_{cap} = \frac{1}{2} \times 2000\mu F \times 13.2^2 = 0.174J \]</p>
-                    <p>With the 10&nbsp;A load already connected, only 15&nbsp;&minus;&nbsp;10 = 5&nbsp;A is left to charge the capacitor, and everything above moves:</p>
-                    <p>\[ t_{ss} = \frac{2000\mu F \times 13.2V}{5A} = 5.28ms, \qquad E_{load} = 10A \int_0^{t_{ss}} (13.2 - 2500t)\,dt = 0.348J, \qquad E_{total} = 0.523J \]</p>
-                    <p>Three times the capacitor energy, in three times the time &mdash; and 5.28&nbsp;ms is longer than the 5&nbsp;ms circuit-breaker timer recommended below, so a controller set from the no-load figure would trip on every start. <strong>Decide whether the load is live during soft-start before sizing anything; it changes the answer by 3&times;.</strong></p>
-                </div>
-
-                <p>MOSFET requirements:</p>
-                <ul>
-                    <li>VDS ≥ 20V (use 30V for margin)</li>
-                    <li>ID ≥ 15A at Tj = 125°C</li>
-                    <li>RDS(on) < 10mΩ for low conduction loss</li>
-                    <li>SOA: 198&nbsp;W peak falling to zero over 1.76&nbsp;ms (99&nbsp;W average) with no load, or over 5.28&nbsp;ms with the 10&nbsp;A load live &mdash; check against the 1&nbsp;ms and 10&nbsp;ms curves, and note that the datasheet curves are single-pulse at 25&nbsp;&deg;C case</li>
-                </ul>
-
-                <p><strong>Suggested MOSFET:</strong> Si7157DP (30V, 60A, RDS = 3.1mΩ, robust SOA)</p>
-
-                <h4>Controller Selection</h4>
-                <p>For 12V applications, use a controller with integrated charge pump for N-channel high-side drive:</p>
-                <ul>
-                    <li><strong>LTC4215</strong> - Feature-rich, I2C monitoring, ±15% OV/UV</li>
-                    <li><strong>TPS2480</strong> - Low cost, simple, -48V version available</li>
-                    <li><strong>MAX5976B</strong> - Fast response, adjustable dV/dt</li>
-                </ul>
-            </section>
-
-            <section>
-                <h2>5. Circuit Breaker and Retry Logic</h2>
-
-                <p>Hot-swap controllers implement fault handling to protect against sustained overcurrent:</p>
-
-                <h3>Circuit Breaker Modes</h3>
-
-                <table class="data-table">
-                    <thead>
-                        <tr>
-                            <th>Mode</th>
-                            <th>Behavior</th>
-                            <th>Application</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>Latch-Off</td>
-                            <td>Fault triggers shutdown, requires external reset (power cycle or pin)</td>
-                            <td>High-reliability systems needing operator intervention</td>
-                        </tr>
-                        <tr>
-                            <td>Auto-Retry</td>
-                            <td>After fault timeout, attempts restart (with cool-down delay)</td>
-                            <td>Unattended systems, transient fault recovery</td>
-                        </tr>
-                        <tr>
-                            <td>Foldback</td>
-                            <td>Reduces current limit progressively during prolonged overload</td>
-                            <td>Systems with high inrush but moderate steady-state</td>
-                        </tr>
-                    </tbody>
-                </table>
-
-                <h3>Timer Capacitor Calculation</h3>
-                <div class="formula-box">
-                    <p>Circuit breaker timeout is set by an external capacitor:</p>
-                    <p>\[ t_{CB} = k \times C_{timer} \]</p>
-                    <p>Where k is controller-specific (check datasheet). For LTC4215, k ≈ 250ms/nF.</p>
-                    <p>For 5ms circuit breaker time: \( C_{timer} = \frac{5ms}{250ms/nF} = 20pF \)</p>
-                    <p><strong>Stop at that number.</strong> 20&nbsp;pF is the same order as the stray capacitance of the pad and trace it sits on, so the actual timeout would be set by the layout rather than by the part, and would move from board to board. When a timer calculation lands in tens of picofarads, either the constant is being read wrong or the target time is too short for that controller &mdash; real hot-swap timer pins are sized for nanofarads. Check the datasheet's k against a worked example before trusting it, and if 5&nbsp;ms really needs 20&nbsp;pF, choose a part with a smaller k.</p>
-                </div>
-
-                <div class="tip-box">
-                    <h4>Fault Handling Best Practices</h4>
-                    <ul>
-                        <li>Set circuit breaker timeout slightly longer than soft-start time</li>
-                        <li>Use latch-off mode for safety-critical applications</li>
-                        <li>Add retry delay (cool-down) to prevent thermal runaway</li>
-                        <li>Monitor FAULT output for system-level diagnostics</li>
-                        <li>Consider I2C/PMBus controllers for telemetry (voltage, current, temperature)</li>
-                    </ul>
-                </div>
-            </section>
-
-            <section>
-                <h2>6. High-Side vs Low-Side Configurations</h2>
-
-                <div class="concept-row">
-                    <div class="concept-box">
-                        <h4>High-Side Switch (N-Channel)</h4>
-                        <ul>
-                            <li>MOSFET between Vin and load</li>
-                            <li>Requires charge pump to drive gate above Vin</li>
-                            <li>Ground plane remains uninterrupted</li>
-                            <li>Preferred for most applications</li>
-                        </ul>
-                    </div>
-                    <div class="concept-box">
-                        <h4>Low-Side Switch (N-Channel)</h4>
-                        <ul>
-                            <li>MOSFET between load and GND</li>
-                            <li>Simple gate drive (VGS referenced to GND)</li>
-                            <li>Load floats during off-state</li>
-                            <li>Can cause ground bounce during switching</li>
-                        </ul>
-                    </div>
-                </div>
-
-                <h3>Negative Voltage Rails (-48V Telecom)</h3>
-                <p>For negative voltages, the polarity is reversed. Use controllers designed for negative rails (e.g., LTC4213 for -48V):</p>
-                <ul>
-                    <li>MOSFET placed in return path (low-side relative to negative rail)</li>
-                    <li>Controller referenced to negative rail</li>
-                    <li>Sense resistor in series with MOSFET source</li>
-                </ul>
-            </section>
-
-            <section>
-                <h2>7. Layout Considerations</h2>
-
-                <div class="warning-box">
-                    <h4>Critical Layout Rules</h4>
-                    <ul>
-                        <li><strong>Kelvin sensing:</strong> Route sense resistor connections directly to resistor pads, not through power path</li>
-                        <li><strong>MOSFET placement:</strong> Close to connector to minimize inductance in hot path</li>
-                        <li><strong>Thermal relief:</strong> Large copper area under MOSFET for heat spreading</li>
-                        <li><strong>Gate drive:</strong> Short, direct traces from controller GATE pin to MOSFET gate</li>
-                        <li><strong>Bypass caps:</strong> Close to controller VCC and GND pins</li>
-                    </ul>
-                </div>
-
-<div class="canvas-container" style="margin: 20px auto; max-width: 700px;">
-    <canvas id="kelvin-sense-canvas" width="700" height="400" style="width: 100%; background: #1a1a2e; border-radius: 8px;"></canvas>
+    <div class="card">
+        <h2>Hot-Swap & Inrush Current Control</h2>
+        <div id="system-picture" class="ga-figure"></div>
+        <h3>Charge the load without losing the switch</h3>
+        <p>A hot-swap controller monitors current through a shunt and controls the gate of a series transistor. During startup the pass device can have both substantial voltage and current. Continuous on-resistance tells very little about survival in that interval.</p>
+        <details class="qa"><summary>Why can a smaller current limit make startup fail?</summary><p>Lower current reduces instantaneous power but stretches the pulse. The timer may expire before power-good. Compare the complete voltage-current trajectory with the manufacturer’s linear-mode safe operating area at the initial temperature, including retries.</p></details>
+    </div>
+
+    <div class="card">
+        <h3>Startup while current is limited</h3>
+        <div id="circuit-picture"></div>
+        <p>The source replaces the controller and pass element during current regulation. The resistor is a current shunt. A physical circuit also needs voltage limiting and a timer.</p>
+        <details class="qa">
+            <summary>Test the model on paper</summary>
+            <p>Start the capacitor discharged. Check for a 20 mV sense drop and 2 V/ms ramp. Double capacitance and the slope falls to 1 V/ms. Stop the model at the supply voltage.</p>
+        </details>
+        <p class="small">Predict each change before moving the slider. The four examples are independent estimates. Use the units on each control and reset to the starting value to repeat the example.</p>
+    </div>
+
+    <div class="card">
+        <h3>1. Charge time</h3>
+        <p>How long to charge 1 mF to 24 V at 2 A?</p>
+        <div class="controls">
+            <label for="trial-1-x">Current limit (A) <input type="range" id="trial-1-x" min="0.5" max="5" step="0.5" value="2"><span id="trial-1-x-val" class="range-value"></span></label>
+        </div>
+        <div class="ga-figure" id="trial-1-graph"></div>
+        <p>Charge time <strong id="trial-1-answer" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>Divide capacitor charge by constant current. The result assumes the load is disabled.</p>
+            <div class="eq">Charge time (ms) = 24 / I</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> Subtract operating load from the limit first. No positive net current means no ramp.</p>
+    </div>
+
+    <div class="card">
+        <h3>2. Pass-device power</h3>
+        <p>When in that ramp is the series transistor hottest electrically?</p>
+        <div class="controls">
+            <label for="trial-2-x">Output voltage (V) <input type="range" id="trial-2-x" min="0" max="24" step="1" value="0"><span id="trial-2-x-val" class="range-value"></span></label>
+        </div>
+        <div class="ga-figure" id="trial-2-graph"></div>
+        <p>Pass-device power <strong id="trial-2-answer" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>Power is 2 A times the difference between 24 V and output voltage. Maximum instantaneous power occurs at the start.</p>
+            <div class="eq">Pass-device power (W) = 2 · (24 − V)</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> Peak junction temperature can occur later. Use transient thermal data and the correct pulse duration.</p>
+    </div>
+
+    <div class="card">
+        <h3>3. Energy in the pass device</h3>
+        <p>Does a slower unloaded linear ramp remove the energy cost?</p>
+        <div class="controls">
+            <label for="trial-3-x">Capacitance (µF) <input type="range" id="trial-3-x" min="100" max="2000" step="100" value="1000"><span id="trial-3-x-val" class="range-value"></span></label>
+        </div>
+        <div class="ga-figure" id="trial-3-graph"></div>
+        <p>Energy in the pass device <strong id="trial-3-answer" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>For an ideal constant 24 V source, half CV² enters the capacitor and the other half is dissipated in the series path.</p>
+            <div class="eq">Energy in the pass device (mJ) = 0.288 · C</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> This calculation excludes load and switching conversion. A hard short does not charge the capacitor and dissipates power until shutoff.</p>
+    </div>
+
+    <div class="card">
+        <h3>4. Shunt threshold</h3>
+        <p>A controller regulates at a nominal 20 mV shunt drop. What is its limit?</p>
+        <div class="controls">
+            <label for="trial-4-x">Sense resistance (mΩ) <input type="range" id="trial-4-x" min="5" max="25" step="1" value="10"><span id="trial-4-x-val" class="range-value"></span></label>
+        </div>
+        <div class="ga-figure" id="trial-4-graph"></div>
+        <p>Shunt threshold <strong id="trial-4-answer" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>Divide millivolts by milliohms. Extra sense-path copper changes the apparent limit.</p>
+            <div class="eq">Shunt threshold (A) = 20 / R</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> Check threshold tolerance, comparator delay and fault overshoot separately.</p>
+    </div>
+
+    <div class="card">
+        <h3>Design checks</h3>
+        <details class="qa"><summary>What distinguishes charging from a short?</summary><p>With current limited, a healthy unloaded capacitor ramps towards the rail. A short holds the output low and leaves nearly the whole input across the pass device. Compare the longest allowed charge interval with the earliest timer trip, then check fault energy through the latest trip.</p></details>
+        <div id="debug-checks"></div>
+    </div>
+    <div class="card">
+        <h3>Try a different operating point</h3>
+        <p>Use the units shown. Give at least two decimal places where needed.</p>
+        <div id="debug-quiz"></div>
+    </div>
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.analog.com/en/resources/analog-dialogue/articles/understanding-hot-swap.html" target="_blank" rel="noopener">Analog Devices, hot-swap design and safe operating area</a></li>
+        </ul>
+    </div>
 </div>
+
 <script>
 (function() {
-    const canvas = document.getElementById('kelvin-sense-canvas');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const W = canvas.width, H = canvas.height;
+    const el = id => document.getElementById(id);
+    const A = GridArt;
+    const stages = ["Live backplane","Pass transistor","Bulk capacitor"];
+    const links = ["input supply","controlled ramp"];
+    el('system-picture').innerHTML = A.svg(308, 202, "Charge the load without losing the switch. Live backplane → Pass transistor → Bulk capacitor",
+        stages.map((v, i) => A.box(6, 6 + i*76, 192, 38, v, { size: 15, color: i === 1 ? A.INK.warn : A.INK.wire })),
+        links.map((v, i) => A.line(102, 44 + i*76, 102, 82 + i*76, { arrow: 'end' }) +
+            A.text(114, 68 + i*76, v, { size: 14, anchor: 'start' })));
+    if (typeof ComponentModels !== 'undefined') {
+        el('circuit-picture').innerHTML = ComponentModels.diagram({
+          width: 312,
+          height: 210,
+          title: "Startup while current is limited",
+          parts: [
+            { key: "isource", x: 46, y: 108, label: "2 A", rotate: 0, labelPos: "right" },
+            { key: "resistor", x: 152, y: 46, label: "10 mΩ", rotate: 0, labelPos: "top" },
+            { key: "capacitor", x: 265, y: 108, label: "1 mF", rotate: 90, labelPos: "left" },
+            { key: "ground", x: 46, y: 170 }
+          ],
+          wires: [
+            [
+              [46,83],
+              [46,46],
+              [127,46]
+            ],
+            [
+              [177,46],
+              [265,46],
+              [265,83]
+            ],
+            [
+              [265,133],
+              [265,170],
+              [46,170],
+              [46,133]
+            ]
+          ],
+          dots: []
+        });
+    }
+    A.prediction('trial-1', 'Current limit (A)', 'ms', 2, 0.5, 5, x => 24/x);
+    A.prediction('trial-2', 'Output voltage (V)', 'W', 1, 0, 24, x => 2*(24-x));
+    A.prediction('trial-3', 'Capacitance (µF)', 'mJ', 2, 100, 2000, x => 0.288*x);
+    A.prediction('trial-4', 'Sense resistance (mΩ)', 'A', 2, 5, 25, x => 20/x);
 
-    ctx.fillStyle = '#0d1117';
-    ctx.fillRect(0, 0, W, H);
-
-    // Colors
-    const TEK = { power: '#FF6600', sense: '#00FFFF', good: '#00FF00', bad: '#FF0000' };
-
-    // Title
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 14px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('Kelvin Sense Connection (Correct vs Wrong)', W/2, 25);
-
-    // --- CORRECT SECTION ---
-    ctx.fillStyle = '#4ade80';
-    ctx.font = 'bold 12px monospace';
-    ctx.fillText('CORRECT: Kelvin Sense', 175, 55);
-
-    // Power path (thick)
-    ctx.strokeStyle = TEK.power;
-    ctx.lineWidth = 8;
-    ctx.beginPath();
-    ctx.moveTo(30, 100);
-    ctx.lineTo(320, 100);
-    ctx.stroke();
-
-    // Sense resistor symbol
-    ctx.fillStyle = '#1a1a2e';
-    ctx.fillRect(130, 85, 60, 30);
-    ctx.strokeStyle = '#fbbf24';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(130, 85, 60, 30);
-    ctx.fillStyle = '#fbbf24';
-    ctx.font = '11px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('Rsense', 160, 105);
-
-    // Sense traces (thin, separate path)
-    ctx.strokeStyle = TEK.sense;
-    ctx.lineWidth = 2;
-    // SNS+ from left pad
-    ctx.beginPath();
-    ctx.moveTo(130, 100);
-    ctx.lineTo(130, 150);
-    ctx.lineTo(110, 150);
-    ctx.lineTo(110, 200);
-    ctx.stroke();
-    // SNS- from right pad
-    ctx.beginPath();
-    ctx.moveTo(190, 100);
-    ctx.lineTo(190, 150);
-    ctx.lineTo(210, 150);
-    ctx.lineTo(210, 200);
-    ctx.stroke();
-
-    // Controller box
-    ctx.fillStyle = '#1a2a3a';
-    ctx.fillRect(80, 200, 160, 60);
-    ctx.strokeStyle = '#a855f7';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(80, 200, 160, 60);
-    ctx.fillStyle = '#a855f7';
-    ctx.font = '11px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('Hot-Swap Controller', 160, 225);
-    ctx.fillStyle = TEK.sense;
-    ctx.fillText('SNS+    SNS-', 160, 245);
-
-    // Labels
-    ctx.fillStyle = '#888';
-    ctx.font = '10px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('Power Path', 30, 85);
-    ctx.fillStyle = TEK.sense;
-    ctx.fillText('Sense traces', 220, 175);
-    ctx.fillText('(separate from', 220, 188);
-    ctx.fillText('power path)', 220, 201);
-
-    // Checkmark
-    ctx.fillStyle = TEK.good;
-    ctx.font = 'bold 16px monospace';
-    ctx.fillText('✓', 260, 240);
-
-    // --- WRONG SECTION ---
-    ctx.fillStyle = '#ff6b6b';
-    ctx.font = 'bold 12px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('WRONG: Sense in Power Path', 525, 55);
-
-    // Power path
-    ctx.strokeStyle = TEK.power;
-    ctx.lineWidth = 8;
-    ctx.beginPath();
-    ctx.moveTo(380, 100);
-    ctx.lineTo(670, 100);
-    ctx.stroke();
-
-    // Sense resistor
-    ctx.fillStyle = '#1a1a2e';
-    ctx.fillRect(480, 85, 60, 30);
-    ctx.strokeStyle = '#fbbf24';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(480, 85, 60, 30);
-    ctx.fillStyle = '#fbbf24';
-    ctx.font = '11px monospace';
-    ctx.fillText('Rsense', 510, 105);
-
-    // Wrong sense connections (directly from power path)
-    ctx.strokeStyle = TEK.bad;
-    ctx.lineWidth = 2;
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath();
-    ctx.moveTo(455, 100);
-    ctx.lineTo(455, 200);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(565, 100);
-    ctx.lineTo(565, 200);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Labels for wrong connections
-    ctx.fillStyle = TEK.bad;
-    ctx.font = '10px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('SNS+', 455, 215);
-    ctx.fillText('SNS-', 565, 215);
-
-    // Error annotation
-    ctx.fillStyle = '#ff6b6b';
-    ctx.font = '10px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('Power path IR drop', 510, 250);
-    ctx.fillText('included in sense voltage!', 510, 265);
-
-    // X mark
-    ctx.fillStyle = TEK.bad;
-    ctx.font = 'bold 16px monospace';
-    ctx.fillText('✗', 630, 240);
-
-    // Dividing line
-    ctx.strokeStyle = '#444';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(350, 45);
-    ctx.lineTo(350, 280);
-    ctx.stroke();
-
-    // Bottom explanation
-    ctx.fillStyle = '#888';
-    ctx.font = '11px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('Kelvin sensing: Route sense resistor connections directly to resistor pads, not through power path', W/2, H - 80);
-    ctx.fillText('This eliminates the voltage drop error caused by PCB trace resistance in the high-current path', W/2, H - 60);
-})();
-</script>
-            </section>
-
-            <section>
-                <h2>8. Device model Hot-Swap</h2>
-
-<p><strong>Hot-Swap Simulation</strong></p>
-
-<div class="table-wrap">
-    <table>
-        <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
-        <tbody>
-            <tr><td class="mono">Vbus</td><td>Voltage source</td><td>12&nbsp;V DC</td><td>from <span class="mono">bus</span> to ground</td></tr>
-            <tr><td class="mono">Rsense</td><td>Resistor</td><td>10&nbsp;m&Omega;</td><td>between <span class="mono">bus</span> and <span class="mono">sns</span></td></tr>
-            <tr><td class="mono">M1</td><td>Transistor (MOSFET)</td><td><span class="mono">NMOS</span></td><td>drain <span class="mono">sns</span>, gate <span class="mono">gate</span>, source <span class="mono">out</span> <em>(gate and source were swapped, which ties the gate to the output it is meant to control)</em></td></tr>
-            <tr><td class="mono">Igate</td><td>Current source</td><td>10&nbsp;&micro;A DC</td><td>from ground to <span class="mono">gate</span></td></tr>
-            <tr><td class="mono">C_gate</td><td>Capacitor</td><td>10&nbsp;nF &mdash; sets the ramp rate with I<sub>gate</sub></td><td>between <span class="mono">gate</span> and ground</td></tr>
-            <tr><td class="mono">D_gate</td><td>Diode</td><td><span class="mono">Diode</span></td><td>anode <span class="mono">gate</span>, cathode <span class="mono">gate_max</span></td></tr>
-            <tr><td class="mono">V_gate_max</td><td>Voltage source</td><td>10&nbsp;V</td><td>from <span class="mono">gate_max</span> to ground</td></tr>
-            <tr><td class="mono">E_sense</td><td>Controlled source</td><td>1000 ; Amplified sense voltage</td><td>output <span class="mono">sense_v</span> to ground, sensing <span class="mono">bus</span> to <span class="mono">sns</span></td></tr>
-            <tr><td class="mono">Cload</td><td>Capacitor</td><td>1&nbsp;mF &mdash; the downstream board's bulk capacitance</td><td>between <span class="mono">out</span> and ground</td></tr>
-            <tr><td class="mono">Rload</td><td>Resistor</td><td>10&nbsp;&Omega;</td><td>between <span class="mono">out</span> and ground</td></tr>
-        </tbody>
-    </table>
-</div>
-
-<p><strong>What to run:</strong> a <strong>transient run</strong> of 20&nbsp;ms in steps of 10&nbsp;&micro;s.</p>
-<p><strong>What to watch:</strong> <span class="mono">V(gate)</span>, <span class="mono">V(out)</span>, <span class="mono">V(sense_v)</span>, <span class="mono">I(Rsense)</span>.</p>
-<p>The gate ramps at I<sub>gate</sub>/C<sub>gate</sub> = 10&nbsp;&micro;A/10&nbsp;nF = <strong>1000&nbsp;V/s</strong>, and the output follows it a threshold behind, so V(out) ramps at the same rate. Charging 1&nbsp;mF at 1000&nbsp;V/s draws <strong>1.0&nbsp;A, held flat for the entire 12&nbsp;ms ramp</strong> &mdash; which is the point of a hot-swap controller: it converts an unbounded inrush into a current you chose. V(sense_v) reads 10&nbsp;V per amp through the 10&nbsp;m&Omega; shunt, and it is what a real controller compares against its trip threshold.</p>
-
-        <div id="m25l18-hotswap"></div>
-            </section>
-
-            <section>
-                <h2>9. Design Checklist</h2>
-
-                <div class="checklist">
-                    <h4>Component Sizing</h4>
-                    <ul>
-                        <li>☐ Calculate sense resistor for desired current limit</li>
-                        <li>☐ Verify sense resistor power rating (I²R × 2)</li>
-                        <li>☐ Calculate soft-start time from Cload and Ilimit</li>
-                        <li>☐ Verify MOSFET SOA covers soft-start duration and power</li>
-                        <li>☐ Select MOSFET with appropriate VDS, ID, RDS(on)</li>
-                        <li>☐ Size timer capacitor for circuit breaker timeout</li>
-                    </ul>
-
-                    <h4>Protection Features</h4>
-                    <ul>
-                        <li>☐ UV/OV thresholds set appropriately for bus tolerance</li>
-                        <li>☐ Reverse polarity protection (MOSFET body diode orientation)</li>
-                        <li>☐ Power Good delay allows output to stabilize</li>
-                        <li>☐ Fault reporting connected to system monitor</li>
-                    </ul>
-
-                    <h4>Thermal Design</h4>
-                    <ul>
-                        <li>☐ MOSFET thermal resistance (RθJA) allows safe Tj during soft-start</li>
-                        <li>☐ Adequate copper area for heat spreading</li>
-                        <li>☐ Consider thermal pad or heatsink for high-power designs</li>
-                    </ul>
-
-                    <h4>Layout</h4>
-                    <ul>
-                        <li>☐ Kelvin sense connections to Rsense</li>
-                        <li>☐ Short gate drive trace</li>
-                        <li>☐ Bypass capacitors at controller power pins</li>
-                        <li>☐ Wide power traces for rated current</li>
-                    </ul>
-                </div>
-            </section>
-
-            <section>
-                <h2>10. Exercises</h2>
-
-                <div class="exercise-box">
-                    <h4>Exercise 1: SOA Verification</h4>
-                    <p>A hot-swap circuit has 48V bus, 1000µF load capacitance, and 2A current limit. The MOSFET datasheet shows 10ms SOA of 10A at 20V and 2A at 48V.</p>
-                    <ol>
-                        <li>Calculate the soft-start time</li>
-                        <li>Calculate peak power dissipation</li>
-                        <li>Is this MOSFET adequate? Why or why not?</li>
-                        <li>What changes would make it work?</li>
-                    </ol>
-                </div>
-
-                <div class="exercise-box">
-                    <h4>Exercise 2: Sense Resistor Selection</h4>
-                    <p>Design a 5V/20A hot-swap with 10A current limit and 25mV sense threshold controller.</p>
-                    <ol>
-                        <li>Calculate sense resistor value</li>
-                        <li>Calculate power dissipation at full load</li>
-                        <li>Select a standard value and package</li>
-                        <li>What is the actual current limit with your chosen resistor?</li>
-                    </ol>
-                </div>
-
-                <div class="exercise-box">
-                    <h4>Exercise 3: Complete Design</h4>
-                    <p>Design a hot-swap circuit for a server blade with:</p>
-                    <ul>
-                        <li>12V ± 5% input</li>
-                        <li>15A steady-state load</li>
-                        <li>4000µF bulk capacitance</li>
-                        <li>I2C telemetry required</li>
-                    </ul>
-                    <ol>
-                        <li>Select a hot-swap controller</li>
-                        <li>Calculate all component values</li>
-                        <li>Specify the MOSFET (part number)</li>
-                        <li>Determine if parallel MOSFETs are needed for SOA</li>
-                    </ol>
-                </div>
-            </section>
-
-        </article>
-    
-
-<script>
-        function calculateSOA() {
-            const vbus = AD.num('vbus');
-            const cload = AD.num('cload') * 1e-6;
-            const ilimit = AD.num('ilimit');
-            const rsense = AD.num('rsense') * 1e-3;
-
-            // Soft-start time
-            const tss = (cload * vbus) / ilimit;
-
-            // Peak power dissipation (at midpoint)
-            const ppeak = (vbus / 2) * ilimit;
-
-            // Total energy dissipated in MOSFET
-            const etotal = 0.5 * cload * vbus * vbus;
-
-            // Sense voltage at limit
-            const vsense = ilimit * rsense;
-
-            // Sense resistor power
-            const psense = ilimit * ilimit * rsense;
-
-            // Average power during soft-start
-            const pavg = etotal / tss;
-
-            const resultsGrid = document.getElementById('soa-results-grid');
-            resultsGrid.innerHTML = `
-                <div class="result-item">
-                    <span class="result-label">Soft-Start Time:</span>
-                    <span class="result-value">${(tss * 1000).toFixed(2)} ms</span>
-                </div>
-                <div class="result-item">
-                    <span class="result-label">Peak MOSFET Power:</span>
-                    <span class="result-value">${ppeak.toFixed(1)} W</span>
-                </div>
-                <div class="result-item">
-                    <span class="result-label">Total Energy in MOSFET:</span>
-                    <span class="result-value">${(etotal * 1000).toFixed(2)} mJ</span>
-                </div>
-                <div class="result-item">
-                    <span class="result-label">Average Power (during SS):</span>
-                    <span class="result-value">${pavg.toFixed(1)} W</span>
-                </div>
-                <div class="result-item">
-                    <span class="result-label">Sense Voltage at Limit:</span>
-                    <span class="result-value">${(vsense * 1000).toFixed(1)} mV</span>
-                </div>
-                <div class="result-item">
-                    <span class="result-label">Sense Resistor Power:</span>
-                    <span class="result-value">${(psense * 1000).toFixed(0)} mW</span>
-                </div>
-                <div class="result-item">
-                    <span class="result-label">SOA Check:</span>
-                    <span class="result-value" style="color: ${tss < 0.001 ? '#ff6b6b' : tss < 0.01 ? '#fbbf24' : '#4ade80'}">
-                        ${tss < 0.001 ? 'Check 100µs SOA curve' : tss < 0.01 ? 'Check 1-10ms SOA curves' : 'Check DC/10ms SOA curve'}
-                    </span>
-                </div>
-                <div class="result-item">
-                    <span class="result-label">MOSFET Requirement:</span>
-                    <span class="result-value">ID ≥ ${ilimit}A at VDS = ${vbus}V for ${(tss * 1000).toFixed(1)}ms</span>
-                </div>
-            `;
-
-            document.getElementById('soa-results').style.display = 'block';
-        }
-    </script>
-
-    
-</div>
-
-<script>
-/* What a correct build reads, and what to do to it next. Every number
-   below is derived from the values in the build table above - if it cannot
-   be derived from what is on this page, it does not belong here. */
-(function () {
-    if (typeof SimCheckWidget === 'undefined') return;
-    new SimCheckWidget('m25l18-hotswap', {
-        id: 'm25l18-hotswap',
-        title: 'An inrush current you chose',
-        intro: 'Everything in this circuit follows from one number you set: how fast the ' +
-               'gate is allowed to rise. Check that first, then check that the output ' +
-               'follows it, and only then look at the current &mdash; because the current ' +
-               'is not something the circuit measures and limits, it is something the ' +
-               'ramp rate <em>defines</em>.',
-        probes: [
-            { id: 'slew', label: 'Slope of V(gate) during the ramp',
-              expect: '1000', unit: 'V/s', tol: 50,
-              why: 'I<sub>gate</sub>/C<sub>gate</sub> = 10&nbsp;&micro;A/10&nbsp;nF. A ' +
-                   'constant current into a capacitor is the simplest ramp generator there ' +
-                   'is, and it is why hot-swap controllers specify a gate current in ' +
-                   'microamps rather than a slew rate directly &mdash; you pick the ' +
-                   'capacitor.' },
-            { id: 'outslew', label: 'Slope of V(out) during the ramp',
-              expect: '1000', unit: 'V/s', tol: 100,
-              why: 'The same, because the MOSFET is a source follower here: the source sits ' +
-                   'one V<sub>GS</sub> below the gate and tracks it. <strong>If this slope ' +
-                   'is different from the gate slope, the FET is not following</strong> ' +
-                   '&mdash; usually because the gate has already reached the clamp and the ' +
-                   'ramp is over.' },
-            { id: 'inrush', label: 'I(Rsense) at the START of the ramp, before V(out) has risen',
-              expect: '1.0', unit: 'A', tol: 0.15,
-              why: 'C<sub>load</sub>&nbsp;&times;&nbsp;dV/dt = 1&nbsp;mF&nbsp;&times;&nbsp;' +
-                   '1000&nbsp;V/s. The <em>charging</em> component is flat for the whole ' +
-                   '12&nbsp;ms &mdash; a constant dV/dt into a fixed capacitance is a ' +
-                   'constant current, and that is how the controller produces a current ' +
-                   'limit without measuring current at all.</p><p>But <strong>the total ' +
-                   'through the shunt is not flat</strong>, and the reason is R_load. As ' +
-                   'V(out) ramps to 12&nbsp;V the 10&nbsp;&Omega; load draws up to ' +
-                   '1.2&nbsp;A of its own, so I(Rsense) climbs from 1.0&nbsp;A to ' +
-                   '<strong>2.2&nbsp;A</strong> by the end. Take the reading at the start ' +
-                   'and you measure the charging current; take it at the end and you ' +
-                   'measure charging plus load. <strong>An overcurrent threshold set from ' +
-                   'the first number trips on the second.</strong></p><p>Compare with no ' +
-                   'controller at all &mdash; 1&nbsp;mF straight onto 12&nbsp;V is limited ' +
-                   'only by the connector and the source, which is hundreds of amps for a ' +
-                   'few hundred microseconds.' },
-            { id: 'sensev', label: 'V(sense_v) during the ramp',
-              expect: '10.0', unit: 'V', tol: 1.5,
-              why: '1&nbsp;A &times; 10&nbsp;m&Omega; &times; 1000. The shunt drops ' +
-                   '10&nbsp;mV, which is far too small to compare against anything, so the ' +
-                   'amplifier exists to turn it into volts. <strong>10&nbsp;V per amp is ' +
-                   'the scaling the trip threshold is expressed in</strong>, and getting it ' +
-                   'wrong by a factor of ten is how a protection circuit ends up either ' +
-                   'useless or unable to start.' },
-            { id: 'ramptime', label: 'Time for V(out) to reach 12 V',
-              expect: '12', unit: 'ms', tol: 2,
-              why: '12&nbsp;V at 1000&nbsp;V/s. Worth stating because it is the constraint ' +
-                   'that fights the current limit: <strong>a gentler ramp means less inrush ' +
-                   'and a longer time in the linear region</strong>, and the linear region ' +
-                   'is where the FET is dissipating. The two requirements pull in opposite ' +
-                   'directions and the next experiment is where that bites.' }
-        ],
-        experiments: [
-            { action: 'Compute the FET\'s dissipation at the mid-point of the ramp, when ' +
-                      'V(out) is 6 V.',
-              expect: '<strong>About 10 W</strong>, in a device that dissipates milliwatts ' +
-                      'once it is on.',
-              why: 'Halfway up, the FET has 6&nbsp;V across it and is passing the ' +
-                   '1&nbsp;A of charging current plus 0.6&nbsp;A of load: roughly ' +
-                   '<strong>10&nbsp;W at the worst point</strong>, for a few milliseconds. ' +
-                   'Fully on it drops millivolts. <strong>A hot-swap FET is chosen by its ' +
-                   'safe operating area during the ramp, not by its R<sub>DS(on)</sub></strong>, ' +
-                   'and this is the specification people skip &mdash; the part is comfortably ' +
-                   'rated for the steady current and fails during the two milliseconds ' +
-                   'nobody costed.' },
-            { action: 'Slow the ramp down: make C_gate 100 nF instead of 10 nF.',
-              expect: 'Inrush drops to <strong>0.1 A</strong> and the ramp takes ' +
-                      '<strong>120 ms</strong>.',
-              why: 'Ten times gentler on the supply and ten times longer in the linear ' +
-                   'region. Now split the energy the FET absorbs in two, because the ' +
-                   'halves behave differently.</p><p>Charging the capacitor costs ' +
-                   '<strong>&frac12;CV&sup2; = 72&nbsp;mJ whatever the ramp rate</strong>: ' +
-                   'the current is C&nbsp;dV/dt and the duration is V/(dV/dt), so the rate ' +
-                   'cancels exactly. That is the familiar result and it is only half the ' +
-                   'story, because R_load draws current throughout as well. That energy is ' +
-                   'V<sub>bus</sub>&sup3;/(6&nbsp;&middot;&nbsp;slew&nbsp;&middot;&nbsp;R), ' +
-                   'which scales as <strong>1/slew</strong>: 29&nbsp;mJ at 1000&nbsp;V/s ' +
-                   'and 288&nbsp;mJ at 100. Total energy goes from <strong>101&nbsp;mJ to ' +
-                   '360&nbsp;mJ &mdash; 3.6 times worse, not unchanged</strong>.</p>' +
-                   '<p>So the tidy "&frac12;CV&sup2; regardless of ramp rate" result holds ' +
-                   'for a purely capacitive load, and a real board is never that. ' +
-                   '<strong>Slowing the ramp helps the peak and hurts the total</strong>, ' +
-                   'and which of those your FET cares about depends on where its ' +
-                   'safe-operating-area curve bends.' },
-            { action: 'Double the load capacitance to 2 mF, leaving the ramp alone.',
-              expect: 'Inrush doubles to <strong>2 A</strong>; the ramp time does not ' +
-                      'change.',
-              why: 'I = C&nbsp;dV/dt with dV/dt fixed. This is the failure mode of a ' +
-                   'hot-swap design that worked: someone adds a board downstream, the bulk ' +
-                   'capacitance goes up, and the inrush goes up with it in exact proportion ' +
-                   'while every visible symptom stays the same until the trip threshold is ' +
-                   'crossed. <strong>The controller is protecting against a capacitance it ' +
-                   'was told about at design time</strong> and has no way to discover the ' +
-                   'real one.' },
-            { action: 'Remove D_gate and V_gate_max, then re-run.',
-              expect: 'V(gate) keeps rising past 10 V and does not stop.',
-              why: 'Nothing bad happens to the output &mdash; the FET is fully on long ' +
-                   'before 10&nbsp;V and the extra gate drive changes nothing about V(out). ' +
-                   'The clamp is there for the transistor: gate oxide breaks down somewhere ' +
-                   'around 20&nbsp;V on a typical part, and it fails permanently and ' +
-                   'without warning. <strong>The clamp protects against a condition that ' +
-                   'produces no visible symptom right up until the device is destroyed</strong>, ' +
-                   'which is why it is easy to leave out of a prototype that works.' }
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('debug-checks', {
+        lessonKey: 'm25l18',
+        items: [
+            "Budget load current during the ramp.",
+            "Route the sense pair to the shunt terminals.",
+            "Check a sustained short separately from a normal start.",
+            "Verify retry cooling and fault isolation."
+        ]
+    });
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('debug-quiz', {
+        exercises: [
+            { id: 'm25l18-q1', type: 'numeric', question: "Charge time. Keep the example assumptions. Set Current limit (A) to 5. What result does the model predict in ms?",
+              expected: 4.8, tolerance: 0.01, unit: 'ms',
+              hint: "Divide capacitor charge by constant current. The result assumes the load is disabled.", solution: "Evaluate 24 / I with 5 as the input. The result is about 4.8 ms. Subtract operating load from the limit first. No positive net current means no ramp." },
+            { id: 'm25l18-q2', type: 'numeric', question: "Pass-device power. Keep the example assumptions. Set Output voltage (V) to 24. What result does the model predict in W?",
+              expected: 0, tolerance: 0.01, unit: 'W',
+              hint: "Power is 2 A times the difference between 24 V and output voltage. Maximum instantaneous power occurs at the start.", solution: "Evaluate 2 · (24 − V) with 24 as the input. The result is about 0 W. Peak junction temperature can occur later. Use transient thermal data and the correct pulse duration." },
+            { id: 'm25l18-q3', type: 'numeric', question: "Energy in the pass device. Keep the example assumptions. Set Capacitance (µF) to 2000. What result does the model predict in mJ?",
+              expected: 576, tolerance: 0.01, unit: 'mJ',
+              hint: "For an ideal constant 24 V source, half CV² enters the capacitor and the other half is dissipated in the series path.", solution: "Evaluate 0.288 · C with 2000 as the input. The result is about 576 mJ. This calculation excludes load and switching conversion. A hard short does not charge the capacitor and dissipates power until shutoff." },
+            { id: 'm25l18-q4', type: 'numeric', question: "Shunt threshold. Keep the example assumptions. Set Sense resistance (mΩ) to 25. What result does the model predict in A?",
+              expected: 0.8, tolerance: 0.01, unit: 'A',
+              hint: "Divide millivolts by milliohms. Extra sense-path copper changes the apparent limit.", solution: "Evaluate 20 / R with 25 as the input. The result is about 0.8 A. Check threshold tolerance, comparator delay and fault overshoot separately." }
         ]
     });
 })();

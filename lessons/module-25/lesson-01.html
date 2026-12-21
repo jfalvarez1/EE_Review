@@ -1,429 +1,192 @@
-<!-- Module 25, Lesson 1: Laptop/Phone Audio System Design -->
-<style>
-    /* Keep labels readable; the existing container scrolls on small screens. */
-    #audio-system-diag svg { min-width: 820px; }
-    #pdm-diag svg { min-width: 680px; }
-    #tablet-design-diag svg { min-width: 800px; }
-</style>
 <div class="lesson-content" data-module="25" data-lesson="1">
-
     <div class="card">
         <h2>Complete Audio Subsystem Design</h2>
-        <p>Modern laptops and smartphones integrate sophisticated audio subsystems that handle headphone output, speaker amplification, and microphone input. This lesson covers the complete analog signal chain from codec to transducer.</p>
-
-        <div class="notice">
-            <strong>Device reference:</strong> The tablet wiring overview uses the <a href="https://www.analog.com/media/en/technical-documentation/data-sheets/MAX98090.pdf" target="_blank" rel="noopener">Analog Devices MAX98090 datasheet</a>. The architecture diagram describes signal paths; it is not a complete reference-design schematic.
-        </div>
+        <div id="system-picture" class="ga-figure"></div>
+        <h3>Playback and capture</h3>
+        <p>A codec converts digital samples to analogue voltage. Follow one headphone channel first. The return current also needs a path. On capture, a microphone feeds an analogue converter or supplies a pulse-density bitstream that needs filtering and decimation.</p>
+        <details class="qa"><summary>What if the headphone return is shared?</summary><p>The voltage across a common return impedance adds part of one channel to the other. Drive only the left channel and measure the right with both loads connected. A bridge output drives both terminals and must have its own floating load.</p></details>
     </div>
 
     <div class="card">
-        <h3>System Architecture Overview</h3>
-
-        <div id="audio-system-diag" class="schematic-container"></div>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Typical Codec ICs</div>
-                <div class="v">ADAU1761, WM8994, MAX98090, Realtek ALC</div>
-            </div>
-            <div class="box">
-                <div class="k">Key Specifications</div>
-                <div class="v">SNR >100dB, THD+N <0.01%, 24-bit/192kHz</div>
-            </div>
-        </div>
+        <h3>Headphone coupling network</h3>
+        <div id="circuit-picture"></div>
+        <p>Use one ideal AC voltage source and a resistive headphone substitute. Read the voltage across the resistor. At the corner the output magnitude is 0.707 of the input.</p>
+        <details class="qa">
+            <summary>Build it in Circuit Toy</summary>
+            <p>Use the simplified circuit above in <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> as a virtual experiment. Sweep from 2 Hz to 2 kHz. Halve the capacitance. The corner rises from about 22.6 to 45.2 Hz. Check both channels for crosstalk if they share a return capacitor.</p>
+        </details>
+        <details class="qa">
+            <summary>Capture and playback paths</summary>
+            <div id="audio-system-diag"></div>
+            <p>The digital microphone returns data to the codec while the clock travels out. The analogue microphone needs bias and gain. The speaker branch needs a power stage. The word widths and loads shown are examples.</p>
+        </details>
+        <p class="small">Predict each change before moving the slider. The four examples are independent estimates. Use the units on each control and reset to the starting value to repeat the example.</p>
     </div>
 
     <div class="card">
-        <h3>Section 1: Headphone Amplifier Design</h3>
-
-        <p>The headphone amplifier must drive 16-600Ω loads with low distortion and adequate power for loud listening (typically 30-100mW into 32Ω).</p>
-
-        <div class="subsection">
-            <h4>Capless vs. Capacitor-Coupled Output</h4>
-
-            <table class="table">
-                <tr>
-                    <th>Topology</th>
-                    <th>Advantages</th>
-                    <th>Disadvantages</th>
-                    <th>Use Case</th>
-                </tr>
-                <tr>
-                    <td>Capless (Ground-Referenced)</td>
-                    <td>No large caps, better bass, smaller BOM</td>
-                    <td>Needs a suitable output architecture; check return and ground-sense wiring</td>
-                    <td>Modern smartphones, laptops</td>
-                </tr>
-                <tr>
-                    <td>AC-Coupled</td>
-                    <td>Simple, robust</td>
-                    <td>Large caps (100-470µF), roll-off at low freq</td>
-                    <td>Legacy designs, simple audio</td>
-                </tr>
-            </table>
-
-            <div class="warn">
-                <strong>Check the output architecture:</strong> a ground-referenced capless amplifier can use a charge pump to create a negative rail. The MAX98090 DirectDrive output uses this approach; its headphone return is not AVDD/2. A circuit that actively drives a mid-supply return has different connection requirements. Follow the <a href="https://www.analog.com/media/en/technical-documentation/data-sheets/MAX98090.pdf" target="_blank" rel="noopener">MAX98090 datasheet's headphone ground-sense and DirectDrive sections</a> for this codec.
-            </div>
+        <h3>1. Headphone power</h3>
+        <p>Does lowering a 32 Ω load to 16 Ω double the load power at 1 V RMS?</p>
+        <div class="controls">
+            <label for="trial-1-x">Load (Ω) <input type="range" id="trial-1-x" min="16" max="128" step="8" value="32"><span id="trial-1-x-val" class="range-value"></span></label>
         </div>
-
-        <div class="subsection">
-            <h4>Interactive: Headphone Power Calculator</h4>
-
-            <div class="controls">
-                <div class="c3">
-                    <label for="hp-impedance">Headphone Impedance (Ω)</label>
-                    <input type="range" id="hp-impedance" min="16" max="600" step="1" value="32">
-                    <span id="hp-impedance-val" class="mono">32Ω</span>
-                </div>
-                <div class="c3">
-                    <label for="hp-vrms">Output V<sub>RMS</sub> (V)</label>
-                    <input type="range" id="hp-vrms" min="0.1" max="2" step="0.01" value="0.5">
-                    <span id="hp-vrms-val" class="mono">0.50V</span>
-                </div>
-                <div class="c3">
-                    <label for="hp-sensitivity">Sensitivity (dB SPL/mW)</label>
-                    <input type="range" id="hp-sensitivity" min="90" max="120" step="1" value="105">
-                    <span id="hp-sensitivity-val" class="mono">105dB</span>
-                </div>
-                <div class="c3">
-                    <label for="hp-supply">Supply Voltage (V)</label>
-                    <input type="range" id="hp-supply" min="1.8" max="5" step="0.1" value="3.3">
-                    <span id="hp-supply-val" class="mono">3.3V</span>
-                </div>
-            </div>
-
-            <div class="kv">
-                <div class="box">
-                    <div class="k">Output Power</div>
-                    <div class="v mono" id="hp-power">—</div>
-                </div>
-                <div class="box">
-                    <div class="k">Current Draw</div>
-                    <div class="v mono" id="hp-current">—</div>
-                </div>
-                <div class="box">
-                    <div class="k">SPL at Ear</div>
-                    <div class="v mono" id="hp-spl">—</div>
-                </div>
-                <div class="box">
-                    <div class="k">Max Power (clipping)</div>
-                    <div class="v mono" id="hp-maxpower">—</div>
-                </div>
-            </div>
-        </div>
-
-        <div class="subsection">
-            <h4>Op-Amp Selection for Headphones</h4>
-
-            <table class="table">
-                <tr>
-                    <th>Parameter</th>
-                    <th>Requirement</th>
-                    <th>Why</th>
-                </tr>
-                <tr>
-                    <td>Output Current</td>
-                    <td>>50mA continuous</td>
-                    <td>32Ω @ 1Vrms = 31.3mA rms, 44.2mA peak for a sine</td>
-                </tr>
-                <tr>
-                    <td>Slew Rate</td>
-                    <td>>2V/µs</td>
-                    <td>Full power 20kHz without distortion</td>
-                </tr>
-                <tr>
-                    <td>THD+N</td>
-                    <td><0.001%</td>
-                    <td>Below audible threshold</td>
-                </tr>
-                <tr>
-                    <td>Output Noise</td>
-                    <td><10µVrms (A-weighted)</td>
-                    <td>SNR >100dB with 1Vrms output</td>
-                </tr>
-                <tr>
-                    <td>Quiescent Current</td>
-                    <td><1mA per channel</td>
-                    <td>Battery life in portable devices</td>
-                </tr>
-            </table>
-
-            <p><strong>Common ICs:</strong> TPA6130A2 (TI), MAX97220 (Analog Devices), NJM4556 (discrete design)</p>
-        </div>
+        <div class="ga-figure" id="trial-1-graph"></div>
+        <p>Headphone power <strong id="trial-1-answer" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>For a resistor, divide squared RMS voltage by resistance. At 32 Ω the driver supplies 31.25 mA RMS and 31.25 mW.</p>
+            <div class="eq">Headphone power (mW) = 1000 / R</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> A current limit or a frequency-dependent headphone impedance changes the voltage. Check peak swing and current together.</p>
     </div>
 
     <div class="card">
-        <h3>Section 2: MEMS Microphone Interface</h3>
-
-        <p>Modern devices use MEMS (Micro-Electro-Mechanical Systems) microphones with either analog or digital (PDM) outputs. PDM has become dominant due to noise immunity.</p>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">PDM Clock</div>
-                <div class="v mono">1.024-3.072 MHz typical</div>
-            </div>
-            <div class="box">
-                <div class="k">Audio Bandwidth</div>
-                <div class="v mono">fc = CLK / (2 × OSR)</div>
-            </div>
-            <div class="box">
-                <div class="k">Sensitivity</div>
-                <div class="v mono">-26 dBFS typical @ 94dB SPL</div>
-            </div>
-            <div class="box">
-                <div class="k">SNR</div>
-                <div class="v mono">65-70 dB (A-weighted)</div>
-            </div>
+        <h3>2. Coupling corner</h3>
+        <p>What happens to bass when the output capacitor doubles?</p>
+        <div class="controls">
+            <label for="trial-2-x">Capacitance (µF) <input type="range" id="trial-2-x" min="100" max="1000" step="10" value="220"><span id="trial-2-x-val" class="range-value"></span></label>
         </div>
-
-        <div class="subsection">
-            <h4>PDM Interface Design</h4>
-
-            <div id="pdm-diag" class="schematic-container"></div>
-
-            <div class="notice">
-                <strong>Layout Critical:</strong> Keep PDM traces short (<2cm) and away from switching power supplies. The high-frequency clock (>1MHz) can radiate EMI. Use 100nF decoupling at each mic, placed within 1mm of VDD pin.
-            </div>
-        </div>
-
-        <div class="subsection">
-            <h4>Analog Microphone Preamp Template</h4>
-
-            <p>First provide the bias and supply connections specified by the microphone manufacturer. Then this AC-coupled stage can amplify its analog output:</p>
-
-            <div class="system-diagram" style="background:#1a1f2e;padding:15px;border-radius:8px;overflow-x:auto;">
-                <div class="schematic-container" id="sch-mic-preamp" role="img" aria-label="Microphone output AC coupled by C1 into a non-inverting amplifier. Rbias holds the input at a 1.65 volt reference; Rg returns to the same reference, and Rf provides feedback. Amplifier supply is 3.3 volts and ground."></div>
-                <p class="fig-note">Example values: C1 = 100 nF, Rbias = 100 k&Omega;, Rg = 10 k&Omega;, Rf = 100 k&Omega;.
-                The AC gain is 11 (20.8 dB), and the output rests near Vref = 1.65 V.
-                For a source resistance small compared with Rbias, the input high-pass corner is
-                \(1/(2\pi R_{bias}C_1)\approx15.9\,\mathrm{Hz}\).
-                The two Vref labels connect to the same low-impedance reference; its generation and the microphone's own bias circuit are outside this template.
-                Choose an op-amp whose input and output ranges support the intended signal on 3.3 V.
-                <a href="https://www.analog.com/en/resources/app-notes/an-937.html" target="_blank" rel="noopener">ADI AN-937 explains why AC-coupled inputs need a DC bias-current return</a>.</p>
-            </div>
-        </div>
+        <div class="ga-figure" id="trial-2-graph"></div>
+        <p>Coupling corner <strong id="trial-2-answer" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>A series capacitor blocks the bias. With a low-impedance source and 32 Ω load, the half-power frequency is 1/(2πRC).</p>
+            <div class="eq">Coupling corner (Hz) = 10⁶ / (2π · 32 · C)</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> Use the actual load and minimum effective capacitance. A shared capacitor also couples the channels.</p>
     </div>
 
     <div class="card">
-        <h3>Section 3: Class-D Speaker Amplifier</h3>
-
-        <p>Class-D amplifiers achieve 85-95% efficiency by using PWM switching, making them essential for battery-powered devices. Modern "filterless" Class-D amps use the speaker inductance as the output filter.</p>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Typical Power</div>
-                <div class="v mono">1-5W per channel (mobile)</div>
-            </div>
-            <div class="box">
-                <div class="k">Efficiency</div>
-                <div class="v mono">85-93% at full power</div>
-            </div>
-            <div class="box">
-                <div class="k">Switching Freq</div>
-                <div class="v mono">250kHz - 1.5MHz</div>
-            </div>
-            <div class="box">
-                <div class="k">THD+N</div>
-                <div class="v mono">0.03-0.1% typical</div>
-            </div>
+        <h3>3. Microphone headroom</h3>
+        <p>Can a gain of 40 fit a 40 mV peak inside a ±1.4 V input range?</p>
+        <div class="controls">
+            <label for="trial-3-x">Peak input (mV) <input type="range" id="trial-3-x" min="2" max="40" step="1" value="20"><span id="trial-3-x-val" class="range-value"></span></label>
         </div>
-
-        <div class="subsection">
-            <h4>Filterless vs. LC Filter Output</h4>
-
-            <table class="table">
-                <tr>
-                    <th>Approach</th>
-                    <th>Components</th>
-                    <th>EMI</th>
-                    <th>Use Case</th>
-                </tr>
-                <tr>
-                    <td>Filterless</td>
-                    <td>None (speaker is filter)</td>
-                    <td>Higher - needs shielding</td>
-                    <td>Short speaker wires (<10cm)</td>
-                </tr>
-                <tr>
-                    <td>Ferrite Bead</td>
-                    <td>Ferrite + small cap</td>
-                    <td>Medium</td>
-                    <td>Most portable devices</td>
-                </tr>
-                <tr>
-                    <td>Full LC Filter</td>
-                    <td>10-22µH + 0.1-1µF per leg</td>
-                    <td>Low</td>
-                    <td>Long wires, strict EMI</td>
-                </tr>
-            </table>
-
-            <div class="warn">
-                <strong>EMI Consideration:</strong> Class-D outputs are essentially square waves at the switching frequency. Per <a href="https://www.analog.com/en/resources/technical-articles/class-d-audio-amplifier-output-filter-optimization.html" target="_blank">Analog Devices guidelines</a>, keep speaker traces short and use twisted pairs. Ferrite beads (600Ω @ 100MHz) on each output reduce radiated emissions significantly.
-            </div>
-        </div>
-
-        <div class="subsection">
-            <h4>Interactive: Class-D Power Calculator</h4>
-
-            <div class="controls">
-                <div class="c4">
-                    <label for="classd-vdd">V<sub>DD</sub> (V)</label>
-                    <input type="range" id="classd-vdd" min="3" max="12" step="0.1" value="5">
-                    <span id="classd-vdd-val" class="mono">5.0V</span>
-                </div>
-                <div class="c4">
-                    <label for="classd-rspk">Speaker (Ω)</label>
-                    <input type="range" id="classd-rspk" min="2" max="32" step="0.5" value="8">
-                    <span id="classd-rspk-val" class="mono">8Ω</span>
-                </div>
-                <div class="c4">
-                    <label for="classd-eff">Efficiency (%)</label>
-                    <input type="range" id="classd-eff" min="70" max="95" step="1" value="88">
-                    <span id="classd-eff-val" class="mono">88%</span>
-                </div>
-            </div>
-
-            <div class="kv">
-                <div class="box">
-                    <div class="k">Max Power (BTL)</div>
-                    <div class="v mono" id="classd-pmax">—</div>
-                </div>
-                <div class="box">
-                    <div class="k">Peak Current</div>
-                    <div class="v mono" id="classd-ipeak">—</div>
-                </div>
-                <div class="box">
-                    <div class="k">Supply Current @ Max</div>
-                    <div class="v mono" id="classd-isupply">—</div>
-                </div>
-                <div class="box">
-                    <div class="k">Heat Dissipation</div>
-                    <div class="v mono" id="classd-heat">—</div>
-                </div>
-            </div>
-
-            <p class="note">BTL (Bridge-Tied Load) configuration doubles voltage swing: V<sub>pp</sub> = 2 × V<sub>DD</sub></p>
-        </div>
+        <div class="ga-figure" id="trial-3-graph"></div>
+        <p>Microphone headroom <strong id="trial-3-answer" aria-live="polite"></strong> <strong id="trial-3-limit" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>Subtract the amplified peak from 1.4 V. A negative margin predicts clipping even with perfect centring.</p>
+            <div class="eq">Microphone headroom (V) = 1.4 − 0.04 · Vpk</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> An analogue preamplifier can overload before conversion. A digital microphone needs a clock and decimator instead.</p>
     </div>
 
     <div class="card">
-        <h3>Section 4: Tablet Audio Wiring Overview</h3>
-
-        <p>Trace the main interfaces around a MAX98090 codec. This drawing shows selected connections;
-        a board design also needs the device's remaining supplies, grounds, reference and charge-pump capacitors,
-        clock configuration, and layout requirements.</p>
-
-        <div class="subsection">
-            <h4>Block Diagram with Component Values</h4>
-
-            <div id="tablet-design-diag" class="schematic-container"></div>
-            <p class="fig-note">One headphone channel and one bridged speaker channel are shown.
-            The MAX98090's DirectDrive headphone output is ground referenced and does not need a series DC-blocking capacitor.
-            Connect the headphone return and ground-sense network as specified in the
-            <a href="https://www.analog.com/media/en/technical-documentation/data-sheets/MAX98090.pdf" target="_blank" rel="noopener">MAX98090 datasheet, Headphone Ground Sense and DirectDrive Headphone Output Amplifier, pp. 138&ndash;139</a>.
-            Supply bypassing and any speaker EMI filter must be completed from the datasheet and verified for the board.</p>
+        <h3>4. Bridge output ceiling</h3>
+        <p>Can a 5 V bridge put a 5 V RMS sine into 8 Ω?</p>
+        <div class="controls">
+            <label for="trial-4-x">Supply (V) <input type="range" id="trial-4-x" min="3" max="6" step="0.1" value="5"><span id="trial-4-x-val" class="range-value"></span></label>
         </div>
-
-        <div class="subsection">
-            <h4>Bill of Materials (Key Components)</h4>
-
-            <table class="table">
-                <tr>
-                    <th>Component</th>
-                    <th>Value</th>
-                    <th>Part Number</th>
-                    <th>Purpose</th>
-                </tr>
-                <tr>
-                    <td>U1</td>
-                    <td>Audio Codec</td>
-                    <td>MAX98090</td>
-                    <td>ADC+DAC+Amp</td>
-                </tr>
-                <tr>
-                    <td>MIC1, MIC2</td>
-                    <td>PDM MEMS</td>
-                    <td>SPH0641LM4H</td>
-                    <td>Stereo mic input</td>
-                </tr>
-                <tr>
-                    <td>SPK1</td>
-                    <td>4Ω 3W</td>
-                    <td>Various</td>
-                    <td>Internal speaker</td>
-                </tr>
-                <tr>
-                    <td>J1</td>
-                    <td>3.5mm TRRS</td>
-                    <td>SJ-43514</td>
-                    <td>Headphone jack</td>
-                </tr>
-                <tr>
-                    <td>FB1, FB2</td>
-                    <td>600Ω@100MHz</td>
-                    <td>BLM18PG601SN1</td>
-                    <td>Class-D EMI filter</td>
-                </tr>
-                <tr>
-                    <td>C1-C4</td>
-                    <td>100nF X5R</td>
-                    <td>0402 size</td>
-                    <td>Decoupling</td>
-                </tr>
-                <tr>
-                    <td>C5</td>
-                    <td>10µF X5R</td>
-                    <td>0603 size</td>
-                    <td>AVDD bulk</td>
-                </tr>
-            </table>
-        </div>
-    </div>
-
-        <div class="card">
-        <h3>Build it in Circuit Toy</h3>
-        <p>The interactives above are models with the physics written into them.
-        To put this circuit in front of a real solver, build it in
-        <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-        from the table below. Node names are just labels &mdash; anything
-        sharing a name is one wire.</p>
-
-        <p><strong>Headphone Amplifier Stage</strong></p>
-
-        <div class="table-wrap">
-            <table>
-                <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
-                <tbody>
-                    <tr><td class="mono">VDD</td><td>Voltage source</td><td>3.30&nbsp;V DC</td><td>from <span class="mono">VDD</span> to ground</td></tr>
-                    <tr><td class="mono">VIN</td><td>Voltage source</td><td>sine 100&nbsp;mV amplitude at 1&nbsp;kHz</td><td>from <span class="mono">IN</span> to ground</td></tr>
-                    <tr><td class="mono">R_HP</td><td>Resistor</td><td>32&nbsp;&Omega;</td><td>between <span class="mono">OUT</span> and ground</td></tr>
-                    <tr><td class="mono">E_AMP</td><td>Controlled source</td><td>5 ; Gain = 5</td><td>output <span class="mono">OUT</span> to ground, sensing <span class="mono">IN</span> to ground</td></tr>
-                </tbody>
-            </table>
-        </div>
-
-        <p><strong>What to run:</strong> an <strong>AC sweep</strong> from 20&nbsp;Hz to 20&nbsp;kHz; then a <strong>transient run</strong> of 5&nbsp;ms in steps of 10&nbsp;&micro;s.</p>
-        <p><strong>What to watch:</strong> <span class="mono">V(OUT)</span>, <span class="mono">V(IN)</span>.</p>
-
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
+        <div class="ga-figure" id="trial-4-graph"></div>
+        <p>Bridge output ceiling <strong id="trial-4-answer" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>A full bridge can ideally swing the differential peak to the rail magnitude. Divide the squared peak by twice the load.</p>
+            <div class="eq">Bridge output ceiling (W) = V² / 16</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> Check distortion, voltage drops, battery sag and temperature. The switching waveform itself is not the recovered sine.</p>
     </div>
 
     <div class="card">
-        <h3>Verification Checklist</h3>
-        <div id="checklist-container"></div>
+        <h3>Design checks</h3>
+        <details class="qa"><summary>Why does the speaker cable matter?</summary><p>A class-D bridge drives fast switching edges. Trace the outgoing and returning currents together. Evaluate the output filter with the actual load and cable. A ground-referenced headphone output that omits the coupling capacitor needs a way to centre its signal near zero, such as a negative rail.</p></details>
+        <div id="debug-checks"></div>
     </div>
-
     <div class="card">
-        <h3>Practice Exercises</h3>
-        <div id="exercise-container"></div>
+        <h3>Try a different operating point</h3>
+        <p>Use the units shown. Give at least two decimal places where needed.</p>
+        <div id="debug-quiz"></div>
     </div>
-
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.ti.com/lit/an/sloa043/sloa043.pdf" target="_blank" rel="noopener">TI SLOA043, shared headphone coupling</a></li>
+            <li><a href="https://www.analog.com/media/en/technical-documentation/data-sheets/MAX98090.pdf" target="_blank" rel="noopener">Analog Devices MAX98090, codec signal paths</a></li>
+            <li><a href="https://www.analog.com/en/resources/technical-articles/highefficiency-class-d-audio-amplifiers-extend-battery-life-in-portable-applications.html" target="_blank" rel="noopener">Analog Devices, class-D switching and output filtering</a></li>
+        </ul>
+    </div>
 </div>
 
+<script>
+(function() {
+    const el = id => document.getElementById(id);
+    const A = GridArt;
+    const stages = ["Audio codec","Headphone stage","Transducer"];
+    const links = ["analogue audio","AC voltage"];
+    el('system-picture').innerHTML = A.svg(308, 202, "Playback and capture. Audio codec → Headphone stage → Transducer",
+        stages.map((v, i) => A.box(6, 6 + i*76, 192, 38, v, { size: 15, color: i === 1 ? A.INK.warn : A.INK.wire })),
+        links.map((v, i) => A.line(102, 44 + i*76, 102, 82 + i*76, { arrow: 'end' }) +
+            A.text(114, 68 + i*76, v, { size: 14, anchor: 'start' })));
+    if (typeof ComponentModels !== 'undefined') {
+        el('circuit-picture').innerHTML = ComponentModels.diagram({
+          width: 312,
+          height: 210,
+          title: "Headphone coupling network",
+          parts: [
+            { key: "acsource", x: 46, y: 108, label: "1 V RMS", rotate: 0, labelPos: "right" },
+            { key: "capacitor", x: 152, y: 46, label: "220 µF", rotate: 0, labelPos: "top" },
+            { key: "resistor", x: 265, y: 108, label: "32 Ω", rotate: 90, labelPos: "left" },
+            { key: "ground", x: 46, y: 170 }
+          ],
+          wires: [
+            [
+              [46,83],
+              [46,46],
+              [127,46]
+            ],
+            [
+              [177,46],
+              [265,46],
+              [265,83]
+            ],
+            [
+              [265,133],
+              [265,170],
+              [46,170],
+              [46,133]
+            ]
+          ],
+          dots: []
+        });
+    }
+    A.prediction('trial-1', 'Load (Ω)', 'mW', 2, 16, 128, x => 1000/x);
+    A.prediction('trial-2', 'Capacitance (µF)', 'Hz', 2, 100, 1000, x => 1e6/(2*Math.PI*32*x));
+    A.prediction('trial-3', 'Peak input (mV)', 'V', 3, 2, 40, x => 1.4-0.04*x);
+    function warn3() {
+        const x = +el('trial-3-x').value;
+        el('trial-3-limit').textContent = x > 35 ? 'Amplified peak exceeds the converter range.' : '';
+    }
+    el('trial-3-x').addEventListener('input', warn3);
+    warn3();
+    A.prediction('trial-4', 'Supply (V)', 'W', 3, 3, 6, x => x*x/16);
+
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('debug-checks', {
+        lessonKey: 'm25l1',
+        items: [
+            "Check microphone bias and clock ownership.",
+            "Trace each output return at the connector.",
+            "Check clipping with both channels loaded.",
+            "Separate acoustic sensitivity from electrical power."
+        ]
+    });
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('debug-quiz', {
+        exercises: [
+            { id: 'm25l1-q1', type: 'numeric', question: "Headphone power. Keep the example assumptions. Set Load (Ω) to 128. What result does the model predict in mW?",
+              expected: 7.8125, tolerance: 0.01, unit: 'mW',
+              hint: "For a resistor, divide squared RMS voltage by resistance. At 32 Ω the driver supplies 31.25 mA RMS and 31.25 mW.", solution: "Evaluate 1000 / R with 128 as the input. The result is about 7.8125 mW. A current limit or a frequency-dependent headphone impedance changes the voltage. Check peak swing and current together." },
+            { id: 'm25l1-q2', type: 'numeric', question: "Coupling corner. Keep the example assumptions. Set Capacitance (µF) to 1000. What result does the model predict in Hz?",
+              expected: 4.97359, tolerance: 0.01, unit: 'Hz',
+              hint: "A series capacitor blocks the bias. With a low-impedance source and 32 Ω load, the half-power frequency is 1/(2πRC).", solution: "Evaluate 10⁶ / (2π · 32 · C) with 1000 as the input. The result is about 4.97359 Hz. Use the actual load and minimum effective capacitance. A shared capacitor also couples the channels." },
+            { id: 'm25l1-q3', type: 'numeric', question: "Microphone headroom. Keep the example assumptions. Set Peak input (mV) to 40. What result does the model predict in V?",
+              expected: -0.2, tolerance: 0.01, unit: 'V',
+              hint: "Subtract the amplified peak from 1.4 V. A negative margin predicts clipping even with perfect centring.", solution: "Evaluate 1.4 − 0.04 · Vpk with 40 as the input. The result is about -0.2 V. An analogue preamplifier can overload before conversion. A digital microphone needs a clock and decimator instead." },
+            { id: 'm25l1-q4', type: 'numeric', question: "Bridge output ceiling. Keep the example assumptions. Set Supply (V) to 6. What result does the model predict in W?",
+              expected: 2.25, tolerance: 0.01, unit: 'W',
+              hint: "A full bridge can ideally swing the differential peak to the rail magnitude. Divide the squared peak by twice the load.", solution: "Evaluate V² / 16 with 6 as the input. The result is about 2.25 W. Check distortion, voltage drops, battery sag and temperature. The switching waveform itself is not the recovered sine." }
+        ]
+    });
+})();
+</script>
 <script>
 (function() {
     const Schematic = AD.Schematic;
@@ -477,7 +240,7 @@
         // External Peripherals
         const micX = 80;
         const hpX = 770;
-        
+
         // Mics (Left)
         const mems = drawBlock(sch, micX, 125, 120, 60, 'MEMS Mic', 'Digital PDM');
         const amic = drawBlock(sch, micX, 245, 120, 60, 'Analog Mic', 'Electret');
@@ -506,347 +269,26 @@
 
         sch.finalize({ validate: false });
     })();
-
-    // Diagram 2: PDM Interface
-    (function() {
-        const container = document.getElementById('pdm-diag');
-        if (!container) return;
-        const sch = Schematic.create(container, { width: 680, height: 320 });
-
-        const mic1 = drawBlock(sch, 115, 95, 150, 70, 'MEMS MIC 1', 'L/R = GND (L)');
-        const mic2 = drawBlock(sch, 115, 225, 150, 70, 'MEMS MIC 2', 'L/R = VDD (R)');
-        const codec = drawBlock(sch, 565, 160, 160, 200, 'CODEC', 'PDM Interface');
-
-        // Separate data and clock trunks; crossings without dots are not joins.
-        sch.wire([[mic1.right.x, 95], [310, 95], [310, 225], [mic2.right.x, 225]]);
-        sch.wire([[310, 150], [codec.left.x, 150]]);
-        sch.dot(310, 150);
-        sch.text(395, 130, 'DATA (Multiplexed)', { size: 12, color: '#aebdce' });
-
-        sch.wire([[mic1.right.x, 115], [260, 115], [260, 245], [mic2.right.x, 245]]);
-        sch.wire([[codec.left.x, 185], [260, 185]]);
-        sch.dot(260, 185);
-        sch.text(395, 205, 'CLOCK (1-3 MHz)', { size: 12, color: '#aebdce' });
-
-        sch.text(115, 35, 'Left time slot', { size: 12, color: '#aebdce' });
-        sch.text(115, 290, 'Right time slot', { size: 12, color: '#aebdce' });
-
-        sch.finalize({ validate: false });
-    })();
-
-    // Analog microphone preamp: a signal-path template with an explicit DC bias return.
-    (function () {
-        const host = document.getElementById('sch-mic-preamp');
-        if (!host) return;
-        const S = AD.Schematic, s = S.create(host, { width: 700, height: 350 });
-        s.wire([[60,185],[120,185]]); s.nodeLabel(60,185,'Mic out',{dy:-18});
-        s.capacitor(120,185,'horizontal',{label:'C1',value:'100n'});
-        s.wire([[170,185],[270,185],[375,185]]); s.junction(270,185);
-        s.wire([[270,185],[270,230]]);
-        s.resistor(270,230,'vertical',{label:'Rbias',value:'100k'});
-        s.wire([[270,280],[270,320]]); s.nodeLabel(270,320,'Vref',{dx:-10,dy:0,anchor:'end'});
-        s.opamp(390,170,{label:'U1'});
-        s.wire([[375,155],[335,155],[335,55],[405,55]]);
-        s.resistor(405,55,'horizontal',{label:'Rf',value:'100k'});
-        s.wire([[455,55],[540,55],[540,170]]);
-        s.wire([[455,170],[540,170],[600,170]]); s.junction(540,170);
-        s.nodeLabel(600,170,'To ADC',{dx:10,dy:0,anchor:'start'});
-        s.wire([[335,105],[295,105]]); s.junction(335,105);
-        s.resistor(245,105,'horizontal',{label:'Rg',value:'10k'});
-        s.wire([[245,105],[195,105]]); s.nodeLabel(195,105,'Vref',{dx:-10,dy:0,anchor:'end'});
-        s.nodeRegistry.register(405,149,null,'pin'); s.nodeRegistry.register(405,191,null,'pin');
-        s.wire([[405,149],[405,120]]); s.vcc(405,120,{label:'+3.3 V'});
-        s.wire([[405,191],[405,235]]); s.ground(405,235);
-        s.text(530,270,'Vref = 1.65 V',{size:12});
-        s.text(530,295,'Bypass U1 supply locally',{size:11});
-        s.finalize();
-    })();
-
-    // Diagram 3: Tablet Design
-    (function() {
-        const container = document.getElementById('tablet-design-diag');
-        if (!container) return;
-        const sch = Schematic.create(container, { width: 800, height: 400 });
-
-        // Codec
-        const codecX = 320, codecY = 210;
-        const codec = drawBlock(sch, codecX, codecY, 240, 280, 'MAX98090', 'Audio Codec', true);
-
-        // Selected analog supply connection; other rails are called out in the caption.
-        sch.nodeLabel(50, 120, '1.8V_AUD');
-        sch.wire([[50, 120], [codec.left.x, 120]]);
-        sch.text(codec.left.x + 15, 137, 'AVDD', { size: 11, anchor: 'start', color: '#aebdce' });
-        // Audio cap at (120, 125)
-        sch.capacitor(120, 125, 'vertical', { label: '10uF' });
-        const c2 = Schematic.capacitorTerminals(120, 125, 'vertical');
-        sch.wire([[120, 120], [c2.start.x, c2.start.y]]);
-        sch.junction(120, 120);
-        sch.wire([[c2.end.x, c2.end.y], [c2.end.x, c2.end.y + 16]]);
-        sch.ground(120, c2.end.y + 16);
-
-        // Digital I/O - these are just labels, no component pins
-        const pins = ['PDM_CLK', 'PDM_DAT', 'I2S_BCLK', 'I2S_LRCLK', 'I2S_DIN', 'I2S_DOUT', 'I2C_SCL', 'I2C_SDA'];
-        pins.forEach((p, i) => {
-            const y = 170 + i * 20;
-            sch.text(codec.left.x + 15, y, p, { size: 12, anchor: 'start', color: '#fff' });
-        });
-
-        // DirectDrive headphone output: no series blocking capacitor.
-        const hpY = 145;
-        sch.text(codec.right.x - 5, hpY, 'HPOUT', { size: 12, anchor: 'end', color: '#fff' });
-        sch.wire([[codec.right.x, hpY], [640, hpY]]);
-        const hpLabelX = 660;
-        sch.wire([[640, hpY], [hpLabelX, hpY]]);
-        sch.nodeLabel(hpLabelX, hpY, 'HEADPHONE');
-        sch.wire([[640, hpY], [640, 175]]); sch.junction(640, hpY);
-        sch.resistor(640, 175, 'vertical', { label: 'One channel', value: '32Ω example' });
-        sch.wire([[640, 225], [640, 240]]); sch.ground(640, 240);
-
-        // Speaker Out (Class D) - use inductor terminals
-        const spkTopY = 280;
-        const spkBotY = 330;
-        const speakerX = 640;
-        sch.text(codec.right.x - 5, spkTopY, 'SPK_P', { size: 12, anchor: 'end', color: '#fff' });
-        sch.text(codec.right.x - 5, spkBotY, 'SPK_N', { size: 12, anchor: 'end', color: '#fff' });
-
-        // Filter P - inductor is 50px, horizontal from (x,y) to (x+50,y)
-        const lpX = codec.right.x + 40;
-        sch.wire([[codec.right.x, spkTopY], [lpX, spkTopY]]);
-        sch.inductor(lpX, spkTopY, 'horizontal');
-        sch.text(lpX + 25, spkTopY - 30, 'FB1', { size: 11 });
-        sch.wire([[lpX + 50, spkTopY], [speakerX, spkTopY]]);
-
-        // Filter N
-        const lnX = codec.right.x + 40;
-        sch.wire([[codec.right.x, spkBotY], [lnX, spkBotY]]);
-        sch.inductor(lnX, spkBotY, 'horizontal');
-        sch.text(lnX + 25, spkBotY - 30, 'FB2', { size: 11 });
-        sch.wire([[lnX + 50, spkBotY], [speakerX, spkBotY]]);
-
-        // Speaker Load - resistor 50px vertical from (x,y) to (x,y+50)
-        sch.resistor(speakerX, spkTopY, 'vertical', { label: 'Speaker', value: '4Ω' });
-
-        sch.finalize({ validate: false });
-    })();
-
 })();
-</script>
 
-<script>
-(function() {
-    // Headphone calculator
-    function updateHP() {
-        const z = AD.num('hp-impedance');
-        const vrms = AD.num('hp-vrms');
-        const sens = AD.num('hp-sensitivity');
-        const vdd = AD.num('hp-supply');
-
-        document.getElementById('hp-impedance-val').textContent = z + 'Ω';
-        document.getElementById('hp-vrms-val').textContent = vrms.toFixed(2) + 'V';
-        document.getElementById('hp-sensitivity-val').textContent = sens + 'dB';
-        document.getElementById('hp-supply-val').textContent = vdd.toFixed(1) + 'V';
-
-        const power = (vrms * vrms) / z * 1000; // mW
-        const current = vrms / z * 1000; // mA rms
-        const spl = sens + 10 * Math.log10(power);
-        const vmax = vdd / 2 / 1.414; // Max Vrms from rail-to-rail (capless)
-        const pmax = (vmax * vmax) / z * 1000;
-
-        document.getElementById('hp-power').textContent = power.toFixed(1) + ' mW';
-        document.getElementById('hp-current').textContent = current.toFixed(1) + ' mA rms';
-        document.getElementById('hp-spl').textContent = spl.toFixed(0) + ' dB SPL';
-        document.getElementById('hp-maxpower').textContent = pmax.toFixed(0) + ' mW';
+// Each wide reference supplements the compact diagram and its text alternative.
+if (typeof ResizeObserver !== 'undefined') {
+    for (const id of ["audio-system-diag"]) {
+        const host = document.getElementById(id);
+        const svg = host.querySelector('svg');
+        if (!svg) continue;
+        const parent = host.parentElement;
+        const labels = Array.from(svg.querySelectorAll('text'), t => [t, +t.getAttribute('font-size') || 12]);
+        new ResizeObserver(([entry]) => {
+            const w = entry.contentRect.width - 4;
+            const box = svg.viewBox.baseVal;
+            host.hidden = w < box.width * 0.85;
+            if (host.hidden) return;
+            const scale = Math.min(1.1, w / box.width);
+            svg.setAttribute('width', box.width * scale);
+            svg.setAttribute('height', box.height * scale);
+            for (const [t, size] of labels) t.setAttribute('font-size', Math.max(size, 11 / scale));
+        }).observe(parent);
     }
-
-    ['hp-impedance', 'hp-vrms', 'hp-sensitivity', 'hp-supply'].forEach(id => {
-        document.getElementById(id).addEventListener('input', updateHP);
-    });
-    updateHP();
-
-    // Class-D calculator
-    function updateClassD() {
-        const vdd = AD.num('classd-vdd');
-        const rspk = AD.num('classd-rspk');
-        const eff = AD.num('classd-eff') / 100;
-
-        document.getElementById('classd-vdd-val').textContent = vdd.toFixed(1) + 'V';
-        document.getElementById('classd-rspk-val').textContent = rspk + 'Ω';
-        document.getElementById('classd-eff-val').textContent = (eff * 100).toFixed(0) + '%';
-
-        // BTL: Vpp = 2*VDD, Vrms = Vpp/(2*sqrt(2))
-        const vrms = vdd / 1.414;
-        const pmax = (vrms * vrms) / rspk;
-        const ipeak = (2 * vdd) / rspk;
-        const isupply = pmax / (vdd * eff);
-        const heat = pmax * (1 - eff);
-
-        document.getElementById('classd-pmax').textContent = pmax.toFixed(1) + ' W';
-        document.getElementById('classd-ipeak').textContent = ipeak.toFixed(2) + ' A';
-        document.getElementById('classd-isupply').textContent = isupply.toFixed(2) + ' A';
-        document.getElementById('classd-heat').textContent = heat.toFixed(2) + ' W';
-    }
-
-    ['classd-vdd', 'classd-rspk', 'classd-eff'].forEach(id => {
-        document.getElementById(id).addEventListener('input', updateClassD);
-    });
-    updateClassD();
-
-    
-
-    // Checklist
-    new ChecklistWidget('checklist-container', {
-        lessonKey: 'm25l1',
-        items: [
-            'Understand capless vs AC-coupled headphone output trade-offs',
-            'Calculate headphone power requirements (P = V²/Z)',
-            'Know PDM interface clock and data timing',
-            'Understand Class-D BTL power calculation',
-            'Know EMI mitigation strategies for Class-D',
-            'Understand ground detection for capless outputs'
-        ]
-    });
-
-    // Progressive Exercises
-    const container = document.getElementById('exercise-container');
-    container.innerHTML = `
-        <h4>Audio System Design Problems</h4>
-        <p style="color:var(--text);opacity:0.7;margin-bottom:15px;">
-            Progress from basic calculations to complete audio subsystem design.
-        </p>
-    `;
-
-    const exercises = [
-        // Level 1: Basic calculations
-        {
-            id: 'M23-1-L1a',
-            type: 'numeric',
-            question: '<span class="difficulty">Level 1</span> Calculate the power delivered to 32Ω headphones with 0.5Vrms output.',
-            hint: 'P = V²/R',
-            expected: 7.8,
-            tolerance: 0.2,
-            unit: 'mW',
-            solution: 'P = (0.5V)² / 32Ω = 0.25/32 = 0.0078W = 7.8mW',
-            explanation: '7.8mW is typical listening level. Peaks during loud passages need 20-50mW.'
-        },
-        {
-            id: 'M23-1-L1b',
-            type: 'numeric',
-            question: '<span class="difficulty">Level 1</span> Headphones have 100dB/mW sensitivity. At 10mW, what SPL do they produce?',
-            hint: 'SPL = Sensitivity + 10×log₁₀(P_mW)',
-            expected: 110,
-            tolerance: 0.5,
-            unit: 'dB SPL',
-            solution: 'SPL = 100dB + 10×log₁₀(10) = 100 + 10 = 110 dB SPL',
-            explanation: '110dB is very loud - typical listening is 70-85dB SPL.'
-        },
-        // Level 2: Interface design
-        {
-            id: 'M23-1-L2a',
-            type: 'numeric',
-            question: '<span class="difficulty">Level 2</span> A PDM microphone uses 2.4MHz clock with OSR=64. What is the maximum audio bandwidth?',
-            hint: 'BW = f_clk / (2 × OSR)',
-            expected: 18.75,
-            tolerance: 0.5,
-            unit: 'kHz',
-            solution: 'BW = 2.4MHz / (2 × 64) = 2.4M / 128 = 18.75kHz',
-            explanation: 'This covers the full audio band (20Hz-20kHz with slight margin).'
-        },
-        {
-            id: 'M23-1-L2b',
-            type: 'choice',
-            question: '<span class="difficulty">Level 2</span> Why do two PDM microphones share a single data line?',
-            choices: [
-                { text: 'They output on opposite clock edges (L/R select)', correct: true },
-                { text: 'They have different addresses like I2C', correct: false },
-                { text: 'They time-multiplex with pauses between', correct: false },
-                { text: 'Only one microphone can be active at a time', correct: false }
-            ],
-            solution: 'The L/R pin selects whether the mic outputs on rising or falling CLK edge, allowing two mics to share DATA.',
-            explanation: 'This halves the required GPIO pins for stereo microphone input.'
-        },
-        // Level 3: Class-D design
-        {
-            id: 'M23-1-L3a',
-            type: 'numeric',
-            question: '<span class="difficulty">Level 3</span> A Class-D amp runs from 5V and drives an 8Ω speaker in BTL mode. Calculate maximum output power.',
-            hint: 'BTL Vrms = VDD/√2. P = V²/R.',
-            expected: 3.125,
-            tolerance: 0.1,
-            unit: 'W',
-            solution: 'Vrms = 5V/1.414 = 3.54V. P = (3.54)²/8 = 12.5/8 = 1.56W per half-bridge. BTL = 2× = 3.125W (or: Vrms_btl = 5V, P = 25/8 = 3.125W)',
-            explanation: 'Note: This is theoretical max. Real amps lose 10-15% to dropout and switching.'
-        },
-        {
-            id: 'M23-1-L3b',
-            type: 'numeric',
-            question: '<span class="difficulty">Level 3</span> The Class-D amp above is 88% efficient at 2W output. How much heat must be dissipated?',
-            hint: 'P_dissipated = P_out × (1/η - 1)',
-            expected: 0.27,
-            tolerance: 0.02,
-            unit: 'W',
-            solution: 'P_in = P_out / η = 2W / 0.88 = 2.27W. P_heat = P_in - P_out = 2.27 - 2 = 0.27W',
-            explanation: 'Only 270mW heat - this is why Class-D is preferred for portable devices.'
-        },
-        // Level 3: EMI considerations
-        {
-            id: 'M23-1-L3c',
-            type: 'choice',
-            question: '<span class="difficulty">Level 3</span> What is the primary EMI concern with filterless Class-D outputs?',
-            choices: [
-                { text: 'Audio frequency harmonics', correct: false },
-                { text: 'Switching frequency and harmonics (250kHz+)', correct: true },
-                { text: 'DC offset on output', correct: false },
-                { text: 'Power supply ripple', correct: false }
-            ],
-            solution: 'The Class-D output is a PWM square wave at 250kHz-1MHz with fast edges that generate RF noise.',
-            explanation: 'This is why speaker wires should be short and shielded, or use LC filtering.'
-        },
-        // Level 4: Complete design
-        {
-            id: 'M23-1-L4a',
-            type: 'numeric',
-            question: '<span class="difficulty">Level 4</span> Design: A tablet needs 2W into 4Ω speakers. What minimum supply voltage is required for the Class-D amp (assume 90% efficiency)?',
-            hint: 'P = V²/R → V = √(P×R). Add headroom for dropout (~10%).',
-            expected: 3.1,
-            tolerance: 0.2,
-            unit: 'V',
-            solution: 'V_rms = √(2W × 4Ω) = √8 = 2.83V. V_supply ≈ V_rms × √2 = 4V for BTL. With dropout: 4V / 0.9 = 4.4V. But BTL doubles effective swing, so V_supply = 2.83V × 1.1 = 3.1V minimum.',
-            explanation: 'In practice, use 5V supply for margin and to handle music peaks (3dB crest factor).'
-        },
-        {
-            id: 'M23-1-L4b',
-            type: 'choice',
-            question: '<span class="difficulty">Level 4</span> A capless headphone output shows DC offset when no headphones are connected but works fine with headphones. Most likely cause?',
-            choices: [
-                { text: 'Codec I2C configuration error', correct: false },
-                { text: 'Missing ground detection resistor on jack', correct: true },
-                { text: 'Headphone amp oscillating', correct: false },
-                { text: 'Power supply noise', correct: false }
-            ],
-            solution: 'The capless output biases at VDD/2 when no load. Ground detection circuit should reconfigure to capacitor-coupled mode for line-out.',
-            explanation: 'See AN-1056 for proper ground sensing circuit implementation.'
-        },
-        {
-            id: 'M23-1-L4c',
-            type: 'choice',
-            question: '<span class="difficulty">Level 4</span> Your tablet audio clicks when transitioning from speaker to headphone output. What timing parameter needs adjustment?',
-            choices: [
-                { text: 'I2S clock frequency', correct: false },
-                { text: 'Amplifier mute/unmute timing and sequencing', correct: true },
-                { text: 'PDM microphone clock', correct: false },
-                { text: 'Power supply startup delay', correct: false }
-            ],
-            solution: 'Pop/click occurs when amplifiers are enabled/disabled without proper muting sequence. The codec should mute → switch path → unmute.',
-            explanation: 'Most codecs have soft-mute features that ramp gain smoothly to avoid transients.'
-        }
-    ];
-
-    exercises.forEach((ex, i) => {
-        const div = document.createElement('div');
-        div.id = `exercise-m23l1-${i}`;
-        div.style.marginBottom = '15px';
-        container.appendChild(div);
-        new ExerciseWidget(`exercise-m23l1-${i}`, ex);
-    });
-})();
+}
 </script>

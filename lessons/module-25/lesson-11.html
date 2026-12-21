@@ -1,782 +1,234 @@
-<!-- Module 25, Lesson 11: Solar MPPT Charge Controller -->
 <div class="lesson-content" data-module="25" data-lesson="11">
-
     <div class="card">
         <h2>Solar MPPT Charge Controller Design</h2>
-        <p>Maximum Power Point Tracking (MPPT) extracts maximum energy from solar panels by continuously adjusting the operating point. This lesson covers MPPT algorithms and power stage design for solar charging systems.</p>
-
-        <div class="notice">
-            <strong>Industry Reference:</strong> Based on <a href="https://www.ti.com/lit/an/slva446b/slva446b.pdf" target="_blank">TI Solar MPPT Design Guide</a>, <a href="https://www.analog.com/en/resources/technical-articles/solar-battery-charging-and-power-harvesting.html" target="_blank">Analog Devices Solar Harvesting</a>, and <a href="https://www.victronenergy.com/upload/documents/Datasheet-SmartSolar-MPPT-150-35-&-150-45-EN.pdf" target="_blank">Victron SmartSolar reference</a>.
-        </div>
+        <div id="system-picture" class="ga-figure"></div>
+        <h3>Search for the best operating point</h3>
+        <p>Maximum power point tracking (MPPT) changes the voltage at which a photovoltaic panel operates. At open circuit the current is zero. At short circuit the voltage is zero. Between them an interior peak gives a better operating point. A battery charge limit can override the search.</p>
+        <details class="qa"><summary>Which direction should the search take?</summary><p>Perturb panel voltage and compare settled powers. Keep the direction if power rises and reverse if it falls. Incremental conductance instead compares the slope of current with −I/V. A passing cloud can make either comparison misleading.</p></details>
     </div>
 
     <div class="card">
-        <h3>Solar Panel Characteristics</h3>
-
-        <div class="system-diagram" style="background:#1a1f2e;padding:20px;border-radius:8px;overflow-x:auto;">
-            <svg viewBox="0 0 700 320" style="width:100%;max-width:700px;height:auto;">
-                <defs>
-                    <marker id="arrow-solar" viewBox="0 0 5 4" refX="5" refY="2" markerWidth="5" markerHeight="4" orient="auto">
-                        <path d="M 0 0 L 5 2 L 0 4 z" fill="#9fb0c0"/>
-                    </marker>
-                </defs>
-
-                <!-- Title -->
-                <text x="350" y="20" fill="#6ee7ff" font-size="14" font-weight="bold" text-anchor="middle">SOLAR PANEL I-V and P-V CURVES</text>
-
-                <!-- I-V Curve (Left Graph) -->
-                <!-- Y-axis -->
-                <line x1="50" y1="45" x2="50" y2="200" stroke="#9fb0c0" stroke-width="1.5"/>
-                <line x1="50" y1="45" x2="45" y2="55" stroke="#9fb0c0" stroke-width="1.5"/>
-                <line x1="50" y1="45" x2="55" y2="55" stroke="#9fb0c0" stroke-width="1.5"/>
-                <text x="25" y="125" fill="#9fb0c0" font-size="10" text-anchor="middle" transform="rotate(-90, 25, 125)">Current (A)</text>
-
-                <!-- X-axis -->
-                <line x1="50" y1="200" x2="280" y2="200" stroke="#9fb0c0" stroke-width="1.5" marker-end="url(#arrow-solar)"/>
-                <text x="165" y="240" fill="#9fb0c0" font-size="10" text-anchor="middle">Voltage (V)</text>
-
-                <!-- Y-axis ticks -->
-                <line x1="45" y1="60" x2="50" y2="60" stroke="#9fb0c0" stroke-width="1"/>
-                <text x="40" y="63" fill="#9fb0c0" font-size="9" text-anchor="end">5</text>
-                <line x1="45" y1="95" x2="50" y2="95" stroke="#9fb0c0" stroke-width="1"/>
-                <text x="40" y="98" fill="#9fb0c0" font-size="9" text-anchor="end">4</text>
-                <line x1="45" y1="130" x2="50" y2="130" stroke="#9fb0c0" stroke-width="1"/>
-                <text x="40" y="133" fill="#9fb0c0" font-size="9" text-anchor="end">3</text>
-                <line x1="45" y1="165" x2="50" y2="165" stroke="#9fb0c0" stroke-width="1"/>
-                <text x="40" y="168" fill="#9fb0c0" font-size="9" text-anchor="end">2</text>
-
-                <!-- X-axis labels -->
-                <text x="50" y="215" fill="#9fb0c0" font-size="9" text-anchor="middle">0</text>
-                <text x="160" y="215" fill="#fbbf24" font-size="9" text-anchor="middle">Vmpp</text>
-                <text x="240" y="215" fill="#ff6b6b" font-size="9" text-anchor="middle">Voc</text>
-
-                <!-- I-V Curve path -->
-                <path d="M 50 60 L 80 62 L 100 65 L 120 70 L 140 80 L 155 100 L 165 120 L 175 145 L 190 170 L 210 188 L 230 195 L 250 198 L 260 200"
-                      stroke="#6ee7ff" stroke-width="2.5" fill="none"/>
-
-                <!-- MPP point on I-V curve -->
-                <circle cx="160" cy="105" r="6" fill="#fbbf24"/>
-                <text x="175" y="95" fill="#fbbf24" font-size="9">MPP</text>
-
-                <!-- Isc label -->
-                <text x="25" y="63" fill="#6ee7ff" font-size="9">Isc</text>
-                <line x1="50" y1="60" x2="75" y2="60" stroke="#6ee7ff" stroke-width="1" stroke-dasharray="3,2"/>
-
-                <!-- Vmpp dashed line -->
-                <line x1="160" y1="105" x2="160" y2="200" stroke="#fbbf24" stroke-width="1" stroke-dasharray="3,2"/>
-
-                <!-- I-V label -->
-                <text x="100" y="85" fill="#6ee7ff" font-size="10" transform="translate(-12 0)">I-V Curve</text>
-
-                <!-- P-V Curve (Right Graph) -->
-                <!-- Y-axis -->
-                <line x1="380" y1="45" x2="380" y2="200" stroke="#9fb0c0" stroke-width="1.5"/>
-                <line x1="380" y1="45" x2="375" y2="55" stroke="#9fb0c0" stroke-width="1.5"/>
-                <line x1="380" y1="45" x2="385" y2="55" stroke="#9fb0c0" stroke-width="1.5"/>
-                <text x="355" y="125" fill="#9fb0c0" font-size="10" text-anchor="middle" transform="rotate(-90, 355, 125)">Power (W)</text>
-
-                <!-- X-axis -->
-                <line x1="380" y1="200" x2="610" y2="200" stroke="#9fb0c0" stroke-width="1.5" marker-end="url(#arrow-solar)"/>
-                <text x="495" y="240" fill="#9fb0c0" font-size="10" text-anchor="middle">Voltage (V)</text>
-
-                <!-- Pmax label -->
-                <text x="365" y="73" fill="#34d399" font-size="9" text-anchor="end">Pmax</text>
-                <line x1="375" y1="70" x2="380" y2="70" stroke="#34d399" stroke-width="1"/>
-
-                <!-- X-axis labels -->
-                <text x="490" y="215" fill="#fbbf24" font-size="9" text-anchor="middle">Vmpp</text>
-                <text x="570" y="215" fill="#ff6b6b" font-size="9" text-anchor="middle">Voc</text>
-
-                <!-- P-V Curve path (parabolic-like) -->
-                <path d="M 380 200 Q 400 180 420 140 Q 440 100 470 75 Q 490 68 510 75 Q 540 95 560 140 Q 575 175 585 200"
-                      stroke="#34d399" stroke-width="2.5" fill="none"/>
-
-                <!-- MPP point on P-V curve -->
-                <circle cx="490" cy="70" r="6" fill="#fbbf24"/>
-
-                <!-- Vmpp dashed line -->
-                <line x1="490" y1="70" x2="490" y2="200" stroke="#fbbf24" stroke-width="1" stroke-dasharray="3,2"/>
-
-                <!-- P-V label -->
-                <text x="530" y="100" fill="#34d399" font-size="10" transform="translate(0 -12)">P-V Curve</text>
-
-                <!-- Key Parameters box -->
-                <rect x="50" y="235" width="600" height="75" rx="4" fill="#2d2d4a" stroke="#9fb0c0" stroke-width="1"/>
-                <text x="65" y="253" fill="#e6edf3" font-size="10" font-weight="bold">Key Parameters:</text>
-                <text x="65" y="270" fill="#9fb0c0" font-size="9">• Voc (Open Circuit Voltage): ~0.6V per cell × N cells</text>
-                <text x="65" y="285" fill="#9fb0c0" font-size="9">• Vmpp ≈ 0.8 × Voc,  Impp ≈ 0.9 × Isc (at STC)</text>
-                <text x="65" y="300" fill="#9fb0c0" font-size="9">• Fill Factor = (Vmpp × Impp) / (Voc × Isc) ≈ 0.7-0.8</text>
-            </svg>
-        </div>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">STC Conditions</div>
-                <div class="v">1000 W/m², 25°C, AM1.5</div>
-            </div>
-            <div class="box">
-                <div class="k">Temp Coefficient (Voc)</div>
-                <div class="v">-0.3 to -0.5%/°C</div>
-            </div>
-            <div class="box">
-                <div class="k">Temp Coefficient (Pmax)</div>
-                <div class="v">-0.4 to -0.5%/°C</div>
-            </div>
-        </div>
+        <h3>Buck state at the panel output</h3>
+        <div id="circuit-picture"></div>
+        <p>When the switch closes, the inductor sees input minus output. When the switch opens, the diode carries current back to the switching node. The capacitor holds up the load.</p>
+        <details class="qa">
+            <summary>Build it in Circuit Toy</summary>
+            <p>Use the simplified circuit above in <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> as a virtual experiment. Model one 100 kHz period at 32 V in and 14.4 V out with 100 µH. An ideal 45% duty gives about 0.792 A peak-to-peak ripple. Compare the rising and falling volt-seconds.</p>
+        </details>
+        <details class="qa">
+            <summary>Separate two control objectives</summary>
+            <div id="mppt-buck-stage"></div>
+            <p>The tracker seeks panel power while the battery controller can reduce the command to respect the allowed profile. Check reverse flow at night.</p>
+        </details>
+        <p class="small">Predict each change before moving the slider. The four examples are independent estimates. Use the units on each control and reset to the starting value to repeat the example.</p>
     </div>
 
     <div class="card">
-        <h3>MPPT System Architecture</h3>
-
-        <div id="mppt-buck-stage" class="schematic-container"></div>
-<p class="small">Buck power-stage template for a panel voltage above the battery voltage. Cin is a shunt input capacitor, not a series power-flow block. The MPPT controller measures panel voltage/current and commands the converter while respecting battery charge limits. When the panel voltage can fall below the battery voltage, select a suitable buck-boost topology. See <a href="#module-14/lesson-2">buck converter design</a> and this lesson’s charge-control discussion.</p>
+        <h3>1. Panel power</h3>
+        <p>Where does the peak occur if a 5 A panel rolls off near 40 V?</p>
+        <div class="controls">
+            <label for="trial-1-x">Panel voltage (V) <input type="range" id="trial-1-x" min="0" max="40" step="1" value="32"><span id="trial-1-x-val" class="range-value"></span></label>
+        </div>
+        <div class="ga-figure" id="trial-1-graph"></div>
+        <p>Panel power <strong id="trial-1-answer" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>This teaching curve sets current to 5 A times one minus the tenth power of the voltage fraction. Multiply by terminal voltage. Compare 31, 32 and 33 V.</p>
+            <div class="eq">Panel power (W) = 5V · (1 − (V/40)¹⁰)</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> The curve is synthetic. A shaded array with bypass diodes can have several peaks and require a wider search.</p>
     </div>
 
     <div class="card">
-        <h3>Section 1: MPPT Algorithms</h3>
-
-        <div class="subsection">
-            <h4>Perturb and Observe (P&O)</h4>
-
-            <p>The most common MPPT algorithm. Simple, effective, and easy to implement:</p>
-
-            <canvas id="po-algorithm-canvas" width="500" height="450" style="width:100%;max-width:500px;background:#0d1117;border-radius:8px;"></canvas>
+        <h3>2. Power change</h3>
+        <p>A step from 31 V at 4.6 A to 32 V reduced current. Did power improve?</p>
+        <div class="controls">
+            <label for="trial-2-x">New current (A) <input type="range" id="trial-2-x" min="4" max="5" step="0.05" value="4.5"><span id="trial-2-x-val" class="range-value"></span></label>
         </div>
-
-        <div class="subsection">
-            <h4>Incremental Conductance</h4>
-
-            <p>More sophisticated algorithm that can detect MPP exactly:</p>
-
-            <table class="table">
-                <tr>
-                    <th>Condition</th>
-                    <th>Location</th>
-                    <th>Action</th>
-                </tr>
-                <tr>
-                    <td>dI/dV = -I/V</td>
-                    <td>At MPP</td>
-                    <td>No change</td>
-                </tr>
-                <tr>
-                    <td>dI/dV > -I/V</td>
-                    <td>Left of MPP</td>
-                    <td>Increase V</td>
-                </tr>
-                <tr>
-                    <td>dI/dV < -I/V</td>
-                    <td>Right of MPP</td>
-                    <td>Decrease V</td>
-                </tr>
-            </table>
-        </div>
+        <div class="ga-figure" id="trial-2-graph"></div>
+        <p>Power change <strong id="trial-2-answer" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>Subtract the previous 142.6 W from the new voltage-current product. Positive means keep the last voltage direction.</p>
+            <div class="eq">Power change (W) = 32 · I − 142.6</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> Hold irradiance steady in this comparison. Use simultaneous samples and allow for sensor error near zero change.</p>
     </div>
 
     <div class="card">
-        <h3>Section 2: Power Stage Design</h3>
-
-        <div class="subsection">
-            <h4>Interactive: MPPT Power Calculator</h4>
-
-            <div class="controls">
-                <div class="c3">
-                    <label for="mppt-pmax">Panel P<sub>max</sub> (W)</label>
-                    <input type="range" id="mppt-pmax" min="10" max="500" step="10" value="100">
-                    <span id="mppt-pmax-val" class="mono">100 W</span>
-                </div>
-                <div class="c3">
-                    <label for="mppt-vmpp">V<sub>MPP</sub> (V)</label>
-                    <input type="range" id="mppt-vmpp" min="12" max="60" step="1" value="18">
-                    <span id="mppt-vmpp-val" class="mono">18 V</span>
-                </div>
-                <div class="c3">
-                    <label for="mppt-vbat">Battery Voltage (V)</label>
-                    <input type="range" id="mppt-vbat" min="12" max="48" step="0.1" value="12.6">
-                    <span id="mppt-vbat-val" class="mono">12.6 V</span>
-                </div>
-                <div class="c3">
-                    <label for="mppt-irrad">Irradiance (W/m²)</label>
-                    <input type="range" id="mppt-irrad" min="100" max="1200" step="50" value="800">
-                    <span id="mppt-irrad-val" class="mono">800 W/m²</span>
-                </div>
-                <div class="c3">
-                    <label for="mppt-eff">Converter Efficiency (%)</label>
-                    <input type="range" id="mppt-eff" min="90" max="99" step="0.5" value="96">
-                    <span id="mppt-eff-val" class="mono">96%</span>
-                </div>
-            </div>
-
-            <div class="kv">
-                <div class="box">
-                    <div class="k">Available Panel Power</div>
-                    <div class="v mono" id="mppt-ppanel">--</div>
-                </div>
-                <div class="box">
-                    <div class="k">Panel Current (MPP)</div>
-                    <div class="v mono" id="mppt-ipanel">--</div>
-                </div>
-                <div class="box">
-                    <div class="k">Charging Power</div>
-                    <div class="v mono" id="mppt-pcharge">--</div>
-                </div>
-                <div class="box">
-                    <div class="k">Charging Current</div>
-                    <div class="v mono" id="mppt-icharge">--</div>
-                </div>
-                <div class="box">
-                    <div class="k">Duty Cycle (Buck)</div>
-                    <div class="v mono" id="mppt-duty">--</div>
-                </div>
-            </div>
+        <h3>3. Buck duty</h3>
+        <p>What duty holds a 14.4 V output?</p>
+        <div class="controls">
+            <label for="trial-3-x">Panel input (V) <input type="range" id="trial-3-x" min="18" max="40" step="1" value="32"><span id="trial-3-x-val" class="range-value"></span></label>
         </div>
+        <div class="ga-figure" id="trial-3-graph"></div>
+        <p>Buck duty <strong id="trial-3-answer" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>For continuous conduction in an ideal buck, divide output voltage by input voltage. At 32 V the duty is 45%.</p>
+            <div class="eq">Buck duty (%) = 1440 / V</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> Switch drops and minimum off-time constrain the low-input end. Below the output voltage a buck loses regulation.</p>
     </div>
 
     <div class="card">
-        <h3>Section 3: Battery Charging Stages</h3>
-
-        <div class="system-diagram" style="background:#1a1f2e;padding:15px;border-radius:8px;overflow-x:auto;">
-            <svg viewBox="0 0 600 340" style="width:100%;max-width:600px;height:auto;">
-                <defs>
-                    <marker id="arrow-charge" viewBox="0 0 5 4" refX="5" refY="2" markerWidth="5" markerHeight="4" orient="auto">
-                        <path d="M 0 0 L 5 2 L 0 4 z" fill="#9fb0c0"/>
-                    </marker>
-                </defs>
-
-                <!-- Title -->
-                <text x="300" y="20" fill="#6ee7ff" font-size="14" font-weight="bold" text-anchor="middle">LEAD-ACID CHARGING PROFILE</text>
-
-                <!-- VOLTAGE GRAPH -->
-                <!-- Y-axis -->
-                <line x1="70" y1="40" x2="70" y2="150" stroke="#9fb0c0" stroke-width="1.5"/>
-                <text x="35" y="95" fill="#9fb0c0" font-size="10" text-anchor="middle" transform="rotate(-90, 35, 95)">Voltage</text>
-
-                <!-- X-axis -->
-                <line x1="70" y1="150" x2="550" y2="150" stroke="#9fb0c0" stroke-width="1.5" marker-end="url(#arrow-charge)"/>
-                <text x="520" y="165" fill="#9fb0c0" font-size="9">Time</text>
-
-                <!-- Y-axis ticks -->
-                <line x1="65" y1="50" x2="70" y2="50" stroke="#9fb0c0" stroke-width="1"/>
-                <text x="60" y="53" fill="#9fb0c0" font-size="9" text-anchor="end">14.4V</text>
-                <line x1="65" y1="80" x2="70" y2="80" stroke="#9fb0c0" stroke-width="1"/>
-                <text x="60" y="83" fill="#9fb0c0" font-size="9" text-anchor="end">13.8V</text>
-                <line x1="65" y1="120" x2="70" y2="120" stroke="#9fb0c0" stroke-width="1"/>
-                <text x="60" y="123" fill="#9fb0c0" font-size="9" text-anchor="end">12.6V</text>
-
-                <!-- Voltage profile path -->
-                <path d="M 70 120 L 180 120 L 180 50 L 320 50 L 320 80 L 520 80"
-                      stroke="#6ee7ff" stroke-width="2.5" fill="none"/>
-
-                <!-- Phase labels -->
-                <text x="125" y="140" fill="#34d399" font-size="10" text-anchor="middle">Bulk</text>
-                <text x="125" y="152" fill="#9fb0c0" font-size="8" text-anchor="middle" transform="translate(0 12)">(CC Mode)</text>
-                <text x="250" y="140" fill="#fbbf24" font-size="10" text-anchor="middle">Absorption</text>
-                <text x="250" y="152" fill="#9fb0c0" font-size="8" text-anchor="middle" transform="translate(0 12)">(CV Mode)</text>
-                <text x="420" y="140" fill="#34d399" font-size="10" text-anchor="middle">Float</text>
-                <text x="420" y="152" fill="#9fb0c0" font-size="8" text-anchor="middle" transform="translate(0 12)">(Maintenance)</text>
-
-                <!-- Voltage level labels -->
-                <text x="400" y="45" fill="#fbbf24" font-size="9">Absorption (14.4V)</text>
-                <text x="460" y="75" fill="#34d399" font-size="9">Float (13.8V)</text>
-
-                <!-- CURRENT GRAPH -->
-                <!-- Y-axis -->
-                <line x1="70" y1="175" x2="70" y2="280" stroke="#9fb0c0" stroke-width="1.5"/>
-                <text x="35" y="228" fill="#9fb0c0" font-size="10" text-anchor="middle" transform="rotate(-90, 35, 228)">Current</text>
-
-                <!-- X-axis -->
-                <line x1="70" y1="280" x2="550" y2="280" stroke="#9fb0c0" stroke-width="1.5" marker-end="url(#arrow-charge)"/>
-                <text x="520" y="295" fill="#9fb0c0" font-size="9">Time</text>
-
-                <!-- Y-axis ticks -->
-                <line x1="65" y1="190" x2="70" y2="190" stroke="#9fb0c0" stroke-width="1"/>
-                <text x="60" y="193" fill="#9fb0c0" font-size="9" text-anchor="end">I_max</text>
-                <line x1="65" y1="265" x2="70" y2="265" stroke="#9fb0c0" stroke-width="1"/>
-                <text x="60" y="268" fill="#9fb0c0" font-size="9" text-anchor="end">~0.1C</text>
-
-                <!-- Current profile path -->
-                <path d="M 70 190 L 180 190 L 180 230 Q 220 250 260 260 Q 300 265 320 265 L 520 265"
-                      stroke="#ff6b6b" stroke-width="2.5" fill="none"/>
-
-                <!-- Legend box -->
-                <rect x="70" y="300" width="480" height="35" rx="4" fill="#2d2d4a" stroke="#9fb0c0" stroke-width="1"/>
-                <text x="85" y="315" fill="#34d399" font-size="9">Bulk:</text>
-                <text x="115" y="315" fill="#9fb0c0" font-size="9">Max current until V_absorption</text>
-                <text x="270" y="315" fill="#fbbf24" font-size="9">Absorption:</text>
-                <text x="330" y="315" fill="#9fb0c0" font-size="9">Hold V, current tapers</text>
-                <text x="85" y="328" fill="#34d399" font-size="9">Float:</text>
-                <text x="115" y="328" fill="#9fb0c0" font-size="9">Reduced voltage prevents overcharge</text>
-            </svg>
+        <h3>4. Available output current</h3>
+        <p>How much current could reach a 14.4 V output at 93% efficiency?</p>
+        <div class="controls">
+            <label for="trial-4-x">Panel power (W) <input type="range" id="trial-4-x" min="20" max="200" step="5" value="150"><span id="trial-4-x-val" class="range-value"></span></label>
         </div>
-
-        <table class="table">
-            <tr>
-                <th>Battery Type</th>
-                <th>Bulk/Absorption (V)</th>
-                <th>Float (V)</th>
-                <th>Notes</th>
-            </tr>
-            <tr>
-                <td>Lead-Acid (12V)</td>
-                <td>14.4V</td>
-                <td>13.5-13.8V</td>
-                <td>Temperature compensate -3mV/°C/cell</td>
-            </tr>
-            <tr>
-                <td>AGM (12V)</td>
-                <td>14.7V</td>
-                <td>13.6V</td>
-                <td>Lower float for sealed batteries</td>
-            </tr>
-            <tr>
-                <td>LiFePO4 (12.8V)</td>
-                <td>14.6V</td>
-                <td>13.6V (or off)</td>
-                <td>No float needed; BMS required</td>
-            </tr>
-            <tr>
-                <td>Li-ion 4S (14.8V)</td>
-                <td>16.8V</td>
-                <td>14.4V (or off)</td>
-                <td>Requires BMS; CC-CV only</td>
-            </tr>
-        </table>
-    </div>
-
-        <div class="card">
-        <h3>Build it in Circuit Toy</h3>
-        <p>The interactives above are models with the physics written into them.
-        To put this circuit in front of a real solver, build it in
-        <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-        from the table below. Node names are just labels &mdash; anything
-        sharing a name is one wire.</p>
-
-        <p><strong>Solar Panel Model with MPPT Buck</strong></p>
-
-        <div class="table-wrap">
-            <table>
-                <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
-                <tbody>
-                    <tr><td class="mono">Iph</td><td>Current source</td><td>5&nbsp;A DC &mdash; the panel&rsquo;s short-circuit current</td><td>from ground to <span class="mono">panel</span></td></tr>
-                    <tr><td class="mono">Dshunt</td><td>Diode</td><td><span class="mono">Photodiode</span></td><td>anode <span class="mono">panel</span>, cathode ground</td></tr>
-                    <tr><td class="mono">Vctrl</td><td>Voltage source</td><td>pulse 0&nbsp;V to 1&nbsp;V, 60% duty, 100&nbsp;kHz</td><td>from <span class="mono">ctrl</span> to ground</td></tr>
-                    <tr><td class="mono">Ssw</td><td>Analog Switch</td><td>Analog Switch</td><td>pins <span class="mono">panel</span>, <span class="mono">sw</span>, <span class="mono">ctrl</span> <em>(the duty cycle is the MPPT algorithm&rsquo;s only actuator)</em></td></tr>
-                    <tr><td class="mono">Lbuck</td><td>Inductor</td><td>100&nbsp;&micro;H</td><td>between <span class="mono">sw</span> and <span class="mono">out</span></td></tr>
-                    <tr><td class="mono">Dfree</td><td>Diode</td><td><span class="mono">Diode</span></td><td>anode ground, cathode <span class="mono">sw</span></td></tr>
-                    <tr><td class="mono">Cbat</td><td>Capacitor</td><td>1&nbsp;mF</td><td>between <span class="mono">out</span> and ground</td></tr>
-                    <tr><td class="mono">Rbat</td><td>Resistor</td><td>5&nbsp;&Omega;</td><td>between <span class="mono">out</span> and ground</td></tr>
-                </tbody>
-            </table>
-        </div>
-
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 1&nbsp;ms in steps of 1&nbsp;&micro;s.</p>
-        <p><strong>What to watch:</strong> <span class="mono">V(panel)</span>, <span class="mono">I(Iph)</span>, <span class="mono">V(out)</span>, <span class="mono">I(Lbuck)</span>.</p>
-
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
+        <div class="ga-figure" id="trial-4-graph"></div>
+        <p>Available output current <strong id="trial-4-answer" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>Multiply input power by efficiency and divide by output voltage. Compare the result with the permitted charge current.</p>
+            <div class="eq">Available output current (A) = 0.93 · P / 14.4</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> This is available current only. When the battery cannot accept it, curtail panel power.</p>
     </div>
 
     <div class="card">
-        <h3>Verification Checklist</h3>
-        <div id="checklist-container"></div>
+        <h3>Design checks</h3>
+        <details class="qa"><summary>Which loop wins at a full battery?</summary><p>A tracker can seek the panel maximum only while the load accepts that power. When the cell-specific charging voltage is reached the voltage loop can reduce current. Record both panel and battery operating points to distinguish curtailment from a tracking fault.</p></details>
+        <div id="debug-checks"></div>
     </div>
-
     <div class="card">
-        <h3>Practice Exercises</h3>
-        <div id="exercise-container"></div>
+        <h3>Try a different operating point</h3>
+        <p>Use the units shown. Give at least two decimal places where needed.</p>
+        <div id="debug-quiz"></div>
     </div>
-
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.microchip.com/content/dam/mchp/documents/OTH/ApplicationNotes/ApplicationNotes/00001521A.pdf" target="_blank" rel="noopener">Microchip AN1521, panel tracking algorithms</a></li>
+            <li><a href="https://www.ti.com/lit/an/slva477b/slva477b.pdf" target="_blank" rel="noopener">TI SLVA477B, buck power stage</a></li>
+        </ul>
+    </div>
 </div>
 
 <script>
 (function() {
-    // Canvas Drawing - MPPT Architecture
-    AD.Schematic.halfBridgeTemplate(document.getElementById('mppt-buck-stage'),{battery:true});
-
-    // Canvas Drawing - P&O Algorithm Flowchart
-    const poCanvas = document.getElementById('po-algorithm-canvas');
-    if (poCanvas) {
-        const ctx = poCanvas.getContext('2d');
-        const TEK = {ch1:'#FFFF00', ch2:'#00FFFF', ch3:'#FF66FF', ch4:'#00FF00'};
-
-        function roundRect(c, x, y, w, h, r) {
-            c.beginPath();
-            c.moveTo(x+r, y);
-            c.lineTo(x+w-r, y);
-            c.quadraticCurveTo(x+w, y, x+w, y+r);
-            c.lineTo(x+w, y+h-r);
-            c.quadraticCurveTo(x+w, y+h, x+w-r, y+h);
-            c.lineTo(x+r, y+h);
-            c.quadraticCurveTo(x, y+h, x, y+h-r);
-            c.lineTo(x, y+r);
-            c.quadraticCurveTo(x, y, x+r, y);
-            c.closePath();
-        }
-
-        function drawDiamond(c, cx, cy, w, h) {
-            c.beginPath();
-            c.moveTo(cx, cy - h/2);
-            c.lineTo(cx + w/2, cy);
-            c.lineTo(cx, cy + h/2);
-            c.lineTo(cx - w/2, cy);
-            c.closePath();
-        }
-
-        ctx.fillStyle = '#0d1117';
-        ctx.fillRect(0, 0, 500, 450);
-
-        // Title
-        ctx.fillStyle = TEK.ch2;
-        ctx.font = 'bold 14px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText('PERTURB & OBSERVE ALGORITHM', 250, 20);
-
-        // Start block
-        ctx.fillStyle = '#1a1a2e';
-        roundRect(ctx, 175, 35, 150, 35, 15);
-        ctx.fill();
-        ctx.strokeStyle = TEK.ch4;
-        ctx.lineWidth = 2;
-        roundRect(ctx, 175, 35, 150, 35, 15);
-        ctx.stroke();
-        ctx.fillStyle = '#fff';
-        ctx.font = '11px monospace';
-        ctx.fillText('START / Sample V, I', 250, 57);
-
-        // Arrow down
-        ctx.strokeStyle = '#9fb0c0';
-        ctx.beginPath();
-        ctx.moveTo(250, 70);
-        ctx.lineTo(250, 90);
-        ctx.stroke();
-        ctx.fillStyle = '#9fb0c0';
-        ctx.beginPath();
-        ctx.moveTo(250, 95);
-        ctx.lineTo(245, 85);
-        ctx.lineTo(255, 85);
-        ctx.closePath();
-        ctx.fill();
-
-        // Calculate P block
-        ctx.fillStyle = '#1a1a2e';
-        roundRect(ctx, 175, 100, 150, 35, 6);
-        ctx.fill();
-        ctx.strokeStyle = TEK.ch2;
-        roundRect(ctx, 175, 100, 150, 35, 6);
-        ctx.stroke();
-        ctx.fillStyle = '#fff';
-        ctx.fillText('P(k) = V(k) × I(k)', 250, 122);
-
-        // Arrow down
-        ctx.strokeStyle = '#9fb0c0';
-        ctx.beginPath();
-        ctx.moveTo(250, 135);
-        ctx.lineTo(250, 155);
-        ctx.stroke();
-        ctx.fillStyle = '#9fb0c0';
-        ctx.beginPath();
-        ctx.moveTo(250, 160);
-        ctx.lineTo(245, 150);
-        ctx.lineTo(255, 150);
-        ctx.closePath();
-        ctx.fill();
-
-        // ΔP decision diamond
-        ctx.fillStyle = '#1a1a2e';
-        drawDiamond(ctx, 250, 195, 140, 60);
-        ctx.fill();
-        ctx.strokeStyle = TEK.ch1;
-        ctx.lineWidth = 2;
-        drawDiamond(ctx, 250, 195, 140, 60);
-        ctx.stroke();
-        ctx.fillStyle = '#fff';
-        ctx.font = '10px monospace';
-        ctx.fillText('ΔP = P(k) - P(k-1)', 250, 192);
-        ctx.fillText('ΔP > 0 ?', 250, 205);
-
-        // Yes label (left)
-        ctx.fillStyle = TEK.ch4;
-        ctx.font = '10px monospace';
-        ctx.textAlign = 'right';
-        ctx.fillText('YES', 175, 195);
-
-        // No label (right)
-        ctx.textAlign = 'left';
-        ctx.fillText('NO', 325, 195);
-        ctx.textAlign = 'center';
-
-        // Left branch - ΔV decision
-        ctx.strokeStyle = '#9fb0c0';
-        ctx.beginPath();
-        ctx.moveTo(180, 195);
-        ctx.lineTo(100, 195);
-        ctx.lineTo(100, 260);
-        ctx.stroke();
-        ctx.fillStyle = '#9fb0c0';
-        ctx.beginPath();
-        ctx.moveTo(100, 265);
-        ctx.lineTo(95, 255);
-        ctx.lineTo(105, 255);
-        ctx.closePath();
-        ctx.fill();
-
-        // Right branch - ΔV decision
-        ctx.beginPath();
-        ctx.moveTo(320, 195);
-        ctx.lineTo(400, 195);
-        ctx.lineTo(400, 260);
-        ctx.stroke();
-        ctx.fillStyle = '#9fb0c0';
-        ctx.beginPath();
-        ctx.moveTo(400, 265);
-        ctx.lineTo(395, 255);
-        ctx.lineTo(405, 255);
-        ctx.closePath();
-        ctx.fill();
-
-        // Left ΔV decision diamond
-        ctx.fillStyle = '#1a1a2e';
-        drawDiamond(ctx, 100, 300, 100, 50);
-        ctx.fill();
-        ctx.strokeStyle = TEK.ch3;
-        drawDiamond(ctx, 100, 300, 100, 50);
-        ctx.stroke();
-        ctx.fillStyle = '#fff';
-        ctx.font = '10px monospace';
-        ctx.fillText('ΔV > 0 ?', 100, 303);
-
-        // Right ΔV decision diamond
-        ctx.fillStyle = '#1a1a2e';
-        drawDiamond(ctx, 400, 300, 100, 50);
-        ctx.fill();
-        ctx.strokeStyle = TEK.ch3;
-        drawDiamond(ctx, 400, 300, 100, 50);
-        ctx.stroke();
-        ctx.fillStyle = '#fff';
-        ctx.fillText('ΔV > 0 ?', 400, 303);
-
-        // Left diamond labels
-        ctx.fillStyle = TEK.ch4;
-        ctx.font = '9px monospace';
-        ctx.textAlign = 'right';
-        ctx.fillText('Y', 47, 300);
-        ctx.textAlign = 'left';
-        ctx.fillText('N', 153, 300);
-
-        // Right diamond labels
-        ctx.textAlign = 'right';
-        ctx.fillText('Y', 347, 300);
-        ctx.textAlign = 'left';
-        ctx.fillText('N', 453, 300);
-        ctx.textAlign = 'center';
-
-        // Action boxes
-        // Left-left: Increase V
-        ctx.strokeStyle = '#9fb0c0';
-        ctx.beginPath();
-        ctx.moveTo(50, 300);
-        ctx.lineTo(30, 300);
-        ctx.lineTo(30, 360);
-        ctx.stroke();
-
-        ctx.fillStyle = '#1a1a2e';
-        roundRect(ctx, 10, 360, 80, 30, 4);
-        ctx.fill();
-        ctx.strokeStyle = TEK.ch4;
-        roundRect(ctx, 10, 360, 80, 30, 4);
-        ctx.stroke();
-        ctx.fillStyle = TEK.ch4;
-        ctx.font = '10px monospace';
-        ctx.fillText('V += ΔV', 50, 380);
-
-        // Left-right: Decrease V
-        ctx.strokeStyle = '#9fb0c0';
-        ctx.beginPath();
-        ctx.moveTo(150, 300);
-        ctx.lineTo(170, 300);
-        ctx.lineTo(170, 360);
-        ctx.stroke();
-
-        ctx.fillStyle = '#1a1a2e';
-        roundRect(ctx, 130, 360, 80, 30, 4);
-        ctx.fill();
-        ctx.strokeStyle = '#ff6b6b';
-        roundRect(ctx, 130, 360, 80, 30, 4);
-        ctx.stroke();
-        ctx.fillStyle = '#ff6b6b';
-        ctx.fillText('V -= ΔV', 170, 380);
-
-        // Right-left: Decrease V
-        ctx.strokeStyle = '#9fb0c0';
-        ctx.beginPath();
-        ctx.moveTo(350, 300);
-        ctx.lineTo(330, 300);
-        ctx.lineTo(330, 360);
-        ctx.stroke();
-
-        ctx.fillStyle = '#1a1a2e';
-        roundRect(ctx, 290, 360, 80, 30, 4);
-        ctx.fill();
-        ctx.strokeStyle = '#ff6b6b';
-        roundRect(ctx, 290, 360, 80, 30, 4);
-        ctx.stroke();
-        ctx.fillStyle = '#ff6b6b';
-        ctx.fillText('V -= ΔV', 330, 380);
-
-        // Right-right: Increase V
-        ctx.strokeStyle = '#9fb0c0';
-        ctx.beginPath();
-        ctx.moveTo(450, 300);
-        ctx.lineTo(470, 300);
-        ctx.lineTo(470, 360);
-        ctx.stroke();
-
-        ctx.fillStyle = '#1a1a2e';
-        roundRect(ctx, 410, 360, 80, 30, 4);
-        ctx.fill();
-        ctx.strokeStyle = TEK.ch4;
-        roundRect(ctx, 410, 360, 80, 30, 4);
-        ctx.stroke();
-        ctx.fillStyle = TEK.ch4;
-        ctx.fillText('V += ΔV', 450, 380);
-
-        // Connect all to return loop
-        ctx.strokeStyle = '#9fb0c0';
-        ctx.setLineDash([4, 3]);
-        ctx.beginPath();
-        ctx.moveTo(50, 390);
-        ctx.lineTo(50, 420);
-        ctx.lineTo(250, 420);
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(170, 390);
-        ctx.lineTo(170, 410);
-        ctx.lineTo(250, 410);
-        ctx.lineTo(250, 420);
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(330, 390);
-        ctx.lineTo(330, 410);
-        ctx.lineTo(250, 410);
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(450, 390);
-        ctx.lineTo(450, 420);
-        ctx.lineTo(250, 420);
-        ctx.stroke();
-
-        // Return to start
-        ctx.beginPath();
-        ctx.moveTo(250, 420);
-        ctx.lineTo(250, 440);
-        ctx.lineTo(490, 440);
-        ctx.lineTo(490, 52);
-        ctx.lineTo(330, 52);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        // Loop label
-        ctx.fillStyle = '#9fb0c0';
-        ctx.font = '10px monospace';
-        ctx.fillText('Loop', 470, 250);
-    }
-
-    // MPPT Calculator
-    function updateMPPT() {
-        const pmax = AD.num('mppt-pmax');
-        const vmpp = AD.num('mppt-vmpp');
-        const vbat = AD.num('mppt-vbat');
-        const irrad = AD.num('mppt-irrad');
-        const eff = AD.num('mppt-eff') / 100;
-
-        document.getElementById('mppt-pmax-val').textContent = pmax + ' W';
-        document.getElementById('mppt-vmpp-val').textContent = vmpp + ' V';
-        document.getElementById('mppt-vbat-val').textContent = vbat.toFixed(1) + ' V';
-        document.getElementById('mppt-irrad-val').textContent = irrad + ' W/m²';
-        document.getElementById('mppt-eff-val').textContent = (eff * 100).toFixed(1) + '%';
-
-        // Panel power scales linearly with irradiance
-        const ppanel = pmax * (irrad / 1000);
-        const ipanel = ppanel / vmpp;
-
-        // Charging power
-        const pcharge = ppanel * eff;
-        const icharge = pcharge / vbat;
-
-        // Duty cycle for buck
-        const duty = (vbat / vmpp) * 100;
-
-        document.getElementById('mppt-ppanel').textContent = ppanel.toFixed(1) + ' W';
-        document.getElementById('mppt-ipanel').textContent = ipanel.toFixed(2) + ' A';
-        document.getElementById('mppt-pcharge').textContent = pcharge.toFixed(1) + ' W';
-        document.getElementById('mppt-icharge').textContent = icharge.toFixed(2) + ' A';
-        document.getElementById('mppt-duty').textContent = duty.toFixed(1) + '%';
-    }
-
-    ['mppt-pmax', 'mppt-vmpp', 'mppt-vbat', 'mppt-irrad', 'mppt-eff'].forEach(id => {
-        document.getElementById(id).addEventListener('input', updateMPPT);
-    });
-    updateMPPT();
-
-    // Checklist
-    if (typeof ChecklistWidget !== 'undefined') {
-        new ChecklistWidget('checklist-container', {
-            lessonKey: 'm25l11',
-            items: [
-                'Understand solar panel I-V and P-V curves',
-                'Know temperature effects on Voc and Pmax',
-                'Implement Perturb & Observe algorithm',
-                'Design buck converter for MPPT',
-                'Understand battery charging stages (Bulk/Absorption/Float)',
-                'Know different battery chemistry requirements'
+    const el = id => document.getElementById(id);
+    const A = GridArt;
+    const stages = ["PV panel","DC converter","Storage"];
+    const links = ["panel power","charge limit"];
+    el('system-picture').innerHTML = A.svg(308, 202, "Search for the best operating point. PV panel → DC converter → Storage",
+        stages.map((v, i) => A.box(6, 6 + i*76, 192, 38, v, { size: 15, color: i === 1 ? A.INK.warn : A.INK.wire })),
+        links.map((v, i) => A.line(102, 44 + i*76, 102, 82 + i*76, { arrow: 'end' }) +
+            A.text(114, 68 + i*76, v, { size: 14, anchor: 'start' })));
+    if (typeof ComponentModels !== 'undefined') {
+        el('circuit-picture').innerHTML = ComponentModels.diagram({
+          width: 330,
+          height: 210,
+          title: "Buck state at the panel output",
+          parts: [
+            { key: "vsource", x: 46, y: 108, label: "Vin", rotate: 0, labelPos: "right" },
+            { key: "switch_spst", x: 90, y: 46, label: "S", rotate: 0, labelPos: "top" },
+            { key: "capacitor", x: 228, y: 108, label: "C", rotate: 90, labelPos: "left" },
+            { key: "resistor", x: 302, y: 108, label: "Load", rotate: 90, labelPos: "left" },
+            { key: "ground", x: 46, y: 170 },
+            { key: "diode", x: 141, y: 108, label: "D", rotate: 270, labelPos: "left" },
+            { key: "inductor", x: 184, y: 46, label: "L", rotate: 0, labelPos: "top" }
+          ],
+          wires: [
+            [
+              [46,83],
+              [46,46],
+              [65,46]
+            ],
+            [
+              [302,133],
+              [302,170],
+              [46,170],
+              [46,133]
+            ],
+            [
+              [228,83],
+              [228,46]
+            ],
+            [
+              [228,133],
+              [228,170]
+            ],
+            [
+              [115,46],
+              [159,46]
+            ],
+            [
+              [209,46],
+              [302,46],
+              [302,83]
+            ],
+            [
+              [141,83],
+              [141,46]
+            ],
+            [
+              [141,133],
+              [141,170]
             ]
+          ],
+          dots: [
+            [228,46],
+            [228,170],
+            [141,46],
+            [141,170]
+          ]
         });
     }
+    A.prediction('trial-1', 'Panel voltage (V)', 'W', 1, 0, 40, x => 5*x*(1-(x/40)**10));
+    A.prediction('trial-2', 'New current (A)', 'W', 2, 4, 5, x => 32*x-31*4.6);
+    A.prediction('trial-3', 'Panel input (V)', '%', 2, 18, 40, x => 1440/x);
+    A.prediction('trial-4', 'Panel power (W)', 'A', 2, 20, 200, x => x*0.93/14.4);
 
-    // Exercises
-    const container = document.getElementById('exercise-container');
-    if (typeof ExerciseWidget !== 'undefined') {
-        const exercises = [
-            {
-                id: 'M23-11-L1',
-                type: 'numeric',
-                question: 'A 100W panel at 800 W/m² irradiance produces how much power?',
-                hint: 'Power scales linearly with irradiance from 1000 W/m² STC',
-                expected: 80,
-                tolerance: 2,
-                unit: 'W'
-            },
-            {
-                id: 'M23-11-L2',
-                type: 'choice',
-                question: 'In the P&O MPPT algorithm, if power increased after a voltage increase, what should the next perturbation be?',
-                choices: [
-                    { text: 'Increase voltage again', correct: true },
-                    { text: 'Decrease voltage', correct: false },
-                    { text: 'Stop and hold', correct: false },
-                    { text: 'Reset to Voc', correct: false }
-                ]
-            },
-            {
-                id: 'M23-11-L3',
-                type: 'numeric',
-                question: 'A panel with Vmpp=18V charges a 12V battery through a 95% efficient buck. What is the duty cycle?',
-                hint: 'D = Vout/Vin for ideal buck',
-                expected: 66.7,
-                tolerance: 2,
-                unit: '%'
-            }
-        ];
-        exercises.forEach((ex, i) => {
-            const div = document.createElement('div');
-            div.id = `ex-m23l11-${i}`;
-            container.appendChild(div);
-            new ExerciseWidget(`ex-m23l11-${i}`, ex);
-        });
-    }
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('debug-checks', {
+        lessonKey: 'm25l11',
+        items: [
+            "Measure panel voltage and current together.",
+            "Let the power stage settle between steps.",
+            "Check the actual converter input range.",
+            "Give storage voltage and temperature limits priority."
+        ]
+    });
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('debug-quiz', {
+        exercises: [
+            { id: 'm25l11-q1', type: 'numeric', question: "Panel power. Keep the example assumptions. Set Panel voltage (V) to 40. What result does the model predict in W?",
+              expected: 0, tolerance: 0.01, unit: 'W',
+              hint: "This teaching curve sets current to 5 A times one minus the tenth power of the voltage fraction. Multiply by terminal voltage. Compare 31, 32 and 33 V.", solution: "Evaluate 5V · (1 − (V/40)¹⁰) with 40 as the input. The result is about 0 W. The curve is synthetic. A shaded array with bypass diodes can have several peaks and require a wider search." },
+            { id: 'm25l11-q2', type: 'numeric', question: "Power change. Keep the example assumptions. Set New current (A) to 5. What result does the model predict in W?",
+              expected: 17.4, tolerance: 0.01, unit: 'W',
+              hint: "Subtract the previous 142.6 W from the new voltage-current product. Positive means keep the last voltage direction.", solution: "Evaluate 32 · I − 142.6 with 5 as the input. The result is about 17.4 W. Hold irradiance steady in this comparison. Use simultaneous samples and allow for sensor error near zero change." },
+            { id: 'm25l11-q3', type: 'numeric', question: "Buck duty. Keep the example assumptions. Set Panel input (V) to 40. What result does the model predict in %?",
+              expected: 36, tolerance: 0.01, unit: '%',
+              hint: "For continuous conduction in an ideal buck, divide output voltage by input voltage. At 32 V the duty is 45%.", solution: "Evaluate 1440 / V with 40 as the input. The result is about 36 %. Switch drops and minimum off-time constrain the low-input end. Below the output voltage a buck loses regulation." },
+            { id: 'm25l11-q4', type: 'numeric', question: "Available output current. Keep the example assumptions. Set Panel power (W) to 200. What result does the model predict in A?",
+              expected: 12.91667, tolerance: 0.01, unit: 'A',
+              hint: "Multiply input power by efficiency and divide by output voltage. Compare the result with the permitted charge current.", solution: "Evaluate 0.93 · P / 14.4 with 200 as the input. The result is about 12.91667 A. This is available current only. When the battery cannot accept it, curtail panel power." }
+        ]
+    });
 })();
+</script>
+<script>
+AD.Schematic.halfBridgeTemplate(document.getElementById('mppt-buck-stage'),{battery:true});
+
+// Each wide reference supplements the compact diagram and its text alternative.
+if (typeof ResizeObserver !== 'undefined') {
+    for (const id of ["mppt-buck-stage"]) {
+        const host = document.getElementById(id);
+        const svg = host.querySelector('svg');
+        if (!svg) continue;
+        const parent = host.parentElement;
+        const labels = Array.from(svg.querySelectorAll('text'), t => [t, +t.getAttribute('font-size') || 12]);
+        new ResizeObserver(([entry]) => {
+            const w = entry.contentRect.width - 4;
+            const box = svg.viewBox.baseVal;
+            host.hidden = w < box.width * 0.85;
+            if (host.hidden) return;
+            const scale = Math.min(1.1, w / box.width);
+            svg.setAttribute('width', box.width * scale);
+            svg.setAttribute('height', box.height * scale);
+            for (const [t, size] of labels) t.setAttribute('font-size', Math.max(size, 11 / scale));
+        }).observe(parent);
+    }
+}
 </script>

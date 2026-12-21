@@ -1,1346 +1,185 @@
-<!-- Module 25, Lesson 3: USB-C Power Delivery System Design -->
 <div class="lesson-content" data-module="25" data-lesson="3">
-
     <div class="card">
         <h2>USB-C Power Delivery System Design</h2>
-        <p>USB Type-C with Power Delivery (USB PD) has become the universal standard for device charging, supporting up to 240W with Extended Power Range (EPR). This lesson covers the complete analog design from connector to power conversion.</p>
-
-        <div class="notice">
-            <strong>Industry Reference:</strong> Based on <a href="https://www.analog.com/en/resources/analog-dialogue/articles/simplify-your-usb-c-pd-design-using-a-standalone-pd-controller.html" target="_blank">Analog Devices USB-C PD Guide</a>, <a href="https://www.analog.com/en/products/max77958.html" target="_blank">MAX77958 Datasheet</a>, and <a href="https://www.analog.com/en/products/lt8253.html" target="_blank">LT8253 Buck-Boost Controller</a>.
-        </div>
+        <div id="system-picture" class="ga-figure"></div>
+        <h3>Attach before drawing power</h3>
+        <p>USB Type-C uses configuration channel (CC) contacts for attachment and orientation. A sink receptacle presents a pull-down on each CC contact. USB Power Delivery (PD) messages travel on the active one. A connector alone does not guarantee a particular contract.</p>
+        <details class="qa"><summary>When may the load use the new rail?</summary><p>The source advertises capabilities. The sink requests a supported operating point. Acceptance starts the transition. Wait for PS_RDY and verify the rail before increasing load. A rejected request or detach requires a valid fallback.</p></details>
     </div>
 
     <div class="card">
-        <h3>USB PD Power Levels</h3>
-
-        <table class="table">
-            <tr>
-                <th>Standard</th>
-                <th>Max Power</th>
-                <th>Voltages</th>
-                <th>Applications</th>
-            </tr>
-            <tr>
-                <td>USB BC 1.2</td>
-                <td>7.5W</td>
-                <td>5V @ 1.5A</td>
-                <td>Legacy charging</td>
-            </tr>
-            <tr>
-                <td>USB Type-C 1.2</td>
-                <td>15W</td>
-                <td>5V @ 3A</td>
-                <td>Phones, accessories</td>
-            </tr>
-            <tr>
-                <td>USB PD 3.0 (SPR)</td>
-                <td>100W</td>
-                <td>5/9/15/20V @ 5A</td>
-                <td>Laptops, monitors</td>
-            </tr>
-            <tr>
-                <td>USB PD 3.1 and later (EPR)</td>
-                <td>240W</td>
-                <td>28/36/48V @ 5A</td>
-                <td>Gaming laptops, workstations</td>
-            </tr>
-            <tr>
-                <td>USB PD 3.2 and later (SPR AVS)</td>
-                <td>100W</td>
-                <td>9-15V up to 45W, 9-20V above 45W, in 100mV steps</td>
-                <td>Chargers above 27W</td>
-            </tr>
-            <tr>
-                <td>PPS (Programmable)</td>
-                <td>100W</td>
-                <td>3.3-21V in 20mV steps</td>
-                <td>Fast charging (Samsung, etc.)</td>
-            </tr>
-        </table>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">CC Line Function</div>
-                <div class="v">Configuration Channel - orientation, PD negotiation</div>
-            </div>
-            <div class="box">
-                <div class="k">VBUS Range</div>
-                <div class="v">5-48V (EPR), 5-20V (SPR)</div>
-            </div>
-        </div>
+        <h3>Attach resistor model</h3>
+        <div id="circuit-picture"></div>
+        <p>Measure between the CC junction and return. The upper resistor represents the source pull-up. The lower is the sink pull-down. Keep this separate from VBUS, the power connection.</p>
+        <details class="qa">
+            <summary>Build it in Circuit Toy</summary>
+            <p>Use the simplified circuit above in <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> as a virtual experiment. Check for about 0.417 V. Replace the upper resistor by 10 kΩ. The result rises to 1.69 V. Neither measurement represents a PD contract.</p>
+        </details>
+        <p class="small">Predict each change before moving the slider. The four examples are independent estimates. Use the units on each control and reset to the starting value to repeat the example.</p>
     </div>
 
     <div class="card">
-        <h3>System Architecture: USB-C PD Sink (Device Side)</h3>
-
-        <canvas id="usbc-sink-canvas" width="980" height="450" style="background:#0d1117;border-radius:8px;display:block;max-width:100%;"></canvas>
+        <h3>1. CC voltage</h3>
+        <p>At attachment, does a smaller pull-up resistance raise or lower the CC voltage?</p>
+        <div class="controls">
+            <label for="trial-1-x">Pull-up (kΩ) <input type="range" id="trial-1-x" min="10" max="56" step="1" value="56"><span id="trial-1-x-val" class="range-value"></span></label>
+        </div>
+        <div class="ga-figure" id="trial-1-graph"></div>
+        <p>CC voltage <strong id="trial-1-answer" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>In this resistor example a 5 V source feeds a 5.1 kΩ pull-down. Use the divider ratio.</p>
+            <div class="eq">CC voltage (V) = 25.5 / (Rp + 5.1)</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> A controller can implement a current source. Determine advertised current with the specified thresholds and tolerances, never by interpolating this graph.</p>
     </div>
 
     <div class="card">
-        <h3>Section 1: CC Pin Detection and Cable Orientation</h3>
-
-        <p>The Configuration Channel (CC) pins serve multiple functions: cable orientation detection, current capability advertisement, and USB PD communication.</p>
-
-        <div class="subsection">
-            <h4>CC Pull-Down Resistors (Sink Device)</h4>
-
-            <table class="table">
-                <tr>
-                    <th>Resistor Value (Rd)</th>
-                    <th>Meaning</th>
-                    <th>Max Current Allowed</th>
-                </tr>
-                <tr>
-                    <td>5.1kΩ to GND</td>
-                    <td>Standard USB sink</td>
-                    <td>Up to 3A (after negotiation)</td>
-                </tr>
-                <tr>
-                    <td>1kΩ to GND</td>
-                    <td>Audio adapter accessory</td>
-                    <td>500mA</td>
-                </tr>
-            </table>
-
-            <div class="notice">
-                <strong>Critical:</strong> Both CC1 and CC2 pins must have 5.1kΩ ±10% pull-down resistors for proper sink detection. The source detects which CC line is connected to determine cable orientation.
-            </div>
+        <h3>2. Contract budget</h3>
+        <p>If a source offers 20 V at 3 A, is 60 W available at the battery?</p>
+        <div class="controls">
+            <label for="trial-2-x">Requested current (A) <input type="range" id="trial-2-x" min="0.5" max="3" step="0.1" value="3"><span id="trial-2-x-val" class="range-value"></span></label>
         </div>
-
-        <div class="subsection">
-            <h4>Source Current Advertisement (Rp)</h4>
-
-            <table class="table">
-                <tr>
-                    <th>Source Pull-up (Rp)</th>
-                    <th>Voltage on CC</th>
-                    <th>Current Capability</th>
-                </tr>
-                <tr>
-                    <td>56kΩ to 5V</td>
-                    <td>~0.4V</td>
-                    <td>500mA (USB 2.0 default)</td>
-                </tr>
-                <tr>
-                    <td>22kΩ to 5V</td>
-                    <td>~0.9V</td>
-                    <td>1.5A</td>
-                </tr>
-                <tr>
-                    <td>10kΩ to 5V</td>
-                    <td>~1.6V</td>
-                    <td>3.0A</td>
-                </tr>
-            </table>
-        </div>
-
-        <div class="subsection">
-            <h4>Interactive: CC Voltage Calculator</h4>
-
-            <div class="controls">
-                <div class="c4">
-                    <label for="cc-rp">Source Rp (kΩ)</label>
-                    <input type="range" id="cc-rp" min="10" max="56" step="1" value="22">
-                    <span id="cc-rp-val" class="mono">22kΩ</span>
-                </div>
-                <div class="c4">
-                    <label for="cc-rd">Sink Rd (kΩ)</label>
-                    <input type="range" id="cc-rd" min="1" max="10" step="0.1" value="5.1">
-                    <span id="cc-rd-val" class="mono">5.1kΩ</span>
-                </div>
-                <div class="c4">
-                    <label for="cc-vcc">Pull-up Voltage (V)</label>
-                    <input type="range" id="cc-vcc" min="3.3" max="5" step="0.1" value="5">
-                    <span id="cc-vcc-val" class="mono">5.0V</span>
-                </div>
-            </div>
-
-            <div class="kv">
-                <div class="box">
-                    <div class="k">CC Voltage</div>
-                    <div class="v mono" id="cc-voltage">—</div>
-                </div>
-                <div class="box">
-                    <div class="k">Current Capability</div>
-                    <div class="v mono" id="cc-current">—</div>
-                </div>
-                <div class="box">
-                    <div class="k">Detection</div>
-                    <div class="v mono" id="cc-detect">—</div>
-                </div>
-            </div>
-        </div>
+        <div class="ga-figure" id="trial-2-graph"></div>
+        <p>Contract budget <strong id="trial-2-answer" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>Multiply the agreed current by 20 V at the source. This is a contract ceiling for the example.</p>
+            <div class="eq">Contract budget (W) = 20 · I</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> Cable drop and conversion loss consume power. Extended Power Range operation requires compatible equipment and a suitable cable.</p>
     </div>
 
     <div class="card">
-        <h3>Section 2: PD Negotiation and VBUS Control</h3>
-
-        <p>USB PD uses BMC (Biphase Mark Coding) on the CC line to negotiate power contracts. The source advertises capabilities, and the sink requests a specific voltage/current.</p>
-
-        <div class="subsection">
-            <h4>PD Message Flow</h4>
-
-            <canvas id="pd-negotiation-canvas" width="700" height="420" style="background:#0d1117;border-radius:8px;display:block;max-width:100%;"></canvas>
+        <h3>3. Sink voltage after cable drop</h3>
+        <p>What does the sink see at 3 A through 100 mΩ round trip?</p>
+        <div class="controls">
+            <label for="trial-3-x">Loop resistance (mΩ) <input type="range" id="trial-3-x" min="20" max="250" step="10" value="100"><span id="trial-3-x-val" class="range-value"></span></label>
         </div>
-
-        <div class="subsection">
-            <h4>Power Data Objects (PDOs)</h4>
-
-            <table class="table">
-                <tr>
-                    <th>PDO Type</th>
-                    <th>Voltage</th>
-                    <th>Current</th>
-                    <th>Use Case</th>
-                </tr>
-                <tr>
-                    <td>Fixed</td>
-                    <td>5/9/15/20V</td>
-                    <td>Up to 5A</td>
-                    <td>Standard charging</td>
-                </tr>
-                <tr>
-                    <td>PPS (APDO)</td>
-                    <td>3.3-21V variable</td>
-                    <td>Up to 5A</td>
-                    <td>Fast charging protocols</td>
-                </tr>
-                <tr>
-                    <td>AVS (SPR)</td>
-                    <td>9-15V or 9-20V adjustable</td>
-                    <td>Up to 5A</td>
-                    <td>Sources above 27W</td>
-                </tr>
-                <tr>
-                    <td>AVS (EPR)</td>
-                    <td>15-48V adjustable</td>
-                    <td>Up to 5A</td>
-                    <td>High-power devices</td>
-                </tr>
-            </table>
-        </div>
+        <div class="ga-figure" id="trial-3-graph"></div>
+        <p>Sink voltage after cable drop <strong id="trial-3-answer" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>Subtract current times the total conductor and connector resistance from 20 V.</p>
+            <div class="eq">Sink voltage after cable drop (V) = 20 − 0.003 · R</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> A constant-power input draws more current as voltage falls. Check undervoltage and current limits under load.</p>
     </div>
 
     <div class="card">
-        <h3>Section 3: Buck-Boost Charger Design</h3>
-
-        <p>Since USB PD can provide 5-20V (or higher with EPR) while batteries are typically 3-4.4V (1S) or 7-17V (2S-4S), a buck-boost converter is often needed.</p>
-
-        <div class="subsection">
-            <h4>Topology Selection</h4>
-
-            <table class="table">
-                <tr>
-                    <th>Input Range</th>
-                    <th>Battery</th>
-                    <th>Topology</th>
-                    <th>Example IC</th>
-                </tr>
-                <tr>
-                    <td>5-20V</td>
-                    <td>1S (4.2V)</td>
-                    <td>Buck only</td>
-                    <td>BQ25890, MP2696</td>
-                </tr>
-                <tr>
-                    <td>5-20V</td>
-                    <td>2S (8.4V)</td>
-                    <td>Buck-Boost</td>
-                    <td>BQ25703, LT8253</td>
-                </tr>
-                <tr>
-                    <td>5-20V</td>
-                    <td>3S (12.6V)</td>
-                    <td>Buck-Boost</td>
-                    <td>BQ25700, MAX77818</td>
-                </tr>
-                <tr>
-                    <td>5-20V</td>
-                    <td>4S (16.8V)</td>
-                    <td>Buck (usually)</td>
-                    <td>BQ25713, LTC4162</td>
-                </tr>
-            </table>
+        <h3>4. Net current budget at the pack</h3>
+        <p>Can a 12 V pack keep charging when system demand rises?</p>
+        <div class="controls">
+            <label for="trial-4-x">System demand (W) <input type="range" id="trial-4-x" min="0" max="55" step="1" value="15"><span id="trial-4-x-val" class="range-value"></span></label>
         </div>
-
-        <div class="subsection">
-            <h4>Interactive: PD Charger Power Flow</h4>
-
-            <div class="controls">
-                <div class="c3">
-                    <label for="pd-vin">VBUS Voltage (V)</label>
-                    <select id="pd-vin" style="width:100%;padding:8px;">
-                        <option value="5">5V (USB default)</option>
-                        <option value="9">9V (PD)</option>
-                        <option value="15" selected>15V (PD)</option>
-                        <option value="20">20V (PD)</option>
-                    </select>
-                </div>
-                <div class="c3">
-                    <label for="pd-imax">Max Current (A)</label>
-                    <input type="range" id="pd-imax" min="1" max="5" step="0.25" value="3">
-                    <span id="pd-imax-val" class="mono">3.0A</span>
-                </div>
-                <div class="c3">
-                    <label for="pd-vbat">Battery Voltage (V)</label>
-                    <input type="range" id="pd-vbat" min="6" max="17" step="0.1" value="11.1">
-                    <span id="pd-vbat-val" class="mono">11.1V</span>
-                </div>
-                <div class="c3">
-                    <label for="pd-eff">Converter Efficiency (%)</label>
-                    <input type="range" id="pd-eff" min="85" max="98" step="1" value="93">
-                    <span id="pd-eff-val" class="mono">93%</span>
-                </div>
-            </div>
-
-            <div class="kv">
-                <div class="box">
-                    <div class="k">Input Power</div>
-                    <div class="v mono" id="pd-pin">—</div>
-                </div>
-                <div class="box">
-                    <div class="k">Output Power</div>
-                    <div class="v mono" id="pd-pout">—</div>
-                </div>
-                <div class="box">
-                    <div class="k">Charge Current</div>
-                    <div class="v mono" id="pd-ichg">—</div>
-                </div>
-                <div class="box">
-                    <div class="k">Topology Needed</div>
-                    <div class="v mono" id="pd-topology">—</div>
-                </div>
-            </div>
-        </div>
+        <div class="ga-figure" id="trial-4-graph"></div>
+        <p>Net current budget at the pack <strong id="trial-4-answer" aria-live="polite"></strong> <strong id="trial-4-limit" aria-live="polite"></strong></p>
+        <details class="qa">
+            <summary>Check your prediction</summary>
+            <p>Take 90% of 19.7 V times 3 A at the converter output. Subtract the system load and divide the remainder by 12 V. Negative means a deficit.</p>
+            <div class="eq">Net current budget at the pack (A) = (53.19 − P) / 12</div>
+        </details>
+        <p class="small"><strong>Limits.</strong> Actual charge current can be lower under thermal or cell constraints. A buck-boost stage changes mode as the rails cross.</p>
     </div>
 
     <div class="card">
-        <h3>Section 4: Protection and Safety</h3>
-
-        <div class="subsection">
-            <h4>Required Protection Elements</h4>
-
-            <table class="table">
-                <tr>
-                    <th>Protection</th>
-                    <th>Implementation</th>
-                    <th>Typical Threshold</th>
-                </tr>
-                <tr>
-                    <td>Overvoltage (OVP)</td>
-                    <td>TVS + OVP IC (BQ24314)</td>
-                    <td>22-25V for SPR, 55V for EPR</td>
-                </tr>
-                <tr>
-                    <td>Overcurrent (OCP)</td>
-                    <td>In charger IC</td>
-                    <td>125% of max negotiated</td>
-                </tr>
-                <tr>
-                    <td>Reverse Voltage</td>
-                    <td>Ideal diode controller</td>
-                    <td>Block if VBUS < VBAT</td>
-                </tr>
-                <tr>
-                    <td>Short Circuit</td>
-                    <td>Fast fuse + FET</td>
-                    <td>Response < 1µs</td>
-                </tr>
-                <tr>
-                    <td>ESD</td>
-                    <td>TVS on CC, D+/D-</td>
-                    <td>IEC 61000-4-2 Level 4</td>
-                </tr>
-            </table>
-        </div>
-
-        <div class="subsection">
-            <h4>VBUS Discharge Requirement</h4>
-
-            <div class="warn">
-                <strong>USB PD Requirement:</strong> When the sink disconnects or negotiates a lower voltage, VBUS must discharge to safe levels within specified time (typically 650ms from 20V to 5V). This requires active discharge circuits.
-            </div>
-
-            <p>Discharge resistor sizing: For 20V → 5V in 500ms with C = 100µF:</p>
-            <p class="mono" style="margin-left:20px;">R = t / (C × ln(V_start/V_end)) = 0.5 / (100µ × ln(4)) ≈ 3.6kΩ → ~100mW peak dissipation</p>
-        </div>
+        <h3>Design checks</h3>
+        <details class="qa"><summary>What happens during unplug?</summary><p>Remove the high-power request. Check reverse current from the battery, stored charge on the bus and the input switch voltage rating separately. The CC pull-down senses attachment. It cannot protect the VBUS power input against a fault.</p></details>
+        <div id="debug-checks"></div>
     </div>
-
     <div class="card">
-        <h3>Section 5: Complete Design Example</h3>
-
-        <div class="subsection">
-            <h4>45W USB-C PD Laptop Charger Input Stage</h4>
-
-            <canvas id="pd-design-canvas" width="980" height="480" style="background:#0d1117;border-radius:8px;display:block;max-width:100%;"></canvas>
-        </div>
+        <h3>Try a different operating point</h3>
+        <p>Use the units shown. Give at least two decimal places where needed.</p>
+        <div id="debug-quiz"></div>
     </div>
-
-        <div class="card">
-        <h3>Build it in Circuit Toy</h3>
-        <p>The interactives above are models with the physics written into them.
-        To put this circuit in front of a real solver, build it in
-        <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-        from the table below. Node names are just labels &mdash; anything
-        sharing a name is one wire.</p>
-
-        <p><strong>CC Detection Circuit</strong></p>
-
-        <div class="table-wrap">
-            <table>
-                <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
-                <tbody>
-                    <tr><td class="mono">Vcc</td><td>Voltage source</td><td>5&nbsp;V DC</td><td>from <span class="mono">vcc</span> to ground</td></tr>
-                    <tr><td class="mono">Rp</td><td>Resistor</td><td>22&nbsp;k&Omega;</td><td>between <span class="mono">vcc</span> and <span class="mono">cc</span></td></tr>
-                    <tr><td class="mono">Rd</td><td>Resistor</td><td>5.10&nbsp;k&Omega;</td><td>between <span class="mono">cc</span> and ground</td></tr>
-                    <tr><td class="mono">Rp2</td><td>Resistor</td><td>10&nbsp;k&Omega; &mdash; advertises 3.0&nbsp;A</td><td>between <span class="mono">vcc</span> and <span class="mono">cc2</span></td></tr>
-                    <tr><td class="mono">Rd2</td><td>Resistor</td><td>5.10&nbsp;k&Omega;</td><td>between <span class="mono">cc2</span> and ground</td></tr>
-                </tbody>
-            </table>
-        </div>
-
-        <p><strong>What to run:</strong> a <strong>DC operating point</strong>; then a <strong>DC sweep</strong> of <span class="mono">Rp_val</span> from 10&nbsp;k to 56&nbsp;k.</p>
-        <p><strong>What to watch:</strong> <span class="mono">V(cc)</span>, <span class="mono">V(cc2)</span>.</p>
-
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
-
-        <div id="m25l03-cc"></div>
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.usb.org/document-library/usb-power-delivery" target="_blank" rel="noopener">USB-IF, Power Delivery specification library</a></li>
+            <li><a href="https://usb.org/usb-charger-pd" target="_blank" rel="noopener">USB-IF, power profiles and Extended Power Range</a></li>
+            <li><a href="https://www.ti.com/lit/an/slva842/slva842.pdf" target="_blank" rel="noopener">TI SLVA842, USB PD negotiations</a></li>
+            <li><a href="https://www.ti.com/lit/ds/symlink/tusb321.pdf" target="_blank" rel="noopener">TI TUSB321, Type-C configuration channels</a></li>
+            <li><a href="https://www.ti.com/lit/sg/sszb130e/sszb130e.pdf" target="_blank" rel="noopener">TI SSZB130E, system-level input protection</a></li>
+        </ul>
     </div>
-
-    <div class="card">
-        <h3>Verification Checklist</h3>
-        <div id="checklist-container"></div>
-    </div>
-
-    <div class="card">
-        <h3>Practice Exercises</h3>
-        <div id="exercise-container"></div>
-    </div>
-
-    <div class="card">
-        <div class="sources">
-            <h4>Sources</h4>
-            <ul>
-                <li><strong><a href="https://www.usb.org/document-library/usb-power-delivery" target="_blank" rel="noopener">USB Power Delivery Specification</a></strong> (USB Implementers Forum). <span class="from">The fixed PDO voltages, the EPR range, PPS and AVS step sizes, and the discharge timing quoted above. Revision 3.3 is current as of December 2026; check it before a new design.</span></li>
-                <li><strong><a href="https://www.graniteriverlabs.com/en-us/technical-blog/usb-pd-spec-3.2" target="_blank" rel="noopener">USB PD 3.2 overview</a></strong> (Granite River Labs). <span class="from">The SPR AVS ranges and the 27W threshold.</span></li>
-                <li><strong>USB Type-C Cable and Connector Specification</strong> (USB-IF). <span class="from">R<sub>p</sub>/R<sub>d</sub> values, the current advertisement levels and cable orientation detection. Both specifications are free from usb.org.</span></li>
-            </ul>
-        </div>
-    </div>
-
 </div>
 
 <script>
-// ==================== USB-C SINK ARCHITECTURE CANVAS ====================
 (function() {
-    const canvas = document.getElementById('usbc-sink-canvas');
-    if (!canvas || typeof AD === 'undefined') return;
-    const ctx = canvas.getContext('2d');
-    const W = canvas.width, H = canvas.height;
-    const TEK = AD.TEK_COLORS;
-
-    ctx.fillStyle = '#0d1117';
-    ctx.fillRect(0, 0, W, H);
-
-    // Title
-    ctx.fillStyle = TEK.ch2;
-    ctx.font = 'bold 16px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('USB-C PD SINK (Laptop/Phone Charging)', W/2, 28);
-
-    // USB-C Connector box (left side)
-    const connX = 30, connY = 60, connW = 110, connH = 280;
-    AD.roundRect(ctx, connX, connY, connW, connH, 8, { fill: '#1a2332', stroke: TEK.ch2, lineWidth: 2 });
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 11px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('USB-C', connX + connW/2, connY + 20);
-    ctx.fillText('Connector', connX + connW/2, connY + 34);
-
-    // Connector pins
-    const pins = [
-        { name: 'VBUS', y: 70, color: TEK.ch1 },
-        { name: 'CC1', y: 110, color: TEK.ch3 },
-        { name: 'CC2', y: 145, color: TEK.ch3 },
-        { name: 'D+', y: 180, color: TEK.ch5 },
-        { name: 'D-', y: 210, color: TEK.ch5 },
-        { name: 'SBU1', y: 240, color: '#8b8b8b' },
-        { name: 'SBU2', y: 265, color: '#8b8b8b' },
-        { name: 'GND', y: 300, color: '#6b7280' }
-    ];
-
-    pins.forEach(pin => {
-        ctx.fillStyle = pin.color;
-        ctx.font = '10px monospace';
-        ctx.textAlign = 'left';
-        ctx.fillText(pin.name, connX + 10, connY + pin.y);
-
-        // Pin line out
-        ctx.strokeStyle = pin.color;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(connX + connW - 10, connY + pin.y - 3);
-        ctx.lineTo(connX + connW + 20, connY + pin.y - 3);
-        ctx.stroke();
-    });
-
-    // TVS Diode after VBUS
-    const tvsX = connX + connW + 40, tvsY = connY + 65;
-    AD.roundRect(ctx, tvsX, tvsY, 50, 25, 3, { fill: '#2a2a4a', stroke: '#8b5cf6', lineWidth: 1.5 });
-    ctx.fillStyle = '#fff';
-    ctx.font = '9px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('TVS', tvsX + 25, tvsY + 16);
-
-    // Connect VBUS to TVS
-    ctx.strokeStyle = TEK.ch1;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(connX + connW + 20, connY + 67);
-    ctx.lineTo(tvsX, connY + 67);
-    ctx.stroke();
-
-    // OVP Block
-    const ovpX = tvsX + 80, ovpY = connY + 50;
-    AD.roundRect(ctx, ovpX, ovpY, 130, 55, 6, { fill: '#1f2937', stroke: TEK.ch5, lineWidth: 1.5 });
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 10px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('OVP + Current Limit', ovpX + 65, ovpY + 22);
-    ctx.fillStyle = '#9ca3af';
-    ctx.font = '9px monospace';
-    ctx.fillText('(BQ24314)', ovpX + 65, ovpY + 38);
-
-    // Connect TVS to OVP
-    ctx.strokeStyle = TEK.ch1;
-    ctx.beginPath();
-    ctx.moveTo(tvsX + 50, tvsY + 12);
-    ctx.lineTo(ovpX, tvsY + 12);
-    ctx.stroke();
-
-    // PD Controller Block
-    const pdX = 340, pdY = 160;
-    AD.roundRect(ctx, pdX, pdY, 160, 120, 6, { fill: '#1a2332', stroke: TEK.ch3, lineWidth: 2 });
-    ctx.fillStyle = TEK.ch3;
-    ctx.font = 'bold 11px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('USB PD Controller', pdX + 80, pdY + 22);
-    ctx.fillStyle = '#9ca3af';
-    ctx.font = '10px monospace';
-    ctx.fillText('(MAX77958/FUSB302)', pdX + 80, pdY + 38);
-
-    ctx.font = '9px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('• CC detection', pdX + 15, pdY + 62);
-    ctx.fillText('• PD negotiation', pdX + 15, pdY + 78);
-    ctx.fillText('• VBUS control', pdX + 15, pdY + 94);
-
-    // Connect CC pins to PD Controller
-    ctx.strokeStyle = TEK.ch3;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(connX + connW + 20, connY + 107);
-    ctx.lineTo(connX + connW + 60, connY + 107);
-    ctx.lineTo(connX + connW + 60, pdY + 60);
-    ctx.lineTo(pdX, pdY + 60);
-    ctx.stroke();
-
-    // Buck-Boost Charger Block
-    const chgX = 580, chgY = 120;
-    AD.roundRect(ctx, chgX, chgY, 150, 130, 6, { fill: '#1a2a32', stroke: TEK.ch4, lineWidth: 2 });
-    ctx.fillStyle = TEK.ch4;
-    ctx.font = 'bold 11px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('Buck-Boost', chgX + 75, chgY + 22);
-    ctx.fillText('Charger', chgX + 75, chgY + 38);
-    ctx.fillStyle = '#9ca3af';
-    ctx.font = '10px monospace';
-    ctx.fillText('(BQ25703)', chgX + 75, chgY + 56);
-
-    ctx.font = '9px monospace';
-    ctx.fillText('5-20V → Battery', chgX + 30, chgY + 85);
-
-    // Connect OVP to Charger
-    ctx.strokeStyle = TEK.ch1;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(ovpX + 130, ovpY + 27);
-    ctx.lineTo(ovpX + 180, ovpY + 27);
-    ctx.lineTo(ovpX + 180, chgY + 40);
-    ctx.lineTo(chgX, chgY + 40);
-    ctx.stroke();
-
-    // Connect PD to Charger (control)
-    ctx.strokeStyle = TEK.ch3;
-    ctx.setLineDash([4, 3]);
-    ctx.beginPath();
-    ctx.moveTo(pdX + 160, pdY + 80);
-    ctx.lineTo(chgX, pdY + 80);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Battery Pack
-    const batX = 800, batY = 145;
-    AD.roundRect(ctx, batX, batY, 120, 80, 6, { fill: '#2a3a2a', stroke: TEK.ch4, lineWidth: 1.5 });
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 11px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('Battery Pack', batX + 60, batY + 30);
-    ctx.fillStyle = '#9ca3af';
-    ctx.font = '10px monospace';
-    ctx.fillText('1S-4S', batX + 60, batY + 50);
-
-    // Connect Charger to Battery
-    AD.drawArrow(ctx, chgX + 150, chgY + 65, batX, batY + 40, { color: TEK.ch4, headSize: 8 });
-
-    // Application Processor
-    const mcuX = 380, mcuY = 320;
-    AD.roundRect(ctx, mcuX, mcuY, 120, 55, 6, { fill: '#1f2937', stroke: '#6b7280', lineWidth: 1.5 });
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 10px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('Application', mcuX + 60, mcuY + 22);
-    ctx.fillText('Processor', mcuX + 60, mcuY + 38);
-
-    // I2C connection from PD to MCU
-    ctx.strokeStyle = '#9ca3af';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(pdX + 80, pdY + 120);
-    ctx.lineTo(pdX + 80, mcuY);
-    ctx.stroke();
-
-    ctx.fillStyle = '#888';
-    ctx.font = '9px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('I2C', pdX + 85, pdY + 135);
-
-    // USB Data Path (D+/D-)
-    const dataY = 365;
-    ctx.strokeStyle = TEK.ch5;
-    ctx.setLineDash([6, 4]);
-    ctx.beginPath();
-    ctx.moveTo(connX + connW + 20, connY + 177);
-    ctx.lineTo(200, connY + 177);
-    ctx.lineTo(200, dataY);
-    ctx.lineTo(540, dataY);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    ctx.fillStyle = TEK.ch5;
-    ctx.font = '10px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('USB Data Path (D+/D-)', 370, dataY + 20);
-
-    // Legend box
-    AD.roundRect(ctx, W - 200, H - 90, 180, 75, 6, { fill: '#141922', stroke: '#374151', lineWidth: 1 });
-    ctx.fillStyle = '#888';
-    ctx.font = '9px monospace';
-    ctx.textAlign = 'left';
-    const legend = [
-        { color: TEK.ch1, text: 'Power (VBUS)' },
-        { color: TEK.ch3, text: 'CC/PD Control' },
-        { color: TEK.ch5, text: 'USB Data' }
-    ];
-    legend.forEach((item, i) => {
-        ctx.fillStyle = item.color;
-        ctx.fillRect(W - 190, H - 78 + i * 22, 12, 12);
-        ctx.fillStyle = '#9ca3af';
-        ctx.fillText(item.text, W - 170, H - 68 + i * 22);
-    });
-
-})();
-
-// ==================== PD NEGOTIATION SEQUENCE CANVAS ====================
-(function() {
-    const canvas = document.getElementById('pd-negotiation-canvas');
-    if (!canvas || typeof AD === 'undefined') return;
-    const ctx = canvas.getContext('2d');
-    const W = canvas.width, H = canvas.height;
-    const TEK = AD.TEK_COLORS;
-
-    ctx.fillStyle = '#0d1117';
-    ctx.fillRect(0, 0, W, H);
-
-    // Title
-    ctx.fillStyle = TEK.ch4;
-    ctx.font = 'bold 14px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('USB PD NEGOTIATION SEQUENCE (Simplified)', W/2, 25);
-
-    // Column headers
-    const srcX = 150, sinkX = 550;
-    const headerY = 55;
-
-    ctx.fillStyle = TEK.ch1;
-    ctx.font = 'bold 12px monospace';
-    ctx.fillText('SOURCE (Charger)', srcX, headerY);
-
-    ctx.fillStyle = TEK.ch2;
-    ctx.fillText('SINK (Device)', sinkX, headerY);
-
-    // Vertical timelines
-    ctx.strokeStyle = '#4b5563';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(srcX, headerY + 15);
-    ctx.lineTo(srcX, H - 80);
-    ctx.moveTo(sinkX, headerY + 15);
-    ctx.lineTo(sinkX, H - 80);
-    ctx.stroke();
-
-    // Message arrows
-    const messages = [
-        { y: 95, dir: 'left', text: 'Rd detected on CC', color: TEK.ch3 },
-        { y: 140, dir: 'right', text: 'Source_Capabilities', subtext: '[5V/3A, 9V/3A, 15V/3A, 20V/2.25A = 45W max]', color: TEK.ch1 },
-        { y: 200, dir: 'left', text: 'Request (15V/3A)', color: TEK.ch2 },
-        { y: 245, dir: 'right', text: 'Accept', color: TEK.ch4 },
-        { y: 290, dir: 'right', text: '(Source ramps VBUS to 15V)', color: '#888', note: true },
-        { y: 330, dir: 'right', text: 'PS_RDY', color: TEK.ch4 },
-        { y: 365, dir: 'right', text: '(Sink can now draw up to 3A)', color: '#888', note: true }
-    ];
-
-    messages.forEach(msg => {
-        if (msg.note) {
-            // Note text (no arrow)
-            ctx.fillStyle = msg.color;
-            ctx.font = 'italic 10px monospace';
-            ctx.textAlign = 'center';
-            ctx.fillText(msg.text, (srcX + sinkX) / 2, msg.y);
-        } else {
-            // Arrow
-            const fromX = msg.dir === 'right' ? srcX + 10 : sinkX - 10;
-            const toX = msg.dir === 'right' ? sinkX - 10 : srcX + 10;
-
-            AD.drawArrow(ctx, fromX, msg.y, toX, msg.y, { color: msg.color, headSize: 8, lineWidth: 2 });
-
-            // Label
-            ctx.fillStyle = msg.color;
-            ctx.font = '11px monospace';
-            ctx.textAlign = 'center';
-            ctx.fillText(msg.text, (srcX + sinkX) / 2, msg.y - 8);
-
-            // Subtext if any
-            if (msg.subtext) {
-                ctx.fillStyle = '#888';
-                ctx.font = '9px monospace';
-                ctx.fillText(msg.subtext, (srcX + sinkX) / 2, msg.y + 18);
-            }
-        }
-    });
-
-    // Communication details box
-    AD.roundRect(ctx, 100, H - 65, 500, 55, 6, { fill: '#141922', stroke: '#374151', lineWidth: 1 });
-    ctx.fillStyle = TEK.ch3;
-    ctx.font = 'bold 10px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('Communication:', 115, H - 45);
-    ctx.fillStyle = '#9ca3af';
-    ctx.font = '10px monospace';
-    ctx.fillText('300 kbaud BMC on CC line', 220, H - 45);
-    ctx.fillStyle = TEK.ch3;
-    ctx.fillText('Message format:', 115, H - 25);
-    ctx.fillStyle = '#9ca3af';
-    ctx.fillText('SOP + Header + Data Objects + CRC + EOP', 230, H - 25);
-
-})();
-
-// ==================== 45W PD SINK DESIGN CANVAS ====================
-(function() {
-    const canvas = document.getElementById('pd-design-canvas');
-    if (!canvas || typeof AD === 'undefined') return;
-    const ctx = canvas.getContext('2d');
-    const W = canvas.width, H = canvas.height;
-    const TEK = AD.TEK_COLORS;
-
-    ctx.fillStyle = '#0d1117';
-    ctx.fillRect(0, 0, W, H);
-
-    // Title
-    ctx.fillStyle = TEK.ch2;
-    ctx.font = 'bold 15px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('45W USB-C PD SINK DESIGN', W/2, 25);
-
-    // Section headers
-    const sections = [
-        { x: 70, text: 'USB-C Connector' },
-        { x: 250, text: 'Protection' },
-        { x: 430, text: 'PD Controller' },
-        { x: 640, text: 'Charger' },
-        { x: 830, text: 'Output' }
-    ];
-
-    ctx.fillStyle = '#888';
-    ctx.font = '10px monospace';
-    sections.forEach(s => {
-        ctx.textAlign = 'center';
-        ctx.fillText(s.text, s.x, 50);
-    });
-
-    // USB-C Connector
-    const connX = 30, connY = 70, connW = 80, connH = 200;
-    AD.roundRect(ctx, connX, connY, connW, connH, 6, { fill: '#1a2332', stroke: TEK.ch2, lineWidth: 2 });
-
-    const connPins = [
-        { name: 'VBUS', y: 25, color: TEK.ch1 },
-        { name: 'CC1', y: 60, color: TEK.ch3 },
-        { name: 'CC2', y: 90, color: TEK.ch3 },
-        { name: 'D+', y: 125, color: TEK.ch5 },
-        { name: 'D-', y: 150, color: TEK.ch5 },
-        { name: 'GND', y: 180, color: '#6b7280' }
-    ];
-
-    connPins.forEach(pin => {
-        ctx.fillStyle = pin.color;
-        ctx.font = '9px monospace';
-        ctx.textAlign = 'left';
-        ctx.fillText(pin.name, connX + 8, connY + pin.y);
-    });
-
-    // TVS after VBUS
-    const tvsX = connX + connW + 25;
-    AD.roundRect(ctx, tvsX, connY + 15, 40, 22, 3, { fill: '#2a2a4a', stroke: '#8b5cf6', lineWidth: 1.5 });
-    ctx.fillStyle = '#fff';
-    ctx.font = '8px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('TVS', tvsX + 20, connY + 30);
-    ctx.fillStyle = '#888';
-    ctx.font = '8px monospace';
-    ctx.fillText('24V', tvsX + 20, connY + 50);
-
-    // Connect VBUS to TVS
-    ctx.strokeStyle = TEK.ch1;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(connX + connW, connY + 25);
-    ctx.lineTo(tvsX, connY + 25);
-    ctx.stroke();
-
-    // 5.1k resistors for CC
-    [60, 90].forEach(yOff => {
-        const resX = tvsX, resY = connY + yOff - 8;
-        AD.roundRect(ctx, resX, resY, 40, 16, 2, { fill: '#2a3a3a', stroke: TEK.ch3, lineWidth: 1 });
-        ctx.fillStyle = '#9ca3af';
-        ctx.font = '7px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText('5.1k', resX + 20, resY + 11);
-
-        ctx.strokeStyle = TEK.ch3;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(connX + connW, connY + yOff);
-        ctx.lineTo(resX, connY + yOff);
-        ctx.stroke();
-    });
-
-    // OVP IC (BQ24314)
-    const ovpX = 200, ovpY = connY + 5;
-    AD.roundRect(ctx, ovpX, ovpY, 100, 50, 4, { fill: '#1f2937', stroke: TEK.ch5, lineWidth: 1.5 });
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 9px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('BQ24314', ovpX + 50, ovpY + 20);
-    ctx.fillStyle = '#9ca3af';
-    ctx.font = '8px monospace';
-    ctx.fillText('OVP IC', ovpX + 50, ovpY + 35);
-
-    // Connect TVS to OVP
-    ctx.strokeStyle = TEK.ch1;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(tvsX + 40, connY + 25);
-    ctx.lineTo(ovpX, connY + 25);
-    ctx.stroke();
-
-    // ESD TVS for D+/D-
-    const esdX = 200, esdY = connY + 115;
-    AD.roundRect(ctx, esdX, esdY, 100, 45, 4, { fill: '#2a2a4a', stroke: '#8b5cf6', lineWidth: 1 });
-    ctx.fillStyle = '#9ca3af';
-    ctx.font = '9px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('ESD TVS', esdX + 50, esdY + 28);
-
-    // Connect D+/D- to ESD
-    ctx.strokeStyle = TEK.ch5;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(connX + connW, connY + 125);
-    ctx.lineTo(esdX, connY + 125);
-    ctx.moveTo(connX + connW, connY + 150);
-    ctx.lineTo(esdX, connY + 150);
-    ctx.stroke();
-
-    // PD Controller (FUSB302)
-    const pdX = 370, pdY = connY + 30;
-    AD.roundRect(ctx, pdX, pdY, 120, 75, 5, { fill: '#1a2332', stroke: TEK.ch3, lineWidth: 2 });
-    ctx.fillStyle = TEK.ch3;
-    ctx.font = 'bold 10px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('FUSB302', pdX + 60, pdY + 22);
-    ctx.fillStyle = '#9ca3af';
-    ctx.font = '9px monospace';
-    ctx.fillText('USB PD PHY', pdX + 60, pdY + 40);
-
-    // Connect OVP to PD
-    ctx.strokeStyle = TEK.ch1;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(ovpX + 100, ovpY + 25);
-    ctx.lineTo(pdX, pdY + 25);
-    ctx.stroke();
-
-    // Connect CC to PD
-    ctx.strokeStyle = TEK.ch3;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(tvsX + 40, connY + 75);
-    ctx.lineTo(tvsX + 60, connY + 75);
-    ctx.lineTo(tvsX + 60, pdY + 50);
-    ctx.lineTo(pdX, pdY + 50);
-    ctx.stroke();
-
-    // MCU/EC
-    const mcuX = 400, mcuY = connY + 150;
-    AD.roundRect(ctx, mcuX, mcuY, 80, 50, 4, { fill: '#1f2937', stroke: '#6b7280', lineWidth: 1.5 });
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 9px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('MCU/EC', mcuX + 40, mcuY + 30);
-
-    // I2C from PD to MCU
-    ctx.strokeStyle = '#888';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([3, 2]);
-    ctx.beginPath();
-    ctx.moveTo(pdX + 60, pdY + 75);
-    ctx.lineTo(pdX + 60, mcuY);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    ctx.fillStyle = '#888';
-    ctx.font = '8px monospace';
-    ctx.fillText('I2C', pdX + 75, pdY + 95);
-
-    // Connect MCU to PD Controller (control line)
-    ctx.strokeStyle = '#888';
-    ctx.setLineDash([3, 2]);
-    ctx.beginPath();
-    ctx.moveTo(mcuX + 80, mcuY + 25);
-    ctx.lineTo(mcuX + 110, mcuY + 25);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Buck-Boost Charger (BQ25703)
-    const chgX = 560, chgY = connY + 20;
-    AD.roundRect(ctx, chgX, chgY, 130, 100, 5, { fill: '#1a2a32', stroke: TEK.ch4, lineWidth: 2 });
-    ctx.fillStyle = TEK.ch4;
-    ctx.font = 'bold 10px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('BQ25703', chgX + 65, chgY + 22);
-    ctx.fillStyle = '#9ca3af';
-    ctx.font = '9px monospace';
-    ctx.fillText('Buck-Boost', chgX + 65, chgY + 40);
-
-    ctx.font = '8px monospace';
-    ctx.fillText('5-20V in', chgX + 65, chgY + 60);
-    ctx.fillText('8.4V out', chgX + 65, chgY + 75);
-    ctx.fillText('(2S pack)', chgX + 65, chgY + 88);
-
-    // Connect PD to Charger
-    ctx.strokeStyle = TEK.ch1;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(pdX + 120, pdY + 25);
-    ctx.lineTo(chgX, chgY + 30);
-    ctx.stroke();
-
-    // Battery output
-    const batX = 750, batY = connY + 40;
-    AD.roundRect(ctx, batX, batY, 100, 60, 4, { fill: '#2a3a2a', stroke: TEK.ch4, lineWidth: 1.5 });
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 10px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('BAT', batX + 50, batY + 28);
-    ctx.fillStyle = '#9ca3af';
-    ctx.font = '9px monospace';
-    ctx.fillText('3A max', batX + 50, batY + 45);
-
-    // Arrow from Charger to Battery
-    AD.drawArrow(ctx, chgX + 130, chgY + 50, batX, batY + 30, { color: TEK.ch4, headSize: 8 });
-
-    // Key Components box
-    const keyX = 30, keyY = 300;
-    AD.roundRect(ctx, keyX, keyY, W - 60, 160, 6, { fill: '#141922', stroke: '#374151', lineWidth: 1 });
-
-    ctx.fillStyle = TEK.ch2;
-    ctx.font = 'bold 11px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('Key Components:', keyX + 15, keyY + 22);
-
-    const components = [
-        { label: 'TVS:', value: 'SMBJ24CA (24V standoff, bidirectional)' },
-        { label: 'OVP:', value: 'BQ24314 (4.5-28V, 3A, programmable threshold)' },
-        { label: 'PD Controller:', value: 'FUSB302 (USB PD PHY) or MAX77958 (standalone)' },
-        { label: 'Charger:', value: 'BQ25703 (1-4 cell, buck-boost, 5-24V input)' },
-        { label: 'CC Pull-downs:', value: '5.1kΩ ±5%, 0402 size' },
-        { label: 'Decoupling:', value: '10µF + 100nF on each power pin' }
-    ];
-
-    components.forEach((comp, i) => {
-        const row = Math.floor(i / 2);
-        const col = i % 2;
-        const cx = keyX + 15 + col * 450;
-        const cy = keyY + 45 + row * 22;
-
-        ctx.fillStyle = TEK.ch3;
-        ctx.font = '10px monospace';
-        ctx.fillText('• ' + comp.label, cx, cy);
-
-        ctx.fillStyle = '#9ca3af';
-        ctx.fillText(comp.value, cx + 95, cy);
-    });
-
-})();
-
-(function() {
-    // CC voltage calculator
-    function updateCC() {
-        const rp = AD.num('cc-rp') * 1000;
-        const rd = AD.num('cc-rd') * 1000;
-        const vcc = AD.num('cc-vcc');
-
-        document.getElementById('cc-rp-val').textContent = (rp/1000) + 'kΩ';
-        document.getElementById('cc-rd-val').textContent = (rd/1000).toFixed(1) + 'kΩ';
-        document.getElementById('cc-vcc-val').textContent = vcc.toFixed(1) + 'V';
-
-        const vcc_pin = vcc * rd / (rp + rd);
-
-        // Determine current capability based on Rp
-        let current = '500mA';
-        let detect = 'USB 2.0 Default';
-        if (rp <= 12000) {
-            current = '3.0A';
-            detect = 'USB Type-C 3A';
-        } else if (rp <= 25000) {
-            current = '1.5A';
-            detect = 'USB Type-C 1.5A';
-        } else {
-            current = '500mA';
-            detect = 'USB Default';
-        }
-
-        document.getElementById('cc-voltage').textContent = vcc_pin.toFixed(2) + ' V';
-        document.getElementById('cc-current').textContent = current;
-        document.getElementById('cc-detect').textContent = detect;
+    const el = id => document.getElementById(id);
+    const A = GridArt;
+    const stages = ["Source capabilities","Sink request","Power ready"];
+    const links = ["offered profiles","accept and settle"];
+    el('system-picture').innerHTML = A.svg(308, 202, "Attach before drawing power. Source capabilities → Sink request → Power ready",
+        stages.map((v, i) => A.box(6, 6 + i*76, 192, 38, v, { size: 15, color: i === 1 ? A.INK.warn : A.INK.wire })),
+        links.map((v, i) => A.line(102, 44 + i*76, 102, 82 + i*76, { arrow: 'end' }) +
+            A.text(114, 68 + i*76, v, { size: 14, anchor: 'start' })));
+    if (typeof ComponentModels !== 'undefined') {
+        el('circuit-picture').innerHTML = ComponentModels.diagram({
+          width: 312,
+          height: 210,
+          title: "Attach resistor model",
+          parts: [
+            { key: "vsource", x: 46, y: 108, label: "5 V", rotate: 0, labelPos: "right" },
+            { key: "resistor", x: 152, y: 46, label: "56 kΩ", rotate: 0, labelPos: "top" },
+            { key: "resistor", x: 265, y: 108, label: "5.1 kΩ", rotate: 90, labelPos: "left" },
+            { key: "ground", x: 46, y: 170 }
+          ],
+          wires: [
+            [
+              [46,83],
+              [46,46],
+              [127,46]
+            ],
+            [
+              [177,46],
+              [265,46],
+              [265,83]
+            ],
+            [
+              [265,133],
+              [265,170],
+              [46,170],
+              [46,133]
+            ]
+          ],
+          dots: []
+        });
     }
-
-    ['cc-rp', 'cc-rd', 'cc-vcc'].forEach(id => {
-        document.getElementById(id).addEventListener('input', updateCC);
-    });
-    updateCC();
-
-    // PD charger calculator
-    function updatePD() {
-        const vin = AD.num('pd-vin');
-        const imax = AD.num('pd-imax');
-        const vbat = AD.num('pd-vbat');
-        const eff = AD.num('pd-eff') / 100;
-
-        document.getElementById('pd-imax-val').textContent = imax.toFixed(2) + 'A';
-        document.getElementById('pd-vbat-val').textContent = vbat.toFixed(1) + 'V';
-        document.getElementById('pd-eff-val').textContent = (eff * 100).toFixed(0) + '%';
-
-        const pin = vin * imax;
-        const pout = pin * eff;
-        const ichg = pout / vbat;
-
-        let topology = 'Buck';
-        if (vin < vbat * 1.1) {
-            topology = 'Boost (or Buck-Boost)';
-        } else if (vin < vbat * 1.3) {
-            topology = 'Buck-Boost';
-        }
-
-        document.getElementById('pd-pin').textContent = pin.toFixed(1) + ' W';
-        document.getElementById('pd-pout').textContent = pout.toFixed(1) + ' W';
-        document.getElementById('pd-ichg').textContent = ichg.toFixed(2) + ' A';
-        document.getElementById('pd-topology').textContent = topology;
+    A.prediction('trial-1', 'Pull-up (kΩ)', 'V', 3, 10, 56, x => 5*5.1/(x+5.1));
+    A.prediction('trial-2', 'Requested current (A)', 'W', 1, 0.5, 3, x => 20*x);
+    A.prediction('trial-3', 'Loop resistance (mΩ)', 'V', 3, 20, 250, x => 20-3*x/1000);
+    A.prediction('trial-4', 'System demand (W)', 'A', 2, 0, 55, x => (19.7*3*0.9-x)/12);
+    function warn4() {
+        const x = +el('trial-4-x').value;
+        el('trial-4-limit').textContent = x > 53.19 ? 'The power budget is exhausted. No charging current is available.' : '';
     }
+    el('trial-4-x').addEventListener('input', warn4);
+    warn4();
 
-    ['pd-vin', 'pd-imax', 'pd-vbat', 'pd-eff'].forEach(id => {
-        document.getElementById(id).addEventListener('input', updatePD);
-        document.getElementById(id).addEventListener('change', updatePD);
-    });
-    updatePD();
-
-    
-
-    // Checklist
-    new ChecklistWidget('checklist-container', {
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('debug-checks', {
         lessonKey: 'm25l3',
         items: [
-            'Understand CC pull-down resistor function (5.1kΩ for sink)',
-            'Know PD voltage levels: 5V, 9V, 15V, 20V (SPR)',
-            'Calculate CC voltage from Rp/Rd divider',
-            'Understand PD negotiation sequence',
-            'Know when buck vs buck-boost topology is needed',
-            'Understand VBUS discharge requirements'
+            "Check both plug orientations.",
+            "Check the source, cable and sink ratings together.",
+            "Test rejection and detach with a simulated partner.",
+            "Distinguish bus power from battery power."
         ]
     });
-
-    // Progressive Exercises
-    const container = document.getElementById('exercise-container');
-    container.innerHTML = `
-        <h4>USB-C Power Delivery Problems</h4>
-        <p style="color:var(--text);opacity:0.7;margin-bottom:15px;">
-            Progress from CC detection to complete PD system design.
-        </p>
-    `;
-
-    const exercises = [
-        // Level 1: Basic CC detection
-        {
-            id: 'M23-3-L1a',
-            type: 'numeric',
-            question: '<span class="difficulty">Level 1</span> A source has 22kΩ pull-up to 5V. The sink has 5.1kΩ pull-down. What is the CC pin voltage?',
-            hint: 'Voltage divider: Vcc = 5V × Rd/(Rp + Rd)',
-            expected: 0.94,
-            tolerance: 0.02,
-            unit: 'V',
-            solution: 'Vcc = 5V × 5.1k/(22k + 5.1k) = 5V × 5.1/27.1 = 0.94V',
-            explanation: 'This voltage indicates 1.5A current capability.'
-        },
-        {
-            id: 'M23-3-L1b',
-            type: 'choice',
-            question: '<span class="difficulty">Level 1</span> What does a CC voltage of ~1.6V indicate?',
-            choices: [
-                { text: '500mA USB 2.0 default', correct: false },
-                { text: '1.5A Type-C current', correct: false },
-                { text: '3.0A Type-C current', correct: true },
-                { text: 'USB PD negotiated voltage', correct: false }
-            ],
-            solution: '~1.6V corresponds to 10kΩ pull-up, indicating 3A current advertisement.',
-            explanation: 'The source uses different Rp values to advertise current capability before PD negotiation.'
-        },
-        // Level 2: Power calculations
-        {
-            id: 'M23-3-L2a',
-            type: 'numeric',
-            question: '<span class="difficulty">Level 2</span> A 45W charger negotiates 15V/3A. At 92% converter efficiency, how much power reaches the battery?',
-            hint: 'Pout = Pin × efficiency',
-            expected: 41.4,
-            tolerance: 0.5,
-            unit: 'W',
-            solution: 'Pout = 45W × 0.92 = 41.4W',
-            explanation: 'The remaining 3.6W is dissipated as heat in the charger IC.'
-        },
-        {
-            id: 'M23-3-L2b',
-            type: 'numeric',
-            question: '<span class="difficulty">Level 2</span> With 41.4W delivered to an 11.1V (3S) battery, what is the charge current?',
-            hint: 'I = P / V',
-            expected: 3.73,
-            tolerance: 0.1,
-            unit: 'A',
-            solution: 'I = 41.4W / 11.1V = 3.73A',
-            explanation: 'For a 5000mAh pack, this is 0.75C charging rate.'
-        },
-        // Level 3: Topology and protection
-        {
-            id: 'M23-3-L3a',
-            type: 'choice',
-            question: '<span class="difficulty">Level 3</span> A 2S battery (8.4V max) is charged from USB-C at 9V. What converter topology is needed?',
-            choices: [
-                { text: 'Buck only - 9V > 8.4V', correct: false },
-                { text: 'Boost only - 9V < 8.4V', correct: false },
-                { text: 'Buck-boost - 9V ≈ 8.4V (too close for buck)', correct: true },
-                { text: 'No converter needed - direct connection', correct: false }
-            ],
-            solution: 'Buck requires Vin > Vout + dropout (typically 0.5-1V). 9V - 8.4V = 0.6V is marginal.',
-            explanation: 'Buck-boost handles the case when Vin ≈ Vout. Also needed if Vin can be 5V (PD renegotiation).'
-        },
-        {
-            id: 'M23-3-L3b',
-            type: 'numeric',
-            question: '<span class="difficulty">Level 3</span> VBUS must discharge from 20V to 5V in 500ms. With C = 100µF, what discharge resistor is needed?',
-            hint: 'V(t) = V0 × e^(-t/RC). Rearrange for R.',
-            expected: 3.6,
-            tolerance: 0.2,
-            unit: 'kΩ',
-            solution: 't = RC × ln(V0/V). R = t / (C × ln(20/5)) = 0.5 / (100µ × 1.39) = 3.6kΩ',
-            explanation: 'Peak power dissipation: 20²/3600 = 111mW. Use 1/4W resistor.'
-        },
-        // Level 3: PD negotiation
-        {
-            id: 'M23-3-L3c',
-            type: 'choice',
-            question: '<span class="difficulty">Level 3</span> A charger advertises [5V/3A, 9V/3A, 15V/2A, 20V/1.5A]. Which PDO provides maximum power?',
-            choices: [
-                { text: '5V/3A = 15W', correct: false },
-                { text: '9V/3A = 27W', correct: false },
-                { text: '15V/2A = 30W', correct: true },
-                { text: '20V/1.5A = 30W', correct: false }
-            ],
-            solution: '5V/3A=15W, 9V/3A=27W, 15V/2A=30W, 20V/1.5A=30W. 15V and 20V tie at 30W.',
-            explanation: 'Device should request 15V/2A (or 20V/1.5A) for fastest charging. Higher voltage = lower cable losses.'
-        },
-        // Level 4: Complete design
-        {
-            id: 'M23-3-L4a',
-            type: 'numeric',
-            question: '<span class="difficulty">Level 4</span> Design: A laptop needs 65W charging. If efficiency is 95% and PD max is 20V, what minimum current capability is required?',
-            hint: 'Pin = Pout/η. I = Pin/V',
-            expected: 3.42,
-            tolerance: 0.1,
-            unit: 'A',
-            solution: 'Pin = 65W / 0.95 = 68.4W. I = 68.4W / 20V = 3.42A',
-            explanation: 'Need 20V/3.5A PDO minimum. Round up to 20V/5A (100W) charger for headroom.'
-        },
-        {
-            id: 'M23-3-L4b',
-            type: 'choice',
-            question: '<span class="difficulty">Level 4</span> Your USB-C device works with some chargers but not others. CC voltage reads 0V with failing chargers. Most likely cause?',
-            choices: [
-                { text: 'PD controller firmware bug', correct: false },
-                { text: 'Missing or wrong value CC pull-down resistor', correct: true },
-                { text: 'VBUS overvoltage protection triggered', correct: false },
-                { text: 'Charger not USB-C compliant', correct: false }
-            ],
-            solution: 'If Rd is missing or wrong value, the source cannot detect the sink and won\'t enable VBUS.',
-            explanation: 'Always verify 5.1kΩ ±10% on both CC1 and CC2 to GND.'
-        },
-        {
-            id: 'M23-3-L4c',
-            type: 'choice',
-            question: '<span class="difficulty">Level 4</span> When would you use PPS (Programmable Power Supply) instead of fixed PDOs?',
-            choices: [
-                { text: 'When the device only needs 5V', correct: false },
-                { text: 'For battery charging with direct voltage control', correct: true },
-                { text: 'When cable is longer than 2m', correct: false },
-                { text: 'PPS is always better than fixed PDOs', correct: false }
-            ],
-            solution: 'PPS allows fine voltage control (20mV steps) so the charger IC can directly control CC/CV without internal conversion.',
-            explanation: 'Samsung and other fast-charging use PPS. The charger negotiates voltage to match battery + IR drop.'
-        }
-    ];
-
-    exercises.forEach((ex, i) => {
-        const div = document.createElement('div');
-        div.id = `exercise-m23l3-${i}`;
-        div.style.marginBottom = '15px';
-        container.appendChild(div);
-        new ExerciseWidget(`exercise-m23l3-${i}`, ex);
-    });
-})();
-</script>
-
-<script>
-/* What a correct build reads, and what to do to it next. Every number
-   below is derived from the values in the build table above - if it cannot
-   be derived from what is on this page, it does not belong here. */
-(function () {
-    if (typeof SimCheckWidget === 'undefined') return;
-    new SimCheckWidget('m25l03-cc', {
-        id: 'm25l03-cc',
-        title: 'Two resistors and a voltage that means an ampere rating',
-        intro: 'USB-C advertises how much current a source can deliver using nothing but ' +
-               'a pull-up resistor and a divider. The whole negotiation, before any ' +
-               'digital protocol runs at all, is a DC voltage on one pin &mdash; so the ' +
-               'numbers matter to a hundred millivolts, and they are worth checking ' +
-               'against the thresholds rather than eyeballed.',
-        probes: [
-            { id: 'cc', node: 'cc', dc: true, label: 'V(cc) with Rp = 22 kΩ',
-              expect: '940.96', unit: 'mV', tol: 10,
-              why: '5&nbsp;V &times; 5.1/(22&nbsp;+&nbsp;5.1). The sink\'s R<sub>d</sub> is ' +
-                   'always 5.1&nbsp;k&Omega; and the source picks R<sub>p</sub>, so the ' +
-                   'divider ratio <em>is</em> the advertisement. 0.941&nbsp;V lands in the ' +
-                   '<strong>0.70&ndash;1.16&nbsp;V band, which means 1.5&nbsp;A</strong>.' },
-            { id: 'cc2', node: 'cc2', dc: true, label: 'V(cc2) with Rp = 10 kΩ',
-              expect: '1.68874', unit: 'V', tol: 0.02,
-              why: '5&nbsp;V &times; 5.1/(10&nbsp;+&nbsp;5.1) = 1.689&nbsp;V, inside the ' +
-                   '<strong>1.31&ndash;2.04&nbsp;V band, which means 3.0&nbsp;A</strong>. ' +
-                   'Same sink, same 5.1&nbsp;k, different source: the cable and the device ' +
-                   'have not changed and the permitted current has tripled.' },
-            { id: 'margin_lo', label: 'How far V(cc) sits above the 1.5 A lower threshold of 0.70 V',
-              expect: '241', unit: 'mV', tol: 15,
-              why: 'And this is why the question is worth asking numerically rather than by ' +
-                   'eye. The band is 460&nbsp;mV wide and the nominal sits 241&nbsp;mV ' +
-                   'inside its lower edge, which sounds comfortable until you put ' +
-                   'tolerances on it. <strong>At &plusmn;5% on both resistors the corners ' +
-                   'are 0.867&nbsp;V and 1.020&nbsp;V</strong> &mdash; still inside, with ' +
-                   'only 167&nbsp;mV left at the low end. Widen R<sub>d</sub> to the ' +
-                   '&plusmn;20% its specification actually permits and the corners reach ' +
-                   'the band edges themselves.</p><p>So the sensitivity is real and the ' +
-                   'design rule follows from the arithmetic rather than from the standard ' +
-                   'mandating a tolerance: <strong>work your own corners against the ' +
-                   'threshold table before choosing a part</strong>. Substituting a nearby ' +
-                   'E24 value on this pin is not a free saving.' },
-            { id: 'ileak', label: 'Current through Rd on the 22 kΩ side',
-              expect: '184.5', unit: '&micro;A', tol: 10,
-              why: '0.941&nbsp;V/5.1&nbsp;k&Omega;. Small, and it is the reason the scheme ' +
-                   'works at all: the advertisement costs almost nothing to maintain, so a ' +
-                   'source can hold it indefinitely with the port otherwise dead. Note that ' +
-                   'it also flows when the device is off, which is why a plugged-in cable ' +
-                   'still draws a little.' },
-            { id: 'open', label: 'V(cc) if the sink is unplugged (remove Rd)',
-              expect: '5.000', unit: 'V', tol: 0.02,
-              why: 'The pull-up takes the pin to the full supply, and <strong>that is how ' +
-                   'the source knows nothing is attached</strong>. Detection and current ' +
-                   'advertisement are the same mechanism read at different levels: open is ' +
-                   '5&nbsp;V, a sink pulls it into one of three bands, and a full short is ' +
-                   '0&nbsp;V. One pin, one resistor, four distinguishable states.' }
-        ],
-        experiments: [
-            { action: 'Make Rp2 56 kΩ, the third standard value.',
-              expect: 'V(cc2) drops to <strong>417 mV</strong>.',
-              why: 'Into the 0.25&ndash;0.61&nbsp;V band, which advertises only default USB ' +
-                   'power &mdash; 500&nbsp;mA at USB 2.0 rates. The three standard values ' +
-                   '56&nbsp;k, 22&nbsp;k and 10&nbsp;k are the entire vocabulary of the ' +
-                   'analogue negotiation, and everything above 3&nbsp;A needs the digital ' +
-                   'protocol on top.' },
-            { action: 'Short cc to ground — a damaged cable or a wet connector.',
-              expect: '0 V, and the source sees it as <strong>vRa</strong>, not as a sink.',
-              why: 'Worth knowing because it is a real failure and the response is not ' +
-                   '"deliver nothing". Below about 0.2&nbsp;V the source reads the pin as an ' +
-                   'electronically marked cable\'s R<sub>a</sub> rather than as a device, so ' +
-                   'it will not enable V<sub>BUS</sub> at all. <strong>A shorted CC line ' +
-                   'presents as a cable rather than as a fault</strong>, which is why a ' +
-                   'device with a wet port charges nothing and reports no error.' },
-            { action: 'Put Rd on both CC lines at once, as an incorrectly wired sink would.',
-              expect: 'Both pins sit at 941 mV and the source <strong>cannot tell which way ' +
-                      'round the plug is</strong>.',
-              why: 'Orientation detection is the other job this pin does: a correctly built ' +
-                   'sink pulls down exactly ONE of CC1 and CC2, and which one tells the ' +
-                   'source which way the connector went in and therefore which set of ' +
-                   'high-speed pairs to use. Pull both and the source has no orientation to ' +
-                   'resolve. <strong>The same resistor answers three questions &mdash; is ' +
-                   'something there, which way up, and how much current &mdash; which is ' +
-                   'most of why the connector is reversible without a switch in the ' +
-                   'cable.</strong>' },
-            { action: 'Add a 1 MΩ leakage path from cc to ground, modelling a contaminated ' +
-                      'connector.',
-              expect: 'V(cc) falls only to <strong>937 mV</strong>, still comfortably in ' +
-                      'band.',
-              why: 'A megohm against 5.1&nbsp;k changes nothing, which is the useful half of ' +
-                   'the answer: this divider is deliberately low-impedance so that ordinary ' +
-                   'contamination cannot move it. Try 10&nbsp;k instead and V(cc) falls to ' +
-                   '<strong>665&nbsp;mV</strong> &mdash; a 276&nbsp;mV shift, which has ' +
-                   'taken the reading from the middle of the 1.5&nbsp;A band down to its ' +
-                   'lower edge.</p><p>Whether that still advertises 1.5&nbsp;A is a question ' +
-                   'for the specification and not for arithmetic. The bands quoted above ' +
-                   'are ranges; the sink actually compares against <em>threshold</em> ' +
-                   'values, and those are tabulated in USB Type-C R1.3 Table&nbsp;4-32 ' +
-                   'alongside them. <strong>Read the threshold column before predicting ' +
-                   'what a sink does near an edge</strong> &mdash; inferring it from where ' +
-                   'the bands stop is exactly the kind of reasoning that produces a ' +
-                   'confident wrong answer. What this experiment shows on its own is ' +
-                   'narrower and still worth having: a resistive contamination of the same ' +
-                   'order as R<sub>d</sub> moves the advertisement by hundreds of ' +
-                   'millivolts, which is most of a band.' }
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('debug-quiz', {
+        exercises: [
+            { id: 'm25l3-q1', type: 'numeric', question: "CC voltage. Keep the example assumptions. Set Pull-up (kΩ) to 10. What result does the model predict in V?",
+              expected: 1.68874, tolerance: 0.01, unit: 'V',
+              hint: "In this resistor example a 5 V source feeds a 5.1 kΩ pull-down. Use the divider ratio.", solution: "Evaluate 25.5 / (Rp + 5.1) with 10 as the input. The result is about 1.68874 V. A controller can implement a current source. Determine advertised current with the specified thresholds and tolerances, never by interpolating this graph." },
+            { id: 'm25l3-q2', type: 'numeric', question: "Contract budget. Keep the example assumptions. Set Requested current (A) to 0.5. What result does the model predict in W?",
+              expected: 10, tolerance: 0.01, unit: 'W',
+              hint: "Multiply the agreed current by 20 V at the source. This is a contract ceiling for the example.", solution: "Evaluate 20 · I with 0.5 as the input. The result is about 10 W. Cable drop and conversion loss consume power. Extended Power Range operation requires compatible equipment and a suitable cable." },
+            { id: 'm25l3-q3', type: 'numeric', question: "Sink voltage after cable drop. Keep the example assumptions. Set Loop resistance (mΩ) to 250. What result does the model predict in V?",
+              expected: 19.25, tolerance: 0.01, unit: 'V',
+              hint: "Subtract current times the total conductor and connector resistance from 20 V.", solution: "Evaluate 20 − 0.003 · R with 250 as the input. The result is about 19.25 V. A constant-power input draws more current as voltage falls. Check undervoltage and current limits under load." },
+            { id: 'm25l3-q4', type: 'numeric', question: "Net current budget at the pack. Keep the example assumptions. Set System demand (W) to 55. What result does the model predict in A?",
+              expected: -0.15083, tolerance: 0.01, unit: 'A',
+              hint: "Take 90% of 19.7 V times 3 A at the converter output. Subtract the system load and divide the remainder by 12 V. Negative means a deficit.", solution: "Evaluate (53.19 − P) / 12 with 55 as the input. The result is about -0.15083 A. Actual charge current can be lower under thermal or cell constraints. A buck-boost stage changes mode as the rails cross." }
         ]
     });
 })();
