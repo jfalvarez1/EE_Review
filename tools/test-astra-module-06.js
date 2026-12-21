@@ -36,4 +36,38 @@ has(pass,[[191,104],[228,104],[228,200],[191,200]]);
 assert.equal(get(23,'High-side P').parts.find(p=>p.key==='pmos').rotate,180);
 assert(lesson(23).includes('gate must be at 14 V'));
 assert(!/500ns|Every MOSFET has/.test(lesson(23)));
+// Both legacy renderers use this geometry. The arrow marks the bulk,
+// so its direction must reverse with both channel type and mirroring.
+const svgSource=fs.readFileSync(path.join(__dirname,'../assets/schematic-svg.js'),'utf8');
+const geom=svgSource.match(/function enhancementFet\([\s\S]*?\n\}/);
+assert(geom,'shared MOSFET geometry');
+const makeFet=require('vm').runInNewContext('('+geom[0]+')');
+for(const compact of [true,false]) for(const p of [true,false]) for(const d of [1,-1]) {
+    const rail=d*(compact?15:20),end=compact?25:30;
+    const shape=makeFet(0,0,d,p,compact);
+    const hasLine=a=>shape.lines.some(b=>String(a)===String(b));
+    assert(hasLine([-20*d,0,-10*d,0]),'gate pin');
+    for(const y of [-1,1])assert(hasLine([rail,12*y,rail,end*y]),'external pins unchanged');
+    assert(hasLine([rail,0,rail,p?-12:12]),'body tied to source');
+    const bulk=makeFet(0,0,d,p,compact,true);
+    assert(!bulk.lines.some(([x,y,end])=>x===rail && y===0 && end===rail),'independent body pin');
+    const [tip,,base]=shape.arrow.match(/-?\d+/g).map(Number);
+    assert.equal(Math.sign(tip-base),p?d:-d,'bulk arrow from P to N');
+}
+for (const n of [18,19]) assert(!lesson(n).includes('<svg '),'replace legacy MOSFET drawings');
+assert(lesson(18).includes('same net') && !/Connect to ground planes/.test(lesson(18)));
+assert(lesson(19).includes('source return') && lesson(19).includes('AD.parallelPair()'));
+assert(lesson(7).includes('separateBody: true') && lesson(7).includes('[bodyX, gndY]'));
+assert(!lesson(8).includes('CS (bypass)'));
+const kit=fs.readFileSync(path.join(__dirname,'../assets/practical-schematics.js'),'utf8');
+const pair=kit.match(/AD\.parallelPair = function \(\) \{[\s\S]*?\n\};/);
+const context={AD:{},ComponentModels:{diagram:s=>s}};
+require('vm').runInNewContext(pair[0],context);
+const branches=context.AD.parallelPair();
+assert.equal(branches.parts.filter(p=>p.key==='nmos').length,2);
+assert.equal(branches.parts.filter(p=>p.key==='resistor').length,3);
+has(branches,[[264,30],[264,39]]);
+has(branches,[[264,89],[264,233],[183,233]]);
+for(const y of [142,268]) has(branches,[[123,y],[143,y]]);
+assert(lesson(18).includes('mosfet-plan.svg') && lesson(18).includes('mosfet-drain.svg'));
 console.log('PASS - MOSFET pins, common gate, SOA panels, switch references and body diodes.');

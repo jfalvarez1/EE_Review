@@ -14,6 +14,24 @@
  *   AD.Schematic.ceAmplifier(containerEl, { rc: '4.7k', re: '1k' });
  */
 
+// Two legacy APIs have different terminal grids. Use a single enhancement
+// MOSFET symbol, preserving each API's original external pin coordinates.
+// The body arrow points from P to N. It is not a drain-current arrow.
+function enhancementFet(x, y, dir, pType, compact = false, separateBody = false) {
+    const rail = compact ? 15 : 20, end = compact ? 25 : 30;
+    const gate = -10, channel = -4, tie = pType ? -12 : 12;
+    const X = d => x + d*dir;
+    const lines = [
+        [-20,0,gate,0], [gate,-16,gate,16],
+        [channel,-16,channel,-8], [channel,-4,channel,4], [channel,8,channel,16],
+        [channel,-12,rail,-12], [rail,-12,rail,-end],
+        [channel,12,rail,12], [rail,12,rail,end],
+        [channel,0,rail,0], ...(separateBody ? [] : [[rail,0,rail,tie]])
+    ].map(([a,b,c,d])=>[X(a),y+b,X(c),y+d]);
+    const tip = X(pType ? 10 : -1), base = X(pType ? 1 : 8);
+    return {lines, arrow: `M ${tip} ${y} L ${base} ${y-4} L ${base} ${y+4} Z`};
+}
+
 const SchematicLib = (() => {
     // ===== CONSTANTS =====
     const GRID = 5;           // Base grid unit (5px) - per methodology v2.2
@@ -1392,46 +1410,12 @@ const SchematicLib = (() => {
             const g = group({ stroke: color, strokeWidth: LINE_WIDTH, fill: 'none' });
             const dir = flip ? -1 : 1;
 
-            // Gate line (vertical)
-            g.appendChild(elem('line', { x1: x, y1: y - 18, x2: x, y2: y + 18 }));
-            // Gate lead
-            g.appendChild(elem('line', { x1: x - 20 * dir, y1: y, x2: x - 6 * dir, y2: y }));
-            g.appendChild(elem('line', { x1: x - 6 * dir, y1: y - 15, x2: x - 6 * dir, y2: y + 15 }));
-
-            // Channel (dashed for enhancement)
-            g.appendChild(elem('line', {
-                x1: x + 6 * dir, y1: y - 18,
-                x2: x + 6 * dir, y2: y - 8,
-                strokeDasharray: '3,2'
-            }));
-            g.appendChild(elem('line', {
-                x1: x + 6 * dir, y1: y - 4,
-                x2: x + 6 * dir, y2: y + 4,
-                strokeDasharray: '3,2'
-            }));
-            g.appendChild(elem('line', {
-                x1: x + 6 * dir, y1: y + 8,
-                x2: x + 6 * dir, y2: y + 18,
-                strokeDasharray: '3,2'
-            }));
-
-            // Drain (top)
-            g.appendChild(elem('line', { x1: x + 6 * dir, y1: y - 18, x2: x + 20 * dir, y2: y - 18 }));
-            g.appendChild(elem('line', { x1: x + 20 * dir, y1: y - 18, x2: x + 20 * dir, y2: y - 30 }));
-
-            // Source (bottom)
-            g.appendChild(elem('line', { x1: x + 6 * dir, y1: y + 18, x2: x + 20 * dir, y2: y + 18 }));
-            g.appendChild(elem('line', { x1: x + 20 * dir, y1: y + 18, x2: x + 20 * dir, y2: y + 30 }));
-
-            // Body connection to source
-            g.appendChild(elem('line', { x1: x + 6 * dir, y1: y, x2: x + 20 * dir, y2: y }));
-            g.appendChild(elem('line', { x1: x + 20 * dir, y1: y, x2: x + 20 * dir, y2: y + 18 }));
-
-            // Arrow (pointing INTO channel for N-channel - current flows in)
-            const arrowPath = flip
-                ? `M ${x + 12 * dir} ${y} l 6 -4 l 0 8 z`
-                : `M ${x + 12} ${y} l -6 -4 l 0 8 z`;
-            g.appendChild(elem('path', { d: arrowPath, fill: color, stroke: 'none' }));
+            const shape = enhancementFet(x,y,dir,false,false,options.separateBody);
+            if (options.separateBody) this.nodeRegistry.register(x+20*dir,y,null,'pin');
+            for (const [x1,y1,x2,y2] of shape.lines) {
+                g.appendChild(elem('line', {x1,y1,x2,y2}));
+            }
+            g.appendChild(elem('path', { d: shape.arrow, fill: color, stroke: 'none' }));
 
             // Label (component name like M1)
             if (label) {
@@ -1474,56 +1458,11 @@ const SchematicLib = (() => {
             const g = group({ stroke: color, strokeWidth: LINE_WIDTH, fill: 'none' });
             const dir = flip ? -1 : 1;
 
-            // Gate line (vertical)
-            g.appendChild(elem('line', { x1: x, y1: y - 18, x2: x, y2: y + 18 }));
-            // Gate lead
-            g.appendChild(elem('line', { x1: x - 20 * dir, y1: y, x2: x - 6 * dir, y2: y }));
-            g.appendChild(elem('line', { x1: x - 6 * dir, y1: y - 15, x2: x - 6 * dir, y2: y + 15 }));
-
-            // Channel (dashed for enhancement)
-            g.appendChild(elem('line', {
-                x1: x + 6 * dir, y1: y - 18,
-                x2: x + 6 * dir, y2: y - 8,
-                strokeDasharray: '3,2'
-            }));
-            g.appendChild(elem('line', {
-                x1: x + 6 * dir, y1: y - 4,
-                x2: x + 6 * dir, y2: y + 4,
-                strokeDasharray: '3,2'
-            }));
-            g.appendChild(elem('line', {
-                x1: x + 6 * dir, y1: y + 8,
-                x2: x + 6 * dir, y2: y + 18,
-                strokeDasharray: '3,2'
-            }));
-
-            // Source (top for PMOS)
-            g.appendChild(elem('line', { x1: x + 6 * dir, y1: y - 18, x2: x + 20 * dir, y2: y - 18 }));
-            g.appendChild(elem('line', { x1: x + 20 * dir, y1: y - 18, x2: x + 20 * dir, y2: y - 30 }));
-
-            // Drain (bottom for PMOS)
-            g.appendChild(elem('line', { x1: x + 6 * dir, y1: y + 18, x2: x + 20 * dir, y2: y + 18 }));
-            g.appendChild(elem('line', { x1: x + 20 * dir, y1: y + 18, x2: x + 20 * dir, y2: y + 30 }));
-
-            // Body connection to source (top)
-            g.appendChild(elem('line', { x1: x + 6 * dir, y1: y, x2: x + 20 * dir, y2: y }));
-            g.appendChild(elem('line', { x1: x + 20 * dir, y1: y, x2: x + 20 * dir, y2: y - 18 }));
-
-            // Arrow (pointing OUT of channel for P-channel - current flows out)
-            const arrowPath = flip
-                ? `M ${x + 12 * dir} ${y} l -6 -4 l 0 8 z`  // pointing right for flipped
-                : `M ${x + 12} ${y} l 6 -4 l 0 8 z`;        // pointing left for non-flipped
-            g.appendChild(elem('path', { d: arrowPath, fill: color, stroke: 'none' }));
-
-            // Bubble on gate to indicate P-type
-            g.appendChild(elem('circle', {
-                cx: x - 3 * dir,
-                cy: y,
-                r: 3,
-                fill: '#0b0f16',
-                stroke: color,
-                strokeWidth: LINE_WIDTH
-            }));
+            const shape = enhancementFet(x,y,dir,true);
+            for (const [x1,y1,x2,y2] of shape.lines) {
+                g.appendChild(elem('line', {x1,y1,x2,y2}));
+            }
+            g.appendChild(elem('path', { d: shape.arrow, fill: color, stroke: 'none' }));
 
             // Label (component name like M1)
             if (label) {
@@ -8677,30 +8616,14 @@ class SchematicSVGBuilder {
         const color = this.colors.component;
         const flip = facing === 'left' ? -1 : 1;
 
-        // Gate line (vertical)
-        this._push(`<line x1="${x - 20 * flip}" y1="${y}" x2="${x - 10 * flip}" y2="${y}" stroke="${color}" stroke-width="1.5"/>`);
-        // Gate bar (vertical)
-        this._push(`<line x1="${x - 10 * flip}" y1="${y - 15}" x2="${x - 10 * flip}" y2="${y + 15}" stroke="${color}" stroke-width="1.5"/>`);
-
-        // Channel
-        this._push(`<line x1="${x - 5 * flip}" y1="${y - 15}" x2="${x - 5 * flip}" y2="${y + 15}" stroke="${color}" stroke-width="1.5"/>`);
-
-        // Drain (top)
-        this._push(`<line x1="${x - 5 * flip}" y1="${y - 10}" x2="${x + 15 * flip}" y2="${y - 10}" stroke="${color}" stroke-width="1.5"/>`);
-        this._push(`<line x1="${x + 15 * flip}" y1="${y - 10}" x2="${x + 15 * flip}" y2="${y - 25}" stroke="${color}" stroke-width="1.5"/>`);
-
-        // Source (bottom)
-        this._push(`<line x1="${x - 5 * flip}" y1="${y + 10}" x2="${x + 15 * flip}" y2="${y + 10}" stroke="${color}" stroke-width="1.5"/>`);
-        this._push(`<line x1="${x + 15 * flip}" y1="${y + 10}" x2="${x + 15 * flip}" y2="${y + 25}" stroke="${color}" stroke-width="1.5"/>`);
-
-        // Body line
-        this._push(`<line x1="${x - 5 * flip}" y1="${y}" x2="${x + 5 * flip}" y2="${y}" stroke="${color}" stroke-width="1.5"/>`);
-        // Arrow to source (N-channel)
-        const arrowX = x + 5 * flip;
-        this._push(`<path d="M ${arrowX - 3} ${y + 7} L ${arrowX} ${y + 10} L ${arrowX - 3} ${y + 13}" stroke="${color}" stroke-width="1.5" fill="none"/>`);
+        const shape = enhancementFet(x,y,flip,false,true);
+        for (const [x1,y1,x2,y2] of shape.lines) {
+            this._push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="1.5"/>`);
+        }
+        this._push(`<path d="${shape.arrow}" stroke="none" fill="${color}"/>`);
 
         if (label) {
-            this.text(x + 25 * flip, y, label, { fontSize: 9 });
+            this.text(x + 25 * flip, y, label, { fontSize: 12, anchor: flip===1 ? 'start' : 'end' });
         }
 
         return this;
@@ -8711,28 +8634,14 @@ class SchematicSVGBuilder {
         const color = this.colors.component;
         const flip = facing === 'left' ? -1 : 1;
 
-        // Similar to NMOS but with circle on gate and arrow pointing away
-        this._push(`<line x1="${x - 20 * flip}" y1="${y}" x2="${x - 15 * flip}" y2="${y}" stroke="${color}" stroke-width="1.5"/>`);
-        this._push(`<circle cx="${x - 12 * flip}" cy="${y}" r="3" stroke="${color}" fill="none" stroke-width="1.5"/>`);
-        this._push(`<line x1="${x - 9 * flip}" y1="${y - 15}" x2="${x - 9 * flip}" y2="${y + 15}" stroke="${color}" stroke-width="1.5"/>`);
-
-        // Channel
-        this._push(`<line x1="${x - 5 * flip}" y1="${y - 15}" x2="${x - 5 * flip}" y2="${y + 15}" stroke="${color}" stroke-width="1.5"/>`);
-
-        // Source (top for PMOS)
-        this._push(`<line x1="${x - 5 * flip}" y1="${y - 10}" x2="${x + 15 * flip}" y2="${y - 10}" stroke="${color}" stroke-width="1.5"/>`);
-        this._push(`<line x1="${x + 15 * flip}" y1="${y - 10}" x2="${x + 15 * flip}" y2="${y - 25}" stroke="${color}" stroke-width="1.5"/>`);
-
-        // Drain (bottom for PMOS)
-        this._push(`<line x1="${x - 5 * flip}" y1="${y + 10}" x2="${x + 15 * flip}" y2="${y + 10}" stroke="${color}" stroke-width="1.5"/>`);
-        this._push(`<line x1="${x + 15 * flip}" y1="${y + 10}" x2="${x + 15 * flip}" y2="${y + 25}" stroke="${color}" stroke-width="1.5"/>`);
-
-        // Arrow pointing from source
-        const arrowX = x + 5 * flip;
-        this._push(`<path d="M ${arrowX + 3} ${y - 7} L ${arrowX} ${y - 10} L ${arrowX + 3} ${y - 13}" stroke="${color}" stroke-width="1.5" fill="none"/>`);
+        const shape = enhancementFet(x,y,flip,true,true);
+        for (const [x1,y1,x2,y2] of shape.lines) {
+            this._push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="1.5"/>`);
+        }
+        this._push(`<path d="${shape.arrow}" stroke="none" fill="${color}"/>`);
 
         if (label) {
-            this.text(x + 25 * flip, y, label, { fontSize: 9 });
+            this.text(x + 25 * flip, y, label, { fontSize: 12, anchor: flip===1 ? 'start' : 'end' });
         }
 
         return this;

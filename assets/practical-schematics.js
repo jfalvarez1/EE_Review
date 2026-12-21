@@ -370,6 +370,69 @@ if(typeof window!=='undefined' && window.FigureQuality?.responsivePlot){
 }
 })();
 
+// Example land pattern, top view. Gates on top copper, return on a second
+// layer. Both bars on each resistor are pads, with a body between them.
+AD.parallelBoard = function (balanced) {
+    const {svg,rect,circle,poly,line,text,INK:c} = GridArt;
+    const block=(x,y,w,h,fill,r=3)=>rect(x,y,w,h,{r,fill});
+    const route=(points,color,width=4,dash)=>poly(points,{color,width,dash});
+    const via=(x,y)=>circle(x,y,5,{color:c.wire,fill:c.bg,width:2});
+    const drive = balanced ? 102 : 37;
+    const ret = drive+32;
+    return svg(320,248,balanced?'Matched branches with local resistors and separate driver return':'Offset driver with a long shared source path',
+        block(4,4,312,240,'#0b3036',12),block(246,19,57,207,'#854428'),
+        text(275,126,'D',{bold:true}),
+        block(16,drive-15,66,64,c.bg),text(49,drive+5,'OUT',{color:c.warn}),
+        text(49,ret+5,'RET',{color:c.wire}),
+        route([[82,drive],[110,drive]],c.warn),
+        route([[82,ret],[balanced?139:144,ret]],c.wire,3,'5 4'),
+        [37,167].map((y,i)=>[
+            route([[110,drive],[110,y],[164,y]],c.warn),
+            block(156,y-6,35,12,c.steel),block(162,y-8,22,16,c.bg),
+            text(173,y-13,'Rg'+(i+1),{color:c.warn}),
+            route([[190,y],[222,y]],c.warn),
+            block(204,y-5,22,10,c.warn),
+            block(202,y+16,28,32,'#169b9c'),
+            [19,30,41].map(d=>block(210,y+d,15,7,c.steel)),
+            block(221,y-11,61,64,'#101a24',5),
+            text(250,y+14,'Q'+(i+1),{bold:true}),text(233,y+1,'G',{color:c.warn}),
+            text(233,y+39,'S',{color:c.wire}),
+            route([[balanced?139:144,ret],[balanced?139:144,y+32],[202,y+32]],c.wire,3,'5 4'),
+            via(205,y+32)
+        ]),
+        balanced ? [via(139,ret),circle(110,drive,4,{fill:c.warn})] :
+            [route([[144,69],[144,199]],'#1c9da7',9),via(144,69),via(144,199)],
+        // Redraw the top layer continuously above the return crossings.
+        route([[110,ret-8],[110,ret+8]],'#0b3036',8),
+        route([[110,ret-8],[110,ret+8]],c.warn),
+        route([[129,167],[151,167]],'#0b3036',10),
+        route([[127,167],[155,167]],c.warn),
+        text(160,237,balanced?'Centre feed · matched returns':'Offset feed · shared return',{bold:true}));
+};
+
+AD.parallelPair = function () {
+    return ComponentModels.diagram({
+        width:320,height:341,title:'Low-side NMOS pair with separate gate resistors and a series load',
+        parts:[
+            {key:'vcc',x:264,y:20,label:'V+',labelPos:'left'},
+            {key:'resistor',x:264,y:64,rotate:90,label:'Rload',labelPos:'left'},
+            {key:'nmos',x:168,y:142,label:'Q1',labelPos:'right'},
+            {key:'nmos',x:168,y:268,label:'Q2',labelPos:'right'},
+            {key:'port',x:21,y:204,rotate:180,label:'Drive',labelPos:'top'},
+            {key:'resistor',x:98,y:142,label:'Rg1',labelPos:'top'},
+            {key:'resistor',x:98,y:268,label:'Rg2',labelPos:'top'},
+            {key:'ground',x:183,y:199},{key:'ground',x:183,y:322}
+        ],
+        wires:[
+            [[264,30],[264,39]],[[264,89],[264,233],[183,233]],
+            [[183,107],[264,107]],[[183,177],[183,189]],[[183,303],[183,312]],
+            [[36,204],[54,204]],[[73,142],[54,142],[54,268],[73,268]],
+            [[123,142],[143,142]],[[123,268],[143,268]]
+        ],
+        dots:[[54,204],[264,107]]
+    });
+};
+
 // Output experiments shared by lessons that use the same transfer law.
 // Each is a separate, explicitly labelled example with its own component values.
 (function(root) {
