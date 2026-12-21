@@ -3,6 +3,12 @@
 const assert = require('assert'), fs = require('fs'), vm = require('vm');
 const host = {window:{}};
 vm.runInNewContext(fs.readFileSync('assets/schematic-normalize.js','utf8'),host);
+const {legacyPaint} = host.window.SchematicNormalizer;
+assert.equal(legacyPaint('#3498db',false),'#6ee7ff');
+assert.equal(legacyPaint('rgb(231, 76, 60)',true),'#fb7185');
+assert.equal(legacyPaint('#1e8449',true),'#34d399');
+assert.equal(legacyPaint('none',false),'none');
+assert.equal(legacyPaint('url(#arrow)',false),'url(#arrow)');
 const arrange = host.window.SchematicNormalizer.arrangeLabels;
 assert.equal(typeof arrange,'function','missing adaptive diagram labels');
 const line = (x,y,w,h=13) => ({x,y,w,h});

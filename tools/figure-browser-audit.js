@@ -49,6 +49,16 @@ function inspect() {
                 break;
             }
         }
+        if (e.matches('svg.circuit-diagram') && !e.querySelector('.cm-symbol') && !e.closest('.bv-panel')) {
+            if (e.dataset.figureStyle!=='course' || getComputedStyle(e).filter!=='none')
+                problems.push([name,'old style']);
+            const stale = [...e.querySelectorAll('text,line,path,polygon,polyline')].some(node=>{
+                const s=getComputedStyle(node);
+                const ink=node.localName==='text' ? s.fill : s.stroke;
+                return ['rgb(52, 152, 219)','rgb(231, 76, 60)','rgb(39, 174, 96)','rgb(79, 195, 247)','rgb(76, 175, 80)'].includes(ink);
+            });
+            if (stale) problems.push([name,'old ink']);
+        }
         const labels = [];
         for (const a of e.querySelectorAll('text')) {
             const box = a.getBoundingClientRect(), matrix = a.getScreenCTM();

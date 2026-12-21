@@ -29,4 +29,27 @@ assert.equal(context.calculateMOSFET(),null);
 assert(el('soa').innerHTML.includes('Short pulse'));
 const css=fs.readFileSync('assets/styles.css','utf8');
 assert(/#lesson-content \.card > canvas\s*\{[^}]*max-width:\s*100%/.test(css));
+{
+    const page=require('./test-diagram-geometry').render('lessons/module-07/lesson-13.html',undefined,true);
+    const field=k=>page.document.getElementById('par-'+k);
+    assert(field('pair').innerHTML.includes('cm-nmos') && field('pair').innerHTML.includes('Rg2'));
+    const {spec}=page.figures.get('par-stack');
+    assert.equal(spec.parts.filter(p=>p.key==='nmos').length,2);
+    assert.equal(spec.parts.filter(p=>p.key==='resistor').length,2);
+    assert.deepStrictEqual(require('./check-diagram-nets').checkDrawings('stack',[spec]).findings,[]);
+    for(const r of [5,10,15,20]){
+        field('r2').value=String(r);
+        field('r2')._listeners.get('input').forEach(fn=>fn());
+        const first=20*r/(10+r),second=20-first;
+        assert(field('split').innerHTML.includes(first.toFixed(2)+' A'));
+        assert(field('split').innerHTML.includes(second.toFixed(2)+' A'));
+        assert(field('loss').textContent.includes((first**2*.01+second**2*r/1000).toFixed(2)+' W'));
+    }
+    field('n').value='2.5';page.context.calculateParallel();
+    assert(field('results').textContent.includes('whole number'));
+    field('n').value='3';field('config').value='series';field('rds').value='0.01';
+    assert(Math.abs(page.context.calculateParallel().volts-240)<1e-8);
+    field('config').value='parallel';
+    assert(Math.abs(page.context.calculateParallel().amps-120)<1e-8);
+}
 console.log('PASS - SOA labels, gate charge units, separate drive loss, device heating and desktop canvas sizing.');

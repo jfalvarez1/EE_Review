@@ -376,7 +376,7 @@
         shell.className = 'schematic-scroll';
         const v = svg.viewBox && svg.viewBox.baseVal;
         if (v && v.width && !svg.hasAttribute('width') && !svg.closest('.bv-panel')) {
-            shell.style.maxWidth = Math.max(340,Math.round(1.35*v.width))+'px';
+            shell.style.maxWidth = Math.max(340,Math.round((svg.dataset.figureStyle ? 1.6 : 1.35)*v.width))+'px';
         }
         svg.parentNode.insertBefore(shell, svg);
         shell.appendChild(svg);
@@ -507,6 +507,53 @@
         }));
     }
 
+    // Bring hand-authored SVGs onto the same palette as GridArt. Read the
+    // source ink, retain the signal families and keep wiring geometry intact.
+    // Inline figures remain on the migration list until the model replaces them.
+    const figureInk = new Map(Object.entries({
+        '3498db':'6ee7ff','2980b9':'6ee7ff','4fc3f7':'6ee7ff','00bcd4':'6ee7ff',
+        '27ae60':'34d399','1e8449':'34d399','4caf50':'34d399','28a745':'34d399',
+        'e74c3c':'fb7185','ff6b6b':'fb7185','c0392b':'fb7185','dc3545':'fb7185',
+        'f39c12':'fbbf24','ff9800':'fbbf24','ffc107':'fbbf24','9b59b6':'bd9bff',
+        '8e44ad':'bd9bff','b0b0b0':'c1d0df','808080':'aebed0','888888':'aebed0',
+        '555555':'8299b3','444444':'8299b3','333333':'acbfd4'
+    }));
+    function legacyPaint(value, label) {
+        const rgb = hexToRgb(normaliseColour(value));
+        if (!rgb) return value;
+        const key = toHex(rgb).slice(1).toLowerCase();
+        if (figureInk.has(key)) return '#'+figureInk.get(key);
+        if (label && contrastVsBg(rgb) < 6) return '#d5e1ed';
+        return brighten('#'+key) || value;
+    }
+    function styleDiagram(svg) {
+        if (!svg.classList.contains('circuit-diagram') || svg.querySelector('.cm-symbol') || svg.closest('.bv-panel')) return;
+        svg.dataset.figureStyle='course';
+        for (const el of svg.querySelectorAll('line,path,circle,polyline,polygon,ellipse,rect,text,tspan,g')) {
+            const label = el.localName==='text' || el.localName==='tspan';
+            const stroke = el.getAttribute('stroke');
+            if (stroke && stroke!=='none') el.style.stroke=legacyPaint(stroke,false);
+            const fill = el.getAttribute('fill');
+            if (label) {
+                const original = fill || normaliseColour(getComputedStyle(el).fill);
+                if (!original || original==='none') continue;
+                const ink=legacyPaint(original,true);
+                // A light face (for example a small white instrument dial)
+                // still needs the original dark text picked by normalizeContrast.
+                const rgb=hexToRgb(ink);
+                if (rgb && (el.closest('[data-panel]') || contrast(rgb,backdrop(svg,el))>=MIN_CONTRAST)) el.style.fill=ink;
+                continue;
+            }
+            if (el.dataset.panel) {
+                el.style.fill='#16233a';
+            } else if (fill && fill!=='none') {
+                if (['#1a1a2e','#0d1117','#121212'].includes(fill.toLowerCase())) el.style.fill='#101b2b';
+                else if (figureInk.has(fill.slice(1).toLowerCase()) && (el.localName==='circle' || el.closest('marker') || el.localName==='polygon'))
+                    el.style.fill=legacyPaint(fill,false);
+            }
+        }
+    }
+
     function darkPanels(svg) {
         if (!svg.matches('svg.circuit-diagram') || svg.querySelector('.cm-symbol')) return;
         // Light note boxes scattered through the older inline figures can be
@@ -582,7 +629,7 @@
             if (style.visibility === 'hidden') continue;
             const pixels = parseFloat(style.fontSize)*Math.hypot(m.c,m.d);
             if (!(pixels>0)) continue;
-            const factor = Math.max(1,12/pixels);
+            const factor = Math.max(1,(svg.dataset.figureStyle ? 13 : 12)/pixels);
             if (b.w*factor > width-6 && !m.b && !m.c && !el.closest('.bv-panel')) {
                 wrapCaption(el,(width-12)/(Math.abs(m.a)*factor));
                 b = rect(el.getBoundingClientRect());
@@ -660,6 +707,7 @@
                 darkPanels(svg);
                 normalizeContrast(svg);
                 darkInk(svg);
+                styleDiagram(svg);
                 fitContent(svg);
                 containDrawing(svg);
             }
@@ -707,5 +755,5 @@
         });
     }
 
-    window.SchematicNormalizer = { run, normalizeContrast, brighten, fitContent, arrangeLabels };
+    window.SchematicNormalizer = { run, normalizeContrast, brighten, fitContent, arrangeLabels, legacyPaint };
 })();
