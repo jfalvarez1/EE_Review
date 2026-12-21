@@ -47,9 +47,13 @@
             </div>
         </div>
 
-        <div class="canvas-wrap">
-            <canvas id="buck-canvas" width="980" height="280"></canvas>
+        <div class="response-pair">
+            <div id="buck-circuit"></div>
+            <div class="ga-figure" id="buck-scope"></div>
         </div>
+        <p id="buck-state" class="results" aria-live="polite"></p>
+        <p>The high-side and low-side drives GH and GL alternate. The amber trace is the node between the switches. This ideal step-down example assumes continuous current, with inductance resized to twice the boundary value at each setting.</p>
+        <p>The cyan trace shows the rise above the output trough for a 47 µF ideal capacitor. Integrate capacitor current over each switching period. Assume constant load current and small ripple. ESR, switch losses and ringing are omitted. See <a href="https://www.ti.com/lit/an/slva477c/slva477c.pdf" target="_blank" rel="noopener">TI’s buck design guide</a>.</p>
 
         <div class="kv">
             <div class="box">
@@ -65,7 +69,7 @@
                 <div class="v mono" id="buck-dil">—</div>
             </div>
             <div class="box">
-                <div class="k">Efficiency (est)</div>
+                <div class="k">L used (2 × boundary)</div>
                 <div class="v mono" id="buck-eff">—</div>
             </div>
         </div>
@@ -75,7 +79,7 @@
         <h3>Buck Converter Topology</h3>
         <p>The synchronous buck uses two MOSFETs: high-side (HS) connects input to switch node, low-side (LS) provides freewheeling path:</p>
 
-        <div id="buck-schematic" style="margin: 20px auto; max-width: 620px;"></div>
+
 
         <div class="kv">
             <div class="box">
@@ -132,9 +136,8 @@
         </div>
 
         <h4>CCM vs DCM Inductor Current Waveforms</h4>
-        <div class="canvas-wrap" style="max-width: 600px; margin: 15px auto;">
-            <canvas id="ccm-dcm-canvas" width="580" height="200"></canvas>
-        </div>
+        <div class="ga-figure" id="buck-modes"></div>
+        <p>With diode emulation, current stays at zero until the next cycle. A synchronous stage in forced continuous mode can instead allow reverse current.</p>
         <p style="text-align: center; font-size: 13px; opacity: 0.7;">Left: CCM (IL never reaches zero) | Right: DCM (IL reaches zero each cycle)</p>
     </div>
 
@@ -218,367 +221,81 @@
 
 <script>
 (function() {
-    const canvas = document.getElementById('buck-canvas');
-    const ctx = canvas.getContext('2d');
-
-    function update() {
-        const vin = AD.num('buck-vin');
-        const vout = AD.num('buck-vout');
-        const iout = AD.num('buck-iout');
-        const fsw = AD.num('buck-fsw') * 1000;
-
-        document.getElementById('buck-vin-val').textContent = vin + 'V';
-        document.getElementById('buck-vout-val').textContent = vout.toFixed(1) + 'V';
-        document.getElementById('buck-iout-val').textContent = iout.toFixed(1) + 'A';
-        document.getElementById('buck-fsw-val').textContent = (fsw/1000).toFixed(0) + 'kHz';
-
-        // Clamp vout to vin
-        const voutActual = Math.min(vout, vin * 0.95);
-        const D = voutActual / vin;
-
-        // Critical inductance for CCM
-        const Lcrit = voutActual * (1 - D) / (2 * iout * fsw);
-
-        // Use 2x critical for design margin
-        const L = Lcrit * 2;
-
-        // Inductor ripple current
-        const deltaIL = voutActual * (1 - D) / (L * fsw);
-
-        // Estimated efficiency (simplified)
-        const eff = 100 * (0.95 - 0.02 * (vin - voutActual) / vin);
-
-        document.getElementById('buck-duty').textContent = (D * 100).toFixed(1) + '%';
-        document.getElementById('buck-lmin').textContent = AD.fmtUnit(Lcrit, 'H');
-        document.getElementById('buck-dil').textContent = AD.fmtUnit(deltaIL, 'A') + ' pk-pk';
-        document.getElementById('buck-eff').textContent = eff.toFixed(1) + '%';
-
-        plotWaveforms(D, iout, deltaIL, vin, voutActual, fsw);
-    }
-
-    function plotWaveforms(D, iout, deltaIL, vin, vout, fsw) {
-        const w = canvas.width;
-        const h = canvas.height;
-
-        AD.drawGrid(ctx, w, h, 10, 8);
-
-        const N = 500;
-        const cycles = 3;
-
-        // Switch node voltage (VSW)
-        const vsw = [];
-        // Inductor current
-        const iL = [];
-
-        for (let i = 0; i < N; i++) {
-            const phase = (i / N * cycles) % 1;
-
-            // VSW
-            vsw.push(phase < D ? vin : 0);
-
-            // IL (triangular)
-            const iBase = iout - deltaIL/2;
-            if (phase < D) {
-                iL.push(iBase + (phase / D) * deltaIL);
-            } else {
-                iL.push(iBase + deltaIL - ((phase - D) / (1 - D)) * deltaIL);
-            }
-        }
-
-        // Plot VSW (top half)
-        ctx.save();
-        ctx.strokeStyle = 'rgba(110, 231, 255, 0.9)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        vsw.forEach((v, i) => {
-            const x = (i / N) * w;
-            const y = h * 0.05 + (1 - v / vin) * h * 0.35;
-            if (i === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-        });
-        ctx.stroke();
-        ctx.restore();
-
-        // Plot IL (bottom half)
-        const iMax = iout + deltaIL;
-        const iMin = Math.max(0, iout - deltaIL);
-        ctx.save();
-        ctx.strokeStyle = 'rgba(52, 211, 153, 0.9)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        iL.forEach((i, idx) => {
-            const x = (idx / N) * w;
-            const y = h * 0.55 + (1 - (i - iMin) / (iMax - iMin + 0.1)) * h * 0.4;
-            if (idx === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-        });
-        ctx.stroke();
-        ctx.restore();
-
-        // Labels
-        ctx.save();
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
-        ctx.font = '12px ui-sans-serif';
-        ctx.fillStyle = 'rgba(110, 231, 255, 0.9)';
-        ctx.fillText('VSW (0 to Vin)', 10, 25);
-        ctx.fillStyle = 'rgba(52, 211, 153, 0.9)';
-        ctx.fillText('IL (inductor current)', 10, h * 0.55 + 20);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
-        ctx.fillText(`D = ${(D*100).toFixed(0)}%  |  3 switching cycles shown`, w - 250, 25);
-        ctx.restore();
-    }
-
-    ['buck-vin', 'buck-vout', 'buck-iout', 'buck-fsw'].forEach(id => {
-        document.getElementById(id).addEventListener('input', update);
+    const prefix='buck';
+    const el=k=>document.getElementById(prefix+'-'+k);
+    const read=(k,unit,scale=1)=>{
+        const v=Number(el(k).value);
+        el(k+'-val').textContent=v+' '+unit;
+        return v*scale;
+    };
+    const print=(k,v)=>{el(k).textContent=v;};
+    const row=(label,unit,points)=>({label,unit,points});
+    el('circuit').innerHTML=ComponentModels.diagram({
+        width: 316, height: 290, title: "Synchronous buck with separate upper and lower gate drives",
+        parts: [
+            {key: "port", x: 27, y: 35, label: "Vin", labelPos: "bottom", rotate: 180},
+            {key: "port", x: 26, y: 91, label: "GH", labelPos: "bottom", rotate: 180},
+            {key: "port", x: 26, y: 205, label: "GL", labelPos: "top", rotate: 180},
+            {key: "nmos", x: 83, y: 91},
+            {key: "nmos", x: 83, y: 205},
+            {key: "ground", x: 98, y: 265},
+            {key: "inductor", x: 158, y: 148, label: "L", labelPos: "top"},
+            {key: "capacitor", x: 214, y: 206, label: "Co", labelPos: "left", rotate: 90},
+            {key: "resistor", x: 275, y: 206, label: "RL", labelPos: "left", rotate: 90},
+            {key: "ground", x: 214, y: 265},
+            {key: "ground", x: 275, y: 265},
+            {key: "port", x: 296, y: 148, label: "Vo", labelPos: "top"}
+        ],
+        wires: [
+            [[42,35], [98,35], [98,56]],
+            [[41,91], [58,91]],
+            [[98,126], [98,170]],
+            [[41,205], [58,205]],
+            [[98,240], [98,255]],
+            [[98,148], [133,148]],
+            [[183,148], [281,148]],
+            [[214,148], [214,181]],
+            [[214,231], [214,255]],
+            [[275,148], [275,181]],
+            [[275,231], [275,255]]
+        ],
+        dots: [[98,148],[214,148],[275,148]]
     });
-
+    function reject(message){
+        for(const key of ['duty','lmin','eff','dil'])print(key,'—');
+        print('state',message);
+        el('scope').innerHTML='';
+        return null;
+    }
+    function update(){
+        const vin=read('vin','V'),vo=read('vout','V');
+        const load=read('iout','A'),f=read('fsw','kHz',1000);
+        if(vo>=vin) return reject('For step-down operation choose an output below the input.');
+        const d=vo/vin,lc=vo*(1-d)/(2*load*f),di=load;
+        print('lmin',AD.fmtUnit(lc,'H'));
+        print('dil',AD.fmtUnit(di,'A')+' p-p');
+        print('eff',AD.fmtUnit(2*lc,'H'));
+        const avg=load,peak=1.5*load,vds=vin;
+        const pulses=[vin,0],currents=[[-di/2,di/2],[di/2,-di/2]];
+        print('duty',(100*d).toFixed(1)+'%');
+        const {graph,pp}=GridArt.switchScope('Switch voltage and output ripple for two periods',f,d,pulses,currents,47e-6);
+        const large=pp>0.1*vo;
+        el('scope').innerHTML=large?'':graph;
+        print('state',large?'Ripple exceeds the 10% display limit. Check the full switching model.':
+            'Vo ≈ '+vo.toFixed(1)+' V · Ripple ≈ '+Number((pp*1000).toPrecision(4))+' mV peak to peak');
+        return large?null:{d,avg,peak,vds,pp};
+    }
+    for(const key of ['vin','vout','iout','fsw'])el(key).addEventListener('input',update);
+    window.buckResponse=update;
     update();
-
-    // Buck Converter Schematic
-    (function() {
-        const container = document.getElementById('buck-schematic');
-        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('width', '600');
-        svg.setAttribute('height', '260');
-        svg.setAttribute('viewBox', '0 0 600 260');
-        svg.innerHTML = `
-            <style>
-                .wire { stroke: rgba(110, 231, 255, 0.9); stroke-width: 2; fill: none; }
-                .comp { stroke: rgba(110, 231, 255, 0.9); stroke-width: 2; fill: none; }
-                .lbl { fill: rgba(255,255,255,0.85); font: 12px ui-sans-serif; }
-                .sig { fill: rgba(52,211,153,0.9); font: 11px ui-sans-serif; }
-                .pmos { fill: rgba(251,146,60,0.15); stroke: rgba(251,146,60,0.9); stroke-width: 2; }
-                .nmos { fill: rgba(110,231,255,0.1); stroke: rgba(110,231,255,0.9); stroke-width: 2; }
-                .gnd { stroke: rgba(110, 231, 255, 0.9); stroke-width: 2; }
-            </style>
-
-            <!-- Vin -->
-            <text x="40" y="35" class="lbl">Vin</text>
-            <line x1="60" y1="30" x2="100" y2="30" class="wire"/>
-
-            <!-- Input capacitor -->
-            <line x1="100" y1="30" x2="100" y2="50" class="wire"/>
-            <line x1="90" y1="50" x2="110" y2="50" class="comp"/>
-            <line x1="90" y1="58" x2="110" y2="58" class="comp"/>
-            <line x1="100" y1="58" x2="100" y2="80" class="wire"/>
-            <text x="115" y="58" class="lbl" style="font-size:10px;">Cin</text>
-
-            <!-- Input ground -->
-            <line x1="85" y1="80" x2="115" y2="80" class="gnd"/>
-
-            <!-- Main Vin rail -->
-            <line x1="100" y1="30" x2="200" y2="30" class="wire"/>
-
-            <!-- High-Side MOSFET (HS) -->
-            <rect x="180" y="40" width="40" height="50" class="nmos" rx="3"/>
-            <text x="185" y="60" class="lbl" style="font-size:10px;">HS</text>
-            <text x="183" y="75" class="lbl" style="font-size:9px;">NMOS</text>
-            <line x1="200" y1="30" x2="200" y2="40" class="wire"/>
-            <line x1="200" y1="90" x2="200" y2="120" class="wire"/>
-
-            <!-- Gate driver HS -->
-            <line x1="180" y1="65" x2="150" y2="65" class="wire" style="stroke:rgba(251,146,60,0.7);"/>
-            <text x="130" y="60" class="lbl" style="font-size:10px;">GH</text>
-
-            <!-- Switch node -->
-            <circle cx="200" cy="120" r="4" fill="rgba(52,211,153,0.9)"/>
-            <text x="210" y="115" class="sig">SW</text>
-
-            <!-- Low-Side MOSFET (LS) -->
-            <rect x="180" y="130" width="40" height="50" class="nmos" rx="3"/>
-            <text x="188" y="150" class="lbl" style="font-size:10px;">LS</text>
-            <text x="183" y="165" class="lbl" style="font-size:9px;">NMOS</text>
-            <line x1="200" y1="120" x2="200" y2="130" class="wire"/>
-            <line x1="200" y1="180" x2="200" y2="210" class="wire"/>
-
-            <!-- Gate driver LS -->
-            <line x1="180" y1="155" x2="150" y2="155" class="wire" style="stroke:rgba(251,146,60,0.7);"/>
-            <text x="130" y="150" class="lbl" style="font-size:10px;">GL</text>
-
-            <!-- Ground for LS -->
-            <line x1="185" y1="210" x2="215" y2="210" class="gnd"/>
-            <line x1="190" y1="215" x2="210" y2="215" class="gnd"/>
-            <line x1="195" y1="220" x2="205" y2="220" class="gnd"/>
-
-            <!-- Inductor from SW to Vout -->
-            <line x1="200" y1="120" x2="270" y2="120" class="wire"/>
-
-            <!-- Inductor symbol (coil) -->
-            <path d="M 270 120
-                     Q 285 105, 300 120
-                     Q 315 135, 330 120
-                     Q 345 105, 360 120
-                     Q 375 135, 390 120"
-                  class="comp" fill="none"/>
-            <text x="315" y="100" class="lbl">L</text>
-
-            <!-- Vout node -->
-            <line x1="390" y1="120" x2="500" y2="120" class="wire"/>
-            <circle cx="450" cy="120" r="4" fill="rgba(52,211,153,0.9)"/>
-            <text x="510" y="125" class="lbl">Vout</text>
-
-            <!-- Output capacitor -->
-            <line x1="450" y1="120" x2="450" y2="150" class="wire"/>
-            <line x1="440" y1="150" x2="460" y2="150" class="comp"/>
-            <line x1="440" y1="158" x2="460" y2="158" class="comp"/>
-            <line x1="450" y1="158" x2="450" y2="190" class="wire"/>
-            <text x="465" y="158" class="lbl" style="font-size:10px;">Cout</text>
-
-            <!-- Output ground -->
-            <line x1="435" y1="190" x2="465" y2="190" class="gnd"/>
-            <line x1="440" y1="195" x2="460" y2="195" class="gnd"/>
-            <line x1="445" y1="200" x2="455" y2="200" class="gnd"/>
-
-            <!-- Load -->
-            <line x1="500" y1="120" x2="500" y2="140" class="wire"/>
-            <rect x="485" y="140" width="30" height="50" class="comp"/>
-            <text x="492" y="170" class="lbl" style="font-size:10px;">Load</text>
-            <line x1="500" y1="190" x2="500" y2="210" class="wire"/>
-            <line x1="485" y1="210" x2="515" y2="210" class="gnd"/>
-
-            <!-- Feedback arrow -->
-            <line x1="450" y1="130" x2="450" y2="230" class="wire" style="stroke:rgba(52,211,153,0.5);stroke-dasharray:4,4;"/>
-            <line x1="450" y1="230" x2="80" y2="230" class="wire" style="stroke:rgba(52,211,153,0.5);stroke-dasharray:4,4;"/>
-            <polygon points="80,230 90,225 90,235" fill="rgba(52,211,153,0.5)"/>
-            <text x="230" y="245" class="sig" style="font-size:10px;">Feedback to Controller</text>
-
-            <!-- Controller block -->
-            <rect x="20" y="130" width="70" height="50" rx="5" style="fill:rgba(110,231,255,0.1);stroke:rgba(110,231,255,0.6);"/>
-            <text x="30" y="155" class="lbl" style="font-size:10px;">PWM</text>
-            <text x="25" y="170" class="lbl" style="font-size:10px;">Controller</text>
-
-            <!-- Annotations -->
-            <text x="25" y="250" class="lbl" style="font-size:10px;opacity:0.7;">Vout = Vin × D</text>
-        `;
-        container.appendChild(svg);
-    })();
-
-    // CCM vs DCM waveform comparison
-    (function() {
-        const canvas = document.getElementById('ccm-dcm-canvas');
-        const ctx = canvas.getContext('2d');
-        const w = canvas.width, h = canvas.height;
-
-        ctx.fillStyle = 'var(--panel)';
-        ctx.fillRect(0, 0, w, h);
-
-        const margin = 30;
-        const plotW = (w - 3 * margin) / 2;
-        const plotH = h - 2 * margin;
-
-        // Draw both plots
-        function drawILWaveform(offsetX, isCCM) {
-            const x0 = offsetX;
-            const y0 = margin;
-
-            // Grid
-            ctx.strokeStyle = 'rgba(255,255,255,0.1)';
-            ctx.lineWidth = 1;
-            for (let i = 0; i <= 4; i++) {
-                const y = y0 + (i / 4) * plotH;
-                ctx.beginPath();
-                ctx.moveTo(x0, y);
-                ctx.lineTo(x0 + plotW, y);
-                ctx.stroke();
-            }
-
-            // Zero line
-            const zeroY = isCCM ? y0 + plotH * 0.85 : y0 + plotH * 0.9;
-            ctx.strokeStyle = 'rgba(255,255,255,0.3)';
-            ctx.beginPath();
-            ctx.moveTo(x0, zeroY);
-            ctx.lineTo(x0 + plotW, zeroY);
-            ctx.stroke();
-
-            // Labels
-            ctx.fillStyle = 'rgba(255,255,255,0.6)';
-            ctx.font = '10px ui-sans-serif';
-            ctx.fillText('0', x0 - 12, zeroY + 3);
-            ctx.fillText('IL', x0 - 15, y0 + plotH * 0.4);
-
-            // Waveform
-            ctx.strokeStyle = 'rgba(52, 211, 153, 0.9)';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-
-            const D = 0.4; // Duty cycle
-            const cycles = 3;
-
-            for (let i = 0; i <= 200; i++) {
-                const t = i / 200;
-                const phase = (t * cycles) % 1;
-
-                let iNorm;
-                if (isCCM) {
-                    // CCM: IL oscillates around Iavg, never reaches zero
-                    const iAvg = 0.5;
-                    const ripple = 0.3;
-                    if (phase < D) {
-                        iNorm = iAvg - ripple/2 + (phase / D) * ripple;
-                    } else {
-                        iNorm = iAvg + ripple/2 - ((phase - D) / (1 - D)) * ripple;
-                    }
-                } else {
-                    // DCM: IL reaches zero, then stays zero until next cycle
-                    const ipk = 0.7;
-                    const D2 = 0.35; // Time to discharge to zero
-                    if (phase < D) {
-                        iNorm = (phase / D) * ipk;
-                    } else if (phase < D + D2) {
-                        iNorm = ipk - ((phase - D) / D2) * ipk;
-                    } else {
-                        iNorm = 0;
-                    }
-                }
-
-                const x = x0 + t * plotW;
-                const y = zeroY - iNorm * plotH * 0.7;
-
-                if (i === 0) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
-            }
-            ctx.stroke();
-
-            // Title
-            ctx.fillStyle = 'rgba(110, 231, 255, 0.9)';
-            ctx.font = '12px ui-sans-serif';
-            ctx.fillText(isCCM ? 'CCM (Continuous)' : 'DCM (Discontinuous)', x0 + plotW/2 - 50, y0 - 10);
-
-            // DCM zero region annotation
-            if (!isCCM) {
-                ctx.fillStyle = 'rgba(251, 146, 60, 0.2)';
-                const startX = x0 + (D + 0.35) / cycles * plotW;
-                const endX = x0 + (1) / cycles * plotW;
-                ctx.fillRect(startX, zeroY - 5, endX - startX, 10);
-                ctx.fillStyle = 'rgba(251, 146, 60, 0.7)';
-                ctx.font = '9px ui-sans-serif';
-                ctx.fillText('IL=0', startX + 5, zeroY - 10);
-            }
-        }
-
-        // Draw CCM on left
-        drawILWaveform(margin, true);
-        // Draw DCM on right
-        drawILWaveform(margin * 2 + plotW, false);
-    })();
-
-    
-
-    new ChecklistWidget('checklist-container', {
-        lessonKey: 'm13l2',
-        items: [
-            'Know Vout = Vin × D for ideal buck in CCM',
-            'Calculate duty cycle D = Vout/Vin',
-            'Understand CCM (IL never zero) vs DCM (IL reaches zero)',
-            'Calculate minimum inductance: Lcrit = Vout(1-D)/(2×Iout×fsw)',
-            'Calculate inductor ripple current: ΔIL = Vout(1-D)/(L×fsw)',
-            'Know switching losses vs conduction losses trade-off',
-            'Understand dead-time requirement for synchronous buck',
-            'Select inductor with Isat > Ipeak and low DCR',
-            'Know output capacitor ESR affects ripple voltage',
-            'Understand minimum on-time limits at high Vin/Vout ratios'
-        ]
-    });
+    const A=GridArt, C=A.INK;
+    el('modes').innerHTML=A.svg(316,181,'Inductor current over one period with and without a zero interval',
+        A.text(158,20,'Inductor current · one cycle',{size:14}),
+        A.text(47,54,'CCM',{color:C.wire}),A.text(47,130,'DCM',{color:C.warn}),
+        A.line(90,86,299,86),A.line(90,162,299,162),
+        A.poly([[90,69],[168,36],[299,69]],{color:C.wire,width:2.2}),
+        A.poly([[90,162],[168,103],[254,162],[299,162]],{color:C.warn,width:2.2}),
+        A.text(69,89,'0'),A.text(69,165,'0'));
 
     // Progressive Exercises - Buck Converter (Level 1-4)
     const container = document.getElementById('exercise-container');

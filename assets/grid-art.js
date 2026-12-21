@@ -276,8 +276,57 @@
         show();
     }
 
+    // Two time tracks share an x axis. Each series is [time fraction, physical value].
+    // Repeated x values preserve vertical switching edges with no interpolation.
+    function scope(title, duration, tracks) {
+        if(tracks.length!==2) throw Error('A scope needs two tracks');
+        const layers=[];
+        for(const [i,series] of tracks.entries()){
+            const {points,label,unit,range}=series;
+            const color=i?INK.wire:INK.warn, top=36+i*124;
+            const values=points.map(p=>p[1]);
+            if(points.length<2 || points.some(([t,v])=>!Number.isFinite(t+v)||t<0||t>1))
+                throw Error('Invalid waveform sample');
+            const lo=range?range[0]:Math.min(...values),hi=range?range[1]:Math.max(...values);
+            const span=hi-lo || Math.max(Math.abs(lo)*0.05,0.01);
+            const y=v=>top+37-70*(v-(lo+hi)/2)/span;
+            const fmt=v=>Number(v.toPrecision(4)).toString();
+            layers.push(text(16,top-12,label+' ('+unit+')',{anchor:'start',size:14,color,bold:true}));
+            for(let j=0;j<=4;j++) layers.push(line(65+58*j,top,65+58*j,top+74,{width:1,color:INK.faint}));
+            for(const v of hi===lo?[lo]:[lo,hi]) layers.push(
+                text(56,y(v)+4,fmt(v),{anchor:'end',size:13}),line(65,y(v),297,y(v),{width:1,color:INK.faint}));
+            layers.push(poly(points.map(([t,v])=>[65+232*t,y(v)]),{color,width:2.2,mark:i?'output':'input'}));
+        }
+        return svg(316,273,title,layers,text(181,260,duration,{size:13,color:INK.soft}));
+    }
+
+    // Two linear capacitor-current intervals per period. Integrate charge exactly
+    // within each interval. Include the current zeroes to capture voltage extrema.
+    function switchScope(title, f, d, voltage, currents, capacitance) {
+        let q=0;
+        const samples=[], pulses=[];
+        for(let cycle=0;cycle<2;cycle++){
+            for(const [i,[a,b]] of currents.entries()){
+                const dt=(i?1-d:d), start=cycle+(i?d:0);
+                const positions=Array.from({length:41},(_,j)=>j/40);
+                if(a*b<0) positions.push(a/(a-b));
+                for(const u of positions.sort((a,b)=>a-b)){
+                    samples.push([(start+dt*u)/2,(q+dt*(a*u+(b-a)*u*u/2))/(f*capacitance)]);
+                }
+                q+=dt*(a+b)/2;
+                pulses.push([start/2,voltage[i]],[(start+dt)/2,voltage[i]]);
+            }
+        }
+        const vv=samples.map(p=>p[1]),min=Math.min(...vv),max=Math.max(...vv);
+        const graph=scope(title,'Time   0 to '+Number((2e6/f).toPrecision(4))+' µs',[
+            {label:'Switch node',unit:'V',points:pulses},
+            {label:'Output above trough',unit:'mV',points:samples.map(([t,v])=>[t,1000*(v-min)])}
+        ]);
+        return {graph,pp:max-min};
+    }
+
     const api = {
-        textScale, redraw, prediction,
+        textScale, redraw, prediction, scope, switchScope,
         INK, text, head, line, path, poly, rect, circle, dim, box, ground, water, hang, insulator, strain,
         truck, person, loco, boat, sailboat, mast, tower, phases, shields, earth, svg, panels, steps
     };
