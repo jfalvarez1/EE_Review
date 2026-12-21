@@ -166,6 +166,33 @@
         </div>
     </div>
 
+    <div class="card">
+        <h3>Follow a real trace with a DC probe</h3>
+        <p>Slide the gold dot from A to B. How much voltage would a uniform copper strip lose along this route? Compare the ten routed segments with the dashed shortcut.</p>
+        <div class="ga-figure" id="pcb-field"></div>
+        <div class="controls">
+            <div class="c6">
+                <label for="probe">Probe along route</label>
+                <input type="range" id="probe" min="0" max="100" step="1" value="50">
+                <span class="range-value" id="probe-val">50%</span>
+            </div>
+            <div class="c6">
+                <label for="test-ma">Test current from A to B</label>
+                <input type="range" id="test-ma" min="2" max="20" step="1" value="10">
+                <span class="range-value" id="test-ma-val">10 mA</span>
+            </div>
+        </div>
+        <p><strong>From the board file.</strong> The Tiny Tapeout 4+ demo (rev 0.9.4) routes
+        /RP2040/QSPI_SD2 on front copper at 0.20 mm width. A is U6 pad 54 and B is U5 pad 3.
+        The detour through R35 pad 2 adds about 50% to the straight distance. The shortcut only measures the gap.</p>
+        <p class="fig-note"><strong>Model assumptions.</strong> Use the centreline as an isolated strip
+        with 35 µm copper at 20 °C and the resistivity above. The test current is hypothetical.
+        Pad spreading, R35 loading, the return path and switching effects are excluded.
+        For signal quality, check the complete interconnect and its return.</p>
+        <p class="fig-note">Sources &middot; <a href="https://gitlab.com/kicad/code/kicad/-/tree/10.0.8/demos/tiny_tapeout">KiCad 10.0.8 Tiny Tapeout demo</a>,
+        tinytapeout-demo.kicad_pcb, net 99 &middot; <a href="https://www.ti.com/lit/an/slua236/slua236.pdf">TI DN-71</a>, p. 1, copper resistance.</p>
+    </div>
+
     <!-- ================================================================= -->
     <div class="card">
         <h3>Interactive: trace sizing</h3>
@@ -405,6 +432,58 @@
     </div>
 
 </div>
+
+<script>
+(function () {
+    'use strict';
+    const {INK:c,svg,panels,line,text,circle,poly}=GridArt;
+    const el=id=>document.getElementById(id);
+    // KiCad coordinates in mm. Ordered by shared endpoints from U6 to U5.
+    const points=[
+        [80.7,110.5625],[80.7,109.374426],[80.314742,108.989167],
+        [80.314742,108.984058],[78.860684,107.53],[70.03,107.53],
+        [69.26,106.76],[69.26,105.465],[69.425,105.3],[70.735,105.3],[70.9,105.135]
+    ];
+    const dist=([x,y],[u,v])=>Math.hypot(x-u,y-v);
+    const lengths=points.slice(1).map((p,i)=>dist(points[i],p));
+    const total=lengths.reduce((a,b)=>a+b,0);
+    const gap=dist(points[0],points[10]);
+    const map=([x,y])=>[40+20*(x-69.26),54+20*(y-105.135)];
+    const path=points.map(map);
+    function draw(){
+        const pct=Number(el('probe').value), ma=Number(el('test-ma').value);
+        el('probe-val').textContent=pct+'%';
+        el('test-ma-val').textContent=ma+' mA';
+        const distance=total*pct/100;
+        let rest=distance, j=0;
+        while(j<lengths.length-1 && rest>lengths[j])rest-=lengths[j++];
+        const dot=path[j].map((v,i)=>v+(path[j+1][i]-v)*rest/lengths[j]);
+        const route=svg(310,222,'Front copper from U6 to U5 with movable probe',
+            text(155,23,'QSPI_SD2  ·  0.20 mm wide',{bold:true,size:15}),
+            line(...path[0],...path[10],{dash:'4 5',color:c.soft}),
+            poly(path,{width:4,color:c.wire}),
+            [0,7,10].map(i=>circle(...path[i],5,{fill:c.wire})),
+            text(287,168,'A',{bold:true}),text(92,59,'B',{bold:true}),
+            text(38,44,'R35'),circle(...dot,7,{fill:c.warn,color:c.bg,width:2,mark:'probe'}),
+            line(92,161,132,161,{width:3}),text(112,180,'2 mm'),
+            text(155,208,total.toFixed(2)+' mm routed  ·  '+gap.toFixed(2)+' mm gap',{color:c.wire}));
+        // mA times milliohms gives microvolts.
+        const end=ma*(1.72e-8/35e-6)*1000*total/0.20;
+        const drop=end*pct/100, y=v=>166-120*v/900;
+        const chart=svg(310,222,'Estimated DC voltage lost from A along the strip',
+            text(155,23,'Drop from A (µV)',{bold:true,size:15}),
+            [0,300,600,900].map(v=>[line(54,y(v),282,y(v),{color:c.faint}),text(45,y(v)+4,v,{anchor:'end'})]),
+            line(54,46,54,166,{color:c.steel}),
+            line(54,166,282,y(end),{width:3,color:c.wire}),
+            circle(54+228*pct/100,y(drop),6,{fill:c.warn,color:c.bg,width:1.5,mark:'reading'}),
+            text(54,185,'A'),text(282,185,'B'),text(168,185,'Along trace'),
+            text(155,208,distance.toFixed(2)+' mm from A  ·  '+drop.toFixed(1)+' µV',{bold:true,color:c.warn}));
+        panels('pcb-field',[{svg:route},{svg:chart}]);
+    }
+    for(const id of ['probe','test-ma'])el(id).addEventListener('input',draw);
+    draw();
+})();
+</script>
 
 <script>
 (function () {
