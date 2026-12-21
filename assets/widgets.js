@@ -269,6 +269,8 @@ class ExerciseWidget extends BaseWidget {
             return;
         }
 
+        options = ExerciseWidget.normalise(options);
+
         this.exerciseId = options.id || 'ex-' + Math.random().toString(36).substr(2, 9);
 
         // The course writes exercises in two shapes, and the widget only ever
@@ -308,6 +310,66 @@ class ExerciseWidget extends BaseWidget {
         this.type = options.type || (checkable ? 'numeric' : 'worked');
 
         this.init();
+    }
+
+    // A third shape: fourteen lessons build exercises through a small wrapper
+    // that passes
+    //
+    //     { question, type: 'multiple-choice' | 'numeric', options: [...], answer, tolerance, unit, hint }
+    //
+    // where `answer` is the index of the right option, or the numeric answer.
+    // The widget reads `choices: [{text, correct}]` and `expected`, so those
+    // multiple-choice items showed no choices and numeric items could never be
+    // marked right. This maps that shape onto the one the widget renders and
+    // leaves the other two shapes as they are (tools/test-exercise-widget.js).
+    static normalise(options = {}) {
+        const o = Object.assign({}, options);
+        // Modules 19 and 25 name the answer `correctAnswer`.
+        if (o.answer === undefined && o.correctAnswer !== undefined) o.answer = o.correctAnswer;
+        const hasChoices = Array.isArray(o.choices) && o.choices.length > 0;
+        if (!hasChoices && Array.isArray(o.options) && o.options.length) {
+            const idx = Number(o.answer);
+            o.choices = o.options.map((opt, i) => {
+                const isObj = opt !== null && typeof opt === 'object';
+                const choice = { text: isObj ? opt.text : String(opt),
+                                 correct: (isObj && opt.correct === true) || i === idx };
+                if (isObj && opt.explanation) choice.explanation = opt.explanation;
+                return choice;
+            });
+            if (o.solution === undefined && Number.isInteger(idx) && o.choices[idx]) {
+                o.solution = o.choices[idx].text;
+            }
+            if (o.type === 'numeric' || o.type === 'worked') o.type = 'choice';
+            delete o.answer;
+        } else if (o.expected === undefined && o.type === 'numeric' && o.answer !== undefined
+                   && o.answer !== null && o.answer !== '' && isFinite(Number(o.answer))) {
+            o.expected = Number(o.answer);
+            if (o.solution === undefined) o.solution = o.expected + (o.unit ? ' ' + o.unit : '');
+            delete o.answer;
+        }
+        return o;
+    }
+
+    // AD.checkTolerance reads `tolerance` as a fraction of the answer (0.05 is
+    // within 5 %). Most lessons write it in the answer's own unit instead:
+    // 909 kHz +/- 50, 0.024 W +/- 0.002, 5.4e-10 J +/- 1.5e-10. Read as
+    // fractions those accepted anything (+/-5000 %) or demanded an exact answer
+    // (+/-0.2 %). So each tolerance is read the way that gives a sensible
+    // window, 0.5 % to 50 % of the answer; when both readings are sensible the
+    // more forgiving one wins, so a right answer is never refused; when neither
+    // is, the one nearer that band. Lessons say nothing about which they meant.
+    static toleranceFraction(expected, tolerance) {
+        const t = Math.abs(Number(tolerance));
+        const e = Math.abs(Number(expected));
+        if (!isFinite(t) || !e) return t;
+        const asFraction = t, asUnits = t / e;
+        const LO = 0.005, HI = 0.5;
+        const ok = x => x >= LO && x <= HI;
+        if (ok(asFraction) && ok(asUnits)) return Math.max(asFraction, asUnits);
+        if (ok(asUnits)) return asUnits;
+        if (ok(asFraction)) return asFraction;
+        const off = x => (x < LO ? Math.log(LO / x) : Math.log(x / HI));
+        return off(asUnits) < off(asFraction) ? asUnits : asFraction;
     }
 
     init() {
@@ -405,7 +467,7 @@ class ExerciseWidget extends BaseWidget {
 
         if (this.type === 'numeric') {
             const answer = AD.num(`${this.exerciseId}-answer`);
-            const result = AD.checkTolerance(answer, this.expected, this.tolerance);
+            const result = AD.checkTolerance(answer, this.expected, ExerciseWidget.toleranceFraction(this.expected, this.tolerance));
             correct = result.ok;
 
             if (correct) {

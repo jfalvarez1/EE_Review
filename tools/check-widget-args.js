@@ -119,7 +119,10 @@ function exerciseSupport() {
         list:   /Array\.isArray\(\s*options\.exercises\s*\)/.test(body),
         alt:    /options\.problem/.test(body) && /options\.answer/.test(body)
                 && /options\.hints/.test(body),
-        worked: /'worked'/.test(body)
+        worked: /'worked'/.test(body),
+        // The wrapper shape {type, options: [...], answer} used by 14 lessons.
+        wrapper: /static\s+normalise\s*\(/.test(body) && /o\.options/.test(body)
+                 && /options\s*=\s*ExerciseWidget\.normalise\(\s*options\s*\)/.test(body)
     };
 }
 
@@ -139,6 +142,13 @@ if (!EX.alt) {
     findings.push({
         file: 'assets/widgets.js', widget: 'ExerciseWidget', count: 0,
         problem: 'no longer reads problem/hints/answer; those lessons render an empty question'
+    });
+}
+if (!EX.wrapper) {
+    findings.push({
+        file: 'assets/widgets.js', widget: 'ExerciseWidget', count: 0,
+        problem: 'no longer maps {type, options, answer} through normalise(); the 14 lessons that ' +
+                 'write exercises that way show no choices and cannot mark a numeric answer right'
     });
 }
 if (!EX.worked) {

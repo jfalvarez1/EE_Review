@@ -93,6 +93,8 @@ const GATING = [
      'getElementById for an id the markup lacks: the throw kills the rest of the handler'],
     ['check-widget-args.js',
      'a widget given an argument shape it cannot render - the [object Object] class of bug'],
+    ['test-exercise-widget.js',
+     'every exercise shape lessons write shows its choices and marks answers right, with a sensible tolerance window'],
     ['check-empty-containers.js',
      'a figure the markup promises, with a caption, that no code ever draws into'],
     ['check-build-nets.js',
