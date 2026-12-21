@@ -54,4 +54,20 @@ for (const n of [5,6]){
         assert(pts[0] && pts[1]);assert.deepStrictEqual(pts[0],pts[1]);
     }
 }
+const viaLesson=fs.readFileSync('lessons/module-29/lesson-11.html','utf8');
+const viaLabels=[...viaLesson.matchAll(/data-via="(\d+)"[^>]+aria-label="([^"]+)"/g)].map(m=>m[2]);
+assert.deepStrictEqual(viaLabels,[
+    "Plated through-hole, L1–L6",
+    "Blind via, L1–L3",
+    "Buried via, L2–L5",
+    "Laser-drilled microvia, L1–L2",
+    "Skip via, L1–L3",
+    "Stacked microvias, L1–2–3",
+    "Staggered microvias, L1–2–3",
+    "Backdrilled through via, L1–L3",
+    "Filled and capped via-in-pad, L1–L6",
+    "Tented through via, L1–L6"
+]);
+assert.equal((viaLesson.match(/aria-pressed="true"/g)||[]).length,1);
+assert(fs.readFileSync('assets/figures/pdn/via-compare.svg','utf8').includes('data:image/webp;base64,UklGR'));
 console.log('PASS - two KiCad board studies, nine test current and probe settings, shared XY on opposite faces.');
