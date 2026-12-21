@@ -35,3 +35,31 @@ assert.strictEqual(context.calculateEMI(),null);
 set('tr',0);
 assert.strictEqual(context.calculateEMI(),null);
 console.log('PASS - edge response, rise interval, load power, scope warnings and buck frequency tradeoffs.');
+
+// Public lesson views, including panels that stack on a phone.
+{
+    const panels = require('./check-study-figures').studyFigures(11, {"5":[2],"6":[1,1],"7":[2,1],"8":[1,1],"9":[1,2],"10":[1,1],"12":[1,1],"13":[1,1],"14":[1,1]});
+    const verify = require('assert');
+    const read=l=>require('./test-diagram-geometry').render(require('path').join(__dirname,'../lessons/module-11/lesson-'+String(l).padStart(2,'0')+'.html'),undefined,true);
+    const system=read(7);
+    for(const angle of [10,30,45,60,76,90]){
+        system.document.getElementById('st-pm').value=String(angle);
+        const {os,y,bw}=system.context.calculateStability();
+        verify(Math.abs(y(0))<1e-9 && Math.abs(y(50)-1)<1e-6 && bw>0);
+        const peak=Math.max(...Array.from({length:4001},(_,i)=>y(i/1000)));
+        verify(Math.abs((peak-1)*100-os)<0.01);
+        if(angle===60)verify(Math.abs(os-8.77)<0.1);
+    }
+    const a=read(9);
+    a.document.getElementById('rs-fsig').value='1000000';
+    a.document.getElementById('rs-fs').value='8000000';
+    verify(Math.abs(a.context.calculateResSpeed()*1e12-2.429)<0.001);
+    const amp=read(10);
+    for(const [kind,expected] of [['A',0.25],['B',Math.PI/4],['AB',Math.PI/4/1.1],['D',0.9]]){
+        amp.document.getElementById('el-class').value=kind;
+        amp.document.getElementById('el-pout').value='9';
+        verify(Math.abs(amp.context.calculateEffLin()-expected)<1e-6);
+    }
+    verify.equal(panels.get('11-14-2-1').spec.parts.filter(p=>p.key==='resistor').length,2);
+    console.log('Module 11 verified',panels.size,'rendered panels');
+}
