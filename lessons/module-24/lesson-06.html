@@ -93,11 +93,12 @@
     const disk = (x, y, r, color) => A.circle(x, y, r, { fill: color });
     const clip = x => Math.min(1, Math.max(0, x));
     // Normalised horizontal and vertical coordinates. Labels give the physical scales.
-    function plot(title, left, right, low, high, curve, at) {
+    function plot(title, left, right, low, high, curve, at, start) {
         const X = t => 55 + 218*t, Y = t => 138 - 96*clip(t);
         const points = Array.from({length: 101}, (_,i) => [X(i/100), Y(curve(i/100))]);
         return art(title, txt(150,20,title), line(55,39,55,138,K.steel), line(55,138,278,138,K.steel),
             txt(26,48,high,K.soft), txt(26,142,low,K.soft), txt(62,163,left), txt(243,163,right),
+            start && A.poly(Array.from({length:101},(_,i)=>[X(i/100),Y(start(i/100))]),{color:K.violet,dash:'5 4',width:2}),
             A.poly(points,{color:K.wire,width:2.5}), disk(X(at),Y(curve(at)),5,K.warn));
     }
     // Keep the stages in signal order on a narrow screen.
@@ -125,6 +126,7 @@
         put('clipNote',volts>=2?'At limit or clipping':'Check remaining signal margin');
         const inductance=v('gl-inductance'),time=v('gl-edge');
         show('kick',1000*inductance/time,'mV');
+        const ceiling=2.5*Math.ceil(inductance/5);
         view(1,panel(ComponentModels.diagram({
             width: 300, height: 190, title: "Shared return path",
             parts: [
@@ -142,11 +144,11 @@
             ], dots: [[175,42]]
         }),'Read the local reference','Return current flows from Load towards ground. Ref senses the shared segment.'),
             panel(flow('Two chassis paths',['Signal cable shield','Second chassis connection','Loop through both units']),'Look for a closed path','Use a rated signal isolator where necessary. Preserve all safety bonds.'));
-        view(2,panel(plot('Reference shift (mV)','0 mA','1 A','0',r,x=>x,current/1000),'Current through the shared section','The dot marks the peak, excluding inductive effects.'),
+        view(2,panel(plot('Reference shift (mV)','0 mA','1 A','0',500,x=>r*x/500,current/1000,x=>100*x/500),'Current through the shared section','The dot marks the peak. Dashed violet is the initial 100 mΩ path. This plot excludes inductive effects.'),
             panel(bars('Required output swing',[['Demand',volts,'V'],['Available',2,'V']]),'Allow signal headroom','Above the limit the calculated swing cannot appear.'));
         view(3,panel(art('Local return and loop area',block(26,36,248,106),line(43,65,256,65,K.wire,'end'),line(256,89,43,89,K.warn,'end'),
             txt(150,22,'Outgoing current',K.wire),txt(150,126,'Nearby return',K.warn),txt(150,163,'Continuous reference plane')),'Reduce loop area','Place each fast signal beside its return.'),
-            panel(plot('Inductive voltage (V)','2 ns','100 ns','0',inductance/2,x=>2/(2+98*x),(time-2)/98),'One ampere step','Faster edges produce more voltage across the same inductance.'));
+            panel(plot('Inductive voltage (V)','2 ns','100 ns','0',ceiling,x=>inductance/(ceiling*(2+98*x)),(time-2)/98,x=>5/(ceiling*(2+98*x))),'One ampere step','Dashed violet marks 5 nH. The dot is the selected rise time. Faster edges produce more voltage across the same inductance.'));
     }
     ranges.forEach(id => el(id).addEventListener('input', draw));
     draw();

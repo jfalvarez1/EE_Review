@@ -141,7 +141,9 @@
         show('stored',0.5*c*supply**2,'mJ');
         show('initial',supply*Math.min(ic,limit),'W');
         if(Number.isFinite(end))show('duration',end,'ms');else put('duration','Stall · cannot finish');
-        const span=Number.isFinite(end)?end:Math.max(time,48*c);
+        let span=20;
+        const horizon=Number.isFinite(end)?end:Math.max(time,48*c);
+        while(span<horizon)span*=2;
         view(1,panel(ComponentModels.diagram({
             width: 300, height: 265, title: "High-side switch with current sense",
             parts: [
@@ -163,7 +165,12 @@
             ], dots: [[172,149]]
         }),'Current path with switch on','Sense across the shunt and drive Q1 relative to its source. The load goes from Load to ground.'),
             panel(flow('Feedback path',['Read the shunt drop','Compare with threshold','Adjust the pass gate']),'Active limit','Use the output voltage to see whether startup finishes.'));
-        view(2,panel(traces('Output from zero to target',[x=>out(x*span)/supply,x=>Math.min(1,x*span/time)],Number(span.toPrecision(4))+' ms shown'),'Actual in cyan, request in amber','The traces coincide when the ramp fits the current budget.'),
+        const sample=fn=>Array.from({length:401},(_,i)=>[i/400,fn(i*span/400)]);
+        const reference=sample(t=>12*Math.min(1,t/10)), range=[0,supply<=12?12:24];
+        view(2,panel(A.scope('Requested and current-limited ramps','Time   0 to '+span+' ms',[
+            {label:'Request',unit:'V',range,reference,points:sample(t=>supply*Math.min(1,t/time))},
+            {label:'Output',unit:'V',range,reference,points:sample(out)}
+        ]),'Compare the slopes','Dashed violet shows the 12 V, 10 ms start. The actual rise follows the request until the current limit intervenes. The window widens for slow ramps.'),
             panel(bars('Just before ramp ends',[['Required',ic+load,'A'],['Limit',limit,'A']]),'Check for clipping','Allow for resistance and limit tolerances as well.'));
         view(3,panel(plot('Stored energy (mJ)','0 V',supply+' V','0',Number((0.5*c*supply**2).toPrecision(4)),x=>x*x,out(span)/supply),'Energy against output voltage','The dot shows progress by the end of the plot above.'),
             panel(flow('Fault policy',['Check pass device SOA','Allow startup time','Limit fault time and retries']),'Two timer constraints','A timer long enough for startup may be too long for a short.'));

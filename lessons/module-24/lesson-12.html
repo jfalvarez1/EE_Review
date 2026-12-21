@@ -140,10 +140,24 @@
         view(1,panel(flow('Compare supply readings',['Read DC at load','Capture ripple at capacitor','Repeat at load pins']),'Use the local return','Check probe pickup at each point.'),
             panel(art('Short probe loop',block(56,58,188,74),txt(150,102,'Load'),disk(91,58,5,K.wire),disk(209,58,5,K.warn),
             line(91,33,91,53,K.wire),line(209,33,209,53,K.warn),txt(91,22,'Tip',K.wire),txt(209,22,'Return',K.warn),txt(150,162,'Across the supply pins')),'Keep the loop small','Observe the rail that the load actually sees.'));
-        const slow=x=>ripple*Math.sin(2*Math.PI*x);
-        view(2,panel(traces('One switching period',[x=>0.5+slow(x)/(2*bound),x=>0.5+(slow(x)+fast*Math.sin(16*Math.PI*x))/(2*bound)],Number((1000/f).toPrecision(4))+' µs across'),
-            'Ripple cyan, sum amber','The faster example is the eighth harmonic. The full vertical scale is the bound.'),
+        const wave=(hzK,pp,harmonic)=>Array.from({length:1025},(_,i)=>{
+            const phase=2*Math.PI*hzK*(2*i/1024)/1000;
+            return [i/1024,(pp*Math.sin(phase)+harmonic*Math.sin(8*phase))/2];
+        });
+        const half=bound<=40?20:bound<=100?50:bound<=200?100:125;
+        const range=[-half,half];
+        view(2,panel(A.scope('Ripple and eighth harmonic','Time   0 to 2 µs',[
+            {label:'Ripple',unit:'mV',range,points:wave(f,ripple,0),reference:wave(500,30,0)},
+            {label:'Sum',unit:'mV',range,points:wave(f,ripple,fast),reference:wave(500,30,10)}
+        ]),'Compare on a common scale','Dashed violet is the 500 kHz start. Gold is the fundamental. Cyan adds the eighth harmonic. Rates below 500 kHz show part of a cycle.'),
             panel(bars('Peak-to-peak inputs',[['Ripple',ripple,'mV'],['Fast tone',fast,'mV']]),'Specified at the load','Do not add unrelated RMS and peak-to-peak readings.'));
+        // Sample until the deficit ends. There is no recovery model.
+        const sag=(amps,us,total)=>Array.from({length:401},(_,i)=>{
+            const t=i*us/400;
+            return [t/20,total?droop(t)*amps/current:1000*amps*t/122];
+        });
+        const top=droop(time)<=200?200:droop(time)<=400?400:800;
+        const limits=[0,top];
         view(3,panel(ComponentModels.diagram({
             width: 300, height: 250, title: "Parallel capacitor branches with series ESR",
             parts: [
@@ -163,8 +177,10 @@
                 [[214,187],[214,211],[107,211]]
             ], dots: [[107,31],[107,211]]
         }),'Start at equal voltage','The smaller ESR initially carries more current.'),
-            panel(traces('Drop from initial voltage',[x=>droop(time*x)/droop(time),x=>1000*current*x*time/122/droop(time)],time+' µs to '+Number(droop(time).toPrecision(4))+' mV'),
-            'Total cyan, charge term amber','The time window begins immediately after the step.'));
+            panel(A.scope('Load step referenced to the initial voltage','Time   0 to 20 µs',[
+                {label:'Charge term',unit:'mV',range:limits,points:sag(current,time,false),reference:sag(2,10,false)},
+                {label:'Total drop',unit:'mV',range:limits,points:sag(current,time,true),reference:sag(2,10,true)}
+            ]),'Where the trace ends','Each trace stops when its current deficit ends. Dashed violet shows 2 A for 10 µs. The cyan total includes the initial resistance drop.'));
     }
     ranges.forEach(id => el(id).addEventListener('input', draw));
     draw();
