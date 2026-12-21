@@ -1,597 +1,209 @@
-<!-- Module 24, Lesson 12: Power Supply Debugging: Measurement and Common Faults -->
 <div class="lesson-content" data-module="24" data-lesson="12">
-
     <div class="card">
         <h2>Power Supply Debugging: Measurement and Common Faults</h2>
-        <p>Power supply issues cause many analog failures. Learn to identify noise, ripple, and regulation problems.</p>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">DC Accuracy</div>
-                <div class="v">Use DMM, not scope</div>
-            </div>
-            <div class="box">
-                <div class="k">Ripple/Noise</div>
-                <div class="v">AC coupled, BW limit</div>
-            </div>
-            <div class="box">
-                <div class="k">Transient Response</div>
-                <div class="v">Load step test</div>
-            </div>
-        </div>
-
-        <div class="notice">
-            <strong>Key Insight:</strong> When measuring millivolts of ripple on a volt-level DC rail, AC coupling removes the DC offset. Use 20 MHz bandwidth limit to reject high-frequency probe noise.
-        </div>
+        <div id="picture-1"></div>
+        <p>Start with the DC voltage at the load. Use a short, earth-compatible return on a low-energy circuit. Measure between the supply pin and its own return. Repeat at the output capacitor. Save a full-bandwidth trace before applying a specified bandwidth limit.</p>
+        <p><strong>Try it.</strong> Use the same vertical scale for each location. Compare a DC-coupled trace with offset to an AC-coupled trace of periodic ripple.</p>
+        <details><summary>Why can two valid readings differ?</summary><p>AC coupling attenuates slow droop. A 20 MHz limit suppresses faster content including real spikes. State the bandwidth, probe, load and observation window with each peak-to-peak result.</p></details>
     </div>
 
     <div class="card">
-        <h3>Interactive: Power Supply Analysis</h3>
-
+        <h3>Bound two disturbances</h3>
+        <div id="picture-2"></div>
+        <p>Both slider values are peak-to-peak. Adding them gives an upper bound over the same record. The two tones below share a period but their extrema need not line up. The code comparison assumes a 12-bit converter spanning the nominal rail.</p>
         <div class="controls">
-            <div class="c3">
-                <label for="psu-vout">V<sub>OUT</sub> (V)</label>
-                <input type="text" id="psu-vout" value="3.3">
-            </div>
-            <div class="c3">
-                <label for="psu-ripple">Ripple (mV<sub>pp</sub>)</label>
-                <input type="range" id="psu-ripple" min="1" max="200" step="1" value="30">
-                <span id="psu-ripple-val" class="mono">30mV</span>
-            </div>
-            <div class="c3">
-                <label for="psu-freq">Switching Freq (kHz)</label>
-                <input type="range" id="psu-freq" min="50" max="2000" step="50" value="500">
-                <span id="psu-freq-val" class="mono">500kHz</span>
-            </div>
-            <div class="c3">
-                <label for="psu-noise">HF Noise (mV)</label>
-                <input type="range" id="psu-noise" min="0" max="50" step="1" value="10">
-                <span id="psu-noise-val" class="mono">10mV</span>
-            </div>
+            <label for="psu-vout">Nominal rail (V) <input type="range" id="psu-vout" min="1" max="12" step="0.1" value="3.3"><span id="psu-vout-val" class="range-value"></span></label>
+            <label for="psu-ripple">Ripple (mV p-p) <input type="range" id="psu-ripple" min="1" max="200" step="1" value="30"><span id="psu-ripple-val" class="range-value"></span></label>
+            <label for="psu-freq">Switching rate (kHz) <input type="range" id="psu-freq" min="50" max="2000" step="50" value="500"><span id="psu-freq-val" class="range-value"></span></label>
+            <label for="psu-noise">Faster tone (mV p-p) <input type="range" id="psu-noise" min="0" max="50" step="1" value="10"><span id="psu-noise-val" class="range-value"></span></label>
         </div>
-
-        <div class="canvas-wrap">
-            <canvas id="psu-canvas" width="980" height="300"></canvas>
+        <div class="kv" aria-live="polite">
+            <div class="box">Ripple period <strong id="period"></strong></div>
+            <div class="box">Upper bound <strong id="bound"></strong></div>
+            <div class="box">Rail fraction <strong id="fraction"></strong></div>
+            <div class="box">Equivalent code widths <strong id="counts"></strong></div>
         </div>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Total Noise</div>
-                <div class="v mono" id="psu-total">—</div>
-            </div>
-            <div class="box">
-                <div class="k">% of V<sub>OUT</sub></div>
-                <div class="v mono" id="psu-percent">—</div>
-            </div>
-            <div class="box">
-                <div class="k">ADC LSBs (12-bit)</div>
-                <div class="v mono" id="psu-lsb">—</div>
-            </div>
-        </div>
+        <p><strong>Try it.</strong> Remove the faster tone. Then double switching frequency. Notice that the period changes even if the two specified amplitudes do not.</p>
+        <details><summary>Do those code widths predict reference noise?</summary><p>No. An ideal converter reads the ratio of input to reference. A small reference change scales a fixed input code by the opposite fractional change. A proportional sensor and reference can cancel the change.</p></details>
     </div>
 
     <div class="card">
-        <h3>Measurement Setup</h3>
-        <div class="diagram-container">
-            <canvas id="power-measurement-canvas" width="800" height="500" style="width:100%;max-width:800px;background:#0d1117;border-radius:8px;"></canvas>
+        <h3>Resolve the first microseconds</h3>
+        <div id="picture-3"></div>
+        <p>A current deficit discharges two parallel branches. Each capacitor has a series resistance (ESR). Initially the voltage jumps by current times the parallel ESR. After current redistributes the slope approaches ΔI/(C1 + C2).</p>
+        <div class="controls">
+            <label for="psu-step">Current deficit (A) <input type="range" id="psu-step" min="0.1" max="4" step="0.1" value="2"><span id="psu-step-val" class="range-value"></span></label>
+            <label for="psu-time">Duration (µs) <input type="range" id="psu-time" min="1" max="20" step="1" value="10"><span id="psu-time-val" class="range-value"></span></label>
         </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Initial drop <strong id="jump"></strong></div>
+            <div class="box">Charge term <strong id="sag"></strong></div>
+            <div class="box">Total droop <strong id="total"></strong></div>
+            <div class="box">Redistribution time <strong id="transfer"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> Compare the instantaneous split of a 2 A deficit with its eventual split in proportion to capacitance. The time constant is (R1 + R2) × C1C2/(C1 + C2).</p>
+        <details><summary>Why is total droop larger than jump plus charge term?</summary><p><strong>Holds when</strong> the deficit stays constant and the capacitors are linear with negligible inductance. Unequal RC products add a short redistribution transient. After that transient each branch supplies its share of the total capacitance. At 2 A the charge term is 163.93 mV after 10 µs and the effective resistive term approaches 13.57 mV. <strong>Breaks when</strong> inductor current ramps or mounting inductance dominates. Integrate the measured current deficit and examine the edge separately.</p></details>
     </div>
 
     <div class="card">
-        <h3>Common Power Problems</h3>
-
-        <table class="table">
-            <tr>
-                <th>Symptom</th>
-                <th>Likely Cause</th>
-                <th>Debug Action</th>
-            </tr>
-            <tr>
-                <td>Large ripple at f<sub>sw</sub></td>
-                <td>Insufficient output capacitance</td>
-                <td>Add bulk capacitor, check ESR</td>
-            </tr>
-            <tr>
-                <td>Spikes at switching edges</td>
-                <td>Poor layout, high ESL</td>
-                <td>Add ceramic caps near switcher</td>
-            </tr>
-            <tr>
-                <td>LF oscillation</td>
-                <td>Compensation issue, ESR too low</td>
-                <td>Check feedback network, add ESR</td>
-            </tr>
-            <tr>
-                <td>Voltage droop under load</td>
-                <td>Inadequate regulation, trace resistance</td>
-                <td>Measure at load, check feedback</td>
-            </tr>
-            <tr>
-                <td>Startup overshoot</td>
-                <td>Soft-start too fast</td>
-                <td>Increase soft-start cap</td>
-            </tr>
-        </table>
-
-        <div class="warn">
-            <strong>Beware Ground Bounce:</strong> If you see noise that correlates with digital activity, you may be measuring ground bounce, not actual supply noise. Probe between VCC and local GND.
-        </div>
-    </div>
-
-        <div class="card">
         <h3>Build it in Circuit Toy</h3>
-        <p>The interactives above are models with the physics written into them.
-        To put this circuit in front of a real solver, build it in
-        <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-        from the table below. Node names are just labels &mdash; anything
-        sharing a name is one wire.</p>
-
-        <p><strong>Buck Regulator Output Analysis</strong></p>
-
+        <p>Use <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> for this simulation. Repeated node names share one wire. Isolate a current deficit from the regulator response. Settle the capacitors with a DC operating point before applying the pulse. The large feed resistor supplies negligible current during the test.</p>
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
                 <tbody>
-                    <tr><td class="mono">VSW</td><td>Voltage source</td><td>pulse 0&nbsp;V to 12&nbsp;V, period 1&nbsp;&micro;s</td><td>from <span class="mono">sw</span> to ground</td></tr>
-                    <tr><td class="mono">L_OUT</td><td>Inductor</td><td>10&nbsp;&micro;H</td><td>between <span class="mono">sw</span> and <span class="mono">lx</span></td></tr>
-                    <tr><td class="mono">R_DCR</td><td>Resistor</td><td>20&nbsp;m&Omega;</td><td>between <span class="mono">lx</span> and <span class="mono">out</span></td></tr>
-                    <tr><td class="mono">R_ESR_BULK</td><td>Resistor</td><td>10&nbsp;m&Omega;</td><td>between <span class="mono">out</span> and <span class="mono">out_esr</span></td></tr>
-                    <tr><td class="mono">C_BULK</td><td>Capacitor</td><td>100&nbsp;&micro;F, <strong>polymer or hybrid</strong> <em>(the 10&nbsp;m&Omega; ESR below says so &mdash; a plain aluminium electrolytic of this size sits at 100&ndash;500&nbsp;m&Omega;, which would move every number in this lesson by an order of magnitude)</em></td><td>between <span class="mono">out_esr</span> and ground <em>(in series with its ESR, which is what an ESR is)</em></td></tr>
-                    <tr><td class="mono">R_ESR_MLCC</td><td>Resistor</td><td>2&nbsp;m&Omega;</td><td>between <span class="mono">out</span> and <span class="mono">out_mlcc</span></td></tr>
-                    <tr><td class="mono">C_MLCC</td><td>Capacitor</td><td>22&nbsp;&micro;F</td><td>between <span class="mono">out_mlcc</span> and ground</td></tr>
-                    <tr><td class="mono">ILOAD</td><td>Current source</td><td>pulse 0&nbsp;A to 2&nbsp;A, 10&nbsp;&micro;s on, period 50&nbsp;&micro;s &mdash; a load step</td><td>from <span class="mono">out</span> to ground</td></tr>
+                    <tr><td>Vbias</td><td>Voltage source</td><td>3.3 V DC</td><td>from bias to ground</td></tr>
+                    <tr><td>Rfeed</td><td>Resistor</td><td>100 kΩ</td><td>between bias and out</td></tr>
+                    <tr><td>Rbulk</td><td>Resistor</td><td>10 mΩ</td><td>between out and a</td></tr>
+                    <tr><td>Cbulk</td><td>Capacitor</td><td>100 µF</td><td>between a and ground</td></tr>
+                    <tr><td>Rsmall</td><td>Resistor</td><td>2 mΩ</td><td>between out and b</td></tr>
+                    <tr><td>Csmall</td><td>Capacitor</td><td>22 µF</td><td>between b and ground</td></tr>
+                    <tr><td>Iload</td><td>Current source</td><td>pulse 0 A to 2 A, delay 1 µs, rise and fall 1 ns, high for 12 µs, period 100 µs</td><td>from out to ground</td></tr>
                 </tbody>
             </table>
         </div>
-
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 200&nbsp;&micro;s in steps of 100&nbsp;ns.</p>
-        <p><strong>What to watch:</strong> <span class="mono">V(out)</span>, <span class="mono">I(L_OUT)</span> &mdash; and zoom hard on the first microsecond of the step.</p>
-        <p>A load step produces two separate things and the whole skill is telling them apart. The 2&nbsp;A lands on the two ESRs in parallel, 10&nbsp;m&Omega; &#8214; 2&nbsp;m&Omega; = 1.667&nbsp;m&Omega;, giving <strong>3.33&nbsp;mV in zero time</strong> &mdash; a vertical step, because a resistance has no time constant. Then the capacitors supply the current while the inductor catches up, and the output sags at I/C = 2&nbsp;A/122&nbsp;&micro;F = 16.4&nbsp;kV/s, which over 10&nbsp;&micro;s is <strong>164&nbsp;mV</strong>.</p>
-        <p>Fifty times larger, and it is the one that responds to more capacitance. <strong>Adding capacitance fixes the sag and does nothing for the step; lowering ESR fixes the step and does nothing for the sag</strong> &mdash; so which one you are looking at on the scope decides which component to change, and getting that backwards is how a bulk capacitor gets added to a problem it cannot touch.</p>
-
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
-
+        <p>Run 12 µs with a maximum step of 0.2 ns. Compare V(out) just before turn-on and 10 µs later. The ideal-step estimate is about 177.5 mV total. Halve the time step to check the fast jump. Real inductance and a regulator response will change this trace.</p>
         <div id="m24l12-loadstep"></div>
     </div>
 
     <div class="card">
-        <h3>Verification Checklist</h3>
-        <div id="checklist-container"></div>
+        <h3>Debug checklist</h3>
+        <div id="debug-checks"></div>
     </div>
-
     <div class="card">
-        <h3>Practice Exercise</h3>
-        <div id="exercise-container"></div>
+        <h3>Practice exercises</h3>
+        <div id="debug-quiz"></div>
     </div>
-
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.analog.com/en/resources/analog-dialogue/articles/understanding-switching-reg-output-artifacts.html" target="_blank" rel="noopener">Analog Devices, measuring switching regulator output artifacts</a></li>
+            <li><a href="https://www.analog.com/media/en/technical-documentation/data-sheets/adp5014.pdf" target="_blank" rel="noopener">Analog Devices ADP5014, output capacitor selection</a></li>
+            <li><a href="https://www.analog.com/en/resources/technical-articles/design-considerations-for-a-lowcost-sensor-and-ad-interface.html" target="_blank" rel="noopener">Analog Devices, sensor and converter ratios</a></li>
+            <li><a href="https://www.tek.com/en/documents/technical-brief/floating-oscilloscope-measurements-and-operator-protection" target="_blank" rel="noopener">Tektronix, floating measurements and operator protection</a></li>
+        </ul>
+    </div>
 </div>
 
 <script>
-(function() {
-    const canvas = document.getElementById('psu-canvas');
-    const ctx = canvas.getContext('2d');
-
-    function update() {
-        const vout = AD.parseValue(document.getElementById('psu-vout').value) || 3.3;
-        const ripple = AD.num('psu-ripple');
-        const freq = AD.num('psu-freq');
-        const noise = AD.num('psu-noise');
-
-        document.getElementById('psu-ripple-val').textContent = ripple + 'mV';
-        document.getElementById('psu-freq-val').textContent = freq + 'kHz';
-        document.getElementById('psu-noise-val').textContent = noise + 'mV';
-
-        // Total noise (RMS approximation)
-        const rippleRms = ripple / (2 * Math.sqrt(2)); // Triangle approximation
-        const noiseRms = noise / Math.sqrt(2);
-        const totalRms = Math.sqrt(rippleRms * rippleRms + noiseRms * noiseRms);
-        const totalPp = ripple + 2 * noise; // Peak-to-peak worst case
-
-        document.getElementById('psu-total').textContent =
-            totalPp.toFixed(0) + 'mV pp (' + totalRms.toFixed(1) + 'mV rms)';
-
-        const percent = (totalPp / 1000 / vout) * 100;
-        const percentEl = document.getElementById('psu-percent');
-        percentEl.textContent = percent.toFixed(2) + '%';
-        percentEl.style.color = percent < 1 ? 'var(--ok)' : percent < 3 ? 'var(--warn)' : 'var(--bad)';
-
-        // How many LSBs for 12-bit ADC
-        const lsb12 = vout / 4096;
-        const noiseLsbs = (totalPp / 1000) / lsb12;
-        document.getElementById('psu-lsb').textContent = noiseLsbs.toFixed(1) + ' LSB';
-
-        plotPowerSupply(ripple, freq, noise);
+(function () {
+    'use strict';
+    if (!window.GridArt || !window.ComponentModels) return;
+    const A = window.GridArt, K = A.INK;
+    const el = id => document.getElementById(id);
+    const v = id => +el(id).value;
+    const put = (id, s) => { el(id).textContent = s; };
+    const show = (id, x, unit) => put(id, x.toFixed(4) + ' ' + unit);
+    const panel = (svg, title, text) => ({ svg, title, text });
+    const view = (i, ...items) => A.panels('picture-' + i, items);
+    const art = (title, ...marks) => A.svg(300, 180, title, ...marks);
+    const txt = (x, y, s, color = K.text) => A.text(x, y, s, { size: 14, color });
+    const line = (a, b, x, y, color = K.wire, arrow) => A.line(a, b, x, y, { color, width: 2, arrow });
+    const block = (x, y, w, h, color = K.steel) => A.rect(x, y, w, h, { color, fill: K.fill });
+    const disk = (x, y, r, color) => A.circle(x, y, r, { fill: color });
+    const clip = x => Math.min(1, Math.max(0, x));
+    // Keep the stages in signal order on a narrow screen.
+    function flow(title, stages) {
+        return art(title, stages.map((name,i)=>[
+            block(21,9+61*i,258,38,i===1?K.wire:K.steel), txt(150,33+61*i,name),
+            i<2 && line(150,47+61*i,150,70+61*i,K.ok,'end')
+        ]));
+    }
+    function bars(title, rows) {
+        const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
+        return art(title, txt(150,21,title), rows.map(([name,x,unit],i)=>[
+            txt(150,53+62*i,name+'   '+Number(x.toPrecision(4))+' '+unit),
+            A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:i?K.warn:K.wire})
+        ]));
     }
 
-    function plotPowerSupply(ripple, freq, noise) {
-        const w = canvas.width;
-        const h = canvas.height;
-
-        const period = 1 / (freq * 1e3);
-        // Was a fixed 5 cycles, so the ripple-frequency slider changed only
-        // its own label. See AD.cyclesForFreq.
-        const win = AD.timeWindowFor(freq * 1e3, 1, {
-            fMin: 50e3, fMax: 2000e3, minCycles: 3, maxCycles: 10
-        });
-        const totalTime = win.span;
-
-        const axes = AD.drawAxes(ctx, w, h, {
-            xMin: 0,
-            xMax: totalTime,
-            yMin: -ripple * 0.8,
-            yMax: ripple * 0.8,
-            xLabel: 'Time',
-            yLabel: 'AC Ripple',
-            xUnit: 's',
-            yUnit: 'mV',
-            xDivs: 10,
-            yDivs: 8
-        });
-
-        const N = 500;
-        const tData = [];
-        const vData = [];
-
-        for (let i = 0; i < N; i++) {
-            const t = (i / N) * totalTime;
-            tData.push(t);
-
-            // Sawtooth ripple (typical switching regulator)
-            const phase = (t % period) / period;
-            let v = ripple * (phase - 0.5);
-
-            // Add high-frequency noise
-            v += noise * (Math.random() - 0.5) * 2;
-
-            vData.push(v);
-        }
-
-        AD.plotData(ctx, axes, tData, vData, {
-            color: 'rgba(110, 231, 255, 0.95)',
-            lineWidth: 1.5
-        });
-
-        // Draw ripple envelope
-        ctx.save();
-        ctx.setLineDash([5, 5]);
-        ctx.strokeStyle = 'rgba(251, 191, 36, 0.5)';
-        ctx.lineWidth = 1;
-
-        const upperPt = axes.toCanvas(0, ripple / 2);
-        const lowerPt = axes.toCanvas(0, -ripple / 2);
-
-        ctx.beginPath();
-        ctx.moveTo(axes.left, upperPt.y);
-        ctx.lineTo(axes.left + axes.width, upperPt.y);
-        ctx.moveTo(axes.left, lowerPt.y);
-        ctx.lineTo(axes.left + axes.width, lowerPt.y);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
-
-        AD.drawLegend(ctx, axes.left + 10, axes.top + 15, [
-            { color: 'rgba(110, 231, 255, 0.95)', label: 'AC coupled measurement' },
-            { color: 'rgba(251, 191, 36, 0.5)', label: 'Ripple envelope' }
-        ]);
+    // Normalized ordinate, increasing upward. Each plot supplies its time span.
+    function traces(title, curves, caption) {
+        return art(title,txt(150,21,title),line(20,136,280,136,K.steel),
+            [0,1,2,3,4].map(i=>line(20+65*i,40,20+65*i,136,K.faint)),
+            curves.map((f,i)=>A.poly(Array.from({length:321},(_,j)=>[20+260*j/320,136-96*f(j/320)]),
+                {color:[K.wire,K.warn,K.violet][i],width:2})),txt(150,165,caption));
     }
 
-    ['psu-vout', 'psu-ripple', 'psu-freq', 'psu-noise'].forEach(id => {
-        document.getElementById(id).addEventListener('input', update);
-    });
+    const ranges = ["psu-vout","psu-ripple","psu-freq","psu-noise","psu-step","psu-time"];
+    function draw() {
+        ranges.forEach(id => put(id + '-val', el(id).value));
+        const supply=v('psu-vout'),ripple=v('psu-ripple'),fast=v('psu-noise'),f=v('psu-freq');
+        const bound=ripple+fast;
+        show('period',1000/f,'µs');show('bound',bound,'mV p-p');
+        show('fraction',bound/(10*supply),'%');show('counts',4096*bound/(1000*supply),'LSB p-p');
+        const current=v('psu-step'),time=v('psu-time');
+        const r0=10*2/12,inf=10*(100/122)**2+2*(22/122)**2,tau=12e-3/(1/100+1/22);
+        const droop=t=>current*(r0+1000*t/122+(inf-r0)*(-Math.expm1(-t/tau)));
+        show('jump',r0*current,'mV');show('sag',current*1000*time/122,'mV');
+        show('total',droop(time),'mV');show('transfer',tau,'µs');
+        view(1,panel(flow('Compare supply readings',['Read DC at load','Capture ripple at capacitor','Repeat at load pins']),'Use the local return','Check probe pickup at each point.'),
+            panel(art('Short probe loop',block(56,58,188,74),txt(150,102,'Load'),disk(91,58,5,K.wire),disk(209,58,5,K.warn),
+            line(91,33,91,53,K.wire),line(209,33,209,53,K.warn),txt(91,22,'Tip',K.wire),txt(209,22,'Return',K.warn),txt(150,162,'Across the supply pins')),'Keep the loop small','Observe the rail that the load actually sees.'));
+        const slow=x=>ripple*Math.sin(2*Math.PI*x);
+        view(2,panel(traces('One switching period',[x=>0.5+slow(x)/(2*bound),x=>0.5+(slow(x)+fast*Math.sin(16*Math.PI*x))/(2*bound)],Number((1000/f).toPrecision(4))+' µs across'),
+            'Ripple cyan, sum amber','The faster example is the eighth harmonic. The full vertical scale is the bound.'),
+            panel(bars('Peak-to-peak inputs',[['Ripple',ripple,'mV'],['Fast tone',fast,'mV']]),'Specified at the load','Do not add unrelated RMS and peak-to-peak readings.'));
+        view(3,panel(ComponentModels.diagram({
+            width: 300, height: 250, title: "Parallel capacitor branches with series ESR",
+            parts: [
+                {key: "port", x: 37, y: 31, label: "Rail", rotate: 180, labelPos: "bottom"},
+                {key: "resistor", x: 107, y: 82, label: "10 mΩ", rotate: 90, labelPos: "left"},
+                {key: "resistor", x: 214, y: 82, label: "2 mΩ", rotate: 90, labelPos: "right"},
+                {key: "capacitor", x: 107, y: 162, label: "100 µF", rotate: 90, labelPos: "left"},
+                {key: "capacitor", x: 214, y: 162, label: "22 µF", rotate: 90, labelPos: "right"},
+                {key: "ground", x: 107, y: 211}
+            ],
+            wires: [
+                [[52,31],[214,31],[214,57]],
+                [[107,31],[107,57]],
+                [[107,107],[107,137]],
+                [[214,107],[214,137]],
+                [[107,187],[107,211]],
+                [[214,187],[214,211],[107,211]]
+            ], dots: [[107,31],[107,211]]
+        }),'Start at equal voltage','The smaller ESR initially carries more current.'),
+            panel(traces('Drop from initial voltage',[x=>droop(time*x)/droop(time),x=>1000*current*x*time/122/droop(time)],time+' µs to '+Number(droop(time).toPrecision(4))+' mV'),
+            'Total cyan, charge term amber','The time window begins immediately after the step.'));
+    }
+    ranges.forEach(id => el(id).addEventListener('input', draw));
+    draw();
 
-    update();
-
-    
-
-    new ChecklistWidget('checklist-container', {
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('debug-checks', {
         lessonKey: 'm24l12',
         items: [
-            'Use AC coupling for ripple measurement',
-            'Apply 20MHz BW limit to reduce probe noise',
-            'Measure at load, not at regulator',
-            'Test with realistic load conditions',
-            'Check both steady-state and transient'
+            "Define the reference node",
+            "Record probe bandwidth",
+            "Compare regulator and load",
+            "Measure the load edge",
+            "Separate peak-to-peak from RMS"
         ]
     });
-
-    new ExerciseWidget('exercise-container', {
-        id: 'D2-1',
-        type: 'numeric',
-        question: 'A 3.3V rail has 50mVpp ripple. You are using it as ADC reference for a 12-bit ADC. How many LSBs of noise does this contribute?',
-        hint: 'LSB = Vref / 2^bits, Noise LSBs = Vripple / LSB',
-        expected: 62,
-        tolerance: 0.1,
-        unit: 'LSB',
-        solution: 'LSB = 3.3V / 4096 = 0.806mV. Noise = 50mV / 0.806mV = 62 LSB',
-        explanation: '62 LSB of noise means you effectively lose 6 bits of resolution. This rail needs heavy filtering before use as ADC reference.'
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('debug-quiz', {
+        exercises: [
+            { id: 'm24l12-q1', type: 'numeric', question: "How many ideal 12-bit code widths span 50 mV on a 3.3 V range?",
+              expected: 62.06, tolerance: 0.1, unit: 'LSB',
+              hint: "Divide by 3.3 V / 4096.", solution: "About 62 code widths. A reference disturbance alone need not produce this code error." },
+            { id: 'm24l12-q2', type: 'numeric', question: "Find the initial drop of a 2 A step across 10 mΩ in parallel with 2 mΩ.",
+              expected: 3.333, tolerance: 0.01, unit: 'mV',
+              hint: "Add conductances.", solution: "2 A times 1.667 mΩ gives 3.33 mV." },
+            { id: 'm24l12-q3', type: 'numeric', question: "Find only the charge term for a 2 A deficit lasting 10 µs across 122 µF.",
+              expected: 163.934, tolerance: 0.2, unit: 'mV',
+              hint: "Use ΔI × Δt / C.", solution: "20 µC divided by 122 µF gives about 164 mV. Include branch dynamics for total droop." }
+        ]
     });
-})();
-
-// Power Measurement Setup Canvas
-(function() {
-    const canvas = document.getElementById('power-measurement-canvas');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const TEK = { ch1: '#FFFF00', ch2: '#00FFFF', ch3: '#FF66FF', ch4: '#00FF00' };
-
-    ctx.fillStyle = '#0d1117';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    // Title
-    ctx.fillStyle = TEK.ch1;
-    ctx.font = 'bold 14px monospace';
-    ctx.fillText('Power Supply Measurement Setup', 30, 30);
-
-    // Draw regulator block
-    ctx.strokeStyle = TEK.ch2;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(100, 100, 120, 80);
-    ctx.fillStyle = '#e6edf3';
-    ctx.font = '12px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('Switching', 160, 130);
-    ctx.fillText('Regulator', 160, 150);
-
-    // Input rail
-    ctx.strokeStyle = TEK.ch3;
-    ctx.beginPath();
-    ctx.moveTo(30, 140);
-    ctx.lineTo(100, 140);
-    ctx.stroke();
-    ctx.fillStyle = TEK.ch3;
-    ctx.textAlign = 'left';
-    ctx.fillText('VIN', 40, 130);
-
-    // Output rail
-    ctx.strokeStyle = TEK.ch4;
-    ctx.beginPath();
-    ctx.moveTo(220, 140);
-    ctx.lineTo(350, 140);
-    ctx.stroke();
-
-    // Output capacitor
-    ctx.strokeStyle = '#e6edf3';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(280, 140);
-    ctx.lineTo(280, 160);
-    ctx.moveTo(270, 160);
-    ctx.lineTo(290, 160);
-    ctx.moveTo(270, 170);
-    ctx.lineTo(290, 170);
-    ctx.moveTo(280, 170);
-    ctx.lineTo(280, 200);
-    ctx.stroke();
-    ctx.fillStyle = '#888';
-    ctx.font = '10px monospace';
-    ctx.fillText('COUT', 295, 170);
-
-    // Ground symbol
-    ctx.beginPath();
-    ctx.moveTo(280, 200);
-    ctx.lineTo(280, 210);
-    ctx.moveTo(270, 210);
-    ctx.lineTo(290, 210);
-    ctx.moveTo(273, 215);
-    ctx.lineTo(287, 215);
-    ctx.moveTo(276, 220);
-    ctx.lineTo(284, 220);
-    ctx.stroke();
-
-    // Load
-    ctx.strokeStyle = '#e6edf3';
-    ctx.strokeRect(360, 110, 80, 60);
-    ctx.fillStyle = '#e6edf3';
-    ctx.font = '11px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('LOAD', 400, 145);
-
-    ctx.beginPath();
-    ctx.moveTo(350, 140);
-    ctx.lineTo(360, 140);
-    ctx.stroke();
-
-    // Scope probe positions
-    ctx.fillStyle = TEK.ch1;
-    ctx.font = 'bold 11px monospace';
-    ctx.textAlign = 'left';
-
-    // Probe 1 - at regulator output
-    ctx.beginPath();
-    ctx.arc(250, 140, 8, 0, 2 * Math.PI);
-    ctx.fillStyle = 'rgba(255,255,0,0.3)';
-    ctx.fill();
-    ctx.strokeStyle = TEK.ch1;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.fillStyle = TEK.ch1;
-    ctx.fillText('Probe 1', 260, 125);
-    ctx.font = '10px monospace';
-    ctx.fillText('(At regulator)', 260, 138);
-
-    // Probe 2 - at load
-    ctx.beginPath();
-    ctx.arc(350, 140, 8, 0, 2 * Math.PI);
-    ctx.fillStyle = 'rgba(0,255,0,0.3)';
-    ctx.fill();
-    ctx.strokeStyle = TEK.ch4;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.fillStyle = TEK.ch4;
-    ctx.font = 'bold 11px monospace';
-    ctx.fillText('Probe 2', 330, 100);
-    ctx.font = '10px monospace';
-    ctx.fillText('(At load)', 330, 113);
-
-    // Ground clip position
-    ctx.fillStyle = '#fb7185';
-    ctx.font = 'bold 11px monospace';
-    ctx.fillText('GND Clip → Local ground near measurement point', 30, 260);
-
-    // Measurement tips box
-    ctx.strokeStyle = '#374151';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(450, 80, 320, 180);
-    ctx.fillStyle = TEK.ch2;
-    ctx.font = 'bold 12px monospace';
-    ctx.fillText('Measurement Tips:', 470, 105);
-
-    ctx.fillStyle = '#e6edf3';
-    ctx.font = '11px monospace';
-    const tips = [
-        '• Use spring ground, not long clip',
-        '• Set 20MHz BW limit for ripple',
-        '• AC couple for mV-level ripple',
-        '• Measure at load, not regulator',
-        '• Use probe tip directly on cap',
-        '• Document probe compensation'
-    ];
-    tips.forEach((tip, i) => {
-        ctx.fillText(tip, 470, 130 + i * 20);
-    });
-
-    // Waveform example
-    ctx.fillStyle = TEK.ch1;
-    ctx.font = 'bold 11px monospace';
-    ctx.fillText('Expected Waveform (AC coupled):', 30, 320);
-
-    // Draw simple ripple waveform
-    ctx.strokeStyle = TEK.ch2;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    for (let x = 50; x < 380; x += 2) {
-        const y = 380 + 30 * Math.sin((x - 50) * 0.1) + (Math.random() - 0.5) * 8;
-        if (x === 50) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-
-    // Axis labels
-    ctx.fillStyle = '#888';
-    ctx.font = '10px monospace';
-    ctx.fillText('0V', 30, 385);
-    ctx.fillText('+', 30, 355);
-    ctx.fillText('-', 30, 415);
-    ctx.fillText('Time →', 350, 430);
-
-    // Ripple annotation
-    ctx.strokeStyle = TEK.ch3;
-    ctx.setLineDash([3, 3]);
-    ctx.beginPath();
-    ctx.moveTo(400, 350);
-    ctx.lineTo(400, 410);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = TEK.ch3;
-    ctx.fillText('Vpp ripple', 410, 385);
-})();
-</script>
-
-<script>
-/* What a correct build reads, and what to do to it next. Every number
-   below is derived from the values in the build table above - if it cannot
-   be derived from what is on this page, it does not belong here. */
-(function () {
-    if (typeof SimCheckWidget === 'undefined') return;
-    new SimCheckWidget('m24l12-loadstep', {
-        id: 'm24l12-loadstep',
-        title: 'Two numbers in one waveform',
-        intro: 'A load-step response looks like a single droop and is actually two ' +
-               'effects with different causes, different sizes and different fixes. ' +
-               'Measure them separately &mdash; the first in the first nanoseconds, the ' +
-               'second over the following microseconds &mdash; because deciding which one ' +
-               'you are looking at is the entire diagnostic.',
+    if (typeof SimCheckWidget !== 'undefined') new SimCheckWidget('m24l12-loadstep', {
+        id: 'm24l12-loadstep', title: 'Test the two branches', intro: 'Use positive magnitudes with the fixed 2 A pulse.',
         probes: [
-            { id: 'step', label: 'The instantaneous step in V(out) when the load turns on',
-              expect: '3.33', unit: 'mV', tol: 0.4,
-              why: '2&nbsp;A into the two ESRs in parallel: 10&nbsp;m&Omega; &#8214; ' +
-                   '2&nbsp;m&Omega; = 1.667&nbsp;m&Omega;. In <em>this model</em> it is ' +
-                   'vertical, in zero time, because a resistance has no time constant.</p>' +
-                   '<p>On a real board it is not vertical, and what replaces it is bigger ' +
-                   'than the thing being measured. Every capacitor has ESL &mdash; a ' +
-                   'nanohenry of package and mounting is typical &mdash; and an inductance ' +
-                   'answers a current step with L&nbsp;di/dt. Two amps in 100&nbsp;ns ' +
-                   'through 1&nbsp;nH is <strong>20&nbsp;mV, six times the ESR step this ' +
-                   'probe is about</strong>, and it arrives first. Slow the same step to ' +
-                   '1&nbsp;&micro;s and it falls to 2&nbsp;mV and stops mattering.</p>' +
-                   '<p>So the decomposition below is real and the timescales are the ' +
-                   'catch: <strong>ESL dominates the first tens of nanoseconds, ESR the ' +
-                   'first microsecond, capacitance after that</strong>. This table has no ' +
-                   'ESL in it, so the simulation shows you the middle term cleanly and ' +
-                   'hides the one that would actually be on your scope.' },
-            { id: 'sag', label: 'Additional droop 10 µs after the step',
-              expect: '164', unit: 'mV', tol: 20,
-              why: 'The capacitors supply the load while the inductor current ramps up to ' +
-                   'meet it, so the output falls at I/C = 2&nbsp;A/122&nbsp;&micro;F = ' +
-                   '16.4&nbsp;kV/s. Over 10&nbsp;&micro;s that is 164&nbsp;mV &mdash; ' +
-                   '<strong>fifty times the ESR step</strong>, and a slope rather than an ' +
-                   'edge.' },
-            { id: 'ibulk', label: 'I(R_ESR_BULK) at the instant of the step',
-              expect: '0.333', unit: 'A', tol: 0.05,
-              why: 'Here is the part that catches people out. The two capacitors are in ' +
-                   'parallel, so they share a <em>voltage</em> and split the ' +
-                   '<em>current</em> &mdash; inversely with ESR. 2&nbsp;A &times; ' +
-                   '2/(10+2) = <strong>0.333&nbsp;A</strong>: the 100&nbsp;&micro;F bulk ' +
-                   'part takes only a sixth of the step.' },
-            { id: 'imlcc', label: 'I(R_ESR_MLCC) at the instant of the step',
-              expect: '1.667', unit: 'A', tol: 0.1,
-              why: 'The other five sixths, through a capacitor that is a fifth of the size. ' +
-                   '<strong>At the leading edge, parallel capacitors divide current by ESR ' +
-                   'and not by value</strong> &mdash; and both develop the same ' +
-                   '3.33&nbsp;mV, because that is what being in parallel means. This is why ' +
-                   'ceramics sit next to the load and the electrolytic sits wherever it ' +
-                   'fits: the ceramic is doing the fast work regardless of how much bulk ' +
-                   'capacitance is elsewhere on the board.' },
-            { id: 'slope', label: 'Slope of the droop, in V/s',
-              expect: '16400', unit: 'V/s', tol: 2000,
-              why: 'I/C with the total 122&nbsp;&micro;F. This is the number the control ' +
-                   'loop is racing: it has to get the inductor up to 2&nbsp;A before the ' +
-                   'droop reaches whatever the load tolerates. <strong>Output capacitance ' +
-                   'buys time and loop bandwidth is what you spend it on</strong> &mdash; ' +
-                   'more of either fixes a droop, and they cost different things.' }
+            {id:'step', label:'Initial jump', expect:'3.33', unit:'mV', tol:0.4, why:'Two amperes see the parallel resistance of 1.667 mΩ at first.'},
+            {id:'sag', label:'Total drop at 10 µs', expect:'177.5', unit:'mV', tol:2, why:'Weight each branch resistance by the square of its fraction of total capacitance. The resulting 6.784 mΩ adds 13.57 mV to the 163.93 mV charge term.'},
+            {id:'ibulk', label:'Initial bulk discharge', expect:'0.333', unit:'A', tol:0.05, why:'One sixth flows in the higher resistance.'},
+            {id:'imlcc', label:'Initial small-capacitor discharge', expect:'1.667', unit:'A', tol:0.05, why:'Five sixths flow in the lower resistance.'},
+            {id:'slope', label:'Late slope magnitude', expect:'16393', unit:'V/s', tol:100, why:'The two capacitors eventually discharge at the same rate.'}
         ],
         experiments: [
-            { action: 'Double C_BULK to 200 µF and re-run.',
-              expect: 'The droop shrinks from 164 to <strong>90 mV</strong>. The ' +
-                      '<strong>3.33 mV step does not move at all</strong>.',
-              why: 'This is the experiment that pays for the lesson. Capacitance and ESR ' +
-                   'are independent knobs acting on independent parts of the waveform, and ' +
-                   'putting more capacitance on a problem that is actually an ESR step ' +
-                   'accomplishes precisely nothing &mdash; but it is what everyone tries ' +
-                   'first, because on a slow timebase the two effects look like one droop. ' +
-                   '<strong>The fix follows from which part of the waveform is too ' +
-                   'big</strong>, and you cannot tell without zooming in.' },
-            { action: 'Halve R_ESR_MLCC to 1 mΩ.',
-              expect: 'The step drops to <strong>1.82 mV</strong>. The droop is ' +
-                      '<strong>unchanged</strong>.',
-              why: 'The mirror image, and worth doing straight after the last one so the ' +
-                   'independence is unmistakable. In hardware you buy lower ESR by putting ' +
-                   'ceramics in parallel &mdash; four 22&nbsp;&micro;F parts have a quarter ' +
-                   'the ESR of one &mdash; which is why decoupling is specified as a count ' +
-                   'and a placement rather than as a total capacitance.' },
-            { action: 'Make the load step ten times smaller: 0.2 A instead of 2 A.',
-              expect: 'Both halves shrink by ten. The <strong>ratio between them does not ' +
-                      'change</strong>.',
-              why: 'Both scale with current, so the shape is identical and only the axis ' +
-                   'moves. What does change the balance is the step\'s <em>duration</em>: ' +
-                   'shorten it enough and the loop never has to respond at all, because the ' +
-                   'capacitors carry the whole event and the droop never accumulates. ' +
-                   '<strong>A converter\'s transient specification is meaningless without ' +
-                   'the step\'s slew rate and duration</strong>, which is why datasheets ' +
-                   'quote all three.' },
-            { action: 'Remove C_MLCC entirely, leaving only the 100 µF bulk.',
-              expect: 'The step jumps from 3.33 to <strong>20 mV</strong> — six times worse ' +
-                      '— and the droop worsens from 164 to <strong>200 mV</strong>.',
-              why: 'Look at the two numbers separately. Removing 18% of the capacitance ' +
-                   'costs 22% more droop, which is proportionate and unsurprising. It also ' +
-                   'costs <strong>six times the transient step</strong>, which is not, and ' +
-                   'which is the whole argument for a mixed capacitor bank. A BOM ' +
-                   'consolidation that replaces "redundant" small ceramics with one larger ' +
-                   'part keeps the capacitance and throws away the ESR, and it is a ' +
-                   'recurring way to break a supply that was working. <strong>The ceramics ' +
-                   'were never there for their capacitance.</strong>' }
+            {action:'Reduce the pulse to 1 A.',expect:'Droop halves.',why:'Both branches are linear.'},
+            {action:'Remove the small branch.',expect:'The initial step rises to 20 mV.',why:'The entire pulse flows through 10 mΩ.'}
         ]
     });
 })();

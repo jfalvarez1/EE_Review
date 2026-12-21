@@ -1,614 +1,210 @@
-<!-- Module 24, Lesson 4: Power Supply Debugging -->
 <div class="lesson-content" data-module="24" data-lesson="4">
-
     <div class="card">
         <h2>Power Supply Debugging</h2>
-        <p>Power supply problems cause more than half of all electronic failures. Master systematic approaches to diagnosing no-output, low-output, noisy, and unstable power supply issues.</p>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">No Output</div>
-                <div class="v">Protection, open path, dead IC</div>
-            </div>
-            <div class="box">
-                <div class="k">Low Output</div>
-                <div class="v">Overload, feedback, component</div>
-            </div>
-            <div class="box">
-                <div class="k">Noisy</div>
-                <div class="v">Ripple, switching artifacts</div>
-            </div>
-            <div class="box">
-                <div class="k">Unstable</div>
-                <div class="v">Oscillation, loop issues</div>
-            </div>
-        </div>
-
-        <div class="notice">
-            <strong>Debug Principle:</strong> Start with DC measurements before connecting oscilloscope. Wrong DC levels indicate component failures; correct DC with noise issues points to loop or filtering problems.
-        </div>
+        <div id="picture-1"></div>
+        <p>Limit these checks to low-energy, extra-low-voltage circuits with a known safe reference. Disconnect power and discharge stored energy before resistance or continuity tests. Inspect polarity and assembly first. Then use a current-limited source and compare the input at the regulator with the supply terminals.</p>
+        <p><strong>Try it.</strong> Predict the voltage at the input, enable, reference and output pins. Mark which measurements share the same local return.</p>
+        <details><summary>What if the source enters current limit?</summary><p>Stop and check the load and wiring. Startup current can exceed steady current. Raising the limit blindly can damage the board.</p></details>
     </div>
 
     <div class="card">
-        <h3>Interactive: Power Supply Fault Tree</h3>
-
+        <h3>Choose the first discriminating test</h3>
+        <div id="picture-2"></div>
+        <p>Start with a symptom, then ask which observation would distinguish two causes. A buck steps down and a boost steps up. A linear regulator needs enough input headroom to control its output.</p>
         <div class="controls">
-            <div class="c3">
-                <label for="ps-symptom">Symptom</label>
-                <select id="ps-symptom">
-                    <option value="no_output">No Output</option>
-                    <option value="low_output">Low Output</option>
-                    <option value="high_ripple">High Ripple</option>
-                    <option value="oscillating">Oscillating</option>
-                    <option value="intermittent">Intermittent</option>
-                </select>
-            </div>
-            <div class="c3">
-                <label for="ps-type">Supply Type</label>
-                <select id="ps-type">
-                    <option value="linear">Linear Regulator</option>
-                    <option value="buck">Buck Converter</option>
-                    <option value="boost">Boost Converter</option>
-                    <option value="ldo">LDO</option>
-                </select>
-            </div>
+            <label for="ps-symptom">Symptom <select id="ps-symptom"><option value="no_output">No Output</option><option value="low_output">Low Output</option><option value="high_ripple">High Ripple</option><option value="oscillating">Oscillating</option><option value="intermittent">Intermittent</option></select></label>
+            <label for="ps-type">Stage <select id="ps-type"><option value="linear">Linear Regulator</option><option value="buck">Buck Converter</option><option value="boost">Boost Converter</option><option value="ldo">LDO</option></select></label>
         </div>
-
-        <div class="canvas-wrap">
-            <canvas id="ps-canvas" width="980" height="400"></canvas>
+        <div class="kv" aria-live="polite">
+            <div class="box">First reading <strong id="first"></strong></div>
+            <div class="box">Comparison <strong id="follow"></strong></div>
+            <div class="box">Stage check <strong id="topology"></strong></div>
         </div>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">First Check</div>
-                <div class="v mono" id="ps-first">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Likely Cause</div>
-                <div class="v mono" id="ps-cause">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Test Method</div>
-                <div class="v mono" id="ps-test">—</div>
-            </div>
-        </div>
-        <p class="fig-note" id="ps-topology"></p>
+        <p><strong>Try it.</strong> Select a low output. Compare a buck converter with a low-dropout regulator (LDO). Check both under the same allowed load.</p>
+        <details><summary>Does a recurring restart prove overheating?</summary><p>It could also be current limit or an input rail falling below lockout. Capture input, enable, output and current through a restart. Look for the first event.</p></details>
     </div>
 
     <div class="card">
-        <h3>Common Failure Modes</h3>
-
-        <table class="table">
-            <tr>
-                <th>Component</th>
-                <th>Failure Mode</th>
-                <th>Symptom</th>
-                <th>Test Method</th>
-            </tr>
-            <tr>
-                <td>Input Cap</td>
-                <td>High ESR/Open</td>
-                <td>Input ripple, instability</td>
-                <td>ESR meter, scope</td>
-            </tr>
-            <tr>
-                <td>Output Cap</td>
-                <td>High ESR/Low C</td>
-                <td>High ripple, oscillation</td>
-                <td>ESR meter, scope</td>
-            </tr>
-            <tr>
-                <td>Feedback Resistor</td>
-                <td>Open/Drift</td>
-                <td>Wrong voltage, OVP</td>
-                <td>DMM in-circuit</td>
-            </tr>
-            <tr>
-                <td>Inductor</td>
-                <td>Saturation</td>
-                <td>High ripple at load</td>
-                <td>Current probe</td>
-            </tr>
-            <tr>
-                <td>Schottky Diode</td>
-                <td>Short/Leaky</td>
-                <td>No output, hot component</td>
-                <td>Diode mode</td>
-            </tr>
-            <tr>
-                <td>Regulator IC</td>
-                <td>Thermal shutdown</td>
-                <td>Intermittent output</td>
-                <td>Thermal camera, IR</td>
-            </tr>
-        </table>
+        <h3>Separate sensing from regulation</h3>
+        <div id="picture-3"></div>
+        <p>Assume a high-impedance feedback (FB) input, 10 kΩ upper resistor and a 0.8 V reference. The divider reports Vout × Rlow / (10 kΩ + Rlow). A regulating loop tries to make that reading equal the reference.</p>
+        <div class="controls">
+            <label for="ps-vout">Measured rail (V) <input type="range" id="ps-vout" min="0" max="8" step="0.1" value="4.8"><span id="ps-vout-val" class="range-value"></span></label>
+            <label for="ps-low">Lower arm (kΩ) <input type="range" id="ps-low" min="1" max="5" step="0.05" value="2"><span id="ps-low-val" class="range-value"></span></label>
+        </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Predicted FB <strong id="fb"></strong></div>
+            <div class="box">Commanded rail <strong id="setpoint"></strong></div>
+            <div class="box">FB minus reference <strong id="deviation"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> Set the rail to 4.2 V. Increase the lower resistance until FB is close to 0.8 V. Compare that case with a healthy divider and an overloaded regulator.</p>
+        <details><summary>When can the divider set the output?</summary><p><strong>Holds when</strong> the loop regulates and the sensed ground is correct. <strong>Breaks when</strong> the stage reaches dropout, duty or current limit. Probe FB relative to its own return and check the available input headroom.</p></details>
     </div>
 
     <div class="card">
-        <h3>Debug Decision Tree</h3>
-        <canvas id="ps-debug-tree-canvas" width="900" height="400"></canvas>
+        <h3>Separate ripple from pickup</h3>
+        <div id="picture-4"></div>
+        <p>Measure at the output capacitor with a short return. Repeat at the load and note the bandwidth. A periodic ramp may track capacitor charging. A fast jump may track equivalent series resistance (ESR) or a probe loop.</p>
+        <p><strong>Try it.</strong> Compare a short ground spring with the original loop at the same safe reference. Trigger on the switching edge.</p>
+        <details><summary>Does high ripple mean a bad capacitor?</summary><p>Check ripple current, capacitance under bias and the measurement loop. Inductor saturation can steepen the current slope. Compare current traces before replacing components.</p></details>
     </div>
 
     <div class="card">
-        <h3>Oscilloscope Techniques</h3>
-        <div id="ps-schematic"></div>
-    </div>
-
-        <div class="card">
         <h3>Build it in Circuit Toy</h3>
-        <p>The interactives above are models with the physics written into them.
-        To put this circuit in front of a real solver, build it in
-        <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-        from the table below. Node names are just labels &mdash; anything
-        sharing a name is one wire.</p>
-
-        <p><strong>Buck Converter Debug Model</strong></p>
-
+        <p>Use <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> for this simulation. Repeated node names share one wire. The divider only observes the output. The 40% pulse source has no feedback connection. Set the analog switch to close when its control exceeds 0.5 V.</p>
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
                 <tbody>
-                    <tr><td class="mono">Vin</td><td>Voltage source</td><td>12&nbsp;V</td><td>from <span class="mono">vin</span> to ground</td></tr>
-                    <tr><td class="mono">Rin_esr</td><td>Resistor</td><td>10&nbsp;m&Omega; &mdash; the input capacitor's ESR <em>(it was entered as a 10&nbsp;mF capacitor)</em></td><td>between <span class="mono">vin</span> and <span class="mono">vin_cap</span></td></tr>
-                    <tr><td class="mono">Cin</td><td>Capacitor</td><td>100&nbsp;&micro;F</td><td>between <span class="mono">vin_cap</span> and ground</td></tr>
-                    <tr><td class="mono">Vpwm</td><td>Voltage source</td><td>pulse 0&nbsp;V to 1&nbsp;V, 40% duty, period 400&nbsp;ns</td><td>from <span class="mono">pwm</span> to ground</td></tr>
-                    <tr><td class="mono">Ssw</td><td>Analog Switch</td><td>Analog Switch</td><td>pins <span class="mono">vin</span>, <span class="mono">sw</span>, <span class="mono">pwm</span></td></tr>
-                    <tr><td class="mono">D1</td><td>Diode</td><td><span class="mono">schottky</span></td><td>anode ground, cathode <span class="mono">sw</span></td></tr>
-                    <tr><td class="mono">L1</td><td>Inductor</td><td>10&nbsp;&micro;H</td><td>between <span class="mono">sw</span> and <span class="mono">vout</span></td></tr>
-                    <tr><td class="mono">Rout_esr</td><td>Resistor</td><td>10&nbsp;m&Omega; &mdash; the output capacitor's ESR</td><td>between <span class="mono">vout</span> and <span class="mono">vout_cap</span></td></tr>
-                    <tr><td class="mono">Cout</td><td>Capacitor</td><td>100&nbsp;&micro;F</td><td>between <span class="mono">vout_cap</span> and ground</td></tr>
-                    <tr><td class="mono">Rload</td><td>Resistor</td><td>2.50&nbsp;&Omega;</td><td>between <span class="mono">vout</span> and ground</td></tr>
-                    <tr><td class="mono">Rfb1</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between <span class="mono">vout</span> and <span class="mono">fb</span></td></tr>
-                    <tr><td class="mono">Rfb2</td><td>Resistor</td><td>2&nbsp;k&Omega;</td><td>between <span class="mono">fb</span> and ground</td></tr>
+                    <tr><td>Vin</td><td>Voltage source</td><td>12&nbsp;V</td><td>from vin to ground</td></tr>
+                    <tr><td>Rin_esr</td><td>Resistor</td><td>10&nbsp;m&Omega;</td><td>between vin and vin_cap</td></tr>
+                    <tr><td>Cin</td><td>Capacitor</td><td>100&nbsp;&micro;F</td><td>between vin_cap and ground</td></tr>
+                    <tr><td>Vpwm</td><td>Voltage source</td><td>pulse 0&nbsp;V to 1&nbsp;V, 40% duty, period 400&nbsp;ns</td><td>from pwm to ground</td></tr>
+                    <tr><td>Ssw</td><td>Analog Switch</td><td>Analog Switch</td><td>pins vin, sw, pwm</td></tr>
+                    <tr><td>D1</td><td>Diode</td><td>schottky</td><td>anode ground, cathode sw</td></tr>
+                    <tr><td>L1</td><td>Inductor</td><td>10&nbsp;&micro;H</td><td>between sw and vout</td></tr>
+                    <tr><td>Rout_esr</td><td>Resistor</td><td>10&nbsp;m&Omega; &mdash; the output capacitor's ESR</td><td>between vout and vout_cap</td></tr>
+                    <tr><td>Cout</td><td>Capacitor</td><td>100&nbsp;&micro;F</td><td>between vout_cap and ground</td></tr>
+                    <tr><td>Rload</td><td>Resistor</td><td>2.50&nbsp;&Omega;</td><td>between vout and ground</td></tr>
+                    <tr><td>Rfb1</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between vout and fb</td></tr>
+                    <tr><td>Rfb2</td><td>Resistor</td><td>2&nbsp;k&Omega;</td><td>between fb and ground</td></tr>
                 </tbody>
             </table>
         </div>
-
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 100&nbsp;&micro;s in steps of 10&nbsp;ns.</p>
-        <p><strong>What to watch:</strong> <span class="mono">V(vin)</span>, <span class="mono">V(sw)</span>, <span class="mono">V(vout)</span>, <span class="mono">V(fb)</span>.</p>
-        <p>40% of 12&nbsp;V is <strong>4.80&nbsp;V</strong>, and the 10k/2k divider reports that as <strong>0.80&nbsp;V</strong> at the feedback pin &mdash; the reference nearly every buck controller uses, which is why those two resistor values are what they are. Inductor ripple is (12&nbsp;&minus;&nbsp;4.8)&nbsp;&times;&nbsp;0.4&nbsp;&times;&nbsp;400&nbsp;ns/10&nbsp;&micro;H = 115&nbsp;mA against a 1.92&nbsp;A load, comfortably continuous.</p>
-
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
+        <p>Run 1 ms at 10 ns steps and inspect the last cycles for settling. Compare V(sw), V(vout), V(fb) and I(L1). An ideal continuous buck would give 4.8 V and about 115 mA peak-to-peak ripple. Switch and diode drops lower the actual output.</p>
+        <p>Double the lower divider resistor. FB changes but the fixed duty remains 40%. That difference distinguishes an open-loop test from a regulated supply.</p>
     </div>
 
     <div class="card">
-        <h3>Debug Checklist</h3>
-        <div id="ps-checklist"></div>
+        <h3>Debug checklist</h3>
+        <div id="debug-checks"></div>
     </div>
-
     <div class="card">
-        <h3>Practice Exercises</h3>
-        <div id="ps-exercises"></div>
+        <h3>Practice exercises</h3>
+        <div id="debug-quiz"></div>
     </div>
-
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.ti.com/lit/an/slyt638/slyt638.pdf" target="_blank" rel="noopener">TI SLYT638, debugging power-supply startup</a></li>
+            <li><a href="https://www.ti.com/lit/an/slva477b/slva477b.pdf" target="_blank" rel="noopener">TI SLVA477B, buck stage sizing</a></li>
+            <li><a href="https://www.analog.com/en/resources/analog-dialogue/articles/understanding-switching-reg-output-artifacts.html" target="_blank" rel="noopener">Analog Devices, measuring switching regulator output artifacts</a></li>
+            <li><a href="https://media.fluke.com/d6882a66-83b2-4309-9ea7-b10800c2b791_original%20file.pdf" target="_blank" rel="noopener">Fluke 87V MAX manual, resistance measurements</a></li>
+            <li><a href="https://www.tek.com/en/documents/technical-brief/floating-oscilloscope-measurements-and-operator-protection" target="_blank" rel="noopener">Tektronix, floating measurements and operator protection</a></li>
+        </ul>
+    </div>
 </div>
 
 <script>
-(function() {
-    const TEK = {ch1:'#FFFF00', ch2:'#00FFFF', ch3:'#FF66FF', ch4:'#00FF00', ref:'#888888', grid:'#444444'};
-
-    const canvas = document.getElementById('ps-canvas');
-    const ctx = canvas.getContext('2d');
-    const W = canvas.width, H = canvas.height;
-
-    const diagnostics = {
-        no_output: {
-            first: 'Check Vin at regulator input',
-            cause: 'OVP/UVP, thermal shutdown, or dead IC',
-            test: 'DMM for Vin, oscilloscope for enable/Vcc'
-        },
-        low_output: {
-            first: 'Measure actual load current',
-            cause: 'Overload, feedback resistor, or dropout',
-            test: 'Load test, check FB divider ratio'
-        },
-        high_ripple: {
-            first: 'ESR test output capacitors',
-            cause: 'Capacitor degradation or inductor saturation',
-            test: 'ESR meter, current probe on inductor'
-        },
-        oscillating: {
-            first: 'Check output with AC coupling',
-            cause: 'Loop instability or ESR mismatch',
-            test: 'Bode plot, step load response'
-        },
-        intermittent: {
-            first: 'Thermal imaging of all components',
-            cause: 'Thermal cycling or marginal component',
-            test: 'Freeze spray, heat gun localization'
-        }
-    };
-
-    /* The Supply Type control was read into `type` and never used, so the
-     * diagnosis was the same whether you told it linear regulator or boost
-     * converter. It should not be. "No output" on a linear part means Vin,
-     * enable or thermal shutdown and there is no switching node to probe at
-     * all; on a boost converter it usually means the part is fine and the
-     * inductor path is not, and the output sits one diode drop below the
-     * input rather than at zero. Same symptom, different first move.
-     *
-     * So: the symptom picks the general shape, the topology sharpens it, and
-     * where the topology changes the answer outright it overrides.
-     */
-    const supplies = {
-        linear: {
-            label: 'Linear regulator',
-            note: 'A linear regulator is a variable resistor with a feedback loop. ' +
-                  'It cannot boost, it burns (Vin−Vout)×I as heat, and it has no ' +
-                  'switching node — so anything periodic on the output came in ' +
-                  'through it, not from it.',
-            per: {
-                no_output: 'No switch node to probe: it is Vin, the enable pin, or the part itself. Check for thermal shutdown before replacing anything.',
-                low_output: 'Suspect dropout first. Measure Vin AT THE PIN under full load — headroom requirement rises with current, and the drop is often in the wiring, not the regulator.',
-                high_ripple: 'A linear regulator makes no ripple of its own; this is input ripple getting through. PSRR collapses above a few tens of kHz, so a quiet-looking part can pass switching noise straight to the output.',
-                oscillating: 'Almost always the output capacitor. Older LDOs need ESR inside a window — too LITTLE ESR oscillates as reliably as too much, which is why swapping a tantalum for a ceramic breaks working designs.'
-            }
-        },
-        ldo: {
-            label: 'LDO',
-            note: 'An LDO is a linear regulator built for small headroom, which ' +
-                  'costs it stability margin and PSRR. Its dropout is specified ' +
-                  'at a current and a temperature; both matter.',
-            per: {
-                no_output: 'Check the enable pin — LDOs are far more likely than a plain regulator to have one, and a floating EN is the most common cause.',
-                low_output: 'In dropout an LDO tracks Vin down minus its drop. If Vout follows Vin as you raise it, it is dropout, not a feedback fault.',
-                high_ripple: 'Check PSRR at the frequency you are seeing, not the headline number: PSRR is quoted at 1 kHz and is often 20 dB worse at the switching frequency upstream.',
-                oscillating: 'Check the output capacitor type and its ESR against the datasheet window, then check the ceramic has not lost most of its capacitance to DC bias.'
-            }
-        },
-        buck: {
-            label: 'Buck converter',
-            note: 'A buck steps down and its switch node is the most informative ' +
-                  'point on the board: its duty cycle should read roughly ' +
-                  'Vout/Vin, and its edges tell you about the FETs and the layout.',
-            per: {
-                no_output: 'Probe the switch node first. Switching but no output means the inductor, the diode or the output path; not switching means enable, bootstrap capacitor, or the controller.',
-                low_output: 'Compare the switch-node duty cycle against Vout/Vin. At maximum duty it is current-limiting or the inductor is saturating; measure inductor current if you can.',
-                high_ripple: 'Separate the two ripples: at the switching frequency it is output capacitance and ESR; a slower wander is loop instability. Measure with a short ground spring, not a ground lead — a 6-inch lead invents ripple that is not there.',
-                oscillating: 'Look at the ratio of the oscillation to the switching frequency. Well below it is the control loop; at or near half of it is subharmonic oscillation from current-mode operation above 50% duty without enough slope compensation.'
-            }
-        },
-        boost: {
-            label: 'Boost converter',
-            note: 'A boost has a DC path from input to output through the ' +
-                  'inductor and diode, so the output is never truly off — it ' +
-                  'sits at Vin minus a diode drop even when the controller is ' +
-                  'dead. That single fact explains most boost debugging.',
-            per: {
-                no_output: 'If the output reads Vin minus a diode drop, the power path is intact and the controller is not switching — check enable, feedback and the current-sense path. A true zero means the inductor or diode is open.',
-                low_output: 'A boost cannot regulate below its input; below Vin it is behaving as a diode, not as a converter. Also check for input current limit, since input current is Iout×Vout/Vin and rises fast as Vin falls.',
-                high_ripple: 'Boost output ripple is inherently worse than buck: the output capacitor is fed in pulses rather than through an inductor, so ESR dominates and adding capacitance may not help as much as lowering ESR.',
-                oscillating: 'Suspect the right-half-plane zero. A boost cannot be compensated the way a buck can — the loop has to be rolled off below the RHP zero, which moves DOWN in frequency as load current rises and input voltage falls.'
-            }
-        }
-    };
-
-    function update() {
-        const symptom = document.getElementById('ps-symptom').value || 'no_output';
-        const type = document.getElementById('ps-type').value || 'linear';
-
-        const diag = diagnostics[symptom] || diagnostics.no_output;
-        const sup = supplies[type] || supplies.linear;
-        const override = sup.per[symptom];
-
-        document.getElementById('ps-first').textContent = override || diag.first;
-        document.getElementById('ps-cause').textContent = diag.cause;
-        document.getElementById('ps-test').textContent = diag.test;
-        AD.setText('ps-topology', sup.label + ': ' + sup.note);
-
-        // Draw diagnostic flowchart
-        ctx.fillStyle = '#000';
-        ctx.fillRect(0, 0, W, H);
-
-        // Draw based on symptom
-        ctx.font = '14px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillStyle = '#fff';
-        ctx.fillText(sup.label + ' — ' + symptom.replace(/_/g, ' ').toUpperCase(), W/2, 30);
-
-        // Flowchart boxes
-        const boxes = [];
-        if (symptom === 'no_output') {
-            boxes.push(
-                {x: 400, y: 60, w: 180, h: 40, text: 'No Output', color: '#f44'},
-                {x: 200, y: 140, w: 150, h: 40, text: 'Vin Present?', color: '#888'},
-                {x: 500, y: 140, w: 150, h: 40, text: 'EN Pin High?', color: '#888'},
-                {x: 100, y: 220, w: 130, h: 40, text: 'Check Input', color: '#4af'},
-                {x: 300, y: 220, w: 130, h: 40, text: 'Check Fuse', color: '#4af'},
-                {x: 450, y: 220, w: 150, h: 40, text: 'Check EN circuit', color: '#4af'},
-                {x: 600, y: 220, w: 140, h: 40, text: 'Vcc/Startup?', color: '#888'},
-                {x: 400, y: 300, w: 180, h: 40, text: 'Output Shorted?', color: '#888'},
-                {x: 250, y: 360, w: 150, h: 40, text: 'Find Short', color: '#f44'},
-                {x: 550, y: 360, w: 150, h: 40, text: 'Replace IC', color: '#fa4'}
-            );
-        } else if (symptom === 'high_ripple') {
-            boxes.push(
-                {x: 400, y: 60, w: 180, h: 40, text: 'High Ripple', color: '#f44'},
-                {x: 250, y: 140, w: 160, h: 40, text: 'Check ESR', color: '#888'},
-                {x: 550, y: 140, w: 160, h: 40, text: 'Check Inductor', color: '#888'},
-                {x: 150, y: 220, w: 140, h: 40, text: 'ESR > 0.5Ω?', color: '#888'},
-                {x: 350, y: 220, w: 140, h: 40, text: 'Replace Caps', color: '#4af'},
-                {x: 550, y: 220, w: 160, h: 40, text: 'Saturating?', color: '#888'},
-                {x: 700, y: 220, w: 140, h: 40, text: 'Size Up L', color: '#4af'},
-                {x: 400, y: 300, w: 180, h: 40, text: 'Check Layout', color: '#888'}
-            );
-        } else {
-            // Generic
-            boxes.push(
-                {x: 400, y: 80, w: 180, h: 50, text: symptom.replace('_', ' '), color: '#f44'},
-                {x: 400, y: 180, w: 200, h: 50, text: diag.first, color: '#4af'},
-                {x: 400, y: 280, w: 200, h: 50, text: diag.cause, color: '#fa4'}
-            );
-        }
-
-        // Draw boxes
-        boxes.forEach(b => {
-            ctx.strokeStyle = b.color;
-            ctx.lineWidth = 2;
-            ctx.strokeRect(b.x - b.w/2, b.y, b.w, b.h);
-            ctx.fillStyle = '#fff';
-            ctx.font = '11px monospace';
-            ctx.fillText(b.text, b.x, b.y + b.h/2 + 4);
-        });
-
-        // Draw connecting lines
-        ctx.strokeStyle = '#666';
-        ctx.lineWidth = 1;
-        if (symptom === 'no_output') {
-            ctx.beginPath();
-            ctx.moveTo(400, 100); ctx.lineTo(400, 120);
-            ctx.moveTo(400, 120); ctx.lineTo(200, 120); ctx.lineTo(200, 140);
-            ctx.moveTo(400, 120); ctx.lineTo(500, 120); ctx.lineTo(500, 140);
-            ctx.stroke();
-        }
-
-        // Probe points diagram
-        ctx.font = '12px monospace';
-        ctx.fillStyle = '#888';
-        ctx.textAlign = 'left';
-        ctx.fillText('Probe Points:', 50, 350);
-        ctx.fillText('1. Vin - verify input present', 50, 370);
-        ctx.fillText('2. Vout - check DC level', 50, 385);
-        ctx.fillText('3. SW node - verify switching', 200, 370);
-        ctx.fillText('4. FB pin - check feedback', 200, 385);
+(function () {
+    'use strict';
+    if (!window.GridArt || !window.ComponentModels) return;
+    const A = window.GridArt, K = A.INK;
+    const el = id => document.getElementById(id);
+    const v = id => +el(id).value;
+    const put = (id, s) => { el(id).textContent = s; };
+    const show = (id, x, unit) => put(id, x.toFixed(4) + ' ' + unit);
+    const panel = (svg, title, text) => ({ svg, title, text });
+    const view = (i, ...items) => A.panels('picture-' + i, items);
+    const art = (title, ...marks) => A.svg(300, 180, title, ...marks);
+    const txt = (x, y, s, color = K.text) => A.text(x, y, s, { size: 14, color });
+    const line = (a, b, x, y, color = K.wire, arrow) => A.line(a, b, x, y, { color, width: 2, arrow });
+    const block = (x, y, w, h, color = K.steel) => A.rect(x, y, w, h, { color, fill: K.fill });
+    const disk = (x, y, r, color) => A.circle(x, y, r, { fill: color });
+    const clip = x => Math.min(1, Math.max(0, x));
+    // Keep the stages in signal order on a narrow screen.
+    function flow(title, stages) {
+        return art(title, stages.map((name,i)=>[
+            block(21,9+61*i,258,38,i===1?K.wire:K.steel), txt(150,33+61*i,name),
+            i<2 && line(150,47+61*i,150,70+61*i,K.ok,'end')
+        ]));
+    }
+    function bars(title, rows) {
+        const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
+        return art(title, txt(150,21,title), rows.map(([name,x,unit],i)=>[
+            txt(150,53+62*i,name+'   '+Number(x.toPrecision(4))+' '+unit),
+            A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:i?K.warn:K.wire})
+        ]));
     }
 
-    ['ps-symptom', 'ps-type'].forEach(id => {
-        document.getElementById(id).addEventListener('change', update);
+    // Normalized ordinate, increasing upward. Each plot supplies its time span.
+    function traces(title, curves, caption) {
+        return art(title,txt(150,21,title),line(20,136,280,136,K.steel),
+            [0,1,2,3,4].map(i=>line(20+65*i,40,20+65*i,136,K.faint)),
+            curves.map((f,i)=>A.poly(Array.from({length:321},(_,j)=>[20+260*j/320,136-96*f(j/320)]),
+                {color:[K.wire,K.warn,K.violet][i],width:2})),txt(150,165,caption));
+    }
+
+    const ranges = ["ps-vout","ps-low"];
+    function draw() {
+        ranges.forEach(id => put(id + '-val', el(id).value));
+        const test={
+            no_output:['Measure input and enable','See whether startup begins','Start with input','Check enable state','Check protection'],
+            low_output:['Compare source and pin','Remove the optional load safely','Check local input','Compare FB','Check load current'],
+            high_ripple:['Probe across output capacitor','Compare input ripple and local load','Shorten return','Trigger on edges','Measure ripple current'],
+            oscillating:['Capture output and input','Check load and feedback timing','Record period','Change load once','Check loop limits'],
+            intermittent:['Trigger on output loss','Log enable and temperature','Trigger on dropout','Find earliest change','Repeat under same load']
+        }[el('ps-symptom').value];
+        const kind={
+            linear:['Check input headroom and pass-device heat','Pass transistor'],
+            ldo:['Check dropout and specified capacitor ESR','Low headroom'],
+            buck:['Check switch pulses and inductor current','Step-down path'],
+            boost:['Check input feedthrough via the output diode in a conventional boost','Step-up path']
+        }[el('ps-type').value];
+        put('first',test[0]);put('follow',test[1]);put('topology',kind[0]);
+        const low=v('ps-low'),rail=v('ps-vout'),fb=rail*low/(low+10),command=0.8*(1+10/low);
+        show('fb',fb,'V');show('setpoint',command,'V');show('deviation',1000*(fb-0.8),'mV');
+        view(1,panel(flow('Power supply checks',['Check connections unpowered','Measure input at the part','Follow power to the load']),'Start at the connector','A good bench reading can hide a drop in a cable.'),
+            panel(flow('Feedback signal chain',['Sample output','Compare with reference','Correct the drive']),'Identify the control loop','The loop must have enough drive authority.'));
+        view(2,panel(flow('Selected diagnostic sequence',test.slice(2)),'Follow the evidence','Change one condition and repeat the measurement.'),
+            panel(flow('Selected power path',['Input and enable',kind[1],'Output and load']),'Identify the stage','The relevant internal measurement changes with topology.'));
+        view(3,panel(ComponentModels.diagram({
+            width: 300, height: 190, title: "Feedback divider",
+            parts: [
+                {key: "port", x: 36, y: 42, label: "Rail", rotate: 180, labelPos: "bottom"},
+                {key: "resistor", x: 105, y: 42, label: "10 kΩ", labelPos: "top"},
+                {key: "resistor", x: 175, y: 96, label: "Rlow", rotate: 90, labelPos: "right"},
+                {key: "port", x: 254, y: 42, label: "FB", labelPos: "bottom"},
+                {key: "ground", x: 175, y: 156}
+            ],
+            wires: [
+                [[51,42],[80,42]],
+                [[130,42],[239,42]],
+                [[175,42],[175,71]],
+                [[175,121],[175,156]]
+            ], dots: [[175,42]]
+        }),'Measure at FB','Take the reading relative to the bottom of the divider.'),
+            panel(bars('Sense comparison',[['Measured rail implies',fb,'V'],['Reference',0.8,'V']]),'The divider is a sensor','A low reading can reflect a real loss of output.'));
+        view(4,panel(traces('Illustrative ripple',[x=>0.5+0.28*Math.sin(4*Math.PI*x),x=>0.5+0.38*Math.sin(4*Math.PI*x+Math.PI/2)],'Two switching periods'),'Voltage cyan, current amber','An ideal capacitor voltage lags sinusoidal current by a quarter cycle.'),
+            panel(flow('Ripple comparison',['Check probe pickup','Measure at capacitor','Repeat at load']),'Keep settings fixed','Compare peak-to-peak readings over equal intervals.'));
+    }
+    ranges.forEach(id => el(id).addEventListener('input', draw));
+    el('ps-symptom').addEventListener('change', draw);
+    el('ps-type').addEventListener('change', draw);
+    draw();
+
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('debug-checks', {
+        lessonKey: 'm24l4',
+        items: [
+            "Check polarity unpowered",
+            "Set a justified current limit",
+            "Measure at the regulator pins",
+            "Capture the first fault",
+            "Repeat at the load"
+        ]
     });
-
-    // Schematic - measurement points
-    function drawSchematic() {
-        const container = document.getElementById('ps-schematic');
-        const svg = new SchematicSVG(600, 200);
-
-        // Buck converter with probe points
-        svg.text(30, 80, 'Vin', {fontSize: 10});
-        svg.wire([[50, 80], [100, 80]]);
-
-        // Input cap
-        svg.wire([[100, 80], [100, 100]]);
-        svg.capacitor(100, 120, {horizontal: false});
-        svg.wire([[100, 140], [100, 150]]);
-        svg.ground(100, 150);
-
-        // Probe point 1
-        svg.text(90, 55, '①', {fontSize: 14, fill: '#f44'});
-        svg.text(105, 55, 'Vin', {fontSize: 9, fill: '#888'});
-
-        // Switch
-        svg.wire([[100, 80], [150, 80]]);
-        svg.rect(150, 65, 40, 30, {fill: 'none', stroke: '#4af'});
-        svg.text(170, 85, 'SW', {fontSize: 10});
-
-        // SW node
-        svg.wire([[190, 80], [230, 80]]);
-
-        // Probe point 2
-        svg.text(210, 55, '②', {fontSize: 14, fill: '#f44'});
-        svg.text(225, 55, 'SW', {fontSize: 9, fill: '#888'});
-
-        // Inductor
-        svg.wire([[230, 80], [280, 80]]);
-        svg.text(255, 70, 'L', {fontSize: 10});
-
-        // Output
-        svg.wire([[280, 80], [350, 80]]);
-
-        // Output cap
-        svg.wire([[350, 80], [350, 100]]);
-        svg.capacitor(350, 120, {horizontal: false});
-        svg.wire([[350, 140], [350, 150]]);
-        svg.ground(350, 150);
-
-        // Probe point 3
-        svg.text(340, 55, '③', {fontSize: 14, fill: '#f44'});
-        svg.text(355, 55, 'Vout', {fontSize: 9, fill: '#888'});
-
-        // Feedback
-        svg.wire([[350, 80], [400, 80]]);
-        svg.wire([[400, 80], [400, 100]]);
-        svg.resistor(400, 120, {horizontal: false});
-        svg.wire([[400, 140], [400, 160]]);
-        svg.resistor(400, 180, {horizontal: false});
-        svg.wire([[400, 200], [400, 210]]);
-        svg.ground(400, 210);
-
-        // FB tap
-        svg.wire([[400, 160], [450, 160]]);
-        svg.text(460, 165, 'FB', {fontSize: 10});
-
-        // Probe point 4
-        svg.text(420, 143, '④', {fontSize: 14, fill: '#f44'});
-
-        // Output
-        svg.wire([[350, 80], [550, 80]]);
-        svg.text(560, 85, 'Vout', {fontSize: 10});
-
-        // Legend
-        svg.text(50, 180, 'Scope Probing:', {fontSize: 11, fill: '#4af'});
-        svg.text(50, 195, '① Vin: DC, ripple', {fontSize: 10, fill: '#888'});
-        svg.text(180, 195, '② SW: waveform, duty', {fontSize: 10, fill: '#888'});
-        svg.text(296, 195, '③ Vout: DC, ripple', {fontSize: 10, fill: '#888'});
-        svg.text(460, 195, '④ FB: stability', {fontSize: 10, fill: '#888'});
-
-        container.innerHTML = svg.render();
-    }
-
-    // Checklist
-    function initChecklist() {
-        new ChecklistWidget('ps-checklist', {
-            title: 'Power Supply Debug Checklist',
-            items: [
-                'Verify input voltage is within spec',
-                'Check all DC output voltages',
-                'Measure ripple with scope AC coupled',
-                'Inspect capacitors for bulging/leaking',
-                'ESR test electrolytic capacitors',
-                'Check for hot components (thermal)',
-                'Verify feedback resistor values',
-                'Observe switching waveform at SW node',
-                'Test under various load conditions',
-                'Check enable and soft-start timing'
-            ]
-        });
-    }
-
-    // Exercises
-    function initExercises() {
-        new ExerciseWidget('ps-exercises', {
-            exercises: [
-                {
-                    question: 'Output ripple is 500mVpp at 1MHz with 100µF cap. What is the effective ESR?',
-                    answer: '0.5Ω',
-                    solution: 'If ripple is primarily ESR-driven: ΔV = ΔI × ESR. Assuming 1A ripple: ESR = 0.5V/1A = 0.5Ω. High—cap needs replacement.'
-                },
-                {
-                    question: 'Regulator outputs 4.2V instead of 5V. Upper FB resistor is 10kΩ. What value might the lower resistor have drifted to?',
-                    answer: '~3.6kΩ',
-                    solution: 'Vout = Vref × (1 + R1/R2). If Vref=0.8V: 4.2 = 0.8 × (1 + 10k/R2). R2 = 10k/(4.2/0.8 - 1) = 10k/4.25 = 2.35kΩ. Wait, if normal is 5V: 5 = 0.8(1 + 10k/R2), R2 = 1.9kΩ. At 4.2V: R2 = 10k/(4.25-1) = 3.08kΩ. So it increased from 1.9k to ~3k.'
-                },
-                {
-                    question: 'A buck converter hiccups at 2Hz. What is the most likely cause?',
-                    answer: 'OCP or thermal shutdown cycling',
-                    solution: 'Hiccup mode indicates protection activating repeatedly. Either overcurrent (shorted output) or thermal shutdown (overheating). Check load first, then thermal.'
-                }
-            ]
-        });
-    }
-
-    update();
-
-    // ==================== PS DEBUG DECISION TREE CANVAS ====================
-    (function() {
-        const canvas = document.getElementById('ps-debug-tree-canvas');
-        if (!canvas) return;
-        const ctx = canvas.getContext('2d');
-        const W = canvas.width, H = canvas.height;
-        const TEK = {ch1:'#FFFF00', ch2:'#00FFFF', ch3:'#FF66FF', ch4:'#00FF00', ch5:'#FF6600'};
-
-        ctx.fillStyle = '#0d1117';
-        ctx.fillRect(0, 0, W, H);
-
-        function roundRect(x, y, w, h, r) {
-            ctx.beginPath();
-            ctx.moveTo(x + r, y);
-            ctx.lineTo(x + w - r, y);
-            ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-            ctx.lineTo(x + w, y + h - r);
-            ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-            ctx.lineTo(x + r, y + h);
-            ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-            ctx.lineTo(x, y + r);
-            ctx.quadraticCurveTo(x, y, x + r, y);
-            ctx.closePath();
-        }
-
-        // Four symptom columns
-        const symptoms = [
-            { title: 'No Output?', color: TEK.ch5, checks: [
-                { q: 'Vin present?', no: 'Trace input path' },
-                { q: 'Enable pin high?', no: 'Check enable circuit' },
-                { q: 'Vcc/bias OK?', no: 'Bad aux/startup' },
-                { q: 'Output shorted?', yes: 'Find short circuit' },
-                { q: 'All OK?', def: 'Replace controller IC' }
-            ]},
-            { title: 'Low Output?', color: TEK.ch1, checks: [
-                { q: 'Overloaded?', yes: 'Reduce load, SOA' },
-                { q: 'FB correct?', no: 'Check divider' },
-                { q: 'Dropout?', yes: 'Increase Vin' },
-                { q: 'Thermal?', yes: 'Improve heatsink' }
-            ]},
-            { title: 'High Ripple?', color: TEK.ch2, checks: [
-                { q: 'ESR high?', yes: 'Replace caps' },
-                { q: 'L saturating?', yes: 'Size up inductor' },
-                { q: 'Load pulsing?', yes: 'Add bulk C' },
-                { q: 'Long traces?', yes: 'Improve layout' }
-            ]},
-            { title: 'Oscillating?', color: TEK.ch3, checks: [
-                { q: 'Phase margin?', no: 'Add compensation' },
-                { q: 'ESR too low?', yes: 'Add series R' },
-                { q: 'Long FB?', yes: 'Shorten path' },
-                { q: 'Load unstable?', yes: 'Check load reg' }
-            ]}
-        ];
-
-        const colW = W / 4;
-        symptoms.forEach((sym, col) => {
-            const center = col * colW + colW / 2;
-            const x = center - 48, actionX = center + 10;
-
-            // Title
-            ctx.fillStyle = sym.color;
-            ctx.strokeStyle = sym.color;
-            ctx.lineWidth = 2;
-            roundRect(center - 70, 15, 140, 30, 6);
-            ctx.fill();
-            ctx.fillStyle = '#000';
-            ctx.font = 'bold 11px ui-sans-serif';
-            ctx.textAlign = 'center';
-            ctx.fillText(sym.title, center, 35);
-
-            // Checks
-            sym.checks.forEach((check, i) => {
-                const y = 60 + i * 70;
-
-                // Keep questions centred even after an action used a left anchor.
-                ctx.strokeStyle = '#9fb0c0';
-                ctx.lineWidth = 1.5;
-                ctx.fillStyle = 'rgba(30,41,59,0.9)';
-                roundRect(x - 51, y, 102, 40, 9);
-                ctx.fill(); ctx.stroke();
-
-                ctx.fillStyle = '#e6edf3';
-                ctx.textAlign = 'center';
-                ctx.font = '11px system-ui, sans-serif';
-                ctx.fillText(check.q, x, y + 24, 96);
-
-                // Connection line down
-                if (i < sym.checks.length - 1) {
-                    ctx.strokeStyle = '#666';
-                    ctx.beginPath();
-                    ctx.moveTo(x, y + 40);
-                    ctx.lineTo(x, y + 70);
-                    ctx.stroke();
-                }
-
-                // Keep the action inside its column, on a separate line from the branch.
-                ctx.textAlign = 'left';
-                ctx.font = '10px system-ui, sans-serif';
-                ctx.fillStyle = sym.color;
-                ctx.fillText(check.no ? 'No →' : 'Yes →', actionX, y + 15);
-                ctx.fillStyle = '#e6edf3';
-                ctx.fillText(check.no || check.yes || check.def, actionX, y + 30, 96);
-            });
-        });
-    })();
-
-    drawSchematic();
-    initChecklist();
-    initExercises();
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('debug-quiz', {
+        exercises: [
+            { id: 'm24l4-q1', type: 'numeric', question: "A 500 mV peak-to-peak step tracks a 1 A peak-to-peak change in capacitor current. If entirely resistive, what ESR does that imply?",
+              expected: 500, tolerance: 1, unit: 'mΩ',
+              hint: "Use the ratio of changes.", solution: "0.5 V per ampere gives 0.5 Ω. Voltage alone is insufficient." },
+            { id: 'm24l4-q2', type: 'numeric', question: "A regulated 4.2 V output gives 0.8 V feedback through a 10 kΩ upper arm. Find the lower resistance.",
+              expected: 2.353, tolerance: 0.01, unit: 'kΩ',
+              hint: "Use equal current in both arms.", solution: "The upper arm drops 3.4 V at 0.34 mA, so the lower arm is about 2.35 kΩ." },
+            { id: 'm24l4-q3', type: 'numeric', question: "For the ideal 12 V to 4.8 V buck, find ripple in 10 µH over 160 ns of on-time.",
+              expected: 115.2, tolerance: 0.3, unit: 'mA',
+              hint: "Apply inductor voltage times on-time divided by inductance.", solution: "7.2 V for 160 ns gives a 115.2 mA rise." }
+        ]
+    });
 })();
 </script>

@@ -1,455 +1,219 @@
-<!-- Module 24, Lesson 13: Signal Integrity Debugging: Measurement and Fixes -->
 <div class="lesson-content" data-module="24" data-lesson="13">
-
     <div class="card">
         <h2>Signal Integrity Debugging: Measurement and Fixes</h2>
-        <p>When signals don't look clean, systematic debugging identifies the root cause: reflections, crosstalk, ground bounce, or termination issues.</p>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Reflections</div>
-                <div class="v">Impedance mismatch</div>
-            </div>
-            <div class="box">
-                <div class="k">Crosstalk</div>
-                <div class="v">Coupled noise</div>
-            </div>
-            <div class="box">
-                <div class="k">Ground Bounce</div>
-                <div class="v">Return path inductance</div>
-            </div>
-        </div>
-
-        <div class="notice">
-            <strong>Key Insight:</strong> If the rise time is shorter than the round trip down the trace (2× the one-way delay), the reflection reaches full height. On FR4 that happens at about 7.5 cm (3 in) for a 1 ns edge. Ringing starts earlier, so plan termination from 5 cm (2 in) per ns.
-        </div>
+        <div id="picture-1"></div>
+        <p>Compare the driver and receiver with the same stimulus. Record the probe capacitance, return path, bandwidth and channel skew. A delayed change at the driver can be a returning reflection. A transition on an otherwise quiet line suggests coupling.</p>
+        <p><strong>Try it.</strong> Measure both points with one channel successively for a repeatable waveform. With two channels, first compare their timing on a common source.</p>
+        <details><summary>Which time matters?</summary><p>Use the fastest relevant transition at the driver under load. A slow repetition rate can still have fast edges. Include connectors and cables in the flight time.</p></details>
     </div>
 
     <div class="card">
-        <h3>Interactive: Transmission Line Effects</h3>
-
+        <h3>Compare flight time with the edge</h3>
+        <div id="picture-2"></div>
+        <p>Assume 15 cm/ns on this example board. One-way delay is length divided by speed. At a 1 ns rise, a round trip of one rise time corresponds to about 7.5 cm (3 in). Begin reviewing the line earlier, near 5 cm per ns, as a design margin.</p>
         <div class="controls">
-            <div class="c3">
-                <label for="si-z0">Trace Z<sub>0</sub> (Ω)</label>
-                <input type="text" id="si-z0" value="50">
-            </div>
-            <div class="c3">
-                <label for="si-zl">Load Z<sub>L</sub> (Ω)</label>
-                <input type="range" id="si-zl" min="10" max="500" step="10" value="100">
-                <span id="si-zl-val" class="mono">100Ω</span>
-            </div>
-            <div class="c3">
-                <label for="si-len">Trace Length (cm)</label>
-                <input type="range" id="si-len" min="1" max="30" step="1" value="10">
-                <span id="si-len-val" class="mono">10cm</span>
-            </div>
-            <div class="c3">
-                <label for="si-tr">Rise Time (ns)</label>
-                <input type="range" id="si-tr" min="0.5" max="10" step="0.5" value="1">
-                <span id="si-tr-val" class="mono">1ns</span>
-            </div>
+            <label for="si-z0">Line Z₀ (Ω) <input type="range" id="si-z0" min="25" max="150" step="5" value="50"><span id="si-z0-val" class="range-value"></span></label>
+            <label for="si-zl">Load (Ω) <input type="range" id="si-zl" min="10" max="500" step="10" value="100"><span id="si-zl-val" class="range-value"></span></label>
+            <label for="si-len">Length (cm) <input type="range" id="si-len" min="1" max="30" step="1" value="10"><span id="si-len-val" class="range-value"></span></label>
+            <label for="si-tr">Driver rise (ns) <input type="range" id="si-tr" min="0.5" max="10" step="0.5" value="1"><span id="si-tr-val" class="range-value"></span></label>
         </div>
-
-        <div class="canvas-wrap">
-            <canvas id="si-canvas" width="980" height="300"></canvas>
+        <div class="kv" aria-live="polite">
+            <div class="box">Load reflection <strong id="gamma"></strong></div>
+            <div class="box">One way <strong id="delay"></strong></div>
+            <div class="box">Round-trip criterion <strong id="si-lcrit"></strong></div>
+            <div class="box">Review decision <strong id="si-status"></strong></div>
         </div>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Reflection Coeff</div>
-                <div class="v mono" id="si-gamma">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Propagation Delay</div>
-                <div class="v mono" id="si-tpd">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Critical Length</div>
-                <div class="v mono" id="si-lcrit">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Status</div>
-                <div class="v mono" id="si-status">—</div>
-            </div>
-        </div>
+        <p><strong>Try it.</strong> At 1 ns try 5, 6 and 8 cm. Match the load to the line. The delay is unchanged even as ΓL = (RL − Z₀)/(RL + Z₀) falls to zero.</p>
+        <details><summary>Is this a mandatory termination length?</summary><p><strong>Holds when</strong> a uniform line has the assumed speed and the stated edge time reasonably describes the transition. <strong>Breaks when</strong> a stackup, stub or connector changes the delay or impedance. A long matched line need not ring. If the source is matched, a returning wave is absorbed there.</p></details>
     </div>
 
     <div class="card">
-        <h3>Eye Diagram Analysis</h3>
-
-        <!-- SVG Eye Diagram -->
-        <div class="diagram-container" style="background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); border-radius: 8px; padding: 20px; margin: 15px 0;">
-            <svg viewBox="0 0 600 350" style="width: 100%; max-width: 600px; display: block; margin: 0 auto;">
-                <defs>
-                    <marker id="eyeArrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
-                        <path d="M 0 0 L 10 5 L 0 10 z" fill="#6ee7ff"/>
-                    </marker>
-                    <!-- Gradient for eye traces -->
-                    <linearGradient id="eyeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                        <stop offset="0%" style="stop-color:#34d399;stop-opacity:0.3" />
-                        <stop offset="50%" style="stop-color:#34d399;stop-opacity:0.8" />
-                        <stop offset="100%" style="stop-color:#34d399;stop-opacity:0.3" />
-                    </linearGradient>
-                </defs>
-
-                <!-- Grid background -->
-                <pattern id="eyeGrid" width="30" height="30" patternUnits="userSpaceOnUse">
-                    <path d="M 30 0 L 0 0 0 30" fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="0.5"/>
-                </pattern>
-                <rect x="50" y="30" width="400" height="200" fill="url(#eyeGrid)" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
-
-                <!-- Decision threshold line -->
-                <line x1="50" y1="130" x2="450" y2="130" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="5,3"/>
-                <text x="460" y="135" fill="#fbbf24" font-size="10">Threshold</text>
-
-                <!-- Eye shape - multiple overlapping traces to simulate eye pattern -->
-                <!-- Upper eye opening traces -->
-                <path d="M 50 130 Q 150 60, 250 60 Q 350 60, 450 130" fill="none" stroke="url(#eyeGrad)" stroke-width="2"/>
-                <path d="M 50 130 Q 150 70, 250 65 Q 350 70, 450 130" fill="none" stroke="rgba(52,211,153,0.4)" stroke-width="1.5"/>
-                <path d="M 50 130 Q 150 55, 250 55 Q 350 55, 450 130" fill="none" stroke="rgba(52,211,153,0.3)" stroke-width="1"/>
-
-                <!-- Lower eye opening traces -->
-                <path d="M 50 130 Q 150 200, 250 200 Q 350 200, 450 130" fill="none" stroke="url(#eyeGrad)" stroke-width="2"/>
-                <path d="M 50 130 Q 150 190, 250 195 Q 350 190, 450 130" fill="none" stroke="rgba(52,211,153,0.4)" stroke-width="1.5"/>
-                <path d="M 50 130 Q 150 205, 250 205 Q 350 205, 450 130" fill="none" stroke="rgba(52,211,153,0.3)" stroke-width="1"/>
-
-                <!-- Jitter/noise at crossings (slight spread) -->
-                <ellipse cx="50" cy="130" rx="8" ry="15" fill="rgba(52,211,153,0.3)"/>
-                <ellipse cx="450" cy="130" rx="8" ry="15" fill="rgba(52,211,153,0.3)"/>
-
-                <!-- Noise at logic levels -->
-                <rect x="230" y="50" width="40" height="15" fill="rgba(52,211,153,0.2)" rx="2"/>
-                <rect x="230" y="195" width="40" height="15" fill="rgba(52,211,153,0.2)" rx="2"/>
-
-                <!-- Annotations -->
-                <!-- Eye Height -->
-                <line x1="250" y1="60" x2="250" y2="200" stroke="#6ee7ff" stroke-width="1.5" marker-start="url(#eyeArrow)" marker-end="url(#eyeArrow)"/>
-                <text x="265" y="130" fill="#6ee7ff" font-size="11" font-weight="bold" transform="translate(0 -12)">Eye</text>
-                <text x="265" y="145" fill="#6ee7ff" font-size="11" font-weight="bold">Height</text>
-
-                <!-- Eye Width -->
-                <line x1="90" y1="220" x2="410" y2="220" stroke="#fb7185" stroke-width="1.5" marker-start="url(#eyeArrow)" marker-end="url(#eyeArrow)"/>
-                <text x="230" y="240" fill="#fb7185" font-size="11" text-anchor="middle" font-weight="bold">Eye Width</text>
-
-                <!-- Bit period -->
-                <line x1="50" y1="250" x2="450" y2="250" stroke="#888" stroke-width="1"/>
-                <line x1="50" y1="245" x2="50" y2="255" stroke="#888" stroke-width="1"/>
-                <line x1="450" y1="245" x2="450" y2="255" stroke="#888" stroke-width="1"/>
-                <text x="250" y="265" fill="#888" font-size="10" text-anchor="middle">Bit Period (UI)</text>
-
-                <!-- Legend box -->
-                <g transform="translate(480, 30)">
-                    <rect width="110" height="120" rx="4" fill="rgba(30,30,50,0.8)" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
-                    <text x="10" y="20" fill="#ccc" font-size="10" font-weight="bold">What to Look For:</text>
-
-                    <circle cx="15" cy="38" r="4" fill="#fb7185"/>
-                    <text x="25" y="42" fill="#aaa" font-size="9">Closed = Jitter</text>
-
-                    <circle cx="15" cy="58" r="4" fill="#fbbf24"/>
-                    <text x="25" y="62" fill="#aaa" font-size="9">Asymm = Duty</text>
-
-                    <circle cx="15" cy="78" r="4" fill="#a78bfa"/>
-                    <text x="25" y="82" fill="#aaa" font-size="9">Multiple = ISI</text>
-
-                    <circle cx="15" cy="98" r="4" fill="#6ee7ff"/>
-                    <text x="25" y="102" fill="#aaa" font-size="9">Spread = Jitter</text>
-                </g>
-
-                <!-- Crossing jitter label -->
-                <text x="50" y="160" fill="#a78bfa" font-size="9" text-anchor="middle">Jitter at</text>
-                <text x="50" y="172" fill="#a78bfa" font-size="9" text-anchor="middle">crossing</text>
-            </svg>
+        <h3>Read a simplified eye</h3>
+        <div id="picture-3"></div>
+        <p>Overlay many data transitions at the bit period, one unit interval (UI). At 500 Mbit/s that is 2 ns. In this separate timing example, exclude 200 ps at each edge for settling. Spread the crossing times symmetrically over the selected peak-to-peak jitter.</p>
+        <div class="controls">
+            <label for="si-jitter">Crossing spread (ps p-p) <input type="range" id="si-jitter" min="0" max="1600" step="50" value="200"><span id="si-jitter-val" class="range-value"></span></label>
         </div>
-
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-top: 15px;">
-            <div style="background: rgba(251, 113, 133, 0.1); border-left: 3px solid #fb7185; padding: 10px; border-radius: 4px;">
-                <strong style="color: #fb7185; font-size: 12px;">Closed Eye</strong>
-                <p style="font-size: 11px; margin: 5px 0 0 0; color: #aaa;">Too much jitter or noise - reduce data rate or improve channel</p>
-            </div>
-            <div style="background: rgba(251, 191, 36, 0.1); border-left: 3px solid #fbbf24; padding: 10px; border-radius: 4px;">
-                <strong style="color: #fbbf24; font-size: 12px;">Asymmetric</strong>
-                <p style="font-size: 11px; margin: 5px 0 0 0; color: #aaa;">Duty cycle distortion - check driver output stage</p>
-            </div>
-            <div style="background: rgba(167, 139, 250, 0.1); border-left: 3px solid #a78bfa; padding: 10px; border-radius: 4px;">
-                <strong style="color: #a78bfa; font-size: 12px;">Multiple Crossings</strong>
-                <p style="font-size: 11px; margin: 5px 0 0 0; color: #aaa;">ISI (intersymbol interference) - need equalization</p>
-            </div>
-            <div style="background: rgba(110, 231, 255, 0.1); border-left: 3px solid #6ee7ff; padding: 10px; border-radius: 4px;">
-                <strong style="color: #6ee7ff; font-size: 12px;">Spread at Levels</strong>
-                <p style="font-size: 11px; margin: 5px 0 0 0; color: #aaa;">Crosstalk or reflections - check termination</p>
-            </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Remaining window <strong id="eyeWidth"></strong></div>
+            <div class="box">Timing check <strong id="window"></strong></div>
         </div>
+        <p><strong>Try it.</strong> Increase jitter. Watch the horizontal window shrink. At the sampling instant also check the vertical gap between the lowest high and the highest low.</p>
+        <details><summary>Does eye closure identify the fault?</summary><p>No. Trigger error, intersymbol interference from past bits, supply noise and probe loading can look similar. Compare a repeating pattern with long and short runs. This timing budget is illustrative. A measured eye needs a defined clock recovery and statistical criterion.</p></details>
     </div>
 
     <div class="card">
-        <h3>Common SI Problems</h3>
-
-        <table class="table">
-            <tr>
-                <th>Symptom</th>
-                <th>Likely Cause</th>
-                <th>Solution</th>
-            </tr>
-            <tr>
-                <td>Ringing after edges</td>
-                <td>Unterminated line, mismatch</td>
-                <td>Add series/parallel termination</td>
-            </tr>
-            <tr>
-                <td>Overshoot > 30%</td>
-                <td>Source impedance too low</td>
-                <td>Add series resistor at source</td>
-            </tr>
-            <tr>
-                <td>Slow rise time</td>
-                <td>RC loading, long stubs</td>
-                <td>Reduce capacitive load, remove stubs</td>
-            </tr>
-            <tr>
-                <td>Glitches on quiet line</td>
-                <td>Crosstalk from adjacent</td>
-                <td>Add spacing, bring the ground plane closer</td>
-            </tr>
-            <tr>
-                <td>Signal shifts with activity</td>
-                <td>Ground bounce, SSO</td>
-                <td>More power/ground pins, decoupling</td>
-            </tr>
-        </table>
-
-        <div class="warn">
-            <strong>Termination Trade-offs:</strong>
-            <ul style="margin: 10px 0 0 20px;">
-                <li>Series termination: Low power, works for point-to-point only</li>
-                <li>Parallel termination: Multi-drop okay, but constant current draw</li>
-                <li>AC termination (RC): Compromise, lower DC power</li>
-            </ul>
-        </div>
+        <h3>Test a termination</h3>
+        <div id="picture-4"></div>
+        <p>A source resistor adds to the driver output resistance. Match their sum to the line for a point-to-point source termination. A resistor at the receiver can absorb the first wave but draws DC current if tied to ground.</p>
+        <p><strong>Try it.</strong> With a 10 Ω driver and 50 Ω line, compare no added resistor with 40 Ω added. Measure at the receiver before judging an intermediate voltage at the source.</p>
+        <details><summary>What if a quiet line still glitches?</summary><p>Check coupling with a single neighbour switching, measure local ground motion and inspect reference-plane gaps. Increase spacing relative to distance above the plane and reduce parallel length.</p></details>
     </div>
 
-        <div class="card">
+    <div class="card">
         <h3>Build it in Circuit Toy</h3>
-        <p>The interactives above are models with the physics written into them.
-        To put this circuit in front of a real solver, build it in
-        <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-        from the table below. Node names are just labels &mdash; anything
-        sharing a name is one wire.</p>
-
-        <p><strong>Transmission Line with Termination</strong></p>
-
+        <p>Use <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> for this simulation. Repeated node names share one wire. The series resistor initially represents the driver alone. Each LC section has about 0.25 ns delay and a 50 Ω impedance in the low-frequency limit.</p>
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
                 <tbody>
-                    <tr><td class="mono">VPULSE</td><td>Voltage source</td><td>pulse 0&nbsp;V to 3.30&nbsp;V, period 10&nbsp;ns</td><td>from <span class="mono">src</span> to ground</td></tr>
-                    <tr><td class="mono">RSRC</td><td>Resistor</td><td>10&nbsp;&Omega;</td><td>between <span class="mono">src</span> and <span class="mono">drv</span></td></tr>
-                    <tr><td class="mono">RLOAD</td><td>Resistor</td><td>1&nbsp;M&Omega;</td><td>between <span class="mono">load</span> and ground</td></tr>
+                    <tr><td>Vdrv</td><td>Voltage source</td><td>pulse 0 V to 3.3 V, rise and fall 1 ns, high for 10 ns, period 30 ns</td><td>from drv to ground</td></tr>
+                    <tr><td>Rs</td><td>Resistor</td><td>10 Ω</td><td>between drv and src</td></tr>
+                    <tr><td>C0</td><td>Capacitor</td><td>2.5 pF</td><td>between src and ground</td></tr>
+                    <tr><td>L1</td><td>Inductor</td><td>12.5 nH</td><td>between src and a</td></tr>
+                    <tr><td>C1</td><td>Capacitor</td><td>5 pF</td><td>between a and ground</td></tr>
+                    <tr><td>L2</td><td>Inductor</td><td>12.5 nH</td><td>between a and b</td></tr>
+                    <tr><td>C2</td><td>Capacitor</td><td>5 pF</td><td>between b and ground</td></tr>
+                    <tr><td>L3</td><td>Inductor</td><td>12.5 nH</td><td>between b and c</td></tr>
+                    <tr><td>C3</td><td>Capacitor</td><td>5 pF</td><td>between c and ground</td></tr>
+                    <tr><td>L4</td><td>Inductor</td><td>12.5 nH</td><td>between c and load</td></tr>
+                    <tr><td>C4</td><td>Capacitor</td><td>2.5 pF</td><td>between load and ground</td></tr>
+                    <tr><td>Rload</td><td>Resistor</td><td>1000000 Ω</td><td>between load and ground</td></tr>
                 </tbody>
             </table>
         </div>
-
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 50&nbsp;ns in steps of 100&nbsp;ps.</p>
-        <p><strong>What to watch:</strong> <span class="mono">V(drv)</span>, <span class="mono">V(load)</span>.</p>
-
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
+        <p>Run 30 ns at 10 ps or less. Compare V(src) with V(load). Change Rs to 50 Ω. The matched-source ideal line launches 1.65 V and the nearly open receiver rises to about 3.3 V. The four-section approximation can ring. Check convergence by increasing section count.</p>
     </div>
 
     <div class="card">
-        <h3>Verification Checklist</h3>
-        <div id="checklist-container"></div>
+        <h3>Debug checklist</h3>
+        <div id="debug-checks"></div>
     </div>
-
     <div class="card">
-        <h3>Practice Exercise</h3>
-        <div id="exercise-container"></div>
+        <h3>Practice exercises</h3>
+        <div id="debug-quiz"></div>
     </div>
-
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.ti.com/lit/an/scaa082a/scaa082a.pdf" target="_blank" rel="noopener">TI SCAA082A §1.3, high-speed layout</a></li>
+            <li><a href="https://eng.libretexts.org/Bookshelves/Electrical_Engineering/Electro-Optics/Electromagnetic_Field_Theory%3A_A_Problem_Solving_Approach_%28Zahn%29/08%3A_Guided_Electromagnetic_Waves/8.02%3A_Transmission_Line_Transient_Waves" target="_blank" rel="noopener">Zahn, Electromagnetic Field Theory §8.2, transient waves</a></li>
+            <li><a href="https://web.ece.ucsb.edu/yuegroup/Teaching/ECE219Winter2013/Lecture%20slides%20and%20notes/ECE219-Lec10-3-tlines1.pdf" target="_blank" rel="noopener">UCSB ECE 219, transmission lines and lumped equivalents</a></li>
+            <li><a href="https://www.ti.com/lit/an/snla034b/snla034b.pdf" target="_blank" rel="noopener">TI AN-903, termination trade-offs</a></li>
+            <li><a href="https://www.tek.com/en/documents/application-note/jitter-timing-fundamentals" target="_blank" rel="noopener">Tektronix, jitter and timing fundamentals</a></li>
+            <li><a href="https://www.keysight.com/cd/en/assets/9018-41250/user-manuals/9018-41250.pdf" target="_blank" rel="noopener">Keysight, Eye, Mask and Eyeline Mode, eye height and width</a></li>
+            <li><a href="https://www.keysight.com/us/en/assets/3124-1574/application-notes/Understanding-Oscilloscope-Probe-Specifications.pdf" target="_blank" rel="noopener">Keysight, Understanding Oscilloscope Probe Specifications</a></li>
+        </ul>
+    </div>
 </div>
 
 <script>
-(function() {
-    const canvas = document.getElementById('si-canvas');
-    const ctx = canvas.getContext('2d');
-
-    function update() {
-        const z0 = AD.parseValue(document.getElementById('si-z0').value) || 50;
-        const zl = AD.num('si-zl');
-        const len = AD.num('si-len');
-        const tr = AD.num('si-tr');
-
-        document.getElementById('si-zl-val').textContent = zl + 'Ω';
-        document.getElementById('si-len-val').textContent = len + 'cm';
-        document.getElementById('si-tr-val').textContent = tr + 'ns';
-
-        // Reflection coefficient
-        const gamma = (zl - z0) / (zl + z0);
-        document.getElementById('si-gamma').textContent =
-            (gamma >= 0 ? '+' : '') + gamma.toFixed(2) + ' (' + (gamma * 100).toFixed(0) + '%)';
-
-        // Propagation delay: FR4 carries a signal about 15 cm per ns
-        const tpd = len / 15; // ns
-        document.getElementById('si-tpd').textContent = tpd.toFixed(2) + 'ns';
-
-        // Critical length: the round trip takes one rise time, so tpd = tr/2
-        const lcrit = tr * 15 / 2; // cm
-        document.getElementById('si-lcrit').textContent = lcrit.toFixed(1) + 'cm';
-
-        const statusEl = document.getElementById('si-status');
-        if (len <= lcrit * 2 / 3) {
-            statusEl.textContent = 'Short for this edge';
-            statusEl.style.color = 'var(--ok)';
-        } else if (Math.abs(gamma) < 0.2) {
-            statusEl.textContent = 'Well matched';
-            statusEl.style.color = 'var(--ok)';
-        } else if (len < lcrit) {
-            statusEl.textContent = 'Near critical: check ringing';
-            statusEl.style.color = 'var(--warn)';
-        } else {
-            statusEl.textContent = 'Reflections likely';
-            statusEl.style.color = 'var(--warn)';
-        }
-
-        plotTransmissionLine(z0, zl, len, tr, gamma, tpd);
+(function () {
+    'use strict';
+    const A = window.GridArt, K = A && A.INK;
+    const el = id => document.getElementById(id);
+    const v = id => +el(id).value;
+    const put = (id, s) => { el(id).textContent = s; };
+    const show = (id, x, unit) => put(id, x.toFixed(4) + ' ' + unit);
+    const panel = (svg, title, text) => ({ svg, title, text });
+    const view = (i, ...items) => A.panels('picture-' + i, items);
+    const art = (title, ...marks) => A.svg(300, 180, title, ...marks);
+    const txt = (x, y, s, color = K.text) => A.text(x, y, s, { size: 14, color });
+    const line = (a, b, x, y, color = K.wire, arrow) => A.line(a, b, x, y, { color, width: 2, arrow });
+    const block = (x, y, w, h, color = K.steel) => A.rect(x, y, w, h, { color, fill: K.fill });
+    const disk = (x, y, r, color) => A.circle(x, y, r, { fill: color });
+    const clip = x => Math.min(1, Math.max(0, x));
+    // Keep the stages in signal order on a narrow screen.
+    function flow(title, stages) {
+        return art(title, stages.map((name,i)=>[
+            block(21,9+61*i,258,38,i===1?K.wire:K.steel), txt(150,33+61*i,name),
+            i<2 && line(150,47+61*i,150,70+61*i,K.ok,'end')
+        ]));
+    }
+    function bars(title, rows) {
+        const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
+        return art(title, txt(150,21,title), rows.map(([name,x,unit],i)=>[
+            txt(150,53+62*i,name+'   '+Number(x.toPrecision(4))+' '+unit),
+            A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:i?K.warn:K.wire})
+        ]));
     }
 
-    function plotTransmissionLine(z0, zl, len, tr, gamma, tpd) {
-        const w = canvas.width;
-        const h = canvas.height;
 
-        const totalTime = tpd * 8 + tr * 2; // Show multiple reflections
-
-        const axes = AD.drawAxes(ctx, w, h, {
-            xMin: 0,
-            xMax: totalTime,
-            yMin: -0.3,
-            yMax: 1.5,
-            xLabel: 'Time',
-            yLabel: 'Voltage',
-            xUnit: 'ns',
-            yUnit: 'V',
-            xDivs: 10,
-            yDivs: 8
-        });
-
-        const N = 500;
-        const tData = [];
-        const vSourceData = [];
-        const vLoadData = [];
-
-        for (let i = 0; i < N; i++) {
-            const t = (i / N) * totalTime;
-            tData.push(t);
-
-            // Simplified transmission line model with reflections
-            let vSource = 0;
-            let vLoad = 0;
-
-            // Initial step (simplified as smooth rise)
-            const riseFunc = (time) => {
-                if (time < 0) return 0;
-                if (time > tr) return 1;
-                return time / tr;
-            };
-
-            // Source voltage includes reflections
-            vSource = riseFunc(t) * 0.5; // Initial launch (source impedance divider)
-
-            // First forward wave arrives at load
-            if (t > tpd) {
-                vLoad = riseFunc(t - tpd) * 0.5 * (1 + gamma);
-            }
-
-            // First reflection returns to source
-            if (t > 2 * tpd) {
-                vSource += riseFunc(t - 2 * tpd) * 0.5 * gamma;
-            }
-
-            // Second reflection at load
-            if (t > 3 * tpd) {
-                vLoad += riseFunc(t - 3 * tpd) * 0.5 * gamma * gamma * (1 + gamma);
-            }
-
-            // Continue reflections
-            if (t > 4 * tpd) {
-                vSource += riseFunc(t - 4 * tpd) * 0.5 * Math.pow(gamma, 2);
-            }
-
-            if (t > 5 * tpd) {
-                vLoad += riseFunc(t - 5 * tpd) * 0.5 * Math.pow(gamma, 3) * (1 + gamma);
-            }
-
-            vSourceData.push(vSource);
-            vLoadData.push(vLoad);
-        }
-
-        // Plot source voltage
-        AD.plotData(ctx, axes, tData, vSourceData, {
-            color: 'rgba(251, 191, 36, 0.95)',
-            lineWidth: 2
-        });
-
-        // Plot load voltage
-        AD.plotData(ctx, axes, tData, vLoadData, {
-            color: 'rgba(110, 231, 255, 0.95)',
-            lineWidth: 2
-        });
-
-        // Mark final voltage level
-        const vFinal = 1.0;
-        ctx.save();
-        ctx.setLineDash([5, 5]);
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
-        ctx.lineWidth = 1;
-
-        const finalPt = axes.toCanvas(0, vFinal);
-        ctx.beginPath();
-        ctx.moveTo(axes.left, finalPt.y);
-        ctx.lineTo(axes.left + axes.width, finalPt.y);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
-        ctx.font = '10px ui-sans-serif';
-        ctx.fillText('Final: ' + vFinal.toFixed(1) + 'V', axes.left + axes.width - 60, finalPt.y - 5);
-        ctx.restore();
-
-        AD.drawLegend(ctx, axes.left + 10, axes.top + 15, [
-            { color: 'rgba(251, 191, 36, 0.95)', label: 'Source end' },
-            { color: 'rgba(110, 231, 255, 0.95)', label: 'Load end' }
-        ]);
+    const ranges = ["si-z0","si-zl","si-len","si-tr","si-jitter"];
+    function draw() {
+        ranges.forEach(id => put(id + '-val', el(id).value));
+        const z=v('si-z0'),load=v('si-zl'),length=v('si-len'),rise=v('si-tr'),delay=length/15;
+        const g=(load-z)/(load+z),limit=15*rise/2;
+        show('gamma',g,'');show('delay',delay,'ns');show('si-lcrit',limit,'cm');
+        put('si-status',length<=5*rise?'Short for this edge':length<limit?'Near critical · check ringing':'Reflections can separate · check match');
+        const jitter=v('si-jitter'),free=1600-jitter;
+        show('eyeWidth',free,'ps');put('window',free?'Subtract setup and hold next':'No window remains');
+        if (!window.GridArt || !window.ComponentModels) return;
+        view(1,panel(flow('Compare two probe sites',['Check channel skew','Record driver launch','Compare receiver arrival']),'Measure on the same reference','Look for a driver change after the round trip.'),
+            panel(ComponentModels.diagram({
+            width: 300, height: 194, title: "Symmetric LC approximation to one line section",
+            parts: [
+                {key: "port", x: 34, y: 43, label: "In", rotate: 180, labelPos: "bottom"},
+                {key: "port", x: 266, y: 43, label: "Out", labelPos: "bottom"},
+                {key: "inductor", x: 150, y: 43, label: "L", labelPos: "top"},
+                {key: "capacitor", x: 87, y: 98, label: "C/2", rotate: 90, labelPos: "right"},
+                {key: "capacitor", x: 213, y: 98, label: "C/2", rotate: 90, labelPos: "left"},
+                {key: "ground", x: 87, y: 154}
+            ],
+            wires: [
+                [[49,43],[125,43]],
+                [[175,43],[251,43]],
+                [[87,43],[87,73]],
+                [[213,43],[213,73]],
+                [[87,123],[87,154]],
+                [[213,123],[213,154],[87,154]]
+            ], dots: [[87,43],[213,43],[87,154]]
+        }),'Approximate a short section','Cascade sections to model the path. The two ends share capacitance.'));
+        view(2,panel(bars('Compare timing',[['Round trip',delay*2,'ns'],['Rise',rise,'ns']]),'Edges can overlap','The round trip sets when the driver sees a reflection.'),
+            panel(art('Signed receiver reflection',txt(150,24,'Reflected voltage fraction'),line(32,88,268,88,K.steel),
+            line(150,56,150,117,K.soft),disk(150+118*g,88,6,K.wire),txt(36,143,'−1'),txt(150,143,'Match'),txt(263,143,'+1')),
+            'Negative left, positive right','A resistive match gives no reflected wave.'));
+        const half=110*jitter/4000;
+        view(3,panel(art('Idealized eye overlay',txt(150,22,'Crossing spread'),line(20,90,280,90,K.steel),
+            [-1,0,1].flatMap(i=>[1,-1].map(sign=>{
+                const x=95+i*half,y=205+i*half;
+                return A.poly([[20,90+sign*45],[x-11,90+sign*45],[x+11,90-sign*45],[y-11,90-sign*45],[y+11,90+sign*45],[280,90+sign*45]],{color:i===0?K.wire:K.warn,width:1.8});
+            })),txt(150,163,'Middle crossings one UI apart')),
+            'Alternating bits, three phases','Cyan is nominal. Amber shows the extremes.'),
+            panel(bars('One bit period',[['Reserved',400+jitter,'ps'],['Available',free,'ps']]),'Fixed 2000 ps total','Two settling allowances and crossing spread reduce useful time.'));
+        view(4,panel(ComponentModels.diagram({
+            width: 300, height: 190, title: "Series termination model",
+            parts: [
+                {key: "port", x: 36, y: 42, label: "Step", rotate: 180, labelPos: "bottom"},
+                {key: "resistor", x: 105, y: 42, label: "Rs", labelPos: "top"},
+                {key: "resistor", x: 175, y: 96, label: "Z₀", rotate: 90, labelPos: "right"},
+                {key: "port", x: 254, y: 42, label: "Launch", labelPos: "bottom"},
+                {key: "ground", x: 175, y: 156}
+            ],
+            wires: [
+                [[51,42],[80,42]],
+                [[130,42],[239,42]],
+                [[175,42],[175,71]],
+                [[175,121],[175,156]]
+            ], dots: [[175,42]]
+        }),'Initial divider at launch','Rs includes the driver. Z₀ models the line only before the reflection returns.'),
+            panel(flow('Check a termination',['Confirm driver resistance','Change one termination','Compare at the receiver']),'Retest the receiver','Check the decision threshold and setup time.'));
     }
+    ranges.forEach(id => el(id).addEventListener('input', draw));
+    draw();
 
-    ['si-z0', 'si-zl', 'si-len', 'si-tr'].forEach(id => {
-        document.getElementById(id).addEventListener('input', update);
-    });
-
-    update();
-
-    
-
-    new ChecklistWidget('checklist-container', {
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('debug-checks', {
         lessonKey: 'm24l13',
         items: [
-            'Calculate critical length for edge rate',
-            'Check impedance matching at both ends',
-            'Look for stubs and discontinuities',
-            'Verify return path is continuous',
-            'Consider crosstalk from adjacent traces'
+            "Compare at source and load",
+            "Measure the actual edge",
+            "Verify timing skew",
+            "Check the receiver threshold",
+            "Repeat with the worst data pattern"
         ]
     });
-
-    new ExerciseWidget('exercise-container', {
-        id: 'D3-1',
-        type: 'numeric',
-        question: 'A 50Ω trace is terminated with 75Ω. What is the reflection coefficient?',
-        hint: 'Γ = (ZL - Z0) / (ZL + Z0)',
-        expected: 0.2,
-        tolerance: 0.05,
-        unit: '',
-        solution: 'Γ = (75 - 50) / (75 + 50) = 25 / 125 = 0.2',
-        explanation: '20% of the signal is reflected. This creates a 20% overshoot at the load and rings until settled. For clean signals, keep Γ < 0.1.'
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('debug-quiz', {
+        exercises: [
+            { id: 'm24l13-q1', type: 'numeric', question: "Find ΓL for 75 Ω on 50 Ω.",
+              expected: 0.2, tolerance: 0.001, unit: 'ratio',
+              hint: "Subtract and divide by the sum.", solution: "25 Ω over 125 Ω gives 0.2." },
+            { id: 'm24l13-q2', type: 'numeric', question: "At 15 cm/ns, what length gives a 500 ps round trip?",
+              expected: 3.75, tolerance: 0.01, unit: 'cm',
+              hint: "Use half the total time.", solution: "0.25 ns one way times 15 cm/ns gives 3.75 cm." },
+            { id: 'm24l13-q3', type: 'numeric', question: "What is one unit interval at 500 Mbit/s?",
+              expected: 2, tolerance: 0.01, unit: 'ns',
+              hint: "Invert the bit rate.", solution: "One bit lasts 2 ns." }
+        ]
     });
 })();
 </script>

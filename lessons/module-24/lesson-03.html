@@ -1,326 +1,198 @@
-<!-- Module 24, Lesson 3: Hot-Swap & Inrush Limiting -->
 <div class="lesson-content" data-module="24" data-lesson="3">
-
     <div class="card">
         <h2>Hot-Swap & Inrush Limiting</h2>
-        <p>Hot-swap circuits allow safe insertion of boards into powered backplanes. They limit inrush current to prevent supply dips and connector damage.</p>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Inrush Problem</div>
-                <div class="v">C × dV/dt can exceed 100A</div>
-            </div>
-            <div class="box">
-                <div class="k">Solution</div>
-                <div class="v">Control FET slew rate</div>
-            </div>
-            <div class="box">
-                <div class="k">Current Limit</div>
-                <div class="v">Protect against shorts</div>
-            </div>
-        </div>
-
-        <div class="notice">
-            <strong>Key Insight:</strong> When a capacitive load is suddenly connected, the capacitors look like a short circuit. The hot-swap controller limits current during startup and protects against sustained faults.
-        </div>
+        <div id="picture-1"></div>
+        <p>A discharged output capacitor draws charge when a board is inserted. A hot-swap controller senses total current, drives a series transistor and can disconnect a fault. The load shares current with the output capacitor. A high-side N-channel switch needs a gate voltage above its rising source.</p>
+        <p><strong>Try it.</strong> Start at the shunt. Which connection lets the controller respond to a rising voltage across it?</p>
+        <details><summary>Does adding a sense resistor limit current?</summary><p>Only its small series drop acts without feedback. A circuit that measures the drop must control the gate to enforce a current limit.</p></details>
     </div>
 
     <div class="card">
-        <h3>Interactive: Inrush Current Control</h3>
-
+        <h3>Budget the ramp</h3>
+        <div id="picture-2"></div>
+        <p>With a linear rise, capacitor current is C × ΔV / Δt. A 24 Ω load adds Vout / 24. Its greatest demand comes just before the end. The uncontrolled initial estimate assumes a step into 0.1 Ω and ignores wiring inductance.</p>
         <div class="controls">
-            <div class="c3">
-                <label for="hs-vin">V<sub>IN</sub> (V)</label>
-                <input type="text" id="hs-vin" value="12">
-            </div>
-            <div class="c3">
-                <label for="hs-cout">C<sub>OUT</sub> (µF)</label>
-                <input type="text" id="hs-cout" value="1000">
-            </div>
-            <div class="c3">
-                <label for="hs-ilim">Current Limit (A)</label>
-                <input type="range" id="hs-ilim" min="0.5" max="10" step="0.5" value="2">
-                <span id="hs-ilim-val" class="mono">2A</span>
-            </div>
-            <div class="c3">
-                <label for="hs-tstart">Startup Time (ms)</label>
-                <input type="range" id="hs-tstart" min="1" max="50" step="1" value="10">
-                <span id="hs-tstart-val" class="mono">10ms</span>
-            </div>
+            <label for="hs-vin">Input (V) <input type="range" id="hs-vin" min="5" max="24" step="1" value="12"><span id="hs-vin-val" class="range-value"></span></label>
+            <label for="hs-cout">Output (µF) <input type="range" id="hs-cout" min="100" max="5000" step="100" value="1000"><span id="hs-cout-val" class="range-value"></span></label>
+            <label for="hs-tstart">Target ramp (ms) <input type="range" id="hs-tstart" min="1" max="50" step="1" value="10"><span id="hs-tstart-val" class="range-value"></span></label>
+            <label for="hs-ilim">Total limit (A) <input type="range" id="hs-ilim" min="0.5" max="10" step="0.5" value="2"><span id="hs-ilim-val" class="range-value"></span></label>
         </div>
-
-        <p>Calculator model: an ideal controller drives the stated output ramp into a fixed 24&nbsp;&Omega; load, subject to the selected total current limit. Source resistance for the initial-current estimate is an assumed 0.1&nbsp;&Omega;. Device voltage drops and thermal behavior are omitted.</p>
-        <div class="canvas-wrap">
-            <canvas id="hs-canvas" width="980" height="300"></canvas>
+        <div class="kv" aria-live="polite">
+            <div class="box">Uncontrolled estimate <strong id="surge"></strong></div>
+            <div class="box">Peak ramp demand <strong id="demand"></strong></div>
+            <div class="box">Limit less final load <strong id="available"></strong></div>
+            <div class="box">Ideal completion <strong id="duration"></strong></div>
         </div>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Uncontrolled Inrush</div>
-                <div class="v mono" id="hs-inrush">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Controlled Startup</div>
-                <div class="v mono" id="hs-tstartup">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Stored energy / SOA</div>
-                <div class="v mono" id="hs-soa">—</div>
-            </div>
-        </div>
+        <p><strong>Try it.</strong> Try 1 A and then 0.5 A. With a 12 V target, the load alone takes 0.5 A at the end.</p>
+        <details><summary>What if the limit interrupts the ramp?</summary><p>Below the limit the voltage rises at the commanded slope. Once limited, the slope becomes (Ilimit − Vout/24)/C. Voltage approaches 24 × Ilimit exponentially. Equality with the target gives no finite completion.</p></details>
     </div>
 
     <div class="card">
-        <h3>Hot-Swap Controller Features</h3>
-
-        <table class="table">
-            <tr>
-                <th>Feature</th>
-                <th>Purpose</th>
-            </tr>
-            <tr>
-                <td>Soft-Start</td>
-                <td>Slowly turns on FET to limit dV/dt</td>
-            </tr>
-            <tr>
-                <td>Current Limit</td>
-                <td>Prevents excessive current during faults</td>
-            </tr>
-            <tr>
-                <td>SOA Timer</td>
-                <td>Shuts off if FET exceeds safe area too long</td>
-            </tr>
-            <tr>
-                <td>Power Good</td>
-                <td>Output signal when startup is complete</td>
-            </tr>
-            <tr>
-                <td>Retry/Latch</td>
-                <td>Behavior after fault condition</td>
-            </tr>
-        </table>
-
-        <div class="warn">
-            <strong>FET Selection:</strong> During soft-start, the FET operates in linear region with high VDS and significant current. SOA (Safe Operating Area) must allow this for the startup duration.
+        <h3>Check pass-device stress</h3>
+        <div id="picture-3"></div>
+        <p>Capacitor energy is ½CV². Pass-device heat depends on voltage across the device and the current at each instant. For a linear ramp from a constant supply the capacitor alone costs the pass element another ½CV². The load adds heat.</p>
+        <div class="kv" aria-live="polite">
+            <div class="box">Energy if target reached <strong id="stored"></strong></div>
+            <div class="box">Initial pass loss <strong id="initial"></strong></div>
         </div>
+        <p><strong>Try it.</strong> At 12 V, 1 mF and 10 ms the charging current starts at 1.2 A if allowed. The pass device initially drops 12 V.</p>
+        <details><summary>Is equal energy equally safe?</summary><p><strong>Holds when</strong> the ideal ramp completes with fixed capacitance. <strong>Breaks when</strong> power limiting, startup into a short or a fault timer changes the waveform. Compare voltage, current and pulse duration against the safe operating area (SOA) at the starting temperature. Check retries too.</p></details>
     </div>
 
-        <div class="card">
+    <div class="card">
         <h3>Build it in Circuit Toy</h3>
-        <p>The interactives above are models with the physics written into them.
-        To put this circuit in front of a real solver, build it in
-        <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-        from the table below. Node names are just labels &mdash; anything
-        sharing a name is one wire.</p>
-
-        <p><strong>Gate-RC turn-on: find the missing current-limit loop</strong></p>
-
+        <p>Use <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> for this simulation. Repeated node names share one wire. Find the missing feedback path in this gate-delay circuit. VDRIVE floats 10 V above out.</p>
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
                 <tbody>
-                    <tr><td class="mono">VIN</td><td>Voltage source</td><td>12&nbsp;V DC</td><td>from <span class="mono">in</span> to ground</td></tr>
-                    <tr><td class="mono">RSENSE</td><td>Resistor</td><td>10&nbsp;m&Omega;</td><td>between <span class="mono">in</span> and <span class="mono">sense</span></td></tr>
-                    <tr><td class="mono">M1</td><td>Transistor (MOSFET)</td><td>NMOS, W/L = 10000</td><td>drain <span class="mono">sense</span>, gate <span class="mono">gate</span>, source <span class="mono">out</span></td></tr>
-                    <tr><td class="mono">VDRIVE</td><td>Voltage source</td><td>10 V DC</td><td>from <span class="mono">drive</span> to <span class="mono">out</span></td></tr>
-                    <tr><td class="mono">RGATE</td><td>Resistor</td><td>100 kohm</td><td>between <span class="mono">drive</span> and <span class="mono">gate</span></td></tr>
-                    <tr><td class="mono">CGATE</td><td>Capacitor</td><td>100 nF</td><td>between <span class="mono">gate</span> and <span class="mono">out</span></td></tr>
-                    <tr><td class="mono">COUT</td><td>Capacitor</td><td>1&nbsp;mF</td><td>between <span class="mono">out</span> and ground</td></tr>
-                    <tr><td class="mono">RLOAD</td><td>Resistor</td><td>24&nbsp;&Omega;</td><td>between <span class="mono">out</span> and ground</td></tr>
+                    <tr><td>VIN</td><td>Voltage source</td><td>12&nbsp;V DC</td><td>from in to ground</td></tr>
+                    <tr><td>RSENSE</td><td>Resistor</td><td>10&nbsp;m&Omega;</td><td>between in and sense</td></tr>
+                    <tr><td>M1</td><td>Transistor (MOSFET)</td><td>NMOS, W/L = 10000</td><td>drain sense, gate gate, source out</td></tr>
+                    <tr><td>VDRIVE</td><td>Voltage source</td><td>10 V DC</td><td>from drive to out</td></tr>
+                    <tr><td>RGATE</td><td>Resistor</td><td>100 kohm</td><td>between drive and gate</td></tr>
+                    <tr><td>CGATE</td><td>Capacitor</td><td>100 nF</td><td>between gate and out</td></tr>
+                    <tr><td>COUT</td><td>Capacitor</td><td>1&nbsp;mF</td><td>between out and ground</td></tr>
+                    <tr><td>RLOAD</td><td>Resistor</td><td>24&nbsp;&Omega;</td><td>between out and ground</td></tr>
                 </tbody>
             </table>
         </div>
-
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 50&nbsp;ms in steps of 1&nbsp;&micro;s.</p>
-        <p><strong>What to watch:</strong> <span class="mono">V(out)</span>, <span class="mono">I(RSENSE)</span>, <span class="mono">V(gate)</span>.</p>
-
-        <h4>Startup control is not fault protection</h4>
-        <p>VDRIVE represents an ideal floating gate supply, 10&nbsp;V above the source.
-        RGATE and CGATE set a 10&nbsp;ms gate-to-source time constant. Start a transient with
-        both capacitors discharged; a simulator&rsquo;s precomputed DC state starts fully on
-        and hides inrush. The W/L = 10000 generic uses K<sub>p</sub> = 110&nbsp;&micro;A/V&sup2;,
-        V<sub>th</sub> = 0.7&nbsp;V and &lambda; = 0.04&nbsp;V<sup>&minus;1</sup>.</p>
-        <p><strong>RSENSE only measures current.</strong> Nothing in this table feeds its
-        voltage back to the gate, so it cannot enforce a 2&nbsp;A limit. The gate RC does not
-        guarantee a linear output ramp either. Record peak V(in,sense)/10&nbsp;m&Omega; and
-        10&ndash;90% output rise time; repeat with half the transient step. A nonlinear
-        transient solver is required for these readings; the DC checks below establish only
-        the fully-on and disabled conditions.</p>
-        <p>For a hypothetical linear 0&ndash;12&nbsp;V output ramp in 10&nbsp;ms, a 1&nbsp;mF
-        capacitor needs 1.2&nbsp;A. The 24&nbsp;&Omega; load adds up to 0.5&nbsp;A, so a
-        controller needs at least 1.7&nbsp;A just before ramp completion. This calculation
-        specifies a controller requirement; it does not predict this RC gate waveform.</p>
-        <p><strong>Bench acceptance:</strong> measure V<sub>DS</sub>, shunt voltage and
-        V<sub>GS</sub> together during startup. Compare the resulting current/voltage/time
-        trajectory with the chosen MOSFET&rsquo;s SOA curve at the intended temperature.
-        Capacitor energy alone cannot certify SOA. A real controller also needs a fault timer,
-        current or power limiting, and evaluated start-into-short and hot-short behavior.</p>
-        <p><strong>Reference:</strong> <a href="https://www.ti.com/lit/ds/symlink/lm5069.pdf" target="_blank" rel="noopener">TI LM5069, sections 9.1 and 9.2.1.2</a> describes those design checks.
-        This lab is a deliberately incomplete gate-drive experiment, not an LM5069 implementation.</p>
-
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
-
+        <p>Run 50 ms at 1 µs steps with both capacitors discharged. A solved initial DC state hides inrush. Plot V(out), V(gate,out) and V(in,sense) divided by 10 mΩ. Halve the step to check convergence.</p>
+        <p>The gate time constant is 10 ms. Neither a linear output ramp nor a 2 A limit follows from that time constant. The DC tests check the generic NMOS only. A controller such as the LM5069 also manages fault timing and pass-device power.</p>
         <div id="m24l03-verified-practice"></div>
     </div>
 
     <div class="card">
-        <h3>Verification Checklist</h3>
-        <div id="checklist-container"></div>
+        <h3>Debug checklist</h3>
+        <div id="debug-checks"></div>
     </div>
-
     <div class="card">
-        <h3>Practice Exercise</h3>
-        <div id="exercise-container"></div>
+        <h3>Practice exercises</h3>
+        <div id="debug-quiz"></div>
     </div>
-
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.ti.com/lit/ds/symlink/lm5069.pdf" target="_blank" rel="noopener">TI LM5069 §9.2.1.2, inrush and fault timer</a></li>
+            <li><a href="https://www.ti.com/lit/an/slyt638/slyt638.pdf" target="_blank" rel="noopener">TI SLYT638, debugging power-supply startup</a></li>
+        </ul>
+    </div>
 </div>
 
 <script>
-(function() {
-    const canvas = document.getElementById('hs-canvas');
-    const ctx = canvas.getContext('2d');
-
-    function update() {
-        const vin = AD.parseValue(document.getElementById('hs-vin').value) || 12;
-        const cout = AD.parseValue(document.getElementById('hs-cout').value) * 1e-6 || 1000e-6;
-        const ilim = AD.num('hs-ilim');
-        const tstart = AD.num('hs-tstart') * 1e-3;
-
-        document.getElementById('hs-ilim-val').textContent = ilim + 'A';
-        document.getElementById('hs-tstart-val').textContent = (tstart * 1000).toFixed(0) + 'ms';
-
-        // Uncontrolled inrush (assuming 0.1Ω source impedance)
-        const rsource = 0.1;
-        const inrush = vin / rsource;
-
-        // C dV/dt = I_limit - V/R after the current limit takes over.
-        const rload = 24;
-        const slew = vin / tstart;
-        const transition = Math.max(0, Math.min(vin, (ilim - cout * slew) * rload));
-        const tlinear = transition / slew;
-        const stalled = ilim * rload <= vin;
-        const tstartup = stalled ? Infinity : (transition >= vin ? tstart :
-            tlinear + rload * cout * Math.log((ilim * rload - transition) / (ilim * rload - vin)));
-        document.getElementById('hs-inrush').textContent = AD.fmtUnit(inrush, 'A');
-        document.getElementById('hs-tstartup').textContent = stalled ?
-            'Cannot reach target with this load' : AD.fmtUnit(tstartup, 's');
-        const soaEl = document.getElementById('hs-soa');
-        soaEl.textContent = AD.fmtUnit(0.5 * cout * vin * vin, 'J') + ' stored; SOA needs a device';
-        soaEl.style.color = 'var(--text)';
-        plotHotSwap(vin, ilim, tstartup, cout, rload, slew, transition, tlinear, tstart);
+(function () {
+    'use strict';
+    if (!window.GridArt || !window.ComponentModels) return;
+    const A = window.GridArt, K = A.INK;
+    const el = id => document.getElementById(id);
+    const v = id => +el(id).value;
+    const put = (id, s) => { el(id).textContent = s; };
+    const show = (id, x, unit) => put(id, x.toFixed(4) + ' ' + unit);
+    const panel = (svg, title, text) => ({ svg, title, text });
+    const view = (i, ...items) => A.panels('picture-' + i, items);
+    const art = (title, ...marks) => A.svg(300, 180, title, ...marks);
+    const txt = (x, y, s, color = K.text) => A.text(x, y, s, { size: 14, color });
+    const line = (a, b, x, y, color = K.wire, arrow) => A.line(a, b, x, y, { color, width: 2, arrow });
+    const block = (x, y, w, h, color = K.steel) => A.rect(x, y, w, h, { color, fill: K.fill });
+    const disk = (x, y, r, color) => A.circle(x, y, r, { fill: color });
+    const clip = x => Math.min(1, Math.max(0, x));
+    // Normalised horizontal and vertical coordinates. Labels give the physical scales.
+    function plot(title, left, right, low, high, curve, at) {
+        const X = t => 55 + 218*t, Y = t => 138 - 96*clip(t);
+        const points = Array.from({length: 101}, (_,i) => [X(i/100), Y(curve(i/100))]);
+        return art(title, txt(150,20,title), line(55,39,55,138,K.steel), line(55,138,278,138,K.steel),
+            txt(26,48,high,K.soft), txt(26,142,low,K.soft), txt(62,163,left), txt(243,163,right),
+            A.poly(points,{color:K.wire,width:2.5}), disk(X(at),Y(curve(at)),5,K.warn));
+    }
+    // Keep the stages in signal order on a narrow screen.
+    function flow(title, stages) {
+        return art(title, stages.map((name,i)=>[
+            block(21,9+61*i,258,38,i===1?K.wire:K.steel), txt(150,33+61*i,name),
+            i<2 && line(150,47+61*i,150,70+61*i,K.ok,'end')
+        ]));
+    }
+    function bars(title, rows) {
+        const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
+        return art(title, txt(150,21,title), rows.map(([name,x,unit],i)=>[
+            txt(150,53+62*i,name+'   '+Number(x.toPrecision(4))+' '+unit),
+            A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:i?K.warn:K.wire})
+        ]));
     }
 
-    function plotHotSwap(vin, ilim, tstartup, cout, rload, slew, transition, tlinear, requested) {
-        const w = canvas.width;
-        const h = canvas.height;
-
-        const totalTime = isFinite(tstartup) ? tstartup * 2.5 : Math.max(requested * 2.5, 5 * rload * cout);
-
-        const axes = AD.drawAxes(ctx, w, h, {
-            xMin: 0,
-            xMax: totalTime,
-            yMin: 0,
-            yMax: Math.max(vin * 1.2, ilim * 2),
-            xLabel: 'Time',
-            yLabel: 'V / I',
-            xUnit: 's',
-            yUnit: '',
-            xDivs: 10,
-            yDivs: 8
-        });
-
-        const N = 300;
-        const tData = [];
-        const voutData = [];
-        const iData = [];
-
-        for (let i = 0; i < N; i++) {
-            const t = (i / N) * totalTime;
-            tData.push(t);
-
-            let vout, current;
-            if (t >= tstartup) {
-                vout = vin; current = vin / rload;
-            } else if (t <= tlinear) {
-                vout = slew * t; current = cout * slew + vout / rload;
-            } else {
-                vout = ilim * rload - (ilim * rload - transition) * Math.exp(-(t - tlinear) / (rload * cout));
-                current = ilim;
-            }
-
-            voutData.push(vout);
-            iData.push(current);
-        }
-
-        // Plot voltage
-        AD.plotData(ctx, axes, tData, voutData, {
-            color: 'rgba(52, 211, 153, 0.95)',
-            lineWidth: 2,
-            label: 'VOUT'
-        });
-
-        // Plot current
-        AD.plotData(ctx, axes, tData, iData, {
-            color: 'rgba(251, 191, 36, 0.95)',
-            lineWidth: 2,
-            label: 'Current'
-        });
-
-        // Mark current limit
-        ctx.save();
-        ctx.setLineDash([5, 5]);
-        ctx.strokeStyle = 'rgba(251, 113, 133, 0.6)';
-        ctx.lineWidth = 1;
-
-        const ilimPt = axes.toCanvas(0, ilim);
-        ctx.beginPath();
-        ctx.moveTo(axes.left, ilimPt.y);
-        ctx.lineTo(axes.left + axes.width, ilimPt.y);
-        ctx.stroke();
-
-        ctx.setLineDash([]);
-        ctx.fillStyle = 'rgba(251, 113, 133, 0.9)';
-        ctx.font = '10px ui-sans-serif';
-        ctx.fillText('ILIM', axes.left + axes.width + 3, ilimPt.y + 3);
-        ctx.restore();
-
-        AD.drawLegend(ctx, axes.left + 10, axes.top + 15, [
-            { color: 'rgba(52, 211, 153, 0.95)', label: 'Output voltage (V)' },
-            { color: 'rgba(251, 191, 36, 0.95)', label: 'Inrush current (A)' }
-        ]);
+    // Normalized ordinate, increasing upward. Each plot supplies its time span.
+    function traces(title, curves, caption) {
+        return art(title,txt(150,21,title),line(20,136,280,136,K.steel),
+            [0,1,2,3,4].map(i=>line(20+65*i,40,20+65*i,136,K.faint)),
+            curves.map((f,i)=>A.poly(Array.from({length:321},(_,j)=>[20+260*j/320,136-96*f(j/320)]),
+                {color:[K.wire,K.warn,K.violet][i],width:2})),txt(150,165,caption));
     }
 
-    ['hs-vin', 'hs-cout', 'hs-ilim', 'hs-tstart'].forEach(id => {
-        document.getElementById(id).addEventListener('input', update);
-    });
+    const ranges = ["hs-vin","hs-cout","hs-tstart","hs-ilim"];
+    function draw() {
+        ranges.forEach(id => put(id + '-val', el(id).value));
+        const supply=v('hs-vin'),c=v('hs-cout')/1000,limit=v('hs-ilim'),time=v('hs-tstart');
+        const ic=c*supply/time,load=supply/24,change=Math.max(0,24*(limit-ic));
+        const linear=Math.min(supply,change),t0=time*linear/supply;
+        const end=limit<=load?Infinity:limit>=ic+load?time:t0+24*c*Math.log((24*limit-linear)/(24*limit-supply));
+        const out=t=>t<t0?supply*t/time:Math.min(supply,linear+(24*limit-linear)*(1-Math.exp(-(t-t0)/(24*c))));
+        show('demand',ic+load,'A');
+        show('available',limit-load,'A');
+        show('surge',supply/0.1,'A');
+        show('stored',0.5*c*supply**2,'mJ');
+        show('initial',supply*Math.min(ic,limit),'W');
+        if(Number.isFinite(end))show('duration',end,'ms');else put('duration','Stall · cannot finish');
+        const span=Number.isFinite(end)?end:Math.max(time,48*c);
+        view(1,panel(ComponentModels.diagram({
+            width: 300, height: 265, title: "High-side switch with current sense",
+            parts: [
+                {key: "port", x: 39, y: 35, label: "Input", rotate: 180, labelPos: "bottom"},
+                {key: "resistor", x: 101, y: 35, label: "Shunt", labelPos: "bottom"},
+                {key: "nmos", x: 157, y: 98, label: "Q1", labelPos: "right"},
+                {key: "port", x: 60, y: 98, label: "Gate", rotate: 180, labelPos: "bottom"},
+                {key: "port", x: 242, y: 149, label: "Load", labelPos: "bottom"},
+                {key: "capacitor", x: 172, y: 183, label: "Cout", rotate: 90, labelPos: "right"},
+                {key: "ground", x: 172, y: 239}
+            ],
+            wires: [
+                [[54,35],[76,35]],
+                [[126,35],[172,35],[172,63]],
+                [[75,98],[132,98]],
+                [[172,133],[172,158]],
+                [[172,149],[227,149]],
+                [[172,208],[172,229]]
+            ], dots: [[172,149]]
+        }),'Current path with switch on','Sense across the shunt and drive Q1 relative to its source. The load goes from Load to ground.'),
+            panel(flow('Feedback path',['Read the shunt drop','Compare with threshold','Adjust the pass gate']),'Active limit','Use the output voltage to see whether startup finishes.'));
+        view(2,panel(traces('Output from zero to target',[x=>out(x*span)/supply,x=>Math.min(1,x*span/time)],Number(span.toPrecision(4))+' ms shown'),'Actual in cyan, request in amber','The traces coincide when the ramp fits the current budget.'),
+            panel(bars('Just before ramp ends',[['Required',ic+load,'A'],['Limit',limit,'A']]),'Check for clipping','Allow for resistance and limit tolerances as well.'));
+        view(3,panel(plot('Stored energy (mJ)','0 V',supply+' V','0',Number((0.5*c*supply**2).toPrecision(4)),x=>x*x,out(span)/supply),'Energy against output voltage','The dot shows progress by the end of the plot above.'),
+            panel(flow('Fault policy',['Check pass device SOA','Allow startup time','Limit fault time and retries']),'Two timer constraints','A timer long enough for startup may be too long for a short.'));
+    }
+    ranges.forEach(id => el(id).addEventListener('input', draw));
+    draw();
 
-    update();
-
-    
-
-    new ChecklistWidget('checklist-container', {
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('debug-checks', {
         lessonKey: 'm24l3',
         items: [
-            'Know uncontrolled inrush = VIN/Rsource',
-            'Use t = C × V / I only for capacitor charging current, excluding load',
-            'Check FET SOA for linear region operation',
-            'Understand current limit vs soft-start',
-            'Size sense resistor for controller'
+            "Include the live load",
+            "Account for capacitor tolerance",
+            "Check both shunt taps",
+            "Check the SOA at startup and fault",
+            "Check the retry interval"
         ]
     });
-
-    new ExerciseWidget('exercise-container', {
-        id: 'R3-3',
-        type: 'numeric',
-        question: 'A hot-swap circuit must charge an initially empty 2000µF capacitor to 48V with a 3A current limit and no load. What is the minimum startup time?',
-        hint: 't = C × V / I',
-        expected: 32,
-        tolerance: 0.05,
-        unit: 'ms',
-        solution: 't = C × V / I = 2000µF × 48V / 3A = 0.032s = 32ms',
-        explanation: 'During this 32ms, the FET dissipates significant power in linear region. Average power ≈ (48V/2) × 3A = 72W. Check that FET SOA allows this.'
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('debug-quiz', {
+        exercises: [
+            { id: 'm24l3-q1', type: 'numeric', question: "How long does 3 A take to charge 2000 µF to 48 V with no load?",
+              expected: 32, tolerance: 0.05, unit: 'ms',
+              hint: "Use charge divided by current.", solution: "96 mC divided by 3 A gives 32 ms." },
+            { id: 'm24l3-q2', type: 'numeric', question: "A 1 mF output reaches 12 V in a linear 10 ms ramp. Find peak demand with a 24 Ω load.",
+              expected: 1.7, tolerance: 0.01, unit: 'A',
+              hint: "Add load and capacitor contributions.", solution: "1.2 A for charging plus 0.5 A for the load." },
+            { id: 'm24l3-q3', type: 'numeric', question: "What energy does 1 mF store at 12 V?",
+              expected: 72, tolerance: 0.1, unit: 'mJ',
+              hint: "Use half the capacitance times voltage squared.", solution: "0.5 × 1 mF × 144 V² gives 72 mJ." }
+        ]
     });
 })();
 </script>
