@@ -59,6 +59,18 @@ console.log('PASS - SOA labels, gate charge units, separate drive loss, device h
     const panels = require('./check-study-figures').studyFigures(7, {"5":[1],"6":[1,1],"7":[2,1],"8":[1,1],"9":[1],"10":[2,1],"12":[2,1,1],"14":[1,1,1,2]});
     const verify = require('assert');
     const circuit=key=>panels.get(key).spec;
+    const stage=circuit('7-5-1-1');
+    const pins=label=>{
+        const part=stage.parts.find(p=>p.label===label);
+        return require('../assets/component-models').draw(part.key,part).pins;
+    };
+    const point=pin=>[pin.x,pin.y];
+    for (const [q,resistor] of [['Q1','Re1'],['Q2','Re2']]) {
+        const emitter=point(pins(q).emitter);
+        const ends=Object.values(pins(resistor)).map(point);
+        verify(stage.wires.some(wire=>wire.some(p=>String(p)===String(emitter)) &&
+            wire.some(p=>ends.some(end=>String(p)===String(end)))),q+' emitter must feed '+resistor);
+    }
     const bridge=circuit('7-6-1-1');
     verify.equal(bridge.parts.filter(p=>p.key==='nmos').length,4);
     verify(bridge.parts.some(p=>p.key==='motor'));
