@@ -1,488 +1,181 @@
-<!-- Module 23, Lesson 10: RF Interference Investigation -->
 <div class="lesson-content" data-module="23" data-lesson="10">
-
     <div class="card">
         <h2>Case Study: RF Interference Investigation</h2>
-        <p>Investigate mysterious intermittent behavior in a mixed-signal system caused by RF interference. This scenario covers EMI debugging techniques, spectrum analysis, and implementing effective countermeasures.</p>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Symptom</div>
-                <div class="v">ADC readings jump randomly</div>
-            </div>
-            <div class="box">
-                <div class="k">When</div>
-                <div class="v">Intermittent, varies by location</div>
-            </div>
-            <div class="box">
-                <div class="k">Equipment</div>
-                <div class="v">16-bit DAQ system</div>
-            </div>
-            <div class="box">
-                <div class="k">Environment</div>
-                <div class="v">Industrial facility</div>
-            </div>
-        </div>
-
-        <div class="notice">
-            <strong>Key Clue:</strong> "Varies by location" and "intermittent" strongly suggest external RF interference. The first step is characterizing the RF environment with a spectrum analyzer or SDR.
-        </div>
-    </div>
-
-    <div class="card">
-        <h3>The Scenario</h3>
-        <div style="background:#111; padding:15px; border-radius:4px;">
-            <p><strong>System:</strong> 16-bit precision temperature measurement system</p>
-            <ul style="margin-top:10px; color:#aaa;">
-                <li>ADC: 16-bit SAR, 100kSPS</li>
-                <li>Sensor: RTD with signal conditioning</li>
-                <li>Communication: SPI to microcontroller</li>
-                <li>Problem: Random spikes of ±50 counts (~0.04°C)</li>
-                <li>Observation: Worse near certain equipment</li>
-                <li>Clue: Walkie-talkies used in facility (VHF 150MHz)</li>
-            </ul>
-        </div>
-    </div>
-
-    <div class="card">
-        <h3>Interactive: RF Coupling Paths</h3>
-
+        <div id="picture-1"></div>
+        <p>The 16-bit analog-to-digital converter (ADC) in a logger shows a 50-count change when a radio transmits. If one code spans 5 V / 65536, the shift is about 3.81 mV at the converter. One wavelength (λ) is propagation speed divided by frequency. Compare quiet and transmitting intervals with the same source, range and cable position.</p>
         <div class="controls">
-            <div class="c3">
-                <label for="rf-freq">Interferer Frequency (MHz)</label>
-                <input type="text" id="rf-freq" value="150">
-            </div>
-            <div class="c3">
-                <label for="rf-power">Interferer Power (dBm)</label>
-                <input type="range" id="rf-power" min="-20" max="40" step="1" value="30">
-                <span id="rf-power-val" class="mono">30dBm</span>
-            </div>
-            <div class="c3">
-                <label for="rf-dist">Distance (m)</label>
-                <input type="range" id="rf-dist" min="0.5" max="20" step="0.5" value="3">
-                <span id="rf-dist-val" class="mono">3m</span>
-            </div>
-            <div class="c3">
-                <label for="rf-filter">Filter Installed</label>
-                <select id="rf-filter">
-                    <option value="none">None</option>
-                    <option value="ferrite">Ferrite Bead</option>
-                    <option value="lc">LC Filter</option>
-                    <option value="shield">Shielded Cable</option>
-                </select>
-            </div>
+            <label for="rf-freq">Carrier frequency (MHz) <input type="range" id="rf-freq" min="30" max="500" step="10" value="150"><span id="rf-freq-val" class="range-value"></span></label>
+            <label for="rf-filter">Trial change <select id="rf-filter"><option value="none">None</option><option value="ferrite">Ferrite Bead</option><option value="lc">LC Filter</option><option value="shield">Shielded Cable</option></select></label>
         </div>
-
-        <div class="canvas-wrap">
-            <canvas id="rf-canvas" width="980" height="360"></canvas>
+        <div class="kv" aria-live="polite">
+            <div class="box">Approximate wavelength <strong id="wave"></strong></div>
+            <div class="box">What to compare <strong id="test"></strong></div>
         </div>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Field Strength</div>
-                <div class="v mono" id="rf-field">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Coupled Voltage</div>
-                <div class="v mono" id="rf-coupled">—</div>
-            </div>
-            <div class="box">
-                <div class="k">ADC Error</div>
-                <div class="v mono" id="rf-error">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Status</div>
-                <div class="v mono" id="rf-status">—</div>
-            </div>
-        </div>
+        <p><strong>Try it.</strong> Try the shield option. Repeat the original condition between trials. If the effect follows cable placement, test that path separately from supply disturbance.</p>
+        <details><summary>Why can radio frequency (RF) cause a steady error?</summary><p>Input junctions can rectify RF into a DC offset. A later low-pass filter passes that offset. Look for an error change with a filter ahead of the first nonlinear input. Aliasing and supply coupling are separate hypotheses.</p></details>
     </div>
 
     <div class="card">
-        <h3>EMI Coupling Mechanisms</h3>
-
-        <table class="table">
-            <tr>
-                <th>Coupling Mode</th>
-                <th>Path</th>
-                <th>Countermeasure</th>
-            </tr>
-            <tr>
-                <td>Radiated (E-field)</td>
-                <td>Direct pickup by traces/wires</td>
-                <td>Shielding, shorter traces</td>
-            </tr>
-            <tr>
-                <td>Radiated (H-field)</td>
-                <td>Loop area pickup</td>
-                <td>Reduce loop area, twisted pair</td>
-            </tr>
-            <tr>
-                <td>Conducted (CM)</td>
-                <td>Common impedance, ground loops</td>
-                <td>Common-mode chokes, isolation</td>
-            </tr>
-            <tr>
-                <td>Conducted (DM)</td>
-                <td>Cable as antenna</td>
-                <td>Differential filters, ferrites</td>
-            </tr>
-            <tr>
-                <td>Capacitive</td>
-                <td>Stray capacitance</td>
-                <td>Distance, close ground plane, shielding</td>
-            </tr>
-        </table>
-    </div>
-
-    <div class="card">
-        <h3>Investigation Process</h3>
-        <div id="rf-schematic"></div>
-    </div>
-
-    <div class="card">
-        <h3>Root Cause Analysis</h3>
-        <div style="background:#111; padding:15px; border-radius:4px;">
-            <p><strong>Finding:</strong> RTD sensor cable acting as antenna at 150MHz.</p>
-            <ul style="margin-top:10px; color:#aaa;">
-                <li>Spectrum analyzer shows 150MHz signal at -30dBm on cable</li>
-                <li>λ/4 at 150MHz = 0.5m, cable is 2m (multiple λ/4)</li>
-                <li>RF rectified by ADC input protection diodes</li>
-                <li>Rectified DC causes offset shifts proportional to RF power</li>
-            </ul>
-            <p style="margin-top:15px; color:#4af;"><strong>Solution:</strong></p>
-            <ol style="margin-top:5px; color:#aaa;">
-                <li>Add ferrite bead (FB) on cable near ADC input</li>
-                <li>Add 100pF capacitor across ADC input</li>
-                <li>Shield sensor cable with grounded braid</li>
-                <li>Result: Error reduced from 50 counts to <2 counts</li>
-            </ol>
+        <h3>Estimate the incident field</h3>
+        <div id="picture-2"></div>
+        <p>Use equivalent isotropically radiated power (EIRP) toward the receiver, expressed in dBm relative to 1 mW. For a free-space far-field wave, root-mean-square (RMS) electric field in V/m is √(30 × watts) divided by distance in metres.</p>
+        <div class="controls">
+            <label for="rf-power">EIRP (dBm) <input type="range" id="rf-power" min="-20" max="40" step="1" value="30"><span id="rf-power-val" class="range-value"></span></label>
+            <label for="rf-dist">Separation (m) <input type="range" id="rf-dist" min="0.5" max="20" step="0.5" value="3"><span id="rf-dist-val" class="range-value"></span></label>
         </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">EIRP <strong id="watts"></strong></div>
+            <div class="box">Distance in wavelengths <strong id="zone"></strong></div>
+            <div class="box">Free-space RMS field <strong id="field"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> At 150 MHz a wavelength is roughly 2 m. At 3 m this page withholds the estimate. Move to 10 m and compare with 20 m.</p>
+        <details><summary>Why withhold a number?</summary><p><strong>Holds when</strong> the far field and a clear path are established. This exercise assumes a compact radiator no larger than half a wavelength and screens out distances below three wavelengths. That cutoff is a teaching choice. <strong>Breaks when</strong> antenna extent, reflections or near fields matter. Measure the field and coupling separately.</p></details>
     </div>
 
-        <div class="card">
+    <div class="card">
+        <h3>Filter the right mode</h3>
+        <div id="picture-3"></div>
+        <p>For differential pickup, two 100 Ω series resistors and a 1 nF capacitor between inputs form a pole near 796 kHz with ideal sources and negligible loading. The capacitor sees the difference. Equal interference on both lines cannot drive it.</p>
+        <p><strong>Try it.</strong> Run a paired trial. Suppose the original shift is 50 counts and a change leaves 5. The error fell by a factor of ten. Check the wanted signal for settling error too.</p>
+        <details><summary>Is that a measured 20 dB RF filter loss?</summary><p>The ratio describes a DC error. Rectification is nonlinear. Check actual insertion loss with the relevant source and load impedances. At RF include part parasitics, return paths and layout. Verify across cable configurations and carrier frequencies.</p></details>
+    </div>
+
+    <div class="card">
         <h3>Build it in Circuit Toy</h3>
-        <p>The interactives above are models with the physics written into them.
-        To put this circuit in front of a real solver, build it in
-        <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-        from the table below. Node names are just labels &mdash; anything
-        sharing a name is one wire.</p>
-
-        <p><strong>RF Rectification at ADC Input</strong></p>
-
+        <p>Use <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> for this simulation. Repeated node names share one wire. Check the differential pole at frequencies where the lumped model holds.</p>
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
                 <tbody>
-                    <tr><td class="mono">Vrf</td><td>Voltage source</td><td>sine 7&nbsp;mV amplitude at 150&nbsp;MHz</td><td>from <span class="mono">rf</span> to ground</td></tr>
-                    <tr><td class="mono">Ccouple</td><td>Capacitor</td><td>1&nbsp;pF</td><td>between <span class="mono">rf</span> and <span class="mono">in1</span></td></tr>
-                    <tr><td class="mono">Rs</td><td>Resistor</td><td>1&nbsp;k&Omega;</td><td>between <span class="mono">in1</span> and <span class="mono">in2</span></td></tr>
-                    <tr><td class="mono">D1</td><td>Diode</td><td><span class="mono">esd_diode</span></td><td>anode <span class="mono">in2</span>, cathode <span class="mono">vdd</span></td></tr>
-                    <tr><td class="mono">D2</td><td>Diode</td><td><span class="mono">esd_diode</span></td><td>anode ground, cathode <span class="mono">in2</span></td></tr>
-                    <tr><td class="mono">Vdd</td><td>Voltage source</td><td>5&nbsp;V</td><td>from <span class="mono">vdd</span> to ground</td></tr>
-                    <tr><td class="mono">Radc</td><td>Resistor</td><td>10&nbsp;M&Omega;</td><td>between <span class="mono">in2</span> and ground</td></tr>
-                    <tr><td class="mono">Cadc</td><td>Capacitor</td><td>10&nbsp;pF</td><td>between <span class="mono">in2</span> and ground</td></tr>
+                    <tr><td>V1</td><td>Voltage source</td><td>sine 1 V amplitude at 796 kHz</td><td>from source to ground</td></tr>
+                    <tr><td>R1</td><td>Resistor</td><td>100 Ω</td><td>between source and n1</td></tr>
+                    <tr><td>R2</td><td>Resistor</td><td>100 Ω</td><td>between n2 and ground</td></tr>
+                    <tr><td>C1</td><td>Capacitor</td><td>1 nF</td><td>between n1 and n2</td></tr>
                 </tbody>
             </table>
         </div>
-
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 1&nbsp;&micro;s in steps of 1&nbsp;ns.</p>
-        <p><strong>What to watch:</strong> <span class="mono">V(in2)</span>.</p>
-
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
+        <p>Use steps below 10 ns. After settling, plot V(n1) minus V(n2). Expect about 0.707 V peak because the corner is 1/(2π × 200 Ω × 1 nF). Try 79.6 kHz for roughly 0.995 V peak. This ideal differential exercise cannot predict a 150 MHz common-mode result.</p>
     </div>
 
     <div class="card">
-        <h3>Debugging Checklist</h3>
-        <div id="rf-checklist"></div>
+        <h3>Debug checklist</h3>
+        <div id="debug-checks"></div>
     </div>
-
     <div class="card">
-        <h3>Practice Exercises</h3>
-        <div id="rf-exercises"></div>
+        <h3>Practice exercises</h3>
+        <div id="debug-quiz"></div>
     </div>
-
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.analog.com/media/en/training-seminars/tutorials/mt-070.pdf" target="_blank" rel="noopener">Analog Devices MT-070, radio-frequency rectification at amplifier inputs</a></li>
+            <li><a href="https://www.itu.int/dms_pubrec/itu-r/rec/p/R-REC-P.525-5-202411-I%21%21PDF-E.pdf" target="_blank" rel="noopener">ITU-R P.525-5, §2.2, field from radiated power</a></li>
+            <li><a href="https://www.antenna-theory.com/basics/fieldRegions.php" target="_blank" rel="noopener">Antenna Theory, near and far field regions</a></li>
+            <li><a href="https://www.tek.com/en/documents/application-note/practical-emi-troubleshooting" target="_blank" rel="noopener">Tektronix, Practical EMI Troubleshooting</a></li>
+            <li><a href="https://www.analog.com/media/en/training-seminars/design-handbooks/data-conversion-handbook/chapter2.pdf" target="_blank" rel="noopener">Analog Devices, Data Conversion Handbook, §2, ideal transfer and code width</a></li>
+        </ul>
+    </div>
 </div>
 
 <script>
-(function() {
-    const TEK = {ch1:'#FFFF00', ch2:'#00FFFF', ch3:'#FF66FF', ch4:'#00FF00', ref:'#888888', grid:'#444444'};
-
-    const canvas = document.getElementById('rf-canvas');
-    const ctx = canvas.getContext('2d');
-    const W = canvas.width, H = canvas.height;
-    const mL = 80, mR = 40, mT = 40, mB = 50;
-
-    function update() {
-        const freq = AD.num('rf-freq') || 150;
-        const power = AD.num('rf-power') || 30;
-        const dist = AD.num('rf-dist') || 3;
-        const filter = document.getElementById('rf-filter').value;
-
-        document.getElementById('rf-power-val').textContent = power + 'dBm';
-        document.getElementById('rf-dist-val').textContent = dist + 'm';
-
-        // Calculate field strength and coupling
-        // Free space path loss: L = 20log(d) + 20log(f) + 20log(4π/c)
-        const fspl = 20 * Math.log10(dist) + 20 * Math.log10(freq * 1e6) + 20 * Math.log10(4 * Math.PI / 3e8);
-        const fieldStrengthDbm = power - fspl;
-        const fieldStrengthV = Math.pow(10, (fieldStrengthDbm - 30) / 20) * Math.sqrt(50); // V at antenna
-
-        // Coupling to 10cm trace
-        let coupledV = fieldStrengthV * 0.1 * 2 * Math.PI * freq / 300; // Simplified
-        coupledV = Math.min(coupledV, 1); // Limit to 1V
-
-        // Filter attenuation
-        let filterAtten = 1;
-        switch(filter) {
-            case 'ferrite': filterAtten = 0.1; break;
-            case 'lc': filterAtten = 0.01; break;
-            case 'shield': filterAtten = 0.001; break;
-        }
-        const filteredV = coupledV * filterAtten;
-
-        // ADC error (RF rectification effect)
-        const lsb = 5 / 65536; // 5V range, 16-bit
-        const rectifiedDc = filteredV * 0.3; // ~30% rectification efficiency
-        const adcError = rectifiedDc / lsb;
-
-        let status, statusColor;
-        if (adcError < 2) {
-            status = 'PASS - Within noise floor';
-            statusColor = '#4f4';
-        } else if (adcError < 20) {
-            status = 'MARGINAL - May cause issues';
-            statusColor = '#fa4';
-        } else {
-            status = 'FAIL - Significant RF error';
-            statusColor = '#f44';
-        }
-
-        document.getElementById('rf-field').textContent = fieldStrengthDbm.toFixed(1) + 'dBm';
-        document.getElementById('rf-coupled').textContent = (coupledV * 1000).toFixed(1) + 'mV';
-        document.getElementById('rf-error').textContent = adcError.toFixed(1) + ' counts';
-        document.getElementById('rf-status').innerHTML = '<span style="color:' + statusColor + '">' + status + '</span>';
-
-        // Draw spectrum view
-        ctx.fillStyle = '#000';
-        ctx.fillRect(0, 0, W, H);
-
-        const plotW = (W - mL - mR - 40) / 2;
-        const plotH = H - mT - mB;
-
-        // Left: Spectrum
-        ctx.strokeStyle = TEK.grid;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(mL, mT, plotW, plotH);
-
-        // Grid
-        for (let i = 1; i < 5; i++) {
-            const y = mT + plotH * i / 5;
-            ctx.beginPath();
-            ctx.moveTo(mL, y);
-            ctx.lineTo(mL + plotW, y);
-            ctx.stroke();
-            ctx.fillStyle = '#888';
-            ctx.font = '10px monospace';
-            ctx.textAlign = 'right';
-            ctx.fillText(-20 - i * 20 + 'dBm', mL - 5, y + 3);
-        }
-
-        // Noise floor
-        ctx.strokeStyle = TEK.ref;
-        ctx.beginPath();
-        for (let i = 0; i <= plotW; i++) {
-            const noise = -100 + Math.random() * 10;
-            const y = mT + plotH * (1 - (noise + 120) / 100);
-            if (i === 0) ctx.moveTo(mL + i, y);
-            else ctx.lineTo(mL + i, y);
-        }
-        ctx.stroke();
-
-        // RF interferer spike
-        const spikeX = mL + plotW * (freq - 100) / 200;
-        ctx.strokeStyle = TEK.ch1;
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(spikeX, mT + plotH);
-        ctx.lineTo(spikeX, mT + plotH * (1 - (fieldStrengthDbm + 120) / 100));
-        ctx.stroke();
-
-        // Filtered spike
-        if (filter !== 'none') {
-            ctx.strokeStyle = TEK.ch4;
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            const filteredDbm = fieldStrengthDbm + 20 * Math.log10(filterAtten);
-            ctx.moveTo(spikeX + 5, mT + plotH);
-            ctx.lineTo(spikeX + 5, mT + plotH * (1 - (filteredDbm + 120) / 100));
-            ctx.stroke();
-        }
-
-        // Right: Time domain ADC output
-        const plotX2 = mL + plotW + 60;
-        ctx.strokeStyle = TEK.grid;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(plotX2, mT, plotW, plotH);
-
-        // ADC output with RF error
-        ctx.strokeStyle = TEK.ch2;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        const baseValue = 32768; // Mid-scale
-        for (let i = 0; i <= plotW; i++) {
-            const t = i / plotW * 10; // 10ms
-            const noise = (Math.random() - 0.5) * 4; // Normal ADC noise
-            const rfError = adcError * Math.sin(2 * Math.PI * 2 * t); // RF envelope
-            const value = baseValue + noise + rfError;
-            const y = mT + plotH * (1 - (value - 32668) / 200);
-            if (i === 0) ctx.moveTo(plotX2 + i, y);
-            else ctx.lineTo(plotX2 + i, y);
-        }
-        ctx.stroke();
-
-        // Labels
-        ctx.fillStyle = '#fff';
-        ctx.font = '12px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText('Spectrum (100-300MHz)', mL + plotW/2, 20);
-        ctx.fillText('Frequency (MHz)', mL + plotW/2, H - 10);
-
-        ctx.fillText('ADC Output (time domain)', plotX2 + plotW/2, 20);
-        ctx.fillText('Time (ms)', plotX2 + plotW/2, H - 10);
-
-        // Frequency labels
-        ctx.fillStyle = '#888';
-        ctx.font = '10px monospace';
-        ctx.fillText('100', mL, H - 35);
-        ctx.fillText('200', mL + plotW/2, H - 35);
-        ctx.fillText('300', mL + plotW, H - 35);
-
-        // Interferer label
-        ctx.fillStyle = TEK.ch1;
-        ctx.fillText(freq + 'MHz', spikeX, mT - 5);
-
-        // Legend
-        ctx.font = '11px monospace';
-        ctx.textAlign = 'left';
-        ctx.fillStyle = TEK.ch1;
-        ctx.fillRect(mL + 10, mT + 10, 15, 3);
-        ctx.fillStyle = '#fff';
-        ctx.fillText('Interferer', mL + 30, mT + 15);
-
-        if (filter !== 'none') {
-            ctx.fillStyle = TEK.ch4;
-            ctx.fillRect(mL + 10, mT + 25, 15, 3);
-            ctx.fillStyle = '#fff';
-            ctx.fillText('Filtered', mL + 30, mT + 30);
-        }
+(function () {
+    'use strict';
+    if (!window.GridArt || !window.ComponentModels) return;
+    const A = window.GridArt, K = A.INK;
+    const el = id => document.getElementById(id);
+    const v = id => +el(id).value;
+    const put = (id, s) => { el(id).textContent = s; };
+    const show = (id, x, unit) => put(id, Number(x.toFixed(4)) + ' ' + unit);
+    const panel = (svg, title, text) => ({ svg, title, text });
+    const view = (i, ...items) => A.panels('picture-' + i, items);
+    const art = (title, ...marks) => A.svg(300, 180, title, ...marks);
+    const txt = (x, y, s, color = K.text) => A.text(x, y, s, { size: 14, color });
+    const line = (a, b, x, y, color = K.wire, arrow) => A.line(a, b, x, y, { color, width: 2, arrow });
+    const block = (x, y, w, h, color = K.steel) => A.rect(x, y, w, h, { color, fill: K.fill });
+    // Keep the stages in signal order on a narrow screen.
+    function flow(title, stages) {
+        return art(title, stages.map((name,i)=>[
+            block(21,9+61*i,258,38,i===1?K.wire:K.steel), txt(150,33+61*i,name),
+            i<2 && line(150,47+61*i,150,70+61*i,K.ok,'end')
+        ]));
+    }
+    function bars(title, rows) {
+        const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
+        return art(title, txt(150,21,title), rows.map(([name,x,unit],i)=>[
+            txt(150,53+62*i,name+'   '+Number(x.toPrecision(4))+' '+unit),
+            A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:i?K.warn:K.wire})
+        ]));
     }
 
-    ['rf-freq', 'rf-power', 'rf-dist', 'rf-filter'].forEach(id => {
-        document.getElementById(id).addEventListener('input', update);
-        document.getElementById(id).addEventListener('change', update);
+
+    const ranges = ["rf-freq","rf-power","rf-dist"];
+    function draw() {
+        ranges.forEach(id => put(id + '-val', el(id).value));
+        const wavelength=300/v('rf-freq'), d=v('rf-dist'), ratio=d/wavelength, watts=.001*10**(v('rf-power')/10);
+        const trials={
+            none:['Baseline','Repeat radio off and on','Log supply and ADC together'],
+            ferrite:['Ferrite bead','Compare cable current','Check impedance under bias'],
+            lc:['LC filter','Sweep near resonance','Check wanted signal settling'],
+            shield:['Shielded cable','Fix routing and length','Compare shield termination']
+        };
+        const trial=trials[el('rf-filter').value];
+        show('wave',wavelength,'m');
+        put('test',trial[1]);
+        put('watts',Number(watts.toPrecision(9))+' W');
+        show('zone',ratio,'λ');
+        if(ratio<3) put('field','Withheld · too close');
+        else show('field',Math.sqrt(30*watts)/d,'V/m');
+        view(1,panel(flow('Radio interference hypothesis',['Radio at '+v('rf-freq')+' MHz','Cable or board pickup','Input error at converter']),'A path to investigate','Correlation alone cannot identify where RF enters.'),
+            panel(flow('Selected comparison',trial),'Change one variable','No fixed attenuation is assigned to a remedy.'));
+        view(2,panel(bars(ratio<3?'Estimate withheld':'Check free-space assumption',[['Distance',d,'m'],['Screen',3*wavelength,'m']]),'Compare with three wavelengths','Wavelength uses a rounded propagation speed of 300 million metres per second.'),
+            panel(flow('From power to measurement',[Number(watts.toPrecision(4))+' W radiated equivalent',ratio<3?'Field withheld':(Math.sqrt(30*watts)/d).toFixed(3)+' V/m in free space','ADC error needs measurement']),'Distance is only one input','Antenna gain and feed loss must already be included in EIRP.'));
+        view(3,panel(ComponentModels.diagram({
+            width: 300, height: 204, title: "Differential input filter",
+            parts: [
+                {key: "port",x: 23,y: 49,label: "In +",rotate: 180,labelPos: "bottom"},
+                {key: "port",x: 23,y: 155,label: "In −",rotate: 180,labelPos: "bottom"},
+                {key: "resistor",x: 102,y: 49,label: "100 Ω"},
+                {key: "resistor",x: 102,y: 155,label: "100 Ω"},
+                {key: "capacitor",x: 183,y: 102,label: "1 nF",rotate: 90},
+                {key: "port",x: 254,y: 49,label: "N1"},
+                {key: "port",x: 254,y: 155,label: "N2"}
+            ],
+            wires: [
+                [[38,49],[77,49]],
+                [[38,155],[77,155]],
+                [[127,49],[239,49]],
+                [[127,155],[239,155]],
+                [[183,49],[183,77]],
+                [[183,127],[183,155]]
+            ], dots: [[183,49],[183,155]]
+        }),'Differential filter','N1 and N2 feed the amplifier. Both resistors carry the differential capacitor current.'),
+            panel(bars('Example paired shifts',[['Before',50,'codes'],['After',5,'codes']]),'Fixed example data','Neither shift is calculated from transmitter power.'));
+    }
+    ranges.forEach(id => el(id).addEventListener('input', draw));
+    el('rf-filter').addEventListener('change', draw);
+    draw();
+
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('debug-checks', {
+        lessonKey: 'm23l10',
+        items: [
+            "Keep a repeatable baseline with the radio off.",
+            "Compare identical logging windows and ranges.",
+            "Identify the coupling path and victim separately.",
+            "Verify suppression without losing signal bandwidth."
+        ]
     });
-
-    // Schematic
-    function drawSchematic() {
-        const container = document.getElementById('rf-schematic');
-        const svg = new SchematicSVG(600, 240);
-
-        // RF source (walkie-talkie icon)
-        svg.rect(20, 80, 50, 60, {fill: 'none', stroke: '#f44'});
-        svg.text(45, 105, 'RF', {fontSize: 12, fill: '#f44'});
-        svg.text(45, 120, 'Source', {fontSize: 9});
-        svg.wire([[45, 60], [45, 80]]);
-        svg.wire([[35, 60], [55, 60]]);
-        svg.text(45, 50, '📻', {fontSize: 16});
-
-        // Radiated field
-        svg.text(100, 100, '))))', {fontSize: 14, fill: '#f44'});
-
-        // Sensor cable (acting as antenna)
-        svg.text(150, 60, 'Sensor Cable', {fontSize: 10});
-        svg.text(150, 75, '(2m unshielded)', {fontSize: 9, fill: '#888'});
-        svg.wire([[150, 90], [300, 90]]);
-        svg.wire([[150, 110], [300, 110]]);
-        svg.text(225, 100, 'RTD', {fontSize: 9});
-
-        // RF coupling into cable
-        svg.text(200, 140, '↑ RF couples here', {fontSize: 9, fill: '#f44'});
-
-        // Filter location
-        svg.rect(300, 80, 40, 40, {fill: 'none', stroke: '#4af'});
-        svg.text(320, 100, 'FB', {fontSize: 10, fill: '#4af'});
-        svg.text(320, 115, '+C', {fontSize: 9, fill: '#4af'});
-        svg.text(300, 140, 'Add filter here', {fontSize: 9, fill: '#4af'});
-
-        // Signal conditioning
-        svg.wire([[340, 90], [380, 90]]);
-        svg.wire([[340, 110], [380, 110]]);
-        svg.rect(380, 75, 60, 50, {fill: 'none', stroke: '#888'});
-        svg.text(410, 100, 'Signal', {fontSize: 9});
-        svg.text(410, 112, 'Cond', {fontSize: 9});
-
-        // ADC
-        svg.wire([[440, 100], [480, 100]]);
-        svg.rect(480, 80, 50, 40, {fill: 'none', stroke: '#4af'});
-        svg.text(505, 100, 'ADC', {fontSize: 10, fill: '#4af'});
-        svg.text(505, 115, '16-bit', {fontSize: 8});
-
-        // Output
-        svg.wire([[530, 100], [570, 100]]);
-        svg.text(580, 105, 'SPI', {fontSize: 10});
-
-        // Diode rectification model
-        svg.text(350, 200, 'RF rectified by ESD diodes → DC offset', {fontSize: 10, fill: '#888'});
-
-        container.innerHTML = svg.render();
-    }
-
-    // Checklist
-    function initChecklist() {
-        new ChecklistWidget('rf-checklist', {
-            title: 'RF Debugging Checklist',
-            items: [
-                'Identify RF sources (radios, VFDs, switching supplies)',
-                'Spectrum analyzer scan of problem area',
-                'Find correlation between RF and errors',
-                'Identify coupling path (radiated/conducted)',
-                'Check cable routing and shielding',
-                'Add ferrite beads at entry points',
-                'Add RC/LC filters on sensitive inputs',
-                'Verify grounding and bonding',
-                'Test with RF source active after fixes'
-            ]
-        });
-    }
-
-    // Exercises
-    function initExercises() {
-        new ExerciseWidget('rf-exercises', {
-            exercises: [
-                {
-                    question: 'A ferrite bead has 100Ω impedance at 150MHz. For 10mV RF on input, what voltage reaches ADC?',
-                    answer: '~100µV',
-                    solution: 'With 10MΩ ADC input, FB divides by ~100000. But capacitive bypass dominates. Effectively ~100:1 reduction at RF. 10mV/100 = 100µV.'
-                },
-                {
-                    question: 'λ/4 antenna at 150MHz. What is the resonant length?',
-                    answer: '0.5m',
-                    solution: 'λ = c/f = 3×10⁸/150×10⁶ = 2m. λ/4 = 0.5m. Any wire near this length resonates strongly.'
-                },
-                {
-                    question: 'RF diode rectification produces DC offset. If peak RF is 20mV and diode VF=0.3V, what DC offset?',
-                    answer: '~0 (below threshold)',
-                    solution: 'Schottky VF ≈ 0.3V. With only 20mV peak, diode doesnt conduct significantly. But junction capacitance still couples RF. With multiple diodes and mismatch, small DC offset (~1-5mV) possible.'
-                }
-            ]
-        });
-    }
-
-    update();
-    drawSchematic();
-    initChecklist();
-    initExercises();
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('debug-quiz', {
+        exercises: [
+            { id: 'm23l10-q1', type: 'numeric', question: "How many watts is 30 dBm EIRP?",
+              expected: 1, tolerance: 0.005, unit: 'W',
+              hint: "Use a 1 mW reference.", solution: "30 dB is a power factor of 1000." },
+            { id: 'm23l10-q2', type: 'numeric', question: "Using 300 million m/s, what wavelength corresponds to 150 MHz?",
+              expected: 2, tolerance: 0.005, unit: 'm',
+              hint: "Divide speed by frequency.", solution: "300 divided by 150 gives 2 m." },
+            { id: 'm23l10-q3', type: 'numeric', question: "For a 16-bit converter with a 5 V span, what input shift corresponds to 50 ideal code widths?",
+              expected: 3814.7, tolerance: 1, unit: 'µV',
+              hint: "Use 65536 bins.", solution: "50 times 5 million µV divided by 65536 gives about 3815 µV." }
+        ]
+    });
 })();
 </script>

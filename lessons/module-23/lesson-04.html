@@ -1,469 +1,204 @@
-<!-- Module 23, Lesson 4: Industrial Sensor Interface -->
 <div class="lesson-content" data-module="23" data-lesson="4">
-
     <div class="card">
         <h2>Case Study: Industrial 4-20mA Sensor Interface</h2>
-        <p>Design a robust interface for industrial process sensors using the 4-20mA current loop standard. This scenario covers signal conditioning, isolation, and noise immunity in harsh industrial environments.</p>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">4mA</div>
-                <div class="v">Zero/minimum signal</div>
-            </div>
-            <div class="box">
-                <div class="k">20mA</div>
-                <div class="v">Full scale signal</div>
-            </div>
-            <div class="box">
-                <div class="k">Loop Break</div>
-                <div class="v"><3.5mA indicates fault</div>
-            </div>
-            <div class="box">
-                <div class="k">Range</div>
-                <div class="v">Up to 2km cable run</div>
-            </div>
-        </div>
-
-        <div class="notice">
-            <strong>Why 4-20mA?</strong> Current remains accurate only while the transmitter has sufficient compliance voltage. Cable drop consumes that headroom; grounding, isolation and filtering still determine interference performance. The 4mA live zero can distinguish a minimum reading from an open loop.
-        </div>
-    </div>
-
-    <div class="card">
-        <h3>The Scenario</h3>
-        <div style="background:#111; padding:15px; border-radius:4px;">
-            <p><strong>Requirement:</strong> Interface a pressure transmitter to a PLC analog input module.</p>
-            <ul style="margin-top:10px; color:#aaa;">
-                <li>Sensor: 4-20mA output, 0-100 PSI range</li>
-                <li>Cable run: 200m twisted pair</li>
-                <li>Environment: Factory floor with VFDs, welders, motors</li>
-                <li>ADC: 12-bit, 0-5V input range</li>
-                <li>Accuracy required: ±0.5% of reading</li>
-            </ul>
-        </div>
-    </div>
-
-    <div class="card">
-        <h3>Interactive: 4-20mA Interface Design</h3>
-
+        <div id="picture-1"></div>
+        <p>A pressure transmitter (TX) maps 0 to 100 psi linearly onto 4 to 20 mA. The receiver measures current times shunt resistance Rs. Subtract 4 mA from the inferred current and divide by 16 mA for the fraction of full pressure. Start with an unloaded shunt and a 12-bit analog-to-digital converter (ADC) covering 0 to 5 V.</p>
         <div class="controls">
-            <div class="c3">
-                <label for="ind-rsense">Sense Resistor (Ω)</label>
-                <input type="text" id="ind-rsense" value="250">
-            </div>
-            <div class="c3">
-                <label for="ind-current">Loop Current (mA)</label>
-                <input type="range" id="ind-current" min="0" max="24" step="0.1" value="12">
-                <span id="ind-current-val" class="mono">12mA</span>
-            </div>
-            <div class="c3">
-                <label for="ind-cable">Cable Resistance (Ω)</label>
-                <input type="text" id="ind-cable" value="20">
-            </div>
-            <div class="c3">
-                <label for="ind-supply">Loop Supply (V)</label>
-                <input type="text" id="ind-supply" value="24">
-            </div>
+            <label for="ind-current">Requested loop current (mA) <input type="range" id="ind-current" min="0" max="24" step="0.1" value="12"><span id="ind-current-val" class="range-value"></span></label>
+            <label for="ind-rsense">Shunt (Ω) <input type="range" id="ind-rsense" min="100" max="330" step="5" value="250"><span id="ind-rsense-val" class="range-value"></span></label>
         </div>
-
-        <div class="canvas-wrap">
-            <canvas id="ind-canvas" width="980" height="320"></canvas>
+        <div class="kv" aria-live="polite">
+            <div class="box">Required shunt voltage <strong id="demand"></strong></div>
+            <div class="box">Receiver interpretation <strong id="result"></strong></div>
         </div>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Sense Voltage</div>
-                <div class="v mono" id="ind-vsense">—</div>
-            </div>
-            <div class="box">
-                <div class="k">ADC Input</div>
-                <div class="v mono" id="ind-adc">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Pressure Reading</div>
-                <div class="v mono" id="ind-pressure">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Loop Status</div>
-                <div class="v mono" id="ind-status">—</div>
-            </div>
-        </div>
+        <p><strong>Try it.</strong> Try 20 mA and 250 Ω. Reduce Rs to 200 Ω and see how much voltage is left for overrange.</p>
+        <details><summary>Why leave 4 mA at zero pressure?</summary><p>A live zero lets the transmitter draw power at the bottom of the span. A reading near zero current is evidence of a fault. It cannot identify a broken cable by itself.</p></details>
     </div>
 
     <div class="card">
-        <h3>Loop Interface Circuit</h3>
-        <div id="ind-schematic"></div>
-    </div>
-
-    <div class="card">
-        <h3>Design Decisions</h3>
-
-        <table class="table">
-            <tr>
-                <th>Design Choice</th>
-                <th>Selected</th>
-                <th>Rationale</th>
-            </tr>
-            <tr>
-                <td>Sense Resistor</td>
-                <td>250Ω ±0.1%</td>
-                <td>1-5V output matches ADC, precision for accuracy</td>
-            </tr>
-            <tr>
-                <td>Protection</td>
-                <td>TVS + Series R</td>
-                <td>Clamp transients from cable pickup</td>
-            </tr>
-            <tr>
-                <td>Filtering</td>
-                <td>RC 100Hz LPF</td>
-                <td>Attenuate high-frequency pickup; a 100 Hz pole provides little mains rejection</td>
-            </tr>
-            <tr>
-                <td>Isolation</td>
-                <td>Isolated ADC</td>
-                <td>Break ground loops, meet safety requirements</td>
-            </tr>
-            <tr>
-                <td>Fault Detection</td>
-                <td>Window comparator</td>
-                <td>Detect open loop (<3.5mA) and over-range (>21mA)</td>
-            </tr>
-        </table>
-    </div>
-
-    <div class="card">
-        <h3>Error Budget Analysis</h3>
-        <div style="background:#111; padding:15px; border-radius:4px; font-family:monospace; font-size:12px;">
-            <p><strong>Target: ±0.5% of reading; at 12mA that permits ±0.06mA</strong></p>
-            <table style="width:100%; color:#aaa; margin-top:10px;">
-                <tr><td>Transmitter accuracy</td><td style="text-align:right;">±0.25%</td></tr>
-                <tr><td>Sense resistor tolerance</td><td style="text-align:right;">±0.10%</td></tr>
-                <tr><td>ADC linearity</td><td style="text-align:right;">±0.05%</td></tr>
-                <tr><td>Temperature drift</td><td style="text-align:right;">±0.08%</td></tr>
-                <tr style="border-top:1px solid #444;"><td><strong>RSS Total</strong></td><td style="text-align:right;"><strong>±0.29%</strong></td></tr>
-            </table>
-            <p style="color:#4af; margin-top:10px;">These illustrative independent errors omit loading; the build below does not meet the target uncalibrated. RSS is not a worst-case bound.</p>
+        <h3>Can the transmitter regulate?</h3>
+        <div id="picture-2"></div>
+        <p>The 200 m run in this example has 20 Ω for both conductors together. Assume TX needs at least 10 V. Compliance means enough voltage remains across TX to force the requested current. Subtract the cable and shunt drops and the 10 V requirement from the supply.</p>
+        <div class="controls">
+            <label for="ind-cable">Round-trip cable (Ω) <input type="range" id="ind-cable" min="0" max="200" step="5" value="20"><span id="ind-cable-val" class="range-value"></span></label>
+            <label for="ind-supply">Loop supply (V) <input type="range" id="ind-supply" min="10" max="30" step="1" value="24"><span id="ind-supply-val" class="range-value"></span></label>
         </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Compliance margin <strong id="spare"></strong></div>
+            <div class="box">Cable drop <strong id="copper"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> At 20 mA and 250 Ω lower the supply to 15 V. The shunt would need 5 V and the cable 0.4 V.</p>
+        <details><summary>Will the cable always cause a gain error?</summary><p><strong>Holds when</strong> the transmitter can regulate. Resistance costs voltage while the current stays commanded. <strong>Breaks when</strong> the required voltage exceeds the supply. Then the actual current needs a transmitter model. Include barriers and protection drops too.</p></details>
     </div>
 
-        <div class="card">
+    <div class="card">
+        <h3>A filter that changes the reading</h3>
+        <div id="picture-3"></div>
+        <p>In the separate bench simulation a 10 kΩ filter feeds a 1 MΩ input. At DC, capacitors open. Current divides between 250 Ω and 1.01 MΩ, then the signal divides again. At 12 mA this leaves 2.96956 V instead of 3 V.</p>
+        <p><strong>Try it.</strong> Refer the 30.44 mV error to the 4 V span. It consumes about 0.76% of full span before calibration, already over a ±0.5% span budget.</p>
+        <details><summary>Can calibration recover a clipped endpoint?</summary><p>No. A two-point fit can remove stable gain and offset. Reserve voltage for tolerances first. An ideal 12-bit device has 4096 codes. One nominal step is about 1.221 mV on a 5 V range. Check the actual last transition too. Include drift, reference error, acquisition settling and noise. A percentage of reading alone is undefined at zero.</p></details>
+    </div>
+
+    <div class="card">
         <h3>Build it in Circuit Toy</h3>
-        <p>The interactives above are models with the physics written into them.
-        To put this circuit in front of a real solver, build it in
-        <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-        from the table below. Node names are just labels &mdash; anything
-        sharing a name is one wire.</p>
-
-        <p><strong>4-20mA Loop Interface</strong></p>
-
+        <p>Use <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> for this simulation. Repeated node names share one wire. This fixed circuit adds a 100 Ω protection resistor before the shunt. It consumes another 1.2 V at 12 mA. Use generic diode models.</p>
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
                 <tbody>
-                    <tr><td class="mono">Vloop</td><td>Voltage source</td><td>24&nbsp;V DC</td><td>from <span class="mono">supply</span> to ground</td></tr>
-                    <tr><td class="mono">Rcable1</td><td>Resistor</td><td>10&nbsp;&Omega;</td><td>between <span class="mono">supply</span> and <span class="mono">sensor_p</span></td></tr>
-                    <tr><td class="mono">Lcable1</td><td>Inductor</td><td>100&nbsp;&micro;H</td><td>between <span class="mono">sensor_p</span> and <span class="mono">sensor_p2</span></td></tr>
-                    <tr><td class="mono">Rcable2</td><td>Resistor</td><td>10&nbsp;&Omega;</td><td>between <span class="mono">sensor_n</span> and <span class="mono">rcv_n</span></td></tr>
-                    <tr><td class="mono">Lcable2</td><td>Inductor</td><td>100&nbsp;&micro;H</td><td>between <span class="mono">rcv_n</span> and <span class="mono">rcv_n2</span></td></tr>
-                    <tr><td class="mono">Itx</td><td>Current source</td><td>12&nbsp;mA DC</td><td>from <span class="mono">sensor_p2</span> to <span class="mono">sensor_n</span></td></tr>
-                    <tr><td class="mono">D1</td><td>Diode</td><td>1N4148</td><td>anode <span class="mono">rcv_n2</span>, cathode <span class="mono">supply</span></td></tr>
-                    <tr><td class="mono">D2</td><td>Diode</td><td>Zener Diode, 8.2 V</td><td>anode ground, cathode <span class="mono">rcv_n2</span></td></tr>
-                    <tr><td class="mono">Rprot</td><td>Resistor</td><td>100&nbsp;&Omega;</td><td>between <span class="mono">rcv_n2</span> and <span class="mono">vsense</span></td></tr>
-                    <tr><td class="mono">Rsense</td><td>Resistor</td><td>250&nbsp;&Omega;</td><td>between <span class="mono">vsense</span> and ground</td></tr>
-                    <tr><td class="mono">Rfilter</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between <span class="mono">vsense</span> and <span class="mono">vfilt</span></td></tr>
-                    <tr><td class="mono">Cfilter</td><td>Capacitor</td><td>160&nbsp;nF</td><td>between <span class="mono">vfilt</span> and ground</td></tr>
-                    <tr><td class="mono">Radc</td><td>Resistor</td><td>1&nbsp;M&Omega;</td><td>between <span class="mono">vfilt</span> and ground</td></tr>
-                    <tr><td class="mono">Cadc</td><td>Capacitor</td><td>10&nbsp;pF</td><td>between <span class="mono">vfilt</span> and ground</td></tr>
+                    <tr><td>Vloop</td><td>Voltage source</td><td>24&nbsp;V DC</td><td>from supply to ground</td></tr>
+                    <tr><td>Rcable1</td><td>Resistor</td><td>10&nbsp;&Omega;</td><td>between supply and sensor_p</td></tr>
+                    <tr><td>Lcable1</td><td>Inductor</td><td>100&nbsp;&micro;H</td><td>between sensor_p and sensor_p2</td></tr>
+                    <tr><td>Rcable2</td><td>Resistor</td><td>10&nbsp;&Omega;</td><td>between sensor_n and rcv_n</td></tr>
+                    <tr><td>Lcable2</td><td>Inductor</td><td>100&nbsp;&micro;H</td><td>between rcv_n and rcv_n2</td></tr>
+                    <tr><td>Itx</td><td>Current source</td><td>12&nbsp;mA DC</td><td>from sensor_p2 to sensor_n</td></tr>
+                    <tr><td>D1</td><td>Diode</td><td>Silicon diode</td><td>anode rcv_n2, cathode supply</td></tr>
+                    <tr><td>D2</td><td>Diode</td><td>Zener Diode, 8.2 V</td><td>anode ground, cathode rcv_n2</td></tr>
+                    <tr><td>Rprot</td><td>Resistor</td><td>100&nbsp;&Omega;</td><td>between rcv_n2 and vsense</td></tr>
+                    <tr><td>Rsense</td><td>Resistor</td><td>250&nbsp;&Omega;</td><td>between vsense and ground</td></tr>
+                    <tr><td>Rfilter</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between vsense and vfilt</td></tr>
+                    <tr><td>Cfilter</td><td>Capacitor</td><td>160&nbsp;nF</td><td>between vfilt and ground</td></tr>
+                    <tr><td>Radc</td><td>Resistor</td><td>1&nbsp;M&Omega;</td><td>between vfilt and ground</td></tr>
+                    <tr><td>Cadc</td><td>Capacitor</td><td>10&nbsp;pF</td><td>between vfilt and ground</td></tr>
                 </tbody>
             </table>
         </div>
-
-        <p><strong>What to run:</strong> a <strong>DC operating point</strong>; then a <strong>transient run</strong> of 100&nbsp;ms in steps of 1&nbsp;ms.</p>
-        <p><strong>What to watch:</strong> <span class="mono">V(vsense)</span>, <span class="mono">V(vfilt)</span>, <span class="mono">V(rcv_n2)</span>.</p>
-        <p>At DC, the converter model loads the shunt through Rfilter + Radc = 1.01&nbsp;M&Omega;.
-        Thus R<sub>eq</sub> = 250&nbsp;&Omega; || 1.01&nbsp;M&Omega; = 249.938&nbsp;&Omega;,
-        V(vsense) = 12&nbsp;mA &times; R<sub>eq</sub> = 2.99926&nbsp;V, and
-        V(vfilt) = V(vsense) &times; 1&nbsp;M&Omega;/1.01&nbsp;M&Omega; = 2.96956&nbsp;V.
-        <strong>The nominal ADC reading is already 1.015% low</strong> relative to 3.000&nbsp;V.
-        Calibration or a buffer is required before claiming the stated &plusmn;0.5% accuracy.</p>
-        <p>The low-frequency pole is approximately 1/[2&pi; &times;
-        ((10&nbsp;k&Omega; + 250&nbsp;&Omega;) || 1&nbsp;M&Omega;) &times; 160&nbsp;nF]
-        = 98.0&nbsp;Hz. Relative to DC this attenuates 50&nbsp;Hz by only 1.00&nbsp;dB
-        and 60&nbsp;Hz by 1.38&nbsp;dB. It is not a mains notch.</p>
-
-        <h4>Compliance and protection are separate checks</h4>
-        <p>The upper diode is now an ordinary diode; a 5.1&nbsp;V zener tied to the 24&nbsp;V
-        rail would conduct continuously and corrupt the measurement. The lower clamp is
-        explicitly 8.2&nbsp;V, above the approximately 7.0&nbsp;V receiver-terminal voltage
-        at 20&nbsp;mA. This is a nominal clamp model, not a qualified TVS design.</p>
-        <p>At 20&nbsp;mA, subtract both cable drops, Rprot and the loaded shunt drop from
-        24&nbsp;V: approximately 16.60&nbsp;V remains across the transmitter. Check this
-        against its actual minimum supply at worst-case cable resistance. An ideal current
-        source will keep forcing current even when that real transmitter would drop out.</p>
-        <p><strong>Bench acceptance:</strong> use a loop calibrator at 4, 12 and 20&nbsp;mA,
-        record both shunt and ADC voltages, and distinguish offset from gain error. Measure
-        at the ADC pins and include resistor tolerance, leakage, temperature and ADC acquisition
-        settling. The simple Radc/Cadc load is not an isolation barrier or a switched-capacitor ADC.</p>
-        <p><strong>Reference:</strong> <a href="https://www.ti.com/lit/pdf/slvaf40" target="_blank" rel="noopener">TI SLVAF40, sections 2 and 3.2</a> discusses burden-resistor stress and field miswiring.
-        A nominal 8.2&nbsp;V clamp cannot by itself protect a 5&nbsp;V ADC or survive sustained
-        24&nbsp;V miswiring; those require a separately rated protection/current-limit path.</p>
-
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
-
+        <p>Check vsense and vfilt at DC. Expect about 2.99926 V and 2.96956 V. The ideal current source cannot test loss of compliance. The clamps here illustrate connectivity only. The 8.2 V breakdown setting does not protect a 5 V ADC by itself.</p>
+        <p>For small signals the filter resistance is about 10.25 kΩ in parallel with 1 MΩ. With 160 nF plus 10 pF the corner is near 98 Hz. Check attenuation at 50 Hz before relying on it for mains rejection.</p>
         <div id="m23l04-verified-practice"></div>
     </div>
 
     <div class="card">
-        <h3>Design Checklist</h3>
-        <div id="ind-checklist"></div>
+        <h3>Debug checklist</h3>
+        <div id="debug-checks"></div>
     </div>
-
     <div class="card">
-        <h3>Practice Exercises</h3>
-        <div id="ind-exercises"></div>
+        <h3>Practice exercises</h3>
+        <div id="debug-quiz"></div>
     </div>
-
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.ti.com/lit/ds/symlink/xtr116.pdf" target="_blank" rel="noopener">TI XTR115/XTR116, supply limits and two-wire current return</a></li>
+            <li><a href="https://www.ti.com/document-viewer/lit/html/SSZTA14/GUID-6DB50EC8-054D-4C74-8345-64C80F8F211D" target="_blank" rel="noopener">TI SSZTA14, loop receiver burden and input protection</a></li>
+            <li><a href="https://www.analog.com/media/en/training-seminars/design-handbooks/data-conversion-handbook/chapter2.pdf" target="_blank" rel="noopener">Analog Devices, Data Conversion Handbook, §2, ideal transfer and code width</a></li>
+            <li><a href="https://openstax.org/books/university-physics-volume-2/pages/10-summary" target="_blank" rel="noopener">OpenStax, University Physics Volume 2, §10.6, RC circuits</a></li>
+        </ul>
+    </div>
 </div>
 
 <script>
-(function() {
-    const TEK = {ch1:'#FFFF00', ch2:'#00FFFF', ch3:'#FF66FF', ch4:'#00FF00', ref:'#888888', grid:'#444444'};
-
-    const canvas = document.getElementById('ind-canvas');
-    const ctx = canvas.getContext('2d');
-    const W = canvas.width, H = canvas.height;
-    const mL = 80, mR = 40, mT = 40, mB = 50;
-
-    function update() {
-        const Rsense = AD.num('ind-rsense') || 250;
-        const Iloop = AD.num('ind-current') || 12;
-        const Rcable = AD.num('ind-cable') || 20;
-        const Vsupply = AD.num('ind-supply') || 24;
-
-        document.getElementById('ind-current-val').textContent = Iloop.toFixed(1) + 'mA';
-
-        const Vsense = Iloop * Rsense / 1000;
-        const pressure = Math.max(0, (Iloop - 4) / 16 * 100);
-
-        let status = 'Normal';
-        let statusColor = '#4af';
-        if (Iloop < 3.5) {
-            status = 'FAULT: Loop Open';
-            statusColor = '#f44';
-        } else if (Iloop > 21) {
-            status = 'WARNING: Over-range';
-            statusColor = '#fa4';
-        }
-
-        document.getElementById('ind-vsense').textContent = Vsense.toFixed(3) + 'V';
-        document.getElementById('ind-adc').textContent = Math.round(Vsense / 5 * 4096);
-        document.getElementById('ind-pressure').textContent = pressure.toFixed(1) + ' PSI';
-        document.getElementById('ind-status').innerHTML = '<span style="color:' + statusColor + '">' + status + '</span>';
-
-        // Draw
-        ctx.fillStyle = '#000';
-        ctx.fillRect(0, 0, W, H);
-
-        const plotW = W - mL - mR;
-        const plotH = H - mT - mB;
-
-        ctx.strokeStyle = TEK.grid;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(mL, mT, plotW, plotH);
-
-        // Grid
-        for (let i = 1; i < 5; i++) {
-            const y = mT + plotH * i / 5;
-            ctx.beginPath();
-            ctx.moveTo(mL, y);
-            ctx.lineTo(mL + plotW, y);
-            ctx.stroke();
-        }
-
-        // Transfer function: Current to Voltage
-        ctx.strokeStyle = TEK.ch1;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        for (let i = 0; i <= 24; i++) {
-            const current = i;
-            const voltage = current * Rsense / 1000;
-            const x = mL + plotW * i / 24;
-            const y = mT + plotH * (1 - voltage / 6);
-            if (i === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-
-        // 4-20mA operating range
-        ctx.fillStyle = 'rgba(74, 170, 255, 0.2)';
-        const x4 = mL + plotW * 4 / 24;
-        const x20 = mL + plotW * 20 / 24;
-        ctx.fillRect(x4, mT, x20 - x4, plotH);
-
-        // Current operating point
-        const xOp = mL + plotW * Iloop / 24;
-        const yOp = mT + plotH * (1 - Vsense / 6);
-        ctx.fillStyle = Iloop >= 3.5 && Iloop <= 21 ? TEK.ch4 : '#f44';
-        ctx.beginPath();
-        ctx.arc(xOp, yOp, 8, 0, 2 * Math.PI);
-        ctx.fill();
-
-        // Labels
-        ctx.fillStyle = '#fff';
-        ctx.font = '12px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText('Loop Current (mA)', mL + plotW/2, H - 10);
-        ctx.fillText('4-20mA Current Loop Interface', mL + plotW/2, 20);
-
-        ctx.save();
-        ctx.translate(15, mT + plotH/2);
-        ctx.rotate(-Math.PI/2);
-        ctx.fillText('Sense Voltage (V)', 0, 0);
-        ctx.restore();
-
-        // Range markers
-        ctx.font = '10px monospace';
-        ctx.fillStyle = '#888';
-        ctx.fillText('4mA', x4, H - 35);
-        ctx.fillText('20mA', x20, H - 35);
-        ctx.fillText('FAULT', mL + plotW * 1.75 / 24, mT + 20);
-        ctx.fillText('Normal Range', mL + plotW * 12 / 24, mT + 20);
-    }
-
-    ['ind-rsense', 'ind-cable', 'ind-supply'].forEach(id => {
-        document.getElementById(id).addEventListener('input', update);
-    });
-    document.getElementById('ind-current').addEventListener('input', update);
-
-    // Schematic
-    function drawSchematic() {
-        const container = document.getElementById('ind-schematic');
-        const svg = new SchematicSVG(600, 260);
-        const nr = svg.nr;
-
-        // Power supply
-        svg.text(30, 50, '+24V', {fontSize: 10});
-        svg.wire([[50, 50], [100, 50]]);
-
-        // Field wiring
-        svg.wire([[100, 50], [100, 80]]);
-        svg.text(60, 90, 'Field', {fontSize: 9, fill: '#888'});
-
-        // Transmitter (box)
-        svg.rect(80, 80, 40, 60, {fill: 'none', stroke: '#4af'});
-        svg.text(100, 115, '4-20', {fontSize: 9, fill: '#4af'});
-        svg.text(100, 125, 'mA', {fontSize: 9, fill: '#4af'});
-
-        // Cable
-        svg.wire([[100, 140], [100, 170]]);
-        svg.text(60, 180, '200m', {fontSize: 9, fill: '#888'});
-        svg.text(60, 190, 'Cable', {fontSize: 9, fill: '#888'});
-
-        // Into the receiver
-        svg.wire([[100, 170], [100, 200], [180, 200]]);
-
-        // TVS protection
-        svg.wire([[180, 200], [180, 230]]);
-        svg.text(190, 230, 'TVS', {fontSize: 9});
-
-        // Series resistor
-        svg.wire([[180, 200], [220, 200]]);
-        svg.resistor(240, 200, {horizontal: true});
-        svg.text(240, 185, '100Ω', {fontSize: 9});
-
-        // Sense resistor
-        svg.wire([[260, 200], [320, 200]]);
-        svg.wire([[320, 200], [320, 220]]);
-        svg.resistor(320, 240, {horizontal: false});
-        svg.text(340, 240, '250Ω', {fontSize: 10});
-        svg.text(340, 255, '0.1%', {fontSize: 9, fill: '#888'});
-        svg.wire([[320, 260], [320, 280]]);
-        svg.ground(320, 280);
-
-        // Voltage across sense resistor
-        svg.wire([[320, 200], [380, 200]]);
-
-        // RC filter
-        svg.resistor(400, 200, {horizontal: true});
-        svg.text(400, 185, '10k', {fontSize: 9});
-        svg.wire([[420, 200], [460, 200]]);
-        svg.wire([[460, 200], [460, 230]]);
-        svg.capacitor(460, 250, {horizontal: false});
-        svg.text(475, 250, '160nF', {fontSize: 9});
-        svg.wire([[460, 270], [460, 280]]);
-        svg.ground(460, 280);
-
-        // To ADC
-        svg.wire([[460, 200], [550, 200]]);
-        svg.text(560, 205, 'ADC', {fontSize: 10});
-        svg.text(550, 220, '1-5V', {fontSize: 9, fill: '#888'});
-
-        // Annotations
-        svg.text(300, 50, 'Signal Conditioning', {fontSize: 11, fill: '#4af'});
-        svg.text(400, 170, 'fc=100Hz', {fontSize: 9, fill: '#888'});
-
-        container.innerHTML = svg.render();
-    }
-
-    // Checklist
-    function initChecklist() {
-        new ChecklistWidget('ind-checklist', {
-            title: 'Industrial Interface Checklist',
-            items: [
-                'Sense resistor precision matches accuracy requirement',
-                'TVS/Zener protection for cable transients',
-                'RC filter rejects 50/60Hz and VFD noise',
-                'Cable compensation considered for long runs',
-                'Fault detection for open loop condition',
-                'Ground loop isolation addressed',
-                'Temperature drift compensation if needed',
-                'Safety isolation for hazardous areas'
-            ]
-        });
-    }
-
-    // Exercises
-    function initExercises() {
-        new ExerciseWidget('ind-exercises', {
-            exercises: [
-                {
-                    question: 'What sense resistor gives 1-5V output from 4-20mA signal?',
-                    answer: '250Ω',
-                    solution: 'At 4mA: V = 4mA × R = 1V, so R = 250Ω. At 20mA: V = 20mA × 250Ω = 5V. ✓'
-                },
-                {
-                    question: 'A 300m cable run has 50Ω total resistance. If loop supply is 24V and sensor needs 10V minimum, what current is available?',
-                    answer: '20mA max',
-                    solution: 'Sensor min: 10V. Rsense: 250Ω×20mA=5V. Cable: 50Ω×20mA=1V. Total: 10+5+1=16V. With 24V supply, 8V margin. Actually need to include Rsense in loop: V=IR_total. At 20mA: 24V = I×(50+250) + 10V. I = 14V/300Ω = 46mA available. The sensor compliance limits it.'
-                },
-                {
-                    question: 'RC filter has R=10kΩ and C=160nF. What is the -3dB frequency?',
-                    answer: '100Hz',
-                    solution: 'fc = 1/(2πRC) = 1/(2π × 10k × 160n) = 1/(10.05m) = 99.5Hz ≈ 100Hz'
-                }
-            ]
-        });
-    }
-
-    update();
-    drawSchematic();
-    initChecklist();
-    initExercises();
-})();
-</script>
-
-<script>
-/* What a correct build reads, and what to do to it next. Every number
-   below is derived from the values in the build table above - if it cannot
-   be derived from what is on this page, it does not belong here. */
 (function () {
+    'use strict';
+    if (!window.GridArt || !window.ComponentModels) return;
+    const A = window.GridArt, K = A.INK;
+    const el = id => document.getElementById(id);
+    const v = id => +el(id).value;
+    const put = (id, s) => { el(id).textContent = s; };
+    const show = (id, x, unit) => put(id, Number(x.toFixed(4)) + ' ' + unit);
+    const panel = (svg, title, text) => ({ svg, title, text });
+    const view = (i, ...items) => A.panels('picture-' + i, items);
+    const art = (title, ...marks) => A.svg(300, 180, title, ...marks);
+    const txt = (x, y, s, color = K.text) => A.text(x, y, s, { size: 14, color });
+    function bars(title, rows) {
+        const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
+        return art(title, txt(150,21,title), rows.map(([name,x,unit],i)=>[
+            txt(150,53+62*i,name+'   '+Number(x.toPrecision(4))+' '+unit),
+            A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:i?K.warn:K.wire})
+        ]));
+    }
+
+
+    const ranges = ["ind-current","ind-rsense","ind-cable","ind-supply"];
+    function draw() {
+        ranges.forEach(id => put(id + '-val', el(id).value));
+        const i=v('ind-current'), r=v('ind-rsense'), supply=v('ind-supply'), volts=i*r/1000;
+        const drop=i*v('ind-cable')/1000, spare=supply-10-drop-volts;
+        const state=i<4||i>20?'Fault or out of span':spare<0?'No compliance':volts>=5?'ADC range exhausted':((i-4)*6.25).toFixed(2)+' psi';
+        show('demand',volts,'V');
+        show('spare',spare,'V');
+        show('copper',drop,'V');
+        put('result',state);
+        view(1,panel(ComponentModels.diagram({
+            width: 300, height: 229, title: "Two-wire loop equivalent",
+            parts: [
+                {key: "vsource",x: 37,y: 121,label: "DC",labelPos: "right"},
+                {key: "resistor",x: 120,y: 53,label: "Cable"},
+                {key: "isource",x: 218,y: 91,label: "TX",rotate: 180,labelPos: "right"},
+                {key: "resistor",x: 218,y: 163,label: "Rs",rotate: 90,labelPos: "left"},
+                {key: "ground",x: 37,y: 196}
+            ],
+            wires: [
+                [[37,96],[37,53],[95,53]],
+                [[145,53],[218,53],[218,66]],
+                [[218,116],[218,138]],
+                [[218,188],[218,196],[37,196]],
+                [[37,146],[37,196]]
+            ], dots: [[37,196]]
+        }),'One series path','The TX arrow sets loop direction. Cable represents both wires.'),
+            panel(bars('Loop · '+state,[['Demand',volts,'V'],['ADC range',5,'V']]),'Requested operating point','At the upper boundary there is no positive margin.'));
+        view(2,panel(bars(spare<0?'Insufficient supply':'Loop voltage budget',[['Required',10+drop+volts,'V'],['Available',supply,'V']]),'Check at maximum current','Use minimum supply and maximum cable resistance for a worst case.'),
+            panel(ComponentModels.diagram({
+            width: 300, height: 194, title: "Single ended burden voltage",
+            parts: [
+                {key: "port",x: 41,y: 51,label: "Loop",rotate: 180,labelPos: "bottom"},
+                {key: "resistor",x: 154,y: 106,label: "Rs",rotate: 90},
+                {key: "port",x: 252,y: 51,label: "ADC"},
+                {key: "ground",x: 154,y: 157}
+            ],
+            wires: [
+                [[56,51],[237,51]],
+                [[154,51],[154,81]],
+                [[154,131],[154,157]]
+            ], dots: [[154,51]]
+        }),'Local voltage reference','The ADC sees the shunt relative to its own ground. Check common-mode limits or use isolation for different ground potentials.'));
+        view(3,panel(ComponentModels.diagram({
+            width: 300, height: 190, title: "Receiver filter before the ADC",
+            parts: [
+                {key: "port", x: 36, y: 42, label: "Shunt", rotate: 180, labelPos: "bottom"},
+                {key: "resistor", x: 105, y: 42, label: "10 kΩ", labelPos: "top"},
+                {key: "capacitor", x: 175, y: 96, label: "160 nF", rotate: 90, labelPos: "right"},
+                {key: "port", x: 254, y: 42, label: "ADC", labelPos: "bottom"},
+                {key: "ground", x: 175, y: 156}
+            ],
+            wires: [
+                [[51,42],[80,42]],
+                [[130,42],[239,42]],
+                [[175,42],[175,71]],
+                [[175,121],[175,156]]
+            ], dots: [[175,42]]
+        }),'Loaded by the ADC','The lab adds 1 MΩ and 10 pF from ADC to ground.'),
+            panel(bars('12 mA error budget',[['Allowed',20,'mV'],['Loading',30.44,'mV']]),'Before calibration','Compare absolute errors on the same 4 V measurement span.'));
+    }
+    ranges.forEach(id => el(id).addEventListener('input', draw));
+    draw();
+
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('debug-checks', {
+        lessonKey: 'm23l4',
+        items: [
+            "Map the live zero and full-scale current.",
+            "Check shunt power and full-scale headroom.",
+            "Include both wires and protection voltage.",
+            "Test loading and settling before calibration."
+        ]
+    });
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('debug-quiz', {
+        exercises: [
+            { id: 'm23l4-q1', type: 'numeric', question: "What pressure corresponds to 12 mA over a linear 4 to 20 mA, 0 to 100 psi span?",
+              expected: 50, tolerance: 0.1, unit: 'psi',
+              hint: "Subtract the live zero.", solution: "8 mA is half the 16 mA span." },
+            { id: 'm23l4-q2', type: 'numeric', question: "How much voltage is lost at 20 mA through 20 Ω total cable?",
+              expected: 0.4, tolerance: 0.001, unit: 'V',
+              hint: "Use the total loop resistance.", solution: "0.020 A times 20 Ω gives 0.40 V." },
+            { id: 'm23l4-q3', type: 'numeric', question: "What is the ideal code width for a 5 V span and 12 bits?",
+              expected: 1.2207, tolerance: 0.001, unit: 'mV',
+              hint: "Count the bins.", solution: "Divide 5000 mV by 4096." }
+        ]
+    });
     if (typeof SimCheckWidget === 'undefined') return;
     new SimCheckWidget('m23l04-verified-practice', { id: 'm23l04-verified-practice',
         title: 'Separate shunt accuracy from ADC loading error',
-        intro: 'Use the corrected clamp types and the 8.2 V breakdown setting. Restore the printed 12 mA source between cases. These are nominal steady-state values, not surge, isolation or transmitter-compliance qualification.',
+        intro: 'Set the simulated Zener breakdown to 8.2 V. Restore the printed 12 mA source between cases. These are nominal steady-state values, not surge, isolation or transmitter-compliance qualification.',
         probes: [
             { id: 'shunt',
                 label: 'Default: shunt voltage',

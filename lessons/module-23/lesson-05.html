@@ -1,528 +1,171 @@
-<!-- Module 23, Lesson 5: Automotive Power System -->
 <div class="lesson-content" data-module="23" data-lesson="5">
-
     <div class="card">
         <h2>Case Study: Automotive ECU Power System</h2>
-        <p>Design a robust power supply for an automotive ECU that must survive load dumps, cold cranking, and reverse polarity. This scenario covers the harsh automotive electrical environment and protection strategies.</p>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Nominal</div>
-                <div class="v">12-14.4V battery</div>
-            </div>
-            <div class="box">
-                <div class="k">Load Dump</div>
-                <div class="v">40&nbsp;V at the pin, clamped down from 87&nbsp;V</div>
-            </div>
-            <div class="box">
-                <div class="k">Cold Crank</div>
-                <div class="v">Down to 6V</div>
-            </div>
-            <div class="box">
-                <div class="k">Reverse</div>
-                <div class="v">-14V protection</div>
-            </div>
-        </div>
-
-        <div class="notice">
-            <strong>Key Challenge:</strong> The module has to work from 6&nbsp;V
-            during cranking and still be alive after a load dump, which reaches
-            <strong>65&ndash;87&nbsp;V</strong> unsuppressed on a 12&nbsp;V system.
-            A TVS, or a central suppressor at the alternator, brings that down to
-            about 40&nbsp;V at the input pin, so the regulator sees roughly a 6:1
-            range &mdash; and that is what rules out most linear regulators. Keep
-            the two numbers straight: 87&nbsp;V is what the standard says, and
-            40&nbsp;V is a design choice you have to make happen.
-        </div>
-    </div>
-
-    <div class="card">
-        <h3>The Scenario</h3>
-        <div style="background:#111; padding:15px; border-radius:4px;">
-            <p><strong>Requirement:</strong> Design power system for body control module.</p>
-            <ul style="margin-top:10px; color:#aaa;">
-                <li>Input: 12V nominal, ISO 7637-2 transient protection</li>
-                <li>Outputs: 5V @ 500mA (MCU), 3.3V @ 200mA (CAN/LIN), 8V @ 50mA (sensors)</li>
-                <li>Operating temp: -40°C to +85°C</li>
-                <li>Must survive cranking down to 6V</li>
-                <li>Load dump: 65&ndash;87&nbsp;V unsuppressed for 40&ndash;400&nbsp;ms
-                    (ISO 16750-2, 12&nbsp;V system), clamped to no more than
-                    40&nbsp;V at the module input</li>
-            </ul>
-        </div>
-    </div>
-
-    <div class="card">
-        <h3>Interactive: Automotive Voltage Conditions</h3>
-
+        <div id="picture-1"></div>
+        <p>An electronic control unit needs three outputs. At full load the 5 V rail takes 500 mA, the 3.3 V rail 200 mA and the 8 V rail 50 mA. Scale all three together. Use the sum of their powers and an assumed 90% overall efficiency to estimate input current.</p>
         <div class="controls">
-            <div class="c3">
-                <label for="auto-vin">Battery Voltage (V)</label>
-                <input type="range" id="auto-vin" min="4" max="42" step="0.5" value="13.8">
-                <span id="auto-vin-val" class="mono">13.8V</span>
-            </div>
-            <div class="c3">
-                <label for="auto-mode">Condition</label>
-                <select id="auto-mode">
-                    <option value="normal">Normal Operation</option>
-                    <option value="crank">Cold Cranking</option>
-                    <option value="dump">Load Dump</option>
-                    <option value="reverse">Reverse Polarity</option>
-                </select>
-            </div>
-            <div class="c3">
-                <label for="auto-load">Total Load (mA)</label>
-                <input type="text" id="auto-load" value="750">
-            </div>
+            <label for="auto-vin">Steady input (V) <input type="range" id="auto-vin" min="4" max="42" step="0.1" value="13.8"><span id="auto-vin-val" class="range-value"></span></label>
+            <label for="auto-load">Sum of output currents (mA) <input type="range" id="auto-load" min="75" max="750" step="25" value="750"><span id="auto-load-val" class="range-value"></span></label>
         </div>
-
-        <div class="canvas-wrap">
-            <canvas id="auto-canvas" width="980" height="320"></canvas>
+        <div class="kv" aria-live="polite">
+            <div class="box">Output power <strong id="power"></strong></div>
+            <div class="box">Required input <strong id="amps"></strong></div>
+            <div class="box">8 V rail <strong id="rail"></strong></div>
         </div>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Input Status</div>
-                <div class="v mono" id="auto-status">—</div>
-            </div>
-            <div class="box">
-                <div class="k">5V Rail</div>
-                <div class="v mono" id="auto-5v">—</div>
-            </div>
-            <div class="box">
-                <div class="k">3.3V Rail</div>
-                <div class="v mono" id="auto-3v3">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Power Dissipation</div>
-                <div class="v mono" id="auto-pdiss">—</div>
-            </div>
-        </div>
+        <p><strong>Try it.</strong> Move the input from 13.8 V to 6 V. Input current rises even though output power stays fixed.</p>
+        <details><summary>Why not use 750 mA as the battery current?</summary><p>Each rail carries a different energy per coulomb. Input current is total output power divided by efficiency and input voltage. <strong>Holds when</strong> all rails regulate at the assumed efficiency. <strong>Breaks when</strong> the current limit trips. Use the efficiency map and startup limits.</p></details>
     </div>
 
     <div class="card">
-        <h3>ISO 7637-2 Transient Protection</h3>
-
-        <table class="table">
-            <tr>
-                <th>Pulse</th>
-                <th>Description</th>
-                <th>Level</th>
-                <th>Protection</th>
-            </tr>
-            <tr>
-                <td>1</td>
-                <td>Disconnection of inductive load</td>
-                <td>-100V, 2ms</td>
-                <td>TVS diode</td>
-            </tr>
-            <tr>
-                <td>2a</td>
-                <td>Ignition off (inductive coupling)</td>
-                <td>+37V, 50µs</td>
-                <td>TVS diode</td>
-            </tr>
-            <tr>
-                <td>2b</td>
-                <td>Ignition off (DC coupling)</td>
-                <td>+10V, 200ms</td>
-                <td>Wide-input regulator</td>
-            </tr>
-            <tr>
-                <td>3a/3b</td>
-                <td>Switching transients</td>
-                <td>±150V, ns</td>
-                <td>Series R + TVS</td>
-            </tr>
-            <tr>
-                <td>4</td>
-                <td>Starter motor engagement</td>
-                <td>-6V/+5V, ms</td>
-                <td>Reverse diode</td>
-            </tr>
-            <tr>
-                <td>5a/5b</td>
-                <td>Load dump</td>
-                <td>+65V/+87V</td>
-                <td>TVS + regulator clamp</td>
-            </tr>
-        </table>
+        <h3>A pulse has more than a peak</h3>
+        <div id="picture-2"></div>
+        <p>The following independent cases are hypothetical stress tests. Cold cranking pulls the battery down. A load dump can occur when the battery disconnects while the alternator is charging. The pulse source impedance, duration and repetition determine the stress on a clamp.</p>
+        <div class="controls">
+            <label for="auto-mode">Case file <select id="auto-mode"><option value="normal">Normal Operation</option><option value="crank">Cold Cranking</option><option value="dump">Load Dump</option><option value="reverse">Reverse Polarity</option></select></label>
+        </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Design decision <strong id="mode"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> Select cold cranking. Compare the required 8 V rail with 6 V in. Then try the reverse case.</p>
+        <details><summary>Is one clamp voltage enough to establish survival?</summary><p>No. Calculate current from the specified waveform and source impedance, then integrate clamp voltage times current over the pulse. Check the protected pin, component pulse ratings and temperature. Use the applicable vehicle profile and ISO 16750-2 for electrical loads.</p></details>
     </div>
 
     <div class="card">
-        <h3>Power Architecture</h3>
-        <div id="auto-schematic"></div>
+        <h3>Monitor the protected node</h3>
+        <div id="picture-3"></div>
+        <p>This example divider senses the protected input. A 10 kΩ upper resistor and 1 kΩ lower resistor give one eleventh of the voltage into an unloaded input. The analog-to-digital converter (ADC) range ends at 3.3 V.</p>
+        <p><strong>Try it.</strong> At 42 V the monitor would see 3.82 V. Check this smaller circuit even if the main converter can survive.</p>
+        <details><summary>Does a series resistor set a safe maximum voltage?</summary><p>A high-impedance sense pin draws little current. Check the divider ratio at tolerance extremes, input loading, pin limits, transient protection and fault current. A divider alone does not limit a surge to a fixed voltage.</p></details>
     </div>
 
-        <div class="card">
+    <div class="card">
         <h3>Build it in Circuit Toy</h3>
-        <p>The interactives above are models with the physics written into them.
-        To put this circuit in front of a real solver, build it in
-        <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-        from the table below. Node names are just labels &mdash; anything
-        sharing a name is one wire.</p>
-
-        <p><strong>Automotive Power System</strong></p>
-
+        <p>Use <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> for this simulation. Repeated node names share one wire. Simulate the monitor, separate from the converters.</p>
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
                 <tbody>
-                    <tr><td class="mono">Vbat</td><td>Voltage source</td><td>13.5&nbsp;V DC &mdash; a healthy alternator</td><td>from <span class="mono">bat</span> to ground</td></tr>
-                    <tr><td class="mono">M1</td><td>Transistor (MOSFET)</td><td>PMOS, W/L = 10000</td><td>drain <span class="mono">bat</span>, gate <span class="mono">gate</span>, source <span class="mono">prot</span> <em>(body diode points from the battery to the load)</em></td></tr>
-                    <tr><td class="mono">Rgate</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between <span class="mono">gate</span> and ground</td></tr>
-                    <tr><td class="mono">Dgs</td><td>Diode</td><td>Zener Diode, 12&nbsp;V <em>(gate-source clamp)</em></td><td>anode <span class="mono">gate</span>, cathode <span class="mono">prot</span></td></tr>
-                    <tr><td class="mono">D1</td><td>Diode</td><td>Zener Diode, 36.7&nbsp;V, rz = 0.13&nbsp;&Omega; <em>(an SM8S33A-class TVS: 33&nbsp;V stand-off)</em></td><td>anode ground, cathode <span class="mono">prot</span></td></tr>
-                    <tr><td class="mono">Lfilt</td><td>Inductor</td><td>10&nbsp;&micro;H</td><td>between <span class="mono">prot</span> and <span class="mono">filtered</span></td></tr>
-                    <tr><td class="mono">Cin</td><td>Capacitor</td><td>100&nbsp;&micro;F</td><td>between <span class="mono">filtered</span> and ground</td></tr>
-                    <tr><td class="mono">Xbuck</td><td>Block (buck regulator)</td><td><span class="mono">Sub-Circuit</span></td><td>pins <span class="mono">filtered</span>, <span class="mono">rail5v</span></td></tr>
-                    <tr><td class="mono">Xldo</td><td>Block (LDO regulator)</td><td><span class="mono">Sub-Circuit</span></td><td>pins <span class="mono">rail5v</span>, <span class="mono">rail3v3</span></td></tr>
+                    <tr><td>V1</td><td>Voltage source</td><td>13.8 V DC</td><td>from pin to ground</td></tr>
+                    <tr><td>R1</td><td>Resistor</td><td>10 kΩ</td><td>between pin and adc</td></tr>
+                    <tr><td>R2</td><td>Resistor</td><td>1 kΩ</td><td>between adc and ground</td></tr>
                 </tbody>
             </table>
         </div>
-
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 5&nbsp;ms in steps of 10&nbsp;&micro;s.</p>
-        <p><strong>What to watch:</strong> <span class="mono">V(bat)</span>, <span class="mono">V(filtered)</span>, <span class="mono">V(rail5v)</span>, <span class="mono">V(rail3v3)</span>.</p>
-
-        <h4>Why each front-end part is wired the way it is</h4>
-        <p><strong>The reverse-polarity FET</strong> conducts at power-up through its body diode, which
-        lifts its source to the battery; Rgate holds the gate at ground, so V<sub>GS</sub> is about
-        &minus;12&nbsp;V and the channel shorts the diode out. Dgs holds the gate within 12&nbsp;V of the source,
-        because during a 40&nbsp;V event an unclamped gate would see the whole rail, beyond the &plusmn;20&nbsp;V
-        a typical gate oxide is rated for. Reverse the battery and the body diode is reverse-biased while
-        V<sub>GS</sub> is zero: nothing flows. A gate resistor to the FET&rsquo;s own source instead of to ground,
-        as an earlier version of this table had it, holds V<sub>GS</sub> at zero in both cases and leaves the
-        whole load on the body diode.</p>
-        <p><strong>The TVS</strong> reads the diagram&rsquo;s &ldquo;33&nbsp;V&rdquo; as a stand-off: Vishay&rsquo;s
-        SM8S33A breaks down at 36.7&nbsp;V minimum and clamps at 53.3&nbsp;V at 124&nbsp;A, modelled as BV = 36.7&nbsp;V
-        and rz = (53.3 &minus; 36.7)/124 = 0.13&nbsp;&Omega;. Its cathode goes to the rail; one unidirectional part
-        is enough because the FET already blocks reverse battery. In a Test&nbsp;B suppressed load dump the bus
-        sits near 35&nbsp;V, below that breakdown, so the TVS stays off and the regulator must take 35&nbsp;V
-        directly. Its job is the faster pulses: ISO 7637-2 pulse&nbsp;2a at level&nbsp;IV adds 50&nbsp;V to the
-        13.5&nbsp;V supply behind 2&nbsp;&Omega;, and with about 1.3&nbsp;A of load the clamp holds roughly 38.3&nbsp;V with
-        11&nbsp;A in the TVS for 50&nbsp;&micro;s. That meets the 40&nbsp;V target; an unsuppressed 87&nbsp;V dump at
-        low R<sub>i</sub> does not, which is why this design assumes central suppression.</p>
-        <p><strong>The series element is an inductor, not a resistor.</strong> An earlier version of this
-        page put 10&nbsp;&Omega; in the supply path. At 6&nbsp;V cranking the 5&nbsp;V, 1&nbsp;A buck draws about 1&nbsp;A at full load, so 10&nbsp;&Omega;
-        would drop the 6&nbsp;V the module must run from; even at 13.5&nbsp;V it would waste about 2&nbsp;W.
-        Series resistance belongs on signal lines. Here 10&nbsp;&micro;H with C<sub>in</sub> forms an LC filter for
-        conducted emissions and fast transients with almost no DC drop. Any input LC filter ahead of a
-        switching regulator needs damping, because the regulator&rsquo;s input looks like a negative
-        resistance; the electrolytic&rsquo;s ESR usually provides it, so check its value rather than assume it.</p>
-        <p><strong>Bench acceptance:</strong> verify reverse battery first, from a current-limited supply
-        at &minus;14&nbsp;V: input current should be leakage only. At 6&nbsp;V and full load, measure the drop across the
-        FET and confirm the regulator stays in regulation. Then apply pulse&nbsp;2a and a suppressed load dump
-        from a generator with stated U<sub>S</sub> and R<sub>i</sub>, recording V(prot), V(filtered) and the
-        FET&rsquo;s V<sub>GS</sub> together.</p>
-        <p><strong>What this build cannot tell you:</strong> Circuit Toy&rsquo;s MOSFET has no body diode, so
-        the power-up path the FET depends on is absent from the solve; the TVS is a straight-line fit with
-        no energy limit; and the regulator blocks stand in for parts whose input-voltage ratings you must
-        take from their own datasheets.</p>
-        <p><strong>Reference:</strong>
-        <a href="https://www.vishay.com/docs/88387/sm8s.pdf" target="_blank" rel="noopener">Vishay SM8S10A thru SM8S43A datasheet (document 88387)</a>, SM8S33A row.
-        It does not endorse this build.</p>
-
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
+        <p>Expect 1.255 V at adc. Add 10 kΩ from adc to ground. The effective lower leg is 909 Ω and the reading falls to 1.15 V.</p>
     </div>
 
     <div class="card">
-        <h3>Design Checklist</h3>
-        <div id="auto-checklist"></div>
+        <h3>Debug checklist</h3>
+        <div id="debug-checks"></div>
     </div>
-
     <div class="card">
-        <h3>Practice Exercises</h3>
-        <div id="auto-exercises"></div>
+        <h3>Practice exercises</h3>
+        <div id="debug-quiz"></div>
     </div>
-
-    <div class="card">
-        <div class="sources">
-            <h4>Sources</h4>
-            <ul>
-                <li><strong>ISO 7637-2:2011</strong> &mdash; <em>Road vehicles &mdash; Electrical disturbances from conduction and coupling &mdash; Part 2: Electrical transient conduction along supply lines only.</em></li>
-                <li><strong>ISO 16750-2</strong> &mdash; <em>Road vehicles &mdash; Environmental conditions and testing for electrical and electronic equipment &mdash; Part 2: Electrical loads.</em> <span class="from">Load dump, suppressed and unsuppressed, with the 0.5&ndash;4&nbsp;&Omega; alternator source impedance.</span></li>
-                <li><span class="from"><strong>Which number is the standard and which is your choice.</strong> 65&ndash;87&nbsp;V is what ISO 16750-2 says a 12&nbsp;V bus does unsuppressed. The ~40&nbsp;V this lesson designs to is a target you have to make happen with a clamp, not something the standard promises you.</span></li>
-                <li><strong>Henry W. Ott</strong>, <em>Electromagnetic Compatibility Engineering</em>, Wiley, 2009.</li>
-            </ul>
-        </div>
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.ti.com/document-viewer/lit/html/SSZTAA9/GUID-0040B85F-9BE3-4093-9D7F-1A8CD8AE4412" target="_blank" rel="noopener">TI SSZTAA9, cold crank and buck-boost regulation</a></li>
+            <li><a href="https://www.ti.com/lit/an/slva390a/slva390a.pdf" target="_blank" rel="noopener">TI SLVA390A, converter efficiency and power loss</a></li>
+            <li><a href="https://www.iso.org/standard/76119.html" target="_blank" rel="noopener">ISO 16750-2:2023, scope of electrical load tests</a></li>
+            <li><a href="https://www.ti.com/lit/ug/tiduc41a/tiduc41a.pdf" target="_blank" rel="noopener">TI TIDUC41A, vehicle input protection and load dump</a></li>
+        </ul>
     </div>
-
 </div>
 
 <script>
-(function() {
-    const TEK = {ch1:'#FFFF00', ch2:'#00FFFF', ch3:'#FF66FF', ch4:'#00FF00', ref:'#888888', grid:'#444444'};
-
-    const canvas = document.getElementById('auto-canvas');
-    const ctx = canvas.getContext('2d');
-    const W = canvas.width, H = canvas.height;
-    const mL = 80, mR = 40, mT = 40, mB = 50;
-
-    function update() {
-        let Vin = AD.num('auto-vin') || 13.8;
-        const mode = document.getElementById('auto-mode').value;
-        const Iload = AD.num('auto-load') || 750;
-
-        // Set voltage based on mode
-        switch(mode) {
-            case 'crank': Vin = 6.5; break;
-            case 'dump': Vin = 35; break;
-            case 'reverse': Vin = -12; break;
-        }
-
-        document.getElementById('auto-vin').value = Vin;
-        document.getElementById('auto-vin-val').textContent = Vin.toFixed(1) + 'V';
-
-        // Calculate rail status
-        let status, statusColor;
-        let v5 = 5, v3v3 = 3.3;
-        let pdiss = 0;
-
-        if (Vin < 0) {
-            status = 'REVERSE - Protected';
-            statusColor = '#f44';
-            v5 = 0; v3v3 = 0;
-        } else if (Vin < 6) {
-            status = 'UNDERVOLTAGE';
-            statusColor = '#fa4';
-            v5 = Vin * 0.8; v3v3 = Math.min(v5 - 0.3, 3.3);
-        } else if (Vin < 8) {
-            status = 'LOW - Buck mode';
-            statusColor = '#fa4';
-            v5 = 5; v3v3 = 3.3;
-            pdiss = (Vin - 5) * 0.5 + 0.5;
-        } else if (Vin <= 18) {
-            status = 'NORMAL';
-            statusColor = '#4f4';
-            v5 = 5; v3v3 = 3.3;
-            pdiss = (Vin - 5) * 0.5 * 0.15;
-        } else if (Vin <= 36) {
-            status = 'HIGH - TVS clamping';
-            statusColor = '#fa4';
-            const Vclamp = Math.min(Vin, 33);
-            pdiss = (Vclamp - 5) * 0.5 * 0.2;
-        } else {
-            status = 'LOAD DUMP - Full clamp';
-            statusColor = '#f44';
-            pdiss = 5;
-        }
-
-        document.getElementById('auto-status').innerHTML = '<span style="color:' + statusColor + '">' + status + '</span>';
-        document.getElementById('auto-5v').textContent = v5.toFixed(2) + 'V';
-        document.getElementById('auto-3v3').textContent = v3v3.toFixed(2) + 'V';
-        document.getElementById('auto-pdiss').textContent = pdiss.toFixed(2) + 'W';
-
-        // Draw
-        ctx.fillStyle = '#000';
-        ctx.fillRect(0, 0, W, H);
-
-        const plotW = W - mL - mR;
-        const plotH = H - mT - mB;
-
-        ctx.strokeStyle = TEK.grid;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(mL, mT, plotW, plotH);
-
-        // Voltage zones
-        const zones = [
-            {min: -15, max: 0, color: 'rgba(255,68,68,0.3)', label: 'Reverse'},
-            {min: 0, max: 6, color: 'rgba(255,170,68,0.3)', label: 'UV'},
-            {min: 6, max: 9, color: 'rgba(255,255,68,0.3)', label: 'Crank'},
-            {min: 9, max: 16, color: 'rgba(68,255,68,0.3)', label: 'Normal'},
-            {min: 16, max: 36, color: 'rgba(255,255,68,0.3)', label: 'High'},
-            {min: 36, max: 45, color: 'rgba(255,68,68,0.3)', label: 'Load Dump'}
-        ];
-
-        const vMin = -15, vMax = 45;
-        zones.forEach(z => {
-            const x1 = mL + plotW * (z.min - vMin) / (vMax - vMin);
-            const x2 = mL + plotW * (z.max - vMin) / (vMax - vMin);
-            ctx.fillStyle = z.color;
-            ctx.fillRect(x1, mT, x2 - x1, plotH);
-        });
-
-        // Current operating point
-        const xOp = mL + plotW * (Vin - vMin) / (vMax - vMin);
-        ctx.strokeStyle = TEK.ch1;
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(xOp, mT);
-        ctx.lineTo(xOp, mT + plotH);
-        ctx.stroke();
-
-        // Draw 5V rail response
-        ctx.strokeStyle = TEK.ch2;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        for (let i = 0; i <= plotW; i++) {
-            const v = vMin + (vMax - vMin) * i / plotW;
-            let v5out;
-            if (v < 0) v5out = 0;
-            else if (v < 6) v5out = v * 0.8;
-            else if (v <= 40) v5out = 5;
-            else v5out = 5;
-            const x = mL + i;
-            const y = mT + plotH * (1 - v5out / 6);
-            if (i === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-
-        // Labels
-        ctx.fillStyle = '#fff';
-        ctx.font = '12px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText('Input Voltage (V)', mL + plotW/2, H - 10);
-        ctx.fillText('Automotive Power System Response', mL + plotW/2, 20);
-
-        // Zone labels
-        ctx.font = '10px monospace';
-        ctx.fillStyle = '#aaa';
-        zones.forEach(z => {
-            const x = mL + plotW * ((z.min + z.max)/2 - vMin) / (vMax - vMin);
-            ctx.fillText(z.label, x, mT + 15);
-        });
-
-        // Legend
-        ctx.font = '11px monospace';
-        ctx.textAlign = 'left';
-        ctx.fillStyle = TEK.ch2;
-        ctx.fillRect(mL + 10, mT + 30, 15, 3);
-        ctx.fillStyle = '#fff';
-        ctx.fillText('5V Rail', mL + 30, mT + 35);
+(function () {
+    'use strict';
+    if (!window.GridArt || !window.ComponentModels) return;
+    const A = window.GridArt, K = A.INK;
+    const el = id => document.getElementById(id);
+    const v = id => +el(id).value;
+    const put = (id, s) => { el(id).textContent = s; };
+    const show = (id, x, unit) => put(id, Number(x.toFixed(4)) + ' ' + unit);
+    const panel = (svg, title, text) => ({ svg, title, text });
+    const view = (i, ...items) => A.panels('picture-' + i, items);
+    const art = (title, ...marks) => A.svg(300, 180, title, ...marks);
+    const txt = (x, y, s, color = K.text) => A.text(x, y, s, { size: 14, color });
+    const line = (a, b, x, y, color = K.wire, arrow) => A.line(a, b, x, y, { color, width: 2, arrow });
+    const block = (x, y, w, h, color = K.steel) => A.rect(x, y, w, h, { color, fill: K.fill });
+    // Keep the stages in signal order on a narrow screen.
+    function flow(title, stages) {
+        return art(title, stages.map((name,i)=>[
+            block(21,9+61*i,258,38,i===1?K.wire:K.steel), txt(150,33+61*i,name),
+            i<2 && line(150,47+61*i,150,70+61*i,K.ok,'end')
+        ]));
+    }
+    function bars(title, rows) {
+        const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
+        return art(title, txt(150,21,title), rows.map(([name,x,unit],i)=>[
+            txt(150,53+62*i,name+'   '+Number(x.toPrecision(4))+' '+unit),
+            A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:i?K.warn:K.wire})
+        ]));
     }
 
-    ['auto-vin', 'auto-mode', 'auto-load'].forEach(id => {
-        document.getElementById(id).addEventListener('input', update);
-        document.getElementById(id).addEventListener('change', update);
+
+    const ranges = ["auto-vin","auto-load"];
+    function draw() {
+        ranges.forEach(id => put(id + '-val', el(id).value));
+        const vin=v('auto-vin'), k=v('auto-load')/750, power=k*(5*.5+3.3*.2+8*.05), amps=power/(.9*vin);
+        show('power',power,'W');
+        show('amps',amps,'A');
+        put('rail',vin<8?'Needs boost or stored energy':vin===8?'No margin for losses':'Check buck dropout');
+        view(1,panel(flow('Vehicle power distribution',['Battery and input protection','Regulators with a common input','5 V, 3.3 V and 8 V loads']),'At the battery','The input supplies all loads and the conversion losses.'),
+            panel(bars(vin<=8?'No buck headroom':'Check dropout margin',[['Input',vin,'V'],['Required rail',8,'V']]),'Step-down limit','At unity ratio even a small loss matters.'));
+        const cases={
+            normal:['13.8 V steady','All rails required','Check loss and temperature'],
+            crank:['6 V dip','Keep the 8 V rail alive','Use buck-boost or hold-up'],
+            dump:['Positive load dump','Clamp or disconnect','Check pulse energy and limits'],
+            reverse:['Reversed battery','Keep load unpowered','Block reverse conduction']
+        };
+        const stages=cases[el('auto-mode').value];
+        put('mode',stages[2]);
+        view(2,panel(flow('Independent stress case',stages),'Selected file','These cases do not override the steady input above.'),
+            panel(flow('Qualification decisions',['Define the terminal waveform','Specify function during stress','Verify operation after recovery']),'Operation versus survival','A protected shutdown is a failure if the rail must stay up.'));
+        view(3,panel(ComponentModels.diagram({
+            width: 300, height: 190, title: "Input voltage monitor divider",
+            parts: [
+                {key: "port", x: 36, y: 42, label: "Pin", rotate: 180, labelPos: "bottom"},
+                {key: "resistor", x: 105, y: 42, label: "10 kΩ", labelPos: "top"},
+                {key: "resistor", x: 175, y: 96, label: "1 kΩ", rotate: 90, labelPos: "right"},
+                {key: "port", x: 254, y: 42, label: "ADC", labelPos: "bottom"},
+                {key: "ground", x: 175, y: 156}
+            ],
+            wires: [
+                [[51,42],[80,42]],
+                [[130,42],[239,42]],
+                [[175,42],[175,71]],
+                [[175,121],[175,156]]
+            ], dots: [[175,42]]
+        }),'Monitor input','Pin is after protection. ADC marks the measurement node.'),
+            panel(bars(vin>36.3?'Monitor over range':'Divider output',[['ADC input',vin/11,'V'],['Range',3.3,'V']]),'Follow the steady input','The divider reaches 3.3 V at 36.3 V in.'));
+    }
+    ranges.forEach(id => el(id).addEventListener('input', draw));
+    el('auto-mode').addEventListener('change', draw);
+    draw();
+
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('debug-checks', {
+        lessonKey: 'm23l5',
+        items: [
+            "Sum the individual rail powers.",
+            "Separate steady regulation and pulse survival.",
+            "Check dropout at the lowest terminal voltage.",
+            "Check the voltage monitor and reverse paths separately."
+        ]
     });
-
-    // Schematic
-    function drawSchematic() {
-        const container = document.getElementById('auto-schematic');
-        const svg = new SchematicSVG(620, 280);
-
-        // Battery input
-        svg.text(20, 80, 'VBAT', {fontSize: 10});
-        svg.text(20, 95, '12V', {fontSize: 9, fill: '#888'});
-        svg.wire([[50, 85], [80, 85]]);
-
-        // Reverse polarity protection (P-FET)
-        svg.rect(80, 70, 40, 30, {fill: 'none', stroke: '#4af'});
-        svg.text(100, 90, 'P-FET', {fontSize: 8});
-        svg.wire([[120, 85], [150, 85]]);
-
-        // TVS protection
-        svg.wire([[150, 85], [150, 110]]);
-        svg.text(160, 115, 'TVS', {fontSize: 9});
-        svg.text(160, 130, '33V', {fontSize: 8, fill: '#888'});
-        svg.wire([[150, 140], [150, 160]]);
-        svg.ground(150, 160);
-
-        // Series inductor: an LC filter with Cin. A series resistor here
-        // would drop the 6 V the module has to run from during cranking.
-        svg.wire([[150, 85], [180, 85]]);
-        svg.inductor(200, 85, {horizontal: true});
-        svg.text(200, 70, '10µH', {fontSize: 9});
-        svg.wire([[220, 85], [260, 85]]);
-
-        // Input cap
-        svg.wire([[260, 85], [260, 110]]);
-        svg.capacitor(260, 130, {horizontal: false});
-        svg.text(275, 130, '100µF', {fontSize: 9});
-        svg.wire([[260, 150], [260, 160]]);
-        svg.ground(260, 160);
-
-        // Buck converter block
-        svg.rect(300, 60, 80, 50, {fill: 'none', stroke: '#4af'});
-        svg.text(340, 80, 'Buck', {fontSize: 10, fill: '#4af'});
-        svg.text(340, 95, '5V/1A', {fontSize: 9});
-        svg.wire([[260, 85], [300, 85]]);
-        svg.wire([[380, 85], [420, 85]]);
-        svg.text(410, 75, '5V', {fontSize: 10});
-
-        // 3.3V LDO
-        svg.wire([[420, 85], [420, 150]]);
-        svg.rect(400, 150, 60, 35, {fill: 'none', stroke: '#4af'});
-        svg.text(430, 172, 'LDO', {fontSize: 10, fill: '#4af'});
-        svg.wire([[460, 167], [500, 167]]);
-        svg.text(510, 160, '3.3V', {fontSize: 10});
-
-        // Output caps
-        svg.wire([[500, 85], [500, 110]]);
-        svg.capacitor(500, 130, {horizontal: false});
-        svg.wire([[500, 150], [500, 160]]);
-        svg.ground(500, 160);
-
-        // MCU load
-        svg.wire([[420, 85], [570, 85]]);
-        svg.text(580, 80, 'MCU', {fontSize: 10});
-        svg.text(580, 95, '500mA', {fontSize: 9, fill: '#888'});
-
-        // CAN/LIN load
-        svg.wire([[500, 167], [570, 167]]);
-        svg.text(580, 162, 'CAN', {fontSize: 10});
-        svg.text(580, 177, '200mA', {fontSize: 9, fill: '#888'});
-
-        // Annotations
-        svg.text(100, 50, 'Reverse', {fontSize: 9, fill: '#888'});
-        svg.text(100, 60, 'Protection', {fontSize: 9, fill: '#888'});
-
-        svg.text(200, 50, 'Transient', {fontSize: 9, fill: '#888'});
-        svg.text(200, 60, 'Filtering', {fontSize: 9, fill: '#888'});
-
-        // Operating range note
-        svg.text(310, 230, 'Wide input range: 6V - 40V', {fontSize: 10, fill: '#4af'});
-        svg.text(310, 245, 'Clamped from a 65-87 V load dump', {fontSize: 10, fill: '#888'});
-
-        container.innerHTML = svg.render();
-    }
-
-    // Checklist
-    function initChecklist() {
-        new ChecklistWidget('auto-checklist', {
-            title: 'Automotive Power Design Checklist',
-            items: [
-                'Reverse polarity protection (P-FET or Schottky)',
-                'Load dump protection per ISO 7637-2',
-                'Cold crank operation down to 6V',
-                'Wide-temperature components (-40°C to +125°C)',
-                'EMC filtering for conducted emissions',
-                'Proper TVS selection for transient energy',
-                'Thermal design for worst-case power',
-                'Sleep current meets quiescent requirements'
-            ]
-        });
-    }
-
-    // Exercises
-    function initExercises() {
-        new ExerciseWidget('auto-exercises', {
-            exercises: [
-                {
-                    question: 'A P-FET body diode conducts during reverse polarity. If 5A flows through 0.5V diode, what power is dissipated?',
-                    answer: '2.5W',
-                    solution: 'P = V × I = 0.5V × 5A = 2.5W. This is why smart reverse protection uses the FET channel instead.'
-                },
-                {
-                    question: 'A load dump drives the bus to 40 V for 400 ms. A TVS clamps the module input at 33 V and 2 A flows through it. What energy must the TVS absorb?',
-                    answer: '26.4 J',
-                    solution: 'The TVS has its CLAMP voltage across it, not the difference: P = 33 V × 2 A = 66 W, so E = 66 W × 0.4 s = 26.4 J. The 7 V difference is dropped across the alternator\'s source impedance (7 V / 2 A = 3.5 ohm, inside the 0.5-4 ohm ISO 16750-2 range) and heats the alternator, not the diode. Reading it the other way gives 5.6 J - 4.7 times too small - and a part chosen on that basis fails on the first load dump it sees. Note also that 26 J is a large TVS: this is why production designs put a central load-dump suppressor at the alternator and let each module clamp only what gets past it.'
-                },
-                {
-                    question: 'A buck converter is 90% efficient. To supply 5V/500mA from 13.8V, what input current?',
-                    answer: '201mA',
-                    solution: 'Pout = 5V × 0.5A = 2.5W. Pin = Pout/η = 2.5/0.9 = 2.78W. Iin = 2.78W/13.8V = 201mA'
-                }
-            ]
-        });
-    }
-
-    update();
-    drawSchematic();
-    initChecklist();
-    initExercises();
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('debug-quiz', {
+        exercises: [
+            { id: 'm23l5-q1', type: 'numeric', question: "Find total watts at 5 V and 500 mA, 3.3 V and 200 mA, and 8 V and 50 mA.",
+              expected: 3.56, tolerance: 0.005, unit: 'W',
+              hint: "Work one rail at a time.", solution: "Add 2.5 W, 0.66 W and 0.4 W." },
+            { id: 'm23l5-q2', type: 'numeric', question: "For 3.56 W out, 6 V in and 90% efficiency, how much input current is needed?",
+              expected: 659.26, tolerance: 0.5, unit: 'mA',
+              hint: "Divide output power by 0.9 first.", solution: "About 3.956 W drawn at 6 V requires 659 mA." },
+            { id: 'm23l5-q3', type: 'numeric', question: "What voltage ratio does an 8 V output require from 6 V?",
+              expected: 1.333, tolerance: 0.005, unit: 'V/V',
+              hint: "Divide output by input.", solution: "The ratio exceeds unity. A buck alone cannot provide it." }
+        ]
+    });
 })();
 </script>

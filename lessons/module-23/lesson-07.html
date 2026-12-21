@@ -1,434 +1,173 @@
-<!-- Module 23, Lesson 7: IoT Edge Device -->
 <div class="lesson-content" data-module="23" data-lesson="7">
-
     <div class="card">
         <h2>Case Study: Battery-Powered IoT Sensor Node</h2>
-        <p>Design an ultra-low-power wireless sensor node for environmental monitoring. This scenario covers power budgeting, sleep modes, energy harvesting considerations, and achieving multi-year battery life.</p>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Target</div>
-                <div class="v">5-year battery life</div>
-            </div>
-            <div class="box">
-                <div class="k">Battery</div>
-                <div class="v">2× AA (3000mAh)</div>
-            </div>
-            <div class="box">
-                <div class="k">Transmit</div>
-                <div class="v">Once per hour</div>
-            </div>
-            <div class="box">
-                <div class="k">Sleep Current</div>
-                <div class="v"><10µA target</div>
-            </div>
-        </div>
-
-        <div class="notice">
-            <strong>Key Insight:</strong> With a 5-year target and 3000mAh battery, average current must be <68µA. Since TX can draw 15mA for 100ms, sleep current must be extremely low. Every µA counts!
-        </div>
-    </div>
-
-    <div class="card">
-        <h3>The Scenario</h3>
-        <div style="background:#111; padding:15px; border-radius:4px;">
-            <p><strong>Requirement:</strong> Design power system for LoRa environmental sensor.</p>
-            <ul style="margin-top:10px; color:#aaa;">
-                <li>Sensors: Temperature, humidity, light (I2C)</li>
-                <li>MCU: ARM Cortex-M0+ with 1µA sleep</li>
-                <li>Radio: LoRa, 15mA TX, 100ms per transmission</li>
-                <li>Operating range: -20°C to +60°C</li>
-                <li>Report interval: 1 hour (configurable)</li>
-                <li>Battery: 2× AA Lithium (3.6V nominal)</li>
-            </ul>
-        </div>
-    </div>
-
-    <div class="card">
-        <h3>Interactive: Power Budget Calculator</h3>
-
+        <div id="picture-1"></div>
+        <p>Two identical 3000 mAh cells in series provide 3000 mAh at their combined voltage. Can a wireless sensor run for five years? Assuming 365 days per year and all nameplate charge available gives a ceiling of about 68.5 µA average. Use battery-side currents throughout.</p>
         <div class="controls">
-            <div class="c3">
-                <label for="iot-interval">TX Interval (hours)</label>
-                <input type="range" id="iot-interval" min="0.5" max="24" step="0.5" value="1">
-                <span id="iot-interval-val" class="mono">1h</span>
-            </div>
-            <div class="c3">
-                <label for="iot-txtime">TX Time (ms)</label>
-                <input type="text" id="iot-txtime" value="100">
-            </div>
-            <div class="c3">
-                <label for="iot-txcurrent">TX Current (mA)</label>
-                <input type="text" id="iot-txcurrent" value="15">
-            </div>
-            <div class="c3">
-                <label for="iot-sleep">Sleep Current (µA)</label>
-                <input type="text" id="iot-sleep" value="5">
-            </div>
+            <label for="iot-interval">Report interval (h) <input type="range" id="iot-interval" min="0.5" max="24" step="0.5" value="1"><span id="iot-interval-val" class="range-value"></span></label>
+            <label for="iot-sleep">Sleep current (µA) <input type="range" id="iot-sleep" min="1" max="100" step="1" value="5"><span id="iot-sleep-val" class="range-value"></span></label>
         </div>
-
-        <div class="canvas-wrap">
-            <canvas id="iot-canvas" width="980" height="320"></canvas>
+        <div class="kv" aria-live="polite">
+            <div class="box">Cycle average <strong id="mean"></strong></div>
+            <div class="box">Five-year screen <strong id="life"></strong></div>
         </div>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Average Current</div>
-                <div class="v mono" id="iot-iavg">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Battery Life</div>
-                <div class="v mono" id="iot-life">—</div>
-            </div>
-            <div class="box">
-                <div class="k">TX Duty Cycle</div>
-                <div class="v mono" id="iot-duty">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Energy/TX</div>
-                <div class="v mono" id="iot-energy">—</div>
-            </div>
-        </div>
+        <p><strong>Try it.</strong> Raise sleep current above 70 µA. See if reporting once a day can rescue this budget.</p>
+        <details><summary>Is dividing capacity by current a life prediction?</summary><p><strong>Holds when</strong> the available charge is known at the actual current profile, temperature and cutoff. <strong>Breaks when</strong> aging, self-discharge or cold pulse sag matters. Use discharge curves and measured cycle charge.</p></details>
     </div>
 
     <div class="card">
-        <h3>Power Budget Breakdown</h3>
-
-        <table class="table">
-            <tr>
-                <th>State</th>
-                <th>Current</th>
-                <th>Duration</th>
-                <th>Per-Hour Charge</th>
-            </tr>
-            <tr>
-                <td>Deep Sleep (MCU + RTC)</td>
-                <td>2µA</td>
-                <td>~3600s</td>
-                <td>2µAh</td>
-            </tr>
-            <tr>
-                <td>Sensor Wakeup</td>
-                <td>500µA</td>
-                <td>50ms</td>
-                <td>6.9nAh</td>
-            </tr>
-            <tr>
-                <td>Sensor Read (I2C)</td>
-                <td>1mA</td>
-                <td>20ms</td>
-                <td>5.5nAh</td>
-            </tr>
-            <tr>
-                <td>Radio TX</td>
-                <td>15mA</td>
-                <td>100ms</td>
-                <td>416nAh</td>
-            </tr>
-            <tr style="background:#222; font-weight:bold;">
-                <td>Total per Hour</td>
-                <td colspan="2"></td>
-                <td>~2.5µAh</td>
-            </tr>
-            <tr style="background:#222;">
-                <td>5-Year Target</td>
-                <td colspan="2">3000mAh ÷ 43800h</td>
-                <td><68µA average</td>
-            </tr>
-        </table>
+        <h3>Count all the awake time</h3>
+        <div id="picture-2"></div>
+        <p>Each cycle includes a 40 ms wake and read at 5 mA and one radio transmission. The rest is sleep. Add current times duration for each state, then divide by the full period. A milliamp for a millisecond is a microcoulomb (µC).</p>
+        <div class="controls">
+            <label for="iot-txcurrent">Radio current (mA) <input type="range" id="iot-txcurrent" min="5" max="50" step="1" value="15"><span id="iot-txcurrent-val" class="range-value"></span></label>
+            <label for="iot-txtime">Transmit time (ms) <input type="range" id="iot-txtime" min="10" max="1000" step="10" value="100"><span id="iot-txtime-val" class="range-value"></span></label>
+        </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Wake plus radio <strong id="event"></strong></div>
+            <div class="box">Radio on-time <strong id="duty"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> Double the radio duration. Compare the active charge with a whole hour of sleep.</p>
+        <details><summary>Where do retries and listening fit?</summary><p>Replace each interval of sleep with its actual state. Include regulator quiescent current and sensor warm-up once. Integrate battery current over many reports if retries vary.</p></details>
     </div>
 
     <div class="card">
-        <h3>Power Architecture</h3>
-        <div id="iot-schematic"></div>
+        <h3>The pulse can end the run first</h3>
+        <div id="picture-3"></div>
+        <p>At a particular discharge state assume 3 V open circuit, a series resistance for the entire pack and a 2.2 V cutoff. The instantaneous ohmic loss is pulse current times resistance. At 15 mA and 8 Ω the radio loses 120 mV. The minimum terminal voltage can disqualify a design with a low average.</p>
+        <div class="controls">
+            <label for="iot-ohm">Pack resistance (Ω) <input type="range" id="iot-ohm" min="1" max="20" step="1" value="8"><span id="iot-ohm-val" class="range-value"></span></label>
+        </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Radio drop <strong id="dip"></strong></div>
+            <div class="box">Terminal voltage <strong id="minimum"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> Set 50 mA and 20 Ω. The radio now asks for a full volt of headroom.</p>
+        <details><summary>Would a reservoir capacitor solve this?</summary><p>Check its immediate series-resistance step, charge lost during the pulse and time to recharge. A single resistance omits the slower voltage recovery of a real cell.</p></details>
     </div>
 
-        <div class="card">
+    <div class="card">
         <h3>Build it in Circuit Toy</h3>
-        <p>The interactives above are models with the physics written into them.
-        To put this circuit in front of a real solver, build it in
-        <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-        from the table below. Node names are just labels &mdash; anything
-        sharing a name is one wire.</p>
-
-        <p><strong>IoT Power Budget Model</strong></p>
-
+        <p>Use <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> for this simulation. Repeated node names share one wire. Check the steady voltage during a pulse.</p>
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
                 <tbody>
-                    <tr><td class="mono">Vbat</td><td>Voltage source</td><td>3.60&nbsp;V DC</td><td>from <span class="mono">bat</span> to ground</td></tr>
-                    <tr><td class="mono">Xldo</td><td>Block (ultra-low-power LDO)</td><td><span class="mono">Sub-Circuit</span></td><td>pins <span class="mono">bat</span>, <span class="mono">rail</span></td></tr>
-                    <tr><td class="mono">Imcu</td><td>Current source</td><td>pulse 5&nbsp;&micro;A to 5&nbsp;mA, 20&nbsp;ms on, period 2&nbsp;s &mdash; 1% duty</td><td>from <span class="mono">rail</span> to ground</td></tr>
-                    <tr><td class="mono">Isensor</td><td>Current source</td><td>10&nbsp;&micro;A DC</td><td>from <span class="mono">rail</span> to ground</td></tr>
-                    <tr><td class="mono">Rsoc</td><td>Resistor</td><td>1&nbsp;&Omega;</td><td>between <span class="mono">soc</span> and ground</td></tr>
-                    <tr><td class="mono">Csoc</td><td>Capacitor</td><td>10.80&nbsp;kF</td><td>between <span class="mono">soc</span> and ground</td></tr>
-                    <tr><td class="mono">Gsoc</td><td>Controlled source</td><td>1</td><td>output ground to <span class="mono">soc</span>, sensing <span class="mono">rail</span> to ground</td></tr>
+                    <tr><td>V1</td><td>Voltage source</td><td>3 V DC</td><td>from cell to ground</td></tr>
+                    <tr><td>R1</td><td>Resistor</td><td>8 Ω</td><td>between cell and node</td></tr>
+                    <tr><td>I1</td><td>Current source</td><td>15 mA DC</td><td>from node to ground</td></tr>
                 </tbody>
             </table>
         </div>
-
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 7.20&nbsp;ks in steps of 1&nbsp;s.</p>
-
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
+        <p>Expect 2.88 V at node. Raise the current to 50 mA and change R1 to 20 Ω. The 2 V result misses cutoff even though an ideal current source continues to draw current.</p>
     </div>
 
     <div class="card">
-        <h3>Design Checklist</h3>
-        <div id="iot-checklist"></div>
+        <h3>Debug checklist</h3>
+        <div id="debug-checks"></div>
     </div>
-
     <div class="card">
-        <h3>Practice Exercises</h3>
-        <div id="iot-exercises"></div>
+        <h3>Practice exercises</h3>
+        <div id="debug-quiz"></div>
     </div>
-
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.ti.com/lit/pdf/slvaes7" target="_blank" rel="noopener">TI SLVAES7, battery pulse current and voltage droop</a></li>
+            <li><a href="https://www.ti.com/lit/an/swra478d/swra478d.pdf" target="_blank" rel="noopener">TI SWRA478D, measuring charge and radio event current</a></li>
+            <li><a href="https://www.analog.com/media/en/technical-documentation/data-sheets/3649fb.pdf" target="_blank" rel="noopener">Analog Devices LTC3649, capacitance and series resistance</a></li>
+        </ul>
+    </div>
 </div>
 
 <script>
-(function() {
-    const TEK = {ch1:'#FFFF00', ch2:'#00FFFF', ch3:'#FF66FF', ch4:'#00FF00', ref:'#888888', grid:'#444444'};
-
-    const canvas = document.getElementById('iot-canvas');
-    const ctx = canvas.getContext('2d');
-    const W = canvas.width, H = canvas.height;
-    const mL = 80, mR = 40, mT = 40, mB = 50;
-
-    function update() {
-        const interval = AD.num('iot-interval') || 1;
-        const txTime = AD.num('iot-txtime') || 100;
-        const txCurrent = AD.num('iot-txcurrent') || 15;
-        const sleepCurrent = AD.num('iot-sleep') || 5;
-
-        document.getElementById('iot-interval-val').textContent = interval + 'h';
-
-        // Calculate power budget
-        const txTimeHours = txTime / 3600000; // ms to hours
-        const sleepTimeHours = interval - txTimeHours;
-        const txCharge = txCurrent * txTimeHours; // mAh per TX
-        const sleepCharge = sleepCurrent / 1000 * sleepTimeHours; // mAh
-        const totalChargePerInterval = txCharge + sleepCharge;
-        const avgCurrent = totalChargePerInterval / interval * 1000; // µA
-        const batteryCapacity = 3000; // mAh
-        const lifeHours = batteryCapacity / (avgCurrent / 1000);
-        const lifeYears = lifeHours / 8760;
-        const dutyCycle = (txTime / 1000) / (interval * 3600) * 100;
-        const energyPerTx = 3.3 * txCurrent * txTime / 1000; // mJ
-
-        document.getElementById('iot-iavg').textContent = avgCurrent.toFixed(1) + 'µA';
-        document.getElementById('iot-life').textContent = lifeYears.toFixed(1) + ' years';
-        document.getElementById('iot-duty').textContent = dutyCycle.toFixed(4) + '%';
-        document.getElementById('iot-energy').textContent = energyPerTx.toFixed(1) + 'mJ';
-
-        // Draw power profile
-        ctx.fillStyle = '#000';
-        ctx.fillRect(0, 0, W, H);
-
-        const plotW = W - mL - mR;
-        const plotH = H - mT - mB;
-
-        ctx.strokeStyle = TEK.grid;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(mL, mT, plotW, plotH);
-
-        // Log scale for current
-        ctx.strokeStyle = TEK.ch1;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-
-        // Show multiple TX cycles
-        const cycles = 3;
-        const samplesPerCycle = plotW / cycles;
-        const txSamples = Math.max(1, samplesPerCycle * 0.05); // TX portion
-
-        for (let c = 0; c < cycles; c++) {
-            const xStart = mL + c * samplesPerCycle;
-
-            // Sleep portion
-            for (let i = 0; i < samplesPerCycle - txSamples; i++) {
-                const x = xStart + i;
-                const logCurrent = Math.log10(sleepCurrent);
-                const y = mT + plotH * (1 - (logCurrent + 1) / 5); // -1 to 4 log scale
-                if (c === 0 && i === 0) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
-            }
-
-            // TX spike
-            const x1 = xStart + samplesPerCycle - txSamples;
-            const logTx = Math.log10(txCurrent * 1000);
-            const yTx = mT + plotH * (1 - (logTx + 1) / 5);
-            ctx.lineTo(x1, yTx);
-            ctx.lineTo(x1 + txSamples, yTx);
-
-            // Return to sleep
-            const logSleep = Math.log10(sleepCurrent);
-            const ySleep = mT + plotH * (1 - (logSleep + 1) / 5);
-            ctx.lineTo(x1 + txSamples, ySleep);
-        }
-        ctx.stroke();
-
-        // Average current line
-        ctx.strokeStyle = TEK.ref;
-        ctx.setLineDash([5, 5]);
-        const logAvg = Math.log10(avgCurrent);
-        const yAvg = mT + plotH * (1 - (logAvg + 1) / 5);
-        ctx.beginPath();
-        ctx.moveTo(mL, yAvg);
-        ctx.lineTo(mL + plotW, yAvg);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        // Y-axis labels (log scale)
-        ctx.fillStyle = '#888';
-        ctx.font = '10px monospace';
-        ctx.textAlign = 'right';
-        ['1µA', '10µA', '100µA', '1mA', '10mA'].forEach((label, i) => {
-            const y = mT + plotH * (1 - i / 4);
-            ctx.fillText(label, mL - 5, y + 3);
-        });
-
-        // Labels
-        ctx.fillStyle = '#fff';
-        ctx.font = '12px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText('Time (one TX interval)', mL + plotW/2, H - 10);
-        ctx.fillText('IoT Node Power Profile (Log Scale)', mL + plotW/2, 20);
-
-        // Legend
-        ctx.font = '11px monospace';
-        ctx.textAlign = 'left';
-        ctx.fillStyle = TEK.ch1;
-        ctx.fillRect(mL + 10, mT + 10, 15, 3);
-        ctx.fillStyle = '#fff';
-        ctx.fillText('Current', mL + 30, mT + 15);
-
-        ctx.fillStyle = TEK.ref;
-        ctx.fillRect(mL + 100, mT + 10, 15, 3);
-        ctx.fillStyle = '#fff';
-        ctx.fillText('Average: ' + avgCurrent.toFixed(1) + 'µA', mL + 120, mT + 15);
+(function () {
+    'use strict';
+    if (!window.GridArt || !window.ComponentModels) return;
+    const A = window.GridArt, K = A.INK;
+    const el = id => document.getElementById(id);
+    const v = id => +el(id).value;
+    const put = (id, s) => { el(id).textContent = s; };
+    const show = (id, x, unit) => put(id, Number(x.toFixed(4)) + ' ' + unit);
+    const panel = (svg, title, text) => ({ svg, title, text });
+    const view = (i, ...items) => A.panels('picture-' + i, items);
+    const art = (title, ...marks) => A.svg(300, 180, title, ...marks);
+    const txt = (x, y, s, color = K.text) => A.text(x, y, s, { size: 14, color });
+    const line = (a, b, x, y, color = K.wire, arrow) => A.line(a, b, x, y, { color, width: 2, arrow });
+    const block = (x, y, w, h, color = K.steel) => A.rect(x, y, w, h, { color, fill: K.fill });
+    // Keep the stages in signal order on a narrow screen.
+    function flow(title, stages) {
+        return art(title, stages.map((name,i)=>[
+            block(21,9+61*i,258,38,i===1?K.wire:K.steel), txt(150,33+61*i,name),
+            i<2 && line(150,47+61*i,150,70+61*i,K.ok,'end')
+        ]));
+    }
+    function bars(title, rows) {
+        const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
+        return art(title, txt(150,21,title), rows.map(([name,x,unit],i)=>[
+            txt(150,53+62*i,name+'   '+Number(x.toPrecision(4))+' '+unit),
+            A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:i?K.warn:K.wire})
+        ]));
     }
 
-    ['iot-interval', 'iot-txtime', 'iot-txcurrent', 'iot-sleep'].forEach(id => {
-        document.getElementById(id).addEventListener('input', update);
+
+    const ranges = ["iot-interval","iot-sleep","iot-txcurrent","iot-txtime","iot-ohm"];
+    function draw() {
+        ranges.forEach(id => put(id + '-val', el(id).value));
+        const t=3600*v('iot-interval'), ms=v('iot-txtime'), radio=v('iot-txcurrent');
+        const active=200+radio*ms, sleep=(t-.04-ms/1000)*v('iot-sleep');
+        const mean=(active+sleep)/t, limit=3000000/(365*24*5), dip=radio*v('iot-ohm');
+        show('mean',mean,'µA');
+        show('event',active,'µC');
+        show('duty',ms*1000/t,'ppm');
+        show('dip',dip,'mV');
+        show('minimum',3-dip/1000,'V');
+        put('life',dip>=800?'At or below cutoff':mean>limit?'Over charge budget':'Fits ideal charge budget only');
+        view(1,panel(flow('Series pack capacity',['Two cells in series','3000 mAh usable by assumption','43 800 h design goal']),'Keep charge and energy distinct','Series connection adds voltage. Both cells supply the same current.'),
+            panel(bars('Mean battery current',[['Budget',limit,'µA'],['Required',mean,'µA']]),'Ideal charge test','The pulse constraint below can still rule this out.'));
+        view(2,panel(bars('Charge while awake',[['Read',200,'µC'],['Radio',radio*ms,'µC']]),'One report','The sensor and radio occupy separate time slots.'),
+            panel(bars('Charge per cycle',[['Awake',active/1000,'mC'],['Asleep',sleep/1000,'mC']]),'Compare in millicoulombs','Duty is radio time divided by total time in parts per million.'));
+        view(3,panel(ComponentModels.diagram({
+            width: 300, height: 187, title: "Battery pulse model",
+            parts: [
+                {key: "vsource",x: 44,y: 96,label: "3 V",labelPos: "right"},
+                {key: "resistor",x: 141,y: 48,label: "Pack R"},
+                {key: "isource",x: 232,y: 96,label: "Node",rotate: 180,labelPos: "left"},
+                {key: "ground",x: 44,y: 151}
+            ],
+            wires: [
+                [[44,71],[44,48],[116,48]],
+                [[166,48],[232,48],[232,71]],
+                [[44,121],[44,151]],
+                [[232,121],[232,151],[44,151]]
+            ], dots: [[44,151]]
+        }),'Pack and radio load','The current source models the node during a transmission.'),
+            panel(bars(dip>=800?'Cutoff reached':'Pulse voltage',[['Loaded',3-dip/1000,'V'],['Cutoff',2.2,'V']]),'One operating point','Repeat at end of life and low temperature with measured parameters.'));
+    }
+    ranges.forEach(id => el(id).addEventListener('input', draw));
+    draw();
+
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('debug-checks', {
+        lessonKey: 'm23l7',
+        items: [
+            "Keep series pack capacity in mAh.",
+            "Budget every state at the battery terminals.",
+            "Include failed reports and waiting time.",
+            "Check loaded voltage at end of life."
+        ]
     });
-
-    // Schematic
-    function drawSchematic() {
-        const container = document.getElementById('iot-schematic');
-        const svg = new SchematicSVG(600, 260);
-
-        // Battery
-        svg.text(20, 80, '2×AA', {fontSize: 10});
-        svg.text(20, 95, '3.6V', {fontSize: 9, fill: '#888'});
-        svg.wire([[50, 85], [80, 85]]);
-
-        // Reverse protection
-        svg.wire([[80, 85], [80, 110]]);
-        svg.text(85, 110, 'D', {fontSize: 9});
-        svg.wire([[80, 130], [80, 150]]);
-        svg.ground(80, 150);
-
-        // Main LDO (ultra-low Iq)
-        svg.rect(100, 65, 70, 40, {fill: 'none', stroke: '#4af'});
-        svg.text(135, 85, 'LDO', {fontSize: 10, fill: '#4af'});
-        svg.text(135, 100, 'Iq<1µA', {fontSize: 9});
-        svg.wire([[80, 85], [100, 85]]);
-        svg.wire([[170, 85], [200, 85]]);
-
-        // Power rail
-        svg.text(185, 75, '3.3V', {fontSize: 10});
-
-        // MCU
-        svg.rect(220, 55, 80, 60, {fill: 'none', stroke: '#4af'});
-        svg.text(260, 80, 'MCU', {fontSize: 10, fill: '#4af'});
-        svg.text(260, 95, 'Cortex-M0+', {fontSize: 8});
-        svg.wire([[200, 85], [220, 85]]);
-
-        // Load switch for sensors
-        svg.wire([[260, 115], [260, 140]]);
-        svg.rect(240, 140, 40, 25, {fill: 'none', stroke: '#888'});
-        svg.text(260, 157, 'SW', {fontSize: 9});
-
-        // Sensors
-        svg.wire([[260, 165], [260, 190]]);
-        svg.rect(230, 190, 60, 35, {fill: 'none', stroke: '#888'});
-        svg.text(260, 210, 'Sensors', {fontSize: 9});
-        svg.text(260, 222, 'I2C', {fontSize: 8, fill: '#888'});
-
-        // Radio module
-        svg.wire([[300, 85], [340, 85]]);
-        svg.rect(340, 60, 80, 50, {fill: 'none', stroke: '#4af'});
-        svg.text(380, 82, 'LoRa', {fontSize: 10, fill: '#4af'});
-        svg.text(380, 95, 'Radio', {fontSize: 9});
-
-        // Antenna
-        svg.wire([[420, 85], [450, 85]]);
-        svg.wire([[450, 65], [450, 105]]);
-        svg.wire([[445, 65], [455, 65]]);
-        svg.text(460, 75, 'ANT', {fontSize: 9});
-
-        // Power enable from MCU
-        svg.wire([[300, 75], [310, 75], [310, 50], [350, 50], [350, 60]]);
-        svg.text(315, 45, 'EN', {fontSize: 8, fill: '#888'});
-
-        // Bypass caps
-        svg.wire([[200, 85], [200, 110]]);
-        svg.capacitor(200, 130, {horizontal: false});
-        svg.wire([[200, 150], [200, 160]]);
-        svg.ground(200, 160);
-        svg.text(210, 135, '10µF', {fontSize: 8});
-
-        // Battery management note
-        svg.text(300, 240, 'Key: Load switches power down unused peripherals', {fontSize: 10, fill: '#888'});
-
-        container.innerHTML = svg.render();
-    }
-
-    // Checklist
-    function initChecklist() {
-        new ChecklistWidget('iot-checklist', {
-            title: 'IoT Power Design Checklist',
-            items: [
-                'LDO quiescent current < 1µA',
-                'MCU deep sleep current minimized',
-                'Load switches for peripheral power gating',
-                'RTC with nanoamp wake timer',
-                'Sensors with shutdown mode',
-                'Bypass caps sized for TX current spike',
-                'Battery chemistry suitable for temp range',
-                'Self-discharge accounted in life estimate'
-            ]
-        });
-    }
-
-    // Exercises
-    function initExercises() {
-        new ExerciseWidget('iot-exercises', {
-            exercises: [
-                {
-                    question: '3000mAh battery, 5-year target (43800 hours). What is the maximum average current?',
-                    answer: '68.5µA',
-                    solution: 'Iavg = Capacity/Hours = 3000mAh/43800h = 68.5µA'
-                },
-                {
-                    question: 'TX uses 15mA for 100ms every hour. What is the TX contribution to average current?',
-                    answer: '0.42µA',
-                    solution: 'Charge per TX = 15mA × 0.1s = 1.5mAs = 0.417µAh. Per hour average = 0.417µA'
-                },
-                {
-                    question: 'Sleep current is 5µA. With 0.42µA TX average, what percentage of power is sleep?',
-                    answer: '92.3%',
-                    solution: 'Total = 5 + 0.42 = 5.42µA. Sleep % = 5/5.42 = 92.3%. Sleep dominates!'
-                }
-            ]
-        });
-    }
-
-    update();
-    drawSchematic();
-    initChecklist();
-    initExercises();
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('debug-quiz', {
+        exercises: [
+            { id: 'm23l7-q1', type: 'numeric', question: "What average current spends 3000 mAh in five 365-day years?",
+              expected: 68.493, tolerance: 0.05, unit: 'µA',
+              hint: "Find the hours first.", solution: "Divide 3000000 µAh by 43800 h." },
+            { id: 'm23l7-q2', type: 'numeric', question: "How much does 15 mA for 100 ms each hour contribute to the mean?",
+              expected: 0.41667, tolerance: 0.001, unit: 'µA',
+              hint: "Divide 1500 µC by 3600 s.", solution: "The radio alone contributes about 0.417 µA." },
+            { id: 'm23l7-q3', type: 'numeric', question: "How much immediate voltage drop comes from 15 mA through 8 Ω?",
+              expected: 120, tolerance: 0.1, unit: 'mV',
+              hint: "Multiply the two values.", solution: "15 mA times 8 Ω gives 120 mV." }
+        ]
+    });
 })();
 </script>

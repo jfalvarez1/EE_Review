@@ -1,279 +1,180 @@
-<!-- Module 23, Lesson 2: Load Switches & Discharge Control -->
 <div class="lesson-content" data-module="23" data-lesson="2">
-
     <div class="card">
         <h2>Load Switches & Discharge Control</h2>
-        <p>Load switches control power to subsystems while managing inrush current and output discharge. Quick Output Discharge (QOD) ensures defined power-off states.</p>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Inrush Current</div>
-                <div class="v">Limited by slew rate control</div>
-            </div>
-            <div class="box">
-                <div class="k">QOD</div>
-                <div class="v">Quick Output Discharge</div>
-            </div>
-            <div class="box">
-                <div class="k">Reverse Blocking</div>
-                <div class="v">Prevents back-powering</div>
-            </div>
-        </div>
-
-        <div class="notice">
-            <strong>Key Insight:</strong> Without controlled discharge, output capacitors can keep a rail powered for seconds after turn-off. This prevents proper power cycling and can cause sequencing violations on restart.
-        </div>
-    </div>
-
-    <div class="card">
-        <h3>Interactive: Load Switch Timing</h3>
-
+        <div id="picture-1"></div>
+        <p>A load switch connects a 3.3 V source to a board. First find the charging current alone. A linear rise from zero to 3.3 V in time T draws C × 3.3 V / T. The switch must also supply the running load. For 100 µF in 2 ms, add 165 mA to that load.</p>
         <div class="controls">
-            <div class="c3">
-                <label for="ls-cout">C<sub>out</sub> (µF)</label>
-                <input type="text" id="ls-cout" value="100">
-            </div>
-            <div class="c3">
-                <label for="ls-iload">Load Current (mA)</label>
-                <input type="text" id="ls-iload" value="100">
-            </div>
-            <div class="c3">
-                <label for="ls-rdis">Discharge R (Ω)</label>
-                <input type="text" id="ls-rdis" value="100">
-            </div>
-            <div class="c3">
-                <label for="ls-trise">Rise Time (ms)</label>
-                <input type="range" id="ls-trise" min="0.1" max="10" step="0.1" value="2">
-                <span id="ls-trise-val" class="mono">2ms</span>
-            </div>
+            <label for="ls-cout">Output capacitance (µF) <input type="range" id="ls-cout" min="10" max="470" step="10" value="100"><span id="ls-cout-val" class="range-value"></span></label>
+            <label for="ls-trise">Full rise (ms) <input type="range" id="ls-trise" min="0.1" max="10" step="0.1" value="2"><span id="ls-trise-val" class="range-value"></span></label>
         </div>
-
-        <div class="canvas-wrap">
-            <canvas id="ls-canvas" width="980" height="300"></canvas>
+        <div class="kv" aria-live="polite">
+            <div class="box">Capacitor alone <strong id="charge"></strong></div>
         </div>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Inrush Current</div>
-                <div class="v mono" id="ls-inrush">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Discharge Time</div>
-                <div class="v mono" id="ls-tdis">—</div>
-            </div>
-            <div class="box">
-                <div class="k">QOD Power</div>
-                <div class="v mono" id="ls-pqod">—</div>
-            </div>
-        </div>
+        <p><strong>Try it.</strong> Double the capacitor. Then double the rise time. Compare the two current changes.</p>
+        <details><summary>Is the computed current a guaranteed peak?</summary><p><strong>Holds when</strong> the ramp is linear with constant capacitance. <strong>Breaks when</strong> the source limits current or the slope changes. Use the local slope and effective capacitance, and measure the actual waveform.</p></details>
     </div>
 
     <div class="card">
-        <h3>Load Switch Features</h3>
-
-        <table class="table">
-            <tr>
-                <th>Feature</th>
-                <th>Purpose</th>
-                <th>Typical ICs</th>
-            </tr>
-            <tr>
-                <td>Slew Rate Control</td>
-                <td>Limits inrush via CT pin</td>
-                <td>TPS22910, AP22653</td>
-            </tr>
-            <tr>
-                <td>QOD</td>
-                <td>Active discharge on disable</td>
-                <td>TPS22918, SLG59M1717</td>
-            </tr>
-            <tr>
-                <td>Reverse Blocking</td>
-                <td>Prevents VOUT > VIN</td>
-                <td>TPS22965</td>
-            </tr>
-            <tr>
-                <td>Current Limit</td>
-                <td>Protects against shorts</td>
-                <td>TPS259xx series</td>
-            </tr>
-        </table>
+        <h3>Will the source hold up?</h3>
+        <div id="picture-2"></div>
+        <p>Assume a constant load throughout the rise and a source budget of 500 mA. The displayed current is demand. Above the budget this ramp is infeasible.</p>
+        <div class="controls">
+            <label for="ls-iload">Running load (mA) <input type="range" id="ls-iload" min="0" max="500" step="10" value="100"><span id="ls-iload-val" class="range-value"></span></label>
+        </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Requested total <strong id="start"></strong></div>
+            <div class="box">Source check <strong id="budget"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> Try 400 mA at the default 100 µF and 2 ms. Then slow the ramp until the sum fits.</p>
+        <details><summary>What about a load that wakes halfway through?</summary><p>Add the time-dependent currents at the same instant. Use the largest sum and check the source droop and switch dissipation over the pulse.</p></details>
     </div>
 
-        <div class="card">
+    <div class="card">
+        <h3>After disconnect</h3>
+        <div id="picture-3"></div>
+        <p>Quick output discharge (QOD) drains the capacitor. Assume the load turns off and only a constant resistance R to ground remains. The voltage is 3.3 exp(−t/RC) volts. Power starts at 3.3²/R watts and decays.</p>
+        <div class="controls">
+            <label for="ls-rdis">Discharge resistance (Ω) <input type="range" id="ls-rdis" min="10" max="500" step="10" value="100"><span id="ls-rdis-val" class="range-value"></span></label>
+        </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Time to 0.33 V <strong id="tenth"></strong></div>
+            <div class="box">Initial resistor power <strong id="off"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> Halve R. The initial heat rate doubles and the discharge time halves. The initial energy, ½C times voltage squared, stays the same.</p>
+        <details><summary>What can keep the output high?</summary><p>Another supply feeding a signal pin can defeat discharge. Verify switch state, discharge resistance and allowed pulse energy separately from reverse-current blocking.</p></details>
+    </div>
+
+    <div class="card">
         <h3>Build it in Circuit Toy</h3>
-        <p>The interactives above are models with the physics written into them.
-        To put this circuit in front of a real solver, build it in
-        <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-        from the table below. Node names are just labels &mdash; anything
-        sharing a name is one wire.</p>
-
-        <p><strong>Load Switch with QOD</strong></p>
-
+        <p>Use <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> for this simulation. Repeated node names share one wire. Separate the falling edge from the switch model.</p>
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
                 <tbody>
-                    <tr><td class="mono">VIN</td><td>Voltage source</td><td>3.30&nbsp;V DC</td><td>from <span class="mono">vin</span> to ground</td></tr>
-                    <tr><td class="mono">VEN</td><td>Voltage source</td><td>pulse 0&nbsp;V to 3.30&nbsp;V, period 9&nbsp;ms</td><td>from <span class="mono">en</span> to ground</td></tr>
-                    <tr><td class="mono">M1</td><td>Transistor (MOSFET, switching — low Rds(on))</td><td><span class="mono">PMOS</span></td><td>drain <span class="mono">vin</span>, gate <span class="mono">gate</span>, source <span class="mono">vout</span></td></tr>
-                    <tr><td class="mono">R_GATE</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between <span class="mono">en</span> and <span class="mono">gate</span></td></tr>
-                    <tr><td class="mono">C_T</td><td>Capacitor</td><td>100&nbsp;nF</td><td>between <span class="mono">gate</span> and ground</td></tr>
-                    <tr><td class="mono">COUT</td><td>Capacitor</td><td>100&nbsp;&micro;F</td><td>between <span class="mono">vout</span> and ground</td></tr>
-                    <tr><td class="mono">RLOAD</td><td>Resistor</td><td>33&nbsp;&Omega;</td><td>between <span class="mono">vout</span> and ground</td></tr>
+                    <tr><td>V1</td><td>Voltage source</td><td>pulse 0 to 3.3 V, high 100 ms, period 200 ms</td><td>from drive to ground</td></tr>
+                    <tr><td>R1</td><td>Resistor</td><td>100 Ω</td><td>between drive and out</td></tr>
+                    <tr><td>C1</td><td>Capacitor</td><td>100 µF</td><td>between out and ground</td></tr>
                 </tbody>
             </table>
         </div>
-
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 30&nbsp;ms in steps of 10&nbsp;&micro;s.</p>
-        <p><strong>What to watch:</strong> <span class="mono">V(vout)</span>, <span class="mono">V(en)</span>, <span class="mono">I(COUT)</span>.</p>
-
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
+        <p>Plot out for 150 ms. After the falling edge the source acts as a short. Expect 1.21 V after another 10 ms and 0.33 V after 23 ms. The rising edge here is exponential, unlike the programmed switch ramp.</p>
     </div>
 
     <div class="card">
-        <h3>Verification Checklist</h3>
-        <div id="checklist-container"></div>
+        <h3>Debug checklist</h3>
+        <div id="debug-checks"></div>
     </div>
-
     <div class="card">
-        <h3>Practice Exercise</h3>
-        <div id="exercise-container"></div>
+        <h3>Practice exercises</h3>
+        <div id="debug-quiz"></div>
     </div>
-
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.ti.com/lit/an/slva670a/slva670a.pdf" target="_blank" rel="noopener">TI SLVA670A, managing capacitive inrush</a></li>
+            <li><a href="https://www.ti.com/lit/an/slva652a/slva652a.pdf" target="_blank" rel="noopener">TI SLVA652A, load switches and quick output discharge</a></li>
+            <li><a href="https://openstax.org/books/university-physics-volume-2/pages/10-summary" target="_blank" rel="noopener">OpenStax, University Physics Volume 2, §10.6, RC circuits</a></li>
+        </ul>
+    </div>
 </div>
 
 <script>
-(function() {
-    const canvas = document.getElementById('ls-canvas');
-    const ctx = canvas.getContext('2d');
-
-    function update() {
-        const cout = AD.parseValue(document.getElementById('ls-cout').value) * 1e-6 || 100e-6;
-        const iload = AD.parseValue(document.getElementById('ls-iload').value) * 1e-3 || 100e-3;
-        const rdis = AD.parseValue(document.getElementById('ls-rdis').value) || 100;
-        const trise = AD.num('ls-trise') * 1e-3;
-
-        document.getElementById('ls-trise-val').textContent = (trise * 1000).toFixed(1) + 'ms';
-
-        // Inrush current: I = C × dV/dt
-        const vout = 3.3;
-        const inrush = cout * vout / trise;
-
-        // Discharge time (to 10% of initial)
-        const tau = rdis * cout;
-        const tdis = 2.3 * tau; // ln(10) ≈ 2.3
-
-        // QOD power dissipation
-        const pqod = vout * vout / rdis;
-
-        document.getElementById('ls-inrush').textContent = AD.fmtUnit(inrush, 'A');
-        document.getElementById('ls-tdis').textContent = AD.fmtUnit(tdis, 's');
-        document.getElementById('ls-pqod').textContent = AD.fmtUnit(pqod, 'W');
-
-        plotLoadSwitch(trise, tau, vout);
+(function () {
+    'use strict';
+    if (!window.GridArt || !window.ComponentModels) return;
+    const A = window.GridArt, K = A.INK;
+    const el = id => document.getElementById(id);
+    const v = id => +el(id).value;
+    const put = (id, s) => { el(id).textContent = s; };
+    const show = (id, x, unit) => put(id, Number(x.toFixed(4)) + ' ' + unit);
+    const panel = (svg, title, text) => ({ svg, title, text });
+    const view = (i, ...items) => A.panels('picture-' + i, items);
+    const art = (title, ...marks) => A.svg(300, 180, title, ...marks);
+    const txt = (x, y, s, color = K.text) => A.text(x, y, s, { size: 14, color });
+    const line = (a, b, x, y, color = K.wire, arrow) => A.line(a, b, x, y, { color, width: 2, arrow });
+    const block = (x, y, w, h, color = K.steel) => A.rect(x, y, w, h, { color, fill: K.fill });
+    const disk = (x, y, r, color) => A.circle(x, y, r, { fill: color });
+    const clip = x => Math.min(1, Math.max(0, x));
+    // Normalised horizontal and vertical coordinates. Labels give the physical scales.
+    function plot(title, left, right, low, high, curve, at) {
+        const X = t => 55 + 218*t, Y = t => 138 - 96*clip(t);
+        const points = Array.from({length: 101}, (_,i) => [X(i/100), Y(curve(i/100))]);
+        return art(title, txt(150,20,title), line(55,39,55,138,K.steel), line(55,138,278,138,K.steel),
+            txt(26,48,high,K.soft), txt(26,142,low,K.soft), txt(62,163,left), txt(243,163,right),
+            A.poly(points,{color:K.wire,width:2.5}), disk(X(at),Y(curve(at)),5,K.warn));
+    }
+    // Keep the stages in signal order on a narrow screen.
+    function flow(title, stages) {
+        return art(title, stages.map((name,i)=>[
+            block(21,9+61*i,258,38,i===1?K.wire:K.steel), txt(150,33+61*i,name),
+            i<2 && line(150,47+61*i,150,70+61*i,K.ok,'end')
+        ]));
+    }
+    function bars(title, rows) {
+        const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
+        return art(title, txt(150,21,title), rows.map(([name,x,unit],i)=>[
+            txt(150,53+62*i,name+'   '+Number(x.toPrecision(4))+' '+unit),
+            A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:i?K.warn:K.wire})
+        ]));
     }
 
-    function plotLoadSwitch(trise, tau, vout) {
-        const w = canvas.width;
-        const h = canvas.height;
 
-        const totalTime = 3 * (trise + 3 * tau);
-
-        const axes = AD.drawAxes(ctx, w, h, {
-            xMin: 0,
-            xMax: totalTime,
-            yMin: 0,
-            yMax: vout * 1.2,
-            xLabel: 'Time',
-            yLabel: 'Voltage',
-            xUnit: 's',
-            yUnit: 'V',
-            xDivs: 10,
-            yDivs: 8
-        });
-
-        const N = 400;
-        const tData = [];
-        const voutData = [];
-
-        const tOn = 0;
-        const tOff = trise + 5 * tau;
-
-        for (let i = 0; i < N; i++) {
-            const t = (i / N) * totalTime;
-            tData.push(t);
-
-            let v = 0;
-            if (t < tOn) {
-                v = 0;
-            } else if (t < tOn + trise) {
-                // Linear ramp up
-                v = vout * (t - tOn) / trise;
-            } else if (t < tOff) {
-                // Steady state
-                v = vout;
-            } else {
-                // Exponential discharge
-                v = vout * Math.exp(-(t - tOff) / tau);
-            }
-            voutData.push(v);
-        }
-
-        AD.plotData(ctx, axes, tData, voutData, {
-            color: 'rgba(52, 211, 153, 0.95)',
-            lineWidth: 2,
-            label: 'Output voltage'
-        });
-
-        // Mark key regions
-        ctx.save();
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
-        ctx.font = '10px ui-sans-serif';
-
-        const rampEnd = axes.toCanvas(trise, vout);
-        ctx.fillText('Controlled ramp', rampEnd.x - 60, rampEnd.y - 20);
-
-        const disStart = axes.toCanvas(tOff, vout);
-        ctx.fillText('QOD discharge', disStart.x + 10, disStart.y + 20);
-        ctx.restore();
-
-        AD.drawLegend(ctx, axes.left + 10, axes.top + 15, [
-            { color: 'rgba(52, 211, 153, 0.95)', label: 'VOUT' }
-        ]);
+    const ranges = ["ls-cout","ls-trise","ls-iload","ls-rdis"];
+    function draw() {
+        ranges.forEach(id => put(id + '-val', el(id).value));
+        const c=v('ls-cout'), r=v('ls-rdis'), t=v('ls-trise'), load=v('ls-iload');
+        const q=3.3*c/t, total=load+q, tau=c*r/1000;
+        show('charge',q,'mA');
+        show('start',total,'mA');
+        show('tenth',tau*Math.log(10),'ms');
+        show('off',1000*3.3**2/r,'mW');
+        put('budget',total>500?'Over budget':'Within budget');
+        view(1,panel(flow('Charging an output capacitor',['3.3 V supply','Switch sets the rise time','Load and '+c+' µF in parallel']),'Switch on','Capacitor and load share the same voltage.'),
+            panel(plot('Requested ramp (V)','0',t+' ms','0','3.3',x=>x,1),'Full voltage swing',total>500?'Demand exceeds the source limit.':'A 10% to 90% time would span only part of this ramp.'));
+        view(2,panel(bars('Input current demand',[['Charging',q,'mA'],['Load',load,'mA']]),'Add the two branches','The capacitor stops drawing current at constant voltage.'),
+            panel(bars(total>500?'Ramp exceeds budget':'Source current check',[['Sum',total,'mA'],['Limit',500,'mA']]),'Compare at turn-on','A current limit changes the rise time.'));
+        view(3,panel(ComponentModels.diagram({
+            width: 300, height: 190, title: "Discharge after switch opens",
+            parts: [
+                {key: "port", x: 36, y: 42, label: "0 V", rotate: 180, labelPos: "bottom"},
+                {key: "resistor", x: 105, y: 42, label: "R", labelPos: "top"},
+                {key: "capacitor", x: 175, y: 96, label: "C", rotate: 90, labelPos: "right"},
+                {key: "port", x: 254, y: 42, label: "Out", labelPos: "bottom"},
+                {key: "ground", x: 175, y: 156}
+            ],
+            wires: [
+                [[51,42],[80,42]],
+                [[130,42],[239,42]],
+                [[175,42],[175,71]],
+                [[175,121],[175,156]]
+            ], dots: [[175,42]]
+        }),'Discharge equivalent','The left port is tied to the same reference as the bottom of C. The supply is disconnected.'),
+            panel(plot('Remaining voltage (V)','0',Number((4*tau).toFixed(2))+' ms','0','3.3',x=>Math.exp(-4*x),Math.log(10)/4),'One tenth remains','Dot at 2.303 time constants. This threshold is a design choice.'));
     }
+    ranges.forEach(id => el(id).addEventListener('input', draw));
+    draw();
 
-    ['ls-cout', 'ls-iload', 'ls-rdis', 'ls-trise'].forEach(id => {
-        document.getElementById(id).addEventListener('input', update);
-    });
-
-    update();
-
-    
-
-    new ChecklistWidget('checklist-container', {
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('debug-checks', {
         lessonKey: 'm23l2',
         items: [
-            'Understand inrush = C × dV/dt',
-            'Know CT pin controls slew rate',
-            'Calculate discharge time τ = R × C',
-            'Recognize QOD power trade-off',
-            'Know when reverse blocking is needed'
+            "Use effective capacitance at voltage.",
+            "Define the interval used for rise time.",
+            "Include concurrent load current.",
+            "Check reverse feed and QOD pulse limits."
         ]
     });
-
-    new ExerciseWidget('exercise-container', {
-        id: 'Q2-2',
-        type: 'numeric',
-        question: 'A 100µF capacitor discharges through a 50Ω QOD resistor. How long to discharge to 10% of initial voltage?',
-        hint: 'Time to 10% = 2.3 × τ = 2.3 × R × C',
-        expected: 11.5,
-        tolerance: 0.1,
-        unit: 'ms',
-        solution: 'τ = 50Ω × 100µF = 5ms. t(10%) = 2.3 × 5ms = 11.5ms',
-        explanation: 'ln(10) ≈ 2.3, so it takes about 2.3 time constants to reach 10%. For 1%, use 4.6τ.'
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('debug-quiz', {
+        exercises: [
+            { id: 'm23l2-q1', type: 'numeric', question: "How much current charges 100 µF through a linear 3.3 V rise in 2 ms?",
+              expected: 165, tolerance: 0.5, unit: 'mA',
+              hint: "Use charge divided by time.", solution: "330 µC in 2 ms needs 165 mA." },
+            { id: 'm23l2-q2', type: 'numeric', question: "Add a 100 mA load to a 165 mA charging current. What does the switch carry?",
+              expected: 265, tolerance: 0.5, unit: 'mA',
+              hint: "Both branches draw from it.", solution: "Their sum is 265 mA." },
+            { id: 'm23l2-q3', type: 'numeric', question: "How long to reach 10% through 100 Ω with 100 µF?",
+              expected: 23.026, tolerance: 0.05, unit: 'ms',
+              hint: "Use ln(10) time constants.", solution: "The time constant is 10 ms. Multiply by 2.303." }
+        ]
     });
 })();
 </script>

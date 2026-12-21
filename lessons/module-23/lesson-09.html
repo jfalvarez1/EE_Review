@@ -1,545 +1,196 @@
-<!-- Module 23, Lesson 9: Power Supply Failure Analysis -->
 <div class="lesson-content" data-module="23" data-lesson="9">
-
     <div class="card">
         <h2>Case Study: Switching Power Supply Failure</h2>
-        <p>Investigate a failed ATX power supply with no output. This scenario covers systematic SMPS troubleshooting, from input protection through the control loop, identifying common failure modes.</p>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Symptom</div>
-                <div class="v">No output, fan dead</div>
-            </div>
-            <div class="box">
-                <div class="k">Input</div>
-                <div class="v">AC mains present</div>
-            </div>
-            <div class="box">
-                <div class="k">Fuse</div>
-                <div class="v">Intact (not blown)</div>
-            </div>
-            <div class="box">
-                <div class="k">Age</div>
-                <div class="v">~5 years service</div>
-            </div>
-        </div>
-
-        <div class="notice">
-            <strong>Safety Warning:</strong> SMPS contain lethal voltages even when unplugged. The main filter capacitor can hold charge >300V. Always discharge and verify before touching. Use isolation transformer when testing under power.
-        </div>
-    </div>
-
-    <div class="card">
-        <h3>The Scenario</h3>
-        <div style="background:#111; padding:15px; border-radius:4px;">
-            <p><strong>Equipment:</strong> 500W ATX PC power supply</p>
-            <ul style="margin-top:10px; color:#aaa;">
-                <li>Reported: Computer suddenly died, won't turn on</li>
-                <li>No burning smell, no visible damage</li>
-                <li>Fuse OK, bridge rectifier OK, main cap charges to 320V</li>
-                <li>Standby 5V present at motherboard connector</li>
-                <li>PS_ON signal present but no 12V, 5V, 3.3V outputs</li>
-            </ul>
-        </div>
-    </div>
-
-    <div class="card">
-        <h3>Interactive: SMPS Block Diagnosis</h3>
-
+        <div id="picture-1"></div>
+        <p><strong>Keep the enclosure closed.</strong> A mains supply can retain hazardous charge after unplugging. Use only the fictional service records here. Refer physical faults to qualified service. An ATX computer supply shows no main output. A stopped fan alone cannot locate the failure.</p>
         <div class="controls">
-            <div class="c3">
-                <label for="smps-block">Stage Under Test</label>
-                <select id="smps-block">
-                    <option value="input">Input/EMI Filter</option>
-                    <option value="rectifier">Bridge Rectifier</option>
-                    <option value="pfc">PFC Stage</option>
-                    <option value="primary">Primary Switch</option>
-                    <option value="transformer">Transformer</option>
-                    <option value="secondary">Secondary Rectifier</option>
-                    <option value="feedback">Feedback/Control</option>
-                    <option value="standby">Standby Supply</option>
-                </select>
-            </div>
-            <div class="c3">
-                <label for="smps-test">Test Method</label>
-                <select id="smps-test">
-                    <option value="dc">DC Voltage</option>
-                    <option value="diode">Diode Mode</option>
-                    <option value="scope">Oscilloscope</option>
-                    <option value="esr">ESR Meter</option>
-                </select>
-            </div>
+            <label for="smps-block">Service record <select id="smps-block"><option value="input">Input/EMI Filter</option><option value="rectifier">Bridge Rectifier</option><option value="pfc">PFC Stage</option><option value="primary">Primary Switch</option><option value="transformer">Transformer</option><option value="secondary">Secondary Rectifier</option><option value="feedback">Feedback/Control</option><option value="standby">Standby Supply</option></select></label>
+            <label for="smps-test">Archived evidence <select id="smps-test"><option value="dc">DC readings</option><option value="diode">Diode checks</option><option value="scope">Timing capture</option><option value="esr">Capacitor test</option></select></label>
         </div>
-
-        <div class="canvas-wrap">
-            <canvas id="smps-canvas" width="980" height="360"></canvas>
+        <div class="kv" aria-live="polite">
+            <div class="box">Selected record <strong id="evidence"></strong></div>
         </div>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Block Status</div>
-                <div class="v mono" id="smps-status">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Expected</div>
-                <div class="v mono" id="smps-expect">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Measured</div>
-                <div class="v mono" id="smps-meas">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Diagnosis</div>
-                <div class="v mono" id="smps-diag">—</div>
-            </div>
-        </div>
-        <p class="fig-note" id="smps-method"></p>
+        <p><strong>Try it.</strong> Read standby DC first, then the primary timing capture and capacitor test. Which findings support a repeated startup attempt?</p>
+        <details><summary>What should happen before the main rails appear?</summary><p>In this ATX example +5VSB is standby power. The board pulls PS_ON# low to request the main outputs. PWR_OK indicates acceptable main power. A low PWR_OK alone cannot distinguish a missing command from a failed start.</p></details>
     </div>
 
     <div class="card">
-        <h3>Systematic Troubleshooting</h3>
-
-        <table class="table">
-            <tr>
-                <th>Test Point</th>
-                <th>Expected</th>
-                <th>Measured</th>
-                <th>Verdict</th>
-            </tr>
-            <tr>
-                <td>AC Input</td>
-                <td>120/240V AC</td>
-                <td>120V AC</td>
-                <td style="color:#4f4;">PASS</td>
-            </tr>
-            <tr>
-                <td>Main Fuse</td>
-                <td><1Ω</td>
-                <td>0.3Ω</td>
-                <td style="color:#4f4;">PASS</td>
-            </tr>
-            <tr>
-                <td>Bulk Cap Voltage</td>
-                <td>~320V DC</td>
-                <td>318V</td>
-                <td style="color:#4f4;">PASS</td>
-            </tr>
-            <tr>
-                <td>Standby 5V</td>
-                <td>5V ±5%</td>
-                <td>5.1V</td>
-                <td style="color:#4f4;">PASS</td>
-            </tr>
-            <tr>
-                <td>PS_ON Signal</td>
-                <td>0V when active</td>
-                <td>0V</td>
-                <td style="color:#4f4;">PASS</td>
-            </tr>
-            <tr>
-                <td>PWM Controller Vcc</td>
-                <td>12-15V</td>
-                <td>8V</td>
-                <td style="color:#f44;">FAIL</td>
-            </tr>
-            <tr>
-                <td>Aux Winding Cap</td>
-                <td>Low ESR</td>
-                <td>High ESR</td>
-                <td style="color:#f44;">FAIL</td>
-            </tr>
-        </table>
-    </div>
-
-    <div class="card">
-        <h3>SMPS Block Diagram</h3>
-        <div id="smps-schematic"></div>
-    </div>
-
-    <div class="card">
-        <h3>Root Cause: Failed Electrolytic Capacitor</h3>
-        <div style="background:#111; padding:15px; border-radius:4px;">
-            <p><strong>Finding:</strong> Aux winding filter capacitor (C15, 47µF/25V) has high ESR.</p>
-            <ul style="margin-top:10px; color:#aaa;">
-                <li>ESR measured: 8Ω (expected: <0.5Ω)</li>
-                <li>Ripple prevents PWM controller from reaching UVLO threshold</li>
-                <li>Controller tries to start, drops out, oscillates at ~2Hz</li>
-                <li>Classic capacitor "hiccup" failure mode</li>
-            </ul>
-            <p style="margin-top:15px; color:#4af;"><strong>Repair:</strong> Replace C15 with 47µF/35V 105°C low-ESR capacitor. Also replace nearby electrolytics as preventive maintenance.</p>
+        <h3>Why the controller keeps restarting</h3>
+        <div id="picture-2"></div>
+        <p>This hypothetical controller starts switching as its supply rises to 16 V and stops as it falls to 10 V. Undervoltage lockout (UVLO) has memory. At 13 V it may be running or off. Until an auxiliary winding takes over, a capacitor supplies a net 2 mA.</p>
+        <div class="controls">
+            <label for="psu-cap">Effective startup capacitance (µF) <input type="range" id="psu-cap" min="5" max="100" step="1" value="47"><span id="psu-cap-val" class="range-value"></span></label>
         </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Time from 16 V to 10 V <strong id="time"></strong></div>
+            <div class="box">Auxiliary supply due at 50 ms <strong id="handoff"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> Change 47 µF to 10 µF. The model loses its supply after 30 ms. Compare with the fixed 50 ms needed for takeover.</p>
+        <details><summary>Does this identify the failed part?</summary><p><strong>Holds when</strong> net current is constant. The interval is capacitance times voltage change divided by current. <strong>Breaks when</strong> the startup feed or controller draw varies. Integrate their difference. Failed auxiliary power or excess loading can produce similar cycling.</p></details>
     </div>
 
     <div class="card">
-        <h3>Common SMPS Failure Modes</h3>
-
-        <table class="table">
-            <tr>
-                <th>Component</th>
-                <th>Failure Mode</th>
-                <th>Symptom</th>
-            </tr>
-            <tr>
-                <td>Electrolytic Caps</td>
-                <td>High ESR, low capacitance</td>
-                <td>Hiccup, ripple, instability</td>
-            </tr>
-            <tr>
-                <td>Primary MOSFET</td>
-                <td>Short circuit</td>
-                <td>Blown fuse, smoke</td>
-            </tr>
-            <tr>
-                <td>Schottky Rectifiers</td>
-                <td>Short or open</td>
-                <td>No output or shorted rail</td>
-            </tr>
-            <tr>
-                <td>PWM Controller IC</td>
-                <td>EOS/Latchup</td>
-                <td>No switching, overheating</td>
-            </tr>
-            <tr>
-                <td>Optocoupler</td>
-                <td>CTR degradation</td>
-                <td>Poor regulation, overshoot</td>
-            </tr>
-        </table>
+        <h3>Separate the step from the slope</h3>
+        <div id="picture-3"></div>
+        <p>Consider an independent output capacitor model. A 100 µF capacitor provides the extra 2 A for the first 10 µs after a load step. Equivalent series resistance (ESR) produces an immediate voltage step. Charge loss then adds a ramp equal to current times elapsed time divided by capacitance. Inductance and converter response are omitted.</p>
+        <div class="controls">
+            <label for="psu-esr">Output capacitor ESR (mΩ) <input type="range" id="psu-esr" min="10" max="300" step="10" value="120"><span id="psu-esr-val" class="range-value"></span></label>
+        </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Resistive step <strong id="step"></strong></div>
+            <div class="box">Total at 10 µs <strong id="sag"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> Double ESR. The initial step doubles while the 200 mV capacitive fall stays fixed.</p>
+        <details><summary>Why keep the two capacitor tests separate?</summary><p>A high ESR measurement on the output would not establish a lost startup capacitance. Compare like parts under matched frequency and temperature conditions. A repeatable recovery after substitution strengthens a diagnosis.</p></details>
     </div>
 
-        <div class="card">
+    <div class="card">
         <h3>Build it in Circuit Toy</h3>
-        <p>The interactives above are models with the physics written into them.
-        To put this circuit in front of a real solver, build it in
-        <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-        from the table below. Node names are just labels &mdash; anything
-        sharing a name is one wire.</p>
-
-        <p><strong>Aux Supply with ESR Effect</strong></p>
-
+        <p>Use <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> for this simulation. Repeated node names share one wire. Use a separate low-voltage simulation to isolate the two drops.</p>
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
                 <tbody>
-                    <tr><td class="mono">Vaux</td><td>Voltage source</td><td>sine 15&nbsp;V amplitude at 100&nbsp;kHz</td><td>from <span class="mono">aux_ac</span> to ground</td></tr>
-                    <tr><td class="mono">D1</td><td>Diode</td><td><span class="mono">1N4148</span></td><td>anode <span class="mono">aux_ac</span>, cathode <span class="mono">vcc_raw</span></td></tr>
-                    <tr><td class="mono">Resr</td><td>Resistor</td><td>8&nbsp;&Omega;</td><td>between <span class="mono">vcc_raw</span> and <span class="mono">vcc_cap</span></td></tr>
-                    <tr><td class="mono">Cfilt</td><td>Capacitor</td><td>47&nbsp;&micro;F</td><td>between <span class="mono">vcc_cap</span> and ground</td></tr>
-                    <tr><td class="mono">Rload</td><td>Resistor</td><td>1&nbsp;k&Omega;</td><td>between <span class="mono">vcc_cap</span> and ground</td></tr>
-                    <tr><td class="mono">Vth</td><td>Voltage source</td><td>8.0&nbsp;V DC &mdash; the UVLO threshold</td><td>from <span class="mono">uvlo_th</span> to ground</td></tr>
-                    <tr><td class="mono">U1</td><td>Op-Amp</td><td>open loop &mdash; a comparator</td><td>+ input <span class="mono">vcc_cap</span>, &minus; input <span class="mono">uvlo_th</span>, output <span class="mono">uvlo_out</span></td></tr>
+                    <tr><td>V1</td><td>Voltage source</td><td>5 V DC</td><td>from supply to ground</td></tr>
+                    <tr><td>R1</td><td>Resistor</td><td>100 Ω</td><td>between supply and out</td></tr>
+                    <tr><td>R2</td><td>Resistor</td><td>120 mΩ</td><td>between out and cap</td></tr>
+                    <tr><td>C1</td><td>Capacitor</td><td>100 µF</td><td>between cap and ground</td></tr>
+                    <tr><td>I1</td><td>Current source</td><td>pulse 0 to 2 A, width 10 µs, period 100 ms, delay 1 ms</td><td>from out to ground</td></tr>
                 </tbody>
             </table>
         </div>
-
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 1&nbsp;ms in steps of 1&nbsp;&micro;s.</p>
-        <p><strong>What to watch:</strong> <span class="mono">V(vcc_cap)</span>, <span class="mono">V(vcc_raw)</span>, <span class="mono">V(uvlo_out)</span>.</p>
-        <p>The rectified peak is 15&nbsp;&minus;&nbsp;0.7 = 14.3&nbsp;V, and the reservoir charges through the 8&nbsp;&Omega; of ESR with a time constant of 8&nbsp;&times;&nbsp;47&nbsp;&micro;F = <strong>376&nbsp;&micro;s</strong>, so it crosses the 8&nbsp;V threshold about <strong>0.3&nbsp;ms</strong> in. The ESR is not a parasitic to be ignored here: it is the only thing limiting the charging current, and at switch-on that current is 14.3/8 = 1.8&nbsp;A through a diode rated for a fraction of it.</p>
-        <p>Watch V(vcc_raw) alongside V(vcc_cap) to see why the ESR matters twice. They are the same node electrically once things settle, and metres apart during every charging pulse &mdash; the difference is I&nbsp;&times;&nbsp;ESR, and it is both a ripple voltage the controller sees and a power dissipated inside the capacitor, where it raises the temperature that determines the part's life.</p>
-
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
+        <p>Start from the 5 V DC operating point. Use a fast edge and a step below 0.1 µs. Compare out with cap over the first pulse. Expect a step near 0.24 V at out, then about 0.2 V more drop. The 100 Ω feed supplies a few milliamps during the pulse.</p>
     </div>
 
     <div class="card">
-        <h3>Repair Checklist</h3>
-        <div id="smps-checklist"></div>
+        <h3>Debug checklist</h3>
+        <div id="debug-checks"></div>
     </div>
-
     <div class="card">
-        <h3>Practice Exercises</h3>
-        <div id="smps-exercises"></div>
+        <h3>Practice exercises</h3>
+        <div id="debug-quiz"></div>
     </div>
-
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.corsair.com/us/cf/explorer/diy-builder/power-supply-units/can-i-open-up-my-power-supply/" target="_blank" rel="noopener">Corsair, power supply enclosure and residual charge</a></li>
+            <li><a href="https://www.intel.com/content/dam/www/public/us/en/documents/design-guides/resellers-power-supply-design-guide-changes.pdf" target="_blank" rel="noopener">Intel, Desktop Platform Power Supply Design Guide, output controls</a></li>
+            <li><a href="https://www.ti.com/lit/an/slua143/slua143.pdf" target="_blank" rel="noopener">TI SLUA143, controller startup and undervoltage lockout</a></li>
+            <li><a href="https://www.analog.com/media/en/technical-documentation/data-sheets/3649fb.pdf" target="_blank" rel="noopener">Analog Devices LTC3649, capacitance and series resistance</a></li>
+            <li><a href="https://www.ti.com/lit/an/slva477b/slva477b.pdf" target="_blank" rel="noopener">TI SLVA477B, buck stage sizing</a></li>
+        </ul>
+    </div>
 </div>
 
 <script>
-(function() {
-    const TEK = {ch1:'#FFFF00', ch2:'#00FFFF', ch3:'#FF66FF', ch4:'#00FF00', ref:'#888888', grid:'#444444'};
-
-    const canvas = document.getElementById('smps-canvas');
-    const blockEl = document.getElementById('smps-block');
-    const testEl = document.getElementById('smps-test');
-    if (!canvas || !blockEl || !testEl) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const W = canvas.width, H = canvas.height;
-
-    const blocks = {
-        input: {x: 50, y: 140, w: 80, h: 60, label: 'Input\nFilter', status: 'PASS', expected: '120V AC', measured: '120V AC', diag: 'Normal'},
-        rectifier: {x: 150, y: 140, w: 80, h: 60, label: 'Bridge\nRect', status: 'PASS', expected: '320V DC', measured: '318V DC', diag: 'Normal'},
-        pfc: {x: 250, y: 140, w: 80, h: 60, label: 'PFC\nBoost', status: 'PASS', expected: '390V DC', measured: '385V DC', diag: 'Normal'},
-        primary: {x: 350, y: 140, w: 80, h: 60, label: 'Primary\nSwitch', status: 'WARN', expected: 'Switching', measured: 'Hiccup', diag: 'Check Vcc'},
-        transformer: {x: 450, y: 140, w: 80, h: 60, label: 'Xfmr', status: 'PASS', expected: 'Isolation', measured: 'OK', diag: 'Normal'},
-        secondary: {x: 550, y: 140, w: 80, h: 60, label: 'Output\nRect', status: 'PASS', expected: '12V, 5V, 3.3V', measured: '0V all', diag: 'No input'},
-        feedback: {x: 450, y: 250, w: 80, h: 60, label: 'Feedback\nControl', status: 'WARN', expected: '12V Vcc', measured: '8V', diag: 'Low Vcc'},
-        standby: {x: 550, y: 250, w: 80, h: 60, label: 'Standby\n5V', status: 'PASS', expected: '5V', measured: '5.1V', diag: 'Normal'}
-    };
-
-    /* The Test Method dropdown was read into `test` and never used, so it did
-     * not matter which instrument you claimed to be holding. It matters a
-     * great deal. Two of these four are DEAD tests that require the supply
-     * off and the bulk capacitor discharged, and the primary side of this
-     * board sits at about 400 V with enough stored energy to be lethal for
-     * some minutes after unplugging. A troubleshooting lesson that lets you
-     * put an ESR meter on a live PFC bus without comment is teaching a habit
-     * that hurts people.
-     *
-     * Beyond safety, each instrument answers a different question, and the
-     * commonest beginner mistake in SMPS repair is using a DMM where only a
-     * scope can tell you anything - a supply in hiccup mode reads a plausible
-     * average DC voltage while producing nothing usable.
-     */
-    const methods = {
-        dc: {
-            label: 'DC voltage', live: true,
-            tells: 'An average. Fine for rails that are supposed to be steady, and ' +
-                   'actively misleading anywhere the voltage is switching: a meter ' +
-                   'reports the mean of a hiccuping supply as a calm number.',
-            suits: ['input', 'rectifier', 'pfc', 'secondary', 'standby', 'feedback']
-        },
-        diode: {
-            label: 'Diode mode', live: false,
-            tells: 'Junction drops and shorts, with the power OFF and the bulk ' +
-                   'capacitor discharged. The fastest way to find a shorted ' +
-                   'rectifier or switch, and it reads nonsense in-circuit ' +
-                   'wherever a low-resistance winding parallels the junction.',
-            suits: ['rectifier', 'secondary', 'primary']
-        },
-        scope: {
-            label: 'Oscilloscope', live: true,
-            tells: 'Shape and timing - the only instrument that can tell working ' +
-                   'from hiccuping. Probe the primary side only through an ' +
-                   'isolation transformer or a differential probe: the primary ' +
-                   'ground is NOT earth, and clipping a mains-referenced probe ' +
-                   'to it is how scopes and people get destroyed.',
-            suits: ['primary', 'pfc', 'feedback', 'secondary', 'standby']
-        },
-        esr: {
-            label: 'ESR meter', live: false,
-            tells: 'Series resistance of an electrolytic, power OFF and discharged. ' +
-                   'Catches the failure a capacitance meter misses entirely - a ' +
-                   'capacitor can measure full value and still have ohms of ESR, ' +
-                   'which is most of what makes old supplies fail.',
-            suits: ['input', 'pfc', 'secondary']
-        }
-    };
-
-    function update() {
-        const block = blockEl.value || 'input';
-        const test = testEl.value || 'dc';
-
-        const b = blocks[block] || blocks.input;
-        let statusColor = b.status === 'PASS' ? '#4f4' : (b.status === 'FAIL' ? '#f44' : '#fa4');
-
-        document.getElementById('smps-status').innerHTML = '<span style="color:' + statusColor + '">' + b.status + '</span>';
-        document.getElementById('smps-expect').textContent = b.expected;
-        document.getElementById('smps-meas').textContent =
-            test === 'dc' || test === 'scope' ? b.measured : '(power off to measure)';
-        document.getElementById('smps-diag').textContent = b.diag;
-
-        const m = methods[test] || methods.dc;
-        const fits = m.suits.indexOf(block) !== -1;
-        const label = (b.label || block).replace(/\n/g, ' ');
-        AD.setText('smps-method',
-            m.label + ' — ' + m.tells + '  ' +
-            (m.live
-                ? ''
-                : 'This is a DEAD test: unplug, then confirm the bulk capacitor is ' +
-                  'below a few volts before touching anything. ') +
-            (fits
-                ? 'At the ' + label + ' stage this is the right tool.'
-                : 'At the ' + label + ' stage this tells you very little — ' +
-                  (test === 'dc'
-                      ? 'the node is switching, and an average is not the question you are asking.'
-                      : test === 'esr'
-                          ? 'there is no electrolytic here whose series resistance is in doubt.'
-                          : test === 'diode'
-                              ? 'the junctions here are not what is in question.'
-                              : 'a steady rail has no waveform worth looking at.')));
-
-        // Draw block diagram
-        ctx.fillStyle = '#000';
-        ctx.fillRect(0, 0, W, H);
-
-        // Draw all blocks
-        Object.entries(blocks).forEach(([key, bl]) => {
-            const isSelected = key === block;
-            ctx.strokeStyle = isSelected ? '#fff' : '#666';
-            ctx.lineWidth = isSelected ? 3 : 1;
-
-            let fillColor = bl.status === 'PASS' ? 'rgba(68,255,68,0.2)' :
-                           (bl.status === 'FAIL' ? 'rgba(255,68,68,0.3)' : 'rgba(255,170,68,0.2)');
-            ctx.fillStyle = fillColor;
-            ctx.fillRect(bl.x, bl.y, bl.w, bl.h);
-            ctx.strokeRect(bl.x, bl.y, bl.w, bl.h);
-
-            ctx.fillStyle = '#fff';
-            ctx.font = '11px monospace';
-            ctx.textAlign = 'center';
-            const lines = bl.label.split('\n');
-            lines.forEach((line, i) => {
-                ctx.fillText(line, bl.x + bl.w/2, bl.y + 25 + i * 14);
-            });
-        });
-
-        // Draw connections
-        ctx.strokeStyle = '#666';
-        ctx.lineWidth = 2;
-        // Main power path
-        ctx.beginPath();
-        ctx.moveTo(130, 170); ctx.lineTo(150, 170);
-        ctx.moveTo(230, 170); ctx.lineTo(250, 170);
-        ctx.moveTo(330, 170); ctx.lineTo(350, 170);
-        ctx.moveTo(430, 170); ctx.lineTo(450, 170);
-        ctx.moveTo(530, 170); ctx.lineTo(550, 170);
-        ctx.stroke();
-
-        // Feedback path
-        ctx.strokeStyle = '#888';
-        ctx.setLineDash([5, 5]);
-        ctx.beginPath();
-        ctx.moveTo(550, 200); ctx.lineTo(550, 250);
-        ctx.moveTo(490, 280); ctx.lineTo(390, 280); ctx.lineTo(390, 200);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        // Aux winding (problem area)
-        ctx.strokeStyle = '#f44';
-        ctx.beginPath();
-        ctx.moveTo(490, 155); ctx.lineTo(490, 250);
-        ctx.stroke();
-        ctx.fillStyle = '#f44';
-        ctx.font = '10px monospace';
-        ctx.fillText('AUX', 505, 220);
-        ctx.fillText('← FAULT', 520, 280);
-
-        // AC/DC labels
-        ctx.fillStyle = '#888';
-        ctx.font = '10px monospace';
-        ctx.textAlign = 'left';
-        ctx.fillText('AC', 20, 170);
-        ctx.fillText('DC', 650, 170);
-        ctx.fillText('Output', 650, 185);
-
-        // Title
-        ctx.fillStyle = '#fff';
-        ctx.font = '14px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText('SMPS Block Diagram - Click blocks to diagnose', W/2, 30);
-
-        // Failure indicator
-        ctx.fillStyle = '#f44';
-        ctx.font = '12px monospace';
-        ctx.fillText('C15: High ESR capacitor on aux winding', W/2, H - 20);
+(function () {
+    'use strict';
+    if (!window.GridArt || !window.ComponentModels) return;
+    const A = window.GridArt, K = A.INK;
+    const el = id => document.getElementById(id);
+    const v = id => +el(id).value;
+    const put = (id, s) => { el(id).textContent = s; };
+    const show = (id, x, unit) => put(id, Number(x.toFixed(4)) + ' ' + unit);
+    const panel = (svg, title, text) => ({ svg, title, text });
+    const view = (i, ...items) => A.panels('picture-' + i, items);
+    const art = (title, ...marks) => A.svg(300, 180, title, ...marks);
+    const txt = (x, y, s, color = K.text) => A.text(x, y, s, { size: 14, color });
+    const line = (a, b, x, y, color = K.wire, arrow) => A.line(a, b, x, y, { color, width: 2, arrow });
+    const block = (x, y, w, h, color = K.steel) => A.rect(x, y, w, h, { color, fill: K.fill });
+    const disk = (x, y, r, color) => A.circle(x, y, r, { fill: color });
+    const clip = x => Math.min(1, Math.max(0, x));
+    // Normalised horizontal and vertical coordinates. Labels give the physical scales.
+    function plot(title, left, right, low, high, curve, at) {
+        const X = t => 55 + 218*t, Y = t => 138 - 96*clip(t);
+        const points = Array.from({length: 101}, (_,i) => [X(i/100), Y(curve(i/100))]);
+        return art(title, txt(150,20,title), line(55,39,55,138,K.steel), line(55,138,278,138,K.steel),
+            txt(26,48,high,K.soft), txt(26,142,low,K.soft), txt(62,163,left), txt(243,163,right),
+            A.poly(points,{color:K.wire,width:2.5}), disk(X(at),Y(curve(at)),5,K.warn));
+    }
+    // Keep the stages in signal order on a narrow screen.
+    function flow(title, stages) {
+        return art(title, stages.map((name,i)=>[
+            block(21,9+61*i,258,38,i===1?K.wire:K.steel), txt(150,33+61*i,name),
+            i<2 && line(150,47+61*i,150,70+61*i,K.ok,'end')
+        ]));
+    }
+    function bars(title, rows) {
+        const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
+        return art(title, txt(150,21,title), rows.map(([name,x,unit],i)=>[
+            txt(150,53+62*i,name+'   '+Number(x.toPrecision(4))+' '+unit),
+            A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:i?K.warn:K.wire})
+        ]));
     }
 
-    ['smps-block', 'smps-test'].forEach(id => {
-        document.getElementById(id).addEventListener('change', update);
+
+    const ranges = ["psu-cap","psu-esr"];
+    function draw() {
+        ranges.forEach(id => put(id + '-val', el(id).value));
+        const records={
+            input:['Input filter','AC present in report','No diode result','No timing capture','No capacitor record'],
+            rectifier:['Bridge','Rectified bus present','No short reported','No timing capture','No capacitor record'],
+            pfc:['Power factor stage','DC alone inconclusive','No short reported','Enable timing unavailable','No capacitor record'],
+            primary:['Main controller','PS_ON# remains low','No short reported','Supply cycles 10 to 16 V','10 µF measured, 47 µF marked'],
+            transformer:['Magnetics','No DC transfer test','No diode result','Brief secondary bursts','No capacitor record'],
+            secondary:['Output stage','No sustained main rail','No short reported','Output pulses then falls','No capacitor record'],
+            feedback:['Feedback path','PWR_OK stays low','No diode result','Loop never settles','No capacitor record'],
+            standby:['Standby converter','+5VSB holds at 5.02 V','No diode result','Standby stays up','No capacitor record']
+        };
+        const row=records[el('smps-block').value], which={dc:1,diode:2,scope:3,esr:4}[el('smps-test').value];
+        put('evidence',row[which]);
+        view(1,panel(flow('Expected ATX sequence',['Standby available','PS_ON# low requests power','Main rails valid, then PWR_OK']),'Read the log in order','The command and the response are different signals.'),
+            panel(flow('Selected service evidence',[row[0],['','DC record','Diode record','Timing record','Capacitor record'][which],row[which]]),'One archived observation','A missing record tells us nothing about that part.'));
+        const time=6*v('psu-cap')/2, step=2*v('psu-esr');
+        show('time',time,'ms');
+        show('step',step,'mV');
+        show('sag',step+200,'mV');
+        put('handoff',time<=50?'Insufficient margin':'Time available');
+        view(2,panel(plot('If takeover fails (V)','0',time+' ms','10','16',t=>1-t,Math.min(1,50/time)),'From start to lockout','Dot at takeover deadline or lockout, whichever occurs first.'),
+            panel(bars(time<=50?'No timing margin':'Startup reserve',[['Available',time,'ms'],['Required',50,'ms']]),'Test the hypothesis','The small measured capacitance explains the timing under these assumptions.'));
+        view(3,panel(ComponentModels.diagram({
+            width: 300, height: 190, title: "Output capacitor with ESR",
+            parts: [
+                {key: "port", x: 36, y: 42, label: "Out", rotate: 180, labelPos: "bottom"},
+                {key: "resistor", x: 105, y: 42, label: "ESR", labelPos: "top"},
+                {key: "capacitor", x: 175, y: 96, label: "100 µF", rotate: 90, labelPos: "right"},
+                {key: "port", x: 254, y: 42, label: "Internal", labelPos: "bottom"},
+                {key: "ground", x: 175, y: 156}
+            ],
+            wires: [
+                [[51,42],[80,42]],
+                [[130,42],[239,42]],
+                [[175,42],[175,71]],
+                [[175,121],[175,156]]
+            ], dots: [[175,42]]
+        }),'Series model','Out is the terminal. Internal is the ideal capacitor voltage.'),
+            panel(bars('Output voltage drop',[['Immediate',step,'mV'],['Additional',200,'mV']]),'Add the two terms','After that interval the regulator may also be delivering current.'));
+    }
+    ranges.forEach(id => el(id).addEventListener('input', draw));
+    el('smps-block').addEventListener('change', draw);
+    el('smps-test').addEventListener('change', draw);
+    draw();
+
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('debug-checks', {
+        lessonKey: 'm23l9',
+        items: [
+            "Use only the supplied service log.",
+            "Separate standby, request and power good.",
+            "Compare restart time with auxiliary takeover.",
+            "Separate capacitive droop and resistive step."
+        ]
     });
-
-    // Schematic
-    function drawSchematic() {
-        const container = document.getElementById('smps-schematic');
-        const svg = new SchematicSVG(600, 220);
-
-        // Simplified aux supply circuit
-        svg.text(30, 60, 'From Aux', {fontSize: 10});
-        svg.text(30, 75, 'Winding', {fontSize: 9, fill: '#888'});
-        svg.wire([[80, 65], [120, 65]]);
-
-        // Rectifier diode
-        svg.diode(140, 65, {horizontal: true});
-        svg.wire([[160, 65], [200, 65]]);
-
-        // Filter cap (failed)
-        svg.wire([[200, 65], [200, 90]]);
-        svg.capacitor(200, 110, {horizontal: false});
-        svg.wire([[200, 130], [200, 150]]);
-        svg.ground(200, 150);
-
-        // Red highlight on bad cap
-        svg.rect(185, 95, 30, 40, {fill: 'none', stroke: '#f44', strokeWidth: 2});
-        svg.text(225, 115, 'C15', {fontSize: 10, fill: '#f44'});
-        svg.text(225, 130, '47µF', {fontSize: 9});
-        svg.text(225, 145, 'HIGH ESR!', {fontSize: 9, fill: '#f44'});
-
-        // To PWM controller
-        svg.wire([[200, 65], [280, 65]]);
-        svg.rect(280, 45, 80, 50, {fill: 'none', stroke: '#4af'});
-        svg.text(320, 70, 'PWM', {fontSize: 10, fill: '#4af'});
-        svg.text(320, 85, 'Controller', {fontSize: 9});
-
-        // Vcc pin
-        svg.text(270, 55, 'Vcc', {fontSize: 9});
-
-        // UVLO threshold
-        svg.text(380, 60, 'UVLO: 12V', {fontSize: 9, fill: '#888'});
-        svg.text(380, 75, 'Actual: 8V', {fontSize: 9, fill: '#f44'});
-        svg.text(380, 90, '→ No Start!', {fontSize: 9, fill: '#f44'});
-
-        // ESR model
-        svg.text(100, 180, 'Capacitor ESR Model:', {fontSize: 10, fill: '#888'});
-        svg.wire([[220, 175], [250, 175]]);
-        svg.resistor(270, 175, {horizontal: true});
-        svg.text(270, 165, 'ESR', {fontSize: 9});
-        svg.wire([[290, 175], [310, 175]]);
-        svg.capacitor(330, 175, {horizontal: true});
-        svg.text(330, 165, 'C', {fontSize: 9});
-        svg.wire([[350, 175], [380, 175]]);
-
-        svg.text(420, 175, 'Good: ESR < 0.5Ω', {fontSize: 9, fill: '#4f4'});
-        svg.text(420, 190, 'Bad:  ESR = 8Ω', {fontSize: 9, fill: '#f44'});
-
-        container.innerHTML = svg.render();
-    }
-
-    // Checklist
-    function initChecklist() {
-        new ChecklistWidget('smps-checklist', {
-            title: 'SMPS Repair Checklist',
-            items: [
-                'SAFETY: Discharge main capacitor before work',
-                'Visual inspection for burn marks, swollen caps',
-                'Check fuse continuity and rating',
-                'Verify AC input and bulk DC voltage',
-                'Test standby supply (5VSB)',
-                'Check PWM controller Vcc supply',
-                'ESR test all electrolytic capacitors',
-                'Test output rectifiers for shorts',
-                'Verify optocoupler CTR if regulation issue',
-                'Load test all outputs after repair'
-            ]
-        });
-    }
-
-    // Exercises
-    function initExercises() {
-        new ExerciseWidget('smps-exercises', {
-            exercises: [
-                {
-                    question: 'A 47µF cap with 8Ω ESR at 100kHz. What ripple voltage for 10mA ripple current?',
-                    answer: '80mV',
-                    solution: 'V_ripple = I × ESR = 10mA × 8Ω = 80mV. With good cap (0.1Ω), it would be only 1mV.'
-                },
-                {
-                    question: 'PWM controller UVLO is 10V start, 8V stop. If aux supply droops to 9V during load, what happens?',
-                    answer: 'Hiccup mode (start-stop cycling)',
-                    solution: 'Controller starts at 10V, load increases, voltage drops below 8V stop threshold, controller stops, voltage recovers, cycle repeats.'
-                },
-                {
-                    question: 'Main bulk cap is 330µF. At 500W output and 85% efficiency, what ripple voltage at 120Hz?',
-                    answer: '14.5V',
-                    solution: 'Pin = 500/0.85 = 588W. I = 588/320 = 1.84A. ΔV = I/(2×f×C) = 1.84/(2×120×330µ) = 14.5V'
-                }
-            ]
-        });
-    }
-
-    update();
-    drawSchematic();
-    initChecklist();
-    initExercises();
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('debug-quiz', {
+        exercises: [
+            { id: 'm23l9-q1', type: 'numeric', question: "How long does 47 µF supply 2 mA net over a 6 V drop?",
+              expected: 141, tolerance: 0.5, unit: 'ms',
+              hint: "Divide lost charge by current.", solution: "282 µC divided by 2 mA gives 141 ms." },
+            { id: 'm23l9-q2', type: 'numeric', question: "What immediate drop appears for a 2 A step through 120 mΩ?",
+              expected: 240, tolerance: 0.5, unit: 'mV',
+              hint: "Ignore inductance.", solution: "2 A times 0.12 Ω gives 0.24 V." },
+            { id: 'm23l9-q3', type: 'numeric', question: "What additional drop occurs when 100 µF supplies 2 A for 10 µs?",
+              expected: 200, tolerance: 0.5, unit: 'mV',
+              hint: "Divide charge by capacitance.", solution: "20 µC divided by 100 µF gives 0.2 V." }
+        ]
+    });
 })();
 </script>

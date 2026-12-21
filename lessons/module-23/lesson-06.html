@@ -1,590 +1,208 @@
-<!-- Module 23, Lesson 6: Medical Instrumentation -->
 <div class="lesson-content" data-module="23" data-lesson="6">
-
     <div class="card">
         <h2>Case Study: Medical ECG Amplifier</h2>
-        <p>Design a patient-safe ECG front-end amplifier with proper isolation, low noise, and high CMRR. This scenario covers the unique challenges of medical instrumentation including safety standards and biopotential measurement.</p>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Signal</div>
-                <div class="v">0.5-5mV typical</div>
-            </div>
-            <div class="box">
-                <div class="k">Bandwidth</div>
-                <div class="v">0.05-150Hz</div>
-            </div>
-            <div class="box">
-                <div class="k">CMRR</div>
-                <div class="v">>80dB minimum</div>
-            </div>
-            <div class="box">
-                <div class="k">Isolation</div>
-                <div class="v">4kV per IEC 60601</div>
-            </div>
-        </div>
-
-        <div class="notice">
-            <strong>Safety First:</strong> Patient safety requires galvanic isolation between patient and earth ground. Leakage current must be <10µA under single fault condition. The right-leg drive actively cancels common-mode interference.
-        </div>
-    </div>
-
-    <div class="card">
-        <h3>The Scenario</h3>
-        <div style="background:#111; padding:15px; border-radius:4px;">
-            <p><strong>Requirement:</strong> Design 3-lead ECG front-end for portable monitor.</p>
-            <ul style="margin-top:10px; color:#aaa;">
-                <li>Input: Two differential electrodes + right-leg reference</li>
-                <li>Gain: 1000× total (instrumentation amp + programmable)</li>
-                <li>Noise: <2µVpp referred to input (0.05-150Hz)</li>
-                <li>CMRR: >100dB at 50/60Hz</li>
-                <li>Defibrillator protection required</li>
-                <li>Battery powered, isolated</li>
-            </ul>
-        </div>
-    </div>
-
-    <div class="card">
-        <h3>Interactive: ECG Signal Chain</h3>
-
+        <div id="picture-1"></div>
+        <p><strong>Simulation only. Never connect this circuit to a person.</strong> Model an electrocardiogram (ECG) input with synthetic voltages. The wanted signal is their difference. Disturbance shared equally by both inputs is common mode. All interactive amplitudes are peak to peak (pp).</p>
         <div class="controls">
-            <div class="c3">
-                <label for="ecg-vin">ECG Amplitude (mV)</label>
-                <input type="range" id="ecg-vin" min="0.1" max="5" step="0.1" value="1">
-                <span id="ecg-vin-val" class="mono">1.0mV</span>
-            </div>
-            <div class="c3">
-                <label for="ecg-gain">Total Gain</label>
-                <input type="range" id="ecg-gain" min="100" max="2000" step="100" value="1000">
-                <span id="ecg-gain-val" class="mono">1000</span>
-            </div>
-            <div class="c3">
-                <label for="ecg-cmrr">CMRR (dB)</label>
-                <input type="range" id="ecg-cmrr" min="60" max="120" step="5" value="100">
-                <span id="ecg-cmrr-val" class="mono">100dB</span>
-            </div>
-            <div class="c3">
-                <label for="ecg-cm">CM Interference (Vpp)</label>
-                <input type="range" id="ecg-cm" min="0" max="5" step="0.1" value="1">
-                <span id="ecg-cm-val" class="mono">1.0V</span>
-            </div>
+            <label for="ecg-vin">Difference (mV pp) <input type="range" id="ecg-vin" min="0.1" max="5" step="0.1" value="1"><span id="ecg-vin-val" class="range-value"></span></label>
+            <label for="ecg-gain">Differential gain (V/V) <input type="range" id="ecg-gain" min="100" max="2000" step="100" value="1000"><span id="ecg-gain-val" class="range-value"></span></label>
         </div>
-
-        <div class="canvas-wrap">
-            <canvas id="ecg-canvas" width="980" height="360"></canvas>
+        <div class="kv" aria-live="polite">
+            <div class="box">Signal demand <strong id="signal"></strong></div>
+            <div class="box">3 V pp linear span <strong id="limit"></strong></div>
         </div>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Output Voltage</div>
-                <div class="v mono" id="ecg-vout">—</div>
-            </div>
-            <div class="box">
-                <div class="k">CM Rejection</div>
-                <div class="v mono" id="ecg-reject">—</div>
-            </div>
-            <div class="box">
-                <div class="k">CM at Output</div>
-                <div class="v mono" id="ecg-cmout">—</div>
-            </div>
-            <div class="box">
-                <div class="k">SNR</div>
-                <div class="v mono" id="ecg-snr">—</div>
-            </div>
-        </div>
+        <p><strong>Try it.</strong> Try 5 mV at gain 1000. Look for the flat tops of the output. Restore 1 mV before adding interference.</p>
+        <details><summary>Can later filtering undo clipping?</summary><p>No. Reserve swing for offsets and interference at every stage. The display assumes a centred supply and a hard limit at ±1.5 V. Input range and internal stage limits require separate checks.</p></details>
     </div>
 
     <div class="card">
-        <h3>ECG Front-End Architecture</h3>
-        <div id="ecg-schematic"></div>
+        <h3>A volt common to both inputs</h3>
+        <div id="picture-2"></div>
+        <p>Common-mode rejection ratio (CMRR) compares differential gain with common-mode gain. At the interference frequency a rejection of D dB gives an equivalent differential input of Vcm × 10<sup>−D/20</sup>. Multiply by differential gain for the output contribution.</p>
+        <div class="controls">
+            <label for="ecg-cmrr">CMRR at 60 Hz (dB) <input type="range" id="ecg-cmrr" min="60" max="120" step="5" value="100"><span id="ecg-cmrr-val" class="range-value"></span></label>
+            <label for="ecg-cm">Common mode (V pp) <input type="range" id="ecg-cm" min="0" max="5" step="0.1" value="1"><span id="ecg-cm-val" class="range-value"></span></label>
+        </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Interference demand <strong id="leak"></strong></div>
+            <div class="box">Referred to input <strong id="equiv"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> Lower rejection from 100 to 80 dB. The residual grows tenfold. The headroom check above adds the two pp demands as a worst case.</p>
+        <details><summary>Why can a good amplifier still hum?</summary><p><strong>Holds when</strong> both inputs see equal interference within their linear range. <strong>Breaks when</strong> unequal impedances convert shared current to a differential error. Check matching and input current paths before increasing gain.</p></details>
     </div>
 
     <div class="card">
-        <h3>IEC 60601 Safety Requirements</h3>
-
-        <table class="table">
-            <tr>
-                <th>Requirement</th>
-                <th>Type CF</th>
-                <th>Implementation</th>
-            </tr>
-            <tr>
-                <td>Patient Leakage (Normal)</td>
-                <td><10µA</td>
-                <td>Isolated power, high-Z inputs</td>
-            </tr>
-            <tr>
-                <td>Patient Leakage (Single Fault)</td>
-                <td><50µA</td>
-                <td>Redundant isolation barriers</td>
-            </tr>
-            <tr>
-                <td>Isolation Voltage</td>
-                <td>4000Vrms</td>
-                <td>Reinforced isolation</td>
-            </tr>
-            <tr>
-                <td>Defibrillator Protection</td>
-                <td>360J survival</td>
-                <td>Spark gaps + current limiting</td>
-            </tr>
-            <tr>
-                <td>Input Protection</td>
-                <td>±5kV ESD</td>
-                <td>Gas discharge tubes</td>
-            </tr>
-        </table>
+        <h3>Reject the disturbance before gain</h3>
+        <div id="picture-3"></div>
+        <p>In the separate simulation below, two ideal controlled sources form the negative average of the inputs (the common-mode feedback signal) and drive a shared node through 60 kΩ. The 1 MΩ disturbance path and feedback reduce the common voltage. The high-pass stage then blocks steady differential offsets.</p>
+        <p><strong>Try it.</strong> Set both Erld feedback gains to zero. The 60 kΩ path still loads the source. Compare the result with disconnecting that path entirely.</p>
+        <details><summary>Does the simulation establish medical safety?</summary><p>No. It omits faults, isolation, leakage, input protection and feedback stability. IEC 60601-1 addresses basic safety and essential performance. Particular standards depend on intended use. IEC 60601-2-27 covers ECG monitoring within its stated scope.</p></details>
     </div>
 
-        <div class="card">
+    <div class="card">
         <h3>Build it in Circuit Toy</h3>
-        <p>The interactives above are models with the physics written into them.
-        To put this circuit in front of a real solver, build it in
-        <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-        from the table below. Node names are just labels &mdash; anything
-        sharing a name is one wire.</p>
-
-        <p><strong>ECG Instrumentation Amplifier</strong></p>
-
+        <p>Use <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> for this simulation. Repeated node names share one wire. This independent model uses <strong>peak</strong> amplitudes. VCVS means a voltage-controlled voltage source. Ground is a numerical reference. Use ideal high-impedance sensing and unity differential gain in X1.</p>
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
                 <tbody>
-                    <tr><td class="mono">Vecg+</td><td>Voltage source</td><td>sine 500&nbsp;&micro;V amplitude at 1&nbsp;Hz</td><td>from <span class="mono">inp</span> to ground</td></tr>
-                    <tr><td class="mono">Vecg-</td><td>Voltage source</td><td>sine -500&nbsp;&micro;V amplitude at 1&nbsp;Hz</td><td>from <span class="mono">inn</span> to ground</td></tr>
-                    <tr><td class="mono">Vcm</td><td>Voltage source</td><td>sine 1&nbsp;V amplitude at 60&nbsp;Hz</td><td>from <span class="mono">cm_src</span> to ground</td></tr>
-                    <tr><td class="mono">Rcouple</td><td>Resistor</td><td>1&nbsp;M&Omega; &mdash; capacitive coupling from the mains</td><td>between <span class="mono">cm_src</span> and <span class="mono">cm</span> <em>(the RLD cannot drive against an ideal source; interference reaches a patient through an impedance and that is what makes it cancellable)</em></td></tr>
-                    <tr><td class="mono">E_add_p</td><td>VCVS</td><td>gain 1</td><td>output <span class="mono">inp_cm</span> to <span class="mono">inp</span>, sensing <span class="mono">cm</span> to ground</td></tr>
-                    <tr><td class="mono">E_add_n</td><td>VCVS</td><td>gain 1</td><td>output <span class="mono">inn_cm</span> to <span class="mono">inn</span>, sensing <span class="mono">cm</span> to ground</td></tr>
-                    <tr><td class="mono">Rp</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between <span class="mono">inp_cm</span> and <span class="mono">inap</span></td></tr>
-                    <tr><td class="mono">Rn</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between <span class="mono">inn_cm</span> and <span class="mono">inan</span></td></tr>
-                    <tr><td class="mono">X1</td><td>Block (instrumentation amplifier)</td><td><span class="mono">Sub-Circuit</span>, gain 1 <em>(the numbers below depend on this: a real ECG front end puts 5&ndash;10 here and less in Egain, so the 60&nbsp;Hz is rejected before it is amplified &mdash; but the gain is then split across two stages and the reader has to track both)</em></td><td>pins <span class="mono">inap</span>, <span class="mono">inan</span>, ground, <span class="mono">out1</span></td></tr>
-                    <tr><td class="mono">Chp</td><td>Capacitor</td><td>3.20&nbsp;&micro;F</td><td>between <span class="mono">out1</span> and <span class="mono">hp1</span></td></tr>
-                    <tr><td class="mono">Rhp</td><td>Resistor</td><td>1&nbsp;M&Omega;</td><td>between <span class="mono">hp1</span> and ground</td></tr>
-                    <tr><td class="mono">Egain</td><td>Controlled source</td><td>100</td><td>output <span class="mono">out2</span> to ground, sensing <span class="mono">hp1</span> to ground</td></tr>
-                    <tr><td class="mono">Rlp</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between <span class="mono">out2</span> and <span class="mono">out</span></td></tr>
-                    <tr><td class="mono">Clp</td><td>Capacitor</td><td>106&nbsp;nF</td><td>between <span class="mono">out</span> and ground</td></tr>
-                    <tr><td class="mono">Erld1</td><td>VCVS</td><td>gain &minus;0.5</td><td>output <span class="mono">rld_a</span> to ground, sensing <span class="mono">inap</span> to ground</td></tr>
-                    <tr><td class="mono">Erld2</td><td>VCVS</td><td>gain &minus;0.5</td><td>output <span class="mono">rld</span> to <span class="mono">rld_a</span>, sensing <span class="mono">inan</span> to ground <em>(stacked, because one VCVS cannot sum two nodes; together they make &minus;1 &times; the common mode)</em></td></tr>
-                    <tr><td class="mono">Rrld_out</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between <span class="mono">rld</span> and <span class="mono">rl_electrode</span></td></tr>
-                    <tr><td class="mono">Rbody</td><td>Resistor</td><td>50&nbsp;k&Omega; &mdash; the patient, electrode to electrode</td><td>between <span class="mono">rl_electrode</span> and <span class="mono">cm</span> <em>(this is what closes the RLD loop; without it the drive electrode is not connected to anything)</em></td></tr>
+                    <tr><td>Vecg+</td><td>Voltage source</td><td>sine 500&nbsp;&micro;V amplitude at 1&nbsp;Hz</td><td>from inp to ground</td></tr>
+                    <tr><td>Vecg-</td><td>Voltage source</td><td>sine -500&nbsp;&micro;V amplitude at 1&nbsp;Hz</td><td>from inn to ground</td></tr>
+                    <tr><td>Vcm</td><td>Voltage source</td><td>sine 1&nbsp;V amplitude at 60&nbsp;Hz</td><td>from cm_src to ground</td></tr>
+                    <tr><td>Rcouple</td><td>Resistor</td><td>1&nbsp;M&Omega;</td><td>between cm_src and cm</td></tr>
+                    <tr><td>E_add_p</td><td>VCVS</td><td>gain 1</td><td>output inp_cm to inp, sensing cm to ground</td></tr>
+                    <tr><td>E_add_n</td><td>VCVS</td><td>gain 1</td><td>output inn_cm to inn, sensing cm to ground</td></tr>
+                    <tr><td>Rp</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between inp_cm and inap</td></tr>
+                    <tr><td>Rn</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between inn_cm and inan</td></tr>
+                    <tr><td>X1</td><td>Block (instrumentation amplifier)</td><td>Sub-Circuit, gain 1</td><td>pins inap, inan, ground, out1</td></tr>
+                    <tr><td>Chp</td><td>Capacitor</td><td>3.20&nbsp;&micro;F</td><td>between out1 and hp1</td></tr>
+                    <tr><td>Rhp</td><td>Resistor</td><td>1&nbsp;M&Omega;</td><td>between hp1 and ground</td></tr>
+                    <tr><td>Egain</td><td>Controlled source</td><td>100</td><td>output out2 to ground, sensing hp1 to ground</td></tr>
+                    <tr><td>Rlp</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between out2 and out</td></tr>
+                    <tr><td>Clp</td><td>Capacitor</td><td>106&nbsp;nF</td><td>between out and ground</td></tr>
+                    <tr><td>Erld1</td><td>VCVS</td><td>gain &minus;0.5</td><td>output rld_a to ground, sensing inap to ground</td></tr>
+                    <tr><td>Erld2</td><td>VCVS</td><td>gain &minus;0.5</td><td>output rld to rld_a, sensing inan to ground</td></tr>
+                    <tr><td>Rrld_out</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between rld and feedback</td></tr>
+                    <tr><td>Rreturn</td><td>Resistor</td><td>50&nbsp;k&Omega;</td><td>between feedback and cm</td></tr>
                 </tbody>
             </table>
         </div>
-
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 100&nbsp;ms in steps of 10&nbsp;&micro;s; then an <strong>AC sweep</strong> from 10&nbsp;mHz to 1&nbsp;kHz.</p>
-
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
-
+        <p>Run a transient with steps at most 0.1 ms and allow settling. Read peak amplitudes, half the steady peak-to-peak span. The 1 Hz test inputs give 1 mV differential peak. The 60 Hz common node should be about 29 mV peak. The ideal amplifier subtracts both inputs exactly regardless of the earlier CMRR slider.</p>
+        <p>The high-pass and the 10 kΩ, 106 nF low-pass have separate buffers. At 1 Hz both pass nearly all the difference. Expect about 100 mV peak at out. Use the high-pass node alone to check its corner.</p>
         <div id="m23l06-ecg"></div>
     </div>
 
     <div class="card">
-        <h3>Design Checklist</h3>
-        <div id="ecg-checklist"></div>
+        <h3>Debug checklist</h3>
+        <div id="debug-checks"></div>
     </div>
-
     <div class="card">
-        <h3>Practice Exercises</h3>
-        <div id="ecg-exercises"></div>
+        <h3>Practice exercises</h3>
+        <div id="debug-quiz"></div>
     </div>
-
-    <div class="card">
-        <div class="sources">
-            <h4>Sources</h4>
-            <ul>
-                <li><strong>IEC 60601-1</strong> &mdash; <em>Medical electrical equipment &mdash; Part 1: General requirements for basic safety and essential performance.</em> <span class="from">Applied-part classification, leakage limits and the means-of-protection framework the isolation barrier answers to.</span></li>
-                <li><strong>IEC 60601-2-25</strong> &mdash; <em>Particular requirements for electrocardiographs.</em> <span class="from">The bandwidth, CMRR and input-impedance figures used here are its requirements, not rules of thumb.</span></li>
-            </ul>
-        </div>
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.analog.com/en/resources/technical-articles/2018/02/09/03/46/mitigation-strategies-for-ecg-design-challenges.html" target="_blank" rel="noopener">Analog Devices, common-mode interference in ECG systems</a></li>
+            <li><a href="https://www.analog.com/media/en/training-seminars/design-handbooks/transducer-interfacing-handbook/Chapter4.pdf" target="_blank" rel="noopener">Analog Devices, Transducer Interfacing Handbook, §4, common-mode rejection</a></li>
+            <li><a href="https://webstore.iec.ch/en/publication/67497" target="_blank" rel="noopener">IEC 60601-1, edition 3.2, basic safety and essential performance</a></li>
+            <li><a href="https://webstore.iec.ch/en/publication/2638" target="_blank" rel="noopener">IEC 60601-2-27, scope for ECG monitoring equipment</a></li>
+            <li><a href="https://openstax.org/books/university-physics-volume-2/pages/10-summary" target="_blank" rel="noopener">OpenStax, University Physics Volume 2, §10.6, RC circuits</a></li>
+        </ul>
     </div>
-
 </div>
 
 <script>
-(function() {
-    const TEK = {ch1:'#FFFF00', ch2:'#00FFFF', ch3:'#FF66FF', ch4:'#00FF00', ref:'#888888', grid:'#444444'};
-
-    const canvas = document.getElementById('ecg-canvas');
-    const ctx = canvas.getContext('2d');
-    const W = canvas.width, H = canvas.height;
-    const mL = 80, mR = 40, mT = 40, mB = 50;
-
-    function update() {
-        const Vin = AD.num('ecg-vin') || 1;
-        const gain = AD.num('ecg-gain') || 1000;
-        const cmrr = AD.num('ecg-cmrr') || 100;
-        const cmIn = AD.num('ecg-cm') || 1;
-
-        document.getElementById('ecg-vin-val').textContent = Vin.toFixed(1) + 'mV';
-        document.getElementById('ecg-gain-val').textContent = gain;
-        document.getElementById('ecg-cmrr-val').textContent = cmrr + 'dB';
-        document.getElementById('ecg-cm-val').textContent = cmIn.toFixed(1) + 'V';
-
-        const Vout = Vin * gain / 1000; // Convert mV to V
-        const cmRejection = Math.pow(10, cmrr / 20);
-        const cmAtOutput = cmIn * gain / cmRejection;
-        const snr = 20 * Math.log10(Vout / (cmAtOutput + 0.002)); // +2mV noise floor
-
-        document.getElementById('ecg-vout').textContent = Vout.toFixed(2) + 'V';
-        document.getElementById('ecg-reject').textContent = (cmRejection / 1000).toFixed(0) + 'k:1';
-        document.getElementById('ecg-cmout').textContent = (cmAtOutput * 1000).toFixed(2) + 'mV';
-        document.getElementById('ecg-snr').textContent = snr.toFixed(1) + 'dB';
-
-        // Draw ECG waveform simulation
-        ctx.fillStyle = '#000';
-        ctx.fillRect(0, 0, W, H);
-
-        const plotW = W - mL - mR;
-        const plotH = H - mT - mB;
-
-        ctx.strokeStyle = TEK.grid;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(mL, mT, plotW, plotH);
-
-        // ECG grid (standard 5mm boxes)
-        ctx.strokeStyle = 'rgba(255,100,100,0.3)';
-        for (let i = 1; i < 10; i++) {
-            const x = mL + plotW * i / 10;
-            ctx.beginPath();
-            ctx.moveTo(x, mT);
-            ctx.lineTo(x, mT + plotH);
-            ctx.stroke();
-        }
-        for (let i = 1; i < 5; i++) {
-            const y = mT + plotH * i / 5;
-            ctx.beginPath();
-            ctx.moveTo(mL, y);
-            ctx.lineTo(mL + plotW, y);
-            ctx.stroke();
-        }
-
-        // ECG waveform (simplified PQRST)
-        ctx.strokeStyle = TEK.ch4;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-
-        const samples = 400;
-        const beats = 2.5;
-        for (let i = 0; i <= samples; i++) {
-            const t = i / samples * beats;
-            const phase = t % 1;
-
-            let ecg = 0;
-            // P wave
-            if (phase > 0.1 && phase < 0.2) {
-                ecg = 0.15 * Math.sin((phase - 0.1) * Math.PI / 0.1);
-            }
-            // QRS complex
-            if (phase > 0.25 && phase < 0.35) {
-                const qrsPhase = (phase - 0.25) / 0.1;
-                if (qrsPhase < 0.2) ecg = -0.1 * qrsPhase / 0.2;
-                else if (qrsPhase < 0.5) ecg = -0.1 + 1.1 * (qrsPhase - 0.2) / 0.3;
-                else if (qrsPhase < 0.7) ecg = 1 - 1.2 * (qrsPhase - 0.5) / 0.2;
-                else ecg = -0.2 + 0.2 * (qrsPhase - 0.7) / 0.3;
-            }
-            // T wave
-            if (phase > 0.45 && phase < 0.65) {
-                ecg = 0.3 * Math.sin((phase - 0.45) * Math.PI / 0.2);
-            }
-
-            // Add interference (visible as ripple)
-            const interference = (cmIn / cmRejection) * Math.sin(2 * Math.PI * 60 * t * 0.5);
-
-            const amplitude = Vin / 2; // Normalize to mV
-            const value = (ecg * amplitude + interference) / 2.5 + 0.5;
-            const x = mL + plotW * i / samples;
-            const y = mT + plotH * (1 - value);
-
-            if (i === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-
-        // Labels
-        ctx.fillStyle = '#fff';
-        ctx.font = '12px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText('Time (s)', mL + plotW/2, H - 10);
-        ctx.fillText('ECG Waveform with CM Interference', mL + plotW/2, 20);
-
-        // Scale markers
-        ctx.font = '10px monospace';
-        ctx.fillStyle = '#888';
-        ctx.textAlign = 'left';
-        ctx.fillText('1mV', mL + 5, mT + plotH * 0.3);
-        ctx.fillText('0', mL + 5, mT + plotH * 0.5);
-    }
-
-    ['ecg-vin', 'ecg-gain', 'ecg-cmrr', 'ecg-cm'].forEach(id => {
-        document.getElementById(id).addEventListener('input', update);
-    });
-
-    // Schematic
-    function drawSchematic() {
-        const container = document.getElementById('ecg-schematic');
-        const svg = new SchematicSVG(620, 300);
-
-        // Electrode inputs
-        svg.text(20, 80, 'LA', {fontSize: 10, fill: '#f44'});
-        svg.text(20, 120, 'RA', {fontSize: 10, fill: '#ff0'});
-        svg.text(20, 200, 'RL', {fontSize: 10, fill: '#4f4'});
-
-        svg.wire([[40, 80], [80, 80]]);
-        svg.wire([[40, 120], [80, 120]]);
-        svg.wire([[40, 200], [80, 200]]);
-
-        // Protection resistors
-        svg.resistor(100, 80, {horizontal: true});
-        svg.resistor(100, 120, {horizontal: true});
-        svg.text(100, 65, '10kΩ', {fontSize: 9});
-        svg.text(100, 135, '10kΩ', {fontSize: 9});
-
-        // ESD protection
-        svg.wire([[120, 80], [150, 80]]);
-        svg.wire([[120, 120], [150, 120]]);
-        svg.wire([[150, 80], [150, 95]]);
-        svg.wire([[150, 120], [150, 105]]);
-        svg.text(160, 100, 'ESD', {fontSize: 8, fill: '#888'});
-
-        // Instrumentation amplifier
-        svg.wire([[150, 80], [200, 80]]);
-        svg.wire([[150, 120], [200, 120]]);
-
-        svg.rect(200, 60, 80, 80, {fill: 'none', stroke: '#4af'});
-        svg.text(240, 95, 'INA', {fontSize: 12, fill: '#4af'});
-        svg.text(240, 110, 'G=10', {fontSize: 9});
-
-        svg.wire([[280, 100], [320, 100]]);
-
-        // High-pass filter (0.05Hz)
-        svg.capacitor(340, 100, {horizontal: true});
-        svg.text(340, 85, '0.05Hz', {fontSize: 9, fill: '#888'});
-        svg.wire([[360, 100], [400, 100]]);
-
-        // Second gain stage
-        svg.rect(400, 80, 60, 40, {fill: 'none', stroke: '#4af'});
-        svg.text(430, 105, 'G=100', {fontSize: 9});
-        svg.wire([[460, 100], [500, 100]]);
-
-        // Low-pass filter (150Hz)
-        svg.wire([[500, 100], [500, 130]]);
-        svg.capacitor(500, 150, {horizontal: false});
-        svg.wire([[500, 170], [500, 180]]);
-        svg.ground(500, 180);
-        svg.text(515, 150, '150Hz', {fontSize: 9, fill: '#888'});
-
-        // Output to ADC
-        svg.wire([[500, 100], [580, 100]]);
-        svg.text(590, 105, 'ADC', {fontSize: 10});
-
-        // Right-leg drive
-        svg.wire([[240, 140], [240, 180], [160, 180]]);
-        svg.opAmp(130, 190, {mirror: true});
-        svg.text(130, 220, 'RLD', {fontSize: 9});
-        svg.wire([[105, 190], [80, 190], [80, 200]]);
-
-        // Isolation barrier (dashed line)
-        svg.line(180, 40, 180, 260, {stroke: '#f44', strokeDasharray: '5,5', strokeWidth: 2});
-        svg.text(185, 250, 'ISOLATION', {fontSize: 10, fill: '#f44'});
-        svg.text(185, 265, '4kV', {fontSize: 9, fill: '#888'});
-
-        // Isolated power
-        svg.text(60, 250, 'Isolated', {fontSize: 9, fill: '#888'});
-        svg.text(60, 265, 'Power', {fontSize: 9, fill: '#888'});
-
-        container.innerHTML = svg.render();
-    }
-
-    // Checklist
-    function initChecklist() {
-        new ChecklistWidget('ecg-checklist', {
-            title: 'Medical ECG Design Checklist',
-            items: [
-                'IEC 60601-1 patient leakage requirements met',
-                'Defibrillator protection with fast recovery',
-                'ESD protection for electrode disconnect',
-                'CMRR >100dB at 50/60Hz mains frequency',
-                'Right-leg drive reduces CM interference',
-                'Input protection resistors limit fault current',
-                'Isolated power supply for patient circuit',
-                'Lead-off detection implemented'
-            ]
-        });
-    }
-
-    // Exercises
-    function initExercises() {
-        new ExerciseWidget('ecg-exercises', {
-            exercises: [
-                {
-                    question: 'An ECG amp has 100dB CMRR. If 2V common-mode is present, how much appears differentially?',
-                    answer: '20µV',
-                    solution: 'CMRR = 100dB = 100,000. Differential = CM/CMRR = 2V/100000 = 20µV'
-                },
-                {
-                    question: 'Input bias current is 1nA through 10kΩ protection resistor. What offset voltage results?',
-                    answer: '10µV',
-                    solution: 'V = I × R = 1nA × 10kΩ = 10µV. With mismatched currents, this causes differential offset.'
-                },
-                {
-                    question: 'Patient leakage limit is 10µA. What minimum isolation resistance is needed at 240Vrms mains?',
-                    answer: '24MΩ',
-                    solution: 'R = V/I = 240V/10µA = 24MΩ. Add safety margin—typically design for 100MΩ minimum.'
-                }
-            ]
-        });
-    }
-
-    update();
-    drawSchematic();
-    initChecklist();
-    initExercises();
-})();
-</script>
-
-<script>
-/* What a correct build reads, and what to do to it next. Every number
-   below is derived from the values in the build table above - if it cannot
-   be derived from what is on this page, it does not belong here. */
 (function () {
-    if (typeof SimCheckWidget === 'undefined') return;
-    new SimCheckWidget('m23l06-ecg', {
+    'use strict';
+    if (!window.GridArt || !window.ComponentModels) return;
+    const A = window.GridArt, K = A.INK;
+    const el = id => document.getElementById(id);
+    const v = id => +el(id).value;
+    const put = (id, s) => { el(id).textContent = s; };
+    const show = (id, x, unit) => put(id, Number(x.toFixed(4)) + ' ' + unit);
+    const panel = (svg, title, text) => ({ svg, title, text });
+    const view = (i, ...items) => A.panels('picture-' + i, items);
+    const art = (title, ...marks) => A.svg(300, 180, title, ...marks);
+    const txt = (x, y, s, color = K.text) => A.text(x, y, s, { size: 14, color });
+    const line = (a, b, x, y, color = K.wire, arrow) => A.line(a, b, x, y, { color, width: 2, arrow });
+    const block = (x, y, w, h, color = K.steel) => A.rect(x, y, w, h, { color, fill: K.fill });
+    const clip = x => Math.min(1, Math.max(0, x));
+    // Keep the stages in signal order on a narrow screen.
+    function flow(title, stages) {
+        return art(title, stages.map((name,i)=>[
+            block(21,9+61*i,258,38,i===1?K.wire:K.steel), txt(150,33+61*i,name),
+            i<2 && line(150,47+61*i,150,70+61*i,K.ok,'end')
+        ]));
+    }
+    function bars(title, rows) {
+        const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
+        return art(title, txt(150,21,title), rows.map(([name,x,unit],i)=>[
+            txt(150,53+62*i,name+'   '+Number(x.toPrecision(4))+' '+unit),
+            A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:i?K.warn:K.wire})
+        ]));
+    }
+
+    // Normalized ordinate, increasing upward. Each plot supplies its time span.
+    function traces(title, curves, caption) {
+        return art(title,txt(150,21,title),line(20,136,280,136,K.steel),
+            [0,1,2,3,4].map(i=>line(20+65*i,40,20+65*i,136,K.faint)),
+            curves.map((f,i)=>A.poly(Array.from({length:321},(_,j)=>[20+260*j/320,136-96*f(j/320)]),
+                {color:[K.wire,K.warn,K.violet][i],width:2})),txt(150,165,caption));
+    }
+
+    const ranges = ["ecg-vin","ecg-gain","ecg-cmrr","ecg-cm"];
+    function draw() {
+        ranges.forEach(id => put(id + '-val', el(id).value));
+        const gain=v('ecg-gain'), signal=v('ecg-vin')*gain/1000;
+        const err=v('ecg-cm')/10**(v('ecg-cmrr')/20), leak=err*gain;
+        const warn=signal>3?'Signal clips':signal+leak>3?'Possible clipping':'Within output span';
+        show('signal',signal,'V pp');
+        show('leak',leak*1000,'mV pp');
+        show('equiv',err*1e6,'µV pp');
+        put('limit',warn);
+        view(1,panel(flow('Synthetic ECG channels',['A = common + half signal','B = common − half signal','Subtract B from A']),'Differential input','Common voltage cancels in ideal subtraction.'),
+            panel(traces('Signal alone, ±1.5 V',[t=>clip(.5+signal*Math.sin(2*Math.PI*t)/6)],'One synthetic cycle'),'Output after limiting','Interference is excluded from this trace.'));
+        view(2,panel(bars('Input comparison',[['Wanted',v('ecg-vin')*1000,'µV'],['Residual',err*1e6,'µV']]),'Peak to peak','The residual may be too small to see. Read the value below.'),
+            panel(bars(warn,[['Worst sum',signal+leak,'V'],['Span',3,'V']]),'Aligned extrema','A conservative bound for a centred signal.'));
+        view(3,panel(bars('Common voltage at 60 Hz',[['Drive zero',1000*60/1060,'mV'],['Feedback on',1000*60/2060,'mV']]),'Fixed lab case, peak units','The drive moves opposite the shared node, doubling current in the return path for the same node voltage.'),
+            panel(ComponentModels.diagram({
+            width: 300, height: 190, title: "DC removal after subtraction",
+            parts: [
+                {key: "port", x: 36, y: 42, label: "Diff", rotate: 180, labelPos: "bottom"},
+                {key: "capacitor", x: 105, y: 42, label: "3.2 µF", labelPos: "bottom"},
+                {key: "resistor", x: 175, y: 96, label: "1 MΩ", rotate: 90, labelPos: "right"},
+                {key: "port", x: 254, y: 42, label: "HP", labelPos: "bottom"},
+                {key: "ground", x: 175, y: 156}
+            ],
+            wires: [
+                [[51,42],[80,42]],
+                [[130,42],[239,42]],
+                [[175,42],[175,71]],
+                [[175,121],[175,156]]
+            ], dots: [[175,42]]
+        }),'High-pass output HP','RC is 3.2 s. Its one-pole corner is 1/(2πRC), about 0.050 Hz.'));
+    }
+    ranges.forEach(id => el(id).addEventListener('input', draw));
+    draw();
+
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('debug-checks', {
+        lessonKey: 'm23l6',
+        items: [
+            "Use synthetic sources exclusively.",
+            "Distinguish difference from average.",
+            "Check peak versus peak-to-peak units.",
+            "Budget residual interference and headroom separately."
+        ]
+    });
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('debug-quiz', {
+        exercises: [
+            { id: 'm23l6-q1', type: 'numeric', question: "At 100 dB rejection and gain 1000, what output interference comes from 1 V pp common mode?",
+              expected: 10, tolerance: 0.05, unit: 'mV',
+              hint: "Divide by 100000 before applying gain.", solution: "10 µV pp at the input becomes 10 mV pp." },
+            { id: 'm23l6-q2', type: 'numeric', question: "Two opposing 0.5 mV peak sines share a frequency. Find their differential peak.",
+              expected: 1, tolerance: 0.005, unit: 'mV',
+              hint: "Subtract the negative peak.", solution: "The two magnitudes add." },
+            { id: 'm23l6-q3', type: 'numeric', question: "What is the one-pole corner with a time constant of 3.2 seconds?",
+              expected: 0.04974, tolerance: 0.0001, unit: 'Hz',
+              hint: "Use the reciprocal of 2π times the time constant.", solution: "The corner is about 0.04974 Hz." }
+        ]
+    });
+    if (typeof SimCheckWidget !== 'undefined') new SimCheckWidget('m23l06-ecg', {
         id: 'm23l06-ecg',
-        title: 'Half a millivolt under a volt of mains',
-        intro: 'This is the hardest measurement in the course: a 500&nbsp;&micro;V signal ' +
-               'sitting under a 60&nbsp;Hz interference two thousand times larger. Check ' +
-               'the interference first, at the electrodes, so you know what the rest of ' +
-               'the chain is up against &mdash; and then check it again after the ' +
-               'right-leg drive, which is the only stage that actually removes it.',
+        title: 'Test subtraction and common feedback separately',
+        intro: 'For the timed measurements use peak amplitudes. For the high-pass corner use the ratio of hp1 to out1.',
         probes: [
-            { id: 'cm_raw', label: 'V(cm_src) — the mains interference before anything',
-              expect: '1.000', unit: 'V peak', tol: 0.02,
-              why: 'A volt of 60&nbsp;Hz, capacitively coupled from the room. This is not ' +
-                   'pessimistic: a person standing near mains wiring is a plate of a ' +
-                   'capacitor, and the resulting common-mode voltage on the body is ' +
-                   'routinely volts. <strong>The signal you want is 500&nbsp;&micro;V, so ' +
-                   'the interference is 2000 times bigger</strong> &mdash; 66&nbsp;dB of ' +
-                   'unwanted signal to get rid of before anything else can happen.' },
-            { id: 'cm_driven', label: 'V(cm) — the common mode at the body, with the RLD running',
-              expect: '29', unit: 'mV peak', tol: 4,
-              why: 'The right-leg drive senses the common mode at the two input ' +
-                   'electrodes, inverts it, and pushes it back into the patient through ' +
-                   '60&nbsp;k&Omega;. Against the 1&nbsp;M&Omega; of coupling impedance ' +
-                   'that is a divider of (1/1M)/(1/1M&nbsp;+&nbsp;2/60k) = 0.0291, so ' +
-                   '<strong>1&nbsp;V becomes 29&nbsp;mV: 30.7&nbsp;dB of ' +
-                   'reduction</strong>. Note where it happens &mdash; the interference is ' +
-                   'cancelled <em>at the patient</em>, before the amplifier sees it, which ' +
-                   'is the only place it can be cancelled without also being amplified.</p>' +
-                   '<p>Read the 2 in that expression carefully, because it is doing more ' +
-                   'work than it looks. It is (1&nbsp;+&nbsp;G) with a drive gain of 1, and ' +
-                   'the two terms are different things: one is the drive path simply ' +
-                   '<em>existing</em> as 60&nbsp;k&Omega; to ground, and one is the ' +
-                   'amplifier actively driving it. The first experiment separates them, and ' +
-                   'the split is not the one most people would guess.' },
-            { id: 'sig', label: 'V(inap, inan) — the differential ECG at the amplifier',
-              expect: '1.000', unit: 'mV peak', tol: 0.05,
-              why: '&plusmn;500&nbsp;&micro;V from the two electrodes is 1&nbsp;mV ' +
-                   'differential, and <strong>the RLD has not touched it</strong>. That is ' +
-                   'the whole trick: the drive is derived from the <em>average</em> of the ' +
-                   'two inputs, so it is blind to their difference by construction. It can ' +
-                   'be turned up hard without ever attenuating the signal.' },
-            { id: 'out', label: 'V(out) — the amplified ECG',
-              expect: '100', unit: 'mV peak', tol: 10,
-              why: '1&nbsp;mV through the instrumentation amplifier and then ' +
-                   '&times;100 in the second stage. Getting a millivolt to a hundred is the ' +
-                   'easy part of this circuit; everything difficult happened before the ' +
-                   'first stage.' },
-            { id: 'hp', label: '−3 dB corner of the high-pass (Chp with Rhp)',
-              expect: '0.05', unit: 'Hz', tol: 0.01,
-              why: '1/(2&pi;&nbsp;&times;&nbsp;1&nbsp;M&Omega;&nbsp;&times;&nbsp;3.2&nbsp;&micro;F) ' +
-                   '= <strong>0.05&nbsp;Hz</strong>, which is the standard diagnostic ECG ' +
-                   'lower limit and not an arbitrary choice. It has to be that low because ' +
-                   'the ST segment is nearly DC and clinicians read its displacement; put ' +
-                   'the corner at 1&nbsp;Hz to settle faster and you distort exactly the ' +
-                   'feature a cardiologist is looking at. The cost is that a 3.2&nbsp;&micro;F ' +
-                   'capacitor charging through 1&nbsp;M&Omega; takes <strong>seconds</strong> ' +
-                   'to recover from an electrode movement, which is why a real ECG has a ' +
-                   'fast-recovery path that shorts it after a saturation.' }
+            { id: 'cm_raw', label: 'V(cm_src)', expect: '1.000', unit: 'V peak', tol: 0.02, why: 'The 60 Hz source sets this amplitude.' },
+            { id: 'cm_driven', label: 'V(cm)', expect: '29', unit: 'mV peak', tol: 4, why: 'The fraction is 60 / (60 + 2000) for resistances in kilohms and unity negative feedback drive.' },
+            { id: 'sig', label: 'V(inap, inan)', expect: '1.000', unit: 'mV peak', tol: 0.05, why: 'Two opposing 500 µV signals add in subtraction.' },
+            { id: 'out', label: 'V(out)', expect: '100', unit: 'mV peak', tol: 10, why: 'Gain 100 with small filter loss at 1 Hz.' },
+            { id: 'hp', label: 'High-pass corner', expect: '0.05', unit: 'Hz', tol: 0.01, why: 'Use the 3.2 second time constant.' }
         ],
         experiments: [
-            { action: 'Disable the right-leg drive: set both Erld gains to 0, leaving the ' +
-                      'electrode connected. Then a second run with Rrld_out and Rbody ' +
-                      'removed as well.',
-              expect: 'Gains to zero gives <strong>56.6 mV</strong>, not 1 V. Removing the ' +
-                      'electrode gives the full <strong>1 V</strong>.',
-              why: 'Do both, because the difference between them is the honest accounting ' +
-                   'and it is not flattering to the drive. With the gains at zero the ' +
-                   'amplifier output is held at 0&nbsp;V, so the 60&nbsp;k&Omega; path to ' +
-                   'the patient is still there and is now simply a resistor to ground. ' +
-                   'Against the 1&nbsp;M&Omega; coupling impedance that alone divides the ' +
-                   'interference to 56.6&nbsp;mV &mdash; <strong>24.9&nbsp;dB of the ' +
-                   'headline 30.7 is passive loading, and only 5.8&nbsp;dB is the active ' +
-                   'drive</strong>. Pull the electrode off and you get the real baseline ' +
-                   'of 1&nbsp;V.</p><p>That is worth knowing before quoting an RLD figure. ' +
-                   'Most of what a low-impedance connection to the patient buys you, it ' +
-                   'buys by being low impedance; the amplifier multiplies that by roughly ' +
-                   '(1+gain) and the gain here is 1. Raising it is the next experiment, and ' +
-                   'so is the reason you cannot raise it far.</p><p>Note also what does ' +
-                   '<em>not</em> change: V(out). With ideal amplifiers the INA rejects ' +
-                   'common mode perfectly, so <strong>the simulation says the RLD is ' +
-                   'unnecessary</strong>. A real INA at 90&nbsp;dB CMRR leaks 32&nbsp;&micro;V ' +
-                   'of a 1&nbsp;V common mode into a 1&nbsp;mV signal &mdash; 3% distortion ' +
-                   'at 60&nbsp;Hz &mdash; and a volt of common mode can swing the inputs out ' +
-                   'of range entirely.' },
-            { action: 'Mismatch the electrodes: make Rp 10 kΩ and Rn 60 kΩ, which is an ' +
-                      'ordinary difference between a fresh gel electrode and a drying one.',
-              expect: '<strong>Nothing changes</strong> — and on hardware this is the single ' +
-                      'most common reason a recording is unusable.',
-              why: 'The mechanism is real and this netlist cannot show it, which is worth ' +
-                   'understanding rather than working around. Rp and Rn feed an ideal INA ' +
-                   'input and an ideal VCVS sense terminal, both of which draw exactly zero ' +
-                   'current &mdash; so any resistance in series with them drops exactly zero ' +
-                   'volts, and 10&nbsp;k against 60&nbsp;k is indistinguishable from ' +
-                   '10&nbsp;k against 10&nbsp;k.</p><p>What converts common mode into ' +
-                   'differential on a real patient is those resistances working against ' +
-                   '<em>capacitance</em> to form two unequal dividers: the amplifier\'s own ' +
-                   'input capacitance, the cable\'s, and the body\'s. Unequal RC means ' +
-                   'unequal phase shift, and the difference between two differently delayed ' +
-                   'copies of the same interference is a genuine differential signal that no ' +
-                   'common-mode rejection can touch. <strong>To see it here you would have ' +
-                   'to add a capacitor from each of inap and inan to ground</strong> &mdash; ' +
-                   'try 100&nbsp;pF and 100&nbsp;pF first, then 100 and 150.</p><p>This is ' +
-                   'why the clinical fix for a noisy trace is to re-prep the skin rather than ' +
-                   'to adjust the machine, and why electrode impedance is something ECG ' +
-                   'front ends measure continuously rather than assume.' },
-            { action: 'Turn the RLD up: make both Erld gains −2 instead of −0.5.',
-              expect: 'Rejection improves to <strong>38.5 dB</strong> — 11.9 mV — and it ' +
-                      'does <strong>not</strong> oscillate here, however far you push it.',
-              why: 'Take both halves of that. The improvement is real and follows the ' +
-                   '(1+2G) divider: four times the gain buys another 8&nbsp;dB, and you can ' +
-                   'keep going.</p><p>The stability limit is real too, and this netlist ' +
-                   'cannot express it. Every element in the RLD loop here is a resistor or a ' +
-                   'memoryless VCVS: <strong>zero poles, zero phase shift at any frequency, ' +
-                   'unconditionally stable</strong>. A model with no energy storage cannot ' +
-                   'oscillate no matter what you set the gain to, so a stable answer here is ' +
-                   'evidence about the model rather than about the design.</p><p>On a patient ' +
-                   'the loop encircles the body\'s capacitance, the electrode impedances and ' +
-                   'the amplifier\'s own bandwidth, and the accumulated phase turns negative ' +
-                   'feedback positive somewhere. <strong>An RLD is a stability problem before ' +
-                   'it is a rejection problem</strong>, which is why real designs put a ' +
-                   'deliberate low-pass in the drive path, and why the standard caps the ' +
-                   'current that may be delivered into a patient regardless. To make this ' +
-                   'circuit capable of showing it, give the drive path a pole &mdash; a ' +
-                   'capacitor from rld to ground &mdash; and give the body one too.' },
-            { action: 'Look at the amplitudes at each node in order: cm_src, cm, inap–inan, ' +
-                      'out1, out.',
-              expect: '1 V, 29 mV, 1 mV, then rising.',
-              why: 'Worth doing as a single list because it shows where the work is done. ' +
-                   'The interference falls by 30&nbsp;dB before the first active stage and ' +
-                   'the signal is untouched; everything after that is gain, which amplifies ' +
-                   'both equally and improves nothing. <strong>Signal-to-interference ratio ' +
-                   'is decided entirely at the front end</strong> &mdash; every stage after ' +
-                   'the first can only preserve it or make it worse, and this is the general ' +
-                   'principle behind putting the LNA first in a receiver and the ' +
-                   'preamplifier inside the microphone.' }
+            { action: 'Set both feedback gains to zero.', expect: '56.6 mV peak at cm.', why: 'The remaining divider gives 60 / 1060.' },
+            { action: 'Open the return path in simulation.', expect: '1 V peak at cm.', why: 'With ideal inputs the disturbance source is unloaded.' },
+            { action: 'Restore the original circuit and change Rn to 60 kΩ.', expect: 'No change for ideal infinite input impedance.', why: 'Finite input current would create an unequal drop.' }
         ]
     });
 })();

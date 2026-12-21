@@ -1,310 +1,187 @@
-<!-- Module 23, Lesson 1: Multi-Rail Power Sequencing -->
 <div class="lesson-content" data-module="23" data-lesson="1">
-
     <div class="card">
         <h2>Multi-Rail Power Sequencing</h2>
-        <p>Complex ICs like FPGAs and SoCs require multiple voltage rails that must power up in specific order. Incorrect sequencing can cause latch-up, excessive current, or damage.</p>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Typical Order</div>
-                <div class="v">Core → Aux → I/O</div>
-            </div>
-            <div class="box">
-                <div class="k">Monotonic Rise</div>
-                <div class="v">No dips during ramp</div>
-            </div>
-            <div class="box">
-                <div class="k">Ramp Rate</div>
-                <div class="v">Controlled slew (V/ms)</div>
-            </div>
-        </div>
-
-        <div class="notice">
-            <strong>Key Insight:</strong> I/O rails must not exceed core voltage during startup to prevent internal ESD structures from forward-biasing. Check the device datasheet for specific sequencing requirements.
-        </div>
-    </div>
-
-    <div class="card">
-        <h3>Interactive: Power-Up Sequence</h3>
-
+        <div id="picture-1"></div>
+        <p>A processor board has three supplies, or rails. Core feeds the logic, Aux powers auxiliary circuits and I/O powers the interface pins. For <em>this board</em> the next ramp may start once the preceding rail reaches its target. Both delays are measured from one start to the next. Different chips may allow overlap or require tracking.</p>
         <div class="controls">
-            <div class="c3">
-                <label for="seq-delay1">Core→Aux Delay (ms)</label>
-                <input type="range" id="seq-delay1" min="0" max="20" step="1" value="5">
-                <span id="seq-delay1-val" class="mono">5ms</span>
-            </div>
-            <div class="c3">
-                <label for="seq-delay2">Aux→I/O Delay (ms)</label>
-                <input type="range" id="seq-delay2" min="0" max="20" step="1" value="10">
-                <span id="seq-delay2-val" class="mono">10ms</span>
-            </div>
-            <div class="c3">
-                <label for="seq-ramp">Ramp Time (ms)</label>
-                <input type="range" id="seq-ramp" min="0.5" max="10" step="0.5" value="2">
-                <span id="seq-ramp-val" class="mono">2ms</span>
-            </div>
+            <label for="seq-delay1">Core to auxiliary (ms) <input type="range" id="seq-delay1" min="0" max="20" step="1" value="5"><span id="seq-delay1-val" class="range-value"></span></label>
+            <label for="seq-delay2">Auxiliary to I/O (ms) <input type="range" id="seq-delay2" min="0" max="20" step="1" value="10"><span id="seq-delay2-val" class="range-value"></span></label>
         </div>
-
-        <div class="canvas-wrap">
-            <canvas id="seq-canvas" width="980" height="300"></canvas>
+        <div class="kv" aria-live="polite">
+            <div class="box">Last ramp ends <strong id="finish"></strong></div>
+            <div class="box">Board requirement <strong id="order"></strong></div>
         </div>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Total Startup</div>
-                <div class="v mono" id="seq-total">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Core Ramp Rate</div>
-                <div class="v mono" id="seq-rate">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Sequence Status</div>
-                <div class="v mono" id="seq-status">—</div>
-            </div>
-        </div>
+        <p><strong>Try it.</strong> Start the auxiliary rail at 1 ms. The core is only halfway up at the default ramp time.</p>
+        <details><summary>Does starting first guarantee finishing before the next start?</summary><p>No. Compare each delay with the preceding rise time. Equality just meets this ideal requirement with zero timing margin.</p></details>
     </div>
 
     <div class="card">
-        <h3>Sequencing Methods</h3>
-
-        <table class="table">
-            <tr>
-                <th>Method</th>
-                <th>Complexity</th>
-                <th>Notes</th>
-            </tr>
-            <tr>
-                <td>RC Delay</td>
-                <td>Low</td>
-                <td>Simple, but imprecise timing</td>
-            </tr>
-            <tr>
-                <td>Voltage Supervisor</td>
-                <td>Medium</td>
-                <td>Releases next rail when first is good</td>
-            </tr>
-            <tr>
-                <td>Sequencer IC</td>
-                <td>Medium</td>
-                <td>TPS382x, MAX16000 families</td>
-            </tr>
-            <tr>
-                <td>PMIC</td>
-                <td>Integrated</td>
-                <td>Complete solution for complex systems</td>
-            </tr>
-        </table>
+        <h3>One clock for all three rails</h3>
+        <div id="picture-2"></div>
+        <p>Ramp time here spans zero to target. The rate is the target divided by that time. For the core that is 1.2 V in 2 ms, or 0.6 V/ms at the starting settings. A power-good output reports a voltage crossing, often before the ramp ends. Its delay also counts.</p>
+        <div class="controls">
+            <label for="seq-ramp">Shared ramp (ms) <input type="range" id="seq-ramp" min="0.5" max="10" step="0.5" value="2"><span id="seq-ramp-val" class="range-value"></span></label>
+        </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Core slope <strong id="slew"></strong></div>
+            <div class="box">Smallest gap after a ramp <strong id="guard"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> Return the delays to 5 and 10 ms. Increase the ramp past 5 ms and locate the first overlap.</p>
+        <details><summary>Can a 90% power-good flag alone meet the rule?</summary><p><strong>Holds when</strong> a linear ramp is assumed for the crossing estimate. At 2 ms the flag arrives at 1.8 ms. <strong>Breaks when</strong> a rail stalls under current limit. Qualify actual rail voltage and add the specified margin.</p></details>
     </div>
 
-        <div class="card">
+    <div class="card">
+        <h3>A timer cannot observe a failed rail</h3>
+        <div id="picture-3"></div>
+        <p>A resistor and capacitor (RC) can delay an enable input. With a step and an empty capacitor the fraction charged after time t is 1 − exp(−t/RC). Check both power-up and shutdown against the device limits, including unpowered pins driven by other rails.</p>
+        <p><strong>Try it.</strong> Compare a timer that starts on command with a sequencer waiting for a valid supply. Imagine the converter never starts.</p>
+        <details><summary>What sets the delay error?</summary><p>Resistor, capacitance and input threshold limits all matter. Leakage, residual charge on restart and a slowly rising drive change the curve. Use a sequencer with fault handling when a timer cannot bound it.</p></details>
+    </div>
+
+    <div class="card">
         <h3>Build it in Circuit Toy</h3>
-        <p>The interactives above are models with the physics written into them.
-        To put this circuit in front of a real solver, build it in
-        <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-        from the table below. Node names are just labels &mdash; anything
-        sharing a name is one wire.</p>
-
-        <p><strong>Power Sequencing with RC Delay</strong></p>
-
+        <p>Use <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> for this simulation. Repeated node names share one wire. Model the timer alone.</p>
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
                 <tbody>
-                    <tr><td class="mono">VIN</td><td>Voltage source</td><td>pulse 0&nbsp;V to 5&nbsp;V, period 1&nbsp;s</td><td>from <span class="mono">vin</span> to ground</td></tr>
-                    <tr><td class="mono">Xcore</td><td>Block (regulator)</td><td><span class="mono">Sub-Circuit</span></td><td>pins <span class="mono">vin</span>, <span class="mono">vin</span>, <span class="mono">vcore</span> <em>(the core rail is always on &mdash; its enable is the input itself)</em></td></tr>
-                    <tr><td class="mono">Xaux</td><td>Block (regulator)</td><td><span class="mono">Sub-Circuit</span></td><td>pins <span class="mono">vin</span>, <span class="mono">aux_en</span>, <span class="mono">vaux</span></td></tr>
-                    <tr><td class="mono">Xio</td><td>Block (regulator)</td><td><span class="mono">Sub-Circuit</span></td><td>pins <span class="mono">vin</span>, <span class="mono">io_en</span>, <span class="mono">vio</span></td></tr>
-                    <tr><td class="mono">R1</td><td>Resistor</td><td>100&nbsp;k&Omega;</td><td>between <span class="mono">vcore</span> and <span class="mono">aux_en</span> <em>(driven by the rail, not by the input)</em></td></tr>
-                    <tr><td class="mono">C1</td><td>Capacitor</td><td>100&nbsp;nF</td><td>between <span class="mono">aux_en</span> and ground</td></tr>
-                    <tr><td class="mono">R2</td><td>Resistor</td><td>100&nbsp;k&Omega;</td><td>between <span class="mono">vaux</span> and <span class="mono">io_en</span> <em>(from the aux RAIL, not from the first RC&rsquo;s capacitor &mdash; cascading RCs into each other makes neither delay what its components say)</em></td></tr>
-                    <tr><td class="mono">C2</td><td>Capacitor</td><td>100&nbsp;nF</td><td>between <span class="mono">io_en</span> and ground</td></tr>
+                    <tr><td>V1</td><td>Voltage source</td><td>pulse 0 to 3.3 V, high 50 ms, period 100 ms</td><td>from step to ground</td></tr>
+                    <tr><td>R1</td><td>Resistor</td><td>10 kΩ</td><td>between step and en</td></tr>
+                    <tr><td>C1</td><td>Capacitor</td><td>1 µF</td><td>between en and ground</td></tr>
                 </tbody>
             </table>
         </div>
-
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 30&nbsp;ms in steps of 10&nbsp;&micro;s.</p>
-        <p><strong>What to watch:</strong> <span class="mono">V(vcore)</span>, <span class="mono">V(vaux)</span>, <span class="mono">V(vio)</span>.</p>
-
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
+        <p>Start discharged. Plot en for 40 ms after a fast rising edge. Expect 1.65 V about 6.93 ms after the edge and 2.09 V after 10 ms. Double R1 and check the crossing again.</p>
     </div>
 
     <div class="card">
-        <h3>Verification Checklist</h3>
-        <div id="checklist-container"></div>
+        <h3>Debug checklist</h3>
+        <div id="debug-checks"></div>
     </div>
-
     <div class="card">
-        <h3>Practice Exercise</h3>
-        <div id="exercise-container"></div>
+        <h3>Practice exercises</h3>
+        <div id="debug-quiz"></div>
     </div>
-
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.ti.com/lit/an/slyt598/slyt598.pdf" target="_blank" rel="noopener">TI SLYT598, sequencing with enable and power good</a></li>
+            <li><a href="https://openstax.org/books/university-physics-volume-2/pages/10-summary" target="_blank" rel="noopener">OpenStax, University Physics Volume 2, §10.6, RC circuits</a></li>
+        </ul>
+    </div>
 </div>
 
 <script>
-(function() {
-    const canvas = document.getElementById('seq-canvas');
-    const ctx = canvas.getContext('2d');
-
-    function update() {
-        const delay1 = AD.num('seq-delay1');
-        const delay2 = AD.num('seq-delay2');
-        const ramp = AD.num('seq-ramp');
-
-        document.getElementById('seq-delay1-val').textContent = delay1 + 'ms';
-        document.getElementById('seq-delay2-val').textContent = delay2 + 'ms';
-        document.getElementById('seq-ramp-val').textContent = ramp + 'ms';
-
-        const total = delay1 + delay2 + 3 * ramp;
-        const rampRate = 1.2 / ramp; // Core is 1.2V
-
-        document.getElementById('seq-total').textContent = total.toFixed(1) + 'ms';
-        document.getElementById('seq-rate').textContent = rampRate.toFixed(2) + ' V/ms';
-
-        // Check if sequence is valid
-        const statusEl = document.getElementById('seq-status');
-        if (delay1 >= ramp && delay2 >= ramp) {
-            statusEl.textContent = 'VALID';
-            statusEl.style.color = 'var(--ok)';
-        } else {
-            statusEl.textContent = 'OVERLAP RISK';
-            statusEl.style.color = 'var(--bad)';
-        }
-
-        plotSequence(delay1, delay2, ramp);
+(function () {
+    'use strict';
+    if (!window.GridArt || !window.ComponentModels) return;
+    const A = window.GridArt, K = A.INK;
+    const el = id => document.getElementById(id);
+    const v = id => +el(id).value;
+    const put = (id, s) => { el(id).textContent = s; };
+    const show = (id, x, unit) => put(id, Number(x.toFixed(4)) + ' ' + unit);
+    const panel = (svg, title, text) => ({ svg, title, text });
+    const view = (i, ...items) => A.panels('picture-' + i, items);
+    const art = (title, ...marks) => A.svg(300, 180, title, ...marks);
+    const txt = (x, y, s, color = K.text) => A.text(x, y, s, { size: 14, color });
+    const line = (a, b, x, y, color = K.wire, arrow) => A.line(a, b, x, y, { color, width: 2, arrow });
+    const block = (x, y, w, h, color = K.steel) => A.rect(x, y, w, h, { color, fill: K.fill });
+    const disk = (x, y, r, color) => A.circle(x, y, r, { fill: color });
+    const clip = x => Math.min(1, Math.max(0, x));
+    // Normalised horizontal and vertical coordinates. Labels give the physical scales.
+    function plot(title, left, right, low, high, curve, at) {
+        const X = t => 55 + 218*t, Y = t => 138 - 96*clip(t);
+        const points = Array.from({length: 101}, (_,i) => [X(i/100), Y(curve(i/100))]);
+        return art(title, txt(150,20,title), line(55,39,55,138,K.steel), line(55,138,278,138,K.steel),
+            txt(26,48,high,K.soft), txt(26,142,low,K.soft), txt(62,163,left), txt(243,163,right),
+            A.poly(points,{color:K.wire,width:2.5}), disk(X(at),Y(curve(at)),5,K.warn));
+    }
+    // Keep the stages in signal order on a narrow screen.
+    function flow(title, stages) {
+        return art(title, stages.map((name,i)=>[
+            block(21,9+61*i,258,38,i===1?K.wire:K.steel), txt(150,33+61*i,name),
+            i<2 && line(150,47+61*i,150,70+61*i,K.ok,'end')
+        ]));
+    }
+    function bars(title, rows) {
+        const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
+        return art(title, txt(150,21,title), rows.map(([name,x,unit],i)=>[
+            txt(150,53+62*i,name+'   '+Number(x.toPrecision(4))+' '+unit),
+            A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:i?K.warn:K.wire})
+        ]));
     }
 
-    function plotSequence(delay1, delay2, ramp) {
-        const w = canvas.width;
-        const h = canvas.height;
-
-        const totalTime = delay1 + delay2 + 4 * ramp + 10;
-
-        const axes = AD.drawAxes(ctx, w, h, {
-            xMin: 0,
-            xMax: totalTime,
-            yMin: 0,
-            yMax: 4,
-            xLabel: 'Time',
-            yLabel: 'Voltage',
-            xUnit: 'ms',
-            yUnit: 'V',
-            xDivs: 10,
-            yDivs: 8
-        });
-
-        const N = 400;
-        const tData = [];
-        const coreData = [];
-        const auxData = [];
-        const ioData = [];
-
-        // Voltage levels
-        const vCore = 1.2;
-        const vAux = 1.8;
-        const vIO = 3.3;
-
-        // Start times
-        const tCore = 0;
-        const tAux = delay1;
-        const tIO = delay1 + delay2;
-
-        for (let i = 0; i < N; i++) {
-            const t = (i / N) * totalTime;
-            tData.push(t);
-
-            // Core rail (starts at 0, ramps to 1.2V)
-            let core = 0;
-            if (t >= tCore) {
-                if (t < tCore + ramp) {
-                    core = vCore * (t - tCore) / ramp;
-                } else {
-                    core = vCore;
-                }
-            }
-            coreData.push(core);
-
-            // Aux rail (starts at delay1, ramps to 1.8V)
-            let aux = 0;
-            if (t >= tAux) {
-                if (t < tAux + ramp) {
-                    aux = vAux * (t - tAux) / ramp;
-                } else {
-                    aux = vAux;
-                }
-            }
-            auxData.push(aux);
-
-            // I/O rail (starts at delay1+delay2, ramps to 3.3V)
-            let io = 0;
-            if (t >= tIO) {
-                if (t < tIO + ramp) {
-                    io = vIO * (t - tIO) / ramp;
-                } else {
-                    io = vIO;
-                }
-            }
-            ioData.push(io);
-        }
-
-        // Plot all rails
-        AD.plotData(ctx, axes, tData, coreData, {
-            color: 'rgba(251, 113, 133, 0.95)',
-            lineWidth: 2,
-            label: 'Core (1.2V)'
-        });
-
-        AD.plotData(ctx, axes, tData, auxData, {
-            color: 'rgba(251, 191, 36, 0.95)',
-            lineWidth: 2,
-            label: 'Aux (1.8V)'
-        });
-
-        AD.plotData(ctx, axes, tData, ioData, {
-            color: 'rgba(52, 211, 153, 0.95)',
-            lineWidth: 2,
-            label: 'I/O (3.3V)'
-        });
-
-        AD.drawLegend(ctx, axes.left + 10, axes.top + 15, [
-            { color: 'rgba(251, 113, 133, 0.95)', label: 'Core (1.2V)' },
-            { color: 'rgba(251, 191, 36, 0.95)', label: 'Aux (1.8V)' },
-            { color: 'rgba(52, 211, 153, 0.95)', label: 'I/O (3.3V)' }
-        ]);
+    // Normalized ordinate, increasing upward. Each plot supplies its time span.
+    function traces(title, curves, caption) {
+        return art(title,txt(150,21,title),line(20,136,280,136,K.steel),
+            [0,1,2,3,4].map(i=>line(20+65*i,40,20+65*i,136,K.faint)),
+            curves.map((f,i)=>A.poly(Array.from({length:321},(_,j)=>[20+260*j/320,136-96*f(j/320)]),
+                {color:[K.wire,K.warn,K.violet][i],width:2})),txt(150,165,caption));
     }
 
-    ['seq-delay1', 'seq-delay2', 'seq-ramp'].forEach(id => {
-        document.getElementById(id).addEventListener('input', update);
-    });
+    const ranges = ["seq-delay1","seq-delay2","seq-ramp"];
+    function draw() {
+        ranges.forEach(id => put(id + '-val', el(id).value));
+        const a=v('seq-delay1'), b=v('seq-delay2'), r=v('seq-ramp'), end=a+b+r;
+        const gap=Math.min(a,b)-r;
+        show('finish',end,'ms');
+        show('slew',1.2/r,'V/ms');
+        show('guard',gap,'ms');
+        put('order',gap<0?'Overlap':gap===0?'No margin':'In order');
+        const lane=(y,start,name)=>[txt(53,y+5,name),line(105,y,105+180*start/end,y,K.soft),
+            A.line(105+180*start/end,y,105+180*(start+r)/end,y,{color:K.wire,width:5}),
+            disk(105+180*start/end,y,4,K.warn)];
+        view(1,panel(art('Rise intervals in milliseconds',txt(150,20,'Ramp windows'),lane(51,0,'Core 1.2 V'),
+            lane(92,a,'Aux 1.8 V'),lane(133,a+b,'I/O 3.3 V'),txt(105,163,'0'),txt(254,163,end+' ms')),
+            'When does each ramp begin?','A dot starts each ramp. The thick interval ends at nominal voltage.'),
+            panel(flow('Timing at each handoff',['Core ends at '+r+' ms','Aux starts at '+a+' ms','I/O starts at '+(a+b)+' ms']),
+            'Read the starts',gap<0?'Overlap violates the example rule.':'Check worst-case delays too.'));
+        view(2,panel(traces('Rails on a 3.3 V scale',[
+            t=>1.2/3.3*clip(t*end/r),t=>1.8/3.3*clip((t*end-a)/r),t=>clip((t*end-a-b)/r)],'0 to '+end+' ms'),
+            'Match by final height','Low is core, middle is auxiliary, high is I/O.'),
+            panel(bars('Core ramp timing',[['90% crossing',.9*r,'ms'],['Full ramp',r,'ms']]),'An early flag','Assume a 90% threshold and zero flag delay.'));
+        view(3,panel(ComponentModels.diagram({
+            width: 300, height: 190, title: "Enable input timing network",
+            parts: [
+                {key: "port", x: 36, y: 42, label: "Step", rotate: 180, labelPos: "bottom"},
+                {key: "resistor", x: 105, y: 42, label: "10 kΩ", labelPos: "top"},
+                {key: "capacitor", x: 175, y: 96, label: "1 µF", rotate: 90, labelPos: "right"},
+                {key: "port", x: 254, y: 42, label: "EN", labelPos: "bottom"},
+                {key: "ground", x: 175, y: 156}
+            ],
+            wires: [
+                [[51,42],[80,42]],
+                [[130,42],[239,42]],
+                [[175,42],[175,71]],
+                [[175,121],[175,156]]
+            ], dots: [[175,42]]
+        }),'Delayed enable','EN is a high-impedance input. The bottom symbol is the circuit reference.'),
+            panel(plot('Enable voltage fraction','0','40 ms','0','1',t=>1-Math.exp(-4*t),Math.log(2)/4),'Halfway at 6.93 ms','A 10 ms time constant does not mean a 10 ms threshold delay.'));
+    }
+    ranges.forEach(id => el(id).addEventListener('input', draw));
+    draw();
 
-    update();
-
-    
-
-    new ChecklistWidget('checklist-container', {
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('debug-checks', {
         lessonKey: 'm23l1',
         items: [
-            'Know typical sequence: Core → Aux → I/O',
-            'Understand monotonic rise requirement',
-            'Can calculate RC delay timing',
-            'Know to check datasheet for specific requirements',
-            'Recognize sequencer IC applications'
+            "Mark start and valid voltage for each supply.",
+            "Check limits for overlap, order and shutdown.",
+            "Budget delays and thresholds at both extremes.",
+            "Test a failed start and rapid restart in the timing model."
         ]
     });
-
-    new ExerciseWidget('exercise-container', {
-        id: 'Q1-1',
-        type: 'numeric',
-        question: 'A power sequence uses RC delay with R = 47kΩ and C = 1µF. What is the time constant (delay approximation)?',
-        hint: 'τ = R × C',
-        expected: 47,
-        tolerance: 0.05,
-        unit: 'ms',
-        solution: 'τ = R × C = 47kΩ × 1µF = 47ms',
-        explanation: 'The enable signal crosses threshold (typically ~0.7V for a 3.3V system) at about 0.2τ to 0.5τ depending on threshold ratio.'
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('debug-quiz', {
+        exercises: [
+            { id: 'm23l1-q1', type: 'numeric', question: "Starts are 5 and 10 ms apart in succession. Each ramp takes 2 ms. When does the third end?",
+              expected: 17, tolerance: 0.02, unit: 'ms',
+              hint: "Add the last rise once.", solution: "The third starts at 15 ms and finishes 2 ms later." },
+            { id: 'm23l1-q2', type: 'numeric', question: "A linear 1.2 V rise lasts 2 ms. What is its slope?",
+              expected: 0.6, tolerance: 0.005, unit: 'V/ms',
+              hint: "Divide voltage by time.", solution: "1.2 divided by 2 gives 0.6 V/ms." },
+            { id: 'm23l1-q3', type: 'numeric', question: "When does a 10 ms RC step first reach half its final voltage?",
+              expected: 6.931, tolerance: 0.01, unit: 'ms',
+              hint: "Set the remaining fraction to 0.5.", solution: "Multiply 10 ms by ln(2)." }
+        ]
     });
 })();
 </script>
