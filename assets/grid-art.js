@@ -230,16 +230,54 @@
     function redraw(canvas, draw) {
         if (!canvas || typeof ResizeObserver === 'undefined') return;
         let scale = textScale(canvas);
-        new ResizeObserver(() => {
+        const observer = new ResizeObserver(() => {
+            if (canvas.isConnected === false) {
+                observer.disconnect();
+                return;
+            }
             const now = textScale(canvas);
             if (Math.abs(now - scale) < 0.02) return;
             scale = now;
             draw();
-        }).observe(canvas);
+        });
+        observer.observe(canvas);
+    }
+
+    // One input, one output. Keep the axes fixed while the reader moves the marker.
+    function prediction(id, axis, unit, decimals, lo, hi, evaluate) {
+        const input = document.getElementById(id + '-x');
+        const output = document.getElementById(id + '-answer');
+        const host = document.getElementById(id + '-graph');
+        const samples = Array.from({ length: 121 }, (_, i) => evaluate(lo + (hi - lo) * i / 120));
+        const bottom = Math.min(0, ...samples), top = Math.max(0, ...samples);
+        const X = x => 64 + 214 * (x - lo) / (hi - lo);
+        const Y = y => 150 - 108 * (y - bottom) / (top - bottom);
+        const number = value => value.toFixed(decimals).replace('-', '−');
+        const curve = poly(samples.map((y, i) => [64 + 214 * i / 120, Y(y)]), { color: INK.wire, width: 2.5 });
+        const ticks = [...new Set([top, 0, bottom])].map(y => {
+            // If zero nearly coincides with a limit, keep the line but omit its label.
+            const nearLimit = y === 0 && [top, bottom].some(v => v && Math.abs(Y(v) - Y(0)) < 18);
+            return line(64, Y(y), 278, Y(y), { color: y ? INK.faint : INK.soft, width: 1 }) +
+                (nearLimit ? '' : text(54, Y(y) + 4, y ? String(+y.toFixed(2)).replace('-', '−') : '0', { anchor: 'end' }));
+        });
+        function show() {
+            const x = +input.value, y = evaluate(x);
+            const answer = number(y) + ' ' + unit;
+            document.getElementById(id + '-x-val').textContent = String(x);
+            output.textContent = answer;
+            host.innerHTML = svg(304, 202, axis + ' at ' + x + ' gives ' + answer,
+                ticks, line(64, 42, 64, 150, { color: INK.soft, width: 1 }),
+                text(64, 170, String(lo)), text(278, 170, String(hi)), text(171, 192, axis),
+                text(152, 20, x + ' → ' + answer, { color: INK.warn, bold: true, size: 15 }),
+                line(X(x), Y(y), X(x), 150, { color: INK.warn, dash: '3 4' }), curve,
+                circle(X(x), Y(y), 5, { color: INK.bg, fill: INK.warn, mark: 'answer' }));
+        }
+        input.addEventListener('input', show);
+        show();
     }
 
     const api = {
-        textScale, redraw,
+        textScale, redraw, prediction,
         INK, text, head, line, path, poly, rect, circle, dim, box, ground, water, hang, insulator, strain,
         truck, person, loco, boat, sailboat, mast, tower, phases, shields, earth, svg, panels, steps
     };

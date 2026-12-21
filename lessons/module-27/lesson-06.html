@@ -3,10 +3,10 @@
 
     <div class="card">
         <h2>Generators, Inertia and the Swing Equation</h2>
-        <p>Grid frequency is a measure of stored kinetic energy. Every synchronous machine is a
-        flywheel, locked to all the others through the grid. When generation and load fall out of
-        balance they speed up or slow down together, and how fast depends on how much rotating mass
-        is online.</p>
+        <p>Two grids can both run at 60 Hz and store different amounts of kinetic energy.
+        After the same loss of generation, the grid with less stored energy slows faster.
+        The simple model follows an average over machines that remain connected.
+        Individual rotors can swing relative to one another.</p>
 
         <div class="ga-figure" id="hall-photo"></div>
         <p class="fig-note">AI-made illustration. Steam turns the turbine, and the turbine turns the
@@ -19,13 +19,12 @@
             </div>
             <div class="box">
                 <div class="k">Rate of change of frequency (RoCoF)</div>
-                <div class="v">df/dt = f<sub>0</sub> &middot; &Delta;P<sub>pu</sub> / 2H</div>
+                <div class="v">df/dt = −f<sub>0</sub> &middot; &Delta;P<sub>loss, pu</sub> / (2H)</div>
             </div>
         </div>
 
         <div class="ga-figure" id="gen-h"></div>
-        <p class="fig-note">H is <strong>the number of seconds the machine could supply its rated
-        output from rotational energy alone.</strong> Ranges for the machines on ERCOT's grid, from the
+        <p class="fig-note">Loss is positive. Use one base for loss and H. Only a fraction of stored energy is usable before frequency falls too far. Ranges for the machines on ERCOT's grid, from the
         <a href="https://www.ercot.com/files/docs/2018/04/04/Inertia_Basic%20Concepts%20and%20Impacts%20on%20the%20ERCOT%20Grid_2024.docx" target="_blank" rel="noopener">2024 edition of its inertia paper</a>.
         Grid-following inverters count as <strong>0 s</strong>.</p>
     </div>
@@ -84,7 +83,7 @@
 
         <div class="kv">
             <div class="box"><div class="k">System inertia</div><div class="v mono" id="sw-inertia">&mdash;</div></div>
-            <div class="box"><div class="k">Initial rate of change (RoCoF)</div><div class="v mono" id="sw-rocof">&mdash;</div></div>
+            <div class="box"><div class="k">Initial rate of change (RoCoF)</div><small>Initial fall rate |df/dt|</small><div class="v mono" id="sw-rocof">&mdash;</div></div>
             <div class="box"><div class="k">Lowest frequency (nadir)</div><div class="v mono" id="sw-nadir">&mdash;</div></div>
             <div class="box"><div class="k">Margin to load shedding</div><div class="v mono" id="sw-margin">&mdash;</div></div>
         </div>
@@ -134,19 +133,40 @@
     </div>
 
     <div class="card">
+        <h3>Initial frequency slope</h3>
+        <p>What sign should the slope have when a 60 Hz system loses 0.2 pu of generation?</p>
+        <details class="qa" id="predict-6">
+            <summary>Check your prediction</summary>
+            <p>Subtract the lost power. At H = 5 s the slope is −1.2 Hz/s. Halve H and compare the fall rates.</p>
+            <div class="controls">
+                <div class="c6">
+                    <label for="predict-6-x">Inertia H (s)</label>
+                    <input type="range" id="predict-6-x" min="1" max="8" step="0.5" value="5">
+                    <span class="range-value" id="predict-6-x-val">5</span>
+                </div>
+                <div class="c6"><strong>Initial frequency slope</strong>
+                    <div aria-live="polite" id="predict-6-answer"></div>
+                </div>
+            </div>
+            <div class="ga-figure" id="predict-6-graph"></div>
+            <p class="fig-note">Hold the power base fixed. This is the initial average before controls or changing load affect the imbalance.</p>
+        </details>
+    </div>
+
+    <div class="card">
         <h3>Check yourself</h3>
 
         <details class="qa">
             <summary>H = 5 s and a 0.2 pu generation loss. What is the initial RoCoF?</summary>
-            <p>df/dt = 60 &times; 0.2/(2 &times; 5) = <strong>1.2 Hz/s</strong>. At that rate you
+            <p>|df/dt| = 60 &times; 0.2/(2 &times; 5) = <strong>1.2 Hz/s</strong>. The signed slope is −1.2 Hz/s. If nothing responds, you
             reach 59.3 Hz in under 0.6 s.</p>
         </details>
 
         <details class="qa">
             <summary>Two systems lose the same 1,000 MW. One has H = 6 s over 40 GVA, the other H = 3 s over 40 GVA. Compare.</summary>
-            <p>&Delta;P = 0.025 pu in both. df/dt = 60(0.025)/(2&times;6) = 0.125 Hz/s versus
-            60(0.025)/(2&times;3) = <strong>0.25 Hz/s</strong>. Halving inertia doubles the rate of
-            decline and roughly halves the time available for reserves to arrive.</p>
+            <p>&Delta;P = 0.025 pu in both. |df/dt| = 60(0.025)/(2&times;6) = 0.125 Hz/s versus
+            60(0.025)/(2&times;3) = <strong>0.25 Hz/s</strong>. The signed slopes are −0.125 and −0.25 Hz/s.
+            With no response the second grid reaches the same threshold in half the time.</p>
         </details>
 
         <details class="qa">
@@ -186,6 +206,10 @@
         </div>
     </div>
 </div>
+
+<script>
+GridArt.prediction('predict-6', 'Inertia H (s)', 'Hz/s', 3, 1, 8, x => -6 / x);
+</script>
 
 <script>
 (function photo() {
@@ -379,7 +403,7 @@
                 A.text(4, 14, 'frequency, Hz', { size, anchor: 'start', color: INK.soft }), A.text(X(1.5), 258, 'seconds after the trip', { size, color: INK.soft }));
         }
         A.steps('trip-steps', [
-            { title: 'The first instant', text: `&Delta;P<sub>pu</sub> = 2,805/45,000 = <b>0.0623 pu</b>, so df/dt = f<sub>0</sub>&Delta;P/(2H) = 60 &times; 0.0623/(2 &times; 2.89) = <b>0.647 Hz/s</b>.`, svg: pic(`Frequency starts to fall at ${rate(H17).toFixed(3)} hertz per second`, H17, {}) },
+            { title: 'The first instant', text: `&Delta;P<sub>pu</sub> = 2,805/45,000 = <b>0.0623 pu</b>, so |df/dt| = f<sub>0</sub>&Delta;P/(2H) = 60 &times; 0.0623/(2 &times; 2.89) = <b>0.647 Hz/s</b>.`, svg: pic(`Frequency starts to fall at ${rate(H17).toFixed(3)} hertz per second`, H17, {}) },
             { title: 'If nothing responds', text: 'At that rate frequency falls from 60.0 Hz to the first under-frequency load-shedding stage at 59.3 Hz in about <b>1.1 seconds</b>.', svg: pic(`A straight fall reaches 59.3 hertz after ${reach(H17).toFixed(1)} seconds`, H17, { cross: true }) },
             { title: 'Governors alone', text: `Governors need a second or more. They turn it at ${hz(alone.nadir)} in the model, just above the stage, and the model gives every machine online room to raise its output.`, svg: pic(`With governors alone the low point is ${hz(alone.nadir)}`, H17, { trace: alone }) },
             { title: 'With a fast reserve', text: `At 59.85 Hz, batteries on Fast Frequency Response (FFR) must act within <b>15 cycles (0.25 s)</b>. The curve is an illustration: 1,800 MW of fast response of all kinds, starting at the trip, turns it at ${hz(helped.nadir)}. FFR itself is capped at 450 MW.`, svg: pic(`With 1,800 megawatts of fast response the low point is ${hz(helped.nadir)}`, H17, { trace: helped }) },

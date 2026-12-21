@@ -40,6 +40,7 @@ const GATING = [
     ['test-astra-module-21.js', 'RF Analog equations, validity limits, quizzes and figures'],
     ['test-astra-module-08.js', 'Advanced Analog Blocks circuits, sliders, scope and quiz keys'],
     ['test-astra-module-20.js', 'Communication interfaces, redraws, faults and timing margins'],
+    ['test-astra-module-27.js', 'Power grid predictions, chart lifecycle, signed quantities and limits'],
     ['test-astra-module-23.js', 'Real-world scenarios, limits, exercises and figures'],
     ['test-astra-module-24.js', 'Troubleshooting models, diagnostic decisions and figures'],
     ['test-astra-module-22.js', 'EMC scope, source labels and distance conversion'],

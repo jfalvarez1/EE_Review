@@ -1,0 +1,179 @@
+#!/usr/bin/env node
+'use strict';
+
+// Run the real fragments, including the drawing kit, just as in test-emc-figures.
+const assert = require('assert'), fs = require('fs'), path = require('path'), vm = require('vm');
+const ROOT = path.dirname(__dirname);
+process.chdir(ROOT);                                       // the lesson harness reads assets/ from the working folder
+const { createLessonContext, extractScripts } = require('./validate-schematics');
+const SYMBOLS = fs.readFileSync(path.join(ROOT, 'assets', 'component-models.js'), 'utf8');
+
+const attr = (tag, name) => { const m = new RegExp(`\\s${name}="([^"]*)"`).exec(tag); return m ? m[1] : null; };
+const number = s => parseFloat(String(s).replace('−', '-').replace(/,/g, ''));
+const close = (got, want, tol, what) => assert(Math.abs(got - want) <= tol, `${what}: got ${got}, expected ${want} ± ${tol}`);
+
+/* Run each lesson and collect every distinct redraw. */
+function open(n) {
+    const rel = `lessons/module-27/lesson-${String(n).padStart(2, '0')}.html`, html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    const { context, document, runQueuedTasks } = createLessonContext(html);
+    new vm.Script(SYMBOLS).runInContext(context);          // the shared harness leaves the circuit symbols out
+    const seen = new Map();
+    let setting = 'as opened';
+    const keep = s => { if (typeof s === 'string' && !seen.has(s)) seen.set(s, setting); return s; };
+    const svg = context.GridArt.svg, diagram = context.ComponentModels.diagram;
+    context.GridArt.svg = (...a) => keep(svg(...a));
+    context.ComponentModels.diagram = spec => keep(diagram(spec));
+    const controls = [];
+    for (const m of html.matchAll(/<input\b[^>]*type="range"[^>]*>/g)) controls.push([attr(m[0], 'id'), attr(m[0], 'value'), [attr(m[0], 'min'), attr(m[0], 'max')]]);
+    for (const m of html.matchAll(/(<select\b[^>]*>)([\s\S]*?)<\/select>/g)) {
+        const options = [...m[2].matchAll(/<option\b[^>]*>/g)], values = options.map(o => attr(o[0], 'value')).filter(v => v !== null);
+        const start = options.find(o => /\sselected\b/.test(o[0]));
+        if (values.length) controls.push([attr(m[1], 'id'), start ? attr(start[0], 'value') : values[0], values]);
+    }
+    controls.forEach(([id, value]) => { document.getElementById(id).value = value; });
+    for (const script of extractScripts(html)) { new vm.Script(script, { filename: rel }).runInContext(context); runQueuedTasks(); }
+    const set = (id, value) => {
+        const el = document.getElementById(id);
+        assert(!el.__virtual, `${rel}: no control #${id}`);
+        el.value = String(value);
+        const heard = ['input', 'change'].flatMap(type => el._listeners.get(type) || []);
+        assert(heard.length, `${rel}: #${id} has no handler`);
+        setting = `${id} = ${value}`;
+        heard.forEach(f => f({ type: 'input', target: el }));
+        runQueuedTasks();
+    };
+    const text = id => { const el = document.getElementById(id); assert(!el.__virtual, `${rel}: no element #${id}`); return String(el.textContent || String(el.innerHTML || '').replace(/<[^>]+>/g, '')); };
+    const inner = id => { const el = document.getElementById(id); assert(!el.__virtual, `${rel}: no element #${id}`); return String(el.innerHTML || ''); };
+    return { rel, html, context, document, seen, set, text, inner };
+}
+
+
+// The stale callback used to read inputs from the next lesson after navigation.
+const failures = [];
+function check(name, test) {
+    try { test(); } catch (e) { failures.push(name + ': ' + e.message); }
+}
+check('chart disposal', () => {
+    let callback, detached = false, runs = 0;
+    const box = { ResizeObserver: class {
+        constructor(f) { callback = f; }
+        observe() {}
+        disconnect() { detached = true; }
+    } };
+    vm.runInNewContext(fs.readFileSync('assets/grid-art.js', 'utf8'), box);
+    const canvas = { width: 600, clientWidth: 600, isConnected: true };
+    box.GridArt.redraw(canvas, () => runs++);
+    canvas.clientWidth = 390;
+    callback();
+    assert.strictEqual(runs, 1);
+    canvas.clientWidth = 0;
+    canvas.isConnected = false;
+    callback();
+    assert(detached && runs === 1, 'do not draw into a lesson that has been removed');
+});
+
+const checks = [
+    "sinusoidal voltage and current",
+    "phase shift remains",
+    "ideal lossless lines",
+    "asymmetrical duty",
+    "grounded return",
+    "zero synchronising slope",
+    "−1.2 Hz/s",
+    "these delays occur in sequence",
+    "Uniform reactance",
+    "same impulse shape",
+    "defined only when",
+    "illustrative credits",
+    "staggered restoration",
+    "Balanced three-phase transfer",
+    "covered utility work",
+    "weather sets cooling",
+    "as-strung comparison",
+    "phase-by-phase impedances",
+    "on or off",
+    "IEC 61010-2-030:2023",
+    "assumptions aloud"
+];
+const cases = [
+    [[0, 1200], [60, 600], [90, 0]], // Real power
+    [[10, 5773.502692], [100, 577.350269], [200, 288.675135]], // Current on a 100 MVA base
+    [[100, 33.333333], [345, 396.75], [500, 833.333333]], // Natural loading
+    [[5, 20], [10, 10], [20, 5]], // Fault current on a 1 kA base
+    [[0.1, 6], [0.2, 5], [1, 2.142857]], // Phase-to-earth fault
+    [[0, 0], [20, 1.710101], [120, 4.330127]], // Power at fixed voltage
+    [[1, -6], [5, -1.2], [8, -0.75]], // Initial frequency slope
+    [[2, 53.333333], [3, 70], [6, 120]], // Time until interruption
+    [[35, 66.111111], [45, 85], [55, 103.888889]], // Apparent reach
+    [[500, 80], [750, 20], [1000, -10]], // Insulation margin
+    [[100, 300], [500, 60], [1000, 30]], // Minutes per interruption
+    [[0, 0], [25, 100], [100, 400]], // Capacity credited in a study
+    [[5, 83.333333], [30, 500], [120, 2000]], // Energy left unserved
+    [[300, 1924.500897], [345, 1673.479041], [800, 721.687836]], // Current for 1,000 MW
+    [[50, 0.5], [100, 1], [300, 3]], // Exposure relative to 100 ms
+    [[100, 0.4], [500, 10], [1000, 40]], // Heating per phase
+    [[300, 1.875], [900, 16.875], [1200, 30]], // Approximate midspan sag
+    [[10, 0.677816], [30, 0.811123], [60, 0.895231]], // Inductive reactance
+    [[0, 25], [12, 62.5], [24, 100]], // Mean copper loss
+    [[1, 0.852071], [12, 3], [24, 2.666667]], // Power in a model load
+    [[0, 0], [30, 500], [90, 1000]], // Peak transfer and actual flow
+];
+
+for (const [n, points] of cases.entries()) {
+    const file = 'lessons/module-27/lesson-' + String(n).padStart(2, '0') + '.html';
+    const source = fs.readFileSync(file, 'utf8');
+    // The two non-monotone curves peak inside their domains.
+    const bottom = Math.min(0, ...points.map(([, y]) => y));
+    const top = n === 5 ? 5 : n === 19 ? 3 : Math.max(0, ...points.map(([, y]) => y));
+    check(file + ' scope', () => assert(source.includes(checks[n]), checks[n]));
+    check(file + ' graph', () => {
+        const id = 'predict-' + n;
+        assert(source.includes('<details class="qa" id="' + id + '">'), 'missing prediction');
+        const L = open(n), tag = source.match(new RegExp('<input [^>]*id="' + id + '-x"[^>]*>'))[0];
+        assert.deepStrictEqual(['min', 'value', 'max'].map(a => +attr(tag, a)), points.map(p => p[0]));
+        for (const [x, y] of points) {
+            L.set(id + '-x', x);
+            assert.strictEqual(number(L.text(id + '-x-val')), x);
+            const picture = L.inner(id + '-graph');
+            const mark = picture.match(/<circle [^>]*data-mark="answer"[^>]*>/)[0];
+            const line = L.text(id + '-answer');
+            const precision = [1, 1, 1, 2, 2, 2, 3, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 2, 2, 1][n];
+            close(number(line), y, 0.5 * 10 ** -precision + 1e-6, file + ' at ' + x);
+            close(+attr(mark, 'cx'), 64 + 214 * (x - points[0][0]) / (points[2][0] - points[0][0]), 0.01, 'horizontal position');
+            close(+attr(mark, 'cy'), 150 - 108 * (y - bottom) / (top - bottom), 0.015, 'vertical position');
+            assert(picture.includes(line) && !/NaN|undefined|Infinity/.test(picture), 'graph and output must agree');
+        }
+    });
+}
+check('signed RoCoF', () => {
+    const l = open(6);
+    assert(l.html.includes('df/dt = −f') && l.html.includes('−0.125 and −0.25'));
+    assert(l.html.includes('Initial fall rate') && number(l.text('sw-rocof')) > 0);
+});
+check('cold wire', () => {
+    const l = open(16);
+    l.set('sg-ice', 0);
+    l.set('sg-tension', 20);
+    l.set('sg-temp', -18);
+    assert(l.text('sg-note').includes('−17.8 °C without ice or wind gives 25.7%') && !l.text('sg-note').includes('past the usual'), l.text('sg-note'));
+});
+check('test generator', () => {
+    const l = open(19);
+    assert(l.html.includes('4R') && l.html.includes('Markings only'));
+    assert(!/through effectively 2|power a source can deliver is|without creating a fault path/.test(l.html));
+});
+check('emergency frequency', () => {
+    const l = open(12);
+    assert(l.html.includes('clock-minute average') && l.html.includes('steady-state frequency'));
+});
+check('source limits', () => {
+    const l = open(19);
+    assert(l.html.includes('fault path') && l.html.includes('protective earth'));
+    assert(!l.html.includes('this location can deliver a transient'));
+    assert(l.html.includes('Markings fit') && l.html.includes('if shorted'));
+    assert(!/quenching it in under a millisecond|a glass fuse works fine/.test(l.html));
+});
+if (failures.length) {
+    console.error(failures.join('\n'));
+    process.exitCode = 1;
+} else console.log('Module 27: 21 self-paced predictions, 63 plotted cases, chart disposal and scope checks passed.');
