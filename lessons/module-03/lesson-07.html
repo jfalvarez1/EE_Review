@@ -48,7 +48,7 @@
     <h2>Solution 1: Isolation Resistor</h2>
     <p>The simplest and most common fix is to add a small resistor in series between the op-amp output and the capacitive load:</p>
 
-    <div id="sch-isolation-resistor" class="schematic-placeholder" style="height: 180px;"></div>
+    <div id="sch-isolation-resistor"></div>
 
     <div class="formula-box">
         <h4>Isolation Resistor Design</h4>
@@ -79,7 +79,7 @@
     <h2>Solution 2: Snubber Network (RC Damping)</h2>
     <p>A snubber adds a series R-C to ground near the op-amp output. This provides damping without the DC error of an isolation resistor:</p>
 
-    <div id="sch-snubber" class="schematic-placeholder" style="height: 180px;"></div>
+    <div id="sch-snubber"></div>
 
     <div class="formula-box">
         <h4>Snubber Design</h4>
@@ -98,29 +98,27 @@
     </div>
 
     <h2>Solution 3: Feedback Capacitor (Noise Gain Shaping)</h2>
-    <p>Adding a small capacitor across the feedback resistor increases the noise gain at high frequencies, reducing the crossover frequency before the capacitive load pole takes effect:</p>
+    <p>With a resistive ground leg, a capacitor across Rf reduces high-frequency noise gain. This can raise crossover and expose more amplifier lag.</p>
 
-    <div id="sch-feedback-cap" class="schematic-placeholder" style="height: 180px;"></div>
+    <div id="sch-feedback-cap"></div>
 
     <div class="formula-box">
         <h4>Feedback Capacitor Effect</h4>
-        <p>C<sub>f</sub> in parallel with R<sub>f</sub> creates a zero in the noise gain:</p>
-        <div class="formula">f<sub>z,noise</sub> = 1 / (2π × R<sub>f</sub> × C<sub>f</sub>)</div>
-        <p>Above this frequency, noise gain increases at +20 dB/decade, reducing loop gain and crossover.</p>
-        <p>This is essentially "soft" lead compensation in the feedback network.</p>
+        <div class="formula">Noise gain = 1 + (Rf/Rg)/(1 + s Rf Cf)</div>
+        <p>The pole at 1/(2π Rf Cf) starts the fall. The zero at (1 + Rf/Rg) times that frequency ends it. With negligible inverting-input capacitance, the gain approaches one.</p>
     </div>
 
     <div class="design-tip">
-        <h4>When to Use It</h4>
-        <p>The feedback capacitor technique trades bandwidth for stability. It's most effective when bandwidth reduction is acceptable and you want to avoid the DC errors of isolation resistors.</p>
+        <h4>Check the input impedance</h4>
+        <p>A photodiode adds capacitance at the summing node. Then noise gain can rise and Cf can limit that rise. See the transimpedance example in lesson 3-11. Verify the actual loop before inferring stability.</p>
     </div>
 
     <h2>Solution 4: "In-the-Loop" Compensation</h2>
     <p>For precision applications, include the load capacitor inside the feedback loop with an inner feedback path:</p>
 
-    <div id="sch-in-loop-comp" class="schematic-placeholder" style="height: 200px;"></div>
+    <div id="sch-in-loop-comp"></div>
 
-    <p>The small resistor R<sub>x</sub> provides local feedback at high frequencies, creating a zero that stabilizes the loop while maintaining DC accuracy since C<sub>L</sub> is inside the overall feedback loop.</p>
+    <p>Rf senses the load at DC, so the loop can correct the drop across Riso within the available swing. At high frequency Cf feeds the amplifier pin back directly. The crossing without a dot is unconnected. Check the response at both nodes and across the full load range. See <a href="https://www.ti.com/lit/ug/tidu032c/tidu032c.pdf" target="_blank" rel="noopener">TI, capacitive load isolation</a>.</p>
 
     <h2>Cable Capacitance</h2>
     <p>Coaxial cables add significant capacitance (typically 30-100 pF/meter). This is one of the most common real-world sources of capacitive loading:</p>
@@ -708,177 +706,139 @@
 
         // Schematics
         const isoSch = document.getElementById('sch-isolation-resistor');
-        if (isoSch && typeof SchematicSVG !== 'undefined') {
-            const sch = new SchematicSVG(isoSch, 450, 160);
-
-            // Op-amp
-            sch.opamp(100, 80, { label: '' });
-            const op = SchematicSVG.opampTerminals(100, 80);
-
-            // Input
-            sch.wire([[30, op.nonInvInput.y], [op.nonInvInput.x, op.nonInvInput.y]]);
-            sch.nodeLabel(30, op.nonInvInput.y, 'Vin', { position: 'left' });
-
-            // Feedback resistor
-            sch.wire([[op.invInput.x, op.invInput.y], [op.invInput.x, 30]]);
-            sch.wire([[op.invInput.x, 30], [op.output.x, 30]]);
-            sch.resistor((op.invInput.x + op.output.x)/2, 30, 'horizontal', { label: 'Rf' });
-
-            // Inverting input to ground
-            sch.wire([[op.invInput.x, op.invInput.y], [op.invInput.x - 30, op.invInput.y]]);
-            sch.resistor(op.invInput.x - 55, op.invInput.y, 'horizontal', { label: 'Rin' });
-            sch.ground(op.invInput.x - 80, op.invInput.y);
-
-            // Output with isolation resistor
-            sch.wire([[op.output.x, op.output.y], [op.output.x + 30, op.output.y]]);
-            sch.dot(op.output.x, op.output.y);
-            sch.resistor(op.output.x + 55, op.output.y, 'horizontal', { label: 'Riso' });
-
-            // Load
-            sch.wire([[op.output.x + 80, op.output.y], [op.output.x + 120, op.output.y]]);
-            sch.dot(op.output.x + 120, op.output.y);
-            sch.wire([[op.output.x + 120, op.output.y], [op.output.x + 120, op.output.y + 30]]);
-            sch.capacitor(op.output.x + 120, op.output.y + 30, 'vertical', { label: 'CL' });
-            sch.ground(op.output.x + 120, op.output.y + 80);
-
-            sch.nodeLabel(op.output.x + 140, op.output.y, 'Vout', { position: 'right' });
-
-            sch.render();
+        if (typeof ComponentModels !== 'undefined') {
+            document.getElementById('sch-isolation-resistor').innerHTML = ComponentModels.diagram({
+                width: 316, height: 257, title: "Feedback sampled before the isolation resistor",
+                parts: [
+                    {key: "opamp", x: 147, y: 134},
+                    {key: "resistor", x: 147, y: 51, label: "Rf", labelPos: "top"},
+                    {key: "ground", x: 22, y: 84},
+                    {key: "resistor", x: 56, y: 51, label: "Rg", labelPos: "top"},
+                    {key: "port", x: 38, y: 144, label: "Vin", labelPos: "bottom", rotate: 180},
+                    {key: "resistor", x: 232, y: 134, label: "Riso", labelPos: "top"},
+                    {key: "capacitor", x: 276, y: 185, label: "CL", labelPos: "left", rotate: 90},
+                    {key: "ground", x: 276, y: 234},
+                    {key: "port", x: 299, y: 134, label: "Vo", labelPos: "top"}
+                ],
+                wires: [
+                    [[92,124], [112,124]],
+                    [[92,124], [92,51], [122,51]],
+                    [[172,51], [195,51], [195,134]],
+                    [[182,134], [195,134]],
+                    [[22,74], [22,51], [31,51]],
+                    [[81,51], [92,51]],
+                    [[53,144], [112,144]],
+                    [[195,134], [207,134]],
+                    [[257,134], [284,134]],
+                    [[276,134], [276,160]],
+                    [[276,210], [276,224]]
+                ],
+                dots: [[195,134],[92,51],[276,134]]
+            });
         }
 
         const snubberSch = document.getElementById('sch-snubber');
-        if (snubberSch && typeof SchematicSVG !== 'undefined') {
-            const sch = new SchematicSVG(snubberSch, 450, 160);
-
-            // Op-amp
-            sch.opamp(100, 80, { label: '' });
-            const op = SchematicSVG.opampTerminals(100, 80);
-
-            // Simplified - just show output portion
-            sch.wire([[op.output.x, op.output.y], [op.output.x + 80, op.output.y]]);
-            sch.dot(op.output.x, op.output.y);
-            sch.dot(op.output.x + 80, op.output.y);
-
-            // Snubber branch
-            sch.wire([[op.output.x + 40, op.output.y], [op.output.x + 40, op.output.y + 25]]);
-            sch.dot(op.output.x + 40, op.output.y);
-            sch.resistor(op.output.x + 40, op.output.y + 25, 'vertical', { label: 'Rs' });
-            sch.capacitor(op.output.x + 40, op.output.y + 75, 'vertical', { label: 'Cs' });
-            sch.ground(op.output.x + 40, op.output.y + 120);
-
-            // Load capacitor
-            sch.wire([[op.output.x + 80, op.output.y], [op.output.x + 80, op.output.y + 25]]);
-            sch.capacitor(op.output.x + 80, op.output.y + 25, 'vertical', { label: 'CL' });
-            sch.ground(op.output.x + 80, op.output.y + 75);
-
-            sch.wire([[op.output.x + 80, op.output.y], [op.output.x + 120, op.output.y]]);
-            sch.nodeLabel(op.output.x + 120, op.output.y, 'Vout', { position: 'right' });
-
-            // Input side simplified
-            sch.wire([[30, op.nonInvInput.y], [op.nonInvInput.x, op.nonInvInput.y]]);
-            sch.nodeLabel(30, op.nonInvInput.y, 'Vin', { position: 'left' });
-            sch.ground(op.invInput.x - 30, op.invInput.y);
-            sch.wire([[op.invInput.x, op.invInput.y], [op.invInput.x - 30, op.invInput.y]]);
-
-            sch.render();
+        if (typeof ComponentModels !== 'undefined') {
+            document.getElementById('sch-snubber').innerHTML = ComponentModels.diagram({
+                width: 316, height: 305, title: "Series RC branch across the load",
+                parts: [
+                    {key: "opamp", x: 147, y: 134},
+                    {key: "resistor", x: 147, y: 51, label: "Rf", labelPos: "top"},
+                    {key: "ground", x: 22, y: 84},
+                    {key: "resistor", x: 56, y: 51, label: "Rg", labelPos: "top"},
+                    {key: "port", x: 38, y: 144, label: "Vin", labelPos: "bottom", rotate: 180},
+                    {key: "capacitor", x: 271, y: 187, label: "CL", labelPos: "left", rotate: 90},
+                    {key: "ground", x: 271, y: 240},
+                    {key: "port", x: 299, y: 134, label: "Vo", labelPos: "top"},
+                    {key: "resistor", x: 211, y: 176, label: "Rs", labelPos: "left", rotate: 90},
+                    {key: "capacitor", x: 211, y: 239, label: "Cs", labelPos: "left", rotate: 90},
+                    {key: "ground", x: 211, y: 282}
+                ],
+                wires: [
+                    [[92,124], [112,124]],
+                    [[92,124], [92,51], [122,51]],
+                    [[172,51], [195,51], [195,134]],
+                    [[182,134], [195,134]],
+                    [[22,74], [22,51], [31,51]],
+                    [[81,51], [92,51]],
+                    [[53,144], [112,144]],
+                    [[195,134], [284,134]],
+                    [[271,134], [271,162]],
+                    [[271,212], [271,230]],
+                    [[211,134], [211,151]],
+                    [[211,201], [211,214]],
+                    [[211,264], [211,272]]
+                ],
+                dots: [[195,134],[92,51],[271,134],[211,134]]
+            });
         }
 
         const fbCapSch = document.getElementById('sch-feedback-cap');
-        if (fbCapSch && typeof SchematicSVG !== 'undefined') {
-            const sch = new SchematicSVG(fbCapSch, 450, 160);
-
-            sch.opamp(100, 80, { label: '' });
-            const op = SchematicSVG.opampTerminals(100, 80);
-
-            // Input
-            sch.wire([[30, op.nonInvInput.y], [op.nonInvInput.x, op.nonInvInput.y]]);
-            sch.nodeLabel(30, op.nonInvInput.y, 'Vin', { position: 'left' });
-
-            // Input resistor
-            sch.wire([[op.invInput.x, op.invInput.y], [op.invInput.x - 20, op.invInput.y]]);
-            sch.resistor(op.invInput.x - 45, op.invInput.y, 'horizontal', { label: 'Rin' });
-            sch.ground(op.invInput.x - 70, op.invInput.y);
-
-            // Feedback with parallel R and C
-            sch.wire([[op.invInput.x, op.invInput.y], [op.invInput.x, 30]]);
-            sch.dot(op.invInput.x, op.invInput.y);
-
-            // Rf on top path
-            sch.wire([[op.invInput.x, 30], [op.invInput.x + 20, 30]]);
-            sch.resistor(op.invInput.x + 45, 30, 'horizontal', { label: 'Rf' });
-            sch.wire([[op.invInput.x + 70, 30], [op.output.x, 30]]);
-
-            // Cf on bottom path (parallel)
-            sch.wire([[op.invInput.x, 30], [op.invInput.x, 50]]);
-            sch.dot(op.invInput.x, 30);
-            sch.wire([[op.invInput.x, 50], [op.invInput.x + 20, 50]]);
-            sch.capacitor(op.invInput.x + 45, 50, 'horizontal', { label: 'Cf' });
-            sch.wire([[op.invInput.x + 70, 50], [op.output.x, 50]]);
-            sch.wire([[op.output.x, 50], [op.output.x, 30]]);
-            sch.dot(op.output.x, 30);
-
-            sch.wire([[op.output.x, 30], [op.output.x, op.output.y]]);
-
-            // Output
-            sch.wire([[op.output.x, op.output.y], [op.output.x + 60, op.output.y]]);
-            sch.dot(op.output.x, op.output.y);
-            sch.nodeLabel(op.output.x + 60, op.output.y, 'Vout', { position: 'right' });
-
-            // Load capacitor
-            sch.wire([[op.output.x + 30, op.output.y], [op.output.x + 30, op.output.y + 25]]);
-            sch.dot(op.output.x + 30, op.output.y);
-            sch.capacitor(op.output.x + 30, op.output.y + 25, 'vertical', { label: 'CL' });
-            sch.ground(op.output.x + 30, op.output.y + 75);
-
-            sch.render();
+        if (typeof ComponentModels !== 'undefined') {
+            document.getElementById('sch-feedback-cap').innerHTML = ComponentModels.diagram({
+                width: 316, height: 257, title: "Capacitor across the feedback resistor",
+                parts: [
+                    {key: "opamp", x: 147, y: 134},
+                    {key: "resistor", x: 147, y: 90, label: "Rf", labelPos: "top", labelDy: 14},
+                    {key: "capacitor", x: 147, y: 40, label: "Cf", labelPos: "top", labelDy: 12},
+                    {key: "ground", x: 22, y: 123},
+                    {key: "resistor", x: 56, y: 90, label: "Rg", labelPos: "top", labelDy: 14},
+                    {key: "port", x: 38, y: 144, label: "Vin", labelPos: "bottom", rotate: 180},
+                    {key: "capacitor", x: 271, y: 187, label: "CL", labelPos: "left", rotate: 90},
+                    {key: "ground", x: 271, y: 240},
+                    {key: "port", x: 299, y: 134, label: "Vo", labelPos: "top"}
+                ],
+                wires: [
+                    [[92,124], [112,124]],
+                    [[92,124], [92,90], [122,90]],
+                    [[172,90], [195,90], [195,134]],
+                    [[182,134], [195,134]],
+                    [[92,90], [92,40], [122,40]],
+                    [[172,40], [195,40], [195,90]],
+                    [[22,113], [22,90], [31,90]],
+                    [[81,90], [92,90]],
+                    [[53,144], [112,144]],
+                    [[195,134], [284,134]],
+                    [[271,134], [271,162]],
+                    [[271,212], [271,230]]
+                ],
+                dots: [[195,134],[92,90],[195,90],[271,134]]
+            });
         }
 
         const inLoopSch = document.getElementById('sch-in-loop-comp');
-        if (inLoopSch && typeof SchematicSVG !== 'undefined') {
-            const sch = new SchematicSVG(inLoopSch, 500, 180);
-
-            sch.opamp(120, 90, { label: '' });
-            const op = SchematicSVG.opampTerminals(120, 90);
-
-            // Input
-            sch.wire([[30, op.nonInvInput.y], [op.nonInvInput.x, op.nonInvInput.y]]);
-            sch.nodeLabel(30, op.nonInvInput.y, 'Vin', { position: 'left' });
-
-            // Main feedback resistor (outer loop - to load side)
-            sch.wire([[op.invInput.x, op.invInput.y], [op.invInput.x, 20]]);
-            sch.dot(op.invInput.x, op.invInput.y);
-            sch.wire([[op.invInput.x, 20], [op.output.x + 100, 20]]);
-            sch.resistor((op.invInput.x + op.output.x + 100)/2, 20, 'horizontal', { label: 'Rf' });
-            sch.wire([[op.output.x + 100, 20], [op.output.x + 100, op.output.y]]);
-            sch.dot(op.output.x + 100, op.output.y);
-
-            // Input resistor
-            sch.wire([[op.invInput.x, op.invInput.y], [op.invInput.x - 20, op.invInput.y]]);
-            sch.resistor(op.invInput.x - 45, op.invInput.y, 'horizontal', { label: 'Rin' });
-            sch.ground(op.invInput.x - 70, op.invInput.y);
-
-            // Output with Rx
-            sch.wire([[op.output.x, op.output.y], [op.output.x + 30, op.output.y]]);
-            sch.dot(op.output.x, op.output.y);
-            sch.resistor(op.output.x + 55, op.output.y, 'horizontal', { label: 'Rx' });
-            sch.wire([[op.output.x + 80, op.output.y], [op.output.x + 100, op.output.y]]);
-
-            // Local feedback to op-amp output
-            sch.wire([[op.output.x, op.output.y], [op.output.x, 50]]);
-            sch.wire([[op.output.x, 50], [op.invInput.x + 20, 50]]);
-            sch.resistor(op.invInput.x + 45, 50, 'horizontal', { label: 'Rx\'' });
-            sch.wire([[op.invInput.x + 20, 50], [op.invInput.x, 50]]);
-            sch.wire([[op.invInput.x, 50], [op.invInput.x, op.invInput.y]]);
-
-            // Load capacitor (inside feedback loop now)
-            sch.wire([[op.output.x + 100, op.output.y], [op.output.x + 100, op.output.y + 25]]);
-            sch.capacitor(op.output.x + 100, op.output.y + 25, 'vertical', { label: 'CL' });
-            sch.ground(op.output.x + 100, op.output.y + 75);
-
-            sch.wire([[op.output.x + 100, op.output.y], [op.output.x + 140, op.output.y]]);
-            sch.nodeLabel(op.output.x + 140, op.output.y, 'Vout', { position: 'right' });
-
-            sch.render();
+        if (typeof ComponentModels !== 'undefined') {
+            document.getElementById('sch-in-loop-comp').innerHTML = ComponentModels.diagram({
+                width: 316, height: 257, title: "Remote DC sense with local AC feedback",
+                parts: [
+                    {key: "opamp", x: 147, y: 134},
+                    {key: "resistor", x: 147, y: 90, label: "Rf", labelPos: "top", labelDy: 14},
+                    {key: "capacitor", x: 147, y: 40, label: "Cf", labelPos: "top", labelDy: 12},
+                    {key: "ground", x: 22, y: 123},
+                    {key: "resistor", x: 56, y: 90, label: "Rg", labelPos: "top", labelDy: 14},
+                    {key: "port", x: 38, y: 144, label: "Vin", labelPos: "bottom", rotate: 180},
+                    {key: "resistor", x: 232, y: 134, label: "Riso", labelPos: "top"},
+                    {key: "capacitor", x: 276, y: 185, label: "CL", labelPos: "left", rotate: 90},
+                    {key: "ground", x: 276, y: 234},
+                    {key: "port", x: 299, y: 134, label: "Vo", labelPos: "top"}
+                ],
+                wires: [
+                    [[92,124], [112,124]],
+                    [[92,124], [92,90], [122,90]],
+                    [[172,90], [276,90], [276,134]],
+                    [[182,134], [195,134]],
+                    [[92,90], [92,40], [122,40]],
+                    [[172,40], [195,40], [195,134]],
+                    [[22,113], [22,90], [31,90]],
+                    [[81,90], [92,90]],
+                    [[53,144], [112,144]],
+                    [[195,134], [207,134]],
+                    [[257,134], [284,134]],
+                    [[276,134], [276,160]],
+                    [[276,210], [276,224]]
+                ],
+                dots: [[92,90],[195,134],[276,134]]
+            });
         }
 
         // Exercise checking

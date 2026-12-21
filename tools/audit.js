@@ -43,6 +43,7 @@ const GATING = [
     ['test-astra-module-27.js', 'Power grid predictions, chart lifecycle, signed quantities and limits'],
     ['test-astra-module-23.js', 'Real-world scenarios, limits, exercises and figures'],
     ['test-astra-module-24.js', 'Troubleshooting models, diagnostic decisions and figures'],
+    ['test-astra-module-03.js', 'Feedback and op-amp input nets, load and TIA crossovers, injected opens and shorts'],
     ['test-astra-module-25.js', 'System design cases, diagrams, prediction controls and quiz units'],
     ['test-astra-module-22.js', 'EMC scope, source labels and distance conversion'],
     ['test-grid-figures.js', 'labels in the grid drawings lie inside the picture, apart, clear of lines and readable on a phone, at every control setting'],
