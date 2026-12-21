@@ -533,7 +533,43 @@
         return ctx;
     };
 
+    // Only the width-aware plotters opt in. They can recompute axes, keys
+    // and ticks from the same data on resize. Other canvases keep their
+    // authored logical coordinates, including hit targets and annotations.
+    function responsivePlot(draw) {
+        if (typeof win.ResizeObserver !== 'function') return draw;
+        var plots = new WeakMap();
+        function size(canvas, spec) {
+            var w = canvas.getBoundingClientRect().width;
+            if (!w) return false;
+            var next = Math.min(spec.width, Math.round(w * 1.18));
+            if (next === canvas.width) return false;
+            canvas.width = next;
+            return true;
+        }
+        var resizer = new win.ResizeObserver(function (entries) {
+            entries.forEach(function (entry) {
+                var canvas = entry.target, spec = plots.get(canvas);
+                if (canvas.isConnected && spec && size(canvas, spec)) draw(canvas, spec.data);
+            });
+        });
+        return function (canvas, data) {
+            if (canvas && canvas.style && canvas.style.minWidth && canvas.getBoundingClientRect) {
+                var spec = plots.get(canvas);
+                if (!spec) {
+                    spec = { width: canvas.width };
+                    plots.set(canvas, spec);
+                    resizer.observe(canvas);
+                }
+                spec.data = data;
+                size(canvas, spec);
+            }
+            return draw(canvas, data);
+        };
+    }
+
     win.FigureQuality = {
+        responsivePlot: responsivePlot,
         /** The font a canvas will really use for this `ctx.font` value. */
         fontFor: fontFor,
         siteFamilies: siteFamilies,

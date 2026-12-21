@@ -374,28 +374,338 @@
         if (svg.parentElement.classList.contains('schematic-scroll')) return;
         const shell = document.createElement('div');
         shell.className = 'schematic-scroll';
-        shell.setAttribute('tabindex', '0');
-        shell.setAttribute('role', 'region');
-        shell.setAttribute('aria-label', 'Scrollable diagram');
         const v = svg.viewBox && svg.viewBox.baseVal;
-        shell.style.setProperty('--drawing-min-width', Math.max(300, v ? v.width : 600) + 'px');
+        if (v && v.width && !svg.hasAttribute('width') && !svg.closest('.bv-panel')) {
+            shell.style.maxWidth = Math.max(340,Math.round(1.35*v.width))+'px';
+        }
         svg.parentNode.insertBefore(shell, svg);
         shell.appendChild(svg);
     }
 
+    // Work in rendered pixels. Keep short pin markings close to their symbols.
+    // A caption may extend the view vertically. It never needs a wider column.
+    function arrangeLabels(boxes, width, height, obstacles = []) {
+        const placed = [], result = [];
+        const gap = 1.35;
+        const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+        function intersects(a, b, g) {
+            return a.x < b.x+b.w+g && a.x+a.w+g > b.x &&
+                   a.y < b.y+b.h+g && a.y+a.h+g > b.y;
+        }
+        const order = boxes.map((_,i)=>i).sort((a,b) =>
+            (boxes[a].rank||0)-(boxes[b].rank||0) || boxes[a].y-boxes[b].y);
+        for (const i of order) {
+            const box = boxes[i], {w,h} = box;
+            const left = 2, right = width-w-2;
+            const start = clamp(box.x,left,right);
+            const keep = obstacles.filter(o=>!box.original || !intersects(box.original,o,-0.5));
+            let best, cost = Infinity;
+            function tryAt(x,y) {
+                x = clamp(x,left,right);
+                let score = (x-start)**2 + (y-box.y)**2;
+                if (score >= cost) return;
+                const rect = {x,y,w,h};
+                if (placed.some(b=>intersects(rect,b,gap-0.01))) return;
+                for (const o of keep) {
+                    if (intersects(rect,o,0.4)) score += 72;
+                }
+                if (score < cost) { cost = score; best = rect; }
+            }
+            tryAt(start,box.y);
+            if (cost) {
+                const top = box.y;
+                const xs = [start], ys = [top];
+                for (const b of placed.concat(keep)) {
+                    if (b.x+b.w < start-42 || b.x > start+w+42 || b.y+b.h < top-42 || b.y > top+h+42) continue;
+                    const d = b.x+b.w+gap, u = b.x-w-gap;
+                    if (Math.abs(d-start)<42) xs.push(d);
+                    if (Math.abs(u-start)<42) xs.push(u);
+                    ys.push(b.y-h-gap,b.y+b.h+gap);
+                }
+                // Try translations along a single axis before moving in two.
+                for (const y of ys) tryAt(start,y);
+                for (const x of xs) tryAt(x,top);
+                if (cost > 36) for (const x of xs) for (const y of ys) tryAt(x,y);
+                if (!best) tryAt(start,Math.max(height,...placed.map(b=>b.y+b.h))+gap);
+            }
+            placed.push(best);
+            result[i] = best;
+        }
+        return result;
+    }
+
+    const measurements = new WeakMap();
+    const watched = new WeakSet();
+    const originals = new WeakMap();
+    function restore(svg, last) {
+        if (!last) return;
+        if (svg.getAttribute('viewBox') === last.fitted) {
+            svg.setAttribute('viewBox',last.authored);
+            svg.style.aspectRatio = last.ratio;
+        }
+        for (const t of last.labels) {
+            if (wrapped.has(t)) {
+                const prev = wrapped.get(t);
+                if (t.textContent===prev.value) t.replaceChildren(...prev.nodes);
+                wrapped.delete(t);
+            }
+            const saved = originals.get(t);
+            if (!saved) continue;
+            if (t.getAttribute('transform') === saved.fitted) {
+                if (saved.original === null) t.removeAttribute('transform');
+                else t.setAttribute('transform',saved.original);
+            }
+            originals.delete(t);
+        }
+    }
+
+    // Positions are local to each SVG. Transform a text node in its parent's
+    // coordinate system, including when the author rotated or mirrored a part.
+    function applyLabel(t, source, destination, factor, vertical = factor) {
+        const original = t.getAttribute('transform');
+        const parent = DOMMatrix.fromMatrix(t.parentNode.getScreenCTM());
+        const anchor = new DOMMatrix().translate(destination.x,destination.y)
+            .scale(factor,vertical).translate(-source.x,-source.y);
+        const matrix = parent.inverse().multiply(anchor).multiply(t.getScreenCTM());
+        const fitted = 'matrix('+[matrix.a,matrix.b,matrix.c,matrix.d,matrix.e,matrix.f].join(' ')+')';
+        originals.set(t,{original,fitted});
+        t.setAttribute('transform',fitted);
+    }
+
+    // Wrap only plain prose that cannot fit a complete row. Preserve the exact
+    // string, including whitespace, for selection and assistive technology.
+    const wrapped = new WeakMap();
+    function wrapCaption(el, limit) {
+        if (!el.hasAttribute('x') || (el.children.length &&
+            !(el.children.length===1 && el.firstChild===el.firstElementChild &&
+              el.firstChild.matches('tspan[font-weight]:not([x]):not([dy])')))) return;
+        const value = el.textContent, words = value.match(/\S+\s*/g);
+        if (!words || words.length<2) return;
+        const rows = [];
+        let line = '', start = 0;
+        for (const word of words) {
+            const length = el.getSubStringLength(start,(line+word).trimEnd().length);
+            if (line && length>limit) {
+                rows.push(line);
+                start += line.length;
+                line = '';
+            }
+            line += word;
+        }
+        rows.push(line);
+        if (rows.length===1) return;
+        const prefix = el.firstElementChild;
+        wrapped.set(el,{value,nodes:[...el.childNodes]});
+        el.replaceChildren(...rows.map((part,i)=>{
+            const span = document.createElementNS(SVG_NS,'tspan');
+            span.setAttribute('x',el.getAttribute('x'));
+            span.setAttribute('dy',i ? '1.25em' : '0');
+            if (i===0 && prefix && part.startsWith(prefix.textContent)) {
+                span.append(prefix.cloneNode(true),part.substring(prefix.textContent.length));
+            } else span.textContent = part;
+            return span;
+        }));
+    }
+
+    function darkPanels(svg) {
+        if (!svg.matches('svg.circuit-diagram') || svg.querySelector('.cm-symbol')) return;
+        // Light note boxes scattered through the older inline figures can be
+        // smaller than their own text. Use the same dark palette inside and out.
+        for (const el of svg.querySelectorAll('rect,polygon')) {
+            const fill = hexToRgb(el.getAttribute('fill'));
+            if (!fill || relLum(fill)<0.64) continue;
+            const r = el.getBBox();
+            if (r.width<25 || r.height<13) continue;
+            const max = Math.max(...fill);
+            const shade = fill.map((v,j)=>Math.round([24,40,60][j]*(1+(v-max)/96)));
+            el.style.fill='rgb('+shade.join(',')+')';
+            el.dataset.panel='ink';
+        }
+    }
+
+    function darkInk(svg) {
+        if (!svg.querySelector('[data-panel]')) return;
+        for (const t of svg.querySelectorAll('text')) {
+            const ink = hexToRgb(normaliseColour(getComputedStyle(t).fill));
+            if (ink && contrastVsBg(ink)<5.5) t.style.fill=NEUTRAL_INK;
+        }
+    }
+
+    // A note is a rounded box followed by prose, with no connected wire.
+    // Reflow it as a unit below the circuit if its enlarged lines no longer
+    // fit. Never detach a block, pin, legend key or electrical symbol.
+    function noteGroups(svg, labels, boxes, rect) {
+        const notes = [];
+        for (const panel of svg.querySelectorAll('rect[data-panel][rx]')) {
+            if (panel.closest('defs,marker,clipPath') || panel.hasAttribute('transform')) continue;
+            const p = rect(panel.getBoundingClientRect());
+            const inside = (x,y)=>x>p.x-2 && x<p.x+p.w+2 && y>p.y-2 && y<p.y+p.h+2;
+            const ids = [];
+            for (let t=panel.nextElementSibling; t && t.localName==='text'; t=t.nextElementSibling) {
+                const i = labels.indexOf(t);
+                if (i<0) break;
+                const b = boxes[i].original;
+                if (!inside(b.x+b.w/2,b.y+b.h/2)) break;
+                ids.push(i);
+            }
+            if (!ids.some(i=>labels[i].textContent.length>16) ||
+                (ids.length===1 && labels[ids[0]].textContent.length<42)) continue;
+            const connected = [...svg.querySelectorAll('line,path,polyline,circle')].some(el=>{
+                const r = rect(el.getBoundingClientRect());
+                return inside(r.x,r.y) || inside(r.x+r.w,r.y+r.h);
+            });
+            if (connected) continue;
+            const rows = ids.map(i=>boxes[i]);
+            if (rows.every(b=>b.w<=p.w-5) && rows.reduce((n,b)=>n+b.h+2,3)<=p.h) continue;
+            notes.push({panel,p,ids});
+        }
+        return notes;
+    }
+
+    function layoutDrawing(svg, force) {
+        if (!svg.isConnected || svg.closest('mjx-container') || svg.ownerSVGElement) return;
+        const last = measurements.get(svg);
+        const width = svg.getBoundingClientRect().width;
+        if (width < 54 || (!force && last && Math.abs(width-last.width)<0.25)) return;
+        restore(svg,last);
+        const v = svg.viewBox && svg.viewBox.baseVal;
+        if (!v || !v.width || !v.height) return;
+        const frame = svg.getBoundingClientRect(), matrix = svg.getScreenCTM();
+        if (!frame.height || !matrix || !matrix.a || !matrix.d) return;
+        const rect = r=>({x:r.left-frame.left,y:r.top-frame.top,w:r.width,h:r.height});
+        const labels = [], boxes = [];
+        for (const el of svg.querySelectorAll('text')) {
+            let b = rect(el.getBoundingClientRect());
+            const m = el.getScreenCTM();
+            if (!b.w || !b.h || !m) continue;
+            const style = getComputedStyle(el);
+            if (style.visibility === 'hidden') continue;
+            const pixels = parseFloat(style.fontSize)*Math.hypot(m.c,m.d);
+            if (!(pixels>0)) continue;
+            const factor = Math.max(1,12/pixels);
+            if (b.w*factor > width-6 && !m.b && !m.c && !el.closest('.bv-panel')) {
+                wrapCaption(el,(width-12)/(Math.abs(m.a)*factor));
+                b = rect(el.getBoundingClientRect());
+            }
+            const w = b.w*factor, h = b.h*factor;
+            const anchor = style.textAnchor;
+            const at = anchor==='start'?0:anchor==='end'?1:0.5;
+            const rank = /^[+−–\-±]$/.test(el.textContent.trim()) ? -2 : b.w<14 ? -1 : 0;
+            labels.push(el);
+            boxes.push({x:b.x+(b.w-w)*at,y:b.y+(b.h-h)/2,w,h,rank,original:b,factor});
+        }
+        const state = {width,labels,authored:svg.getAttribute('viewBox'),ratio:svg.style.aspectRatio};
+        measurements.set(svg,state);
+        if (!boxes.length) return;
+        const crowded = boxes.some((a,i)=>boxes.slice(0,i).some(b=>
+            Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)>2 &&
+            Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)>2));
+        if (!crowded && !boxes.some(b=>b.factor>1 || b.x<0 || b.x+b.w>width)) return;
+        const walls = [];
+        if (!svg.closest('.bv-panel')) {
+            for (const el of svg.querySelectorAll('line,rect,circle,polyline,polygon,path')) {
+                if (el.closest('defs,marker,clipPath')) continue;
+                const r = rect(el.getBoundingClientRect());
+                if (r.h<2 || r.w<2 || (r.w<26 && r.h<26)) walls.push(r);
+            }
+        }
+        const notes = noteGroups(svg,labels,boxes,rect);
+        const grouped = new Set(notes.flatMap(n=>n.ids));
+        const free = boxes.map((_,i)=>i).filter(i=>!grouped.has(i));
+        const placed = arrangeLabels(free.map(i=>boxes[i]),width,frame.height,walls);
+        let top = 0, bottom = frame.height;
+        for (const [index,z] of placed.entries()) {
+            const i = free[index];
+            const b = boxes[i], from = b.original;
+            if (b.factor!==1 || z.x!==from.x || z.y!==from.y) {
+                applyLabel(labels[i],{x:frame.left+from.x,y:frame.top+from.y},
+                    {x:frame.left+z.x,y:frame.top+z.y},b.factor);
+            }
+            top = Math.min(top,z.y-2);
+            bottom = Math.max(bottom,z.y+z.h+2);
+        }
+        for (const {panel,p,ids} of notes) {
+            const first = bottom+6;
+            bottom = first+6;
+            for (const i of ids) {
+                const {original:b,w,h,factor} = boxes[i];
+                applyLabel(labels[i],{x:frame.left+b.x,y:frame.top+b.y},
+                    {x:frame.left+(width-w)/2,y:frame.top+bottom},factor);
+                bottom += h+3;
+            }
+            bottom += 3;
+            applyLabel(panel,{x:frame.left+p.x,y:frame.top+p.y},
+                {x:frame.left+3,y:frame.top+first},(width-6)/p.w,(bottom-first)/p.h);
+            labels.push(panel);
+            bottom += 4;
+        }
+        if (top<0 || bottom>frame.height) {
+            svg.setAttribute('viewBox',[v.x,v.y+top/matrix.d,v.width,
+                v.height+(bottom-frame.height-top)/matrix.d].join(' '));
+            svg.style.aspectRatio = v.width+' / '+v.height;
+        }
+        state.fitted = svg.getAttribute('viewBox');
+    }
+
+    const resizer = typeof ResizeObserver === 'function' ? new ResizeObserver(records=>{
+        for (const {target} of records) layoutDrawing(target,false);
+    }) : null;
+
+    function fit(svg, updated) {
+        if (!svg.closest('#lesson-content') || svg.ownerSVGElement || svg.closest('mjx-container')) return;
+        if (!watched.has(svg)) {
+            watched.add(svg);
+            if (!svg.classList.contains('ga')) {
+                normalizeSvg(svg);
+                darkPanels(svg);
+                normalizeContrast(svg);
+                darkInk(svg);
+                fitContent(svg);
+                containDrawing(svg);
+            }
+            if (resizer) resizer.observe(svg);
+        }
+        layoutDrawing(svg,updated);
+    }
+
+    let mounted;
+    const redraw = typeof MutationObserver === 'function' ? new MutationObserver(records=>{
+        const pending = new Set();
+        for (const record of records) {
+            if (record.target.localName==='text' && wrapped.has(record.target) &&
+                record.target.textContent===wrapped.get(record.target).value) continue;
+            if (record.target.ownerSVGElement) pending.add(record.target.ownerSVGElement);
+            if (record.target.localName === 'svg') pending.add(record.target);
+            for (const node of record.addedNodes) {
+                if (node.nodeType !== 1 || !node.isConnected) continue;
+                if (node.localName === 'svg') pending.add(node);
+                else for (const svg of node.querySelectorAll('svg')) pending.add(svg);
+            }
+        }
+        for (const svg of pending) if (svg.isConnected) fit(svg,true);
+    }) : null;
+
     function run(root) {
         if (!root) return;
-        const svgs = root.querySelectorAll('svg.circuit-diagram, svg.circuit-svg, svg');
-        svgs.forEach(svg => {
-            // Figures from grid-art.js are drawn for this background and tested for
-            // layout at phone width, so they are left exactly as drawn.
-            if (svg.classList.contains('ga')) return;
-            normalizeSvg(svg);
-            normalizeContrast(svg);
-            fitContent(svg);
-            containDrawing(svg);
+        if (redraw && root.id === 'lesson-content' && mounted !== root) {
+            redraw.disconnect();
+            mounted = root;
+            redraw.observe(root,{subtree:true,childList:true,characterData:true});
+        }
+        for (const svg of root.querySelectorAll('svg')) fit(svg,false);
+    }
+
+    // A breakpoint can change the type scale without resizing a capped SVG.
+    if (typeof window.addEventListener==='function') {
+        let pending;
+        window.addEventListener('resize',()=>{
+            if (!mounted || pending) return;
+            pending = requestAnimationFrame(()=>{
+                pending = null;
+                for (const svg of mounted.querySelectorAll('svg')) fit(svg,true);
+            });
         });
     }
 
-    window.SchematicNormalizer = { run, normalizeContrast, brighten, fitContent };
+    window.SchematicNormalizer = { run, normalizeContrast, brighten, fitContent, arrangeLabels };
 })();

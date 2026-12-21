@@ -377,6 +377,7 @@
     /* Labelled linear axes. x and y are [from, to, step]. */
     function axes(canvas, { x, y, xLabel, yLabel, top = 50, showX = v => String(v), showY = v => String(v) }) {
         const c = canvas.getContext('2d'), W = canvas.width, H = canvas.height, left = 80, right = W - 25, bottom = H - 58;
+        if (W<800 && top!==25) top = 98;
         const X = v => left + (right - left) * (v - x[0]) / (x[1] - x[0]), Y = v => bottom - (bottom - top) * (v - y[0]) / (y[1] - y[0]);
         c.clearRect(0, 0, W, H); c.font = '15px system-ui'; c.setLineDash([]); c.lineWidth = 1; c.strokeStyle = GRID;
         for (let i = 0; x[0] + i * x[2] <= x[1] + 1e-9; i++) {
@@ -387,17 +388,19 @@
             const v = Number((y[0] + i * y[2]).toFixed(6)); c.beginPath(); c.moveTo(left, Y(v)); c.lineTo(right, Y(v)); c.stroke();
             c.fillStyle = MUTED; c.textAlign = 'right'; c.fillText(showY(v), left - 10, Y(v) + 5);
         }
-        c.fillStyle = INK; c.textAlign = 'center'; c.fillText(xLabel, (left + right) / 2, H - 10);
+        c.fillStyle = INK; c.textAlign = 'center'; c.fillText(xLabel.startsWith('One column') && W<550 ? 'Sent above, decided below' : xLabel, W/2, H - 10);
         c.save(); c.translate(22, (top + bottom) / 2); c.rotate(-Math.PI / 2); c.fillText(yLabel, 0, 0); c.restore();
         return { c, X, Y, left, right, top, bottom };
     }
     /* Colour sample beside plain text, so colour is never the only clue. */
     function legend(c, items, left, width) {
         items.forEach((k, i) => {
-            const x = left + i * width / items.length;
+            const narrow = width<695, x = narrow ? 12 : left + i * width / items.length;
+            c.save();
+            if (narrow) c.translate(0,20*i-6);
             if (k.dot) { c.fillStyle = k.color; c.beginPath(); c.arc(x + 10, 22, 6, 0, 7); c.fill(); }
             else { c.strokeStyle = k.color; c.lineWidth = 3; c.setLineDash(k.dash || []); c.beginPath(); c.moveTo(x, 22); c.lineTo(x + 24, 22); c.stroke(); c.setLineDash([]); }
-            c.fillStyle = INK; c.textAlign = 'left'; c.fillText(k.label, x + 32, 27);
+            c.fillStyle = INK; c.textAlign = 'left'; c.fillText(k.label, x + 32, 27); c.restore();
         });
     }
     /* One symbol at the receiver, sampled once per symbol. The optional second
@@ -419,7 +422,8 @@
             if (Math.abs(v(k)) < 0.0005 || k === -2 || k === 8) continue;
             // Early values go to the left of the rising edge, and a dark outline
             // keeps the others readable where a curve passes behind them.
-            const x = X(k) - (k < 0 ? 12 : 0), y = Y(Math.max(0, v(k))) - (k < 0 ? 2 : 13);
+            const x = X(k) - (k < 0 ? 12 : 0);
+            const y = Y(Math.max(0, v(k))) - (k < 0 ? 18 : 13) - (right-left<510 && k>0 ? (k%2)*28 : 0);
             c.textAlign = k < 0 ? 'right' : 'center'; c.strokeStyle = '#101d29'; c.lineWidth = 6; c.lineJoin = 'round';
             c.strokeText(v(k).toFixed(3), x, y); c.fillStyle = INK; c.fillText(v(k).toFixed(3), x, y);
         }
@@ -482,9 +486,10 @@
             const a = X(at), b = X(at + p.value); at += p.value;
             c.fillStyle = p.color; c.fillRect(a, y, Math.max(0, b - a - 2), h);
             if (p.value > 0 && b - a > 42) { c.fillStyle = '#0b141c'; c.textAlign = 'center'; c.fillText(p.value.toFixed(1), (a + b) / 2, y + h / 2 + 5); }
-            const x = left + (i % 3) * (right - left) / 3, row = H - 52 + Math.floor(i / 3) * 28;
+            const cols = W<680 ? 2 : 3;
+            const x = 8 + (i % cols) * (W-12) / cols, row = H - (cols===2 ? 69 : 52) + Math.floor(i / cols) * 26;
             c.fillStyle = p.color; c.fillRect(x, row - 12, 14, 14);
-            c.fillStyle = INK; c.textAlign = 'left'; c.fillText(`${p.label}: ${p.value.toFixed(1)} dB`, x + 22, row);
+            c.fillStyle = INK; c.textAlign = 'left'; c.fillText(`${W<480 ? p.label.replace('Processor package','CPU package') : p.label}: ${p.value.toFixed(1)} dB`, x + 22, row);
         });
         c.strokeStyle = '#e3edf4'; c.lineWidth = 2.5; c.setLineDash([6, 5]); c.beginPath(); c.moveTo(X(limit), y - 18); c.lineTo(X(limit), y + h + 18); c.stroke(); c.setLineDash([]);
         c.fillStyle = INK; c.textAlign = 'right'; c.fillText(`Limit ${limit.toFixed(1)} dB`, X(limit) - 8, y - 22);
@@ -557,14 +562,14 @@
     /* Impedance on two logarithmic axes: Hz across, milliohms up. */
     api.plotImpedance = function (canvas, { curves, target, fMin = 1e3, fMax = 1e9, zMin = 0.1, zMax = 1000 }) {
         const c = canvas.getContext('2d'), W = canvas.width, H = canvas.height;
-        const left = 85, right = W - 25, top = 50, bottom = H - 60, pw = right - left, ph = bottom - top;
+        const left = 85, right = W - 25, top = W<800 ? 116 : 50, bottom = H - (W<620 ? 74 : 60), pw = right - left, ph = bottom - top;
         const X = f => left + pw * Math.log(f / fMin) / Math.log(fMax / fMin);
         const Y = z => bottom - ph * Math.log(z / zMin) / Math.log(zMax / zMin);
         const name = f => f >= 1e9 ? f / 1e9 + ' GHz' : f >= 1e6 ? f / 1e6 + ' MHz' : f / 1e3 + ' kHz';
         c.clearRect(0, 0, W, H); c.font = '15px system-ui'; c.lineWidth = 1; c.strokeStyle = '#283645';
         for (let f = fMin; f <= fMax * 1.001; f *= 10) {
             c.beginPath(); c.moveTo(X(f), top); c.lineTo(X(f), bottom); c.stroke();
-            c.fillStyle = '#a8b9c9'; c.textAlign = 'center'; c.fillText(name(f), X(f), bottom + 22);
+            c.fillStyle = '#a8b9c9'; c.textAlign = 'center'; c.fillText(name(f), X(f), bottom + 20 + (W<620 && Math.round(Math.log10(f))%2 ? 16 : 0));
         }
         for (let z = zMin; z <= zMax * 1.001; z *= 10) {
             c.beginPath(); c.moveTo(left, Y(z)); c.lineTo(right, Y(z)); c.stroke();
@@ -579,7 +584,7 @@
         }
         c.restore(); c.setLineDash([]); c.textAlign = 'left';
         const names = curves.concat(target ? [{ label: 'Target (dotted)', color: '#e3edf4' }] : []);
-        names.forEach((k, i) => { c.fillStyle = k.color; c.fillText(k.label, left + i * pw / names.length, 25); });
+        names.forEach((k, i) => { c.fillStyle = k.color; c.fillText(k.label, W<800 ? 14 : left+i*pw/names.length, W<800 ? 18+i*19 : 25); });
         c.fillStyle = '#dce8f1'; c.textAlign = 'center'; c.fillText('Frequency', left + pw / 2, H - 12);
         c.save(); c.translate(20, top + ph / 2); c.rotate(-Math.PI / 2); c.fillText('Impedance at the die (mΩ)', 0, 0); c.restore();
     };
@@ -594,16 +599,22 @@
         count.forEach((n, i) => c.fillRect(left + i * pw / bins + 1, bottom - ph * n / most, pw / bins - 2, ph * n / most));
         c.strokeStyle = '#8b9eae'; c.lineWidth = 1; c.beginPath(); c.moveTo(left, bottom); c.lineTo(right, bottom); c.stroke();
         c.fillStyle = '#a8b9c9'; c.textAlign = 'center';
-        for (let i = 1; i < 8; i++) { const x = lo + (hi - lo) * i / 8; c.fillText(x.toFixed(3), X(x), bottom + 22); }
+        for (let i = 1; i < 8; i+=(W<510?2:1)) { const x = lo + (hi - lo) * i / 8; c.fillText(x.toFixed(3), X(x), bottom + 22); }
         marks.forEach(m => {
             c.strokeStyle = m.color; c.lineWidth = 2; c.setLineDash(m.dash || []);
             c.beginPath(); c.moveTo(X(m.x), top - 5); c.lineTo(X(m.x), bottom); c.stroke();
         });
         c.setLineDash([]); c.textAlign = 'left';
         const names = marks.filter(m => m.label);
-        names.forEach((m, i) => { c.fillStyle = m.color; c.fillText(m.label, left + i * pw / names.length, 28); });
+        names.forEach((m, i) => { c.fillStyle = m.color; c.fillText(m.label, W<800 ? 10 : left+i*pw/names.length, W<800 ? 16+i*18 : 28); });
         c.fillStyle = '#dce8f1'; c.textAlign = 'center'; c.fillText(xLabel, W / 2, H - 12);
     };
+    if (root.FigureQuality?.responsivePlot) {
+        for (const key of ['drawPulse','drawArrival','drawSent','drawDfe','drawBudget',
+            'drawLevels','drawEye','plotImpedance','histogram']) {
+            api[key] = root.FigureQuality.responsivePlot(api[key]);
+        }
+    }
     /* The regulator-to-die ladder with the default values. */
     api.ladderDiagram = function (host) {
         const el = document.getElementById(host), p = PDN_DEFAULT;

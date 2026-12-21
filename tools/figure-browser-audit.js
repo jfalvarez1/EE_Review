@@ -4,12 +4,14 @@
 // Optional Playwright sweep. Run from the repository root with Chromium or
 // BROWSER_CHANNEL=msedge. Writes JSON to stdout, diagnostics to stderr.
 // Example: node tools/figure-browser-audit.js 03 06. Omit numbers for all.
+// Include --strict to fail on layout problems as well as browser errors.
 // A label intersection is a review candidate. Canvas pixels need visual review.
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 const root = process.cwd();
-const wanted = process.argv.slice(2).map(Number);
+const strict = process.argv.includes('--strict');
+const wanted = process.argv.slice(2).filter(v=>v!=='--strict').map(Number);
 const queue = [];
 for (const dir of fs.readdirSync('lessons').filter(d => /^module-\d+$/.test(d))) {
     const m = Number(dir.split('-')[1]);
@@ -35,6 +37,17 @@ function inspect() {
             while (parent && parent !== root && !/scroll|auto/.test(getComputedStyle(parent).overflowX))
                 parent = parent.parentElement;
             problems.push([name, parent && parent !== root ? 'scroll' : 'outside', Math.round(b.left), Math.round(b.right)]);
+        }
+        // Nested overflow can obscure the right half of a figure even
+        // when its own bounds are completely inside the browser window.
+        for (let p=e.parentElement; p && p!==root; p=p.parentElement) {
+            const css = getComputedStyle(p);
+            if (!/auto|scroll|hidden|clip/.test(css.overflowX)) continue;
+            const a = p.getBoundingClientRect(), x = a.left+p.clientLeft;
+            if (b.left<x-2 || b.right>x+p.clientWidth+2) {
+                problems.push([name,'inner',p.clientWidth,Math.round(b.width)]);
+                break;
+            }
         }
         const labels = [];
         for (const a of e.querySelectorAll('text')) {
@@ -82,9 +95,9 @@ async function run(browser, results) {
                 document.querySelectorAll('.lesson-content details').forEach(e=>e.open=true);
                 await document.fonts.ready;
             });
-            for (const w of [1043,390]) {
+            for (const w of [1280,1043,390]) {
                 await page.setViewportSize({width:w,height:844});
-                await page.waitForTimeout(250);
+                await page.waitForTimeout(300);
                 results.push({m,l,w,...await page.evaluate(inspect),errors:errors.slice()});
             }
         } catch(e) {
@@ -96,7 +109,7 @@ async function run(browser, results) {
 }
 
 (async () => {
-    const results = [], expected = queue.length*2;
+    const results = [], expected = queue.length*3;
     const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL});
     try {
         await Promise.all(Array.from({length:3},()=>run(browser,results)));
@@ -104,7 +117,9 @@ async function run(browser, results) {
         console.log(JSON.stringify(results));
         const errors = results.filter(r => r.error || r.errors.length);
         console.error(results.length+' views, '+errors.length+' errors, '+results.reduce((n,r)=>n+(r.checked||0),0)+' figures');
-        if (results.length !== expected || errors.length) process.exitCode=1;
+        const flagged = results.filter(r=>r.problems?.length);
+        console.error(flagged.length+' views with layout findings');
+        if (results.length !== expected || errors.length || (strict && flagged.length)) process.exitCode=1;
     } finally {
         await browser.close();
     }
