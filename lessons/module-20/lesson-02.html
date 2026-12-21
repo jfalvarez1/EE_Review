@@ -1,174 +1,60 @@
-<!-- Module 20, Lesson 2: SPI Signal Integrity -->
 <div class="lesson-content" data-module="20" data-lesson="2">
-
     <div class="card">
         <h2>SPI Signal Integrity</h2>
-        <p>SPI runs at higher speeds than I2C (up to 100MHz+) using push-pull drivers. This brings transmission line effects, crosstalk, and EMI challenges that require careful PCB design.</p>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">SCLK</div>
-                <div class="v">Serial Clock (master drives)</div>
-            </div>
-            <div class="box">
-                <div class="k">MOSI</div>
-                <div class="v">Master Out, Slave In</div>
-            </div>
-            <div class="box">
-                <div class="k">MISO</div>
-                <div class="v">Master In, Slave Out</div>
-            </div>
-            <div class="box">
-                <div class="k">CS/SS</div>
-                <div class="v">Chip Select (active low)</div>
-            </div>
-        </div>
-
-        <div class="notice">
-            <strong>Key Insight:</strong> Transmission-line behavior depends on edge time compared with interconnect propagation delay, not a universal SPI clock-frequency threshold. Even a slow clock can have fast edges. Model the actual driver, trace impedance/delay and receiver before selecting termination. For shared MISO, verify that only one target is enabled, including release delays: see <a href="#module-20/lesson-11">bus ownership</a> and <a href="#module-20/lesson-12">contention simulations</a>.
-        </div>
-    </div>
-
-    <div class="card">
-        <h3>Interactive: SPI Transmission Line Effects</h3>
-        <p><a href="https://www.ti.com/lit/an/sdya018/sdya018.pdf" target="_blank" rel="noopener">TI's Design Considerations for Logic Products</a> discusses transmission-line effects in terms of transition time and propagation delay. Compare those quantities before applying a trace-length rule.</p>
-
+        <div id="picture-1"></div>
+        <details><summary>Predict first. The receiver rings. Would halving the clock or adding 25 Ω at the source remove the first overshoot?</summary><p>The resistor brings the source to 50 Ω. Halving the clock changes spacing between edges. Check the settling time against the sampling edge in either case.</p></details>
+        <p>A serial peripheral interface (SPI) clock travels to the far input before the controller sees any reflection. Assume a lossless line at 15 cm/ns and a linear full-swing ramp. Compare the round trip 2td to the ramp duration tr.</p>
         <div class="controls">
-            <div class="c3">
-                <label for="spi-freq">SPI Clock (MHz)</label>
-                <input type="range" id="spi-freq" min="1" max="100" step="1" value="25">
-                <span id="spi-freq-val" class="mono">25 MHz</span>
-            </div>
-            <div class="c3">
-                <label for="spi-length">Trace Length (cm)</label>
-                <input type="range" id="spi-length" min="1" max="30" step="1" value="10">
-                <span id="spi-length-val" class="mono">10 cm</span>
-            </div>
-            <div class="c3">
-                <label for="spi-tr">Driver Rise Time (ns)</label>
-                <input type="range" id="spi-tr" min="0.5" max="10" step="0.5" value="1">
-                <span id="spi-tr-val" class="mono">1 ns</span>
-            </div>
-            <div class="c3">
-                <label for="spi-z0">Z<sub>0</sub> (Ω)</label>
-                <input type="text" id="spi-z0" value="50">
-            </div>
-            <div class="c3">
-                <label for="spi-zdrv">Driver Z (Ω)</label>
-                <input type="text" id="spi-zdrv" value="25">
-            </div>
+            <label for="spi-freq">Clock (MHz) <input type="range" id="spi-freq" min="1" max="100" step="1" value="25"><span id="spi-freq-val" class="range-value"></span></label>
+            <label for="spi-length">Length (cm) <input type="range" id="spi-length" min="1" max="30" step="1" value="10"><span id="spi-length-val" class="range-value"></span></label>
+            <label for="spi-tr">Ramp (ns) <input type="range" id="spi-tr" min="0.5" max="10" step="0.5" value="1"><span id="spi-tr-val" class="range-value"></span></label>
         </div>
-
-        <div class="canvas-wrap">
-            <canvas id="spi-canvas" width="980" height="350"></canvas>
+        <div class="kv" aria-live="polite">
+            <div class="box">Period <strong id="period"></strong></div>
+            <div class="box">Flight <strong id="spi-tpd"></strong></div>
+            <div class="box">Round trip equals ramp <strong id="spi-lcrit"></strong></div>
+            <div class="box">Review source damping? <strong id="spi-term"></strong></div>
         </div>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Critical Length</div>
-                <div class="v mono" id="spi-lcrit">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Overshoot at Receiver</div>
-                <div class="v mono" id="spi-over">—</div>
-            </div>
-            <div class="box">
-                <div class="k">One-Way Delay</div>
-                <div class="v mono" id="spi-tpd">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Termination Needed?</div>
-                <div class="v mono" id="spi-term">—</div>
-            </div>
-        </div>
-
-        <p>Move the clock slider and the verdict stays put; move the rise time and it changes. Critical length is t<sub>r</sub> × v / 2, where the round trip takes one rise time. The model is a lossless line into an open receiver: no input capacitance, no clamp diodes, and one receiver at the far end.</p>
+        <p><strong>Try it.</strong> Change only the clock. Then shorten the line to 5 cm. The slower clock gives more settling time.</p>
+        <details><summary>What does critical length mean here?</summary><p>Here Lcrit = v tr/2. Start checking by v tr/3. These are review thresholds. Even a shorter line can overshoot. Use your stackup velocity and the actual edge waveform.</p></details>
     </div>
 
     <div class="card">
-        <h3>SPI Mode Definitions</h3>
-
-        <table class="table">
-            <tr>
-                <th>Mode</th>
-                <th>CPOL</th>
-                <th>CPHA</th>
-                <th>Clock Idle</th>
-                <th>Data Sample</th>
-            </tr>
-            <tr>
-                <td>Mode 0</td>
-                <td>0</td>
-                <td>0</td>
-                <td>Low</td>
-                <td>Rising edge</td>
-            </tr>
-            <tr>
-                <td>Mode 1</td>
-                <td>0</td>
-                <td>1</td>
-                <td>Low</td>
-                <td>Falling edge</td>
-            </tr>
-            <tr>
-                <td>Mode 2</td>
-                <td>1</td>
-                <td>0</td>
-                <td>High</td>
-                <td>Falling edge</td>
-            </tr>
-            <tr>
-                <td>Mode 3</td>
-                <td>1</td>
-                <td>1</td>
-                <td>High</td>
-                <td>Rising edge</td>
-            </tr>
-        </table>
+        <h3>Follow one edge.</h3>
+        <div id="picture-2"></div>
+        <p>The source launches Z₀/(Z₀ + R) times the step. The open end reflects with coefficient +1. On return the source reflects a fraction Γ = (R − Z₀)/(R + Z₀). Each new copy arrives two flights later.</p>
+        <div class="controls">
+            <label for="spi-z0">Line Z₀ (Ω) <input type="range" id="spi-z0" min="40" max="100" step="5" value="50"><span id="spi-z0-val" class="range-value"></span></label>
+            <label for="spi-zdrv">Total source R (Ω) <input type="range" id="spi-zdrv" min="10" max="200" step="5" value="25"><span id="spi-zdrv-val" class="range-value"></span></label>
+        </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Launch fraction <strong id="launch"></strong></div>
+            <div class="box">Peak above rail <strong id="spi-over"></strong></div>
+            <div class="box">Added series R for match <strong id="match"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> Sweep total R to 50 Ω and then 200 Ω. A weak driver can miss setup without overshooting.</p>
+        <details><summary>Can this predict clamp current?</summary><p>No. <strong>Holds when</strong> one high-impedance load ends a uniform line. <strong>Breaks when</strong> clamps, branches, losses or load capacitance matter. Use driver and channel models. The trace shows an isolated edge, even when clocks would overlap. The ramp time here spans 0 to 100%. For a linear ramp divide a measured 10% to 90% time by 0.8 first.</p></details>
     </div>
 
     <div class="card">
-        <h3>PCB Design Guidelines</h3>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Trace Length</div>
-                <div class="v">One-way delay under 1/3 of the rise time: usually no termination</div>
-            </div>
-            <div class="box">
-                <div class="k">Impedance</div>
-                <div class="v">Match driver Z to trace Z<sub>0</sub></div>
-            </div>
-            <div class="box">
-                <div class="k">Length Matching</div>
-                <div class="v">Match SCLK, MOSI, MISO within 5mm</div>
-            </div>
-            <div class="box">
-                <div class="k">Ground Return</div>
-                <div class="v">Continuous ground plane under traces</div>
-            </div>
+        <h3>Choose the sampling edge.</h3>
+        <div id="picture-3"></div>
+        <p>Clock polarity (CPOL) gives idle level. Phase (CPHA) zero samples on the leading edge and requires data before it. Phase one launches on that edge and samples on the trailing edge. Modes 0 through 3 encode CPOL then CPHA.</p>
+        <div class="controls">
+            <label for="mode">SPI mode <select id="mode"><option value="0" selected>0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
         </div>
-
-        <div class="warn">
-            <strong>Termination Options:</strong>
-            <ul style="margin: 10px 0 0 20px;">
-                <li><strong>Series:</strong> 22-33Ω at driver output, matches Z<sub>0</sub></li>
-                <li><strong>Parallel:</strong> Z<sub>0</sub> to ground at receiver, high power</li>
-                <li><strong>AC (RC):</strong> Series R + shunt C, lower power</li>
-            </ul>
+        <div class="kv" aria-live="polite">
+            <div class="box">Sample <strong id="sample"></strong></div>
+            <div class="box">Half cycle at 50% duty <strong id="half"></strong></div>
+            <div class="box">Edge room <strong id="guard"></strong></div>
         </div>
+        <p><strong>Try it.</strong> Switch between modes 0 and 3. Both sample on rising edges. Compare the first edge after select.</p>
+        <details><summary>Why can reads fail first?</summary><p>For an opposite-edge return path subtract outbound clock delay, target clock-to-output time, return flight and controller setup from the launch-to-sample interval. Also verify minimum delay for hold and chip-select timing.</p></details>
     </div>
 
-        <div class="card">
+    <div class="card">
         <h3>Build it in Circuit Toy</h3>
-        <p>The interactives above are models with the physics written into them.
-        To put this circuit in front of a real solver, build it in
-        <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-        from the table below. Node names are just labels &mdash; anything
-        sharing a name is one wire.</p>
-
-        <p><strong>SPI Transmission Line Model</strong></p>
-
+        <p>Use the same node name for each connected point in <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>. Treat named blocks as functional models whose pin order and behaviour must be checked.</p>
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
@@ -176,224 +62,150 @@
                     <tr><td class="mono">RTERM</td><td>Resistor</td><td>33&nbsp;&Omega;</td><td>between <span class="mono">driver_out</span> and <span class="mono">tline_in</span></td></tr>
                     <tr><td class="mono">T1</td><td>Transmission Line</td><td>50&nbsp;&Omega;, 1&nbsp;ns delay &mdash; about 20&nbsp;cm of track</td><td>between <span class="mono">tline_in</span> and <span class="mono">receiver_in</span></td></tr>
                     <tr><td class="mono">CLOAD</td><td>Capacitor</td><td>5&nbsp;pF</td><td>between <span class="mono">receiver_in</span> and ground</td></tr>
-                    <tr><td class="mono">XDRV</td><td>Block (line driver)</td><td><span class="mono">Sub-Circuit</span></td><td>pins <span class="mono">clk_in</span>, <span class="mono">driver_out</span>, <span class="mono">vcc</span>, ground</td></tr>
+                    <tr><td class="mono">XDRV</td><td>Block (line driver)</td><td><span class="mono">25 Ω output resistance</span></td><td>pins <span class="mono">clk_in</span>, <span class="mono">driver_out</span>, <span class="mono">vcc</span>, ground</td></tr>
                     <tr><td class="mono">VCLK</td><td>Voltage source</td><td>pulse 0&nbsp;V to 3.30&nbsp;V, period 20&nbsp;ns</td><td>from <span class="mono">clk_in</span> to ground</td></tr>
                     <tr><td class="mono">VCC</td><td>Voltage source</td><td>3.30&nbsp;V DC</td><td>from <span class="mono">vcc</span> to ground</td></tr>
                 </tbody>
             </table>
         </div>
-
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 200&nbsp;ns in steps of 100&nbsp;ps.</p>
-        <p><strong>What to watch:</strong> <span class="mono">V(driver_out)</span>, <span class="mono">V(tline_in)</span>, <span class="mono">V(receiver_in)</span>.</p>
-        <p>Watch all three and the mechanism is visible. V(tline_in) steps to <strong>half</strong> the driver voltage, because RTERM and the line's 50&nbsp;&Omega; form a divider; that half-amplitude wave travels for 1&nbsp;ns, reflects off the open receiver at full amplitude, and arrives back 2&nbsp;ns later to bring the sending end up to the full level. <strong>Series termination does not prevent the reflection, it absorbs it on the return trip</strong> &mdash; which is why the waveform at the driver has a step in it and the waveform at the receiver does not, and why this scheme only works with one receiver, at the far end.</p>
-
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
+        <p>Run 200 ns at 100 ps or finer. Compare driver_out, tline_in and receiver_in. With 25 Ω internal and 25 Ω external, the launch at tline_in approaches 1.65 V for a fast 3.3 V step. The returning wave reaches the source about 2 ns after launch. The 5 pF load rounds the ideal doubling. Remove the external resistor and compare.</p>
     </div>
-
     <div class="card">
-        <h3>Verification Checklist</h3>
-        <div id="checklist-container"></div>
+        <h3>Design checklist</h3>
+        <div id="debug-checks"></div>
     </div>
-
     <div class="card">
-        <h3>Practice Exercise</h3>
-        <div id="exercise-container"></div>
+        <h3>Practice exercises</h3>
+        <div id="debug-quiz"></div>
     </div>
-
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.analog.com/en/resources/analog-dialogue/articles/introduction-to-spi-interface.html" target="_blank" rel="noopener">Analog Devices, SPI modes and chaining</a></li>
+            <li><a href="https://www.ti.com/lit/an/sdya018/sdya018.pdf" target="_blank" rel="noopener">TI SDYA018, transmission lines and reflections</a></li>
+        </ul>
+    </div>
 </div>
-
 <script>
-(function() {
-    const canvas = document.getElementById('spi-canvas');
-    const ctx = canvas.getContext('2d');
-
-    function update() {
-        const freq = AD.num('spi-freq') * 1e6;
-        const length = AD.num('spi-length') / 100; // cm to m
-        // A clock cannot have an edge longer than half its period.
-        const tr = Math.min(AD.num('spi-tr') * 1e-9, 0.5 / freq);
-        const z0 = AD.parseValue(document.getElementById('spi-z0').value) || 50;
-        const zdrv = AD.parseValue(document.getElementById('spi-zdrv').value) || 25;
-
-        document.getElementById('spi-freq-val').textContent = (freq / 1e6) + ' MHz';
-        document.getElementById('spi-length-val').textContent = AD.num('spi-length') + ' cm';
-        document.getElementById('spi-tr-val').textContent = +(tr * 1e9).toFixed(1) + ' ns';
-
-        // Signal velocity in FR4 (approximately 0.5c)
-        const velocity = 0.5 * 3e8; // m/s
-        const tpd = length / velocity;
-        const ratio = tpd / tr;
-        const rhoLoad = (1e6 - z0) / (1e6 + z0); // CMOS input: very nearly open
-        const rhoDriver = (zdrv - z0) / (zdrv + z0);
-
-        // Bounce diagram. Every wave that reaches the receiver is an earlier
-        // wave that has been back to the driver, one round trip ago.
-        const receiver = (source, t) => {
-            let v = 0;
-            let gain = z0 / (z0 + zdrv) * (1 + rhoLoad);
-            for (let at = t - tpd; at > 0 && Math.abs(gain) > 1e-3; at -= 2 * tpd) {
-                v += gain * source(at);
-                gain *= rhoLoad * rhoDriver;
-            }
-            return v;
-        };
-
-        // Overshoot of one rising edge, as a fraction of the supply.
-        const ramp = t => Math.min(1, t / tr);
-        let peak = 1;
-        for (let i = 1; i <= 800; i++) {
-            peak = Math.max(peak, receiver(ramp, i / 800 * (tr + 4 * tpd)));
-        }
-        const overshoot = peak - 1;
-
-        document.getElementById('spi-lcrit').textContent = (tr * velocity / 2 * 100).toFixed(1) + ' cm';
-        document.getElementById('spi-over').textContent = (overshoot * 100).toFixed(0) + '%';
-        document.getElementById('spi-tpd').textContent = AD.fmtUnit(tpd, 's');
-
-        const termEl = document.getElementById('spi-term');
-        let note;
-        if (Math.abs(rhoDriver) < 0.1) {
-            termEl.textContent = 'No (driver matches the line)';
-            termEl.style.color = 'var(--ok)';
-            note = 'Driver matches the line: no ringing';
-        } else if (rhoDriver > 0 && ratio > 1 / 3 + 1e-9) {
-            termEl.textContent = 'Not for ringing (weak driver)';
-            termEl.style.color = 'var(--warn)';
-            note = 'Weak driver: no ringing, but the edge climbs in steps';
-        } else if (ratio <= 1 / 3 + 1e-9) {
-            termEl.textContent = 'Usually not (short for this edge)';
-            termEl.style.color = 'var(--ok)';
-            note = 'Short for this edge: limited ringing';
-        } else if (ratio < 0.5) {
-            termEl.textContent = 'Check (near critical length)';
-            termEl.style.color = 'var(--warn)';
-            note = 'Near critical length: check the ringing';
-        } else {
-            termEl.textContent = 'Yes (past critical length)';
-            termEl.style.color = 'var(--bad)';
-            note = 'Past critical length: full-height reflections';
-        }
-
-        plotSPI(freq, tr, peak, receiver, note, termEl.style.color);
+(function () {
+    'use strict';
+    if (!window.GridArt) return;
+    const A = window.GridArt, K = A.INK;
+    const el = id => document.getElementById(id);
+    const v = id => +el(id).value;
+    const put = (id, s) => { el(id).textContent = s; };
+    const show = (id, x, unit) => put(id, Number(x.toPrecision(6)) + ' ' + unit);
+    const panel = (svg, title, text) => ({ svg, title, text });
+    const view = (i, ...items) => A.panels('picture-' + i, items);
+    const art = (title, ...marks) => A.svg(300, 180, title, ...marks);
+    const txt = (x, y, s, color = K.text) => A.text(x, y, s, { size: 14, color });
+    const line = (a, b, x, y, color = K.wire, arrow) => A.line(a, b, x, y, { color, width: 2, arrow });
+    const block = (x, y, w, h, color = K.steel) => A.rect(x, y, w, h, { color, fill: K.fill });
+    const clip = x => Math.min(1, Math.max(0, x));
+    const pi=Math.PI;
+    const round=x=>Number(x.toPrecision(4));
+    // Keep the stages in signal order on a narrow screen.
+    function flow(title, stages) {
+        return art(title, stages.map((name,i)=>[
+            block(21,9+61*i,258,38,i===1?K.wire:K.steel), txt(150,33+61*i,name),
+            i<2 && line(150,47+61*i,150,70+61*i,K.ok,'end')
+        ]));
+    }
+    function bars(title, rows) {
+        const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
+        return art(title, txt(150,21,title), rows.map(([name,x,unit],i)=>[
+            txt(150,53+62*i,name+'   '+Number(x.toPrecision(4))+' '+unit),
+            A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:i?K.warn:K.wire})
+        ]));
     }
 
-    function plotSPI(freq, tr, peak, receiver, note, noteColor) {
-        const w = canvas.width;
-        const h = canvas.height;
-
-        const period = 1 / freq;
-        // Was a fixed 4 periods, so the SCLK slider moved and the trace did
-        // not. Capped tight: the subject is ringing and reflections on an
-        // EDGE, and the propagation delay does not shrink with the period, so
-        // raising the frequency genuinely changes the shape here as well as
-        // packing more cycles in. See AD.cyclesForFreq.
-        const win = AD.timeWindowFor(freq, 1, {
-            fMin: 1e6, fMax: 100e6, minCycles: 2, maxCycles: 5
-        });
-        const totalTime = win.span;
-
-        const vcc = 3.3;
-        const over = (peak - 1) * vcc;
-        // One spare volt at each end keeps the legend and note off the trace.
-        const yMax = Math.ceil(vcc + over + 0.2) + 1;
-        const yMin = -Math.ceil(over + 0.2) - 1;
-
-        // Draw labeled axes
-        const axes = AD.drawAxes(ctx, w, h, {
-            xMin: 0,
-            xMax: totalTime,
-            yMin: yMin,
-            yMax: yMax,
-            xLabel: 'Time',
-            yLabel: 'Voltage',
-            xUnit: 's',
-            yUnit: 'V',
-            xDivs: 10,
-            yDivs: yMax - yMin
-        });
-
-        // Clock before the line: the driver's own edge, with no load on it.
-        const source = t => {
-            const within = t % period;
-            return within < period / 2
-                ? Math.min(1, within / tr)
-                : Math.max(0, 1 - (within - period / 2) / tr);
-        };
-
-        // Enough points to draw the edge even when the window is many edges long.
-        const N = Math.min(6000, Math.max(600, Math.ceil(8 * totalTime / tr)));
-        const tData = [];
-        const vDriverData = [];
-        const vReceiverData = [];
-
-        for (let i = 0; i < N; i++) {
-            const t = (i / N) * totalTime;
-            tData.push(t);
-            vDriverData.push(vcc * source(t));
-            vReceiverData.push(vcc * receiver(source, t));
-        }
-
-        // Plot driver edge
-        AD.plotData(ctx, axes, tData, vDriverData, {
-            color: 'rgba(110, 231, 255, 0.95)',
-            lineWidth: 2,
-            label: 'Driver, unloaded'
-        });
-
-        // Plot receiver input
-        AD.plotData(ctx, axes, tData, vReceiverData, {
-            color: 'rgba(251, 113, 133, 0.9)',
-            lineWidth: 2,
-            label: 'Receiver input'
-        });
-
-        // Legend
-        AD.drawLegend(ctx, axes.left + 10, axes.top + 15, [
-            { color: 'rgba(110, 231, 255, 0.95)', label: 'SCLK from driver, unloaded' },
-            { color: 'rgba(251, 113, 133, 0.9)', label: 'SCLK at receiver' }
-        ]);
-
-        // Add note about trace length effect
-        ctx.save();
-        ctx.fillStyle = { 'var(--ok)': 'rgba(52, 211, 153, 0.9)',
-                          'var(--warn)': 'rgba(251, 191, 36, 0.9)' }[noteColor] || 'rgba(251, 113, 133, 0.9)';
-        ctx.font = '12px system-ui, sans-serif';
-        ctx.textAlign = 'right';
-        ctx.fillText(note, w - 40, h - 60);
-        ctx.restore();
+    // Normalized ordinate, increasing upward. Each plot supplies its time span.
+    function traces(title, curves, caption) {
+        return art(title,txt(150,21,title),line(20,136,280,136,K.steel),
+            [0,1,2,3,4].map(i=>line(20+65*i,40,20+65*i,136,K.faint)),
+            curves.map((f,i)=>A.poly(Array.from({length:321},(_,j)=>[20+260*j/320,136-96*f(j/320)]),
+                {color:[K.wire,K.warn,K.violet][i],width:2})),txt(150,165,caption));
     }
 
-    ['spi-freq', 'spi-length', 'spi-tr', 'spi-z0', 'spi-zdrv'].forEach(id => {
-        document.getElementById(id).addEventListener('input', update);
-    });
+    // Binary cells share a time base. Top and bottom rails are HIGH and LOW.
+    function timing(title, names, rows, foot) {
+        return art(title, txt(150,19,title), rows.map((bits,i)=>{
+            const y=43+i*58, dx=214/bits.length;
+            return [txt(36,y+18,names[i]),Array.from(bits).map((bit,j)=>{
+                const x=72+j*dx, a=y+(+bit?0:29), b=y+(+bits[j-1]?0:29);
+                return [line(x,y-6,x,y+36,K.faint),line(x,a,x+dx,a,i?K.warn:K.wire),
+                    j>0 && a!==b && line(x,b,x,a,i?K.warn:K.wire)];
+            })];
+        }),txt(150,163,foot));
+    }
 
-    update();
+    const ranges = ["spi-freq","spi-length","spi-tr","spi-z0","spi-zdrv"];
+    function draw() {
+        ranges.forEach(id=>put(id+"-val", el(id).value));
+        const t=v('spi-length')/15, tr=v('spi-tr'), z=v('spi-z0'), r=v('spi-zdrv'), p=1000/v('spi-freq'), g=(r-z)/(r+z);
+        show('spi-lcrit',7.5*tr,'cm');show('spi-tpd',t,'ns');show('period',p,'ns');
+        put('spi-term',g===0?'No · matched':g>0?'No · check settling (weak driver)':t<=tr/3+1e-10?'Usually not · inspect peak':t<tr/2?'Check near limit':'Yes · full reflection');
+        const receive=x=>{let a=1-g, sum=0;
+            for(let time=x-t;time>0&&Math.abs(a)>1e-8;time-=2*t,a*=g) sum+=a*clip(time/tr);
+            return sum;
+        };
+        let peak=1;
+        // Check slope changes as each reflected ramp starts and ends.
+        for(let i=0;i<100;i++) for(const end of [0,tr]) peak=Math.max(peak,receive((2*i+1)*t+end));
+        show('launch',z/(z+r),'');show('spi-over',100*(peak-1),'%');
+        put('match',r>z?'Reduce source resistance':z-r+' Ω');
+        if (!window.ComponentModels) return;
+        view(1,panel(ComponentModels.diagram({
+            width: 300, height: 150, title: "Series source match",
+            parts: [
+                {key: "port", x: 34, y: 91, label: "Step", labelPos: "top", rotate: 180},
+                {key: "resistor", x: 99, y: 91, label: "Rd", labelPos: "top"},
+                {key: "resistor", x: 184, y: 91, label: "Rs", labelPos: "top"},
+                {key: "port", x: 259, y: 91, label: "Line", labelPos: "top"}
+            ],
+            wires: [
+                [[49,91],[74,91]],
+                [[124,91],[159,91]],
+                [[209,91],[244,91]]
+            ], dots: []
+        }),'Clock source','Add series resistance Rs next to the driver. Total R = Rd + Rs.'),
+            panel(bars('When the echo returns',[['Round trip',2*t,'ns'],['Ramp',tr,'ns']]),'Electrical length','Longer than the edge means the source has finished rising before the echo arrives.'));
+        const span=tr+9*t;
+        view(2,panel(traces('Far end · 0 to 2 × step',[x=>receive(x*span)/2,()=>.5],'0 to '+round(span)+' ns'),'Receiver voltage','Gold is the final value. Cyan includes repeated reflections.'),
+            panel(bars('Voltage / final step',[['Launch',z/(z+r),''],['Peak',peak,'']]),'One rising edge','Load voltage can exceed the supply in this unclamped example.'));
+        const mode=v('mode'), idle=mode>>1, phase=mode%2;
+        put('sample',idle===phase?'Rising':'Falling');show('half',p/2,'ns');put('guard',tr>=p/2?'Ramp fills half cycle':'Check setup and hold');
+        view(3,panel(timing('Active LOW select',['CS','SCLK'],['10000000001',idle?'11010101011':'00101010100'],'Four cycles under select'),'Clock starts at idle','The first transition away from idle is the leading edge.'),
+            panel(flow('Edge selection',['Idle '+(idle?'HIGH':'LOW'),phase?'Launch first':'Preload first bit',phase?'Sample trailing':'Sample leading']),'First bit','Use the timing diagram for the selected target.'));
+    }
+    ranges.forEach(id=>el(id).addEventListener("input",draw));
+    ["mode"].forEach(id=>el(id).addEventListener("change",draw));
+    draw();
 
-    
-
-    new ChecklistWidget('checklist-container', {
+    if (typeof ChecklistWidget !== "undefined") new ChecklistWidget("debug-checks", {
         lessonKey: 'm20l2',
         items: [
-            'Know SPI uses push-pull drivers',
-            'Calculate one-way delay: length ÷ 15 cm/ns on FR4',
-            'Compare that delay with the rise time before deciding on termination',
-            'Understand CPOL/CPHA mode definitions',
-            'Length-match clock and data traces'
+            "Separate clock period from rise time.",
+            "Follow one edge.",
+            "Choose the sampling edge.",
+            "Check setup and hold in each direction."
         ]
     });
-
-    new ExerciseWidget('exercise-container', {
-        id: 'M2-2',
-        type: 'numeric',
-        question: 'Assume a 15 cm SPI trace and propagation velocity 1.5×10⁸ m/s. What is its one-way propagation delay?',
-        hint: 'Delay = length / velocity; convert seconds to nanoseconds.',
-        expected: 1,
-        tolerance: 0.1,
-        unit: 'ns',
-        solution: '0.15 / (1.5×10⁸) = 1×10⁻⁹ s = 1 ns',
-        explanation: 'Compare this delay with the actual rise/fall time. It does not establish a universal safe unterminated length from clock frequency alone.'
+    if (typeof ExerciseWidget !== "undefined") new ExerciseWidget("debug-quiz", {
+        exercises: [
+            { id: 'm20l2-q1', type: 'numeric', question: "For 15 cm/ns and a 1 ns ramp, find the round-trip critical length.",
+              expected: 7.5, tolerance: 0.037, unit: "cm",
+              hint: "Use half the ramp.", solution: "7.5 cm each way." },
+            { id: 'm20l2-q2', type: 'numeric', question: "What step multiple first reaches an open end for R = 25 Ω and Z₀ = 50 Ω on a long line?",
+              expected: 1.333333, tolerance: 0.0067, unit: "",
+              hint: "Double the launched wave.", solution: "Twice 50/75 gives 1.333." },
+            { id: 'm20l2-q3', type: 'numeric', question: "Period at 25 MHz?",
+              expected: 40, tolerance: 0.1, unit: "ns",
+              hint: "Invert frequency.", solution: "40 ns." },
+            { id: 'm20l2-q4', type: 'numeric', question: "What extra series resistance matches a 25 Ω driver to 50 Ω?",
+              expected: 25, tolerance: 0.1, unit: "Ω",
+              hint: "Subtract driver resistance.", solution: "Add 25 Ω at the source." }
+        ]
     });
 })();
 </script>

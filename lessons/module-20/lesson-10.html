@@ -1,192 +1,60 @@
-<!-- Module 20, Lesson 10: Protocol Debug Techniques -->
 <div class="lesson-content" data-module="20" data-lesson="10">
-
     <div class="card">
         <h2>Protocol Debug Techniques</h2>
-        <p>Effective debugging of communication protocols requires understanding both the physical layer signals and the protocol-level transactions. This lesson covers systematic approaches to diagnosing I2C, SPI, UART, and other serial interface problems.</p>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Physical Layer</div>
-                <div class="v">Voltage levels, timing, integrity</div>
-            </div>
-            <div class="box">
-                <div class="k">Protocol Layer</div>
-                <div class="v">Framing, ACK/NAK, addressing</div>
-            </div>
-            <div class="box">
-                <div class="k">Logic Analyzer</div>
-                <div class="v">Decode protocol transactions</div>
-            </div>
-            <div class="box">
-                <div class="k">Oscilloscope</div>
-                <div class="v">Signal integrity, timing</div>
-            </div>
-        </div>
-
-        <div class="notice">
-            <strong>Key Insight:</strong> Check analog levels, edges and bus ownership alongside protocol decoding. A decode error does not identify its physical cause. Continue with <a href="#module-20/lesson-11">SPMI and I3C ownership</a>, <a href="#module-20/lesson-12">contention and three-level waveforms</a>, and <a href="#module-20/lesson-13">negative excursions and LTspice evidence</a>.
-        </div>
-    </div>
-
-    <div class="card">
-        <h3>Interactive: I2C Waveform Analyzer</h3>
-
+        <div id="picture-1"></div>
+        <details><summary>Predict first. The decoder shows no acknowledge. What measurement would separate a slow rise from a target that never pulls down?</summary><p>Capture both lines around clock nine. Check threshold crossings and compare the same bus with reduced probe capacitance.</p></details>
+        <p>Capture both SCL and SDA at the receiving pins. Verify voltage domain, probe ground, idle level and clock timing. A logic analyser reports its own threshold decisions. A sample at the wrong level or edge can change the decoded byte.</p>
         <div class="controls">
-            <div class="c3">
-                <label for="dbg-issue">Simulated Issue</label>
-                <select id="dbg-issue">
-                    <option value="normal">Normal Operation</option>
-                    <option value="slow-rise">Slow Rise Time</option>
-                    <option value="noise">Noise/Glitches</option>
-                    <option value="missing-ack">Missing ACK</option>
-                    <option value="clock-stretch">Clock Stretching</option>
-                    <option value="bus-stuck">Bus Stuck Low</option>
-                </select>
-            </div>
-            <div class="c3">
-                <label for="dbg-vcc">V<sub>CC</sub> (V)</label>
-                <select id="dbg-vcc">
-                    <option value="3.3" selected>3.3V</option>
-                    <option value="5">5V</option>
-                </select>
-            </div>
-            <div class="c3">
-                <label for="dbg-speed">I2C Speed</label>
-                <select id="dbg-speed">
-                    <option value="100000">100 kHz</option>
-                    <option value="400000" selected>400 kHz</option>
-                </select>
-            </div>
+            <label for="dbg-issue">Case <select id="dbg-issue"><option value="normal" selected>Normal</option><option value="slow">Slow rise</option><option value="noise">Extra edge</option><option value="nack">Missing ACK</option><option value="stretch">Clock stretch</option><option value="sda">SDA stuck LOW</option><option value="scl">SCL stuck LOW</option></select></label>
+            <label for="wire">First byte (decimal) <input type="range" id="wire" min="0" max="255" step="1" value="164"><span id="wire-val" class="range-value"></span></label>
         </div>
-
-        <div class="canvas-wrap">
-            <canvas id="dbg-canvas" width="980" height="300"></canvas>
+        <div class="kv" aria-live="polite">
+            <div class="box">7-bit field (decimal) <strong id="address"></strong></div>
+            <div class="box">Direction bit <strong id="rw"></strong></div>
+            <div class="box">Next observation <strong id="action"></strong></div>
         </div>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Issue Detected</div>
-                <div class="v mono" id="dbg-detected">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Root Cause</div>
-                <div class="v mono" id="dbg-cause">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Fix</div>
-                <div class="v mono" id="dbg-fix">—</div>
-            </div>
-        </div>
+        <p><strong>Try it.</strong> Compare bytes 164 and 165. Check the final bit and ninth clock separately.</p>
+        <details><summary>Is every NACK a fault?</summary><p>No. The controller normally ends a read by leaving the acknowledge bit HIGH on the final byte. For an address NACK check supply, reset, address straps, reserved addresses, busy state and whether SDA was released.</p></details>
     </div>
 
     <div class="card">
-        <h3>Debug Decision Tree</h3>
-
-        <canvas id="debug-flowchart-canvas" width="700" height="600" style="background:#0d1117;border-radius:8px;display:block;max-width:100%;"></canvas>
-    </div>
-
-    <div class="card">
-        <h3>Common Issues by Protocol</h3>
-
-        <table class="table">
-            <tr>
-                <th>Protocol</th>
-                <th>Symptom</th>
-                <th>Likely Cause</th>
-                <th>Solution</th>
-            </tr>
-            <tr>
-                <td rowspan="3">I2C</td>
-                <td>NAK on all addresses</td>
-                <td>Wrong voltage level or pull-ups</td>
-                <td>Check VCC, add/adjust pull-ups</td>
-            </tr>
-            <tr>
-                <td>Slow or rounded edges</td>
-                <td>Pull-up too weak or high C</td>
-                <td>Decrease R or add buffer</td>
-            </tr>
-            <tr>
-                <td>Bus stuck low</td>
-                <td>Slave holding SDA</td>
-                <td>If SDA is stuck and SCL can rise, try the documented bus-clear sequence; otherwise use device reset/power recovery.</td>
-            </tr>
-            <tr>
-                <td rowspan="2">SPI</td>
-                <td>All zeros or all ones</td>
-                <td>CS not asserted or wrong polarity</td>
-                <td>Check CS timing and polarity</td>
-            </tr>
-            <tr>
-                <td>Shifted data</td>
-                <td>CPOL/CPHA mismatch</td>
-                <td>Match SPI mode to device spec</td>
-            </tr>
-            <tr>
-                <td rowspan="2">UART</td>
-                <td>Garbage characters</td>
-                <td>Baud rate mismatch</td>
-                <td>Verify exact baud rates match</td>
-            </tr>
-            <tr>
-                <td>Inverted data</td>
-                <td>RS-232 vs TTL mismatch</td>
-                <td>Add level converter (MAX232)</td>
-            </tr>
-        </table>
-    </div>
-
-    <div class="card">
-        <h3>I2C Bus Recovery</h3>
-        <p>This illustration assumes SCL can be released HIGH. Nine clocks are an attempted bus clear, not a guaranteed target reset. Check actual SCL, respect stretching and use open-drain release for HIGH. If SDA remains stuck or SCL cannot rise, follow device reset/power recovery. <a href="#module-20/lesson-13">Detailed recovery conditions and source references</a>.</p>
-
-        <canvas id="i2c-recovery-canvas" width="780" height="420" style="background:#0d1117;border-radius:8px;display:block;max-width:100%;"></canvas>
-    </div>
-
-    <div class="card">
-        <h3>Oscilloscope Setup Tips</h3>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Bandwidth</div>
-                <div class="v">Resolve the edge and suspected glitch, not just the bit rate</div>
-            </div>
-            <div class="box">
-                <div class="k">Sample Rate</div>
-                <div class="v">Several samples across the shortest feature; verify acquisition mode</div>
-            </div>
-            <div class="box">
-                <div class="k">Trigger</div>
-                <div class="v">Edge on CS (SPI) or START (I2C)</div>
-            </div>
-            <div class="box">
-                <div class="k">Probe</div>
-                <div class="v">10× passive, short ground lead</div>
-            </div>
+        <div id="picture-4"></div>
+        <h3>Account for the measurement.</h3>
+        <div id="picture-2"></div>
+        <p>Model one SDA release using a resistor and total bus plus probe capacitance. Use the actual receiver specifications. Here 70% of supply is an example HIGH threshold. Trigger on a suspect edge and repeat with a lower-capacitance probe.</p>
+        <div class="controls">
+            <label for="dbg-r">Pullup (kΩ) <input type="range" id="dbg-r" min="1" max="10" step="0.1" value="2.2"><span id="dbg-r-val" class="range-value"></span></label>
+            <label for="dbg-c">Bus (pF) <input type="range" id="dbg-c" min="20" max="400" step="10" value="100"><span id="dbg-c-val" class="range-value"></span></label>
+            <label for="probe">Probe (pF) <input type="range" id="probe" min="0" max="50" step="1" value="10"><span id="probe-val" class="range-value"></span></label>
         </div>
-
-        <div class="warn">
-            <strong>Ground Lead Length:</strong> Long ground leads add inductance that causes ringing and overshoot artifacts. For accurate high-speed measurements, use the shortest ground connection possible—ideally a ground spring or tip-and-barrel style.
+        <div class="kv" aria-live="polite">
+            <div class="box">Loaded rise <strong id="edge"></strong></div>
+            <div class="box">Without probe <strong id="bare"></strong></div>
+            <div class="box">Rise ceiling check <strong id="limit"></strong></div>
         </div>
+        <p><strong>Try it.</strong> Set probe load to zero, then 50 pF. A decoder may still display valid data while analog margin vanishes.</p>
+        <details><summary>What else changes under the probe?</summary><p>Lead inductance and capacitance can ring. Use a short local return where safe. For a floating reference use rated differential equipment. Compare the same node with a second setup.</p></details>
     </div>
 
     <div class="card">
-        <h3>Logic Analyzer Decode Setup</h3>
-
-        <canvas id="protocol-decoder-canvas" width="980" height="320" style="background:#0d1117;border-radius:8px;display:block;max-width:100%;"></canvas>
+        <h3>Recover only after identifying the owner.</h3>
+        <div id="picture-3"></div>
+        <p>Check for an active transaction, another controller, legitimate stretch and unpowered devices first. After gaining exclusive control, if SDA remains LOW and SCL is free, follow the device procedure for up to nine clock pulses. Release SCL and verify each HIGH. Check for release and a legal STOP before retrying.</p>
+        <div class="controls">
+            <label for="dbg-vcc">Supply <select id="dbg-vcc"><option value="3.3" selected>3.3 V</option><option value="5">5 V</option></select></label>
+            <label for="dbg-speed">Clock <select id="dbg-speed"><option value="100">100 kHz</option><option value="400" selected>400 kHz</option></select></label>
+        </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Ideal bit <strong id="slot"></strong></div>
+            <div class="box">Example HIGH level <strong id="level"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> Select SCL stuck LOW. Compare the next action with SDA stuck LOW. Never force HIGH against another output.</p>
+        <details><summary>Where does this procedure stop?</summary><p><strong>Holds when</strong> recovering an appropriate open-drain I²C target. <strong>Breaks when</strong> SCL cannot rise. Isolate and use an approved reset or power sequence. For SPI check mode and select. For UART verify polarity, framing and baud. For RS-485 compare enable timing with the differential signal.</p></details>
     </div>
 
-        <div class="card">
+    <div class="card">
         <h3>Build it in Circuit Toy</h3>
-        <p>The interactives above are models with the physics written into them.
-        To put this circuit in front of a real solver, build it in
-        <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-        from the table below. Node names are just labels &mdash; anything
-        sharing a name is one wire.</p>
-
-        <p><strong>I2C Bus Debug Model</strong></p>
-
+        <p>Use the same node name for each connected point in <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>. Treat named blocks as functional models whose pin order and behaviour must be checked.</p>
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
@@ -198,683 +66,144 @@
                     <tr><td class="mono">CBUS_SCL</td><td>Capacitor</td><td>50&nbsp;pF</td><td>between <span class="mono">scl</span> and ground</td></tr>
                     <tr><td class="mono">VSCL_DRV</td><td>Voltage source</td><td>pulse 3.30&nbsp;V to 0&nbsp;V, period 1.25&nbsp;&micro;s</td><td>from <span class="mono">scl_drv</span> to ground</td></tr>
                     <tr><td class="mono">X_SCL</td><td>Block (open-drain driver)</td><td><span class="mono">Sub-Circuit</span></td><td>pins <span class="mono">scl_drv</span>, <span class="mono">scl</span>, ground</td></tr>
-                    <tr><td class="mono">VSDA_DRV</td><td>Voltage source</td><td>pulse 3.30&nbsp;V to 0&nbsp;V, period 2.50&nbsp;&micro;s &mdash; one data bit per two clocks</td><td>from <span class="mono">sda_drv</span> to ground</td></tr>
+                    <tr><td class="mono">VSDA_DRV</td><td>Voltage source</td><td>pulse 3.30&nbsp;V to 0&nbsp;V, period 2.50&nbsp;&micro;s &mdash; test pattern only</td><td>from <span class="mono">sda_drv</span> to ground</td></tr>
                     <tr><td class="mono">X_SDA</td><td>Block (open-drain driver)</td><td><span class="mono">Sub-Circuit</span></td><td>pins <span class="mono">sda_drv</span>, <span class="mono">sda</span>, ground</td></tr>
                 </tbody>
             </table>
         </div>
-
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 25&nbsp;&micro;s in steps of 10&nbsp;ns.</p>
-        <p><strong>What to watch:</strong> <span class="mono">V(scl)</span>, <span class="mono">V(sda)</span>.</p>
-
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
+        <p>Run 25 µs with a 2 ns step. Look for about 186 ns SDA and 93 ns SCL rise times on fully released lines. Increase only the SDA load. Independent pulses exercise thresholds and need not form a legal frame. Use actual traffic to diagnose a missing ACK.</p>
     </div>
-
     <div class="card">
-        <h3>Verification Checklist</h3>
-        <div id="checklist-container"></div>
+        <h3>Design checklist</h3>
+        <div id="debug-checks"></div>
     </div>
-
     <div class="card">
-        <h3>Practice Exercises</h3>
-        <div id="exercise-container"></div>
+        <h3>Practice exercises</h3>
+        <div id="debug-quiz"></div>
     </div>
-
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.nxp.com/docs/en/user-guide/UM10204.pdf" target="_blank" rel="noopener">NXP UM10204, I²C transfers, bus clear and timing tables</a></li>
+            <li><a href="https://www.ti.com/lit/an/slva689/slva689.pdf" target="_blank" rel="noopener">TI SLVA689A, pullup limits</a></li>
+            <li><a href="https://www.tek.com/en/documents/technical-brief/floating-oscilloscope-measurements-and-operator-protection" target="_blank" rel="noopener">Tektronix, floating measurements and operator protection</a></li>
+            <li><a href="https://www.tek.com/en/documents/whitepaper/abcs-probes-primer" target="_blank" rel="noopener">Tektronix, ABCs of Probes, probe loading and grounding</a></li>
+            <li><a href="https://www.ti.com/lit/an/scpa069/scpa069.pdf" target="_blank" rel="noopener">TI SCPA069, stuck bus diagnosis</a></li>
+            <li><a href="https://www.analog.com/en/resources/analog-dialogue/articles/introduction-to-spi-interface.html" target="_blank" rel="noopener">Analog Devices, SPI modes and chaining</a></li>
+            <li><a href="https://onlinedocs.microchip.com/oxy/GUID-A52628F4-6F6F-4C77-80CB-113A0C62DB75-en-US-10/GUID-55EAB72C-60B7-4EDA-AAD1-A65D7344E8BC.html" target="_blank" rel="noopener">Microchip, USART frame format, §35.6.7.1</a></li>
+            <li><a href="https://www.analog.com/en/resources/app-notes/an-960.html" target="_blank" rel="noopener">Analog Devices AN-960, bus levels, sharing and termination</a></li>
+        </ul>
+    </div>
 </div>
-
 <script>
-// ==================== DEBUG FLOWCHART CANVAS ====================
-(function() {
-    const canvas = document.getElementById('debug-flowchart-canvas');
-    if (!canvas || typeof AD === 'undefined') return;
-    const ctx = canvas.getContext('2d');
-    const W = canvas.width, H = canvas.height;
-    const TEK = AD.TEK_COLORS;
-
-    ctx.fillStyle = '#0d1117';
-    ctx.fillRect(0, 0, W, H);
-
-    // Title
-    ctx.fillStyle = TEK.ch5;
-    ctx.font = 'bold 14px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('Communication Failure Debug Flow', W/2, 25);
-
-    const centerX = W / 2;
-    const boxW = 450, boxH = 95;
-    let y = 50;
-
-    // Step 0: Communication Failure (top box)
-    AD.roundRect(ctx, centerX - boxW/2, y, boxW, 35, 6, { fill: '#4a1a1a', stroke: '#f87171', lineWidth: 2 });
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 12px monospace';
-    ctx.fillText('Communication Failure', centerX, y + 22);
-
-    // Arrow down
-    y += 35;
-    AD.drawArrow(ctx, centerX, y, centerX, y + 25, { color: '#888', headSize: 8 });
-    y += 30;
-
-    // Debug steps
-    const steps = [
-        {
-            title: 'Step 1: Check Power',
-            color: TEK.ch1,
-            items: [
-                'Device powered?',
-                'Correct voltage level (3.3V vs 5V)?',
-                'Stable supply (no brownouts)?'
-            ]
-        },
-        {
-            title: 'Step 2: Check Physical Connection',
-            color: TEK.ch2,
-            items: [
-                'Probe DC levels with multimeter',
-                'I2C: SDA/SCL should be HIGH when idle',
-                'SPI: Check CS polarity',
-                'UART: TX should be HIGH when idle'
-            ]
-        },
-        {
-            title: 'Step 3: Check Signal Integrity (Oscilloscope)',
-            color: TEK.ch3,
-            items: [
-                'Rise/fall times within spec?',
-                'Clean edges (no ringing)?',
-                'Proper voltage levels (VIH/VIL margins)?',
-                'No excessive noise or crosstalk?'
-            ]
-        },
-        {
-            title: 'Step 4: Check Protocol Layer (Logic Analyzer)',
-            color: TEK.ch4,
-            items: [
-                'Correct address? (I2C)',
-                'Proper ACK/NAK responses?',
-                'Correct CPOL/CPHA mode? (SPI)',
-                'Baud rate match? (UART)',
-                'Valid framing (start/stop bits)?'
-            ]
-        }
-    ];
-
-    steps.forEach((step, i) => {
-        const stepBoxH = 30 + step.items.length * 16;
-
-        AD.roundRect(ctx, centerX - boxW/2, y, boxW, stepBoxH, 6, { fill: '#1a2332', stroke: step.color, lineWidth: 2 });
-
-        // Title
-        ctx.fillStyle = step.color;
-        ctx.font = 'bold 11px monospace';
-        ctx.textAlign = 'left';
-        ctx.fillText(step.title, centerX - boxW/2 + 15, y + 20);
-
-        // Items
-        ctx.fillStyle = '#9ca3af';
-        ctx.font = '10px monospace';
-        step.items.forEach((item, j) => {
-            ctx.fillText('• ' + item, centerX - boxW/2 + 25, y + 38 + j * 16);
-        });
-
-        y += stepBoxH;
-
-        // Arrow between steps
-        if (i < steps.length - 1) {
-            AD.drawArrow(ctx, centerX, y, centerX, y + 25, { color: '#888', headSize: 8 });
-            ctx.fillStyle = TEK.ch4;
-            ctx.font = '10px monospace';
-            ctx.textAlign = 'center';
-            ctx.fillText('OK', centerX + 20, y + 15);
-            y += 30;
-        }
-    });
-
-})();
-
-// ==================== I2C RECOVERY CANVAS ====================
-(function() {
-    const canvas = document.getElementById('i2c-recovery-canvas');
-    if (!canvas || typeof AD === 'undefined') return;
-    const ctx = canvas.getContext('2d');
-    const W = canvas.width, H = canvas.height;
-    const TEK = AD.TEK_COLORS;
-
-    ctx.fillStyle = '#0d1117';
-    ctx.fillRect(0, 0, W, H);
-
-    // Title
-    ctx.fillStyle = TEK.ch3;
-    ctx.font = 'bold 14px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('I2C Bus Stuck Recovery Procedure', W/2, 25);
-
-    // Explanation box
-    AD.roundRect(ctx, 30, 45, 350, 70, 6, { fill: '#1a2332', stroke: '#4b5563', lineWidth: 1 });
-    ctx.fillStyle = TEK.ch5;
-    ctx.font = 'bold 10px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('When SDA is stuck LOW:', 45, 65);
-    ctx.fillStyle = '#9ca3af';
-    ctx.font = '10px monospace';
-    ctx.fillText('1. Slave may be holding SDA waiting for clock', 50, 82);
-    ctx.fillText('2. Master lost sync, slave is mid-byte', 50, 98);
-
-    // Waveform area
-    const waveY = 140;
-    AD.roundRect(ctx, 30, waveY, W - 60, 150, 6, { fill: '#141922', stroke: '#374151', lineWidth: 1 });
-
-    ctx.fillStyle = TEK.ch2;
-    ctx.font = 'bold 11px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('Recovery Sequence:', 45, waveY + 20);
-
-    // SCL waveform
-    const sclY = waveY + 55;
-    ctx.fillStyle = TEK.ch1;
-    ctx.font = '11px monospace';
-    ctx.fillText('SCL:', 50, sclY);
-
-    ctx.strokeStyle = TEK.ch1;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-
-    const startX = 100;
-    const pulseW = 50;
-    const high = sclY - 20;
-    const low = sclY + 5;
-
-    ctx.moveTo(startX, high);
-
-    // Draw 9 clock pulses
-    for (let i = 0; i < 9; i++) {
-        const x = startX + i * pulseW;
-        ctx.lineTo(x + 5, high);
-        ctx.lineTo(x + 5, low);
-        ctx.lineTo(x + 25, low);
-        ctx.lineTo(x + 25, high);
-        ctx.lineTo(x + pulseW, high);
+(function () {
+    'use strict';
+    if (!window.GridArt || !window.ComponentModels) return;
+    const A = window.GridArt, K = A.INK;
+    const el = id => document.getElementById(id);
+    const v = id => +el(id).value;
+    const put = (id, s) => { el(id).textContent = s; };
+    const show = (id, x, unit) => put(id, Number(x.toPrecision(6)) + ' ' + unit);
+    const panel = (svg, title, text) => ({ svg, title, text });
+    const view = (i, ...items) => A.panels('picture-' + i, items);
+    const art = (title, ...marks) => A.svg(300, 180, title, ...marks);
+    const txt = (x, y, s, color = K.text) => A.text(x, y, s, { size: 14, color });
+    const line = (a, b, x, y, color = K.wire, arrow) => A.line(a, b, x, y, { color, width: 2, arrow });
+    const block = (x, y, w, h, color = K.steel) => A.rect(x, y, w, h, { color, fill: K.fill });
+    const pi=Math.PI;
+    const round=x=>Number(x.toPrecision(4));
+    // Keep the stages in signal order on a narrow screen.
+    function flow(title, stages) {
+        return art(title, stages.map((name,i)=>[
+            block(21,9+61*i,258,38,i===1?K.wire:K.steel), txt(150,33+61*i,name),
+            i<2 && line(150,47+61*i,150,70+61*i,K.ok,'end')
+        ]));
+    }
+    // Normalized ordinate, increasing upward. Each plot supplies its time span.
+    function traces(title, curves, caption) {
+        return art(title,txt(150,21,title),line(20,136,280,136,K.steel),
+            [0,1,2,3,4].map(i=>line(20+65*i,40,20+65*i,136,K.faint)),
+            curves.map((f,i)=>A.poly(Array.from({length:321},(_,j)=>[20+260*j/320,136-96*f(j/320)]),
+                {color:[K.wire,K.warn,K.violet][i],width:2})),txt(150,165,caption));
     }
 
-    // Continue high after pulses
-    ctx.lineTo(startX + 9 * pulseW + 80, high);
-    ctx.stroke();
-
-    // Clock numbers
-    ctx.fillStyle = '#888';
-    ctx.font = '9px monospace';
-    ctx.textAlign = 'center';
-    for (let i = 1; i <= 9; i++) {
-        ctx.fillText(i.toString(), startX + (i - 0.5) * pulseW, low + 18);
+    // Binary cells share a time base. Top and bottom rails are HIGH and LOW.
+    function timing(title, names, rows, foot) {
+        return art(title, txt(150,19,title), rows.map((bits,i)=>{
+            const y=43+i*58, dx=214/bits.length;
+            return [txt(36,y+18,names[i]),Array.from(bits).map((bit,j)=>{
+                const x=72+j*dx, a=y+(+bit?0:29), b=y+(+bits[j-1]?0:29);
+                return [line(x,y-6,x,y+36,K.faint),line(x,a,x+dx,a,i?K.warn:K.wire),
+                    j>0 && a!==b && line(x,b,x,a,i?K.warn:K.wire)];
+            })];
+        }),txt(150,163,foot));
     }
 
-    // SDA waveform
-    const sdaY = waveY + 115;
-    ctx.fillStyle = TEK.ch2;
-    ctx.font = '11px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('SDA:', 50, sdaY);
-
-    ctx.strokeStyle = TEK.ch2;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-
-    const sdaHigh = sdaY - 20;
-    const sdaLow = sdaY + 5;
-    const releaseX = startX + 8 * pulseW + 25;
-
-    // SDA stuck low, then releases after 9 clocks
-    ctx.moveTo(startX, sdaLow);
-    ctx.lineTo(releaseX, sdaLow);
-    ctx.lineTo(releaseX + 5, sdaHigh);
-    ctx.lineTo(startX + 9 * pulseW + 80, sdaHigh);
-    ctx.stroke();
-
-    // Annotation
-    ctx.fillStyle = TEK.ch4;
-    ctx.font = '10px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('Example: target releases; recovery is not guaranteed', (startX + releaseX) / 2 + 50, sdaLow + 25);
-
-    // Implementation steps
-    const implY = waveY + 165;
-    AD.roundRect(ctx, 30, implY, 350, 110, 6, { fill: '#1a2332', stroke: TEK.ch3, lineWidth: 1 });
-
-    ctx.fillStyle = TEK.ch3;
-    ctx.font = 'bold 10px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('Implementation:', 45, implY + 20);
-
-    const implSteps = [
-        '1. Set SDA as input (let pull-up drive high)',
-        '2. Clock up to 9 times; verify SCL rises',
-        '3. Generate STOP (SDA low→high while SCL high)',
-        '4. Still stuck? Use documented reset/recovery'
-    ];
-
-    ctx.fillStyle = '#9ca3af';
-    ctx.font = '10px monospace';
-    implSteps.forEach((step, i) => {
-        ctx.fillText(step, 50, implY + 40 + i * 17);
-    });
-
-    // Code pattern
-    AD.roundRect(ctx, 400, implY, 350, 110, 6, { fill: '#1a1a2e', stroke: '#4b5563', lineWidth: 1 });
-
-    ctx.fillStyle = TEK.ch5;
-    ctx.font = 'bold 10px monospace';
-    ctx.fillText('Code Pattern (pseudo):', 415, implY + 20);
-
-    const codeLines = [
-        'release(SDA); // open-drain pins',
-        'repeat up to 9 clocks:',
-        '  sink(SCL); wait(tLOW); release(SCL);',
-        '  wait HIGH or timeout -> recovery;',
-        '  wait(tHIGH); if SDA HIGH: break;',
-        'if SDA LOW: documented reset/recovery;',
-        'else: generate legal STOP, retry;'
-    ];
-
-    ctx.fillStyle = '#a78bfa';
-    ctx.font = '9px monospace';
-    codeLines.forEach((line, i) => {
-        ctx.fillText(line, 420, implY + 38 + i * 12);
-    });
-
-})();
-
-// ==================== PROTOCOL DECODER CHECKLIST CANVAS ====================
-(function() {
-    const canvas = document.getElementById('protocol-decoder-canvas');
-    if (!canvas || typeof AD === 'undefined') return;
-    const ctx = canvas.getContext('2d');
-    const W = canvas.width, H = canvas.height;
-    const TEK = AD.TEK_COLORS;
-
-    ctx.fillStyle = '#0d1117';
-    ctx.fillRect(0, 0, W, H);
-
-    // Title
-    ctx.fillStyle = TEK.ch2;
-    ctx.font = 'bold 14px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('Protocol Decoder Checklist', W/2, 25);
-
-    const protocols = [
-        {
-            name: 'I2C',
-            color: TEK.ch1,
-            items: [
-                'Connect SDA and SCL channels',
-                'Set threshold to VCC/2',
-                'Enable address decode (7-bit/10)',
-                'Show R/W bit separately',
-                'Display ACK/NAK'
-            ]
-        },
-        {
-            name: 'SPI',
-            color: TEK.ch2,
-            items: [
-                'Connect CLK, MOSI, MISO, CS',
-                'Set CPOL (clock polarity)',
-                'Set CPHA (clock phase)',
-                'Set bit order (MSB/LSB first)',
-                'Set word size (8, 16, etc.)',
-                'Trigger on CS falling edge'
-            ]
-        },
-        {
-            name: 'UART',
-            color: TEK.ch3,
-            items: [
-                'Connect TX and/or RX',
-                'Set exact baud rate',
-                'Set data bits (7, 8, 9)',
-                'Set parity (none, even, odd)',
-                'Set stop bits (1, 1.5, 2)',
-                'Set idle polarity (normally high)'
-            ]
-        }
-    ];
-
-    const boxW = 300, boxH = 175;
-    const gap = 25;
-    const startX = (W - (3 * boxW + 2 * gap)) / 2;
-    const startY = 50;
-
-    protocols.forEach((proto, i) => {
-        const x = startX + i * (boxW + gap);
-        const y = startY;
-
-        AD.roundRect(ctx, x, y, boxW, boxH, 8, { fill: '#1a2332', stroke: proto.color, lineWidth: 2 });
-
-        // Protocol name header
-        ctx.fillStyle = proto.color;
-        ctx.font = 'bold 13px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(proto.name, x + boxW/2, y + 25);
-
-        // Checklist items
-        ctx.font = '10px monospace';
-        ctx.textAlign = 'left';
-        proto.items.forEach((item, j) => {
-            const itemY = y + 48 + j * 20;
-
-            // Checkbox
-            ctx.strokeStyle = '#4b5563';
-            ctx.lineWidth = 1;
-            ctx.strokeRect(x + 15, itemY - 10, 12, 12);
-
-            // Item text
-            ctx.fillStyle = '#9ca3af';
-            ctx.fillText(item, x + 35, itemY);
-        });
-    });
-
-    // Tips footer
-    AD.roundRect(ctx, 30, H - 70, W - 60, 55, 6, { fill: '#141922', stroke: '#374151', lineWidth: 1 });
-
-    ctx.fillStyle = TEK.ch5;
-    ctx.font = 'bold 10px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('Pro Tip:', 50, H - 50);
-    ctx.fillStyle = '#9ca3af';
-    ctx.font = '10px monospace';
-    ctx.fillText('Start with oscilloscope to verify signal integrity before using protocol decoder.', 115, H - 50);
-    ctx.fillText('Most "protocol errors" are actually physical layer problems (noise, reflections, weak drivers).', 50, H - 32);
-
-})();
-
-(function() {
-    const canvas = document.getElementById('dbg-canvas');
-    const ctx = canvas.getContext('2d');
-    const TEK = AD.TEK_COLORS;
-
-    const issueInfo = {
-        'normal': {
-            detected: 'None',
-            cause: 'Normal operation',
-            fix: 'No action needed'
-        },
-        'slow-rise': {
-            detected: 'Slow rise time (>300ns)',
-            cause: 'High capacitance or weak pull-up',
-            fix: 'Decrease Rp or add I2C buffer'
-        },
-        'noise': {
-            detected: 'Glitches on SDA',
-            cause: 'EMI, crosstalk, or poor layout',
-            fix: 'Add filtering, improve routing'
-        },
-        'missing-ack': {
-            detected: 'NAK on address byte',
-            cause: 'Wrong address or device not responding',
-            fix: 'Check address, verify device powered'
-        },
-        'clock-stretch': {
-            detected: 'SCL held low by slave',
-            cause: 'Slave busy, processing data',
-            fix: 'Increase timeout, check slave timing'
-        },
-        'bus-stuck': {
-            detected: 'SDA stuck low',
-            cause: 'Slave holding bus, lost sync',
-            fix: 'Clock recovery (9 pulses + STOP)'
-        }
-    };
-
-    function update() {
-        const issueEl = document.getElementById('dbg-issue');
-        const vccEl = document.getElementById('dbg-vcc');
-        const speedEl = document.getElementById('dbg-speed');
-        if (!issueEl || !vccEl || !speedEl) return;
-        const issue = issueEl.value || 'normal';
-        const vcc = parseFloat(vccEl.value);
-        const speed = parseInt(speedEl.value);
-
-        const info = issueInfo[issue] || issueInfo.normal;
-        document.getElementById('dbg-detected').textContent = info.detected;
-        document.getElementById('dbg-cause').textContent = info.cause;
-        document.getElementById('dbg-fix').textContent = info.fix;
-
-        // Color code
-        const detectedEl = document.getElementById('dbg-detected');
-        if (issue === 'normal') {
-            detectedEl.style.color = 'var(--ok)';
-        } else {
-            detectedEl.style.color = 'var(--bad)';
-        }
-
-        plotDebugWaveform(issue, vcc, speed);
+    const ranges = ["wire","dbg-r","dbg-c","probe"];
+    function draw() {
+        ranges.forEach(id=>put(id+"-val", el(id).value));
+        const b=v('wire'),f=v('dbg-speed'),x=el('dbg-issue').value;
+        const next={normal:'Verify address',slow:'Measure 30% to 70%',noise:'Look for extra crossings',nack:'Check target and direction',stretch:'Wait and check timeout',sda:'Verify SCL is free',scl:'Isolate for reset'};
+        const r=v('dbg-r'),c=v('dbg-c'),p=v('probe'),t=r*(c+p),limit=f===100?1000:300;
+        show('address',b>>1,'');put('rw',b%2?'1 · read':'0 · write');put('action',next[x]);
+        show('edge',t*Math.log(7/3),'ns');show('bare',r*c*Math.log(7/3),'ns');show('slot',1000/f,'µs');show('level',v('dbg-vcc')*.7,'V');
+        put('limit',t*Math.log(7/3)>limit?'Too slow':'Check LOW and setup');
+        const bits=b.toString(2).padStart(8,'0')+(x==='nack'?1:0);
+        view(1,panel(timing('Address and ninth clock',['SCL','SDA'],['01'.repeat(9),Array.from(bits,d=>d+d).join('')],'Intended byte and ACK slot'),'Reference transaction','Ideal timing. Only the missing ACK case changes the ninth bit.'),
+            panel(flow('Diagnostic branch',['Inspect the receiver',next[x],'Compare with transmitter']),'Selected symptom','Use a scope to test the hypothesis. The reference shows the intended clocks.'));
+        const clock=x==='scl'?'00000000':x==='stretch'?'01000001':'01010101';
+        const observed=x==='sda'?'00000000':x==='noise'?'11101111':x==='stretch'?'11111100':'11111111';
+        view(4,panel(timing('Selected symptom',['SCL','SDA'],[clock,observed],'Illustrative logic levels'),'Zoom after release',
+                x==='nack'?'SDA stays HIGH on the ACK clock.':x==='noise'?'A short dip while SCL is HIGH can look like a control condition.':x==='stretch'?'The clock LOW is extended.':x==='slow'?'Check the analog rise even when the bits look fine.':'Compare held and freely toggling lines.'),
+            panel(flow('Threshold comparison',['Release SDA','Check '+round(.7*v('dbg-vcc'))+' V crossing','Compare with SCL HIGH']),'Probe at the receiver','The threshold here is an example. Check the guaranteed range.'));
+        view(2,panel(ComponentModels.diagram({
+            width: 300, height: 189, title: "Released line with bus capacitance",
+            parts: [
+                {key: "port", x: 33, y: 52, label: "VDD", labelPos: "top", rotate: 180},
+                {key: "resistor", x: 113, y: 52, label: "Rp", labelPos: "top"},
+                {key: "port", x: 264, y: 52, label: "Bus", labelPos: "top"},
+                {key: "capacitor", x: 187, y: 107, label: "Cb", labelPos: "right", rotate: 90},
+                {key: "ground", x: 187, y: 157}
+            ],
+            wires: [
+                [[48,52],[88,52]],
+                [[138,52],[249,52]],
+                [[187,52],[187,82]],
+                [[187,132],[187,157]]
+            ], dots: [[187,52]]
+        }),'Include the probe','Cb now includes probe capacitance.'),
+            panel(traces('Release · 0 to VDD',[z=>1-Math.exp(-z*2500/t),z=>1-Math.exp(-z*2500/(r*c))],'0 to 2.5 µs'),'Loaded versus bare','Cyan includes the probe. Gold omits it.'));
+        view(3,panel(flow('SDA held LOW',['Confirm exclusive access','SCL rises · up to 9 clocks','Check release or reset']),'SDA held','Count observed highs, not GPIO writes.'),
+            panel(flow('SCL held LOW',['Wait for stretch timeout','Locate held segment','Reset per device guide']),'SCL held','Nominal bit time is '+round(1000/f)+' µs. A stuck line has no clock period.'));
     }
+    ranges.forEach(id=>el(id).addEventListener("input",draw));
+    ["dbg-issue","dbg-vcc","dbg-speed"].forEach(id=>el(id).addEventListener("change",draw));
+    draw();
 
-    function plotDebugWaveform(issue, vcc, speed) {
-        const w = canvas.width;
-        const h = canvas.height;
-
-        ctx.fillStyle = '#0d1117';
-        ctx.fillRect(0, 0, w, h);
-
-        const margin = { left: 60, right: 20, top: 30, bottom: 30 };
-        const plotW = w - margin.left - margin.right;
-        const plotH = h - margin.top - margin.bottom;
-
-        const bitTime = 1 / speed;
-        const tMax = bitTime * 20; // 20 bit times
-
-        // Draw axes
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(margin.left, h - margin.bottom);
-        ctx.lineTo(w - margin.right, h - margin.bottom);
-        ctx.stroke();
-
-        // Generate waveforms based on issue
-        const sclData = generateSCL(issue, tMax, bitTime);
-        const sdaData = generateSDA(issue, tMax, bitTime, vcc);
-
-        // Plot SCL (cyan)
-        plotSignal(ctx, margin, plotW, plotH, sclData.t, sclData.v, vcc, TEK.ch1, 0);
-
-        // Plot SDA (yellow)
-        plotSignal(ctx, margin, plotW, plotH, sdaData.t, sdaData.v, vcc, TEK.ch2, 1);
-
-        // Labels
-        ctx.fillStyle = '#9fb0c0';
-        ctx.font = '11px ui-sans-serif';
-        ctx.fillText('SCL', 15, margin.top + plotH * 0.2);
-        ctx.fillText('SDA', 15, margin.top + plotH * 0.7);
-
-        // Issue marker
-        if (issue !== 'normal') {
-            ctx.fillStyle = TEK.ch4;
-            ctx.font = '12px ui-sans-serif';
-            ctx.fillText('⚠ Issue detected - see diagnosis below', margin.left + 10, 20);
-        }
-    }
-
-    function generateSCL(issue, tMax, bitTime) {
-        const t = [], v = [];
-        const N = 400;
-
-        for (let i = 0; i < N; i++) {
-            const time = (i / N) * tMax;
-            const bitIdx = Math.floor(time / bitTime);
-            const phase = (time % bitTime) / bitTime;
-
-            let val = 1; // Default high
-
-            if (issue === 'clock-stretch' && bitIdx >= 8 && bitIdx < 12) {
-                // Clock held low by slave
-                val = 0;
-            } else if (issue === 'bus-stuck') {
-                // Normal clock trying to recover
-                val = phase < 0.5 ? 0 : 1;
-            } else {
-                // Normal clock
-                if (bitIdx >= 1 && bitIdx < 18) {
-                    val = phase < 0.5 ? 0 : 1;
-                }
-            }
-
-            t.push(time);
-            v.push(val);
-        }
-        return { t, v };
-    }
-
-    function generateSDA(issue, tMax, bitTime, vcc) {
-        const t = [], v = [];
-        const N = 400;
-
-        // I2C address byte: 0xA0 = 10100000 + R/W + ACK
-        const pattern = [1, 0, 1, 0, 0, 0, 0, 0, 0]; // 0xA0 write + ACK slot
-
-        for (let i = 0; i < N; i++) {
-            const time = (i / N) * tMax;
-            const bitIdx = Math.floor(time / bitTime);
-            const phase = (time % bitTime) / bitTime;
-
-            let val = 1; // Default high
-
-            if (issue === 'bus-stuck') {
-                // SDA stuck low
-                val = bitIdx < 15 ? 0 : (phase > 0.8 ? 1 : 0);
-            } else if (bitIdx === 0) {
-                // START condition
-                val = phase < 0.5 ? 1 : 0;
-            } else if (bitIdx >= 1 && bitIdx <= 9) {
-                // Data bits
-                const dataIdx = bitIdx - 1;
-                if (dataIdx < pattern.length) {
-                    val = pattern[dataIdx];
-
-                    // Missing ACK
-                    if (issue === 'missing-ack' && dataIdx === 8) {
-                        val = 1; // NAK
-                    }
-                }
-
-                // Slow rise time
-                if (issue === 'slow-rise' && val === 1 && phase < 0.4) {
-                    val = phase / 0.4;
-                }
-            } else if (bitIdx >= 18) {
-                // STOP condition
-                val = phase > 0.5 ? 1 : 0;
-            }
-
-            // Add noise
-            if (issue === 'noise') {
-                val += (Math.random() - 0.5) * 0.3;
-                // Add occasional glitches
-                if (Math.random() < 0.02) {
-                    val += (Math.random() > 0.5 ? 0.5 : -0.5);
-                }
-            }
-
-            val = Math.max(0, Math.min(1, val));
-            t.push(time);
-            v.push(val);
-        }
-        return { t, v };
-    }
-
-    function plotSignal(ctx, margin, plotW, plotH, tData, vData, vcc, color, row) {
-        const yOffset = margin.top + (row * plotH / 2) + plotH / 4;
-        const yScale = plotH / 4 - 10;
-
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-
-        const tMax = tData[tData.length - 1];
-
-        for (let i = 0; i < tData.length; i++) {
-            const x = margin.left + (tData[i] / tMax) * plotW;
-            const y = yOffset - vData[i] * yScale;
-
-            if (i === 0) {
-                ctx.moveTo(x, y);
-            } else {
-                ctx.lineTo(x, y);
-            }
-        }
-        ctx.stroke();
-    }
-
-    // Event listeners
-    ['dbg-issue', 'dbg-vcc', 'dbg-speed'].forEach(id => {
-        document.getElementById(id).addEventListener('change', update);
-    });
-
-    update();
-
-    
-
-    // Checklist
-    new ChecklistWidget('checklist-container', {
+    if (typeof ChecklistWidget !== "undefined") new ChecklistWidget("debug-checks", {
         lessonKey: 'm20l10',
         items: [
-            'Always check power first',
-            'Verify idle line states (I2C: both HIGH)',
-            'Measure signal integrity with oscilloscope',
-            'Check rise/fall times against spec',
-            'Use logic analyzer for protocol decode',
-            'Verify clock speed/baud rate matches',
-            'Check address (I2C) or mode (SPI)',
-            'Know bus-clear conditions and device reset/recovery'
+            "Read analog levels before decoding.",
+            "Account for the measurement.",
+            "Recover only after identifying the owner.",
+            "Check probe loading before changing a pullup."
         ]
     });
-
-    // Exercises
-    const exercises = [
-        {
-            id: 'M13L10-1',
-            type: 'choice',
-            question: 'An I2C device responds with NAK to every address. What should you check first?',
-            choices: [
-                { text: 'The device firmware', correct: false, explanation: 'Firmware and pinmux can cause failures, but first establish that the device is powered and the bus reaches valid levels.' },
-                { text: 'Power and pull-up resistors', correct: true, explanation: 'Correct! Without proper power or pull-ups, the device cannot communicate. Always check physical layer first.' },
-                { text: 'The I2C clock speed', correct: false, explanation: 'Timing can cause missing ACKs too. Check it after establishing supply, idle levels and connectivity; a NAK alone does not isolate the cause.' },
-                { text: 'The data being sent', correct: false, explanation: 'Also verify address and command format, but first establish that the device is powered and the bus is electrically valid.' }
-            ]
-        },
-        {
-            id: 'M13L10-2',
-            type: 'choice',
-            question: 'SDA is stuck LOW, SCL can rise, and the devices support bus clear. What should you try before reset?',
-            choices: [
-                { text: 'Power cycle the system', correct: false, explanation: 'A documented reset or power cycle is a fallback if supported bus clear fails; neither is universally guaranteed to resolve a hardware fault.' },
-                { text: 'Pull SDA high manually', correct: false, explanation: 'This could cause contention if a slave is driving low.' },
-                { text: 'Attempt up to 9 open-drain clocks, then STOP if released', correct: true, explanation: 'Observe actual SCL and respect stretching. If the target releases SDA, generate a legal STOP; if it remains stuck, follow device reset/recovery. Nine clocks are not a guaranteed reset.' },
-                { text: 'Lower the pull-up resistor value', correct: false, explanation: 'This doesn\'t address a slave holding the line low.' }
-            ]
-        },
-        {
-            id: 'M13L10-3',
-            type: 'choice',
-            question: 'SPI returns zeros and the target CS remains inactive throughout the transfer. What should you fix first?',
-            choices: [
-                { text: 'Baud rate too high', correct: false, explanation: 'Speed can cause failed reads, but the observed inactive CS must be corrected first.' },
-                { text: 'CS not asserted correctly', correct: true, explanation: 'Correct! If CS is not active (wrong polarity or not connected), the device ignores everything and MISO stays tri-stated or pulled low.' },
-                { text: 'Wrong CPOL setting', correct: false, explanation: 'Verify CPOL/CPHA too, but the stated capture already shows a selection problem.' },
-                { text: 'MOSI and MISO swapped', correct: false, explanation: 'A wiring error can also produce zeros; fix or explain the observed inactive CS first.' }
-            ]
-        }
-    ];
-
-    const container = document.getElementById('exercise-container');
-    exercises.forEach((ex, i) => {
-        const div = document.createElement('div');
-        div.id = `exercise-${i}`;
-        div.style.marginBottom = '15px';
-        container.appendChild(div);
-        new ExerciseWidget(`exercise-${i}`, ex);
+    if (typeof ExerciseWidget !== "undefined") new ExerciseWidget("debug-quiz", {
+        exercises: [
+            { id: 'm20l10-q1', type: 'numeric', question: "A 10 pF probe is connected to a 150 pF bus. Find total capacitance.",
+              expected: 160, tolerance: 0.1, unit: "pF",
+              hint: "Add the probe.", solution: "150 + 10 gives 160 pF." },
+            { id: 'm20l10-q2', type: 'numeric', question: "Clock period at 400 kHz?",
+              expected: 2.5, tolerance: 0.013, unit: "µs",
+              hint: "Invert rate.", solution: "2.5 µs." },
+            { id: 'm20l10-q3', type: 'numeric', question: "First byte 82 decimal. What is the 7-bit address in decimal?",
+              expected: 41, tolerance: 0.1, unit: "",
+              hint: "Shift right once.", solution: "82/2 gives 41." },
+            { id: 'm20l10-q4', type: 'numeric', question: "Rise for 2.2 kΩ and 100 pF with no probe?",
+              expected: 186.4055, tolerance: 0.1, unit: "ns",
+              hint: "Use 0.8473 RC.", solution: "186.4 ns." }
+        ]
     });
 })();
 </script>

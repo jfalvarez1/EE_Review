@@ -1,159 +1,56 @@
-<!-- Module 20, Lesson 7: I2C Repeaters and Buffers -->
 <div class="lesson-content" data-module="20" data-lesson="7">
-
     <div class="card">
         <h2>I2C Repeaters and Buffers</h2>
-        <p>When I2C buses become long, heavily loaded, or need isolation between voltage domains, repeaters and buffers solve capacitance, level-shifting, and hot-swap challenges while maintaining bidirectional communication.</p>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Bus Buffer</div>
-                <div class="v">Isolates capacitance, bidirectional</div>
-            </div>
-            <div class="box">
-                <div class="k">Repeater</div>
-                <div class="v">Restores signal edges</div>
-            </div>
-            <div class="box">
-                <div class="k">Level Shifter</div>
-                <div class="v">3.3V ↔ 5V translation</div>
-            </div>
-            <div class="box">
-                <div class="k">Switch/Mux</div>
-                <div class="v">Route to multiple buses</div>
-            </div>
-        </div>
-
-        <div class="notice">
-            <strong>Key Insight:</strong> Bidirectional I2C buffers must distinguish an externally driven LOW from their own propagated LOW to avoid self-latching. Some use a static LOW-voltage offset; others use different mechanisms. They do not make arbitrary push-pull contention safe. See <a href="#module-20/lesson-12">three-level waveforms and LTspice contention evidence</a>, including the PCA9515A example.
-        </div>
-    </div>
-
-    <div class="card">
-        <h3>Interactive: I2C Bus Capacitance Budget</h3>
-
+        <div id="picture-1"></div>
+        <details><summary>Predict first. Would changing both pullups to 1.5 kΩ bring the equal 400 pF split under 300 ns?</summary><p>Yes. Each 200 pF side takes about 254 ns at 1.5 kΩ. Recheck sink current.</p></details>
+        <p>An active repeater can isolate capacitance. Each side has its own pullup and its own 30% to 70% rise time tr ≈ 0.8473 Rp C. Include connector, device, repeater and probe loads. Split the total between sides A and B.</p>
         <div class="controls">
-            <div class="c3">
-                <label for="i2c-rp">Pull-Up R (Ω)</label>
-                <input type="text" id="i2c-rp" value="2.2k">
-            </div>
-            <div class="c3">
-                <label for="i2c-cbus">Bus Capacitance (F)</label>
-                <input type="text" id="i2c-cbus" value="200p">
-            </div>
-            <div class="c3">
-                <label for="i2c-vcc">V<sub>CC</sub> (V)</label>
-                <select id="i2c-vcc">
-                    <option value="3.3" selected>3.3V</option>
-                    <option value="5">5V</option>
-                </select>
-            </div>
-            <div class="c3">
-                <label for="i2c-mode">Speed Mode</label>
-                <select id="i2c-mode">
-                    <option value="100000">Standard (100 kHz)</option>
-                    <option value="400000" selected>Fast (400 kHz)</option>
-                    <option value="1000000">Fast+ (1 MHz)</option>
-                </select>
-            </div>
+            <label for="i2c-cbus">Total (pF) <input type="range" id="i2c-cbus" min="50" max="800" step="10" value="400"><span id="i2c-cbus-val" class="range-value"></span></label>
+            <label for="split">On A (%) <input type="range" id="split" min="10" max="90" step="5" value="50"><span id="split-val" class="range-value"></span></label>
         </div>
-
-        <div class="canvas-wrap">
-            <canvas id="i2c-canvas" width="980" height="320"></canvas>
+        <div class="kv" aria-live="polite">
+            <div class="box">Unsplit <strong id="whole"></strong></div>
+            <div class="box">Side A <strong id="near"></strong></div>
+            <div class="box">Side B <strong id="far"></strong></div>
         </div>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Rise Time (t<sub>r</sub>)</div>
-                <div class="v mono" id="i2c-trise">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Max t<sub>r</sub></div>
-                <div class="v mono" id="i2c-maxtr">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Timing Margin</div>
-                <div class="v mono" id="i2c-margin">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Recommendation</div>
-                <div class="v mono" id="i2c-recommend">—</div>
-            </div>
-        </div>
+        <p><strong>Try it.</strong> Put three quarters of the capacitance on A. Can a single fast side save a slow one?</p>
+        <details><summary>Is this a compliance test?</summary><p>No. <strong>Holds when</strong> both sides charge independently through equal passive pullups. <strong>Breaks when</strong> a pass switch couples them. Check capacitance limits, edge minima and propagation separately.</p></details>
     </div>
 
     <div class="card">
-        <h3>Buffer/Repeater Solutions</h3>
-        <div id="i2c-buffer-schematic"></div>
-    </div>
-
-    <div class="card">
-        <h3>When to Use Each Solution</h3>
-
-        <table class="table">
-            <tr>
-                <th>Problem</th>
-                <th>Solution</th>
-                <th>Example ICs</th>
-                <th>Notes</th>
-            </tr>
-            <tr>
-                <td>High capacitance (>400pF)</td>
-                <td>Bus Buffer</td>
-                <td>PCA9600, LTC4311</td>
-                <td>Splits bus capacitance</td>
-            </tr>
-            <tr>
-                <td>Level translation</td>
-                <td>Level Shifter</td>
-                <td>PCA9306, TXS0102</td>
-                <td>Bidirectional voltage translation</td>
-            </tr>
-            <tr>
-                <td>Hot-swap / fault isolation</td>
-                <td>Hot-Swap Buffer</td>
-                <td>PCA9511, LTC4300</td>
-                <td>Precharges bus capacitance</td>
-            </tr>
-            <tr>
-                <td>Multiple bus segments</td>
-                <td>I2C Switch/Mux</td>
-                <td>PCA9548, TCA9548</td>
-                <td>1:8 or other topologies</td>
-            </tr>
-            <tr>
-                <td>Slow rise times</td>
-                <td>Active Terminator</td>
-                <td>LTC4311</td>
-                <td>Accelerates rising edge</td>
-            </tr>
-        </table>
-
-        <div class="warn">
-            <strong>Address Conflicts:</strong> I2C switches/muxes can solve address conflicts by putting identical devices on separate bus segments. Only enable one segment at a time to avoid contention.
+        <h3>Check LOW current and delay.</h3>
+        <div id="picture-2"></div>
+        <p>Use identical supplies and a hypothetical 3 mA sink at 0.4 V for this exercise. A stronger pullup can fix rise time and overload a sink. An active buffer adds propagation delay even when the edges look clean.</p>
+        <div class="controls">
+            <label for="i2c-rp">Each Rp (kΩ) <input type="range" id="i2c-rp" min="0.5" max="5" step="0.1" value="2.2"><span id="i2c-rp-val" class="range-value"></span></label>
+            <label for="i2c-vcc">Supply (V) <input type="range" id="i2c-vcc" min="2.7" max="5" step="0.1" value="3.3"><span id="i2c-vcc-val" class="range-value"></span></label>
+            <label for="i2c-mode">Target <select id="i2c-mode"><option value="100">Standard · 100 kHz</option><option value="400" selected>Fast · 400 kHz</option><option value="1000">Fast Plus · 1 MHz</option></select></label>
         </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Current per side <strong id="drive"></strong></div>
+            <div class="box">Rise and current <strong id="status"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> Try a 1 kΩ pullup at 5 V. Check the sink again.</p>
+        <details><summary>Can a valid LOW have two levels?</summary><p>The PCA9515A drives approximately 0.5 V LOW on the repeated side to avoid self-latching. Check LOW compatibility, voltage and speed ratings. Two PCA9515A devices cannot be put in series. The generic sweep does not specify this part.</p></details>
     </div>
 
     <div class="card">
-        <h3>I2C Buffer Operation</h3>
-        <canvas id="i2c-buffer-operation-canvas" width="900" height="340"></canvas>
+        <h3>Choose translation or isolation.</h3>
+        <div id="picture-3"></div>
+        <p>A pass transistor can translate open-drain levels. Connect its source to the low-voltage side and its gate to the lower supply. A LOW there turns it on. A LOW at the drain first conducts through the body diode, then turns on the channel. At idle both pullups establish their own HIGH.</p>
+        <div class="controls">
+            <label for="lag">Active delay per crossing (ns) <input type="range" id="lag" min="10" max="300" step="10" value="80"><span id="lag-val" class="range-value"></span></label>
+        </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Two active crossings <strong id="latency"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> Trace a low-going clock across an active repeater and a reply back. Compare the added time with the data-valid budget.</p>
+        <details><summary>Which fix addresses excess capacitance?</summary><p>Use a compatible active buffer, disconnect unused branches with a switch, or reduce load. A passive translator can make one sink carry both pullup currents. Check both directions, thresholds, power-off behaviour and clock stretching.</p></details>
     </div>
 
     <div class="card">
-        <h3>Level Shifter Circuit</h3>
-        <div id="i2c-level-shift-schematic"></div>
-    </div>
-
-        <div class="card">
         <h3>Build it in Circuit Toy</h3>
-        <p>The interactives above are models with the physics written into them.
-        To put this circuit in front of a real solver, build it in
-        <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-        from the table below. Node names are just labels &mdash; anything
-        sharing a name is one wire.</p>
-
-        <p><strong>I2C Bus Buffer Model</strong></p>
-
+        <p>Use the same node name for each connected point in <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>. Treat named blocks as functional models whose pin order and behaviour must be checked.</p>
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
@@ -168,528 +65,141 @@
                     <tr><td class="mono">CA</td><td>Capacitor</td><td>100&nbsp;pF</td><td>between <span class="mono">sda_a</span> and ground</td></tr>
                     <tr><td class="mono">RP2B</td><td>Resistor</td><td>2.20&nbsp;k&Omega;</td><td>between <span class="mono">vcc2</span> and <span class="mono">sda_b</span></td></tr>
                     <tr><td class="mono">CB</td><td>Capacitor</td><td>300&nbsp;pF</td><td>between <span class="mono">sda_b</span> and ground</td></tr>
-                    <tr><td class="mono">EBUF</td><td>Controlled source</td><td>1</td><td>output <span class="mono">sda_b</span> to ground, sensing <span class="mono">sda_a</span> to ground</td></tr>
+                    <tr><td>MB</td><td>NMOS</td><td>Same as M2</td><td>Drain sda_b, gate gate, source ground</td></tr>
                     <tr><td class="mono">M2</td><td>Transistor (MOSFET)</td><td><span class="mono">NMOS</span></td><td>drain <span class="mono">sda_a</span>, gate <span class="mono">gate</span>, source ground</td></tr>
                 </tbody>
             </table>
         </div>
-
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 10&nbsp;&micro;s in steps of 10&nbsp;ns.</p>
-        <p><strong>What to watch:</strong> <span class="mono">V(sda_unbuf)</span>, <span class="mono">V(sda_a)</span>, <span class="mono">V(sda_b)</span>.</p>
-
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
+        <p>Run 10 µs with 2 ns maximum steps. Compare independent 400, 100 and 300 pF branches released by the same gate signal. Expect roughly 746, 186 and 559 ns respectively. Replace CA and CB by 200 pF each. This experiment isolates loading. The three sinks omit bidirectional feedback, offset and propagation.</p>
     </div>
-
     <div class="card">
-        <h3>Verification Checklist</h3>
-        <div id="checklist-container"></div>
+        <h3>Design checklist</h3>
+        <div id="debug-checks"></div>
     </div>
-
     <div class="card">
-        <h3>Practice Exercises</h3>
-        <div id="exercise-container"></div>
+        <h3>Practice exercises</h3>
+        <div id="debug-quiz"></div>
     </div>
-
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.nxp.com/docs/en/user-guide/UM10204.pdf" target="_blank" rel="noopener">NXP UM10204, I²C transfers, bus clear and timing tables</a></li>
+            <li><a href="https://www.ti.com/lit/an/slva689/slva689.pdf" target="_blank" rel="noopener">TI SLVA689A, pullup limits</a></li>
+            <li><a href="https://www.ti.com/lit/ds/symlink/pca9515a.pdf" target="_blank" rel="noopener">TI PCA9515A, operating limits and offset</a></li>
+            <li><a href="https://assets.nexperia.com/documents/application-note/AN10441.pdf" target="_blank" rel="noopener">Nexperia AN10441, bidirectional MOSFET level shifting</a></li>
+        </ul>
+    </div>
 </div>
-
 <script>
-(function() {
-    const canvas = document.getElementById('i2c-canvas');
-    const ctx = canvas.getContext('2d');
-    const TEK = AD.TEK_COLORS;
-
-    function update() {
-        const rp = AD.parseValue(document.getElementById('i2c-rp').value) || 2200;
-        const cbus = AD.parseValue(document.getElementById('i2c-cbus').value) || 200e-12;
-        const vcc = AD.num('i2c-vcc');
-        const mode = parseInt(document.getElementById('i2c-mode').value);
-
-        // Rise time: tr ≈ 2.2 × R × C (10% to 90%)
-        const trise = 2.2 * rp * cbus;
-
-        // Max rise time by mode
-        const maxTr = {
-            100000: 1000e-9,   // Standard mode: 1000ns
-            400000: 300e-9,    // Fast mode: 300ns
-            1000000: 120e-9    // Fast+ mode: 120ns
-        }[mode];
-
-        // Timing margin
-        const margin = (maxTr - trise) / maxTr * 100;
-
-        // Recommendation
-        let recommend = 'OK - No buffer needed';
-        let recommendColor = 'var(--ok)';
-
-        if (trise > maxTr) {
-            recommend = 'Add buffer or reduce R';
-            recommendColor = 'var(--bad)';
-        } else if (margin < 20) {
-            recommend = 'Consider buffer for margin';
-            recommendColor = 'var(--warn)';
-        } else if (cbus > 400e-12) {
-            recommend = 'Near spec limit';
-            recommendColor = 'var(--warn)';
-        }
-
-        document.getElementById('i2c-trise').textContent = AD.fmtUnit(trise, 's');
-        document.getElementById('i2c-maxtr').textContent = AD.fmtUnit(maxTr, 's');
-        document.getElementById('i2c-margin').textContent = margin.toFixed(0) + '%';
-        document.getElementById('i2c-margin').style.color = margin > 20 ? 'var(--ok)' : (margin > 0 ? 'var(--warn)' : 'var(--bad)');
-        document.getElementById('i2c-recommend').textContent = recommend;
-        document.getElementById('i2c-recommend').style.color = recommendColor;
-
-        plotI2CWaveforms(rp, cbus, vcc, trise, maxTr);
+(function () {
+    'use strict';
+    if (!window.GridArt || !window.ComponentModels) return;
+    const A = window.GridArt, K = A.INK;
+    const el = id => document.getElementById(id);
+    const v = id => +el(id).value;
+    const put = (id, s) => { el(id).textContent = s; };
+    const show = (id, x, unit) => put(id, Number(x.toPrecision(6)) + ' ' + unit);
+    const panel = (svg, title, text) => ({ svg, title, text });
+    const view = (i, ...items) => A.panels('picture-' + i, items);
+    const art = (title, ...marks) => A.svg(300, 180, title, ...marks);
+    const txt = (x, y, s, color = K.text) => A.text(x, y, s, { size: 14, color });
+    const line = (a, b, x, y, color = K.wire, arrow) => A.line(a, b, x, y, { color, width: 2, arrow });
+    const block = (x, y, w, h, color = K.steel) => A.rect(x, y, w, h, { color, fill: K.fill });
+    const pi=Math.PI;
+    const round=x=>Number(x.toPrecision(4));
+    // Keep the stages in signal order on a narrow screen.
+    function flow(title, stages) {
+        return art(title, stages.map((name,i)=>[
+            block(21,9+61*i,258,38,i===1?K.wire:K.steel), txt(150,33+61*i,name),
+            i<2 && line(150,47+61*i,150,70+61*i,K.ok,'end')
+        ]));
+    }
+    function bars(title, rows) {
+        const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
+        return art(title, txt(150,21,title), rows.map(([name,x,unit],i)=>[
+            txt(150,53+62*i,name+'   '+Number(x.toPrecision(4))+' '+unit),
+            A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:i?K.warn:K.wire})
+        ]));
     }
 
-    function plotI2CWaveforms(rp, cbus, vcc, trise, maxTr) {
-        const w = canvas.width;
-        const h = canvas.height;
 
-        // Time for 4 rise times
-        const tMax = Math.max(trise * 8, maxTr * 4);
-
-        const axes = AD.drawAxes(ctx, w, h, {
-            xMin: 0,
-            xMax: tMax * 1e9,
-            yMin: -0.2,
-            yMax: vcc + 0.3,
-            xLabel: 'Time',
-            yLabel: 'Voltage',
-            xUnit: 'ns',
-            yUnit: 'V',
-            xDivs: 10,
-            yDivs: 8
-        });
-
-        // Generate SDA waveform with RC charging
-        const N = 400;
-        const tData = [];
-        const vData = [];
-        const vIdealData = [];
-
-        const pulseWidth = tMax / 4;
-
-        for (let i = 0; i < N; i++) {
-            const t = (i / N) * tMax;
-            const phase = t % (pulseWidth * 2);
-
-            let v, vIdeal;
-            if (phase < pulseWidth) {
-                // Low period (driven low)
-                v = 0;
-                vIdeal = 0;
-            } else {
-                // Rising period (RC charge)
-                const tInRise = phase - pulseWidth;
-                const tau = rp * cbus;
-                v = vcc * (1 - Math.exp(-tInRise / tau));
-                // Ideal (fast buffer) rise
-                const tauIdeal = (rp / 3) * (cbus / 3);
-                vIdeal = vcc * (1 - Math.exp(-tInRise / tauIdeal));
-            }
-
-            tData.push(t * 1e9);
-            vData.push(v);
-            vIdealData.push(Math.min(vIdeal, vcc));
-        }
-
-        // Plot actual RC waveform
-        AD.plotData(ctx, axes, tData, vData, {
-            color: TEK.ch1,
-            lineWidth: 2
-        });
-
-        // Plot buffered (faster) waveform
-        AD.plotData(ctx, axes, tData, vIdealData, {
-            color: TEK.ch2,
-            lineWidth: 2
-        });
-
-        // Draw threshold lines
-        ctx.save();
-        ctx.setLineDash([5, 5]);
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
-        ctx.lineWidth = 1;
-
-        // VIH threshold (0.7 × VCC)
-        const vih = vcc * 0.7;
-        const vihPt = axes.toCanvas(0, vih);
-        ctx.beginPath();
-        ctx.moveTo(axes.left, vihPt.y);
-        ctx.lineTo(axes.left + axes.width, vihPt.y);
-        ctx.stroke();
-
-        // VIL threshold (0.3 × VCC)
-        const vil = vcc * 0.3;
-        const vilPt = axes.toCanvas(0, vil);
-        ctx.beginPath();
-        ctx.moveTo(axes.left, vilPt.y);
-        ctx.lineTo(axes.left + axes.width, vilPt.y);
-        ctx.stroke();
-
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
-        ctx.font = '10px ui-sans-serif';
-        ctx.fillText('VIH = 0.7×VCC', axes.left + 5, vihPt.y - 5);
-        ctx.fillText('VIL = 0.3×VCC', axes.left + 5, vilPt.y + 12);
-        ctx.restore();
-
-        // Legend
-        ctx.save();
-        ctx.font = '11px ui-sans-serif';
-        ctx.fillStyle = TEK.ch1;
-        ctx.fillText('● Without buffer', axes.left + 10, axes.top + 20);
-        ctx.fillStyle = TEK.ch2;
-        ctx.fillText('● With buffer (3× faster)', axes.left + 140, axes.top + 20);
-        ctx.restore();
+    const ranges = ["i2c-cbus","split","i2c-rp","i2c-vcc","lag"];
+    function draw() {
+        ranges.forEach(id=>put(id+"-val", el(id).value));
+        const r=v('i2c-rp'),t=r*v('i2c-cbus')*Math.log(7/3),a=t*v('split')/100,b=t-a,i=(v('i2c-vcc')-.4)/r;
+        const limit={100:1000,400:300,1000:120}[v('i2c-mode')],lag=v('lag');
+        show('whole',t,'ns');show('near',a,'ns');show('far',b,'ns');show('drive',i,'mA');show('latency',lag*2,'ns');
+        put('status',[i>3?'Sink overload':'',Math.max(a,b)>limit?'Slow rise':''].filter(Boolean).join(' and ')||'Within two limits');
+        view(1,panel(flow('Active segmentation',['A · '+round(a)+' ns','Bidirectional buffer','B · '+round(b)+' ns']),'Measure both sides','Each port must also pass LOW in the reverse direction.'),
+            panel(bars('Rise comparison',[['One bus',t,'ns'],['Slower side',Math.max(a,b),'ns']]),'Same total C','Equal division minimises the worst rise for equal R.'));
+        view(2,panel(ComponentModels.diagram({
+            width: 300, height: 189, title: "Released line with bus capacitance",
+            parts: [
+                {key: "port", x: 33, y: 52, label: "VDD", labelPos: "top", rotate: 180},
+                {key: "resistor", x: 113, y: 52, label: "Rp", labelPos: "top"},
+                {key: "port", x: 264, y: 52, label: "Bus", labelPos: "top"},
+                {key: "capacitor", x: 187, y: 107, label: "Cb", labelPos: "right", rotate: 90},
+                {key: "ground", x: 187, y: 157}
+            ],
+            wires: [
+                [[48,52],[88,52]],
+                [[138,52],[249,52]],
+                [[187,52],[187,82]],
+                [[187,132],[187,157]]
+            ], dots: [[187,52]]
+        }),'One released side','Repeat for each segment.'),
+            panel(bars('Check the slower side',[['Rise',Math.max(a,b),'ns'],['Limit',limit,'ns']]),'At selected mode','Check LOW current below.'));
+        view(3,panel(ComponentModels.diagram({
+            width: 300, height: 220, title: "Bidirectional translation on one wire",
+            parts: [
+                {key: "port", x: 32, y: 45, label: "5 V", labelPos: "top", rotate: 180},
+                {key: "resistor", x: 100, y: 45, label: "RH", labelPos: "top"},
+                {key: "port", x: 261, y: 45, label: "High", labelPos: "top"},
+                {key: "nmos", x: 155, y: 105, label: "Q", labelPos: "right"},
+                {key: "port", x: 32, y: 105, label: "3.3 V", labelPos: "top", rotate: 180},
+                {key: "resistor", x: 99, y: 173, label: "RL", labelPos: "bottom"},
+                {key: "port", x: 261, y: 173, label: "Low", labelPos: "bottom"}
+            ],
+            wires: [
+                [[47,45],[75,45]],
+                [[125,45],[246,45]],
+                [[170,45],[170,70]],
+                [[47,105],[130,105]],
+                [[58,105],[58,173],[74,173]],
+                [[124,173],[246,173]],
+                [[170,140],[170,173]]
+            ], dots: [[170,45],[58,105],[170,173]]
+        }),'Passive example','High and Low identify voltage domains. Use one transistor for each wire.'),
+            panel(flow('Active repeater delay',['Clock out · '+lag+' ns','Target responds','Data back · '+lag+' ns']),'Separate active case','Add target response time and edge delays in a full timing budget.'));
     }
+    ranges.forEach(id=>el(id).addEventListener("input",draw));
+    ["i2c-mode"].forEach(id=>el(id).addEventListener("change",draw));
+    draw();
 
-    // Event listeners
-    ['i2c-rp', 'i2c-cbus'].forEach(id => {
-        document.getElementById(id).addEventListener('input', update);
-    });
-    ['i2c-vcc', 'i2c-mode'].forEach(id => {
-        document.getElementById(id).addEventListener('change', update);
-    });
-
-    update();
-
-    // ==================== I2C BUFFER OPERATION CANVAS ====================
-    (function() {
-        const canvas = document.getElementById('i2c-buffer-operation-canvas');
-        if (!canvas || typeof AD === 'undefined') return;
-        const ctx = canvas.getContext('2d');
-        const W = canvas.width, H = canvas.height;
-        const TEK = AD.TEK_COLORS;
-
-        ctx.fillStyle = '#0d1117';
-        ctx.fillRect(0, 0, W, H);
-
-        // Title
-        ctx.fillStyle = '#e6edf3';
-        ctx.font = 'bold 12px ui-sans-serif';
-        ctx.fillText('I2C Bus Buffer Block Diagram', 20, 25);
-
-        // Central buffer box
-        ctx.fillStyle = 'rgba(30,41,59,0.9)';
-        ctx.strokeStyle = TEK.ch2;
-        ctx.lineWidth = 2;
-        AD.roundRect(ctx, 300, 60, 200, 120, 8);
-        ctx.fill(); ctx.stroke();
-
-        ctx.fillStyle = '#e6edf3';
-        ctx.font = 'bold 12px ui-sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('Current Source Logic', 400, 90);
-
-        ctx.fillStyle = '#9fb0c0';
-        ctx.font = '10px ui-sans-serif';
-        ctx.fillText('• Senses which side is pulling low', 400, 115);
-        ctx.fillText('• Passes signal through', 400, 130);
-        ctx.fillText('• Blocks reverse latch', 400, 145);
-
-        // Direction Detection label
-        ctx.fillStyle = TEK.ch3;
-        ctx.font = '11px ui-sans-serif';
-        ctx.fillText('Direction Detection', 400, 50);
-        ctx.strokeStyle = TEK.ch3;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(400, 55);
-        ctx.lineTo(400, 60);
-        ctx.stroke();
-
-        // Side A labels and arrows
-        ctx.fillStyle = TEK.ch1;
-        ctx.font = 'bold 11px ui-sans-serif';
-        ctx.textAlign = 'right';
-        ctx.fillText('Side A', 120, 105);
-
-        ctx.textAlign = 'center';
-        ctx.font = '10px ui-sans-serif';
-        ctx.fillStyle = '#9fb0c0';
-        ctx.fillText('SDA_A', 180, 85);
-        ctx.fillText('SCL_A', 180, 150);
-
-        // Side A lines with arrows
-        ctx.strokeStyle = TEK.ch1;
-        ctx.lineWidth = 2;
-        AD.drawArrow(ctx, 140, 100, 295, 100, { headSize: 8 });
-        AD.drawArrow(ctx, 140, 145, 295, 145, { headSize: 8 });
-
-        // Side B labels and arrows
-        ctx.fillStyle = TEK.ch4;
-        ctx.font = 'bold 11px ui-sans-serif';
-        ctx.textAlign = 'left';
-        ctx.fillText('Side B', 680, 105);
-
-        ctx.fillStyle = '#9fb0c0';
-        ctx.font = '10px ui-sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('SDA_B', 620, 85);
-        ctx.fillText('SCL_B', 620, 150);
-
-        // Side B lines with arrows
-        ctx.strokeStyle = TEK.ch4;
-        AD.drawArrow(ctx, 660, 100, 505, 100, { headSize: 8 });
-        AD.drawArrow(ctx, 660, 145, 505, 145, { headSize: 8 });
-
-        // Bidirectional indicators
-        ctx.strokeStyle = TEK.ch2;
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([4, 4]);
-        ctx.beginPath();
-        ctx.moveTo(250, 100); ctx.lineTo(210, 100);
-        ctx.moveTo(550, 100); ctx.lineTo(590, 100);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        // Operation steps
-        ctx.fillStyle = '#e6edf3';
-        ctx.font = 'bold 11px ui-sans-serif';
-        ctx.textAlign = 'left';
-        ctx.fillText('Operation:', 50, 210);
-
-        const steps = [
-            { num: '1.', text: 'Side A pulls SDA low → Buffer detects current flow' },
-            { num: '2.', text: 'Buffer drives Side B SDA low (pass-through)' },
-            { num: '3.', text: 'When A releases, buffer allows both sides to rise' },
-            { num: '4.', text: 'If B pulls low first, it drives A low instead' }
-        ];
-
-        ctx.font = '11px ui-sans-serif';
-        steps.forEach((step, i) => {
-            ctx.fillStyle = TEK.ch2;
-            ctx.fillText(step.num, 70, 230 + i * 18);
-            ctx.fillStyle = '#e6edf3';
-            ctx.fillText(step.text, 90, 230 + i * 18);
-        });
-
-        // Key Benefit box
-        ctx.fillStyle = 'rgba(30,41,59,0.8)';
-        ctx.strokeStyle = TEK.ch4;
-        ctx.lineWidth = 2;
-        AD.roundRect(ctx, 500, 200, 350, 90, 6);
-        ctx.fill(); ctx.stroke();
-
-        ctx.fillStyle = TEK.ch4;
-        ctx.font = 'bold 11px ui-sans-serif';
-        ctx.fillText('Key Benefit: Capacitance is isolated!', 520, 225);
-
-        ctx.fillStyle = '#e6edf3';
-        ctx.font = '11px ui-monospace, monospace';
-        ctx.fillText('C_total on each side = C_local only', 520, 250);
-        ctx.fillText('Not C_sideA + C_sideB', 520, 270);
-    })();
-
-    // I2C Buffer schematic
-    (function() {
-        const container = document.getElementById('i2c-buffer-schematic');
-        if (!container) return;
-
-        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('width', '700');
-        svg.setAttribute('height', '180');
-        svg.setAttribute('viewBox', '0 0 700 180');
-        svg.innerHTML = `
-            <style>
-                .wire { stroke: #e6edf3; stroke-width: 1.5; fill: none; }
-                .comp { stroke: #6ee7ff; stroke-width: 1.5; fill: none; }
-                .box { stroke: #6ee7ff; stroke-width: 1.5; fill: rgba(30,41,59,0.8); }
-                .lbl { fill: #e6edf3; font: 11px ui-sans-serif; }
-                .lblsm { fill: #9fb0c0; font: 9px ui-sans-serif; }
-            </style>
-
-            <!-- Side A -->
-            <text x="30" y="25" class="lbl">Side A (3.3V)</text>
-
-            <!-- VCC A pull-ups -->
-            <line x1="80" y1="50" x2="80" y2="35" class="wire"/>
-            <line x1="70" y1="35" x2="150" y2="35" class="wire"/>
-            <line x1="110" y1="35" x2="110" y2="22" class="wire"/>
-            <text x="110" y="17" class="lblsm" text-anchor="middle">3.3V</text>
-            <rect x="74" y="50" width="12" height="25" class="comp"/>
-            <text x="65" y="85" class="lblsm">2.2k</text>
-            <line x1="80" y1="75" x2="80" y2="100" class="wire"/>
-
-            <line x1="140" y1="50" x2="140" y2="35" class="wire"/>
-            <rect x="134" y="50" width="12" height="25" class="comp"/>
-            <text x="125" y="85" class="lblsm">2.2k</text>
-            <line x1="140" y1="75" x2="140" y2="120" class="wire"/>
-
-            <!-- SDA and SCL labels -->
-            <text x="85" y="105" class="lblsm">SDA</text>
-            <text x="145" y="125" class="lblsm">SCL</text>
-
-            <!-- Buffer IC -->
-            <rect x="250" y="70" width="120" height="80" class="box"/>
-            <text x="275" y="115" class="lbl">I2C Buffer</text>
-            <text x="275" y="130" class="lblsm">PCA9600</text>
-
-            <!-- Connections to buffer -->
-            <line x1="80" y1="100" x2="250" y2="100" class="wire"/>
-            <line x1="140" y1="120" x2="250" y2="120" class="wire"/>
-            <circle cx="80" cy="100" r="3" fill="#6ee7ff"/>
-            <circle cx="140" cy="120" r="3" fill="#6ee7ff"/>
-
-            <!-- Side B connections -->
-            <line x1="370" y1="100" x2="550" y2="100" class="wire"/>
-            <line x1="370" y1="120" x2="610" y2="120" class="wire"/>
-            <circle cx="550" cy="100" r="3" fill="#6ee7ff"/>
-            <circle cx="610" cy="120" r="3" fill="#6ee7ff"/>
-
-            <!-- VCC B pull-ups -->
-            <line x1="550" y1="50" x2="550" y2="35" class="wire"/>
-            <line x1="540" y1="35" x2="620" y2="35" class="wire"/>
-            <line x1="580" y1="35" x2="580" y2="22" class="wire"/>
-            <text x="580" y="17" class="lblsm" text-anchor="middle">5V</text>
-            <rect x="544" y="50" width="12" height="25" class="comp"/>
-            <text x="535" y="85" class="lblsm">4.7k</text>
-            <line x1="550" y1="75" x2="550" y2="100" class="wire"/>
-
-            <line x1="610" y1="50" x2="610" y2="35" class="wire"/>
-            <rect x="604" y="50" width="12" height="25" class="comp"/>
-            <text x="595" y="85" class="lblsm">4.7k</text>
-            <line x1="610" y1="75" x2="610" y2="120" class="wire"/>
-
-            <!-- Side B labels -->
-            <text x="500" y="25" class="lbl">Side B (5V)</text>
-            <text x="555" y="105" class="lblsm">SDA</text>
-            <text x="615" y="125" class="lblsm">SCL</text>
-
-            <!-- Capacitance annotations -->
-            <text x="100" y="160" class="lblsm">C = 100pF</text>
-            <text x="470" y="160" class="lblsm">C = 300pF</text>
-            <text x="260" y="165" class="lblsm">Isolated! Each side sees only its local C</text>
-        `;
-        container.appendChild(svg);
-    })();
-
-    // Level shifter schematic (MOSFET-based)
-    (function() {
-        const container = document.getElementById('i2c-level-shift-schematic');
-        if (!container) return;
-
-        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('width', '500');
-        svg.setAttribute('height', '200');
-        svg.setAttribute('viewBox', '0 0 500 200');
-        svg.innerHTML = `
-            <style>
-                .wire { stroke: #e6edf3; stroke-width: 1.5; fill: none; }
-                .comp { stroke: #6ee7ff; stroke-width: 1.5; fill: none; }
-                .lbl { fill: #e6edf3; font: 11px ui-sans-serif; }
-                .lblsm { fill: #9fb0c0; font: 9px ui-sans-serif; }
-            </style>
-
-            <!-- Title -->
-            <text x="150" y="20" class="lbl">MOSFET Bidirectional Level Shifter</text>
-
-            <!-- 3.3V side -->
-            <text x="50" y="45" class="lblsm">3.3V</text>
-            <line x1="80" y1="50" x2="80" y2="65" class="wire"/>
-            <rect x="74" y="65" width="12" height="25" class="comp"/>
-            <text x="90" y="80" class="lblsm">10k</text>
-            <line x1="80" y1="90" x2="80" y2="120" class="wire"/>
-            <circle cx="80" cy="120" r="3" fill="#6ee7ff"/>
-            <text x="60" y="145" class="lblsm">SDA_3V3</text>
-
-            <!-- NMOS symbol -->
-            <line x1="80" y1="120" x2="180" y2="120" class="wire"/>
-            <line x1="180" y1="100" x2="180" y2="140" class="comp" stroke-width="2"/>
-            <line x1="195" y1="105" x2="195" y2="115" class="wire"/>
-            <line x1="195" y1="125" x2="195" y2="135" class="wire"/>
-            <line x1="195" y1="115" x2="220" y2="115" class="wire"/>
-            <line x1="195" y1="125" x2="220" y2="125" class="wire"/>
-            <line x1="220" y1="115" x2="220" y2="125" class="wire"/>
-            <line x1="220" y1="120" x2="280" y2="120" class="wire"/>
-            <text x="185" y="165" class="lblsm">BSS138</text>
-
-            <!-- Gate connection to 3.3V -->
-            <line x1="180" y1="120" x2="160" y2="120" class="wire"/>
-            <line x1="160" y1="120" x2="160" y2="50" class="wire"/>
-            <line x1="160" y1="50" x2="80" y2="50" class="wire"/>
-            <text x="130" y="45" class="lblsm">Gate = VCC_L</text>
-
-            <!-- 5V side -->
-            <text x="330" y="45" class="lblsm">5V</text>
-            <line x1="320" y1="50" x2="320" y2="65" class="wire"/>
-            <rect x="314" y="65" width="12" height="25" class="comp"/>
-            <text x="330" y="80" class="lblsm">10k</text>
-            <line x1="320" y1="90" x2="320" y2="120" class="wire"/>
-            <circle cx="320" cy="120" r="3" fill="#6ee7ff"/>
-            <line x1="280" y1="120" x2="320" y2="120" class="wire"/>
-            <text x="340" y="125" class="lblsm">SDA_5V</text>
-
-            <!-- Operation description -->
-            <text x="50" y="185" class="lblsm">When either side pulls low, MOSFET conducts and pulls the other side low</text>
-        `;
-        container.appendChild(svg);
-    })();
-
-    
-
-    // Checklist
-    new ChecklistWidget('checklist-container', {
+    if (typeof ChecklistWidget !== "undefined") new ChecklistWidget("debug-checks", {
         lessonKey: 'm20l7',
         items: [
-            'Calculate rise time: tr ≈ 2.2 × Rp × Cbus',
-            'Check against mode limit (SM: 1µs, FM: 300ns, FM+: 120ns)',
-            'Add buffer when Cbus > 400pF',
-            'Use level shifter for 3.3V ↔ 5V translation',
-            'Consider I2C switch for address conflicts',
-            'Account for buffer propagation delay',
-            'Verify hot-swap precharge if needed',
-            'Each side needs its own pull-ups after buffer'
+            "Find which section rises last.",
+            "Check LOW current and delay.",
+            "Choose translation or isolation.",
+            "Recheck the LOW level on both sides."
         ]
     });
-
-    // Exercises
-    const exercises = [
-        {
-            id: 'M13L7-1',
-            type: 'numeric',
-            question: 'An I2C bus has 2.2kΩ pull-ups and 400pF total capacitance. What is the rise time in nanoseconds?',
-            hint: 'tr = 2.2 × R × C',
-            expected: 1936,
-            tolerance: 0.05,
-            unit: 'ns',
-            solution: 'tr = 2.2 × 2200Ω × 400pF = 2.2 × 2200 × 400×10⁻¹² = 1.936µs = 1936ns',
-            explanation: 'This exceeds the Fast mode limit of 300ns, so a buffer is required.'
-        },
-        {
-            id: 'M13L7-2',
-            type: 'choice',
-            question: 'Why do I2C buffers need special bidirectional design?',
-            choices: [
-                { text: 'Because I2C runs at high speed', correct: false, explanation: 'Speed is not the reason for bidirectional design.' },
-                { text: 'Because SDA is bidirectional open-drain', correct: true, explanation: 'Correct! Both master and slave can pull SDA low, so the buffer must detect which side is driving and pass through accordingly.' },
-                { text: 'Because I2C needs level shifting', correct: false, explanation: 'Level shifting is a separate function; the bidirectional nature is inherent to I2C protocol.' },
-                { text: 'To increase current capacity', correct: false, explanation: 'Current capacity is a secondary benefit, not the primary reason.' }
-            ]
-        },
-        {
-            id: 'M13L7-3',
-            type: 'numeric',
-            question: 'An I2C bus segment with buffer has 150pF on side A and 250pF on side B. With 2.2kΩ pull-ups on each side, what is the slower rise time (ns)?',
-            hint: 'Each side is independent; calculate both and take the slower one',
-            expected: 1210,
-            tolerance: 0.05,
-            unit: 'ns',
-            solution: 'Side A: 2.2 × 2200 × 150pF = 726ns. Side B: 2.2 × 2200 × 250pF = 1210ns. Slower = 1210ns',
-            explanation: 'The buffer isolates capacitance, so each side charges independently at its own rate.'
-        }
-    ];
-
-    const container = document.getElementById('exercise-container');
-    exercises.forEach((ex, i) => {
-        const div = document.createElement('div');
-        div.id = `exercise-${i}`;
-        div.style.marginBottom = '15px';
-        container.appendChild(div);
-        new ExerciseWidget(`exercise-${i}`, ex);
+    if (typeof ExerciseWidget !== "undefined") new ExerciseWidget("debug-quiz", {
+        exercises: [
+            { id: 'm20l7-q1', type: 'numeric', question: "400 pF with 2.2 kΩ, 30% to 70% rise?",
+              expected: 745.6221, tolerance: 0.1, unit: "ns",
+              hint: "Multiply RC by 0.8473.", solution: "746 ns." },
+            { id: 'm20l7-q2', type: 'numeric', question: "Split equally. Rise per side?",
+              expected: 372.8111, tolerance: 0.1, unit: "ns",
+              hint: "Halve capacitance.", solution: "373 ns." },
+            { id: 'm20l7-q3', type: 'numeric', question: "Each half of 400 pF contains how much capacitance?",
+              expected: 200, tolerance: 0.1, unit: "pF",
+              hint: "Divide by two.", solution: "200 pF." },
+            { id: 'm20l7-q4', type: 'numeric', question: "3.3 V, 0.4 V LOW and 2.2 kΩ. Sink current?",
+              expected: 1.318182, tolerance: 0.0066, unit: "mA",
+              hint: "Use the resistor drop.", solution: "2.9/2.2 gives 1.318 mA." }
+        ]
     });
 })();
 </script>

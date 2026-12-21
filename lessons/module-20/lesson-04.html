@@ -1,185 +1,59 @@
-<!-- Module 20, Lesson 4: Analog Signal Conditioning for ADCs -->
 <div class="lesson-content" data-module="20" data-lesson="4">
-
     <div class="card">
         <h2>Analog Signal Conditioning for ADCs</h2>
-        <p>Before digitizing, analog signals typically need conditioning: amplification, filtering, level shifting, and protection. Poor conditioning wastes ADC resolution and introduces errors.</p>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Gain Stage</div>
-                <div class="v">Match signal to ADC input range</div>
-            </div>
-            <div class="box">
-                <div class="k">Anti-Alias Filter</div>
-                <div class="v">Remove frequencies > f<sub>s</sub>/2</div>
-            </div>
-            <div class="box">
-                <div class="k">Level Shift</div>
-                <div class="v">Center signal in ADC range</div>
-            </div>
-            <div class="box">
-                <div class="k">Protection</div>
-                <div class="v">Clamp to ADC abs max</div>
-            </div>
-        </div>
-
-        <div class="notice">
-            <strong>Key Insight:</strong> The anti-aliasing filter must attenuate signals above f<sub>s</sub>/2 (Nyquist) to prevent aliased frequencies from appearing in the digitized output. Higher order filters allow sampling closer to the signal bandwidth.
-        </div>
-    </div>
-
-    <div class="card">
-        <h3>Interactive: ADC Input Signal Chain</h3>
-
+        <div id="picture-1"></div>
+        <details><summary>Predict first. A 91 kHz tone appears at 9 kHz after sampling. Would increasing gain help you tell it apart from a real 9 kHz tone?</summary><p>Both grow. Change the sample rate and watch which tone moves. Check clipping before trying more gain.</p></details>
+        <p>An analog-to-digital converter (ADC) sees the voltage at its pin. Assume a 0 to Vref input span and a midscale bias. The amplifier scales the AC part about that bias by G = 1 + Rf/Rg. Rf connects output to the inverting input. Rg connects that input to the signal bias.</p>
         <div class="controls">
-            <div class="c3">
-                <label for="adc-vin">V<sub>in</sub> Range (V p-p)</label>
-                <input type="text" id="adc-vin" value="100m">
-            </div>
-            <div class="c3">
-                <label for="adc-vref">ADC V<sub>ref</sub> (V)</label>
-                <input type="text" id="adc-vref" value="3.3">
-            </div>
-            <div class="c3">
-                <label for="adc-bits">ADC Resolution</label>
-                <select id="adc-bits">
-                    <option value="10">10-bit</option>
-                    <option value="12" selected>12-bit</option>
-                    <option value="16">16-bit</option>
-                    <option value="24">24-bit</option>
-                </select>
-            </div>
-            <div class="c3">
-                <label for="adc-fsig">Signal Frequency (Hz)</label>
-                <input type="text" id="adc-fsig" value="1k">
-            </div>
+            <label for="adc-vin">Input peak (mV) <input type="range" id="adc-vin" min="10" max="100" step="5" value="50"><span id="adc-vin-val" class="range-value"></span></label>
+            <label for="gain">Gain (V/V) <input type="range" id="gain" min="1" max="40" step="1" value="28"><span id="gain-val" class="range-value"></span></label>
         </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Demanded peak <strong id="peak"></strong></div>
+            <div class="box">Ideal rail check <strong id="window"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> For the 3.3 V example check both extremes before raising gain. A later filter cannot recover clipped peaks.</p>
+        <details><summary>Would 0.25 V headroom be enough?</summary><p>Check input common mode, supply, worst-case reference error, slew, bandwidth, output swing under load and over temperature. The model only checks the assumed ADC span.</p></details>
+    </div>
 
+    <div class="card">
+        <h3>Locate the alias.</h3>
+        <div id="picture-2"></div>
+        <p>Sampling at fs makes tones differing by an integer multiple of fs indistinguishable up to phase. Fold a real sinusoid into 0 through fs/2 by measuring its distance to the nearest multiple. Filter unwanted frequencies before sampling.</p>
         <div class="controls">
-            <div class="c3">
-                <label for="adc-fs">Sample Rate (Hz)</label>
-                <input type="text" id="adc-fs" value="100k">
-            </div>
-            <div class="c3">
-                <label for="adc-filter">Filter Order</label>
-                <select id="adc-filter">
-                    <option value="1">1st order (20dB/dec)</option>
-                    <option value="2" selected>2nd order (40dB/dec)</option>
-                    <option value="4">4th order (80dB/dec)</option>
-                </select>
-            </div>
-            <div class="c3">
-                <label for="adc-fc">Filter Cutoff (Hz)</label>
-                <input type="text" id="adc-fc" value="10k">
-            </div>
+            <label for="adc-fsig">Tone (kHz) <input type="range" id="adc-fsig" min="1" max="200" step="1" value="1"><span id="adc-fsig-val" class="range-value"></span></label>
+            <label for="adc-fs">Sample rate (kS/s) <input type="range" id="adc-fs" min="10" max="200" step="5" value="100"><span id="adc-fs-val" class="range-value"></span></label>
         </div>
-
-        <div class="canvas-wrap">
-            <canvas id="adc-canvas" width="980" height="350"></canvas>
+        <div class="kv" aria-live="polite">
+            <div class="box">Baseband location <strong id="alias"></strong></div>
+            <div class="box">Nyquist frequency <strong id="nyquist"></strong></div>
         </div>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Required Gain</div>
-                <div class="v mono" id="adc-gain">—</div>
-            </div>
-            <div class="box">
-                <div class="k">LSB Size</div>
-                <div class="v mono" id="adc-lsb">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Nyquist Frequency</div>
-                <div class="v mono" id="adc-nyquist">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Alias Attenuation</div>
-                <div class="v mono" id="adc-alias">—</div>
-            </div>
-        </div>
+        <p><strong>Try it.</strong> Set 91 kHz, then change the sample rate from 100 to 120 kS/s.</p>
+        <details><summary>Can a digital low-pass remove an alias?</summary><p>Only if it lands outside the wanted band. At exactly DC or half-rate the sampled amplitude depends on phase. Preserve a transition band.</p></details>
     </div>
 
     <div class="card">
-        <h3>Signal Chain Design</h3>
-        <div class="diagram-container">
-            <canvas id="signal-chain-canvas" width="800" height="320" style="width:100%;max-width:800px;background:#0d1117;border-radius:8px;"></canvas>
+        <h3>Test rejection at the interfering tone.</h3>
+        <div id="picture-3"></div>
+        <p>For the unity-gain equal-component Sallen-Key lab, H(s) = 1/(1 + sRC)², Q = 0.5 and f₀ = 1/(2πRC). Amplitude divides by 1 + (f/f₀)². Compare residual peak against one ideal code width Vref/2ᴺ. A one-code budget is illustrative.</p>
+        <div class="controls">
+            <label for="adc-fc">Pole f₀ (kHz) <input type="range" id="adc-fc" min="1" max="50" step="1" value="10"><span id="adc-fc-val" class="range-value"></span></label>
+            <label for="adc-bits">Resolution (bits) <input type="range" id="adc-bits" min="10" max="24" step="1" value="12"><span id="adc-bits-val" class="range-value"></span></label>
+            <label for="adc-vref">Span (V) <input type="range" id="adc-vref" min="2" max="5" step="0.1" value="3.3"><span id="adc-vref-val" class="range-value"></span></label>
         </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Attenuation <strong id="loss"></strong></div>
+            <div class="box">Code width <strong id="lsb"></strong></div>
+            <div class="box">Linear output peak <strong id="output"></strong></div>
+            <div class="box">Half-power point <strong id="corner"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> Compare 91 kHz and 1 kHz at the same input. For a separate Butterworth response of order n the loss is 10 log₁₀[1 + (f/fc)²ⁿ] dB.</p>
+        <details><summary>Is this the ADC accuracy?</summary><p>No. <strong>Holds when</strong> the analog path stays linear and unloaded. <strong>Breaks when</strong> a switched input draws charge. Check acquisition settling with the ADC model. A first-order full-scale step needs at least (N + 1) ln 2 time constants for half a code.</p></details>
     </div>
 
     <div class="card">
-        <h3>Anti-Alias Filter Requirements</h3>
-
-        <table class="table">
-            <tr>
-                <th>Filter Order</th>
-                <th>Rolloff</th>
-                <th>Attenuation at f<sub>s</sub>/2</th>
-                <th>Typical Use</th>
-            </tr>
-            <tr>
-                <td>1st order</td>
-                <td>20 dB/decade</td>
-                <td>14.15 dB (Butterworth, fc = fs/10)</td>
-                <td>8-10 bit ADCs</td>
-            </tr>
-            <tr>
-                <td>2nd order</td>
-                <td>40 dB/decade</td>
-                <td>27.97 dB (Butterworth, fc = fs/10)</td>
-                <td>12 bit ADCs</td>
-            </tr>
-            <tr>
-                <td>4th order</td>
-                <td>80 dB/decade</td>
-                <td>55.92 dB (Butterworth, fc = fs/10)</td>
-                <td>16+ bit ADCs</td>
-            </tr>
-        </table>
-
-        <div class="warn">
-            <strong>Set an alias-error budget:</strong> required attenuation is
-            20 log<sub>10</sub>(unfiltered interferer amplitude / allowed alias amplitude),
-            at each frequency that folds into the measurement band. Resolution alone does not
-            specify either amplitude. The calculator below assumes a full-scale sine interferer
-            (V<sub>ref</sub>/2 peak) and allows half an LSB, giving 6.0206N&nbsp;dB.
-            Change that budget for the actual interferers and noise; also check passband loss.
-            <a href="https://www.analog.com/en/resources/technical-articles/guide-to-antialiasing-filter-basics.html" target="_blank" rel="noopener">Analog Devices, Filter Basics: Anti-Aliasing</a>.
-        </div>
-    </div>
-
-    <div class="card">
-        <h3>Common Op-Amp Configurations</h3>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Non-Inverting</div>
-                <div class="v mono">G = 1 + R<sub>f</sub>/R<sub>g</sub></div>
-            </div>
-            <div class="box">
-                <div class="k">Inverting</div>
-                <div class="v mono">G = -R<sub>f</sub>/R<sub>in</sub></div>
-            </div>
-            <div class="box">
-                <div class="k">Differential</div>
-                <div class="v mono">V<sub>out</sub> = G(V<sub>+</sub> - V<sub>-</sub>)</div>
-            </div>
-            <div class="box">
-                <div class="k">Instrumentation</div>
-                <div class="v">High CMRR, single resistor G</div>
-            </div>
-        </div>
-    </div>
-
-        <div class="card">
         <h3>Build it in Circuit Toy</h3>
-        <p>The interactives above are models with the physics written into them.
-        To put this circuit in front of a real solver, build it in
-        <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-        from the table below. Node names are just labels &mdash; anything
-        sharing a name is one wire.</p>
-
-        <p><strong>ADC Signal Conditioning Chain</strong></p>
-
+        <p>Use the same node name for each connected point in <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>. Treat named blocks as functional models whose pin order and behaviour must be checked.</p>
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
@@ -201,359 +75,112 @@
                 </tbody>
             </table>
         </div>
-
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 5&nbsp;ms in steps of 10&nbsp;&micro;s.</p>
-        <p><strong>What to watch:</strong> <span class="mono">V(input)</span>, <span class="mono">V(amp_out)</span>, <span class="mono">V(filt_out)</span>.</p>
-
-        <h4>A numerical acceptance contract</h4>
-        <p>U1 now has gain 1 + 27&nbsp;k&Omega;/1&nbsp;k&Omega; = <strong>28</strong>.
-        The 50&nbsp;mV peak input becomes 1.40&nbsp;V peak about 1.65&nbsp;V, leaving nominal
-        0.25&nbsp;V margins to a 0&ndash;3.3&nbsp;V range. Those margins are a design target;
-        check the selected amplifier&rsquo;s input common-mode and loaded output-swing limits.</p>
-        <p>For this equal-R, equal-C unity-gain Sallen-Key stage, Q = 1/(3 &minus; 1) = 0.5
-        and f<sub>0</sub> = 1/(2&pi;RC) = 10.01&nbsp;kHz. Its response is
-        H(s) = 1/(1 + sRC)&sup2;, so f<sub>&minus;3dB</sub> is only
-        0.644f<sub>0</sub>, about <strong>6.44&nbsp;kHz</strong>. It is not the Butterworth
-        example used by the general calculator. At 1&nbsp;kHz the expected output is
-        1.40/[1 + (2&pi;fRC)&sup2;] = 1.386&nbsp;V peak.</p>
-        <p><strong>Bench acceptance:</strong> verify the 1.65&nbsp;V bias first; then measure
-        amplitude and phase across both stages. Inject an out-of-band tone of known amplitude
-        and inspect the acquired ADC spectrum at its alias frequency. The build contains no
-        sampling capacitor, acquisition timing, op-amp rails or settling model, so it cannot
-        establish ADC accuracy, rail compliance or clamp survival. Rail diodes also require
-        current limiting and a supply that can accept their current.</p>
-        <p><strong>Reference:</strong> <a href="https://www.ti.com/lit/an/sloa024b/sloa024b.pdf" target="_blank" rel="noopener">TI SLOA024B, sections 3.4 and 3.5</a> supplies the Sallen-Key equations and
-        explains where finite amplifier bandwidth changes the response.</p>
-
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
-
-        <div id="m20l04-verified-practice"></div>
+        <p>Run 5 ms in 1 µs steps. Compare input, amp_out and filt_out. At 1 kHz expect 1.40 V peak before filtering and 1.386 V after. The lab has a fixed 1.65 V bias and f₀ ≈ 10.01 kHz. The ideal op-amps omit rail limits. Real clamps require current limiting and a supply able to absorb injected current.</p><div id="m20l04-verified-practice"></div><p>Test DC bias before measuring the frequency response.</p>
     </div>
-
     <div class="card">
-        <h3>Verification Checklist</h3>
-        <div id="checklist-container"></div>
+        <h3>Design checklist</h3>
+        <div id="debug-checks"></div>
     </div>
-
     <div class="card">
-        <h3>Practice Exercise</h3>
-        <div id="exercise-container"></div>
+        <h3>Practice exercises</h3>
+        <div id="debug-quiz"></div>
     </div>
-
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.analog.com/en/resources/analog-dialogue/articles/settling-time.html" target="_blank" rel="noopener">Analog Devices, converter settling limits</a></li>
+            <li><a href="https://www.ti.com/lit/an/sloa024b/sloa024b.pdf" target="_blank" rel="noopener">TI SLOA024B, Sallen-Key low-pass design</a></li>
+            <li><a href="https://www.analog.com/en/resources/technical-articles/guide-to-antialiasing-filter-basics.html" target="_blank" rel="noopener">Analog Devices, anti-aliasing filters</a></li>
+        </ul>
+    </div>
 </div>
-
 <script>
-(function() {
-    const canvas = document.getElementById('adc-canvas');
-    const ctx = canvas.getContext('2d');
-
-    function update() {
-        const vin = AD.parseValue(document.getElementById('adc-vin').value) || 0.1;
-        const vref = AD.parseValue(document.getElementById('adc-vref').value) || 3.3;
-        const bits = parseInt(document.getElementById('adc-bits').value);
-        const fsig = AD.parseValue(document.getElementById('adc-fsig').value) || 1000;
-        const fs = AD.parseValue(document.getElementById('adc-fs').value) || 100000;
-        const order = parseInt(document.getElementById('adc-filter').value);
-        const fc = AD.parseValue(document.getElementById('adc-fc').value) || 10000;
-
-        // Calculate required gain (use 80% of range for headroom)
-        const vTarget = vref * 0.8;
-        const gain = vTarget / vin;
-
-        // LSB size
-        const lsb = vref / Math.pow(2, bits);
-
-        // Nyquist frequency
-        const fnyquist = fs / 2;
-
-        // Attenuation at Nyquist (assuming Butterworth response)
-        // H(f) = 1 / sqrt(1 + (f/fc)^(2n))
-        const attenDb = 10 * Math.log10(1 + Math.pow(fnyquist / fc, 2 * order));
-
-        document.getElementById('adc-gain').textContent = gain.toFixed(1) + '×';
-        document.getElementById('adc-lsb').textContent = AD.fmtUnit(lsb, 'V');
-        document.getElementById('adc-nyquist').textContent = AD.fmtUnit(fnyquist, 'Hz');
-        document.getElementById('adc-alias').textContent = attenDb.toFixed(1) + ' dB';
-
-        // Check if attenuation is sufficient
-        const aliasEl = document.getElementById('adc-alias');
-        const requiredAtten = 20 * Math.log10(2) * bits;
-        if (attenDb >= requiredAtten) {
-            aliasEl.style.color = 'var(--ok)';
-        } else if (attenDb >= requiredAtten * 0.7) {
-            aliasEl.style.color = 'var(--warn)';
-        } else {
-            aliasEl.style.color = 'var(--bad)';
-        }
-
-        plotADCSignalChain(fsig, fs, fc, order, fnyquist, bits);
+(function () {
+    'use strict';
+    if (!window.GridArt || !window.ComponentModels) return;
+    const A = window.GridArt, K = A.INK;
+    const el = id => document.getElementById(id);
+    const v = id => +el(id).value;
+    const put = (id, s) => { el(id).textContent = s; };
+    const show = (id, x, unit) => put(id, Number(x.toPrecision(6)) + ' ' + unit);
+    const panel = (svg, title, text) => ({ svg, title, text });
+    const view = (i, ...items) => A.panels('picture-' + i, items);
+    const art = (title, ...marks) => A.svg(300, 180, title, ...marks);
+    const txt = (x, y, s, color = K.text) => A.text(x, y, s, { size: 14, color });
+    const line = (a, b, x, y, color = K.wire, arrow) => A.line(a, b, x, y, { color, width: 2, arrow });
+    const block = (x, y, w, h, color = K.steel) => A.rect(x, y, w, h, { color, fill: K.fill });
+    const disk = (x, y, r, color) => A.circle(x, y, r, { fill: color });
+    const clip = x => Math.min(1, Math.max(0, x));
+    const pi=Math.PI;
+    const round=x=>Number(x.toPrecision(4));
+    // Normalised horizontal and vertical coordinates. Labels give the physical scales.
+    function plot(title, left, right, low, high, curve, at) {
+        const X = t => 55 + 218*t, Y = t => 138 - 96*clip(t);
+        const points = Array.from({length: 1001}, (_,i) => [X(i/1000), Y(curve(i/1000))]);
+        return art(title, txt(150,20,title), line(55,39,55,138,K.steel), line(55,138,278,138,K.steel),
+            txt(26,48,high,K.soft), txt(26,142,low,K.soft), txt(62,163,left), txt(243,163,right),
+            A.poly(points,{color:K.wire,width:2.5}), disk(X(at),Y(curve(at)),5,K.warn));
+    }
+    // Keep the stages in signal order on a narrow screen.
+    function flow(title, stages) {
+        return art(title, stages.map((name,i)=>[
+            block(21,9+61*i,258,38,i===1?K.wire:K.steel), txt(150,33+61*i,name),
+            i<2 && line(150,47+61*i,150,70+61*i,K.ok,'end')
+        ]));
+    }
+    function bars(title, rows) {
+        const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
+        return art(title, txt(150,21,title), rows.map(([name,x,unit],i)=>[
+            txt(150,53+62*i,name+'   '+Number(x.toPrecision(4))+' '+unit),
+            A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:i?K.warn:K.wire})
+        ]));
     }
 
-    function plotADCSignalChain(fsig, fs, fc, order, fnyquist, bits) {
-        const w = canvas.width;
-        const h = canvas.height;
 
-        // Frequency response plot (Bode magnitude)
-        const fMin = fsig / 10;
-        const fMax = fs;
-
-        const axes = AD.drawAxes(ctx, w, h, {
-            xMin: Math.log10(fMin),
-            xMax: Math.log10(fMax),
-            yMin: -100,
-            yMax: 10,
-            xLabel: 'Frequency',
-            yLabel: 'Magnitude',
-            xUnit: 'Hz',
-            yUnit: 'dB',
-            xDivs: 10,
-            yDivs: 11,
-            margin: { left: 60, right: 20, top: 20, bottom: 40 }
-        });
-
-        // Generate filter frequency response
-        const N = 300;
-        const fData = [];
-        const magData = [];
-
-        for (let i = 0; i < N; i++) {
-            const logF = (i / N) * (Math.log10(fMax) - Math.log10(fMin)) + Math.log10(fMin);
-            const f = Math.pow(10, logF);
-            fData.push(logF);
-
-            // Butterworth magnitude response
-            const mag = -10 * Math.log10(1 + Math.pow(f / fc, 2 * order));
-            magData.push(mag);
-        }
-
-        // Plot filter response
-        AD.plotData(ctx, axes, fData, magData, {
-            color: 'rgba(110, 231, 255, 0.95)',
-            lineWidth: 2,
-            label: 'Filter response'
-        });
-
-        // Draw vertical lines for key frequencies
-        ctx.save();
-        ctx.setLineDash([5, 5]);
-        ctx.lineWidth = 1;
-
-        // Signal frequency
-        const logFsig = Math.log10(fsig);
-        const fsigPt = axes.toCanvas(logFsig, 0);
-        ctx.strokeStyle = 'rgba(52, 211, 153, 0.8)';
-        ctx.beginPath();
-        ctx.moveTo(fsigPt.x, axes.top);
-        ctx.lineTo(fsigPt.x, axes.top + axes.height);
-        ctx.stroke();
-
-        // Cutoff frequency
-        const logFc = Math.log10(fc);
-        const fcPt = axes.toCanvas(logFc, 0);
-        ctx.strokeStyle = 'rgba(251, 191, 36, 0.8)';
-        ctx.beginPath();
-        ctx.moveTo(fcPt.x, axes.top);
-        ctx.lineTo(fcPt.x, axes.top + axes.height);
-        ctx.stroke();
-
-        // Nyquist frequency
-        const logFn = Math.log10(fnyquist);
-        const fnPt = axes.toCanvas(logFn, 0);
-        ctx.strokeStyle = 'rgba(251, 113, 133, 0.8)';
-        ctx.beginPath();
-        ctx.moveTo(fnPt.x, axes.top);
-        ctx.lineTo(fnPt.x, axes.top + axes.height);
-        ctx.stroke();
-
-        ctx.setLineDash([]);
-
-        // Labels
-        ctx.font = '10px ui-sans-serif';
-        ctx.fillStyle = 'rgba(52, 211, 153, 0.9)';
-        ctx.fillText('fsig', fsigPt.x - 10, axes.top + axes.height + 15);
-        ctx.fillStyle = 'rgba(251, 191, 36, 0.9)';
-        ctx.fillText('fc', fcPt.x - 5, axes.top + axes.height + 15);
-        ctx.fillStyle = 'rgba(251, 113, 133, 0.9)';
-        ctx.fillText('fs/2', fnPt.x - 10, axes.top + axes.height + 15);
-
-        ctx.restore();
-
-        // Draw -3dB line
-        ctx.save();
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
-        ctx.setLineDash([3, 3]);
-        const db3Pt = axes.toCanvas(0, -3);
-        ctx.beginPath();
-        ctx.moveTo(axes.left, db3Pt.y);
-        ctx.lineTo(axes.left + axes.width, db3Pt.y);
-        ctx.stroke();
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
-        ctx.font = '10px ui-sans-serif';
-        ctx.fillText('-3dB', axes.left + axes.width + 3, db3Pt.y + 3);
-        ctx.setLineDash([]);
-        ctx.restore();
-
-        // Draw required attenuation line
-        const requiredAtten = -20 * Math.log10(2) * bits;
-        if (requiredAtten > -100) {
-            ctx.save();
-            ctx.strokeStyle = 'rgba(251, 113, 133, 0.5)';
-            ctx.setLineDash([3, 3]);
-            const reqPt = axes.toCanvas(0, requiredAtten);
-            ctx.beginPath();
-            ctx.moveTo(axes.left, reqPt.y);
-            ctx.lineTo(axes.left + axes.width, reqPt.y);
-            ctx.stroke();
-            ctx.fillStyle = 'rgba(251, 113, 133, 0.7)';
-            ctx.font = '10px ui-sans-serif';
-            ctx.fillText('Required: ' + requiredAtten + 'dB', axes.left + 5, reqPt.y - 5);
-            ctx.setLineDash([]);
-            ctx.restore();
-        }
-
-        // X-axis is logarithmic - add decade markers
-        ctx.save();
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
-        ctx.font = '9px ui-sans-serif';
-        for (let exp = Math.ceil(Math.log10(fMin)); exp <= Math.floor(Math.log10(fMax)); exp++) {
-            const f = Math.pow(10, exp);
-            const pt = axes.toCanvas(exp, axes.yMin);
-            ctx.fillText(AD.fmtUnit(f, 'Hz'), pt.x - 15, pt.y + 25);
-        }
-        ctx.restore();
+    const ranges = ["adc-vin","gain","adc-fsig","adc-fs","adc-fc","adc-bits","adc-vref"];
+    function draw() {
+        ranges.forEach(id=>put(id+"-val", el(id).value));
+        const a=v('adc-vin')*v('gain')/1000,r=v('adc-vref'),h=r/2-a,f=v('adc-fsig'),fs=v('adc-fs'),fc=v('adc-fc'),code=r/2**v('adc-bits');
+        const alias=Math.abs(f-Math.round(f/fs)*fs), divisor=1+(f/fc)**2;
+        show('peak',a,'V');put('window',h<=0?'Clip risk':round(h)+' V spare');
+        show('alias',alias,'kHz');show('nyquist',fs/2,'kHz');show('loss',20*Math.log10(divisor),'dB');
+        show('lsb',code*1e6,'µV');show('corner',fc*Math.sqrt(Math.SQRT2-1),'kHz');
+        put('output',h<=0?'Check clipping':round(a/divisor/code)+' codes');
+        view(1,panel(flow('AC signal path',[v('adc-vin')+' mV peak','Gain '+v('gain')+' about '+round(r/2)+' V','Low-pass then sample']),'One reference','Keep the DC bias through both stages.'),
+            panel(bars('Headroom before filter',[['Demand',a,'V'],['Available',r/2,'V']]),'Check the peaks','Equal space above and below midscale.'));
+        view(2,panel(plot('Folded tone in kHz','0 kHz','200 kHz',0,fs/2,x=>2*Math.abs(x*200/fs-Math.round(x*200/fs)),f/200),'Analog frequency → alias','Dot marks the selected tone.'),
+            panel(flow('Sampling comparison',[f+' kHz input',fs+' kS/s',alias+' kHz in baseband']),'Sampling alone','Compare this location with your passband.'));
+        view(3,panel(plot('Relative amplitude','DC','200 kHz',0,1,x=>1/(1+(200*x/fc)**2),f/200),'Two equal poles','The dot is the gain at the selected tone.'),
+            panel(bars('Linear model · peak',[['Filtered',a/divisor*1e6,'µV'],['Code',code*1e6,'µV']]),'Interferer test',h<=0?'Invalid if clipped.':'Also check passband droop.'));
     }
+    ranges.forEach(id=>el(id).addEventListener("input",draw));
+    draw();
 
-    ['adc-vin', 'adc-vref', 'adc-fsig', 'adc-fs', 'adc-fc'].forEach(id => {
-        document.getElementById(id).addEventListener('input', update);
-    });
-    ['adc-bits', 'adc-filter'].forEach(id => {
-        document.getElementById(id).addEventListener('change', update);
-    });
-
-    update();
-
-    
-
-    new ChecklistWidget('checklist-container', {
+    if (typeof ChecklistWidget !== "undefined") new ChecklistWidget("debug-checks", {
         lessonKey: 'm20l4',
         items: [
-            'Calculate gain to fill ADC range (80%)',
-            'Specify interferer amplitude and allowed alias error before choosing attenuation',
-            'Set filter fc ≤ 0.4 × fs for margin',
-            'Add input protection (clamp to Vref, GND)',
-            'Consider level shift for bipolar signals'
+            "Choose gain before filtering.",
+            "Locate the alias.",
+            "Test rejection at the interfering tone.",
+            "Verify acquisition with the real ADC load."
         ]
     });
-
-    new ExerciseWidget('exercise-container', {
-        id: 'M4-4',
-        type: 'numeric',
-        question: 'A 16-bit ADC sees a full-scale sine interferer at 500 kHz. If the allowed alias is half an LSB, what attenuation (dB) is required at that frequency?',
-        hint: 'Use 20 log10[(Vref/2)/(Vref/(2 × 2^16))].',
-        expected: 96.33,
-        tolerance: 0.05,
-        unit: 'dB',
-        solution: '20 log10(2^16) = 96.33 dB for the stated amplitudes.',
-        explanation: 'This is a peak alias-error budget for a specified interferer, not a universal ADC requirement or a noise-floor prediction.'
+    if (typeof ExerciseWidget !== "undefined") new ExerciseWidget("debug-quiz", {
+        exercises: [
+            { id: 'm20l4-q1', type: 'numeric', question: "Rf = 27 kΩ and Rg = 1 kΩ. Find noninverting gain.",
+              expected: 28, tolerance: 0.1, unit: "V/V",
+              hint: "Include unity.", solution: "1 + 27 gives 28." },
+            { id: 'm20l4-q2', type: 'numeric', question: "With 1.65 V bias and gain 28, lowest voltage for 50 mV peak?",
+              expected: 0.25, tolerance: 0.0013, unit: "V",
+              hint: "Subtract the peak.", solution: "1.65 − 1.40 gives 0.25 V." },
+            { id: 'm20l4-q3', type: 'numeric', question: "Find half-power frequency for the lab with 1.59 kΩ and 10 nF.",
+              expected: 6.442214, tolerance: 0.032, unit: "kHz",
+              hint: "Multiply f₀ by √(√2 − 1).", solution: "10.01 kHz times 0.6436 gives about 6.44 kHz." },
+            { id: 'm20l4-q4', type: 'numeric', question: "Where does 91 kHz fold at 100 kS/s?",
+              expected: 9, tolerance: 0.045, unit: "kHz",
+              hint: "Use the nearest multiple.", solution: "100 − 91 gives 9 kHz." }
+        ]
     });
-})();
-
-// Signal Chain Canvas
-(function() {
-    const canvas = document.getElementById('signal-chain-canvas');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const TEK = { ch1: '#FFFF00', ch2: '#00FFFF', ch3: '#FF66FF', ch4: '#00FF00' };
-
-    function roundRect(ctx, x, y, w, h, r) {
-        ctx.beginPath();
-        ctx.moveTo(x + r, y);
-        ctx.lineTo(x + w - r, y);
-        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-        ctx.lineTo(x + w, y + h - r);
-        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-        ctx.lineTo(x + r, y + h);
-        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-        ctx.lineTo(x, y + r);
-        ctx.quadraticCurveTo(x, y, x + r, y);
-        ctx.closePath();
-    }
-
-    ctx.fillStyle = '#0d1117';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    // Labels at top
-    const stages = [
-        { x: 60, label: 'Sensor', sub: '', color: TEK.ch2 },
-        { x: 200, label: 'Gain', sub: 'Stage', color: TEK.ch1 },
-        { x: 360, label: 'Anti-Alias', sub: 'Filter', color: TEK.ch3 },
-        { x: 520, label: 'Sample', sub: '& Hold', color: TEK.ch4 },
-        { x: 680, label: 'ADC', sub: '12-bit', color: '#ef4444' }
-    ];
-
-    ctx.font = '10px monospace';
-    ctx.textAlign = 'center';
-    stages.forEach(s => {
-        ctx.fillStyle = s.color;
-        ctx.fillText(s.label, s.x + 50, 30);
-        if (s.sub) ctx.fillText(s.sub, s.x + 50, 45);
-    });
-
-    // Draw blocks
-    const blockY = 70;
-    stages.forEach((s, i) => {
-        ctx.strokeStyle = s.color;
-        ctx.lineWidth = 2;
-        roundRect(ctx, s.x, blockY, 100, 50, 5);
-        ctx.stroke();
-
-        ctx.fillStyle = s.color;
-        ctx.font = 'bold 10px monospace';
-        ctx.fillText(s.label, s.x + 50, blockY + 25);
-        if (s.sub) {
-            ctx.font = '9px monospace';
-            ctx.fillText(s.sub, s.x + 50, blockY + 40);
-        }
-
-        // Arrows between blocks
-        if (i < stages.length - 1) {
-            ctx.strokeStyle = '#e6edf3';
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(s.x + 105, blockY + 25);
-            ctx.lineTo(stages[i + 1].x - 5, blockY + 25);
-            ctx.stroke();
-            ctx.beginPath();
-            ctx.moveTo(stages[i + 1].x - 5, blockY + 25);
-            ctx.lineTo(stages[i + 1].x - 12, blockY + 20);
-            ctx.moveTo(stages[i + 1].x - 5, blockY + 25);
-            ctx.lineTo(stages[i + 1].x - 12, blockY + 30);
-            ctx.stroke();
-        }
-    });
-
-    // Labels below
-    ctx.font = '9px monospace';
-    ctx.fillStyle = '#e6edf3';
-    ctx.fillText('100mV p-p', 110, 140);
-    ctx.fillText('G=33', 250, 140);
-    ctx.fillText('fc=10kHz', 410, 140);
-    ctx.fillText('3.3V p-p', 570, 140);
-    ctx.fillText('Digital Out', 730, 140);
-
-    // Design Steps
-    ctx.textAlign = 'left';
-    ctx.fillStyle = TEK.ch1;
-    ctx.font = 'bold 11px monospace';
-    ctx.fillText('Design Steps:', 30, 180);
-    ctx.font = '10px monospace';
-    ctx.fillStyle = '#e6edf3';
-    ctx.fillText('1. Set gain to fill ADC input range (leave 10% margin)', 30, 200);
-    ctx.fillText('2. Set stopband loss from interferer and alias budget', 30, 218);
-    ctx.fillText('3. Add input protection (ESD clamps)', 30, 236);
-    ctx.fillText('4. Consider offset adjustment if signal is AC-coupled', 30, 254);
 })();
 </script>
 

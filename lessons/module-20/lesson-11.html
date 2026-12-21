@@ -1,9 +1,41 @@
-<!-- Module 20, Lesson 11: SPMI, I3C and Bus Ownership -->
 <div class="lesson-content" data-module="20" data-lesson="11">
+    <div class="card">
+        <h2>SPMI, I3C and Bus Ownership</h2>
+        <div id="picture-1"></div>
+        <details><summary>Predict first. One output takes 12 ns to release. Is enabling another at 10 ns safe?</summary><p>There can be 2 ns of overlap. Check the latest possible release against the earliest new drive.</p></details>
+        <p>Sketch two push-pull drivers sharing one data wire. An asserted enable allows a driver to source or sink current. Compare A’s latest release with B’s earliest enable from the same time origin. These assumed numbers illustrate a handoff, independent of any bus specification.</p>
+        <div class="controls">
+            <label for="release">A releases (ns) <input type="range" id="release" min="2" max="40" step="1" value="12"><span id="release-val" class="range-value"></span></label>
+            <label for="enable">B enables (ns) <input type="range" id="enable" min="1" max="45" step="1" value="18"><span id="enable-val" class="range-value"></span></label>
+        </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Signed gap <strong id="gap"></strong></div>
+            <div class="box">Drive state <strong id="state"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> Move the second transition across the first. Does overlap guarantee a midpoint?</p>
+        <details><summary>Only opposing drivers fight. Even equal data can hide overlap. Include clock skew, pin delays, reset states and output enable timing at the actual pins.</summary><p>undefined</p></details>
+    </div>
+
+    <div class="card">
+        <h3>Predict the voltage during a gap.</h3>
+        <div id="picture-2"></div>
+        <p>With both outputs off, model an initially LOW line pulled toward 3.3 V. A high-impedance (Hi-Z) pin supplies neither logic level. V = 3.3[1 − exp(−t/RC)] here. The observation time is independent of the example above.</p>
+        <div class="controls">
+            <label for="pull">Pullup (kΩ) <input type="range" id="pull" min="1" max="10" step="0.1" value="2.2"><span id="pull-val" class="range-value"></span></label>
+            <label for="cap">Line (pF) <input type="range" id="cap" min="10" max="200" step="10" value="100"><span id="cap-val" class="range-value"></span></label>
+            <label for="wait">Time after release (ns) <input type="range" id="wait" min="0" max="1000" step="10" value="220"><span id="wait-val" class="range-value"></span></label>
+        </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Time constant <strong id="rc"></strong></div>
+            <div class="box">Voltage if still released <strong id="pin"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> Set the observation time to 220 ns. Double the capacitance. Does the line still reach the same level?</p>
+        <details><summary><strong>Holds when</strong> the gap lasts that long and one pullup charges an isolated capacitance. <strong>Breaks when</strong> a keeper, active pullup or driver takes control. Check the protocol phase before fitting an RC.</summary><p>undefined</p></details>
+    </div>
+
 <div class="card">
-<h2>SPMI, I3C and Bus Ownership</h2>
 <p>A clean digital waveform needs an electrical agreement: who can drive each wire, at what voltage, during which part of the transaction, and what happens when nobody drives. Start with that agreement before interpreting a decoder's error message.</p>
-<div class="notice"><strong>Evidence trail:</strong> this lesson uses public protocol material and device datasheets. The next lessons contain <a href="#module-20/lesson-12">three annotated LTspice plots of contention and Hi-Z</a> and <a href="#module-20/lesson-13">two plots explaining negative voltage readings</a>, with circuits, CSV data and reproduction files embedded beside them.</div>
+<div class="notice"><strong>Evidence trail:</strong> this lesson uses public protocol material and device datasheets. The next lessons contain <a href="#module-20/lesson-12">three LTspice comparisons of contention and Hi-Z</a> and <a href="#module-20/lesson-13">two plots explaining negative voltage readings</a>, with circuits, CSV data and reproduction files embedded beside them.</div>
 <h3>Driver state is different from bus voltage</h3>
 <p>A three-state output can drive HIGH, drive LOW, or turn off its output stage (Hi-Z). Hi-Z does not command a midpoint voltage: pull resistors, leakage, bus keepers, capacitance and other enabled devices determine the pin voltage. An open-drain output only sinks or releases; a pullup supplies the HIGH. A push-pull output can source and sink. Those are circuit properties, independent of the protocol decoder.</p>
 <div class="table-wrap"><table class="table"><thead><tr><th>Bus / signal</th><th>Ownership and electrical behavior</th><th>Fault to investigate</th></tr></thead><tbody>
@@ -19,7 +51,7 @@
 <div class="card">
 <h3>SPMI: a public PMIC implementation you can inspect</h3>
 <p>MIPI describes SPMI as the CMOS control interface between power controllers and power-management devices. The full SPMI specification requires MIPI membership; this course does not invent its normative timing or claim compliance from a generic simulation. <a href="https://www.mipi.org/specifications/system-power-management-interface" target="_blank" rel="noopener">MIPI SPMI overview and specification access</a>.</p>
-<p>A useful public example is <a href="https://www.ti.com/lit/ds/symlink/tps6594-q1.pdf" target="_blank" rel="noopener">TI TPS6594-Q1, §8.4.2 and Figure 8-49</a>. In that implementation, a primary PMIC coordinates power-state transitions with secondary PMICs. The figure explicitly distinguishes driven SDATA, peripheral responses, and undriven intervals with pulldown; SCLK is driven by the bus owner. Its pin-function table identifies SDATA's push-pull/Hi-Z behavior and configurable pin functions. These details belong to this device, not every PMIC.</p>
+<p>A useful public example is <a href="https://www.ti.com/lit/ds/symlink/tps6594-q1.pdf" target="_blank" rel="noopener">TI TPS6594-Q1, §8.4.2</a>. The primary power-management IC coordinates secondary devices. Figure 8-47 shows the wiring and Figure 8-49 shows an extended register write. Compare the controller and target roles for the specific transaction. Get pin states and bias requirements from the exact variant and configuration.</p>
 <div class="table-wrap"><table class="table"><thead><tr><th>Inspect on the waveform</th><th>Correlate with device documentation</th><th>Evidence you want</th></tr></thead><tbody>
 <tr><td>Command, response and release boundaries</td><td>Bus-owner and target roles in the device's timing diagram</td><td>A plateau or excess current starts when two parties are enabled, rather than at every edge.</td></tr>
 <tr><td>Idle and reset intervals</td><td>Pulldown/keeper settings, reset state, NVM pin selection and I/O supply</td><td>Idle voltage agrees with the configured bias and all active devices' power states.</td></tr>
@@ -36,4 +68,120 @@
 <p><strong>Time:</strong> 35 minutes. Use a board schematic plus public datasheets, or the TPS6594-Q1 example above. Draw each device, voltage domain, buffer and bias resistor. For each signal list the reset state, normal driver, receiver, release condition and disabled behavior. Leave undocumented entries explicitly unknown.</p>
 <p>Use the <a href="#module-20/lesson-12">next lesson's simulation fixture</a> to model an overlap between an old HIGH driver and a new LOW driver. Predict the plateau and supply current, then compare them with the exported data. Do this fault injection in the simulator; do not deliberately short live push-pull outputs together.</p>
 <details><summary>Check your reasoning: is a midpoint evidence of Hi-Z?</summary><p>No. A disconnected line can retain a previous HIGH, decay toward a bias rail, or pick up interference. A persistent midpoint can also come from two enabled drivers. The decisive evidence is the enable state and current path, not a third-looking voltage alone.</p></details>
-</div></div>
+</div>
+    <div class="card">
+        <h3>Design checklist</h3>
+        <div id="debug-checks"></div>
+    </div>
+    <div class="card">
+        <h3>Practice exercises</h3>
+        <div id="debug-quiz"></div>
+    </div>
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.mipi.org/resources/I3C-frequently-asked-questions" target="_blank" rel="noopener">MIPI I3C FAQ, controller and target behaviour</a></li>
+            <li><a href="https://www.mipi.org/specifications/system-power-management-interface" target="_blank" rel="noopener">MIPI, System Power Management Interface</a></li>
+            <li><a href="https://www.ti.com/lit/ds/symlink/tps6594-q1.pdf" target="_blank" rel="noopener">TI TPS6594-Q1, §8.4.2, SPMI</a></li>
+            <li><a href="https://www.ti.com/lit/an/scba004e/scba004e.pdf" target="_blank" rel="noopener">TI SCBA004E, floating CMOS inputs</a></li>
+        </ul>
+    </div>
+</div>
+<script>
+(function () {
+    'use strict';
+    if (!window.GridArt || !window.ComponentModels) return;
+    const A = window.GridArt, K = A.INK;
+    const el = id => document.getElementById(id);
+    const v = id => +el(id).value;
+    const put = (id, s) => { el(id).textContent = s; };
+    const show = (id, x, unit) => put(id, Number(x.toPrecision(6)) + ' ' + unit);
+    const panel = (svg, title, text) => ({ svg, title, text });
+    const view = (i, ...items) => A.panels('picture-' + i, items);
+    const art = (title, ...marks) => A.svg(300, 180, title, ...marks);
+    const txt = (x, y, s, color = K.text) => A.text(x, y, s, { size: 14, color });
+    const line = (a, b, x, y, color = K.wire, arrow) => A.line(a, b, x, y, { color, width: 2, arrow });
+    const disk = (x, y, r, color) => A.circle(x, y, r, { fill: color });
+    const clip = x => Math.min(1, Math.max(0, x));
+    const pi=Math.PI;
+    const round=x=>Number(x.toPrecision(4));
+    // Normalised horizontal and vertical coordinates. Labels give the physical scales.
+    function plot(title, left, right, low, high, curve, at) {
+        const X = t => 55 + 218*t, Y = t => 138 - 96*clip(t);
+        const points = Array.from({length: 101}, (_,i) => [X(i/100), Y(curve(i/100))]);
+        return art(title, txt(150,20,title), line(55,39,55,138,K.steel), line(55,138,278,138,K.steel),
+            txt(26,48,high,K.soft), txt(26,142,low,K.soft), txt(62,163,left), txt(243,163,right),
+            A.poly(points,{color:K.wire,width:2.5}), disk(X(at),Y(curve(at)),5,K.warn));
+    }
+    function bars(title, rows) {
+        const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
+        return art(title, txt(150,21,title), rows.map(([name,x,unit],i)=>[
+            txt(150,53+62*i,name+'   '+Number(x.toPrecision(4))+' '+unit),
+            A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:i?K.warn:K.wire})
+        ]));
+    }
+
+    // Normalized ordinate, increasing upward. Each plot supplies its time span.
+    function traces(title, curves, caption) {
+        return art(title,txt(150,21,title),line(20,136,280,136,K.steel),
+            [0,1,2,3,4].map(i=>line(20+65*i,40,20+65*i,136,K.faint)),
+            curves.map((f,i)=>A.poly(Array.from({length:321},(_,j)=>[20+260*j/320,136-96*f(j/320)]),
+                {color:[K.wire,K.warn,K.violet][i],width:2})),txt(150,165,caption));
+    }
+
+
+    const ranges = ["release","enable","pull","cap","wait"];
+    function draw() {
+        ranges.forEach(id=>put(id+"-val", el(id).value));
+        const a=v('release'),b=v('enable'),tau=v('pull')*v('cap'),t=v('wait');
+        show('gap',b-a,'ns');put('state',b<a?'Overlap':b===a?'Zero margin':'Both off in gap');show('rc',tau,'ns');show('pin',3.3*(1-Math.exp(-t/tau)),'V');
+        view(1,panel(traces('Active HIGH enables',[x=>x*50<a?1:.6,x=>x*50>=b?.4:0],'0 to 50 ns'),'Two output enables','Top cyan is A. Lower gold is B. High on each trace means enabled.'),
+            panel(bars('Shared time origin',[['A off',a,'ns'],['B on',b,'ns']]),'Same pin voltage domain','First decide whether both can drive at once.'));
+        view(2,panel(ComponentModels.diagram({
+            width: 300, height: 189, title: "Released line with bus capacitance",
+            parts: [
+                {key: "port", x: 33, y: 52, label: "VDD", labelPos: "top", rotate: 180},
+                {key: "resistor", x: 113, y: 52, label: "Rp", labelPos: "top"},
+                {key: "port", x: 264, y: 52, label: "Bus", labelPos: "top"},
+                {key: "capacitor", x: 187, y: 107, label: "Cb", labelPos: "right", rotate: 90},
+                {key: "ground", x: 187, y: 157}
+            ],
+            wires: [
+                [[48,52],[88,52]],
+                [[138,52],[249,52]],
+                [[187,52],[187,82]],
+                [[187,132],[187,157]]
+            ], dots: [[187,52]]
+        }),'During release','Both output devices are off. VDD is 3.3 V.'),
+            panel(plot('Released voltage in V','0 ns','1 µs',0,3.3,x=>1-Math.exp(-1000*x/tau),t/1000),'Bias takes over','Dot marks observation time.'));
+    }
+    ranges.forEach(id=>el(id).addEventListener("input",draw));
+    draw();
+
+    if (typeof ChecklistWidget !== "undefined") new ChecklistWidget("debug-checks", {
+        lessonKey: 'm20l11',
+        items: [
+            "Mark both enable boundaries.",
+            "Predict the voltage during a gap.",
+            "Check pin state during reset.",
+            "Locate every source of bias."
+        ]
+    });
+    if (typeof ExerciseWidget !== "undefined") new ExerciseWidget("debug-quiz", {
+        exercises: [
+            { id: 'm20l11-q1', type: 'numeric', question: "A releases at 12 ns and B drives at 18 ns. Gap?",
+              expected: 6, tolerance: 0.03, unit: "ns",
+              hint: "Subtract first event.", solution: "6 ns." },
+            { id: 'm20l11-q2', type: 'numeric', question: "Period of a hypothetical 20 MHz clock?",
+              expected: 50, tolerance: 0.1, unit: "ns",
+              hint: "Invert frequency.", solution: "50 ns." },
+            { id: 'm20l11-q3', type: 'numeric', question: "Time constant for 2.2 kΩ and 100 pF?",
+              expected: 220, tolerance: 0.1, unit: "ns",
+              hint: "Multiply.", solution: "220 ns." },
+            { id: 'm20l11-q4', type: 'numeric', question: "From zero toward 3.3 V, voltage after one time constant?",
+              expected: 2.085998, tolerance: 0.01, unit: "V",
+              hint: "Use 1 − exp(−1).", solution: "About 2.086 V." }
+        ]
+    });
+})();
+</script>
