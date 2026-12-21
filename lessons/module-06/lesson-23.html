@@ -114,31 +114,32 @@
             <div style="text-align: center;">
                 <strong style="color: var(--acc);">High-Side N-FET</strong>
                 <div id="highside-n-schematic" style="margin-top: 10px;"></div>
+                <p>VG is measured from ground. Subtract the source voltage to find VGS. Check on-resistance at the intended drive, maximum gate voltage and bootstrap refresh. See <a href="https://www.ti.com/lit/ml/slua618a/slua618a.pdf" target="_blank" rel="noopener">TI gate-driver fundamentals</a>.</p>
             </div>
         </div>
 
         <table class="table">
             <tr>
                 <th>Configuration</th>
-                <th>VGS Required</th>
+                <th>Gate drive relative to source</th>
                 <th>Gate Drive</th>
                 <th>Pros</th>
             </tr>
             <tr>
                 <td>Low-Side N-FET</td>
-                <td>+VDD (easy)</td>
+                <td>Positive, referenced to ground</td>
                 <td>GPIO or simple driver</td>
                 <td>Simplest, best RDS(on)</td>
             </tr>
             <tr>
                 <td>High-Side P-FET</td>
-                <td>-VDD (gate to GND)</td>
+                <td>Negative, referenced to VDD</td>
                 <td>Pull-down resistor/driver</td>
                 <td>Simple, load sees ground</td>
             </tr>
             <tr>
                 <td>High-Side N-FET</td>
-                <td>VDD + 10V (bootstrap)</td>
+                <td>Positive, referenced to the moving source</td>
                 <td>Charge pump/bootstrap</td>
                 <td>Better RDS(on), higher current</td>
             </tr>
@@ -150,6 +151,7 @@
         <p>For analog signal switching, a transmission gate (T-gate) uses both N and P MOSFETs in parallel:</p>
 
         <div id="tgate-schematic" style="margin: 15px auto; max-width: 400px;"></div>
+        <p>EN high turns on the upper N-channel path. An inverter supplies the complementary control, labelled /EN. It drives the lower P-channel gate low at the same time. This shows the two signal paths. In a CMOS IC the bodies normally connect to the supply rails, so two discrete source-tied devices behave differently.</p>
 
         <div class="kv">
             <div class="box">
@@ -170,22 +172,26 @@
 
     <div class="card">
         <h3>Body Diode Considerations</h3>
-        <p>Every MOSFET has a parasitic body diode from source to drain (N-FET) or drain to source (P-FET):</p>
+        <p>A conventional discrete silicon power MOSFET has a body diode from source to drain (N-FET) or drain to source (P-FET):</p>
 
-        <div id="body-diode-schematic" style="margin: 15px auto; max-width: 350px;"></div>
+        <div class="grid2">
+            <div><h4>N-channel · S to D</h4><div id="body-diode-schematic"></div></div>
+            <div><h4>P-channel · D to S</h4><div id="body-diode-p"></div></div>
+        </div>
+        <p>The bar marks the cathode. Trace forward current from the lower terminal to the upper one in each panel. Compare recovery at the stated current, temperature and commutation rate in <a href="https://assets.nexperia.com/documents/application-note/AN11158.pdf" target="_blank" rel="noopener">Nexperia AN11158, §2.6.2 and Fig. 14</a>.</p>
 
         <div class="kv">
             <div class="box">
                 <div class="k">Forward Drop</div>
-                <div class="v mono">V<sub>F</sub> ≈ 0.7-1.2V</div>
+                <div class="v mono">V<sub>F</sub> at the load current</div>
             </div>
             <div class="box">
                 <div class="k">Reverse Recovery</div>
-                <div class="v mono">t<sub>rr</sub> = 50-500ns typical</div>
+                <div class="v mono">t<sub>rr</sub> at the specified current slope</div>
             </div>
             <div class="box">
                 <div class="k">Qrr (Recovery Charge)</div>
-                <div class="v mono">10-500nC typical</div>
+                <div class="v mono">Area under the reverse pulse</div>
             </div>
         </div>
 
@@ -193,10 +199,10 @@
         <div class="canvas-wrap" style="max-width: 550px; margin: 15px auto;">
             <canvas id="reverse-recovery-canvas" width="520" height="220"></canvas>
         </div>
-        <p style="text-align: center; font-size: 13px; opacity: 0.7;">Body diode turns off slowly, causing reverse current spike (shoot-through risk)</p>
+        <p style="text-align: center; font-size: 13px; opacity: 0.7;">Stored charge produces a reverse current pulse during hard commutation.</p>
 
         <div class="warn">
-            <strong>Synchronous Rectification:</strong> In buck/boost converters, the body diode conducts during dead-time. Slow recovery causes losses. Use Schottky in parallel or fast-recovery MOSFETs.
+            <strong>Synchronous Rectification:</strong> With positive inductor current in a synchronous buck, the low-side diode can conduct during dead time. Compare forward and recovery losses at the actual operating point.
         </div>
     </div>
 
@@ -259,17 +265,17 @@
 
         switch(config) {
             case 'lowside':
-                vgs = vdd + 'V (easy)';
+                vgs = 'Positive relative to ground';
                 driver = 'Simple: GPIO or gate driver IC';
                 complexity = 'Low';
                 break;
             case 'highside-p':
-                vgs = '-' + vdd + 'V (gate to GND)';
+                vgs = 'Negative relative to the supply';
                 driver = 'Simple: pull gate to GND through resistor';
                 complexity = 'Low-Medium';
                 break;
             case 'highside-n':
-                vgs = (vdd + 10) + 'V+ (bootstrap/charge pump)';
+                vgs = 'Positive relative to the output';
                 driver = 'Complex: IR2110, charge pump needed';
                 complexity = 'High';
                 break;
@@ -359,7 +365,7 @@
         } else {
             ctx.fillText('VDD = ' + vdd + 'V', cx - 30, 30);
             ctx.fillText('+ Bootstrap/Charge Pump', cx + 50, 50);
-            ctx.fillText('Gate needs VDD + 10V', cx + 50, 70);
+            ctx.fillText('Gate above source', cx + 50, 70);
 
             ctx.beginPath();
             ctx.moveTo(cx, 40);
@@ -399,211 +405,100 @@
     (function() {
         // Low-Side N-FET schematic
         const lowSide = document.getElementById('lowside-schematic');
-        const svg1 = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg1.setAttribute('width', '160');
-        svg1.setAttribute('height', '200');
-        svg1.setAttribute('viewBox', '0 0 160 200');
-        svg1.innerHTML = `
-            <style>
-                .wire { stroke: rgba(110, 231, 255, 0.9); stroke-width: 2; fill: none; }
-                .comp { stroke: rgba(110, 231, 255, 0.9); stroke-width: 2; fill: none; }
-                .lbl { fill: rgba(255,255,255,0.85); font: 12px ui-sans-serif; }
-                .gnd { stroke: rgba(110, 231, 255, 0.9); stroke-width: 2; }
-            </style>
-            <!-- VDD -->
-            <text x="80" y="15" class="lbl" text-anchor="middle">VDD</text>
-            <line x1="80" y1="20" x2="80" y2="35" class="wire"/>
-            <!-- Load (box) -->
-            <rect x="65" y="35" width="30" height="40" class="comp"/>
-            <text x="100" y="60" class="lbl">Load</text>
-            <line x1="80" y1="75" x2="80" y2="95" class="wire"/>
-            <!-- N-FET symbol -->
-            <line x1="70" y1="95" x2="70" y2="145" class="comp"/>
-            <line x1="70" y1="100" x2="80" y2="100" class="comp"/>
-            <line x1="70" y1="120" x2="80" y2="120" class="comp"/>
-            <line x1="70" y1="140" x2="80" y2="140" class="comp"/>
-            <line x1="80" y1="95" x2="80" y2="105" class="wire"/>
-            <line x1="80" y1="115" x2="80" y2="125" class="wire"/>
-            <line x1="80" y1="135" x2="80" y2="170" class="wire"/>
-            <!-- Arrow pointing in (NMOS) -->
-            <polygon points="80,120 74,116 74,124" fill="rgba(110,231,255,0.9)"/>
-            <!-- Gate line -->
-            <line x1="55" y1="95" x2="55" y2="145" class="comp"/>
-            <line x1="55" y1="120" x2="35" y2="120" class="wire"/>
-            <text x="20" y="124" class="lbl">G</text>
-            <!-- D, S labels -->
-            <text x="90" y="100" class="lbl">D</text>
-            <text x="90" y="155" class="lbl">S</text>
-            <!-- Ground -->
-            <line x1="65" y1="170" x2="95" y2="170" class="gnd"/>
-            <line x1="70" y1="175" x2="90" y2="175" class="gnd"/>
-            <line x1="75" y1="180" x2="85" y2="180" class="gnd"/>
-        `;
-        lowSide.appendChild(svg1);
+        if (typeof ComponentModels !== 'undefined') {
+            lowSide.innerHTML = ComponentModels.diagram({
+                width: 202, height: 258, title: "Low-side N-channel switch",
+                parts: [
+                    {key: "vcc", x: 115, y: 30, label: "VDD", labelPos: "right"},
+                    {key: "resistor", x: 115, y: 79, label: "Load", labelPos: "right", rotate: 90},
+                    {key: "nmos", x: 100, y: 175},
+                    {key: "port", x: 35, y: 175, label: "VG", labelPos: "top", rotate: 180},
+                    {key: "port", x: 177, y: 134, label: "Vo", labelPos: "top"},
+                    {key: "ground", x: 115, y: 241}
+                ],
+                wires: [
+                    [[115,40], [115,54]],
+                    [[115,104], [115,140]],
+                    [[115,210], [115,231]],
+                    [[50,175], [75,175]],
+                    [[115,134], [162,134]]
+                ],
+                dots: [[115,134]]
+            });
+        }
 
         // High-Side P-FET schematic
         const highSideP = document.getElementById('highside-p-schematic');
-        const svg2 = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg2.setAttribute('width', '160');
-        svg2.setAttribute('height', '200');
-        svg2.setAttribute('viewBox', '0 0 160 200');
-        svg2.innerHTML = `
-            <style>
-                .wire { stroke: rgba(110, 231, 255, 0.9); stroke-width: 2; fill: none; }
-                .comp { stroke: rgba(110, 231, 255, 0.9); stroke-width: 2; fill: none; }
-                .lbl { fill: rgba(255,255,255,0.85); font: 12px ui-sans-serif; }
-                .gnd { stroke: rgba(110, 231, 255, 0.9); stroke-width: 2; }
-            </style>
-            <!-- VDD -->
-            <text x="80" y="15" class="lbl" text-anchor="middle">VDD</text>
-            <line x1="80" y1="20" x2="80" y2="35" class="wire"/>
-            <!-- P-FET symbol -->
-            <line x1="80" y1="35" x2="80" y2="55" class="wire"/>
-            <line x1="70" y1="55" x2="70" y2="105" class="comp"/>
-            <line x1="70" y1="60" x2="80" y2="60" class="comp"/>
-            <line x1="70" y1="80" x2="80" y2="80" class="comp"/>
-            <line x1="70" y1="100" x2="80" y2="100" class="comp"/>
-            <line x1="80" y1="55" x2="80" y2="65" class="wire"/>
-            <line x1="80" y1="75" x2="80" y2="85" class="wire"/>
-            <line x1="80" y1="95" x2="80" y2="115" class="wire"/>
-            <!-- Arrow pointing out (PMOS) -->
-            <polygon points="80,80 86,76 86,84" fill="rgba(110,231,255,0.9)"/>
-            <!-- Bubble on gate -->
-            <circle cx="58" cy="80" r="4" class="comp"/>
-            <!-- Gate line -->
-            <line x1="55" y1="55" x2="55" y2="105" class="comp"/>
-            <line x1="54" y1="80" x2="35" y2="80" class="wire"/>
-            <text x="20" y="84" class="lbl">G</text>
-            <!-- S, D labels -->
-            <text x="90" y="58" class="lbl">S</text>
-            <text x="90" y="108" class="lbl">D</text>
-            <!-- Load (box) -->
-            <rect x="65" y="115" width="30" height="40" class="comp"/>
-            <text x="100" y="140" class="lbl">Load</text>
-            <line x1="80" y1="155" x2="80" y2="170" class="wire"/>
-            <!-- Ground -->
-            <line x1="65" y1="170" x2="95" y2="170" class="gnd"/>
-            <line x1="70" y1="175" x2="90" y2="175" class="gnd"/>
-            <line x1="75" y1="180" x2="85" y2="180" class="gnd"/>
-        `;
-        highSideP.appendChild(svg2);
+        if (typeof ComponentModels !== 'undefined') {
+            highSideP.innerHTML = ComponentModels.diagram({
+                width: 202, height: 258, title: "High-side P-channel switch",
+                parts: [
+                    {key: "vcc", x: 115, y: 30, label: "VDD", labelPos: "right"},
+                    {key: "resistor", x: 115, y: 190, label: "Load", labelPos: "right", rotate: 90},
+                    {key: "pmos", x: 100, y: 94, mirror: true, rotate: 180},
+                    {key: "port", x: 35, y: 94, label: "VG", labelPos: "top", rotate: 180},
+                    {key: "port", x: 177, y: 134, label: "Vo", labelPos: "top"},
+                    {key: "ground", x: 115, y: 241}
+                ],
+                wires: [
+                    [[115,40], [115,59]],
+                    [[115,129], [115,165]],
+                    [[115,215], [115,231]],
+                    [[50,94], [75,94]],
+                    [[115,134], [162,134]]
+                ],
+                dots: [[115,134]]
+            });
+        }
 
         // High-Side N-FET schematic (with bootstrap)
         const highSideN = document.getElementById('highside-n-schematic');
-        const svg3 = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg3.setAttribute('width', '180');
-        svg3.setAttribute('height', '200');
-        svg3.setAttribute('viewBox', '0 0 180 200');
-        svg3.innerHTML = `
-            <style>
-                .wire { stroke: rgba(110, 231, 255, 0.9); stroke-width: 2; fill: none; }
-                .comp { stroke: rgba(110, 231, 255, 0.9); stroke-width: 2; fill: none; }
-                .lbl { fill: rgba(255,255,255,0.85); font: 12px ui-sans-serif; }
-                .gnd { stroke: rgba(110, 231, 255, 0.9); stroke-width: 2; }
-                .boot { fill: rgba(251,146,60,0.2); stroke: rgba(251,146,60,0.8); }
-            </style>
-            <!-- VDD -->
-            <text x="90" y="15" class="lbl" text-anchor="middle">VDD</text>
-            <line x1="90" y1="20" x2="90" y2="35" class="wire"/>
-            <!-- Bootstrap block -->
-            <rect x="110" y="25" width="55" height="35" class="boot" rx="3"/>
-            <text x="137" y="40" class="lbl" text-anchor="middle" style="font-size:10px;">Bootstrap</text>
-            <text x="137" y="53" class="lbl" text-anchor="middle" style="font-size:10px;">VG=VDD+10V</text>
-            <line x1="110" y1="45" x2="90" y2="45" class="wire" style="stroke:rgba(251,146,60,0.8);"/>
-            <!-- N-FET symbol -->
-            <line x1="90" y1="35" x2="90" y2="55" class="wire"/>
-            <line x1="80" y1="55" x2="80" y2="105" class="comp"/>
-            <line x1="80" y1="60" x2="90" y2="60" class="comp"/>
-            <line x1="80" y1="80" x2="90" y2="80" class="comp"/>
-            <line x1="80" y1="100" x2="90" y2="100" class="comp"/>
-            <line x1="90" y1="55" x2="90" y2="65" class="wire"/>
-            <line x1="90" y1="75" x2="90" y2="85" class="wire"/>
-            <line x1="90" y1="95" x2="90" y2="115" class="wire"/>
-            <!-- Arrow pointing in (NMOS) -->
-            <polygon points="90,80 84,76 84,84" fill="rgba(110,231,255,0.9)"/>
-            <!-- Gate line -->
-            <line x1="65" y1="55" x2="65" y2="105" class="comp"/>
-            <line x1="65" y1="80" x2="45" y2="80" class="wire"/>
-            <text x="30" y="84" class="lbl">G</text>
-            <!-- D, S labels -->
-            <text x="98" y="58" class="lbl">D</text>
-            <text x="98" y="108" class="lbl">S</text>
-            <!-- Load (box) -->
-            <rect x="75" y="115" width="30" height="40" class="comp"/>
-            <text x="110" y="140" class="lbl">Load</text>
-            <line x1="90" y1="155" x2="90" y2="170" class="wire"/>
-            <!-- Ground -->
-            <line x1="75" y1="170" x2="105" y2="170" class="gnd"/>
-            <line x1="80" y1="175" x2="100" y2="175" class="gnd"/>
-            <line x1="85" y1="180" x2="95" y2="180" class="gnd"/>
-        `;
-        highSideN.appendChild(svg3);
+        if (typeof ComponentModels !== 'undefined') {
+            highSideN.innerHTML = ComponentModels.diagram({
+                width: 202, height: 258, title: "High-side N-channel switch",
+                parts: [
+                    {key: "vcc", x: 115, y: 30, label: "VDD", labelPos: "right"},
+                    {key: "resistor", x: 115, y: 190, label: "Load", labelPos: "right", rotate: 90},
+                    {key: "nmos", x: 100, y: 94},
+                    {key: "port", x: 35, y: 94, label: "VG", labelPos: "top", rotate: 180},
+                    {key: "port", x: 177, y: 134, label: "Vo", labelPos: "top"},
+                    {key: "ground", x: 115, y: 241}
+                ],
+                wires: [
+                    [[115,40], [115,59]],
+                    [[115,129], [115,165]],
+                    [[115,215], [115,231]],
+                    [[50,94], [75,94]],
+                    [[115,134], [162,134]]
+                ],
+                dots: [[115,134]]
+            });
+        }
     })();
 
     // Transmission Gate schematic
     (function() {
-        const container = document.getElementById('tgate-schematic');
-        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('width', '380');
-        svg.setAttribute('height', '160');
-        svg.setAttribute('viewBox', '0 0 380 160');
-        svg.innerHTML = `
-            <style>
-                .wire { stroke: rgba(110, 231, 255, 0.9); stroke-width: 2; fill: none; }
-                .comp { stroke: rgba(110, 231, 255, 0.9); stroke-width: 2; fill: none; }
-                .lbl { fill: rgba(255,255,255,0.85); font: 12px ui-sans-serif; }
-                .sig { fill: rgba(52,211,153,0.9); font: 11px ui-sans-serif; }
-            </style>
-            <!-- Input -->
-            <text x="30" y="84" class="lbl" text-anchor="middle">Vin</text>
-            <line x1="50" y1="80" x2="100" y2="80" class="wire"/>
-            <!-- NMOS (top) -->
-            <line x1="100" y1="80" x2="100" y2="50" class="wire"/>
-            <line x1="100" y1="50" x2="130" y2="50" class="wire"/>
-            <line x1="140" y1="35" x2="140" y2="65" class="comp"/>
-            <line x1="140" y1="40" x2="130" y2="40" class="comp"/>
-            <line x1="140" y1="50" x2="130" y2="50" class="comp"/>
-            <line x1="140" y1="60" x2="130" y2="60" class="comp"/>
-            <line x1="130" y1="35" x2="130" y2="65" class="wire"/>
-            <!-- Arrow in (NMOS) -->
-            <polygon points="130,50 136,46 136,54" fill="rgba(110,231,255,0.9)"/>
-            <!-- NMOS gate -->
-            <line x1="155" y1="35" x2="155" y2="65" class="comp"/>
-            <line x1="155" y1="50" x2="190" y2="50" class="wire"/>
-            <line x1="190" y1="50" x2="190" y2="20" class="wire"/>
-            <text x="200" y="25" class="sig">EN</text>
-            <!-- NMOS output -->
-            <line x1="130" y1="35" x2="130" y2="25" class="wire"/>
-            <line x1="130" y1="25" x2="250" y2="25" class="wire"/>
-            <!-- PMOS (bottom) -->
-            <line x1="100" y1="80" x2="100" y2="110" class="wire"/>
-            <line x1="100" y1="110" x2="130" y2="110" class="wire"/>
-            <line x1="140" y1="95" x2="140" y2="125" class="comp"/>
-            <line x1="140" y1="100" x2="130" y2="100" class="comp"/>
-            <line x1="140" y1="110" x2="130" y2="110" class="comp"/>
-            <line x1="140" y1="120" x2="130" y2="120" class="comp"/>
-            <line x1="130" y1="95" x2="130" y2="125" class="wire"/>
-            <!-- Arrow out (PMOS) -->
-            <polygon points="130,110 136,106 136,114" fill="rgba(110,231,255,0.9)"/>
-            <!-- PMOS gate with bubble -->
-            <line x1="155" y1="95" x2="155" y2="125" class="comp"/>
-            <circle cx="163" cy="110" r="4" class="comp"/>
-            <line x1="167" y1="110" x2="190" y2="110" class="wire"/>
-            <line x1="190" y1="110" x2="190" y2="140" class="wire"/>
-            <text x="200" y="145" class="sig">EN̄</text>
-            <!-- PMOS output -->
-            <line x1="130" y1="125" x2="130" y2="135" class="wire"/>
-            <line x1="130" y1="135" x2="250" y2="135" class="wire"/>
-            <!-- Output junction -->
-            <line x1="250" y1="25" x2="250" y2="135" class="wire"/>
-            <line x1="250" y1="80" x2="300" y2="80" class="wire"/>
-            <circle cx="250" cy="80" r="3" fill="rgba(110,231,255,0.9)"/>
-            <text x="320" y="84" class="lbl" text-anchor="middle">Vout</text>
-            <!-- Labels -->
-            <text x="120" y="25" class="lbl" style="font-size:11px;">NMOS</text>
-            <text x="120" y="148" class="lbl" style="font-size:11px;">PMOS</text>
-        `;
-        container.appendChild(svg);
+        if (typeof ComponentModels === 'undefined') return;
+        document.getElementById('tgate-schematic').innerHTML = ComponentModels.diagram({
+            width: 312, height: 288, title: "CMOS transmission gate",
+            parts: [
+                {key: "nmos", x: 156, y: 89, rotate: 90},
+                {key: "pmos", x: 156, y: 215, rotate: 270},
+                {key: "port", x: 36, y: 152, label: "Vin", labelPos: "top", rotate: 180},
+                {key: "port", x: 276, y: 152, label: "Vout", labelPos: "top"},
+                {key: "port", x: 57, y: 42, label: "EN", labelPos: "top", rotate: 180},
+                {key: "port", x: 57, y: 265, label: "/EN", labelPos: "top", rotate: 180}
+            ],
+            wires: [
+                [[121,104], [84,104], [84,200], [121,200]],
+                [[191,104], [228,104], [228,200], [191,200]],
+                [[51,152], [84,152]],
+                [[228,152], [261,152]],
+                [[72,42], [156,42], [156,64]],
+                [[72,265], [156,265], [156,240]]
+            ],
+            dots: [[84,152],[228,152]]
+        });
 
         // T-gate RON vs Vin canvas
         const canvas = document.getElementById('tgate-ron-canvas');
@@ -757,85 +652,43 @@
 
     // Body diode schematic
     (function() {
-        const container = document.getElementById('body-diode-schematic');
-        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('width', '320');
-        svg.setAttribute('height', '140');
-        svg.setAttribute('viewBox', '0 0 320 140');
-        svg.innerHTML = `
-            <style>
-                .wire { stroke: rgba(110, 231, 255, 0.9); stroke-width: 2; fill: none; }
-                .comp { stroke: rgba(110, 231, 255, 0.9); stroke-width: 2; fill: none; }
-                .lbl { fill: rgba(255,255,255,0.85); font: 12px ui-sans-serif; }
-                .diode { stroke: rgba(251,146,60,0.9); stroke-width: 2; fill: none; }
-            </style>
-            <!-- N-FET with body diode -->
-            <text x="70" y="25" class="lbl">N-channel MOSFET</text>
-            <!-- MOSFET symbol -->
-            <line x1="60" y1="40" x2="60" y2="110" class="comp"/>
-            <line x1="60" y1="50" x2="80" y2="50" class="comp"/>
-            <line x1="60" y1="75" x2="80" y2="75" class="comp"/>
-            <line x1="60" y1="100" x2="80" y2="100" class="comp"/>
-            <line x1="80" y1="40" x2="80" y2="60" class="wire"/>
-            <line x1="80" y1="70" x2="80" y2="80" class="wire"/>
-            <line x1="80" y1="90" x2="80" y2="120" class="wire"/>
-            <polygon points="80,75 74,71 74,79" fill="rgba(110,231,255,0.9)"/>
-            <!-- Gate -->
-            <line x1="45" y1="40" x2="45" y2="110" class="comp"/>
-            <line x1="45" y1="75" x2="25" y2="75" class="wire"/>
-            <text x="15" y="79" class="lbl">G</text>
-            <!-- D, S -->
-            <text x="90" y="50" class="lbl">D</text>
-            <text x="90" y="115" class="lbl">S</text>
-            <!-- Body diode (orange) -->
-            <line x1="105" y1="40" x2="105" y2="50" class="diode"/>
-            <line x1="105" y1="50" x2="120" y2="65" class="diode"/>
-            <line x1="120" y1="65" x2="90" y2="65" class="diode"/>
-            <line x1="90" y1="65" x2="105" y2="50" class="diode"/>
-            <line x1="90" y1="50" x2="120" y2="50" class="diode"/>
-            <line x1="105" y1="65" x2="105" y2="75" class="diode"/>
-            <line x1="105" y1="75" x2="80" y2="75" class="diode"/>
-            <line x1="105" y1="40" x2="80" y2="40" class="diode"/>
-            <text x="125" y="60" style="fill:rgba(251,146,60,0.9);font:11px ui-sans-serif;">Body</text>
-            <text x="125" y="73" style="fill:rgba(251,146,60,0.9);font:11px ui-sans-serif;">Diode</text>
-
-            <!-- Arrow showing current direction when diode conducts -->
-            <line x1="80" y1="125" x2="80" y2="135" class="wire" style="stroke:rgba(251,146,60,0.7);"/>
-            <text x="95" y="135" style="fill:rgba(251,146,60,0.8);font:10px ui-sans-serif;">Conducts S→D</text>
-
-            <!-- P-FET with body diode -->
-            <text x="220" y="25" class="lbl">P-channel MOSFET</text>
-            <line x1="210" y1="40" x2="210" y2="110" class="comp"/>
-            <line x1="210" y1="50" x2="230" y2="50" class="comp"/>
-            <line x1="210" y1="75" x2="230" y2="75" class="comp"/>
-            <line x1="210" y1="100" x2="230" y2="100" class="comp"/>
-            <line x1="230" y1="40" x2="230" y2="60" class="wire"/>
-            <line x1="230" y1="70" x2="230" y2="80" class="wire"/>
-            <line x1="230" y1="90" x2="230" y2="120" class="wire"/>
-            <polygon points="230,75 236,71 236,79" fill="rgba(110,231,255,0.9)"/>
-            <!-- Gate with bubble -->
-            <line x1="195" y1="40" x2="195" y2="110" class="comp"/>
-            <circle cx="187" cy="75" r="4" class="comp"/>
-            <line x1="183" y1="75" x2="165" y2="75" class="wire"/>
-            <text x="155" y="79" class="lbl">G</text>
-            <!-- S, D (reversed for P) -->
-            <text x="240" y="50" class="lbl">S</text>
-            <text x="240" y="115" class="lbl">D</text>
-            <!-- Body diode (orange, reversed) -->
-            <line x1="255" y1="120" x2="255" y2="110" class="diode"/>
-            <line x1="255" y1="110" x2="270" y2="95" class="diode"/>
-            <line x1="270" y1="95" x2="240" y2="95" class="diode"/>
-            <line x1="240" y1="95" x2="255" y2="110" class="diode"/>
-            <line x1="240" y1="110" x2="270" y2="110" class="diode"/>
-            <line x1="255" y1="95" x2="255" y2="85" class="diode"/>
-            <line x1="255" y1="85" x2="230" y2="85" class="diode"/>
-            <line x1="255" y1="120" x2="230" y2="120" class="diode"/>
-            <text x="275" y="105" style="fill:rgba(251,146,60,0.9);font:11px ui-sans-serif;">Body</text>
-            <text x="275" y="118" style="fill:rgba(251,146,60,0.9);font:11px ui-sans-serif;">Diode</text>
-            <line x1="230" y1="125" x2="230" y2="135" class="wire" style="stroke:rgba(251,146,60,0.7);"/>
-            <text x="245" y="135" style="fill:rgba(251,146,60,0.8);font:10px ui-sans-serif;">Conducts D→S</text>
-        `;
-        container.appendChild(svg);
+        if (typeof ComponentModels === 'undefined') return;
+        document.getElementById('body-diode-schematic').innerHTML = ComponentModels.diagram({
+            width: 234, height: 187, title: "N-channel body diode",
+            parts: [
+                {key: "nmos", x: 100, y: 97},
+                {key: "diode", x: 202, y: 97, rotate: 270},
+                {key: "port", x: 40, y: 34, label: "D", labelPos: "top", rotate: 180},
+                {key: "port", x: 40, y: 160, label: "S", labelPos: "top", rotate: 180},
+                {key: "port", x: 40, y: 97, label: "G", labelPos: "top", rotate: 180}
+            ],
+            wires: [
+                [[115,62], [115,34], [202,34], [202,72]],
+                [[115,132], [115,160], [202,160], [202,122]],
+                [[55,34], [115,34]],
+                [[55,160], [115,160]],
+                [[55,97], [75,97]]
+            ],
+            dots: [[115,34],[115,160]]
+        });
+        document.getElementById('body-diode-p').innerHTML = ComponentModels.diagram({
+            width: 234, height: 187, title: "P-channel body diode",
+            parts: [
+                {key: "pmos", x: 100, y: 97, rotate: 180, mirror: true},
+                {key: "diode", x: 202, y: 97, rotate: 270},
+                {key: "port", x: 40, y: 34, label: "S", labelPos: "top", rotate: 180},
+                {key: "port", x: 40, y: 160, label: "D", labelPos: "top", rotate: 180},
+                {key: "port", x: 40, y: 97, label: "G", labelPos: "top", rotate: 180}
+            ],
+            wires: [
+                [[115,62], [115,34], [202,34], [202,72]],
+                [[115,132], [115,160], [202,160], [202,122]],
+                [[55,34], [115,34]],
+                [[55,160], [115,160]],
+                [[55,97], [75,97]]
+            ],
+            dots: [[115,34],[115,160]]
+        });
     })();
 
     // Reverse recovery waveform
@@ -1000,13 +853,13 @@
         items: [
             'Know low-side N-FET is the simplest switch configuration',
             'Understand P-FET for simple high-side switching (gate to GND = ON)',
-            'Know high-side N-FET needs bootstrap/charge pump for VGS > VDD',
-            'Understand body diode direction and forward voltage (0.7-1.2V)',
+            'Check high-side N-FET drive relative to its moving source',
+            'Trace body diode direction and check forward drop at the specified current',
             'Recognize reverse polarity protection circuit using P-FET',
             'Understand transmission gate structure (N+P in parallel)',
             'Know why T-gate has flat RON across signal range',
             'Calculate MOSFET conduction loss: P = I²×RDS(on)',
-            'Understand reverse recovery Qrr and shoot-through risk',
+            'Distinguish recovery charge from simultaneous channel conduction',
             'Know dead-time is needed in H-bridge and sync rectifier designs'
         ]
     });
@@ -1033,7 +886,7 @@
                 { text: 'Between two loads', correct: false }
             ],
             solution: 'Low-side switch: MOSFET connects between load and ground. Current flows from VDD through load through MOSFET to ground.',
-            explanation: 'Low-side is simpler because the gate drive only needs to go from 0V to VDD, both referenced to ground.'
+            explanation: 'The source stays near the return, allowing a ground-referenced driver.'
         },
         {
             id: 'D1-4-L1b',
@@ -1045,20 +898,20 @@
                 { text: 'N-channel with bootstrap', correct: false },
                 { text: 'Depletion-mode N-channel', correct: false }
             ],
-            solution: 'P-channel turns ON when VGS is negative (gate below source). With source at VDD, pulling gate to GND gives VGS = -VDD.',
+            solution: 'Use the specified negative gate drive relative to the source and stay inside the gate voltage rating.',
             explanation: 'P-channel MOSFETs turn ON when gate is pulled to ground, requiring only a simple pull-down resistor or open-drain driver.'
         },
         // Level 2: Gate drive requirements
         {
             id: 'D1-4-L2a',
             type: 'numeric',
-            question: '<span class="difficulty">Level 2</span> A P-channel high-side switch has VDD = 24V and Vth = -2V. What gate voltage turns it fully ON?',
-            hint: 'For P-FET: VGS must be more negative than Vth. With source at VDD, gate must be at least |Vth| below VDD.',
-            expected: 0,
-            tolerance: 0.5,
+            question: '<span class="difficulty">Level 2</span> The P-channel source is at 24 V. The specified on-resistance uses a gate-to-source voltage of −10 V. What is the gate potential relative to ground?',
+            hint: 'Add the specified VGS to the source voltage.',
+            expected: 14,
+            tolerance: 0.05,
             unit: 'V',
-            solution: 'For full enhancement, VGS should be -10V or more (negative). Gate at 0V gives VGS = 0 - 24 = -24V (fully ON).',
-            explanation: 'Pulling gate to ground gives maximum |VGS| = VDD, ensuring lowest RDS(on).'
+            solution: 'With the source at 24 V the gate must be at 14 V for this test condition.',
+            explanation: 'Threshold describes the start of conduction. Pulling this gate to ground would apply −24 V and can exceed the absolute maximum rating.'
         },
         {
             id: 'D1-4-L2b',
@@ -1092,7 +945,7 @@
             tolerance: 0.002,
             unit: 'W',
             solution: 'E = 0.8V × 3A × 100ns = 240nJ. P = 240nJ × 100kHz = 24mW',
-            explanation: 'Body diode losses can be significant in synchronous rectifiers. Schottky diodes reduce this.'
+            explanation: 'This counts forward conduction only. Recovery energy must be budgeted separately.'
         },
         // Level 4: Complete application design
         {
@@ -1101,11 +954,11 @@
             question: '<span class="difficulty">Level 4</span> For a synchronous buck converter, what is the main disadvantage of using the body diode as the freewheeling diode?',
             choices: [
                 { text: 'Body diode has too low forward voltage', correct: false },
-                { text: 'Slow reverse recovery causes shoot-through losses', correct: true },
+                { text: 'Reverse recovery can add switching losses during hard commutation', correct: true },
                 { text: 'Body diode cannot conduct current', correct: false },
                 { text: 'Body diode only works at low frequencies', correct: false }
             ],
-            solution: 'Body diode has slow reverse recovery (50-500ns). When it turns off, it briefly short-circuits the supply.',
+            solution: 'The incoming high-side switch must supply the load current and remove stored diode charge. This pulse can occur even when the low-side channel is off.',
             explanation: 'Dead-time control and proper gate sequencing prevent shoot-through during the diode recovery period.'
         },
         {
@@ -1129,7 +982,7 @@
                 { text: 'Higher gate voltage', correct: false },
                 { text: 'Larger gate resistors', correct: false }
             ],
-            solution: 'Dead-time (typically 50-500ns) ensures both MOSFETs are OFF briefly during transitions.',
+            solution: 'Set dead time to cover worst-case switching delays so one channel turns off before the other turns on.',
             explanation: 'Without dead-time, the conducting MOSFET may not fully turn off before the other turns on, causing VDD-to-GND short.'
         },
         {
