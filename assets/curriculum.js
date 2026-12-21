@@ -3517,6 +3517,7 @@ const Router = {
 
                 // Wire up any inline checkpoints. Markup-driven, so a lesson
                 // only writes HTML and never has to construct a widget.
+                if (Number(module.id) === 27 && window.GridArt && window.ComponentModels) GridArt.installSymbolGuide(content);
                 if (window.Checkpoints) window.Checkpoints.scan(content);
                 if (window.ResponseLabs) window.ResponseLabs.mount(content, module.id, lesson.id);
 

@@ -12,6 +12,25 @@ const attr = (tag, name) => { const m = new RegExp(`\\s${name}="([^"]*)"`).exec(
 const number = s => parseFloat(String(s).replace('−', '-').replace(/,/g, ''));
 const close = (got, want, tol, what) => assert(Math.abs(got - want) <= tol, `${what}: got ${got}, expected ${want} ± ${tol}`);
 
+// Each symbol in the grid lessons has a plain-language entry and uses its catalog drawing.
+{
+    const {context}=createLessonContext('');
+    new vm.Script(SYMBOLS).runInContext(context);
+    const cm=context.ComponentModels;
+    const keys=new Set();
+    for(const f of fs.readdirSync('lessons/module-27').filter(f=>f.endsWith('.html'))){
+        const source=fs.readFileSync('lessons/module-27/'+f,'utf8');
+        for(const [,k] of source.matchAll(/\bkey:\s*['"]([^'"]+)['"]/g)) if(cm.get(k)) keys.add(k);
+    }
+    const html=context.GridArt.symbolGuide([...keys],true);
+    for (const k of keys) {
+        assert(html.includes('data-part="'+k+'"'), k);
+        assert(html.includes('class="cm-symbol cm-'+k+'"'), k);
+    }
+    for(const word of ['Continuation','Junction','Circuit breaker','Power transformer','Fuse','Protective relay'])assert(html.includes(word),word);
+    assert(!context.GridArt.symbolGuide(['port'],false).includes('Circuit breaker'));
+}
+
 /* Run each lesson and collect every distinct redraw. */
 function open(n) {
     const rel = `lessons/module-27/lesson-${String(n).padStart(2, '0')}.html`, html = fs.readFileSync(path.join(ROOT, rel), 'utf8');

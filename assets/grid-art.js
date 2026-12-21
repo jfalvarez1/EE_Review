@@ -325,8 +325,68 @@
         return {graph,pp:max-min};
     }
 
+    // The reader can start on any lesson. Use the very same symbols as its diagrams.
+    const meanings = {
+        port: ['Continuation', 'The hollow ring leads to the named circuit beyond this view.'],
+        breaker: ['Circuit breaker', 'The slashed square can interrupt a fault. The slash alone gives no switch position.'],
+        xfmr_2w: ['Power transformer', 'Two overlapping circles link AC circuits, usually at different voltages.'],
+        busbar: ['Bus', 'The thick bar joins circuits at a common electrical node.'],
+        fuse: ['Fuse', 'The link melts to break the circuit on sufficient overcurrent.'],
+        disconnect: ['Disconnect', 'An isolating switch. Fault interruption belongs to a breaker or fuse.'],
+        ct: ['Current transformer', 'A CT supplies a scaled current for protection or metering.'],
+        pt: ['Voltage transformer', 'A PT supplies a scaled copy of the line voltage.'],
+        relay_device: ['Protective relay', 'The number gives its function. For example, 51 detects time overcurrent and can request a trip.'],
+        generator: ['Generator', 'The G marks a machine that supplies electrical power.'],
+        arrester: ['Surge arrester', 'Limits a voltage surge by diverting current.'],
+        motor: ['Motor', 'Converts electrical power to motion.'],
+        meter: ['Meter', 'Measures the quantity named on the drawing.'],
+        lamp: ['Lamp', 'An electrical load that produces light.'],
+        ground: ['Ground', 'The voltage reference for this circuit.'],
+        battery: ['Battery', 'Supplies DC power from stored energy.'],
+        switch_spst: ['Switch', 'Opens or closes one path. A gap shows an open contact.'],
+        transformer: ['Transformer', 'Coupled windings transfer energy through a changing magnetic field.'],
+        isource: ['Current source', 'The arrow defines positive current.'],
+        acsource: ['AC source', 'The wave marks an alternating voltage.'],
+        vsource: ['Voltage source', 'The signs show the voltage reference polarity.'],
+        resistor: ['Resistor', 'Opposes current and dissipates heat.'],
+        inductor: ['Inductor', 'Stores energy in a magnetic field and opposes changes in current.'],
+        capacitor: ['Capacitor', 'Stores energy in an electric field and opposes changes in voltage.']
+    };
+
+    function symbolGuide(keys, junctions) {
+        const entries = keys.map(k => {
+            const [name, job] = meanings[k] || [root.ComponentModels.get(k).name, root.ComponentModels.get(k).study.what];
+            const icon = root.ComponentModels.symbolSVG(k, {width:64,height:64,padding:k==='port'?10:5,color:INK.wire});
+            return {k, name, job, icon};
+        });
+        if (junctions) entries.splice(keys.includes('port') ? keys.indexOf('port')+1 : 0, 0, {
+            k:'junction', name:'Junction', job:'A solid dot joins the branches electrically.',
+            icon:svg(64,64,'Three connected branches',line(10,32,54,32,{color:INK.wire}),line(32,32,32,54,{color:INK.wire}),circle(32,32,4,{fill:INK.wire,color:INK.wire}))
+        });
+        const rows = list => '<dl>'+list.map(({k,name,job,icon}) =>
+            '<div data-part="'+esc(k)+'"><dt><span aria-hidden="true">'+icon+'</span>'+esc(name)+'</dt><dd>'+esc(job)+'</dd></div>').join('')+'</dl>';
+        const intro=keys.some(k=>['busbar','xfmr_2w','breaker'].includes(k)) ?
+            '<p>In a one-line diagram a single line can represent all three phases. Follow the labels from one device to the next.</p>' : '';
+        return '<h4>How to read the symbols</h4>'+intro+rows(entries.slice(0,6))+
+            (entries.length>6?'<details><summary>More symbols in this lesson ('+(entries.length-6)+')</summary>'+rows(entries.slice(6))+'</details>':'');
+    }
+
+    function installSymbolGuide(content) {
+        const first=content.querySelector('.lesson-content .cm-symbol');
+        if (!first || content.querySelector('.grid-symbols')) return;
+        const keys=[...new Set(Array.from(content.querySelectorAll('.lesson-content .cm-symbol'),
+            node=>Array.from(node.classList).find(c=>c.startsWith('cm-') && c!=='cm-symbol').slice(3)))];
+        const guide=document.createElement('aside');
+        guide.className='grid-symbols';
+        guide.setAttribute('aria-label','Symbols in this lesson');
+        guide.innerHTML=symbolGuide(keys,!!content.querySelector('.lesson-content svg circle[r="3.5"][stroke="none"]'));
+        let anchor=first.closest('svg');
+        while (anchor.parentElement && !anchor.parentElement.matches('.card,.lesson-content')) anchor=anchor.parentElement;
+        anchor.before(guide);
+    }
+
     const api = {
-        textScale, redraw, prediction, scope, switchScope,
+        installSymbolGuide, symbolGuide, textScale, redraw, prediction, scope, switchScope,
         INK, text, head, line, path, poly, rect, circle, dim, box, ground, water, hang, insulator, strain,
         truck, person, loco, boat, sailboat, mast, tower, phases, shields, earth, svg, panels, steps
     };

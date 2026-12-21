@@ -26,7 +26,7 @@ if (!queue.length) throw Error('No matching lessons');
 function inspect() {
     const root = document.querySelector('.lesson-content'), problems = [];
     let checked = 0;
-    for (const e of root.querySelectorAll('svg,canvas')) {
+    for (const e of root.querySelectorAll('svg,canvas,img')) {
         if (e.parentNode.closest('svg')) continue;
         const b = e.getBoundingClientRect();
         if (b.width < 55 || b.height < 30) continue;
@@ -94,6 +94,15 @@ async function run(browser, results) {
             await page.evaluate(async () => {
                 document.querySelectorAll('.lesson-content details').forEach(e=>e.open=true);
                 await document.fonts.ready;
+                const container = document.querySelector('.lesson-content');
+                await Promise.all([...container.querySelectorAll('img,svg image')].map(async node=>{
+                    const image = node.localName==='img' ? node : new Image();
+                    image.loading='eager';
+                    if (node!==image) image.src=node.href.baseVal;
+                    try { await image.decode(); }
+                    catch (error) { throw Error('Could not decode '+image.src.slice(0,110)); }
+                    if (!image.naturalWidth || !image.naturalHeight) throw Error('Empty picture '+image.src.slice(0,110));
+                }));
             });
             for (const w of [1280,1043,390]) {
                 await page.setViewportSize({width:w,height:844});
