@@ -53,3 +53,18 @@ assert(/#lesson-content \.card > canvas\s*\{[^}]*max-width:\s*100%/.test(css));
     assert(Math.abs(page.context.calculateParallel().amps-120)<1e-8);
 }
 console.log('PASS - SOA labels, gate charge units, separate drive loss, device heating and desktop canvas sizing.');
+
+// Public lesson views, including panels that stack on a phone.
+{
+    const panels = require('./check-study-figures').studyFigures(7, {"5":[1],"6":[1,1],"7":[2,1],"8":[1,1],"9":[1],"10":[2,1],"12":[2,1,1],"14":[1,1,1,2]});
+    const verify = require('assert');
+    const circuit=key=>panels.get(key).spec;
+    const bridge=circuit('7-6-1-1');
+    verify.equal(bridge.parts.filter(p=>p.key==='nmos').length,4);
+    verify(bridge.parts.some(p=>p.key==='motor'));
+    verify.equal(circuit('7-8-1-1').parts.find(p=>p.key==='nmos').rotate,90);
+    verify.equal(circuit('7-10-2-1').parts.filter(p=>p.key==='npn').length,2);
+    verify.match(panels.get('7-12-1-2').svg,/p\+.*collector/i);
+    verify.match(panels.get('7-14-3-1').svg,/trace-1/);
+    console.log('Module 07 verified',panels.size,'rendered panels');
+}
