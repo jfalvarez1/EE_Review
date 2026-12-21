@@ -25,7 +25,7 @@
         </div>
 
         <div class="notice">
-            <strong>Li-ion Rule:</strong> Never exceed 4.2V per cell (4.35V for high-voltage types). Even 50mV overvoltage significantly reduces cycle life and increases safety risk.
+            <strong>Model limits.</strong> All example voltages, currents and timing thresholds below are hypothetical. Follow the cell manufacturer’s approved profile, temperature limits, fault checks and termination criteria. Stop if the permitted profile is unknown.
         </div>
     </div>
 
@@ -111,7 +111,7 @@
             <tr>
                 <td>Maintenance</td>
                 <td>After termination</td>
-                <td>Optional trickle or recharge</td>
+                <td>Stop charging. Restart only per the matching profile.</td>
                 <td>Continuous if enabled</td>
             </tr>
         </table>
@@ -134,25 +134,19 @@ CV Phase Time (for remaining ~20%):
 Total Charge Time:
     ttotal = tcc + tcv ≈ 1.5-2 hours at 1C
 
-Temperature Compensation:
-    T < 10°C: Reduce Icc to C/2, Vmax to 4.1V
-    10-45°C: Normal charging
-    T > 45°C: Stop charging (safety)
-
-Voltage Accuracy Required:
-    ±0.5% of 4.2V = ±21mV
-    Use precision reference and feedback
-
-Cycle Life vs Charge Voltage:
-    4.20V: 100% capacity, 500 cycles
-    4.10V: 85% capacity, 1000 cycles
-    4.00V: 75% capacity, 2000 cycles
+Temperature and lifetime
+    Charge only inside the specified temperature window.
+    Reduced current, reduced voltage or suspension depend on the cell.
+    Cycle life also depends on temperature, depth of discharge and use.
+    Voltage alone cannot predict it.
         </pre>
     </div>
 
     <div class="card">
         <h3>Charger Block Diagram</h3>
         <div id="chg-schematic"></div>
+        <p>The current arrow enters the positive cell terminal. Rcell models internal series resistance. This is the constant-current interval only. On reaching the specified terminal voltage the controller instead limits voltage and current tapers. The ideal current source alone would keep charging.</p>
+        <p class="small">For a worked controller example see <a href="https://www.ti.com/lit/ds/symlink/bq24040.pdf" target="_blank" rel="noopener">TI BQ2404x, charge phases and termination</a>. Use only a simulated cell for this exercise.</p>
     </div>
 
         <div class="card">
@@ -221,17 +215,7 @@ Cycle Life vs Charge Voltage:
         const tCV = 0.7 / cRate; // Approximate CV time
         const tTotal = tCC + tCV;
 
-        // Cycle life impact based on Vmax
-        let lifeImpact;
-        if (Vmax >= 4.35) lifeImpact = '~300 cycles (reduced)';
-        else if (Vmax >= 4.2) lifeImpact = '~500 cycles (normal)';
-        else if (Vmax >= 4.1) lifeImpact = '~1000 cycles (extended)';
-        else lifeImpact = '~2000 cycles (maximum life)';
-
-        document.getElementById('chg-current').textContent = Icc.toFixed(2) + 'A';
-        document.getElementById('chg-cctime').textContent = (tCC * 60).toFixed(0) + ' min';
-        document.getElementById('chg-total').textContent = (tTotal * 60).toFixed(0) + ' min';
-        document.getElementById('chg-life').textContent = lifeImpact;
+        document.getElementById('chg-life').textContent = 'Requires cell-specific test data';
 
         // Draw charge profile
         ctx.fillStyle = '#000';
@@ -395,60 +379,22 @@ Cycle Life vs Charge Voltage:
     // Block diagram
     function drawSchematic() {
         const container = document.getElementById('chg-schematic');
-        const svg = new SchematicSVG(700, 200);
-
-        svg.text(50, 25, 'Li-ion Charger Block Diagram:', {fontSize: 12, fill: '#4af'});
-
-        // Input
-        svg.text(30, 90, 'Vin', {fontSize: 10});
-        svg.wire([[50, 80], [100, 80]]);
-
-        // Power stage
-        svg.rect(100, 55, 80, 60, {fill: 'none', stroke: '#888'});
-        svg.text(140, 80, 'Power', {fontSize: 9});
-        svg.text(140, 95, 'Stage', {fontSize: 9});
-
-        svg.wire([[180, 80], [250, 80]]);
-
-        // Current sense
-        svg.resistor(270, 80, {horizontal: true});
-        svg.text(270, 65, 'Rs', {fontSize: 9});
-        svg.wire([[290, 80], [350, 80]]);
-
-        // Battery
-        svg.rect(350, 55, 50, 60, {fill: 'none', stroke: '#888'});
-        svg.text(375, 85, 'Cell', {fontSize: 9});
-
-        // Control IC
-        svg.rect(100, 130, 200, 50, {fill: 'none', stroke: '#888'});
-        svg.text(200, 155, 'Charger Control IC', {fontSize: 10});
-
-        // Feedback paths
-        svg.wire([[140, 115], [140, 130]]);
-        svg.text(145, 125, 'Gate', {fontSize: 8});
-
-        svg.wire([[280, 80], [280, 100], [250, 100], [250, 130]]);
-        svg.text(255, 110, 'Isense', {fontSize: 8});
-
-        svg.wire([[375, 115], [375, 150], [300, 150]]);
-        svg.text(330, 145, 'Vbat', {fontSize: 8});
-
-        // Temp sense
-        svg.wire([[375, 55], [375, 40], [200, 40], [200, 130]]);
-        svg.text(250, 35, 'NTC (Temp)', {fontSize: 8});
-
-        // Status
-        svg.wire([[300, 155], [300, 185]]);
-        svg.text(320, 190, 'Status LEDs', {fontSize: 8});
-
-        // Notes
-        svg.text(450, 70, 'CC-CV Profile:', {fontSize: 10, fill: '#4af'});
-        svg.text(450, 90, '1. Precharge if V<3.0V', {fontSize: 9, fill: '#888'});
-        svg.text(450, 105, '2. CC until V=4.2V', {fontSize: 9, fill: '#888'});
-        svg.text(450, 120, '3. CV until I<C/10', {fontSize: 9, fill: '#888'});
-        svg.text(450, 135, '4. Terminate', {fontSize: 9, fill: '#888'});
-
-        container.innerHTML = svg.render();
+        if (!container || typeof ComponentModels === 'undefined') return;
+        container.innerHTML = ComponentModels.diagram({
+            width: 316, height: 210, title: "Ideal current-regulated interval with cell resistance",
+            parts: [
+                {key: "isource", x: 52, y: 117, label: "Icharge", labelPos: "right"},
+                {key: "resistor", x: 159, y: 56, label: "Rcell", labelPos: "top"},
+                {key: "battery", x: 259, y: 117, label: "Cell", labelPos: "left"},
+                {key: "ground", x: 52, y: 190}
+            ],
+            wires: [
+                [[52,92], [52,56], [134,56]],
+                [[184,56], [259,56], [259,92]],
+                [[259,142], [259,180], [52,180], [52,142]]
+            ],
+            dots: []
+        });
     }
 
     // Checklist
@@ -459,7 +405,7 @@ Cycle Life vs Charge Voltage:
                 'Set CC current for target charge time',
                 'Set CV voltage precisely (±1%)',
                 'Implement precharge for deeply discharged cells',
-                'Set termination current (typically C/10)',
+                'Check termination against the approved profile',
                 'Add temperature monitoring and limits',
                 'Implement charge timeout safety',
                 'Verify thermal design for power stage',
@@ -475,19 +421,19 @@ Cycle Life vs Charge Voltage:
         new ExerciseWidget('chg-exercises', {
             exercises: [
                 {
-                    question: '3000mAh cell, 0.5C charge rate. What current and approximate CC time?',
+                    question: 'In the model, a 3000 mAh cell receives 80% of its capacity at a constant 0.5C. What current and duration does this imply?',
                     answer: '1.5A, ~96 min',
                     solution: 'I = 0.5C × 3000mAh = 1500mA = 1.5A. CC time ≈ 0.8/0.5C = 1.6 hours = 96 min to reach 80%.'
                 },
                 {
-                    question: 'Charger CV voltage is 4.25V instead of 4.20V. Impact?',
-                    answer: 'Reduced cycle life',
-                    solution: '50mV overvoltage increases stress on cathode. Cycle life may drop from 500 to 300 cycles. Also increases thermal runaway risk. Must maintain ±1% accuracy.'
+                    question: 'A cell has a specified ceiling of 4.20 V. Is a measured 4.25 V acceptable?',
+                    answer: 'No, above the specified limit',
+                    solution: 'The reading exceeds the specified ceiling by 50 mV. Stop charging and check the measurement and regulation tolerance.'
                 },
                 {
                     question: 'Cell temperature is 5°C. What charging adjustments needed?',
-                    answer: 'Reduce current and voltage',
-                    solution: 'At low temperature, Li-ion has higher internal resistance and lithium plating risk. Reduce charge current to C/3 or less, and may reduce Vmax to 4.1V. Some chargers disable charging below 0°C.'
+                    answer: 'Check the approved temperature profile',
+                    solution: 'Temperature alone cannot set a safe current. Only use the profile approved for that cell and charger. Otherwise suspend charging.'
                 }
             ]
         });

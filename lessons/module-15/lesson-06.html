@@ -129,12 +129,14 @@
         <div class="card">
             <h3>BMS Schematic: 4S Li-ion Pack</h3>
             <div id="bms-schematic"></div>
+            <p>Read adjacent nodes. Cell 1 is VC1 minus VC0. Cell 4 is VC4 minus VC3. The stack voltage is VC4 minus VC0. A monitor measures these differences and reports them to the host. Separate balance paths, temperature inputs and gate drivers are omitted.</p>
+            <p>These are logical tap labels. Check the exact pin mapping for the cell count. In the <a href="https://www.ti.com/lit/ds/symlink/bq76940.pdf" target="_blank" rel="noopener">TI BQ769x0 family, device comparison</a>, BQ76920 supports three to five cells. BQ76940 requires nine to fifteen.</p>
         </div>
 
         <div class="card">
             <h3>Protection FET Configuration</h3>
             <div class="canvas-wrap">
-                <div id="battery-disconnect" class="schematic-container"></div>
+                <div id="battery-disconnect"></div>
 <p class="small">Common-drain N-channel disconnect pair in the pack return. Opposing intrinsic body diodes permit independent charge and discharge blocking when the appropriate FET is off. The selected BMS must provide source-referenced gate drive over the full cell count and operating range; current sensing and the monitor IC are omitted. Compare the complete single-cell example in <a href="#module-15/lesson-3">battery protection circuits</a>; its BQ2970 IC must not be substituted into a multicell pack.</p>
             </div>
             <div class="kv" style="margin-top:1rem;">
@@ -513,7 +515,7 @@ void balance_cells(void) {
             ctx.fillText('Protection FETs', 710, 425);
             ctx.font = '9px monospace';
             ctx.fillStyle = '#888';
-            ctx.fillText('Pack+ ──[CHG FET]──[DSG FET]──[Rshunt]── Pack-', 710, 448);
+            ctx.fillText('B− to P− through shunt and switches', 710, 448);
 
             // Pack- label
             ctx.fillStyle = TEK.ch2;
@@ -522,7 +524,29 @@ void balance_cells(void) {
         })();
 
         // ===== Protection FET Configuration Diagram =====
-        AD.Schematic.batteryDisconnectTemplate(document.getElementById('battery-disconnect'));
+        if (typeof ComponentModels !== 'undefined') {
+            document.getElementById('battery-disconnect').innerHTML = ComponentModels.diagram({
+                width: 316, height: 208, title: "Source-referenced gates with a common drain connection",
+                parts: [
+                    {key: "port", x: 24, y: 64, label: "B−", labelPos: "top", rotate: 180},
+                    {key: "resistor", x: 76, y: 64, label: "Shunt", labelPos: "top"},
+                    {key: "nmos", x: 137, y: 79, rotate: 90, mirror: true, label: "DSG", labelPos: "top"},
+                    {key: "nmos", x: 225, y: 79, rotate: 270, label: "CHG", labelPos: "top"},
+                    {key: "port", x: 292, y: 64, label: "P−", labelPos: "top"},
+                    {key: "port", x: 105, y: 160, label: "Gate D", labelPos: "top", rotate: 180},
+                    {key: "port", x: 257, y: 160, label: "Gate C", labelPos: "top"}
+                ],
+                wires: [
+                    [[39,64], [51,64]],
+                    [[101,64], [102,64]],
+                    [[172,64], [190,64]],
+                    [[260,64], [277,64]],
+                    [[120,160], [137,160], [137,104]],
+                    [[242,160], [225,160], [225,104]]
+                ],
+                dots: []
+            });
+        }
 
         // ===== SMBus Communication Diagram =====
         (function() {
@@ -1242,134 +1266,34 @@ void balance_cells(void) {
         drawProtectionChart();
 
         // Schematic
-        document.addEventListener('SchematicSVGReady', function() {
-            const container = document.getElementById('bms-schematic');
-            if (!container || typeof SchematicSVG === 'undefined') return;
-
-            const svg = new SchematicSVG(950, 450);
-
-            // Cell stack
-            const cellX = 80;
-            for (let i = 0; i < 4; i++) {
-                const y = 80 + i * 90;
-                // Battery cell symbol
-                svg.line(cellX, y, cellX, y + 30);
-                svg.line(cellX - 15, y + 30, cellX + 15, y + 30);
-                svg.line(cellX - 8, y + 38, cellX + 8, y + 38);
-                svg.line(cellX, y + 38, cellX, y + 70);
-
-                svg.text(cellX + 30, y + 40, 'Cell ' + (4 - i), '10px');
-                svg.text(cellX + 30, y + 55, '3.7V', '9px');
-
-                // Balance connection
-                svg.line(cellX, y, cellX + 60, y);
-                svg.circle(cellX + 60, y, 2);
-                svg.text(cellX + 65, y + 3, 'BAL' + (4 - i), '8px');
-            }
-
-            // Pack connections
-            svg.line(cellX, 80, cellX, 50);
-            svg.text(cellX - 25, 55, 'PACK+', '10px');
-
-            svg.line(cellX, 440, cellX, 410);
-            svg.text(cellX - 25, 420, 'PACK-', '10px');
-
-            // AFE IC block
-            const afeX = 200, afeY = 120;
-            svg.rect(afeX, afeY, 120, 180);
-            svg.text(afeX + 60, afeY + 20, 'AFE IC', '12px', '#fff', 'middle');
-            svg.text(afeX + 60, afeY + 40, 'BQ76940', '10px', '#888', 'middle');
-
-            // AFE connections
-            for (let i = 0; i < 5; i++) {
-                const y = afeY + 60 + i * 25;
-                svg.line(cellX + 60, 80 + i * 90, afeX, y);
-                svg.text(afeX + 10, y + 3, 'VC' + (4 - i), '8px');
-            }
-
-            // I2C bus
-            svg.line(afeX + 120, afeY + 80, afeX + 180, afeY + 80);
-            svg.line(afeX + 120, afeY + 100, afeX + 180, afeY + 100);
-            svg.text(afeX + 140, afeY + 75, 'SDA', '8px');
-            svg.text(afeX + 140, afeY + 95, 'SCL', '8px');
-
-            // MCU block
-            const mcuX = 400, mcuY = 100;
-            svg.rect(mcuX, mcuY, 120, 120);
-            svg.text(mcuX + 60, mcuY + 20, 'MCU', '12px', '#fff', 'middle');
-
-            svg.line(afeX + 180, afeY + 80, mcuX, mcuY + 50);
-            svg.line(afeX + 180, afeY + 100, mcuX, mcuY + 70);
-
-            // Protection FETs
-            const fetY = 350;
-
-            // CHG FET
-            svg.rect(300, fetY, 60, 40);
-            svg.text(330, fetY + 25, 'CHG', '10px', '#fff', 'middle');
-            svg.line(cellX, 50, 250, 50);
-            svg.line(250, 50, 250, fetY + 20);
-            svg.line(250, fetY + 20, 300, fetY + 20);
-
-            // DSG FET
-            svg.rect(400, fetY, 60, 40);
-            svg.text(430, fetY + 25, 'DSG', '10px', '#fff', 'middle');
-            svg.line(360, fetY + 20, 400, fetY + 20);
-            svg.line(460, fetY + 20, 520, fetY + 20);
-
-            // Shunt resistor
-            svg.resistor(550, fetY + 20, 'h', 'Rsh', '5mΩ');
-            svg.line(600, fetY + 20, 650, fetY + 20);
-            svg.text(660, fetY + 25, 'LOAD+', '10px');
-
-            // Current sense
-            svg.line(575, fetY + 20, 575, mcuY + 100);
-            svg.line(575, mcuY + 100, mcuX, mcuY + 100);
-            svg.text(500, mcuY + 95, 'I_SENSE', '8px');
-
-            // FET gate drives
-            svg.line(afeX + 120, afeY + 140, 330, afeY + 140);
-            svg.line(330, afeY + 140, 330, fetY);
-            svg.text(335, afeY + 150, 'CHG_DRV', '8px');
-
-            svg.line(afeX + 120, afeY + 160, 350, afeY + 160);
-            svg.line(350, afeY + 160, 350, 320);
-            svg.line(350, 320, 430, 320);
-            svg.line(430, 320, 430, fetY);
-            svg.text(355, afeY + 170, 'DSG_DRV', '8px');
-
-            // Thermistor
-            svg.circle(180, 380, 3);
-            svg.text(165, 395, 'NTC', '8px');
-            svg.line(180, 383, 180, 410);
-            svg.line(180, 410, afeX + 30, 410);
-            svg.line(afeX + 30, 410, afeX + 30, afeY + 180);
-            svg.text(afeX + 35, 400, 'TEMP', '8px');
-
-            // Communication out
-            svg.line(mcuX + 120, mcuY + 40, mcuX + 180, mcuY + 40);
-            svg.line(mcuX + 120, mcuY + 60, mcuX + 180, mcuY + 60);
-            svg.text(mcuX + 130, mcuY + 35, 'TX', '8px');
-            svg.text(mcuX + 130, mcuY + 55, 'RX', '8px');
-
-            const hostX = 620, hostY = 80;
-            svg.rect(hostX, hostY, 100, 80);
-            svg.text(hostX + 50, hostY + 20, 'HOST', '12px', '#fff', 'middle');
-            svg.text(hostX + 50, hostY + 45, 'SYSTEM', '10px', '#888', 'middle');
-            svg.line(mcuX + 180, mcuY + 40, hostX, hostY + 40);
-            svg.line(mcuX + 180, mcuY + 60, hostX, hostY + 60);
-
-            // PACK- connection
-            svg.line(cellX, 410, 250, 410);
-            svg.line(250, 410, 650, 410);
-            svg.text(660, 415, 'LOAD-', '10px');
-
-            container.appendChild(svg.svg);
-        });
-
-        // Trigger schematic
-        if (typeof SchematicSVG !== 'undefined') {
-            document.dispatchEvent(new Event('SchematicSVGReady'));
+        if (typeof ComponentModels !== 'undefined') {
+            document.getElementById('bms-schematic').innerHTML = ComponentModels.diagram({
+                width: 316, height: 349, title: "Four series cells and the five voltage sense points",
+                parts: [
+                    {key: "battery", x: 106, y: 77, label: "Cell 4", labelPos: "left", labelDx: -8},
+                    {key: "battery", x: 106, y: 147, label: "Cell 3", labelPos: "left", labelDx: -8},
+                    {key: "battery", x: 106, y: 217, label: "Cell 2", labelPos: "left", labelDx: -8},
+                    {key: "battery", x: 106, y: 287, label: "Cell 1", labelPos: "left", labelDx: -8},
+                    {key: "port", x: 253, y: 42, label: "VC4", labelPos: "top"},
+                    {key: "port", x: 253, y: 112, label: "VC3", labelPos: "top"},
+                    {key: "port", x: 253, y: 182, label: "VC2", labelPos: "top"},
+                    {key: "port", x: 253, y: 252, label: "VC1", labelPos: "top"},
+                    {key: "port", x: 253, y: 322, label: "VC0", labelPos: "top"}
+                ],
+                wires: [
+                    [[106,42], [238,42]],
+                    [[106,112], [238,112]],
+                    [[106,182], [238,182]],
+                    [[106,252], [238,252]],
+                    [[106,322], [238,322]],
+                    [[106,42], [106,52]],
+                    [[106,312], [106,322]],
+                    [[106,102], [106,122]],
+                    [[106,172], [106,192]],
+                    [[106,242], [106,262]]
+                ],
+                dots: [[106,112],[106,182],[106,252]]
+            });
         }
 
         // Checklist widget
