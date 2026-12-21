@@ -53,3 +53,28 @@ for(const [b,t,...expected] of cases){
 el('treble').value='120';
 assert.strictEqual(context.calculateToneControl(),null);
 console.log('PASS - Baxandall wipers, feedback, centered inversion and 27 response measurements.');
+
+// Public lesson views, including panels that stack on a phone.
+{
+    const panels = require('./check-study-figures').studyFigures(16, {"5":[1,2],"7":[2,1],"8":[2],"9":[1,1],"10":[2,1],"11":[1,1,2],"12":[2,2],"13":[2,1],"14":[2,1,1]});
+    const verify = require('assert');
+    const read=l=>require('./test-diagram-geometry').render(require('path').join(__dirname,'../lessons/module-16/lesson-'+String(l).padStart(2,'0')+'.html'),undefined,true);
+    for(const l of [7,10,13,14]){
+        const doc=read(l).document,key='16-'+l+'-1',field=doc.getElementById('tone-'+key);
+        const svg=()=>doc.getElementById('study-'+key+'-2').innerHTML;
+        const paths=()=>svg().match(/ d="M [^"]{300,}"/g);
+        const initial=paths();
+        field.value=l===7?'1800':l===13?'-30':'20';
+        field._listeners.get('input').forEach(fn=>fn());
+        verify.equal(initial[0],paths()[0]);
+        verify.equal(initial[1],paths()[1]);
+        verify.notEqual(initial[2],paths()[2]);
+        doc.getElementById('tone-'+key+'-reset')._listeners.get('click').forEach(fn=>fn());
+        verify.deepStrictEqual(initial,paths());
+    }
+    const pair=panels.get('16-8-1-1').spec;
+    const p=pair.parts.find(p=>p.key==='pnp');
+    verify.equal(require('../assets/component-models').draw(p.key,p).pins.emitter.y,232);
+    verify.match(panels.get('16-14-3-1').svg,/trace-0/);
+    console.log('Module 16 verified',panels.size,'rendered panels');
+}
