@@ -111,6 +111,7 @@ match.exercise((v,t)=>{
 let trials=0;
 for (let n=1;n<=40;n++) {
     const html=lesson(n), {context, document, runQueuedTasks}=createLessonContext(html);
+    vm.runInContext(fs.readFileSync(path.join(__dirname,'../assets/component-models.js'),'utf8'),context);
     const sliders=[];
     for (const [tag] of html.matchAll(/<input\b[^>]*>/g)) {
         const attr=name=>tag.match(new RegExp('\\b'+name+'="([^"]*)"'))?.[1];
@@ -137,4 +138,31 @@ for (let n=1;n<=40;n++) {
     }
 }
 assert(trials>0);
+// The current-limited ramp is a calculation, independent of simulator startup.
+{
+    const page=lesson(11);
+    assert(!/opamp-(arch|block)-canvas|ensures stability|universal input stage/.test(page),'Retire repeated op-amp block canvases and unqualified claims');
+    answer(11,'net charging current of 100',100/30,0.01);
+    const {faults}=require('./test-grid-figures');
+    const {el,drawings}=run(11), ramp=()=>el('dp-ramp').innerHTML;
+    const cap=drawings.find(s=>s.title && s.title.includes('charging current'));
+    assert(cap && cap.parts.some(p=>p.key==='isource' && !p.rotate),'Source charges the capacitor from below');
+    assert(cap.parts.some(p=>p.key==='capacitor' && p.rotate===90));
+    assert(cap.wires.some(w=>JSON.stringify(w)==='[[98,94],[98,61],[260,61]]'));
+    assert(cap.wires.some(w=>JSON.stringify(w)==='[[200,61],[200,94]]'));
+    const stages=el('dp-stages').innerHTML;
+    assert(stages.includes('Differential pair') && stages.includes('Voltage gain') && stages.includes('Output buffer'));
+    assert.deepStrictEqual(faults(stages),[]);
+    for (const ua of [20,100,120]) for (const pf of [20,30,60]){
+        for(const [key,value] of [['dp-drive',ua],['dp-cap',pf]]){
+            el(key).value=String(value);
+            el(key)._listeners.get('input').forEach(fn=>fn());
+        }
+        assert.equal(el('dp-drive-val').textContent,ua+' µA');
+        assert.equal(el('dp-cap-val').textContent,pf+' pF');
+        assert.equal(el('dp-slope').textContent,(ua/pf).toFixed(2)+' V/µs');
+        assert(ramp().includes('data-mark="slew"') && ramp().includes((1000*pf/ua).toFixed(0)+' ns'));
+        assert.deepStrictEqual(faults(ramp()),[]);
+    }
+}
 console.log('PASS - 40 BJT lessons, '+trials+' slider trials and independent circuit and quiz checks.');

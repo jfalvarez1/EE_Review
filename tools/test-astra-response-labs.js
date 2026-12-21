@@ -5,6 +5,9 @@ const {issues}=require('./test-diagram-geometry');
 const {faults}=require('./test-grid-figures');
 const {context}=createLessonContext('');
 vm.runInContext(fs.readFileSync('assets/component-models.js','utf8'),context);
+const styles=fs.readFileSync('assets/styles.css','utf8');
+assert(/\.response-pair \.lab-drawing \.schematic-scroll\s*\{[^}]*width:\s*100%/.test(styles),
+    'Let lab schematics use their column instead of shrinking to the 300px SVG default');
 const api=context.ResponseLabs;
 assert(api && api.pages.size>=200,'Missing paired circuit labs');
 const routes=new Set();

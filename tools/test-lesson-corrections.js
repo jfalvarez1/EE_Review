@@ -51,7 +51,8 @@ assert.match(loop, /Gvc\(s\) ≈ \(R\/Ri\)/);
 assert.doesNotMatch(loop, /Vin × Ri/);
 
 // 05-11. One-collector CMRR from the two small-signal gains.
-const pair = render('lessons/module-05/lesson-11.html');
+const pair = render('lessons/module-05/lesson-11.html', undefined, true);
+assert(pair.figures.get('dp-equivalent')?.svg, 'Missing compensation capacitor equivalent');
 const cmrrDb = (icMa, rtail) => {
     const re = 26 / icMa, rc = 1000;
     return 20 * Math.log10((rc / (2 * re)) / (rc / (2 * rtail + re)));

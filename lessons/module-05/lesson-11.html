@@ -298,16 +298,14 @@
 
     <div class="card">
         <h3>Op-Amp Input Stage Connection</h3>
-        <p>The differential pair is the universal input stage for operational amplifiers. Understanding this connection is key to understanding op-amp behavior.</p>
-
-        <div class="canvas-wrap">
-            <canvas id="opamp-block-canvas" width="500" height="180"></canvas>
-        </div>
+        <p>Follow a small input difference through one common bipolar op-amp design.
+        The mirror combines the two collector currents into a single current difference.</p>
+        <div class="ga-figure" id="dp-stages" style="max-width:410px;margin:0 auto"></div>
 
         <table class="table">
             <tr>
                 <th>Op-Amp Parameter</th>
-                <th>Diff Pair Origin</th>
+                <th>One contributing factor</th>
                 <th>How to Improve</th>
             </tr>
             <tr>
@@ -332,22 +330,44 @@
             </tr>
             <tr>
                 <td>Slew Rate</td>
-                <td>I<sub>tail</sub> / C<sub>compensation</sub></td>
-                <td>Higher tail current, smaller comp cap</td>
+                <td>Available charging current divided by compensation capacitance</td>
+                <td>Increase the available current and recheck stability</td>
             </tr>
             <tr>
-                <td>Open-Loop Gain</td>
-                <td>g<sub>m</sub> × R<sub>load</sub></td>
+                <td>Low-frequency open-loop gain</td>
+                <td>Input stage alone, approximately effective transconductance × loaded output resistance</td>
                 <td>Active loads (current mirrors)</td>
             </tr>
         </table>
 
-        <div class="notice">
-            <strong>The 741 Inside:</strong> The classic µA741 op-amp uses a bipolar differential pair input with a current mirror active load. This converts the differential current to single-ended, then feeds a CE gain stage with Miller compensation, and finally a push-pull output.
+        <h4>What limits a large voltage step?</h4>
+        <p>Try doubling the current, then double the capacitance too. What happens to the slope?
+        The circuit isolates the charging process. Vc is the voltage across the compensation
+        capacitor Cc, with its lower terminal used as the reference.</p>
+        <div class="response-pair">
+            <div class="lab-drawing" id="dp-equivalent"></div>
+            <div class="ga-figure" id="dp-ramp"></div>
         </div>
-
-        <h4>Three-Stage Op-Amp Architecture</h4>
-        <canvas id="opamp-arch-canvas" width="700" height="200" style="background:#0d1117;border-radius:8px;display:block;max-width:100%;"></canvas>
+        <div class="controls">
+            <div class="c6">
+                <label for="dp-drive">Net charging current</label>
+                <input type="range" id="dp-drive" min="20" max="120" step="10" value="100">
+                <span class="range-value" id="dp-drive-val">100 µA</span>
+            </div>
+            <div class="c6">
+                <label for="dp-cap">Compensation capacitance</label>
+                <input type="range" id="dp-cap" min="20" max="60" step="5" value="30">
+                <span class="range-value" id="dp-cap-val">30 pF</span>
+            </div>
+        </div>
+        <p><strong>Charging slope</strong> &nbsp; dVc/dt = I/Cc = <strong id="dp-slope"></strong>.
+        The gold dot ends the plot at 1 V or 1 µs, whichever comes first. The calculated time
+        assumes constant current all the way to 1 V.</p>
+        <div class="notice">This estimates output slew rate when that capacitor limits the output
+        ramp and the buffer follows it. A fully steered pair and ideal mirror can deliver the tail
+        current here. Slew boosting can add current, and the output stage can hit its own limit.
+        Check the device under the intended load and verify feedback stability separately.</div>
+        <p class="fig-note">Source &middot; <a href="https://www.ti.com/lit/an/sboa610/sboa610.pdf">TI SBOA610, section 1.2</a>, voltage-feedback amplifiers.</p>
     </div>
 
         <div class="card">
@@ -566,246 +586,58 @@
 
 })();
 
-// ============================================
-// OP-AMP BLOCK DIAGRAM (Canvas-based)
-// ============================================
+// Signal path of one bipolar voltage-feedback design.
 (function() {
-    const canvas = document.getElementById('opamp-block-canvas');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const w = canvas.width, h = canvas.height;
-
-    // Background
-    ctx.fillStyle = '#1a1a2e';
-    ctx.fillRect(0, 0, w, h);
-
-    // Block diagram layout
-    const blockW = 130;
-    const blockH = 70;
-    const startX = 30;
-    const y = 45;
-    const spacing = 150;
-
-    // Helper: draw rounded rectangle
-    function roundedRect(x, y, w, h, r, strokeColor) {
-        ctx.strokeStyle = strokeColor;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(x + r, y);
-        ctx.lineTo(x + w - r, y);
-        ctx.arcTo(x + w, y, x + w, y + r, r);
-        ctx.lineTo(x + w, y + h - r);
-        ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
-        ctx.lineTo(x + r, y + h);
-        ctx.arcTo(x, y + h, x, y + h - r, r);
-        ctx.lineTo(x, y + r);
-        ctx.arcTo(x, y, x + r, y, r);
-        ctx.closePath();
-        ctx.stroke();
-    }
-
-    // Stage 1: Diff Input
-    roundedRect(startX, y, blockW, blockH, 5, '#4fc3f7');
-    ctx.fillStyle = '#4fc3f7';
-    ctx.font = 'bold 12px ui-sans-serif, system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('Diff Pair', startX + blockW/2, y + 22);
-    ctx.fillStyle = '#aaa';
-    ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText('Input Stage', startX + blockW/2, y + 38);
-    ctx.fillStyle = '#666';
-    ctx.font = '8px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText('High Zin, gm conversion', startX + blockW/2, y + 52);
-
-    // Stage 2: Gain
-    roundedRect(startX + spacing, y, blockW, blockH, 5, '#66bb6a');
-    ctx.fillStyle = '#66bb6a';
-    ctx.font = 'bold 12px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText('CE Gain Stage', startX + spacing + blockW/2, y + 22);
-    ctx.fillStyle = '#aaa';
-    ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText('with Miller Comp', startX + spacing + blockW/2, y + 38);
-    ctx.fillStyle = '#666';
-    ctx.font = '8px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText('SR = Itail/Cc', startX + spacing + blockW/2, y + 52);
-
-    // Stage 3: Output
-    roundedRect(startX + spacing*2, y, blockW, blockH, 5, '#ff9800');
-    ctx.fillStyle = '#ff9800';
-    ctx.font = 'bold 12px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText('Push-Pull', startX + spacing*2 + blockW/2, y + 22);
-    ctx.fillStyle = '#aaa';
-    ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText('Output Buffer', startX + spacing*2 + blockW/2, y + 38);
-    ctx.fillStyle = '#666';
-    ctx.font = '8px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText('Low Zout, high drive', startX + spacing*2 + blockW/2, y + 52);
-
-    // Arrows between stages
-    ctx.strokeStyle = '#888';
-    ctx.lineWidth = 2;
-    // Arrow 1
-    ctx.beginPath();
-    ctx.moveTo(startX + blockW + 5, y + blockH/2);
-    ctx.lineTo(startX + spacing - 10, y + blockH/2);
-    ctx.stroke();
-    // Arrowhead
-    ctx.beginPath();
-    ctx.moveTo(startX + spacing - 5, y + blockH/2);
-    ctx.lineTo(startX + spacing - 12, y + blockH/2 - 5);
-    ctx.lineTo(startX + spacing - 12, y + blockH/2 + 5);
-    ctx.closePath();
-    ctx.fillStyle = '#888';
-    ctx.fill();
-
-    // Arrow 2
-    ctx.beginPath();
-    ctx.moveTo(startX + spacing + blockW + 5, y + blockH/2);
-    ctx.lineTo(startX + spacing*2 - 10, y + blockH/2);
-    ctx.stroke();
-    // Arrowhead
-    ctx.beginPath();
-    ctx.moveTo(startX + spacing*2 - 5, y + blockH/2);
-    ctx.lineTo(startX + spacing*2 - 12, y + blockH/2 - 5);
-    ctx.lineTo(startX + spacing*2 - 12, y + blockH/2 + 5);
-    ctx.closePath();
-    ctx.fill();
-
-    // Input labels
-    ctx.fillStyle = '#ccc';
-    ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
-    ctx.textAlign = 'right';
-    ctx.fillText('V+', startX - 10, y + 22);
-    ctx.fillText('V−', startX - 10, y + 52);
-    // Input wires
-    ctx.strokeStyle = '#888';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(startX - 5, y + 18);
-    ctx.lineTo(startX, y + 18);
-    ctx.moveTo(startX - 5, y + 48);
-    ctx.lineTo(startX, y + 48);
-    ctx.stroke();
-
-    // Output
-    ctx.beginPath();
-    ctx.moveTo(startX + spacing*2 + blockW, y + blockH/2);
-    ctx.lineTo(startX + spacing*2 + blockW + 20, y + blockH/2);
-    ctx.stroke();
-    ctx.fillStyle = '#ccc';
-    ctx.textAlign = 'left';
-    ctx.fillText('Vout', startX + spacing*2 + blockW + 25, y + blockH/2 + 4);
-
-    // Title
-    ctx.fillStyle = '#888';
-    ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('Classic 3-Stage Bipolar Op-Amp Architecture (e.g., µA741)', w/2, h - 15);
+    const {INK:c,svg,box,text,line}=GridArt;
+    const host=document.getElementById('dp-stages');
+    host.innerHTML=svg(314,263,'One possible signal path from differential input to load',
+        text(157,19,'Input difference   V+ − V−',{bold:true,color:c.wire}),
+        [26,89,152,215].map(y=>line(157,y,157,y+17,{arrow:'end',color:c.wire})),
+        box(38,44,238,44,['Differential pair and mirror','Steer current to one node'],{color:c.wire,size:14}),
+        box(38,107,238,44,['Voltage gain','Amplify the change at that node'],{color:c.warn,size:14}),
+        box(38,170,238,44,['Output buffer','Supply or absorb load current'],{color:c.ok,size:14}),
+        text(157,250,'Output voltage at the load',{bold:true,color:c.ok}));
 })();
 
-// ============================================
-// THREE-STAGE OP-AMP ARCHITECTURE (detailed)
-// ============================================
+// Ideal charging equivalent, not a literal internal connection to ground.
 (function() {
-    const canvas = document.getElementById('opamp-arch-canvas');
-    if (!canvas || typeof AD === 'undefined') return;
-    const ctx = canvas.getContext('2d');
-    const w = canvas.width, h = canvas.height;
-    const TEK = AD.TEK_COLORS;
-
-    // Background
-    ctx.fillStyle = '#0d1117';
-    ctx.fillRect(0, 0, w, h);
-
-    const blockW = 160, blockH = 80;
-    const startX = 40, y = 50;
-    const spacing = 200;
-
-    // Stage 1: Diff Pair Input
-    AD.roundRect(ctx, startX, y, blockW, blockH, 8, { fill: '#1a2332', stroke: TEK.ch2, lineWidth: 2 });
-    ctx.fillStyle = TEK.ch2;
-    ctx.font = 'bold 13px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('DIFF PAIR', startX + blockW/2, y + 22);
-    ctx.fillStyle = '#fff';
-    ctx.font = '11px monospace';
-    ctx.fillText('INPUT STAGE', startX + blockW/2, y + 40);
-    ctx.fillStyle = '#888';
-    ctx.font = '10px monospace';
-    ctx.fillText('High Zin', startX + blockW/2, y + 56);
-    ctx.fillText('Converts to SE', startX + blockW/2, y + 70);
-
-    // Input labels
-    ctx.fillStyle = '#aaa';
-    ctx.font = '11px monospace';
-    ctx.textAlign = 'right';
-    ctx.fillText('V+', startX - 8, y + 30);
-    ctx.fillText('V-', startX - 8, y + 55);
-    ctx.strokeStyle = '#666';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(startX - 5, y + 27);
-    ctx.lineTo(startX, y + 27);
-    ctx.moveTo(startX - 5, y + 52);
-    ctx.lineTo(startX, y + 52);
-    ctx.stroke();
-
-    // Arrow 1
-    AD.drawArrow(ctx, startX + blockW + 10, y + blockH/2, startX + spacing - 10, y + blockH/2, { color: '#888', headSize: 8 });
-
-    // Stage 2: CE Gain
-    AD.roundRect(ctx, startX + spacing, y, blockW, blockH, 8, { fill: '#1a2332', stroke: TEK.ch4, lineWidth: 2 });
-    ctx.fillStyle = TEK.ch4;
-    ctx.font = 'bold 13px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('CE GAIN', startX + spacing + blockW/2, y + 22);
-    ctx.fillStyle = '#fff';
-    ctx.font = '11px monospace';
-    ctx.fillText('(Miller Comp)', startX + spacing + blockW/2, y + 40);
-    ctx.fillStyle = '#888';
-    ctx.font = '10px monospace';
-    ctx.fillText('Sets GBW', startX + spacing + blockW/2, y + 56);
-    ctx.fillText('SR = Itail/Ccomp', startX + spacing + blockW/2, y + 70);
-
-    // Arrow 2
-    AD.drawArrow(ctx, startX + spacing + blockW + 10, y + blockH/2, startX + 2*spacing - 10, y + blockH/2, { color: '#888', headSize: 8 });
-
-    // Stage 3: Output Buffer
-    AD.roundRect(ctx, startX + 2*spacing, y, blockW, blockH, 8, { fill: '#1a2332', stroke: TEK.ch3, lineWidth: 2 });
-    ctx.fillStyle = TEK.ch3;
-    ctx.font = 'bold 13px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('OUTPUT', startX + 2*spacing + blockW/2, y + 22);
-    ctx.fillStyle = '#fff';
-    ctx.font = '11px monospace';
-    ctx.fillText('BUFFER', startX + 2*spacing + blockW/2, y + 40);
-    ctx.fillStyle = '#888';
-    ctx.font = '10px monospace';
-    ctx.fillText('Low Zout', startX + 2*spacing + blockW/2, y + 56);
-    ctx.fillText('High current drive', startX + 2*spacing + blockW/2, y + 70);
-
-    // Output arrow
-    ctx.strokeStyle = '#666';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(startX + 2*spacing + blockW, y + blockH/2);
-    ctx.lineTo(startX + 2*spacing + blockW + 25, y + blockH/2);
-    ctx.stroke();
-    ctx.fillStyle = '#aaa';
-    ctx.font = '11px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('Vout', startX + 2*spacing + blockW + 30, y + blockH/2 + 4);
-
-    // Title
-    ctx.fillStyle = TEK.ch1;
-    ctx.font = 'bold 12px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('Three-Stage Op-Amp Architecture (µA741 Style)', w/2, 28);
-
-    // Note at bottom
-    ctx.fillStyle = '#666';
-    ctx.font = '10px monospace';
-    ctx.fillText('Ccomp creates dominant pole for stability', w/2, h - 15);
+    const {INK:c,svg,line,text,circle}=GridArt;
+    const el=id=>document.getElementById(id);
+    el('dp-equivalent').innerHTML=ComponentModels.diagram({
+        width:316, height:210, title:'Net charging current into an equivalent compensation capacitor',
+        parts:[
+            {key:'isource',x:98,y:119,label:'I',labelPos:'left'},
+            {key:'capacitor',x:200,y:119,label:'Cc',labelPos:'right',rotate:90},
+            {key:'ground',x:98,y:179},
+            {key:'ground',x:200,y:179},
+            {key:'port',x:275,y:61,label:'Vc',labelPos:'top'}
+        ],
+        wires:[
+            [[98,94],[98,61],[260,61]],
+            [[200,61],[200,94]],
+            [[98,144],[98,169]],
+            [[200,144],[200,169]]
+        ],
+        dots:[[200,61]]
+    });
+    function draw(){
+        const ua=Number(el('dp-drive').value),pf=Number(el('dp-cap').value);
+        el('dp-drive-val').textContent=ua+' µA';
+        el('dp-cap-val').textContent=pf+' pF';
+        const slope=ua/pf, t=Math.min(1,1/slope),x=50+230*t,y=158-110*slope*t;
+        el('dp-slope').textContent=slope.toFixed(2)+' V/µs';
+        el('dp-ramp').innerHTML=svg(316,224,'Capacitor voltage rise for constant net current',
+            text(158,22,'Change in Vc (V)',{bold:true,color:c.wire,size:15}),
+            [0,0.5,1].map(v=>[line(50,158-110*v,280,158-110*v,{color:c.faint}),
+                text(39,162-110*v,v,{anchor:'end'}),text(50+230*v,178,v)]),
+            line(50,48,50,158,{color:c.steel}),
+            line(50,158,x,y,{color:c.wire,width:3,mark:'slew'}),
+            circle(x,y,5,{fill:c.warn}),text(165,195,'Time (µs)'),
+            text(158,217,'Time for 1 V  ·  '+(1000/slope).toFixed(0)+' ns',{bold:true,color:c.warn}));
+    }
+    el('dp-drive').addEventListener('input',draw);
+    el('dp-cap').addEventListener('input',draw);
+    draw();
 })();
 
 // ============================================
@@ -1371,13 +1203,13 @@ Build a simplified 3-stage op-amp (diff input + CE gain + push-pull output):
 <p><strong>What to run:</strong> a <strong>transient run</strong> of 1&nbsp;ms in steps of 1&nbsp;&micro;s.</p>
 <p><strong>Where the simulation stops being the circuit:</strong> the recorded course and companion runs did not establish a DC operating point for this table. Their final iterates had large Kirchhoff residuals, which reject those answers; <strong>failure to converge does not prove that no operating point exists</strong>. It also does not distinguish a wiring error from an unsuitable model or numerical method. The models omit Early voltage, but that alone is not a demonstrated explanation of the failure.</p>
 <p>A transient started from specified initial conditions is a further experiment, not a guaranteed cure. If your simulator supports skipping its initial DC solve, document that setting, record the startup waveform, and check the result again with a smaller time step and another initial state. The 30&nbsp;pF compensation capacitor does not by itself prove stability or an output settling near 0&nbsp;V. Measure slew rate only after a usable initial state has been demonstrated. Reference: <a href="https://ngspice.sourceforge.io/docs/ngspice-manual.pdf" target="_blank" rel="noopener">ngspice user manual, convergence, .TRAN and .IC</a>, for the distinction between an operating-point solve and imposed transient initial conditions.</p>
-<br>With unity-gain feedback, approximately what slew rate (V/µs) do you measure?`,
-            hint: 'Slew rate ≈ Itail / Ccomp. With 100µA and 30pF: SR ≈ 3.3 V/µs.',
+<br>For a constant net charging current of 100 µA into 30 pF, calculate the capacitor slope in V/µs. Compare this estimate with a simulated output only if the circuit settles.`,
+            hint: 'Use the current that actually reaches the capacitor. Divide microamps by picofarads to obtain volts per microsecond.',
             expected: 3.33,
             tolerance: 1,
             unit: 'V/µs',
-            solution: 'SR = Itail/Cc = 100µA/30pF = 3.3 V/µs',
-            explanation: 'This is how op-amps like the 741 work! The compensation cap limits slew rate but ensures stability.'
+            solution: 'dVc/dt = 100 µA / 30 pF ≈ 3.33 V/µs',
+            explanation: 'This is a capacitor charging slope. The output can slew more slowly if another stage limits it. Check loop stability separately.'
         },
         {
             id: 'SIM-M1L3-5',
