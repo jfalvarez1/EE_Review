@@ -27,6 +27,12 @@ check(lessons[4].includes('60990') && !/flows through (?:whoever|the user)|Medic
 // Pin the printed units and one dependent result per slider. Each row gives
 // minimum, default and maximum. test-emc-figures.js checks the underlying models.
 const { open } = require('./test-emc-figures');
+{
+    const usb=open(3).inner('cmchoke-circuit');
+    assert.match(usb,/>USB<\/text>/,'keep the input label off the diode return');
+    assert.match(usb,/>L1 choke<\/text>/,'keep the choke label clear of D+');
+    assert.match(usb,/>Shared core<\/text>/,'keep the core label clear of D−');
+}
 const ranges = [
     [
         ['shield-thick', '0.1 mm|1.0 mm|5.0 mm', 'abs-loss', '13 dB|131 dB|over 200 dB'],
@@ -104,5 +110,36 @@ ranges.forEach((rows, i) => {
     }
 });
 check(lessons[3].includes('surge-checklist') && lessons[3].includes('surge-exercises'), '22-4 preserve study widgets');
+// Measure the live peak in SVG units. Changing the title or y-axis alone cannot pass.
+{
+    const L=open(4), host=()=>L.inner('surge-waveform-figure');
+    const path=(name)=>host().match(new RegExp('<path d="([^"]+)"[^>]+data-mark="'+name+'"'))?.[1];
+    const height=name=>{
+        const d=path(name);
+        assert(d,'missing trace '+name);
+        const coords=d.match(/-?\d+(?:\.\d+)?/g).map(Number), y=coords.filter((_,i)=>i%2);
+        return y[0]-Math.min(...y);
+    };
+    for (const kind of ['surge','esd','eft']) {
+        L.set('surge-type',kind);
+        L.set('surge-vpeak',2000);
+        const start=path('pulse-current');
+        for(const v of [500,2000,2500,4000]){
+            L.set('surge-vpeak',v);
+            for(const mark of kind==='surge'?['pulse-voltage','pulse-current']:['pulse-current']){
+                assert(Math.abs(height(mark)-120*v/4000)<.3,mark+' at '+v);
+            }
+            if(v!==2000)assert.equal(path('start-current'),start);
+        }
+    }
+    L.reset();
+    for(const z of [12,42]){
+        L.set('surge-zsrc',z);
+        assert(!path('pulse-current'),'no calibrated shape for added coupling');
+        const width=Number(host().match(/<rect [^>]*? width="([0-9.]+)"[^>]+data-mark="coupled-peak"/)?.[1]);
+        assert(Math.abs(width-256*2000/z/400)<.1);
+        assert.equal(L.text('surge-ipeak'),+(2000/z).toFixed(2)+' A');
+    }
+}
 assert.deepEqual(failures, []);
 console.log('Module 22: 50 sliders, source, scope and arithmetic checks pass.');

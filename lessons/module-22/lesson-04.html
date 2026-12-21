@@ -24,6 +24,8 @@
             </label>
             <label for="surge-zsrc">Surge coupling (Ω) <select id="surge-zsrc"><option value="2">2</option><option value="12">12</option><option value="42">42</option></select></label>
         </div>
+        <p class="fig-note">Move the test peak. Dashed violet shows the 2 kV starting pulse for the selected family.
+        Voltage and current come from separate tests. With added coupling, compare the estimated peak currents on the bars.</p>
         <div class="ga-figure" id="surge-waveform-figure"></div>
         <div class="kv" aria-live="polite">
             <div class="kv-item"><span class="kv-label">Peak current</span> <span class="kv-value" id="surge-ipeak"></span></div>
@@ -167,7 +169,7 @@
     <div class="sources">
         <h3>Sources</h3>
         <ul>
-            <li><a href="https://www.ti.com/lit/an/slva711/slva711.pdf">TI SLVA711, pp. 2–8</a> covers pulse generators, coupling and terminal measurements.</li>
+            <li><a href="https://www.ti.com/lit/an/slva711/slva711.pdf">TI SLVA711, pp. 2–9</a> covers pulse generators, coupling and terminal measurements.</li>
             <li><a href="https://www.ti.com/lit/ug/slvube1a/slvube1a.pdf">TI SLVUBE1A, table 2</a> gives the contact discharge landmarks.</li>
             <li>Bourns <a href="https://bourns.com/docs/Product-Datasheets/2036.pdf">2036 series, p. 1</a> and <a href="https://bourns.com/docs/product-datasheets/mov20d.pdf">MOV-20D, p. 1</a> give the example sparkover and varistor points.</li>
             <li><a href="https://www.st.com/resource/en/datasheet/smbj70ca.pdf">ST SMBJxxA/CA, DS1283, table 2</a> lists both TVS pulse conditions.</li>
@@ -261,6 +263,37 @@
                 const peak = response((q > 0 ? Math.atanh(w/d) : Math.atan(w/d)) / w);
                 return Array.from({ length: 501 }, (_, i) => [i/5, response(i * 2e-7) / peak]);
             }
+            // Keep the 2 kV calibration on a fixed physical axis for each pulse family.
+            function pulsePlot(name,shape,end,timeUnit,peak,start,unit,color) {
+                const title = name+' · '+Number(peak.toFixed(2))+' '+unit;
+                const channel = unit==='V'?'voltage':'current';
+                const trace = value => shape.map(([t,y])=>[50+256*t/end,168-60*y*value/start]);
+                const changed = peak !== start;
+                return A.svg(320,246,title+' over '+end+' '+timeUnit,
+                    A.text(160,22,title,{color,bold:true}),
+                    [0,1,2].map(i=>[
+                        A.text(41,173-60*i,i*start,{anchor:'end',size:14}),
+                        A.line(50,168-60*i,306,168-60*i,{color:i?K.faint:K.steel})
+                    ]),
+                    [0,.25,.5,.75,1].map(t=>A.line(50+256*t,47,50+256*t,168,{color:K.faint})),
+                    changed && A.poly(trace(start),{color:K.violet,dash:'5 4',width:2,mark:'start-'+channel}),
+                    A.poly(trace(peak),{color,width:2.6,mark:'pulse-'+channel}),
+                    A.text(50,233,'0'), A.text(306,233,end+' '+timeUnit,{anchor:'end'}),
+                    changed && A.line(94,228,120,228,{color:K.violet,dash:'5 4',width:2}),
+                    A.text(165,233,changed?'2 kV start':'At 2 kV start',{size:14,color:changed?K.violet:K.soft}));
+            }
+            function coupledPeak(z,amps) {
+                const bar=(label,y,value,color,mark)=>[
+                    A.text(32,y,label+' · '+Number(value.toFixed(2))+' A',{anchor:'start',color}),
+                    A.rect(32,y+11,256,20,{fill:K.faint}),
+                    A.rect(32,y+11,256*value/400,20,{fill:color,mark})
+                ];
+                return A.svg(320,246,'Estimated short-circuit peaks at '+z+' Ω',
+                    A.text(160,22,'Short peak at '+z+' Ω',{bold:true}),
+                    bar('2 kV start',60,2000/z,K.violet,'coupled-start'),
+                    bar('Selected',133,amps,K.hot,'coupled-peak'),
+                    A.text(32,201,'0 A',{anchor:'start'}), A.text(288,201,'400 A',{anchor:'end'}));
+            }
             const openV = pulse(false), shortI = pulse(true);
             bind(['surge-type', 'surge-vpeak', 'surge-zsrc'], () => {
                 const kind = el('surge-type').value, v = read('surge-vpeak', 'V'), z = val('surge-zsrc');
@@ -272,15 +305,16 @@
                 put('surge-duration', surge ? '50 μs open' : esd ? 'See tail' : '50 ns');
                 put('surge-charge', esd ? +(150e-6*v).toFixed(3) + ' μC' : '—');
                 A.panels('surge-waveform-figure', surge ? [
-                    { svg: plot('Open peak · ' + v + ' V', openV, 100, '100 μs', 1, K.wire),
-                      text: 'Open terminals. Nominal 1.2/50 μs.' },
-                    { svg: plot('Short peak · ' + +amps.toFixed(1) + ' A', shortI, 100, '100 μs', 1, K.hot),
-                      text: z === 2 ? 'Shorted terminals. Nominal 8/20 μs.' : 'Peak estimate only. Shape shown for 2 Ω.' }
+                    { svg: pulsePlot('Open peak',openV,100,'μs',v,2000,'V',K.wire),
+                      text: 'Open generator terminals. Nominal 1.2/50 μs.' },
+                    { svg: z === 2 ? pulsePlot('Short peak',shortI,100,'μs',amps,1000,'A',K.hot) : coupledPeak(z,amps),
+                      text: z === 2 ? 'Shorted terminals. Nominal 8/20 μs.' :
+                          'Peak estimate at '+z+' Ω. Added coupling can change the wave shape. Compare the two bars at this impedance.' }
                 ] : [{
-                    svg: plot((esd ? 'ESD first peak' : 'EFT short') + ' · ' + +amps.toFixed(2) + ' A',
+                    svg: pulsePlot(esd ? 'ESD first peak' : 'EFT short',
                         esd ? [[0,0],[1,1],[30,4/7.5],[60,2/7.5]] : [[0,0],[6.25,1],[53.125,0.5],[100,0]],
-                        esd ? 60 : 100, esd ? '60 ns' : '100 ns', 1, K.hot),
-                    text: esd ? 'Landmarks scaled from 2 kV. The 150 pF gun gives 4 A at 30 ns and 2 A at 60 ns at that setting.' :
+                        esd ? 60 : 100,'ns',amps,esd ? 7.5 : 40,'A',K.hot),
+                    text: esd ? 'Straight lines join the scaled landmarks. At 2 kV the current is 4 A at 30 ns and 2 A at 60 ns.' :
                         'One idealised pulse from a 50 Ω source. Width is measured at half height.'
                 }]);
             });
