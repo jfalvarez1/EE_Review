@@ -1,0 +1,32 @@
+'use strict';
+const assert=require('assert'), fs=require('fs'), vm=require('vm');
+const {createLessonContext,extractScripts}=require('./validate-schematics');
+const html=fs.readFileSync('lessons/module-07/lesson-11.html','utf8');
+assert(html.includes('mos-soa') && !html.includes('100µs'));
+assert(html.includes('13.7 / 16.5') && html.includes('17.1 / 22.2'));
+const {context,document}=createLessonContext(html);
+const el=id=>document.getElementById('mos-'+id);
+const values={id:10,rds:0.01,qg:50e-9,fsw:100000,vbus:48,edges:25};
+for(const [id,value] of Object.entries(values))el(id).value=String(value);
+context.AD.parseNumValue=Number;
+for(const code of extractScripts(html))vm.runInContext(code,context);
+for (const ns of [5,100,25]) {
+    el('edges').value=String(ns);
+    el('edges')._listeners.get('input').forEach(f=>f());
+    assert.strictEqual(el('edges-val').textContent,ns+' ns');
+    const model=context.calculateMOSFET();
+    const power=0.5 + 240*100000*ns*1e-9;
+    assert(Math.abs(model.pDevice-power)<1e-9);
+    assert(Math.abs(model.pGate-0.05)<1e-9);
+    assert(Math.abs(model.fom-500)<1e-9);
+    assert(Math.abs(model.deltaT-40*power)<1e-9);
+    assert(el('bars').innerHTML.includes('<svg'));
+}
+el('fsw').value='0';
+assert.equal(context.calculateMOSFET().pGate,0);
+el('qg').value='-1';
+assert.equal(context.calculateMOSFET(),null);
+assert(el('soa').innerHTML.includes('Short pulse'));
+const css=fs.readFileSync('assets/styles.css','utf8');
+assert(/#lesson-content \.card > canvas\s*\{[^}]*max-width:\s*100%/.test(css));
+console.log('PASS - SOA labels, gate charge units, separate drive loss, device heating and desktop canvas sizing.');
