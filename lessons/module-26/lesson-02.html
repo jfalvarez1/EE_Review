@@ -133,8 +133,8 @@
             i<2 && line(150,47+61*i,150,70+61*i,K.ok,'end')
         ]));
     }
-    function bars(title, rows) {
-        const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
+    function bars(title, rows, limit) {
+        const max = limit || Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
         return art(title, txt(150,21,title), rows.map(([name,x,unit],i)=>[
             txt(150,53+62*i,name+'   '+Number(x.toPrecision(4))+' '+unit),
             A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:i?K.warn:K.wire})
@@ -216,16 +216,37 @@
         view(2,panel(art('String voltage allocation',txt(150,22,'Rail voltage budget'),A.rect(20,53,260*leds*vf/bus,40,{fill:K.wire}),
             A.rect(20+260*leds*vf/bus,53,260*head/bus,40,{fill:K.warn}),txt(150,124,leds+' LEDs · '+(leds*vf).toFixed(1)+' V',K.wire),
             txt(150,151,'Sink · '+head+' V',K.warn)),'The worst string sets the rail','Other sinks absorb any extra voltage.'),
-            panel(bars('Output power split',[['LEDs',leds*vf*out,'W'],['Sinks',head*out,'W']]),'Electrical input to the LEDs','Only part of it becomes light.'));
+            panel(bars('Output power split',[['LEDs',leds*vf*out,'W'],['Sinks',head*out,'W']],51),'Electrical input to the LEDs','Both bars span 0 to 51 W. Only part of the LED power becomes light.'));
+        // Clip the last period in time, retaining exact switching edges
+        // and triangle peaks even when the requested pulse is very short.
+        function repeat(cycles,period){
+            const points=[];
+            for(let i=0;i<cycles;i++)for(const [t,y] of period){
+                const x=(i+t)/cycles;
+                if(x>1){
+                    const [u,v]=points.at(-1);
+                    if(u<1)points.push([1,v+(y-v)*(1-u)/(x-u)]);
+                    return points;
+                }
+                points.push([x,y]);
+            }
+            return points;
+        }
+        const gate=(cycles,d,high)=>repeat(cycles,d===1?[[0,high],[1,high]]:[[0,high],[d,high],[d,0],[1,0]]);
+        const coil=(cycles,d,i)=>repeat(cycles,[[0,0.85*i],[d,1.15*i],[1,0.85*i]]);
+        const startBus=7*3.2+1.5, startDuty=1-12/startBus, startAmps=startBus*0.08*4/(12*0.88);
         view(3,panel(plot('Ideal boost duty (%)','0 V',bus.toFixed(1)+' V','0','100',x=>1-x,clip(vin/bus)),
             'Vary input voltage',valid?'The dot is the chosen input.':'Outside the range. The dot stops at zero duty.'),
-            panel(valid?trace('Inductor ripple around mean',[t=>t<duty?2*t/duty-1:1-2*(t-duty)/(1-duty)],(1000/f).toFixed(2)+' µs per cycle'):
-                flow('Need a different converter',['Input at or above target','No positive boost duty','Check a step-down path']),
-            'One switching interval',valid?'Rises during on-time. Extrema are ±15% around the mean.':'The boost diode permits forward feed.'));
-        view(4,panel(art('PWM dimming command',txt(150,23,'One dimming cycle'),line(24,136,276,136,K.steel),
-            A.rect(24,49,252*dim,86,{fill:K.water,color:K.wire}),txt(150,165,on.toFixed(1)+' µs on')),
-            'PWM at fixed amplitude','The shaded width is on-time.'),
-            panel(bars('Current per string',[['Pulse',ma,'mA'],['Average',ma*dim,'mA']]),'Equal-area comparison','Ideal analog dimming would supply the lower current continuously.'));
+            panel(valid?A.scope('Boost switch and inductor current','Time   0 to 5 µs',[
+                {label:'Switch on',unit:'0 or 1',points:gate(f/200,duty,1),reference:gate(3,startDuty,1)},
+                {label:'Inductor',unit:'A',points:coil(f/200,duty,amps),reference:coil(3,startDuty,startAmps)}
+            ]):flow('Need a different converter',['Input at or above target','No positive boost duty','Check a step-down path']),
+            'Inductor ripple',valid?'Dashed violet shows the initial 600 kHz setting. Current rises during on-time. The calculated inductance changes to keep the ripple at ±15% of mean current.':'The boost diode permits forward feed.'));
+        view(4,panel(A.scope('Dimming pulses and LED current','Time   0 to 10 ms',[
+            {label:'Enable',unit:'0 or 1',points:gate(rate/100,dim,1),reference:gate(2,0.2,1)},
+            {label:'String current',unit:'mA',range:[0,150],points:gate(rate/100,dim,ma),reference:gate(2,0.2,80)}
+        ]),'Pulse width and rate','Dashed violet shows 20% duty at 200 Hz and 80 mA. Raising the rate shortens each pulse at fixed duty. Narrow pulses can be thinner than a pixel. Use the on-time readout.'),
+            panel(bars('Current per string',[['Pulse',ma,'mA'],['Average',ma*dim,'mA']],150),'Compare with continuous current','Both bars span 0 to 150 mA. Ideal analog dimming would supply the lower current continuously.'));
     }
     ranges.forEach(id => el(id).addEventListener('input', draw));
 

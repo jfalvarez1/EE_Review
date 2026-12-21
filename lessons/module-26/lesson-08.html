@@ -212,10 +212,30 @@
                         [[150,264],[150,275]]
                     ], dots: [[150,119]]
                 }),'One inverter leg','A separate floating driver commands QH. Repeat this leg for each phase.'));
-        view(2,panel(trace('Three phase duty references',[0,1,2].map(k=>x=>command(x)[k]),(1000/f).toFixed(2)+' ms · one electrical turn'),
-            'A cyan, B amber, C violet','Centre is 50% duty. Full excursion reaches 0% and 100%.'),
-            panel(trace('Line command A minus B',[x=>(command(x)[0]-command(x)[1])/2],'Normalized to 48 V bus'),
-            'Average over each PWM cycle','Zero-sequence offsets disappear in a line difference.'));
+        const turn=x=>command(x*f/50);
+        function pulses(kHz,hz,phase){
+            const n=kHz/10, points=[];
+            for(let j=0;j<n;j++){
+                const rise=j/n;
+                const width=(1+phase(rise*hz/10000))/2;
+                const fall=(j+width)/n;
+                if(fall>=1){points.push([rise,1],[1,1]);break;}
+                points.push([rise,1],[fall,1],[fall,0],[Math.min(1,(j+1)/n),0]);
+            }
+            return points;
+        }
+        function start(t){
+            const abc=[0,-1,1].map(k=>0.8*2/Math.sqrt(3)*Math.sin(2*pi*(t+k/3)));
+            return abc[0]-(Math.max(...abc)+Math.min(...abc))/2;
+        }
+        const lineAB=fn=>Array.from({length:481},(_,i)=>[i/480,fn(i/480)]);
+        view(2,panel(trace('Three phase duty references',[0,1,2].map(k=>x=>turn(x)[k]),'0 to 20 ms'),
+            'A cyan, B amber, C violet','Centre is 50% duty. Full excursion reaches 0% and 100%. The time window covers one electrical turn at 50 Hz.'),
+            panel(A.scope('Average line voltage and phase A pulses at separate time scales','Top 20 ms  ·  Bottom 100 µs',[
+                {label:'Mean A minus B',unit:'V',range:[-48,48],points:lineAB(x=>24*(turn(x)[0]-turn(x)[1])),
+                    reference:lineAB(x=>24*0.8*2/Math.sqrt(3)*(Math.sin(2*pi*x)-Math.sin(2*pi*(x-1/3))))},
+                {label:'A high side',unit:'0 or 1',range:[0,1],points:pulses(carrier,f,x=>command(x)[0]),reference:pulses(20,50,start)}
+            ]),'Two time scales','Gold follows the average line voltage over 20 ms. Cyan expands the first 100 µs of phase A switching. Each pulse samples duty at its leading edge. Dashed violet shows the initial space-vector case at 50 Hz with a 20 kHz carrier.'));
         view(3,panel(bars('ADC swing budget',[['Demand',swing,'V'],['Available',ref/2,'V']]),'Check both polarities','Full-scale demand leaves no error margin.'),
             panel(art('Sampling window',txt(150,24,'Low switch conducting'),block(24,48,252,59),A.rect(25,49,77,57,{fill:K.hot}),A.rect(102,49,173,57,{fill:K.water}),
                 txt(189,83,'Sample here'),txt(150,151,'Blanking and settling first',K.hot)),

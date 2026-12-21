@@ -250,4 +250,15 @@ for(let n=1;n<=10;n++) {
 }
 if(errors.length) throw Error(errors.join('\n'));
 assert.strictEqual(count,114);
+// The drawing must respond in physical coordinates even when the shape is periodic.
+for(const [lesson,host,control,value] of [[2,"picture-4","led-rate",400],[2,"picture-3","boost-fsw",400],[8,"picture-2","elec-freq",100],[8,"picture-2","pwm-freq",30],[10,"picture-2","load-power",100]]){
+    const page=open(lesson);
+    const traces=()=>Array.from(page.inner(host).matchAll(/<path d="([^"]+)"/g),p=>p[1]).join('|');
+    const start=traces();
+    page.set(control,value);
+    assert.notEqual(traces(),start,control+' must redraw the signal');
+    assert.deepStrictEqual(faults(page.inner(host).match(/<svg [\s\S]*?<\/svg>/)[0]),[]);
+    page.reset();
+    assert.equal(traces(),start,control+' must return to its starting trace');
+}
 console.log('Module 26 passed: '+count+' ranges, '+answers.flat().length+' independent quiz answers and '+figures+' drawings.');

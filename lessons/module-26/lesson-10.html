@@ -170,8 +170,8 @@
             i<2 && line(150,47+61*i,150,70+61*i,K.ok,'end')
         ]));
     }
-    function bars(title, rows) {
-        const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
+    function bars(title, rows, limit) {
+        const max = limit || Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
         return art(title, txt(150,21,title), rows.map(([name,x,unit],i)=>[
             txt(150,53+62*i,name+'   '+Number(x.toPrecision(4))+' '+unit),
             A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:i?K.warn:K.wire})
@@ -226,9 +226,14 @@
             'Power factor correction (PFC)','At 300 W the nominal 24 V output current is 12.5 A.'),
             panel(flow('Control signal path',['Voltage error sets amplitude','Line shape sets current target','Current error sets switch duty']),
             'Input control','The output-side regulator acts on the isolated stage.'));
-        view(2,panel(trace('Ideal voltage and current',[t=>Math.sin(2*pi*t)/(1+h),t=>(Math.sin(2*pi*t)-h*Math.sin(6*pi*t))/(1+h)],'One line cycle'),
-            'Voltage cyan, current amber','Equal normalized fundamentals. The third harmonic changes the shape.'),
-            panel(bars('Current components',[['Fundamental',power/ac,'A'],['Third',h*power/ac,'A']]),'RMS components','Add orthogonal harmonics in quadrature.'));
+        const cycle=fn=>Array.from({length:401},(_,j)=>[j/400,fn(2*pi*j/400)]);
+        const voltage=rms=>cycle(x=>rms*Math.SQRT2*Math.sin(x));
+        const input=(watts,rms,third)=>cycle(x=>Math.SQRT2*watts/rms*(Math.sin(x)-third*Math.sin(3*x)));
+        view(2,panel(A.scope('Mains sine and model current','One line cycle  ·  0 to 360°',[
+            {label:'Line voltage',unit:'V',points:voltage(ac),reference:voltage(120)},
+            {label:'Input current',unit:'A',points:input(power,ac,h),reference:input(200,120,0.05)}
+        ]),'From voltage to current','Gold shows the voltage. Cyan shows the in-phase current plus the selected third harmonic. Dashed violet marks 120 V RMS, 200 W and 5% third harmonic. Compare the peaks at two different powers.'),
+            panel(bars('Current components',[['Fundamental',power/ac,'A'],['Third',h*power/ac,'A']],4),'RMS components','Both bars span 0 to 4 A. Add orthogonal harmonics in quadrature.'));
         const maxRipple=Math.ceil(rippleAt(200));
         view(3,panel(ComponentModels.diagram({
                     width: 300, height: 211, title: "Boost power stage",
@@ -278,8 +283,10 @@
             'Primary-side equivalent','Rac represents the reflected load. The actual transformer and secondary are outside this model.'),
             panel(plot('Tank gain (V/V)','0.2 fr','2 fr','0',ceiling,x=>tank(0.2+1.8*x)/ceiling,0.8/1.8),
             'Frequency divided by fr','The dot is series resonance. Transformer turns ratio is excluded.'));
-        view(5,panel(trace('Instantaneous input power',[x=>-Math.cos(4*pi*x)],'One line cycle · mean at centre'),
-            'Two energy pulses','The centre line is mean power. The trough is zero.'),
+        view(5,panel(A.scope('Ideal sinusoidal case without harmonics','One line cycle  ·  0 to 360°',[
+            {label:'Mean input power',unit:'W',range:[0,600],points:[[0,power],[1,power]],reference:[[0,200],[1,200]]},
+            {label:'Instantaneous power',unit:'W',range:[0,600],points:cycle(x=>power*(1-Math.cos(2*x))),reference:cycle(x=>200*(1-Math.cos(2*x)))}
+        ]),'Two energy pulses','Assume sinusoidal current for this separate model. Instantaneous power goes from zero to twice the mean. Dashed violet shows the 200 W start.'),
             panel(bars('Bus energy demand',[['Step',missing,'J'],['Hold-up',6,'J']]),'Compare two separate events','Assumes constant missing power over each interval.'));
         view(6,panel(bars('Power loss by stage',[['Input',pin-stage,'W'],['LLC + aux',stage-watts,'W']]),'Estimated contributions','Each term depends on its stated assumptions.'),
             panel(flow('Verification sequence',['Check energy and losses','Measure thermal limits','Verify line harmonics']),'Before claiming performance','Separate the electrical model from compliance testing.'));
