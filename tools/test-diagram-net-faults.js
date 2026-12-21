@@ -58,4 +58,18 @@ const opamp = {
 test(opamp);
 test({...opamp,wires:[...opamp.wires, [[80,130],[80,150]]]},'SHORT');
 test({...opamp,wires:[...opamp.wires.slice(0,2),[[163,140],[205,140]]]},'FLOATING PIN');
-console.log('Circuit mutations passed: opens, shorts, op-amp polarity nets, diagonals and unresolved data.');
+for (const key of ['npn','pnp']) {
+    const q = {
+        parts: [
+            {key,x:100,y:100}, {key:'port',x:20,y:100,rotate:180},
+            {key:'port',x:180,y:50}, {key:'port',x:180,y:150}
+        ],
+        wires: [[[35,100],[75,100]],[[115,65],[115,50],[165,50]],[[115,135],[115,150],[165,150]]]
+    };
+    const add = path => ({...q,wires:[...q.wires,path]});
+    test(q);
+    test(add([[50,100],[50,50],[115,50]])); // A diode-connected BJT is legal.
+    test(add([[50,100],[50,150],[115,150]]),'SHORT');
+    test(add([[135,50],[135,150]]),'SHORT');
+}
+console.log('Circuit mutations passed: opens, shorts, op-amp inputs, BJT emitter paths, diagonals and unresolved data.');

@@ -69,12 +69,45 @@ function modelIssues({spec, svg}) {
     if (!svg.includes('<svg') || /NaN|Infinity|undefined/.test(svg))
         found.push({type:'invalid_svg',message:'Malformed rendered circuit'});
     const boxes = [];
-    for (const [,attrs,label] of svg.matchAll(/<text\b([^>]*)>([^<]*)<\/text>/g)) {
+    // The component kit emits local text (e.g. both op-amp signs) inside
+    // transformed symbol groups. Compose the same affine maps as the SVG.
+    const identity = [1,0,0,1,0,0];
+    const compose = ([a,b,c,d,e,f],[A,B,C,D,E,F]) =>
+        [a*A+c*B,b*A+d*B,a*C+c*D,b*C+d*D,a*E+c*F+e,b*E+d*F+f];
+    function transform(parent,attrs) {
+        const value = /\btransform="([^"]*)"/.exec(attrs)?.[1];
+        if (!value) return parent;
+        let t=parent;
+        for (const [,name,args] of value.matchAll(/(\w+)\(([^)]*)\)/g)) {
+            const p=args.trim().split(/[,\s]+/).map(Number);
+            const [x,y]=p;
+            if (name==='translate') t=compose(t,[1,0,0,1,x,y??0]);
+            else if (name==='scale') t=compose(t,[x,0,0,y??x,0,0]);
+            else if (name==='rotate' && p.length===1) {
+                const rad=x*Math.PI/180, c=Math.cos(rad), s=Math.sin(rad);
+                t=compose(t,[c,s,-s,c,0,0]);
+            } else throw Error('Unsupported symbol transform: '+value);
+        }
+        return t;
+    }
+    const stack=[identity];
+    for (const [tag,group,attrs,label] of svg.matchAll(/<g\b([^>]*)>|<\/g>|<text\b([^>]*)>([^<]*)<\/text>/g)) {
+        if (tag==='</g>') { stack.pop(); continue; }
+        if (group!==undefined) {
+            if (!tag.endsWith('/>')) stack.push(transform(stack.at(-1),group));
+            continue;
+        }
         const attr = k => new RegExp('\\b'+k+'="([^"]*)"').exec(attrs)?.[1];
         const x=+attr('x'), y=+attr('y'), size=+attr('font-size'), anchor=attr('text-anchor');
         const w=size * Array.from(label).length * 0.56;
-        const left=x - (anchor==='middle' ? w/2 : anchor==='end' ? w : 0);
-        const right=left+w, top=y-0.85*size, bottom=y+0.18*size;
+        const x0=x - (anchor==='middle' ? w/2 : anchor==='end' ? w : 0);
+        const [a,b,c,d,e,f]=transform(stack.at(-1),attrs);
+        const xs=[], ys=[];
+        for (const u of [x0,x0+w]) for (const v of [y-0.85*size,y+0.18*size]) {
+            xs.push(a*u+c*v+e);
+            ys.push(b*u+d*v+f);
+        }
+        const left=Math.min(...xs), right=Math.max(...xs), top=Math.min(...ys), bottom=Math.max(...ys);
         if (!Number.isFinite(left+right+top+bottom) || left<0 || right>spec.width || top<0 || bottom>spec.height)
             found.push({type:'text_edge', message:label});
         for (const b of boxes) {

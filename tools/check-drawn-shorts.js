@@ -32,6 +32,7 @@ const path = require('path');
 
 process.chdir(path.dirname(__dirname));
 const { render } = require('./test-diagram-geometry');
+const { checkDrawings } = require('./check-diagram-nets');
 
 const TOL = 1.5;
 
@@ -100,10 +101,17 @@ function walk(dir, out = []) {
 }
 
 const failures = [];
-let drawings = 0, transistors = 0;
+let drawings = 0, transistors = 0, models = 0, modelBJTs = 0;
 for (const file of walk('lessons')) {
-    const { figures } = render(file);
+    const { figures } = render(file, undefined, true);
     for (const [id, figure] of figures) {
+        if (figure.spec) {
+            models++;
+            modelBJTs += figure.spec.parts.filter(p => p.key === 'npn' || p.key === 'pnp').length;
+            for (const f of checkDrawings(file+' #'+id,[figure.spec]).findings)
+                failures.push(f.tag+': '+f.kind+' '+f.msg);
+            continue;
+        }
         if (!figure.wires || !figure.wires.length) continue;
         drawings++;
         transistors += bipolar(figure).length;
@@ -117,6 +125,7 @@ for (const file of walk('lessons')) {
 // An empty sweep must not read as a clean one.
 assert(drawings > 150 && transistors > 50, `swept only ${drawings} drawings and ${transistors} transistors`);
 
+assert(models > 0 && modelBJTs > 0, 'no component-model transistor drawings were inspected');
 if (failures.length) {
     console.log(`FAIL - ${failures.length} faults in how drawings are joined:`);
     failures.forEach(f => console.log('  ' + f));
@@ -129,4 +138,4 @@ const [, q2, q3] = bipolar(figure).map(q => q.terminals);
 figure.wire([[q2.base.x, q2.base.y], [q2.base.x, q2.collector.y], [q2.collector.x + 10, q2.collector.y], [q2.collector.x + 10, q3.emitter.y]]);
 assert.equal(shorted(figure).length > 0, true, 'the original short was not detected');
 
-console.log(`PASS - ${transistors} transistors in ${drawings} drawings, none shorted by a wire; the mirrors are wired as they should be.`);
+console.log(`PASS - ${transistors+modelBJTs} transistors in ${drawings+models} drawings (${models} component models), none shorted by a wire; the mirrors are wired as they should be.`);

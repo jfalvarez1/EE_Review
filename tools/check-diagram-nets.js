@@ -387,12 +387,21 @@ function checkDrawings(file, specs) {
             if (!pins) continue;
             // Passive terminals and opposite op-amp inputs must belong to
             // distinct nets. Output-to-minus feedback is valid for a follower.
-            if (!['resistor','capacitor','inductor','diode','opamp'].includes(part.key)) continue;
+            const bipolar = part.key === 'npn' || part.key === 'pnp';
+            if (!bipolar && !['resistor','capacitor','inductor','diode','opamp'].includes(part.key)) continue;
             const roots = pins.map(pin => uf.find(key(pin.x,pin.y)));
-            if (roots[0] === roots[1]) findings.push({
-                tag, kind: 'SHORT', msg: (part.label || part.key) + ' at (' + part.x + ',' + part.y +
-                    ') connects ' + pins[0].name + ' to ' + pins[1].name + ' through wires'
-            });
+            // A collector-base tie makes a diode. An emitter shunt defeats the stage.
+            const pairs = bipolar ? [['emitter','base'],['emitter','collector']] :
+                [[pins[0].name,pins[1].name]];
+            for (const [from,to] of pairs) {
+                const i = pins.findIndex(pin=>pin.name===from);
+                const j = pins.findIndex(pin=>pin.name===to);
+                if (i<0 || j<0) throw Error('Missing pins on '+part.key);
+                if (roots[i] === roots[j]) findings.push({
+                    tag, kind: 'SHORT', msg: (part.label || part.key) + ' at (' + part.x + ',' + part.y +
+                        ') connects ' + from + ' to ' + to + ' through wires'
+                });
+            }
         }
 
         // ---- floating pins

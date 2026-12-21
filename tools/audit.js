@@ -47,6 +47,7 @@ const GATING = [
     ['test-astra-module-06.js', 'MOSFET pin orientation, gate references, SOA and diode paths'],
     ['test-astra-module-07.js', 'MOSFET overlap, FOM units, heating, SOA limits and canvas containment'],
     ['test-astra-module-11.js', 'EMI rise time, load power and buck frequency tradeoffs'],
+    ['test-astra-module-16.js', 'Baxandall feedback and 27 response values'],
     ['test-astra-module-05.js', 'BJT bias, matched-pair polarity, steering current, LED drive and derating'],
     ['test-astra-module-28.js', 'Mic preamp input polarity, feedback, subtraction and noise controls'],
     ['test-astra-module-25.js', 'System design cases, diagrams, prediction controls and quiz units'],
