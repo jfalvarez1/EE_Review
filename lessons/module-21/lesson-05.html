@@ -1,800 +1,334 @@
-<!-- Module 21, Lesson 5 -->
-    <div class="lesson-content" data-module="21" data-lesson="5">
-        <div class="card">
-            <h2>RF Filter Design</h2>
-            <p>RF filters are critical components that select desired frequencies while rejecting unwanted signals, harmonics, and interference. Understanding filter design enables proper frequency channelization, image rejection, and spectral compliance in RF systems.</p>
-
-            <div class="kv">
-                <div class="kv-item"><span class="kv-label">Purpose:</span><span class="kv-value">Select/reject specific frequency bands</span></div>
-                <div class="kv-item"><span class="kv-label">Types:</span><span class="kv-value">Low-pass, High-pass, Band-pass, Band-stop (Notch)</span></div>
-                <div class="kv-item"><span class="kv-label">Technologies:</span><span class="kv-value">LC, Crystal, SAW, BAW, Ceramic, Cavity</span></div>
-                <div class="kv-item"><span class="kv-label">Key Specs:</span><span class="kv-value">Insertion loss, bandwidth, selectivity, return loss</span></div>
-            </div>
-
-            <div class="notice">
-                <strong>Filter Trade-offs:</strong> Sharper roll-off requires more poles (complexity), which increases insertion loss and group delay variation. Choose the minimum order that meets requirements.
-            </div>
+<div class="lesson-content" data-module="21" data-lesson="5">
+    <div class="card">
+        <h2>RF Filter Design</h2>
+        <div id="picture-1"></div>
+        <p>A low-pass filter passes slow changes and attenuates high frequencies. Response here means amplitude in dB relative to the passband reference. Butterworth has flat magnitude near DC. Chebyshev trades 0.5 dB passband ripple for a steeper transition. Bessel prioritizes flat delay near DC.</p>
+        <div class="controls">
+            <label for="filter-type">Response <select id="filter-type"><option value="butterworth">Butterworth</option><option value="chebyshev">Chebyshev (0.5 dB ripple)</option><option value="bessel">Bessel</option></select></label>
+            <label for="filter-order">Prototype order <input type="range" id="filter-order" min="1" max="7" step="1" value="3"><span id="filter-order-val" class="range-value"></span></label>
+            <label for="cutoff-freq">Reference frequency (MHz) <input type="range" id="cutoff-freq" min="100" max="1000" step="50" value="500"><span id="cutoff-freq-val" class="range-value"></span></label>
         </div>
-
-        <div class="card">
-            <h3>Filter Response Types</h3>
-
-            <table>
-                <thead>
-                    <tr><th>Response</th><th>Passband</th><th>Stopband</th><th>Transition</th><th>Group Delay</th></tr>
-                </thead>
-                <tbody>
-                    <tr><td>Butterworth</td><td>Maximally flat</td><td>Monotonic</td><td>Moderate</td><td>Moderate variation</td></tr>
-                    <tr><td>Chebyshev I</td><td>Equiripple</td><td>Monotonic</td><td>Steeper</td><td>Larger variation</td></tr>
-                    <tr><td>Chebyshev II</td><td>Monotonic</td><td>Equiripple</td><td>Steeper</td><td>Moderate</td></tr>
-                    <tr><td>Elliptic (Cauer)</td><td>Equiripple</td><td>Equiripple</td><td>Steepest</td><td>Largest variation</td></tr>
-                    <tr><td>Bessel</td><td>Gradual roll-off</td><td>Monotonic</td><td>Gentlest</td><td>Flattest (linear phase)</td></tr>
-                </tbody>
-            </table>
-
-            <h4>Selection Guidelines</h4>
-            <ul>
-                <li><strong>Butterworth:</strong> General purpose, no ripple, good for wideband applications</li>
-                <li><strong>Chebyshev:</strong> When selectivity matters more than passband flatness</li>
-                <li><strong>Elliptic:</strong> Maximum selectivity with minimum order (most efficient)</li>
-                <li><strong>Bessel:</strong> When preserving signal waveform is critical (pulse applications)</li>
-            </ul>
+        <div class="kv" aria-live="polite">
+            <div class="box">Selected edge <strong id="corner"></strong></div>
+            <div class="box">One octave above <strong id="edge"></strong></div>
+            <div class="box">Butterworth loss there <strong id="octave"></strong></div>
         </div>
+        <p><strong>Try it.</strong> Compare the designs at normalized frequency one. The Chebyshev reference is its ripple edge. The other two use the half-power frequency.</p>
+        <details><summary>Can the far-out slope predict edge loss?</summary><p>Only far above cutoff does an all-pole low-pass approach 20 dB per decade per pole. The exact Butterworth loss is 10 log₁₀(1 + x²ⁿ) where x is frequency divided by cutoff.</p></details>
+    </div>
 
-        <div class="card">
-            <h3>Interactive: Filter Response Comparison</h3>
-            <p>Magnitude, phase and group delay are calculated from the same analog prototype poles. Butterworth and Bessel are normalized to half power (−3.0103 dB) at fc; Chebyshev uses a 0.5 dB passband edge at fc. Curves describe ideal filters, excluding component loss and parasitics. See <a href="https://www.analog.com/media/en/training-seminars/tutorials/MT-224.pdf" target="_blank" rel="noopener">ADI MT-224</a> and <a href="https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.besselap.html" target="_blank" rel="noopener">Bessel prototype normalization</a>.</p>
-
-            <div class="controls">
-                <label>Filter Type:
-                    <select id="filter-type">
-                        <option value="butterworth">Butterworth</option>
-                        <option value="chebyshev">Chebyshev (0.5 dB ripple)</option>
-                        <option value="bessel">Bessel</option>
-                    </select>
-                </label>
-                <label>Order: <input type="range" id="filter-order" min="1" max="7" step="1" value="3"> <span id="filter-order-val">3</span></label>
-                <label>Cutoff / passband edge: <input type="range" id="cutoff-freq" min="100" max="1000" step="50" value="500"> <span id="cutoff-freq-val">500 MHz</span></label>
-            </div>
-
-            <div class="canvas-wrap">
-                <canvas id="response-canvas" width="980" height="330"></canvas><canvas id="filter-phase-canvas" width="980" height="270"></canvas><canvas id="filter-delay-canvas" width="980" height="270"></canvas>
-            </div>
-
-            <div class="kv">
-                <div class="kv-item"><span class="kv-label">-3 dB Bandwidth:</span><span id="bw-3db" class="kv-value">500 MHz</span></div>
-                <div class="kv-item"><span class="kv-label">Roll-off Rate:</span><span id="rolloff" class="kv-value">60 dB/decade</span></div>
-                <div class="kv-item"><span class="kv-label">Stopband @ 2×fc:</span><span id="stopband-atten" class="kv-value">-36 dB</span></div>
-                <div class="kv-item"><span class="kv-label">Group Delay @ fc:</span><span id="group-delay" class="kv-value">1.2 ns</span></div>
-            </div>
+    <div class="card">
+        <h3>Phase and group delay</h3>
+        <div id="picture-2"></div>
+        <p>Group delay is the negative slope of unwrapped phase in radians against angular frequency. A constant delay shifts the waveform in time. Delay variation across occupied bandwidth can distort the envelope.</p>
+        <div class="kv" aria-live="polite">
+            <div class="box">Group delay at reference <strong id="delay"></strong></div>
+            <div class="box">Unwrapped phase there <strong id="angle"></strong></div>
         </div>
+        <p><strong>Try it.</strong> Double the reference frequency above. At the same normalized position the delay in seconds halves.</p>
+        <details><summary>Why unwrap phase?</summary><p>A display jumping from −180° to +180° has not introduced a physical time jump. Unwrap before differentiating and check frequency spacing. A deep transmission null can make phase unreliable.</p></details>
+    </div>
 
-        <div class="card">
-            <h3>LC Filter Design</h3>
-            <p>Lumped-element LC filters are fundamental building blocks for RF filtering at frequencies up to a few GHz.</p>
-
-            <h4>Normalized Prototype Values</h4>
-            <p>Filter design starts with normalized low-pass prototypes (g-values), then scales to desired frequency and impedance.</p>
-
-            <div class="formula">
-                <p><strong>Scaling:</strong></p>
-                <p>L = g × Z₀ / (2π × fc)</p>
-                <p>C = g / (Z₀ × 2π × fc)</p>
-                <p>where g = normalized element value, Z₀ = characteristic impedance, fc = cutoff frequency</p>
-            </div>
-
-            <h4>Butterworth g-values (3rd order)</h4>
-            <div class="kv">
-                <div class="kv-item"><span class="kv-label">g₁:</span><span class="kv-value">1.000</span></div>
-                <div class="kv-item"><span class="kv-label">g₂:</span><span class="kv-value">2.000</span></div>
-                <div class="kv-item"><span class="kv-label">g₃:</span><span class="kv-value">1.000</span></div>
-                <div class="kv-item"><span class="kv-label">g₄:</span><span class="kv-value">1.000 (load)</span></div>
-            </div>
+    <div class="card">
+        <h3>Build a terminated ladder</h3>
+        <div id="picture-3"></div>
+        <p>For a Butterworth prototype use gk = 2 sin((2k − 1)π/(2n)). Starting with a shunt capacitor, alternate C = gk/(2πfR) and series L = gkR/(2πf). R is the common real source and load resistance.</p>
+        <div class="controls">
+            <label for="lc-order">Ladder order <input type="range" id="lc-order" min="2" max="5" step="1" value="3"><span id="lc-order-val" class="range-value"></span></label>
+            <label for="lc-fc">Cutoff (MHz) <input type="range" id="lc-fc" min="50" max="500" step="10" value="100"><span id="lc-fc-val" class="range-value"></span></label>
+            <label for="lc-z0">Termination (Ω) <input type="range" id="lc-z0" min="25" max="100" step="5" value="50"><span id="lc-z0-val" class="range-value"></span></label>
         </div>
-
-        <div class="card">
-            <h3>Interactive: LC Low-Pass Filter Designer</h3>
-            <p>Design a Butterworth low-pass filter with calculated component values.</p>
-
-            <div class="controls">
-                <label>Order: <input type="range" id="lc-order" min="2" max="5" step="1" value="3"> <span id="lc-order-val">3</span></label>
-                <label>Cutoff Frequency: <input type="range" id="lc-fc" min="50" max="500" step="10" value="100"> <span id="lc-fc-val">100 MHz</span></label>
-                <label>Impedance: <input type="range" id="lc-z0" min="25" max="100" step="5" value="50"> <span id="lc-z0-val">50 Ω</span></label>
-            </div>
-
-            <div class="canvas-wrap">
-                <div id="lc-template" class="schematic-container"></div><p class="small">Source and load resistances are part of this design. The response is normalized to the DC insertion gain, where Vout/Vs = 1/2 for equal terminations. Components are ideal; select real parts using Q, self-resonance and tolerance data, then measure the assembled filter.</p><canvas id="lc-canvas" width="980" height="330"></canvas>
-            </div>
-
-            <div class="kv">
-                <div class="kv-item"><span class="kv-label">Topology:</span><span id="lc-topology" class="kv-value">π-network</span></div>
-                <div class="kv-item"><span class="kv-label">Component Count:</span><span id="lc-count" class="kv-value">3 elements</span></div>
-            </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">First capacitor <strong id="first"></strong></div>
+            <div class="box">Sequence from input <strong id="parts"></strong></div>
         </div>
+        <p><strong>Try it.</strong> Use order three at 100 MHz and 50 Ω. The coefficients 1, 2, 1 give about 31.83 pF, 159.15 nH and 31.83 pF.</p>
+        <details><summary>Why can a scope show the wrong response?</summary><p><strong>Holds when</strong> the ladder sees both specified terminations. <strong>Breaks when</strong> the load is a high-impedance probe alone. Add the intended load and account for probe capacitance and component self-resonance.</p></details>
+    </div>
 
-        <div class="card">
-            <h3>Bandpass Filter Design</h3>
-            <p>Bandpass filters are created by transforming low-pass prototypes. The bandwidth and center frequency define the transformation.</p>
-
-            <div class="formula">
-                <p><strong>Bandpass Transformation:</strong></p>
-                <p>f₀ = √(f_L × f_H) - geometric center frequency</p>
-                <p>BW = f_H - f_L - bandwidth</p>
-                <p>Q = f₀ / BW - quality factor</p>
-            </div>
-
-            <h4>Coupled Resonator Filters</h4>
-            <p>For narrow-band filters (Q > 10), coupled resonator structures provide better performance than direct LC transformation.</p>
-
-            <div class="kv">
-                <div class="kv-item"><span class="kv-label">Edge-coupled:</span><span class="kv-value">Capacitive coupling between resonators</span></div>
-                <div class="kv-item"><span class="kv-label">Hairpin:</span><span class="kv-value">Compact folded resonators</span></div>
-                <div class="kv-item"><span class="kv-label">Interdigital:</span><span class="kv-value">High stopband rejection</span></div>
-                <div class="kv-item"><span class="kv-label">Combline:</span><span class="kv-value">Good spurious response</span></div>
-            </div>
+    <div class="card">
+        <h3>Transform the passband</h3>
+        <div id="picture-4"></div>
+        <p>The low-pass variable becomes |f² − f₀²|/(Bf) for a bandpass with geometric centre f₀ and bandwidth B between the half-power edges. The ideal transformation doubles the pole count.</p>
+        <div class="controls">
+            <label for="bp-fc">Centre (MHz) <input type="range" id="bp-fc" min="100" max="2000" step="50" value="900"><span id="bp-fc-val" class="range-value"></span></label>
+            <label for="bp-bw">Bandwidth (MHz) <input type="range" id="bp-bw" min="10" max="200" step="5" value="50"><span id="bp-bw-val" class="range-value"></span></label>
+            <label for="bp-order">Prototype order <input type="range" id="bp-order" min="2" max="6" step="1" value="3"><span id="bp-order-val" class="range-value"></span></label>
         </div>
-
-        <div class="card">
-            <h3>Interactive: Bandpass Filter Design</h3>
-            <p>Design a bandpass filter by specifying center frequency and bandwidth.</p>
-
-            <div class="controls">
-                <label>Center Frequency: <input type="range" id="bp-fc" min="100" max="2000" step="50" value="900"> <span id="bp-fc-val">900 MHz</span></label>
-                <label>Bandwidth: <input type="range" id="bp-bw" min="10" max="200" step="5" value="50"> <span id="bp-bw-val">50 MHz</span></label>
-                <label>Order: <input type="range" id="bp-order" min="2" max="6" step="1" value="3"> <span id="bp-order-val">3</span></label>
-            </div>
-
-            <div class="canvas-wrap">
-                <canvas id="bp-canvas" width="980" height="400"></canvas>
-            </div>
-
-            <div class="kv">
-                <div class="kv-item"><span class="kv-label">Q Factor:</span><span id="bp-q" class="kv-value">18</span></div>
-                <div class="kv-item"><span class="kv-label">Lower Edge:</span><span id="bp-fl" class="kv-value">875 MHz</span></div>
-                <div class="kv-item"><span class="kv-label">Upper Edge:</span><span id="bp-fh" class="kv-value">925 MHz</span></div>
-                <div class="kv-item"><span class="kv-label">Insertion Loss:</span><span id="bp-il" class="kv-value">2.5 dB</span></div>
-            </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Centre / bandwidth <strong id="q"></strong></div>
+            <div class="box">Bandpass poles <strong id="poles"></strong></div>
+            <div class="box">Half-power edges <strong id="edges"></strong></div>
         </div>
+        <p><strong>Try it.</strong> Compare the two edge spacings at 100 MHz centre and 150 MHz bandwidth. The edges stay 150 MHz apart while their product stays 10000 MHz².</p>
+        <details><summary>Is f₀/B the component Q?</summary><p>It describes the passband. Component Q measures stored energy relative to loss. Include actual inductor and capacitor losses before estimating insertion loss.</p></details>
+    </div>
 
-        <div class="card">
-            <h3>RF Filter Technologies</h3>
-
-            <h4>1. LC Filters</h4>
-            <ul>
-                <li>Frequency range: DC to ~3 GHz</li>
-                <li>Low cost, easily tunable</li>
-                <li>Limited Q (50-200 for SMD inductors)</li>
-                <li>Good for wide-band filters</li>
-            </ul>
-
-            <h4>2. Crystal Filters</h4>
-            <ul>
-                <li>Very high Q (10,000-100,000)</li>
-                <li>Narrow bandwidths possible</li>
-                <li>Fixed frequencies (10-200 MHz typical)</li>
-                <li>Used for IF filtering</li>
-            </ul>
-
-            <h4>3. SAW (Surface Acoustic Wave)</h4>
-            <ul>
-                <li>Frequency range: 50 MHz to 3 GHz</li>
-                <li>High selectivity, compact size</li>
-                <li>Moderate insertion loss (1-5 dB)</li>
-                <li>Temperature sensitive</li>
-            </ul>
-
-            <h4>4. BAW (Bulk Acoustic Wave) / FBAR</h4>
-            <ul>
-                <li>Frequency range: 500 MHz to 10 GHz</li>
-                <li>Higher power handling than SAW</li>
-                <li>Excellent temperature stability</li>
-                <li>Used in modern smartphones</li>
-            </ul>
-
-            <h4>5. Cavity Filters</h4>
-            <ul>
-                <li>Very high Q (5,000-20,000)</li>
-                <li>Low loss, high power handling</li>
-                <li>Large size (used in base stations)</li>
-                <li>Frequency range: 100 MHz to 40 GHz</li>
-            </ul>
+    <div class="card">
+        <h3>Turn a specification into a test</h3>
+        <div id="picture-5"></div>
+        <p>Fractional bandwidth is bandwidth divided by centre frequency. Compare lumped, distributed and acoustic candidates at the required bandwidth, power and temperature. No technology label guarantees a particular response.</p>
+        <div class="controls">
+            <label for="tech-fc">Centre (MHz) <input type="range" id="tech-fc" min="10" max="6000" step="10" value="2400"><span id="tech-fc-val" class="range-value"></span></label>
+            <label for="tech-bw">Fractional width (%) <input type="range" id="tech-bw" min="0.1" max="50" step="0.1" value="5"><span id="tech-bw-val" class="range-value"></span></label>
         </div>
-
-        <div class="card">
-            <h3>Interactive: Technology Selection Guide</h3>
-            <p>Select the appropriate filter technology based on your requirements.</p>
-
-            <div class="controls">
-                <label>Center Frequency: <input type="range" id="tech-fc" min="10" max="6000" step="10" value="2400"> <span id="tech-fc-val">2400 MHz</span></label>
-                <label>Bandwidth %: <input type="range" id="tech-bw" min="0.1" max="50" step="0.1" value="5"> <span id="tech-bw-val">5%</span></label>
-                <label>Insertion Loss Max: <input type="range" id="tech-il" min="0.5" max="10" step="0.5" value="3"> <span id="tech-il-val">3 dB</span></label>
-                <label>Power Handling: <input type="range" id="tech-pwr" min="0.01" max="100" step="0.1" value="1"> <span id="tech-pwr-val">1 W</span></label>
-            </div>
-
-            <div class="canvas-wrap">
-                <canvas id="tech-canvas" width="980" height="350"></canvas>
-            </div>
-
-            <div class="kv">
-                <div class="kv-item"><span class="kv-label">Recommended:</span><span id="tech-rec" class="kv-value">BAW/FBAR</span></div>
-                <div class="kv-item"><span class="kv-label">Alternative:</span><span id="tech-alt" class="kv-value">Ceramic</span></div>
-                <div class="kv-item"><span class="kv-label">Size Estimate:</span><span id="tech-size" class="kv-value">1.5 × 1.1 mm</span></div>
-            </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Required bandwidth <strong id="width"></strong></div>
         </div>
+        <p><strong>Try it.</strong> Try 5% at 2400 MHz. Ask for a 120 MHz passband and separately specify the nearest frequency that needs rejection.</p>
+        <details><summary>What else belongs on the test sheet?</summary><p>Specify passband ripple, minimum stopband rejection, return loss, delay variation, terminations and source spectrum. Compare measurements at operating temperature and power.</p></details>
+    </div>
 
-        <div class="card">
-            <h3>Practical Considerations</h3>
-
-            <h4>Component Quality Factor</h4>
-            <p>Real components have finite Q, which causes insertion loss and affects filter response.</p>
-
-            <div class="formula">
-                <p><strong>Insertion Loss (approx):</strong> IL ≈ 4.34 × N × (f₀/BW) / Q_component [dB]</p>
-            </div>
-
-            <h4>Parasitics and Layout</h4>
-            <ul>
-                <li>Component self-resonance limits usable frequency</li>
-                <li>PCB traces add inductance (~1 nH/mm)</li>
-                <li>Pad capacitance can detune filter</li>
-                <li>Ground via inductance affects high-frequency performance</li>
-            </ul>
-
-            <h4>Tuning Strategies</h4>
-            <ul>
-                <li>Use 5% or 2% tolerance components where possible</li>
-                <li>Include tuning pads for critical applications</li>
-                <li>Simulation with parasitic extraction is essential</li>
-                <li>Consider temperature coefficients</li>
-            </ul>
+    <div class="card">
+        <h3>Budget lost power</h3>
+        <div id="picture-6"></div>
+        <p>Insertion loss here compares delivered power with the power a matched through connection would deliver. The minimum transmitted power at the allowed loss is input power divided by 10 raised to loss/10.</p>
+        <div class="controls">
+            <label for="tech-il">Maximum loss (dB) <input type="range" id="tech-il" min="0.5" max="10" step="0.5" value="3"><span id="tech-il-val" class="range-value"></span></label>
+            <label for="tech-pwr">Input power (W) <input type="range" id="tech-pwr" min="0.01" max="100" step="0.01" value="1"><span id="tech-pwr-val" class="range-value"></span></label>
         </div>
-
-        <div class="card">
-            <h3>Schematic: 3rd Order Butterworth Low-Pass Filter</h3>
-            <div id="filter-schematic"></div>
+        <div class="kv" aria-live="polite">
+            <div class="box">At maximum loss <strong id="receive"></strong></div>
         </div>
+        <p><strong>Try it.</strong> At 1 W in and 3 dB loss, about 0.501 W reaches the matched load.</p>
+        <details><summary>Is the remainder all heat?</summary><p>Only if reflection, radiation and other ports are negligible. In the 1 W example, 0.1 W reflected would leave at most 0.399 W for heat. Measure reflected power as well as transmission. Check peak and average ratings separately.</p></details>
+    </div>
 
-            <div class="card">
+    <div class="card">
         <h3>Build it in Circuit Toy</h3>
-        <p>The interactives above are models with the physics written into them.
-        To put this circuit in front of a real solver, build it in
-        <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-        from the table below. Node names are just labels &mdash; anything
-        sharing a name is one wire.</p>
-
-        <p><strong>3rd Order Butterworth Low-Pass Filter</strong></p>
-
+        <p>Use <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> for this simulation. Repeated node names share one wire. Use this fixed third-order example.</p>
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
                 <tbody>
-                    <tr><td class="mono">Vin</td><td>Voltage source</td><td>sine 1&nbsp;V amplitude at 100&nbsp;MHz</td><td>from <span class="mono">in</span> to ground</td></tr>
-                    <tr><td class="mono">Rs</td><td>Resistor</td><td>50&nbsp;&Omega;</td><td>between <span class="mono">in</span> and <span class="mono">node1</span></td></tr>
-                    <tr><td class="mono">C1</td><td>Capacitor</td><td>31.83&nbsp;pF</td><td>between <span class="mono">node1</span> and ground</td></tr>
-                    <tr><td class="mono">L1</td><td>Inductor</td><td>159.15&nbsp;nH</td><td>between <span class="mono">node1</span> and <span class="mono">node2</span></td></tr>
-                    <tr><td class="mono">C2</td><td>Capacitor</td><td>31.83&nbsp;pF</td><td>between <span class="mono">node2</span> and ground</td></tr>
-                    <tr><td class="mono">RL</td><td>Resistor</td><td>50&nbsp;&Omega;</td><td>between <span class="mono">node2</span> and ground</td></tr>
+                    <tr><td>Vin</td><td>Voltage source</td><td>sine 1&nbsp;V amplitude at 100&nbsp;MHz</td><td>from in to ground</td></tr>
+                    <tr><td>Rs</td><td>Resistor</td><td>50&nbsp;&Omega;</td><td>between in and node1</td></tr>
+                    <tr><td>C1</td><td>Capacitor</td><td>31.83&nbsp;pF</td><td>between node1 and ground</td></tr>
+                    <tr><td>L1</td><td>Inductor</td><td>159.15&nbsp;nH</td><td>between node1 and node2</td></tr>
+                    <tr><td>C2</td><td>Capacitor</td><td>31.83&nbsp;pF</td><td>between node2 and ground</td></tr>
+                    <tr><td>RL</td><td>Resistor</td><td>50&nbsp;&Omega;</td><td>between node2 and ground</td></tr>
                 </tbody>
             </table>
         </div>
-
-        <p><strong>What to run:</strong> an <strong>AC sweep</strong> from 1&nbsp;MHz to 1&nbsp;GHz.</p>
-        <p><strong>What to watch:</strong> <span class="mono">VDB(node2)</span>, <span class="mono">VP(node2)</span>.</p>
-
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
+        <p>Normalize output magnitude to the low-frequency value of 0.5 V. At 100 MHz expect about 0.354 V at node2 and at 200 MHz about 0.062 V. An unterminated output changes both results.</p>
     </div>
 
-        <div class="card">
-            <h3>Design Checklist</h3>
-            <div id="filter-checklist"></div>
-        </div>
-
-        <div class="card">
-            <h3>Practice Exercises</h3>
-            <div id="filter-exercises"></div>
-        </div>
+    <div class="card">
+        <h3>Design checklist</h3>
+        <div id="debug-checks"></div>
     </div>
-
-    <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            const TEK = {
-                bg: '#0a0a0a', grid: '#1a3a1a', ch1: '#FFFF00', ch2: '#00FFFF',
-                ch3: '#FF66FF', ch4: '#00FF00', ch5: '#FF6600', text: '#ffffff'
-            };
-
-            // Butterworth g-values
-            const butterworthG = {
-                1: [1.000, 1.000],
-                2: [1.414, 1.414, 1.000],
-                3: [1.000, 2.000, 1.000, 1.000],
-                4: [0.765, 1.848, 1.848, 0.765, 1.000],
-                5: [0.618, 1.618, 2.000, 1.618, 0.618, 1.000],
-                6: [0.518, 1.414, 1.932, 1.932, 1.414, 0.518, 1.000],
-                7: [0.445, 1.247, 1.802, 2.000, 1.802, 1.247, 0.445, 1.000]
-            };
-
-            // ===== FILTER RESPONSE COMPARISON =====
-            const responseCanvas = document.getElementById('response-canvas');
-            const responseCtx = responseCanvas.getContext('2d');
-
-            function drawResponse(){
- const type=document.getElementById('filter-type').value,n=+document.getElementById('filter-order').value,fc=AD.num('cutoff-freq'),wc=2*Math.PI*fc*1e6;
- AD.setText('filter-order-val',n);AD.setText('cutoff-freq-val',fc+' MHz');
- const model=f=>RFMatch.lowpass(type,n,f/fc),base={xMin:fc*.05,xMax:fc*4,log:true,xLabel:'Frequency (MHz)'};
- AD.circuitPlot(responseCanvas,{...base,yMin:-80,yMax:0,yLabel:'Gain (dB)',curves:[{label:type+' · order '+n,fn:f=>model(f).db}]});
- AD.circuitPlot(document.getElementById('filter-phase-canvas'),{...base,yMin:-90*n,yMax:0,yLabel:'Phase (degrees)',curves:[{label:'Phase from prototype poles',fn:f=>model(f).phase}]});
- const peak=Math.max(...Array.from({length:201},(_,i)=>model(fc*4*i/200).delay))*1e9/wc;
- AD.circuitPlot(document.getElementById('filter-delay-canvas'),{...base,yMin:0,yMax:peak*1.1,yLabel:'Group delay (ns)',curves:[{label:'−dφ/dω',fn:f=>model(f).delay*1e9/wc}]});
- let lo=0,hi=4;for(let i=0;i<70;i++){const mid=(lo+hi)/2;if(RFMatch.lowpass(type,n,mid).db>-10*Math.log10(2))lo=mid;else hi=mid;}
- AD.setText('bw-3db',(fc*(lo+hi)/2).toFixed(2)+' MHz');AD.setText('rolloff',20*n+' dB/decade');AD.setText('stopband-atten',model(fc*2).db.toFixed(2)+' dB');AD.setText('group-delay',(model(fc).delay*1e9/wc).toFixed(3)+' ns');
-}
-
-            ['filter-type', 'filter-order', 'cutoff-freq'].forEach(id => {
-                document.getElementById(id).addEventListener('input', drawResponse);
-            });
-            drawResponse();
-
-            // ===== LC FILTER DESIGNER =====
-            const lcCanvas = document.getElementById('lc-canvas');
-            const lcCtx = lcCanvas.getContext('2d');
-
-            function drawLCFilter(){
- const n=+document.getElementById('lc-order').value,fc=AD.num('lc-fc'),Z0=AD.num('lc-z0'),wc=2*Math.PI*fc*1e6;
- const components=Array.from({length:n},(_,i)=>{const g=2*Math.sin((2*i+1)*Math.PI/(2*n));return i%2?{type:'L',value:g*Z0/wc}:{type:'C',value:g/(Z0*wc)};});
- AD.setText('lc-order-val',n);AD.setText('lc-fc-val',fc+' MHz');AD.setText('lc-z0-val',Z0+' Ω');AD.setText('lc-topology',n===3?'C–L–C π network':'Shunt-first LC ladder');AD.setText('lc-count',n+' reactive elements');
- AD.Schematic.lcLadderTemplate(document.getElementById('lc-template'),components,Z0);
- AD.circuitPlot(lcCanvas,{xMin:fc/10,xMax:fc*10,yMin:-80,yMax:0,log:true,xLabel:'Frequency (MHz)',yLabel:'Normalized gain (dB)',curves:[{label:'Ideal Butterworth, fc = '+fc+' MHz',fn:f=>-10*Math.log10(1+(f/fc)**(2*n))}]});
-}
-
-            ['lc-order', 'lc-fc', 'lc-z0'].forEach(id => {
-                document.getElementById(id).addEventListener('input', drawLCFilter);
-            });
-            drawLCFilter();
-
-            // ===== BANDPASS FILTER =====
-            const bpCanvas = document.getElementById('bp-canvas');
-            const bpCtx = bpCanvas.getContext('2d');
-
-            function drawBandpass() {
-                const fc = AD.num('bp-fc');
-                const bw = AD.num('bp-bw');
-                const order = parseInt(document.getElementById('bp-order').value);
-
-                document.getElementById('bp-fc-val').textContent = fc + ' MHz';
-                document.getElementById('bp-bw-val').textContent = bw + ' MHz';
-                document.getElementById('bp-order-val').textContent = order;
-
-                const fl = fc - bw / 2;
-                const fh = fc + bw / 2;
-                const Q = fc / bw;
-
-                // Estimated insertion loss (higher Q = more loss)
-                const il = 0.5 * order * (Q / 50);
-
-                document.getElementById('bp-q').textContent = Q.toFixed(1);
-                document.getElementById('bp-fl').textContent = fl.toFixed(0) + ' MHz';
-                document.getElementById('bp-fh').textContent = fh.toFixed(0) + ' MHz';
-                document.getElementById('bp-il').textContent = il.toFixed(1) + ' dB';
-
-                const ctx = bpCtx;
-                const W = bpCanvas.width, H = bpCanvas.height;
-                ctx.fillStyle = TEK.bg;
-                ctx.fillRect(0, 0, W, H);
-
-                // Magnitude response
-                const magX = 50, magY = 50, magW = 600, magH = 300;
-
-                ctx.fillStyle = TEK.text;
-                ctx.font = '14px monospace';
-                ctx.textAlign = 'center';
-                ctx.fillText('Bandpass Filter Response (Order ' + order + ')', magX + magW/2, magY - 20);
-
-                // Grid
-                ctx.strokeStyle = '#333';
-                ctx.lineWidth = 1;
-                for (let db = 0; db >= -60; db -= 10) {
-                    const y = magY + (0 - db) / 60 * (magH - 30);
-                    ctx.beginPath();
-                    ctx.moveTo(magX + 50, y);
-                    ctx.lineTo(magX + magW, y);
-                    ctx.stroke();
-                }
-
-                // Axes
-                ctx.strokeStyle = '#555';
-                ctx.beginPath();
-                ctx.moveTo(magX + 50, magY);
-                ctx.lineTo(magX + 50, magY + magH - 30);
-                ctx.lineTo(magX + magW, magY + magH - 30);
-                ctx.stroke();
-
-                // Calculate bandpass response
-                const fMin = fc * 0.3;
-                const fMax = fc * 2;
-
-                ctx.strokeStyle = TEK.ch1;
-                ctx.lineWidth = 2;
-                ctx.beginPath();
-
-                for (let i = 0; i <= magW - 60; i++) {
-                    const f = fMin + (fMax - fMin) * i / (magW - 60);
-                    const omega = 2 * Math.PI * f * 1e6;
-                    const omega0 = 2 * Math.PI * fc * 1e6;
-                    const BW = 2 * Math.PI * bw * 1e6;
-
-                    // Bandpass response
-                    const s_norm = (omega - omega0 * omega0 / omega) / BW;
-                    const H2 = 1 / (1 + Math.pow(Math.abs(s_norm), 2 * order));
-                    let db = 10 * Math.log10(H2) - il;
-
-                    const x = magX + 50 + i;
-                    const y = magY + Math.min((0 - db) / 60 * (magH - 30), magH - 30);
-
-                    if (i === 0) ctx.moveTo(x, y);
-                    else ctx.lineTo(x, y);
-                }
-                ctx.stroke();
-
-                // Passband highlight
-                const flX = magX + 50 + (fl - fMin) / (fMax - fMin) * (magW - 60);
-                const fhX = magX + 50 + (fh - fMin) / (fMax - fMin) * (magW - 60);
-                ctx.fillStyle = 'rgba(0, 255, 0, 0.1)';
-                ctx.fillRect(flX, magY, fhX - flX, magH - 30);
-
-                // -3 dB line
-                ctx.strokeStyle = TEK.ch5;
-                ctx.setLineDash([5, 5]);
-                const db3Y = magY + (3 + il) / 60 * (magH - 30);
-                ctx.beginPath();
-                ctx.moveTo(magX + 50, db3Y);
-                ctx.lineTo(magX + magW, db3Y);
-                ctx.stroke();
-                ctx.setLineDash([]);
-
-                // Center frequency marker
-                const fcX = magX + 50 + (fc - fMin) / (fMax - fMin) * (magW - 60);
-                ctx.strokeStyle = TEK.ch4;
-                ctx.setLineDash([3, 3]);
-                ctx.beginPath();
-                ctx.moveTo(fcX, magY);
-                ctx.lineTo(fcX, magY + magH - 30);
-                ctx.stroke();
-                ctx.setLineDash([]);
-
-                // Labels
-                ctx.fillStyle = '#888';
-                ctx.font = '10px monospace';
-                ctx.textAlign = 'right';
-                for (let db = 0; db >= -60; db -= 20) {
-                    const y = magY + (0 - db) / 60 * (magH - 30);
-                    ctx.fillText(db + ' dB', magX + 45, y + 3);
-                }
-
-                ctx.textAlign = 'center';
-                const freqLabels = [fMin, (fMin + fc) / 2, fc, (fc + fMax) / 2, fMax];
-                freqLabels.forEach(f => {
-                    const x = magX + 50 + (f - fMin) / (fMax - fMin) * (magW - 60);
-                    ctx.fillText(f.toFixed(0) + 'M', x, magY + magH - 10);
-                });
-
-                // Specifications panel
-                const specX = 700, specY = 50, specW = 250, specH = 300;
-
-                ctx.fillStyle = '#1a1a2a';
-                ctx.fillRect(specX, specY, specW, specH);
-                ctx.strokeStyle = '#444';
-                ctx.strokeRect(specX, specY, specW, specH);
-
-                ctx.fillStyle = TEK.text;
-                ctx.font = '12px monospace';
-                ctx.textAlign = 'left';
-                ctx.fillText('Filter Specifications', specX + 10, specY + 25);
-
-                const specs = [
-                    ['Center Freq:', fc + ' MHz'],
-                    ['Bandwidth:', bw + ' MHz'],
-                    ['Lower Edge:', fl.toFixed(1) + ' MHz'],
-                    ['Upper Edge:', fh.toFixed(1) + ' MHz'],
-                    ['Q Factor:', Q.toFixed(1)],
-                    ['Order:', order],
-                    ['Insertion Loss:', il.toFixed(1) + ' dB'],
-                    ['Roll-off:', (order * 20) + ' dB/dec'],
-                    ['Shape Factor:', (1 + 2/Q).toFixed(2)]
-                ];
-
-                specs.forEach((spec, i) => {
-                    ctx.fillStyle = '#888';
-                    ctx.fillText(spec[0], specX + 15, specY + 55 + i * 25);
-                    ctx.fillStyle = TEK.ch4;
-                    ctx.fillText(spec[1], specX + 130, specY + 55 + i * 25);
-                });
-            }
-
-            ['bp-fc', 'bp-bw', 'bp-order'].forEach(id => {
-                document.getElementById(id).addEventListener('input', drawBandpass);
-            });
-            drawBandpass();
-
-            // ===== TECHNOLOGY SELECTION =====
-            const techCanvas = document.getElementById('tech-canvas');
-            const techCtx = techCanvas.getContext('2d');
-
-            function drawTechSelection() {
-                const fc = AD.num('tech-fc');
-                const bwPct = AD.num('tech-bw');
-                const ilMax = AD.num('tech-il');
-                const pwr = AD.num('tech-pwr');
-
-                document.getElementById('tech-fc-val').textContent = fc + ' MHz';
-                document.getElementById('tech-bw-val').textContent = bwPct + '%';
-                document.getElementById('tech-il-val').textContent = ilMax + ' dB';
-                document.getElementById('tech-pwr-val').textContent = pwr + ' W';
-
-                // Technology suitability scores
-                const technologies = [
-                    {
-                        name: 'LC Discrete',
-                        freqRange: [0, 3000],
-                        bwRange: [5, 100],
-                        ilTypical: 0.5,
-                        pwrMax: 100,
-                        size: 'Large',
-                        color: TEK.ch1
-                    },
-                    {
-                        name: 'SAW',
-                        freqRange: [50, 3000],
-                        bwRange: [0.5, 10],
-                        ilTypical: 2,
-                        pwrMax: 1,
-                        size: '2×2 mm',
-                        color: TEK.ch2
-                    },
-                    {
-                        name: 'BAW/FBAR',
-                        freqRange: [500, 10000],
-                        bwRange: [2, 8],
-                        ilTypical: 1.5,
-                        pwrMax: 5,
-                        size: '1.5×1 mm',
-                        color: TEK.ch3
-                    },
-                    {
-                        name: 'Ceramic',
-                        freqRange: [400, 6000],
-                        bwRange: [1, 15],
-                        ilTypical: 2.5,
-                        pwrMax: 2,
-                        size: '3×2 mm',
-                        color: TEK.ch4
-                    },
-                    {
-                        name: 'Crystal',
-                        freqRange: [1, 200],
-                        bwRange: [0.01, 0.5],
-                        ilTypical: 3,
-                        pwrMax: 0.1,
-                        size: '5×3 mm',
-                        color: TEK.ch5
-                    },
-                    {
-                        name: 'Cavity',
-                        freqRange: [100, 40000],
-                        bwRange: [0.5, 5],
-                        ilTypical: 0.3,
-                        pwrMax: 500,
-                        size: 'Very Large',
-                        color: '#FF88FF'
-                    }
-                ];
-
-                // Calculate scores
-                technologies.forEach(tech => {
-                    let score = 0;
-
-                    // Frequency match
-                    if (fc >= tech.freqRange[0] && fc <= tech.freqRange[1]) score += 25;
-                    else if (fc > tech.freqRange[1] * 0.8 || fc < tech.freqRange[0] * 1.2) score += 10;
-
-                    // Bandwidth match
-                    if (bwPct >= tech.bwRange[0] && bwPct <= tech.bwRange[1]) score += 25;
-                    else if (bwPct > tech.bwRange[1] * 0.5) score += 10;
-
-                    // Insertion loss match
-                    if (tech.ilTypical <= ilMax) score += 25;
-                    else if (tech.ilTypical <= ilMax * 1.5) score += 10;
-
-                    // Power handling
-                    if (tech.pwrMax >= pwr) score += 25;
-                    else if (tech.pwrMax >= pwr * 0.5) score += 10;
-
-                    tech.score = score;
-                });
-
-                // Sort by score
-                const sorted = [...technologies].sort((a, b) => b.score - a.score);
-
-                document.getElementById('tech-rec').textContent = sorted[0].name;
-                document.getElementById('tech-alt').textContent = sorted[1].name;
-                document.getElementById('tech-size').textContent = sorted[0].size;
-
-                const ctx = techCtx;
-                const W = techCanvas.width, H = techCanvas.height;
-                ctx.fillStyle = TEK.bg;
-                ctx.fillRect(0, 0, W, H);
-
-                // Draw comparison chart
-                ctx.fillStyle = TEK.text;
-                ctx.font = '14px monospace';
-                ctx.textAlign = 'center';
-                ctx.fillText('Technology Suitability Comparison', W/2, 25);
-
-                const chartX = 50, chartY = 50, chartW = 880, chartH = 250;
-                const barH = 30, barGap = 10;
-
-                sorted.forEach((tech, i) => {
-                    const y = chartY + i * (barH + barGap);
-                    const barW = tech.score / 100 * (chartW - 150);
-
-                    // Bar background
-                    ctx.fillStyle = '#1a1a2a';
-                    ctx.fillRect(chartX + 100, y, chartW - 150, barH);
-
-                    // Score bar
-                    ctx.fillStyle = tech.color;
-                    ctx.fillRect(chartX + 100, y, barW, barH);
-
-                    // Tech name
-                    ctx.fillStyle = TEK.text;
-                    ctx.font = '11px monospace';
-                    ctx.textAlign = 'right';
-                    ctx.fillText(tech.name, chartX + 95, y + barH/2 + 4);
-
-                    // Score
-                    ctx.textAlign = 'left';
-                    ctx.fillText(tech.score + '%', chartX + 105 + barW, y + barH/2 + 4);
-
-                    // Status indicators
-                    const inFreq = fc >= tech.freqRange[0] && fc <= tech.freqRange[1];
-                    const inBW = bwPct >= tech.bwRange[0] && bwPct <= tech.bwRange[1];
-                    const inIL = tech.ilTypical <= ilMax;
-                    const inPwr = tech.pwrMax >= pwr;
-
-                    const indicators = [
-                        { ok: inFreq, label: 'Freq' },
-                        { ok: inBW, label: 'BW' },
-                        { ok: inIL, label: 'IL' },
-                        { ok: inPwr, label: 'Pwr' }
-                    ];
-
-                    indicators.forEach((ind, j) => {
-                        const indX = chartX + chartW - 120 + j * 35;
-                        ctx.fillStyle = ind.ok ? '#00AA00' : '#AA0000';
-                        ctx.beginPath();
-                        ctx.arc(indX, y + barH/2, 6, 0, 2 * Math.PI);
-                        ctx.fill();
-                    });
-                });
-
-                // Legend for indicators
-                ctx.fillStyle = '#888';
-                ctx.font = '9px monospace';
-                ctx.textAlign = 'center';
-                ['Freq', 'BW', 'IL', 'Pwr'].forEach((lbl, j) => {
-                    ctx.fillText(lbl, chartX + chartW - 120 + j * 35, chartY - 10);
-                });
-            }
-
-            ['tech-fc', 'tech-bw', 'tech-il', 'tech-pwr'].forEach(id => {
-                document.getElementById(id).addEventListener('input', drawTechSelection);
-            });
-            drawTechSelection();
-
-            // ===== SCHEMATIC =====
-            if (typeof SchematicSVG !== 'undefined') {
-                const svg = new SchematicSVG('filter-schematic', 700, 310);
-
-                // Title
-                svg.text(350, 25, '3rd Order Butterworth Low-Pass Filter (fc=100MHz, Z0=50Ω)');
-
-                // R_L was drawn in SERIES with the output and then grounded at
-                // its far end, which both leaves the filter unterminated and
-                // shorts the output node to ground. A termination is a shunt.
-
-                // ---- source ----
-                svg.nodeLabel(50, 150, 'IN', { dy: -14 });
-                svg.line(50, 150, 100, 150);
-                svg.resistor(100, 150, 150, 150, 'R_S 50Ω', 'top');
-                svg.line(150, 150, 200, 150);
-
-                // ---- C1, shunt ----
-                svg.junction(200, 150);
-                svg.line(200, 150, 200, 180);
-                svg.capacitor(200, 180, 200, 230, 'C1  31.8 pF');
-                svg.ground(200, 250);
-
-                // ---- L1, series ----
-                svg.inductor(200, 150, 350, 150, '');svg.text(275,126,'L1  159 nH');
-                svg.line(350, 150, 400, 150);
-
-                // ---- C2, shunt ----
-                svg.junction(400, 150);
-                svg.line(400, 150, 400, 180);
-                svg.capacitor(400, 180, 400, 230, 'C2  31.8 pF');
-                svg.ground(400, 250);
-
-                // ---- output node, terminated in a SHUNT 50 Ω ----
-                svg.line(400, 150, 540, 150);
-                svg.junction(540, 150);
-                svg.line(540, 150, 540, 180);
-                svg.resistor(540, 180, 540, 230, 'R_L 50Ω');
-                svg.ground(540, 250);
-
-                svg.line(540, 150, 620, 150);
-                svg.nodeLabel(620, 150, 'OUT', { dy: -14 });
-
-                // ---- notes ----
-                svg.text(350, 275,
-                         'g = [1.000, 2.000, 1.000]:  C = g/(2πf_c Z₀) = 31.8 pF,  L = g·Z₀/(2πf_c) = 159 nH',
-                         { fontSize: 10, anchor: 'middle' });
-                svg.text(350, 292,
-                         'Both terminations must be present — a Butterworth response is a property of the LOADED network.',
-                         { fontSize: 9, anchor: 'middle' });
-            }
-
-            // ===== CHECKLIST =====
-            if (typeof ChecklistWidget !== 'undefined') {
-                new ChecklistWidget('filter-checklist', {
-                    title: 'RF Filter Design Verification',
-                    items: [
-                        { text: 'Verify passband insertion loss meets specification' },
-                        { text: 'Check stopband attenuation at critical frequencies' },
-                        { text: 'Verify passband ripple (for Chebyshev)' },
-                        { text: 'Check input and output return loss (S11, S22)' },
-                        { text: 'Verify group delay variation across passband' },
-                        { text: 'Check component self-resonant frequencies' },
-                        { text: 'Verify inductor and capacitor Q at operating frequency' },
-                        { text: 'Account for PCB parasitic inductance and capacitance' },
-                        { text: 'Check temperature coefficient of components' },
-                        { text: 'Verify power handling capability' },
-                        { text: 'Simulate with tolerance analysis (Monte Carlo)' },
-                        { text: 'Include tuning margin in layout if needed' }
-                    ]
-                });
-            }
-
-            // ===== EXERCISES =====
-            if (typeof ExerciseWidget !== 'undefined') {
-                new ExerciseWidget('filter-exercises', {
-                    exercises: [
-                        {
-                            title: 'Exercise 1: LC Filter Component Calculation',
-                            problem: 'Design a 3rd order Butterworth low-pass filter with 250 MHz cutoff and 75Ω impedance. Calculate L and C values using g-values: g1=1.0, g2=2.0, g3=1.0.',
-                            hint: 'L = g × Z0 / (2π×fc), C = g / (Z0 × 2π×fc). Remember to scale by impedance and frequency.',
-                            answer: 'ω_c = 2π × 250×10⁶ = 1.571×10⁹ rad/s\n\nC1 = g1 / (Z0 × ω_c) = 1.0 / (75 × 1.571×10⁹) = 8.49 pF\nL1 = g2 × Z0 / ω_c = 2.0 × 75 / 1.571×10⁹ = 95.5 nH\nC2 = g3 / (Z0 × ω_c) = 1.0 / (75 × 1.571×10⁹) = 8.49 pF'
-                        },
-                        {
-                            title: 'Exercise 2: Bandpass Transformation',
-                            problem: 'Transform a low-pass filter with 1 MHz cutoff to a bandpass filter centered at 455 kHz with 10 kHz bandwidth. What is the Q factor?',
-                            hint: 'Q = fc/BW. For bandpass, the geometric center is √(fL×fH).',
-                            answer: 'Given: fc = 455 kHz, BW = 10 kHz\n\nQ = fc / BW = 455 / 10 = 45.5\n\nLower edge: fL = fc - BW/2 = 455 - 5 = 450 kHz\nUpper edge: fH = fc + BW/2 = 455 + 5 = 460 kHz\n\nGeometric center check: √(450 × 460) = 454.97 kHz ≈ 455 kHz ✓'
-                        },
-                        {
-                            title: 'Exercise 3: Insertion Loss Estimation',
-                            problem: 'A 5th order bandpass filter has center frequency 915 MHz, bandwidth 26 MHz, and uses inductors with Q=80. Estimate the insertion loss.',
-                            hint: 'IL ≈ 4.34 × N × (f0/BW) / Q_component, where N is order.',
-                            answer: 'Filter Q = fc / BW = 915 / 26 = 35.2\n\nIL ≈ 4.34 × 5 × 35.2 / 80\n= 4.34 × 5 × 0.44\n= 9.5 dB\n\nThis is quite high! Options to reduce loss:\n- Use higher Q inductors\n- Reduce filter order\n- Use SAW/BAW technology instead'
-                        },
-                        {
-                            title: 'Exercise 4: Technology Selection',
-                            problem: 'You need a filter for WiFi 2.4 GHz with 100 MHz bandwidth, <2 dB insertion loss, and 100 mW power handling. Which technology is most suitable?',
-                            hint: 'Consider: frequency range, bandwidth percentage, IL capability, and power handling of each technology.',
-                            answer: 'Requirements analysis:\n- Frequency: 2.4 GHz\n- Bandwidth: 100 MHz = 4.2% of center\n- IL: <2 dB\n- Power: 100 mW\n\nEvaluation:\n- LC: Possible but bulky, may achieve <2 dB\n- SAW: Good frequency range, but power limited and higher IL\n- BAW/FBAR: Excellent fit! 500 MHz-10 GHz, 2-8% BW, ~1.5 dB IL, handles >1W\n- Ceramic: Possible alternative, slightly higher IL\n\nRecommendation: BAW/FBAR filter\nThese are used extensively in smartphones for exactly this application.'
-                        }
-                    ]
-                });
-            }
+    <div class="card">
+        <h3>Practice exercises</h3>
+        <div id="debug-quiz"></div>
+    </div>
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.analog.com/media/en/training-seminars/tutorials/mt-204.pdf" target="_blank" rel="noopener">Analog Devices MT-204, all-pole filters</a></li>
+            <li><a href="https://eng.libretexts.org/Bookshelves/Electrical_Engineering/Electronics/Microwave_and_RF_Design_IV%3A_Modules_%28Steer%29/02%3A_Filters/2.07%3A_Butterworth_and_Chebyshev_Filters" target="_blank" rel="noopener">Steer, Microwave and RF Design IV, §2.7, filter prototypes</a></li>
+            <li><a href="https://eng.libretexts.org/Bookshelves/Electrical_Engineering/Electronics/Microwave_and_RF_Design_IV%3A_Modules_%28Steer%29/02%3A_Filters/2.09%3A_Filter_Transformations" target="_blank" rel="noopener">Steer, Microwave and RF Design IV, §2.9, filter transformations</a></li>
+            <li><a href="https://helpfiles.keysight.com/csg/m9485a/s1_settings/measurement_parameters.htm" target="_blank" rel="noopener">Keysight, network analyzer measurement parameters</a></li>
+            <li><a href="https://www.qorvo.com/design-hub/technical-articles/how-not-to-run-hot-overcoming-thermal-challenges-in-wifi-front-end-designs" target="_blank" rel="noopener">Qorvo, thermal considerations in RF front ends</a></li>
+        </ul>
+    </div>
+</div>
+
+<script>
+(function () {
+    'use strict';
+    if (!window.GridArt || !window.ComponentModels) return;
+    const A = window.GridArt, K = A.INK;
+    const el = id => document.getElementById(id);
+    const v = id => +el(id).value;
+    const put = (id, s) => { el(id).textContent = s; };
+    const show = (id, x, unit) => put(id, Number(x.toPrecision(7)) + ' ' + unit);
+    const panel = (svg, title, text) => ({ svg, title, text });
+    const view = (i, ...items) => A.panels('picture-' + i, items);
+    const art = (title, ...marks) => A.svg(300, 180, title, ...marks);
+    const txt = (x, y, s, color = K.text) => A.text(x, y, s, { size: 14, color });
+    const line = (a, b, x, y, color = K.wire, arrow) => A.line(a, b, x, y, { color, width: 2, arrow });
+    const block = (x, y, w, h, color = K.steel) => A.rect(x, y, w, h, { color, fill: K.fill });
+    const disk = (x, y, r, color) => A.circle(x, y, r, { fill: color });
+    const clip = x => Math.min(1, Math.max(0, x));
+    const pi=Math.PI, db=x=>10*Math.log10(x), ratio=d=>10**(d/10);
+    const round=x=>Number(x.toPrecision(4));
+    // Normalised horizontal and vertical coordinates. Labels give the physical scales.
+    function plot(title, left, right, low, high, curve, at) {
+        const X = t => 55 + 218*t, Y = t => 138 - 96*clip(t);
+        const points = Array.from({length: 101}, (_,i) => [X(i/100), Y(curve(i/100))]);
+        return art(title, txt(150,20,title), line(55,39,55,138,K.steel), line(55,138,278,138,K.steel),
+            txt(26,48,high,K.soft), txt(26,142,low,K.soft), txt(62,163,left), txt(243,163,right),
+            A.poly(points,{color:K.wire,width:2.5}), disk(X(at),Y(curve(at)),5,K.warn));
+    }
+    // Keep the stages in signal order on a narrow screen.
+    function flow(title, stages) {
+        return art(title, stages.map((name,i)=>[
+            block(21,9+61*i,258,38,i===1?K.wire:K.steel), txt(150,33+61*i,name),
+            i<2 && line(150,47+61*i,150,70+61*i,K.ok,'end')
+        ]));
+    }
+    function bars(title, rows) {
+        const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
+        return art(title, txt(150,21,title), rows.map(([name,x,unit],i)=>[
+            txt(150,53+62*i,name+'   '+Number(x.toPrecision(4))+' '+unit),
+            A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:i?K.warn:K.wire})
+        ]));
+    }
+
+
+    const ranges = ["filter-order","cutoff-freq","lc-order","lc-fc","lc-z0","bp-fc","bp-bw","bp-order","tech-fc","tech-bw","tech-il","tech-pwr"];
+    function draw() {
+        ranges.forEach(id => put(id + '-val', el(id).value));
+        const f=v('cutoff-freq'), n=v('filter-order'), type=el('filter-type').value;
+        const h=x=>RFMatch.lowpass(type,n,x), at=h(1), ns=x=>h(x).delay*1000/(2*pi*f);
+        show('corner',at.db,'dB');show('edge',2*f,'MHz');show('octave',db(1+4**n),'dB');
+        show('delay',ns(1),'ns');show('angle',at.phase,'°');
+        view(1,panel(plot('Low-pass response in dB','DC','2× ref','−60','0',x=>1+h(2*x).db/60,.5),'Selected response','The dot marks the reference. Values below −60 dB stop at the frame.'),
+            panel(bars('Loss at twice reference',[['Selected',-h(2).db,'dB'],['Butterworth',db(1+4**n),'dB']]),'Equal order','Check the two normalization conventions.'));
+        const max=Math.max(...Array.from({length:101},(_,j)=>ns(j/50)));
+        view(2,panel(plot('Phase in degrees','DC','2× ref','−630','0',x=>1+h(2*x).phase/630,.5),'Continuous phase','All plots use the response and order above.'),
+            panel(plot('Group delay in ns','DC','2× ref','0',String(+max.toPrecision(3)),x=>ns(2*x)/max,.5),'Scale follows the peak','Convert normalized delay by dividing by the reference angular frequency.'));
+        const order=v('lc-order'), z=v('lc-z0'), w=2*pi*v('lc-fc')*1e6;
+        const values=Array.from({length:order},(_,j)=>{
+            const g=2*Math.sin(pi*(2*j+1)/(2*order));
+            return j%2 ? g*z*1e9/w : g*1e12/(z*w);
         });
-    </script>
+        show('first',values[0],'pF');
+        put('parts',values.map((x,i)=>round(x)+(i%2?' nH':' pF')).join(' · '));
+        function ladder() {
+            switch(order) {
+            case 2: return ComponentModels.diagram({
+                    width: 300, height: 207, title: "Order 2 low-pass ladder",
+                    parts: [
+                        {key: "port", x: 21, y: 61, label: "In", rotate: 180, labelPos: "bottom"},
+                        {key: "port", x: 279, y: 61, label: "Out", labelPos: "bottom"},
+                        {key: "capacitor", x: 116.5, y: 126, label: "C1", rotate: 90, labelPos: "left"},
+                        {key: "ground", x: 116.5, y: 175},
+                        {key: "inductor", x: 183.5, y: 61, label: "L1", labelPos: "top"}
+                    ],
+                    wires: [
+                        [[116.5,61],[116.5,101]],
+                        [[116.5,151],[116.5,175]],
+                        [[36,61],[158.5,61]],
+                        [[208.5,61],[264,61]]
+                    ], dots: [[116.5,61]]
+                });
+            case 3: return ComponentModels.diagram({
+                    width: 300, height: 207, title: "Order 3 low-pass ladder",
+                    parts: [
+                        {key: "port", x: 21, y: 61, label: "In", rotate: 180, labelPos: "bottom"},
+                        {key: "port", x: 279, y: 61, label: "Out", labelPos: "bottom"},
+                        {key: "capacitor", x: 83, y: 126, label: "C1", rotate: 90, labelPos: "right"},
+                        {key: "ground", x: 83, y: 175},
+                        {key: "inductor", x: 150, y: 61, label: "L1", labelPos: "top"},
+                        {key: "capacitor", x: 217, y: 126, label: "C2", rotate: 90, labelPos: "left"},
+                        {key: "ground", x: 217, y: 175}
+                    ],
+                    wires: [
+                        [[83,61],[83,101]],
+                        [[83,151],[83,175]],
+                        [[36,61],[125,61]],
+                        [[217,61],[217,101]],
+                        [[217,151],[217,175]],
+                        [[175,61],[264,61]]
+                    ], dots: [[83,61],[217,61]]
+                });
+            case 4: return ComponentModels.diagram({
+                    width: 300, height: 207, title: "Order 4 low-pass ladder",
+                    parts: [
+                        {key: "port", x: 21, y: 61, label: "In", rotate: 180, labelPos: "bottom"},
+                        {key: "port", x: 279, y: 61, label: "Out", labelPos: "bottom"},
+                        {key: "capacitor", x: 49.5, y: 126, label: "C1", rotate: 90, labelPos: "right"},
+                        {key: "ground", x: 49.5, y: 175},
+                        {key: "inductor", x: 116.5, y: 61, label: "L1", labelPos: "top"},
+                        {key: "capacitor", x: 183.5, y: 126, label: "C2", rotate: 90, labelPos: "left"},
+                        {key: "ground", x: 183.5, y: 175},
+                        {key: "inductor", x: 250.5, y: 61, label: "L2", labelPos: "top"}
+                    ],
+                    wires: [
+                        [[49.5,61],[49.5,101]],
+                        [[49.5,151],[49.5,175]],
+                        [[36,61],[91.5,61]],
+                        [[183.5,61],[183.5,101]],
+                        [[183.5,151],[183.5,175]],
+                        [[141.5,61],[225.5,61]],
+                        [[275.5,61],[264,61]]
+                    ], dots: [[49.5,61],[183.5,61]]
+                });
+            case 5: return ComponentModels.diagram({
+                    width: 300, height: 207, title: "Order 5 low-pass ladder",
+                    parts: [
+                        {key: "port", x: 21, y: 61, label: "In", rotate: 180, labelPos: "bottom"},
+                        {key: "port", x: 279, y: 61, label: "Out", labelPos: "bottom"},
+                        {key: "capacitor", x: 48, y: 126, label: "C1", rotate: 90, labelPos: "right"},
+                        {key: "ground", x: 48, y: 175},
+                        {key: "inductor", x: 99, y: 61, label: "L1", labelPos: "top"},
+                        {key: "capacitor", x: 150, y: 126, label: "C2", rotate: 90, labelPos: "left"},
+                        {key: "ground", x: 150, y: 175},
+                        {key: "inductor", x: 201, y: 61, label: "L2", labelPos: "top"},
+                        {key: "capacitor", x: 252, y: 126, label: "C3", rotate: 90, labelPos: "left"},
+                        {key: "ground", x: 252, y: 175}
+                    ],
+                    wires: [
+                        [[48,61],[48,101]],
+                        [[48,151],[48,175]],
+                        [[36,61],[74,61]],
+                        [[150,61],[150,101]],
+                        [[150,151],[150,175]],
+                        [[124,61],[176,61]],
+                        [[252,61],[252,101]],
+                        [[252,151],[252,175]],
+                        [[226,61],[264,61]]
+                    ], dots: [[48,61],[150,61],[252,61]]
+                });
+            }
+        }
+        view(3,panel(ladder(),'Read from left to right','In and Out each see '+z+' Ω. Component values are listed in path order.'),
+            panel(plot('Terminated response in dB','DC','2× fc','−40','0',t=>1-db(1+(2*t)**(2*order))/40,.5),'Separate Butterworth design','The dot marks the −3.01 dB cutoff.'));
+        const center=v('bp-fc'), width=v('bp-bw'), p=v('bp-order'), mid=Math.hypot(center,width/2);
+        show('q',center/width,'');show('poles',2*p,'');
+        put('edges',round(mid-width/2)+' to '+round(mid+width/2)+' MHz');
+        const start=Math.max(.01,mid-width), stop=mid+width;
+        view(4,panel(plot('Bandpass response in dB',String(round(start)),String(round(stop)),'−40','0',t=>{
+            const f=start+t*(stop-start);
+            return 1-db(1+((f*f-center*center)/(width*f))**(2*p))/40;
+        },(center-start)/(stop-start)),'Horizontal axis in MHz','The dot marks the geometric centre.'),
+            panel(bars('Half-power frequencies',[['Lower',mid-width/2,'MHz'],['Upper',mid+width/2,'MHz']]),'Two edges','Their geometric mean is the centre.'));
+        const bw=v('tech-fc')*v('tech-bw')/100, po=v('tech-pwr')/ratio(v('tech-il'));
+        show('width',bw,'MHz');show('receive',po,'W');
+        view(5,panel(flow('Required passband',[v('tech-fc')+' MHz centre',v('tech-bw')+'% fractional width',round(bw)+' MHz wide']),'Start with bandwidth','Then add rejection and loss limits.'),
+            panel(flow('Candidate filter tests',['Measure amplitude and delay','Check matched-port reflection','Repeat at operating power']),'Check actual devices','Use measured curves over the specified environment.'));
+        view(6,panel(bars('Through power budget',[['Input',v('tech-pwr'),'W'],['Delivered',po,'W']]),'At the stated loss','The load is matched.'),
+            panel(flow('Account for the balance',[round(v('tech-pwr')-po)+' W missing','Check other power paths','Estimate heat from the rest']),'Balance at the fixture','The loss budget alone gives no component temperature.'));
+    }
+    ranges.forEach(id => el(id).addEventListener('input', draw));
+    el('filter-type').addEventListener('change', draw);
+    draw();
+
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('debug-checks', {
+        lessonKey: 'm21l5',
+        items: [
+            "Identify the filter normalization.",
+            "Include both terminations.",
+            "Use the geometric band centre.",
+            "Check group delay, insertion loss and reflection."
+        ]
+    });
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('debug-quiz', {
+        exercises: [
+            { id: 'm21l5-q1', type: 'numeric', question: "Find C1 in a third-order 100 MHz shunt-first 50 Ω Butterworth ladder.",
+              expected: 31.831, tolerance: 0.02, unit: 'pF',
+              hint: "Use coefficient one.", solution: "Divide one by 2π times 100 MHz times 50 Ω." },
+            { id: 'm21l5-q2', type: 'numeric', question: "What is the centre series inductance in the same ladder?",
+              expected: 159.155, tolerance: 0.05, unit: 'nH',
+              hint: "Use coefficient two.", solution: "Divide 100 Ω by the angular cutoff frequency." },
+            { id: 'm21l5-q3', type: 'numeric', question: "What is centre divided by bandwidth for 900 MHz and 50 MHz?",
+              expected: 18, tolerance: 0.01, unit: '',
+              hint: "Use the same units.", solution: "900 divided by 50 is 18." },
+            { id: 'm21l5-q4', type: 'numeric', question: "What positive loss does a third-order Butterworth have at twice cutoff?",
+              expected: 18.129, tolerance: 0.01, unit: 'dB',
+              hint: "Use the exact squared response.", solution: "Ten times log base ten of 65 gives 18.13 dB." }
+        ]
+    });
+})();
+</script>

@@ -1,1518 +1,271 @@
-<!-- Module 21, Lesson 4 -->
-    <div class="lesson-content" data-module="21" data-lesson="4">
-        <div class="card">
-            <h2>Mixers and Frequency Conversion</h2>
-            <p>Mixers are essential nonlinear circuits that translate signals between frequencies. They multiply two signals together to produce sum and difference frequencies, enabling frequency up-conversion (transmitters) and down-conversion (receivers).</p>
-
-            <div class="kv">
-                <div class="kv-item"><span class="kv-label">Purpose:</span><span class="kv-value">Translate RF signals to/from intermediate frequency (IF)</span></div>
-                <div class="kv-item"><span class="kv-label">Key Ports:</span><span class="kv-value">RF, LO (Local Oscillator), IF</span></div>
-                <div class="kv-item"><span class="kv-label">Operation:</span><span class="kv-value">f_IF = |f_RF ± f_LO|</span></div>
-                <div class="kv-item"><span class="kv-label">Key Metrics:</span><span class="kv-value">Conversion gain/loss, NF, IIP3, port isolation</span></div>
-            </div>
-
-            <div class="notice">
-                <strong>Mixing Mathematics:</strong> cos(ω₁t) × cos(ω₂t) = ½[cos((ω₁-ω₂)t) + cos((ω₁+ω₂)t)] - this fundamental identity enables frequency translation.
-            </div>
+<div class="lesson-content" data-module="21" data-lesson="4">
+    <div class="card">
+        <h2>Mixers and Frequency Conversion</h2>
+        <div id="picture-1"></div>
+        <p>Multiplying two cosines produces half their sum-frequency cosine plus half their difference-frequency cosine. A local oscillator (LO) translates the input. A filter selects the output. Intermediate frequency (IF) means the frequency after a conversion inside the receiver.</p>
+        <div class="controls">
+            <label for="rf-freq">Signal (MHz) <input type="range" id="rf-freq" min="800" max="3000" step="50" value="2400"><span id="rf-freq-val" class="range-value"></span></label>
+            <label for="lo-freq">LO (MHz) <input type="range" id="lo-freq" min="800" max="3000" step="50" value="2300"><span id="lo-freq-val" class="range-value"></span></label>
+            <label for="conv-type">Select product <select id="conv-type"><option value="down">Down-conversion</option><option value="up">Up-conversion</option></select></label>
         </div>
-
-        <div class="card">
-            <h3>Mixer Fundamentals</h3>
-
-            <h4>Frequency Translation</h4>
-            <div class="formula">
-                <p><strong>Down-conversion:</strong> f_IF = f_RF - f_LO (high-side injection) or f_IF = f_LO - f_RF (low-side)</p>
-                <p><strong>Up-conversion:</strong> f_RF = f_IF + f_LO</p>
-                <p><strong>Image Frequency:</strong> f_image = f_LO ± f_IF (opposite sideband)</p>
-            </div>
-
-            <h4>Key Parameters</h4>
-            <div class="kv">
-                <div class="kv-item"><span class="kv-label">Conversion Gain:</span><span class="kv-value">Ratio of IF output to RF input power (active mixers: positive, passive: negative)</span></div>
-                <div class="kv-item"><span class="kv-label">Noise Figure:</span><span class="kv-value">SSB NF typically 6-12 dB for passive, lower for active</span></div>
-                <div class="kv-item"><span class="kv-label">IIP3:</span><span class="kv-value">Third-order intercept point, measures linearity</span></div>
-                <div class="kv-item"><span class="kv-label">Port Isolation:</span><span class="kv-value">LO-RF, LO-IF isolation prevents leakage</span></div>
-            </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Sum <strong id="sum"></strong></div>
+            <div class="box">Difference <strong id="diff"></strong></div>
+            <div class="box">Selected <strong id="wanted"></strong></div>
         </div>
+        <p><strong>Try it.</strong> With 2400 and 2300 MHz find both products. Then make the frequencies equal and inspect the difference.</p>
+        <details><summary>Why can two signals give one IF?</summary><p>Both sides of the LO have the same absolute difference. At a 2300 MHz LO, 2200 and 2400 MHz both yield 100 MHz. Filter the unwanted image before the mixer or preserve phase information.</p></details>
+    </div>
 
-        <div class="card">
-            <h3>Interactive: Frequency Conversion Visualizer</h3>
-            <p>Explore how mixer operation translates signals between RF and IF frequencies.</p>
-
-            <div class="controls">
-                <label>RF Frequency: <input type="range" id="rf-freq" min="800" max="3000" step="50" value="2400"> <span id="rf-freq-val">2400 MHz</span></label>
-                <label>LO Frequency: <input type="range" id="lo-freq" min="800" max="3000" step="50" value="2300"> <span id="lo-freq-val">2300 MHz</span></label>
-                <label>Conversion Type:
-                    <select id="conv-type">
-                        <option value="down">Down-conversion</option>
-                        <option value="up">Up-conversion</option>
-                    </select>
-                </label>
-            </div>
-
-            <div class="canvas-wrap">
-                <canvas id="freq-canvas" width="980" height="400"></canvas>
-            </div>
-
-            <div class="kv">
-                <div class="kv-item"><span class="kv-label">IF Frequency:</span><span id="if-freq" class="kv-value">100 MHz</span></div>
-                <div class="kv-item"><span class="kv-label">Image Frequency:</span><span id="img-freq" class="kv-value">2200 MHz</span></div>
-                <div class="kv-item"><span class="kv-label">Sum Product:</span><span id="sum-freq" class="kv-value">4700 MHz</span></div>
-                <div class="kv-item"><span class="kv-label">LO Injection:</span><span id="lo-inject" class="kv-value">Low-side</span></div>
-            </div>
+    <div class="card">
+        <h3>Inside a Gilbert cell</h3>
+        <div id="picture-2"></div>
+        <p>The lower differential pair turns input voltage into current. Two upper pairs, driven in opposite LO phases, steer those currents to the loads. In a matched bipolar pair the differential current is tail current times tanh(v/2VT). Use thermal voltage VT = 25 mV for this example.</p>
+        <div class="controls">
+            <label for="rf-power">Signal into 50 Ω (dBm) <input type="range" id="rf-power" min="-40" max="-10" step="1" value="-30"><span id="rf-power-val" class="range-value"></span></label>
+            <label for="bias-curr">Tail current (mA) <input type="range" id="bias-curr" min="0.5" max="5" step="0.1" value="2"><span id="bias-curr-val" class="range-value"></span></label>
         </div>
-
-        <div class="card">
-            <h3>Mixer Topologies</h3>
-
-            <h4>1. Single-Balanced Mixer</h4>
-            <ul>
-                <li>Uses one differential pair driven by LO</li>
-                <li>Provides LO-RF isolation</li>
-                <li>Does not cancel LO-IF feedthrough</li>
-                <li>Even-order distortion not cancelled</li>
-            </ul>
-
-            <h4>2. Double-Balanced Mixer (Gilbert Cell)</h4>
-            <ul>
-                <li>Two differential pairs in quad configuration</li>
-                <li>Excellent port isolation (LO-RF, LO-IF, RF-IF)</li>
-                <li>Cancels even-order distortion and DC offsets</li>
-                <li>Most common active mixer topology</li>
-            </ul>
-
-            <h4>3. Passive Diode Ring Mixer</h4>
-            <ul>
-                <li>Four diodes in ring configuration</li>
-                <li>Wide bandwidth, high linearity</li>
-                <li>Conversion loss (typically 6-8 dB)</li>
-                <li>Requires strong LO drive (+7 to +17 dBm)</li>
-            </ul>
-
-            <h4>4. Passive FET Mixer</h4>
-            <ul>
-                <li>Uses FETs as switches driven by LO</li>
-                <li>Low conversion loss (~2-4 dB)</li>
-                <li>Good linearity, low LO drive required</li>
-                <li>Popular in CMOS implementations</li>
-            </ul>
+        <div class="kv" aria-live="polite">
+            <div class="box">Differential peak <strong id="rf"></strong></div>
+            <div class="box">Zero-input slope <strong id="gm"></strong></div>
+            <div class="box">Linear approximation <strong id="small"></strong></div>
         </div>
+        <p><strong>Try it.</strong> Raise the signal to −10 dBm. Compare the waveform with a sine. The small-signal slope no longer predicts its peak.</p>
+        <details><summary>How is input power related to the differential pair?</summary><p>The example assumes a terminated 50 Ω input whose full voltage reaches the pair. Peak voltage is √(2PR). The pair alone is not a 50 Ω termination.</p></details>
+    </div>
 
-        <div class="card">
-            <h3>Interactive: Gilbert Cell Mixer Simulator</h3>
-            <p>Simulate a double-balanced Gilbert cell mixer and observe its frequency response and conversion gain.</p>
-
-            <div class="controls">
-                <label>LO Power: <input type="range" id="lo-power" min="-10" max="10" step="1" value="0"> <span id="lo-power-val">0 dBm</span></label>
-                <label>RF Power: <input type="range" id="rf-power" min="-40" max="-10" step="1" value="-30"> <span id="rf-power-val">-30 dBm</span></label>
-                <label>Bias Current: <input type="range" id="bias-curr" min="0.5" max="5" step="0.1" value="2"> <span id="bias-curr-val">2.0 mA</span></label>
-            </div>
-
-            <div class="canvas-wrap">
-                <canvas id="gilbert-canvas" width="980" height="400"></canvas>
-            </div>
-
-            <div class="kv">
-                <div class="kv-item"><span class="kv-label">Conversion Gain:</span><span id="conv-gain" class="kv-value">6 dB</span></div>
-                <div class="kv-item"><span class="kv-label">IF Output:</span><span id="if-out" class="kv-value">-24 dBm</span></div>
-                <div class="kv-item"><span class="kv-label">IIP3 (estimated):</span><span id="iip3" class="kv-value">+5 dBm</span></div>
-                <div class="kv-item"><span class="kv-label">NF (SSB):</span><span id="mixer-nf" class="kv-value">10 dB</span></div>
-            </div>
+    <div class="card">
+        <h3>The LO changes polarity</h3>
+        <div id="picture-3"></div>
+        <p>Assume a 50 Ω LO termination too. An ideal hard switch multiplies current by ±1. Its square-wave fundamental is 4/π times its peak. Multiplying by a sinusoid puts 2/π of the signal-current amplitude into each first-order translated tone.</p>
+        <div class="controls">
+            <label for="lo-power">LO into 50 Ω (dBm) <input type="range" id="lo-power" min="-10" max="10" step="1" value="0"><span id="lo-power-val" class="range-value"></span></label>
         </div>
-
-        <div class="card">
-            <h3>Image Rejection and Filtering</h3>
-            <p>The image frequency problem is fundamental to superheterodyne receivers. Without image rejection, signals at the image frequency will also convert to the same IF, causing interference.</p>
-
-            <h4>Image Rejection Methods</h4>
-            <table>
-                <thead>
-                    <tr><th>Method</th><th>Image Rejection</th><th>Complexity</th><th>Notes</th></tr>
-                </thead>
-                <tbody>
-                    <tr><td>IF Filter</td><td>Depends on filter</td><td>Low</td><td>Simple but limited by IF frequency</td></tr>
-                    <tr><td>Image Reject Filter</td><td>30-60 dB</td><td>Medium</td><td>Placed before mixer</td></tr>
-                    <tr><td>Hartley Architecture</td><td>20-40 dB</td><td>Medium</td><td>Uses 90° phase shift, sensitive to mismatch</td></tr>
-                    <tr><td>Weaver Architecture</td><td>30-50 dB</td><td>High</td><td>Two-stage mixing, complex LO generation</td></tr>
-                    <tr><td>Polyphase Filter</td><td>30-50 dB</td><td>Medium</td><td>RC-CR networks for quadrature generation</td></tr>
-                </tbody>
-            </table>
+        <div class="kv" aria-live="polite">
+            <div class="box">LO peak <strong id="lo"></strong></div>
+            <div class="box">Peak steering fraction <strong id="steer"></strong></div>
         </div>
+        <p><strong>Try it.</strong> Lower LO power. A finite bipolar pair rounds the switches at each zero crossing.</p>
+        <details><summary>Is 2/π the power gain?</summary><p>No. It is a current amplitude ratio for ideal switching. <strong>Holds when</strong> the RF signal is small and steering is fast. <strong>Breaks when</strong> the LO is weak or switching capacitance matters. Include port impedances and measured conversion loss or gain.</p></details>
+    </div>
 
-        <div class="card">
-            <h3>Interactive: Image Rejection Mixer</h3>
-            <p>Visualize how quadrature mixing achieves image rejection through phase cancellation.</p>
-
-            <div class="controls">
-                <label>Phase Error: <input type="range" id="phase-err" min="0" max="20" step="0.5" value="0"> <span id="phase-err-val">0°</span></label>
-                <label>Amplitude Mismatch: <input type="range" id="amp-err" min="0" max="3" step="0.1" value="0"> <span id="amp-err-val">0 dB</span></label>
-                <label>Architecture:
-                    <select id="irm-arch">
-                        <option value="hartley">Hartley</option>
-                        <option value="weaver">Weaver</option>
-                    </select>
-                </label>
-            </div>
-
-            <div class="canvas-wrap">
-                <canvas id="irm-canvas" width="980" height="450"></canvas>
-            </div>
-
-            <div class="kv">
-                <div class="kv-item"><span class="kv-label">Image Rejection:</span><span id="irr" class="kv-value">∞ dB</span></div>
-                <div class="kv-item"><span class="kv-label">IRR (theoretical):</span><span id="irr-theory" class="kv-value">∞ dB</span></div>
-                <div class="kv-item"><span class="kv-label">Phase Error Impact:</span><span id="phase-impact" class="kv-value">None</span></div>
-                <div class="kv-item"><span class="kv-label">Amplitude Impact:</span><span id="amp-impact" class="kv-value">None</span></div>
-            </div>
+    <div class="card">
+        <h3>Cancel an image</h3>
+        <div id="picture-4"></div>
+        <p>Two paths in quadrature differ by 90°. Combining them can cancel one sideband. If g is the voltage ratio and θ is the error from quadrature, desired and image powers scale as 1 + g² ± 2g cos θ. Here the reported image leakage uses an ideal desired power of four as reference.</p>
+        <div class="controls">
+            <label for="phase-err">Phase error (°) <input type="range" id="phase-err" min="0" max="20" step="0.5" value="0"><span id="phase-err-val" class="range-value"></span></label>
+            <label for="amp-err">Gain error (dB) <input type="range" id="amp-err" min="0" max="3" step="0.1" value="0"><span id="amp-err-val" class="range-value"></span></label>
+            <label for="irm-arch">Image-reject topology <select id="irm-arch"><option value="hartley">Hartley</option><option value="weaver">Weaver</option></select></label>
         </div>
-
-        <div class="card">
-            <h3>Spurious Response Analysis</h3>
-            <p>Mixers generate unwanted spurious products at frequencies m×f_RF ± n×f_LO. These spurs must be filtered or avoided in frequency planning.</p>
-
-            <div class="formula">
-                <p><strong>Spur Frequencies:</strong> f_spur = |m × f_RF ± n × f_LO|</p>
-                <p><strong>Order:</strong> m + n (odd orders typically stronger)</p>
-            </div>
-
-            <h4>Common Spurious Products</h4>
-            <div class="kv">
-                <div class="kv-item"><span class="kv-label">LO Harmonics:</span><span class="kv-value">2×LO, 3×LO can mix with RF</span></div>
-                <div class="kv-item"><span class="kv-label">Half-IF Spur:</span><span class="kv-value">f_RF = LO ± IF/2 produces in-band spur</span></div>
-                <div class="kv-item"><span class="kv-label">Third-order:</span><span class="kv-value">2×RF-LO, RF-2×LO products</span></div>
-            </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Desired / image <strong id="irr"></strong></div>
+            <div class="box">Leakage fraction <strong id="residual"></strong></div>
         </div>
+        <p><strong>Try it.</strong> Try 2° error with equal gains. The rejection is about 35.2 dB. Now add 1 dB imbalance.</p>
+        <details><summary>Why does perfect cancellation say ideal?</summary><p>The formula includes only constant gain and phase error. Real filters introduce frequency-dependent mismatches. Sweep both sidebands across the channel.</p></details>
+    </div>
 
-        <div class="card">
-            <h3>Interactive: Spur Chart Generator</h3>
-            <p>Generate a spur chart showing all mixing products within the frequency band of interest.</p>
-
-            <div class="controls">
-                <label>RF Band Start: <input type="range" id="rf-start" min="100" max="2000" step="50" value="800"> <span id="rf-start-val">800 MHz</span></label>
-                <label>RF Band End: <input type="range" id="rf-end" min="200" max="3000" step="50" value="1000"> <span id="rf-end-val">1000 MHz</span></label>
-                <label>LO Frequency: <input type="range" id="spur-lo" min="500" max="2500" step="50" value="1200"> <span id="spur-lo-val">1200 MHz</span></label>
-                <label>Max Order: <input type="range" id="max-order" min="3" max="7" step="1" value="5"> <span id="max-order-val">5</span></label>
-            </div>
-
-            <div class="canvas-wrap">
-                <canvas id="spur-canvas" width="980" height="400"></canvas>
-            </div>
-
-            <div class="kv">
-                <div class="kv-item"><span class="kv-label">IF Band:</span><span id="if-band" class="kv-value">200-400 MHz</span></div>
-                <div class="kv-item"><span class="kv-label">In-band Spurs:</span><span id="inband-spurs" class="kv-value">None</span></div>
-                <div class="kv-item"><span class="kv-label">Nearest Spur:</span><span id="nearest-spur" class="kv-value">3×1, 50 MHz away</span></div>
-            </div>
+    <div class="card">
+        <h3>Find spurs before choosing the IF</h3>
+        <div id="picture-5"></div>
+        <p>Unwanted mixer products can occur at |m RF ± n LO|. Plot the difference family for positive integers m and n with m + n at most the selected order. The map includes the wanted first conversion. The axes use MHz.</p>
+        <div class="controls">
+            <label for="rf-start">Sweep start (MHz) <input type="range" id="rf-start" min="100" max="2000" step="50" value="800"><span id="rf-start-val" class="range-value"></span></label>
+            <label for="rf-end">Sweep end (MHz) <input type="range" id="rf-end" min="200" max="3000" step="50" value="1000"><span id="rf-end-val" class="range-value"></span></label>
         </div>
-
-        <div class="card">
-            <h3>Schematic: Double-Balanced Gilbert Cell Mixer</h3>
-            <div id="mixer-schematic"></div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Signed span <strong id="span"></strong></div>
+            <div class="box">Sweep status <strong id="sweep"></strong></div>
         </div>
+        <p><strong>Try it.</strong> Set both ends equal. Then reverse them. The frequency map needs a positive sweep span.</p>
+        <details><summary>Does a line prove a spur exists?</summary><p>No. Symmetry can suppress a term and real imbalance can restore it. The line identifies a test frequency. Check power, filtering and device spur data.</p></details>
+    </div>
 
-        <div class="card">
-            <h3>Mixer Performance Tradeoffs</h3>
-
-            <table>
-                <thead>
-                    <tr><th>Parameter</th><th>For High Linearity</th><th>For Low Noise</th><th>For High Gain</th></tr>
-                </thead>
-                <tbody>
-                    <tr><td>Bias Current</td><td>Higher</td><td>Optimal point</td><td>Higher</td></tr>
-                    <tr><td>LO Drive</td><td>Higher (hard switching)</td><td>Moderate</td><td>Optimize</td></tr>
-                    <tr><td>Load Impedance</td><td>Low (current mode)</td><td>Matched</td><td>Higher</td></tr>
-                    <tr><td>Device Size</td><td>Larger</td><td>Optimal exists</td><td>Larger</td></tr>
-                </tbody>
-            </table>
-
-            <h4>LO Drive Considerations</h4>
-            <ul>
-                <li><strong>Soft Switching:</strong> Low LO, gradual switching, more linear but less efficient</li>
-                <li><strong>Hard Switching:</strong> High LO, abrupt switching, better noise and conversion gain</li>
-                <li>Typical requirement: 0 to +10 dBm for active mixers</li>
-            </ul>
+    <div class="card">
+        <h3>Look for a half-IF blocker</h3>
+        <div id="picture-6"></div>
+        <p>A signal offset by IF/2 from the LO can produce the desired IF through the 2 × 2 term. It is fourth order in the counting convention above. Include that term even though it is not a first-order image.</p>
+        <div class="controls">
+            <label for="spur-lo">Sweep LO (MHz) <input type="range" id="spur-lo" min="500" max="2500" step="50" value="1200"><span id="spur-lo-val" class="range-value"></span></label>
+            <label for="max-order">Highest total order <input type="range" id="max-order" min="3" max="7" step="1" value="5"><span id="max-order-val" class="range-value"></span></label>
         </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Twice the LO <strong id="osc"></strong></div>
+            <div class="box">Index pairs <strong id="pairs"></strong></div>
+            <div class="box">Blockers for 100 MHz IF <strong id="hits"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> For a 1200 MHz LO and 100 MHz IF, raise the sweep end to 1200 MHz. Try a 1150 MHz interferer. Check |2 × 1150 − 2 × 1200|.</p>
+        <details><summary>What can the map miss?</summary><p>Sum products, direct feedthrough, DC offsets and multiple independent blockers need separate checks. A diode ring and a Gilbert cell can have different spur levels at identical frequencies.</p></details>
+    </div>
 
-            <div class="card">
+    <div class="card">
         <h3>Build it in Circuit Toy</h3>
-        <p>The interactives above are models with the physics written into them.
-        To put this circuit in front of a real solver, build it in
-        <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-        from the table below. Node names are just labels &mdash; anything
-        sharing a name is one wire.</p>
-
-        <p><strong>Gilbert Cell Mixer</strong></p>
-
+        <p>Use <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> for this simulation. Repeated node names share one wire. Check the input amplitude first. This separate fixture represents the termination only.</p>
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
                 <tbody>
-                    <tr><td class="mono">VDD</td><td>Voltage source</td><td>1.80&nbsp;V DC</td><td>from <span class="mono">vdd</span> to ground</td></tr>
-                    <tr><td class="mono">Ibias</td><td>Current source</td><td>2&nbsp;mA DC</td><td>from <span class="mono">tail</span> to ground</td></tr>
-                    <tr><td class="mono">Vrf_p</td><td>Voltage source</td><td>sine 10&nbsp;mV amplitude at 2.40&nbsp;GHz</td><td>from <span class="mono">rfp</span> to ground</td></tr>
-                    <tr><td class="mono">Vrf_n</td><td>Voltage source</td><td>sine 10&nbsp;mV amplitude at 2.40&nbsp;GHz</td><td>from <span class="mono">rfn</span> to ground</td></tr>
-                    <tr><td class="mono">Vlo_p</td><td>Voltage source</td><td>sine 300&nbsp;mV amplitude at 2.30&nbsp;GHz</td><td>from <span class="mono">lop</span> to ground</td></tr>
-                    <tr><td class="mono">Vlo_n</td><td>Voltage source</td><td>sine 300&nbsp;mV amplitude at 2.30&nbsp;GHz</td><td>from <span class="mono">lon</span> to ground</td></tr>
-                    <tr><td class="mono">M1</td><td>Transistor (MOSFET, switching — low Rds(on))</td><td><span class="mono">NMOS</span></td><td>drain <span class="mono">sw1</span>, gate <span class="mono">rfp</span>, source <span class="mono">tail</span></td></tr>
-                    <tr><td class="mono">M2</td><td>Transistor (MOSFET)</td><td><span class="mono">NMOS</span></td><td>drain <span class="mono">sw2</span>, gate <span class="mono">rfn</span>, source <span class="mono">tail</span></td></tr>
-                    <tr><td class="mono">M3</td><td>Transistor (MOSFET)</td><td><span class="mono">NMOS</span></td><td>drain <span class="mono">ifn</span>, gate <span class="mono">lop</span>, source <span class="mono">sw1</span></td></tr>
-                    <tr><td class="mono">M4</td><td>Transistor (MOSFET)</td><td><span class="mono">NMOS</span></td><td>drain <span class="mono">ifp</span>, gate <span class="mono">lon</span>, source <span class="mono">sw1</span></td></tr>
-                    <tr><td class="mono">M5</td><td>Transistor (MOSFET)</td><td><span class="mono">NMOS</span></td><td>drain <span class="mono">ifp</span>, gate <span class="mono">lop</span>, source <span class="mono">sw2</span></td></tr>
-                    <tr><td class="mono">M6</td><td>Transistor (MOSFET)</td><td><span class="mono">NMOS</span></td><td>drain <span class="mono">ifn</span>, gate <span class="mono">lon</span>, source <span class="mono">sw2</span></td></tr>
-                    <tr><td class="mono">RL1</td><td>Resistor</td><td>500&nbsp;&Omega;</td><td>between <span class="mono">vdd</span> and <span class="mono">ifp</span></td></tr>
-                    <tr><td class="mono">RL2</td><td>Resistor</td><td>500&nbsp;&Omega;</td><td>between <span class="mono">vdd</span> and <span class="mono">ifn</span></td></tr>
-                    <tr><td class="mono">Cout_p</td><td>Capacitor</td><td>10&nbsp;pF</td><td>between <span class="mono">ifp</span> and <span class="mono">if_out_p</span></td></tr>
-                    <tr><td class="mono">Cout_n</td><td>Capacitor</td><td>10&nbsp;pF</td><td>between <span class="mono">ifn</span> and <span class="mono">if_out_n</span></td></tr>
-                    <tr><td class="mono">RL_out</td><td>Resistor</td><td>100&nbsp;&Omega;</td><td>between <span class="mono">if_out_p</span> and <span class="mono">if_out_n</span></td></tr>
+                    <tr><td>V1</td><td>Voltage source</td><td>sine 20 mV amplitude at 1 MHz</td><td>from src to ground</td></tr>
+                    <tr><td>Rs</td><td>Resistor</td><td>50 Ω</td><td>between src and rf</td></tr>
+                    <tr><td>RL</td><td>Resistor</td><td>50 Ω</td><td>between rf and ground</td></tr>
                 </tbody>
             </table>
         </div>
-
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 200&nbsp;ns in steps of 100&nbsp;ps; then an <strong>AC sweep</strong> from 10&nbsp;MHz to 5&nbsp;GHz.</p>
-
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
+        <p>Expect 10 mV peak at rf or 1 µW into the termination. Compare with −30 dBm above. Linear resistors cannot create a difference tone.</p>
     </div>
 
-        <div class="card">
-            <h3>Design Checklist</h3>
-            <div id="mixer-checklist"></div>
-        </div>
-
-        <div class="card">
-            <h3>Practice Exercises</h3>
-            <div id="mixer-exercises"></div>
-        </div>
+    <div class="card">
+        <h3>Design checklist</h3>
+        <div id="debug-checks"></div>
     </div>
-
-    <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            const TEK = {
-                bg: '#0a0a0a', grid: '#1a3a1a', ch1: '#FFFF00', ch2: '#00FFFF',
-                ch3: '#FF66FF', ch4: '#00FF00', ch5: '#FF6600', text: '#ffffff'
-            };
-
-            // ===== FREQUENCY CONVERSION VISUALIZER =====
-            const freqCanvas = document.getElementById('freq-canvas');
-            const freqCtx = freqCanvas.getContext('2d');
-
-            function drawFreqConversion() {
-                const rfFreq = AD.num('rf-freq');
-                const loFreq = AD.num('lo-freq');
-                const convType = document.getElementById('conv-type').value;
-
-                document.getElementById('rf-freq-val').textContent = rfFreq + ' MHz';
-                document.getElementById('lo-freq-val').textContent = loFreq + ' MHz';
-
-                // Calculate frequencies
-                const ifFreq = Math.abs(rfFreq - loFreq);
-                const sumFreq = rfFreq + loFreq;
-                const imageFreq = loFreq > rfFreq ? loFreq + ifFreq : loFreq - ifFreq;
-                const loInjection = loFreq > rfFreq ? 'High-side' : 'Low-side';
-
-                document.getElementById('if-freq').textContent = ifFreq + ' MHz';
-                document.getElementById('img-freq').textContent = imageFreq + ' MHz';
-                document.getElementById('sum-freq').textContent = sumFreq + ' MHz';
-                document.getElementById('lo-inject').textContent = loInjection;
-
-                const ctx = freqCtx;
-                const W = freqCanvas.width, H = freqCanvas.height;
-                ctx.fillStyle = TEK.bg;
-                ctx.fillRect(0, 0, W, H);
-
-                // Draw block diagram
-                const blkX = 50, blkY = 30;
-
-                ctx.fillStyle = TEK.text;
-                ctx.font = '14px monospace';
-                ctx.textAlign = 'center';
-                ctx.fillText(convType === 'down' ? 'Down-Conversion (Receiver)' : 'Up-Conversion (Transmitter)', blkX + 150, blkY);
-
-                // RF input
-                ctx.strokeStyle = TEK.ch1;
-                ctx.lineWidth = 2;
-                ctx.beginPath();
-                ctx.moveTo(blkX, blkY + 60);
-                ctx.lineTo(blkX + 60, blkY + 60);
-                ctx.stroke();
-                ctx.fillStyle = TEK.ch1;
-                ctx.font = '11px monospace';
-                ctx.textAlign = 'right';
-                ctx.fillText(convType === 'down' ? 'RF' : 'IF', blkX - 5, blkY + 65);
-                ctx.fillText(convType === 'down' ? rfFreq + ' MHz' : ifFreq + ' MHz', blkX - 5, blkY + 78);
-
-                // Mixer block
-                ctx.fillStyle = '#1a1a2a';
-                ctx.strokeStyle = TEK.ch2;
-                ctx.fillRect(blkX + 60, blkY + 35, 80, 50);
-                ctx.strokeRect(blkX + 60, blkY + 35, 80, 50);
-
-                // X symbol
-                ctx.strokeStyle = TEK.ch2;
-                ctx.lineWidth = 2;
-                ctx.beginPath();
-                ctx.moveTo(blkX + 85, blkY + 50);
-                ctx.lineTo(blkX + 115, blkY + 70);
-                ctx.moveTo(blkX + 115, blkY + 50);
-                ctx.lineTo(blkX + 85, blkY + 70);
-                ctx.stroke();
-
-                // LO input
-                ctx.strokeStyle = TEK.ch5;
-                ctx.beginPath();
-                ctx.moveTo(blkX + 100, blkY + 85);
-                ctx.lineTo(blkX + 100, blkY + 120);
-                ctx.stroke();
-                ctx.fillStyle = TEK.ch5;
-                ctx.textAlign = 'center';
-                ctx.fillText('LO', blkX + 100, blkY + 135);
-                ctx.fillText(loFreq + ' MHz', blkX + 100, blkY + 148);
-
-                // Output
-                ctx.strokeStyle = TEK.ch4;
-                ctx.lineWidth = 2;
-                ctx.beginPath();
-                ctx.moveTo(blkX + 140, blkY + 60);
-                ctx.lineTo(blkX + 200, blkY + 60);
-                ctx.stroke();
-                ctx.fillStyle = TEK.ch4;
-                ctx.textAlign = 'left';
-                ctx.fillText(convType === 'down' ? 'IF' : 'RF', blkX + 205, blkY + 65);
-                ctx.fillText(convType === 'down' ? ifFreq + ' MHz' : rfFreq + ' MHz', blkX + 205, blkY + 78);
-
-                // Draw spectrum
-                const specX = 350, specY = 30, specW = 580, specH = 150;
-
-                ctx.fillStyle = TEK.text;
-                ctx.font = '14px monospace';
-                ctx.textAlign = 'center';
-                ctx.fillText('Frequency Spectrum', specX + specW/2, specY);
-
-                // Axes
-                ctx.strokeStyle = '#444';
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.moveTo(specX + 30, specY + 20);
-                ctx.lineTo(specX + 30, specY + specH - 10);
-                ctx.lineTo(specX + specW - 10, specY + specH - 10);
-                ctx.stroke();
-
-                // Determine frequency range
-                const maxFreq = Math.max(rfFreq, loFreq, sumFreq, imageFreq) * 1.2;
-                const freqScale = (specW - 50) / maxFreq;
-
-                // Draw frequency components
-                const drawSpike = (freq, label, color, height) => {
-                    const x = specX + 30 + freq * freqScale;
-                    const h = height * (specH - 40);
-
-                    ctx.strokeStyle = color;
-                    ctx.lineWidth = 3;
-                    ctx.beginPath();
-                    ctx.moveTo(x, specY + specH - 10);
-                    ctx.lineTo(x, specY + specH - 10 - h);
-                    ctx.stroke();
-
-                    ctx.fillStyle = color;
-                    ctx.font = '10px monospace';
-                    ctx.textAlign = 'center';
-                    ctx.fillText(label, x, specY + specH - 15 - h);
-                    ctx.fillText(freq + 'M', x, specY + specH + 5);
-                };
-
-                drawSpike(rfFreq, 'RF', TEK.ch1, 0.8);
-                drawSpike(loFreq, 'LO', TEK.ch5, 0.9);
-                drawSpike(ifFreq, 'IF (diff)', TEK.ch4, 0.7);
-                drawSpike(sumFreq, 'Sum', TEK.ch3, 0.4);
-                if (imageFreq > 0 && imageFreq < maxFreq) {
-                    drawSpike(imageFreq, 'Image', '#FF4444', 0.3);
-                }
-
-                // Draw time domain waveforms
-                const waveY = 200, waveH = 80;
-
-                // RF waveform
-                const rfWaveX = 50, rfWaveW = 280;
-                ctx.fillStyle = TEK.text;
-                ctx.font = '12px monospace';
-                ctx.textAlign = 'center';
-                ctx.fillText('RF Signal', rfWaveX + rfWaveW/2, waveY);
-
-                ctx.strokeStyle = '#333';
-                ctx.lineWidth = 1;
-                ctx.strokeRect(rfWaveX, waveY + 10, rfWaveW, waveH);
-
-                ctx.strokeStyle = TEK.ch1;
-                ctx.lineWidth = 1.5;
-                ctx.beginPath();
-                for (let i = 0; i <= rfWaveW; i++) {
-                    const t = i / rfWaveW * 10;
-                    const y = waveY + 10 + waveH/2 - Math.sin(t * rfFreq/500) * waveH * 0.4;
-                    if (i === 0) ctx.moveTo(rfWaveX + i, y);
-                    else ctx.lineTo(rfWaveX + i, y);
-                }
-                ctx.stroke();
-
-                // LO waveform
-                const loWaveX = 350, loWaveW = 280;
-                ctx.fillStyle = TEK.text;
-                ctx.fillText('LO Signal', loWaveX + loWaveW/2, waveY);
-
-                ctx.strokeStyle = '#333';
-                ctx.strokeRect(loWaveX, waveY + 10, loWaveW, waveH);
-
-                ctx.strokeStyle = TEK.ch5;
-                ctx.lineWidth = 1.5;
-                ctx.beginPath();
-                for (let i = 0; i <= loWaveW; i++) {
-                    const t = i / loWaveW * 10;
-                    // Square wave for LO
-                    const phase = (t * loFreq/500) % (2 * Math.PI);
-                    const y = waveY + 10 + waveH/2 - (phase < Math.PI ? 1 : -1) * waveH * 0.35;
-                    if (i === 0) ctx.moveTo(loWaveX + i, y);
-                    else ctx.lineTo(loWaveX + i, y);
-                }
-                ctx.stroke();
-
-                // IF output waveform
-                const ifWaveX = 650, ifWaveW = 280;
-                ctx.fillStyle = TEK.text;
-                ctx.fillText('IF Output (filtered)', ifWaveX + ifWaveW/2, waveY);
-
-                ctx.strokeStyle = '#333';
-                ctx.strokeRect(ifWaveX, waveY + 10, ifWaveW, waveH);
-
-                ctx.strokeStyle = TEK.ch4;
-                ctx.lineWidth = 1.5;
-                ctx.beginPath();
-                for (let i = 0; i <= ifWaveW; i++) {
-                    const t = i / ifWaveW * 10;
-                    const y = waveY + 10 + waveH/2 - Math.sin(t * ifFreq/500) * waveH * 0.4;
-                    if (i === 0) ctx.moveTo(ifWaveX + i, y);
-                    else ctx.lineTo(ifWaveX + i, y);
-                }
-                ctx.stroke();
-
-                // Show mixing equation
-                ctx.fillStyle = TEK.text;
-                ctx.font = '13px monospace';
-                ctx.textAlign = 'center';
-                ctx.fillText('Mixing: cos(ω_RF × t) × cos(ω_LO × t) = ½[cos((ω_RF - ω_LO)t) + cos((ω_RF + ω_LO)t)]', W/2, waveY + waveH + 40);
-                ctx.fillText('Desired IF = |' + rfFreq + ' - ' + loFreq + '| = ' + ifFreq + ' MHz', W/2, waveY + waveH + 60);
-            }
-
-            ['rf-freq', 'lo-freq', 'conv-type'].forEach(id => {
-                document.getElementById(id).addEventListener('input', drawFreqConversion);
-            });
-            drawFreqConversion();
-
-            // ===== GILBERT CELL SIMULATOR =====
-            const gilbertCanvas = document.getElementById('gilbert-canvas');
-            const gilbertCtx = gilbertCanvas.getContext('2d');
-
-            function drawGilbert() {
-                const loPower = AD.num('lo-power');
-                const rfPower = AD.num('rf-power');
-                const biasCurr = AD.num('bias-curr');
-
-                document.getElementById('lo-power-val').textContent = loPower + ' dBm';
-                document.getElementById('rf-power-val').textContent = rfPower + ' dBm';
-                document.getElementById('bias-curr-val').textContent = biasCurr.toFixed(1) + ' mA';
-
-                // Simplified mixer model
-                const loVoltage = Math.sqrt(2 * 50 * Math.pow(10, loPower/10) / 1000);
-                const Vt = 0.026;  // Thermal voltage
-                const switchingFactor = Math.tanh(loVoltage / (2 * Vt));
-
-                // Conversion gain (simplified)
-                const gm = biasCurr / 1000 / Vt / 2;  // mA to A, divide by 2 for each pair
-                const RL = 500;  // Load resistance
-                const convGainLin = (2/Math.PI) * gm * RL * switchingFactor;
-                const convGain = 20 * Math.log10(Math.max(convGainLin, 0.1));
-
-                const ifOut = rfPower + convGain;
-
-                // IIP3 (simplified model - increases with bias)
-                const iip3 = -10 + 10 * Math.log10(biasCurr);
-
-                // Noise figure (SSB)
-                const nf = 8 + 4 / switchingFactor + 2 / biasCurr;
-
-                document.getElementById('conv-gain').textContent = convGain.toFixed(1) + ' dB';
-                document.getElementById('if-out').textContent = ifOut.toFixed(1) + ' dBm';
-                document.getElementById('iip3').textContent = iip3.toFixed(1) + ' dBm';
-                document.getElementById('mixer-nf').textContent = nf.toFixed(1) + ' dB';
-
-                const ctx = gilbertCtx;
-                const W = gilbertCanvas.width, H = gilbertCanvas.height;
-                ctx.fillStyle = TEK.bg;
-                ctx.fillRect(0, 0, W, H);
-
-                // Draw conversion gain vs LO power
-                const cgX = 50, cgY = 40, cgW = 280, cgH = 160;
-
-                ctx.fillStyle = TEK.text;
-                ctx.font = '12px monospace';
-                ctx.textAlign = 'center';
-                ctx.fillText('Conversion Gain vs LO Power', cgX + cgW/2, cgY);
-
-                ctx.strokeStyle = '#444';
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.moveTo(cgX + 40, cgY + 15);
-                ctx.lineTo(cgX + 40, cgY + cgH - 10);
-                ctx.lineTo(cgX + cgW, cgY + cgH - 10);
-                ctx.stroke();
-
-                // Draw curve
-                ctx.strokeStyle = TEK.ch1;
-                ctx.lineWidth = 2;
-                ctx.beginPath();
-                for (let lo = -10; lo <= 10; lo += 0.5) {
-                    const loV = Math.sqrt(2 * 50 * Math.pow(10, lo/10) / 1000);
-                    const sf = Math.tanh(loV / (2 * Vt));
-                    const cg = (2/Math.PI) * gm * RL * sf;
-                    const cgDb = 20 * Math.log10(Math.max(cg, 0.1));
-
-                    const x = cgX + 40 + (lo + 10) / 20 * (cgW - 50);
-                    const y = cgY + cgH - 20 - (cgDb + 10) / 25 * (cgH - 40);
-
-                    if (lo === -10) ctx.moveTo(x, Math.max(y, cgY + 15));
-                    else ctx.lineTo(x, Math.max(y, cgY + 15));
-                }
-                ctx.stroke();
-
-                // Operating point
-                const opX = cgX + 40 + (loPower + 10) / 20 * (cgW - 50);
-                const opY = cgY + cgH - 20 - (convGain + 10) / 25 * (cgH - 40);
-                ctx.fillStyle = TEK.ch5;
-                ctx.beginPath();
-                ctx.arc(opX, opY, 5, 0, 2 * Math.PI);
-                ctx.fill();
-
-                // Labels
-                ctx.fillStyle = '#888';
-                ctx.font = '9px monospace';
-                ctx.textAlign = 'center';
-                [-10, -5, 0, 5, 10].forEach(p => {
-                    const x = cgX + 40 + (p + 10) / 20 * (cgW - 50);
-                    ctx.fillText(p, x, cgY + cgH);
-                });
-                ctx.fillText('LO Power (dBm)', cgX + cgW/2 + 20, cgY + cgH + 12);
-
-                // Draw IIP3 vs bias
-                const ipX = 360, ipY = 40, ipW = 280, ipH = 160;
-
-                ctx.fillStyle = TEK.text;
-                ctx.font = '12px monospace';
-                ctx.textAlign = 'center';
-                ctx.fillText('IIP3 vs Bias Current', ipX + ipW/2, ipY);
-
-                ctx.strokeStyle = '#444';
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.moveTo(ipX + 40, ipY + 15);
-                ctx.lineTo(ipX + 40, ipY + ipH - 10);
-                ctx.lineTo(ipX + ipW, ipY + ipH - 10);
-                ctx.stroke();
-
-                ctx.strokeStyle = TEK.ch4;
-                ctx.lineWidth = 2;
-                ctx.beginPath();
-                for (let ib = 0.5; ib <= 5; ib += 0.1) {
-                    const ip3 = -10 + 10 * Math.log10(ib);
-                    const x = ipX + 40 + (ib - 0.5) / 4.5 * (ipW - 50);
-                    const y = ipY + ipH - 20 - (ip3 + 15) / 25 * (ipH - 40);
-
-                    if (ib === 0.5) ctx.moveTo(x, y);
-                    else ctx.lineTo(x, y);
-                }
-                ctx.stroke();
-
-                const opX2 = ipX + 40 + (biasCurr - 0.5) / 4.5 * (ipW - 50);
-                const opY2 = ipY + ipH - 20 - (iip3 + 15) / 25 * (ipH - 40);
-                ctx.fillStyle = TEK.ch5;
-                ctx.beginPath();
-                ctx.arc(opX2, opY2, 5, 0, 2 * Math.PI);
-                ctx.fill();
-
-                ctx.fillStyle = '#888';
-                ctx.font = '9px monospace';
-                ctx.textAlign = 'center';
-                [1, 2, 3, 4, 5].forEach(i => {
-                    const x = ipX + 40 + (i - 0.5) / 4.5 * (ipW - 50);
-                    ctx.fillText(i, x, ipY + ipH);
-                });
-                ctx.fillText('Bias Current (mA)', ipX + ipW/2 + 20, ipY + ipH + 12);
-
-                // Draw NF vs switching factor
-                const nfX = 670, nfY = 40, nfW = 280, nfH = 160;
-
-                ctx.fillStyle = TEK.text;
-                ctx.font = '12px monospace';
-                ctx.textAlign = 'center';
-                ctx.fillText('Noise Figure vs LO Drive', nfX + nfW/2, nfY);
-
-                ctx.strokeStyle = '#444';
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.moveTo(nfX + 40, nfY + 15);
-                ctx.lineTo(nfX + 40, nfY + nfH - 10);
-                ctx.lineTo(nfX + nfW, nfY + nfH - 10);
-                ctx.stroke();
-
-                ctx.strokeStyle = TEK.ch3;
-                ctx.lineWidth = 2;
-                ctx.beginPath();
-                for (let lo = -10; lo <= 10; lo += 0.5) {
-                    const loV = Math.sqrt(2 * 50 * Math.pow(10, lo/10) / 1000);
-                    const sf = Math.tanh(loV / (2 * Vt));
-                    const nfCalc = 8 + 4 / Math.max(sf, 0.1) + 2 / biasCurr;
-
-                    const x = nfX + 40 + (lo + 10) / 20 * (nfW - 50);
-                    const y = nfY + nfH - 20 - (nfCalc - 8) / 20 * (nfH - 40);
-
-                    if (lo === -10) ctx.moveTo(x, Math.min(y, nfY + nfH - 20));
-                    else ctx.lineTo(x, Math.min(y, nfY + nfH - 20));
-                }
-                ctx.stroke();
-
-                const opX3 = nfX + 40 + (loPower + 10) / 20 * (nfW - 50);
-                const opY3 = nfY + nfH - 20 - (nf - 8) / 20 * (nfH - 40);
-                ctx.fillStyle = TEK.ch5;
-                ctx.beginPath();
-                ctx.arc(opX3, Math.min(opY3, nfY + nfH - 20), 5, 0, 2 * Math.PI);
-                ctx.fill();
-
-                ctx.fillStyle = '#888';
-                ctx.font = '9px monospace';
-                ctx.textAlign = 'center';
-                [-10, -5, 0, 5, 10].forEach(p => {
-                    const x = nfX + 40 + (p + 10) / 20 * (nfW - 50);
-                    ctx.fillText(p, x, nfY + nfH);
-                });
-                ctx.fillText('LO Power (dBm)', nfX + nfW/2 + 20, nfY + nfH + 12);
-
-                // Draw output spectrum
-                const spX = 50, spY = 240, spW = 900, spH = 130;
-
-                ctx.fillStyle = TEK.text;
-                ctx.font = '12px monospace';
-                ctx.textAlign = 'center';
-                ctx.fillText('Output Spectrum (showing mixing products)', spX + spW/2, spY);
-
-                ctx.strokeStyle = '#444';
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.moveTo(spX + 40, spY + 15);
-                ctx.lineTo(spX + 40, spY + spH - 10);
-                ctx.lineTo(spX + spW - 20, spY + spH - 10);
-                ctx.stroke();
-
-                // Frequency scale
-                const fRF = 2400, fLO = 2300, fIF = 100;
-                const maxF = 5000;
-                const fScale = (spW - 70) / maxF;
-
-                const drawSpike2 = (freq, label, power, color) => {
-                    const x = spX + 40 + freq * fScale;
-                    const h = (power + 60) / 60 * (spH - 40);
-
-                    ctx.strokeStyle = color;
-                    ctx.lineWidth = 3;
-                    ctx.beginPath();
-                    ctx.moveTo(x, spY + spH - 10);
-                    ctx.lineTo(x, spY + spH - 10 - Math.max(h, 5));
-                    ctx.stroke();
-
-                    ctx.fillStyle = color;
-                    ctx.font = '9px monospace';
-                    ctx.save();
-                    ctx.translate(x, spY + spH - 15 - h);
-                    ctx.rotate(-Math.PI/4);
-                    ctx.textAlign = 'left';
-                    ctx.fillText(label, 3, 0);
-                    ctx.restore();
-                };
-
-                drawSpike2(fIF, 'IF ' + fIF + 'M', ifOut, TEK.ch4);
-                drawSpike2(fRF, 'RF feedthrough', rfPower - 30, '#666');
-                drawSpike2(fLO, 'LO leakage', loPower - 20, '#666');
-                drawSpike2(fRF + fLO, 'RF+LO', ifOut - 20, TEK.ch3);
-                drawSpike2(2*fLO - fRF, '2LO-RF', ifOut - 35, TEK.ch1);
-                drawSpike2(2*fRF - fLO, '2RF-LO', ifOut - 40, TEK.ch1);
-
-                // Frequency labels
-                ctx.fillStyle = '#888';
-                ctx.font = '9px monospace';
-                ctx.textAlign = 'center';
-                [0, 1000, 2000, 3000, 4000, 5000].forEach(f => {
-                    const x = spX + 40 + f * fScale;
-                    ctx.fillText(f + 'M', x, spY + spH + 5);
-                });
-            }
-
-            ['lo-power', 'rf-power', 'bias-curr'].forEach(id => {
-                document.getElementById(id).addEventListener('input', drawGilbert);
-            });
-            drawGilbert();
-
-            // ===== IMAGE REJECTION MIXER =====
-            const irmCanvas = document.getElementById('irm-canvas');
-            const irmCtx = irmCanvas.getContext('2d');
-
-            function drawIRM() {
-                const phaseErr = AD.num('phase-err');
-                const ampErr = AD.num('amp-err');
-                const arch = document.getElementById('irm-arch').value;
-
-                document.getElementById('phase-err-val').textContent = phaseErr + '°';
-                document.getElementById('amp-err-val').textContent = ampErr + ' dB';
-
-                // Calculate IRR
-                const phaseRad = phaseErr * Math.PI / 180;
-                const ampLin = Math.pow(10, ampErr / 20);
-
-                // IRR formula: IRR = (1 + 2ε cos(φ) + ε²) / (1 - 2ε cos(φ) + ε²)
-                // where ε = amplitude ratio, φ = phase error
-                const num = 1 + 2 * ampLin * Math.cos(phaseRad) + ampLin * ampLin;
-                const den = 1 - 2 * ampLin * Math.cos(phaseRad) + ampLin * ampLin;
-                const irrLin = num / den;
-                const irrDb = 10 * Math.log10(irrLin);
-
-                // Theoretical IRR
-                const irrTheory = phaseErr === 0 && ampErr === 0 ? Infinity : irrDb;
-
-                document.getElementById('irr').textContent = (irrDb > 60 ? '>60' : irrDb.toFixed(1)) + ' dB';
-                document.getElementById('irr-theory').textContent = (irrTheory > 60 ? '>60' : irrTheory.toFixed(1)) + ' dB';
-                document.getElementById('phase-impact').textContent = phaseErr === 0 ? 'None' : (-20 * Math.log10(Math.sin(phaseRad))).toFixed(1) + ' dB limit';
-                document.getElementById('amp-impact').textContent = ampErr === 0 ? 'None' : (-20 * Math.log10(Math.abs(1 - ampLin))).toFixed(1) + ' dB limit';
-
-                const ctx = irmCtx;
-                const W = irmCanvas.width, H = irmCanvas.height;
-                ctx.fillStyle = TEK.bg;
-                ctx.fillRect(0, 0, W, H);
-
-                // Draw architecture block diagram
-                const blkX = 50, blkY = 30;
-
-                ctx.fillStyle = TEK.text;
-                ctx.font = '14px monospace';
-                ctx.textAlign = 'center';
-                ctx.fillText(arch === 'hartley' ? 'Hartley Image Reject Mixer' : 'Weaver Image Reject Mixer', blkX + 200, blkY);
-
-                // RF input
-                ctx.strokeStyle = '#888';
-                ctx.lineWidth = 2;
-                ctx.beginPath();
-                ctx.moveTo(blkX, blkY + 80);
-                ctx.lineTo(blkX + 40, blkY + 80);
-                ctx.stroke();
-                ctx.fillStyle = TEK.text;
-                ctx.font = '10px monospace';
-                ctx.textAlign = 'right';
-                ctx.fillText('RF', blkX - 5, blkY + 85);
-
-                // Splitter
-                ctx.beginPath();
-                ctx.moveTo(blkX + 40, blkY + 80);
-                ctx.lineTo(blkX + 60, blkY + 60);
-                ctx.moveTo(blkX + 40, blkY + 80);
-                ctx.lineTo(blkX + 60, blkY + 100);
-                ctx.stroke();
-
-                // I mixer
-                ctx.fillStyle = '#1a1a2a';
-                ctx.strokeStyle = TEK.ch1;
-                ctx.fillRect(blkX + 80, blkY + 45, 50, 30);
-                ctx.strokeRect(blkX + 80, blkY + 45, 50, 30);
-                ctx.fillStyle = TEK.ch1;
-                ctx.textAlign = 'center';
-                ctx.fillText('Mix I', blkX + 105, blkY + 65);
-
-                // Q mixer
-                ctx.fillStyle = '#1a1a2a';
-                ctx.strokeStyle = TEK.ch2;
-                ctx.fillRect(blkX + 80, blkY + 85, 50, 30);
-                ctx.strokeRect(blkX + 80, blkY + 85, 50, 30);
-                ctx.fillStyle = TEK.ch2;
-                ctx.fillText('Mix Q', blkX + 105, blkY + 105);
-
-                // Connections to mixers
-                ctx.strokeStyle = '#888';
-                ctx.beginPath();
-                ctx.moveTo(blkX + 60, blkY + 60);
-                ctx.lineTo(blkX + 80, blkY + 60);
-                ctx.moveTo(blkX + 60, blkY + 100);
-                ctx.lineTo(blkX + 80, blkY + 100);
-                ctx.stroke();
-
-                // LO with 90° split
-                ctx.strokeStyle = TEK.ch5;
-                ctx.beginPath();
-                ctx.moveTo(blkX + 105, blkY + 140);
-                ctx.lineTo(blkX + 105, blkY + 160);
-                ctx.stroke();
-                ctx.fillStyle = TEK.ch5;
-                ctx.fillText('LO 0°/90°', blkX + 105, blkY + 175);
-
-                // LO to mixers
-                ctx.strokeStyle = TEK.ch5;
-                ctx.setLineDash([3, 3]);
-                ctx.beginPath();
-                ctx.moveTo(blkX + 105, blkY + 140);
-                ctx.lineTo(blkX + 105, blkY + 115);
-                ctx.moveTo(blkX + 90, blkY + 140);
-                ctx.lineTo(blkX + 90, blkY + 75);
-                ctx.stroke();
-                ctx.setLineDash([]);
-
-                if (arch === 'hartley') {
-                    // 90° phase shifter
-                    ctx.fillStyle = '#1a1a2a';
-                    ctx.strokeStyle = TEK.ch3;
-                    ctx.fillRect(blkX + 150, blkY + 85, 50, 30);
-                    ctx.strokeRect(blkX + 150, blkY + 85, 50, 30);
-                    ctx.fillStyle = TEK.ch3;
-                    ctx.fillText('90°', blkX + 175, blkY + 105);
-
-                    // Connections
-                    ctx.strokeStyle = '#888';
-                    ctx.beginPath();
-                    ctx.moveTo(blkX + 130, blkY + 60);
-                    ctx.lineTo(blkX + 220, blkY + 60);
-                    ctx.moveTo(blkX + 130, blkY + 100);
-                    ctx.lineTo(blkX + 150, blkY + 100);
-                    ctx.moveTo(blkX + 200, blkY + 100);
-                    ctx.lineTo(blkX + 220, blkY + 100);
-                    ctx.stroke();
-
-                    // Summer
-                    ctx.strokeStyle = TEK.ch4;
-                    ctx.beginPath();
-                    ctx.arc(blkX + 235, blkY + 80, 15, 0, 2 * Math.PI);
-                    ctx.stroke();
-                    ctx.fillStyle = TEK.ch4;
-                    ctx.fillText('+', blkX + 235, blkY + 85);
-
-                    // Connections to summer
-                    ctx.strokeStyle = '#888';
-                    ctx.beginPath();
-                    ctx.moveTo(blkX + 220, blkY + 60);
-                    ctx.lineTo(blkX + 235, blkY + 65);
-                    ctx.moveTo(blkX + 220, blkY + 100);
-                    ctx.lineTo(blkX + 235, blkY + 95);
-                    ctx.stroke();
-
-                    // Output
-                    ctx.beginPath();
-                    ctx.moveTo(blkX + 250, blkY + 80);
-                    ctx.lineTo(blkX + 300, blkY + 80);
-                    ctx.stroke();
-                    ctx.fillStyle = TEK.text;
-                    ctx.textAlign = 'left';
-                    ctx.fillText('IF', blkX + 305, blkY + 85);
-                } else {
-                    // Weaver - second mixing stage
-                    ctx.fillStyle = '#1a1a2a';
-                    ctx.strokeStyle = TEK.ch3;
-                    ctx.fillRect(blkX + 170, blkY + 45, 40, 30);
-                    ctx.strokeRect(blkX + 170, blkY + 45, 40, 30);
-                    ctx.fillRect(blkX + 170, blkY + 85, 40, 30);
-                    ctx.strokeRect(blkX + 170, blkY + 85, 40, 30);
-                    ctx.fillStyle = TEK.ch3;
-                    ctx.font = '9px monospace';
-                    ctx.fillText('Mix2', blkX + 190, blkY + 65);
-                    ctx.fillText('Mix2', blkX + 190, blkY + 105);
-
-                    // LPF
-                    ctx.fillStyle = '#1a1a2a';
-                    ctx.strokeStyle = '#666';
-                    ctx.fillRect(blkX + 140, blkY + 50, 20, 20);
-                    ctx.strokeRect(blkX + 140, blkY + 50, 20, 20);
-                    ctx.fillRect(blkX + 140, blkY + 90, 20, 20);
-                    ctx.strokeRect(blkX + 140, blkY + 90, 20, 20);
-
-                    // Connections
-                    ctx.strokeStyle = '#888';
-                    ctx.beginPath();
-                    ctx.moveTo(blkX + 130, blkY + 60);
-                    ctx.lineTo(blkX + 170, blkY + 60);
-                    ctx.moveTo(blkX + 130, blkY + 100);
-                    ctx.lineTo(blkX + 170, blkY + 100);
-                    ctx.stroke();
-
-                    // Second LO
-                    ctx.strokeStyle = TEK.ch5;
-                    ctx.setLineDash([3, 3]);
-                    ctx.beginPath();
-                    ctx.moveTo(blkX + 190, blkY + 130);
-                    ctx.lineTo(blkX + 190, blkY + 115);
-                    ctx.stroke();
-                    ctx.setLineDash([]);
-                    ctx.fillStyle = TEK.ch5;
-                    ctx.font = '9px monospace';
-                    ctx.fillText('LO2', blkX + 190, blkY + 145);
-
-                    // Summer
-                    ctx.strokeStyle = TEK.ch4;
-                    ctx.beginPath();
-                    ctx.arc(blkX + 240, blkY + 80, 15, 0, 2 * Math.PI);
-                    ctx.stroke();
-                    ctx.fillStyle = TEK.ch4;
-                    ctx.font = '12px monospace';
-                    ctx.fillText('+', blkX + 240, blkY + 85);
-
-                    ctx.strokeStyle = '#888';
-                    ctx.beginPath();
-                    ctx.moveTo(blkX + 210, blkY + 60);
-                    ctx.lineTo(blkX + 240, blkY + 65);
-                    ctx.moveTo(blkX + 210, blkY + 100);
-                    ctx.lineTo(blkX + 240, blkY + 95);
-                    ctx.moveTo(blkX + 255, blkY + 80);
-                    ctx.lineTo(blkX + 300, blkY + 80);
-                    ctx.stroke();
-                    ctx.fillStyle = TEK.text;
-                    ctx.font = '10px monospace';
-                    ctx.textAlign = 'left';
-                    ctx.fillText('IF', blkX + 305, blkY + 85);
-                }
-
-                // Draw vector diagram
-                const vecX = 450, vecY = 30, vecR = 80;
-
-                ctx.fillStyle = TEK.text;
-                ctx.font = '12px monospace';
-                ctx.textAlign = 'center';
-                ctx.fillText('Phasor Cancellation', vecX + vecR, vecY);
-
-                // Circle
-                ctx.strokeStyle = '#333';
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.arc(vecX + vecR, vecY + vecR + 20, vecR, 0, 2 * Math.PI);
-                ctx.stroke();
-
-                // Axes
-                ctx.beginPath();
-                ctx.moveTo(vecX, vecY + vecR + 20);
-                ctx.lineTo(vecX + 2*vecR, vecY + vecR + 20);
-                ctx.moveTo(vecX + vecR, vecY + 20);
-                ctx.lineTo(vecX + vecR, vecY + 2*vecR + 20);
-                ctx.stroke();
-
-                // I path vector (desired signal)
-                ctx.strokeStyle = TEK.ch1;
-                ctx.lineWidth = 2;
-                ctx.beginPath();
-                ctx.moveTo(vecX + vecR, vecY + vecR + 20);
-                ctx.lineTo(vecX + vecR + vecR * 0.7, vecY + vecR + 20);
-                ctx.stroke();
-
-                // Q path vector (90° shifted)
-                const qAngle = (90 + phaseErr) * Math.PI / 180;
-                const qMag = vecR * 0.7 * ampLin;
-                ctx.strokeStyle = TEK.ch2;
-                ctx.beginPath();
-                ctx.moveTo(vecX + vecR, vecY + vecR + 20);
-                ctx.lineTo(vecX + vecR + qMag * Math.cos(qAngle), vecY + vecR + 20 - qMag * Math.sin(qAngle));
-                ctx.stroke();
-
-                // Image vectors (should cancel)
-                ctx.strokeStyle = TEK.ch1;
-                ctx.setLineDash([3, 3]);
-                ctx.beginPath();
-                ctx.moveTo(vecX + vecR, vecY + vecR + 20);
-                ctx.lineTo(vecX + vecR + vecR * 0.4, vecY + vecR + 20);
-                ctx.stroke();
-
-                ctx.strokeStyle = TEK.ch2;
-                const imgQAngle = (-90 + phaseErr) * Math.PI / 180;
-                const imgQMag = vecR * 0.4 * ampLin;
-                ctx.beginPath();
-                ctx.moveTo(vecX + vecR, vecY + vecR + 20);
-                ctx.lineTo(vecX + vecR + imgQMag * Math.cos(imgQAngle), vecY + vecR + 20 - imgQMag * Math.sin(imgQAngle));
-                ctx.stroke();
-                ctx.setLineDash([]);
-
-                // Labels
-                ctx.fillStyle = TEK.ch1;
-                ctx.font = '10px monospace';
-                ctx.textAlign = 'left';
-                ctx.fillText('I path', vecX + vecR + vecR * 0.7 + 5, vecY + vecR + 15);
-                ctx.fillStyle = TEK.ch2;
-                ctx.fillText('Q path', vecX + vecR + qMag * Math.cos(qAngle) + 5, vecY + vecR + 20 - qMag * Math.sin(qAngle));
-
-                // Draw IRR vs error chart
-                const irrX = 620, irrY = 30, irrW = 330, irrH = 170;
-
-                ctx.fillStyle = TEK.text;
-                ctx.font = '12px monospace';
-                ctx.textAlign = 'center';
-                ctx.fillText('IRR vs Phase/Amplitude Error', irrX + irrW/2, irrY);
-
-                ctx.strokeStyle = '#444';
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.moveTo(irrX + 40, irrY + 15);
-                ctx.lineTo(irrX + 40, irrY + irrH - 10);
-                ctx.lineTo(irrX + irrW - 10, irrY + irrH - 10);
-                ctx.stroke();
-
-                // Phase error curve (amplitude = 0)
-                ctx.strokeStyle = TEK.ch3;
-                ctx.lineWidth = 2;
-                ctx.beginPath();
-                for (let ph = 0; ph <= 20; ph += 0.5) {
-                    const phRad = ph * Math.PI / 180;
-                    const irr = ph === 0 ? 60 : -20 * Math.log10(Math.sin(phRad));
-
-                    const x = irrX + 40 + ph / 20 * (irrW - 60);
-                    const y = irrY + irrH - 20 - Math.min(irr, 60) / 60 * (irrH - 40);
-
-                    if (ph === 0) ctx.moveTo(x, y);
-                    else ctx.lineTo(x, y);
-                }
-                ctx.stroke();
-
-                // Amplitude error curve (phase = 0)
-                ctx.strokeStyle = TEK.ch1;
-                ctx.setLineDash([5, 5]);
-                ctx.beginPath();
-                for (let amp = 0; amp <= 3; amp += 0.1) {
-                    const ampLin2 = Math.pow(10, amp / 20);
-                    const irr = amp === 0 ? 60 : -20 * Math.log10(Math.abs(1 - ampLin2));
-
-                    const x = irrX + 40 + amp / 3 * (irrW - 60);
-                    const y = irrY + irrH - 20 - Math.min(irr, 60) / 60 * (irrH - 40);
-
-                    if (amp === 0) ctx.moveTo(x, y);
-                    else ctx.lineTo(x, y);
-                }
-                ctx.stroke();
-                ctx.setLineDash([]);
-
-                // Current operating point
-                const opIrrX = irrX + 40 + phaseErr / 20 * (irrW - 60);
-                const opIrrY = irrY + irrH - 20 - Math.min(irrDb, 60) / 60 * (irrH - 40);
-                ctx.fillStyle = TEK.ch5;
-                ctx.beginPath();
-                ctx.arc(opIrrX, opIrrY, 5, 0, 2 * Math.PI);
-                ctx.fill();
-
-                // Labels
-                ctx.fillStyle = '#888';
-                ctx.font = '9px monospace';
-                ctx.textAlign = 'center';
-                [0, 5, 10, 15, 20].forEach(e => {
-                    const x = irrX + 40 + e / 20 * (irrW - 60);
-                    ctx.fillText(e + '°', x, irrY + irrH);
-                });
-
-                // Legend
-                ctx.font = '10px monospace';
-                ctx.textAlign = 'left';
-                ctx.strokeStyle = TEK.ch3;
-                ctx.lineWidth = 2;
-                ctx.beginPath();
-                ctx.moveTo(irrX + irrW - 130, irrY + 30);
-                ctx.lineTo(irrX + irrW - 90, irrY + 30);
-                ctx.stroke();
-                ctx.fillStyle = TEK.ch3;
-                ctx.fillText('Phase err', irrX + irrW - 85, irrY + 35);
-
-                ctx.strokeStyle = TEK.ch1;
-                ctx.setLineDash([5, 5]);
-                ctx.beginPath();
-                ctx.moveTo(irrX + irrW - 130, irrY + 50);
-                ctx.lineTo(irrX + irrW - 90, irrY + 50);
-                ctx.stroke();
-                ctx.setLineDash([]);
-                ctx.fillStyle = TEK.ch1;
-                ctx.fillText('Amp err', irrX + irrW - 85, irrY + 55);
-
-                // Draw output spectrum comparison
-                const outX = 50, outY = 260, outW = 900, outH = 160;
-
-                ctx.fillStyle = TEK.text;
-                ctx.font = '12px monospace';
-                ctx.textAlign = 'center';
-                ctx.fillText('Output Spectrum: Desired vs Image', outX + outW/2, outY);
-
-                ctx.strokeStyle = '#444';
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.moveTo(outX + 50, outY + 20);
-                ctx.lineTo(outX + 50, outY + outH - 20);
-                ctx.lineTo(outX + outW - 20, outY + outH - 20);
-                ctx.stroke();
-
-                // Center line (IF)
-                ctx.strokeStyle = '#333';
-                ctx.setLineDash([3, 3]);
-                ctx.beginPath();
-                ctx.moveTo(outX + outW/2, outY + 20);
-                ctx.lineTo(outX + outW/2, outY + outH - 20);
-                ctx.stroke();
-                ctx.setLineDash([]);
-
-                // Desired signal
-                const desiredH = (outH - 50) * 0.8;
-                ctx.fillStyle = TEK.ch4;
-                ctx.fillRect(outX + outW/2 + 50, outY + outH - 25 - desiredH, 40, desiredH);
-                ctx.fillStyle = TEK.text;
-                ctx.font = '10px monospace';
-                ctx.fillText('Desired', outX + outW/2 + 70, outY + outH - 30 - desiredH);
-                ctx.fillText('0 dB', outX + outW/2 + 70, outY + outH - 15 - desiredH);
-
-                // Image (suppressed)
-                const imageH = desiredH * Math.pow(10, -irrDb/20);
-                ctx.fillStyle = '#884444';
-                ctx.fillRect(outX + outW/2 - 90, outY + outH - 25 - imageH, 40, imageH);
-                ctx.fillStyle = '#ff6666';
-                ctx.fillText('Image', outX + outW/2 - 70, outY + 30);
-                ctx.fillText('-' + irrDb.toFixed(1) + ' dB', outX + outW/2 - 70, outY + 45);
-
-                // Frequency labels
-                ctx.fillStyle = '#888';
-                ctx.fillText('-IF', outX + outW/2 - 70, outY + outH - 5);
-                ctx.fillText('0', outX + outW/2, outY + outH - 5);
-                ctx.fillText('+IF', outX + outW/2 + 70, outY + outH - 5);
-            }
-
-            ['phase-err', 'amp-err', 'irm-arch'].forEach(id => {
-                document.getElementById(id).addEventListener('input', drawIRM);
-            });
-            drawIRM();
-
-            // ===== SPUR CHART =====
-            const spurCanvas = document.getElementById('spur-canvas');
-            const spurCtx = spurCanvas.getContext('2d');
-
-            function drawSpurChart() {
-                const rfStart = AD.num('rf-start');
-                const rfEnd = AD.num('rf-end');
-                const loFreq = AD.num('spur-lo');
-                const maxOrder = parseInt(document.getElementById('max-order').value);
-
-                document.getElementById('rf-start-val').textContent = rfStart + ' MHz';
-                document.getElementById('rf-end-val').textContent = rfEnd + ' MHz';
-                document.getElementById('spur-lo-val').textContent = loFreq + ' MHz';
-                document.getElementById('max-order-val').textContent = maxOrder;
-
-                const ifStart = Math.abs(loFreq - rfEnd);
-                const ifEnd = Math.abs(loFreq - rfStart);
-                const ifMin = Math.min(ifStart, ifEnd);
-                const ifMax = Math.max(ifStart, ifEnd);
-
-                document.getElementById('if-band').textContent = ifMin.toFixed(0) + '-' + ifMax.toFixed(0) + ' MHz';
-
-                const ctx = spurCtx;
-                const W = spurCanvas.width, H = spurCanvas.height;
-                ctx.fillStyle = TEK.bg;
-                ctx.fillRect(0, 0, W, H);
-
-                // Chart area
-                const chartX = 80, chartY = 40, chartW = 850, chartH = 320;
-
-                ctx.fillStyle = TEK.text;
-                ctx.font = '14px monospace';
-                ctx.textAlign = 'center';
-                ctx.fillText('Spur Chart (m×RF ± n×LO products)', chartX + chartW/2, chartY - 15);
-
-                // Axes
-                ctx.strokeStyle = '#444';
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.moveTo(chartX, chartY);
-                ctx.lineTo(chartX, chartY + chartH);
-                ctx.lineTo(chartX + chartW, chartY + chartH);
-                ctx.stroke();
-
-                // RF band (X-axis)
-                ctx.fillStyle = '#888';
-                ctx.font = '10px monospace';
-                ctx.textAlign = 'center';
-                for (let f = rfStart; f <= rfEnd; f += (rfEnd - rfStart) / 5) {
-                    const x = chartX + (f - rfStart) / (rfEnd - rfStart) * chartW;
-                    ctx.fillText(f.toFixed(0), x, chartY + chartH + 15);
-                }
-                ctx.fillText('RF Frequency (MHz)', chartX + chartW/2, chartY + chartH + 30);
-
-                // IF range (Y-axis)
-                const ifRange = ifMax - ifMin;
-                const yMin = ifMin - ifRange * 0.2;
-                const yMax = ifMax + ifRange * 0.2;
-
-                ctx.textAlign = 'right';
-                for (let f = Math.ceil(yMin/100)*100; f <= yMax; f += Math.max(50, Math.round(ifRange/5))) {
-                    const y = chartY + chartH - (f - yMin) / (yMax - yMin) * chartH;
-                    ctx.fillText(f.toFixed(0), chartX - 5, y + 3);
-                }
-                ctx.save();
-                ctx.translate(chartX - 50, chartY + chartH/2);
-                ctx.rotate(-Math.PI/2);
-                ctx.textAlign = 'center';
-                ctx.fillText('Output Frequency (MHz)', 0, 0);
-                ctx.restore();
-
-                // IF band highlight
-                const ifBandY1 = chartY + chartH - (ifMax - yMin) / (yMax - yMin) * chartH;
-                const ifBandY2 = chartY + chartH - (ifMin - yMin) / (yMax - yMin) * chartH;
-                ctx.fillStyle = 'rgba(0, 255, 0, 0.1)';
-                ctx.fillRect(chartX, ifBandY1, chartW, ifBandY2 - ifBandY1);
-                ctx.strokeStyle = TEK.ch4;
-                ctx.lineWidth = 2;
-                ctx.strokeRect(chartX, ifBandY1, chartW, ifBandY2 - ifBandY1);
-                ctx.fillStyle = TEK.ch4;
-                ctx.font = '10px monospace';
-                ctx.textAlign = 'left';
-                ctx.fillText('IF Band', chartX + 5, ifBandY1 + 15);
-
-                // Draw spurs
-                const colors = [TEK.ch1, TEK.ch2, TEK.ch3, TEK.ch5, '#88FF88', '#FF8888', '#8888FF'];
-                let inbandSpurs = [];
-                let nearestSpur = { dist: Infinity, label: '' };
-
-                for (let m = 0; m <= maxOrder; m++) {
-                    for (let n = 0; n <= maxOrder - m; n++) {
-                        if (m === 0 && n === 0) continue;
-                        if (m === 1 && n === 1) continue;  // Skip fundamental (desired)
-
-                        const order = m + n;
-                        const color = colors[(order - 1) % colors.length];
-
-                        // m×RF + n×LO
-                        ctx.strokeStyle = color;
-                        ctx.lineWidth = 1;
-                        ctx.beginPath();
-                        let firstPoint = true;
-                        for (let rf = rfStart; rf <= rfEnd; rf += (rfEnd - rfStart) / 200) {
-                            const fOut = m * rf + n * loFreq;
-                            if (fOut < yMin || fOut > yMax) continue;
-
-                            const x = chartX + (rf - rfStart) / (rfEnd - rfStart) * chartW;
-                            const y = chartY + chartH - (fOut - yMin) / (yMax - yMin) * chartH;
-
-                            if (firstPoint) {
-                                ctx.moveTo(x, y);
-                                firstPoint = false;
-                            } else {
-                                ctx.lineTo(x, y);
-                            }
-
-                            // Check if in IF band
-                            if (fOut >= ifMin && fOut <= ifMax) {
-                                const label = m + '×' + n;
-                                if (!inbandSpurs.includes(label)) {
-                                    inbandSpurs.push(label);
-                                }
-                            }
-                        }
-                        ctx.stroke();
-
-                        // m×RF - n×LO (if n > 0)
-                        if (n > 0) {
-                            ctx.setLineDash([3, 3]);
-                            ctx.beginPath();
-                            firstPoint = true;
-                            for (let rf = rfStart; rf <= rfEnd; rf += (rfEnd - rfStart) / 200) {
-                                const fOut = Math.abs(m * rf - n * loFreq);
-                                if (fOut < yMin || fOut > yMax) continue;
-
-                                const x = chartX + (rf - rfStart) / (rfEnd - rfStart) * chartW;
-                                const y = chartY + chartH - (fOut - yMin) / (yMax - yMin) * chartH;
-
-                                if (firstPoint) {
-                                    ctx.moveTo(x, y);
-                                    firstPoint = false;
-                                } else {
-                                    ctx.lineTo(x, y);
-                                }
-                            }
-                            ctx.stroke();
-                            ctx.setLineDash([]);
-                        }
-                    }
-                }
-
-                document.getElementById('inband-spurs').textContent = inbandSpurs.length === 0 ? 'None' : inbandSpurs.join(', ');
-                document.getElementById('nearest-spur').textContent = inbandSpurs.length > 0 ? 'In-band!' : 'Outside IF band';
-
-                // Legend
-                ctx.font = '9px monospace';
-                ctx.textAlign = 'left';
-                for (let order = 2; order <= Math.min(maxOrder, 5); order++) {
-                    ctx.fillStyle = colors[(order - 1) % colors.length];
-                    ctx.fillRect(chartX + chartW - 100, chartY + 10 + (order - 2) * 15, 10, 10);
-                    ctx.fillText('Order ' + order, chartX + chartW - 85, chartY + 18 + (order - 2) * 15);
-                }
-            }
-
-            ['rf-start', 'rf-end', 'spur-lo', 'max-order'].forEach(id => {
-                document.getElementById(id).addEventListener('input', drawSpurChart);
-            });
-            drawSpurChart();
-
-            // ===== SCHEMATIC =====
-            if (typeof SchematicSVG !== 'undefined') {
-                // Redrawn. The previous version placed every wire 10 px away
-                // from the pin it was meant to reach: the LO wires stopped
-                // short of all four quad gates, and the quad drains connected
-                // to nothing at all. NMOS pin geometry, from schematic-svg.js,
-                // with f = +1 facing right and -1 facing left:
-                //     gate   (x - 20f, y)
-                //     drain  (x + 15f, y - 25)
-                //     source (x + 15f, y + 25)
-                const svg = new SchematicSVG('mixer-schematic', 760, 460);
-
-                const yVdd = 40, yIFp = 125, yIFn = 137, yQuad = 170,
-                      yRF = 250, yTail = 345;
-                const xL1 = 250, xL2 = 510;
-
-                svg.text(380, 0, 'Double-balanced Gilbert cell mixer',
-                         { fontSize: 13, anchor: 'middle' });
-
-                // ---- supply and loads ----
-                svg.line(220, yVdd, 540, yVdd);
-                svg.vcc(380, yVdd, { label: 'VDD' });
-
-                svg.resistor(xL1, yVdd + 20, xL1, 110, 'R_L');
-                svg.line(xL1, yVdd + 20, xL1, yVdd);
-                svg.line(xL1, 110, xL1, yIFn);
-
-                svg.resistor(xL2, yVdd + 20, xL2, 110, 'R_L');
-                svg.line(xL2, yVdd + 20, xL2, yVdd);
-                svg.line(xL2, 110, xL2, yIFp);
-
-                svg.text(xL1 - 14, 100, 'IF−', { fontSize: 10, anchor: 'end' });
-                svg.text(xL2 + 14, 100, 'IF+', { fontSize: 10 });
-
-                // ---- switching quad ----
-                // M3/M6 drains -> IF−;  M4/M5 drains -> IF+  (the cross-couple)
-                svg.nmos(270, yQuad, 'right', 'M3');
-                svg.nmos(350, yQuad, 'left',  'M4');
-                svg.nmos(410, yQuad, 'right', 'M5');
-                svg.nmos(490, yQuad, 'left',  'M6');
-
-                // IF− bus, carrying M3 and M6
-                svg.line(xL1, yIFn, 475, yIFn);
-                svg.line(285, 145, 285, yIFn);   svg.junction(285, yIFn);
-                svg.line(475, 145, 475, yIFn);
-
-                // IF+ bus, carrying M4 and M5. It crosses the IF− bus twice;
-                // a crossing with no junction dot is not a connection.
-                svg.line(335, yIFp, xL2, yIFp);
-                svg.line(335, 145, 335, yIFp);
-                svg.line(425, 145, 425, yIFp);   svg.junction(425, yIFp);
-
-                // ---- LO drive. Inner gates route down and out so the two
-                // phases never share a wire. ----
-                svg.line(215, yQuad, 250, yQuad);
-                svg.nodeLabel(215, yQuad, 'LO+', { dy: -12 });
-
-                svg.line(510, yQuad, 545, yQuad);
-                svg.nodeLabel(545, yQuad, 'LO−', { dy: -12 });
-
-                svg.line(370, yQuad, 370, 212);
-                svg.line(370, 212, 340, 212);
-                svg.nodeLabel(340, 212, 'LO−', { dy: -10 });
-
-                svg.line(390, yQuad, 390, 224);
-                svg.line(390, 224, 420, 224);
-                svg.nodeLabel(420, 224, 'LO+', { dy: 14 });
-
-                // ---- quad sources tie to the RF pair drains ----
-                svg.line(285, 195, 335, 195);
-                svg.line(310, 195, 310, 225);   svg.junction(310, 195);
-                svg.line(425, 195, 475, 195);
-                svg.line(450, 195, 450, 225);   svg.junction(450, 195);
-
-                // ---- RF transconductance pair ----
-                svg.nmos(295, yRF, 'right', 'M1');
-                svg.nmos(465, yRF, 'left',  'M2');
-
-                svg.line(275, yRF, 205, yRF);
-                svg.nodeLabel(205, yRF, 'RF+', { dy: -12 });
-                svg.line(485, yRF, 555, yRF);
-                svg.nodeLabel(555, yRF, 'RF−', { dy: -12 });
-
-                // ---- tail current source ----
-                svg.line(310, 275, 310, 300);
-                svg.line(450, 275, 450, 300);
-                svg.line(310, 300, 450, 300);
-                svg.line(380, 300, 380, 320);   svg.junction(380, 300);
-
-                svg.nmos(365, yTail, 'right', 'M7');
-                svg.line(345, yTail, 310, yTail);
-                svg.nodeLabel(310, yTail, 'V_BIAS', { dy: -12 });
-                svg.line(380, 370, 380, 395);
-                svg.ground(380, 415);
-
-                // ---- what it is doing ----
-                svg.text(600, 200, 'The quad commutates the RF', { fontSize: 9 });
-                svg.text(600, 213, 'current at the LO rate, so the', { fontSize: 9 });
-                svg.text(600, 226, 'IF carries the product of the', { fontSize: 9 });
-                svg.text(600, 239, 'two — hence f_RF ± f_LO.', { fontSize: 9 });
-                svg.text(600, 262, 'Double-balanced: both LO and', { fontSize: 9 });
-                svg.text(600, 275, 'RF appear differentially, so', { fontSize: 9 });
-                svg.text(600, 288, 'neither leaks to the IF port.', { fontSize: 9 });
-                svg.text(380, 440, 'Conversion gain ≈ (2/π)·g_m1·R_L',
-                         { fontSize: 10, anchor: 'middle' });
-            }
-
-            // ===== CHECKLIST =====
-            if (typeof ChecklistWidget !== 'undefined') {
-                new ChecklistWidget('mixer-checklist', {
-                    title: 'Mixer Design Verification',
-                    items: [
-                        { text: 'Verify conversion gain/loss meets specification' },
-                        { text: 'Check noise figure (SSB and DSB)' },
-                        { text: 'Measure IIP3 and verify linearity requirements' },
-                        { text: 'Check LO-RF and LO-IF isolation' },
-                        { text: 'Verify image rejection (if IRM architecture)' },
-                        { text: 'Check spurious response at critical frequencies' },
-                        { text: 'Verify input and output return loss' },
-                        { text: 'Check LO drive level requirement' },
-                        { text: 'Verify DC offset and 1/f noise (for direct conversion)' },
-                        { text: 'Check port-to-port isolation at all frequencies' },
-                        { text: 'Verify operation over temperature range' },
-                        { text: 'Check power consumption' }
-                    ]
-                });
-            }
-
-            // ===== EXERCISES =====
-            if (typeof ExerciseWidget !== 'undefined') {
-                new ExerciseWidget('mixer-exercises', {
-                    exercises: [
-                        {
-                            title: 'Exercise 1: Frequency Planning',
-                            problem: 'Design a receiver for the 5.8 GHz band (5.725-5.875 GHz) with 374 MHz IF. Calculate the LO frequency range and image frequency band for both high-side and low-side injection.',
-                            hint: 'For down-conversion: IF = |RF - LO|. Image is at fLO ± fIF (opposite side from RF).',
-                            answer: 'Low-side injection:\n  LO = RF - IF = 5725-5875 - 374 = 5351-5501 MHz\n  Image = LO - IF = 4977-5127 MHz\n\nHigh-side injection:\n  LO = RF + IF = 5725-5875 + 374 = 6099-6249 MHz\n  Image = LO + IF = 6473-6623 MHz\n\nHigh-side is preferred as image is further from RF band.'
-                        },
-                        {
-                            title: 'Exercise 2: Image Rejection Calculation',
-                            problem: 'An image reject mixer has 2° of phase error and 0.5 dB amplitude mismatch between I and Q paths. Calculate the theoretical image rejection ratio.',
-                            hint: 'IRR ≈ 10×log[(1 + 2ε×cos(φ) + ε²)/(1 - 2ε×cos(φ) + ε²)] where ε = amplitude ratio, φ = phase error.',
-                            answer: 'ε = 10^(0.5/20) = 1.059\nφ = 2° = 0.0349 rad\n\nNumerator = 1 + 2(1.059)cos(0.0349) + 1.059² = 4.234\nDenominator = 1 - 2(1.059)cos(0.0349) + 1.059² = 0.0067\n\nIRR = 10×log(4.234/0.0067) = 28 dB\n\nAlternatively, approximate:\nIRR ≈ -20×log(|sin(2°)|) ≈ 29 dB (phase-limited)\nIRR ≈ -20×log(|1-1.059|) ≈ 26 dB (amplitude-limited)\nCombined ≈ 28 dB'
-                        },
-                        {
-                            title: 'Exercise 3: Spur Analysis',
-                            problem: 'A mixer has RF = 900 MHz, LO = 1100 MHz, IF = 200 MHz. Identify if the 2×2 spur (2×RF - 2×LO) falls in the IF band (180-220 MHz).',
-                            hint: 'Calculate f_spur = |2×fRF - 2×fLO| and check if it falls within the IF band.',
-                            answer: 'f_spur = |2×900 - 2×1100| = |1800 - 2200| = 400 MHz\n\nThe 2×2 spur at 400 MHz is outside the IF band (180-220 MHz).\n\nHowever, check other spurs:\n3×1: |3×900 - 1100| = 1600 MHz (out)\n1×3: |900 - 3×1100| = 2400 MHz (out)\n2×1: |2×900 - 1100| = 700 MHz (out)\n\nThis frequency plan appears spur-free in the IF band.'
-                        },
-                        {
-                            title: 'Exercise 4: Mixer Noise Figure',
-                            problem: 'A passive diode ring mixer has 7 dB conversion loss. Assuming the noise is dominated by the conversion loss and the IF amplifier has 3 dB NF, calculate the cascaded SSB noise figure.',
-                            hint: 'Passive mixer SSB NF ≈ Conversion Loss + 3 dB (for image noise). Use Friis formula for cascade.',
-                            answer: 'Passive mixer SSB NF ≈ Loss + 3 dB = 7 + 3 = 10 dB\n(The 3 dB accounts for image noise folding)\n\nMixer gain = -7 dB = 0.2 (linear)\nF_mixer = 10^(10/10) = 10\nF_IFamp = 10^(3/10) = 2\n\nF_total = F_mixer + (F_IFamp - 1)/G_mixer\n= 10 + (2-1)/0.2 = 10 + 5 = 15\n\nNF_total = 10×log(15) = 11.8 dB'
-                        }
-                    ]
-                });
-            }
-        });
-    </script>
+    <div class="card">
+        <h3>Practice exercises</h3>
+        <div id="debug-quiz"></div>
+    </div>
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.analog.com/media/en/training-seminars/design-handbooks/High-Speed-Design-Techniques/Section3.pdf" target="_blank" rel="noopener">Analog Devices, High Speed Design Techniques, §3, mixers and multipliers</a></li>
+            <li><a href="https://wiki.analog.com/university/courses/electronics/electronics-lab-active-mixer" target="_blank" rel="noopener">Analog Devices, active mixers and double balancing</a></li>
+            <li><a href="https://www.eecs.umich.edu/courses/eecs522/w10/project/group4report.pdf" target="_blank" rel="noopener">Michigan EECS 522, mixer conversion factor</a></li>
+            <li><a href="https://www.analog.com/en/resources/app-notes/an-2557.html" target="_blank" rel="noopener">Analog Devices AN-2557, quadrature imbalance</a></li>
+            <li><a href="https://www.analog.com/en/resources/technical-articles/determining-the-halfif-spurious-requirement-for-an-lte-receiver.html" target="_blank" rel="noopener">Analog Devices, half-IF spurious responses</a></li>
+            <li><a href="https://www.analog.com/media/en/technical-documentation/data-sheets/AD8305.pdf" target="_blank" rel="noopener">Analog Devices AD8305, exponential junction law</a></li>
+        </ul>
+    </div>
+</div>
+
+<script>
+(function () {
+    'use strict';
+    if (!window.GridArt || !window.ComponentModels) return;
+    const A = window.GridArt, K = A.INK;
+    const el = id => document.getElementById(id);
+    const v = id => +el(id).value;
+    const put = (id, s) => { el(id).textContent = s; };
+    const show = (id, x, unit) => put(id, Number(x.toPrecision(7)) + ' ' + unit);
+    const panel = (svg, title, text) => ({ svg, title, text });
+    const view = (i, ...items) => A.panels('picture-' + i, items);
+    const art = (title, ...marks) => A.svg(300, 180, title, ...marks);
+    const txt = (x, y, s, color = K.text) => A.text(x, y, s, { size: 14, color });
+    const line = (a, b, x, y, color = K.wire, arrow) => A.line(a, b, x, y, { color, width: 2, arrow });
+    const block = (x, y, w, h, color = K.steel) => A.rect(x, y, w, h, { color, fill: K.fill });
+    const pi=Math.PI, db=x=>10*Math.log10(x), ratio=d=>10**(d/10);
+    const round=x=>Number(x.toPrecision(4));
+    // Keep the stages in signal order on a narrow screen.
+    function flow(title, stages) {
+        return art(title, stages.map((name,i)=>[
+            block(21,9+61*i,258,38,i===1?K.wire:K.steel), txt(150,33+61*i,name),
+            i<2 && line(150,47+61*i,150,70+61*i,K.ok,'end')
+        ]));
+    }
+    function bars(title, rows) {
+        const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
+        return art(title, txt(150,21,title), rows.map(([name,x,unit],i)=>[
+            txt(150,53+62*i,name+'   '+Number(x.toPrecision(4))+' '+unit),
+            A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:i?K.warn:K.wire})
+        ]));
+    }
+
+    // Normalized ordinate, increasing upward. Each plot supplies its time span.
+    function traces(title, curves, caption) {
+        return art(title,txt(150,21,title),line(20,136,280,136,K.steel),
+            [0,1,2,3,4].map(i=>line(20+65*i,40,20+65*i,136,K.faint)),
+            curves.map((f,i)=>A.poly(Array.from({length:321},(_,j)=>[20+260*j/320,136-96*f(j/320)]),
+                {color:i===0?K.wire:f.double?K.warn:K.steel,width:i===0||f.double?2.6:1.3})).reverse(),txt(150,165,caption));
+    }
+
+    const ranges = ["rf-freq","lo-freq","rf-power","bias-curr","lo-power","phase-err","amp-err","rf-start","rf-end","spur-lo","max-order"];
+    function draw() {
+        ranges.forEach(id => put(id + '-val', el(id).value));
+        const f=v('rf-freq'), l=v('lo-freq'), d=Math.abs(f-l), up=el('conv-type').value==='up';
+        show('sum',f+l,'MHz');show('diff',d,'MHz');show('wanted',up?f+l:d,'MHz');
+        view(1,panel(flow('Two-tone multiplication',[f+' MHz signal',l+' MHz local oscillator',(up?'Sum ':'Difference ')+(up?f+l:d)+' MHz']),'Filter one product','Zero difference means a DC component for these in-phase cosines.'),
+            panel(bars('Output frequencies',[['Difference',d,'MHz'],['Sum',f+l,'MHz']]),'Frequency scale','Bar length represents frequency, not power.'));
+        const peak=id=>1000*Math.sqrt(2*50*ratio(v(id))/1000);
+        const rf=peak('rf-power'), lo=peak('lo-power'), b=v('bias-curr');
+        show('rf',rf,'mV');show('lo',lo,'mV');show('gm',b/.05,'mS');
+        put('small',rf>10?'Outside 10 mV screen':'Within 10 mV screen');
+        show('steer',Math.tanh(lo/50),'');
+        view(2,panel(ComponentModels.diagram({
+            width: 300, height: 300, title: "Bipolar RF differential input pair",
+            parts: [
+                {key: "port", x: 22, y: 98, label: "RF+", rotate: 180, labelPos: "bottom"},
+                {key: "npn", x: 85, y: 98, label: "Q1", labelPos: "right"},
+                {key: "npn", x: 215, y: 98, mirror: true, label: "Q2", labelPos: "left"},
+                {key: "port", x: 278, y: 98, label: "RF−", labelPos: "bottom"},
+                {key: "port", x: 40, y: 37, label: "A", rotate: 180, labelPos: "bottom"},
+                {key: "port", x: 260, y: 37, label: "B", labelPos: "bottom"},
+                {key: "isource", x: 150, y: 203, label: "Tail", rotate: 180, labelPos: "left"},
+                {key: "ground", x: 150, y: 258}
+            ],
+            wires: [
+                [[37,98],[60,98]],
+                [[240,98],[263,98]],
+                [[55,37],[100,37],[100,63]],
+                [[245,37],[200,37],[200,63]],
+                [[100,133],[100,154],[200,154],[200,133]],
+                [[150,154],[150,178]],
+                [[150,228],[150,258]]
+            ], dots: [[150,154]]
+        }),'RF input pair','A and B connect to the steering pairs. Bias and collector supplies are omitted.'),
+            panel(traces('Fraction of tail current',[x=>.5+.5*Math.tanh(rf/50*Math.sin(2*pi*x))],'One cycle, −1 to +1'),'Differential output','At 10 mV peak the linear peak estimate is about 1.3% high. The threshold is a teaching choice.'));
+        view(3,panel(traces('Bipolar steering model',[x=>.5+.5*Math.tanh(lo/50*Math.sin(2*pi*x))],'One LO period'),'Normalized switching','Top sends the current straight through, bottom exchanges the outputs.'),
+            panel(flow('Double-balanced paths',['Positive half selects A − B','Negative half selects B − A','Filter the wanted product']),'Polarity reversal','Balance suppresses direct signal and oscillator feedthrough.'));
+        const theta=v('phase-err')*pi/180,g=ratio(v('amp-err')/2);
+        const leak=((g-1)**2+4*g*Math.sin(theta/2)**2)/4, wanted=((g+1)**2-4*g*Math.sin(theta/2)**2)/4;
+        show('residual',leak,'');put('irr',leak?round(db(wanted/leak))+' dB':'Ideal null');
+        view(4,panel(bars('Relative output power',[['Wanted',wanted,''],['Image',leak,'']]),'Coherent addition','Read very small leakage numerically.'),
+            panel(flow('Quadrature cancellation',el('irm-arch').value==='hartley'?['Hartley paths','Phase shift at IF','Add or subtract']:['Weaver paths','Second conversion','Add or subtract']),'Same mismatch test','The architecture changes how the relative phase is made.'));
+        const a=v('rf-start'), z=v('rf-end'), osc=v('spur-lo'), n=v('max-order'), curves=[];
+        show('span',z-a,'MHz');show('osc',2*osc,'MHz');
+        put('sweep',z>a?'Ascending':z<a?'Reversed · change ends':'Zero width');
+        const top=(n-1)*Math.max(z,osc);
+        for(let i=1;i<n;i++) for(let j=1;j<=n-i;j++) {
+            const trace=x=>Math.abs(i*(a+x*(z-a))-j*osc)/top;
+            trace.double=i===2&&j===2;
+            curves.push(trace);
+        }
+        const hits=[osc-50,osc+50].filter(x=>a<=x&&x<=z);
+        put('hits',z<=a?'Check sweep endpoints':n<4?'Excluded by order':
+            hits.length?'2×2 at '+hits.join(' and ')+' MHz':'2×2 outside sweep');
+        show('pairs',curves.length,'');
+        view(5,panel(z>a?traces('Difference products',curves,a+' to '+z+' MHz input'):flow('Cannot plot the sweep',['Check lower endpoint','Check upper endpoint','Set end above start']),
+            'Output frequency',z>a?'Vertical scale from zero to '+top+' MHz. Cyan shows 1 × 1.'+(n>=4?' Amber shows 2 × 2.':''):'Waiting for a positive interval.'),
+            panel(flow('Screen the spur map',['Choose an IF window','Find crossings','Test amplitudes separately']),'A frequency test','Lines may coincide at the same output frequency.'));
+        view(6,panel(bars('Sweep oscillator terms',[['LO',osc,'MHz'],['Twice LO',2*osc,'MHz']]),'Use the sweep LO','Independent of the first conversion above.'),
+            panel(flow('Second harmonic coincidence',[osc-50+' MHz blocker','Double both frequencies',n>=4?'Check sweep limits':'Order four excluded']),'Example for a 100 MHz IF','Look 50 MHz either side of the LO.'));
+    }
+    ranges.forEach(id => el(id).addEventListener('input', draw));
+    el('conv-type').addEventListener('change', draw);
+    el('irm-arch').addEventListener('change', draw);
+    draw();
+
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('debug-checks', {
+        lessonKey: 'm21l4',
+        items: [
+            "Specify which sideband is wanted.",
+            "Check source and LO voltage at their terminations.",
+            "Measure the image across bandwidth.",
+            "Check half-IF interference and feedthrough."
+        ]
+    });
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('debug-quiz', {
+        exercises: [
+            { id: 'm21l4-q1', type: 'numeric', question: "What difference comes from 2400 and 2300 MHz?",
+              expected: 100, tolerance: 0.05, unit: 'MHz',
+              hint: "Subtract frequencies.", solution: "The difference is 100 MHz." },
+            { id: 'm21l4-q2', type: 'numeric', question: "For 2400 MHz RF and 2300 MHz LO, where is the other first-order image?",
+              expected: 2200, tolerance: 0.1, unit: 'MHz',
+              hint: "Go below the LO by the same IF.", solution: "Subtract 100 MHz from 2300 MHz." },
+            { id: 'm21l4-q3', type: 'numeric', question: "With equal gains and a 2° quadrature error, find image rejection.",
+              expected: 35.16, tolerance: 0.05, unit: 'dB',
+              hint: "Use the ratio of the two powers.", solution: "The ratio is cotangent squared of 1 degree." },
+            { id: 'm21l4-q4', type: 'numeric', question: "What difference does the 2 × 2 term give for a blocker 50 MHz from the LO?",
+              expected: 100, tolerance: 0.05, unit: 'MHz',
+              hint: "Double both frequencies first.", solution: "Twice the offset reaches 100 MHz." }
+        ]
+    });
+})();
+</script>
