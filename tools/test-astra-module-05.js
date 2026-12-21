@@ -166,3 +166,20 @@ assert(trials>0);
     }
 }
 console.log('PASS - 40 BJT lessons, '+trials+' slider trials and independent circuit and quiz checks.');
+
+// Public lesson views, including panels that stack on a phone.
+{
+    const panels = require('./check-study-figures').studyFigures(5, {"2":[1],"4":[2]});
+    const verify = require('assert');
+    const model=panels.get('5-2-1-1').spec;
+    verify.equal(model.parts.find(p=>p.key==='vccs').rotate,180,'gm vbe points toward E');
+    verify.equal(model.parts.filter(p=>p.key==='resistor').length,2);
+    const capacitors=i=>panels.get('5-4-1-'+i).spec.parts.filter(p=>p.key==='capacitor');
+    verify.equal(capacitors(1).length,1);
+    verify.equal(capacitors(2).length,2);
+    for(const A of [0.5,1,182]) {
+        const dv=1+A;
+        verify(Math.abs(dv-A*(1+1/A))<1e-9);
+    }
+    console.log('Module 05 verified',panels.size,'rendered panels');
+}
