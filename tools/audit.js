@@ -40,6 +40,7 @@ const GATING = [
     ['test-astra-module-02.js', 'Module 02 circuit connections and diagram content'],
     ['test-astra-module-09.js', 'Module 09 circuit connections and diagram content'],
     ['test-astra-module-10.js', 'Module 10 circuit connections and diagram content'],
+    ['test-astra-module-17.js', 'Module 17 circuit connections and diagram content'],
     ['test-astra-module-18.js', 'Sensor interfaces, figures, limits and worked results'],
     ['test-astra-module-26.js', 'Project models, limits, worked answers and drawings'],
     ['test-astra-module-21.js', 'RF Analog equations, validity limits, quizzes and figures'],
