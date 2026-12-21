@@ -1,1199 +1,280 @@
-<!-- Module 26, Lesson 8 -->
-    <div class="lesson-content" data-module="26" data-lesson="8">
-        <div class="card">
-            <h2>Motor Control System</h2>
-            <p>This project integrates power electronics, control theory, and precision sensing to create
-            a complete motor control system. We'll design a brushless DC (BLDC) motor driver with field-oriented
-            control (FOC), current sensing, and closed-loop speed/position control. These techniques are used
-            in drones, electric vehicles, industrial automation, and robotics.</p>
-
-            <div class="kv">
-                <div class="kv-item"><span class="kv-label">Motor Type:</span><span class="kv-value">3-Phase BLDC</span></div>
-                <div class="kv-item"><span class="kv-label">Control:</span><span class="kv-value">FOC (Vector Control)</span></div>
-                <div class="kv-item"><span class="kv-label">PWM Frequency:</span><span class="kv-value">20-50 kHz</span></div>
-                <div class="kv-item"><span class="kv-label">Current Sensing:</span><span class="kv-value">Inline shunt</span></div>
-            </div>
-
-            <div class="notice">
-                <strong>Design Philosophy:</strong> Motor control requires tight integration of power stage
-                design, current measurement, and control algorithms. The power stage must handle high currents
-                efficiently, while the control loop must respond in microseconds to maintain smooth operation.
-            </div>
-        </div>
-
-        <!-- System Architecture -->
-        <div class="card">
-            <h3>System Architecture</h3>
-            <div class="canvas-wrap">
-                <div id="motor-control-stage" class="schematic-container"></div>
-<p class="small">Three-phase inverter power-stage template with one low-side shunt per leg. Take Kelvin sense traces from each shunt and sample only in switching states that expose the required phase current. Gate drivers, bootstrap networks, dead time, current-sense amplifiers and intrinsic FET diodes are omitted here. For the full driver and power-stage connections see <a href="https://www.ti.com/lit/ds/symlink/drv8301.pdf" target="_blank" rel="noopener">TI DRV8301 typical application</a>; that IC includes two current-shunt amplifiers, so a third measurement requires another channel.</p>
-            </div>
-        </div>
-
-        <!-- Interactive 1: 3-Phase Inverter Operation -->
-        <div class="card">
-            <h3>Interactive: 3-Phase Inverter Waveforms</h3>
-            <p>Visualize the PWM waveforms and resulting motor phase voltages:</p>
-
-            <div class="controls">
-                <label>Modulation Index:
-                    <input type="range" id="mod-index" min="0.1" max="1.0" value="0.8" step="0.05">
-                    <span id="mod-index-val">0.8</span>
-                </label>
-                <label>Electrical Frequency (Hz):
-                    <input type="range" id="elec-freq" min="10" max="200" value="50" step="10">
-                    <span id="elec-freq-val">50 Hz</span>
-                </label>
-                <label>PWM Frequency (kHz):
-                    <input type="range" id="pwm-freq" min="10" max="50" value="20" step="5">
-                    <span id="pwm-freq-val">20 kHz</span>
-                </label>
-                <label>Modulation:
-                    <select id="modulation">
-                        <option value="svpwm">SVPWM</option>
-                        <option value="spwm">Sinusoidal PWM</option>
-                        <option value="trap">Trapezoidal</option>
-                    </select>
-                </label>
-            </div>
-
-            <div class="canvas-wrap">
-                <canvas id="inverter-canvas" width="980" height="380"></canvas>
-            </div>
-
-            <div class="kv">
-                <div class="kv-item"><span class="kv-label">DC Bus Utilization:</span><span class="kv-value" id="bus-util">92%</span></div>
-                <div class="kv-item"><span class="kv-label">THD:</span><span class="kv-value" id="thd">3.2%</span></div>
-                <div class="kv-item"><span class="kv-label">Fundamental RMS:</span><span class="kv-value" id="fund-rms">27.7 V</span></div>
-                <div class="kv-item"><span class="kv-label">Dead Time:</span><span class="kv-value" id="dead-time">500 ns</span></div>
-            </div>
-        </div>
-
-        <!-- Interactive 2: Current Sensing -->
-        <div class="card">
-            <h3>Interactive: Current Sensing Design</h3>
-            <p>Design the current sense amplifier for motor phase currents:</p>
-
-            <div class="controls">
-                <label>Peak Current (A):
-                    <input type="range" id="peak-current" min="1" max="50" value="10" step="1">
-                    <span id="peak-current-val">10 A</span>
-                </label>
-                <label>Shunt Value (mΩ):
-                    <input type="range" id="shunt-value" min="1" max="50" value="10" step="1">
-                    <span id="shunt-value-val">10 mΩ</span>
-                </label>
-                <label>Amplifier Gain:
-                    <input type="range" id="amp-gain" min="10" max="100" value="20" step="5">
-                    <span id="amp-gain-val">20</span>
-                </label>
-                <label>ADC Reference (V):
-                    <select id="adc-ref">
-                        <option value="3.3">3.3V</option>
-                        <option value="5">5V</option>
-                    </select>
-                </label>
-            </div>
-
-            <div class="canvas-wrap">
-                <canvas id="current-sense-canvas" width="980" height="350"></canvas>
-            </div>
-
-            <div class="kv">
-                <div class="kv-item"><span class="kv-label">Shunt Voltage:</span><span class="kv-value" id="shunt-voltage">±100 mV</span></div>
-                <div class="kv-item"><span class="kv-label">Amp Output:</span><span class="kv-value" id="amp-output">1.65 ± 2V</span></div>
-                <div class="kv-item"><span class="kv-label">Shunt Power:</span><span class="kv-value" id="shunt-power">1W</span></div>
-                <div class="kv-item"><span class="kv-label">Resolution:</span><span class="kv-value" id="current-res">24 mA/LSB</span></div>
-            </div>
-        </div>
-
-        <!-- Interactive 3: FOC Clarke/Park Transform -->
-        <div class="card">
-            <h3>Interactive: Field-Oriented Control</h3>
-            <p>Visualize the Clarke and Park transforms used in FOC:</p>
-
-            <div class="controls">
-                <label>Phase A Current:
-                    <input type="range" id="ia-current" min="-10" max="10" value="5" step="0.5">
-                    <span id="ia-current-val">5 A</span>
-                </label>
-                <label>Phase B Current:
-                    <input type="range" id="ib-current" min="-10" max="10" value="-2.5" step="0.5">
-                    <span id="ib-current-val">-2.5 A</span>
-                </label>
-                <label>Rotor Angle (°):
-                    <input type="range" id="rotor-angle" min="0" max="360" value="30" step="5">
-                    <span id="rotor-angle-val">30°</span>
-                </label>
-                <label>Auto Rotate:
-                    <input type="checkbox" id="auto-rotate">
-                </label>
-            </div>
-
-            <div class="canvas-wrap">
-                <canvas id="foc-canvas" width="980" height="400"></canvas>
-            </div>
-
-            <div class="kv">
-                <div class="kv-item"><span class="kv-label">Iα:</span><span class="kv-value" id="i-alpha">5.0 A</span></div>
-                <div class="kv-item"><span class="kv-label">Iβ:</span><span class="kv-value" id="i-beta">2.9 A</span></div>
-                <div class="kv-item"><span class="kv-label">Id (flux):</span><span class="kv-value" id="i-d">0.0 A</span></div>
-                <div class="kv-item"><span class="kv-label">Iq (torque):</span><span class="kv-value" id="i-q">5.8 A</span></div>
-            </div>
-        </div>
-
-        <!-- Interactive 4: Speed Control Loop -->
-        <div class="card">
-            <h3>Interactive: Speed Control Loop</h3>
-            <p>Tune the PI controller for motor speed regulation:</p>
-
-            <div class="controls">
-                <label>Kp (Proportional):
-                    <input type="range" id="kp-speed" min="0.1" max="10" value="2" step="0.1">
-                    <span id="kp-speed-val">2.0</span>
-                </label>
-                <label>Ki (Integral):
-                    <input type="range" id="ki-speed" min="0.1" max="50" value="10" step="0.5">
-                    <span id="ki-speed-val">10</span>
-                </label>
-                <label>Setpoint (RPM):
-                    <input type="range" id="setpoint-rpm" min="100" max="3000" value="1000" step="100">
-                    <span id="setpoint-rpm-val">1000</span>
-                </label>
-                <label>Load Torque (%):
-                    <input type="range" id="load-torque" min="0" max="100" value="50" step="10">
-                    <span id="load-torque-val">50%</span>
-                </label>
-            </div>
-
-            <div class="canvas-wrap">
-                <canvas id="control-canvas" width="980" height="350"></canvas>
-            </div>
-
-            <div class="kv">
-                <div class="kv-item"><span class="kv-label">Rise Time:</span><span class="kv-value" id="rise-time">85 ms</span></div>
-                <div class="kv-item"><span class="kv-label">Overshoot:</span><span class="kv-value" id="overshoot">12%</span></div>
-                <div class="kv-item"><span class="kv-label">Settling Time:</span><span class="kv-value" id="settle-time">250 ms</span></div>
-                <div class="kv-item"><span class="kv-label">Steady-State Error:</span><span class="kv-value" id="ss-error">0%</span></div>
-            </div>
-        </div>
-
-        <!-- Gate Driver Requirements -->
-        <div class="card">
-            <h3>Gate Driver Requirements</h3>
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th>Parameter</th>
-                        <th>Low-Side</th>
-                        <th>High-Side</th>
-                        <th>Notes</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr>
-                        <td>Gate Drive Voltage</td>
-                        <td>10-15V</td>
-                        <td>10-15V (floating)</td>
-                        <td>Above Vgs(th) + margin</td>
-                    </tr>
-                    <tr>
-                        <td>Source/Sink Current</td>
-                        <td>1-4A peak</td>
-                        <td>1-4A peak</td>
-                        <td>Fast switching</td>
-                    </tr>
-                    <tr>
-                        <td>Propagation Delay</td>
-                        <td><50ns</td>
-                        <td><50ns</td>
-                        <td>Matched H/L</td>
-                    </tr>
-                    <tr>
-                        <td>Dead Time</td>
-                        <td colspan="2">200-1000ns</td>
-                        <td>Prevent shoot-through</td>
-                    </tr>
-                    <tr>
-                        <td>Bootstrap Cap</td>
-                        <td>N/A</td>
-                        <td>100nF-1μF</td>
-                        <td>High-side supply</td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-
-        <!-- Schematic -->
-        <div class="card">
-            <h3>Half-Bridge Schematic</h3>
-            <div id="motor-schematic"></div>
-        </div>
-
-        <!-- Design Checklist -->
-        <div class="card">
-            <h3>Design Checklist</h3>
-            <div id="motor-checklist"></div>
-        </div>
-
-        <!-- Exercises -->
-        <div class="card">
-            <h3>Practice Exercises</h3>
-            <div id="motor-exercises"></div>
-        </div>
+<div class="lesson-content" data-module="26" data-lesson="8">
+    <div class="card">
+        <h2>Motor Control System</h2>
+        <div id="picture-1"></div>
+        <p>Command torque with phase currents. An outer speed controller asks for torque. A faster current loop sets the three inverter duties using measured currents and rotor electrical angle. This project uses a 48 V bus and a balanced, floating-neutral permanent-magnet motor.</p>
+        <p><strong>Try it.</strong> Trace one switching leg. The high gate driver must move with the phase node. Sample the low-side shunt only while it carries the intended current.</p>
+        <details><summary>How many current measurements are needed?</summary><p>With no neutral current, ia + ib + ic = 0. Two simultaneous valid measurements suffice to reconstruct the third. Three shunts offer more usable sampling windows. The DRV8301 includes two shunt amplifiers.</p></details>
     </div>
 
-    <script>
-        // Canvas 1: Inverter Waveforms
-        const inverterCanvas = document.getElementById('inverter-canvas');
-        const inverterCtx = inverterCanvas.getContext('2d');
-
-        function drawInverterWaveforms() {
-            const modIndex = AD.num('mod-index') || 0.8;
-            const elecFreq = AD.num('elec-freq') || 50;
-            const pwmFreq = AD.num('pwm-freq') || 20;
-            const modulation = document.getElementById('modulation').value || 'svpwm';
-
-            document.getElementById('mod-index-val').textContent = modIndex.toFixed(2);
-            document.getElementById('elec-freq-val').textContent = elecFreq + ' Hz';
-            document.getElementById('pwm-freq-val').textContent = pwmFreq + ' kHz';
-
-            inverterCtx.fillStyle = '#181818';
-            inverterCtx.fillRect(0, 0, inverterCanvas.width, inverterCanvas.height);
-
-            const w = inverterCanvas.width;
-            const h = inverterCanvas.height;
-            const margin = { left: 60, right: 40, top: 30, bottom: 40 };
-            const plotW = w - margin.left - margin.right;
-            const plotH = (h - margin.top - margin.bottom) / 3 - 10;
-
-            // Calculate metrics
-            let busUtil, thd;
-            switch(modulation) {
-                case 'svpwm':
-                    busUtil = modIndex * 1.15 * 100;
-                    thd = 2 + (1 - modIndex) * 5;
-                    break;
-                case 'spwm':
-                    busUtil = modIndex * 100;
-                    thd = 3 + (1 - modIndex) * 8;
-                    break;
-                case 'trap':
-                    busUtil = modIndex * 100;
-                    thd = 10 + (1 - modIndex) * 15;
-                    break;
-                default:
-                    busUtil = modIndex * 100;
-                    thd = 3 + (1 - modIndex) * 8;
-                    break;
-            }
-
-            document.getElementById('bus-util').textContent = Math.min(busUtil, 100).toFixed(0) + '%';
-            document.getElementById('thd').textContent = thd.toFixed(1) + '%';
-            document.getElementById('fund-rms').textContent = (48 * modIndex * 0.707).toFixed(1) + ' V';
-            document.getElementById('dead-time').textContent = '500 ns';
-
-            const colors = ['#FFFF00', '#00FFFF', '#FF66FF'];
-            const phaseNames = ['Phase A', 'Phase B', 'Phase C'];
-
-            for (let phase = 0; phase < 3; phase++) {
-                const y0 = margin.top + phase * (plotH + 20) + plotH / 2;
-                const phaseShift = phase * 2 * Math.PI / 3;
-
-                // Draw axis
-                inverterCtx.strokeStyle = '#444';
-                inverterCtx.lineWidth = 1;
-                inverterCtx.beginPath();
-                inverterCtx.moveTo(margin.left, y0);
-                inverterCtx.lineTo(margin.left + plotW, y0);
-                inverterCtx.stroke();
-
-                // Draw phase label
-                inverterCtx.fillStyle = colors[phase];
-                inverterCtx.font = '12px monospace';
-                inverterCtx.textAlign = 'right';
-                inverterCtx.fillText(phaseNames[phase], margin.left - 10, y0 + 4);
-
-                // Draw waveform
-                inverterCtx.strokeStyle = colors[phase];
-                inverterCtx.lineWidth = 2;
-                inverterCtx.beginPath();
-
-                // Fixed at 2, and because t was built as (i/plotW)*periods/f
-                // the frequency cancelled straight back out of the angle -
-                // the output-frequency slider could not move this trace.
-                // See AD.cyclesForFreq.
-                const periods = AD.cyclesForFreq(elecFreq, {
-                    fMin: 10, fMax: 200, minCycles: 2, maxCycles: 6
-                });
-                for (let i = 0; i <= plotW; i++) {
-                    const t = (i / plotW) * periods * (1 / elecFreq);
-                    const angle = 2 * Math.PI * elecFreq * t + phaseShift;
-
-                    let duty;
-                    switch(modulation) {
-                        case 'svpwm':
-                            // SVPWM with third harmonic injection
-                            const fund = Math.sin(angle);
-                            const third = Math.sin(3 * angle) / 6;
-                            duty = 0.5 + 0.5 * modIndex * (fund - third);
-                            break;
-                        case 'spwm':
-                            duty = 0.5 + 0.5 * modIndex * Math.sin(angle);
-                            break;
-                        case 'trap':
-                            const normAngle = ((angle % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-                            if (normAngle < Math.PI / 3) duty = 0.5 + modIndex * 1.5 * normAngle / Math.PI;
-                            else if (normAngle < 2 * Math.PI / 3) duty = 0.5 + modIndex * 0.5;
-                            else if (normAngle < Math.PI) duty = 0.5 + modIndex * 0.5 - modIndex * 1.5 * (normAngle - 2*Math.PI/3) / Math.PI;
-                            else if (normAngle < 4 * Math.PI / 3) duty = 0.5 - modIndex * 1.5 * (normAngle - Math.PI) / Math.PI;
-                            else if (normAngle < 5 * Math.PI / 3) duty = 0.5 - modIndex * 0.5;
-                            else duty = 0.5 - modIndex * 0.5 + modIndex * 1.5 * (normAngle - 5*Math.PI/3) / Math.PI;
-                            break;
-                    }
-
-                    const y = y0 - (duty - 0.5) * plotH * 0.9;
-                    if (i === 0) inverterCtx.moveTo(margin.left + i, y);
-                    else inverterCtx.lineTo(margin.left + i, y);
-                }
-                inverterCtx.stroke();
-
-                // Draw reference levels
-                inverterCtx.strokeStyle = '#666';
-                inverterCtx.setLineDash([3, 3]);
-                inverterCtx.beginPath();
-                inverterCtx.moveTo(margin.left, y0 - plotH * 0.45);
-                inverterCtx.lineTo(margin.left + plotW, y0 - plotH * 0.45);
-                inverterCtx.moveTo(margin.left, y0 + plotH * 0.45);
-                inverterCtx.lineTo(margin.left + plotW, y0 + plotH * 0.45);
-                inverterCtx.stroke();
-                inverterCtx.setLineDash([]);
-            }
-
-            // Time axis
-            inverterCtx.fillStyle = '#888';
-            inverterCtx.font = '11px monospace';
-            inverterCtx.textAlign = 'center';
-            inverterCtx.fillText('Time (2 electrical cycles)', margin.left + plotW / 2, h - 10);
-
-            // Modulation label
-            inverterCtx.fillStyle = '#FFF';
-            inverterCtx.font = 'bold 14px monospace';
-            inverterCtx.textAlign = 'right';
-            const modLabels = { svpwm: 'Space Vector PWM', spwm: 'Sinusoidal PWM', trap: 'Trapezoidal' };
-            inverterCtx.fillText(modLabels[modulation], w - 50, 25);
-        }
-
-        // Canvas 2: Current Sensing
-        const currentCanvas = document.getElementById('current-sense-canvas');
-        const currentCtx = currentCanvas.getContext('2d');
-
-        function drawCurrentSensing() {
-            const peakI = AD.num('peak-current');
-            const shuntR = AD.num('shunt-value');
-            const gain = AD.num('amp-gain');
-            const adcRef = AD.num('adc-ref');
-
-            document.getElementById('peak-current-val').textContent = peakI + ' A';
-            document.getElementById('shunt-value-val').textContent = shuntR + ' mΩ';
-            document.getElementById('amp-gain-val').textContent = gain;
-
-            currentCtx.fillStyle = '#181818';
-            currentCtx.fillRect(0, 0, currentCanvas.width, currentCanvas.height);
-
-            const w = currentCanvas.width;
-            const h = currentCanvas.height;
-
-            // Calculate sensing parameters
-            const shuntV = peakI * shuntR / 1000; // V
-            const ampOut = gain * shuntV;
-            const shuntPower = peakI * peakI * shuntR / 1000; // W (RMS for sine)
-
-            document.getElementById('shunt-voltage').textContent = '±' + (shuntV * 1000).toFixed(0) + ' mV';
-            document.getElementById('amp-output').textContent = (adcRef / 2).toFixed(2) + ' ± ' + ampOut.toFixed(2) + 'V';
-            document.getElementById('shunt-power').textContent = (shuntPower / 2).toFixed(2) + 'W (RMS)';
-
-            // ADC resolution
-            const adcBits = 12;
-            const lsb = adcRef / Math.pow(2, adcBits);
-            const currentRes = lsb / (gain * shuntR / 1000);
-            document.getElementById('current-res').textContent = (currentRes * 1000).toFixed(1) + ' mA/LSB';
-
-            // Draw block diagram
-            const blockY = 120;
-
-            // Current source
-            currentCtx.strokeStyle = '#00FFFF';
-            currentCtx.lineWidth = 3;
-            currentCtx.beginPath();
-            currentCtx.moveTo(50, blockY);
-            currentCtx.lineTo(120, blockY);
-            currentCtx.stroke();
-
-            currentCtx.fillStyle = '#00FFFF';
-            currentCtx.beginPath();
-            currentCtx.arc(85, blockY, 15, 0, Math.PI * 2);
-            currentCtx.stroke();
-            currentCtx.fillText('I', 85, blockY + 5);
-
-            // Shunt resistor
-            currentCtx.fillStyle = '#333';
-            currentCtx.fillRect(130, blockY - 15, 60, 30);
-            currentCtx.strokeStyle = '#FFFF00';
-            currentCtx.strokeRect(130, blockY - 15, 60, 30);
-            currentCtx.fillStyle = '#FFFF00';
-            currentCtx.font = '11px monospace';
-            currentCtx.textAlign = 'center';
-            currentCtx.fillText(shuntR + 'mΩ', 160, blockY + 5);
-
-            // Sense voltage
-            currentCtx.strokeStyle = '#888';
-            currentCtx.lineWidth = 1;
-            currentCtx.setLineDash([3, 3]);
-            currentCtx.beginPath();
-            currentCtx.moveTo(130, blockY + 30);
-            currentCtx.lineTo(130, blockY + 60);
-            currentCtx.moveTo(190, blockY + 30);
-            currentCtx.lineTo(190, blockY + 60);
-            currentCtx.stroke();
-            currentCtx.setLineDash([]);
-
-            currentCtx.fillStyle = '#888';
-            currentCtx.fillText('Vsense', 160, blockY + 55);
-            currentCtx.fillText('±' + (shuntV * 1000).toFixed(0) + 'mV', 160, blockY + 70);
-
-            // Current continues
-            currentCtx.strokeStyle = '#00FFFF';
-            currentCtx.lineWidth = 3;
-            currentCtx.beginPath();
-            currentCtx.moveTo(190, blockY);
-            currentCtx.lineTo(260, blockY);
-            currentCtx.stroke();
-
-            // Amplifier
-            currentCtx.fillStyle = '#333';
-            currentCtx.beginPath();
-            currentCtx.moveTo(300, blockY - 40);
-            currentCtx.lineTo(380, blockY);
-            currentCtx.lineTo(300, blockY + 40);
-            currentCtx.closePath();
-            currentCtx.fill();
-            currentCtx.strokeStyle = '#00FF00';
-            currentCtx.stroke();
-
-            currentCtx.fillStyle = '#00FF00';
-            currentCtx.fillText('G=' + gain, 330, blockY + 5);
-
-            // Input connections to amp
-            currentCtx.strokeStyle = '#888';
-            currentCtx.lineWidth = 1;
-            currentCtx.beginPath();
-            currentCtx.moveTo(130, blockY + 60);
-            currentCtx.lineTo(130, blockY + 90);
-            currentCtx.lineTo(280, blockY + 90);
-            currentCtx.lineTo(280, blockY + 20);
-            currentCtx.lineTo(300, blockY + 20);
-            currentCtx.stroke();
-
-            currentCtx.beginPath();
-            currentCtx.moveTo(190, blockY + 60);
-            currentCtx.lineTo(190, blockY + 100);
-            currentCtx.lineTo(270, blockY + 100);
-            currentCtx.lineTo(270, blockY - 20);
-            currentCtx.lineTo(300, blockY - 20);
-            currentCtx.stroke();
-
-            // Amp output
-            currentCtx.strokeStyle = '#00FF00';
-            currentCtx.lineWidth = 2;
-            currentCtx.beginPath();
-            currentCtx.moveTo(380, blockY);
-            currentCtx.lineTo(450, blockY);
-            currentCtx.stroke();
-
-            // ADC
-            currentCtx.fillStyle = '#333';
-            currentCtx.fillRect(460, blockY - 30, 80, 60);
-            currentCtx.strokeStyle = '#FF6600';
-            currentCtx.strokeRect(460, blockY - 30, 80, 60);
-            currentCtx.fillStyle = '#FF6600';
-            currentCtx.fillText('12-bit', 500, blockY - 5);
-            currentCtx.fillText('ADC', 500, blockY + 15);
-
-            // Digital output
-            currentCtx.strokeStyle = '#FF6600';
-            currentCtx.beginPath();
-            currentCtx.moveTo(540, blockY);
-            currentCtx.lineTo(600, blockY);
-            currentCtx.stroke();
-            currentCtx.fillStyle = '#FF6600';
-            currentCtx.fillText('Digital', 620, blockY);
-
-            // Transfer function graph
-            const graphX = 650;
-            const graphY = 50;
-            const graphW = 280;
-            const graphH = 200;
-
-            currentCtx.fillStyle = '#111';
-            currentCtx.fillRect(graphX, graphY, graphW, graphH);
-            currentCtx.strokeStyle = '#444';
-            currentCtx.strokeRect(graphX, graphY, graphW, graphH);
-
-            // Grid
-            currentCtx.strokeStyle = '#333';
-            currentCtx.lineWidth = 1;
-            currentCtx.beginPath();
-            currentCtx.moveTo(graphX + graphW / 2, graphY);
-            currentCtx.lineTo(graphX + graphW / 2, graphY + graphH);
-            currentCtx.moveTo(graphX, graphY + graphH / 2);
-            currentCtx.lineTo(graphX + graphW, graphY + graphH / 2);
-            currentCtx.stroke();
-
-            // Transfer line
-            currentCtx.strokeStyle = '#00FF00';
-            currentCtx.lineWidth = 2;
-            currentCtx.beginPath();
-
-            for (let i = -peakI; i <= peakI; i += 0.5) {
-                const vOut = adcRef / 2 + gain * (i * shuntR / 1000);
-                const x = graphX + ((i + peakI) / (2 * peakI)) * graphW;
-                const y = graphY + graphH - (vOut / adcRef) * graphH;
-
-                if (i === -peakI) currentCtx.moveTo(x, Math.max(graphY, Math.min(graphY + graphH, y)));
-                else currentCtx.lineTo(x, Math.max(graphY, Math.min(graphY + graphH, y)));
-            }
-            currentCtx.stroke();
-
-            // Clipping indicators
-            const vMax = adcRef / 2 + ampOut;
-            const vMin = adcRef / 2 - ampOut;
-
-            if (vMax > adcRef || vMin < 0) {
-                currentCtx.fillStyle = '#FF0000';
-                currentCtx.font = 'bold 12px monospace';
-                currentCtx.fillText('CLIPPING!', graphX + graphW / 2, graphY + 20);
-            }
-
-            // Labels
-            currentCtx.fillStyle = '#888';
-            currentCtx.font = '10px monospace';
-            currentCtx.textAlign = 'center';
-            currentCtx.fillText('Current (A)', graphX + graphW / 2, graphY + graphH + 15);
-            currentCtx.fillText(-peakI + '', graphX + 15, graphY + graphH + 15);
-            currentCtx.fillText('+' + peakI, graphX + graphW - 15, graphY + graphH + 15);
-
-            currentCtx.save();
-            currentCtx.translate(graphX - 15, graphY + graphH / 2);
-            currentCtx.rotate(-Math.PI / 2);
-            currentCtx.fillText('Vout (V)', 0, 0);
-            currentCtx.restore();
-
-            currentCtx.textAlign = 'right';
-            currentCtx.fillText(adcRef + 'V', graphX - 5, graphY + 5);
-            currentCtx.fillText('0V', graphX - 5, graphY + graphH);
-            currentCtx.fillText(adcRef / 2 + 'V', graphX - 5, graphY + graphH / 2 + 5);
-        }
-
-        // Canvas 3: FOC
-        const focCanvas = document.getElementById('foc-canvas');
-        const focCtx = focCanvas.getContext('2d');
-        let rotorAngle = 30;
-        let animating = false;
-
-        function drawFOC() {
-            const Ia = AD.num('ia-current');
-            const Ib = AD.num('ib-current');
-            const theta = rotorAngle * Math.PI / 180;
-
-            document.getElementById('ia-current-val').textContent = Ia.toFixed(1) + ' A';
-            document.getElementById('ib-current-val').textContent = Ib.toFixed(1) + ' A';
-            document.getElementById('rotor-angle-val').textContent = rotorAngle.toFixed(0) + '°';
-
-            // Calculate Ic (balanced 3-phase: Ia + Ib + Ic = 0)
-            const Ic = -(Ia + Ib);
-
-            // Clarke transform: abc -> αβ
-            const Ialpha = Ia;
-            const Ibeta = (Ia + 2 * Ib) / Math.sqrt(3);
-
-            // Park transform: αβ -> dq
-            const Id = Ialpha * Math.cos(theta) + Ibeta * Math.sin(theta);
-            const Iq = -Ialpha * Math.sin(theta) + Ibeta * Math.cos(theta);
-
-            document.getElementById('i-alpha').textContent = Ialpha.toFixed(2) + ' A';
-            document.getElementById('i-beta').textContent = Ibeta.toFixed(2) + ' A';
-            document.getElementById('i-d').textContent = Id.toFixed(2) + ' A';
-            document.getElementById('i-q').textContent = Iq.toFixed(2) + ' A';
-
-            focCtx.fillStyle = '#181818';
-            focCtx.fillRect(0, 0, focCanvas.width, focCanvas.height);
-
-            const w = focCanvas.width;
-            const h = focCanvas.height;
-
-            // Draw abc reference frame
-            const abcCenterX = 180;
-            const abcCenterY = 200;
-            const abcRadius = 120;
-
-            // Draw circle
-            focCtx.strokeStyle = '#444';
-            focCtx.lineWidth = 1;
-            focCtx.beginPath();
-            focCtx.arc(abcCenterX, abcCenterY, abcRadius, 0, Math.PI * 2);
-            focCtx.stroke();
-
-            // Draw abc axes
-            const phases = [
-                { name: 'a', angle: 0, current: Ia, color: '#FFFF00' },
-                { name: 'b', angle: 2 * Math.PI / 3, current: Ib, color: '#00FFFF' },
-                { name: 'c', angle: 4 * Math.PI / 3, current: Ic, color: '#FF66FF' }
-            ];
-
-            phases.forEach(phase => {
-                const endX = abcCenterX + abcRadius * Math.cos(phase.angle);
-                const endY = abcCenterY - abcRadius * Math.sin(phase.angle);
-
-                focCtx.strokeStyle = phase.color;
-                focCtx.lineWidth = 1;
-                focCtx.setLineDash([5, 5]);
-                focCtx.beginPath();
-                focCtx.moveTo(abcCenterX, abcCenterY);
-                focCtx.lineTo(endX, endY);
-                focCtx.stroke();
-                focCtx.setLineDash([]);
-
-                // Phase label
-                focCtx.fillStyle = phase.color;
-                focCtx.font = '14px monospace';
-                focCtx.textAlign = 'center';
-                focCtx.fillText(phase.name, endX + 15 * Math.cos(phase.angle), endY - 15 * Math.sin(phase.angle));
-
-                // Draw current vector on this axis
-                const currentLen = (phase.current / 10) * abcRadius * 0.8;
-                const currEndX = abcCenterX + currentLen * Math.cos(phase.angle);
-                const currEndY = abcCenterY - currentLen * Math.sin(phase.angle);
-
-                focCtx.strokeStyle = phase.color;
-                focCtx.lineWidth = 3;
-                focCtx.beginPath();
-                focCtx.moveTo(abcCenterX, abcCenterY);
-                focCtx.lineTo(currEndX, currEndY);
-                focCtx.stroke();
+    <div class="card">
+        <h3>Use the available DC bus</h3>
+        <div id="picture-2"></div>
+        <p>Each pole pair gives one electrical cycle per shaft revolution. Multiply rpm by pole pairs and divide by 60 for electrical hertz. Compare the references on a 0–1 duty scale. The modulation index m here is the fraction of each method’s own maximum reference. Sinusoidal PWM (SPWM) has peak phase amplitude m × Vbus/2. Space-vector PWM (SVPWM) uses a common offset to reach m × Vbus/√3.</p>
+        <div class="controls">
+            <label for="modulation">Method <select id="modulation"><option value="svpwm">Space vector</option><option value="spwm">Sinusoidal</option><option value="trap">Trapezoidal reference</option></select></label>
+            <label for="mod-index">Index (fraction) <input type="range" id="mod-index" min="0.1" max="1.0" value="0.8" step="0.05"><span class="range-value" id="mod-index-val"></span></label>
+            <label for="elec-freq">Electrical rate (Hz) <input type="range" id="elec-freq" min="10" max="200" value="50" step="10"><span class="range-value" id="elec-freq-val"></span></label>
+            <label for="pwm-freq">Carrier (kHz) <input type="range" id="pwm-freq" min="10" max="50" value="20" step="5"><span class="range-value" id="pwm-freq-val"></span></label>
+        </div>
+        <div class="kv">
+            <div class="box">Carrier cycles per turn <strong id="cycles"></strong></div>
+            <div class="box">Line fundamental RMS <strong id="fund"></strong></div>
+            <div class="box">Carrier period <strong id="period"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> Compare both sine methods at m = 1. For space-vector modulation, subtract half the sum of the largest and smallest instantaneous references from each phase. Phase differences are unchanged by this common offset.</p>
+        <details><summary>Does a trapezoid give the same waveform?</summary><p>The example clips a triangle to flat tops of 120 electrical degrees with 60° ramps. Its first sine coefficient is 12/π² times its peak. The line voltage contains additional harmonics. The plot shows duty references. A faster carrier fits more switching periods into each electrical cycle.</p></details>
+    </div>
+
+    <div class="card">
+        <h3>Leave room around zero current</h3>
+        <div id="picture-3"></div>
+        <p>A bipolar amplifier biases zero current to half the ADC range. The peak deviation equals current × resistance × gain. Compare it with half the reference. The shunt value alone cannot establish ADC resolution.</p>
+        <div class="controls">
+            <label for="peak-current">Phase peak (A) <input type="range" id="peak-current" min="1" max="50" value="10" step="1"><span class="range-value" id="peak-current-val"></span></label>
+            <label for="shunt-value">Shunt (mΩ) <input type="range" id="shunt-value" min="1" max="50" value="10" step="1"><span class="range-value" id="shunt-value-val"></span></label>
+            <label for="amp-gain">Gain (V/V) <input type="range" id="amp-gain" min="10" max="100" value="20" step="5"><span class="range-value" id="amp-gain-val"></span></label>
+            <label for="adc-ref">ADC reference <select id="adc-ref"><option value="3.3">3.3 V</option><option value="5">5 V</option></select></label>
+        </div>
+        <div class="kv">
+            <div class="box">Requested deviation <strong id="swing"></strong></div>
+            <div class="box">12-bit current step <strong id="step"></strong></div>
+            <div class="box">At peak current <strong id="diss"></strong></div>
+            <div class="box">Range check <strong id="clipNote"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> At 10 A, 10 mΩ and gain 20 the demand is ±2 V. A 3.3 V converter centred on 1.65 V clips. Try gain 15. Allow real output swing and offset margin as well.</p>
+        <details><summary>When is a valid sample possible?</summary><p>Allow dead time, switching transient blanking, amplifier settling and ADC acquisition. Near a duty limit, the useful interval can disappear.</p></details>
+    </div>
+
+    <div class="card">
+        <h3>Rotate into the rotor frame</h3>
+        <div id="picture-4"></div>
+        <p>The amplitude-preserving Clarke transform gives α = ia and β = (ia + 2ib)/√3. The Park transform projects this stationary current onto rotor axes. With θ measured from α toward β, d = α cos θ + β sin θ and q = −α sin θ + β cos θ.</p>
+        <div class="controls">
+            <label for="ia-current">Phase A (A) <input type="range" id="ia-current" min="-10" max="10" value="5" step="0.5"><span class="range-value" id="ia-current-val"></span></label>
+            <label for="ib-current">Phase B (A) <input type="range" id="ib-current" min="-10" max="10" value="-2.5" step="0.5"><span class="range-value" id="ib-current-val"></span></label>
+            <label for="rotor-angle">Electrical angle (°) <input type="range" id="rotor-angle" min="0" max="360" value="30" step="5"><span class="range-value" id="rotor-angle-val"></span></label>
+        </div>
+        <div class="kv">
+            <div class="box"><label for="auto-rotate"><input type="checkbox" id="auto-rotate"> Rotate axes automatically</label></div>
+            <div class="box">β axis <strong id="beta"></strong></div>
+            <div class="box">Direct axis d <strong id="direct"></strong></div>
+            <div class="box">Quadrature axis q <strong id="quad"></strong></div>
+            <div class="box">Phase C <strong id="third"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> Set ia to 5 A and ib to −2.5 A. The vector lies on α. Rotate to 90°. Its q component becomes −5 A without changing its length.</p>
+        <details><summary>How does this affect torque?</summary><p>In a surface permanent-magnet machine below base speed, q current mainly produces torque and d current is often regulated near zero. Saliency, current limits and field weakening can change the optimum.</p></details>
+    </div>
+
+    <div class="card">
+        <h3>Test the speed loop</h3>
+        <div id="picture-5"></div>
+        <p>Normalize speed to 3,000 rpm and torque to rated torque. The proportional-integral (PI) controller asks for Kp × error plus accumulated Ki × error × time. Limit torque to ±1. Each unit of net torque adds four rated speeds per second. A resisting load can stop this drive but cannot turn it backwards.</p>
+        <div class="controls">
+            <label for="kp-speed">Proportional gain (ratio) <input type="range" id="kp-speed" min="0.1" max="10" value="2" step="0.1"><span class="range-value" id="kp-speed-val"></span></label>
+            <label for="ki-speed">Integral gain (1/s) <input type="range" id="ki-speed" min="0.1" max="50" step="0.1" value="10"><span class="range-value" id="ki-speed-val"></span></label>
+            <label for="setpoint-rpm">Target speed (rpm) <input type="range" id="setpoint-rpm" min="100" max="3000" value="1000" step="100"><span class="range-value" id="setpoint-rpm-val"></span></label>
+            <label for="load-torque">Resisting torque (% rated) <input type="range" id="load-torque" min="0" max="100" value="50" step="10"><span class="range-value" id="load-torque-val"></span></label>
+        </div>
+        <div class="kv">
+            <div class="box">Initial P demand <strong id="request"></strong></div>
+            <div class="box">Initial integral rate <strong id="ramp"></strong></div>
+            <div class="box">Load fraction <strong id="disturbance"></strong></div>
+            <div class="box">After one second <strong id="endSpeed"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> Raise the load to 100%. Even full positive torque then leaves no accelerating torque. The simulation holds the integrator when it would push farther into saturation.</p>
+        <details><summary>Can these gains be copied into a drive?</summary><p><strong>Holds when</strong> the inner loop is much faster than the normalized mechanical model. <strong>Breaks when</strong> delays, voltage limits, friction or changing inertia matter. Measure the plant, include delays and check both disturbance rejection and overshoot.</p></details>
+    </div>
+
+    <div class="card">
+        <h3>Design checklist</h3>
+        <div id="motor-checklist"></div>
+    </div>
+    <div class="card">
+        <h3>Practice exercises</h3>
+        <div id="motor-exercises"></div>
+    </div>
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://ww1.microchip.com/downloads/en/AppNotes/01078A.pdf" target="_blank" rel="noopener">Microchip AN1078, Clarke and Park transformations</a></li>
+            <li><a href="https://imperix.com/doc/implementation/svpwm-vs-spwm-modulation-techniques" target="_blank" rel="noopener">Imperix, SVPWM versus SPWM and min/max injection</a></li>
+            <li><a href="https://imperix.com/doc/implementation/motor-speed-control" target="_blank" rel="noopener">Imperix, cascaded torque and speed control</a></li>
+            <li><a href="https://www.ti.com/lit/an/slyt762/slyt762.pdf" target="_blank" rel="noopener">TI, current sensing with shunts in three-phase drives</a></li>
+            <li><a href="https://www.ti.com/lit/ds/symlink/drv8301.pdf" target="_blank" rel="noopener">TI DRV8301, two current-sense amplifiers and gate drive</a></li>
+        </ul>
+    </div>
+</div>
+
+<script>
+(function () {
+    'use strict';
+    if (!window.GridArt || !window.ComponentModels) return;
+    const A = window.GridArt, K = A.INK;
+    const el = id => document.getElementById(id);
+    const v = id => +el(id).value;
+    const put = (id, s) => { el(id).textContent = s; };
+    const show = (id, x, unit) => put(id, x.toFixed(4) + ' ' + unit);
+    const panel = (svg, title, text) => ({ svg, title, text });
+    const view = (i, ...items) => A.panels('picture-' + i, items);
+    const art = (title, ...marks) => A.svg(300, 180, title, ...marks);
+    const txt = (x, y, s, color = K.text) => A.text(x, y, s, { size: 14, color });
+    const line = (a, b, x, y, color = K.wire, arrow) => A.line(a, b, x, y, { color, width: 2, arrow });
+    const block = (x, y, w, h, color = K.steel) => A.rect(x, y, w, h, { color, fill: K.fill });
+    const disk = (x, y, r, color) => A.circle(x, y, r, { fill: color });
+    const clip = x => Math.min(1, Math.max(0, x));
+    // Keep the stages in signal order on a narrow screen.
+    function flow(title, stages) {
+        return art(title, stages.map((name,i)=>[
+            block(21,9+61*i,258,38,i===1?K.wire:K.steel), txt(150,33+61*i,name),
+            i<2 && line(150,47+61*i,150,70+61*i,K.ok,'end')
+        ]));
+    }
+    function bars(title, rows) {
+        const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
+        return art(title, txt(150,21,title), rows.map(([name,x,unit],i)=>[
+            txt(150,53+62*i,name+'   '+Number(x.toPrecision(4))+' '+unit),
+            A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:i?K.warn:K.wire})
+        ]));
+    }
+    // One horizontal division is one quarter of the labelled interval.
+    function trace(title, curves, interval) {
+        return art(title,txt(150,21,title),line(19,88,281,88,K.steel),
+            [0,1,2,3,4].map(i=>line(20+65*i,36,20+65*i,141,K.faint)),
+            curves.map((curve,i)=>A.poly(Array.from({length:241},(_,j)=>[20+260*j/240,88-48*curve(j/240)]),
+                {color:[K.wire,K.warn,K.violet][i],width:2})),txt(150,165,interval));
+    }
+
+    const ranges = ["mod-index", "elec-freq", "pwm-freq", "peak-current", "shunt-value", "amp-gain", "ia-current", "ib-current", "rotor-angle", "kp-speed", "ki-speed", "setpoint-rpm", "load-torque"];
+    function draw() {
+        ranges.forEach(id => put(id + '-val', el(id).value));
+        const f=v('elec-freq'), carrier=v('pwm-freq'), mode=el('modulation').value, m=v('mod-index');
+        const pi=Math.PI, scale=mode==='svpwm'?2/Math.sqrt(3):1;
+        function command(t) {
+            const raw=[0,-1,1].map(k=>{
+                const s=Math.sin(2*pi*(t+k/3));
+                return m*(mode==='trap'?Math.max(-1,Math.min(1,6*Math.asin(s)/pi)):scale*s);
             });
-
-            focCtx.fillStyle = '#CCC';
-            focCtx.font = 'bold 14px monospace';
-            focCtx.textAlign = 'center';
-            focCtx.fillText('abc Frame', abcCenterX, 350);
-
-            // Draw αβ frame (Clarke)
-            const abCenterX = 490;
-            const abCenterY = 200;
-
-            focCtx.strokeStyle = '#444';
-            focCtx.beginPath();
-            focCtx.arc(abCenterX, abCenterY, abcRadius, 0, Math.PI * 2);
-            focCtx.stroke();
-
-            // α axis (horizontal)
-            focCtx.strokeStyle = '#FF6600';
-            focCtx.lineWidth = 1;
-            focCtx.setLineDash([5, 5]);
-            focCtx.beginPath();
-            focCtx.moveTo(abCenterX - abcRadius, abCenterY);
-            focCtx.lineTo(abCenterX + abcRadius, abCenterY);
-            focCtx.stroke();
-
-            // β axis (vertical)
-            focCtx.beginPath();
-            focCtx.moveTo(abCenterX, abCenterY + abcRadius);
-            focCtx.lineTo(abCenterX, abCenterY - abcRadius);
-            focCtx.stroke();
-            focCtx.setLineDash([]);
-
-            focCtx.fillStyle = '#FF6600';
-            focCtx.fillText('α', abCenterX + abcRadius + 10, abCenterY);
-            focCtx.fillText('β', abCenterX, abCenterY - abcRadius - 10);
-
-            // Draw Iαβ vector
-            const IalphaLen = (Ialpha / 10) * abcRadius * 0.8;
-            const IbetaLen = (Ibeta / 10) * abcRadius * 0.8;
-
-            focCtx.strokeStyle = '#00FF00';
-            focCtx.lineWidth = 3;
-            focCtx.beginPath();
-            focCtx.moveTo(abCenterX, abCenterY);
-            focCtx.lineTo(abCenterX + IalphaLen, abCenterY - IbetaLen);
-            focCtx.stroke();
-
-            // Arrowhead
-            const vecAngle = Math.atan2(IbetaLen, IalphaLen);
-            focCtx.fillStyle = '#00FF00';
-            focCtx.beginPath();
-            focCtx.moveTo(abCenterX + IalphaLen, abCenterY - IbetaLen);
-            focCtx.lineTo(abCenterX + IalphaLen - 10 * Math.cos(vecAngle - 0.3),
-                         abCenterY - IbetaLen + 10 * Math.sin(vecAngle - 0.3));
-            focCtx.lineTo(abCenterX + IalphaLen - 10 * Math.cos(vecAngle + 0.3),
-                         abCenterY - IbetaLen + 10 * Math.sin(vecAngle + 0.3));
-            focCtx.closePath();
-            focCtx.fill();
-
-            focCtx.fillStyle = '#CCC';
-            focCtx.font = 'bold 14px monospace';
-            focCtx.fillText('αβ Frame (Clarke)', abCenterX, 350);
-
-            // Draw dq frame (Park)
-            const dqCenterX = 800;
-            const dqCenterY = 200;
-
-            focCtx.strokeStyle = '#444';
-            focCtx.beginPath();
-            focCtx.arc(dqCenterX, dqCenterY, abcRadius, 0, Math.PI * 2);
-            focCtx.stroke();
-
-            // d axis (along rotor)
-            const dEndX = dqCenterX + abcRadius * Math.cos(theta);
-            const dEndY = dqCenterY - abcRadius * Math.sin(theta);
-
-            focCtx.strokeStyle = '#00FFFF';
-            focCtx.lineWidth = 1;
-            focCtx.setLineDash([5, 5]);
-            focCtx.beginPath();
-            focCtx.moveTo(dqCenterX - abcRadius * Math.cos(theta), dqCenterY + abcRadius * Math.sin(theta));
-            focCtx.lineTo(dEndX, dEndY);
-            focCtx.stroke();
-
-            // q axis (90° ahead)
-            const qAngle = theta + Math.PI / 2;
-            focCtx.beginPath();
-            focCtx.moveTo(dqCenterX - abcRadius * Math.cos(qAngle), dqCenterY + abcRadius * Math.sin(qAngle));
-            focCtx.lineTo(dqCenterX + abcRadius * Math.cos(qAngle), dqCenterY - abcRadius * Math.sin(qAngle));
-            focCtx.stroke();
-            focCtx.setLineDash([]);
-
-            focCtx.fillStyle = '#00FFFF';
-            focCtx.fillText('d', dEndX + 15 * Math.cos(theta), dEndY - 15 * Math.sin(theta));
-            focCtx.fillText('q', dqCenterX + (abcRadius + 15) * Math.cos(qAngle),
-                           dqCenterY - (abcRadius + 15) * Math.sin(qAngle));
-
-            // Draw rotor indicator
-            focCtx.strokeStyle = '#FF0000';
-            focCtx.lineWidth = 4;
-            focCtx.beginPath();
-            focCtx.moveTo(dqCenterX, dqCenterY);
-            focCtx.lineTo(dqCenterX + 40 * Math.cos(theta), dqCenterY - 40 * Math.sin(theta));
-            focCtx.stroke();
-            focCtx.fillStyle = '#FF0000';
-            focCtx.fillText('θ=' + rotorAngle + '°', dqCenterX + 50, dqCenterY + 50);
-
-            // Draw Id, Iq components
-            const IdLen = (Id / 10) * abcRadius * 0.8;
-            const IqLen = (Iq / 10) * abcRadius * 0.8;
-
-            // Iq vector (along q axis - torque producing)
-            focCtx.strokeStyle = '#00FF00';
-            focCtx.lineWidth = 3;
-            focCtx.beginPath();
-            focCtx.moveTo(dqCenterX, dqCenterY);
-            focCtx.lineTo(dqCenterX + IqLen * Math.cos(qAngle), dqCenterY - IqLen * Math.sin(qAngle));
-            focCtx.stroke();
-
-            // Id vector (along d axis - flux)
-            focCtx.strokeStyle = '#FFFF00';
-            focCtx.beginPath();
-            focCtx.moveTo(dqCenterX, dqCenterY);
-            focCtx.lineTo(dqCenterX + IdLen * Math.cos(theta), dqCenterY - IdLen * Math.sin(theta));
-            focCtx.stroke();
-
-            focCtx.fillStyle = '#CCC';
-            focCtx.font = 'bold 14px monospace';
-            focCtx.fillText('dq Frame (Park)', dqCenterX, 350);
-
-            // Labels for Id, Iq
-            focCtx.fillStyle = '#FFFF00';
-            focCtx.font = '12px monospace';
-            focCtx.fillText('Id (flux)', dqCenterX - 80, 380);
-            focCtx.fillStyle = '#00FF00';
-            focCtx.fillText('Iq (torque)', dqCenterX + 20, 380);
-
-            // Transform arrows
-            focCtx.strokeStyle = '#888';
-            focCtx.lineWidth = 2;
-            focCtx.beginPath();
-            focCtx.moveTo(310, 200);
-            focCtx.lineTo(370, 200);
-            focCtx.stroke();
-            focCtx.fillStyle = '#888';
-            focCtx.beginPath();
-            focCtx.moveTo(370, 200);
-            focCtx.lineTo(360, 195);
-            focCtx.lineTo(360, 205);
-            focCtx.closePath();
-            focCtx.fill();
-            focCtx.font = '11px monospace';
-            focCtx.textAlign = 'center';
-            focCtx.fillText('Clarke', 340, 185);
-
-            focCtx.beginPath();
-            focCtx.moveTo(620, 200);
-            focCtx.lineTo(680, 200);
-            focCtx.stroke();
-            focCtx.beginPath();
-            focCtx.moveTo(680, 200);
-            focCtx.lineTo(670, 195);
-            focCtx.lineTo(670, 205);
-            focCtx.closePath();
-            focCtx.fill();
-            focCtx.fillText('Park', 650, 185);
+            const offset=mode==='svpwm'?(Math.max(...raw)+Math.min(...raw))/2:0;
+            return raw.map(a=>a-offset);
         }
-
-        /* Auto-rotate.
-         *
-         * This function existed and was never called by anything, so the
-         * checkbox did nothing at all - in the one widget where watching the
-         * rotor turn is the entire point, because the whole idea of field
-         * oriented control is that the d-q currents stay CONSTANT while the
-         * rotor spins. You cannot see that from a still frame.
-         *
-         * It now runs only while the box is ticked rather than looping
-         * forever in the background. The router cancels animation frames from
-         * a previous lesson, so navigating away stops it too.
-         */
-        function animateFOC() {
-            const box = document.getElementById('auto-rotate');
-            if (!box || !box.checked) { animating = false; return; }
-            rotorAngle = (rotorAngle + 2) % 360;
-            const slider = document.getElementById('rotor-angle');
-            if (slider) slider.value = rotorAngle;
-            drawFOC();
-            requestAnimationFrame(animateFOC);
+        show('cycles',carrier*1000/f,'cycles');
+        show('fund',24*m*Math.sqrt(3/2)*(mode==='trap'?12/pi**2:scale),'V');
+        show('period',1000/carrier,'µs');
+        const peak=v('peak-current'), r=v('shunt-value')/1000, gain=v('amp-gain'), ref=v('adc-ref');
+        const swing=peak*r*gain;
+        show('swing',swing,'V');
+        show('step',ref*1000/(4096*r*gain),'mA');
+        show('diss',peak**2*r,'W');
+        put('clipNote',swing>=ref/2?'ADC clips or reaches limit':'Within ideal span');
+        const a=v('ia-current'), b=v('ib-current'), beta=(a+2*b)/Math.sqrt(3);
+        const theta=v('rotor-angle')*pi/180, c=Math.cos(theta), s=Math.sin(theta);
+        const direct=a*c+beta*s, quad=-a*s+beta*c;
+        show('third',-a-b,'A');
+        show('beta',beta,'A');
+        show('direct',direct,'A');
+        show('quad',quad,'A');
+        const target=v('setpoint-rpm')/3000, load=v('load-torque')/100, kp=v('kp-speed'), ki=v('ki-speed');
+        show('request',kp*target,'rated');
+        show('ramp',ki*target,'rated/s');
+        show('disturbance',load,'rated');
+        let speed=0, sum=0;
+        const path=[[25,141]];
+        for(let j=1;j<=500;j++){
+            const error=target-speed, raw=kp*error+sum;
+            const torque=Math.max(-1,Math.min(1,raw));
+            if ((raw-torque)*error<=0) sum+=0.002*ki*error;
+            speed=Math.max(0,speed+4*0.002*(torque-load));
+            path.push([25+j/2,141-91*speed]);
         }
+        show('endSpeed',3000*speed,'rpm');
 
-        (function () {
-            const box = document.getElementById('auto-rotate');
-            if (!box) return;
-            box.addEventListener('change', function () {
-                if (box.checked && !animating) {
-                    animating = true;
-                    requestAnimationFrame(animateFOC);
-                }
-            });
-        })();
-
-        // Canvas 4: Control Loop
-        const controlCanvas = document.getElementById('control-canvas');
-        const controlCtx = controlCanvas.getContext('2d');
-
-        function drawControlLoop() {
-            const Kp = AD.num('kp-speed');
-            const Ki = AD.num('ki-speed');
-            const setpoint = AD.num('setpoint-rpm');
-            const loadTorque = AD.num('load-torque');
-
-            document.getElementById('kp-speed-val').textContent = Kp.toFixed(1);
-            document.getElementById('ki-speed-val').textContent = Ki.toFixed(1);
-            document.getElementById('setpoint-rpm-val').textContent = setpoint;
-            document.getElementById('load-torque-val').textContent = loadTorque + '%';
-
-            controlCtx.fillStyle = '#181818';
-            controlCtx.fillRect(0, 0, controlCanvas.width, controlCanvas.height);
-
-            const w = controlCanvas.width;
-            const h = controlCanvas.height;
-            const margin = { left: 80, right: 40, top: 50, bottom: 60 };
-            const plotW = w - margin.left - margin.right;
-            const plotH = h - margin.top - margin.bottom;
-
-            // Simple motor model simulation
-            const J = 0.01; // Inertia
-            const B = 0.001; // Friction
-            const Kt = 0.1; // Torque constant
-            const dt = 0.001; // 1ms steps
-            const tMax = 0.5; // 500ms simulation
-
-            let speed = 0;
-            let integral = 0;
-            const speedHistory = [];
-            let riseTime = 0, settleTime = 0, overshoot = 0;
-            let reachedSetpoint = false;
-
-            for (let t = 0; t <= tMax; t += dt) {
-                const error = setpoint - speed;
-                integral += error * dt;
-
-                const control = Kp * error + Ki * integral;
-                const torque = Math.max(0, Math.min(control, 100)) * Kt;
-                const loadT = (loadTorque / 100) * setpoint * Kt * 0.5;
-
-                const accel = (torque - loadT - B * speed) / J;
-                speed += accel * dt;
-                speed = Math.max(0, speed);
-
-                speedHistory.push({ t, speed });
-
-                if (!reachedSetpoint && speed >= setpoint * 0.9) {
-                    riseTime = t * 1000;
-                    reachedSetpoint = true;
-                }
-
-                if (speed > setpoint) {
-                    overshoot = Math.max(overshoot, ((speed - setpoint) / setpoint) * 100);
-                }
-            }
-
-            // Find settling time (within 2%)
-            for (let i = speedHistory.length - 1; i >= 0; i--) {
-                if (Math.abs(speedHistory[i].speed - setpoint) > setpoint * 0.02) {
-                    settleTime = speedHistory[i].t * 1000;
-                    break;
-                }
-            }
-
-            document.getElementById('rise-time').textContent = riseTime.toFixed(0) + ' ms';
-            document.getElementById('overshoot').textContent = overshoot.toFixed(0) + '%';
-            document.getElementById('settle-time').textContent = settleTime.toFixed(0) + ' ms';
-            document.getElementById('ss-error').textContent = '0%';
-
-            // Draw grid
-            controlCtx.strokeStyle = '#333';
-            controlCtx.lineWidth = 1;
-            for (let i = 0; i <= 5; i++) {
-                const x = margin.left + (i / 5) * plotW;
-                controlCtx.beginPath();
-                controlCtx.moveTo(x, margin.top);
-                controlCtx.lineTo(x, margin.top + plotH);
-                controlCtx.stroke();
-            }
-
-            // Draw setpoint line
-            const setpointY = margin.top + plotH - (setpoint / (setpoint * 1.5)) * plotH;
-            controlCtx.strokeStyle = '#FF0000';
-            controlCtx.setLineDash([5, 5]);
-            controlCtx.beginPath();
-            controlCtx.moveTo(margin.left, setpointY);
-            controlCtx.lineTo(margin.left + plotW, setpointY);
-            controlCtx.stroke();
-            controlCtx.setLineDash([]);
-
-            // Draw 2% settling band
-            controlCtx.fillStyle = 'rgba(0, 255, 0, 0.1)';
-            const bandTop = margin.top + plotH - (setpoint * 1.02 / (setpoint * 1.5)) * plotH;
-            const bandBot = margin.top + plotH - (setpoint * 0.98 / (setpoint * 1.5)) * plotH;
-            controlCtx.fillRect(margin.left, bandTop, plotW, bandBot - bandTop);
-
-            // Draw speed response
-            controlCtx.strokeStyle = '#00FF00';
-            controlCtx.lineWidth = 2;
-            controlCtx.beginPath();
-
-            speedHistory.forEach((point, i) => {
-                const x = margin.left + (point.t / tMax) * plotW;
-                const y = margin.top + plotH - (point.speed / (setpoint * 1.5)) * plotH;
-
-                if (i === 0) controlCtx.moveTo(x, y);
-                else controlCtx.lineTo(x, y);
-            });
-            controlCtx.stroke();
-
-            // Labels
-            controlCtx.fillStyle = '#CCC';
-            controlCtx.font = '14px monospace';
-            controlCtx.textAlign = 'center';
-            controlCtx.fillText('Time (ms)', margin.left + plotW / 2, h - 15);
-
-            controlCtx.save();
-            controlCtx.translate(25, margin.top + plotH / 2);
-            controlCtx.rotate(-Math.PI / 2);
-            controlCtx.fillText('Speed (RPM)', 0, 0);
-            controlCtx.restore();
-
-            // Time scale
-            controlCtx.font = '11px monospace';
-            controlCtx.fillStyle = '#888';
-            for (let t = 0; t <= tMax * 1000; t += 100) {
-                const x = margin.left + (t / (tMax * 1000)) * plotW;
-                controlCtx.fillText(t.toString(), x, margin.top + plotH + 20);
-            }
-
-            // Speed scale
-            controlCtx.textAlign = 'right';
-            for (let s = 0; s <= setpoint * 1.5; s += setpoint / 2) {
-                const y = margin.top + plotH - (s / (setpoint * 1.5)) * plotH;
-                controlCtx.fillText(s.toFixed(0), margin.left - 10, y + 4);
-            }
-
-            // Legend
-            controlCtx.textAlign = 'left';
-            controlCtx.fillStyle = '#00FF00';
-            controlCtx.fillRect(margin.left + plotW - 150, margin.top + 10, 20, 3);
-            controlCtx.fillStyle = '#CCC';
-            controlCtx.fillText('Speed', margin.left + plotW - 125, margin.top + 15);
-
-            controlCtx.fillStyle = '#FF0000';
-            controlCtx.fillRect(margin.left + plotW - 150, margin.top + 30, 20, 3);
-            controlCtx.fillStyle = '#CCC';
-            controlCtx.fillText('Setpoint', margin.left + plotW - 125, margin.top + 35);
-
-            // Title
-            controlCtx.fillStyle = '#FFF';
-            controlCtx.font = 'bold 16px monospace';
-            controlCtx.textAlign = 'center';
-            controlCtx.fillText('PI Speed Control Response', w / 2, 25);
+        view(1,panel(flow('Cascaded feedback',['Speed PI requests torque','Current loops set voltages','PWM drives three legs']),'Command path','Feed speed back to the outer loop and phase currents to the inner loop.'),
+            panel(ComponentModels.diagram({
+                    width: 300, height: 304, title: "N-channel half bridge with a low-side shunt",
+                    parts: [
+                        {key: "nmos",x: 135,y: 71,label: "QH",labelPos: "right"},
+                        {key: "nmos",x: 135,y: 170,label: "QL",labelPos: "right"},
+                        {key: "port",x: 56,y: 71,label: "High gate",rotate: 180,labelPos: "top"},
+                        {key: "port",x: 56,y: 170,label: "Low gate",rotate: 180,labelPos: "top"},
+                        {key: "port",x: 251,y: 119,label: "Phase"},
+                        {key: "port",x: 229,y: 24,label: "Bus",labelPos: "bottom"},
+                        {key: "resistor",x: 150,y: 239,label: "Shunt",rotate: 90},
+                        {key: "ground",x: 150,y: 275}
+                    ],
+                    wires: [
+                        [[71,71],[110,71]],
+                        [[71,170],[110,170]],
+                        [[150,36],[150,24],[214,24]],
+                        [[150,106],[150,135]],
+                        [[150,119],[236,119]],
+                        [[150,205],[150,214]],
+                        [[150,264],[150,275]]
+                    ], dots: [[150,119]]
+                }),'One inverter leg','A separate floating driver commands QH. Repeat this leg for each phase.'));
+        view(2,panel(trace('Three phase duty references',[0,1,2].map(k=>x=>command(x)[k]),(1000/f).toFixed(2)+' ms · one electrical turn'),
+            'A cyan, B amber, C violet','Centre is 50% duty. Full excursion reaches 0% and 100%.'),
+            panel(trace('Line command A minus B',[x=>(command(x)[0]-command(x)[1])/2],'Normalized to 48 V bus'),
+            'Average over each PWM cycle','Zero-sequence offsets disappear in a line difference.'));
+        view(3,panel(bars('ADC swing budget',[['Demand',swing,'V'],['Available',ref/2,'V']]),'Check both polarities','Full-scale demand leaves no error margin.'),
+            panel(art('Sampling window',txt(150,24,'Low switch conducting'),block(24,48,252,59),A.rect(25,49,77,57,{fill:K.hot}),A.rect(102,49,173,57,{fill:K.water}),
+                txt(189,83,'Sample here'),txt(150,151,'Blanking and settling first',K.hot)),
+                'Illustrative timing','The red interval cannot be used for current feedback.'));
+        function frame(name,horizontal,vertical,u,w) {
+            const length=Math.max(1,Math.hypot(u,w));
+            return art(name,txt(150,20,name),line(59,97,240,97,K.steel,'end'),line(150,161,150,33,K.steel,'end'),
+                txt(261,103,horizontal),txt(175,44,vertical),line(150,97,150+55*u/length,97-55*w/length,K.wire,'end'));
         }
+        view(4,panel(frame('Stationary axes','α','β',a,beta),'Current direction','The arrow shows orientation. The printed values give magnitude.'),
+            panel(frame('Rotor axes at '+v('rotor-angle')+'°','d','q',direct,quad),'Same vector in moving coordinates','A positive angle rotates the coordinates counterclockwise.'));
+        const scaleY=Math.max(1,...path.map(p=>(141-p[1])/91));
+        view(5,panel(art('Speed step response',txt(150,21,'Speed (rpm) · first second'),
+            line(25,141,275,141,K.steel),line(25,141-91*target/scaleY,275,141-91*target/scaleY,K.warn),
+            A.poly(path.map(([x,y])=>[x,141-(141-y)/scaleY]),{color:K.wire,width:2}),txt(150,165,'Scale 0 to '+Math.round(3000*scaleY)+' rpm')),
+            'Target in amber, speed in cyan','One step every 2 ms. Load acts from the start.'),
+            panel(bars('Torque at startup',[['Requested',target*kp,'pu'],['Limit',1,'pu']]),'Per unit of rated torque','One per unit (pu) is the available peak in this example.'));
+    }
+    ranges.forEach(id => el(id).addEventListener('input', draw));
+    el('modulation').addEventListener('change', draw);
+    el('adc-ref').addEventListener('change', draw);
+    draw();
+    const auto = el('auto-rotate');
+    let timer;
+    auto.addEventListener('change', () => {
+        clearInterval(timer);
+        if (!auto.checked) return;
+        timer = setInterval(() => {
+            if (!auto.isConnected) { clearInterval(timer); return; }
+            el('rotor-angle').value = String((v('rotor-angle')+5)%360);
+            draw();
+        }, 180);
+    });
 
-        // Canvas 0: System Architecture
-        function drawMotorArchitecture(){AD.Schematic.threePhaseTemplate(document.getElementById('motor-control-stage'));}
-
-        // Event listeners
-        ['mod-index', 'elec-freq', 'pwm-freq', 'modulation'].forEach(id => {
-            document.getElementById(id).addEventListener('input', drawInverterWaveforms);
-        });
-
-        ['peak-current', 'shunt-value', 'amp-gain', 'adc-ref'].forEach(id => {
-            document.getElementById(id).addEventListener('input', drawCurrentSensing);
-        });
-
-        ['ia-current', 'ib-current', 'rotor-angle'].forEach(id => {
-            document.getElementById(id).addEventListener('input', () => {
-                rotorAngle = AD.num('rotor-angle');
-                drawFOC();
-            });
-        });
-
-        ['kp-speed', 'ki-speed', 'setpoint-rpm', 'load-torque'].forEach(id => {
-            document.getElementById(id).addEventListener('input', drawControlLoop);
-        });
-
-        // Schematic
-        function createMotorSchematic() {
-            const container = document.getElementById('motor-schematic');
-            const svg = new SchematicSVG(700, 300);
-
-            // DC Bus
-            svg.addText(30, 50, 'Vdc+', '12px', 'end', '#FF0000');
-            svg.line(40, 50, 600, 50, '#FF0000', 2);
-
-            // High-side MOSFET
-            svg.rect(120, 70, 50, 40, '#181818', '#00FFFF');
-            svg.addText(145, 95, 'Q1', '11px', 'middle', '#00FFFF');
-            svg.line(145, 50, 145, 70);
-            svg.line(145, 110, 145, 150);
-
-            // Low-side MOSFET
-            svg.rect(120, 170, 50, 40, '#181818', '#FFFF00');
-            svg.addText(145, 195, 'Q2', '11px', 'middle', '#FFFF00');
-            svg.line(145, 150, 145, 170);
-            svg.line(145, 210, 145, 250);
-
-            // Phase output
-            svg.line(145, 150, 250, 150, '#FF6600', 2);
-            svg.addText(176, 140, 'Phase A', '10px', 'middle');
-
-            // Gate driver
-            svg.rect(50, 100, 60, 80, '#181818', '#00FF00');
-            svg.addText(80, 135, 'Gate', '10px', 'middle', '#00FF00');
-            svg.addText(80, 150, 'Driver', '10px', 'middle', '#00FF00');
-
-            // Gate driver connections
-            svg.line(110, 120, 120, 90);
-            svg.line(110, 160, 120, 190);
-
-            // Bootstrap circuit
-            svg.line(170, 70, 200, 70);
-            svg.addCapacitor(200, 90, 'vertical', 'Cboot', '100nF');
-            svg.line(200, 110, 200, 150);
-
-            // Shunt resistor
-            svg.line(145, 250, 145, 270);
-            svg.rect(130, 270, 30, 15, '#181818', '#FFFF00');
-            svg.addText(145, 283, 'Rshunt', '9px', 'middle');
-            svg.line(145, 285, 145, 310);
-
-            // Ground
-            svg.line(40, 310, 600, 310);
-            svg.addText(30, 310, 'GND', '12px', 'end');
-
-            // Current sense amp
-            svg.line(160, 275, 220, 275);
-            svg.line(160, 285, 220, 285);
-
-            svg.rect(230, 260, 60, 40, '#181818', '#FF66FF');
-            svg.addText(260, 285, 'CSA', '11px', 'middle', '#FF66FF');
-
-            svg.line(290, 280, 330, 280);
-            svg.addText(350, 280, 'to ADC', '10px', 'start', '#888');
-
-            // Motor symbol
-            svg.circle(450, 180, 60, '#181818', '#FF6600');
-            svg.addText(450, 175, 'BLDC', '14px', 'middle', '#FF6600');
-            svg.addText(450, 195, 'Motor', '12px', 'middle');
-
-            // Phase connections to motor
-            svg.line(250, 150, 390, 150);
-            svg.line(390, 150, 390, 160);
-
-            // Labels
-            svg.addText(145, 35, 'Half-Bridge', '11px', 'middle', '#888');
-            svg.addText(450, 260, '(× 3 phases)', '10px', 'middle', '#888');
-
-            container.appendChild(svg.svg);
-        }
-
-        // Initialize
-        document.addEventListener('DOMContentLoaded', () => {
-            drawMotorArchitecture();
-            drawInverterWaveforms();
-            drawCurrentSensing();
-            drawFOC();
-            drawControlLoop();
-            createMotorSchematic();
-            animateFOC();
-
-            // Design checklist
-            new ChecklistWidget('motor-checklist', {
-                title: 'Motor Control Design',
-                items: [
-                    { text: 'Size MOSFETs for peak current + margin', critical: true },
-                    { text: 'Calculate dead time to prevent shoot-through', critical: true },
-                    { text: 'Design gate driver with adequate drive current', critical: true },
-                    { text: 'Size bootstrap capacitor for high-side gate charge', critical: false },
-                    { text: 'Select current shunt for accuracy vs power loss', critical: true },
-                    { text: 'Implement hardware overcurrent protection', critical: true },
-                    { text: 'Add bulk capacitance for DC bus stability', critical: true },
-                    { text: 'Design PCB for minimal power loop inductance', critical: true },
-                    { text: 'Tune current loop before speed loop', critical: false },
-                    { text: 'Implement soft-start for inrush limiting', critical: false },
-                    { text: 'Add regenerative braking or brake resistor', critical: false },
-                    { text: 'Include thermal monitoring of MOSFETs', critical: false }
-                ]
-            });
-
-            // Exercises
-            new ExerciseWidget('motor-exercises', {
-                exercises: [
-                    {
-                        question: 'Calculate the shunt resistor value for a 20A peak current motor driver. The current sense amplifier has a gain of 20 and the ADC has a 3.3V reference with a 1.65V mid-point.',
-                        hint: 'The amplifier output must stay within ADC range: Vout = Vref/2 ± Gain × Ishunt × Rshunt',
-                        answer: 'Max output swing = 1.65V (half of 3.3V range). Vshunt_max = 1.65V / 20 = 82.5mV. Rshunt = 82.5mV / 20A = 4.125mΩ. Use 4mΩ standard value. Power dissipation = 20² × 0.004 = 1.6W peak, 0.8W RMS for sinusoidal current. Choose 2W rated shunt.'
-                    },
-                    {
-                        question: 'A BLDC motor runs at 3000 RPM with 4 pole pairs. Calculate the electrical frequency and the PWM frequency if at least 10 PWM cycles per electrical cycle is required.',
-                        hint: 'Electrical frequency = mechanical frequency × pole pairs',
-                        answer: 'Mechanical freq = 3000 RPM / 60 = 50 Hz. Electrical freq = 50 Hz × 4 = 200 Hz. For 10 PWM cycles per electrical cycle: PWM freq = 200 × 10 = 2000 Hz minimum. In practice, use 20 kHz for smooth operation and to be above audible range.'
-                    },
-                    {
-                        question: 'Calculate the required dead time if the MOSFET turn-off time is 80ns and turn-on time is 40ns. Include a safety margin.',
-                        hint: 'Dead time must be longer than the slower MOSFET transition.',
-                        answer: 'Turn-off = 80ns, Turn-on = 40ns. Dead time must exceed turn-off time (the high-side must fully turn off before low-side turns on). Minimum dead time = 80ns. With 50% safety margin: 80ns × 1.5 = 120ns. With gate driver propagation delay mismatch (~20ns typical): use 150-200ns. Typical implementations use 200-500ns.'
-                    },
-                    {
-                        question: 'Why does SVPWM provide 15% more DC bus utilization compared to sinusoidal PWM?',
-                        hint: 'Consider the third harmonic injection and the space vector synthesis.',
-                        answer: 'SVPWM adds a zero-sequence (common-mode) component to all three phases, which is equivalent to third harmonic injection. This shifts the reference waveforms toward the center of the PWM period, reducing the peak values needed. The modulation index can reach 2/√3 ≈ 1.15 (115%) compared to 1.0 for SPWM before overmodulation. This means 15% higher line-to-line voltage for the same DC bus voltage, improving power capability without increasing bus voltage.'
-                    }
-                ]
-            });
-        });
-    </script>
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('motor-checklist', {
+        lessonKey: 'm26l8',
+        items: [
+            "Verify gate sequence and dead time",
+            "Check shunt polarity and sample timing",
+            "Calibrate rotor angle and current offsets",
+            "Verify torque limits and integrator recovery",
+            "Test startup and load changes in simulation"
+        ]
+    });
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('motor-exercises', {
+        exercises: [
+            { id: 'm26l8-q1', type: 'numeric', question: "What is the ideal shunt ceiling for ±20 A at gain 20 with a centred 3.3 V ADC?",
+              expected: 4.125, tolerance: 0.005, unit: 'mΩ',
+              hint: "Only 1.65 V is available in either direction.", solution: "1.65 divided by 400 is 4.125 mΩ. Allow margin below it." },
+            { id: 'm26l8-q2', type: 'numeric', question: "Find electrical frequency at 3,000 rpm with four pole pairs.",
+              expected: 200, tolerance: 0.1, unit: 'Hz',
+              hint: "Multiply revolutions per second by pole pairs.", solution: "50 × 4 gives 200 Hz. Ten carrier periods per turn would require 2 kHz." },
+            { id: 'm26l8-q3', type: 'numeric', question: "Maximum cessation time is 80 ns and earliest incoming conduction is 40 ns after its command. With zero skew what is the gap before adding margin?",
+              expected: 40, tolerance: 0.1, unit: 'ns',
+              hint: "Credit only a guaranteed minimum turn-on delay.", solution: "80 minus 40 gives 40 ns. Add worst-case skew and guard time." },
+            { id: 'm26l8-q4', type: 'numeric', question: "How much greater is maximum linear SVPWM fundamental amplitude than SPWM, in percent?",
+              expected: 15.47, tolerance: 0.01, unit: '%',
+              hint: "Compare Vbus/√3 with Vbus/2.", solution: "The ratio 2/√3 gives 15.47% more amplitude." }
+        ]
+    });
+})();
+</script>

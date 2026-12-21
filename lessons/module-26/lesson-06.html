@@ -1,1410 +1,310 @@
-<!-- Module 26, Lesson 6 -->
-    <div class="lesson-content" data-module="26" data-lesson="6">
-        <div class="card">
-            <h2>High-Precision DAQ System</h2>
-            <p>This project brings together precision analog design, digital conversion, signal conditioning,
-            and noise management to create a multi-channel data acquisition system capable of measuring
-            microvolt-level signals with sub-ppm accuracy. Such systems are used in scientific instrumentation,
-            industrial process control, and medical devices.</p>
+<div class="lesson-content" data-module="26" data-lesson="6">
+    <div class="card">
+        <h2>High-Precision DAQ System</h2>
+        <div id="picture-1"></div>
+        <p>Design a data acquisition (DAQ) channel for a small differential signal. A programmable gain amplifier (PGA) raises the signal before the analog-to-digital converter (ADC). A 24-bit word tells you the number of codes. Establish useful accuracy separately from drift, nonlinearity, noise and settling.</p>
+        <p><strong>Try it.</strong> Trace one channel from input to code. On a multiplexed system a large step from the previous channel can still be settling when the next reading is taken.</p>
+        <details><summary>What sets the input span?</summary><p>For a converter spanning 2.048 V and gain 64 the ideal input span is 32 mV. Verify amplifier common mode and output swing. A ±10 V channel would need a different range or attenuator.</p></details>
+    </div>
 
-            <div class="kv">
-                <div class="kv-item"><span class="kv-label">Resolution:</span><span class="kv-value">24-bit (16.7M levels)</span></div>
-                <div class="kv-item"><span class="kv-label">Input Range:</span><span class="kv-value">±10V, ±1V, ±100mV</span></div>
-                <div class="kv-item"><span class="kv-label">Accuracy:</span><span class="kv-value"><10 ppm</span></div>
-                <div class="kv-item"><span class="kv-label">Noise Floor:</span><span class="kv-value"><1 μVpp</span></div>
-            </div>
-
-            <div class="notice">
-                <strong>Design Philosophy:</strong> In precision measurement, every component and layout decision
-                affects accuracy. The analog front-end, reference, power supply, and grounding must all be designed
-                as a coherent system, not individual blocks.
-            </div>
+    <div class="card">
+        <h3>Budget errors at full scale</h3>
+        <div id="picture-2"></div>
+        <p>Express each maximum error as parts per million (ppm) of the same full-scale span. Model drift with a stated slope over the excursion. Add magnitudes for a conservative bound. Include reference drift, residual PGA gain error and ADC integral nonlinearity (INL).</p>
+        <div class="controls">
+            <label for="ref-drift">Drift bound (ppm/°C) <input type="range" id="ref-drift" min="0.1" max="10" value="2" step="0.1"><span class="range-value" id="ref-drift-val"></span></label>
+            <label for="temp-var">Excursion (°C) <input type="range" id="temp-var" min="5" max="50" value="20" step="5"><span class="range-value" id="temp-var-val"></span></label>
+            <label for="pga-error">Gain error (ppm) <input type="range" id="pga-error" min="1" max="50" value="10" step="1"><span class="range-value" id="pga-error-val"></span></label>
+            <label for="adc-inl">ADC INL (ppm) <input type="range" id="adc-inl" min="1" max="20" value="5" step="1"><span class="range-value" id="adc-inl-val"></span></label>
         </div>
-
-        <!-- System Architecture -->
-        <div class="card">
-            <h3>System Architecture</h3>
-            <div class="canvas-wrap">
-                <canvas id="architecture-canvas" width="980" height="320"></canvas>
-            </div>
+        <div class="kv">
+            <div class="box">Drift <strong id="reference"></strong></div>
+            <div class="box">Three-term bound <strong id="worst"></strong></div>
+            <div class="box">At 32 mV span <strong id="micro"></strong></div>
         </div>
+        <p><strong>Try it.</strong> Double the temperature excursion. At default settings the drift term alone is 40 ppm. A two-point calibration can remove initial gain and offset, but curved INL remains.</p>
+        <details><summary>Why avoid a root-sum-square accuracy guarantee?</summary><p>Those error limits can occur with the same sign. Independent zero-mean random contributions have variances that add. A bound and an RMS estimate answer different questions.</p></details>
+    </div>
 
-        <!-- Interactive 1: Error Budget Calculator -->
-        <div class="card">
-            <h3>Interactive: Error Budget Analysis</h3>
-            <p>Analyze the error contributors in a precision DAQ system:</p>
-
-            <div class="controls">
-                <label>Reference Drift (ppm/°C):
-                    <input type="range" id="ref-drift" min="0.1" max="10" value="2" step="0.1">
-                    <span id="ref-drift-val">2 ppm/°C</span>
-                </label>
-                <label>ADC INL (ppm):
-                    <input type="range" id="adc-inl" min="1" max="20" value="5" step="1">
-                    <span id="adc-inl-val">5 ppm</span>
-                </label>
-                <label>PGA Gain Error (ppm):
-                    <input type="range" id="pga-error" min="1" max="50" value="10" step="1">
-                    <span id="pga-error-val">10 ppm</span>
-                </label>
-                <label>Temp Variation (°C):
-                    <input type="range" id="temp-var" min="5" max="50" value="20" step="5">
-                    <span id="temp-var-val">20 °C</span>
-                </label>
-            </div>
-
-            <div class="canvas-wrap">
-                <canvas id="error-budget-canvas" width="980" height="350"></canvas>
-            </div>
-
-            <div class="kv">
-                <div class="kv-item"><span class="kv-label">Reference Error:</span><span class="kv-value" id="ref-error">40 ppm</span></div>
-                <div class="kv-item"><span class="kv-label">ADC Error:</span><span class="kv-value" id="total-adc-error">5 ppm</span></div>
-                <div class="kv-item"><span class="kv-label">Total Error:</span><span class="kv-value" id="total-error">41.6 ppm</span></div>
-                <div class="kv-item"><span class="kv-label">Effective Bits:</span><span class="kv-value" id="eff-bits">14.6</span></div>
-            </div>
+    <div class="card">
+        <h3>Refer noise to the input</h3>
+        <div id="picture-3"></div>
+        <p>At full scale use measured reference and converter RMS contributions at the ADC input. Divide each by the gain. Add an independent input stage with flat 10 nV/√Hz noise over the chosen equivalent noise bandwidth. Hold the two measured terms fixed while varying the input filter.</p>
+        <div class="controls">
+            <label for="ref-noise">Reference contribution (µV RMS) <input type="range" id="ref-noise" min="0.1" max="10" value="1" step="0.1"><span class="range-value" id="ref-noise-val"></span></label>
+            <label for="adc-noise">ADC contribution (µV RMS) <input type="range" id="adc-noise" min="0.1" max="5" value="0.5" step="0.1"><span class="range-value" id="adc-noise-val"></span></label>
+            <label for="pga-gain">PGA gain (V/V) <select id="pga-gain"><option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="8">8</option><option value="16">16</option><option value="64" selected>64</option><option value="128">128</option></select></label>
+            <label for="noise-bw">Front-end noise bandwidth (Hz) <input type="range" id="noise-bw" min="1" max="1000" step="1" value="100"><span class="range-value" id="noise-bw-val"></span></label>
         </div>
-
-        <!-- Interactive 2: Noise Analysis -->
-        <div class="card">
-            <h3>Interactive: System Noise Analysis</h3>
-            <p>Calculate the noise floor and SNR of the DAQ system:</p>
-
-            <div class="controls">
-                <label>Reference Noise (μVpp):
-                    <input type="range" id="ref-noise" min="0.1" max="10" value="1" step="0.1">
-                    <span id="ref-noise-val">1 μVpp</span>
-                </label>
-                <label>ADC Noise (μVrms):
-                    <input type="range" id="adc-noise" min="0.1" max="5" value="0.5" step="0.1">
-                    <span id="adc-noise-val">0.5 μVrms</span>
-                </label>
-                <label>PGA Gain:
-                    <select id="pga-gain">
-                        <option value="1">x1</option>
-                        <option value="2">x2</option>
-                        <option value="4">x4</option>
-                        <option value="8">x8</option>
-                        <option value="16">x16</option>
-                        <option value="64" selected>x64</option>
-                        <option value="128">x128</option>
-                    </select>
-                </label>
-                <label>Bandwidth (Hz):
-                    <input type="range" id="noise-bw" min="1" max="1000" value="100" step="10">
-                    <span id="noise-bw-val">100 Hz</span>
-                </label>
-            </div>
-
-            <div class="canvas-wrap">
-                <canvas id="noise-canvas" width="980" height="350"></canvas>
-            </div>
-
-            <div class="kv">
-                <div class="kv-item"><span class="kv-label">Input Noise:</span><span class="kv-value" id="input-noise">0.15 μVrms</span></div>
-                <div class="kv-item"><span class="kv-label">Total RTI Noise:</span><span class="kv-value" id="rti-noise">0.18 μVrms</span></div>
-                <div class="kv-item"><span class="kv-label">SNR:</span><span class="kv-value" id="snr-val">118 dB</span></div>
-                <div class="kv-item"><span class="kv-label">ENOB (from SNR):</span><span class="kv-value" id="noise-free">19.3</span></div>
-            </div>
+        <div class="kv">
+            <div class="box">Input-referred RMS <strong id="rms"></strong></div>
+            <div class="box">Input span <strong id="span"></strong></div>
+            <div class="box">Estimated noise-free bits <strong id="bits"></strong></div>
         </div>
+        <p><strong>Try it.</strong> Raise gain from one to 64. The downstream terms shrink when referred back to the input, but so does the available input span.</p>
+        <details><summary>How is noise-free resolution estimated?</summary><p>Use log₂(span / peak-to-peak noise). Here 6.6 times RMS is a finite-probability Gaussian estimate capped at 24 bits. It is neither a bound on rare excursions nor a distortion measurement.</p></details>
+    </div>
 
-        <!-- Interactive 3: Anti-Aliasing Filter Design -->
-        <div class="card">
-            <h3>Interactive: Anti-Aliasing Filter Design</h3>
-            <p>Design the input anti-aliasing filter for sigma-delta ADC:</p>
-
-            <div class="controls">
-                <label>ADC Sample Rate:
-                    <select id="sample-rate">
-                        <option value="10">10 SPS</option>
-                        <option value="60">60 SPS</option>
-                        <option value="250" selected>250 SPS</option>
-                        <option value="1000">1 kSPS</option>
-                        <option value="4000">4 kSPS</option>
-                    </select>
-                </label>
-                <label>Filter Order:
-                    <select id="filter-order">
-                        <option value="1">1st Order</option>
-                        <option value="2" selected>2nd Order</option>
-                        <option value="3">3rd Order</option>
-                        <option value="4">4th Order</option>
-                    </select>
-                </label>
-                <label>Cutoff Frequency:
-                    <input type="range" id="filter-fc" min="1" max="100" value="20" step="1">
-                    <span id="filter-fc-val">20 Hz</span>
-                </label>
-            </div>
-
-            <div class="canvas-wrap">
-                <canvas id="filter-canvas" width="980" height="350"></canvas>
-            </div>
-
-            <div class="kv">
-                <div class="kv-item"><span class="kv-label">Nyquist Freq:</span><span class="kv-value" id="nyquist">125 Hz</span></div>
-                <div class="kv-item"><span class="kv-label">Attn @ Nyquist:</span><span class="kv-value" id="attn-nyquist">-32 dB</span></div>
-                <div class="kv-item"><span class="kv-label">Settling Time:</span><span class="kv-value" id="settling">80 ms</span></div>
-                <div class="kv-item"><span class="kv-label">Group Delay:</span><span class="kv-value" id="group-delay">8 ms</span></div>
-            </div>
+    <div class="card">
+        <h3>Set a filter requirement</h3>
+        <div id="picture-4"></div>
+        <p>For an ideal order-n Butterworth low-pass, attenuation in dB is 10 log₁₀[1 + (f/fc)²ⁿ]. Compare the passband and half the sampling rate. Decide which interfering frequencies could actually fold into the signal band.</p>
+        <div class="controls">
+            <label for="sample-rate">Sampling rate (samples/s) <select id="sample-rate"><option value="10">10</option><option value="60">60</option><option value="250" selected>250</option><option value="1000">1000</option><option value="4000">4000</option></select></label>
+            <label for="filter-order">Order (poles) <select id="filter-order"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option></select></label>
+            <label for="filter-fc">Cutoff (Hz) <input type="range" id="filter-fc" min="1" max="100" value="20" step="1"><span class="range-value" id="filter-fc-val"></span></label>
         </div>
-
-        <!-- Interactive 4: Grounding Strategy -->
-        <div class="card">
-            <h3>Interactive: Grounding and Layout</h3>
-            <p>Compare the three grounding topologies. The ranking here agrees with module&nbsp;14 lesson&nbsp;3, which solves the solid and split paths side by side: a single solid plane is the reference case, a split forces the return current around the slot and raises the impedance where it matters, and a star ground only wins at frequencies low enough that its extra inductance is irrelevant.</p>
-
-            <div class="controls">
-                <label>Ground Topology:
-                    <select id="ground-topology">
-                        <option value="single">Single Solid Plane (Recommended)</option>
-                        <option value="star">Star Ground (audio / low frequency only)</option>
-                        <option value="split">Split Ground Planes (usually worse)</option>
-                    </select>
-                </label>
-                <label>Digital Noise (mVpp):
-                    <input type="range" id="digital-noise" min="10" max="500" value="100" step="10">
-                    <span id="digital-noise-val">100 mVpp</span>
-                </label>
-                <label>Ground Impedance (mΩ):
-                    <input type="range" id="gnd-impedance" min="1" max="100" value="10" step="1">
-                    <span id="gnd-impedance-val">10 mΩ</span>
-                </label>
-            </div>
-
-            <div class="canvas-wrap">
-                <canvas id="grounding-canvas" width="980" height="380"></canvas>
-            </div>
-
-            <div class="kv">
-                <div class="kv-item"><span class="kv-label">Digital Current:</span><span class="kv-value" id="dig-current">50 mA</span></div>
-                <div class="kv-item"><span class="kv-label">Ground Bounce:</span><span class="kv-value" id="gnd-bounce">0.5 mV</span></div>
-                <div class="kv-item"><span class="kv-label">Coupling to Analog:</span><span class="kv-value" id="coupling">-60 dB</span></div>
-                <div class="kv-item"><span class="kv-label">Effective Resolution:</span><span class="kv-value" id="gnd-resolution">19.9 bits</span></div>
-            </div>
+        <div class="kv">
+            <div class="box">Half rate <strong id="nyquist"></strong></div>
+            <div class="box">Attenuation there <strong id="rejection"></strong></div>
+            <div class="box">Design check <strong id="alias"></strong></div>
         </div>
+        <p><strong>Try it.</strong> Select 1,000 samples/s, 100 Hz cutoff and fourth order. Attenuation at 500 Hz is about 56 dB. At the 100 Hz band edge the signal is already down 3 dB.</p>
+        <details><summary>Does the output data rate set every alias band?</summary><p><strong>Holds when</strong> this is the sample rate of the first sampler under study. <strong>Breaks when</strong> a sigma-delta converter oversamples and decimates. Check bands around the modulator clock, digital filter response and settling after channel changes.</p></details>
+    </div>
 
-        <!-- Schematic -->
-        <div class="card">
-            <h3>Input Stage Schematic</h3>
-            <div id="daq-schematic"></div>
+    <div class="card">
+        <h3>Find shared impedance</h3>
+        <div id="picture-5"></div>
+        <p>A digital return pulse produces an unwanted voltage across any impedance shared with the analog reference. Use current times impedance at the frequency of interest. A topology label alone cannot tell you the impedance.</p>
+        <div class="controls">
+            <label for="ground-topology">Return geometry <select id="ground-topology"><option value="single">Solid plane</option><option value="star">Star connection</option><option value="split">Plane with slot</option></select></label>
+            <label for="digital-noise">Return current (mA peak) <input type="range" id="digital-noise" min="10" max="500" value="100" step="10"><span class="range-value" id="digital-noise-val"></span></label>
+            <label for="gnd-impedance">Shared impedance (mΩ) <input type="range" id="gnd-impedance" min="1" max="100" value="10" step="1"><span class="range-value" id="gnd-impedance-val"></span></label>
         </div>
-
-        <!-- Component Selection Guide -->
-        <div class="card">
-            <h3>Critical Component Selection</h3>
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th>Component</th>
-                        <th>Key Parameter</th>
-                        <th>Recommended Value</th>
-                        <th>Example Part</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr>
-                        <td>Voltage Reference</td>
-                        <td>Drift, Noise</td>
-                        <td><2ppm/°C, <1μVpp</td>
-                        <td>LTC6655, ADR4525</td>
-                    </tr>
-                    <tr>
-                        <td>ADC</td>
-                        <td>INL, Noise</td>
-                        <td><5ppm, <0.5μVrms</td>
-                        <td>ADS1262, AD7177-2</td>
-                    </tr>
-                    <tr>
-                        <td>Input Amplifier</td>
-                        <td>Vos, Drift, CMRR</td>
-                        <td><5μV, <50nV/°C, >120dB</td>
-                        <td>AD8628, OPA2188</td>
-                    </tr>
-                    <tr>
-                        <td>PGA</td>
-                        <td>Gain Error, Noise</td>
-                        <td><0.01%, <5nV/√Hz</td>
-                        <td>AD8253, PGA280</td>
-                    </tr>
-                    <tr>
-                        <td>Resistors (Gain)</td>
-                        <td>TCR, Matching</td>
-                        <td><5ppm/°C, 0.01% match</td>
-                        <td>Vishay Foil, VPG</td>
-                    </tr>
-                </tbody>
-            </table>
+        <div class="kv">
+            <div class="box">Shared voltage <strong id="bounce"></strong></div>
+            <div class="box">Routing check <strong id="layout"></strong></div>
         </div>
+        <p><strong>Try it.</strong> Change geometry, keeping current and impedance fixed. The number stays fixed. Change the impedance to represent a measured path.</p>
+        <details><summary>What is the default layout?</summary><p>Use one solid ground plane, with analog and digital placed apart. Keep digital currents local and route fast signals over continuous returns. A star point for slow current paths does not replace a nearby high-frequency return.</p></details>
+    </div>
 
-            <div class="card">
+    <div class="card">
+        <h3>Check the differential input</h3>
+        <div id="picture-6"></div>
+        <p>In the circuit below C1 sees both source resistances in series. The buffer after the second filter isolates the ADC load in this ideal model. A real sample capacitor needs time to acquire the next voltage.</p>
+        <p><strong>Try it.</strong> Work out each pole separately, then multiply the two gains. The complete chain reaches −3 dB before either individual pole.</p>
+        <details><summary>Does a capacitor across the inputs remove common mode?</summary><p>Equal voltages on both sides cause zero current through that capacitor. Check common-mode rejection and any mismatched capacitance to ground separately.</p></details>
+    </div>
+
+    <div class="card">
         <h3>Build it in Circuit Toy</h3>
-        <p>The interactives above are models with the physics written into them.
-        To put this circuit in front of a real solver, build it in
-        <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-        from the table below. Node names are just labels &mdash; anything
-        sharing a name is one wire.</p>
-
-        <p><strong>High-Precision DAQ Input Stage</strong></p>
-
+        <p>Use <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> for this separate simulation. A repeated node name means the same wire. Apply 1 mV AC to the positive input with the negative input grounded. A frequency sweep from 1 Hz to 10 kHz covers both poles. The reference source is separate from the gain path.</p>
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
                 <tbody>
-                    <tr><td class="mono">Vin+</td><td>Voltage source</td><td>0&nbsp;V DC, AC 1&nbsp;mV for a frequency sweep</td><td>from <span class="mono">IN+</span> to ground</td></tr>
-                    <tr><td class="mono">Vin-</td><td>Voltage source</td><td>0&nbsp;V DC</td><td>from <span class="mono">IN-</span> to ground</td></tr>
-                    <tr><td class="mono">Rin+</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between <span class="mono">IN+</span> and <span class="mono">N1</span></td></tr>
-                    <tr><td class="mono">Rin-</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between <span class="mono">IN-</span> and <span class="mono">N2</span></td></tr>
-                    <tr><td class="mono">C1</td><td>Capacitor</td><td>100&nbsp;nF</td><td>between <span class="mono">N1</span> and <span class="mono">N2</span></td></tr>
-                    <tr><td class="mono">E_IA</td><td>VCVS</td><td>gain 64 &mdash; the PGA setting above</td><td>output <span class="mono">OUT</span> to ground, sensing <span class="mono">N1</span> to <span class="mono">N2</span></td></tr>
-                    <tr><td class="mono">Rout_IA</td><td>Resistor</td><td>100&nbsp;&Omega;</td><td>between <span class="mono">OUT</span> and <span class="mono">N3</span></td></tr>
-                    <tr><td class="mono">R_filt</td><td>Resistor</td><td>1&nbsp;k&Omega;</td><td>between <span class="mono">N3</span> and <span class="mono">N4</span></td></tr>
-                    <tr><td class="mono">C_filt</td><td>Capacitor</td><td>1&nbsp;&micro;F</td><td>between <span class="mono">N4</span> and ground</td></tr>
-                    <tr><td class="mono">E_buf</td><td>Controlled source</td><td>1</td><td>output <span class="mono">VOUT</span> to ground, sensing <span class="mono">N4</span> to ground</td></tr>
-                    <tr><td class="mono">Rout_buf</td><td>Resistor</td><td>10&nbsp;&Omega;</td><td>between <span class="mono">VOUT</span> and <span class="mono">ADC_IN</span></td></tr>
-                    <tr><td class="mono">Vref</td><td>Voltage source</td><td>2.048&nbsp;V DC &mdash; the converter reference</td><td>from <span class="mono">REF</span> to ground</td></tr>
-                    <tr><td class="mono">Rref</td><td>Resistor</td><td>1&nbsp;G&Omega;</td><td>between <span class="mono">REF</span> and ground</td></tr>
+                    <tr><td>Vin+</td><td>Voltage source</td><td>0&nbsp;V DC, AC 1&nbsp;mV for a frequency sweep</td><td>from IN+ to ground</td></tr>
+                    <tr><td>Vin-</td><td>Voltage source</td><td>0&nbsp;V DC</td><td>from IN- to ground</td></tr>
+                    <tr><td>Rin+</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between IN+ and N1</td></tr>
+                    <tr><td>Rin-</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between IN- and N2</td></tr>
+                    <tr><td>C1</td><td>Capacitor</td><td>100&nbsp;nF</td><td>between N1 and N2</td></tr>
+                    <tr><td>E_IA</td><td>VCVS</td><td>gain 64 &mdash; fixed bench gain</td><td>output OUT to ground, sensing N1 to N2</td></tr>
+                    <tr><td>Rout_IA</td><td>Resistor</td><td>100&nbsp;&Omega;</td><td>between OUT and N3</td></tr>
+                    <tr><td>R_filt</td><td>Resistor</td><td>1&nbsp;k&Omega;</td><td>between N3 and N4</td></tr>
+                    <tr><td>C_filt</td><td>Capacitor</td><td>1&nbsp;&micro;F</td><td>between N4 and ground</td></tr>
+                    <tr><td>E_buf</td><td>Controlled source</td><td>1</td><td>output VOUT to ground, sensing N4 to ground</td></tr>
+                    <tr><td>Rout_buf</td><td>Resistor</td><td>10&nbsp;&Omega;</td><td>between VOUT and ADC_IN</td></tr>
+                    <tr><td>Vref</td><td>Voltage source</td><td>2.048&nbsp;V DC &mdash; the converter reference</td><td>from REF to ground</td></tr>
+                    <tr><td>Rref</td><td>Resistor</td><td>1&nbsp;G&Omega;</td><td>between REF and ground</td></tr>
                 </tbody>
             </table>
         </div>
-
-        <p><strong>What to run:</strong> an <strong>AC sweep</strong> from 100&nbsp;mHz to 10&nbsp;kHz; then a <strong>noise analysis</strong>.</p>
-        <p><strong>What to watch:</strong> <span class="mono">V(IN+,IN-)</span>, <span class="mono">V(OUT)</span>, <span class="mono">V(VOUT)</span>, <span class="mono">V(ADC_IN)</span> &mdash; the last one is the node the converter actually sees, and the only one that matters.</p>
-
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
-
+        <p>Plot V(OUT), V(VOUT) and V(ADC_IN). The first time constant is 20 kΩ × 100 nF = 2 ms. The second is 1.1 kΩ × 1 µF = 1.1 ms. The individual corners are about 79.6 Hz and 144.7 Hz. Together they give about 64.9 Hz.</p>
         <div id="m26l06-chain"></div>
     </div>
 
-        <!-- Design Checklist -->
-        <div class="card">
-            <h3>Design Checklist</h3>
-            <div id="daq-checklist"></div>
-        </div>
-
-        <!-- Exercises -->
-        <div class="card">
-            <h3>Practice Exercises</h3>
-            <div id="daq-exercises"></div>
-        </div>
+    <div class="card">
+        <h3>Design checklist</h3>
+        <div id="daq-checklist"></div>
     </div>
-
-    <script>
-        // Canvas 1: Error Budget Analysis
-        const errorCanvas = document.getElementById('error-budget-canvas');
-        const errorCtx = errorCanvas.getContext('2d');
-
-        const refDrift = document.getElementById('ref-drift');
-        const adcInl = document.getElementById('adc-inl');
-        const pgaError = document.getElementById('pga-error');
-        const tempVar = document.getElementById('temp-var');
-
-        function drawErrorBudget() {
-            const drift = parseFloat(refDrift.value);
-            const inl = parseFloat(adcInl.value);
-            const pga = parseFloat(pgaError.value);
-            const temp = parseFloat(tempVar.value);
-
-            document.getElementById('ref-drift-val').textContent = drift + ' ppm/°C';
-            document.getElementById('adc-inl-val').textContent = inl + ' ppm';
-            document.getElementById('pga-error-val').textContent = pga + ' ppm';
-            document.getElementById('temp-var-val').textContent = temp + ' °C';
-
-            errorCtx.fillStyle = '#181818';
-            errorCtx.fillRect(0, 0, errorCanvas.width, errorCanvas.height);
-
-            const w = errorCanvas.width;
-            const h = errorCanvas.height;
-
-            // Calculate errors
-            const refError = drift * temp;
-            const adcError = inl;
-            const pgaGainError = pga;
-            const quantError = 0.06; // 24-bit LSB in ppm
-            const noiseError = 2; // Assumed noise contribution
-
-            document.getElementById('ref-error').textContent = refError.toFixed(1) + ' ppm';
-            document.getElementById('total-adc-error').textContent = adcError.toFixed(1) + ' ppm';
-
-            // RSS total
-            const totalError = Math.sqrt(refError * refError + adcError * adcError +
-                                        pgaGainError * pgaGainError + quantError * quantError +
-                                        noiseError * noiseError);
-            document.getElementById('total-error').textContent = totalError.toFixed(1) + ' ppm';
-
-            // Effective bits
-            const effBits = 24 - Math.log2(totalError / 0.06);
-            document.getElementById('eff-bits').textContent = effBits.toFixed(1);
-
-            // Draw bar chart
-            const margin = { left: 150, right: 100, top: 40, bottom: 40 };
-            const plotW = w - margin.left - margin.right;
-            const plotH = h - margin.top - margin.bottom;
-
-            const errors = [
-                { name: 'Reference Drift', value: refError, color: '#FF6600' },
-                { name: 'ADC INL', value: adcError, color: '#00FFFF' },
-                { name: 'PGA Gain Error', value: pgaGainError, color: '#FFFF00' },
-                { name: 'Quantization', value: quantError, color: '#00FF00' },
-                { name: 'Noise', value: noiseError, color: '#FF66FF' },
-                { name: 'TOTAL (RSS)', value: totalError, color: '#FFF' }
-            ];
-
-            const maxError = Math.max(...errors.map(e => e.value)) * 1.2;
-            const barHeight = plotH / errors.length - 10;
-
-            errors.forEach((err, i) => {
-                const y = margin.top + i * (plotH / errors.length) + 5;
-                const barW = (err.value / maxError) * plotW;
-
-                // Bar
-                errorCtx.fillStyle = err.color;
-                if (i === errors.length - 1) {
-                    errorCtx.fillStyle = '#444';
-                    errorCtx.fillRect(margin.left, y, barW, barHeight);
-                    errorCtx.strokeStyle = '#FFF';
-                    errorCtx.lineWidth = 2;
-                    errorCtx.strokeRect(margin.left, y, barW, barHeight);
-                } else {
-                    errorCtx.fillRect(margin.left, y, barW, barHeight);
-                }
-
-                // Label
-                errorCtx.fillStyle = '#CCC';
-                errorCtx.font = '12px monospace';
-                errorCtx.textAlign = 'right';
-                errorCtx.fillText(err.name, margin.left - 10, y + barHeight / 2 + 4);
-
-                // Value
-                errorCtx.textAlign = 'left';
-                errorCtx.fillStyle = err.color;
-                errorCtx.fillText(err.value.toFixed(1) + ' ppm', margin.left + barW + 10, y + barHeight / 2 + 4);
-            });
-
-            // Title
-            errorCtx.fillStyle = '#FFF';
-            errorCtx.font = 'bold 16px monospace';
-            errorCtx.textAlign = 'center';
-            errorCtx.fillText('Error Budget Analysis', w / 2, 25);
-
-            // Scale
-            errorCtx.fillStyle = '#888';
-            errorCtx.font = '10px monospace';
-            for (let p = 0; p <= maxError; p += 10) {
-                const x = margin.left + (p / maxError) * plotW;
-                errorCtx.textAlign = 'center';
-                errorCtx.fillText(p.toFixed(0), x, h - 15);
-            }
-            errorCtx.fillText('ppm', w - 50, h - 15);
-
-            // Target line
-            const targetPpm = 10;
-            const targetX = margin.left + (targetPpm / maxError) * plotW;
-            errorCtx.strokeStyle = '#00FF00';
-            errorCtx.setLineDash([5, 5]);
-            errorCtx.beginPath();
-            errorCtx.moveTo(targetX, margin.top);
-            errorCtx.lineTo(targetX, h - margin.bottom);
-            errorCtx.stroke();
-            errorCtx.setLineDash([]);
-            errorCtx.fillStyle = '#00FF00';
-            errorCtx.fillText('Target: 10 ppm', targetX, margin.top - 5);
-        }
-
-        // Canvas 2: Noise Analysis
-        const noiseCanvas = document.getElementById('noise-canvas');
-        const noiseCtx = noiseCanvas.getContext('2d');
-
-        const refNoise = document.getElementById('ref-noise');
-        const adcNoise = document.getElementById('adc-noise');
-        const pgaGain = document.getElementById('pga-gain');
-        const noiseBw = document.getElementById('noise-bw');
-
-        function drawNoiseAnalysis() {
-            const vrefNoise = parseFloat(refNoise.value);
-            const vadcNoise = parseFloat(adcNoise.value);
-            const gain = parseFloat(pgaGain.value);
-            const bw = parseFloat(noiseBw.value);
-
-            document.getElementById('ref-noise-val').textContent = vrefNoise + ' μVpp';
-            document.getElementById('adc-noise-val').textContent = vadcNoise + ' μVrms';
-            document.getElementById('noise-bw-val').textContent = bw + ' Hz';
-
-            noiseCtx.fillStyle = '#181818';
-            noiseCtx.fillRect(0, 0, noiseCanvas.width, noiseCanvas.height);
-
-            const w = noiseCanvas.width;
-            const h = noiseCanvas.height;
-
-            // Calculate RTI noise
-            const refNoiseRms = vrefNoise / 6.6; // pp to rms
-            const adcNoiseRti = vadcNoise / gain;
-            const inputAmpNoise = 0.02 * Math.sqrt(bw); // Assume 20nV/√Hz input amp
-
-            const totalRtiNoise = Math.sqrt(refNoiseRms * refNoiseRms / (gain * gain) +
-                                            adcNoiseRti * adcNoiseRti +
-                                            inputAmpNoise * inputAmpNoise);
-
-            document.getElementById('input-noise').textContent = inputAmpNoise.toFixed(3) + ' μVrms';
-            document.getElementById('rti-noise').textContent = totalRtiNoise.toFixed(3) + ' μVrms';
-
-            // Calculate SNR (assuming 10V full scale, referred to input)
-            const fullScaleRti = 10 / gain;
-            const snrDb = 20 * Math.log10(fullScaleRti / (totalRtiNoise * 1e-6));
-            document.getElementById('snr-val').textContent = snrDb.toFixed(0) + ' dB';
-
-            // ENOB from SNR: (SNR - 1.76)/6.02. This is NOT noise-free bits -
-            // that is log2(FS / (6.6 x rms noise)), a peak-to-peak quantity, and
-            // exercise 2 below uses it correctly. The panel used to be labelled
-            // "Noise-Free Bits" while computing this, which is about 2.7 bits
-            // more flattering.
-            const noiseFree = (snrDb - 1.76) / 6.02;
-            document.getElementById('noise-free').textContent = noiseFree.toFixed(1);
-
-            // Draw noise breakdown pie chart
-            const centerX = 200;
-            const centerY = 175;
-            const radius = 120;
-
-            const noiseComponents = [
-                { name: 'Reference', value: refNoiseRms * refNoiseRms / (gain * gain), color: '#FF6600' },
-                { name: 'ADC', value: adcNoiseRti * adcNoiseRti, color: '#00FFFF' },
-                { name: 'Input Amp', value: inputAmpNoise * inputAmpNoise, color: '#FFFF00' }
-            ];
-
-            const totalSquared = noiseComponents.reduce((sum, c) => sum + c.value, 0);
-            let startAngle = -Math.PI / 2;
-
-            noiseComponents.forEach(comp => {
-                const fraction = comp.value / totalSquared;
-                const endAngle = startAngle + fraction * 2 * Math.PI;
-
-                noiseCtx.fillStyle = comp.color;
-                noiseCtx.beginPath();
-                noiseCtx.moveTo(centerX, centerY);
-                noiseCtx.arc(centerX, centerY, radius, startAngle, endAngle);
-                noiseCtx.closePath();
-                noiseCtx.fill();
-
-                // Label
-                const midAngle = (startAngle + endAngle) / 2;
-                const labelR = radius * 0.7;
-                const labelX = centerX + labelR * Math.cos(midAngle);
-                const labelY = centerY + labelR * Math.sin(midAngle);
-
-                noiseCtx.fillStyle = '#000';
-                noiseCtx.font = 'bold 11px monospace';
-                noiseCtx.textAlign = 'center';
-                if (Number.isFinite(fraction) && fraction > 0.05) {
-                    noiseCtx.fillText(comp.name, labelX, labelY);
-                    noiseCtx.fillText((fraction * 100).toFixed(0) + '%', labelX, labelY + 14);
-                }
-
-                startAngle = endAngle;
-            });
-
-            // Draw noise spectrum
-            const specX = 400;
-            const specY = 50;
-            const specW = 530;
-            const specH = 250;
-
-            noiseCtx.fillStyle = '#111';
-            noiseCtx.fillRect(specX, specY, specW, specH);
-            noiseCtx.strokeStyle = '#444';
-            noiseCtx.strokeRect(specX, specY, specW, specH);
-
-            // Grid
-            noiseCtx.strokeStyle = '#333';
-            noiseCtx.lineWidth = 1;
-            for (let i = 1; i < 5; i++) {
-                const x = specX + (i / 5) * specW;
-                noiseCtx.beginPath();
-                noiseCtx.moveTo(x, specY);
-                noiseCtx.lineTo(x, specY + specH);
-                noiseCtx.stroke();
-            }
-
-            // Draw noise density spectrum
-            noiseCtx.strokeStyle = '#00FF00';
-            noiseCtx.lineWidth = 2;
-            noiseCtx.beginPath();
-
-            for (let i = 0; i <= specW; i++) {
-                const f = 0.1 + (i / specW) * (bw * 2);
-                const x = specX + i;
-
-                // 1/f noise component below 10 Hz
-                let noiseDensity = 20; // nV/√Hz base
-                if (f < 10) {
-                    noiseDensity += 50 / f;
-                }
-
-                // Convert to log scale for display
-                const y = specY + specH - (Math.log10(noiseDensity) / 3) * specH;
-
-                if (i === 0) noiseCtx.moveTo(x, y);
-                else noiseCtx.lineTo(x, y);
-            }
-            noiseCtx.stroke();
-
-            // Bandwidth marker
-            const bwX = specX + (bw / (bw * 2)) * specW;
-            noiseCtx.strokeStyle = '#FF0000';
-            noiseCtx.setLineDash([5, 5]);
-            noiseCtx.beginPath();
-            noiseCtx.moveTo(bwX, specY);
-            noiseCtx.lineTo(bwX, specY + specH);
-            noiseCtx.stroke();
-            noiseCtx.setLineDash([]);
-
-            noiseCtx.fillStyle = '#FF0000';
-            noiseCtx.font = '11px monospace';
-            noiseCtx.textAlign = 'center';
-            noiseCtx.fillText('BW = ' + bw + ' Hz', bwX, specY + specH + 15);
-
-            // Labels
-            noiseCtx.fillStyle = '#CCC';
-            noiseCtx.font = '12px monospace';
-            noiseCtx.textAlign = 'center';
-            noiseCtx.fillText('Noise Spectral Density', specX + specW / 2, specY - 10);
-            noiseCtx.fillText('Frequency (Hz)', specX + specW / 2, specY + specH + 35);
-
-            // Title
-            noiseCtx.fillStyle = '#FFF';
-            noiseCtx.font = 'bold 16px monospace';
-            noiseCtx.fillText('Noise Contribution', centerX, 25);
-        }
-
-        // Canvas 3: Anti-Aliasing Filter
-        const filterCanvas = document.getElementById('filter-canvas');
-        const filterCtx = filterCanvas.getContext('2d');
-
-        const sampleRate = document.getElementById('sample-rate');
-        const filterOrder = document.getElementById('filter-order');
-        const filterFc = document.getElementById('filter-fc');
-
-        function drawFilterDesign() {
-            const fs = parseFloat(sampleRate.value);
-            const order = parseInt(filterOrder.value);
-            const fc = parseFloat(filterFc.value);
-
-            document.getElementById('filter-fc-val').textContent = fc + ' Hz';
-
-            filterCtx.fillStyle = '#181818';
-            filterCtx.fillRect(0, 0, filterCanvas.width, filterCanvas.height);
-
-            const w = filterCanvas.width;
-            const h = filterCanvas.height;
-            const margin = { left: 80, right: 40, top: 50, bottom: 60 };
-            const plotW = w - margin.left - margin.right;
-            const plotH = h - margin.top - margin.bottom;
-
-            const fNyquist = fs / 2;
-            document.getElementById('nyquist').textContent = fNyquist + ' Hz';
-
-            // Grid
-            filterCtx.strokeStyle = '#333';
-            filterCtx.lineWidth = 1;
-            for (let i = 1; i < 5; i++) {
-                const x = margin.left + (i / 5) * plotW;
-                filterCtx.beginPath();
-                filterCtx.moveTo(x, margin.top);
-                filterCtx.lineTo(x, margin.top + plotH);
-                filterCtx.stroke();
-            }
-            for (let i = 1; i < 6; i++) {
-                const y = margin.top + (i / 6) * plotH;
-                filterCtx.beginPath();
-                filterCtx.moveTo(margin.left, y);
-                filterCtx.lineTo(margin.left + plotW, y);
-                filterCtx.stroke();
-            }
-
-            // Draw filter response
-            filterCtx.strokeStyle = '#00FF00';
-            filterCtx.lineWidth = 2;
-            filterCtx.beginPath();
-
-            const fMax = fs * 2;
-            let attnAtNyquist = 0;
-
-            for (let i = 0; i <= plotW; i++) {
-                const f = (i / plotW) * fMax;
-                const x = margin.left + i;
-
-                // Butterworth response
-                const ratio = f / fc;
-                const h2 = 1 / (1 + Math.pow(ratio, 2 * order));
-                const attn = -10 * Math.log10(1 / h2);
-
-                if (Math.abs(f - fNyquist) < 1) {
-                    attnAtNyquist = attn;
-                }
-
-                const y = margin.top + (attn / 80) * plotH;
-
-                if (i === 0) filterCtx.moveTo(x, Math.max(margin.top, y));
-                else filterCtx.lineTo(x, Math.min(margin.top + plotH, Math.max(margin.top, y)));
-            }
-            filterCtx.stroke();
-
-            document.getElementById('attn-nyquist').textContent = -attnAtNyquist.toFixed(0) + ' dB';
-
-            // Settling time (5 tau)
-            const tau = 1 / (2 * Math.PI * fc);
-            const settlingTime = 5 * tau * order;
-            document.getElementById('settling').textContent = (settlingTime * 1000).toFixed(0) + ' ms';
-
-            // Group delay
-            const groupDelay = order * tau;
-            document.getElementById('group-delay').textContent = (groupDelay * 1000).toFixed(0) + ' ms';
-
-            // Mark Nyquist frequency
-            const nyquistX = margin.left + (fNyquist / fMax) * plotW;
-            filterCtx.strokeStyle = '#FF0000';
-            filterCtx.setLineDash([5, 5]);
-            filterCtx.beginPath();
-            filterCtx.moveTo(nyquistX, margin.top);
-            filterCtx.lineTo(nyquistX, margin.top + plotH);
-            filterCtx.stroke();
-            filterCtx.setLineDash([]);
-
-            filterCtx.fillStyle = '#FF0000';
-            filterCtx.font = '11px monospace';
-            filterCtx.textAlign = 'center';
-            filterCtx.fillText('Nyquist', nyquistX, margin.top - 5);
-
-            // Mark cutoff
-            const fcX = margin.left + (fc / fMax) * plotW;
-            filterCtx.strokeStyle = '#FFFF00';
-            filterCtx.setLineDash([3, 3]);
-            filterCtx.beginPath();
-            filterCtx.moveTo(fcX, margin.top);
-            filterCtx.lineTo(fcX, margin.top + plotH);
-            filterCtx.stroke();
-            filterCtx.setLineDash([]);
-
-            // Labels
-            filterCtx.fillStyle = '#CCC';
-            filterCtx.font = '14px monospace';
-            filterCtx.textAlign = 'center';
-            filterCtx.fillText('Frequency (Hz)', margin.left + plotW / 2, h - 15);
-
-            filterCtx.save();
-            filterCtx.translate(25, margin.top + plotH / 2);
-            filterCtx.rotate(-Math.PI / 2);
-            filterCtx.fillText('Attenuation (dB)', 0, 0);
-            filterCtx.restore();
-
-            // Frequency scale
-            filterCtx.font = '11px monospace';
-            filterCtx.fillStyle = '#888';
-            for (let f = 0; f <= fMax; f += fMax / 5) {
-                const x = margin.left + (f / fMax) * plotW;
-                filterCtx.fillText(f.toFixed(0), x, margin.top + plotH + 20);
-            }
-
-            // Attenuation scale
-            filterCtx.textAlign = 'right';
-            for (let db = 0; db >= -80; db -= 20) {
-                const y = margin.top + (-db / 80) * plotH;
-                filterCtx.fillText(db + '', margin.left - 5, y + 4);
-            }
-
-            // Title
-            filterCtx.fillStyle = '#FFF';
-            filterCtx.font = 'bold 16px monospace';
-            filterCtx.textAlign = 'center';
-            filterCtx.fillText('Anti-Aliasing Filter Response (' + order + '-order Butterworth)', w / 2, 25);
-        }
-
-        // Canvas 4: Grounding
-        const groundCanvas = document.getElementById('grounding-canvas');
-        const groundCtx = groundCanvas.getContext('2d');
-
-        const groundTopology = document.getElementById('ground-topology');
-        const digitalNoise = document.getElementById('digital-noise');
-        const gndImpedance = document.getElementById('gnd-impedance');
-
-        function drawGrounding() {
-            const topology = groundTopology.value || 'single';
-            let digNoise = parseFloat(digitalNoise.value);
-            let gndZ = parseFloat(gndImpedance.value);
-            if (!Number.isFinite(digNoise)) digNoise = 100;
-            if (!Number.isFinite(gndZ)) gndZ = 10;
-
-            document.getElementById('digital-noise-val').textContent = digNoise + ' mVpp';
-            document.getElementById('gnd-impedance-val').textContent = gndZ + ' mΩ';
-
-            groundCtx.fillStyle = '#181818';
-            groundCtx.fillRect(0, 0, groundCanvas.width, groundCanvas.height);
-
-            const w = groundCanvas.width;
-            const h = groundCanvas.height;
-
-            // Calculate ground bounce
-            const digitalCurrent = 50; // mA
-            document.getElementById('dig-current').textContent = digitalCurrent + ' mA';
-
-            // Ohm's law first, units second: mA x mohm is uV, so /1000 for mV.
-            // The previous version omitted that and displayed 5 mV for a case
-            // whose own default readout said 0.5 mV.
-            //
-            // The multipliers come from module 14 lesson 3, which solves the
-            // two paths: a slot in a plane forces the return current around
-            // it, and that path is ten times the resistance at low frequency
-            // and twenty times the inductance at high. A single solid plane is
-            // the reference case and the one Ott, Kester (MT-031) and Johnson &
-            // Graham recommend for mixed-signal; a star ground only wins where
-            // the wavelength is long enough that its extra inductance does not
-            // matter, which is audio and below.
-            const ohm = digitalCurrent * gndZ / 1000;   // mV
-            let gndBounce = ohm;
-            let coupling = -80;
-            switch(topology) {
-                case 'single':
-                    gndBounce = ohm;
-                    coupling = -80;
-                    break;
-                case 'star':
-                    gndBounce = ohm;          // no shared return at LF; more inductance at HF
-                    coupling = -70;
-                    break;
-                case 'split':
-                    gndBounce = ohm * 10;     // the return current goes around the slot
-                    coupling = -50;
-                    break;
-                default:
-                    gndBounce = ohm;
-                    coupling = -80;
-                    break;
-            }
-
-            document.getElementById('gnd-bounce').textContent = gndBounce.toFixed(2) + ' mV';
-            document.getElementById('coupling').textContent = coupling + ' dB';
-
-            // Calculate effective resolution
-            const coupledNoise = digNoise * Math.pow(10, coupling / 20);
-            const lsb = 10 / Math.pow(2, 24); // 24-bit, 10V FS
-            resolution = 24 - Math.log2((coupledNoise * 1e-3) / lsb);
-            document.getElementById('gnd-resolution').textContent = resolution.toFixed(1) + ' bits';
-
-            // Draw topology diagram
-            const centerX = w / 2;
-
-            // Title
-            groundCtx.fillStyle = '#FFF';
-            groundCtx.font = 'bold 16px monospace';
-            groundCtx.textAlign = 'center';
-            groundCtx.fillText('Grounding Topology: ' + topology.toUpperCase(), centerX, 30);
-
-            // Draw appropriate topology
-            switch(topology) {
-                case 'star':
-                    drawStarGround(groundCtx, centerX, 200);
-                    break;
-                case 'split':
-                    drawSplitGround(groundCtx, centerX, 200);
-                    break;
-                case 'single':
-                    drawSingleGround(groundCtx, centerX, 200);
-                    break;
-            }
-
-            // Effectiveness indicator
-            // Ranking matches module 14 lesson 3 and the layout literature: a
-            // solid plane is the reference, a split is the one that makes the
-            // frequencies you care about worse, a star is a special case.
-            const qualityColors = { single: '#00FF00', star: '#FFFF00', split: '#FF0000' };
-            groundCtx.fillStyle = qualityColors[topology];
-            groundCtx.font = 'bold 14px monospace';
-            groundCtx.fillText(topology === 'single' ? 'RECOMMENDED' :
-                              topology === 'star' ? 'LOW FREQUENCY ONLY' : 'USUALLY WORSE', centerX, h - 20);
-        }
-
-        function drawStarGround(ctx, cx, cy) {
-            // Central star point
-            ctx.fillStyle = '#00FF00';
-            ctx.beginPath();
-            ctx.arc(cx, cy + 80, 15, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#000';
-            ctx.font = 'bold 10px monospace';
-            ctx.textAlign = 'center';
-            ctx.fillText('STAR', cx, cy + 84);
-
-            // Analog section
-            ctx.fillStyle = '#333';
-            ctx.fillRect(cx - 200, cy - 60, 120, 80);
-            ctx.strokeStyle = '#00FFFF';
-            ctx.strokeRect(cx - 200, cy - 60, 120, 80);
-            ctx.fillStyle = '#00FFFF';
-            ctx.fillText('ANALOG', cx - 140, cy - 15);
-
-            // Digital section
-            ctx.fillStyle = '#333';
-            ctx.fillRect(cx + 80, cy - 60, 120, 80);
-            ctx.strokeStyle = '#FFFF00';
-            ctx.strokeRect(cx + 80, cy - 60, 120, 80);
-            ctx.fillStyle = '#FFFF00';
-            ctx.fillText('DIGITAL', cx + 140, cy - 15);
-
-            // Reference
-            ctx.fillStyle = '#333';
-            ctx.fillRect(cx - 60, cy - 100, 120, 60);
-            ctx.strokeStyle = '#FF6600';
-            ctx.strokeRect(cx - 60, cy - 100, 120, 60);
-            ctx.fillStyle = '#FF6600';
-            ctx.fillText('REFERENCE', cx, cy - 65);
-
-            // Ground connections (separate paths)
-            ctx.strokeStyle = '#00FF00';
-            ctx.lineWidth = 3;
-
-            // Analog to star
-            ctx.beginPath();
-            ctx.moveTo(cx - 140, cy + 20);
-            ctx.lineTo(cx - 140, cy + 80);
-            ctx.lineTo(cx - 15, cy + 80);
-            ctx.stroke();
-
-            // Digital to star
-            ctx.beginPath();
-            ctx.moveTo(cx + 140, cy + 20);
-            ctx.lineTo(cx + 140, cy + 80);
-            ctx.lineTo(cx + 15, cy + 80);
-            ctx.stroke();
-
-            // Reference to star
-            ctx.beginPath();
-            ctx.moveTo(cx, cy - 40);
-            ctx.lineTo(cx, cy + 65);
-            ctx.stroke();
-
-            // Labels
-            ctx.fillStyle = '#888';
-            ctx.font = '10px monospace';
-            ctx.fillText('Separate return paths', cx, cy + 120);
-            ctx.fillText('No shared impedance', cx, cy + 135);
-        }
-
-        function drawSplitGround(ctx, cx, cy) {
-            // Analog plane
-            ctx.fillStyle = '#00FFFF';
-            ctx.globalAlpha = 0.3;
-            ctx.fillRect(cx - 220, cy - 20, 200, 100);
-            ctx.globalAlpha = 1;
-            ctx.strokeStyle = '#00FFFF';
-            ctx.strokeRect(cx - 220, cy - 20, 200, 100);
-
-            // Digital plane
-            ctx.fillStyle = '#FFFF00';
-            ctx.globalAlpha = 0.3;
-            ctx.fillRect(cx + 20, cy - 20, 200, 100);
-            ctx.globalAlpha = 1;
-            ctx.strokeStyle = '#FFFF00';
-            ctx.strokeRect(cx + 20, cy - 20, 200, 100);
-
-            // Bridge connection
-            ctx.strokeStyle = '#FF6600';
-            ctx.lineWidth = 5;
-            ctx.beginPath();
-            ctx.moveTo(cx - 20, cy + 30);
-            ctx.lineTo(cx + 20, cy + 30);
-            ctx.stroke();
-
-            ctx.fillStyle = '#00FFFF';
-            ctx.font = 'bold 14px monospace';
-            ctx.textAlign = 'center';
-            ctx.fillText('ANALOG GND', cx - 120, cy + 35);
-
-            ctx.fillStyle = '#FFFF00';
-            ctx.fillText('DIGITAL GND', cx + 120, cy + 35);
-
-            ctx.fillStyle = '#FF6600';
-            ctx.font = '10px monospace';
-            ctx.fillText('Single bridge point', cx, cy + 70);
-
-            // Warning
-            ctx.fillStyle = '#888';
-            ctx.fillText('Bridge at ADC only', cx, cy + 120);
-        }
-
-        function drawSingleGround(ctx, cx, cy) {
-            // Single ground plane
-            ctx.fillStyle = '#FF0000';
-            ctx.globalAlpha = 0.3;
-            ctx.fillRect(cx - 250, cy + 50, 500, 40);
-            ctx.globalAlpha = 1;
-            ctx.strokeStyle = '#FF0000';
-            ctx.strokeRect(cx - 250, cy + 50, 500, 40);
-
-            // Blocks sharing ground
-            ctx.fillStyle = '#333';
-            ctx.strokeStyle = '#888';
-
-            ctx.fillRect(cx - 200, cy - 40, 80, 60);
-            ctx.strokeRect(cx - 200, cy - 40, 80, 60);
-            ctx.fillStyle = '#888';
-            ctx.font = '11px monospace';
-            ctx.textAlign = 'center';
-            ctx.fillText('ANALOG', cx - 160, cy - 5);
-
-            ctx.fillStyle = '#333';
-            ctx.fillRect(cx - 40, cy - 40, 80, 60);
-            ctx.strokeRect(cx - 40, cy - 40, 80, 60);
-            ctx.fillStyle = '#888';
-            ctx.fillText('ADC', cx, cy - 5);
-
-            ctx.fillStyle = '#333';
-            ctx.fillRect(cx + 120, cy - 40, 80, 60);
-            ctx.strokeRect(cx + 120, cy - 40, 80, 60);
-            ctx.fillStyle = '#888';
-            ctx.fillText('MCU', cx + 160, cy - 5);
-
-            // Ground currents
-            ctx.strokeStyle = '#FF0000';
-            ctx.lineWidth = 2;
-
-            ctx.beginPath();
-            ctx.moveTo(cx - 160, cy + 20);
-            ctx.lineTo(cx - 160, cy + 70);
-            ctx.stroke();
-
-            ctx.beginPath();
-            ctx.moveTo(cx, cy + 20);
-            ctx.lineTo(cx, cy + 70);
-            ctx.stroke();
-
-            ctx.beginPath();
-            ctx.moveTo(cx + 160, cy + 20);
-            ctx.lineTo(cx + 160, cy + 70);
-            ctx.stroke();
-
-            // Noise arrows
-            ctx.fillStyle = '#FF0000';
-            ctx.font = 'bold 12px monospace';
-            ctx.fillText('← NOISE →', cx, cy + 95);
-
-            ctx.font = '10px monospace';
-            ctx.fillText('Digital noise couples through shared impedance!', cx, cy + 120);
-        }
-
-        // Canvas 0: System Architecture
-        const archCanvas = document.getElementById('architecture-canvas');
-        const archCtx = archCanvas.getContext('2d');
-
-        function drawArchitecture() {
-            archCtx.fillStyle = '#181818';
-            archCtx.fillRect(0, 0, archCanvas.width, archCanvas.height);
-
-            const w = archCanvas.width;
-            const h = archCanvas.height;
-
-            // Title
-            archCtx.fillStyle = '#FFF';
-            archCtx.font = 'bold 16px monospace';
-            archCtx.textAlign = 'center';
-            archCtx.fillText('HIGH-PRECISION DAQ SYSTEM', w / 2, 25);
-
-            // Draw signal path blocks
-            const blockY = 80;
-            const blockH = 50;
-            const colors = ['#FF6600', '#00FFFF', '#FFFF00', '#00FF00'];
-            const blocks = [
-                { x: 50, w: 100, label: 'INPUT', sub: 'PROTECT & MUX' },
-                { x: 180, w: 110, label: 'SIGNAL', sub: 'CONDITION (AA)' },
-                { x: 320, w: 90, label: 'PGA', sub: 'x1-x128' },
-                { x: 440, w: 130, label: '24-bit ADC', sub: '(Sigma-Delta)' }
-            ];
-
-            blocks.forEach((block, i) => {
-                archCtx.fillStyle = '#222';
-                archCtx.fillRect(block.x, blockY, block.w, blockH);
-                archCtx.strokeStyle = colors[i];
-                archCtx.lineWidth = 2;
-                archCtx.strokeRect(block.x, blockY, block.w, blockH);
-
-                archCtx.fillStyle = colors[i];
-                archCtx.font = 'bold 11px monospace';
-                archCtx.textAlign = 'center';
-                archCtx.fillText(block.label, block.x + block.w / 2, blockY + 20);
-                archCtx.font = '10px monospace';
-                archCtx.fillText(block.sub, block.x + block.w / 2, blockY + 35);
-            });
-
-            // Arrows between signal path blocks
-            archCtx.strokeStyle = '#888';
-            archCtx.lineWidth = 2;
-            archCtx.fillStyle = '#888';
-            [[150, 180], [290, 320], [410, 440]].forEach(([x1, x2]) => {
-                archCtx.beginPath();
-                archCtx.moveTo(x1, blockY + blockH / 2);
-                archCtx.lineTo(x2 - 8, blockY + blockH / 2);
-                archCtx.stroke();
-                archCtx.beginPath();
-                archCtx.moveTo(x2 - 8, blockY + blockH / 2);
-                archCtx.lineTo(x2 - 15, blockY + blockH / 2 - 5);
-                archCtx.lineTo(x2 - 15, blockY + blockH / 2 + 5);
-                archCtx.closePath();
-                archCtx.fill();
-            });
-
-            // Digital section
-            const digY = 155;
-            const digBlocks = [
-                { x: 600, w: 80, label: 'SPI', sub: 'Interface', color: '#FF66FF' },
-                { x: 710, w: 100, label: 'MCU', sub: 'Cortex-M4+FPU', color: '#00FFFF' },
-                { x: 840, w: 100, label: 'USB/ETH', sub: 'Interface', color: '#FFFF00' }
-            ];
-
-            digBlocks.forEach(block => {
-                archCtx.fillStyle = '#222';
-                archCtx.fillRect(block.x, digY, block.w, blockH);
-                archCtx.strokeStyle = block.color;
-                archCtx.lineWidth = 2;
-                archCtx.strokeRect(block.x, digY, block.w, blockH);
-
-                archCtx.fillStyle = block.color;
-                archCtx.font = 'bold 11px monospace';
-                archCtx.textAlign = 'center';
-                archCtx.fillText(block.label, block.x + block.w / 2, digY + 20);
-                archCtx.font = '10px monospace';
-                archCtx.fillText(block.sub, block.x + block.w / 2, digY + 35);
-            });
-
-            // Arrow from ADC to SPI
-            archCtx.strokeStyle = '#888';
-            archCtx.beginPath();
-            archCtx.moveTo(505, blockY + blockH);
-            archCtx.lineTo(505, digY + blockH / 2);
-            archCtx.lineTo(592, digY + blockH / 2);
-            archCtx.stroke();
-            archCtx.fillStyle = '#888';
-            archCtx.beginPath();
-            archCtx.moveTo(592, digY + blockH / 2);
-            archCtx.lineTo(585, digY + blockH / 2 - 5);
-            archCtx.lineTo(585, digY + blockH / 2 + 5);
-            archCtx.closePath();
-            archCtx.fill();
-
-            // Arrows between digital blocks
-            [[680, 710], [810, 840]].forEach(([x1, x2]) => {
-                archCtx.beginPath();
-                archCtx.moveTo(x1, digY + blockH / 2);
-                archCtx.lineTo(x2 - 8, digY + blockH / 2);
-                archCtx.stroke();
-                archCtx.beginPath();
-                archCtx.moveTo(x2 - 8, digY + blockH / 2);
-                archCtx.lineTo(x2 - 15, digY + blockH / 2 - 5);
-                archCtx.lineTo(x2 - 15, digY + blockH / 2 + 5);
-                archCtx.closePath();
-                archCtx.fill();
-            });
-
-            // Precision Reference System
-            const refY = 230;
-            archCtx.fillStyle = '#1a1a2e';
-            archCtx.fillRect(50, refY, 520, 40);
-            archCtx.strokeStyle = '#FF6600';
-            archCtx.strokeRect(50, refY, 520, 40);
-
-            archCtx.fillStyle = '#FF6600';
-            archCtx.font = 'bold 12px monospace';
-            archCtx.textAlign = 'center';
-            archCtx.fillText('PRECISION REFERENCE SYSTEM', 310, refY + 15);
-            archCtx.font = '10px monospace';
-            archCtx.fillStyle = '#CCC';
-            archCtx.fillText('[Low Noise LDO ±15V] ─── [Voltage Ref 2.5V] ─── [Reference Buffer]', 310, refY + 30);
-
-            // Power Management
-            const pwrY = 280;
-            archCtx.fillStyle = '#1a1a2e';
-            archCtx.fillRect(50, pwrY, 520, 35);
-            archCtx.strokeStyle = '#00FF00';
-            archCtx.strokeRect(50, pwrY, 520, 35);
-
-            archCtx.fillStyle = '#00FF00';
-            archCtx.font = 'bold 12px monospace';
-            archCtx.fillText('POWER MANAGEMENT', 310, pwrY + 13);
-            archCtx.font = '10px monospace';
-            archCtx.fillStyle = '#CCC';
-            archCtx.fillText('[DC-DC Isolated] ─── [LDO ±15V] ─── [LDO 3.3V] ─── [LDO 5V]', 310, pwrY + 27);
-
-            // Connection from reference to analog chain
-            archCtx.strokeStyle = '#FF6600';
-            archCtx.setLineDash([3, 3]);
-            archCtx.beginPath();
-            archCtx.moveTo(310, refY);
-            archCtx.lineTo(310, blockY + blockH + 10);
-            archCtx.lineTo(250, blockY + blockH + 10);
-            archCtx.stroke();
-            archCtx.setLineDash([]);
-        }
-
-        // Event listeners
-        [refDrift, adcInl, pgaError, tempVar].forEach(el =>
-            el.addEventListener('input', drawErrorBudget));
-
-        [refNoise, adcNoise, pgaGain, noiseBw].forEach(el =>
-            el.addEventListener('input', drawNoiseAnalysis));
-
-        [sampleRate, filterOrder, filterFc].forEach(el =>
-            el.addEventListener('input', drawFilterDesign));
-
-        [groundTopology, digitalNoise, gndImpedance].forEach(el =>
-            el.addEventListener('input', drawGrounding));
-
-        // Schematic
-        function createDaqSchematic() {
-            const container = document.getElementById('daq-schematic');
-            const svg = new SchematicSVG(750, 300);
-
-            // Input protection
-            svg.addText(30, 100, 'IN+', '12px', 'end');
-            svg.addText(30, 200, 'IN-', '12px', 'end');
-            svg.line(40, 100, 80, 100);
-            svg.line(40, 200, 80, 200);
-
-            // ESD protection diodes
-            svg.line(80, 100, 80, 85);
-            svg.line(80, 200, 80, 215);
-
-            // Input resistors
-            svg.addResistor(110, 100, 'horizontal', 'R1', '10k');
-            svg.addResistor(110, 200, 'horizontal', 'R2', '10k');
-
-            // Anti-aliasing filter
-            svg.addCapacitor(160, 150, 'vertical', 'C1', '100nF');
-            // Connect differential rails to capacitor terminals (avoid wiring through plates)
-            svg.line(160, 100, 160, 125);
-            svg.line(160, 175, 160, 200);
-
-            // Instrumentation amplifier
-            svg.line(140, 100, 200, 100);
-            svg.line(140, 200, 200, 200);
-
-            // IA symbol
-            svg.path('M200,60 L200,240 L280,150 Z', '#181818', '#00FFFF', 2);
-            svg.addText(230, 145, 'IA', '12px', 'middle', '#00FFFF');
-            svg.addText(230, 160, 'G=1-128', '9px', 'middle');
-
-            // IA inputs
-            svg.addText(205, 105, '+', '14px', 'start', '#00FFFF');
-            svg.addText(205, 205, '-', '14px', 'start', '#00FFFF');
-
-            // IA output
-            svg.line(280, 150, 340, 150);
-
-            // Second stage filter
-            svg.addResistor(360, 150, 'horizontal', 'R3', '1k');
-            svg.addCapacitor(410, 175, 'vertical', 'C2', '1μF');
-            svg.line(410, 195, 410, 220);
-            svg.addGround(410, 220);
-
-            // Buffer
-            svg.line(390, 150, 450, 150);
-
-            // ADC
-            svg.rect(480, 110, 100, 80, '#181818', '#FFFF00');
-            svg.addText(530, 145, '24-bit', '12px', 'middle', '#FFFF00');
-            svg.addText(530, 165, 'ADC', '14px', 'middle', '#FFFF00');
-
-            svg.line(450, 150, 480, 150);
-
-            // Reference
-            svg.rect(480, 220, 80, 40, '#181818', '#FF6600');
-            svg.addText(520, 245, 'VREF', '11px', 'middle', '#FF6600');
-            svg.line(520, 220, 520, 190);
-
-            // Digital output
-            svg.line(580, 150, 650, 150);
-            svg.addText(690, 150, 'SPI', '12px', 'end');
-
-            // Power rails
-            svg.line(240, 40, 240, 60);
-            svg.addText(240, 35, '+15V', '10px', 'middle', '#FF0000');
-            svg.line(240, 240, 240, 260);
-            svg.addText(240, 270, '-15V', '10px', 'middle', '#0000FF');
-
-            container.appendChild(svg.svg);
-        }
-
-        // Initialize
-        document.addEventListener('DOMContentLoaded', () => {
-            drawArchitecture();
-            drawErrorBudget();
-            drawNoiseAnalysis();
-            drawFilterDesign();
-            drawGrounding();
-            createDaqSchematic();
-
-            
-
-            // Design checklist
-            new ChecklistWidget('daq-checklist', {
-                title: 'High-Precision DAQ System Design',
-                items: [
-                    { text: 'Select ADC with adequate INL and noise specs', critical: true },
-                    { text: 'Choose voltage reference with low drift (<2ppm/°C)', critical: true },
-                    { text: 'Use one solid ground plane, with analog and digital placed apart', critical: true },
-                    { text: 'Use precision resistors (0.01%, <5ppm/°C) for gain setting', critical: true },
-                    { text: 'Add proper anti-aliasing filter before ADC', critical: true },
-                    { text: 'Shield sensitive analog circuits from digital noise', critical: true },
-                    { text: 'Include proper bypassing on all power rails', critical: false },
-                    { text: 'Use kelvin connections for sense resistors', critical: false },
-                    { text: 'Design for adequate settling time between channels', critical: false },
-                    { text: 'Include self-calibration capability', critical: false },
-                    { text: 'Add input protection without degrading performance', critical: true },
-                    { text: 'Verify thermal design for reference and amplifiers', critical: false }
-                ]
-            });
-
-            // Exercises
-            new ExerciseWidget('daq-exercises', {
-                exercises: [
-                    {
-                        question: 'A 24-bit ADC with 10V full scale has an INL of 4 ppm. What is the maximum expected INL error in microvolts?',
-                        hint: '1 ppm of 10V = 10 μV',
-                        answer: 'INL error = 4 ppm × 10V = 4 × 10 μV = 40 μV. For comparison, 1 LSB of a 24-bit ADC with 10V FS = 10V / 2^24 = 0.596 μV. The 40 μV INL error is equivalent to 67 LSBs.'
-                    },
-                    {
-                        question: 'Calculate the noise-free resolution if the total input-referred noise is 0.5 μVrms and the input range is ±10V (20V full scale).',
-                        hint: 'Noise-free bits = log2(FS / (noise_rms × 6.6)) for 99.9% confidence',
-                        answer: 'Peak-to-peak noise (99.9%) = 0.5 μV × 6.6 = 3.3 μVpp. Noise-free resolution = 20V / 3.3 μV = 6.06 million levels. Noise-free bits = log2(6.06M) = 22.5 bits. The remaining 1.5 bits (24 - 22.5) are buried in noise.'
-                    },
-                    {
-                        question: 'Design an anti-aliasing filter for a sigma-delta ADC sampling at 1000 SPS. The signal bandwidth is 100 Hz and you need 60 dB attenuation at Nyquist.',
-                        hint: 'Nyquist = fs/2. Use Butterworth response: attn = -20×n×log10(f/fc)',
-                        answer: 'Nyquist = 500 Hz. Need 60 dB at 500 Hz. For Butterworth: 60 = 20×n×log10(500/fc). If we use fc = 100 Hz (signal BW): 60 = 20×n×log10(5) = 20×n×0.7 = 14×n. So n = 60/14 = 4.3, use 5th order. Alternatively, with fc = 150 Hz: n = 60/(20×log10(500/150)) = 60/10.5 = 5.7, use 6th order for more signal bandwidth.'
-                    },
-                    {
-                        question: 'A precision DAQ has ±15V supplies and uses a 2.5V reference. If the reference has 1.5 ppm/°C drift and the system operates from 10°C to 50°C, what is the gain error contribution?',
-                        hint: 'Total drift = ppm/°C × temperature range',
-                        answer: 'Temperature range = 50°C - 10°C = 40°C. Reference drift = 1.5 ppm/°C × 40°C = 60 ppm. This is a gain error because the reference scales the ADC full scale. At 10V input, 60 ppm error = 600 μV. To reduce: use a reference with lower drift, temperature-control the reference, or calibrate at multiple temperatures.'
-                    }
-                ]
-            });
-        });
-    </script>
+    <div class="card">
+        <h3>Practice exercises</h3>
+        <div id="daq-exercises"></div>
+    </div>
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.analog.com/en/resources/technical-articles/2022/07/16/11/27/noise-enob-and-effective-resoluition-in-analog-to-digital-converter-circuits--maxim-integrated.html" target="_blank" rel="noopener">Analog Devices, noise, ENOB and effective resolution</a></li>
+            <li><a href="https://www.analog.com/media/en/training-seminars/tutorials/MT-224.pdf" target="_blank" rel="noopener">Analog Devices MT-224, Butterworth filters</a></li>
+            <li><a href="https://www.analog.com/en/resources/analog-dialogue/articles/using-sigma-delta-converters-1.html" target="_blank" rel="noopener">Analog Devices, sigma-delta sampling and alias bands</a></li>
+            <li><a href="https://www.analog.com/media/en/training-seminars/tutorials/MT-031.pdf" target="_blank" rel="noopener">Analog Devices MT-031, converter grounding</a></li>
+        </ul>
+    </div>
+</div>
 
 <script>
-/* What a correct build reads, and what to do to it next. Every number
-   below is derived from the values in the build table above - if it cannot
-   be derived from what is on this page, it does not belong here. */
 (function () {
-    if (typeof SimCheckWidget === 'undefined') return;
-    new SimCheckWidget('m26l06-chain', {
-        id: 'm26l06-chain',
-        title: 'Three corners and one gain',
-        intro: 'A signal chain is easy to get wrong in a way that only shows up as a ' +
-               'number being quietly late, or quietly small. This one has a differential ' +
-               'input filter, a gain of 64, and a post-gain filter, and each of the three ' +
-               'has a corner you can predict from two components. Check the DC gain first ' +
-               '&mdash; everything else is a deviation from it.',
+    'use strict';
+    if (!window.GridArt || !window.ComponentModels) return;
+    const A = window.GridArt, K = A.INK;
+    const el = id => document.getElementById(id);
+    const v = id => +el(id).value;
+    const put = (id, s) => { el(id).textContent = s; };
+    const show = (id, x, unit) => put(id, x.toFixed(4) + ' ' + unit);
+    const panel = (svg, title, text) => ({ svg, title, text });
+    const view = (i, ...items) => A.panels('picture-' + i, items);
+    const art = (title, ...marks) => A.svg(300, 180, title, ...marks);
+    const txt = (x, y, s, color = K.text) => A.text(x, y, s, { size: 14, color });
+    const line = (a, b, x, y, color = K.wire, arrow) => A.line(a, b, x, y, { color, width: 2, arrow });
+    const block = (x, y, w, h, color = K.steel) => A.rect(x, y, w, h, { color, fill: K.fill });
+    const disk = (x, y, r, color) => A.circle(x, y, r, { fill: color });
+    const clip = x => Math.min(1, Math.max(0, x));
+    // Normalised horizontal and vertical coordinates. Labels give the physical scales.
+    function plot(title, left, right, low, high, curve, at) {
+        const X = t => 55 + 218*t, Y = t => 138 - 96*clip(t);
+        const points = Array.from({length: 101}, (_,i) => [X(i/100), Y(curve(i/100))]);
+        return art(title, txt(150,20,title), line(55,39,55,138,K.steel), line(55,138,278,138,K.steel),
+            txt(26,48,high,K.soft), txt(26,142,low,K.soft), txt(62,163,left), txt(243,163,right),
+            A.poly(points,{color:K.wire,width:2.5}), disk(X(at),Y(curve(at)),5,K.warn));
+    }
+    // Keep the stages in signal order on a narrow screen.
+    function flow(title, stages) {
+        return art(title, stages.map((name,i)=>[
+            block(21,9+61*i,258,38,i===1?K.wire:K.steel), txt(150,33+61*i,name),
+            i<2 && line(150,47+61*i,150,70+61*i,K.ok,'end')
+        ]));
+    }
+    function bars(title, rows) {
+        const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
+        return art(title, txt(150,21,title), rows.map(([name,x,unit],i)=>[
+            txt(150,53+62*i,name+'   '+Number(x.toPrecision(4))+' '+unit),
+            A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:i?K.warn:K.wire})
+        ]));
+    }
+    // One horizontal division is one quarter of the labelled interval.
+    function trace(title, curves, interval) {
+        return art(title,txt(150,21,title),line(19,88,281,88,K.steel),
+            [0,1,2,3,4].map(i=>line(20+65*i,36,20+65*i,141,K.faint)),
+            curves.map((curve,i)=>A.poly(Array.from({length:241},(_,j)=>[20+260*j/240,88-48*curve(j/240)]),
+                {color:[K.wire,K.warn,K.violet][i],width:2})),
+            Array.from({length:9},(_,j)=>disk(20+260*j/8,88-48*curves[0](j/8),4,K.text)),
+            txt(150,165,interval));
+    }
+
+    const ranges = ["ref-drift", "temp-var", "pga-error", "adc-inl", "ref-noise", "adc-noise", "noise-bw", "filter-fc", "digital-noise", "gnd-impedance"];
+    function draw() {
+        ranges.forEach(id => put(id + '-val', el(id).value));
+        const drift=v('ref-drift')*v('temp-var'), rest=v('pga-error')+v('adc-inl');
+        show('reference',drift,'ppm');
+        show('worst',drift+rest,'ppm');
+        show('micro',0.032*(drift+rest),'µV');
+        const gain=v('pga-gain'), span=2.048/gain;
+        const front=0.01*Math.sqrt(v('noise-bw')), back=Math.hypot(v('adc-noise'),v('ref-noise'))/gain;
+        const noise=Math.hypot(front,back);
+        show('rms',noise,'µV');
+        show('span',span*1000,'mV');
+        show('bits',Math.min(24,Math.log2(span*1e6/(6.6*noise))),'bits');
+        const fs=v('sample-rate'), fc=v('filter-fc'), order=v('filter-order');
+        const atten=f=>10*Math.log10(1+(f/fc)**(2*order));
+        show('nyquist',fs/2,'Hz');
+        show('rejection',atten(fs/2),'dB');
+        put('alias',fc>=fs/2?'Cutoff at or above Nyquist':'Check actual alias bands');
+        const path=el('ground-topology').value, z=v('gnd-impedance'), current=v('digital-noise');
+        show('bounce',z*current,'µV peak');
+        put('layout',{single:'Keep the return under the trace',star:'Check common lead inductance',split:'Avoid crossing a slot'}[path]);
+        view(1,panel(flow('Analog signal path',['Protect and select input','Filter and apply gain','Sample against reference']),'Before conversion','Choose gain after checking the largest input.'),
+            panel(flow('Digital measurement path',['Wait for settled data','Read and scale the code','Apply calibration']),'After conversion','Retain channel and range with the reading.'));
+        view(2,panel(bars('Full-scale error limits',[['Drift',drift,'ppm'],['Gain + INL',rest,'ppm']]),'Budget in the same units','Treat each value as a limit.'),
+            panel(plot('Error bound (ppm)','0 °C','50 °C','0',Math.ceil(rest+50*v('ref-drift')),
+                x=>(rest+x*50*v('ref-drift'))/Math.ceil(rest+50*v('ref-drift')),v('temp-var')/50),
+                'Temperature excursion','The intercept is the non-drift allowance.'));
+        view(3,panel(bars('Input noise terms',[['Front end',front,'µV'],['After gain',back,'µV']]),'RMS comparison','Both terms are now referred to the sensor.'),
+            panel(plot('Front end (nV RMS)','0 Hz','1000 Hz','0','320',x=>10*Math.sqrt(1000*x)/320,v('noise-bw')/1000),
+                'White noise only','The horizontal axis is equivalent noise bandwidth.'));
+        const top=Math.max(1,Math.ceil(atten(fs)));
+        view(4,panel(plot('Attenuation (dB)','0 Hz',fs+' Hz','0',top,x=>atten(x*fs)/top,0.5),
+                'The dot marks half rate','Positive values mean rejection.'),
+            panel(trace('Identical samples at rate fs',[t=>Math.cos(2*Math.PI*t),t=>Math.cos(2*Math.PI*7*t)],'Eight sampling intervals'),
+                'Alias example','The dots mark samples taken at rate fs. The fs/8 and 7fs/8 cosines agree at every dot.'));
+        view(5,panel(art('Return path comparison',txt(150,22,'Forward signal',K.wire),block(16,40,268,105),
+            path==='split'&&A.rect(131,40,38,75,{fill:K.bg}),line(37,60,264,60,K.wire,'end'),
+            A.poly([[264,78],[207,78],[181,path==='single'?78:128],[119,path==='single'?78:128],[93,78],[45,78]],{color:K.warn,width:3}),
+            line(48,78,36,78,K.warn,'end'),txt(150,168,path==='single'?'Nearby return':path==='split'?'Detour around slot':'Detour via star point',K.warn)),
+            'Example routing','A longer loop can increase inductance.'),
+            panel(plot('Shared voltage (mV)','0 mA','500 mA','0',Math.ceil(z/2),x=>x*z/2/Math.ceil(z/2),current/500),
+                'An impedance estimate','Only a fraction may reach the differential input.'));
+        view(6,panel(ComponentModels.diagram({
+                    width: 300, height: 204, title: "Differential input filter",
+                    parts: [
+                        {key: "port",x: 23,y: 49,label: "In +",rotate: 180,labelPos: "bottom"},
+                        {key: "port",x: 23,y: 155,label: "In −",rotate: 180,labelPos: "bottom"},
+                        {key: "resistor",x: 102,y: 49,label: "10 kΩ"},
+                        {key: "resistor",x: 102,y: 155,label: "10 kΩ"},
+                        {key: "capacitor",x: 183,y: 102,label: "C1",rotate: 90},
+                        {key: "port",x: 254,y: 49,label: "N1"},
+                        {key: "port",x: 254,y: 155,label: "N2"}
+                    ],
+                    wires: [
+                        [[38,49],[77,49]],
+                        [[38,155],[77,155]],
+                        [[127,49],[239,49]],
+                        [[127,155],[239,155]],
+                        [[183,49],[183,77]],
+                        [[183,127],[183,155]]
+                    ], dots: [[183,49],[183,155]]
+                }),
+            'First pole','The gain stage senses N1 minus N2. C1 is 100 nF.'),
+            panel(plot('AC gain (V/V)','0 Hz','250 Hz','0','64',x=>1/Math.hypot(1,2*Math.PI*250*x*0.002)/Math.hypot(1,2*Math.PI*250*x*0.0011),64.9/250),
+            'Fixed bench circuit','The dot marks the combined corner with gain set to 64.'));
+    }
+    ranges.forEach(id => el(id).addEventListener('input', draw));
+    el('pga-gain').addEventListener('change', draw);
+    el('sample-rate').addEventListener('change', draw);
+    el('filter-order').addEventListener('change', draw);
+    el('ground-topology').addEventListener('change', draw);
+    draw();
+
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('daq-checklist', {
+        lessonKey: 'm26l6',
+        items: [
+            "Define full-scale span and maximum common mode",
+            "Keep bounds separate from RMS noise",
+            "Verify anti-alias filtering and channel settling",
+            "Use one solid ground plane, with analog and digital placed apart",
+            "Test gain and offset over temperature"
+        ]
+    });
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('daq-exercises', {
+        exercises: [
+            { id: 'm26l6-q1', type: 'numeric', question: "How many µV is 4 ppm INL on a 10 V span?",
+              expected: 40, tolerance: 0.1, unit: 'µV',
+              hint: "Multiply the span by the ppm value.", solution: "4 parts per million of 10 V gives 40 µV." },
+            { id: 'm26l6-q2', type: 'numeric', question: "Estimate noise-free bits on a ±10 V range with 0.5 µV RMS noise and a 6.6 peak-to-peak factor.",
+              expected: 22.531, tolerance: 0.01, unit: 'bits',
+              hint: "Use a 20 V span and 3.3 µV peak to peak.", solution: "log₂(20 V / 3.3 µV) is about 22.53 bits." },
+            { id: 'm26l6-q3', type: 'numeric', question: "Find the attenuation at 500 Hz for a second-order Butterworth with 100 Hz cutoff.",
+              expected: 27.966, tolerance: 0.02, unit: 'dB',
+              hint: "Raise five to the fourth power.", solution: "10 log₁₀(626) is about 27.97 dB." },
+            { id: 'm26l6-q4', type: 'numeric', question: "A 2.5 V reference drifts 1.5 ppm/°C over 40 °C. Find the voltage change in µV.",
+              expected: 150, tolerance: 0.1, unit: 'µV',
+              hint: "Find the total ppm change first.", solution: "60 ppm of 2.5 V gives 150 µV." }
+        ]
+    });
+    if (typeof SimCheckWidget !== 'undefined') new SimCheckWidget('m26l06-chain', {
+        id: 'm26l06-chain', title: 'Check the simulation', intro: 'Start with the fixed circuit in the table. On a phone, scroll the table across to enter your measurements.',
         probes: [
             { id: 'dcgain', acNode: 'OUT', acAt: 1, label: 'V(OUT) at low frequency, with 1 mV in',
               expect: '64.0', unit: 'mV', tol: 1,
-              why: 'The PGA gain, and nothing else, because at DC the input filter\'s ' +
-                   'capacitor is an open circuit and the two 10&nbsp;k resistors carry no ' +
-                   'current into an ideal amplifier. 1&nbsp;mV &times; 64 = ' +
-                   '<strong>64&nbsp;mV</strong>, which is 36.1&nbsp;dB.' },
+              why: "At 1 Hz the input filter passes nearly all of the 1 mV input." },
             { id: 'vout', acNode: 'VOUT', acAt: 1, label: 'V(VOUT) at low frequency',
               expect: '64.0', unit: 'mV', tol: 1,
-              why: 'The same, because the RC after the amplifier has no DC loss and the ' +
-                   'buffer is unity gain. <strong>If V(VOUT) is smaller than V(OUT) at ' +
-                   'DC, something is drawing current that should not be</strong> &mdash; ' +
-                   'that is the single most useful thing this probe tells you.' },
+              why: "The ideal buffer follows the second filter." },
             { id: 'adc', acNode: 'ADC_IN', acAt: 1, label: 'V(ADC_IN) at low frequency',
               expect: '64.0', unit: 'mV', tol: 1,
-              why: 'Rout_buf is 10&nbsp;&Omega; and the node beyond it is open, so it ' +
-                   'drops nothing here. That resistor exists for a different reason: it ' +
-                   'isolates the buffer from the ADC\'s sampling capacitor, which slams ' +
-                   'onto this node every conversion. Ten ohms into a real ADC\'s input is ' +
-                   'a deliberate compromise between settling time and stability, and ' +
-                   '<strong>an AC sweep will never show you the reason for it</strong>.' },
+              why: "No load current means no drop across the output resistor." },
             { id: 'fin', acNode: 'OUT', acCorner: 1, label: '−3 dB corner of the input filter',
               expect: '79.6', unit: 'Hz', tol: 4,
-              why: '1/(2&pi;RC) with <strong>R = 20&nbsp;k&Omega;, not 10</strong>: the ' +
-                   'capacitor is differential, so the loop goes out through one ' +
-                   '10&nbsp;k and back through the other. Halving that resistance in your ' +
-                   'head is the classic error, and it puts the answer at 159&nbsp;Hz ' +
-                   '&mdash; a factor of two, which is exactly the kind of mistake that ' +
-                   'survives review because it looks plausible.' },
+              why: "Use 1/(2π × 2 ms)." },
             { id: 'fpost', acNode: 'VOUT', acCorner: 1, label: '−3 dB corner measured at V(VOUT) — the whole chain',
               expect: '64.9', unit: 'Hz', tol: 4,
-              why: 'And this is <em>not</em> either filter\'s own corner, which is the ' +
-                   'point. The post-gain RC corners at 1/(2&pi; &times; ' +
-                   '(100&nbsp;&Omega;&nbsp;+&nbsp;1&nbsp;k&Omega;) &times; ' +
-                   '1&nbsp;&micro;F) = 144.7&nbsp;Hz &mdash; note that Rout_IA is in that ' +
-                   'RC whether you meant it to be or not, a 10% shift from the ' +
-                   '1&nbsp;k alone. But the reader measuring V(VOUT) sees <em>both</em> ' +
-                   'poles, and two cascaded poles are already 3&nbsp;dB down before ' +
-                   'either one is: <strong>79.6 and 144.7&nbsp;Hz cascade to a ' +
-                   '64.9&nbsp;Hz corner</strong>, below the lower of the two. ' +
-                   'To see 144.7&nbsp;Hz on its own you have to measure V(N4) against ' +
-                   'V(N3), not against the input.' }
+              why: "Multiply both first-order responses and find the frequency where the result falls to 1/√2 of the low-frequency value." }
         ],
         experiments: [
-            { action: 'Raise the PGA gain from 64 to 128 and re-run the AC sweep.',
-              expect: 'The output doubles and <strong>none of the corner frequencies ' +
-                      'move</strong>.',
-              why: 'The filters are passive and sit outside the gain block, so gain and ' +
-                   'bandwidth are independent here. That is the good case, and it is worth ' +
-                   'noticing because it is not the usual one: put the filter <em>inside</em> ' +
-                   'the feedback loop of a real amplifier and the gain-bandwidth product ' +
-                   'ties them together, so doubling the gain halves the bandwidth. ' +
-                   'Whether your filter is inside or outside the loop decides which world ' +
-                   'you are in.' },
-            { action: 'Run the noise analysis, then raise the PGA gain from 64 to 128 and ' +
-                      'run it again.',
-              expect: 'Output noise roughly doubles, and <strong>input-referred noise ' +
-                      'barely changes</strong>.',
-              why: 'This is the whole reason a chain is arranged gain-first. Noise added ' +
-                   'after the amplifier is divided by 64 when you refer it back to the ' +
-                   'input; noise added at the input is not divided by anything. ' +
-                   '<strong>The first stage sets the noise floor of the entire ' +
-                   'chain</strong> &mdash; Friis\' formula, the same result that decides ' +
-                   'why an LNA goes first in a receiver. Everything downstream of a gain ' +
-                   'of 64 is 36&nbsp;dB less important than it looks.' },
-            { action: 'Make C1 10 nF instead of 100 nF.',
-              expect: 'The input corner moves out to <strong>796 Hz</strong> and more ' +
-                      'high-frequency content reaches the amplifier.',
-              why: 'Ten times less capacitance is ten times the corner. That sounds like ' +
-                   'more bandwidth, and at 250&nbsp;SPS it is a mistake: the ADC samples ' +
-                   'at 250&nbsp;Hz, so its Nyquist limit is 125&nbsp;Hz, and anything ' +
-                   'above that folds down into the band you care about and cannot be ' +
-                   'removed afterwards. <strong>The input filter is an anti-alias filter, ' +
-                   'and its corner belongs to the sample rate, not to the signal.</strong> ' +
-                   'With the original 100&nbsp;nF the 79.6&nbsp;Hz corner already sits ' +
-                   'below Nyquist, which is the correct relationship.' },
-            { action: 'Make Rin+ 10 kΩ and Rin− 1 kΩ, so the two input resistors no longer ' +
-                      'match.',
-              expect: 'Set both inputs to the same 1 V AC. <strong>Nothing appears at the ' +
-                      'output</strong> — and that is the model, not the physics.',
-              why: 'Try it properly: drive Vin+ and Vin&minus; from the same 1&nbsp;V AC ' +
-                   'source so the differential input is zero, then mismatch the resistors. ' +
-                   'The output stays at zero however badly you mismatch them, and the ' +
-                   'reason is worth seeing. Nothing in this table draws current from N1 or ' +
-                   'N2 to ground &mdash; C1 sits <em>between</em> them, and the amplifier\'s ' +
-                   'inputs take none &mdash; so for a common-mode signal no current flows ' +
-                   'through either input resistor at all, and a resistor carrying no ' +
-                   'current drops no voltage. 10&nbsp;k against 1&nbsp;k is indistinguishable ' +
-                   'from 10&nbsp;k against 10&nbsp;k.</p><p>On a real board there is always ' +
-                   'something from each input to ground: the amplifier\'s common-mode input ' +
-                   'capacitance, the cable\'s, the ESD diodes\'. <strong>Add 100&nbsp;pF ' +
-                   'from N1 to ground and from N2 to ground and run it again.</strong> Now ' +
-                   'each input is an RC divider to ground, the two have different corners, ' +
-                   'the common-mode signal arrives at N1 and N2 with different phase, and ' +
-                   'the amplifier faithfully amplifies the difference &mdash; which is now a ' +
-                   'real difference. <strong>CMRR is a property of the impedances in front ' +
-                   'of the amplifier at least as much as of the amplifier</strong>, which is ' +
-                   'why instrumentation amps put the gain resistors on-die, why input filters ' +
-                   'are built from matched pairs, and why a differential filter capacitor is ' +
-                   'often paired with two smaller common-mode ones that are chosen to match.' }
+            { action: "Set E_IA to 128.", expect: "Low-frequency output doubles. The poles stay fixed.", why: "The controlled source is ideal." },
+            { action: "Change C1 to 10 nF.", expect: "The input corner rises to about 796 Hz.", why: "The post-gain filter now dominates." },
+            { action: "Apply identical AC voltages to both inputs.", expect: "The ideal differential output is zero.", why: "The differential capacitor sees no voltage." }
         ]
     });
 })();

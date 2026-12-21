@@ -1,847 +1,317 @@
-<!-- Module 26, Lesson 1 -->
 <div class="lesson-content" data-module="26" data-lesson="1">
-<section class="card">
-    <h2>BLDC Motor Driver Design</h2>
-    <p>
-        Brushless DC (BLDC) motors are found in everything from drones and electric vehicles
-        to hard drives and industrial robots. Understanding the <strong>three-phase inverter bridge</strong>
-        and <strong>gate driver design</strong> is essential for power electronics work.
-    </p>
-
-    <div class="notice">
-        <strong>What You'll Learn:</strong>
-        <ul>
-            <li>Three-phase bridge topology and commutation</li>
-            <li>Bootstrap gate driver circuit operation</li>
-            <li>Dead-time control to prevent shoot-through</li>
-            <li>Current sensing for motor control</li>
-            <li>Practical component selection</li>
-        </ul>
-    </div>
-</section>
-
-<!-- Three-Phase Bridge Architecture -->
-<section class="card">
-    <h3>Three-Phase Inverter Bridge</h3>
-    <p>
-        A BLDC motor is driven by a <strong>six-switch inverter</strong> that creates a rotating
-        magnetic field by energizing the stator coils in sequence. Each phase (U, V, W) has a
-        high-side and low-side MOSFET.
-    </p>
-
-    <!-- SVG Diagram: Three-Phase Bridge -->
-    <div class="diagram-container">
-        <div id="inverter-bridge-diagram"></div>
+    <div class="card">
+        <h2>BLDC Motor Driver Design</h2>
+        <div id="picture-1"></div>
+        <p>A brushless DC motor (BLDC) needs an electronic commutator. Build one bridge leg per phase. During a six-step interval one upper switch sources current and a lower switch on another leg sinks it. The remaining phase is undriven.</p>
+        <div class="controls">
+            <label for="six-step">Commutation step (1–6) <input type="range" id="six-step" min="1" max="6" step="1" value="1"><span class="range-value" id="six-step-val"></span></label>
+        </div>
+        <div class="kv">
+            <div class="box">Conventional current <strong id="path"></strong></div>
+            <div class="box">Undriven terminal <strong id="floating"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> Advance one step at a time. A complete electrical revolution takes six steps. Match the Hall sensor sequence to the actual motor before assigning a switching table.</p>
+        <details><summary>Is the third phase always at zero volts?</summary><p>No. Rotor motion induces a voltage. Immediately after commutation, winding current can also flow through a body diode. The diagram shows the commanded state after commutation.</p></details>
     </div>
 
-    <h4>Commutation Sequence (Six-Step)</h4>
-    <p>
-        BLDC motors use <strong>trapezoidal commutation</strong> where only two phases conduct at a time.
-        The controller sequences through 6 states, each 60 electrical degrees apart:
-    </p>
-
-    <table>
-        <thead>
-            <tr>
-                <th>Step</th>
-                <th>High-Side ON</th>
-                <th>Low-Side ON</th>
-                <th>Current Flow</th>
-                <th>Hall Sensors</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr><td>1</td><td>Q1 (U)</td><td>Q4 (V)</td><td>U → V</td><td>101</td></tr>
-            <tr><td>2</td><td>Q1 (U)</td><td>Q6 (W)</td><td>U → W</td><td>001</td></tr>
-            <tr><td>3</td><td>Q3 (V)</td><td>Q6 (W)</td><td>V → W</td><td>011</td></tr>
-            <tr><td>4</td><td>Q3 (V)</td><td>Q2 (U)</td><td>V → U</td><td>010</td></tr>
-            <tr><td>5</td><td>Q5 (W)</td><td>Q2 (U)</td><td>W → U</td><td>110</td></tr>
-            <tr><td>6</td><td>Q5 (W)</td><td>Q4 (V)</td><td>W → V</td><td>100</td></tr>
-        </tbody>
-    </table>
-</section>
-
-<!-- Bootstrap Gate Driver -->
-<section class="card">
-    <h3>Bootstrap Gate Driver Circuit</h3>
-    <p>
-        The high-side MOSFETs need a gate voltage <strong>10-12V above their source</strong>,
-        which floats with the motor phase. The <strong>bootstrap</strong> circuit charges a
-        capacitor when the low-side is ON, then uses that charge to drive the high-side gate.
-    </p>
-
-    <!-- SVG Diagram: Bootstrap Circuit -->
-    <div class="diagram-container">
-        <div id="boot-schematic" class="schematic-container" role="img" aria-label="Bootstrap diode charges a capacitor between VB and the half-bridge switch node VS; gate-driver VCC uses the ground-referenced drive supply and COM returns to ground"></div>
-        <p class="fig-note">Bootstrap supply template. VDRV labels are the same net. VB/VS correspond to HB/HS in drivers using TI's naming; the floating capacitor returns to the half-bridge switch node, not COM. Logic inputs, power FETs, and gate resistors are outside this supply-path view. Use the selected driver's full reference schematic for implementation. <a href="https://www.ti.com/lit/an/slua887a/slua887a.pdf" target="_blank" rel="noopener">TI SLUA887A, Figs. 2-1 and 4-1</a>.</p>
-        <p>The capacitor recharges through Rboot/Dboot when VS is sufficiently low. During high-side conduction, it supplies the floating driver and gate charge. Select the capacitor from charge demand, allowable droop, bias derating, leakage, and UVLO; then verify recharge time and layout.</p>
+    <div class="card">
+        <h3>Keep the upper gate above its source</h3>
+        <div id="picture-2"></div>
+        <p>The upper MOSFET’s source follows the phase voltage VS. While VS is low, a diode from the driver supply VDD charges the bootstrap capacitor between the floating supply VB and VS. As VS rises, the diode blocks and VB moves with VS. The driver spends stored charge to raise the gate.</p>
+        <div class="controls">
+            <label for="boot-qg">Gate charge (nC) <input type="range" id="boot-qg" min="5" max="200" step="5" value="50"><span class="range-value" id="boot-qg-val"></span></label>
+            <label for="boot-iqbs">Floating driver (mA) <input type="range" id="boot-iqbs" min="0.01" max="1" step="0.01" value="0.2"><span class="range-value" id="boot-iqbs-val"></span></label>
+            <label for="boot-ilk">Other leakage (µA) <input type="range" id="boot-ilk" min="0" max="200" step="5" value="50"><span class="range-value" id="boot-ilk-val"></span></label>
+            <label for="boot-ton">Longest high interval (ms) <input type="range" id="boot-ton" min="0.1" max="20" step="0.1" value="10"><span class="range-value" id="boot-ton-val"></span></label>
+            <label for="boot-droop">Allowed drop (V) <input type="range" id="boot-droop" min="0.1" max="2" step="0.1" value="0.5"><span class="range-value" id="boot-droop-val"></span></label>
+            <label for="boot-vbs">Initial VB − VS (V) <input type="range" id="boot-vbs" min="8" max="16" step="0.5" value="12"><span class="range-value" id="boot-vbs-val"></span></label>
+        </div>
+        <div class="kv">
+            <div class="box">Charge drawn <strong id="charge"></strong></div>
+            <div class="box">Minimum effective C <strong id="minCap"></strong></div>
+            <div class="box">At allowed drop <strong id="low"></strong></div>
+            <div class="box">Example 9 V lockout <strong id="uv"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> Add gate charge to the two supply currents times the high interval. Divide by allowed drop. At the default 10 ms hold, supply current costs far more charge than the gate.</p>
+        <details><summary>Does 95% duty guarantee recharge?</summary><p>No. Check the return voltage, available refresh interval, diode drop, resistance, starting charge and effective capacitance under bias. Ensure the driver clears its rising lockout threshold at startup. A sustained high state can require a separate floating supply.</p></details>
     </div>
 
-    <div class="warn">
-        <strong>Bootstrap Limitations:</strong>
-        <ul>
-            <li><strong>Max duty cycle ~95%:</strong> Low-side must turn ON periodically to refresh C_boot</li>
-            <li><strong>Startup:</strong> Need initial LS pulse to charge bootstrap before HS can turn on</li>
-            <li><strong>Leakage:</strong> At very low frequencies, C_boot may discharge too much</li>
-        </ul>
+    <div class="card">
+        <h3>Prevent overlap</h3>
+        <div id="picture-3"></div>
+        <p>During dead time both gate commands are off. Budget maximum turn-off delay plus fall time and worst adverse driver skew. Here skew is the late outgoing path minus the early incoming path. Take no credit for the incoming switch turn-on delay.</p>
+        <div class="controls">
+            <label for="dt-tdoff">Maximum off delay (ns) <input type="range" id="dt-tdoff" min="10" max="150" step="5" value="40"><span class="range-value" id="dt-tdoff-val"></span></label>
+            <label for="dt-tf">Current fall (ns) <input type="range" id="dt-tf" min="5" max="100" step="5" value="20"><span class="range-value" id="dt-tf-val"></span></label>
+            <label for="dt-tprop">Adverse skew (ns) <input type="range" id="dt-tprop" min="0" max="200" step="5" value="10"><span class="range-value" id="dt-tprop-val"></span></label>
+            <label for="dt-margin">Extra guard time (ns) <input type="range" id="dt-margin" min="0" max="100" step="5" value="50"><span class="range-value" id="dt-margin-val"></span></label>
+        </div>
+        <div class="kv">
+            <div class="box">Command separation <strong id="blank"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> Increase skew. Common delay in both paths cancels. If the quoted turn-off time already includes fall time, use only the combined number.</p>
+        <details><summary>Why avoid excessive blanking?</summary><p>The current must find a path during the gap. Diode conduction adds loss and changes average phase voltage. Verify both transitions over current, temperature, gate resistance and supply.</p></details>
     </div>
 
-    <h4>Bootstrap Capacitor Sizing</h4>
-    <div class="controls">
-        <div class="c3">
-            <label>Gate Charge Qg (nC)</label>
-            <input type="text" id="boot-qg" value="50">
+    <div class="card">
+        <h3>Size the measurement path</h3>
+        <div id="picture-4"></div>
+        <p>Use separate sense traces from both ends of each shunt. For a bipolar measurement centred at half the analog-to-digital converter (ADC) range, the gain ceiling is half the reference voltage divided by peak shunt voltage.</p>
+        <div class="controls">
+            <label for="cs-rshunt">Resistance (mΩ) <input type="range" id="cs-rshunt" min="0.5" max="20" step="0.5" value="10"><span class="range-value" id="cs-rshunt-val"></span></label>
+            <label for="cs-imax">Peak current (A) <input type="range" id="cs-imax" min="1" max="60" step="1" value="30"><span class="range-value" id="cs-imax-val"></span></label>
+            <label for="cs-vref">ADC range (V) <input type="range" id="cs-vref" min="2" max="5" step="0.1" value="3.3"><span class="range-value" id="cs-vref-val"></span></label>
         </div>
-        <div class="c3">
-            <label>Quiescent Current (mA)</label>
-            <input type="text" id="boot-iqbs" value="0.2">
+        <div class="kv">
+            <div class="box">Peak signal <strong id="sense"></strong></div>
+            <div class="box">Ideal gain ceiling <strong id="head"></strong></div>
+            <div class="box">At peak current <strong id="loss"></strong></div>
         </div>
-        <div class="c3">
-            <label>Leakage Current (µA)</label>
-            <input type="text" id="boot-ilk" value="50">
-        </div>
-        <div class="c3">
-            <label>Max HS ON Time (ms)</label>
-            <input type="text" id="boot-ton" value="10">
-        </div>
-    </div>
-    <div class="controls">
-        <div class="c3">
-            <label>Allowed Droop (V)</label>
-            <input type="text" id="boot-droop" value="0.5">
-        </div>
-        <div class="c3">
-            <label>Bootstrap Voltage (V)</label>
-            <input type="text" id="boot-vbs" value="12">
-        </div>
-        <div class="c6">
-            <button onclick="calcBootstrap()">Calculate C_boot</button>
-        </div>
+        <p><strong>Try it.</strong> Reduce the shunt. Power falls, but amplifier offset represents a larger current. Allow output headroom, common-mode transients and settling before sampling.</p>
+        <details><summary>When does the low-side shunt see phase current?</summary><p><strong>Holds when</strong> the phase current actually returns through this branch and the signal has settled. <strong>Breaks when</strong> it takes the high-side path. Sample a valid interval or use an in-line sensor. Use RMS current through the shunt for mean heat.</p></details>
     </div>
 
-    <div id="boot-results" class="results">
-        <div class="result-grid">
-            <div class="result-item">
-                <span class="label">Total Charge Required</span>
-                <span class="value" id="boot-qtotal">—</span>
-            </div>
-            <div class="result-item">
-                <span class="label">Minimum C_boot</span>
-                <span class="value" id="boot-cmin">—</span>
-            </div>
-            <div class="result-item">
-                <span class="label">Recommended C_boot</span>
-                <span class="value" id="boot-crec">—</span>
-            </div>
-            <div class="result-item">
-                <span class="label">Safety Factor</span>
-                <span class="value" id="boot-sf">2×</span>
-            </div>
-        </div>
+    <div class="card">
+        <h3>Choose the devices as a set</h3>
+        <div id="picture-5"></div>
+        <p>Check drain voltage against maximum bus plus measured overshoot, then verify hot on-resistance, pulse current, switching energy and thermal paths. A 60 V device clears a nominal 48 V bus by only 12 V. A project requirement of 1.5 times nominal would require at least 72 V.</p>
+        <p><strong>Try it.</strong> Check gate charge at the intended gate voltage. A stronger driver can shorten transitions but may increase ringing. Compare gate-to-source voltage at the device with the floating supply.</p>
+        <details><summary>What does a current-sense amplifier specification need?</summary><p>Check the input common-mode range during switching, differential input limit, gain error, offset and output swing. A current rating alone cannot establish these limits.</p></details>
     </div>
 
-    <script>
-    function calcBootstrap() {
-        const qg = AD.num('boot-qg') * 1e-9;
-        const iqbs = AD.num('boot-iqbs') * 1e-3;
-        const ilk = AD.num('boot-ilk') * 1e-6;
-        const ton = AD.num('boot-ton') * 1e-3;
-        const droop = AD.num('boot-droop');
-        const vbs = AD.num('boot-vbs');
-
-        // Total charge = Qg + (Iqbs + Ilk) × t_on
-        const qtotal = qg + (iqbs + ilk) * ton;
-
-        // C_boot_min = Q_total / V_droop
-        const cmin = qtotal / droop;
-        const crec = cmin * 2;  // 2x safety factor
-
-        document.getElementById('boot-qtotal').textContent = (qtotal * 1e9).toFixed(1) + ' nC';
-        document.getElementById('boot-cmin').textContent = AD.fmt(cmin, 2) + 'F';
-        document.getElementById('boot-crec').textContent = AD.fmt(crec, 2) + 'F';
-    }
-    </script>
-</section>
-
-<!-- Dead-Time Control -->
-<section class="card">
-    <h3>Dead-Time Control</h3>
-    <p>
-        <strong>Shoot-through</strong> occurs when both high-side and low-side MOSFETs conduct
-        simultaneously, creating a short from V+ to GND. This causes massive current spikes
-        that can destroy the MOSFETs instantly.
-    </p>
-
-    <!-- SVG: Dead-time waveform -->
-    <div class="diagram-container">
-        <svg viewBox="0 0 500 220" class="circuit-svg" style="max-width: 500px; background: var(--panel);">
-            <!-- Time axis -->
-            <line x1="50" y1="200" x2="480" y2="200" stroke="#6b7280" stroke-width="1"/>
-            <text x="490" y="205" fill="#e6edf3" font-size="10">t</text>
-
-            <!-- HS Gate Signal -->
-            <text x="30" y="60" fill="#ef4444" font-size="10">HS</text>
-            <polyline points="50,80 100,80 100,40 200,40 200,80 350,80 350,40 450,40 450,80 480,80"
-                      fill="none" stroke="#ef4444" stroke-width="2"/>
-
-            <!-- LS Gate Signal -->
-            <text x="30" y="140" fill="#6ee7ff" font-size="10">LS</text>
-            <polyline points="50,160 120,160 120,120 180,120 180,160 370,160 370,120 430,120 430,160 480,160"
-                      fill="none" stroke="#6ee7ff" stroke-width="2"/>
-
-            <!-- Dead-time markers -->
-            <rect x="100" y="35" width="20" height="130" fill="#fbbf24" fill-opacity="0.2"/>
-            <line x1="100" y1="170" x2="100" y2="185" stroke="#fbbf24" stroke-width="1"/>
-            <line x1="120" y1="170" x2="120" y2="185" stroke="#fbbf24" stroke-width="1"/>
-            <line x1="100" y1="180" x2="120" y2="180" stroke="#fbbf24" stroke-width="1"/>
-            <text x="110" y="195" fill="#fbbf24" font-size="9" text-anchor="middle">t_d</text>
-
-            <rect x="180" y="35" width="20" height="130" fill="#fbbf24" fill-opacity="0.2"/>
-            <line x1="180" y1="170" x2="180" y2="185" stroke="#fbbf24" stroke-width="1"/>
-            <line x1="200" y1="170" x2="200" y2="185" stroke="#fbbf24" stroke-width="1"/>
-            <line x1="180" y1="180" x2="200" y2="180" stroke="#fbbf24" stroke-width="1"/>
-            <text x="190" y="195" fill="#fbbf24" font-size="9" text-anchor="middle">t_d</text>
-
-            <!-- Annotations -->
-            <text x="150" y="25" fill="#e6edf3" font-size="10" text-anchor="middle">BOTH OFF</text>
-            <text x="280" y="100" fill="#34d399" font-size="10" text-anchor="middle">Safe region</text>
-        </svg>
-    </div>
-
-    <h4>Dead-Time Calculation</h4>
-    <p>
-        Dead-time must be longer than the MOSFET turn-off time but short enough to minimize
-        distortion and body diode conduction losses.
-    </p>
-
-    <div class="controls">
-        <div class="c3">
-            <label>Turn-off Delay t_d(off) (ns)</label>
-            <input type="text" id="dt-tdoff" value="40">
-        </div>
-        <div class="c3">
-            <label>Fall Time t_f (ns)</label>
-            <input type="text" id="dt-tf" value="20">
-        </div>
-        <div class="c3">
-            <label>Driver Prop Delay (ns)</label>
-            <input type="text" id="dt-tprop" value="100">
-        </div>
-        <div class="c3">
-            <label>Safety Margin (ns)</label>
-            <input type="text" id="dt-margin" value="50">
-        </div>
-    </div>
-
-    <div class="controls">
-        <div class="c6">
-            <button onclick="calcDeadTime()">Calculate Dead-Time</button>
-        </div>
-    </div>
-
-    <div id="dt-results" class="results">
-        <div class="result-grid">
-            <div class="result-item">
-                <span class="label">Minimum Dead-Time</span>
-                <span class="value" id="dt-min">—</span>
-            </div>
-            <div class="result-item">
-                <span class="label">Recommended Dead-Time</span>
-                <span class="value" id="dt-rec">—</span>
-            </div>
-        </div>
-    </div>
-
-    <script>
-    function calcDeadTime() {
-        const tdoff = AD.num('dt-tdoff');
-        const tf = AD.num('dt-tf');
-        const tprop = AD.num('dt-tprop');
-        const margin = AD.num('dt-margin');
-
-        // Dead-time > t_d(off) + t_f + propagation mismatch + margin
-        const dtMin = tdoff + tf + margin;
-        const dtRec = dtMin + tprop * 0.2;  // Add 20% of prop delay for mismatch
-
-        document.getElementById('dt-min').textContent = dtMin.toFixed(0) + ' ns';
-        document.getElementById('dt-rec').textContent = dtRec.toFixed(0) + ' ns';
-    }
-    </script>
-
-    <div class="notice">
-        <strong>Dead-Time Trade-offs:</strong>
-        <ul>
-            <li><strong>Too short:</strong> Risk of shoot-through → MOSFET destruction</li>
-            <li><strong>Too long:</strong> Body diode conduction → losses, voltage spikes, EMI</li>
-            <li><strong>Typical values:</strong> 100-500ns for 48V systems, 50-200ns for 12V</li>
-        </ul>
-    </div>
-</section>
-
-<!-- Current Sensing -->
-<section class="card">
-    <h3>Motor Current Sensing</h3>
-    <p>
-        Current sensing is essential for torque control, overcurrent protection, and sensorless
-        commutation (back-EMF zero-crossing detection).
-    </p>
-
-    <h4>Sensing Methods</h4>
-    <table>
-        <thead>
-            <tr>
-                <th>Method</th>
-                <th>Location</th>
-                <th>Pros</th>
-                <th>Cons</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr>
-                <td><strong>DC Bus Shunt</strong></td>
-                <td>Between V- and GND</td>
-                <td>Single resistor, simple, low-side sensing</td>
-                <td>Only sees total DC current, not phase currents</td>
-            </tr>
-            <tr>
-                <td><strong>Low-Side Shunts</strong></td>
-                <td>Each LS source to GND</td>
-                <td>Low-side sensing (easy), phase currents visible</td>
-                <td>Only valid when respective LS is ON, 3 resistors</td>
-            </tr>
-            <tr>
-                <td><strong>Inline Phase Shunts</strong></td>
-                <td>In series with each motor phase</td>
-                <td>Always valid, true phase currents</td>
-                <td>High-side sensing needed, 3 resistors, complex</td>
-            </tr>
-            <tr>
-                <td><strong>Hall Effect Sensor</strong></td>
-                <td>Around phase wire</td>
-                <td>Isolated, no insertion loss</td>
-                <td>Cost, bandwidth, offset drift</td>
-            </tr>
-        </tbody>
-    </table>
-
-    <h4>Low-Side Shunt Current Sensing</h4>
-    <div class="diagram-container">
-        <div id="motor-shunt-template" class="schematic-container"></div>
-<p class="small">Low-side shunt wiring template: take two Kelvin traces from Rsense to IN+ and IN−. In an inverter, the low-side MOSFET sits above the shunt and current is observable only during appropriate switching states. Use the complete inverter drawing in this lesson for that connection, and check current polarity, amplifier common-mode range and settling before choosing an ADC sample time. <a href="https://www.ti.com/lit/ds/symlink/ina181.pdf" target="_blank" rel="noopener">INA181 datasheet</a>.</p>
-    </div>
-
-    <h4>Current Sense Amplifier Calculator</h4>
-    <div class="controls">
-        <div class="c3">
-            <label>Shunt Resistance (mΩ)</label>
-            <input type="text" id="cs-rshunt" value="10" min="0.1" max="1000">
-        </div>
-        <div class="c3">
-            <label>Max Motor Current (A)</label>
-            <input type="text" id="cs-imax" value="30" min="0.01" max="1000">
-        </div>
-        <div class="c3">
-            <label>ADC Reference (V)</label>
-            <input type="text" id="cs-vref" value="3.3">
-        </div>
-        <div class="c3">
-            <button onclick="calcCSA()">Calculate Gain</button>
-        </div>
-    </div>
-
-    <div id="csa-results" class="results">
-        <div class="result-grid">
-            <div class="result-item">
-                <span class="label">Max Shunt Voltage</span>
-                <span class="value" id="cs-vmax">—</span>
-            </div>
-            <div class="result-item">
-                <span class="label">Required CSA Gain</span>
-                <span class="value" id="cs-gain">—</span>
-            </div>
-            <div class="result-item">
-                <span class="label">Shunt Power @ Imax</span>
-                <span class="value" id="cs-power">—</span>
-            </div>
-            <div class="result-item">
-                <span class="label">Current Resolution @ 12-bit</span>
-                <span class="value" id="cs-res">—</span>
-            </div>
-        </div>
-    </div>
-
-    <script>
-    function calcCSA() {
-        const rshunt = AD.num('cs-rshunt') * 1e-3;
-        const imax = AD.num('cs-imax');
-        const vref = AD.num('cs-vref');
-
-        const vmax = imax * rshunt;
-        const gain = (vref * 0.9) / vmax;  // Use 90% of ADC range
-        const power = imax * imax * rshunt;
-        const resolution = imax / 4096;  // 12-bit ADC
-
-        document.getElementById('cs-vmax').textContent = (vmax * 1000).toFixed(1) + ' mV';
-        document.getElementById('cs-gain').textContent = gain.toFixed(1) + ' V/V';
-        document.getElementById('cs-power').textContent = power.toFixed(2) + ' W';
-        document.getElementById('cs-res').textContent = (resolution * 1000).toFixed(1) + ' mA/LSB';
-    }
-    </script>
-</section>
-
-<!-- Component Selection -->
-<section class="card">
-    <h3>Real Component Selection</h3>
-
-    <h4>Gate Drivers</h4>
-    <table>
-        <thead>
-            <tr>
-                <th>Part Number</th>
-                <th>Channels</th>
-                <th>VBS Max</th>
-                <th>Peak Current</th>
-                <th>Dead-Time</th>
-                <th>Package</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr><td>IR2110</td><td>1 HS + 1 LS</td><td>500V</td><td>2A/2A</td><td>External</td><td>DIP-14</td></tr>
-            <tr><td>IR2301</td><td>1 HS + 1 LS</td><td>200V</td><td>0.25A</td><td>External</td><td>SO-8</td></tr>
-            <tr><td>DRV8301</td><td>6 (3-phase)</td><td>60V</td><td>1.7A</td><td>Programmable</td><td>QFN-56</td></tr>
-            <tr><td>DRV8323</td><td>6 (3-phase)</td><td>60V</td><td>1.5A</td><td>Programmable</td><td>QFN-48</td></tr>
-            <tr><td>FD6288</td><td>6 (3-phase)</td><td>250V</td><td>1.5A</td><td>Built-in</td><td>SSOP-20</td></tr>
-            <tr><td>MP6540</td><td>3-phase + FETs</td><td>30V</td><td>3A</td><td>Built-in</td><td>QFN-28</td></tr>
-        </tbody>
-    </table>
-
-    <h4>Power MOSFETs for Motor Driving</h4>
-    <table>
-        <thead>
-            <tr>
-                <th>Part Number</th>
-                <th>VDS</th>
-                <th>ID</th>
-                <th>RDS(on)</th>
-                <th>Qg</th>
-                <th>Package</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr><td>IRLZ44N</td><td>55V</td><td>47A</td><td>22mΩ</td><td>48nC</td><td>TO-220</td></tr>
-            <tr><td>IRF3205</td><td>55V</td><td>110A</td><td>8mΩ</td><td>146nC</td><td>TO-220</td></tr>
-            <tr><td>CSD18540Q5B</td><td>60V</td><td>100A</td><td>4.2mΩ</td><td>35nC</td><td>SON 5×6</td></tr>
-            <tr><td>BSZ0909NS</td><td>30V</td><td>40A</td><td>6.5mΩ</td><td>12nC</td><td>TDSON-8</td></tr>
-            <tr><td>TPH1R306PL</td><td>60V</td><td>120A</td><td>1.9mΩ</td><td>90nC</td><td>TOLL</td></tr>
-        </tbody>
-    </table>
-
-    <h4>Integrated BLDC Driver ICs</h4>
-    <table>
-        <thead>
-            <tr>
-                <th>Part Number</th>
-                <th>Voltage</th>
-                <th>Current</th>
-                <th>Features</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr><td>DRV8313</td><td>8-52V</td><td>2.5A/phase</td><td>3 half-bridges, fault protection</td></tr>
-            <tr><td>TB6612FNG</td><td>2.5-13.5V</td><td>1.2A avg</td><td>Dual H-bridge, low voltage</td></tr>
-            <tr><td>L6234</td><td>7-52V</td><td>4A peak</td><td>Three-phase, boot diodes internal</td></tr>
-            <tr><td>A4963</td><td>5.5-50V</td><td>Ext FETs</td><td>Sensorless, FOC capable</td></tr>
-            <tr><td>MP6540</td><td>4.5-28V</td><td>3A continuous</td><td>All-in-one with FETs</td></tr>
-        </tbody>
-    </table>
-</section>
-
-<section class="card">
-    <h3>Simulating Half-Bridge with Bootstrap</h3>
-
-        <p>The interactives above are models with the physics written into them.
-    To put this circuit in front of a real solver, build it in
-    <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-    from the table below. Node names are just labels &mdash; anything
-    sharing a name is one wire.</p>
-
-    <p><strong>Bootstrap Gate Driver Simulation</strong></p>
-
-    <div class="table-wrap">
-        <table>
+    <div class="card">
+        <h3>Build it in Circuit Toy</h3>
+        <p>Use <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> for this separate simulation. A repeated node name means the same wire. Run only in simulation. This single leg omits the sense shunt. The floating controlled source supplies the gate without loading Cboot. It tests level shifting, not bootstrap depletion.</p>
+        <div class="table-wrap">
+            <table>
             <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
             <tbody>
-                <tr><td class="mono">VDC</td><td>Voltage source</td><td>48&nbsp;V DC &mdash; the motor bus</td><td>from <span class="mono">vdc</span> to ground</td></tr>
-                <tr><td class="mono">VLOGIC</td><td>Voltage source</td><td>12&nbsp;V DC &mdash; the gate-drive supply</td><td>from <span class="mono">vlogic</span> to ground</td></tr>
-                <tr><td class="mono">VPWM_H</td><td>Voltage source</td><td>pulse 0&nbsp;V to 12&nbsp;V, period 24&nbsp;&micro;s, high from 1&nbsp;&micro;s to 12&nbsp;&micro;s</td><td>from <span class="mono">pwm_h</span> to ground</td></tr>
-                <tr><td class="mono">VPWM_L</td><td>Voltage source</td><td>pulse 0&nbsp;V to 12&nbsp;V, period 24&nbsp;&micro;s, high from 13&nbsp;&micro;s to 24&nbsp;&micro;s <em>(1&nbsp;&micro;s of dead time at each crossing)</em></td><td>from <span class="mono">pwm_l</span> to ground</td></tr>
-                <tr><td class="mono">Dboot</td><td>Diode</td><td><span class="mono">Diode</span></td><td>anode <span class="mono">vlogic</span>, cathode <span class="mono">vb</span></td></tr>
-                <tr><td class="mono">Cboot</td><td>Capacitor</td><td>1&nbsp;&micro;F</td><td>between <span class="mono">vb</span> and <span class="mono">vs</span></td></tr>
-                <tr><td class="mono">MHS</td><td>Transistor (MOSFET, switching — low Rds(on))</td><td><span class="mono">NMOS</span></td><td>drain <span class="mono">vdc</span>, gate <span class="mono">pwm_h_gate</span>, source <span class="mono">vs</span></td></tr>
-                <tr><td class="mono">Rg_hs</td><td>Resistor</td><td>10&nbsp;&Omega;</td><td>between <span class="mono">hs_drv</span> and <span class="mono">pwm_h_gate_in</span> <em>(in series with the gate, not hanging off the rail)</em></td></tr>
-                <tr><td class="mono">EHS</td><td>VCVS</td><td>gain 1 &mdash; the level shifter</td><td>output <span class="mono">hs_drv</span> to <span class="mono">vs</span>, sensing <span class="mono">pwm_h</span> to ground <em>(its output is referred to vs, which is the entire reason the high side needs a floating supply)</em></td></tr>
-                <tr><td class="mono">Rhs_gd</td><td>Resistor</td><td>1&nbsp;&Omega;</td><td>between <span class="mono">pwm_h_gate_in</span> and <span class="mono">pwm_h_gate</span></td></tr>
-                <tr><td class="mono">MLS</td><td>Transistor (MOSFET, switching — low Rds(on))</td><td><span class="mono">NMOS</span></td><td>drain <span class="mono">vs</span>, gate <span class="mono">pwm_l_gate</span>, source ground</td></tr>
-                <tr><td class="mono">Rg_ls</td><td>Resistor</td><td>10&nbsp;&Omega;</td><td>between <span class="mono">ls_drv</span> and <span class="mono">pwm_l_gate_in</span></td></tr>
-                <tr><td class="mono">ELS</td><td>VCVS</td><td>gain 1</td><td>output <span class="mono">ls_drv</span> to ground, sensing <span class="mono">pwm_l</span> to ground</td></tr>
-                <tr><td class="mono">Rls_gd</td><td>Resistor</td><td>1&nbsp;&Omega;</td><td>between <span class="mono">pwm_l_gate_in</span> and <span class="mono">pwm_l_gate</span></td></tr>
-                <tr><td class="mono">Lmotor</td><td>Inductor</td><td>100&nbsp;&micro;H</td><td>between <span class="mono">vs</span> and <span class="mono">vmotor_mid</span></td></tr>
-                <tr><td class="mono">Rmotor</td><td>Resistor</td><td>500&nbsp;m&Omega;</td><td>between <span class="mono">vmotor_mid</span> and <span class="mono">bemf</span></td></tr>
-                <tr><td class="mono">VBEMF</td><td>Voltage source</td><td>18&nbsp;V DC &mdash; back-EMF at speed</td><td>from <span class="mono">bemf</span> to ground</td></tr>
-                <tr><td class="mono">Dhs_body</td><td>Diode</td><td><span class="mono">Diode</span></td><td>anode <span class="mono">vs</span>, cathode <span class="mono">vdc</span></td></tr>
-                <tr><td class="mono">Dls_body</td><td>Diode</td><td><span class="mono">Diode</span></td><td>anode ground, cathode <span class="mono">vs</span></td></tr>
+                <tr><td>VDC</td><td>Voltage source</td><td>48&nbsp;V DC &mdash; the motor bus</td><td>from vdc to ground</td></tr>
+                <tr><td>VLOGIC</td><td>Voltage source</td><td>12&nbsp;V DC &mdash; the gate-drive supply</td><td>from vlogic to ground</td></tr>
+                <tr><td>VPWM_H</td><td>Voltage source</td><td>pulse 0&nbsp;V to 12&nbsp;V, period 24&nbsp;&micro;s, high from 1&nbsp;&micro;s to 12&nbsp;&micro;s</td><td>from pwm_h to ground</td></tr>
+                <tr><td>VPWM_L</td><td>Voltage source</td><td>pulse 0&nbsp;V to 12&nbsp;V, period 24&nbsp;&micro;s, high from 13&nbsp;&micro;s to 24&nbsp;&micro;s <em>(1&nbsp;&micro;s of dead time at each crossing)</em></td><td>from pwm_l to ground</td></tr>
+                <tr><td>Dboot</td><td>Diode</td><td>Diode</td><td>anode vlogic, cathode vb</td></tr>
+                <tr><td>Cboot</td><td>Capacitor</td><td>1&nbsp;&micro;F</td><td>between vb and vs</td></tr>
+                <tr><td>MHS</td><td>Transistor (MOSFET, switching — low Rds(on))</td><td>NMOS</td><td>drain vdc, gate pwm_h_gate, source vs</td></tr>
+                <tr><td>Rg_hs</td><td>Resistor</td><td>10&nbsp;&Omega;</td><td>between hs_drv and pwm_h_gate_in <em>(in series with the gate, not hanging off the rail)</em></td></tr>
+                <tr><td>EHS</td><td>VCVS</td><td>gain 1 &mdash; the level shifter</td><td>output hs_drv to vs, sensing pwm_h to ground <em>(its output is referred to vs, which is the entire reason the high side needs a floating supply)</em></td></tr>
+                <tr><td>Rhs_gd</td><td>Resistor</td><td>1&nbsp;&Omega;</td><td>between pwm_h_gate_in and pwm_h_gate</td></tr>
+                <tr><td>MLS</td><td>Transistor (MOSFET, switching — low Rds(on))</td><td>NMOS</td><td>drain vs, gate pwm_l_gate, source ground</td></tr>
+                <tr><td>Rg_ls</td><td>Resistor</td><td>10&nbsp;&Omega;</td><td>between ls_drv and pwm_l_gate_in</td></tr>
+                <tr><td>ELS</td><td>VCVS</td><td>gain 1</td><td>output ls_drv to ground, sensing pwm_l to ground</td></tr>
+                <tr><td>Rls_gd</td><td>Resistor</td><td>1&nbsp;&Omega;</td><td>between pwm_l_gate_in and pwm_l_gate</td></tr>
+                <tr><td>Lmotor</td><td>Inductor</td><td>100&nbsp;&micro;H</td><td>between vs and vmotor_mid</td></tr>
+                <tr><td>Rmotor</td><td>Resistor</td><td>500&nbsp;m&Omega;</td><td>between vmotor_mid and bemf</td></tr>
+                <tr><td>VBEMF</td><td>Voltage source</td><td>18&nbsp;V DC &mdash; back-EMF at speed</td><td>from bemf to ground</td></tr>
+                <tr><td>Dhs_body</td><td>Diode</td><td>Diode</td><td>anode vs, cathode vdc</td></tr>
+                <tr><td>Dls_body</td><td>Diode</td><td>Diode</td><td>anode ground, cathode vs</td></tr>
             </tbody>
         </table>
-    </div>
-
-    <p><strong>What to run:</strong> a <strong>transient run</strong> of 200&nbsp;&micro;s in steps of 100&nbsp;ns.</p>
-    <p><strong>What to watch:</strong> <span class="mono">V(vs)</span>, <span class="mono">V(vb,vs)</span>, <span class="mono">I(Lmotor)</span> &mdash; and V(pwm_h) against V(pwm_l) on the same axes, to see the dead time.</p>
-    <p>The switch node V(vs) is a square wave between 0 and 48&nbsp;V with a duty of 11/24 = 45.8%, so its average is 22&nbsp;V. The winding sees 22&nbsp;V against 18&nbsp;V of back-EMF across 500&nbsp;m&Omega;, which is 8&nbsp;A, with 2.86&nbsp;A of ripple. <strong>Without the back-EMF source the same bridge would show 44&nbsp;A</strong>, because a resistor is not a motor &mdash; and confusing the two is how a drive gets designed around a current that never happens.</p>
-
-    <p>Then change one thing at a time and predict the result before you run
-    it. A simulator is only worth the time if you are checking an answer you
-    already have &mdash; otherwise it is a very slow way of being surprised.</p>
-
+        </div>
+        <p>Use a 2 ms transient with steps no larger than 50 ns. Average V(vs) over a complete late cycle. For positive motor current, 11 µs high and two 1 µs diode intervals give roughly 22 V against 18 V back EMF. Expect about 8 A mean. The simple diode model and on-resistance affect these estimates.</p>
         <div id="m26l01-halfbridge"></div>
-</section>
-
-<!-- Verification Checklist -->
-<section class="card">
-    <h3>BLDC Driver Design Checklist</h3>
-    <div class="checklist" data-lesson="m24l1">
-        <label><input type="checkbox" data-k="1"><span>Verify MOSFET voltage rating > 1.5× bus voltage &mdash; 72&nbsp;V minimum on this 48&nbsp;V bus, so a 60&nbsp;V part does not qualify and a 100&nbsp;V one is the usual choice; the build table's generic NMOS carries no rating at all, which is the point of this line</span></label>
-        <label><input type="checkbox" data-k="2"><span>Calculate RDS(on) losses at max current</span></label>
-        <label><input type="checkbox" data-k="3"><span>Size bootstrap capacitor for max duty cycle</span></label>
-        <label><input type="checkbox" data-k="4"><span>Select fast-recovery bootstrap diode (trr < 100ns)</span></label>
-        <label><input type="checkbox" data-k="5"><span>Set dead-time > MOSFET turn-off time + margin</span></label>
-        <label><input type="checkbox" data-k="6"><span>Add gate resistors to control dV/dt</span></label>
-        <label><input type="checkbox" data-k="7"><span>Design current sensing with appropriate CSA gain</span></label>
-        <label><input type="checkbox" data-k="8"><span>Include bulk capacitors on DC bus (low ESR)</span></label>
-        <label><input type="checkbox" data-k="9"><span>Plan thermal management for power stage</span></label>
-        <label><input type="checkbox" data-k="10"><span>Add fault protection (OCP, OVP, UVLO)</span></label>
-    </div>
-</section>
-
-<!-- Exercises -->
-<section class="card">
-    <h3>Progressive Exercises</h3>
-
-    <div class="exercise-group">
-        <h4>Level 1: Fundamentals</h4>
-
-        <div class="exercise">
-            <p><strong>Exercise 1:</strong> A BLDC motor runs at 24V DC with 30A max phase current. If using MOSFETs with RDS(on) = 10mΩ, what is the conduction loss in each MOSFET (one HS + one LS conducting)?</p>
-            <input type="text" id="bldc-ex1" placeholder="Total conduction loss (W)">
-            <button onclick="checkBLDC(1, 18, 5)">Check</button>
-            <span id="bldc-ex1-fb" class="feedback"></span>
-            <div class="hint">P = I²R for each MOSFET, then sum for both conducting FETs</div>
-        </div>
-
-        <div class="exercise">
-            <p><strong>Exercise 2:</strong> Calculate the bootstrap capacitor for: Qg = 40nC, Iqbs = 150µA, ton_max = 20ms, allowed droop = 0.3V.</p>
-            <input type="text" id="bldc-ex2" placeholder="C_boot minimum (µF)">
-            <button onclick="checkBLDC(2, 10.13, 5)">Check</button>
-            <span id="bldc-ex2-fb" class="feedback"></span>
-            <div class="hint">Q_total = Qg + Iqbs × ton, then C = Q/V</div>
-        </div>
-
-        <div class="exercise">
-            <p><strong>Exercise 3:</strong> A gate driver has 120ns propagation delay and 10% matching spec. MOSFETs have td(off) = 45ns and tf = 25ns. What is the minimum dead-time?</p>
-            <input type="text" id="bldc-ex3" placeholder="Dead-time (ns)">
-            <button onclick="checkBLDC(3, 82, 10)">Check</button>
-            <span id="bldc-ex3-fb" class="feedback"></span>
-            <div class="hint">DT > td(off) + tf + prop_mismatch. Mismatch = 120ns × 10%</div>
-        </div>
     </div>
 
-    <div class="exercise-group">
-        <h4>Level 2: Application</h4>
-
-        <div class="exercise">
-            <p><strong>Exercise 4:</strong> A shunt resistor of 5mΩ measures motor current. At 25A, the shunt voltage is amplified by a CSA with gain 50. What is the output voltage?</p>
-            <input type="text" id="bldc-ex4" placeholder="CSA output (V)">
-            <button onclick="checkBLDC(4, 6.25, 2)">Check</button>
-            <span id="bldc-ex4-fb" class="feedback"></span>
-            <div class="hint">Vshunt = I × R, Vout = Vshunt × Gain</div>
-        </div>
-
-        <div class="exercise">
-            <p><strong>Exercise 5:</strong> A BLDC driver switches at 20kHz with 95% max duty cycle. What is the minimum low-side ON time per cycle to refresh bootstrap?</p>
-            <input type="text" id="bldc-ex5" placeholder="Min LS ON time (µs)">
-            <button onclick="checkBLDC(5, 2.5, 5)">Check</button>
-            <span id="bldc-ex5-fb" class="feedback"></span>
-            <div class="hint">Period = 1/f, LS ON time = (1 - D) × Period</div>
-        </div>
+    <div class="card">
+        <h3>Design checklist</h3>
+        <div id="project-checks"></div>
     </div>
-
-    <div class="exercise-group">
-        <h4>Level 3: Design Analysis</h4>
-
-        <div class="exercise">
-            <p><strong>Exercise 6:</strong> A 48V/50A BLDC controller uses MOSFETs with Qg = 80nC. At 20kHz switching, what is the total gate drive power for all 6 MOSFETs (P = Qg × Vgs × f)?</p>
-            <input type="text" id="bldc-ex6" placeholder="Gate drive power (W)">
-            <button onclick="checkBLDC(6, 0.115, 10)">Check</button>
-            <span id="bldc-ex6-fb" class="feedback"></span>
-            <div class="hint">P = 6 × Qg × Vgs × f, assume Vgs = 12V</div>
-        </div>
-
-        <div class="exercise">
-            <p><strong>Exercise 7:</strong> Motor current sampling uses a 12-bit ADC with 3.3V reference. CSA gain is 20, shunt is 10mΩ. What is the current resolution (A per LSB)?</p>
-            <input type="text" id="bldc-ex7" placeholder="Resolution (mA/LSB)">
-            <button onclick="checkBLDC(7, 4.03, 3)">Check</button>
-            <span id="bldc-ex7-fb" class="feedback"></span>
-            <div class="hint">1 LSB = Vref/4096. Then I_lsb = V_lsb / (Gain × Rshunt)</div>
-        </div>
+    <div class="card">
+        <h3>Practice exercises</h3>
+        <div id="project-quiz"></div>
     </div>
-
-    <script>
-    function checkBLDC(n, expected, tolerance) {
-        const ans = parseFloat(document.getElementById('bldc-ex' + n).value);
-        const fb = document.getElementById('bldc-ex' + n + '-fb');
-
-        if (isNaN(ans)) {
-            fb.textContent = 'Please enter a number';
-            fb.className = 'feedback incorrect';
-            return;
-        }
-
-        const error = Math.abs((ans - expected) / expected * 100);
-
-        if (error <= tolerance) {
-            fb.textContent = '✓ Correct!';
-            fb.className = 'feedback correct';
-        } else {
-            fb.textContent = '✗ Try again. Expected: ' + expected.toFixed(2);
-            fb.className = 'feedback incorrect';
-        }
-    }
-    </script>
-</section>
-
-<!-- References -->
-<section class="card">
-    <h3>Industry References</h3>
-    <ul>
-        <li><a href="https://www.diodes.com/assets/App-Note-Files/DN1156_Gate_Drivers_in_BLDC_motors.pdf" target="_blank">DN1156 - Gate Drivers in BLDC Motors (Diodes Inc)</a></li>
-        <li><strong>How to Make Advanced BLDC Motor Controllers</strong> - Altium (search for the title on its resources site)</li>
-        <li><a href="https://www.ti.com/lit/an/slua887a/slua887a.pdf" target="_blank">Bootstrap Circuitry Selection for Half-Bridge Configurations (TI)</a></li>
-        <li><strong>IR2110 Datasheet</strong> - Classic half-bridge gate driver</li>
-        <li><strong>DRV8323 Datasheet</strong> - Modern 3-phase smart gate driver</li>
-    </ul>
-</section>
-
-<script>
-// Low-Side Shunt Current Sensing Canvas
-AD.Schematic.currentSenseTemplate(document.getElementById('motor-shunt-template'),true);
-</script>
-
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://ww1.microchip.com/downloads/en/appnotes/00885a.pdf" target="_blank" rel="noopener">Microchip AN885, three-phase commutation</a></li>
+            <li><a href="https://www.ti.com/lit/an/slua887a/slua887a.pdf" target="_blank" rel="noopener">TI SLUA887A, bootstrap sizing and layout</a></li>
+            <li><a href="https://community.infineon.com/t5/Knowledge-Base-Articles/Dead-time-calculation-for-Insulated-Gate-Bipolar-Transistors-IGBT/ta-p/434308" target="_blank" rel="noopener">Infineon, dead-time calculation and delay mismatch</a></li>
+            <li><a href="https://www.ti.com/lit/an/slyt762/slyt762.pdf" target="_blank" rel="noopener">TI, current sensing in three-phase motor drives</a></li>
+            <li><a href="https://www.ti.com/lit/ds/symlink/drv8301.pdf" target="_blank" rel="noopener">TI DRV8301, gate drive and shunt amplifiers</a></li>
+        </ul>
+    </div>
 </div>
-\n
-<script>
-(function () {
-    // Three-phase inverter bridge. Each leg was previously two labelled
-    // rectangles; they are real NMOS symbols now, so the half-bridge topology
-    // and the body-diode orientation are actually visible.
-    const host = document.getElementById('inverter-bridge-diagram');
-    if (!host || !window.ComponentModels) return;
-
-    const VBUS = 55, GND = 400, HS = 140, LS = 300, MID = 220;
-    const LEGS = [
-        { x: 165, hs: 'Q1', ls: 'Q2', phase: 'U' },
-        { x: 320, hs: 'Q3', ls: 'Q4', phase: 'V' },
-        { x: 475, hs: 'Q5', ls: 'Q6', phase: 'W' }
-    ];
-
-    const parts = [
-        { key: 'vcc',    x: 90, y: VBUS - 10, label: 'V+', value: '12–48 V', labelPos: 'left' },
-        { key: 'ground', x: 90, y: GND + 10 }
-    ];
-    const wires = [
-        [[90, VBUS], [LEGS[2].x + 15, VBUS]],     // DC+ bus
-        [[90, GND], [LEGS[2].x + 15, GND]]        // DC- bus
-    ];
-    const dots = [];
-    const texts = [];
-
-    LEGS.forEach(leg => {
-        const gx = leg.x + 15;                     // drain/source pin column
-        // Labels on the RIGHT: the gate ports added below occupy the space
-        // to the left of each device, and a left-placed label lands on them.
-        parts.push({ key: 'nmos', x: leg.x, y: HS, label: leg.hs, labelPos: 'right' });
-        parts.push({ key: 'nmos', x: leg.x, y: LS, label: leg.ls, labelPos: 'right' });
-        // drain of the high side up to the bus
-        wires.push([[gx, VBUS], [gx, HS - 35]]);
-        // high-side source down to the phase node, then into the low-side drain
-        wires.push([[gx, HS + 35], [gx, LS - 35]]);
-        // low-side source to the return bus
-        wires.push([[gx, LS + 35], [gx, GND]]);
-        // Phase output tap, terminated on a labelled port so the motor lead
-        // does not simply stop in empty space.
-        parts.push({ key: 'port', x: gx + 75, y: MID,
-                     label: leg.phase, labelPos: 'right' });
-        wires.push([[gx, MID], [gx + 60, MID]]);
-
-        // Gate drive. Without these six connections the bridge has no input
-        // at all, which is the one thing the figure exists to show. The gate
-        // pin sits at leg.x - 25; a port rotated 180 presents its pin at
-        // x + 15, so the port body goes at leg.x - 60 and the stub is 20 px.
-        [[HS, leg.hs], [LS, leg.ls]].forEach(pair => {
-            const y = pair[0], ref = pair[1];
-            parts.push({ key: 'port', x: leg.x - 60, y: y, rotate: 180,
-                         label: 'G' + ref.replace(/^Q/, ''), labelPos: 'top' });
-            wires.push([[leg.x - 45, y], [leg.x - 25, y]]);
-        });
-        dots.push([gx, VBUS], [gx, GND], [gx, MID]);
-        texts.push({ x: leg.x - 46, y: HS - 42, text: 'HS', size: 10, color: '#9fb0c0' });
-        texts.push({ x: leg.x - 46, y: LS - 42, text: 'LS', size: 10, color: '#9fb0c0' });
-    });
-
-    texts.push({ x: 320, y: 30, text: 'three-phase inverter bridge', size: 11 });
-
-    host.innerHTML = ComponentModels.diagram({
-        width: 640, height: 440, title: 'Three-phase inverter bridge',
-        parts: parts, wires: wires, dots: dots, texts: texts
-    });
-})();
-</script>
 
 <script>
-/* What a correct build reads, and what to do to it next. Every number
-   below is derived from the values in the build table above - if it cannot
-   be derived from what is on this page, it does not belong here. */
 (function () {
-    if (typeof SimCheckWidget === 'undefined') return;
-    new SimCheckWidget('m26l01-halfbridge', {
-        id: 'm26l01-halfbridge',
-        title: 'Duty cycle, dead time, and the current that follows from them',
-        intro: 'A half bridge has one number you set and one that follows. You set the ' +
-               'duty cycle; the average switch-node voltage follows from it, and the ' +
-               'winding current follows from that against the back-EMF. Check them in ' +
-               'that order, because an error in the first makes the other two look ' +
-               'mysterious.',
+    'use strict';
+    if (!window.GridArt || !window.ComponentModels) return;
+    const A = window.GridArt, K = A.INK;
+    const el = id => document.getElementById(id);
+    const v = id => +el(id).value;
+    const put = (id, s) => { el(id).textContent = s; };
+    const show = (id, x, unit) => put(id, x.toFixed(4) + ' ' + unit);
+    const panel = (svg, title, text) => ({ svg, title, text });
+    const view = (i, ...items) => A.panels('picture-' + i, items);
+    const art = (title, ...marks) => A.svg(300, 180, title, ...marks);
+    const txt = (x, y, s, color = K.text) => A.text(x, y, s, { size: 14, color });
+    const line = (a, b, x, y, color = K.wire, arrow) => A.line(a, b, x, y, { color, width: 2, arrow });
+    const block = (x, y, w, h, color = K.steel) => A.rect(x, y, w, h, { color, fill: K.fill });
+    const disk = (x, y, r, color) => A.circle(x, y, r, { fill: color });
+    const clip = x => Math.min(1, Math.max(0, x));
+    // Normalised horizontal and vertical coordinates. Labels give the physical scales.
+    function plot(title, left, right, low, high, curve, at) {
+        const X = t => 55 + 218*t, Y = t => 138 - 96*clip(t);
+        const points = Array.from({length: 101}, (_,i) => [X(i/100), Y(curve(i/100))]);
+        return art(title, txt(150,20,title), line(55,39,55,138,K.steel), line(55,138,278,138,K.steel),
+            txt(26,48,high,K.soft), txt(26,142,low,K.soft), txt(62,163,left), txt(243,163,right),
+            A.poly(points,{color:K.wire,width:2.5}), disk(X(at),Y(curve(at)),5,K.warn));
+    }
+    // Keep the stages in signal order on a narrow screen.
+    function flow(title, stages) {
+        return art(title, stages.map((name,i)=>[
+            block(21,9+61*i,258,38,i===1?K.wire:K.steel), txt(150,33+61*i,name),
+            i<2 && line(150,47+61*i,150,70+61*i,K.ok,'end')
+        ]));
+    }
+    function bars(title, rows) {
+        const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
+        return art(title, txt(150,21,title), rows.map(([name,x,unit],i)=>[
+            txt(150,53+62*i,name+'   '+Number(x.toPrecision(4))+' '+unit),
+            A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:i?K.warn:K.wire})
+        ]));
+    }
+
+    const ranges = ["six-step", "boot-qg", "boot-iqbs", "boot-ilk", "boot-ton", "boot-droop", "boot-vbs", "dt-tdoff", "dt-tf", "dt-tprop", "dt-margin", "cs-rshunt", "cs-imax", "cs-vref"];
+    function draw() {
+        ranges.forEach(id => put(id + '-val', el(id).value));
+        const state = ['AB','AC','BC','BA','CA','CB'][v('six-step')-1];
+        const unused = ['A','B','C'].find(s=>!state.includes(s));
+        put('path',state[0]+' → windings → '+state[1]);
+        put('floating',unused);
+        const gate=v('boot-qg'), hold=(1000*v('boot-iqbs')+v('boot-ilk'))*v('boot-ton');
+        const total=gate+hold, drop=v('boot-droop'), low=v('boot-vbs')-drop;
+        show('charge',total,'nC');
+        show('minCap',total/drop/1000,'µF');
+        show('low',low,'V');
+        put('uv',low<=9?'Lockout risk · change supply or drop':'Above example falling threshold');
+        const off=v('dt-tdoff')+v('dt-tf'), skew=v('dt-tprop'), guard=v('dt-margin');
+        const blank=off+skew+guard;
+        show('blank',blank,'ns');
+        const peak=v('cs-imax'), shunt=v('cs-rshunt'), signal=peak*shunt;
+        show('sense',signal,'mV');
+        show('head',v('cs-vref')*500/signal,'V/V');
+        show('loss',peak*signal/1000,'W');
+        view(1,panel(ComponentModels.diagram({
+                    width: 300, height: 304, title: "N-channel half bridge with a low-side shunt",
+                    parts: [
+                        {key: "nmos",x: 135,y: 71,label: "QH",labelPos: "right"},
+                        {key: "nmos",x: 135,y: 170,label: "QL",labelPos: "right"},
+                        {key: "port",x: 56,y: 71,label: "High gate",rotate: 180,labelPos: "top"},
+                        {key: "port",x: 56,y: 170,label: "Low gate",rotate: 180,labelPos: "top"},
+                        {key: "port",x: 251,y: 119,label: "Phase"},
+                        {key: "port",x: 229,y: 24,label: "Bus",labelPos: "bottom"},
+                        {key: "resistor",x: 150,y: 239,label: "Shunt",rotate: 90},
+                        {key: "ground",x: 150,y: 275}
+                    ],
+                    wires: [
+                        [[71,71],[110,71]],
+                        [[71,170],[110,170]],
+                        [[150,36],[150,24],[214,24]],
+                        [[150,106],[150,135]],
+                        [[150,119],[236,119]],
+                        [[150,205],[150,214]],
+                        [[150,264],[150,275]]
+                    ], dots: [[150,119]]
+                }),'One of three identical legs','QH connects the phase to the bus. QL returns it through a shunt. Gate ports go to separate driver outputs.'),
+            panel(art('Commanded phase states',txt(150,24,'Step '+v('six-step')+' of 6'),
+                ...['A','B','C'].map((s,i)=>{
+                    const c=s===unused?K.soft:s===state[0]?K.wire:K.warn;
+                    return [block(24,39+i*46,252,34,c),txt(71,61+i*46,'Phase '+s),txt(196,61+i*46,s===unused?'Both off':s===state[0]?'QH on':'QL on',c)];
+                })),'Phase commands','Each state lasts 60 electrical degrees. Reverse the sequence to reverse the rotating field.'));
+        view(2,panel(ComponentModels.diagram({
+                    width: 300, height: 184, title: "Bootstrap charging path",
+                    parts: [
+                        {key: "port",x: 29,y: 48,label: "VDD",rotate: 180,labelPos: "bottom"},
+                        {key: "diode",x: 101,y: 48,label: "Diode"},
+                        {key: "capacitor",x: 176,y: 97,label: "Boot",rotate: 90,labelPos: "left"},
+                        {key: "port",x: 249,y: 48,label: "VB"},
+                        {key: "port",x: 249,y: 147,label: "VS"}
+                    ],
+                    wires: [
+                        [[44,48],[76,48]],
+                        [[126,48],[234,48]],
+                        [[176,48],[176,72]],
+                        [[176,122],[176,147],[234,147]]
+                    ], dots: [[176,48]]
+                }),
+            'Floating supply only','VS connects to the phase terminal, not directly to ground.'),
+            panel(bars('Charge per high interval',[['Gate',gate,'nC'],['Hold',hold,'nC']]),'Size for the longest interval','The hold term includes driver current and leakage.'));
+        view(3,panel(art('Non-overlap at a transition',txt(150,22,'Gate commands · time →'),
+            A.poly([[21,48],[91,48],[91,80],[279,80]],{color:K.wire,width:3}),
+            A.poly([[21,141],[91+blank*0.39,141],[91+blank*0.39,109],[279,109]],{color:K.warn,width:3}),
+            txt(52,69,'QH',K.wire),txt(52,125,'QL',K.warn),txt(150,166,blank+' ns between edges')),
+            'Switching from high to low','QH falls first. QL rises after the gap.'),
+            panel(bars('Dead-time budget',[['Switch off',off,'ns'],['Skew + guard',skew+guard,'ns']]),'Worst-case estimate','Verify on the actual driver and switches.'));
+        view(4,panel(plot('Shunt power (W)','0 A',peak+' A','0',Math.ceil(peak*signal/1000),
+            x=>x*x*peak*signal/1000/Math.ceil(peak*signal/1000),1),'Loss follows current squared','The endpoint is instantaneous power.'),
+            panel(flow('Measurement order',['Kelvin shunt taps','Gain and level shift','Sample after settling']),'Low-side current','The amplifier reference sets the zero-current output.'));
+        view(5,panel(flow('Power device selection',['Bus and overshoot','Conduction and switching loss','Junction temperature']),'Power path','Include copper and package losses.'),
+            panel(flow('Driver selection',['Gate charge and voltage','Source and sink current','Timing and fault response']),'Drive path','Look for undervoltage lockout and a defined disabled state.'));
+    }
+    ranges.forEach(id => el(id).addEventListener('input', draw));
+
+    draw();
+
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('project-checks', {
+        lessonKey: 'm26l1',
+        items: [
+            "Verify phase sequence and current polarity",
+            "Check peak drain voltage and hot conduction losses",
+            "Check supply droop, lockout and recharge time",
+            "Verify dead time at both edges",
+            "Confirm current sensing during valid switching intervals"
+        ]
+    });
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('project-quiz', {
+        exercises: [
+            { id: 'm26l1-q1', type: 'numeric', question: "Two conducting switches each have 10 mΩ at 30 A. Find their total loss.",
+              expected: 18, tolerance: 0.01, unit: 'W',
+              hint: "Use current squared times the sum of resistances.", solution: "Each dissipates 9 W while carrying 30 A." },
+            { id: 'm26l1-q2', type: 'numeric', question: "Find the effective capacitance for 40 nC gate charge, 150 µA for 20 ms and 0.3 V drop.",
+              expected: 10.133, tolerance: 0.01, unit: 'µF',
+              hint: "Add hold charge first.", solution: "3.04 µC divided by 0.3 V gives 10.13 µF before margin." },
+            { id: 'm26l1-q3', type: 'numeric', question: "Find the zero-margin time budget for 45 ns off delay, 25 ns fall and 12 ns adverse skew.",
+              expected: 82, tolerance: 0.1, unit: 'ns',
+              hint: "Add these non-overlapping terms.", solution: "The bound is 82 ns before extra guard time." },
+            { id: 'm26l1-q4', type: 'numeric', question: "At 25 A, 5 mΩ and gain 50 with zero offset, what output voltage is requested?",
+              expected: 6.25, tolerance: 0.01, unit: 'V',
+              hint: "Do not clip the calculation.", solution: "125 mV × 50 gives 6.25 V. A 3.3 V output cannot provide that swing." },
+            { id: 'm26l1-q5', type: 'numeric', question: "At 20 kHz and 95% high duty, how long is the remaining interval before dead time?",
+              expected: 2.5, tolerance: 0.01, unit: 'µs',
+              hint: "Use the remaining 5%.", solution: "5% of 50 µs is 2.5 µs. Actual refresh can be shorter." },
+            { id: 'm26l1-q6', type: 'numeric', question: "Six gates each take 80 nC once per cycle at 20 kHz from 12 V. Estimate average drive power.",
+              expected: 0.1152, tolerance: 0.0002, unit: 'W',
+              hint: "Use charge times voltage times frequency.", solution: "Six times 80 nC times 12 V times 20 kHz gives 115.2 mW." },
+            { id: 'm26l1-q7', type: 'numeric', question: "A 12-bit ADC spans 3.3 V. At gain 20 and 10 mΩ, how many mA per count?",
+              expected: 4.028, tolerance: 0.01, unit: 'mA',
+              hint: "Divide code width by gain and resistance.", solution: "About 0.806 mV per count divided by 0.2 V/A gives 4.03 mA." }
+        ]
+    });
+    if (typeof SimCheckWidget !== 'undefined') new SimCheckWidget('m26l01-halfbridge', {
+        id: 'm26l01-halfbridge', title: 'Check the simulation', intro: 'Start with the fixed circuit in the table. On a phone, scroll the table across to enter your measurements.',
         probes: [
             { id: 'vsavg', label: 'Average of V(vs) over one period',
               expect: '21.9', unit: 'V', tol: 0.6,
-              why: '48&nbsp;V for 11&nbsp;&micro;s, 0&nbsp;V for 11&nbsp;&micro;s, and ' +
-                   '&minus;0.7&nbsp;V for the 2&nbsp;&micro;s of dead time when the ' +
-                   'current freewheels through the low-side body diode. ' +
-                   '(48&times;11 &minus; 0.7&times;2)/24 = <strong>21.9&nbsp;V</strong>. ' +
-                   'The dead time costs you 0.06&nbsp;V here; at 100&nbsp;kHz with the same ' +
-                   '1&nbsp;&micro;s it would cost four times as much, which is why dead ' +
-                   'time is a real efficiency term and not just a safety margin.' },
+              why: "Use the actual high interval, 11/24 of a period. Include diode conduction during both gaps." },
             { id: 'iavg', label: 'Average of I(Lmotor)',
               expect: '7.9', unit: 'A', tol: 0.6,
-              why: 'The inductor has no DC voltage across it in steady state, so the ' +
-                   'current is set by what is left: (21.9 &minus; 18)/0.5&nbsp;&Omega; = ' +
-                   '<strong>7.9&nbsp;A</strong>. <strong>Note how sensitive this is</strong> ' +
-                   '&mdash; a 1&nbsp;V error in either the average or the back-EMF moves ' +
-                   'the current by 2&nbsp;A, 25%. A motor drive is a circuit that ' +
-                   'subtracts two large numbers and cares about the small difference, ' +
-                   'which is why current control is closed-loop in every real one.' },
+              why: "At steady state the inductor averages zero volts. The winding resistance takes the excess over back EMF." },
             { id: 'ripple', label: 'Peak-to-peak ripple on I(Lmotor)',
               expect: '2.87', unit: 'A', tol: 0.3,
-              why: '&Delta;I = V&middot;t/L with V = 48 &minus; 21.9 = 26.1&nbsp;V across ' +
-                   'the inductor while the high side is on, for 11&nbsp;&micro;s, into ' +
-                   '100&nbsp;&micro;H. Check it the other way as a proof the run reached ' +
-                   'steady state: during the off time 21.9&nbsp;V for 13&nbsp;&micro;s ' +
-                   'gives the same 2.86&nbsp;A back down. <strong>If the two do not ' +
-                   'match, you are looking at a transient, not a steady state</strong>, ' +
-                   'and every other number here is premature.' },
+              why: "About 26 V across 100 µH for 11 µs produces roughly 2.86 A of rise." },
             { id: 'boot', label: 'V(vb,vs) — across the bootstrap capacitor',
-              expect: '11.3', unit: 'V', tol: 0.4,
-              why: '12&nbsp;V through Dboot\'s forward drop. The capacitor refills every ' +
-                   'time the low side pulls vs to ground, and rides up with vs when the ' +
-                   'high side turns on &mdash; which is how an N-channel high-side switch ' +
-                   'gets a gate that is 11&nbsp;V above a source sitting at 48&nbsp;V. ' +
-                   '<strong>The diode drop is a permanent tax on the high-side gate ' +
-                   'drive</strong>: the top device always turns on slightly harder-driven ' +
-                   'than the bottom one, which is one of several reasons the two halves of ' +
-                   'a bridge are never quite symmetric.' },
+              expect: '11.6', unit: 'V', tol: 0.8,
+              why: "Measure relative to the phase node. The diode drop and the phase voltage during recharge both matter." },
             { id: 'deadv', label: 'V(vs) during the dead time',
               expect: '-0.7', unit: 'V', tol: 0.2,
-              why: 'Both switches are off, but the inductor current has nowhere else to go, ' +
-                   'so it forces the low-side body diode into conduction and the switch ' +
-                   'node sits one diode drop <em>below</em> ground. This is the single most ' +
-                   'useful thing to recognise on a real switch-node waveform: <strong>a ' +
-                   'notch below ground at each turn-off is the dead time, and its depth ' +
-                   'tells you the diode is doing the work</strong>. 0.7&nbsp;V &times; ' +
-                   '7.9&nbsp;A &times; 2&nbsp;&micro;s per cycle at 41.7&nbsp;kHz is ' +
-                   '0.46&nbsp;W thrown away in a body diode that was never specified for ' +
-                   'it, which is what a Schottky in parallel is for.' }
+              why: "For positive current the lower diode can pull the switch node below ground. Negative current takes the opposite path." }
         ],
         experiments: [
-            { action: 'Remove the dead time: make both PWM sources high for 12 µs, VPWM_H ' +
-                      'from 0 to 12 µs and VPWM_L from 12 to 24 µs.',
-              expect: 'A current spike through both devices at each crossing, and a big ' +
-                      'one — <strong>hundreds of amps</strong> depending on the model.',
-              why: 'This is shoot-through, and it is worth seeing once. The two MOSFETs ' +
-                   'turn on and off through a 10&nbsp;&Omega; gate resistor into Ciss, so ' +
-                   'the turn-off is not instantaneous; hand one device the on-command at ' +
-                   'the same instant you take it from the other and there is a window where ' +
-                   'both conduct, putting 48&nbsp;V across two Rds(on) in series. ' +
-                   '<strong>Nothing limits that current but the devices</strong>. Dead time ' +
-                   'is not a refinement, it is the thing that keeps the bridge alive, and ' +
-                   'it is why gate-driver ICs enforce a minimum in hardware rather than ' +
-                   'trusting the controller.' },
-            { action: 'Make Rg_hs and Rg_ls 100 Ω instead of 10 Ω.',
-              expect: 'The edges on V(vs) get visibly slower and the dead-time notches get ' +
-                      '<strong>wider</strong>.',
-              why: 'The gate resistor and Ciss form an RC, so ten times the resistance is ' +
-                   'ten times the switching time. That is a real design knob with two ' +
-                   'opposed costs: slower edges mean more switching loss and more of the ' +
-                   'period spent in the dead-time notch, but faster edges mean higher ' +
-                   'dV/dt, which couples through Crss into the off device\'s gate and can ' +
-                   'turn it on &mdash; <strong>dV/dt-induced shoot-through</strong>, a ' +
-                   'fault that gets worse the better your gate drive is. Choosing a gate ' +
-                   'resistor is choosing where between those two you would rather sit.' },
-            { action: 'Change the back-EMF from 18 V to 0 V — a stalled motor.',
-              expect: 'Average current jumps from 7.9 A to <strong>about 44 A</strong>.',
-              why: '21.9&nbsp;V across 0.5&nbsp;&Omega;. This is the whole reason a motor ' +
-                   'drive needs current limiting and why stall is the worst case in the ' +
-                   'thermal design: back-EMF is what normally holds the current down, and ' +
-                   'it is proportional to speed, so it vanishes exactly when the load is ' +
-                   'highest. <strong>A drive sized for its running current will destroy ' +
-                   'itself on the first jam</strong>, in the time it takes the winding ' +
-                   'inductance to charge &mdash; here, tens of microseconds.' },
-            { action: 'Raise the switching frequency: make the period 4 µs, keeping the ' +
-                      'same 45.8% duty and 1 µs dead time.',
-              expect: 'The current ripple falls to <strong>0.48 A</strong>, but the average ' +
-                      'current <strong>drops</strong> too, from 7.9 A to about 7.3 A.',
-              why: 'Two separate effects, and separating them is the exercise. Ripple ' +
-                   'scales with the on-time, so six times the frequency is a sixth of the ' +
-                   'ripple &mdash; that part is the reason to switch fast. But the two ' +
-                   '1&nbsp;&micro;s dead times are now half the period instead of a ' +
-                   'twelfth of it, so they eat a much larger share of the average voltage: ' +
-                   '21.65&nbsp;V instead of 21.9, and 0.6&nbsp;A less current for a change ' +
-                   'you made for a completely different reason. <strong>Dead time is a ' +
-                   'fixed cost paid every ' +
-                   'cycle</strong>, so it sets a practical ceiling on switching frequency ' +
-                   'long before the devices themselves do.' }
+            { action: "Set VBEMF to zero in the simulation.", expect: "The ideal winding current tends toward 44 A.", why: "The winding now drops the whole average voltage." },
+            { action: "Double the winding inductance.", expect: "Ripple roughly halves after settling.", why: "The current slope is inversely proportional to inductance." },
+            { action: "Double Cboot.", expect: "Gate drive stays ideal.", why: "The controlled source draws no charge from this capacitor." }
         ]
     });
-})();
-</script>
-
-<script>
-(function(){
-    const host=document.getElementById('boot-schematic');if(!host)return;
-    const s=AD.Schematic.create(host,{width:790,height:440});
-    s.voltageSource(80,200,'vertical');s.wire([[80,200],[80,80],[120,80]]);s.nodeLabel(80,80,'VDRV',{dy:-18});
-    s.resistor(120,80,'horizontal',{label:'Rboot'});s.wire([[170,80],[200,80]]);s.diode(200,80,'horizontal');s.text(225,55,'Dboot',{bold:true});
-    s.wire([[250,80],[300,80],[300,150],[360,150]]);
-    s.wire([[300,150],[300,200]]);s.capacitor(300,200,'vertical');s.text(278,226,'Cboot',{anchor:'end',size:11});s.junction(300,150);
-    s.wire([[300,250],[300,280],[360,280]]);s.nodeLabel(300,280,'VS / switch node',{dx:-15,dy:20,anchor:'end'});
-    s.capacitor(160,200,'vertical',{label:'Cdrv'});s.wire([[80,160],[160,160],[160,200]]);s.junction(80,160);
-    s.wire([[80,250],[80,335],[160,335],[160,250]]);s.ground(80,335);
-    s.rect(360,130,180,210,{fill:'none',stroke:'#6ee7ff'});
-    s.text(450,235,'Half-bridge',{size:12,bold:true});s.text(450,255,'gate driver',{size:12});
-    [[360,150,'VB',18],[360,280,'VS',18],[540,180,'HO',-18],[540,280,'LO',-18]].forEach(([x,y,t,dx])=>{s.text(x+dx,y,t,{size:10});s.nodeRegistry.register(x,y,null,'pin');});
-    s.text(400,322,'VCC',{size:10});s.text(480,322,'COM',{size:10});
-    s.wire([[400,340],[400,385]]);s.nodeLabel(400,385,'VDRV',{dy:20});
-    s.wire([[480,340],[480,385]]);s.ground(480,385);
-    s.wire([[540,180],[670,180]]);s.nodeLabel(670,180,'To high-side gate',{dy:-18});
-    s.wire([[540,280],[670,280]]);s.nodeLabel(670,280,'To low-side gate',{dy:-18});
-    [[400,340],[480,340]].forEach(p=>s.nodeRegistry.register(p[0],p[1],null,'pin'));
-    s.finalize();
 })();
 </script>

@@ -1,484 +1,74 @@
-<!-- Module 26, Lesson 2 -->
 <div class="lesson-content" data-module="26" data-lesson="2">
-<section class="card">
-    <h2>LED Backlight Driver Design</h2>
-    <p>
-        Modern laptop and monitor displays use <strong>LED backlighting</strong> for thin profiles,
-        low power consumption, and excellent color gamut. The LED driver must provide
-        <strong>constant current</strong> to strings of series-connected LEDs, typically using
-        a boost converter topology.
-    </p>
-
-    <div class="notice">
-        <strong>What You'll Learn:</strong>
-        <ul>
-            <li>Why boost topology is needed for LED strings</li>
-            <li>Constant current LED driver design</li>
-            <li>PWM and analog dimming techniques</li>
-            <li>Multi-string current matching</li>
-            <li>Efficiency and thermal considerations</li>
-        </ul>
-    </div>
-</section>
-
-<!-- Why Boost for Backlighting -->
-<section class="card">
-    <h3>Why Boost Topology for LED Backlighting?</h3>
-    <p>
-        A laptop display typically has <strong>multiple strings of 6-10 white LEDs in series</strong>.
-        Each LED has a forward voltage of ~3.0-3.3V, so a 7-LED string requires:
-    </p>
-    <p style="text-align: center; font-size: 1.2em; color: var(--accent);">
-        V_LED = 7 × 3.2V = <strong>22.4V</strong>
-    </p>
-    <p>
-        Since the laptop runs from a battery (7-17V) or USB-C adapter (5-20V), a
-        <strong>boost converter</strong> is essential to generate the high voltage needed.
-    </p>
-
-    <!-- SVG: LED String Voltage Diagram -->
-    <div class="diagram-container">
-        <svg viewBox="0 0 550 280" class="circuit-svg" style="max-width: 550px; background: var(--panel);">
-            <defs>
-                <marker id="arrow-led" viewBox="0 0 10 10" refX="9" refY="5"
-                        markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                    <path d="M 0 0 L 10 5 L 0 10 z" fill="#fbbf24"/>
-                </marker>
-            </defs>
-
-            <!-- Title -->
-            <text x="275" y="25" fill="#e6edf3" font-size="14" text-anchor="middle" font-weight="bold">
-                LED String Voltage Build-up
-            </text>
-
-            <!-- LED String (7 LEDs) -->
-            <g id="led-string">
-                <!-- Wire from boost output -->
-                <line x1="50" y1="80" x2="100" y2="80" stroke="#e6edf3" stroke-width="1.5"/>
-                <text x="50" y="95" fill="#ef4444" font-size="10">V_boost</text>
-                <text x="50" y="107" fill="#e6edf3" font-size="9">(22-25V)</text>
-
-                <!-- LED 1 -->
-                <polygon points="100,70 130,80 100,90" fill="none" stroke="#34d399" stroke-width="2"/>
-                <line x1="100" y1="70" x2="100" y2="90" stroke="#34d399" stroke-width="2"/>
-                <text x="115" y="105" fill="#34d399" font-size="9">3.2V</text>
-
-                <!-- LED 2 -->
-                <line x1="130" y1="80" x2="150" y2="80" stroke="#e6edf3" stroke-width="1.5"/>
-                <polygon points="150,70 180,80 150,90" fill="none" stroke="#34d399" stroke-width="2"/>
-                <line x1="150" y1="70" x2="150" y2="90" stroke="#34d399" stroke-width="2"/>
-                <text x="165" y="105" fill="#34d399" font-size="9">3.2V</text>
-
-                <!-- LED 3 -->
-                <line x1="180" y1="80" x2="200" y2="80" stroke="#e6edf3" stroke-width="1.5"/>
-                <polygon points="200,70 230,80 200,90" fill="none" stroke="#34d399" stroke-width="2"/>
-                <line x1="200" y1="70" x2="200" y2="90" stroke="#34d399" stroke-width="2"/>
-                <text x="215" y="105" fill="#34d399" font-size="9">3.2V</text>
-
-                <!-- ... dots -->
-                <text x="255" y="85" fill="#e6edf3" font-size="14">...</text>
-
-                <!-- LED 6 -->
-                <line x1="280" y1="80" x2="300" y2="80" stroke="#e6edf3" stroke-width="1.5"/>
-                <polygon points="300,70 330,80 300,90" fill="none" stroke="#34d399" stroke-width="2"/>
-                <line x1="300" y1="70" x2="300" y2="90" stroke="#34d399" stroke-width="2"/>
-                <text x="315" y="105" fill="#34d399" font-size="9">3.2V</text>
-
-                <!-- LED 7 -->
-                <line x1="330" y1="80" x2="350" y2="80" stroke="#e6edf3" stroke-width="1.5"/>
-                <polygon points="350,70 380,80 350,90" fill="none" stroke="#34d399" stroke-width="2"/>
-                <line x1="350" y1="70" x2="350" y2="90" stroke="#34d399" stroke-width="2"/>
-                <text x="365" y="105" fill="#34d399" font-size="9">3.2V</text>
-
-                <!-- Current sense resistor -->
-                <line x1="380" y1="80" x2="420" y2="80" stroke="#e6edf3" stroke-width="1.5"/>
-                <rect x="420" y="72" width="40" height="16" fill="none" stroke="#fb7185" stroke-width="2"/>
-                <text x="440" y="84" fill="#fb7185" font-size="10" text-anchor="middle">R</text>
-                <text x="440" y="105" fill="#fb7185" font-size="9" text-anchor="middle">sense</text>
-
-                <!-- To GND -->
-                <line x1="460" y1="80" x2="500" y2="80" stroke="#e6edf3" stroke-width="1.5"/>
-                <text x="510" y="85" fill="#6ee7ff" font-size="10">GND</text>
-            </g>
-
-            <!-- Voltage stack illustration -->
-            <rect x="80" y="140" width="380" height="110" fill="none" stroke="#374151" stroke-width="1" rx="5"/>
-            <text x="270" y="160" fill="#e6edf3" font-size="11" text-anchor="middle" font-weight="bold">
-                Voltage Distribution Across String
-            </text>
-
-            <!-- Stacked voltage bars -->
-            <rect x="100" y="175" width="40" height="60" fill="#34d399" fill-opacity="0.3" stroke="#34d399"/>
-            <text x="120" y="210" fill="#e6edf3" font-size="9" text-anchor="middle">LED1</text>
-
-            <rect x="145" y="175" width="40" height="60" fill="#34d399" fill-opacity="0.3" stroke="#34d399"/>
-            <text x="165" y="210" fill="#e6edf3" font-size="9" text-anchor="middle">LED2</text>
-
-            <rect x="190" y="175" width="40" height="60" fill="#34d399" fill-opacity="0.3" stroke="#34d399"/>
-            <text x="210" y="210" fill="#e6edf3" font-size="9" text-anchor="middle">LED3</text>
-
-            <rect x="235" y="175" width="40" height="60" fill="#34d399" fill-opacity="0.3" stroke="#34d399"/>
-            <text x="255" y="210" fill="#e6edf3" font-size="9" text-anchor="middle">...</text>
-
-            <rect x="280" y="175" width="40" height="60" fill="#34d399" fill-opacity="0.3" stroke="#34d399"/>
-            <text x="300" y="210" fill="#e6edf3" font-size="9" text-anchor="middle">LED6</text>
-
-            <rect x="325" y="175" width="40" height="60" fill="#34d399" fill-opacity="0.3" stroke="#34d399"/>
-            <text x="345" y="210" fill="#e6edf3" font-size="9" text-anchor="middle">LED7</text>
-
-            <rect x="370" y="220" width="40" height="15" fill="#fb7185" fill-opacity="0.3" stroke="#fb7185"/>
-            <text x="390" y="230" fill="#e6edf3" font-size="8" text-anchor="middle">R</text>
-
-            <!-- Voltage labels -->
-            <text x="95" y="245" fill="#e6edf3" font-size="9">0V</text>
-            <text x="415" y="175" fill="#ef4444" font-size="10">22.4V + Vr</text>
-        </svg>
-    </div>
-</section>
-
-<!-- Boost Converter Topology -->
-<section class="card">
-    <h3>Boost Converter for LED Driving</h3>
-
-    <!-- SVG: Boost Converter Schematic -->
-    <div class="diagram-container">
-        <div id="led-boost-diagram"></div>
+    <div class="card">
+        <h2>LED Backlight Driver Design</h2>
+        <div id="picture-1"></div>
+        <p>The boost stage raises the supply voltage. A separate current sink regulates each parallel string of light-emitting diodes (LEDs). Set the rail high enough for the string with the largest sum of forward drops plus the minimum voltage its sink needs.</p>
+        <p><strong>Try it.</strong> Trace the inductor current. With Q on, current builds and the output capacitor supplies the load. With Q off, the inductor sends current through D to the output.</p>
+        <details><summary>What happens if all strings open?</summary><p>The controller can keep asking for more voltage as it tries to restore current. Check overvoltage protection, open-string detection and component voltage limits.</p></details>
     </div>
 
-    <h4>Boost LED Driver Calculator</h4>
-    <div class="controls">
-        <div class="c3">
-            <label>Input Voltage (V)</label>
-            <input type="range" id="boost-vin" min="5" max="20" value="12" step="0.5">
-            <span id="boost-vin-val">12V</span>
+    <div class="card">
+        <h3>Work backwards from the strings</h3>
+        <div id="picture-2"></div>
+        <p>Use the forward drop at the chosen current and coldest design condition. Identical strings are assumed here. Headroom is the voltage across a sink. Add it to the LED voltage to size the rail. Multiply it by string current to find the heat dissipated in that sink.</p>
+        <div class="controls">
+            <label for="boost-nleds">LEDs per string (count) <input type="range" id="boost-nleds" min="4" max="12" value="7" step="1"><span class="range-value" id="boost-nleds-val"></span></label>
+            <label for="boost-vf">Forward drop (V) <input type="range" id="boost-vf" min="2.8" max="3.5" value="3.2" step="0.1"><span class="range-value" id="boost-vf-val"></span></label>
+            <label for="boost-head">Sink headroom (V) <input type="range" id="boost-head" min="0.5" max="3" value="1.5" step="0.1"><span class="range-value" id="boost-head-val"></span></label>
+            <label for="boost-iled">Per string (mA) <input type="range" id="boost-iled" min="10" max="150" value="80" step="5"><span class="range-value" id="boost-iled-val"></span></label>
+            <label for="boost-nstr">Strings (count) <input type="range" id="boost-nstr" min="1" max="8" value="4" step="1"><span class="range-value" id="boost-nstr-val"></span></label>
         </div>
-        <div class="c3">
-            <label>LEDs per String</label>
-            <input type="range" id="boost-nleds" min="4" max="12" value="7" step="1">
-            <span id="boost-nleds-val">7</span>
+        <div class="kv">
+            <div class="box">Required rail <strong id="rail"></strong></div>
+            <div class="box">Boost output <strong id="watts"></strong></div>
+            <div class="box">Total sink loss <strong id="sinks"></strong></div>
         </div>
-        <div class="c3">
-            <label>LED Vf (V)</label>
-            <input type="range" id="boost-vf" min="2.8" max="3.5" value="3.2" step="0.1">
-            <span id="boost-vf-val">3.2V</span>
-        </div>
-        <div class="c3">
-            <label>LED Current (mA)</label>
-            <input type="range" id="boost-iled" min="10" max="150" value="80" step="5">
-            <span id="boost-iled-val">80mA</span>
-        </div>
+        <p><strong>Try it.</strong> Compare adding a string with adding one LED to every string. Only one change increases the required rail voltage.</p>
+        <details><summary>Why avoid one shared current limiter?</summary><p>A lower forward voltage can let one branch take excess current. Check sink matching, sense-resistor tolerance and heat at the lowest forward drop.</p></details>
     </div>
 
-    <div class="controls">
-        <div class="c3">
-            <label>Number of Strings</label>
-            <input type="range" id="boost-nstr" min="1" max="8" value="4" step="1">
-            <span id="boost-nstr-val">4</span>
+    <div class="card">
+        <h3>Size a boost stage</h3>
+        <div id="picture-3"></div>
+        <p>The ideal continuous-conduction duty is 1 − Vin/Vout. Estimate mean input current from output power divided by efficiency and input voltage. Target 30% peak-to-peak inductor ripple. During on-time, L × ΔI ≈ Vin × duty / switching frequency.</p>
+        <div class="controls">
+            <label for="boost-vin">Input (V) <input type="range" id="boost-vin" min="5" max="20" value="12" step="0.5"><span class="range-value" id="boost-vin-val"></span></label>
+            <label for="boost-eff">Estimated efficiency (%) <input type="range" id="boost-eff" min="80" max="95" value="88" step="1"><span class="range-value" id="boost-eff-val"></span></label>
+            <label for="boost-fsw">Switching rate (kHz) <input type="range" id="boost-fsw" min="200" max="2000" value="600" step="50"><span class="range-value" id="boost-fsw-val"></span></label>
         </div>
-        <div class="c3">
-            <label>Headroom (V)</label>
-            <input type="range" id="boost-head" min="0.5" max="3" value="1.5" step="0.1">
-            <span id="boost-head-val">1.5V</span>
+        <div class="kv">
+            <div class="box">Input demand <strong id="amps"></strong></div>
+            <div class="box">Ideal duty <strong id="duty"></strong></div>
+            <div class="box">Estimated L <strong id="coil"></strong></div>
+            <div class="box">Estimated peak <strong id="peak"></strong></div>
+            <div class="box">Conversion loss <strong id="heat"></strong></div>
         </div>
-        <div class="c3">
-            <label>Efficiency (%)</label>
-            <input type="range" id="boost-eff" min="80" max="95" value="88" step="1">
-            <span id="boost-eff-val">88%</span>
-        </div>
-        <div class="c3">
-            <label>Switching Freq (kHz)</label>
-            <input type="range" id="boost-fsw" min="200" max="2000" value="600" step="50">
-            <span id="boost-fsw-val">600kHz</span>
-        </div>
+        <p><strong>Try it.</strong> Raise input to 20 V and choose four LEDs. A conventional boost stage cannot regulate below its input. Reconsider the string length or use buck-boost conversion.</p>
+        <details><summary>What limits the inductor estimate?</summary><p><strong>Holds when</strong> the current stays continuous and losses are small enough for ideal timing. <strong>Breaks when</strong> switching limits, discontinuous current or saturation change the slopes. Check tolerance, saturation current at temperature, winding loss and switch stress.</p></details>
     </div>
 
-    <div id="boost-results" class="results">
-        <div class="result-grid">
-            <div class="result-item">
-                <span class="label">Required VOUT</span>
-                <span class="value" id="boost-vout">—</span>
-            </div>
-            <div class="result-item">
-                <span class="label">Duty Cycle</span>
-                <span class="value" id="boost-duty">—</span>
-            </div>
-            <div class="result-item">
-                <span class="label">Total LED Power</span>
-                <span class="value" id="boost-pled">—</span>
-            </div>
-            <div class="result-item">
-                <span class="label">Input Current</span>
-                <span class="value" id="boost-iin">—</span>
-            </div>
+    <div class="card">
+        <h3>Dim without losing current regulation</h3>
+        <div id="picture-4"></div>
+        <p>Pulse-width modulation (PWM) changes on-time at a fixed string current. Analog dimming changes the current itself. Check peak current for PWM, then check minimum pulse width, settling and visible modulation. The switching and dimming clocks are different.</p>
+        <div class="controls">
+            <label for="led-dim">Brightness command (%) <input type="range" id="led-dim" min="1" max="100" step="1" value="20"><span class="range-value" id="led-dim-val"></span></label>
+            <label for="led-rate">Dimming rate (Hz) <input type="range" id="led-rate" min="100" max="2000" step="50" value="200"><span class="range-value" id="led-rate-val"></span></label>
         </div>
-        <div class="result-grid">
-            <div class="result-item">
-                <span class="label">Inductor (min)</span>
-                <span class="value" id="boost-lmin">—</span>
-            </div>
-            <div class="result-item">
-                <span class="label">Sense Resistor</span>
-                <span class="value" id="boost-rsense">—</span>
-            </div>
-            <div class="result-item">
-                <span class="label">Power Loss</span>
-                <span class="value" id="boost-ploss">—</span>
-            </div>
-            <div class="result-item">
-                <span class="label">Diode Current (avg)</span>
-                <span class="value" id="boost-idiode">—</span>
-            </div>
+        <div class="kv">
+            <div class="box">Available on-time <strong id="on"></strong></div>
+            <div class="box">Mean per string <strong id="avg"></strong></div>
+            <div class="box">Example 10 µs settling <strong id="settle"></strong></div>
         </div>
+        <p><strong>Try it.</strong> Try 1% at 200 Hz and then at 2 kHz. Compare the pulse with the time needed to establish current.</p>
+        <details><summary>Does 1% duty guarantee 1% light?</summary><p>Only a settled pulse train with repeatable optical output tracks duty closely. At short pulses measure current and light together. Analog dimming can also change colour.</p></details>
     </div>
 
-    <script>
-    (function() {
-        const boostIds = ['boost-vin', 'boost-nleds', 'boost-vf', 'boost-iled', 'boost-nstr', 'boost-head', 'boost-eff', 'boost-fsw'];
-
-        function updateBoost() {
-            const vin = AD.num('boost-vin');
-            const nleds = parseInt(document.getElementById('boost-nleds').value);
-            const vf = AD.num('boost-vf');
-            const iled = AD.num('boost-iled');
-            const nstr = parseInt(document.getElementById('boost-nstr').value);
-            const head = AD.num('boost-head');
-            const eff = AD.num('boost-eff') / 100;
-            const fsw = AD.num('boost-fsw') * 1000;
-
-            // Update displays
-            document.getElementById('boost-vin-val').textContent = vin + 'V';
-            document.getElementById('boost-nleds-val').textContent = nleds;
-            document.getElementById('boost-vf-val').textContent = vf.toFixed(1) + 'V';
-            document.getElementById('boost-iled-val').textContent = iled + 'mA';
-            document.getElementById('boost-nstr-val').textContent = nstr;
-            document.getElementById('boost-head-val').textContent = head.toFixed(1) + 'V';
-            document.getElementById('boost-eff-val').textContent = (eff*100).toFixed(0) + '%';
-            document.getElementById('boost-fsw-val').textContent = (fsw/1000).toFixed(0) + 'kHz';
-
-            // Calculations
-            const vout = nleds * vf + head;
-            const duty = 1 - (vin / vout);
-            const pled = vout * (iled / 1000) * nstr;
-            const pin = pled / eff;
-            const iin = pin / vin;
-            const ploss = pin - pled;
-
-            // Inductor sizing (for CCM, 30% ripple)
-            const iout = (iled / 1000) * nstr;
-            const iinAvg = iout / (1 - duty);
-            const deltaI = iinAvg * 0.3;  // 30% ripple
-            const lmin = (vin * duty) / (fsw * deltaI);
-
-            // Sense resistor (for 100mV at target current)
-            const rsense = 0.1 / (iled / 1000);
-
-            // Diode average current
-            const idiode = iout;
-
-            document.getElementById('boost-vout').textContent = vout.toFixed(1) + 'V';
-            document.getElementById('boost-duty').textContent = (duty * 100).toFixed(1) + '%';
-            document.getElementById('boost-pled').textContent = pled.toFixed(2) + 'W';
-            document.getElementById('boost-iin').textContent = (iin * 1000).toFixed(0) + 'mA';
-            document.getElementById('boost-lmin').textContent = AD.fmt(lmin, 2) + 'H';
-            document.getElementById('boost-rsense').textContent = rsense.toFixed(1) + 'Ω';
-            document.getElementById('boost-ploss').textContent = ploss.toFixed(2) + 'W';
-            document.getElementById('boost-idiode').textContent = (idiode * 1000).toFixed(0) + 'mA';
-        }
-
-        boostIds.forEach(id => {
-            document.getElementById(id).addEventListener('input', updateBoost);
-        });
-
-        updateBoost();
-    })();
-    </script>
-</section>
-
-<!-- Dimming Methods -->
-<section class="card">
-    <h3>LED Dimming Techniques</h3>
-    <p>
-        Display brightness adjustment requires dimming the LEDs. Two primary methods exist:
-    </p>
-
-    <h4>1. PWM Dimming (Digital)</h4>
-    <div class="diagram-container">
-        <canvas id="pwm-dimming-canvas" width="700" height="280" style="width:100%;max-width:700px;background:#0d1117;border-radius:8px;"></canvas>
-    </div>
-
-    <h4>2. Analog (DC) Dimming</h4>
-    <div class="diagram-container">
-        <canvas id="analog-dimming-canvas" width="700" height="280" style="width:100%;max-width:700px;background:#0d1117;border-radius:8px;"></canvas>
-    </div>
-
-    <h4>Hybrid Approach (Best of Both)</h4>
-    <p>
-        Most modern backlight drivers use <strong>hybrid dimming</strong>:
-    </p>
-    <ul>
-        <li><strong>Above ~20%:</strong> Use analog dimming (no flicker)</li>
-        <li><strong>Below ~20%:</strong> Use PWM dimming at high frequency (wide range)</li>
-    </ul>
-</section>
-
-<!-- Multi-String Current Matching -->
-<section class="card">
-    <h3>Multi-String Current Matching</h3>
-    <p>
-        Displays have multiple LED strings for uniform illumination. Due to LED Vf variations,
-        strings need <strong>individual current regulation</strong> to maintain matching.
-    </p>
-
-    <!-- SVG: Multi-String Architecture -->
-    <div class="diagram-container">
-        <svg viewBox="0 0 550 320" class="circuit-svg" style="max-width: 550px; background: var(--panel);">
-            <!-- Boost Output Rail -->
-            <line x1="50" y1="50" x2="500" y2="50" stroke="#ef4444" stroke-width="2"/>
-            <text x="30" y="55" fill="#ef4444" font-size="11" transform="translate(-12 0)">VOUT</text>
-
-            <!-- String 1 -->
-            <g id="string1">
-                <line x1="100" y1="50" x2="100" y2="80" stroke="#e6edf3" stroke-width="1.5"/>
-                <rect x="80" y="80" width="40" height="80" fill="none" stroke="#34d399" stroke-width="2" rx="3"/>
-                <text x="100" y="125" fill="#34d399" font-size="10" text-anchor="middle">LED</text>
-                <text x="100" y="140" fill="#34d399" font-size="10" text-anchor="middle">String1</text>
-                <line x1="100" y1="160" x2="100" y2="200" stroke="#e6edf3" stroke-width="1.5"/>
-                <!-- Current sink -->
-                <rect x="80" y="200" width="40" height="30" fill="none" stroke="#fbbf24" stroke-width="2"/>
-                <text x="100" y="220" fill="#fbbf24" font-size="9" text-anchor="middle">80mA</text>
-                <line x1="100" y1="230" x2="100" y2="260" stroke="#e6edf3" stroke-width="1.5"/>
-            </g>
-
-            <!-- String 2 -->
-            <g id="string2">
-                <line x1="200" y1="50" x2="200" y2="80" stroke="#e6edf3" stroke-width="1.5"/>
-                <rect x="180" y="80" width="40" height="80" fill="none" stroke="#34d399" stroke-width="2" rx="3"/>
-                <text x="200" y="125" fill="#34d399" font-size="10" text-anchor="middle">LED</text>
-                <text x="200" y="140" fill="#34d399" font-size="10" text-anchor="middle">String2</text>
-                <line x1="200" y1="160" x2="200" y2="200" stroke="#e6edf3" stroke-width="1.5"/>
-                <rect x="180" y="200" width="40" height="30" fill="none" stroke="#fbbf24" stroke-width="2"/>
-                <text x="200" y="220" fill="#fbbf24" font-size="9" text-anchor="middle">80mA</text>
-                <line x1="200" y1="230" x2="200" y2="260" stroke="#e6edf3" stroke-width="1.5"/>
-            </g>
-
-            <!-- String 3 -->
-            <g id="string3">
-                <line x1="300" y1="50" x2="300" y2="80" stroke="#e6edf3" stroke-width="1.5"/>
-                <rect x="280" y="80" width="40" height="80" fill="none" stroke="#34d399" stroke-width="2" rx="3"/>
-                <text x="300" y="125" fill="#34d399" font-size="10" text-anchor="middle">LED</text>
-                <text x="300" y="140" fill="#34d399" font-size="10" text-anchor="middle">String3</text>
-                <line x1="300" y1="160" x2="300" y2="200" stroke="#e6edf3" stroke-width="1.5"/>
-                <rect x="280" y="200" width="40" height="30" fill="none" stroke="#fbbf24" stroke-width="2"/>
-                <text x="300" y="220" fill="#fbbf24" font-size="9" text-anchor="middle">80mA</text>
-                <line x1="300" y1="230" x2="300" y2="260" stroke="#e6edf3" stroke-width="1.5"/>
-            </g>
-
-            <!-- String 4 -->
-            <g id="string4">
-                <line x1="400" y1="50" x2="400" y2="80" stroke="#e6edf3" stroke-width="1.5"/>
-                <rect x="380" y="80" width="40" height="80" fill="none" stroke="#34d399" stroke-width="2" rx="3"/>
-                <text x="400" y="125" fill="#34d399" font-size="10" text-anchor="middle">LED</text>
-                <text x="400" y="140" fill="#34d399" font-size="10" text-anchor="middle">String4</text>
-                <line x1="400" y1="160" x2="400" y2="200" stroke="#e6edf3" stroke-width="1.5"/>
-                <rect x="380" y="200" width="40" height="30" fill="none" stroke="#fbbf24" stroke-width="2"/>
-                <text x="400" y="220" fill="#fbbf24" font-size="9" text-anchor="middle">80mA</text>
-                <line x1="400" y1="230" x2="400" y2="260" stroke="#e6edf3" stroke-width="1.5"/>
-            </g>
-
-            <!-- GND Rail -->
-            <line x1="50" y1="260" x2="500" y2="260" stroke="#6ee7ff" stroke-width="2"/>
-            <text x="30" y="265" fill="#6ee7ff" font-size="11">GND</text>
-
-            <!-- Current Sink IC -->
-            <rect x="130" y="275" width="220" height="35" fill="none" stroke="#a78bfa" stroke-width="2" rx="5"/>
-            <text x="240" y="298" fill="#a78bfa" font-size="11" text-anchor="middle" font-weight="bold">
-                Multi-Channel Current Sink IC
-            </text>
-
-            <!-- Feedback to boost -->
-            <line x1="470" y1="200" x2="470" y2="300" stroke="#fb7185" stroke-width="1" stroke-dasharray="3,2"/>
-            <text x="480" y="250" fill="#fb7185" font-size="9">Headroom</text>
-            <text x="480" y="262" fill="#fb7185" font-size="9" transform="translate(0 12)">Feedback</text>
-
-            <!-- Annotations -->
-            <text x="470" y="80" fill="#e6edf3" font-size="9">Boost regulates to</text>
-            <text x="470" y="92" fill="#e6edf3" font-size="9">maintain min headroom</text>
-            <text x="470" y="104" fill="#e6edf3" font-size="9">on current sinks</text>
-        </svg>
-    </div>
-
-    <h4>Adaptive Boost Output</h4>
-    <p>
-        The boost controller monitors the voltage across current sinks and adjusts VOUT
-        to maintain minimum headroom (typically 0.5-1.5V). This maximizes efficiency
-        by not over-driving the boost when LEDs have lower Vf.
-    </p>
-
-    <div class="notice">
-        <strong>Current Matching Spec:</strong> ±1-3% typical between strings.
-        LED drivers like MAX16809, TPS61500, and ISL97684 integrate 4-16 matched
-        current sinks with per-string fault detection.
-    </div>
-</section>
-
-<!-- Component Selection -->
-<section class="card">
-    <h3>Real Component Selection</h3>
-
-    <h4>Boost LED Driver ICs</h4>
-    <table>
-        <thead>
-            <tr>
-                <th>Part Number</th>
-                <th>Strings</th>
-                <th>VIN</th>
-                <th>VOUT Max</th>
-                <th>Features</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr><td>MAX16809</td><td>16</td><td>4.5-24V</td><td>45V</td><td>1.2MHz, fault detect</td></tr>
-            <tr><td>MAX20446</td><td>6</td><td>4.5-36V</td><td>55V</td><td>Boost/SEPIC/Flyback</td></tr>
-            <tr><td>TPS61500</td><td>6</td><td>3-18V</td><td>40V</td><td>2.4MHz, adaptive out</td></tr>
-            <tr><td>LED7707</td><td>6</td><td>5-28V</td><td>45V</td><td>ST, 85mA/channel</td></tr>
-            <tr><td>ISL97684</td><td>4</td><td>4.5-23V</td><td>45V</td><td>Phase-shift PWM</td></tr>
-            <tr><td>LM3697</td><td>3</td><td>2.5-5.5V</td><td>40V</td><td>Smartphone backlight</td></tr>
-        </tbody>
-    </table>
-
-    <h4>Key Passive Components</h4>
-    <table>
-        <thead>
-            <tr>
-                <th>Component</th>
-                <th>Typical Value</th>
-                <th>Requirements</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr><td>Boost Inductor</td><td>22-100µH</td><td>Low DCR, rated for Ipk, shielded</td></tr>
-            <tr><td>Schottky Diode</td><td>SS34, MBRS340</td><td>Vr > VOUT, low Vf, fast</td></tr>
-            <tr><td>Output Capacitor</td><td>4.7-22µF</td><td>Ceramic X5R/X7R, 50V rated</td></tr>
-            <tr><td>Input Capacitor</td><td>10-47µF</td><td>Low ESR, handle ripple current</td></tr>
-            <tr><td>Sense Resistor</td><td>0.5-5Ω</td><td>1% tolerance, low TCR</td></tr>
-        </tbody>
-    </table>
-</section>
-
-
-<section class="card">
-    <h3>Simulating Boost LED Driver</h3>
-
-        <p>The interactives above are models with the physics written into them.
-    To put this circuit in front of a real solver, build it in
-    <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-    from the table below. Node names are just labels &mdash; anything
-    sharing a name is one wire.</p>
-
-    <p><strong>Boost Converter LED Backlight Driver</strong></p>
-
-    <div class="table-wrap">
-        <table>
+    <div class="card">
+        <h3>Build it in Circuit Toy</h3>
+        <p>Use <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> for this separate simulation. A repeated node name means the same wire. Start with a resistive load. Ideal constant current sinks that draw full current before the rail starts can make startup meaningless. This test isolates the open-loop boost stage.</p>
+        <div class="table-wrap">
+            <table>
             <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
             <tbody>
                 <tr><td class="mono">VIN</td><td>Voltage source</td><td>12&nbsp;V DC</td><td>from <span class="mono">vin</span> to ground</td></tr>
@@ -487,391 +77,193 @@
                 <tr><td class="mono">Vpwm</td><td>Voltage source</td><td>pulse 0&nbsp;V to 10&nbsp;V, 100&nbsp;kHz, 60% duty</td><td>from <span class="mono">pwm_gate</span> to ground</td></tr>
                 <tr><td class="mono">Msw</td><td>Transistor (MOSFET, switching — low Rds(on))</td><td><span class="mono">NMOS</span></td><td>drain <span class="mono">sw</span>, gate <span class="mono">pwm_gate</span>, source ground <em>(gate on the drive, source on ground &mdash; a low-side switch)</em></td></tr>
                 <tr><td class="mono">Cout</td><td>Capacitor</td><td>10&nbsp;&micro;F</td><td>between <span class="mono">vout</span> and ground</td></tr>
-                <tr><td class="mono">Vled1</td><td>Voltage source</td><td>9.60&nbsp;V &mdash; three white LEDs at 3.2&nbsp;V</td><td>from <span class="mono">vout</span> to <span class="mono">led1_bot</span></td></tr>
-                <tr><td class="mono">Iled1</td><td>Current source</td><td>350&nbsp;mA DC</td><td>from <span class="mono">led1_bot</span> to ground</td></tr>
-                <tr><td class="mono">Vled2</td><td>Voltage source</td><td>9.60&nbsp;V</td><td>from <span class="mono">vout</span> to <span class="mono">led2_bot</span></td></tr>
-                <tr><td class="mono">Iled2</td><td>Current source</td><td>350&nbsp;mA DC</td><td>from <span class="mono">led2_bot</span> to ground</td></tr>
-                <tr><td class="mono">Vled3</td><td>Voltage source</td><td>9.60&nbsp;V</td><td>from <span class="mono">vout</span> to <span class="mono">led3_bot</span></td></tr>
-                <tr><td class="mono">Iled3</td><td>Current source</td><td>350&nbsp;mA DC</td><td>from <span class="mono">led3_bot</span> to ground</td></tr>
-                <tr><td class="mono">Vled4</td><td>Voltage source</td><td>9.60&nbsp;V</td><td>from <span class="mono">vout</span> to <span class="mono">led4_bot</span></td></tr>
-                <tr><td class="mono">Iled4</td><td>Current source</td><td>350&nbsp;mA DC</td><td>from <span class="mono">led4_bot</span> to ground</td></tr>
+                <tr><td>Rload</td><td>Resistor</td><td>30&nbsp;Ω</td><td>between vout and ground</td></tr>
             </tbody>
         </table>
+        </div>
+        <p>Run 10 ms with a maximum step of 50 ns. Inspect V(vout) and the current in Lboost late in the run. Ideal continuous operation at 60% duty gives 30 V, about 1 A in the load and 2.5 A mean at the input. The ideal ripple is about 1.53 A peak to peak. Compare the simulated losses before adding current regulation.</p>
     </div>
 
-    <p><strong>What to run:</strong> a <strong>transient run</strong> of 500&nbsp;&micro;s in steps of 100&nbsp;ns.</p>
-
-    <p>Then change one thing at a time and predict the result before you run
-    it. A simulator is only worth the time if you are checking an answer you
-    already have &mdash; otherwise it is a very slow way of being surprised.</p>
-</section>
-
-<!-- Checklist -->
-<section class="card">
-    <h3>LED Backlight Driver Design Checklist</h3>
-    <div class="checklist" data-lesson="m24l2">
-        <label><input type="checkbox" data-k="1"><span>Calculate total LED string voltage (N × Vf + headroom)</span></label>
-        <label><input type="checkbox" data-k="2"><span>Verify boost can achieve required VOUT at min VIN</span></label>
-        <label><input type="checkbox" data-k="3"><span>Size inductor for continuous conduction mode</span></label>
-        <label><input type="checkbox" data-k="4"><span>Select Schottky diode rated for VOUT and average current</span></label>
-        <label><input type="checkbox" data-k="5"><span>Design current matching for uniform brightness</span></label>
-        <label><input type="checkbox" data-k="6"><span>Choose dimming method (PWM/analog/hybrid)</span></label>
-        <label><input type="checkbox" data-k="7"><span>Calculate efficiency at typical and min brightness</span></label>
-        <label><input type="checkbox" data-k="8"><span>Add open/short LED fault protection</span></label>
-        <label><input type="checkbox" data-k="9"><span>Check thermal design at max brightness</span></label>
-        <label><input type="checkbox" data-k="10"><span>Verify EMI compliance (switching freq, layout)</span></label>
+    <div class="card">
+        <h3>Design checklist</h3>
+        <div id="project-checks"></div>
     </div>
-</section>
-
-<!-- Exercises -->
-<section class="card">
-    <h3>Progressive Exercises</h3>
-
-    <div class="exercise-group">
-        <h4>Level 1: Fundamentals</h4>
-
-        <div class="exercise">
-            <p><strong>Exercise 1:</strong> A laptop display has 8 LEDs per string with Vf = 3.1V each. Including 1.2V headroom, what boost output voltage is needed?</p>
-            <input type="text" id="led-ex1" placeholder="VOUT (V)">
-            <button onclick="checkLED(1, 26, 2)">Check</button>
-            <span id="led-ex1-fb" class="feedback"></span>
-            <div class="hint">VOUT = (N × Vf) + headroom</div>
-        </div>
-
-        <div class="exercise">
-            <p><strong>Exercise 2:</strong> A boost converter operates from 12V input to 26V output. What is the duty cycle?</p>
-            <input type="text" id="led-ex2" placeholder="Duty cycle (%)">
-            <button onclick="checkLED(2, 53.85, 3)">Check</button>
-            <span id="led-ex2-fb" class="feedback"></span>
-            <div class="hint">D = 1 - (VIN/VOUT)</div>
-        </div>
-
-        <div class="exercise">
-            <p><strong>Exercise 3:</strong> An LED string draws 60mA at 25.5V. What power does the string consume?</p>
-            <input type="text" id="led-ex3" placeholder="Power (W)">
-            <button onclick="checkLED(3, 1.53, 2)">Check</button>
-            <span id="led-ex3-fb" class="feedback"></span>
-            <div class="hint">P = V × I</div>
-        </div>
+    <div class="card">
+        <h3>Practice exercises</h3>
+        <div id="project-quiz"></div>
     </div>
-
-    <div class="exercise-group">
-        <h4>Level 2: Application</h4>
-
-        <div class="exercise">
-            <p><strong>Exercise 4:</strong> A backlight has 6 strings at 70mA each, 24V output from 8V input. At 85% efficiency, what is the input current?</p>
-            <input type="text" id="led-ex4" placeholder="Input current (mA)">
-            <button onclick="checkLED(4, 1482, 5)">Check</button>
-            <span id="led-ex4-fb" class="feedback"></span>
-            <div class="hint">PIN = POUT/η, then IIN = PIN/VIN</div>
-        </div>
-
-        <div class="exercise">
-            <p><strong>Exercise 5:</strong> A boost LED driver at 500kHz needs CCM with 30% ripple. Input is 12V, duty = 50%, average input current = 400mA. What inductor value?</p>
-            <input type="text" id="led-ex5" placeholder="Inductor (µH)">
-            <button onclick="checkLED(5, 50, 10)">Check</button>
-            <span id="led-ex5-fb" class="feedback"></span>
-            <div class="hint">ΔI = 0.3 × Iavg, L = VIN × D / (f × ΔI)</div>
-        </div>
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.analog.com/en/resources/technical-articles/how-to-design-an-led-backlight-driving-system-using-the-max20446.html" target="_blank" rel="noopener">Analog Devices, designing a MAX20446 LED backlight, string voltage and dimming</a></li>
+            <li><a href="https://www.ti.com/lit/an/slva372d/slva372d.pdf" target="_blank" rel="noopener">TI SLVA372D, basic boost power-stage calculations</a></li>
+        </ul>
     </div>
-
-    <div class="exercise-group">
-        <h4>Level 3: System Design</h4>
-
-        <div class="exercise">
-            <p><strong>Exercise 6:</strong> PWM dimming at 200Hz with 1% duty cycle. What is the ON time per cycle?</p>
-            <input type="text" id="led-ex6" placeholder="ON time (µs)">
-            <button onclick="checkLED(6, 50, 5)">Check</button>
-            <span id="led-ex6-fb" class="feedback"></span>
-            <div class="hint">Period = 1/f = 5ms, ON time = D × Period</div>
-        </div>
-
-        <div class="exercise">
-            <p><strong>Exercise 7:</strong> A 4-string backlight with 80mA/string draws total 320mA from 28V output (8.96W). With 88% efficiency from 12V, what is heat dissipated in the boost driver?</p>
-            <input type="text" id="led-ex7" placeholder="Heat (W)">
-            <button onclick="checkLED(7, 1.22, 5)">Check</button>
-            <span id="led-ex7-fb" class="feedback"></span>
-            <div class="hint">PIN = POUT/η, Heat = PIN - POUT</div>
-        </div>
-    </div>
-
-    <script>
-    function checkLED(n, expected, tolerance) {
-        const ans = parseFloat(document.getElementById('led-ex' + n).value);
-        const fb = document.getElementById('led-ex' + n + '-fb');
-
-        if (isNaN(ans)) {
-            fb.textContent = 'Please enter a number';
-            fb.className = 'feedback incorrect';
-            return;
-        }
-
-        const error = Math.abs((ans - expected) / expected * 100);
-
-        if (error <= tolerance) {
-            fb.textContent = '✓ Correct!';
-            fb.className = 'feedback correct';
-        } else {
-            fb.textContent = '✗ Try again. Expected: ' + expected.toFixed(2);
-            fb.className = 'feedback incorrect';
-        }
-    }
-    </script>
-</section>
-
-<!-- References -->
-<section class="card">
-    <h3>Industry References</h3>
-    <ul>
-        <li><a href="https://www.analog.com/en/resources/technical-articles/boost-backlight-led-driver.html" target="_blank">Boost Backlight LED Driver (Analog Devices)</a></li>
-        <li><a href="https://www.analog.com/en/resources/technical-articles/how-to-design-an-led-backlight-driving-system-using-the-max20446.html" target="_blank">LED Backlight System Design with MAX20446 (Analog Devices)</a></li>
-        <li><a href="https://www.ti.com/power-management/led-drivers/backlight-led-drivers/overview.html" target="_blank">Backlight LED Drivers (Texas Instruments)</a></li>
-        <li><a href="https://www.topwaydisplay.com/en/blog/lcd-backlight-design" target="_blank">LCD Backlight Design Guide (Topway Display)</a></li>
-        <li><strong>LM3697 Datasheet</strong> - Smartphone backlight driver</li>
-    </ul>
-</section>
-
-<script>
-(function() {
-    const TEK = { ch1: '#FFFF00', ch2: '#00FFFF', ch3: '#FF66FF', ch4: '#00FF00' };
-
-    // PWM Dimming Canvas
-    (function() {
-        const canvas = document.getElementById('pwm-dimming-canvas');
-        if (!canvas) return;
-        const ctx = canvas.getContext('2d');
-
-        ctx.fillStyle = '#0d1117';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-        // Title
-        ctx.fillStyle = '#e6edf3';
-        ctx.font = 'bold 13px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText('PWM Dimming (Digital)', canvas.width / 2, 20);
-
-        // Column labels
-        const cols = [120, 320, 520];
-        const labels = ['100% Brightness', '50% Brightness', '10% Brightness'];
-        ctx.font = '11px monospace';
-        ctx.fillStyle = TEK.ch2;
-        labels.forEach((l, i) => ctx.fillText(l, cols[i], 45));
-
-        // Draw waveforms
-        const baseY = 100;
-        const high = 50;
-        const period = 100;
-
-        ctx.strokeStyle = TEK.ch1;
-        ctx.lineWidth = 2;
-
-        // 100% - always on
-        ctx.beginPath();
-        ctx.moveTo(50, baseY - high);
-        ctx.lineTo(190, baseY - high);
-        ctx.stroke();
-
-        // 50% - square wave
-        ctx.beginPath();
-        ctx.moveTo(250, baseY);
-        ctx.lineTo(270, baseY);
-        ctx.lineTo(270, baseY - high);
-        ctx.lineTo(320, baseY - high);
-        ctx.lineTo(320, baseY);
-        ctx.lineTo(370, baseY);
-        ctx.lineTo(370, baseY - high);
-        ctx.lineTo(390, baseY - high);
-        ctx.stroke();
-
-        // 10% - narrow pulses
-        ctx.beginPath();
-        ctx.moveTo(450, baseY);
-        for (let i = 0; i < 4; i++) {
-            const x = 460 + i * 35;
-            ctx.lineTo(x, baseY);
-            ctx.lineTo(x, baseY - high);
-            ctx.lineTo(x + 10, baseY - high);
-            ctx.lineTo(x + 10, baseY);
-        }
-        ctx.lineTo(600, baseY);
-        ctx.stroke();
-
-        // Baseline
-        ctx.strokeStyle = '#6b7280';
-        ctx.lineWidth = 1;
-        ctx.setLineDash([3, 3]);
-        ctx.beginPath();
-        ctx.moveTo(40, baseY);
-        ctx.lineTo(660, baseY);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        // Y-axis labels
-        ctx.fillStyle = '#e6edf3';
-        ctx.font = '10px monospace';
-        ctx.textAlign = 'right';
-        ctx.fillText('Imax', 38, baseY - high + 4);
-        ctx.fillText('0', 38, baseY + 4);
-
-        // Period label
-        ctx.textAlign = 'center';
-        ctx.fillText('Period = 1/fPWM (typically 200Hz - 20kHz)', canvas.width / 2, 135);
-
-        // Advantages / Disadvantages
-        ctx.textAlign = 'left';
-        ctx.font = '11px monospace';
-        ctx.fillStyle = TEK.ch4;
-        ctx.fillText('ADVANTAGES:', 50, 165);
-        ctx.fillStyle = '#e6edf3';
-        ctx.fillText('✓ Constant color temperature (LEDs at full current when ON)', 50, 185);
-        ctx.fillText('✓ Wide dimming range (1000:1 or more)', 50, 200);
-        ctx.fillText('✓ Precise digital control', 50, 215);
-
-        ctx.fillStyle = '#ef4444';
-        ctx.fillText('DISADVANTAGES:', 50, 240);
-        ctx.fillStyle = '#e6edf3';
-        ctx.fillText('✗ Can cause audible noise in inductors (< 20kHz)', 50, 255);
-        ctx.fillText('✗ EMI concerns from fast edges', 50, 270);
-    })();
-
-    // Analog Dimming Canvas
-    (function() {
-        const canvas = document.getElementById('analog-dimming-canvas');
-        if (!canvas) return;
-        const ctx = canvas.getContext('2d');
-
-        ctx.fillStyle = '#0d1117';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-        // Title
-        ctx.fillStyle = '#e6edf3';
-        ctx.font = 'bold 13px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText('Analog (DC) Dimming', canvas.width / 2, 20);
-
-        // Column labels
-        const cols = [120, 320, 520];
-        const labels = ['100% Brightness', '50% Brightness', '10% Brightness'];
-        ctx.font = '11px monospace';
-        ctx.fillStyle = TEK.ch2;
-        labels.forEach((l, i) => ctx.fillText(l, cols[i], 45));
-
-        // Draw waveforms - constant DC levels
-        const baseY = 110;
-        const maxH = 60;
-
-        ctx.strokeStyle = TEK.ch1;
-        ctx.lineWidth = 2;
-
-        // 100% - full level
-        ctx.beginPath();
-        ctx.moveTo(50, baseY - maxH);
-        ctx.lineTo(190, baseY - maxH);
-        ctx.stroke();
-
-        // 50% - mid level
-        ctx.beginPath();
-        ctx.moveTo(250, baseY - maxH * 0.5);
-        ctx.lineTo(390, baseY - maxH * 0.5);
-        ctx.stroke();
-
-        // 10% - low level
-        ctx.beginPath();
-        ctx.moveTo(450, baseY - maxH * 0.1);
-        ctx.lineTo(590, baseY - maxH * 0.1);
-        ctx.stroke();
-
-        // Baseline
-        ctx.strokeStyle = '#6b7280';
-        ctx.lineWidth = 1;
-        ctx.setLineDash([3, 3]);
-        ctx.beginPath();
-        ctx.moveTo(40, baseY);
-        ctx.lineTo(660, baseY);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        // Y-axis labels
-        ctx.fillStyle = '#e6edf3';
-        ctx.font = '10px monospace';
-        ctx.textAlign = 'right';
-        ctx.fillText('Imax', 38, baseY - maxH + 4);
-        ctx.fillText('0.5×Imax', 38, baseY - maxH * 0.5 + 4);
-        ctx.fillText('0.1×Imax', 38, baseY - maxH * 0.1 + 4);
-        ctx.fillText('0', 38, baseY + 4);
-
-        // Advantages / Disadvantages
-        ctx.textAlign = 'left';
-        ctx.font = '11px monospace';
-        ctx.fillStyle = TEK.ch4;
-        ctx.fillText('ADVANTAGES:', 50, 155);
-        ctx.fillStyle = '#e6edf3';
-        ctx.fillText('✓ No flicker or audible noise', 50, 175);
-        ctx.fillText('✓ Simpler EMI profile', 50, 190);
-
-        ctx.fillStyle = '#ef4444';
-        ctx.fillText('DISADVANTAGES:', 50, 220);
-        ctx.fillStyle = '#e6edf3';
-        ctx.fillText('✗ Color shift at low currents (LED color temp changes)', 50, 235);
-        ctx.fillText('✗ Limited dimming range (~10:1 practical)', 50, 250);
-        ctx.fillText('✗ Efficiency drops at low currents', 50, 265);
-    })();
-})();
-</script>
-
 </div>
+
 <script>
 (function () {
-    const host = document.getElementById('led-boost-diagram');
-    if (!host || !window.ComponentModels) return;
+    'use strict';
+    if (!window.GridArt || !window.ComponentModels) return;
+    const A = window.GridArt, K = A.INK;
+    const el = id => document.getElementById(id);
+    const v = id => +el(id).value;
+    const put = (id, s) => { el(id).textContent = s; };
+    const show = (id, x, unit) => put(id, x.toFixed(4) + ' ' + unit);
+    const panel = (svg, title, text) => ({ svg, title, text });
+    const view = (i, ...items) => A.panels('picture-' + i, items);
+    const art = (title, ...marks) => A.svg(300, 180, title, ...marks);
+    const txt = (x, y, s, color = K.text) => A.text(x, y, s, { size: 14, color });
+    const line = (a, b, x, y, color = K.wire, arrow) => A.line(a, b, x, y, { color, width: 2, arrow });
+    const block = (x, y, w, h, color = K.steel) => A.rect(x, y, w, h, { color, fill: K.fill });
+    const disk = (x, y, r, color) => A.circle(x, y, r, { fill: color });
+    const clip = x => Math.min(1, Math.max(0, x));
+    // Normalised horizontal and vertical coordinates. Labels give the physical scales.
+    function plot(title, left, right, low, high, curve, at) {
+        const X = t => 55 + 218*t, Y = t => 138 - 96*clip(t);
+        const points = Array.from({length: 101}, (_,i) => [X(i/100), Y(curve(i/100))]);
+        return art(title, txt(150,20,title), line(55,39,55,138,K.steel), line(55,138,278,138,K.steel),
+            txt(26,48,high,K.soft), txt(26,142,low,K.soft), txt(62,163,left), txt(243,163,right),
+            A.poly(points,{color:K.wire,width:2.5}), disk(X(at),Y(curve(at)),5,K.warn));
+    }
+    // Keep the stages in signal order on a narrow screen.
+    function flow(title, stages) {
+        return art(title, stages.map((name,i)=>[
+            block(21,9+61*i,258,38,i===1?K.wire:K.steel), txt(150,33+61*i,name),
+            i<2 && line(150,47+61*i,150,70+61*i,K.ok,'end')
+        ]));
+    }
+    function bars(title, rows) {
+        const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
+        return art(title, txt(150,21,title), rows.map(([name,x,unit],i)=>[
+            txt(150,53+62*i,name+'   '+Number(x.toPrecision(4))+' '+unit),
+            A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:i?K.warn:K.wire})
+        ]));
+    }
+    // One horizontal division is one quarter of the labelled interval.
+    function trace(title, curves, interval) {
+        return art(title,txt(150,21,title),line(19,88,281,88,K.steel),
+            [0,1,2,3,4].map(i=>line(20+65*i,36,20+65*i,141,K.faint)),
+            curves.map((curve,i)=>A.poly(Array.from({length:241},(_,j)=>[20+260*j/240,88-48*curve(j/240)]),
+                {color:[K.wire,K.warn,K.violet][i],width:2})),txt(150,165,interval));
+    }
 
-    // Boost converter feeding an LED string. Q1 pulls the SW node to ground
-    // to charge L; when it opens, L forces SW above Vout and D1 conducts.
-    const RAIL = 100, SW = 300, QY = 200, GND = 290;
+    const ranges = ["boost-nleds", "boost-vf", "boost-head", "boost-iled", "boost-nstr", "boost-vin", "boost-eff", "boost-fsw", "led-dim", "led-rate"];
+    function draw() {
+        ranges.forEach(id => put(id + '-val', el(id).value));
+        const vin=v('boost-vin'), leds=v('boost-nleds'), vf=v('boost-vf'), head=v('boost-head');
+        const ma=v('boost-iled'), count=v('boost-nstr'), bus=leds*vf+head, out=ma*count/1000;
+        const f=v('boost-fsw'), watts=bus*out, input=watts*100/v('boost-eff'), amps=input/vin;
+        const duty=1-vin/bus, valid=duty>0;
+        show('rail',bus,'V');
+        show('watts',watts,'W');
+        show('sinks',out*head,'W');
+        show('amps',amps,'A');
+        show('heat',input-watts,'W');
+        if (valid) {
+            show('duty',duty*100,'%');
+            show('coil',1000*vin*duty/(f*0.3*amps),'µH');
+            show('peak',1.15*amps,'A');
+        } else {
+            ['duty','coil','peak'].forEach(id=>put(id,'Outside boost range · check step-down'));
+        }
+        const dim=v('led-dim')/100, rate=v('led-rate'), on=1e6*dim/rate;
+        show('on',on,'µs');
+        show('avg',ma*dim,'mA ideal');
+        put('settle',on<=10?'Too short to settle':'Check the achieved pulse area');
+        view(1,panel(ComponentModels.diagram({
+                    width: 300, height: 211, title: "Boost power stage",
+                    parts: [
+                        {key: "port",x: 23,y: 52,label: "In",rotate: 180,labelPos: "bottom"},
+                        {key: "inductor",x: 79,y: 52,label: "L"},
+                        {key: "schottky",x: 164,y: 52,label: "D"},
+                        {key: "nmos",x: 108,y: 119,label: "Q",labelPos: "right"},
+                        {key: "port",x: 38,y: 119,label: "Gate",rotate: 180,labelPos: "bottom"},
+                        {key: "capacitor",x: 214,y: 119,label: "C",rotate: 90},
+                        {key: "port",x: 263,y: 52,label: "Bus"},
+                        {key: "ground",x: 123,y: 177}
+                    ],
+                    wires: [
+                        [[38,52],[54,52]],
+                        [[104,52],[139,52]],
+                        [[123,52],[123,84]],
+                        [[189,52],[248,52]],
+                        [[214,52],[214,94]],
+                        [[53,119],[83,119]],
+                        [[123,154],[123,177]],
+                        [[214,144],[214,177],[123,177]]
+                    ], dots: [[123,52],[214,52],[123,177]]
+                }),'Boost switch and rectifier','Connect the output bus to the string branches. Gate drive and feedback are omitted.'),
+            panel(ComponentModels.diagram({
+                    width: 300, height: 258, title: "Two regulated LED branches",
+                    parts: [
+                        {key: "port",x: 34,y: 47,label: "Bus",rotate: 180,labelPos: "bottom"},
+                        {key: "led",x: 108,y: 90,label: "A",rotate: 90},
+                        {key: "led",x: 213,y: 90,label: "B",rotate: 90},
+                        {key: "isource",x: 108,y: 174,label: "Sink",rotate: 180,labelPos: "right"},
+                        {key: "isource",x: 213,y: 174,label: "Sink",rotate: 180,labelPos: "right"},
+                        {key: "ground",x: 108,y: 224}
+                    ],
+                    wires: [
+                        [[49,47],[213,47],[213,65]],
+                        [[108,47],[108,65]],
+                        [[108,115],[108,149]],
+                        [[213,115],[213,149]],
+                        [[108,199],[108,224]],
+                        [[213,199],[213,224],[108,224]]
+                    ], dots: [[108,47],[108,224]]
+                }),'Two example strings','Each LED symbol represents a series string. Each sink has its own current loop.'));
+        view(2,panel(art('String voltage allocation',txt(150,22,'Rail voltage budget'),A.rect(20,53,260*leds*vf/bus,40,{fill:K.wire}),
+            A.rect(20+260*leds*vf/bus,53,260*head/bus,40,{fill:K.warn}),txt(150,124,leds+' LEDs · '+(leds*vf).toFixed(1)+' V',K.wire),
+            txt(150,151,'Sink · '+head+' V',K.warn)),'The worst string sets the rail','Other sinks absorb any extra voltage.'),
+            panel(bars('Output power split',[['LEDs',leds*vf*out,'W'],['Sinks',head*out,'W']]),'Electrical input to the LEDs','Only part of it becomes light.'));
+        view(3,panel(plot('Ideal boost duty (%)','0 V',bus.toFixed(1)+' V','0','100',x=>1-x,clip(vin/bus)),
+            'Vary input voltage',valid?'The dot is the chosen input.':'Outside the range. The dot stops at zero duty.'),
+            panel(valid?trace('Inductor ripple around mean',[t=>t<duty?2*t/duty-1:1-2*(t-duty)/(1-duty)],(1000/f).toFixed(2)+' µs per cycle'):
+                flow('Need a different converter',['Input at or above target','No positive boost duty','Check a step-down path']),
+            'One switching interval',valid?'Rises during on-time. Extrema are ±15% around the mean.':'The boost diode permits forward feed.'));
+        view(4,panel(art('PWM dimming command',txt(150,23,'One dimming cycle'),line(24,136,276,136,K.steel),
+            A.rect(24,49,252*dim,86,{fill:K.water,color:K.wire}),txt(150,165,on.toFixed(1)+' µs on')),
+            'PWM at fixed amplitude','The shaded width is on-time.'),
+            panel(bars('Current per string',[['Pulse',ma,'mA'],['Average',ma*dim,'mA']]),'Equal-area comparison','Ideal analog dimming would supply the lower current continuously.'));
+    }
+    ranges.forEach(id => el(id).addEventListener('input', draw));
 
-    host.innerHTML = ComponentModels.diagram({
-        width: 700, height: 380, title: 'Boost LED driver',
-        parts: [
-            { key: 'port', x: 55, y: RAIL, label: 'VIN', value: '5-20 V', labelPos: 'left' },
-            { key: 'capacitor', x: 130, y: 165, rotate: 90, label: 'CIN', labelPos: 'left' },
-            { key: 'inductor', x: 215, y: RAIL, label: 'L', value: '22-100 \u00b5H', labelPos: 'top' },
-            // Placed 15 px left so the drain/source column lands on SW:
-            // an nmos's drain sits at x+15, not on its body centre.
-            { key: 'nmos', x: SW - 15, y: QY, label: 'Q1', labelPos: 'right' },
-            { key: 'schottky', x: 400, y: RAIL, label: 'D1', labelPos: 'top' },
-            { key: 'capacitor', x: 480, y: 165, rotate: 90, label: 'COUT', labelPos: 'right' },
-            { key: 'led', x: 570, y: 150, rotate: 90, label: 'LED string', labelPos: 'left' },
-            { key: 'resistor', x: 570, y: 235, rotate: 90, label: 'Rsense', labelPos: 'right' },
-            { key: 'port', x: 210, y: QY, rotate: 180, label: 'PWM', labelPos: 'left' },
-            { key: 'ground', x: 130, y: GND },
-            { key: 'ground', x: SW, y: GND },
-            { key: 'ground', x: 480, y: GND },
-            { key: 'ground', x: 570, y: GND }
-        ],
-        wires: [
-            [[40, RAIL], [190, RAIL]],
-            [[130, RAIL], [130, 140]],
-            [[130, 190], [130, GND]],
-            [[240, RAIL], [375, RAIL]],
-            [[SW, RAIL], [SW, QY - 35]],                 // SW node down to the drain
-            [[SW, QY + 35], [SW, GND]],                  // source to ground
-            // Ran to 555 and stopped, 15 px short of the LED tap at 570,
-            // so the string hung off nothing.
-            [[425, RAIL], [570, RAIL]],
-            [[480, RAIL], [480, 140]],
-            [[480, 190], [480, GND]],
-            [[570, RAIL], [570, 125]],   // rail down to the LED string anode
-            [[570, 175], [570, 210]],
-            [[570, 260], [570, GND]],
-            [[SW - 40, QY], [225, QY]]                   // PWM port into the gate
-        ],
-        dots: [[130, RAIL], [SW, RAIL], [480, RAIL], [570, RAIL]],
-        texts: [
-            { x: 315, y: 88, text: 'SW', size: 10, anchor: 'start', color: '#fbbf24' },
-            { x: 55, y: 340, text: 'Vout = VIN / (1 - D), so the string voltage is set by duty cycle, not by VIN.',
-              size: 10, anchor: 'start' },
-            { x: 55, y: 356, text: 'Rsense closes the loop on LED current - brightness is a current, never a voltage.',
-              size: 10, anchor: 'start' }
+    draw();
+
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('project-checks', {
+        lessonKey: 'm26l2',
+        items: [
+            "Budget the highest string voltage and minimum input",
+            "Check switch, diode and inductor stresses",
+            "Rate each sink for unequal forward drops",
+            "Measure current at the shortest pulse",
+            "Verify open and shorted string behaviour"
+        ]
+    });
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('project-quiz', {
+        exercises: [
+            { id: 'm26l2-q1', type: 'numeric', question: "Eight LEDs at 3.1 V need 1.2 V headroom. Find the rail.",
+              expected: 26, tolerance: 0.01, unit: 'V',
+              hint: "Add the headroom once.", solution: "24.8 V plus 1.2 V gives 26 V." },
+            { id: 'm26l2-q2', type: 'numeric', question: "Ideal duty in percent for 12 V to 26 V?",
+              expected: 53.846, tolerance: 0.01, unit: '%',
+              hint: "Use the voltage ratio.", solution: "100 × (1 − 12/26) ≈ 53.85%." },
+            { id: 'm26l2-q3', type: 'numeric', question: "Find power at 25.5 V and 60 mA.",
+              expected: 1.53, tolerance: 0.01, unit: 'W',
+              hint: "Convert mA to A.", solution: "25.5 × 0.06 gives 1.53 W." },
+            { id: 'm26l2-q4', type: 'numeric', question: "Six strings at 70 mA draw from 24 V. Find input current in mA at 8 V and 85% efficiency.",
+              expected: 1482.35, tolerance: 1, unit: 'mA',
+              hint: "Work back from 10.08 W.", solution: "10.08 W divided by 0.85 and 8 V gives 1.482 A." },
+            { id: 'm26l2-q5', type: 'numeric', question: "At 12 V, 50% duty and 500 kHz, find L for 30% ripple around 400 mA.",
+              expected: 100, tolerance: 0.1, unit: 'µH',
+              hint: "Ripple is 120 mA peak to peak.", solution: "12 V for 1 µs divided by 0.12 A gives 100 µH." },
+            { id: 'm26l2-q6', type: 'numeric', question: "At 200 Hz what is the on-time at 1% duty?",
+              expected: 50, tolerance: 0.1, unit: 'µs',
+              hint: "Find 1% of one period.", solution: "One percent of 5 ms is 50 µs." },
+            { id: 'm26l2-q7', type: 'numeric', question: "A converter delivers 8.96 W at 88% efficiency. Find its total loss.",
+              expected: 1.222, tolerance: 0.005, unit: 'W',
+              hint: "Subtract output power from input power.", solution: "The converter loses 1.22 W, shared among its components." }
         ]
     });
 })();
