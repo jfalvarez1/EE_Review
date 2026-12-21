@@ -17,54 +17,9 @@
     <div class="card">
         <h3>The Four Topologies at a Glance</h3>
 
-        <table class="data-table">
-            <thead>
-                <tr>
-                    <th>Topology</th>
-                    <th>Input Mix</th>
-                    <th>Output Sample</th>
-                    <th>Gain Type</th>
-                    <th>Z<sub>in</sub></th>
-                    <th>Z<sub>out</sub></th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr>
-                    <td><strong>Series-Shunt</strong></td>
-                    <td>Series (V)</td>
-                    <td>Shunt (V)</td>
-                    <td>Voltage gain (V/V)</td>
-                    <td>&uarr; (1+A&beta;)</td>
-                    <td>&darr; /(1+A&beta;)</td>
-                </tr>
-                <tr>
-                    <td><strong>Shunt-Series</strong></td>
-                    <td>Shunt (I)</td>
-                    <td>Series (I)</td>
-                    <td>Current gain (I/I)</td>
-                    <td>&darr; /(1+A&beta;)</td>
-                    <td>&uarr; (1+A&beta;)</td>
-                </tr>
-                <tr>
-                    <td><strong>Series-Series</strong></td>
-                    <td>Series (V)</td>
-                    <td>Series (I)</td>
-                    <td>Transconductance (I/V)</td>
-                    <td>&uarr; (1+A&beta;)</td>
-                    <td>&uarr; (1+A&beta;)</td>
-                </tr>
-                <tr>
-                    <td><strong>Shunt-Shunt</strong></td>
-                    <td>Shunt (I)</td>
-                    <td>Shunt (V)</td>
-                    <td>Transresistance (V/I)</td>
-                    <td>&darr; /(1+A&beta;)</td>
-                    <td>&darr; /(1+A&beta;)</td>
-                </tr>
-            </tbody>
-        </table>
-
-        <canvas id="topology-overview-canvas" width="500" height="400"></canvas>
+        <p>Read each row from input to output. The first word describes how signals combine at the input. The second tells you what is sampled at the load.</p>
+        <div class="ga-figure" id="topology-map"></div>
+        <p>For an ideal negative feedback network, a series connection raises the corresponding impedance by a factor 1 + T. A shunt connection divides it by 1 + T. Use the loaded forward stage as the starting point. With appreciable reverse transmission, solve the complete circuit.</p>
     </div>
 
     <div class="card">
@@ -235,9 +190,7 @@
             </div>
         </div>
 
-        <div class="canvas-wrap">
-            <canvas id="identify-topology-canvas" width="640" height="360"></canvas>
-        </div>
+        <div class="ga-figure" id="topology-choice"></div>
 
         <div class="kv">
             <div class="box"><div class="k">Topology</div><div class="v mono" id="topo-name">&mdash;</div></div>
@@ -348,70 +301,20 @@
 
     <script>
     (function() {
-        // Topology overview canvas
-        const overviewCanvas = document.getElementById('topology-overview-canvas');
-        if (overviewCanvas) {
-            const ctx = overviewCanvas.getContext('2d');
-            const w = overviewCanvas.width, h = overviewCanvas.height;
-
-            ctx.fillStyle = '#1a1a2e';
-            ctx.fillRect(0, 0, w, h);
-
-            // Draw 2x2 grid of topologies
-            const boxW = 220, boxH = 170;
-            const gap = 20;
-
-            const topos = [
-                { name: 'Series-Shunt', zin: '\u2191', zout: '\u2193', gain: 'V/V', color: '#4caf50' },
-                { name: 'Shunt-Shunt', zin: '\u2193', zout: '\u2193', gain: 'V/I', color: '#4fc3f7' },
-                { name: 'Shunt-Series', zin: '\u2193', zout: '\u2191', gain: 'I/I', color: '#ff9800' },
-                { name: 'Series-Series', zin: '\u2191', zout: '\u2191', gain: 'I/V', color: '#9c27b0' }
-            ];
-
-            topos.forEach((t, i) => {
-                const col = i % 2;
-                const row = Math.floor(i / 2);
-                const x = gap + col * (boxW + gap);
-                const y = gap + row * (boxH + gap);
-
-                // Box
-                ctx.strokeStyle = t.color;
-                ctx.lineWidth = 2;
-                ctx.strokeRect(x, y, boxW, boxH);
-
-                // Title
-                ctx.fillStyle = t.color;
-                ctx.font = 'bold 14px monospace';
-                ctx.textAlign = 'center';
-                ctx.fillText(t.name, x + boxW/2, y + 25);
-
-                // Details
-                ctx.fillStyle = '#fff';
-                ctx.font = '12px monospace';
-                ctx.textAlign = 'left';
-                ctx.fillText('Gain type: ' + t.gain, x + 20, y + 55);
-                ctx.fillText('Zin: ' + t.zin + ' (1+A\u03B2)', x + 20, y + 80);
-                ctx.fillText('Zout: ' + t.zout + ' (1+A\u03B2)', x + 20, y + 105);
-
-                // Simple block diagram
-                ctx.strokeStyle = '#666';
-                ctx.lineWidth = 1;
-                // Amplifier block
-                ctx.strokeRect(x + 80, y + 120, 60, 30);
-                ctx.fillStyle = '#666';
-                ctx.font = '10px monospace';
-                ctx.textAlign = 'center';
-                ctx.fillText('A', x + 110, y + 140);
-
-                // Input/output lines
-                ctx.beginPath();
-                ctx.moveTo(x + 40, y + 135);
-                ctx.lineTo(x + 80, y + 135);
-                ctx.moveTo(x + 140, y + 135);
-                ctx.lineTo(x + 180, y + 135);
-                ctx.stroke();
-            });
-        }
+        const map=GridArt, colors=map.INK;
+        document.getElementById('topology-map').innerHTML=map.svg(316,280,'Four input and output pairs and their gain units',
+            ...[
+                ['Series–shunt','Voltage gain','V → V'],
+                ['Shunt–shunt','Transimpedance','I → V'],
+                ['Shunt–series','Current gain','I → I'],
+                ['Series–series','Transconductance','V → I']
+            ].map(([name,kind,units],i)=>{
+                const y=10+67*i;
+                return map.rect(9,y,298,57,{color:colors.faint,fill:colors.fill,r:8})+
+                    map.text(24,y+23,name,{anchor:'start',bold:true,size:15})+
+                    map.text(24,y+44,kind,{anchor:'start',size:14,color:colors.soft})+
+                    map.text(251,y+34,units,{size:16,color:colors.wire});
+            }));
 
         // Topology calculator
         window.updateTopoCalc = function() {
@@ -591,10 +494,7 @@
 \n
 <script>
 (function () {
-    const canvas = document.getElementById('identify-topology-canvas');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const TEK = (window.AD && AD.TEK_COLORS) || {};
+    const chart = document.getElementById('topology-choice');
 
     // The four topologies, indexed by [input connection][output sampling].
     // Naming convention here is input-first, which is the one Razavi uses.
@@ -636,7 +536,7 @@
     function current() {
         const i = document.getElementById('topo-in').value;
         const o = document.getElementById('topo-out').value;
-        return { i: i, o: o, t: T[i + '|' + o] };
+        return { i: i || 'series', o: o || 'voltage', t: T[(i || 'series') + '|' + (o || 'voltage')] };
     }
 
     function update() {
@@ -651,66 +551,14 @@
     }
 
     function draw(s) {
-        const W = canvas.width, H = canvas.height;
-        ctx.fillStyle = TEK.bg || '#001a00';
-        ctx.fillRect(0, 0, W, H);
-
-        const padL = 150, padT = 70;
-        const cw = (W - padL - 30) / 2, ch = (H - padT - 40) / 2;
-
-        const cols = ['voltage', 'current'];   // output sampling
-        const rows = ['series', 'shunt'];      // input connection
-
-        ctx.font = '12px ui-sans-serif, system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillStyle = 'rgba(230,237,243,0.9)';
-        ctx.fillText('Output samples →', padL + cw, 26);
-        cols.forEach((c, j) => {
-            ctx.fillStyle = 'rgba(230,237,243,0.85)';
-            ctx.fillText(c === 'voltage' ? 'voltage (shunt at output)' : 'current (series at output)',
-                         padL + cw * (j + 0.5), 50);
-        });
-
-        ctx.save();
-        ctx.translate(22, padT + ch);
-        ctx.rotate(-Math.PI / 2);
-        ctx.textAlign = 'center';
-        ctx.fillStyle = 'rgba(230,237,243,0.9)';
-        ctx.fillText('Input adds →', 0, 0);
-        ctx.restore();
-
-        rows.forEach((r, i) => {
-            cols.forEach((c, j) => {
-                const x = padL + cw * j, y = padT + ch * i;
-                const on = (r === s.i && c === s.o);
-                const t = T[r + '|' + c];
-
-                ctx.fillStyle = on ? 'rgba(110,231,255,0.16)' : 'rgba(255,255,255,0.03)';
-                ctx.fillRect(x + 4, y + 4, cw - 8, ch - 8);
-                ctx.strokeStyle = on ? '#6ee7ff' : 'rgba(230,237,243,0.22)';
-                ctx.lineWidth = on ? 2.5 : 1;
-                ctx.strokeRect(x + 4, y + 4, cw - 8, ch - 8);
-
-                ctx.textAlign = 'center';
-                ctx.fillStyle = on ? '#6ee7ff' : 'rgba(230,237,243,0.55)';
-                ctx.font = (on ? 'bold ' : '') + '14px ui-sans-serif, system-ui, sans-serif';
-                ctx.fillText(t.name, x + cw / 2, y + ch / 2 - 14);
-                ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
-                ctx.fillStyle = on ? 'rgba(230,237,243,0.9)' : 'rgba(230,237,243,0.4)';
-                ctx.fillText(t.alt, x + cw / 2, y + ch / 2 + 6);
-                ctx.fillText('Zin ' + (t.zin.indexOf('raised') === 0 ? '↑' : '↓') +
-                             '   Zout ' + (t.zout.indexOf('raised') === 0 ? '↑' : '↓'),
-                             x + cw / 2, y + ch / 2 + 26);
-            });
-
-            ctx.save();
-            ctx.textAlign = 'right';
-            ctx.fillStyle = 'rgba(230,237,243,0.85)';
-            ctx.font = '12px ui-sans-serif, system-ui, sans-serif';
-            ctx.fillText(r === 'series' ? 'voltage in series' : 'current in parallel',
-                         padL - 12, padT + ch * (i + 0.5));
-            ctx.restore();
-        });
+        const A=GridArt, C=A.INK;
+        const v=s.i==='series', u=s.o==='voltage';
+        chart.innerHTML=A.svg(316,168,'Selected feedback connections and impedance changes',
+            A.box(12,12,128,57,['Input mix',v?'Series · V':'Shunt · I'],{size:14,color:C.wire}),
+            A.box(176,12,128,57,['Output sense',u?'Shunt · V':'Series · I'],{size:14,color:C.warn}),
+            A.line(141,40,175,40,{arrow:'end'}),
+            A.text(158,103,s.t.name,{size:16,bold:true,mark:s.i+'-'+s.o}),
+            A.text(158,134,'Zin '+(v?'↑':'↓')+'   Zout '+(u?'↓':'↑'),{size:16,color:C.wire}));
     }
 
     ['topo-in', 'topo-out'].forEach(id => {

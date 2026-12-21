@@ -122,4 +122,35 @@ for(const id of ['ia-gbw','ia-gain','ia-cload','ia-zo','tia-rf','tia-cd','tia-cf
         assert(plot.includes('data-mark="crossing"') && !/NaN|Infinity|undefined/.test(plot),id);
     }
 }
-console.log('Module 3: 16 circuit drawings, 3 signal paths, gain, photodiode and fault mutations passed.');
+// The original canvas put the two signs on the circle rim and drew no arrows.
+for (const n of [1,2,11]) assert(!/<canvas\b/.test(pages[n].html),'Legacy feedback canvas in 3-'+n);
+const fb=pages[1];
+for(const id of ['feedback-flow','feedback-sensitivity','feedback-bandwidth']) assert(fb.inner(id).includes('<svg'));
+assert(fb.inner('feedback-flow').includes('−') && fb.inner('feedback-flow').includes('+'));
+for(const m of ['sum','amplify','sample','return']) assert(fb.inner('feedback-flow').includes('data-mark="'+m+'"'));
+for(const db of [20,140,100]) for(const b of [0.001,1,0.1]){
+    fb.set('open-loop-gain',db);
+    fb.set('feedback-factor',b);
+    const m=fb.context.updateFeedbackCalc(),a=10**(db/20),g=1/(b+1/a);
+    close(m.gain,g,1e-9,'closed-loop gain');
+    close(m.sensitivity,g/a,1e-10,'fractional sensitivity');
+    close(m.bw,10*a/g,1e-6,'one-pole bandwidth');
+    assert(fb.text('open-loop-gain-val').includes(db+' dB'));
+    assert(fb.text('feedback-factor-val').includes(b.toFixed(3)));
+    assert(fb.inner('feedback-flow').includes(g.toFixed(3)));
+    for (const id of ['feedback-flow','feedback-sensitivity','feedback-bandwidth'])
+        assert.deepStrictEqual(faults(fb.inner(id)),[],id);
+}
+for (const i of ['series','shunt']) for (const o of ['current','voltage']) {
+    const top=pages[2];top.set('topo-in',i);top.set('topo-out',o);
+    const figure=top.inner('topology-choice');
+    assert(figure.includes('data-mark="'+i+'-'+o+'"'));
+    assert(figure.includes('Zin '+(i==='series'?'↑':'↓')+'   Zout '+(o==='current'?'↑':'↓')));
+    assert.deepStrictEqual(faults(figure),[]);
+}
+assert(pages[2].inner('topology-map').includes('Transconductance'));
+const svf=pages[11].inner('svf-flow');
+for (const id of ['high-pass','band-pass','low-pass','damping','restore'])
+    assert(svf.includes('data-mark="'+id+'"'));
+assert(pages[11].html.includes('6275') && !pages[11].html.includes('6267'));
+console.log('Module 3: circuit nets, feedback paths, topology choices, gain, photodiode and fault mutations passed.');
