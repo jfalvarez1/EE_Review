@@ -70,4 +70,24 @@ has(branches,[[264,30],[264,39]]);
 has(branches,[[264,89],[264,233],[183,233]]);
 for(const y of [142,268]) has(branches,[[123,y],[143,y]]);
 assert(lesson(18).includes('mosfet-plan.svg') && lesson(18).includes('mosfet-drain.svg'));
+{
+    const p=require('./test-diagram-geometry').render('lessons/module-06/lesson-24.html',undefined,true);
+    const el=id=>p.document.getElementById('sel-'+id);
+    const change=(id,v)=>{el(id).value=String(v);el(id)._listeners.get('input').forEach(f=>f());};
+    assert(el('trade').innerHTML.includes('300 mΩ'));
+    for(const khz of [0,50,200,1000]){
+        change('slide',khz);
+        assert.equal(Number(el('fsw').value),khz);
+        assert.equal(el('ptotal').textContent,(1+.0027*khz).toFixed(2)+' W');
+        assert.equal(el('device').textContent,(1+.0024*khz).toFixed(2)+' W');
+        assert.equal(el('pgate').textContent,(.30*khz).toFixed(1)+' mW');
+        assert.equal((el('bars').innerHTML.match(/data-mark="loss"/g)||[]).length,3);
+    }
+    change('edge',0);
+    assert.equal(el('psw').textContent,'0.0 mW');
+    change('fsw',0);change('id',0);
+    assert.equal(el('ptotal').textContent,'0.00 W');
+    change('rdson',-1);
+    assert.equal(el('ptotal').textContent,'—');
+}
 console.log('PASS - MOSFET pins, common gate, SOA panels, switch references and body diodes.');

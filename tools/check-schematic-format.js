@@ -188,8 +188,20 @@ function classify(block) {
     return { ink, reasons };
 }
 
+// HTML parsing exits SVG on an HTML formatting tag. The remaining shapes
+// can become HTML siblings while the first few labels still look valid.
+const htmlBreakout=/<(?:b|big|blockquote|body|br|center|code|dd|div|dl|dt|em|embed|h[1-6]|head|hr|i|img|li|listing|menu|meta|nobr|ol|p|pre|ruby|s|small|span|strong|strike|sub|sup|table|tt|u|ul|var)(?:\s|>|\/)/i;
+function checkInlineMarkup(src,name) {
+    for (const b of svgBlocks(src)) {
+        const nested=b.markup.replace(/<!--[\s\S]*?-->/g,'').replace(/<foreignObject\b[\s\S]*?<\/foreignObject>/gi,'');
+        const hit=nested.match(htmlBreakout);
+        if(hit) throw Error(name+' contains '+hit[0]+' in a drawing. Use SVG text or a tspan.');
+    }
+}
+
 function scan(file) {
     const src = fs.readFileSync(file, 'utf8');
+    checkInlineMarkup(src,rel(file));
     const hits = [];
     for (const b of svgBlocks(src)) {
         const c = classify(b.markup);
