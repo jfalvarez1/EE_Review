@@ -69,7 +69,7 @@ function visible(id) {
     return [page, ...said, ...pictures].join(' \n ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&[a-z]+;/g, '-').replace(/\s+/g, ' ');
 }
 
-const ids = Array.from({ length: 21 }, (_, i) => String(i).padStart(2, '0')), text = ids.map(visible);
+const ids = fs.readdirSync(DIR).flatMap(file => /^lesson-(\d+)\.html$/.exec(file)?.slice(1) || []).sort((a,b)=>Number(a)-Number(b)), text = ids.map(visible);
 const missing = [], list = process.argv.includes('--list');
 let used = 0;
 for (const [short, long] of Object.entries(TERMS)) {

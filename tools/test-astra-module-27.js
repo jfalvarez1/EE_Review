@@ -93,7 +93,8 @@ const checks = [
     "phase-by-phase impedances",
     "on or off",
     "IEC 61010-2-030:2023",
-    "assumptions aloud"
+    "assumptions aloud",
+    "lossless load split"
 ];
 const cases = [
     [[0, 1200], [60, 600], [90, 0]], // Real power
@@ -117,6 +118,7 @@ const cases = [
     [[0, 25], [12, 62.5], [24, 100]], // Mean copper loss
     [[1, 0.852071], [12, 3], [24, 2.666667]], // Power in a model load
     [[0, 0], [30, 500], [90, 1000]], // Peak transfer and actual flow
+    [[0, 0], [30, 12], [120, 48]], // MWh interrupted at 24 MW
 ];
 
 for (const [n, points] of cases.entries()) {
@@ -137,7 +139,7 @@ for (const [n, points] of cases.entries()) {
             const picture = L.inner(id + '-graph');
             const mark = picture.match(/<circle [^>]*data-mark="answer"[^>]*>/)[0];
             const line = L.text(id + '-answer');
-            const precision = [1, 1, 1, 2, 2, 2, 3, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 2, 2, 1][n];
+            const precision = [1, 1, 1, 2, 2, 2, 3, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 2, 2, 1, 1][n];
             close(number(line), y, 0.5 * 10 ** -precision + 1e-6, file + ' at ' + x);
             close(+attr(mark, 'cx'), 64 + 214 * (x - points[0][0]) / (points[2][0] - points[0][0]), 0.01, 'horizontal position');
             close(+attr(mark, 'cy'), 150 - 108 * (y - bottom) / (top - bottom), 0.015, 'vertical position');
@@ -173,7 +175,28 @@ check('source limits', () => {
     assert(l.html.includes('Markings fit') && l.html.includes('if shorted'));
     assert(!/quenching it in under a millisecond|a glass fuse works fine/.test(l.html));
 });
+check('Texas station loading and the event log', () => {
+    const l=open(21);
+    for (const term of ['AEP Texas','SWEPCO','SCADA','RTU','regional planning','station battery','fault current','5 December 2025']) {
+        assert(l.html.includes(term),'missing '+term);
+    }
+    for(const p of [6,24,36])for(const cos of [0.8,0.95,1]) {
+        l.set('tx-load',p); l.set('tx-pf',cos);
+        close(number(l.text('tx-mva')),p/cos,0.051,'MVA');
+        close(number(l.text('tx-amps')),1000*p/(Math.sqrt(3)*12.47*cos),0.51,'total current');
+        close(number(l.text('tx-share')),p/cos*100/60,0.051,'normal loading');
+        close(number(l.text('tx-single')),p/cos*100/30,0.051,'outage loading');
+        assert(l.text('tx-verdict').includes(p/cos>30?'exceeds':'within'));
+        assert(!/NaN|undefined|Infinity/.test(l.inner('tx-n1')));
+    }
+    for(const [stage,device,flow] of [[0,'Closed','Serving'],[1,'Closed','Fault'],[2,'Open','Interrupted'],[3,'Open','Interrupted'],[4,'Open','Partly restored']]){
+        l.set('tx-event',stage);
+        assert.equal(l.text('tx-position'),device);
+        assert.equal(l.text('tx-service'),flow);
+        assert(l.inner('tx-replay').includes(flow));
+    }
+});
 if (failures.length) {
     console.error(failures.join('\n'));
     process.exitCode = 1;
-} else console.log('Module 27: 21 self-paced predictions, 63 plotted cases, chart disposal and scope checks passed.');
+} else console.log('Module 27: 22 self-paced predictions, 66 plotted cases, station loading, event sequence, chart disposal and scope checks passed.');

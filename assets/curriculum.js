@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 30 Modules, 423 Lessons, in teaching order.
+ * 30 Modules, 424 Lessons, in teaching order.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -2622,6 +2622,12 @@ const CURRICULUM = {
                     title: 'Interview Prep — Power Systems',
                     description: 'The whole module as it gets asked on a whiteboard',
                     topics: ['%Z is the fault current', 'P with angle, Q with magnitude', 'Why 765 kV, with numbers', 'What limits a line']
+                },
+                {
+                    id: 21,
+                    title: 'How the Power Grid Works in Texas',
+                    description: 'Follow a neighborhood from a Texas substation to a meter and replay a feeder fault',
+                    topics: ['ERCOT and AEP Texas', 'Transmission planning and N−1', 'Protection and control', 'SCADA and distribution automation']
                 }
             ]
         },

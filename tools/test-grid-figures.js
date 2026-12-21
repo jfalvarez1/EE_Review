@@ -151,7 +151,9 @@ if (require.main === module) {
         if (good.length || !bad.some(f => /runs through "line"/.test(f))) { console.error('FAIL - circuit symbols are measured wrongly: ' + JSON.stringify({ good, bad })); process.exit(1); }
     }
     const wanted = process.argv.slice(2).map(s => s.padStart(2, '0'));
-    const all = Array.from({ length: 21 }, (_, i) => String(i).padStart(2, '0')).filter(id => !wanted.length || wanted.includes(id));
+    const available = fs.readdirSync(DIR).flatMap(file => /^lesson-(\d+)\.html$/.exec(file)?.slice(1) || []).sort((a,b)=>Number(a)-Number(b));
+    for (const id of wanted) if (!available.includes(id)) throw Error('Missing lesson 27-'+id);
+    const all = available.filter(id => !wanted.length || wanted.includes(id));
     let figures = 0, wrong = 0, pictures = 0;
     for (const id of all) {
         let result;
@@ -181,6 +183,6 @@ if (require.main === module) {
         if (!what.test(fs.readFileSync(path.join(path.dirname(__dirname), file), 'utf8'))) { wrong++; console.error(`${file} does not load assets/grid-art.js`); }
     if (pictures && !/pdn\|protocol\|grid/.test(fs.readFileSync(path.join(__dirname, 'build-standalone.js'), 'utf8'))) { wrong++; console.error('tools/build-standalone.js does not pack assets/figures/grid'); }
     if (wrong) { console.error(`FAIL - ${wrong} faults in ${figures} figures.`); process.exit(1); }
-    if (!figures && !wanted.length) { console.error('FAIL - no figures found.'); process.exit(1); }
+    if (!figures) { console.error('FAIL - no figures found.'); process.exit(1); }
     console.log(`PASS - ${figures} grid figures: labels inside, apart, clear of lines and readable on a phone.`);
 }
