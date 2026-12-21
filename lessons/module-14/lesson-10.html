@@ -123,6 +123,8 @@
     <div class="card">
         <h3>Sequencing Circuit</h3>
         <div id="seq-schematic"></div>
+        <p>Enable the 1.0 V core first, then the 1.8 V interface and finally the 3.3 V peripherals. PG1 holds EN2 low until the first rail is ready. After release, R charges C from a valid pull-up rail. The next power-good output can enable the third rail. Verify the actual shutdown order separately.</p>
+        <p>Starting at zero with negligible leakage, delay to threshold Vth is −RC ln(1 − Vth/Vpull). For half the final voltage, 100 kΩ and 100 nF give 6.93 ms. The time constant is 10 ms. Include threshold spread, tolerances, off-state pin limits and the permitted discharge current into PG1. See <a href="https://www.ti.com/document-viewer/lit/html/SSZTA52/GUID-7019C842-AC3D-442E-BDEF-03605D261433" target="_blank" rel="noopener">TI, power-good pull-up behaviour</a>.</p>
     </div>
 
         <div class="card">
@@ -365,81 +367,26 @@
     // Schematic
     function drawSchematic() {
         const container = document.getElementById('seq-schematic');
-        const svg = new SchematicSVG(700, 240);
-
-        svg.text(50, 25, 'PGOOD Daisy Chain Sequencing:', {fontSize: 12, fill: '#4af'});
-
-        // First regulator
-        svg.rect(50, 50, 80, 60, {fill: 'none', stroke: '#888'});
-        svg.text(90, 75, 'VREG1', {fontSize: 10});
-        svg.text(90, 90, '1.0V', {fontSize: 9});
-
-        svg.wire([[50, 70], [30, 70]]);
-        svg.text(20, 65, 'Vin', {fontSize: 9});
-
-        svg.wire([[130, 70], [160, 70]]);
-        svg.text(145, 60, '1.0V', {fontSize: 9});
-
-        // PGOOD output
-        svg.wire([[130, 90], [170, 90]]);
-        svg.text(140, 100, 'PGOOD', {fontSize: 8});
-
-        // RC delay to second regulator
-        svg.wire([[170, 90], [190, 90]]);
-        svg.resistor(210, 90, {horizontal: true});
-        svg.text(210, 80, 'R', {fontSize: 9});
-        svg.wire([[230, 90], [250, 90]]);
-
-        svg.wire([[240, 90], [240, 110]]);
-        svg.capacitor(240, 125, {horizontal: false});
-        svg.text(255, 125, 'C', {fontSize: 9});
-        svg.wire([[240, 145], [240, 160]]);
-        svg.ground(240, 160);
-
-        // Second regulator
-        svg.rect(270, 50, 80, 60, {fill: 'none', stroke: '#888'});
-        svg.text(310, 75, 'VREG2', {fontSize: 10});
-        svg.text(310, 90, '1.8V', {fontSize: 9});
-
-        svg.wire([[250, 90], [270, 75]]);
-        svg.text(260, 65, 'EN', {fontSize: 8});
-
-        svg.wire([[270, 70], [200, 70], [200, 50], [130, 50], [130, 70]]);
-
-        svg.wire([[350, 70], [380, 70]]);
-        svg.text(365, 60, '1.8V', {fontSize: 9});
-
-        // PGOOD to third
-        svg.wire([[350, 90], [410, 90]]);
-
-        // Third regulator
-        svg.rect(430, 50, 80, 60, {fill: 'none', stroke: '#888'});
-        svg.text(470, 75, 'VREG3', {fontSize: 10});
-        svg.text(470, 90, '3.3V', {fontSize: 9});
-
-        svg.wire([[410, 90], [430, 75]]);
-        svg.text(420, 65, 'EN', {fontSize: 8});
-
-        svg.wire([[430, 70], [400, 70], [400, 50], [350, 50], [350, 70]]);
-
-        svg.wire([[510, 70], [540, 70]]);
-        svg.text(525, 60, '3.3V', {fontSize: 9});
-
-        // Final PGOOD
-        svg.wire([[510, 90], [560, 90]]);
-        svg.text(570, 95, 'System PGOOD', {fontSize: 9});
-
-        // Notes
-        svg.text(50, 150, 'Timing:', {fontSize: 11, fill: '#4af'});
-        svg.text(50, 170, 't1 = VREG1 soft start', {fontSize: 9, fill: '#888'});
-        svg.text(50, 185, 't2 = R×C delay + VREG2 soft start', {fontSize: 9, fill: '#888'});
-        svg.text(50, 200, 't3 = VREG2 PGOOD + VREG3 soft start', {fontSize: 9, fill: '#888'});
-
-        svg.text(350, 150, 'RC delay:', {fontSize: 11, fill: '#fa4'});
-        svg.text(350, 170, 'tdelay ≈ 0.7 × R × C', {fontSize: 9, fill: '#888'});
-        svg.text(350, 185, 'For 10ms: R=100k, C=100nF', {fontSize: 9, fill: '#888'});
-
-        container.innerHTML = svg.render();
+        if (!container || typeof ComponentModels === 'undefined') return;
+        container.innerHTML = ComponentModels.diagram({
+            width: 316, height: 236, title: "Open-drain power good with pull-up and enable delay",
+            parts: [
+                {key: "vcc", x: 92, y: 26, label: "Pull-up rail", labelPos: "right"},
+                {key: "resistor", x: 92, y: 77, label: "R", labelPos: "right", rotate: 90},
+                {key: "port", x: 32, y: 123, label: "PG1", labelPos: "top", rotate: 180},
+                {key: "port", x: 277, y: 123, label: "EN2", labelPos: "top"},
+                {key: "capacitor", x: 181, y: 162, label: "C", labelPos: "right", rotate: 90},
+                {key: "ground", x: 181, y: 214}
+            ],
+            wires: [
+                [[92,36], [92,52]],
+                [[92,102], [92,123]],
+                [[47,123], [262,123]],
+                [[181,123], [181,137]],
+                [[181,187], [181,204]]
+            ],
+            dots: [[92,123],[181,123]]
+        });
     }
 
     // Checklist
@@ -466,9 +413,9 @@
         new ExerciseWidget('seq-exercises', {
             exercises: [
                 {
-                    question: 'FPGA requires Vcore up before Vio with 5ms minimum delay. Soft start is 2ms. What RC delay needed?',
+                    question: 'Vio must start 5 ms after the Vcore enable command. Vcore power-good releases after exactly 2 ms. How much additional delay is needed?',
                     answer: '3ms',
-                    solution: 'Total delay needed: 5ms. Soft start provides 2ms. RC delay = 5ms - 2ms = 3ms. Use R=43k, C=100nF gives t=0.7×43k×100n=3ms.'
+                    solution: 'Subtract 2 ms from 5 ms. A nominal 43 kΩ with 100 nF reaches half the pull-up voltage in 2.98 ms, slightly too soon for a guaranteed minimum. Check worst-case timing.'
                 },
                 {
                     question: 'Ratiometric tracking requires V1/V2 = 0.556 at all times. V1=1.0V, V2=1.8V. Is the ratio maintained?',
@@ -513,7 +460,7 @@
             {
                 title: 'Method 1: PGOOD Daisy Chain',
                 color: TEK.ch1,
-                items: ['Simple, low cost', 'Uses PGOOD → EN chain', 'Delay = soft start time'],
+                items: ['Simple, low cost', 'Uses PGOOD → EN chain', 'Delay includes PG timing'],
                 diagram: 'daisy'
             },
             {
