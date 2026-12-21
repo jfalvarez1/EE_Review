@@ -1,588 +1,221 @@
-<!-- Module 8, Lesson 5: Sample and Hold Circuits -->
 <div class="lesson-content" data-module="8" data-lesson="5">
-
     <div class="card">
         <h2>Sample and Hold Circuits</h2>
-        <p>Sample and Hold (S/H) circuits capture an analog voltage at a precise moment and hold it steady for processing. They're essential for ADC interfaces where the input must remain stable during conversion.</p>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Acquisition Time</div>
-                <div class="v">Time to capture input to accuracy</div>
-            </div>
-            <div class="box">
-                <div class="k">Hold Droop</div>
-                <div class="v">Voltage decay during hold</div>
-            </div>
-            <div class="box">
-                <div class="k">Aperture Jitter</div>
-                <div class="v">Timing uncertainty at sample</div>
-            </div>
-            <div class="box">
-                <div class="k">Feedthrough</div>
-                <div class="v">Input coupling during hold</div>
-            </div>
-        </div>
-
-        <div class="notice">
-            <strong>Key Insight:</strong> The fundamental trade-off is capacitor size: large C means low droop but slow acquisition; small C gives fast acquisition but high droop. Aperture jitter becomes critical at high frequencies—1ns jitter at 1MHz causes 0.6% error.
-        </div>
-    </div>
-
-    <div class="card">
-        <h3>Interactive: S/H Performance Analysis</h3>
-
+        <div id="picture-1"></div>
+        <p>In track mode a closed switch charges a hold capacitor C through the source and switch resistance R. During hold the switch opens. A high input impedance buffer reads the stored voltage. For a step, the fraction still missing after t seconds is exp(−t/RC).</p>
         <div class="controls">
-            <div class="c3">
-                <label for="sh-cap">Hold Capacitor (F)</label>
-                <input type="text" id="sh-cap" value="100p">
-            </div>
-            <div class="c3">
-                <label for="sh-ron">Switch R<sub>ON</sub> (Ω)</label>
-                <input type="text" id="sh-ron" value="100">
-            </div>
-            <div class="c3">
-                <label for="sh-ib">Buffer I<sub>B</sub> (A)</label>
-                <input type="text" id="sh-ib" value="1p">
-            </div>
-            <div class="c3">
-                <label for="sh-thold">Hold Time (s)</label>
-                <input type="text" id="sh-thold" value="10u">
-            </div>
+            <label for="sh-cap">Hold capacitance (pF) <input type="range" id="sh-cap" min="20" max="500" step="10" value="100"><span id="sh-cap-val" class="range-value"></span></label>
+            <label for="sh-ron">Total charging resistance (Ω) <input type="range" id="sh-ron" min="10" max="500" step="10" value="100"><span id="sh-ron-val" class="range-value"></span></label>
         </div>
-
-        <div class="canvas-wrap">
-            <canvas id="sh-canvas" width="980" height="320"></canvas>
+        <div class="kv" aria-live="polite">
+            <div class="box">RC time constant <strong id="tau"></strong></div>
+            <div class="box">Time to 0.01% error <strong id="acquire"></strong></div>
+            <div class="box">Time to half a 12-bit step <strong id="halfbit"></strong></div>
         </div>
-
-        <div class="kv">
-            <div class="box">
-                <div class="k">Acquisition Time</div>
-                <div class="v mono" id="sh-tacq">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Droop Rate</div>
-                <div class="v mono" id="sh-droop">—</div>
-            </div>
-            <div class="box">
-                <div class="k">Total Droop</div>
-                <div class="v mono" id="sh-totaldroop">—</div>
-            </div>
-            <div class="box">
-                <div class="k">12-bit Accuracy</div>
-                <div class="v mono" id="sh-accuracy">—</div>
-            </div>
-        </div>
+        <p><strong>Try it.</strong> Set 50 Ω and 200 pF. The time constant is 10 ns. Reaching 0.01% of a full step takes about 92.1 ns.</p>
+        <details><summary>Which accuracy is tighter?</summary><p>For an ideal 12-bit converter one least significant bit (LSB) spans 1/4096 of the range. Half a step is 1/8192 or about 0.0122%. <strong>Holds when</strong> a single pole dominates. <strong>Breaks when</strong> the driver slew-limits. Check large-signal settling with the actual load.</p></details>
     </div>
 
     <div class="card">
-        <h3>Sample and Hold Circuit</h3>
-        <div id="sh-schematic"></div>
-    </div>
-
-    <div class="card">
-        <h3>Error Sources</h3>
-
-        <table class="table">
-            <tr>
-                <th>Error</th>
-                <th>Cause</th>
-                <th>Mitigation</th>
-            </tr>
-            <tr>
-                <td>Acquisition Time</td>
-                <td>R<sub>ON</sub> × C time constant</td>
-                <td>Lower R<sub>ON</sub>, smaller C</td>
-            </tr>
-            <tr>
-                <td>Hold Droop</td>
-                <td>Buffer input bias current</td>
-                <td>FET-input buffer, larger C</td>
-            </tr>
-            <tr>
-                <td>Aperture Jitter</td>
-                <td>Clock timing uncertainty</td>
-                <td>Low-jitter clock, sample at zero-crossing</td>
-            </tr>
-            <tr>
-                <td>Charge Injection</td>
-                <td>Switch capacitance dumps charge</td>
-                <td>Bottom-plate sampling, cancellation</td>
-            </tr>
-            <tr>
-                <td>Feedthrough</td>
-                <td>Switch parasitic capacitance</td>
-                <td>Lower C<sub>off</sub>, guard ring</td>
-            </tr>
-        </table>
-
-        <div class="warn">
-            <strong>Charge Injection:</strong> When the switch opens, charge stored on its parasitic capacitance injects onto the hold capacitor, causing a voltage step. This is proportional to C<sub>switch</sub>/C<sub>hold</sub>—use large C<sub>hold</sub> or cancellation techniques.
+        <h3>Follow the stored charge</h3>
+        <div id="picture-2"></div>
+        <p>A constant net current I leaving the node removes charge I t. Voltage falls by I t/C. Include buffer bias, switch leakage, board leakage and dielectric effects in a real error budget. The sign can reverse.</p>
+        <div class="controls">
+            <label for="sh-ib">Net current leaving (pA) <input type="range" id="sh-ib" min="1" max="200" step="1" value="10"><span id="sh-ib-val" class="range-value"></span></label>
+            <label for="sh-thold">Hold interval (µs) <input type="range" id="sh-thold" min="1" max="100" step="1" value="20"><span id="sh-thold-val" class="range-value"></span></label>
         </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Fall rate <strong id="rate"></strong></div>
+            <div class="box">Voltage lost <strong id="droop"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> At 10 pA, 100 pF and 20 µs, the fall rate is 0.1 V/s. Multiply by 0.000020 s. The result is 0.000002 V, or 2 µV.</p>
+        <details><summary>When does doubling C help?</summary><p>It halves the droop at fixed leakage. It also doubles the ideal acquisition time. Changing C can change the available settling margin.</p></details>
     </div>
 
     <div class="card">
-        <h3>Aperture Jitter Error</h3>
-        <canvas id="aperture-jitter-canvas" width="900" height="300"></canvas>
+        <h3>Separate the step from the slope</h3>
+        <div id="picture-3"></div>
+        <p>A switch edge can put a net charge Q onto the isolated node. Its immediate voltage step is Q/C. Clock feedthrough couples a clock transition through parasitic capacitance. Compare the net step and subsequent droop with a 2 V full-scale range.</p>
+        <div class="controls">
+            <label for="sh-q">Net charge magnitude (pC) <input type="range" id="sh-q" min="0" max="1" step="0.01" value="0.1"><span id="sh-q-val" class="range-value"></span></label>
+        </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Edge step magnitude <strong id="jump"></strong></div>
+            <div class="box">Half LSB at 12 bits <strong id="allowance"></strong></div>
+            <div class="box">Step plus droop <strong id="budget"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> At 100 pF, 0.1 pC produces a 1 mV step. Compare it with the 2 µV droop. Improve the larger error first.</p>
+        <details><summary>Can the errors simply cancel?</summary><p>A positive step and a downward drift may cancel at one instant. Use a worst-case sum of magnitudes unless signs and timing are controlled. The screen excludes acquisition error and noise.</p></details>
     </div>
 
-        <div class="card">
+    <div class="card">
+        <h3>Uncertainty in the sampling instant</h3>
+        <div id="picture-4"></div>
+        <p>Aperture delay is a systematic timing shift. Aperture jitter describes random variation in that instant. For a sine and small independent RMS timing error σt, jitter alone limits signal-to-noise ratio to approximately −20 log₁₀(2πfσt) dB.</p>
+        <div class="controls">
+            <label for="sh-fin">Input frequency (MHz) <input type="range" id="sh-fin" min="0.1" max="5" step="0.1" value="1"><span id="sh-fin-val" class="range-value"></span></label>
+            <label for="sh-jit">Total RMS timing uncertainty (ps) <input type="range" id="sh-jit" min="1" max="1000" step="1" value="1000"><span id="sh-jit-val" class="range-value"></span></label>
+        </div>
+        <div class="kv" aria-live="polite">
+            <div class="box">Jitter-only SNR <strong id="jitter"></strong></div>
+            <div class="box">RMS error relative to RMS signal <strong id="fraction"></strong></div>
+        </div>
+        <p><strong>Try it.</strong> With 1 MHz and 1000 ps, expect about 44 dB. Reduce timing uncertainty by ten. The SNR improves by 20 dB.</p>
+        <details><summary>Why does the zero crossing matter?</summary><p>First-order voltage error is local slope times time error. Slope is steepest at a sine zero crossing. Use the actual derivative for other inputs. Add independent clock and aperture jitter in quadrature. Periodic timing modulation can produce discrete spurs.</p></details>
+    </div>
+
+    <div class="card">
         <h3>Build it in Circuit Toy</h3>
-        <p>The interactives above are models with the physics written into them.
-        To put this circuit in front of a real solver, build it in
-        <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a>
-        from the table below. Node names are just labels &mdash; anything
-        sharing a name is one wire.</p>
-
-        <p><strong>Sample and Hold Circuit</strong></p>
-
+        <p>Use <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> for this simulation. Repeated node names share one wire. Model a hold node directly. Use a switch closed by logic high, with negligible leakage in hold and on-resistance much smaller than the external 100 Ω in track. Probe the capacitor without a load.</p>
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
                 <tbody>
-                    <tr><td class="mono">VIN</td><td>Voltage source</td><td>sine 2&nbsp;V amplitude at 1&nbsp;kHz</td><td>from <span class="mono">input</span> to ground</td></tr>
-                    <tr><td class="mono">VCLK</td><td>Voltage source</td><td>pulse 5&nbsp;V to 0&nbsp;V, period 10&nbsp;&micro;s</td><td>from <span class="mono">clk</span> to ground</td></tr>
-                    <tr><td class="mono">VCC</td><td>Voltage source</td><td>5&nbsp;V DC</td><td>from <span class="mono">vcc</span> to ground</td></tr>
-                    <tr><td class="mono">X1</td><td>Block (sample and hold)</td><td><span class="mono">Sub-Circuit</span></td><td>pins <span class="mono">input</span>, <span class="mono">output</span>, <span class="mono">clk</span>, <span class="mono">vcc</span>, ground</td></tr>
+                    <tr><td>Vin</td><td>Voltage source</td><td>pulse 1 V to 3 V, period 20 µs, 50% duty</td><td>from input to ground</td></tr>
+                    <tr><td>R1</td><td>Resistor</td><td>100 Ω</td><td>between input and drive</td></tr>
+                    <tr><td>Vclk</td><td>Voltage source</td><td>pulse 0 V to 5 V, period 10 µs, 5 µs high</td><td>from clk to ground</td></tr>
+                    <tr><td>S1</td><td>Analog Switch</td><td>Analog Switch</td><td>pins drive, hold, clk</td></tr>
+                    <tr><td>Ch</td><td>Capacitor</td><td>100 pF</td><td>between hold and ground</td></tr>
                 </tbody>
             </table>
         </div>
-
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 50&nbsp;&micro;s in steps of 100&nbsp;ns.</p>
-        <p><strong>What to watch:</strong> <span class="mono">V(input)</span>, <span class="mono">V(output)</span>, <span class="mono">V(clk)</span>.</p>
-
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
+        <p>Start both pulse trains high. Plot input, clk and hold for 40 µs with a maximum step of 1 ns. Zoom in on the start of a track interval. After 100 ns the ideal residual on a 2 V step is about 91 µV.</p>
+        <p>Delay the input transition by 7 µs. During hold the stored voltage should persist until the next high clock. Check the actual off resistance if a slope appears.</p>
     </div>
 
     <div class="card">
-        <h3>Verification Checklist</h3>
-        <div id="checklist-container"></div>
+        <h3>Design checklist</h3>
+        <div id="debug-checks"></div>
     </div>
-
     <div class="card">
-        <h3>Practice Exercises</h3>
-        <div id="exercise-container"></div>
+        <h3>Practice exercises</h3>
+        <div id="debug-quiz"></div>
     </div>
-
+    <div class="sources">
+        <h3>Sources</h3>
+        <ul>
+            <li><a href="https://www.analog.com/media/en/training-seminars/tutorials/MT-090.pdf" target="_blank" rel="noopener">Analog Devices MT-090, sample-and-hold amplifiers</a></li>
+            <li><a href="https://www.ti.com/lit/an/snoa223/snoa223.pdf" target="_blank" rel="noopener">TI SNOA223, specifications of sample-and-hold amplifiers</a></li>
+            <li><a href="https://www.analog.com/en/resources/app-notes/an-1024.html" target="_blank" rel="noopener">Analog Devices AN-1024, switch and multiplexer settling</a></li>
+            <li><a href="https://www.analog.com/en/resources/analog-dialogue/articles/ask-the-applications-engineer-26.html" target="_blank" rel="noopener">Analog Devices, Ask the Applications Engineer 26, switch charge injection</a></li>
+            <li><a href="https://www.analog.com/media/en/training-seminars/tutorials/mt-007.pdf" target="_blank" rel="noopener">Analog Devices MT-007, aperture uncertainty and jitter</a></li>
+        </ul>
+    </div>
 </div>
 
 <script>
-(function() {
-    const canvas = document.getElementById('sh-canvas');
-    const ctx = canvas.getContext('2d');
-    const TEK = AD.TEK_COLORS;
-
-    function update() {
-        const cap = AD.parseValue(document.getElementById('sh-cap').value) || 100e-12;
-        const ron = AD.parseValue(document.getElementById('sh-ron').value) || 100;
-        const ib = AD.parseValue(document.getElementById('sh-ib').value) || 1e-12;
-        const thold = AD.parseValue(document.getElementById('sh-thold').value) || 10e-6;
-
-        // Acquisition time (to 0.01% = 9 time constants)
-        const tacq = 9 * ron * cap;
-
-        // Droop rate (V/s)
-        const droopRate = ib / cap;
-
-        // Total droop during hold
-        const totalDroop = droopRate * thold;
-
-        // 12-bit accuracy check (LSB at 3.3V = 0.8mV)
-        const lsb12 = 3.3 / 4096;
-        const accuracy = totalDroop < lsb12 ? 'OK' : 'Excessive droop';
-        const accuracyColor = totalDroop < lsb12 ? 'var(--ok)' : 'var(--bad)';
-
-        document.getElementById('sh-tacq').textContent = AD.fmtUnit(tacq, 's');
-        document.getElementById('sh-droop').textContent = AD.fmtUnit(droopRate, 'V/s');
-        document.getElementById('sh-totaldroop').textContent = AD.fmtUnit(totalDroop, 'V');
-        document.getElementById('sh-accuracy').textContent = accuracy;
-        document.getElementById('sh-accuracy').style.color = accuracyColor;
-
-        plotSHWaveform(cap, ron, ib, thold, tacq);
+(function () {
+    'use strict';
+    if (!window.GridArt || !window.ComponentModels) return;
+    const A = window.GridArt, K = A.INK;
+    const el = id => document.getElementById(id);
+    const v = id => +el(id).value;
+    const put = (id, s) => { el(id).textContent = s; };
+    const show = (id, x, unit) => put(id, Number(x.toPrecision(6)) + ' ' + unit);
+    const panel = (svg, title, text) => ({ svg, title, text });
+    const view = (i, ...items) => A.panels('picture-' + i, items);
+    const art = (title, ...marks) => A.svg(300, 180, title, ...marks);
+    const txt = (x, y, s, color = K.text) => A.text(x, y, s, { size: 14, color });
+    const line = (a, b, x, y, color = K.wire, arrow) => A.line(a, b, x, y, { color, width: 2, arrow });
+    const block = (x, y, w, h, color = K.steel) => A.rect(x, y, w, h, { color, fill: K.fill });
+    const disk = (x, y, r, color) => A.circle(x, y, r, { fill: color });
+    const clip = x => Math.min(1, Math.max(0, x));
+    const pi=Math.PI, db=x=>10*Math.log10(x), ratio=d=>10**(d/10);
+    const round=x=>Number(x.toPrecision(4));
+    // Normalised horizontal and vertical coordinates. Labels give the physical scales.
+    function plot(title, left, right, low, high, curve, at) {
+        const X = t => 55 + 218*t, Y = t => 138 - 96*clip(t);
+        const points = Array.from({length: 101}, (_,i) => [X(i/100), Y(curve(i/100))]);
+        return art(title, txt(150,20,title), line(55,39,55,138,K.steel), line(55,138,278,138,K.steel),
+            txt(26,48,high,K.soft), txt(26,142,low,K.soft), txt(62,163,left), txt(243,163,right),
+            A.poly(points,{color:K.wire,width:2.5}), disk(X(at),Y(curve(at)),5,K.warn));
+    }
+    // Keep the stages in signal order on a narrow screen.
+    function flow(title, stages) {
+        return art(title, stages.map((name,i)=>[
+            block(21,9+61*i,258,38,i===1?K.wire:K.steel), txt(150,33+61*i,name),
+            i<2 && line(150,47+61*i,150,70+61*i,K.ok,'end')
+        ]));
+    }
+    function bars(title, rows) {
+        const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
+        return art(title, txt(150,21,title), rows.map(([name,x,unit],i)=>[
+            txt(150,53+62*i,name+'   '+Number(x.toPrecision(4))+' '+unit),
+            A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:i?K.warn:K.wire})
+        ]));
     }
 
-    function plotSHWaveform(cap, ron, ib, thold, tacq) {
-        const w = canvas.width;
-        const h = canvas.height;
-
-        // Time scale: acquisition + hold + acquisition
-        const tMax = tacq * 3 + thold * 1.5;
-
-        const axes = AD.drawAxes(ctx, w, h, {
-            xMin: 0,
-            xMax: tMax * 1e6,
-            yMin: 0,
-            yMax: 3.5,
-            xLabel: 'Time',
-            yLabel: 'Voltage',
-            xUnit: 'µs',
-            yUnit: 'V',
-            xDivs: 10,
-            yDivs: 7
-        });
-
-        const N = 400;
-        const tData = [], vIn = [], vOut = [];
-        const tau = ron * cap;
-        const droopRate = ib / cap;
-
-        // Timeline:
-        // 0 to tacq*2: sample mode, tracking input
-        // tacq*2 to tacq*2+thold: hold mode
-        // tacq*2+thold to end: sample again
-
-        const t1 = tacq * 2;
-        const t2 = t1 + thold;
-
-        for (let i = 0; i < N; i++) {
-            const t = (i / N) * tMax;
-            tData.push(t * 1e6);
-
-            // Input: step from 1V to 2.5V at t=tacq
-            let vin = t < tacq ? 1.0 : 2.5;
-
-            // Output: follows input in sample, droops in hold
-            let vout;
-            if (t < t1) {
-                // Sample mode - tracking with RC delay
-                if (t < tacq) {
-                    vout = 1.0;
-                } else {
-                    const tInTrack = t - tacq;
-                    vout = 1.0 + 1.5 * (1 - Math.exp(-tInTrack / tau));
-                }
-            } else if (t < t2) {
-                // Hold mode - drooping
-                const vHeld = 1.0 + 1.5 * (1 - Math.exp(-(t1 - tacq) / tau));
-                const tInHold = t - t1;
-                vout = vHeld - droopRate * tInHold;
-            } else {
-                // Back to sample mode
-                const vAtEndHold = 1.0 + 1.5 * (1 - Math.exp(-(t1 - tacq) / tau)) - droopRate * thold;
-                const tInTrack = t - t2;
-                vout = vAtEndHold + (2.5 - vAtEndHold) * (1 - Math.exp(-tInTrack / tau));
-            }
-
-            vIn.push(vin);
-            vOut.push(vout);
-        }
-
-        // Plot input (cyan)
-        AD.plotData(ctx, axes, tData, vIn, {
-            color: TEK.ch1,
-            lineWidth: 2
-        });
-
-        // Plot output (yellow)
-        AD.plotData(ctx, axes, tData, vOut, {
-            color: TEK.ch2,
-            lineWidth: 2
-        });
-
-        // Mark sample and hold regions
-        ctx.save();
-        ctx.fillStyle = 'rgba(52, 211, 153, 0.1)';
-        const x1 = axes.toCanvas(0, 0).x;
-        const x2 = axes.toCanvas(t1 * 1e6, 0).x;
-        const x3 = axes.toCanvas(t2 * 1e6, 0).x;
-        ctx.fillRect(x1, axes.top, x2 - x1, axes.height);
-        ctx.fillStyle = 'rgba(251, 191, 36, 0.1)';
-        ctx.fillRect(x2, axes.top, x3 - x2, axes.height);
-
-        ctx.font = '10px ui-sans-serif';
-        ctx.fillStyle = 'rgba(52, 211, 153, 0.8)';
-        ctx.fillText('SAMPLE', x1 + 10, axes.top + 15);
-        ctx.fillStyle = 'rgba(251, 191, 36, 0.8)';
-        ctx.fillText('HOLD', x2 + 10, axes.top + 15);
-        ctx.restore();
-
-        // Legend
-        ctx.save();
-        ctx.font = '11px ui-sans-serif';
-        ctx.fillStyle = TEK.ch1;
-        ctx.fillText('● Input', axes.left + axes.width - 150, axes.top + 20);
-        ctx.fillStyle = TEK.ch2;
-        ctx.fillText('● Output (S/H)', axes.left + axes.width - 80, axes.top + 20);
-        ctx.restore();
+    // Normalized ordinate, increasing upward. Each plot supplies its time span.
+    function traces(title, curves, caption) {
+        return art(title,txt(150,21,title),line(20,136,280,136,K.steel),
+            [0,1,2,3,4].map(i=>line(20+65*i,40,20+65*i,136,K.faint)),
+            curves.map((f,i)=>A.poly(Array.from({length:321},(_,j)=>[20+260*j/320,136-96*f(j/320)]),
+                {color:[K.wire,K.warn,K.violet][i],width:2})),txt(150,165,caption));
     }
 
-    // Event listeners
-    ['sh-cap', 'sh-ron', 'sh-ib', 'sh-thold'].forEach(id => {
-        document.getElementById(id).addEventListener('input', update);
-    });
+    const ranges = ["sh-cap","sh-ron","sh-ib","sh-thold","sh-q","sh-fin","sh-jit"];
+    function draw() {
+        ranges.forEach(id => put(id + '-val', el(id).value));
+        const c=v('sh-cap'), tau=v('sh-ron')*c/1000, hold=v('sh-thold'), rate=v('sh-ib')/c;
+        const loss=rate*hold, step=1000*v('sh-q')/c, limit=2000/8192;
+        show('tau',tau,'ns');show('acquire',-tau*Math.log(.0001),'ns');show('halfbit',13*Math.LN2*tau,'ns');
+        show('rate',rate,'V/s');show('droop',loss,'µV');show('jump',step,'mV');show('allowance',limit,'mV');
+        put('budget',loss/1000+step>limit?'Over half a step':'Within this allowance');
+        view(1,panel(ComponentModels.diagram({
+            width: 300, height: 200, title: "Sampling switch and hold capacitor",
+            parts: [
+                {key: "port", x: 25, y: 66, label: "In", labelPos: "top", rotate: 180},
+                {key: "switch_spst", x: 86, y: 66, label: "Track", labelPos: "top"},
+                {key: "capacitor", x: 178, y: 125, label: "C", labelPos: "right", rotate: 90},
+                {key: "ground", x: 178, y: 174},
+                {key: "port", x: 261, y: 66, label: "Hold", labelPos: "top"}
+            ],
+            wires: [
+                [[40,66],[61,66]],
+                [[111,66],[246,66]],
+                [[178,66],[178,100]],
+                [[178,150],[178,174]]
+            ], dots: [[178,66]]
+        }),'Switch shown open','In includes source resistance. Hold goes to the buffer. Closing Track starts acquisition.'),
+            panel(plot('Step fraction acquired','0 ns',round(10*tau)+' ns','0','1',x=>1-Math.exp(-10*x),.1),'Charging through R','The dot marks one time constant, about 63% of the step. The span follows RC.'));
+        view(2,panel(plot('Hold loss in µV','0 µs','100 µs',0,round(rate*100),x=>x,hold/100),'Leakage during hold','Read the dot at the chosen hold interval. The scale follows current and capacitance.'),
+            panel(traces('Track and hold',[x=>.5+.42*Math.sin(2*pi*x),
+                x=>x<=.25?.5+.42*Math.sin(2*pi*x):.92-loss*1e-6*.42*(x-.25)/.75],
+                'Track, then hold for '+hold+' µs'),'Open the switch at the crest','Cyan is a 1 V peak sine. Gold follows it ideally for a quarter cycle. The small loss during hold is magnified in the separate plot.'));
+        view(3,panel(bars('Errors in microvolts',[['Edge step',1000*step,'µV'],['Droop',loss,'µV']]),'Two distinct mechanisms','The smaller bar may be hard to see. Compare the numbers.'),
+            panel(bars('12-bit hold budget',[['Sum',step+loss/1000,'mV'],['Limit',limit,'mV']]),'Conservative comparison','Only the step and the hold slope are included.'));
+        const f=v('sh-fin'), sigma=v('sh-jit'), rel=2*pi*f*sigma*1e-6;
+        show('jitter',-2*db(rel),'dB');show('fraction',100*rel,'%');
+        view(4,panel(traces('Sine and its slope',[x=>.5+.45*Math.sin(2*pi*x),x=>.5+.45*Math.cos(2*pi*x)],'One signal period'),'Equal normalized peaks','Cyan is voltage and gold is its derivative. The slope vanishes at the voltage peaks.'),
+            panel(plot('Jitter-only SNR in dB','1 ps','1000 ps','0','130',x=>-2*db(2*pi*f*1e-6*10**(3*x))/130,Math.log10(sigma)/3),'Logarithmic timing axis','Dot at the selected uncertainty for the input frequency above.'));
+    }
+    ranges.forEach(id => el(id).addEventListener('input', draw));
+    draw();
 
-    update();
-
-    // ==================== APERTURE JITTER CANVAS ====================
-    (function() {
-        const canvas = document.getElementById('aperture-jitter-canvas');
-        if (!canvas || typeof AD === 'undefined') return;
-        const ctx = canvas.getContext('2d');
-        const W = canvas.width, H = canvas.height;
-        const TEK = AD.TEK_COLORS;
-
-        ctx.fillStyle = '#0d1117';
-        ctx.fillRect(0, 0, W, H);
-
-        // Title
-        ctx.fillStyle = '#e6edf3';
-        ctx.font = 'bold 12px ui-sans-serif';
-        ctx.textAlign = 'left';
-        ctx.fillText('Effect of Aperture Jitter on Sinusoidal Input', 20, 25);
-
-        // Left side: equations
-        ctx.fillStyle = '#e6edf3';
-        ctx.font = '11px ui-sans-serif';
-        ctx.fillText('For sine wave: V(t) = A × sin(2πft)', 30, 55);
-        ctx.fillText('Rate of change: dV/dt = 2πfA × cos(2πft)', 30, 75);
-        ctx.fillStyle = TEK.ch1;
-        ctx.fillText('Maximum dV/dt = 2πfA (at zero crossing)', 30, 95);
-
-        // Voltage error box
-        ctx.fillStyle = 'rgba(30,41,59,0.8)';
-        ctx.strokeStyle = TEK.ch2;
-        ctx.lineWidth = 2;
-        AD.roundRect(ctx, 30, 110, 380, 70, 6);
-        ctx.fill(); ctx.stroke();
-
-        ctx.fillStyle = TEK.ch2;
-        ctx.font = 'bold 11px ui-sans-serif';
-        ctx.fillText('Voltage error from timing jitter tj:', 50, 130);
-
-        ctx.fillStyle = '#e6edf3';
-        ctx.font = '12px ui-monospace, monospace';
-        ctx.fillText('ΔV = (dV/dt)max × tj = 2πf × A × tj', 50, 155);
-
-        ctx.fillStyle = '#9fb0c0';
-        ctx.font = '11px ui-sans-serif';
-        ctx.fillText('Relative error: ΔV/A = 2πf × tj', 50, 175);
-
-        // Example box
-        ctx.fillStyle = 'rgba(30,41,59,0.8)';
-        ctx.strokeStyle = TEK.ch3;
-        AD.roundRect(ctx, 30, 195, 380, 55, 6);
-        ctx.fill(); ctx.stroke();
-
-        ctx.fillStyle = TEK.ch3;
-        ctx.font = 'bold 10px ui-sans-serif';
-        ctx.fillText('Example: f = 1MHz, tj = 1ns', 50, 215);
-        ctx.fillStyle = '#e6edf3';
-        ctx.font = '10px ui-sans-serif';
-        ctx.fillText('ΔV/A = 2π × 1MHz × 1ns = 0.628%', 50, 233);
-        ctx.fillText('This is ~7 bits of accuracy (0.5%)', 50, 248);
-
-        // Right side: Max jitter requirements
-        ctx.fillStyle = 'rgba(30,41,59,0.8)';
-        ctx.strokeStyle = TEK.ch4;
-        ctx.lineWidth = 2;
-        AD.roundRect(ctx, 450, 50, 420, 120, 8);
-        ctx.fill(); ctx.stroke();
-
-        ctx.fillStyle = TEK.ch4;
-        ctx.font = 'bold 11px ui-sans-serif';
-        ctx.fillText('For N-bit ADC, maximum allowable jitter:', 470, 75);
-
-        ctx.fillStyle = '#e6edf3';
-        ctx.font = '13px ui-monospace, monospace';
-        ctx.fillText('tj(max) = 1 / (2^(N+1) × π × f)', 470, 105);
-
-        ctx.font = '11px ui-sans-serif';
-        ctx.fillStyle = TEK.ch1;
-        ctx.fillText('12-bit at 1MHz:', 470, 135);
-        ctx.fillStyle = '#e6edf3';
-        ctx.fillText('tj < 39ps', 590, 135);
-
-        ctx.fillStyle = TEK.ch5;
-        ctx.fillText('16-bit at 1MHz:', 470, 155);
-        ctx.fillStyle = '#e6edf3';
-        ctx.fillText('tj < 2.4ps', 590, 155);
-
-        // Visual: sine wave with jitter
-        const waveX = 450;
-        const waveY = 200;
-        const waveW = 400;
-        const waveH = 80;
-
-        // Draw sine wave
-        ctx.strokeStyle = TEK.ch1;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        for (let i = 0; i < waveW; i++) {
-            const x = waveX + i;
-            const y = waveY + Math.sin(i / waveW * 4 * Math.PI) * (waveH/2);
-            if (i === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-
-        // Mark zero crossing with jitter
-        const crossX = waveX + waveW/4;
-        ctx.strokeStyle = TEK.ch2;
-        ctx.setLineDash([4, 4]);
-        ctx.beginPath();
-        ctx.moveTo(crossX - 10, waveY - 50);
-        ctx.lineTo(crossX - 10, waveY + 50);
-        ctx.moveTo(crossX + 10, waveY - 50);
-        ctx.lineTo(crossX + 10, waveY + 50);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        // Jitter arrow
-        ctx.strokeStyle = TEK.ch5;
-        ctx.lineWidth = 1.5;
-        AD.drawArrow(ctx, crossX - 10, waveY - 35, crossX + 10, waveY - 35, { headSize: 5 });
-        ctx.fillStyle = TEK.ch5;
-        ctx.font = '9px ui-sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('tj (jitter)', crossX, waveY - 45);
-
-        // ΔV annotation
-        const dvY1 = waveY + Math.sin((waveW/4 - 10) / waveW * 4 * Math.PI) * (waveH/2);
-        const dvY2 = waveY + Math.sin((waveW/4 + 10) / waveW * 4 * Math.PI) * (waveH/2);
-
-        ctx.strokeStyle = TEK.ch3;
-        AD.drawArrow(ctx, crossX + 30, dvY1, crossX + 30, dvY2, { headSize: 5 });
-        ctx.fillStyle = TEK.ch3;
-        ctx.fillText('ΔV', crossX + 45, waveY);
-
-        ctx.fillStyle = '#9fb0c0';
-        ctx.font = '9px ui-sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('Max slope at zero crossing', crossX, waveY + 60);
-    })();
-
-    // S/H schematic
-    (function() {
-        const container = document.getElementById('sh-schematic');
-        if (!container) return;
-
-        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('width', '550');
-        svg.setAttribute('height', '180');
-        svg.setAttribute('viewBox', '0 0 550 180');
-        svg.innerHTML = `
-            <style>
-                .wire { stroke: #e6edf3; stroke-width: 1.5; fill: none; }
-                .comp { stroke: #6ee7ff; stroke-width: 1.5; fill: none; }
-                .cap { stroke: #6ee7ff; stroke-width: 2; fill: none; }
-                .lbl { fill: #e6edf3; font: 11px ui-sans-serif; }
-                .lblsm { fill: #9fb0c0; font: 9px ui-sans-serif; }
-            </style>
-
-            <!-- Input -->
-            <text x="20" y="75" class="lbl">V<tspan baseline-shift="sub" font-size="8">in</tspan></text>
-            <line x1="50" y1="70" x2="100" y2="70" class="wire"/>
-
-            <!-- Input buffer -->
-            <polygon points="100,50 150,70 100,90" class="comp" fill="rgba(30,41,59,0.8)"/>
-            <text x="108" y="75" class="lblsm">1×</text>
-
-            <!-- Switch -->
-            <line x1="150" y1="70" x2="180" y2="70" class="wire"/>
-            <circle cx="180" cy="70" r="4" class="comp"/>
-            <line x1="184" y1="70" x2="220" y2="55" class="comp" stroke-width="2"/>
-            <circle cx="220" cy="70" r="4" class="comp"/>
-            <line x1="224" y1="70" x2="260" y2="70" class="wire"/>
-            <text x="185" y="45" class="lblsm">S/H</text>
-
-            <!-- Sample point -->
-            <circle cx="260" cy="70" r="3" fill="#6ee7ff"/>
-
-            <!-- Hold capacitor -->
-            <line x1="260" y1="70" x2="260" y2="90" class="wire"/>
-            <line x1="245" y1="90" x2="275" y2="90" class="cap"/>
-            <line x1="245" y1="100" x2="275" y2="100" class="cap"/>
-            <line x1="260" y1="100" x2="260" y2="130" class="wire"/>
-            <text x="280" y="100" class="lblsm">C<tspan baseline-shift="sub" font-size="7">hold</tspan></text>
-
-            <!-- Ground -->
-            <line x1="250" y1="130" x2="270" y2="130" class="wire"/>
-            <line x1="253" y1="135" x2="267" y2="135" class="wire"/>
-            <line x1="256" y1="140" x2="264" y2="140" class="wire"/>
-
-            <!-- Output buffer -->
-            <line x1="260" y1="70" x2="310" y2="70" class="wire"/>
-            <polygon points="310,50 360,70 310,90" class="comp" fill="rgba(30,41,59,0.8)"/>
-            <text x="318" y="75" class="lblsm">1×</text>
-
-            <!-- Output -->
-            <line x1="360" y1="70" x2="420" y2="70" class="wire"/>
-            <text x="430" y="75" class="lbl">V<tspan baseline-shift="sub" font-size="8">out</tspan></text>
-
-            <!-- Clock input -->
-            <line x1="200" y1="25" x2="200" y2="40" class="wire"/>
-            <text x="185" y="20" class="lblsm">CLK</text>
-
-            <!-- Annotations -->
-            <text x="50" y="160" class="lblsm">Acquisition: t<tspan baseline-shift="sub" font-size="7">acq</tspan> ≈ 9 × R<tspan baseline-shift="sub" font-size="7">ON</tspan> × C</text>
-            <text x="280" y="160" class="lblsm">Droop: dV/dt = I<tspan baseline-shift="sub" font-size="7">bias</tspan> / C</text>
-        `;
-        container.appendChild(svg);
-    })();
-
-    
-
-    // Checklist
-    new ChecklistWidget('checklist-container', {
+    if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('debug-checks', {
         lessonKey: 'm8l5',
         items: [
-            'Calculate acquisition time: tacq ≈ 9 × RON × C',
-            'Calculate droop rate: dV/dt = Ibias / C',
-            'Verify droop < 0.5 LSB during conversion',
-            'Consider charge injection error',
-            'Check aperture jitter requirements',
-            'Use FET-input buffer to minimize Ibias',
-            'Bottom-plate sampling reduces charge injection',
-            'Match switch capacitances for cancellation'
+            "Include source resistance and switch resistance.",
+            "Specify full scale and allowed LSB fraction.",
+            "Measure the edge step separately from hold drift.",
+            "Check RMS timing jitter at the highest input frequency."
         ]
     });
-
-    // Exercises
-    const exercises = [
-        {
-            id: 'M14L5-1',
-            type: 'numeric',
-            question: 'A S/H has a 50Ω switch and 200pF hold capacitor. What is the acquisition time to 0.01% accuracy (9 time constants)?',
-            hint: 'tacq = 9 × R × C',
-            expected: 90,
-            tolerance: 0.05,
-            unit: 'ns',
-            solution: 'tacq = 9 × 50Ω × 200pF = 90ns',
-            explanation: '9 time constants give 0.012% settling, adequate for 12-bit accuracy.'
-        },
-        {
-            id: 'M14L5-2',
-            type: 'numeric',
-            question: 'A buffer has 10pA bias current. With a 100pF hold capacitor and 20µs hold time, what is the total droop in mV?',
-            hint: 'Droop = (Ibias / C) × t',
-            expected: 2,
-            tolerance: 0.05,
-            unit: 'mV',
-            solution: 'Droop = (10pA / 100pF) × 20µs = 0.1V/s × 20µs = 2mV',
-            explanation: 'This is ~2.5 LSB for a 12-bit ADC with 3.3V range—may need larger capacitor.'
-        },
-        {
-            id: 'M14L5-3',
-            type: 'choice',
-            question: 'What is charge injection in a S/H circuit?',
-            choices: [
-                { text: 'Current through the switch resistance', correct: false, explanation: 'This is the normal charging current, not charge injection.' },
-                { text: 'Charge dumped onto Chold when switch opens', correct: true, explanation: 'Correct! The switch\'s parasitic capacitance releases charge when it turns off, causing a voltage step.' },
-                { text: 'Leakage current during hold', correct: false, explanation: 'This is droop, not charge injection.' },
-                { text: 'Input capacitance of the buffer', correct: false, explanation: 'This affects bandwidth but isn\'t charge injection.' }
-            ]
-        }
-    ];
-
-    const container = document.getElementById('exercise-container');
-    exercises.forEach((ex, i) => {
-        const div = document.createElement('div');
-        div.id = `exercise-${i}`;
-        div.style.marginBottom = '15px';
-        container.appendChild(div);
-        new ExerciseWidget(`exercise-${i}`, ex);
+    if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('debug-quiz', {
+        exercises: [
+            { id: 'm8l5-q1', type: 'numeric', question: "For 50 Ω and 200 pF, how long to settle a step to 0.01%?",
+              expected: 92.103, tolerance: 0.05, unit: 'ns',
+              hint: "Use ln 10000 time constants.", solution: "Ten nanoseconds times 9.21034 gives about 92.1 ns." },
+            { id: 'm8l5-q2', type: 'numeric', question: "Find the magnitude of droop for 10 pA, 100 pF and 20 µs.",
+              expected: 2, tolerance: 0.01, unit: 'µV',
+              hint: "Multiply the fall rate in V/s by the time in µs.", solution: "The result is two microvolts." },
+            { id: 'm8l5-q3', type: 'numeric', question: "How large a step does 0.1 pC make on 100 pF?",
+              expected: 1, tolerance: 0.001, unit: 'mV',
+              hint: "Divide charge by capacitance.", solution: "The ratio is 0.001 V." },
+            { id: 'm8l5-q4', type: 'numeric', question: "Find jitter-only SNR at 1 MHz with 1 ns RMS jitter.",
+              expected: 44.036, tolerance: 0.05, unit: 'dB',
+              hint: "Use the sine-wave approximation.", solution: "The relative error is about 0.00628." }
+        ]
     });
 })();
 </script>
