@@ -144,11 +144,12 @@
     const pi=Math.PI, db=x=>10*Math.log10(x), ratio=d=>10**(d/10);
     const round=x=>Number(x.toPrecision(4));
     // Normalised horizontal and vertical coordinates. Labels give the physical scales.
-    function plot(title, left, right, low, high, curve, at) {
+    function plot(title, left, right, low, high, curve, at, original) {
         const X = t => 55 + 218*t, Y = t => 138 - 96*clip(t);
-        const points = Array.from({length: 101}, (_,i) => [X(i/100), Y(curve(i/100))]);
+        const points = Array.from({length: 801}, (_,i) => [X(i/800), Y(curve(i/800))]);
         return art(title, txt(150,20,title), line(55,39,55,138,K.steel), line(55,138,278,138,K.steel),
             txt(26,48,high,K.soft), txt(26,142,low,K.soft), txt(62,163,left), txt(243,163,right),
+            original && A.poly(Array.from({length:101},(_,i)=>[X(i/100),Y(original(i/100))]),{color:K.violet,dash:'5 4',width:2}),
             A.poly(points,{color:K.wire,width:2.5}), disk(X(at),Y(curve(at)),5,K.warn));
     }
     // Keep the stages in signal order on a narrow screen.
@@ -158,23 +159,16 @@
             i<2 && line(150,47+61*i,150,70+61*i,K.ok,'end')
         ]));
     }
-    function bars(title, rows) {
-        const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
+    function bars(title, rows, limit) {
+        const max = limit || Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
         return art(title, txt(150,21,title), rows.map(([name,x,unit],i)=>[
             txt(150,53+62*i,name+'   '+Number(x.toPrecision(4))+' '+unit),
             A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:i?K.warn:K.wire})
         ]));
     }
 
-    // Normalized ordinate, increasing upward. Each plot supplies its time span.
-    function traces(title, curves, caption) {
-        return art(title,txt(150,21,title),line(20,136,280,136,K.steel),
-            [0,1,2,3,4].map(i=>line(20+65*i,40,20+65*i,136,K.faint)),
-            curves.map((f,i)=>A.poly(Array.from({length:321},(_,j)=>[20+260*j/320,136-96*f(j/320)]),
-                {color:[K.wire,K.warn,K.violet][i],width:2})),txt(150,165,caption));
-    }
-
     const ranges = ["vco-f0","vco-kvco","vco-vctrl","vco-vnoise","relax","vcf-fc","vcf-kvcf","vcf-vctrl","vcf-q"];
+    const sample=fn=>Array.from({length:801},(_,i)=>[i/800,fn(i/800)]);
     function draw() {
         ranges.forEach(id => put(id + '-val', el(id).value));
         const f=v('vco-f0'), k=v('vco-kvco'), ctl=v('vco-vctrl'), noise=v('vco-vnoise');
@@ -184,11 +178,17 @@
         put('ratio',lo>0?round(hi/lo)+' to 1':'Outside model');
         put('status',!ok?'Outside tuning model':safe?'Positive frequency':'Check tuning headroom');
         if(safe) show('deviation',k*noise,'kHz RMS');else put('deviation','Withheld');
-        view(1,panel(plot('Tuning line in MHz','0 V','5 V',lo,hi,x=>x,ctl/5),'Slope about 2.5 V',lo>0?'The dot marks the selected bias.':'Nonpositive values are extrapolations. The line cannot represent the full span.'),
+        view(1,panel(plot('Tuning line in MHz','0 V','5 V',-20,55,x=>(freq(5*x)+20)/75,ctl/5,x=>(30+5*(5*x-2.5))/75),'Slope about 2.5 V','Dashed violet starts at 10 MHz at 2.5 V with slope 5 MHz/V. '+(lo>0?'The dot marks the bias.':'Nonpositive frequencies are invalid extrapolations.')),
             panel(flow('Tuning from a bias',[f+' MHz at 2.5 V',k+' MHz/V slope',ok?round(selected)+' MHz selected':'Invalid selection']),'Operating point','The straight line is a teaching model. Check the actual tuning curve.'));
+        const modulation=rms=>sample(x=>Math.SQRT2*rms*Math.sin(4*pi*x));
         view(2,panel(flow('Small-signal modulation',[noise+' mV RMS',k+' MHz/V',safe?round(k*noise)+' kHz RMS':'Check operating point']),'Low-frequency sensitivity','For this exercise require three RMS deviations above zero frequency and avoid the control endpoints.'),
-            panel(traces('Slow modulation example',[x=>.5+.4*Math.sin(4*pi*x)],'Two modulation periods'),'Frequency follows voltage','Normalized deviation for a sine. A single tone produces discrete sidebands.'));
+            panel(safe?A.scope('Slow sine modulation','Two modulation periods',[
+                {label:'Control change',unit:'mV',points:modulation(noise),reference:modulation(1)},
+                {label:'Frequency change',unit:'kHz',points:modulation(noise*k),reference:modulation(5)}
+            ]):flow('Check operating point',['Keep bias inside 0 to 5 V','Allow frequency headroom','Modulation withheld']),
+            'Frequency follows voltage','The test sine has a peak of √2 times the selected RMS level. Dashed violet starts at 1 mV RMS and 5 MHz/V.'));
         const supply=v('relax'), runs=supply>1.5, time=runs?10*Math.log1p(.5/(supply-1.5)):0;
+        const rise=(volts,x)=>2*(volts-1)*(1-Math.exp(-2*x));
         if(runs){show('charge',time,'µs');show('ceiling',1000/time,'kHz');}
         else {put('charge','Stalled');put('ceiling','No crossing');}
         view(3,panel(ComponentModels.diagram({
@@ -209,16 +209,17 @@
                 [[242,145],[242,180]]
             ], dots: [[151,54]]
         }),'Latch-controlled discharge','Q closes the discharge switch. The threshold detectors watch the top of the capacitor.'),
-            panel(runs?traces('Exponential rise',[x=>2*(supply-(supply-1)*Math.exp(-time*x/10)-1)],'1.0 to 1.5 V in '+round(time)+' µs'):
-                flow('Upper threshold unreachable',[supply+' V target','Need more than 1.5 V','No repeating cycle']),'Charging interval only','This RC model is separate from the straight tuning line.'));
+            panel(runs?plot('Charge to threshold in V','0 µs','20 µs',1,1.5,x=>rise(supply,x),time/20,x=>rise(2.5,x)):
+                flow('Upper threshold unreachable',[supply+' V target','Need more than 1.5 V','No repeating cycle']),'Charging interval only','The dot marks the crossing. The trace stops rising there so you can compare times with the dashed 2.5 V start. Discharge is omitted.'));
         const fc=x=>v('vcf-fc')+v('vcf-kvcf')*(x-2.5), u=v('vcf-vctrl'), q=v('vcf-q'), p=fc(u);
         const b=1/(q*q)-2, edge=Math.sqrt((Math.hypot(b,2)-b)/2);
-        const mag=x=>1/Math.hypot(1-x*x,x/q);
+        const mag=(x,Q)=>1/Math.hypot(1-x*x,x/Q);
+        const end=p<=12?20:p<=24?40:60;
         show('pole',p,'kHz');show('atpole',2*db(q),'dB');show('half',p*edge,'kHz');
-        view(4,panel(plot('Natural frequency in kHz','0 V','5 V',fc(0),fc(5),x=>x,u/5),'Voltage tuning','The selected voltage controls the response below.'),
+        view(4,panel(plot('Natural frequency in kHz','0 V','5 V',0,35,x=>fc(5*x)/35,u/5,x=>(10+2*(5*x-2.5))/35),'Voltage tuning','The dot sets the response below. Dashed violet starts at 10 kHz at 2.5 V with slope 2 kHz/V.'),
             panel(flow('Second-order low-pass',[round(p)+' kHz natural','Quality factor '+q,'Unity gain at DC']),'Three specifications','A frequency by itself leaves the shape unspecified.'));
-        view(5,panel(plot('Voltage gain relative to DC','DC',round(2*p)+' kHz',0,4.2,x=>mag(2*x)/4.2,edge/2),'Dot at half power','Voltage gain is about 0.707 at the dot. Horizontal span ends at twice the natural frequency.'),
-            panel(bars('Two frequency definitions',[['Natural',p,'kHz'],['Half power',p*edge,'kHz']]),'Bandwidth from DC','Compare frequencies on a common scale.'));
+        view(5,panel(plot('Voltage gain relative to DC','DC',end+' kHz',0,4.2,x=>mag(end*x/p,q)/4.2,p*edge/end,x=>mag(end*x/10,2)/4.2),'Dot at half power','Gain is 0.707 at the dot. Compare with the 10 kHz, Q = 2 start in dashed violet. The view expands for higher frequencies.'),
+            panel(bars('Two frequency definitions',[['Natural',p,'kHz'],['Half power',p*edge,'kHz']],55),'Bandwidth from DC','Both bars use the same 0 to 55 kHz scale.'));
     }
     ranges.forEach(id => el(id).addEventListener('input', draw));
     draw();

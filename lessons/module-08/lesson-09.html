@@ -116,11 +116,12 @@
     const pi=Math.PI, db=x=>10*Math.log10(x), ratio=d=>10**(d/10);
     const round=x=>Number(x.toPrecision(4));
     // Normalised horizontal and vertical coordinates. Labels give the physical scales.
-    function plot(title, left, right, low, high, curve, at) {
+    function plot(title, left, right, low, high, curve, at, original) {
         const X = t => 55 + 218*t, Y = t => 138 - 96*clip(t);
         const points = Array.from({length: 101}, (_,i) => [X(i/100), Y(curve(i/100))]);
         return art(title, txt(150,20,title), line(55,39,55,138,K.steel), line(55,138,278,138,K.steel),
             txt(26,48,high,K.soft), txt(26,142,low,K.soft), txt(62,163,left), txt(243,163,right),
+            original && A.poly(Array.from({length:101},(_,i)=>[X(i/100),Y(original(i/100))]),{color:K.violet,dash:'5 4',width:2}),
             A.poly(points,{color:K.wire,width:2.5}), disk(X(at),Y(curve(at)),5,K.warn));
     }
     // Keep the stages in signal order on a narrow screen.
@@ -130,8 +131,8 @@
             i<2 && line(150,47+61*i,150,70+61*i,K.ok,'end')
         ]));
     }
-    function bars(title, rows) {
-        const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
+    function bars(title, rows, limit) {
+        const max = limit || Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
         return art(title, txt(150,21,title), rows.map(([name,x,unit],i)=>[
             txt(150,53+62*i,name+'   '+Number(x.toPrecision(4))+' '+unit),
             A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:i?K.warn:K.wire})
@@ -186,12 +187,15 @@
                 [[217,121],[217,154]]
             ], dots: [[217,45]]
         }),'Phase two of the doubler','S3 and S4 close. Co is the reservoir. Its ideal no-load target is '+round(2*vin)+' V.'));
-        view(2,panel(flow('Chosen conversion',[vin+' V input',mode+' ratio',round(target)+' V ideal']),'Conversion ratio','This is the no-load limit only.'),
-            panel(known?plot('Transport resistance in Ω','100 kHz','1 MHz','0',round(10/cf),x=>1/(1+9*x),(f-100)/900):
-                flow('Fractional mode',['Specify the switches','Trace both phases','Derive charge balance']),'Transfer model',known?'Dot at the selected cycle frequency.':'The single flying capacitor model is unavailable here.'));
-        view(3,panel(known?bars('Voltage changes',[['Transport',drop,'mV'],['Reservoir',step,'mV']]):flow('Reservoir calculation',[round(charge)+' nC per cycle',co+' µF reservoir',round(step)+' mV if isolated']),
+        const ceiling=(start,x)=>start*2**Math.max(0,Math.ceil(Math.log2(x/start)));
+        const resistance=10/cf, loss=50000/(f*co);
+        const topR=ceiling(10,resistance), topLoss=ceiling(10,loss);
+        view(2,panel(bars('Chosen conversion',[['Input',vin,'V'],['No-load output',target,'V']],10),'Conversion ratio','Bar lengths show magnitude on a 0 to 10 V scale. Read the sign above each bar.'),
+            panel(known?plot('Transport resistance in Ω','100 kHz','1 MHz','0',topR,x=>resistance/topR/(1+9*x),(f-100)/900,x=>10/topR/(1+9*x)):
+                flow('Fractional mode',['Specify the switches','Trace both phases','Derive charge balance']),'Transfer model',known?'The dot marks the cycle frequency. Dashed violet uses the initial 1 µF flying capacitor.':'The single flying capacitor model is unavailable here.'));
+        view(3,panel(known?bars('Voltage changes',[['Transport',drop,'mV'],['Reservoir',step,'mV']],ceiling(25,Math.max(drop,step))):flow('Reservoir calculation',[round(charge)+' nC per cycle',co+' µF reservoir',round(step)+' mV if isolated']),
             'Two capacitor roles',known&&!small?'Large change. Solve the switched circuit.':'The full-period figure assumes no replenishment during that time.'),
-            panel(plot('Reservoir loss in mV','0 mA','50 mA',0,round(50000/(f*co)),x=>x,load/50),'Constant load','Dot at chosen current. This is a charge budget, independent of the switch network.'));
+            panel(plot('Reservoir loss in mV','0 mA','50 mA',0,topLoss,x=>x*loss/topLoss,load/50,x=>10*x/topLoss),'Constant load','Dot at the selected current. Dashed violet starts at 500 kHz and 10 µF. This is the charge budget for one full cycle.'));
         view(4,panel(traces('Doubler switch commands',[x=>x<4/9?.95:.6,x=>x>=.5&&x<8.5/9?.4:.05],'One 900 ns cycle'),'Cyan charges, gold transfers','The two logic signals are separated vertically. Neither is high during either 50 ns gap.'),
             panel(flow('Lower plate states',['S2 takes it to ground','Both switches open','S3 takes it to Vin']),'Bottom plate commutation','Return through a second open interval before S2 closes.'));
     }

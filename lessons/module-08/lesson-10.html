@@ -135,11 +135,12 @@
     const pi=Math.PI, db=x=>10*Math.log10(x), ratio=d=>10**(d/10);
     const round=x=>Number(x.toPrecision(4));
     // Normalised horizontal and vertical coordinates. Labels give the physical scales.
-    function plot(title, left, right, low, high, curve, at) {
+    function plot(title, left, right, low, high, curve, at, original) {
         const X = t => 55 + 218*t, Y = t => 138 - 96*clip(t);
         const points = Array.from({length: 101}, (_,i) => [X(i/100), Y(curve(i/100))]);
         return art(title, txt(150,20,title), line(55,39,55,138,K.steel), line(55,138,278,138,K.steel),
             txt(26,48,high,K.soft), txt(26,142,low,K.soft), txt(62,163,left), txt(243,163,right),
+            original && A.poly(Array.from({length:101},(_,i)=>[X(i/100),Y(original(i/100))]),{color:K.violet,dash:'5 4',width:2}),
             A.poly(points,{color:K.wire,width:2.5}), disk(X(at),Y(curve(at)),5,K.warn));
     }
     // Keep the stages in signal order on a narrow screen.
@@ -149,8 +150,8 @@
             i<2 && line(150,47+61*i,150,70+61*i,K.ok,'end')
         ]));
     }
-    function bars(title, rows) {
-        const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
+    function bars(title, rows, limit) {
+        const max = limit || Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
         return art(title, txt(150,21,title), rows.map(([name,x,unit],i)=>[
             txt(150,53+62*i,name+'   '+Number(x.toPrecision(4))+' '+unit),
             A.rect(23,64+62*i,254*Math.abs(x)/max,25,{fill:i?K.warn:K.wire})
@@ -166,6 +167,7 @@
     }
 
     const ranges = ["ac-v1","ac-v2","ac-gain","ac-tau","ac-time","ac-f"];
+    const sample=fn=>Array.from({length:801},(_,i)=>[i/800,fn(i/800)]);
     function draw() {
         ranges.forEach(id => put(id + '-val', el(id).value));
         const a=v('ac-v1'), b=v('ac-v2'), g=v('ac-gain'), t=v('ac-time'), tau=v('ac-tau'), f=v('ac-f');
@@ -225,7 +227,7 @@
                 [[199,40],[234,40],[234,108]]
             ], dots: [[113,98],[119,165],[234,108]]
         }),'Difference amplifier','GR means G times R. B is attenuated before the positive input. A enters through the inverting path.'),
-            panel(bars('Required magnitudes',[['Sum',Math.abs(sum),'V'],['Difference',Math.abs(diff),'V']]),'Change both weights','Read signed values below. Demands at or above 5 V reach the assumed limit.'));
+            panel(bars('Required magnitudes',[['Sum',Math.abs(sum),'V'],['Difference',Math.abs(diff),'V']],18),'Change both weights','Both bars run from 0 to 18 V. Read the signed values below. Demands of 5 V or more in either direction reach the assumed limit.'));
         view(3,panel(ComponentModels.diagram({
             width: 300, height: 218, title: "Capacitor feedback integrator",
             parts: [
@@ -246,6 +248,10 @@
             ], dots: [[115,126],[233,136]]
         }),'Inverting integrator','The feedback capacitor stores charge. A positive input drives the output downward.'),
             panel(plot('Ramp limited at −5 V','0 ms','10 ms','−5','0',x=>1-2*x*a/tau,t/10),'Simple hard limit','Dot at selected time. The flat part indicates a rail. Recovery is outside the model.'));
+        const ms=f<100?100:10;
+        const phase=(hz,x)=>2*pi*hz*ms*x/1000;
+        const input=(amp,hz)=>sample(x=>amp*Math.sin(phase(hz,x)));
+        const output=(amp,hz)=>sample(x=>-amp*Math.cos(phase(hz,x)));
         view(4,panel(ComponentModels.diagram({
             width: 300, height: 218, title: "Input capacitor differentiator",
             parts: [
@@ -265,14 +271,16 @@
                 [[199,46],[233,46],[233,136]]
             ], dots: [[115,126],[233,136]]
         }),'Inverting differentiator','This ideal topology needs bandwidth limiting in practice.'),
-            panel(traces('Sine and inverted derivative',[x=>.5+.42*Math.sin(2*pi*x),x=>.5-.42*Math.cos(2*pi*x)],'One period, separate scales'),
-            'Phase and polarity','Cyan input rises through zero as gold reaches its negative peak. '+(Math.max(a/w,peak)>=5?'At least one AC demand exceeds the swing.':'Both ideal AC demands fit.')));
+            panel(A.scope('Sine and inverted derivative','Time   0 to '+ms+' ms',[
+                {label:'Input sine',unit:'V',points:input(a,f),reference:input(1,100)},
+                {label:'Ideal output',unit:'V',points:output(peak,f),reference:output(2*pi*100/1000,100)}
+            ]),'Phase and polarity','As gold rises through zero, cyan reaches its negative peak. Dashed violet starts at 1 V peak, 100 Hz and 1 ms. Below 100 Hz the window widens to 100 ms. '+(peak>=5?'The ideal output reaches or exceeds the ±5 V limit.':'The derivative fits the ±5 V limit.')));
         const state=x=>a*(1-Math.exp(-x/tau));
         show('state',state(t),'V');
         view(5,panel(art('First order negative feedback',block(26,49,80,46),txt(66,77,'y − u'),line(67,25,67,49,K.wire,'end'),txt(102,26,'Input u'),
             line(106,72,150,72,K.wire,'end'),block(150,49,119,46),txt(210,77,'−1 / (sτ)'),line(210,95,210,138,K.warn),line(210,138,66,138,K.warn),line(66,138,66,95,K.warn,'end'),txt(140,162,'State y')),
             'Subtract before integration','The block −1/(sτ) represents integration with inversion and time scaling. Gold returns the state.'),
-            panel(plot('State as a fraction of A','0 ms','10 ms','0','1',x=>state(10*x)/a,t/10),'Closed-loop step response','The initial slope is positive. It falls as y approaches A.'));
+            panel(plot('State voltage in V','0 ms','10 ms',0,3,x=>state(10*x)/3,t/10,x=>(1-Math.exp(-10*x))/3),'Closed-loop step response','The slope falls as y approaches A. The dot marks the selected time. Dashed violet shows the 1 V step with a 1 ms time constant.'));
         view(6,panel(ComponentModels.diagram({
             width: 300, height: 193, title: "Reset across the feedback capacitor",
             parts: [

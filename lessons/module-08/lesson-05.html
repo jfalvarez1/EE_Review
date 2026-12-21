@@ -121,21 +121,14 @@
     const disk = (x, y, r, color) => A.circle(x, y, r, { fill: color });
     const clip = x => Math.min(1, Math.max(0, x));
     const pi=Math.PI, db=x=>10*Math.log10(x), ratio=d=>10**(d/10);
-    const round=x=>Number(x.toPrecision(4));
     // Normalised horizontal and vertical coordinates. Labels give the physical scales.
-    function plot(title, left, right, low, high, curve, at) {
+    function plot(title, left, right, low, high, curve, at, original) {
         const X = t => 55 + 218*t, Y = t => 138 - 96*clip(t);
         const points = Array.from({length: 101}, (_,i) => [X(i/100), Y(curve(i/100))]);
         return art(title, txt(150,20,title), line(55,39,55,138,K.steel), line(55,138,278,138,K.steel),
             txt(26,48,high,K.soft), txt(26,142,low,K.soft), txt(62,163,left), txt(243,163,right),
+            original && A.poly(Array.from({length:101},(_,i)=>[X(i/100),Y(original(i/100))]),{color:K.violet,dash:'5 4',width:2}),
             A.poly(points,{color:K.wire,width:2.5}), disk(X(at),Y(curve(at)),5,K.warn));
-    }
-    // Keep the stages in signal order on a narrow screen.
-    function flow(title, stages) {
-        return art(title, stages.map((name,i)=>[
-            block(21,9+61*i,258,38,i===1?K.wire:K.steel), txt(150,33+61*i,name),
-            i<2 && line(150,47+61*i,150,70+61*i,K.ok,'end')
-        ]));
     }
     function bars(title, rows) {
         const max = Math.max(1e-9,...rows.map(row=>Math.abs(row[1])));
@@ -145,19 +138,14 @@
         ]));
     }
 
-    // Normalized ordinate, increasing upward. Each plot supplies its time span.
-    function traces(title, curves, caption) {
-        return art(title,txt(150,21,title),line(20,136,280,136,K.steel),
-            [0,1,2,3,4].map(i=>line(20+65*i,40,20+65*i,136,K.faint)),
-            curves.map((f,i)=>A.poly(Array.from({length:321},(_,j)=>[20+260*j/320,136-96*f(j/320)]),
-                {color:[K.wire,K.warn,K.violet][i],width:2})),txt(150,165,caption));
-    }
-
     const ranges = ["sh-cap","sh-ron","sh-ib","sh-thold","sh-q","sh-fin","sh-jit"];
+    const sample=fn=>Array.from({length:801},(_,i)=>[i/800,fn(i/800)]);
     function draw() {
         ranges.forEach(id => put(id + '-val', el(id).value));
         const c=v('sh-cap'), tau=v('sh-ron')*c/1000, hold=v('sh-thold'), rate=v('sh-ib')/c;
         const loss=rate*hold, step=1000*v('sh-q')/c, limit=2000/8192;
+        const ns=tau<=25?100:tau<=100?400:1000;
+        const top=10*2**Math.max(0,Math.ceil(Math.log2(10*rate)));
         show('tau',tau,'ns');show('acquire',-tau*Math.log(.0001),'ns');show('halfbit',13*Math.LN2*tau,'ns');
         show('rate',rate,'V/s');show('droop',loss,'µV');show('jump',step,'mV');show('allowance',limit,'mV');
         put('budget',loss/1000+step>limit?'Over half a step':'Within this allowance');
@@ -177,16 +165,31 @@
                 [[178,150],[178,174]]
             ], dots: [[178,66]]
         }),'Switch shown open','In includes source resistance. Hold goes to the buffer. Closing Track starts acquisition.'),
-            panel(plot('Step fraction acquired','0 ns',round(10*tau)+' ns','0','1',x=>1-Math.exp(-10*x),.1),'Charging through R','The dot marks one time constant, about 63% of the step. The span follows RC.'));
-        view(2,panel(plot('Hold loss in µV','0 µs','100 µs',0,round(rate*100),x=>x,hold/100),'Leakage during hold','Read the dot at the chosen hold interval. The scale follows current and capacitance.'),
-            panel(traces('Track and hold',[x=>.5+.42*Math.sin(2*pi*x),
-                x=>x<=.25?.5+.42*Math.sin(2*pi*x):.92-loss*1e-6*.42*(x-.25)/.75],
-                'Track, then hold for '+hold+' µs'),'Open the switch at the crest','Cyan is a 1 V peak sine. Gold follows it ideally for a quarter cycle. The small loss during hold is magnified in the separate plot.'));
+            panel(plot('Step fraction acquired','0 ns',ns+' ns','0','1',x=>1-Math.exp(-ns*x/tau),tau/ns,x=>1-Math.exp(-ns*x/10)),'Charging through R','The dot marks one time constant at 63% of the step. Compare with the 10 ns start in dashed violet. The window widens for slower circuits.'));
+        view(2,panel(plot('Hold loss in µV','0 µs','100 µs',0,top,x=>x*100*rate/top,hold/100,x=>10*x/top),'Leakage during hold','The dot shows loss at the chosen hold interval. Dashed violet starts at 10 pA on 100 pF.'),
+            panel(holdScope(),'Open the switch at the crest','The 12.5 kHz example tracks the first 20 µs. Cyan ends when the hold interval expires. Dashed violet uses a 20 µs hold. See the loss plot for microvolt changes.'));
+        function holdScope(){
+            const end=hold<=20?40:hold<=60?80:120;
+            const source=t=>Math.sin(pi*t/40);
+            const stored=(duration,slope)=>sample(x=>{
+                const t=x*(20+duration);
+                return t<=20?source(t):1-slope*1e-6*(t-20);
+            }).map(([x,y])=>[x*((20+duration)/end),y]);
+            return A.scope('Track and hold','Time   0 to '+end+' µs',[
+                {label:'Source',unit:'V',range:[-1,1],points:sample(x=>source(x*end))},
+                {label:'Held voltage',unit:'V',range:[-1,1],points:stored(hold,rate),reference:stored(20,.1)}
+            ]);
+        }
         view(3,panel(bars('Errors in microvolts',[['Edge step',1000*step,'µV'],['Droop',loss,'µV']]),'Two distinct mechanisms','The smaller bar may be hard to see. Compare the numbers.'),
             panel(bars('12-bit hold budget',[['Sum',step+loss/1000,'mV'],['Limit',limit,'mV']]),'Conservative comparison','Only the step and the hold slope are included.'));
         const f=v('sh-fin'), sigma=v('sh-jit'), rel=2*pi*f*sigma*1e-6;
         show('jitter',-2*db(rel),'dB');show('fraction',100*rel,'%');
-        view(4,panel(traces('Sine and its slope',[x=>.5+.45*Math.sin(2*pi*x),x=>.5+.45*Math.cos(2*pi*x)],'One signal period'),'Equal normalized peaks','Cyan is voltage and gold is its derivative. The slope vanishes at the voltage peaks.'),
+        const us=f<.5?10:2;
+        const tone=(mhz,derivative)=>sample(x=>derivative?2*pi*mhz*Math.cos(2*pi*mhz*us*x):Math.sin(2*pi*mhz*us*x));
+        view(4,panel(A.scope('Unit peak sine and its slope','Time   0 to '+us+' µs',[
+            {label:'Sine',unit:'V',points:tone(f,false),reference:tone(1,false)},
+            {label:'Slope',unit:'V/µs',points:tone(f,true),reference:tone(1,true)}
+        ]),'Slope at a crossing','The slope vanishes at the crest. Double the frequency to double the peak slope. Dashed violet marks the initial 1 MHz example. The window widens below 0.5 MHz.'),
             panel(plot('Jitter-only SNR in dB','1 ps','1000 ps','0','130',x=>-2*db(2*pi*f*1e-6*10**(3*x))/130,Math.log10(sigma)/3),'Logarithmic timing axis','Dot at the selected uncertainty for the input frequency above.'));
     }
     ranges.forEach(id => el(id).addEventListener('input', draw));

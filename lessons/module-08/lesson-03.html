@@ -116,7 +116,6 @@
     const disk = (x, y, r, color) => A.circle(x, y, r, { fill: color });
     const clip = x => Math.min(1, Math.max(0, x));
     const pi=Math.PI, db=x=>10*Math.log10(x), ratio=d=>10**(d/10);
-    const round=x=>Number(x.toPrecision(4));
     // Normalised horizontal and vertical coordinates. Labels give the physical scales.
     function plot(title, left, right, low, high, curve, at) {
         const X = t => 55 + 218*t, Y = t => 138 - 96*clip(t);
@@ -133,25 +132,39 @@
         ]));
     }
 
-    // Normalized ordinate, increasing upward. Each plot supplies its time span.
-    function traces(title, curves, caption) {
-        return art(title,txt(150,21,title),line(20,136,280,136,K.steel),
-            [0,1,2,3,4].map(i=>line(20+65*i,40,20+65*i,136,K.faint)),
-            curves.map((f,i)=>A.poly(Array.from({length:321},(_,j)=>[20+260*j/320,136-96*f(j/320)]),
-                {color:[K.wire,K.warn,K.violet][i],width:2})),txt(150,165,caption));
-    }
-
     const ranges = ["chop-vos","chop-freq","chop-tau","chop-bw","chop-fc"];
+    const sample=fn=>Array.from({length:801},(_,i)=>[i/800,fn(i/800)]);
     function draw() {
         ranges.forEach(id => put(id + '-val', el(id).value));
         const offset=v('chop-vos'), f=v('chop-freq'), tau=v('chop-tau'), bw=v('chop-bw'), fc=v('chop-fc');
         const peak=100*offset, alpha=1/(2*f*tau), a=Math.tanh(alpha/2);
-        const sign=x=>(4*x)%2<1?1:-1;
+        // Each half-cycle reverses the chopped term. The RC state stays continuous.
+        const us=f<2?1000:f<10?500:100;
+        const cycles=us*f/1000;
+        function square(count,height){
+            const points=[];
+            for(let i=0;i<2*count-1e-10;i++){
+                const y=i%2?-height:height;
+                points.push([i/(2*count),y],[Math.min(1,(i+1)/(2*count)),y]);
+            }
+            return points;
+        }
+        const initial=us/50;
+        const raw=square(cycles,peak/1000), original=square(initial,10);
         show('half',500/f,'µs');show('swing',peak/1000,'mV');show('ripple',2*peak*a,'µV');
         show('pole',1000/(2*pi*tau),'Hz');
-        view(1,panel(traces('Switched input and recovery',[x=>.25+.18*sign(x),()=>.87],'Two chopping periods'),'The signal sees two switches','Cyan flips between ±10 mV. Gold shows the recovered 1 V signal on its own scale.'),
-            panel(traces('Output error in mV',[x=>.5+sign(x)*offset/1000],'−50 to +50 mV'),'Offset sees one switch','This polarity assumes an additive offset. The lab inserts it with the opposite sign.'));
-        const filtered=x=>sign(x)*(1-(1+a)*Math.exp(-alpha*((4*x)%1)));
+        view(1,panel(A.scope('Switch and recover the signal','Time   0 to '+us+' µs',[
+            {label:'Switched input',unit:'mV',points:square(cycles,10),reference:square(initial,10)},
+            {label:'Recovered',unit:'V',range:[0,1.1],points:[[0,1],[1,1]]}
+        ]),'The signal sees two switches','Gold flips between ±10 mV. The second switch restores the amplified signal. The window widens below 10 and 2 kHz so both polarities stay visible.'),
+            panel(A.scope('Offset before and after switching','Time   0 to '+us+' µs',[
+                {label:'Offset',unit:'µV',range:[0,500],points:[[0,offset],[1,offset]],reference:[[0,100],[1,100]]},
+                {label:'Error',unit:'mV',points:raw,reference:original}
+            ]),'Offset sees one switch','Assume additive offset and gain of 100. Dashed violet is the 100 µV, 20 kHz start. The lab inserts offset with the opposite sign.'));
+        const residual=(n,amp,d)=>sample(x=>{
+            const t=2*n*x;
+            return amp*(Math.floor(t)%2?-1:1)*(1-(1+Math.tanh(d/2))*Math.exp(-d*(t%1)));
+        });
         view(2,panel(ComponentModels.diagram({
             width: 300, height: 192, title: "Filter after the second switch",
             parts: [
@@ -168,7 +181,10 @@
                 [[183,134],[183,164]]
             ], dots: [[183,56]]
         }),'Remove switching ripple','In comes from the demodulator. A high input impedance load preserves the pole.'),
-            panel(traces('Filtered output error',[x=>.5+(peak?.45*filtered(x)/a:0)],'Two clock periods'),'Magnified residual','The vertical span is ±'+round(peak*a/.9)+' µV around the mean. Read the number as the scale changes.'));
+            panel(A.scope('Filter the switched offset','Time   0 to '+us+' µs',[
+                {label:'Unfiltered',unit:'mV',points:raw,reference:original},
+                {label:'Residual',unit:'µV',points:residual(cycles,peak,alpha),reference:residual(initial,10000,1/40)}
+            ]),'Compare the units','The upper trace is in millivolts and the lower one in microvolts. Dashed violet shows the initial 1 ms filter at 20 kHz and 100 µV offset.'));
         const mag=freq=>1/Math.hypot(1,2*pi*freq*tau/1000);
         show('response',100*mag(bw),'%');show('excess',db(1+fc/(1000*f)),'dB');
         put('guard',2*bw>=1000*f?'Overlap or contact':'Separated in this model');

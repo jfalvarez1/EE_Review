@@ -248,4 +248,52 @@ for(let n=1;n<=10;n++) {
 }
 if(errors.length) throw Error(errors.join('\n'));
 assert.strictEqual(count,56);
+// Compare the actual plotted samples to an independent phase and amplitude check.
+{
+    const page=open(10), art=page.context.GridArt, drawScope=art.scope;
+    let tracks;
+    art.scope=(title,time,data)=>{ tracks=data; return drawScope(title,time,data); };
+    page.set('ac-f',200);
+    const [input,output]=tracks;
+    const sampleAt=(points,t)=>points.find(([x])=>Math.abs(x-t)<1e-8)[1];
+    close(sampleAt(input.points,.125),1,1e-8,'first crest at 1.25 ms');
+    close(sampleAt(output.points,0),-0.4*Math.PI,1e-8,'inverted slope at zero');
+    close(sampleAt(output.points,.125),0,1e-8,'zero slope at crest');
+    close(sampleAt(output.reference,0),-0.2*Math.PI,1e-8,'100 Hz reference');
+    page.set('ac-tau',2);
+    close(sampleAt(tracks[1].points,0),-0.8*Math.PI,1e-8,'doubling RC');
+    assert.deepStrictEqual(tracks[0].points,input.points);
+    assert.deepStrictEqual(tracks[1].reference,output.reference);
+}
+{
+    const page=open(3), art=page.context.GridArt, drawScope=art.scope;
+    let raw;
+    art.scope=(title,time,data)=>{
+        if(data[0].label==='Unfiltered') raw=data[0].points;
+        return drawScope(title,time,data);
+    };
+    for(const khz of [1,2,5,9,10,20,100]){
+        page.set('chop-freq',khz);
+        assert(raw.some(([,v])=>v<0) && raw.some(([,v])=>v>0),'both clock phases at '+khz+' kHz');
+    }
+}
+// Assert changes to the actual plotted signal or bar, independently of numbers.
+for(const [lesson,host,control,value] of [
+    [3,1,'chop-freq',40], [3,2,'chop-tau',2], [5,1,'sh-ron',50],
+    [5,2,'sh-ib',5], [5,4,'sh-fin',2], [7,1,'pk-amp',1], [7,1,'pk-freq',2],
+    [7,3,'pk-ib',5], [8,1,'vco-f0',15], [8,2,'vco-vnoise',0.5],
+    [8,3,'relax',3], [8,4,'vcf-kvcf',1], [8,5,'vcf-fc',20],
+    [9,2,'cp-vin',2], [9,3,'cp-cout',20], [10,2,'ac-gain',2], [10,4,'ac-f',200],
+    [10,5,'ac-v1',2], [5,2,'sh-thold',40]
+]){
+    const page=open(lesson);
+    const drawing=()=>page.inner('picture-'+host);
+    const lines=()=>Array.from(drawing().matchAll(/<(?:path|rect) [^>]*?\b(?:d|width)="([^"]+)"/g),p=>p[1]).join('|');
+    const start=lines();
+    page.set(control,value);
+    assert(lines()!==start,control+' must redraw signal geometry');
+    for(const [svg] of drawing().matchAll(/<svg [\s\S]*?<\/svg>/g))assert.deepStrictEqual(faults(svg),[],control);
+    page.reset();
+    assert(lines()===start,control+' must restore its initial trace');
+}
 console.log('Module 8 passed: '+count+' ranges, '+answers.flat().length+' independent quiz answers and '+figures+' drawings.');
