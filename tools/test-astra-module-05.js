@@ -1,0 +1,140 @@
+'use strict';
+const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
+const lesson = n => fs.readFileSync(path.join(__dirname,'../lessons/module-05/lesson-'+String(n).padStart(2,'0')+'.html'),'utf8');
+const {createLessonContext,extractScripts} = require('./validate-schematics');
+function run(n) {
+    const html=lesson(n), {context,document,runQueuedTasks}=createLessonContext(html);
+    const drawings=[], ids=[], el=id=>document.getElementById(id);
+    context.ComponentModels={diagram(spec){ drawings.push(spec);return '<svg/>'; }};
+    for (const [,id,min,max,start] of html.matchAll(/<input type="range" id="([^"]+)" min="([^"]+)" max="([^"]+)"[^>]* value="([^"]+)"/g)) {
+        ids.push([id,min,max,start]);el(id).value=start;
+    }
+    for (const script of extractScripts(html)) {
+        new vm.Script(script).runInContext(context,{timeout:3000});
+        runQueuedTasks();
+    }
+    function exercise(f) {
+        assert(ids.length);
+        for (const [id,min,max,start] of ids) for (const v of [min,max,start]) {
+            el(id).value=v;
+            (el(id)._listeners.get('input')||[]).forEach(h=>h({target:el(id)}));
+            f(k=>+el(k).value,k=>el(k).textContent);
+        }
+    }
+    return {drawings,el,exercise};
+}
+// Check numerical keys against the circuit and the stated approximations.
+function answer(n, clue, calculated, error) {
+    const question=lesson(n).split('question:').slice(1).find(s=>s.includes(clue));
+    assert(question,'Missing question '+clue);
+    const match=/expected:\s*([\d.-]+)/.exec(question);
+    assert(match && Math.abs(+match[1]-calculated)<error, clue+' '+calculated);
+}
+answer(1,'Calculate VT at 85',8.617333262e-2*358.15,0.05);
+answer(1,'collector at 4.95 V',(12-4.95)/4.7,0.005);
+answer(1,'0.71V',(12-0.2)/4.7,0.005);
+answer(1,'calibrated model',0.65+0.026*Math.log(1/1.5),0.0005);
+answer(7,'push-pull stage',15-0.65,0.01);
+answer(8,'What Miller capacitance',2*(1+100),0.01);
+answer(9,'active-region estimate',100/50,0.01);
+answer(11,'1% compression',2*26*0.17425,0.05);
+const parallel=(a,b)=>1/(1/a+1/b);
+answer(11,'including the bias divider',parallel(23.5,100*parallel(10,1000)),0.05);
+answer(12,'minimum output voltage',0.65+0.2,0.01);
+answer(16,'second-order',20/104*100,0.05);
+answer(22,'10µH',1/(2*Math.PI*Math.sqrt(1e-5*1e-10))/1e6,0.005);
+answer(22,'resonator factor',-100+10*Math.log10(1.01/2501),0.05);
+assert(!lesson(9).includes('regardless of load current'));
+assert(lesson(11).includes('1% compression') && !lesson(11).includes('Linear region: ±52mV'));
+for (const n of [3,15]) {
+    const hybrid=run(n).drawings[0];
+    assert.equal(hybrid.parts.find(p=>p.key==='vccs').rotate,180);
+    assert.equal(hybrid.parts.filter(p=>p.key==='capacitor').length,2);
+}
+answer(6,'ideal midband gain',4700/17,0.1);
+answer(11,'interstage load',10/(1/10+1/47+1/4.7+1/100),0.05);
+assert.equal((lesson(11).match(/direction:\s*'down'/g)||[]).length,2);
+assert(fs.readFileSync(path.join(__dirname,'../assets/schematic-svg.js'),'utf8').includes("tailTopY, 'vertical', { direction: 'down'"));
+const mirror=run(13), product=run(28);
+assert.equal(mirror.drawings[0].parts.find(p=>p.key==='isource').rotate,180);
+const loop=product.drawings[0];
+assert.equal(loop.parts.filter(p=>p.key==='npn').length,4);
+assert(!loop.parts.some(p=>p.key==='isource'));
+assert.deepStrictEqual(Array.from(loop.parts.filter(p=>p.key==='port'),p=>p.label),['I1','I2 − I1','I3','I4']);
+product.exercise((v,t)=>{
+    assert.equal(parseFloat(t('tl-iout')),+(v('tl-ix')*v('tl-iy')/v('tl-iz')).toFixed(3));
+});
+const ab = run(29), ecl=run(31), match=run(34), led=run(37);
+const part=(d,k)=>d.drawings[0].parts.find(p=>p.key===k);
+assert.equal(part(ab,'pnp').rotate,180);
+assert(part(ab,'pnp').mirror);
+for (const d of [match,ecl]) {
+    assert.equal(part(d,'isource').rotate,180);
+    assert.equal(d.drawings[0].parts.filter(p=>p.key==='npn').length,2);
+    assert.deepEqual(d.drawings[0].parts.filter(p=>p.key==='port').map(p=>p.label),['IN+','IN−','OUT−','OUT+']);
+}
+assert(part(ecl,'ground'));
+assert.equal(part(led,'led').rotate,90);
+assert(lesson(37).includes('150 Ω') && lesson(37).includes('1 kΩ'));
+assert(!lesson(37).includes('10kΩ'));
+assert(lesson(37).includes('10 mA / 1 mA'));
+assert(lesson(34).includes('200 µV'));
+led.exercise((v,t)=>{
+    const r=v('led-r');
+    assert.equal(t('led-r-val'),r+' Ω');
+    const upper=3450/(0.99*r);
+    const plot=led.el('led-current').innerHTML;
+    assert(plot.includes((2800/r).toFixed(2)+' mA'));
+    assert(plot.includes(upper.toFixed(2)+' mA'));
+    assert.equal(t('led-result').startsWith('Fails'),upper>=25);
+});
+for (const [ta,budget] of [[0,625],[25,625],[50,500],[150,0],[160,0]]) {
+    led.el('pd-rated').value='625';
+    led.el('t-ambient').value=String(ta);
+    led.el('t-max').value='150';
+    led.el('t-ambient')._listeners.get('input').forEach(f=>f());
+    assert(led.el('derating-result').textContent.includes(budget.toFixed(1)+' mW'));
+}
+ab.exercise((v,t)=>{
+    const a=v('os-vcc'),r=v('os-rl');
+    assert.equal(parseFloat(t('os-pout')),+((a-1)**2/(2*r)).toFixed(2));
+    assert.equal(parseFloat(t('os-eff')),+(Math.PI/4*(a-1)/a/(1+Math.PI*v('os-iq')*1e-3*r/(a-1))*100).toFixed(1));
+});
+match.exercise((v,t)=>{
+    const vt=8.617333262e-2*(273.15+v('mp-temp'));
+    const factor=Math.exp(v('mp-dvbe')/vt);
+    assert.equal(parseFloat(t('mp-vt')),+vt.toFixed(2));
+    assert.equal(parseFloat(t('mp-is-ratio')),+factor.toFixed(4));
+    assert.equal(parseFloat(t('mp-current-error')),+((factor-1)*v('mp-ic')*1000).toFixed(2));
+});
+// Exercise all controls in the module, including scripts that attach labs.
+let trials=0;
+for (let n=1;n<=40;n++) {
+    const html=lesson(n), {context, document, runQueuedTasks}=createLessonContext(html);
+    const sliders=[];
+    for (const [tag] of html.matchAll(/<input\b[^>]*>/g)) {
+        const attr=name=>tag.match(new RegExp('\\b'+name+'="([^"]*)"'))?.[1];
+        if (!attr('id')) continue;
+        const el=document.getElementById(attr('id'));
+        if (attr('value')) el.value=attr('value');
+        if (attr('type')==='range') sliders.push([attr('id'),attr('min'),attr('max'),attr('value')]);
+    }
+    for (const script of extractScripts(html)) {
+        new vm.Script(script,{filename:'lesson-'+n}).runInContext(context,{timeout:3000});
+        runQueuedTasks();
+    }
+    for (const [id,min,max,start] of sliders) {
+        const el=document.getElementById(id), handlers=el._listeners.get('input')||[];
+        assert(handlers.length,'No input handler in 5-'+n+' '+id);
+        for (const value of [min,max,start]) {
+            el.value=value;
+            handlers.forEach(h=>h({target:el,type:'input'}));
+            runQueuedTasks();
+            trials++;
+            const result=document.getElementById(id+'-val').textContent;
+            assert(!/NaN|Infinity|undefined/.test(result),n+' '+id+' '+value);
+        }
+    }
+}
+assert(trials>0);
+console.log('PASS - 40 BJT lessons, '+trials+' slider trials and independent circuit and quiz checks.');

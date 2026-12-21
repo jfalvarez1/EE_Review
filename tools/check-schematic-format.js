@@ -46,11 +46,9 @@
  * problem; this check is about circuits only, so a figure with no circuit
  * signature is left alone.
  *
- * The existing figures are recorded in schematic-format-baseline.json as
- * debt: per lesson, how many. A lesson exceeding its count, or a lesson not
- * in the file at all, fails. Falling below it is reported so the file can be
- * lowered (--update-baseline rewrites it). The right number for the file is
- * zero, and a lesson that reaches zero is dropped from it.
+ * The manifest identifies the remaining literal figures by lesson and content.
+ * Compare as a multiset so replacing or copying one cannot use a freed slot.
+ * --update-baseline only removes retired drawings after a clean full scan.
  *
  * Run: node tools/check-schematic-format.js [--list] [--update-baseline] [--file <path>]
  */
@@ -58,6 +56,7 @@
 'use strict';
 
 const fs = require('fs');
+const { createHash } = require('crypto');
 const path = require('path');
 
 const ROOT = path.dirname(__dirname);
@@ -196,7 +195,8 @@ function scan(file) {
         const c = classify(b.markup);
         if (!c) continue;
         const line = src.slice(0, b.index).split('\n').length;
-        hits.push({ line, ink: c.ink, reasons: c.reasons });
+        const id = createHash('sha256').update(b.markup.replace(/\r\n/g,'\n')).digest('hex');
+        hits.push({ line, id, ink: c.ink, reasons: c.reasons });
     }
     return hits;
 }
@@ -208,73 +208,46 @@ function loadBaseline() {
     try { return JSON.parse(fs.readFileSync(BASELINE, 'utf8')); } catch (e) { return {}; }
 }
 
+function unexpected(approved, hits) {
+    const remaining = new Map();
+    for (const id of approved) remaining.set(id, (remaining.get(id) || 0)+1);
+    return hits.filter(({id}) => {
+        const count = remaining.get(id) || 0;
+        if (!count) return true;
+        remaining.set(id, count-1);
+        return false;
+    });
+}
+
 function main() {
+    if (UPDATE && ONLY) throw Error('A single-file scan cannot update the whole manifest.');
     const files = ONLY ? [path.resolve(ROOT, ONLY)] : lessonFiles();
-    const base = loadBaseline();
-    const counts = {};
-    let figures = 0;
-
-    for (const f of files) {
-        const hits = scan(f);
+    if (!files.length) throw Error('No lessons to check');
+    const base = loadBaseline(), current = {};
+    let figures = 0, errors = 0;
+    for (const file of files) {
+        const name = rel(file);
+        const hits = scan(file);
         if (!hits.length) continue;
-        const r = rel(f);
-        counts[r] = hits.length;
+        current[name] = hits.map(h=>h.id).sort();
         figures += hits.length;
-        if (LIST) {
-            console.log(r + '  (' + hits.length + ')');
-            for (const h of hits) {
-                console.log('    line ' + h.line + '  ' + h.ink + ' hard-coded colour' + (h.ink === 1 ? '' : 's') + '  - ' + h.reasons.join('; '));
-            }
+        const bad = unexpected(base[name] || [], hits);
+        errors += bad.length;
+        for (const h of (LIST ? hits : bad)) {
+            console.log((bad.includes(h) ? 'FAIL ' : '') + name + ':' + h.line + '  ' + h.reasons.join(', '));
         }
     }
-
-    if (UPDATE) {
-        const sorted = {};
-        for (const k of Object.keys(counts).sort()) sorted[k] = counts[k];
-        fs.writeFileSync(BASELINE, JSON.stringify(sorted, null, 2) + '\n');
-        console.log('check-schematic-format: baseline written - ' + figures + ' figure' + (figures === 1 ? '' : 's') +
-            ' in ' + Object.keys(sorted).length + ' lesson' + (Object.keys(sorted).length === 1 ? '' : 's'));
-        return 0;
-    }
-
-    const regressions = [];
-    const improved = [];
-    const seen = ONLY ? Object.keys(counts) : Object.keys(Object.assign({}, base, counts));
-    for (const k of seen) {
-        const now = counts[k] || 0;
-        const was = base[k] || 0;
-        if (now > was) regressions.push({ file: k, now, was });
-        else if (now < was) improved.push({ file: k, now, was });
-    }
-
-    const lessons = Object.keys(counts).length;
-    const baseFigures = Object.values(base).reduce((a, b) => a + b, 0);
-
-    if (regressions.length) {
-        console.log('check-schematic-format: ' + regressions.length + ' lesson' + (regressions.length === 1 ? '' : 's') +
-            ' with a circuit drawn as literal <svg> markup, outside the schematic system');
-        for (const r of regressions) {
-            console.log('  ' + r.file + '  ' + r.now + ' figure' + (r.now === 1 ? '' : 's') +
-                (r.was ? '  (baseline ' + r.was + ')' : '  (not in baseline)'));
-            for (const h of scan(path.join(ROOT, r.file))) {
-                console.log('      line ' + h.line + '  ' + h.reasons.join('; '));
-            }
-        }
-        console.log('  Draw it with AD.Schematic.create() in a <div class="schematic-container">');
-        console.log('  (see lessons/module-01/lesson-02.html) so it carries the course palette and the');
-        console.log('  connectivity checks apply. Only pre-existing debt belongs in the baseline.');
+    if (errors) {
+        console.error(errors+' new or changed inline circuit figure(s). Use ComponentModels.diagram or GridArt.');
         return 1;
     }
-
-    console.log('check-schematic-format: ' + figures + ' ad-hoc circuit figure' + (figures === 1 ? '' : 's') +
-        ' in ' + lessons + ' lesson' + (lessons === 1 ? '' : 's') +
-        ' (baseline ' + baseFigures + ' in ' + Object.keys(base).length + ')');
-    if (improved.length) {
-        console.log('  below baseline - lower it with --update-baseline:');
-        for (const i of improved) console.log('    ' + i.file + '  ' + i.was + ' -> ' + i.now);
+    if (UPDATE) {
+        const sorted = Object.fromEntries(Object.keys(current).sort().map(name => [name,current[name]]));
+        fs.writeFileSync(BASELINE, JSON.stringify(sorted, null, 2)+'\n');
     }
+    console.log('PASS - '+figures+' existing inline figures in '+Object.keys(current).length+' lessons, no substitutions or additions.');
     return 0;
 }
 
-module.exports = { scan, lessonFiles, rel, svgBlocks, classify };
+module.exports = { unexpected, scan, lessonFiles, rel, svgBlocks, classify };
 if (require.main === module) process.exit(main());

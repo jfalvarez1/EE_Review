@@ -5,6 +5,7 @@
 // Count actual ComponentModels calls, including the conditional examples that
 // a scan for literal coordinates could miss. Never accept a zero-drawing run.
 const fs = require('fs'), path = require('path'), vm = require('vm');
+const { checkDrawings } = require('./check-diagram-nets');
 const root = path.dirname(__dirname);
 process.chdir(root);
 const { createLessonContext, extractScripts } = require('./validate-schematics');
@@ -35,6 +36,11 @@ for (const folder of fs.readdirSync('lessons').filter(d=>d.startsWith('module-')
             const cm=context.ComponentModels, draw=cm.diagram;
             const seen = new Set();
             cm.diagram = spec => {
+                const result=checkDrawings(rel,[spec]);
+                if (result.findings.length) {
+                    const {kind,msg}=result.findings[0];
+                    throw Error(kind+' in '+spec.title+' '+msg);
+                }
                 const svg=draw(spec);
                 if (!svg.includes('<svg') || /NaN|undefined|Infinity/.test(svg)) throw Error('invalid SVG for '+spec.title);
                 seen.add(svg);

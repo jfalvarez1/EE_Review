@@ -18,7 +18,12 @@
  *                    drawn, but not wired into anything
  *   SINGLETON NET    a net with exactly one member
  *
- * The usual cause of all four is a pin offset: an npn's collector and emitter
+ *   SHORT            both ends of a passive or both op-amp inputs joined
+ *   DIAGONAL         a non-orthogonal electrical wire
+ *   UNPARSED         the call could not be resolved, including computed data
+ *   INVALID DATA     missing parts or invalid pin, wire or junction coordinates
+ *
+ * A common cause of open pins is a pin offset: an npn's collector and emitter
  * are at x+15, not x, so a collector resistor drawn at the transistor's own x
  * misses by 15 px and the stage silently has no load.
  *
@@ -74,7 +79,7 @@ function pinsOf(part) {
     });
 }
 
-const key = (x, y) => Math.round(x) + ',' + Math.round(y);
+const key = (x, y) => x + ',' + y;
 
 /**
  * Pins that are allowed to be open, because leaving them so is the drawing
@@ -149,12 +154,19 @@ function makeUF() {
 /** Find balanced-brace diagram({...}) literals and eval them for their data. */
 function extractSpecs(html) {
     const specs = [];
-    const marker = 'ComponentModels.diagram(';
+    const marker = /\bComponentModels\s*\.\s*diagram\s*\(/g;
     let i = 0;
-    while ((i = html.indexOf(marker, i)) !== -1) {
-        let j = i + marker.length;
+    let match;
+    while ((match = marker.exec(html))) {
+        i = match.index;
+        const lineStart = html.lastIndexOf('\n', i) + 1;
+        if (/^\s*\/\//.test(html.slice(lineStart, i))) continue;
+        let j = marker.lastIndex;
         while (j < html.length && /\s/.test(html[j])) j++;
-        if (html[j] !== '{') { i = j; continue; }
+        if (html[j] !== '{') {
+            specs.push({ error: 'Expected a literal object with named parts and wires', at: i });
+            continue;
+        }
         // The scanner must know about COMMENTS, not just strings. These specs
         // are heavily commented and an apostrophe in "Q2's collector" reads as
         // an opening quote otherwise - which swallows the rest of the literal
@@ -176,8 +188,13 @@ function extractSpecs(html) {
             else if (c === '}') { depth--; if (depth === 0) { end++; break; } }
         }
         const body = html.slice(j, end);
-        specs.push({ body, at: i });
-        i = end;
+        // A drawing factory with a single Boolean argument can produce two
+        // distinct circuits. Exercise both paths, including the disconnected one.
+        const factory = /(?:const|let|var)\s+(\w+)\s*=\s*\(\s*(\w+)\s*\)\s*=>\s*$/.exec(html.slice(0, i));
+        if (factory && [true, false].every(v => new RegExp('\\b' + factory[1] + '\\s*\\(\\s*' + v + '\\s*\\)').test(html))) {
+            for (const v of [false, true]) specs.push({ body, at: i, binding: { [factory[2]]: v ? 1 : 0 } });
+        } else specs.push({ body, at: i });
+        marker.lastIndex = end;
     }
     return specs;
 }
@@ -189,6 +206,7 @@ function evalSpec(html, spec) {
     // and may reference things not in scope here, so each is evaluated on its
     // own and silently dropped if it throws - a later declaration wins, which
     // matches the nearest-enclosing-scope the diagram actually sees.
+    if (spec.error) return { __error: spec.error };
     const scope = {};
     // One statement may declare several names - `const MX = 330, MY = 175;` is
     // the common form - so capture the whole body and split it on the commas
@@ -212,6 +230,7 @@ function evalSpec(html, spec) {
     }
     // Multiple declarations of the same name across closures are the norm in
     // these files. Keep only numbers, which is all a coordinate can be.
+    Object.assign(scope, spec.binding);
     const names = Object.keys(scope).filter(n => typeof scope[n] === 'number');
     try {
         return new Function(...names, 'return (' + spec.body + ');')
@@ -223,13 +242,15 @@ function evalSpec(html, spec) {
 
 // ---------------------------------------------------------------- the check
 
-function checkFile(file) {
-    const html = fs.readFileSync(path.join(ROOT, file), 'utf8');
-    const specs = extractSpecs(html);
+function checkFile(file, html = fs.readFileSync(path.join(ROOT, file), 'utf8')) {
+    return checkDrawings(file, extractSpecs(html).map(spec => evalSpec(html, spec)));
+}
+
+// Validate the objects passed to the renderer too, including computed variants.
+function checkDrawings(file, specs) {
     const findings = [];
 
-    specs.forEach((spec, si) => {
-        const d = evalSpec(html, spec);
+    specs.forEach((d, si) => {
         const tag = file + ' #' + (si + 1) + (d && d.title ? ' "' + d.title + '"' : '');
 
         if (!d || d.__error) {
@@ -237,7 +258,15 @@ function checkFile(file) {
             return;
         }
         const parts = d.parts || [], wires = d.wires || [], blocks = d.blocks || [];
-        if (!parts.length) return;
+        if (!Array.isArray(parts) || !Array.isArray(wires) || !parts.length ||
+            parts.some(p => !p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) ||
+            !Array.isArray(d.dots || []) || (d.dots || []).some(pt =>
+                !Array.isArray(pt) || pt.length !== 2 || !pt.every(Number.isFinite)) ||
+            wires.some(w => !Array.isArray(w) || w.length < 2 ||
+                w.some(pt => !Array.isArray(pt) || pt.length !== 2 || !pt.every(Number.isFinite)))) {
+            findings.push({ tag, kind: 'INVALID DATA', msg: 'Missing parts or malformed coordinates' });
+            return;
+        }
 
         /** A wire may legitimately end on a BLOCK's edge, or a few px inside a
          *  symbol whose pin it already ran through. Both are landings. */
@@ -246,8 +275,27 @@ function checkFile(file) {
             y >= b.y - b.h / 2 - 1 && y <= b.y + b.h / 2 + 1);
         /** An end listed in `opens` is drawn as an open terminal on purpose. */
         const isOpen = (x, y) => (d.opens || []).some(p => p[0] === x && p[1] === y);
-        const nearPart = (x, y) => parts.some(p =>
-            Math.abs(p.x - x) <= 25 * (p.scale || 1) && Math.abs(p.y - y) <= 25 * (p.scale || 1));
+        // An endpoint inside a symbol only counts when the last segment
+        // actually reaches a terminal. Never snap to a nearby bounding box.
+        const reachesSymbol = (end, prev) => parts.some(p => {
+            const [x, y] = end, dx = Math.abs(x - p.x), dy = Math.abs(y - p.y);
+            const scale = p.scale || 1;
+            // Control paths can land on a breaker or relay case in a one-line.
+            if (p.key === 'breaker' || p.key === 'relay_device') {
+                const edge = scale * (p.key === 'breaker' ? 12 : 16);
+                if ((dx === edge && !dy) || (dy === edge && !dx)) return true;
+            }
+            const pins = pinsOf(p) || [];
+            return pins.some(pin => {
+                if (pin.x === x && pin.y === y) return true;
+                if (!onSegment(pin.x, pin.y, end, prev)) return false;
+                const depth = Math.hypot(pin.x - x, pin.y - y);
+                if (p.key === 'opamp' && ['vcc','vee'].includes(pin.name)) {
+                    return depth <= 10 * scale;
+                }
+                return depth <= 12 * scale && Math.hypot(dx, dy) <= Math.hypot(p.x - pin.x, p.y - pin.y);
+            });
+        });
         /** A tap landing anywhere along a bus bar has landed on the bus. */
         const onBusbar = (x, y) => parts.some(p => {
             if (p.key !== 'busbar') return false;
@@ -306,6 +354,14 @@ function checkFile(file) {
             }));
         });
 
+        // At an interior crossing a filled junction dot joins both spans.
+        // Two lines merely passing through each other remain separate.
+        for (const [x,y] of d.dots || []) {
+            for (const s of segs) {
+                if (onSegment(x,y,s.a,s.b)) uf.union(key(x,y), key(...s.a));
+            }
+        }
+
         // a vertex of one wire touching another wire's span joins the two
         wires.forEach(w => {
             w.forEach(e => {
@@ -320,6 +376,24 @@ function checkFile(file) {
 
         const onAnySeg = (px, py, skip) =>
             segs.some(s => (skip ? s.w !== skip : true) && onSegment(px, py, s.a, s.b));
+
+        for (const { a, b } of segs) {
+            if (a[0] !== b[0] && a[1] !== b[1]) {
+                findings.push({ tag, kind: 'DIAGONAL', msg: a + ' to ' + b });
+            }
+        }
+        for (const part of parts) {
+            const pins = pinsOf(part);
+            if (!pins) continue;
+            // Passive terminals and opposite op-amp inputs must belong to
+            // distinct nets. Output-to-minus feedback is valid for a follower.
+            if (!['resistor','capacitor','inductor','diode','opamp'].includes(part.key)) continue;
+            const roots = pins.map(pin => uf.find(key(pin.x,pin.y)));
+            if (roots[0] === roots[1]) findings.push({
+                tag, kind: 'SHORT', msg: (part.label || part.key) + ' at (' + part.x + ',' + part.y +
+                    ') connects ' + pins[0].name + ' to ' + pins[1].name + ' through wires'
+            });
+        }
 
         // ---- floating pins
         pinAt.forEach((entries, k) => {
@@ -340,7 +414,7 @@ function checkFile(file) {
             [w[0], w[w.length - 1]].forEach(e => {
                 if (pinAt.has(key(e[0], e[1]))) return;
                 if (onAnySeg(e[0], e[1], w)) return;
-                if (isOpen(e[0], e[1]) || inBlock(e[0], e[1]) || nearPart(e[0], e[1]) || onBusbar(e[0], e[1])) return;
+                if (isOpen(e[0], e[1]) || inBlock(e[0], e[1]) || reachesSymbol(e, e === w[0] ? w[1] : w[w.length-2]) || onBusbar(e[0], e[1])) return;
                 findings.push({
                     tag, kind: 'FLOATING WIRE',
                     msg: 'endpoint (' + e[0] + ',' + e[1] + ') lands on nothing'
@@ -402,53 +476,46 @@ function checkFile(file) {
 
 // ---------------------------------------------------------------- main
 
-let files = process.argv.slice(2).filter(a => !a.startsWith('-'));
-if (!files.length) {
-    files = [];
-    const dir = path.join(ROOT, 'lessons');
-    fs.readdirSync(dir).forEach(m => {
-        const md = path.join(dir, m);
-        if (!fs.statSync(md).isDirectory()) return;
-        fs.readdirSync(md).forEach(f => {
-            if (f.endsWith('.html')) files.push(path.join('lessons', m, f).replace(/\\/g, '/'));
+module.exports = { checkFile, checkDrawings };
+if (require.main === module) main();
+function main() {
+    let files = process.argv.slice(2).filter(a => !a.startsWith('-'));
+    if (!files.length) {
+        files = [];
+        const dir = path.join(ROOT, 'lessons');
+        fs.readdirSync(dir).forEach(m => {
+            const md = path.join(dir, m);
+            if (!fs.statSync(md).isDirectory()) return;
+            fs.readdirSync(md).forEach(f => {
+                if (f.endsWith('.html')) files.push(path.join('lessons', m, f).replace(/\\/g, '/'));
+            });
         });
+    }
+
+    let totalSpecs = 0, all = [];
+    files.forEach(f => {
+        const r = checkFile(f);
+        totalSpecs += r.specs;
+        all = all.concat(r.findings);
     });
+
+    console.log(files.length + ' files, ' + totalSpecs + ' diagram() schematics');
+
+    // Unsupported calls and unresolved coordinates must fail the audit.
+    const real = all;
+
+    const byKind = {};
+    real.forEach(f => { (byKind[f.kind] = byKind[f.kind] || []).push(f); });
+    Object.keys(byKind).sort().forEach(k => {
+        console.log('\n' + k + ' (' + byKind[k].length + ')');
+        byKind[k].slice(0, 40).forEach(f => console.log('  ' + f.tag + '\n      ' + f.msg));
+        if (byKind[k].length > 40) console.log('  ... ' + (byKind[k].length - 40) + ' more');
+    });
+
+    if (!real.length) {
+        console.log('\nPASS - all diagram variants resolved. Pin connections, endpoints, angles and bypass paths checked.');
+        process.exit(0);
+    }
+    console.log('\n' + real.length + ' findings');
+    process.exit(1);
 }
-
-let totalSpecs = 0, all = [];
-files.forEach(f => {
-    const r = checkFile(f);
-    totalSpecs += r.specs;
-    all = all.concat(r.findings);
-});
-
-console.log(files.length + ' files, ' + totalSpecs + ' diagram() schematics');
-
-// UNPARSED is a limit of this tool, not a defect in the drawing: those diagrams
-// assemble their parts array in code (a loop, a spread, a helper) rather than
-// writing a literal, and static extraction cannot evaluate that. They are
-// reported so the blind spot is visible, but they do not fail the gate - the
-// in-browser netlist auditor covers them.
-const unparsed = all.filter(f => f.kind === 'UNPARSED');
-const real = all.filter(f => f.kind !== 'UNPARSED');
-
-const byKind = {};
-real.forEach(f => { (byKind[f.kind] = byKind[f.kind] || []).push(f); });
-Object.keys(byKind).sort().forEach(k => {
-    console.log('\n' + k + ' (' + byKind[k].length + ')');
-    byKind[k].slice(0, 40).forEach(f => console.log('  ' + f.tag + '\n      ' + f.msg));
-    if (byKind[k].length > 40) console.log('  ... ' + (byKind[k].length - 40) + ' more');
-});
-
-if (unparsed.length) {
-    console.log('\nNOT STATICALLY CHECKABLE (' + unparsed.length + ') - these build their ' +
-                'parts in code, so\nthe in-browser netlist auditor is what covers them:');
-    unparsed.forEach(f => console.log('  ' + f.tag + '  (' + f.msg + ')'));
-}
-
-if (!real.length) {
-    console.log('\nPASS - every pin checked is on a net, and every net has more than one member.');
-    process.exit(0);
-}
-console.log('\n' + real.length + ' findings');
-process.exit(1);

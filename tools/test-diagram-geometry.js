@@ -11,10 +11,20 @@ const { createLessonContext, extractScripts } = require('./validate-schematics')
 const targets = require('./fixtures/circuit-targets.json');
 const geometryTypes = new Set(['text_overlap', 'text_overlap_wire', 'text_overlap_keepout', 'text_overlap_node', 'unconnected_pin']);
 
-function render(file, mutate = s => s) {
+function render(file, mutate = s => s, includeModels = false) {
     const html = mutate(fs.readFileSync(file, 'utf8'));
     const { context, document } = createLessonContext(html);
     const figures = new Map();
+    const drawings = new Map();
+    if (includeModels && html.includes('ComponentModels')) {
+        new vm.Script(fs.readFileSync('assets/component-models.js','utf8')).runInContext(context);
+        const draw = context.ComponentModels.diagram;
+        context.ComponentModels.diagram = spec => {
+            const svg = draw(spec);
+            drawings.set(svg,spec);
+            return svg;
+        };
+    }
     const finish = context.AD.Schematic.Schematic.prototype.finalize;
     context.AD.Schematic.Schematic.prototype.finalize = function(opts) {
         const host = [...document._byId].find(([,el]) => el.children && el.children.includes(this.svg));
@@ -44,10 +54,50 @@ function render(file, mutate = s => s) {
         if (value) document.getElementById(select[1]).value = value[1];
     }
     for (const script of extractScripts(html)) new vm.Script(script, { filename: file }).runInContext(context);
+    if (drawings.size) for (const [id,el] of document._byId) {
+        const spec = drawings.get(el.innerHTML);
+        if (spec) figures.set(id,{spec,svg:el.innerHTML});
+    }
     return { context, document, figures };
 }
 
+// ComponentModels writes SVG directly to a host, bypassing finalize().
+// Use its actual labels and paths at the same targeted lesson IDs.
+function modelIssues({spec, svg}) {
+    const {checkDrawings} = require('./check-diagram-nets');
+    const found = checkDrawings('component',[spec]).findings.map(f=>({type:f.kind,message:f.msg}));
+    if (!svg.includes('<svg') || /NaN|Infinity|undefined/.test(svg))
+        found.push({type:'invalid_svg',message:'Malformed rendered circuit'});
+    const boxes = [];
+    for (const [,attrs,label] of svg.matchAll(/<text\b([^>]*)>([^<]*)<\/text>/g)) {
+        const attr = k => new RegExp('\\b'+k+'="([^"]*)"').exec(attrs)?.[1];
+        const x=+attr('x'), y=+attr('y'), size=+attr('font-size'), anchor=attr('text-anchor');
+        const w=size * Array.from(label).length * 0.56;
+        const left=x - (anchor==='middle' ? w/2 : anchor==='end' ? w : 0);
+        const right=left+w, top=y-0.85*size, bottom=y+0.18*size;
+        if (!Number.isFinite(left+right+top+bottom) || left<0 || right>spec.width || top<0 || bottom>spec.height)
+            found.push({type:'text_edge', message:label});
+        for (const b of boxes) {
+            if (left<b.right && b.left<right && top<b.bottom && b.top<bottom)
+                found.push({type:'text_overlap', message:label+' / '+b.label});
+        }
+        boxes.push({label,left,right,top,bottom});
+        const inside = (x,y) => x>=left && x<=right && y>=top && y<=bottom;
+        for (const [x,y] of spec.dots||[]) if (inside(x,y)) found.push({type:'text_overlap_node',message:label});
+        for (const wire of spec.wires) {
+            for (let i=1;i<wire.length;i++) {
+                const [a,b]=wire[i-1], [c,d]=wire[i];
+                if (Math.max(a,c)>=left && Math.min(a,c)<=right && Math.max(b,d)>=top && Math.min(b,d)<=bottom)
+                    found.push({type:'text_overlap_wire',message:label});
+            }
+        }
+    }
+    if (!boxes.length && spec.parts.some(p=>p.label)) found.push({type:'missing_text',message:'No labels rendered'});
+    return found;
+}
+
 function issues(s) {
+    if (s.spec && typeof s.svg === 'string') return modelIssues(s);
     const report = s.finalize({ validate: true });
     const found = [...report.errors, ...report.warnings].filter(f => geometryTypes.has(f.type));
     for (const seg of s.segmentRegistry.segments.values()) {
@@ -76,12 +126,19 @@ function checkFigure(figures, id, file) {
 function main() {
     let count = 0;
     for (const [file, ids] of Object.entries(targets)) {
-        const { figures } = render(file);
+        const { figures } = render(file, undefined, true);
         for (const id of ids) {
             checkFigure(figures, id, file);
             count++;
         }
     }
+
+    const hybrid = render('lessons/module-05/lesson-03.html',undefined,true).figures.get('sch-hybrid-pi');
+    assert(hybrid && hybrid.spec);
+    const collide = hybrid.svg.replace('x="87" y="23"', 'x="30" y="24"');
+    const crossed = hybrid.svg.replace('x="87" y="23"', 'x="51" y="57"');
+    assert(modelIssues({...hybrid,svg:collide}).some(e=>e.type==='text_overlap'));
+    assert(modelIssues({...hybrid,svg:crossed}).some(e=>e.type==='text_overlap_wire'));
 
     // Reintroduce the original codec-heading collision: this gate must detect it.
     const audioFile = 'lessons/module-25/lesson-01.html';

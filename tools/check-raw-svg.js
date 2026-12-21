@@ -20,7 +20,7 @@
  *
  * So this parses the raw geometry and rebuilds the connectivity from it:
  *
- *   DANGLING   a wire end that touches nothing. Gating, against a baseline.
+ *   DANGLING   a wire end that touches nothing. Always a failure.
  *   NO-DOT     three or more wires meeting with no junction dot, so a reader
  *              cannot tell a connection from a crossing. Advisory, because
  *              plenty of older figures do this and it is cosmetic next to a
@@ -41,7 +41,6 @@
  *   node tools/check-raw-svg.js            summary + regressions
  *   node tools/check-raw-svg.js --all      every figure, including clean ones
  *   node tools/check-raw-svg.js --dots     also list the missing junction dots
- *   node tools/check-raw-svg.js --bless    record the current state as the baseline
  */
 
 'use strict';
@@ -51,10 +50,8 @@ const path = require('path');
 
 const ROOT = path.dirname(__dirname);
 const LESSONS = path.join(ROOT, 'lessons');
-const BASELINE = path.join(ROOT, 'tools', 'raw-svg-baseline.json');
 const SHOW_ALL = process.argv.includes('--all');
 const SHOW_DOTS = process.argv.includes('--dots');
-const BLESS = process.argv.includes('--bless');
 
 const SNAP = 2.5;      // endpoints this close are the same node
 const ON_LINE = 2.5;   // how close a point must be to lie "on" a segment
@@ -594,36 +591,16 @@ files.forEach(f => {
         dotTotal += r.noDot.length;
         dangleTotal += r.dangling.length;
         if (r.dangling.length) found[rel + '#' + (i + 1)] = r.dangling.length;
-        if (r.dangling.length || SHOW_ALL) report.push({ rel, i, r });
+        if (r.dangling.length || SHOW_ALL || (SHOW_DOTS && r.noDot.length)) report.push({ rel, i, r });
     });
 });
-
-if (BLESS) {
-    fs.writeFileSync(BASELINE, JSON.stringify({
-        note: 'Figures with wires that go nowhere, recorded so new ones fail ' +
-              'the build while the existing backlog is worked through. ' +
-              'Never raise a number here to make a check pass - fix the figure.',
-        figures: found
-    }, null, 2) + '\n');
-    console.log('Baseline written: ' + Object.keys(found).length + ' figure(s), ' +
-                dangleTotal + ' dangling end(s).');
-    process.exit(0);
-}
-
-const base = fs.existsSync(BASELINE)
-    ? JSON.parse(fs.readFileSync(BASELINE, 'utf8')).figures || {}
-    : {};
 
 console.log('RAW INLINE SVG CIRCUITS\n');
 
 report.forEach(({ rel, i, r }) => {
-    const id = rel + '#' + (i + 1);
-    const allowed = base[id] || 0;
-    const isNew = r.dangling.length > allowed;
-    console.log('  ' + (r.dangling.length ? (isNew ? 'FAIL' : 'debt') : 'ok  ') +
-                '  ' + rel + '  (figure ' + (i + 1) + ', ' + r.wires + ' wires of ' +
-                r.segs + ')' + (allowed && !isNew ? '   [known: ' + allowed + ']' : ''));
-    if (isNew || SHOW_ALL) {
+    console.log('  ' + (r.dangling.length ? 'FAIL' : 'ok  ') + '  ' + rel +
+        '  (figure ' + (i+1) + ', ' + r.wires + ' wires of ' + r.segs + ')');
+    if (r.dangling.length) {
         r.dangling.forEach(d => {
             console.log('          wire ends at (' + d.x + ', ' + d.y +
                         ') and touches nothing  [' + d.len + ' px long]');
@@ -636,23 +613,12 @@ report.forEach(({ rel, i, r }) => {
     }
 });
 
-const regressions = Object.keys(found).filter(k => found[k] > (base[k] || 0));
-const fixed = Object.keys(base).filter(k => !found[k]);
-
-console.log('');
 console.log('  circuit figures found          ' + String(figures).padStart(4));
-console.log('  dangling wire ends             ' + String(dangleTotal).padStart(4) +
-            '   (baseline ' +
-            Object.values(base).reduce((a, b) => a + b, 0) + ')');
+console.log('  dangling wire ends             ' + String(dangleTotal).padStart(4));
 console.log('  junctions drawn without a dot  ' + String(dotTotal).padStart(4) +
-            '   (advisory' + (SHOW_DOTS ? '' : '; --dots to list') + ')');
-if (fixed.length) console.log('  figures repaired since baseline ' + fixed.length);
-console.log('');
-
-if (regressions.length) {
-    console.log('FAIL - ' + regressions.length + ' figure(s) have NEW wires that go nowhere:');
-    regressions.forEach(k => console.log('    ' + k));
+            '   (advisory' + (SHOW_DOTS ? '' : ', --dots to list') + ')');
+if (dangleTotal) {
+    console.log('FAIL - ' + Object.keys(found).length + ' figure(s) have dangling wires');
     process.exit(1);
 }
-console.log('PASS - no new dangling wires. ' + dangleTotal +
-            ' known, in ' + Object.keys(found).length + ' figure(s).');
+console.log('PASS - no dangling wires.');

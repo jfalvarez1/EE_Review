@@ -3198,7 +3198,7 @@ const SchematicLib = (() => {
         // === TAIL CURRENT SOURCE ===
         // NOTE: currentSource(x, y, 'vertical') uses y as the TOP lead coordinate.
         const tailTopY = Math.min(height - 70, npnY + Math.round(height * 0.18));
-        sch.currentSource(centerX, tailTopY, 'vertical', { label: 'IEE', value: '1mA' });
+        sch.currentSource(centerX, tailTopY, 'vertical', { direction: 'down', label: 'IEE', value: '1mA' });
 
         // NPN emitters to tail current source (top lead)
         const emitterNodeY = tailTopY;
