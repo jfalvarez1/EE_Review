@@ -92,6 +92,56 @@ assert(lesson(18).includes('mosfet-plan.svg') && lesson(18).includes('mosfet-dra
 }
 console.log('PASS - MOSFET pins, common gate, SOA panels, switch references and body diodes.');
 
+// The switch lesson used to assemble diagrams from SVG fragments at runtime.
+{
+    const all=require('./check-study-figures').studyFigures(6,{11:[1,3,1,1]});
+    const circuit=id=>all.get('6-11-'+id).spec;
+    const p=circuit('2-3').parts.find(x=>x.key==='pmos');
+    assert(p.mirror && p.rotate===180,'PMOS source at the top');
+    const boot=circuit('3-1');
+    assert(boot.parts.some(x=>x.key==='switch_spdt' && x.mirror));
+    assert(boot.parts.some(x=>x.key==='diode' && !x.rotate));
+    has(boot,[[215,147],[215,215]]);
+    assert.equal(circuit('4-1').parts.find(x=>x.key==='diode').rotate,270);
+    assert(!lesson(11).includes('svg.innerHTML = `'));
+    const ui=require('./test-diagram-geometry').render('lessons/module-06/lesson-11.html',undefined,true);
+    const el=id=>ui.document.getElementById(id);
+    const change=(id,v)=>{el(id).value=String(v);el(id)._listeners.get('input').forEach(h=>h())};
+    const plot=(id,mark)=>el(id).innerHTML.match(new RegExp('<path d="([^"]+)"[^>]*data-mark="'+mark+'"'))?.[1];
+    assert.equal(parseFloat(el('p-cond').textContent),0.25);
+    assert.equal(parseFloat(el('tr-est').textContent),15);
+    for(const [id,values] of Object.entries({vcc:[5,26,48,12],id:[1,15,30,5],rdson:[5,55,100,20],qg:[5,100,200,30],freq:[10,250,500,100],vgs:[5,12,15,10]})){
+        const mark=id==='qg'?'gate-time':id==='vgs'?'input':'output';
+        const host=id==='qg'?'gate-interval':'switch-pulses';
+        const base=plot(host,mark);
+        assert(base,id);
+        for(const v of values){
+            change(id,v);
+            assert.equal(plot(host,mark)===base,v===values.at(-1),id+' trace');
+            const n=k=>Number(el(k).value);
+            assert.equal(parseFloat(el(id+'-val').textContent),v);
+            assert.equal(parseFloat(el('p-cond').textContent),+(n('id')**2*n('rdson')/2000).toFixed(2));
+            assert.equal(parseFloat(el('tr-est').textContent),n('qg')/2);
+            assert(plot('gate-interval','drop'));
+            const cycles=el('switch-pulses').innerHTML;
+            if(n('freq')===10) assert(cycles.includes('100 µs'));
+            if(n('freq')===500) assert(cycles.includes('20 µs'));
+            assert.equal(parseFloat(el('p-gate').textContent),+(n('qg')*n('freq')*n('vgs')/1000).toFixed(1));
+        }
+    }
+    for (const id of ['qg-canvas','loss-canvas','rdson-temp-canvas']) assert(plot(id,'trace-0'));
+    const base=plot('switching-canvas','output');
+    for(const v of [1,25,50,10]){
+        change('rg',v);
+        const ns=2*(v+5);
+        assert.equal(parseFloat(el('ton-calc').textContent),ns);
+        assert.equal(parseFloat(el('toff-calc').textContent),ns);
+        assert(Math.abs(parseFloat(el('p-sw').textContent)-0.006*ns)<.00051);
+        assert.equal(plot('switching-canvas','output')===base,v===10);
+        assert.equal(plot('switching-canvas','reference-output')!==undefined,v!==10);
+    }
+}
+
 // Public lesson views, including panels that stack on a phone.
 {
     const panels = require('./check-study-figures').studyFigures(6, {"14":[1],"15":[2,1,1],"20":[2,1,1,1],"21":[2,1,1,1,1,1],"22":[1,1,1,1,1],"25":[1,1,2,1]});
