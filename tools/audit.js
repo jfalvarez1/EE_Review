@@ -69,6 +69,7 @@ const GATING = [
     ['test-grid-figures.js', 'labels in the grid drawings lie inside the picture, apart, clear of lines and readable on a phone, at every control setting'],
     ['test-grid-terms.js', 'every abbreviation in the grid lessons is spelled out where it is first used, or earlier'],
     ['test-opening-figures.js', 'the first lesson opens with the ideal op-amp, and its circuits have the right nets, signs and impedances'],
+    ['test-astra-module-00.js', 'FE topic ranges, worked answers and study links to the live curriculum'],
     ['test-course-storage.js', 'saved learning records survive storage failures and deletion stays scoped to the course'],
     ['check-structure.js',
      'lessons stay fragments: no standalone documents, stray nav, <h1> or netlists'],

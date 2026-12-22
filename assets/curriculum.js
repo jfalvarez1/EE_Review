@@ -2856,7 +2856,7 @@ const AppState = {
             const [modStr, lesStr] = lastVisited.split('/');
             const modId = parseInt(modStr.replace('module-', ''));
             const lesId = parseInt(lesStr.replace('lesson-', ''));
-            if (modId && lesId) {
+            if (CURRICULUM.getLesson(modId, lesId)) {
                 this.currentModule = modId;
                 this.currentLesson = lesId;
             }
@@ -2885,12 +2885,14 @@ const AppState = {
     },
 
     getOverallProgress() {
+        // One validated snapshot per render, including profiles with many attempts.
+        const lessons = AD.getProgress().lessons;
         let total = 0;
         let completed = 0;
         CURRICULUM.modules.forEach(mod => {
             mod.lessons.forEach(les => {
                 total++;
-                if (AD.isLessonDone(mod.id, les.id)) completed++;
+                if (lessons['m' + mod.id + 'l' + les.id] === true) completed++;
             });
         });
         return total > 0 ? Math.round((completed / total) * 100) : 0;
@@ -2973,7 +2975,7 @@ const Navigation = {
 
         // Update mark complete button
         const markBtn = document.getElementById('mark-complete');
-        if (markBtn && AppState.currentModule && AppState.currentLesson) {
+        if (markBtn && AppState.currentModule && AppState.currentLesson !== null) {
             const done = AD.isLessonDone(AppState.currentModule, AppState.currentLesson);
             markBtn.textContent = done ? 'Mark Incomplete' : 'Mark Complete';
             markBtn.classList.toggle('done', done);
@@ -3163,6 +3165,7 @@ const Router = {
 
     handleRoute() {
         const hash = window.location.hash.slice(1);
+        if (window.EEStudy && EEStudy.route(hash)) return;
         if (!hash) {
             this.showWelcome();
             return;
@@ -3312,6 +3315,7 @@ const Router = {
     },
 
     showWelcome() {
+        if (window.EEStudy) { EEStudy.route(''); return; }
         // Keep welcome screen visible
         const content = document.getElementById('lesson-content');
         if (content) {
@@ -3394,8 +3398,10 @@ const Router = {
         const lessonFile = `lessons/module-${String(module.id).padStart(2, '0')}/lesson-${String(lesson.id).padStart(2, '0')}.html`;
 
         // Try to load lesson content via XMLHttpRequest (works in most browsers with file://)
+        const requestGeneration = this.navGeneration;
         const xhr = new XMLHttpRequest();
         xhr.onreadystatechange = () => {
+            if (Router.navGeneration !== requestGeneration) return;
             if (xhr.readyState === 4) {
                 let lessonHtml = '';
 

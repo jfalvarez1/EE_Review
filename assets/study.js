@@ -1,0 +1,1923 @@
+/* EE Review study desk. The lesson router and study desk use the same
+ * curriculum and the same local learning-data store. No account required. */
+(()=>{
+"use strict";
+const host=document.getElementById("workbench");
+host.innerHTML=String.raw`<svg width="0" height="0" aria-hidden="true" style="position:absolute;pointer-events:none"><defs>
+<linearGradient id="metal" x1="0" y1="0" x2=".34" y2="1"><stop stop-color="#555657" offset="0"/><stop stop-color="#c7e1f9" offset="0.2"/><stop stop-color="#a3a8ab" offset="0.4"/><stop stop-color="#4d5259" offset="0.6"/><stop stop-color="#95b9d6" offset="0.8"/><stop stop-color="#808689" offset="1"/></linearGradient>
+<radialGradient id="sblue" cx=".35" cy=".25" r=".8"><stop stop-color="#bcd9f4" offset="0"/><stop stop-color="#a6c5e0" offset="0.3333333333333333"/><stop stop-color="#6994ba" offset="0.6666666666666666"/><stop stop-color="#5379a0" offset="1"/></radialGradient>
+<radialGradient id="knurl" cx=".35" cy=".25" r=".8"><stop stop-color="#a8a7a3" offset="0"/><stop stop-color="#64635f" offset="0.3333333333333333"/><stop stop-color="#37332f" offset="0.6666666666666666"/><stop stop-color="#161b21" offset="1"/></radialGradient>
+<radialGradient id="ruby" cx=".35" cy=".25" r=".8"><stop stop-color="#ff6855" offset="0"/><stop stop-color="#e42113" offset="0.3333333333333333"/><stop stop-color="#b2130b" offset="0.6666666666666666"/><stop stop-color="#7a110c" offset="1"/></radialGradient>
+<g id="jack"><circle cx="0.8" cy="1.7" r="14" fill="#494d4d" stroke="none" stroke-width="1"/><circle cx="0" cy="0" r="14" fill="url(#metal)" stroke="#525352" stroke-width="1"/><circle cx="0" cy="0" r="11" fill="#342f29" stroke="none" stroke-width="1"/><circle cx="0" cy="0" r="9" fill="url(#metal)" stroke="none" stroke-width="1"/><circle cx="0" cy="0" r="6" fill="#afc7df" stroke="#1c2024" stroke-width="1"/><circle cx="0" cy="0" r="2.3" fill="#1d1d1b" stroke="#99743b" stroke-width="1"/><path d="M-11 -2h2v4h-2zm20 0h2v4H9z" fill="#c4beb0"/></g>
+<g id="encoder"><circle cx="1" cy="2" r="14" fill="#707884" stroke="none" stroke-width="1"/><circle cx="0" cy="0" r="14" fill="url(#sblue)" stroke="#657887" stroke-width="1"/><circle r="12.7" fill="none" stroke="#7697b8" stroke-width="2" stroke-dasharray="1.1 1.4"/><circle cx="0" cy="0" r="11.5" fill="url(#sblue)" stroke="#a6c9e1" stroke-width="1"/><path d="M0 -11v5" stroke="#102842" stroke-width="1.5"/></g>
+<g id="blackDial"><circle cx="1" cy="2.3" r="12" fill="#534f49" stroke="none" stroke-width="1"/><circle cx="0" cy="0" r="11.6" fill="url(#knurl)" stroke="#393732" stroke-width="1"/><circle r="10.7" fill="none" stroke="#bbb3a6" stroke-width="2.3" stroke-dasharray="1.1 1.5"/><circle cx="0" cy="0" r="8" fill="url(#knurl)" stroke="#2a241f" stroke-width="1"/><path d="M0 -8v5" stroke="#a8dafa" stroke-width="2"/></g>
+<g id="screw"><circle cx="0.6" cy="1" r="6" fill="#383d43" stroke="none" stroke-width="1"/><circle cx="0" cy="0" r="5.4" fill="url(#metal)" stroke="#636464" stroke-width="1"/><path d="M-3.5 -3.5L3.5 3.5" stroke="#3d3c39" stroke-width="1.7"/></g>
+<linearGradient id="flex5"><stop stop-color="#030911"/><stop offset=".28" stop-color="#37495a"/><stop offset=".65" stop-color="#172131"/><stop offset="1" stop-color="#070d18"/></linearGradient>
+<radialGradient id="trimBnc" cx=".32" cy=".21" r=".86"><stop stop-color="#e2ecf0"/><stop offset=".26" stop-color="#9baabe"/><stop offset=".5" stop-color="#52647b"/><stop offset=".8" stop-color="#a9bdd3"/><stop offset="1" stop-color="#374463"/></radialGradient>
+<radialGradient id="polyBnc" cx=".32" cy=".14" r=".92"><stop stop-color="#647084"/><stop offset=".32" stop-color="#344151"/><stop offset=".68" stop-color="#141e2b"/><stop offset="1" stop-color="#04070b"/></radialGradient>
+<g id="lead5">
+ <ellipse cx=".5" cy="2.5" rx="17.1" ry="16.1" fill="#07101c" opacity=".66"/>
+ <circle r="15.7" fill="url(#metal)" stroke="#172534" stroke-width="1"/>
+ <circle r="13.8" fill="url(#trimBnc)" stroke="#3b495d" stroke-width=".75"/>
+ <circle r="12.9" stroke="#172637" stroke-dasharray=".67 1.5" fill="none" stroke-width="3.1"/>
+ <circle r="11.35" fill="url(#metal)" stroke="#91a3b7" stroke-width=".65"/>
+ <circle r="9.8" fill="url(#polyBnc)" stroke="#040810" stroke-width=".8"/>
+ <path d="M-8 -6A10 10 0 0 1 6 -8" fill="none" stroke="#d0ddec" stroke-width="1" opacity=".72"/>
+ <circle r="8.3" fill="url(#polyBnc)" stroke="currentColor" stroke-width="2.1"/>
+ <circle cy="1" r="6.25" fill="#06101a" stroke="#06111d"/>
+</g>
+<g id="socket6">
+ <rect x="-16.4" y="-2" width="32.8" height="4" rx="1.3" fill="url(#metal)" stroke="#0a1827" stroke-width=".8"/>
+ <circle r="14" fill="url(#metal)" stroke="#273648" stroke-width="1"/>
+ <circle r="12.3" fill="#17202d" stroke="#64768d" stroke-width="1"/>
+ <circle r="9.4" fill="#293440" stroke="url(#metal)" stroke-width="2.7"/>
+ <circle cx="0" cy=".25" r="6" fill="#c6c3ad" stroke="#0d1420" stroke-width="1"/>
+ <circle cx=".2" cy=".4" r="2.35" fill="#100d0a" stroke="#c19341" stroke-width=".9"/>
+</g>
+<g id="wire6">
+ <path d="M0 1C0 12 6 18 7 27S6 40 4 54" fill="none" stroke="#02050a" stroke-width="10.8" stroke-linecap="round"/>
+ <path d="M0 1C0 12 6 18 7 27S6 40 4 54" fill="none" stroke="#1b2631" stroke-width="8" stroke-linecap="round"/>
+ <path d="M-1.5 1C-1.5 12 4.5 18 5.5 27S4.5 40 2.5 54" fill="none" stroke="#465363" stroke-width="1.5"/>
+ <path d="M0 1Q0 7 3 14" fill="none" stroke="#1a232f" stroke-width="11.6" stroke-linecap="round"/>
+ <path d="M-2.6 0Q-3 6 .6 15" fill="none" stroke="#485365" stroke-width="2.2" stroke-linecap="round"/>
+ <path d="M-4.8 5Q0 7 5 4M-4.4 8Q1 11 6 7M-3.6 11Q2 14 7 10M-2.5 14Q3 17 8 13" fill="none" stroke="#070c15" stroke-width="1.4"/>
+ <path d="M-1 18Q4 21 9 16" fill="none" stroke="currentColor" stroke-width="2.8"/>
+</g>
+<radialGradient id="silver6" cx=".61" cy=".3" r=".75"><stop stop-color="#fafbfd"/><stop offset=".74" stop-color="#aab4c1"/><stop offset="1" stop-color="#607186"/></radialGradient>
+<radialGradient id="porcelain6" cx=".7" cy=".23" r=".85"><stop stop-color="#ffffff"/><stop offset=".36" stop-color="#e7ecf2"/><stop offset=".79" stop-color="#a4aebc"/><stop offset="1" stop-color="#8892a0"/></radialGradient>
+</defs></svg>
+<svg aria-hidden="true" width="0" height="0" style="position:absolute;pointer-events:none"><defs><filter id="etch4" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".82" numOctaves="3" stitchTiles="stitch" result="noise"/><feColorMatrix in="noise" type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope="1.9" intercept="-.43"/><feFuncG type="linear" slope="1.9" intercept="-.43"/><feFuncB type="linear" slope="1.9" intercept="-.43"/><feFuncA type="linear" slope="0" intercept="1"/></feComponentTransfer></filter><pattern id="frost4" patternUnits="userSpaceOnUse" width="148" height="148"><rect width="148" height="148" filter="url(#etch4)"/></pattern></defs></svg>
+<header class="ehdr"><svg aria-hidden="true" focusable="false" class="glass-noise"><rect width="100%" height="100%" fill="url(#frost4)"/></svg>
+<button class="emob emenubtn" data-action="menu" aria-expanded="false" aria-label="Navigation" aria-controls="ee-menu"></button>
+
+<button type="button" class="elogo" data-action="goals" aria-label="EE Review" aria-controls="switch18"><span>EE<span>Review</span></span><small hidden>Change goal</small></button>
+<div class="eside"></div><button type="button" data-action="tree5" class="phoneLessons5" aria-expanded="false" aria-controls="tree-list5">Lessons<svg class="eico" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 7 7-7 7"/></svg></button>
+<button class="esearch" data-action="search" aria-label="Search lessons, equations and paths"></button>
+<div class="etool"><button class="ecur" data-action="ref" aria-label="Quick reference"></button></div>
+</header>
+<div id="ee-menu" class="emenu" hidden></div>
+<template id="template6"><svg class="whole6" viewBox="-23 -4 742 346" aria-label="Learner analog oscilloscope with calibrated scales and separate fine adjustments" role="group"><defs>
+<linearGradient id="case" x1="0" y1="0" x2=".34" y2="1"><stop stop-color="#89a6bc" offset="0"/><stop stop-color="#405972" offset="0.5"/><stop stop-color="#202f42" offset="1"/></linearGradient>
+<linearGradient id="ivory" x1="0" y1="0" x2=".34" y2="1"><stop stop-color="#fffdf1" offset="0"/><stop stop-color="#e2dcca" offset="0.5"/><stop stop-color="#b6b3a8" offset="1"/></linearGradient>
+<linearGradient id="panel" x1="0" y1="0" x2=".34" y2="1"><stop stop-color="#eee9de" offset="0"/><stop stop-color="#dedcd1" offset="0.5"/><stop stop-color="#cbc8bd" offset="1"/></linearGradient>
+<radialGradient id="glass" cx=".35" cy=".25" r=".8"><stop stop-color="#064237" offset="0"/><stop stop-color="#032e2d" offset="0.3333333333333333"/><stop stop-color="#031c1b" offset="0.6666666666666666"/><stop stop-color="#021416" offset="1"/></radialGradient>
+<pattern id="scan" width="8" height="3" patternUnits="userSpaceOnUse"><path d="M0 0H8" stroke="#001a00" opacity=".52"/></pattern>
+<filter id="halo" x="-25%" y="-40%" width="150%" height="180%"><feGaussianBlur stdDeviation="4.4"/></filter>
+<filter id="phosphor" x="-25%" y="-40%" width="150%" height="180%"><feGaussianBlur stdDeviation="1.7"/></filter>
+<clipPath id="crtClip"><rect width="300" height="240"/></clipPath>
+<clipPath id="gateClip"><rect id="delayWindow" x="90" width="75" height="240"/></clipPath>
+<path id="sine" fill="none" stroke-linejoin="round" stroke-linecap="round"/></defs>
+<defs><clipPath id="window6"><rect id="area6" x="-23" y="-4" width="742" height="346"/></clipPath><clipPath id="frontCRT6"><rect x="164" y="5" width="341" height="274"/></clipPath></defs><g clip-path="url(#window6)"><g id="analog-panel">
+<rect x="-3" y="5" width="718" height="325" rx="14" fill="#061524" stroke="none"/><rect x="-4" y="-3" width="718" height="326" rx="13" fill="url(#case)" stroke="#8bafc5"/><rect x="1" y="1" width="708" height="317" rx="10" fill="url(#panel)" stroke="#322f2d"/><rect x="5" y="5" width="700" height="309" rx="7" fill="none" stroke="#9f9a8e"/>
+<text x="65" y="26" style="font:italic 800 21px 'Segoe UI',Arial,sans-serif;letter-spacing:-1px;fill:#203950">Learner</text>
+<path d="M6 155H113V165H161M161 6V277H505V6M506 77H702M549 178H702M649 77V178M554 178V273M654 178V310M552 270H653" stroke="#797871" stroke-width="1.15" fill="none"/>
+<g transform="translate(0 0)"><text x="30" y="23" text-anchor="middle" style="font:700 7.2px Arial,sans-serif;fill:#202731">POSITION</text><g transform="translate(30 41) scale(1.07)" data-dial="ap1" aria-label="CH 1 position" role="slider"><title>CH 1 position</title><g class="arm6" transform="rotate(0)"><use href="#blackDial" transform="translate(0 0) rotate(0) scale(1)"/></g><circle cx="0" cy="0" r="15" fill="transparent" stroke="none" stroke-width="1"/></g>
+<text x="30" y="69" text-anchor="middle" style="font:700 10.6px Arial,sans-serif;fill:#202731">CH 1</text>
+<g transform="translate(30 88) scale(0.84)"><g transform="translate(0 0)" data-key="ground1" role="button" aria-label="DC" aria-pressed="true"><rect x="-15" y="-8" width="32" height="20" rx="4" fill="#0a151e" stroke="none"/><rect class="cap" x="-16" y="-10" width="32" height="20" rx="4" stroke="#56564c" fill="url(#ivory)"/><text x="0" y="3" text-anchor="middle" style="font:700 8.5px Arial,sans-serif;fill:#262728">DC</text></g></g>
+<text x="30" y="108" text-anchor="middle" style="font:700 7.2px Arial,sans-serif;fill:#202731">1 MΩ</text><use href="#lead5" color="#22242b" transform="translate(30 129) scale(.98)"/>
+<text x="89" y="44" text-anchor="middle" style="font:700 9.5px Arial,sans-serif;fill:#202731">VOLTS/DIV</text>
+<g transform="translate(89 91)"><circle cx="1" cy="2" r="40" fill="#9d978d" stroke="none" stroke-width="1"/><circle cx="0" cy="0" r="40" fill="url(#ivory)" stroke="#787571" stroke-width="1"/>
+ <g transform="rotate(-114)"><path d="M0 -29v4" stroke="#2b333b"/><text x="0" y="-31" text-anchor="middle" style="font:700 7.6px Arial,sans-serif;fill:#202731">500</text></g><g transform="rotate(-76)"><path d="M0 -29v4" stroke="#2b333b"/><text x="0" y="-31" text-anchor="middle" style="font:700 7.6px Arial,sans-serif;fill:#202731">200</text></g><g transform="rotate(-38)"><path d="M0 -29v4" stroke="#2b333b"/><text x="0" y="-31" text-anchor="middle" style="font:700 7.6px Arial,sans-serif;fill:#202731">100</text></g><g transform="rotate(0)"><path d="M0 -29v4" stroke="#2b333b"/><text x="0" y="-31" text-anchor="middle" style="font:700 7.6px Arial,sans-serif;fill:#202731">50</text></g><g transform="rotate(38)"><path d="M0 -29v4" stroke="#2b333b"/><text x="0" y="-31" text-anchor="middle" style="font:700 7.6px Arial,sans-serif;fill:#202731">20</text></g><g transform="rotate(76)"><path d="M0 -29v4" stroke="#2b333b"/><text x="0" y="-31" text-anchor="middle" style="font:700 7.6px Arial,sans-serif;fill:#202731">10</text></g><g transform="rotate(114)"><path d="M0 -29v4" stroke="#2b333b"/><text x="0" y="-31" text-anchor="middle" style="font:700 7.6px Arial,sans-serif;fill:#202731">5</text></g>
+ <text x="0" y="35" text-anchor="middle" style="font:700 8px Arial,sans-serif;fill:#202731">mV</text>
+ <g data-dial="av1" aria-label="CH 1 volts per division" role="slider"><title>CH 1 volts per division • calibrated steps</title><circle cx="0.5" cy="1.1" r="24" fill="#56534d" stroke="none" stroke-width="1"/><circle cx="0" cy="0" r="23" fill="url(#knurl)" stroke="#383531" stroke-width="1"/><circle r="21.3" stroke="#aea99d" stroke-width="4" stroke-dasharray="1.4 2.2" fill="none"/><circle cx="0" cy="0" r="17" fill="#151c20" stroke="none" stroke-width="1"/>
+ <g class="arm6"><path d="M-3 -16L0 -28L3 -16Z" fill="#fff9e5" stroke="#38322e" stroke-width=".6"/></g><circle cx="0" cy="0" r="39" fill="transparent" stroke="none" stroke-width="1"/></g>
+ <g data-dial="av1Trim" aria-label="CH 1 volts per division fine adjustment" role="slider"><title>CH 1 volts per division • variable adjustment</title><circle cx="0" cy="0" r="13" fill="url(#ruby)" stroke="#660a08" stroke-width="1"/><circle r="12" fill="none" stroke="#ff5f4d" stroke-width="1.8" stroke-dasharray="1 1.4"/>
+ <g class="arm6" transform="rotate(130)"><path d="M0 -12v5" stroke="#fff" stroke-width="2"/></g><text x="0" y="2" text-anchor="middle" style="font:700 7px Arial,sans-serif;fill:#fff2e7">VAR</text></g></g>
+<circle cx="77" cy="142" r="4" fill="#504b42" stroke="#797364" stroke-width="1"/><circle id="av1uncal" cx="77" cy="142" r="3.1" fill="#ff4f27" opacity="0"/><text x="101" y="145" text-anchor="middle" style="font:700 7.5px Arial,sans-serif;fill:#943c27">UNCAL</text>
+</g><g transform="translate(0 145)"><text x="30" y="23" text-anchor="middle" style="font:700 7.2px Arial,sans-serif;fill:#202731">POSITION</text><g transform="translate(30 41) scale(1.07)" data-dial="ap2" aria-label="CH 2 position" role="slider"><title>CH 2 position</title><g class="arm6" transform="rotate(0)"><use href="#blackDial" transform="translate(0 0) rotate(0) scale(1)"/></g><circle cx="0" cy="0" r="15" fill="transparent" stroke="none" stroke-width="1"/></g>
+<text x="30" y="69" text-anchor="middle" style="font:700 10.6px Arial,sans-serif;fill:#202731">CH 2</text>
+<g transform="translate(30 88) scale(0.84)"><g transform="translate(0 0)" data-key="ground2" role="button" aria-label="DC" aria-pressed="true"><rect x="-15" y="-8" width="32" height="20" rx="4" fill="#0a151e" stroke="none"/><rect class="cap" x="-16" y="-10" width="32" height="20" rx="4" stroke="#56564c" fill="url(#ivory)"/><text x="0" y="3" text-anchor="middle" style="font:700 8.5px Arial,sans-serif;fill:#262728">DC</text></g></g>
+<text x="30" y="108" text-anchor="middle" style="font:700 7.2px Arial,sans-serif;fill:#202731">1 MΩ</text><use href="#lead5" color="#22242b" transform="translate(30 129) scale(.98)"/>
+<text x="89" y="44" text-anchor="middle" style="font:700 9.5px Arial,sans-serif;fill:#202731">VOLTS/DIV</text>
+<g transform="translate(89 91)"><circle cx="1" cy="2" r="40" fill="#9d978d" stroke="none" stroke-width="1"/><circle cx="0" cy="0" r="40" fill="url(#ivory)" stroke="#787571" stroke-width="1"/>
+ <g transform="rotate(-114)"><path d="M0 -29v4" stroke="#2b333b"/><text x="0" y="-31" text-anchor="middle" style="font:700 7.6px Arial,sans-serif;fill:#202731">500</text></g><g transform="rotate(-76)"><path d="M0 -29v4" stroke="#2b333b"/><text x="0" y="-31" text-anchor="middle" style="font:700 7.6px Arial,sans-serif;fill:#202731">200</text></g><g transform="rotate(-38)"><path d="M0 -29v4" stroke="#2b333b"/><text x="0" y="-31" text-anchor="middle" style="font:700 7.6px Arial,sans-serif;fill:#202731">100</text></g><g transform="rotate(0)"><path d="M0 -29v4" stroke="#2b333b"/><text x="0" y="-31" text-anchor="middle" style="font:700 7.6px Arial,sans-serif;fill:#202731">50</text></g><g transform="rotate(38)"><path d="M0 -29v4" stroke="#2b333b"/><text x="0" y="-31" text-anchor="middle" style="font:700 7.6px Arial,sans-serif;fill:#202731">20</text></g><g transform="rotate(76)"><path d="M0 -29v4" stroke="#2b333b"/><text x="0" y="-31" text-anchor="middle" style="font:700 7.6px Arial,sans-serif;fill:#202731">10</text></g><g transform="rotate(114)"><path d="M0 -29v4" stroke="#2b333b"/><text x="0" y="-31" text-anchor="middle" style="font:700 7.6px Arial,sans-serif;fill:#202731">5</text></g>
+ <text x="0" y="35" text-anchor="middle" style="font:700 8px Arial,sans-serif;fill:#202731">mV</text>
+ <g data-dial="av2" aria-label="CH 2 volts per division" role="slider"><title>CH 2 volts per division • calibrated steps</title><circle cx="0.5" cy="1.1" r="24" fill="#56534d" stroke="none" stroke-width="1"/><circle cx="0" cy="0" r="23" fill="url(#knurl)" stroke="#383531" stroke-width="1"/><circle r="21.3" stroke="#aea99d" stroke-width="4" stroke-dasharray="1.4 2.2" fill="none"/><circle cx="0" cy="0" r="17" fill="#151c20" stroke="none" stroke-width="1"/>
+ <g class="arm6"><path d="M-3 -16L0 -28L3 -16Z" fill="#fff9e5" stroke="#38322e" stroke-width=".6"/></g><circle cx="0" cy="0" r="39" fill="transparent" stroke="none" stroke-width="1"/></g>
+ <g data-dial="av2Trim" aria-label="CH 2 volts per division fine adjustment" role="slider"><title>CH 2 volts per division • variable adjustment</title><circle cx="0" cy="0" r="13" fill="url(#ruby)" stroke="#660a08" stroke-width="1"/><circle r="12" fill="none" stroke="#ff5f4d" stroke-width="1.8" stroke-dasharray="1 1.4"/>
+ <g class="arm6" transform="rotate(130)"><path d="M0 -12v5" stroke="#fff" stroke-width="2"/></g><text x="0" y="2" text-anchor="middle" style="font:700 7px Arial,sans-serif;fill:#fff2e7">VAR</text></g></g>
+<circle cx="77" cy="142" r="4" fill="#504b42" stroke="#797364" stroke-width="1"/><circle id="av2uncal" cx="77" cy="142" r="3.1" fill="#ff4f27" opacity="0"/><text x="101" y="145" text-anchor="middle" style="font:700 7.5px Arial,sans-serif;fill:#943c27">UNCAL</text>
+</g>
+<text x="145" y="69" text-anchor="middle" style="font:700 7.3px Arial,sans-serif;fill:#202731">VERT</text><text x="145" y="78" text-anchor="middle" style="font:700 7.3px Arial,sans-serif;fill:#202731">MODE</text>
+<rect x="131" y="85" width="28" height="126" rx="1" fill="#333534" stroke="none"/>
+<g transform="translate(145 99) scale(0.84)"><g transform="translate(0 0)" data-key="ch1" role="button" aria-label="CH 1" aria-pressed="true"><rect x="-13" y="-8" width="28" height="20" rx="4" fill="#0a151e" stroke="none"/><rect class="cap" x="-14" y="-10" width="28" height="20" rx="4" stroke="#56564c" fill="url(#ivory)"/><text x="0" y="3" text-anchor="middle" style="font:700 8.5px Arial,sans-serif;fill:#262728">CH 1</text></g></g><g transform="translate(145 123.6) scale(0.84)"><g transform="translate(0 0)" data-key="alt" role="button" aria-label="ALT" aria-pressed="false"><rect x="-13" y="-8" width="28" height="20" rx="4" fill="#0a151e" stroke="none"/><rect class="cap" x="-14" y="-10" width="28" height="20" rx="4" stroke="#56564c" fill="url(#ivory)"/><text x="0" y="3" text-anchor="middle" style="font:700 8.5px Arial,sans-serif;fill:#262728">ALT</text></g></g><g transform="translate(145 148.2) scale(0.84)"><g transform="translate(0 0)" data-key="add" role="button" aria-label="ADD" aria-pressed="false"><rect x="-13" y="-8" width="28" height="20" rx="4" fill="#0a151e" stroke="none"/><rect class="cap" x="-14" y="-10" width="28" height="20" rx="4" stroke="#56564c" fill="url(#ivory)"/><text x="0" y="3" text-anchor="middle" style="font:700 8.5px Arial,sans-serif;fill:#262728">ADD</text></g></g><g transform="translate(145 172.8) scale(0.84)"><g transform="translate(0 0)" data-key="ch2" role="button" aria-label="CH 2" aria-pressed="false"><rect x="-13" y="-8" width="28" height="20" rx="4" fill="#0a151e" stroke="none"/><rect class="cap" x="-14" y="-10" width="28" height="20" rx="4" stroke="#56564c" fill="url(#ivory)"/><text x="0" y="3" text-anchor="middle" style="font:700 8.5px Arial,sans-serif;fill:#262728">CH 2</text></g></g><g transform="translate(145 197.4) scale(0.84)"><g transform="translate(0 0)" data-key="invert" role="button" aria-label="INV 2" aria-pressed="false"><rect x="-13" y="-8" width="28" height="20" rx="4" fill="#0a151e" stroke="none"/><rect class="cap" x="-14" y="-10" width="28" height="20" rx="4" stroke="#56564c" fill="url(#ivory)"/><text x="0" y="3" text-anchor="middle" style="font:700 8.5px Arial,sans-serif;fill:#262728">INV 2</text></g></g>
+<use href="#screw" transform="translate(145 36) rotate(45) scale(1.07)"/><use href="#screw" transform="translate(145 244) rotate(40) scale(1.02)"/>
+<g transform="translate(90 301) scale(0.89)"><g transform="translate(0 0)" data-key="mag" role="button" aria-label="×10 MAG" aria-pressed="false"><rect x="-24" y="-8" width="50" height="20" rx="4" fill="#0a151e" stroke="none"/><rect class="cap" x="-25" y="-10" width="50" height="20" rx="4" stroke="#56564c" fill="url(#ivory)"/><text x="0" y="3" text-anchor="middle" style="font:700 8.5px Arial,sans-serif;fill:#262728">×10 MAG</text></g></g><g transform="translate(139 301) scale(0.85)"><g transform="translate(0 0)" data-key="areset" role="button" aria-label="RESET" aria-pressed="false"><rect x="-19" y="-8" width="40" height="20" rx="4" fill="#0a151e" stroke="none"/><rect class="cap" x="-20" y="-10" width="40" height="20" rx="4" stroke="#56564c" fill="url(#ivory)"/><text x="0" y="3" text-anchor="middle" style="font:700 8.5px Arial,sans-serif;fill:#262728">RESET</text></g></g>
+<rect x="167" y="9" width="338" height="269" rx="6" fill="#817d72" stroke="none"/><rect x="165" y="6" width="338" height="269" rx="6" fill="url(#ivory)" stroke="#a29e95"/>
+<rect x="178" y="16" width="316" height="252" rx="8" fill="#292b29" stroke="#928f83"/><rect x="181" y="18" width="310" height="250" rx="7" fill="#020a09" stroke="none"/>
+<use href="#screw" transform="translate(171 13) rotate(0) scale(0.86)"/><use href="#screw" transform="translate(498 13) rotate(66) scale(0.86)"/><use href="#screw" transform="translate(171 268) rotate(132) scale(0.86)"/><use href="#screw" transform="translate(498 268) rotate(198) scale(0.86)"/>
+<g id="crt-screen" transform="translate(186 23)">
+<rect x="-2" y="-2" width="304" height="244" rx="6" fill="url(#glass)" stroke="none"/>
+<g id="graticule" color="#70d9af"><g stroke="currentColor" stroke-opacity=".43" fill="none" stroke-width=".76">
+<path d="M0 0v240M30 0v240M60 0v240M90 0v240M120 0v240M150 0v240M180 0v240M210 0v240M240 0v240M270 0v240M300 0v240M0 0h300M0 30h300M0 60h300M0 90h300M0 120h300M0 150h300M0 180h300M0 210h300M0 240h300"/>
+<path d="M0 120h300M150 0v240" stroke-opacity=".8"/>
+<path d="M0 120h300" stroke-opacity=".85" stroke-dasharray=".86 5.14" stroke-width="5"/>
+<path d="M150 0v240" stroke-opacity=".85" stroke-dasharray=".86 5.14" stroke-width="5"/></g></g>
+<path d="M0 48H300M0 192H300" stroke="#8ddcb9" opacity=".45" stroke-dasharray="1.8 4.2"/>
+<g clip-path="url(#crtClip)"><g id="beam">
+<use href="#sine" stroke="#13fb72" stroke-width="5" opacity=".11" filter="url(#halo)"/>
+<use href="#sine" stroke="#13ff79" stroke-width="2.2" opacity=".53" filter="url(#phosphor)"/>
+<use id="core" href="#sine" stroke="#b9ffd1" stroke-width="2.2"/>
+<g id="second" visibility="hidden"><path id="chTwo" stroke-dasharray="5 4" stroke="#74efa5" fill="none" stroke-width="2"/><use href="#chTwo" filter="url(#halo)" stroke-width="3" opacity=".2"/></g>
+<g id="gate" visibility="hidden" clip-path="url(#gateClip)"><use href="#sine" stroke="#d6ffe0" stroke-width="3.5"/><use href="#sine" stroke="#34ff78" stroke-width="10" filter="url(#halo)"/></g>
+</g></g>
+<rect x="0" y="0" width="300" height="240" rx="5" fill="url(#scan)" stroke="none"/>
+<path d="M0 2H190Q50 18 0 140Z" fill="#acfff6" opacity=".055"/>
+</g>
+<g transform="translate(183 292) scale(0.89)" data-dial="intensity" aria-label="Trace intensity" role="slider"><title>Trace intensity</title><g class="arm6" transform="rotate(83)"><use href="#blackDial" transform="translate(0 0) rotate(0) scale(1)"/></g><circle cx="0" cy="0" r="15" fill="transparent" stroke="none" stroke-width="1"/></g><text x="183" y="312" text-anchor="middle" style="font:700 7.3px Arial,sans-serif;fill:#202731">INTENSITY</text>
+<g transform="translate(234 292) scale(0.89)" data-dial="focus" aria-label="Focus" role="slider"><title>Focus</title><g class="arm6" transform="rotate(0)"><use href="#blackDial" transform="translate(0 0) rotate(0) scale(1)"/></g><circle cx="0" cy="0" r="15" fill="transparent" stroke="none" stroke-width="1"/></g><text x="234" y="312" text-anchor="middle" style="font:700 7.3px Arial,sans-serif;fill:#202731">FOCUS</text>
+<g transform="translate(284 292) scale(0.89)" data-dial="illum" aria-label="Graticule illumination" role="slider"><title>Graticule illumination</title><g class="arm6" transform="rotate(0)"><use href="#blackDial" transform="translate(0 0) rotate(0) scale(1)"/></g><circle cx="0" cy="0" r="15" fill="transparent" stroke="none" stroke-width="1"/></g><text x="284" y="312" text-anchor="middle" style="font:700 7.2px Arial,sans-serif;fill:#202731">SCALE ILLUM</text>
+<use href="#screw" transform="translate(326 292) rotate(23) scale(0.91)"/><use href="#screw" transform="translate(348 292) rotate(-18) scale(0.91)"/>
+<g transform="translate(392 291) scale(1.03)" data-dial="apx" aria-label="Horizontal position" role="slider"><title>Horizontal position</title><g class="arm6" transform="rotate(0)"><use href="#blackDial" transform="translate(0 0) rotate(0) scale(1)"/></g><circle cx="0" cy="0" r="15" fill="transparent" stroke="none" stroke-width="1"/></g><text x="392" y="312" text-anchor="middle" style="font:700 7.3px Arial,sans-serif;fill:#202731">POSITION</text>
+<text x="457" y="289" text-anchor="middle" style="font:700 7.4px Arial,sans-serif;fill:#202731">CALIBRATOR</text><circle cx="437" cy="301" r="8" fill="url(#knurl)" stroke="none" stroke-width="1"/><circle cx="478" cy="301" r="8" fill="url(#knurl)" stroke="none" stroke-width="1"/>
+<path d="M437 301H478" stroke="#4b4a47" stroke-width="7" stroke-linecap="round"/><path d="M437 299H478" stroke="#eee3cd" stroke-width="2.7" stroke-linecap="round"/>
+<text id="delayValue" x="544" y="74" text-anchor="middle" style="font:700 7.5px Consolas;fill:#202731">3.00</text><text x="544" y="18" text-anchor="middle" style="font:700 7.5px Arial,sans-serif;fill:#202731">DELAY TIME POS</text>
+<circle cx="544" cy="45" r="23" fill="url(#metal)" stroke="#4a4a48" stroke-width="1"/><circle cx="544" cy="45" r="20" fill="none" stroke="#404548" stroke-dasharray="1 2" stroke-width="4"/>
+<g transform="translate(544 45) scale(1.34)" data-dial="delay" aria-label="B sweep delay in A divisions" role="slider"><title>B sweep delay in A divisions</title><g class="arm6" transform="rotate(0)"><use href="#blackDial" transform="translate(0 0) rotate(0) scale(1)"/></g><circle cx="0" cy="0" r="15" fill="transparent" stroke="none" stroke-width="1"/></g>
+<text x="605" y="18" text-anchor="middle" style="font:700 7.6px Arial,sans-serif;fill:#202731">B SOURCE</text><g transform="translate(605 34) scale(0.86)"><g transform="translate(0 0)" data-key="bsource" role="button" aria-label="DELAY" aria-pressed="true"><rect x="-20.5" y="-8" width="43" height="20" rx="4" fill="#0a151e" stroke="none"/><rect class="cap" x="-21.5" y="-10" width="43" height="20" rx="4" stroke="#56564c" fill="url(#ivory)"/><text x="0" y="3" text-anchor="middle" style="font:700 8.5px Arial,sans-serif;fill:#262728">DELAY</text></g></g><g transform="translate(605 58) scale(0.86)"><g transform="translate(0 0)" data-key="bslope" role="button" aria-label="RISING" aria-pressed="false"><rect x="-20.5" y="-8" width="43" height="20" rx="4" fill="#0a151e" stroke="none"/><rect class="cap" x="-21.5" y="-10" width="43" height="20" rx="4" stroke="#56564c" fill="url(#ivory)"/><text x="0" y="3" text-anchor="middle" style="font:700 8.5px Arial,sans-serif;fill:#262728">RISING</text></g></g>
+<text x="671" y="18" text-anchor="middle" style="font:700 8.4px Arial,sans-serif;fill:#202731">B TRIGGER</text><text x="671" y="29" text-anchor="middle" style="font:700 7.7px Arial,sans-serif;fill:#202731">LEVEL</text><g transform="translate(671 52) scale(1.35)" data-dial="bl" aria-label="B trigger level" role="slider"><title>B trigger level</title><g class="arm6" transform="rotate(0)"><use href="#blackDial" transform="translate(0 0) rotate(0) scale(1)"/></g><circle cx="0" cy="0" r="15" fill="transparent" stroke="none" stroke-width="1"/></g>
+<text x="523" y="95" text-anchor="middle" style="font:700 7px Arial,sans-serif;fill:#202731">HORIZ</text><text x="523" y="103" text-anchor="middle" style="font:700 7px Arial,sans-serif;fill:#202731">MODE</text>
+<g transform="translate(525 119) scale(0.83)"><g transform="translate(0 0)" data-key="main" role="button" aria-label="A" aria-pressed="true"><rect x="-16" y="-8" width="34" height="20" rx="4" fill="#0a151e" stroke="none"/><rect class="cap" x="-17" y="-10" width="34" height="20" rx="4" stroke="#56564c" fill="url(#ivory)"/><text x="0" y="3" text-anchor="middle" style="font:700 8.5px Arial,sans-serif;fill:#262728">A</text></g></g><g transform="translate(525 140) scale(0.83)"><g transform="translate(0 0)" data-key="inten" role="button" aria-label="INTEN" aria-pressed="false"><rect x="-16" y="-8" width="34" height="20" rx="4" fill="#0a151e" stroke="none"/><rect class="cap" x="-17" y="-10" width="34" height="20" rx="4" stroke="#56564c" fill="url(#ivory)"/><text x="0" y="3" text-anchor="middle" style="font:700 8.5px Arial,sans-serif;fill:#262728">INTEN</text></g></g><g transform="translate(525 161) scale(0.83)"><g transform="translate(0 0)" data-key="mix" role="button" aria-label="MIX" aria-pressed="false"><rect x="-16" y="-8" width="34" height="20" rx="4" fill="#0a151e" stroke="none"/><rect class="cap" x="-17" y="-10" width="34" height="20" rx="4" stroke="#56564c" fill="url(#ivory)"/><text x="0" y="3" text-anchor="middle" style="font:700 8.5px Arial,sans-serif;fill:#262728">MIX</text></g></g><g transform="translate(525 182) scale(0.83)"><g transform="translate(0 0)" data-key="delayed" role="button" aria-label="B" aria-pressed="false"><rect x="-16" y="-8" width="34" height="20" rx="4" fill="#0a151e" stroke="none"/><rect class="cap" x="-17" y="-10" width="34" height="20" rx="4" stroke="#56564c" fill="url(#ivory)"/><text x="0" y="3" text-anchor="middle" style="font:700 8.5px Arial,sans-serif;fill:#262728">B</text></g></g>
+<text x="592" y="90" text-anchor="middle" style="font:700 9.1px Arial,sans-serif;fill:#202731">A TIME/DIV</text>
+<g transform="translate(593 134)"><circle cx="1" cy="2" r="40" fill="#9d978d" stroke="none" stroke-width="1"/><circle cx="0" cy="0" r="40" fill="url(#ivory)" stroke="#787571" stroke-width="1"/>
+ <g transform="rotate(-114)"><path d="M0 -29v4" stroke="#2b333b"/><text x="0" y="-31" text-anchor="middle" style="font:700 7.6px Arial,sans-serif;fill:#202731">2000</text></g><g transform="rotate(-76)"><path d="M0 -29v4" stroke="#2b333b"/><text x="0" y="-31" text-anchor="middle" style="font:700 7.6px Arial,sans-serif;fill:#202731">1000</text></g><g transform="rotate(-38)"><path d="M0 -29v4" stroke="#2b333b"/><text x="0" y="-31" text-anchor="middle" style="font:700 7.6px Arial,sans-serif;fill:#202731">500</text></g><g transform="rotate(0)"><path d="M0 -29v4" stroke="#2b333b"/><text x="0" y="-31" text-anchor="middle" style="font:700 7.6px Arial,sans-serif;fill:#202731">200</text></g><g transform="rotate(38)"><path d="M0 -29v4" stroke="#2b333b"/><text x="0" y="-31" text-anchor="middle" style="font:700 7.6px Arial,sans-serif;fill:#202731">100</text></g><g transform="rotate(76)"><path d="M0 -29v4" stroke="#2b333b"/><text x="0" y="-31" text-anchor="middle" style="font:700 7.6px Arial,sans-serif;fill:#202731">50</text></g><g transform="rotate(114)"><path d="M0 -29v4" stroke="#2b333b"/><text x="0" y="-31" text-anchor="middle" style="font:700 7.6px Arial,sans-serif;fill:#202731">20</text></g>
+ <text x="0" y="35" text-anchor="middle" style="font:700 8px Arial,sans-serif;fill:#202731" id="sweep-unit6">µs</text>
+ <g data-dial="at" aria-label="Sweep time per division" role="slider"><title>Sweep time per division • calibrated steps</title><circle cx="0.5" cy="1.1" r="24" fill="#56534d" stroke="none" stroke-width="1"/><circle cx="0" cy="0" r="23" fill="url(#knurl)" stroke="#383531" stroke-width="1"/><circle r="21.3" stroke="#aea99d" stroke-width="4" stroke-dasharray="1.4 2.2" fill="none"/><circle cx="0" cy="0" r="17" fill="#151c20" stroke="none" stroke-width="1"/>
+ <g class="arm6"><path d="M-3 -16L0 -28L3 -16Z" fill="#fff9e5" stroke="#38322e" stroke-width=".6"/></g><circle cx="0" cy="0" r="39" fill="transparent" stroke="none" stroke-width="1"/></g>
+ <g data-dial="atTrim" aria-label="Sweep time per division fine adjustment" role="slider"><title>Sweep time per division • variable adjustment</title><circle cx="0" cy="0" r="13" fill="url(#ruby)" stroke="#660a08" stroke-width="1"/><circle r="12" fill="none" stroke="#ff5f4d" stroke-width="1.8" stroke-dasharray="1 1.4"/>
+ <g class="arm6" transform="rotate(130)"><path d="M0 -12v5" stroke="#fff" stroke-width="2"/></g><text x="0" y="2" text-anchor="middle" style="font:700 7px Arial,sans-serif;fill:#fff2e7">VAR</text></g></g>
+<circle cx="642" cy="127" r="4" fill="#504b42" stroke="#797364" stroke-width="1"/><circle id="atuncal" cx="642" cy="127" r="3.1" fill="#ff4f27" opacity="0"/><text x="638" y="141" text-anchor="middle" style="font:700 5.4px Arial,sans-serif;fill:#913b2d">UNCAL</text>
+<text x="675" y="92" text-anchor="middle" style="font:700 7.5px Arial,sans-serif;fill:#202731">B TIME/DIV</text><g transform="translate(675 114) scale(1.1)" data-dial="bt" aria-label="Delayed time per division" role="slider"><title>Delayed time per division</title><g class="arm6" transform="rotate(0)"><use href="#blackDial" transform="translate(0 0) rotate(0) scale(1)"/></g><circle cx="0" cy="0" r="15" fill="transparent" stroke="none" stroke-width="1"/></g>
+<text id="bval" x="675" y="140" text-anchor="middle" style="font:700 10px Consolas,monospace;fill:#202731">50 µs</text>
+<use href="#socket6" transform="translate(665 160) rotate(0) scale(0.85)"/><text x="690" y="163" text-anchor="middle" style="font:700 7px Arial;fill:#202731">EXT B</text>
+<text x="529" y="210" text-anchor="middle" style="font:700 7.3px Arial,sans-serif;fill:#202731">MODE</text><g transform="translate(529 229) scale(0.85)"><g transform="translate(0 0)" data-key="auto" role="button" aria-label="AUTO" aria-pressed="false"><rect x="-17.5" y="-8" width="37" height="20" rx="4" fill="#0a151e" stroke="none"/><rect class="cap" x="-18.5" y="-10" width="37" height="20" rx="4" stroke="#56564c" fill="url(#ivory)"/><text x="0" y="3" text-anchor="middle" style="font:700 8.5px Arial,sans-serif;fill:#262728">AUTO</text></g></g><g transform="translate(529 250) scale(0.85)"><g transform="translate(0 0)" data-key="norm" role="button" aria-label="NORM" aria-pressed="true"><rect x="-17.5" y="-8" width="37" height="20" rx="4" fill="#0a151e" stroke="none"/><rect class="cap" x="-18.5" y="-10" width="37" height="20" rx="4" stroke="#56564c" fill="url(#ivory)"/><text x="0" y="3" text-anchor="middle" style="font:700 8.5px Arial,sans-serif;fill:#262728">NORM</text></g></g>
+<text x="575" y="196" text-anchor="middle" style="font:700 7.7px Arial,sans-serif;fill:#202731">SOURCE</text>
+<g transform="translate(575 214) scale(0.85)"><g transform="translate(0 0)" data-key="src1" role="button" aria-label="CH 1" aria-pressed="true"><rect x="-15.5" y="-8" width="33" height="20" rx="4" fill="#0a151e" stroke="none"/><rect class="cap" x="-16.5" y="-10" width="33" height="20" rx="4" stroke="#56564c" fill="url(#ivory)"/><text x="0" y="3" text-anchor="middle" style="font:700 8.5px Arial,sans-serif;fill:#262728">CH 1</text></g></g><g transform="translate(575 236) scale(0.85)"><g transform="translate(0 0)" data-key="src2" role="button" aria-label="CH 2" aria-pressed="false"><rect x="-15.5" y="-8" width="33" height="20" rx="4" fill="#0a151e" stroke="none"/><rect class="cap" x="-16.5" y="-10" width="33" height="20" rx="4" stroke="#56564c" fill="url(#ivory)"/><text x="0" y="3" text-anchor="middle" style="font:700 8.5px Arial,sans-serif;fill:#262728">CH 2</text></g></g><g transform="translate(575 258) scale(0.85)"><g transform="translate(0 0)" data-key="ext" role="button" aria-label="EXT" aria-pressed="false"><rect x="-15.5" y="-8" width="33" height="20" rx="4" fill="#0a151e" stroke="none"/><rect class="cap" x="-16.5" y="-10" width="33" height="20" rx="4" stroke="#56564c" fill="url(#ivory)"/><text x="0" y="3" text-anchor="middle" style="font:700 8.5px Arial,sans-serif;fill:#262728">EXT</text></g></g>
+<text x="622" y="196" text-anchor="middle" style="font:700 7.7px Arial,sans-serif;fill:#202731">SLOPE</text><g transform="translate(622 215) scale(0.85)"><g transform="translate(0 0)" data-key="aslope" role="button" aria-label="RISING" aria-pressed="true"><rect x="-21" y="-8" width="44" height="20" rx="4" fill="#0a151e" stroke="none"/><rect class="cap" x="-22" y="-10" width="44" height="20" rx="4" stroke="#56564c" fill="url(#ivory)"/><text x="0" y="3" text-anchor="middle" style="font:700 8.5px Arial,sans-serif;fill:#262728">RISING</text></g></g>
+<circle cx="614" cy="241" r="4" fill="#504b42" stroke="#797364" stroke-width="1"/><circle id="aled" cx="614" cy="241" r="3.1" fill="#8dda54" opacity="0"/><text x="631" y="243" text-anchor="middle" style="font:700 7px Arial,sans-serif;fill:#202731">TRIG</text>
+<text id="aval" x="622" y="261" text-anchor="middle" style="font:700 10px Consolas,monospace;fill:#2f3438">0 mV</text>
+<text x="678" y="195" text-anchor="middle" style="font:700 7.6px Arial,sans-serif;fill:#202731">A TRIGGER</text><text x="678" y="207" text-anchor="middle" style="font:700 7.9px Arial,sans-serif;fill:#202731">LEVEL</text>
+<g transform="translate(678 230) scale(1.3)" data-dial="al" aria-label="Trigger level" role="slider"><title>Trigger level</title><g class="arm6" transform="rotate(0)"><use href="#blackDial" transform="translate(0 0) rotate(0) scale(1)"/></g><circle cx="0" cy="0" r="15" fill="transparent" stroke="none" stroke-width="1"/></g>
+<text x="659" y="221" text-anchor="middle" style="font:700 10px Arial,sans-serif;fill:#202731">−</text><text x="697" y="221" text-anchor="middle" style="font:700 10px Arial,sans-serif;fill:#202731">+</text><text x="678" y="261" text-anchor="middle" style="font:700 7.5px Arial;fill:#202731">EXT A</text><use href="#socket6" transform="translate(678 282) rotate(0) scale(1.05)"/>
+<text x="603" y="280" text-anchor="middle" style="font:700 7.1px Arial,sans-serif;fill:#202731">A TRIG HOLDOFF</text><g transform="translate(603 296) scale(1.02)" data-dial="holdoff" aria-label="Added trigger holdoff" role="slider"><title>Added trigger holdoff</title><g class="arm6" transform="rotate(0)"><use href="#blackDial" transform="translate(0 0) rotate(0) scale(1)"/></g><circle cx="0" cy="0" r="15" fill="transparent" stroke="none" stroke-width="1"/></g>
+<text id="rate" x="546" y="294" text-anchor="middle" style="font:700 9px Consolas,monospace;fill:#353a40"></text>
+<text x="546" y="305" text-anchor="middle" style="font:700 7px Arial,sans-serif;fill:#202731">SWEEPS / S</text>
+<use href="#screw" transform="translate(637 296) rotate(12) scale(0.94)"/>
+</g>
+<g id="cords6" pointer-events="none">
+<path d="M30 129C30 143 15 146 4 153Q-16 166 -15 189L-11 342" stroke="#030911" stroke-width="9.7" stroke-linecap="round" fill="none"/>
+<path d="M30 129C30 143 15 146 4 153Q-16 166 -15 189L-11 342" stroke="#253341" stroke-width="7.3" stroke-linecap="round" fill="none"/>
+<path d="M28 129C28 142 14 145 3 151Q-18 165 -17 189L-13 342" stroke="#506273" stroke-width="1.6" stroke-linecap="round" fill="none"/>
+<path d="M30 129Q30 140 20 144" stroke="#0f1923" stroke-width="10.7" stroke-linecap="round" fill="none"/>
+<path d="M28 128Q28 139 18 142" stroke="#425164" stroke-width="2" stroke-linecap="round" fill="none"/>
+<path d="M25 132l10 2M24 135l10 4M22 138l8 5M20 140l7 6" stroke="#070e14" stroke-width="1.3"/>
+<path d="M13 143l4 8" stroke="#ffda39" stroke-width="3"/>
+<use href="#wire6" color="#67d8ff" transform="translate(30 274) scale(1 1.36)"/>
+</g></g></svg></template>
+
+<p role="status" class="storage-message" hidden>Browser storage is unavailable. Use Learning data to download your work before closing this page.</p>
+<section id="switch18" aria-label="Change goal" hidden></section>
+<div class="elayout">
+
+<aside id="tree-list5" class="outline5" hidden aria-label="Lesson navigation"></aside><main class="emain"></main>
+</div>`;
+const q=s=>host.querySelector(s), main=q(".emain"), paths={
+ fe:"M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM8 7h8M8 11h4m-4 4 2 2 5-5",
+ courses:"M2 6 12 2l10 4-10 4zM2 11l10 4 10-4M2 16l10 4 10-4",learn:"M12 5c-4-2.7-8-2-10-1v15c3-1.3 7-1.3 10 1 3-2.3 7-2.3 10-1V4c-2-1-6-1.7-10 1v15",
+ ref:"M4 4v16M8 4v16m5-16v16m3-16 4 16",
+ labs:"M9 3h6m-5 0v7L4 20a.8.8 0 0 0 .8 1h14.4a.8.8 0 0 0 .8-1L14 10V3M8 14h8",
+ jobs:"M8 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM22 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM8 19h9a3.5 3.5 0 1 0 0-7H7a3.5 3.5 0 1 1 0-7h9",
+ prep:"M21 14a3 3 0 0 1-3 3H9l-6 4V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3zM8 8h8m-8 4h5",
+ work:"M3 6q0-2 2-2h5l2 3h7q2 0 2 2v9q0 2-2 2H5q-2 0-2-2zM3 10h18",
+ save:"M5 4Q5 2.8 7 2.8h10q2 0 2 2V21l-7-4.5L5 21z",
+ link:"M5 12h14m-6-6 6 6-6 6",next:"m9 6 6 6-6 6",
+ search:"M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM16 16l5 5",
+ sun:"M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5",
+ moon:"M21 13.5a9.2 9.2 0 0 1-10.5-11A9.5 9.5 0 1 0 21 13.5Z",
+ wave:"M1 12q5-17 11 0t11 0",reset:"M4 5v6h6M4 11a8 8 0 1 1 1 6",menu:"M3 6h18M3 12h18M3 18h18",
+ close:"M5 5l14 14M19 5 5 19",key:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 11v5m0-9v.5"
+};
+const ico=k=>'<svg aria-hidden="true" class="eico" viewBox="0 0 24 24"><path d="'+paths[k]+'"/></svg>';
+const actions={path:"Learning path",goals:"Choose a goal",fe:"FE study guide",scope:"Oscilloscope lab",tuned:"Tuned MOSFET design",outline:"Lesson",learn:"Learn",ref:"Reference",practice:"Practice",jobs:"Career paths",prep:"Interview prep",work:"Projects"};
+const frac=(a,b)=>'<span class="efrac"><span>'+a+'</span><span>'+b+'</span></span>';
+const cut='<span>f<sub>c</sub> = </span>'+frac("1","2πRC");
+const book={
+ rc:["RC low-pass filter","Circuit analysis","cutoff frequency bandwidth RC filter gain phase 3 dB pole","Cutoff frequency",cut,"R is resistance in ohms and C is capacitance in farads. The result is in hertz.","Ideal voltage source, unloaded output and ideal components. At cutoff, voltage gain is 1/√2 and phase is −45°.","For 10 kΩ and 22 nF, RC = 220 µs and the cutoff is 723.4 Hz."],
+ ohm:["Ohm’s law","Circuit analysis","voltage current resistance ohms","Resistor voltage","V = IR","V is the drop in volts. I is current in amperes entering the positive terminal. R is resistance in ohms.","For an ohmic resistor at the stated operating conditions. Devices with nonlinear current–voltage curves need a different model.","A current of 2 mA through 1.5 kΩ gives a 3 V drop."],
+ cap:["Capacitor impedance","Circuit analysis","capacitive reactance impedance xc capacitor Zc","Complex impedance","<span>Z<sub>C</sub> = </span>"+frac("1","j2πfC"),"j is the imaginary unit. Use hertz for f and farads for C. Impedance is in ohms.","Ideal capacitor in sinusoidal steady state, f greater than zero. Account for equivalent series resistance and inductance at higher frequencies.","At 1 kHz a 22 nF capacitor has an impedance of approximately −j7.23 kΩ."],
+ tau:["RC time constant","Circuit analysis","tau charging discharge settling step","Time constant","τ = R<sub>eq</sub>C","Use the equivalent resistance seen by the capacitor in ohms and capacitance in farads. The result is in seconds.","For a first-order linear RC response, the voltage covers 63.2% of the distance to its final value in one time constant.","A 10 kΩ resistor and a 22 nF capacitor give τ = 220 µs. After 1.1 ms the response has covered about 99.3% of the step."],
+ div:["Voltage divider","Circuit analysis","resistors voltage divider","Output voltage","<span>V<sub>out</sub> = V<sub>in</sub></span>"+frac("R₂","R₁ + R₂"),"R₁ is the upper resistor from input to output. R₂ connects output to ground. Use the same resistance units.","Assumes an ideal source and no load. A resistive load appears in parallel with R₂.","With a 5 V input, 3 kΩ above and 2 kΩ below, the output is 2 V."],
+ power:["Three-phase power","Power systems","power triangle apparent active power factor three phase MVA MW transmission","Apparent power","S = √3 V<sub>LL</sub>I<sub>L</sub>","Use line-to-line RMS voltage in volts and RMS line current in amperes. S is in volt-amperes.","Balanced, sinusoidal three-phase system. Active power P equals S times the power factor.","A 24 MW load at 0.96 power factor draws 25 MVA. At 138 kV that is approximately 104.6 A."],
+ ct:["Current transformer","Power systems","CT ratio relay protection P&C","Ideal current ratio","<span>I<sub>s</sub> = </span>"+frac("Iₚ","n"),"Iₚ and Iₛ are primary and secondary current magnitudes. n is the rated primary current divided by rated secondary current.","A proportional model assumes correct ratio selection and negligible excitation error. It cannot predict saturation.","A 600 A to 5 A ratio gives n = 120. For a primary current of 240 A, the ideal secondary current is 2 A."]
+};
+const tracks=[
+["Hardware","Hardware systems integration","Own a subsystem from the first interface review through the release decision.","Integration & validation",["Review a reference design","Trace power, clocks and resets. Identify who owns the interface limits."],["Build a validation plan","Translate one requirement into test conditions, measurements and pass criteria."],["Investigate a failed boot","Compare logs with a scope capture. Separate a timing defect from a power problem."],"A rail must stay at or above 0.950 V. The minimum is reported as 0.952 V with a bounded error of ±6 mV. Would you sign off?","The interval is 0.946–0.958 V. It spans the limit, so this measurement cannot demonstrate a pass or prove a failure. Hold sign-off, check the probe point and reduce the uncertainty.","A second setup gives 0.955 V ±2 mV. Which operating conditions still need coverage?","Board release review","Estimate the droop of a 1.000 V rail for a 10 A incremental load, 2 mΩ series resistance and 500 µF supplying the entire increment for 1.2 µs. Ignore inductance and later recovery.","A transient budget, proposed probe arrangement and release memo.","The series drop is 20 mV and the capacitor loses 24 mV. The predicted minimum is 0.956 V. Six millivolts of predicted margin still requires validation.","rc"],
+["Protection","Protection & control","Follow a disturbance from the instrument transformer to the control-room indication.","Substations & relays",["Read a protection drawing","Identify current transformer ratios, polarity and the zone of protection."],["Evaluate coordination","Compare primary and backup operation for more than one fault location."],["Reconstruct an event","Align relay pickup, trip, current interruption and breaker status on one clock."],"A trip command occurs at 0 ms. Current falls to zero at 53 ms and the local closed indication drops at 60 ms. The remote screen still says closed. What do you know?","Local feedback and interrupted current support opening. A trip command alone cannot confirm position. Verify clock alignment, sample age and mapping before drawing a conclusion from the remote display.","The remote sample is fresh. Which independent evidence would resolve the conflict?","Breaker event review","Use the three event times in the interview case. Compare a remote status sampled eight seconds before the trip with a fresh status taken two seconds after it. Both show closed.","An event timeline, signal map and two competing explanations.","The old sample cannot establish the post-trip position. The fresh discrepancy warrants checking contact mapping, indication quality and source identity. This is a synthetic desktop exercise.","ct"],
+["Planning","Transmission planning","Determine whether a new load can be served after one transmission path is lost.","Network studies",["Build the base case","Check voltage bases, loads, generator limits and equipment ratings."],["Screen contingencies","Compare loading and voltages after each outage and investigate unsolved cases."],["Defend a recommendation","Compare mitigation options and identify remaining study requirements."],"Two identical paths share a 24 MW load at 0.96 power factor equally. Each has a 20 MVA post-outage limit. What happens when one path is lost?","Ignoring losses, 24 ÷ 0.96 gives 25 MVA. The two paths each carry 12.5 MVA initially. The survivor would carry 25 MVA, or 125% of its limit. A full AC study must check actual limits and voltages.","Would correcting power factor to unity be enough? Explain the remaining constraint.","Campus load study","At unchanged power factor, find the maximum MW that one 20 MVA path can serve at 0.96 power factor. Compare with 24 MW and repeat at unity power factor. Assume zero losses.","A loading table, limiting assumption and study recommendation.","One path permits 19.2 MW at 0.96 power factor, a shortfall of 4.8 MW. At unity it permits 20 MW, still 4 MW short. These are screening calculations.","power"]
+];
+const btn=(act,txt,cls="",attrs="")=>'<button type="button" class="'+cls+'" data-action="'+act+'" '+attrs+'>'+txt+'</button>';
+const go=(act,name)=>btn(act,name+ico("link"),"elink");
+const crumb=(a,b)=>'<div class="ecrumb">'+a+ico("next")+'<b>'+b+'</b></div>';
+const list=(act,title,sub)=>btn(act,'<span>'+title+'<small>'+sub+'</small></span>'+ico("next"));
+const modes=(prefix,choices,i,cls="etabs")=>'<div class="'+cls+'">'+choices.map((t,n)=>btn(prefix+n,t,"",'aria-pressed="'+(n===i)+'"')).join("")+'</div>';
+const feSpec17={id:"ec-2020-07",effective:"July 2020",checked:"22 Dec 2026",verifiedISO:"2026-12-22",topics:[
+["Mathematics","11–17","Algebra, trigonometry and complex numbers|Discrete math and coordinate geometry|Calculus, differential equations, matrices and vectors","A voltage phasor is (3 + j4) V. The symbol j is the imaginary unit. What is its magnitude?","1 V|5 V|7 V|25 V",1,"The two components are perpendicular. Take √(3² + 4²) = 5 V. The angle is about 53° above the real axis.","Express an AC voltage as a phasor, then reconstruct the time signal.","ac"],
+["Probability and statistics","4–6","Center and spread of data|Discrete, continuous and conditional probabilities|Weighted outcomes","A tester takes 2 s on 80% of runs and 7 s on the rest. Find its mean run time.","2.5 s|4.5 s|3 s|5 s",2,"Weight each duration by its probability. 0.8 × 2 + 0.2 × 7 = 3 s per run over many runs.","Use the distribution of measurements to justify a production test limit.","limit"],
+["Ethics and professional practice","4–6","Duties, codes and model rules|Ownership of designs and confidentiality|Hazards and safeguards","A reviewer asks you to certify a test you know was skipped. What should you do?","Record the gap and escalate it|Sign after a verbal assurance|Leave the pass box checked|Certify it if the design is similar",0,"Certification needs evidence. Correct the record, notify the responsible reviewer and arrange the missing test before sign-off.","Write a release decision that separates measured facts from unresolved risks.","limit"],
+["Engineering economics","5–8","Cash flows, annuities and discounting|Cost and risk estimates|Trade-offs and break-even analysis","A retrofit saves $1,100 one year from now. At 10% annual interest, what is that saving worth today?","$1,000|$990|$1,100|$1,210",0,"Divide the future saving by 1.10 for one period. $1,000 today grows to $1,100 after one year.","Decide how much extra you would pay today for a more efficient converter.","thermal"],
+["Electrical materials","4–6","Charge carriers, doping and junctions|Electrical and magnetic properties, noise|Heat flow and expansion","A uniform conductor doubles in length and its cross-sectional area halves. Resistivity stays fixed. What happens to R?","R / 4|2R|R|4R",3,"Resistance is ρL/A. Doubling the length doubles R, and halving the area doubles it again.","Explain the voltage drop and heating trade-off when sizing a conductor.","dc"],
+["Circuit analysis","11–17","DC and sinusoidal steady state|Kirchhoff’s laws, equivalents, nodes and loops|RMS, phasors and impedance","A 12 V ideal source drives 2 kΩ and 4 kΩ in series. What is the voltage across the 4 kΩ resistor?","4 V|8 V|6 V|12 V",1,"The series current is 12 V / 6 kΩ = 2 mA. Multiply by 4 kΩ to obtain 8 V. The remaining 4 V is across 2 kΩ.","Predict the change when a meter with finite input resistance loads the divider.","dc"],
+["Linear systems","5–8","Transient and frequency response|Resonance|Laplace methods and transfer functions","An unloaded RC low-pass has R = 10 kΩ and C = 22 nF. What is its time constant?","22 µs|2.2 ms|220 µs|220 ms",2,"Multiply 10,000 Ω by 22 × 10⁻⁹ F. After 220 µs the step response has covered about 63% of its total change.","Check the predicted step and cutoff frequency on the same filter.","rc"],
+["Signal processing","5–8","Sampling rate and aliasing|Analog filter response|Digital filters, recurrences and the z-plane","A 7 kHz sine is sampled at 10 kS/s with no input filter. Where does it appear in the first Nyquist band?","3 kHz|5 kHz|7 kHz|17 kHz",0,"The band extends to 5 kHz. Fold the tone about 5 kHz, or take |7 − 10| kHz = 3 kHz.","Estimate how much an analog filter attenuates an interfering tone before conversion.","rc"],
+["Electronics","7–11","Diodes, transistors, bias and switching|Amplifiers and op-amp limits|Instrumentation and power conversion","An ideal inverting amplifier has 2 kΩ at its input and 10 kΩ in feedback. It operates linearly. Find its voltage gain.","+5|−0.2|−5|+6",2,"The inverting input sits at virtual ground with the other input grounded. Current balance gives −10 kΩ / 2 kΩ = −5 V/V.","Compare your predicted inversion with the response of a common-source stage.","tuned"],
+["Power systems","8–12","AC power and power factor|Line losses, regulation and winding connections|Transformers, motors and generators","A balanced three-phase load draws 10 A per line at 480 V line-to-line, both RMS. Power factor is 0.8. Find total real power.","3.84 kW|11.52 kW|8.31 kW|6.65 kW",3,"Use √3 × 480 × 10 × 0.8 ≈ 6,651 W. The √3 factor applies here because the voltage is line-to-line.","Explain why a line can reach its current limit before it reaches a real-power target.","ac"],
+["Electromagnetics","4–6","Static electric and magnetic fields|Maxwell’s equations and propagation|Wave behavior on transmission lines","A 50 Ω lossless line ends in a 100 Ω resistor. Find the load voltage reflection coefficient.","−⅓|0|+½|+⅓",3,"Use (ZL − Z₀)/(ZL + Z₀) = 50/150. A higher resistive load returns a positive voltage step.","Sketch the waveform you expect at both ends of the cable."],
+["Control systems","6–9","Signal paths and feedback blocks|Loop gain, Bode plots and stability|Error, overshoot and settling","For a stable unity negative-feedback loop with forward DC gain 9, what is the steady error for a unit step?","0.9|0.1|1/9|0",1,"With e = 1 − y and y = 9e at steady state, 10e = 1. The output settles to 0.9.","Use a step test to distinguish steady error from transient overshoot."],
+["Communications","5–8","Modulation, recovery and coding|Fourier analysis|Channel sharing and digital links","A 1 MHz carrier uses conventional AM with a single 5 kHz tone. How far apart are the two sidebands?","10 kHz|5 kHz|2.5 kHz|1 MHz",0,"The sidebands are at 995 kHz and 1,005 kHz. The difference is 10 kHz.","Choose a tuned stage bandwidth that passes the carrier and both sidebands.","tuned"],
+["Computer networks","4–6","Topology, network scope and layered models|Frame switching and packet routing|Monitoring, prevention and security goals","Which field does a conventional Ethernet bridge use to decide where to forward a known unicast frame?","Source IP address|Destination MAC address|Source MAC address|TCP port",1,"A bridge looks up the destination hardware address in its forwarding table. It learns from the source address.","Trace a measurement from a sensor through a switch and a router."],
+["Digital systems","8–12","Number bases, gates and logic reduction|Flip-flops, counters and programmable logic|State machines, timing and hazards","A synchronous path has 2 ns clock-to-Q, 5 ns logic delay and 1 ns setup time. Ignore skew and jitter. What is its maximum clock frequency?","200 MHz|100 MHz|143 MHz|125 MHz",3,"The minimum clock period is 2 + 5 + 1 = 8 ns. Its reciprocal is 125 MHz. Hold time needs a separate check.","Measure the remaining setup margin when the clock changes.","timing"],
+["Computer systems","5–8","Processor operation|Memory hierarchy and addressing|Peripheral interfaces","A byte-addressable memory has 16 independent address bits. How many bytes can it address?","65,536|16,384|32,768|524,288",0,"Sixteen bits select 2¹⁶ distinct addresses. At one byte per address that is 64 KiB.","Map a timer register to an address and explain the effect of a write.","timer"],
+["Software engineering","4–6","Algorithms and growth rates|Data structures and storage|Control flow, implementation and testing","A loop starts at i = 1 and doubles i each time while i < n. Assume exact integers and a constant amount of work per iteration. How does run time grow?","Θ(1)|Θ(n)|Θ(log n)|Θ(n²)",2,"After k iterations i = 2ᵏ. Reaching n takes about log₂(n) iterations. Doubling n adds about one iteration.","Compare worst-case execution time with the deadline for a periodic task.","timer"]
+]};
+const feTopics17=feSpec17.topics;
+const feGroups17=[["Foundations",0,4],["Circuits and signals",4,8],["Electronics and systems",8,13],["Computing",13,17]];
+const feGroup17=id=>feGroups17.findIndex(([,a,b])=>id>=a&&id<b);
+function welcome17(){
+ const entries=options18.slice(0,4);
+ const rows=entries.map(([act,icon,n,t])=>btn(act,ico(icon)+"<span><strong>"+n+"</strong><small>"+t+"</small></span>"+ico("next"),"intent17")).join("");
+ return '<div class="arrival17"><div class="choices17"><h1>What would you like to do?</h1><p class="note18">Next time, you’ll pick up where you left off.</p><nav aria-label="Choose your goal">'+rows+'</nav>'+go("courses","Skip and browse all subjects")+'</div>'+
+ '<section class="peek17" aria-label="Interactive circuit preview">'+texture+'<div class="peektitle17"><h2>RC low-pass filter</h2><span>10 kΩ · 22 nF</span></div><div class="screen17"><div class="key17"><span>Input · 1 V peak</span><span id="vout17"></span></div><svg id="signal17" role="img"></svg><div class="times17"><span>0 ms</span><span>1 ms</span><span>2 ms</span></div></div><div class="eknobs preview17"><label for="sweep17"><span>Input frequency<output id="hz17" for="sweep17"></output></span><input id="sweep17" type="range" min="200" step="50" max="2000" value="'+state.tryHz+'"></label></div><div class="erow eapart"><span class="lag17" aria-live="polite"></span>'+go("enterlab","Open lesson")+'</div></section></div>';
+}
+function paint17(){
+ const graph=q("#signal17");if(!graph)return;
+ const w=Math.max(1,graph.clientWidth),h=Math.max(1,graph.clientHeight),hz=state.tryHz,x=2*Math.PI*hz*220e-6,lag=Math.atan(x),gain=1/Math.hypot(1,x),cx=w/10,cy=h/6;
+ const make=(amp,angle)=>Array.from({length:501},(_,n)=>(n?"L":"M")+(w*n/500).toFixed(2)+" "+(h/2-2*cy*amp*Math.sin(2*Math.PI*hz*0.002*n/500-angle)).toFixed(2)).join("");
+ const grid=Array.from({length:11},(_,n)=>"M"+cx*n+" 0v"+h).join("")+Array.from({length:7},(_,n)=>"M0 "+cy*n+"h"+w).join("");
+ graph.setAttribute("viewBox","0 0 "+w+" "+h);
+ graph.innerHTML='<path d="'+grid+'" stroke="#36618d" opacity=".52"/><path d="M0 '+h/2+'h'+w+' M'+w/2+' 0v'+h+'" stroke="#6184af"/><g fill="none" stroke-linecap="round"><path d="'+make(1,0)+'" stroke="var(--a)" stroke-dasharray="6 5" stroke-width="2.4"/><path d="'+make(gain,lag)+'" stroke="var(--b)" stroke-width="2.7"/></g>';
+ const output="Output · "+gain.toFixed(3)+" V peak",phase=(lag*180/Math.PI).toFixed(1)+"° lag";
+ q("#vout17").textContent=output;q(".lag17").textContent=phase+" · Calculated";q("#hz17").textContent=freq(hz);
+ q("#sweep17").style.setProperty("--pos",(hz-200)/18+"%");q("#sweep17").setAttribute("aria-valuetext",freq(hz));
+ graph.setAttribute("aria-label","Calculated steady-state response to a 1 V peak sine at "+freq(hz)+". "+output+", "+phase+". 0.2 ms and 0.5 V per division. Ideal source and no load.");
+}
+function sessions17(){
+ const priority=feTopics17.map(([n,r],i)=>({n,i,r,weight:r.split("–").map(Number).reduce((a,b)=>a+b,0),status:state.fans[i]<0?1:state.fans[i]===feTopics17[i][5]?2:0}))
+ .filter(t=>t.status!==2).sort((a,b)=>a.status-b.status||b.weight-a.weight||a.i-b.i);
+ const pace=state.pace,slots=priority.slice(0,pace),weeks=Math.ceil(priority.length/pace);
+ const outline=slots.map(t=>btn("fesel-"+t.i,"<span>"+(t.status===0?"Retry":"Study")+"</span><strong>"+t.n+"</strong>"+ico("next"),"session17")).join("");
+ return '<details class="sessions17"'+(state.plan18?" open":"")+'><summary>Plan my study sessions</summary><div class="schedule17"><div><h3>Weekly pace</h3><label for="pace17">Sessions per week</label><select id="pace17">'+[2,3,4,5].map(n=>'<option '+(n===pace?'selected':'')+'>'+n+'</option>').join("")+'</select><p>One topic per session. Start with missed checks, then try the larger exam areas. Use the handbook, solve the problem and explain the result in your own words.</p></div><div><h3>'+(weeks?"Next "+slots.length+(slots.length>1?" sessions":" session"):"First pass complete")+'</h3>'+outline+'<p aria-live="polite">'+(weeks?weeks+(weeks===1?" week":" weeks")+" for the remaining checks at this pace.":"All checks answered correctly.")+' Leave extra time for mixed practice and a timed exam.</p></div></div></details>';
+}
+function arrangeBench17(){
+ const panel=q(".bench17"),input=q(".bench17 .stimulus5");if(!panel||!input)return;
+ const before=getComputedStyle(input).order==="-1";
+ if(before?input===panel.firstElementChild:input===panel.lastElementChild)return;
+ const anchor=before?panel.firstElementChild:null;
+ if(panel.moveBefore)panel.moveBefore(input,anchor);else panel.insertBefore(input,anchor);
+}
+// Link the exam blueprint to live lessons. Applications are intentionally
+// separate from the official weight ranges and the original check questions.
+const relatedFE=[
+ ["27.0","3.3"],["11.15"],[],[],["4.1","4.2"],["27.0","1.2"],
+ ["3.3","3.10"],["17.2","17.9"],["1.2","13.2"],["27.1","27.4","27.5"],
+ ["21.6","21.11"],["3.1","3.9","3.10"],["21.4","21.10"],[],["19.1","20.2"],["19.4","20.1"],[]
+];
+function chapter(key){
+ const v=pickRow5(key);
+ return v?'<a class="chapter-link" href="#module-'+v.id+'/lesson-'+v.n+'">'+v.id+'.'+v.n+' · '+v.row[1]+'</a>':"";
+}
+function studyLinks(i){
+ const more=i===7?'<details class="application"><summary>Worked example · Can one RC stage stop an alias?</summary><p>A 7 kHz, 1 V peak tone reaches an ideal sampler running at 10 kS/s. The samples also fit a 3 kHz tone with a different phase. After sampling, a digital filter cannot separate these two contributions at 3 kHz.</p><p>Place a 10 kΩ resistor in series before the sampler and 22 nF to ground at its input. With an ideal source and negligible loading, the cutoff is 1/(2πRC) ≈ 723 Hz. At 7 kHz the gain is 1/√(1 + (7000/723)²) ≈ 0.103. About 103 mV peak can still fold into the band.</p><p>For a 10 mV peak limit the permitted gain is 0.010, or −40 dB. This stage gives only about −19.8 dB. Specify the wanted passband and allowed loss before choosing a steeper filter or a higher sample rate.</p><p>See <a href="https://www.analog.com/media/en/training-seminars/tutorials/MT-002.pdf" target="_blank" rel="noopener noreferrer">Analog Devices MT-002 on sampling and aliasing</a>. The values above are a calculated example.</p></details>':"";
+ return more+(relatedFE[i]?.length?'<section class="apply17"><h3>Related course lessons</h3>'+relatedFE[i].map(chapter).join("")+'</section>':"");
+}
+function fe17(){
+ const i=state.fid,topic=feTopics17[i], [title17,count,objectives,prompt,opts,ok,solution,transfer,lab]=topic;
+ const attempts=state.fans,attempt=attempts[i],attempted=attempt>=0,correct=attempt===ok;
+ const missed=feTopics17.map((t,n)=>attempts[n]>=0&&attempts[n]!==t[5]?n:-1).filter(n=>n>=0),seen=attempts.filter(v=>v>=0).length;
+ const review=missed.find(n=>n!==i);
+ const after=feTopics17.map((_,n)=>(i+n+1)%feTopics17.length).find(n=>n!==i&&attempts[n]===-1);
+ const recheck=Date.now()-Date.parse(feSpec17.verifiedISO)>90*864e5;
+ const nav=feGroups17.map(([name,a,b],g)=>'<details name="fe-groups" '+(g===feGroup17(i)?"open":"")+'><summary>'+name+'<span>'+String(a+1).padStart(2,"0")+'–'+String(b).padStart(2,"0")+'</span></summary>'+feTopics17.map(([n,r],j)=>j<a||j>=b?"":btn("fesel-"+j,'<span>'+n+'</span><small>'+(attempts[j]===feTopics17[j][5]?'✓':attempts[j]!==-1?'Review':r)+'</small>',"topic17",'aria-label="'+n+', '+r+' questions'+(attempts[j]===-1?'':attempts[j]===feTopics17[j][5]?', check correct':', review')+'" '+(i===j?'aria-current="true"':''))).join("")+'</details>').join("");
+ const opts17=opts.split("|").map((t,j)=>btn("feans-"+j,'<small>'+String.fromCharCode(65+j)+'</small><span>'+t+'</span>'+(attempted&&j===ok?"<b>✓</b>":attempt===j?"<b>×</b>":""),"ans17 "+(attempted&&j===ok?"right17":attempt===j?"wrong17":""),'aria-pressed="'+(j===attempt)+'" '+(attempted?'aria-disabled="true"':''))).join("");
+ const back=lab?go(lab==="tuned"?"tuned":"lessonunit-"+lab,lab==="tuned"?"Tuned MOSFET":unitName(lab)):"";
+ const details='<article class="focus17"><div class="erow eapart"><span>Topic '+(i+1)+' of '+feTopics17.length+'</span><b>'+count+' questions</b></div><h2>'+title17+'</h2><ul>'+objectives.split("|").map(t=>'<li>'+t+'</li>').join("")+'</ul><section class="quiz17"><h3>Quick check</h3><p>'+prompt+'</p><div class="answers17'+(opts.split("|").every(t=>t.length<=8)?" compact17":"")+'">'+opts17+'</div><div role="status" class="verdict17">'+(attempted?'<p><strong>'+(correct?"Correct. ":"Answer "+String.fromCharCode(ok+65)+". ")+'</strong>'+solution+'</p>':"")+'</div><div class="erow eapart">'+(attempted?btn("fetry","Try again","elink"):"")+(after!==undefined?go("fesel-"+after,"Next untried topic"):review!==undefined?go("fesel-"+review,"Review missed checks"):missed.length||!attempted?"":go("practice","Practice in a lab"))+'</div></section><div class="apply17"><h3>On the job</h3><p>'+transfer+'</p>'+back+'</div>'+studyLinks(i)+'</article>';
+ const groups17='<div class="index17"><div class="erow eapart"><h2>Topics</h2><span>Questions or result</span></div>'+nav+'</div>';
+ return '<div class="fecrumb17">Fundamentals of Engineering</div><div class="fetitle17"><h1>FE Electrical and Computer</h1><span>110 questions · 5 h 20 min exam time</span></div>'+
+ '<details class="source17"><summary>'+(recheck?'Recheck NCEES for your date · ':'NCEES · ')+'Effective '+feSpec17.effective+' · <span style="white-space:nowrap">Checked '+feSpec17.checked+'</span></summary><p>FE stands for Fundamentals of Engineering. Use the question ranges to plan your time. Try one original check per topic, review misses, then apply the idea. These samples do not predict your exam score.</p><p>For your test date, check the <a href="https://ncees.org/exams/fe-exam/" target="_blank" rel="noopener noreferrer">NCEES exam page</a> against the <a href="https://ncees.org/wp-content/uploads/2022/09/FE-Electrical-and-Computer-CBT-specs.pdf" target="_blank" rel="noopener noreferrer">topic specification</a> and get the current reference handbook. This guide uses a dated copy.</p></details>'+
+ ''+sessions17()+'<div class="plan17"><div><label class="choose17">Choose a topic<select aria-label="Choose an FE topic" id="feJump17">'+feGroups17.map(([n,a,b])=>'<optgroup label="'+n+'">'+feTopics17.map((t,j)=>j>=a&&j<b?'<option value="'+j+'" '+(j===i?'selected':'')+'>'+(j+1)+'. '+t[0]+'</option>':"").join("")+'</optgroup>').join("")+'</select></label>'+groups17+'<div class="queue17"><span>'+seen+' of '+feTopics17.length+' checks tried</span>'+(review!==undefined?go("fesel-"+review,"Review "+missed.length+" missed"):missed.length?"<span>1 to review</span>":"")+'</div></div>'+details+'</div>';
+}
+
+const defaultState=()=>({page:"goals",quiz18:-1,legend18:false,plan18:false,tryHz:1000,pace:3,fid:0,feVersion:feSpec17.id,fans:feTopics17.map(()=>-1),axis:0,family:"silicon",filter:"",chosen:"perf",review:"",progress:{},done:[],unit:"chip",unitTab:0,from:"",returnPractice:false,browse:0,field:1,tab:0,topic:"",mode:0,r:10,c:22,f:1000,marked:["ohm","power"],scope:defaultScope(),compact:false,entry:"10.1",lastModule:0,range17:0});
+let state=defaultState(),answer=-1,key=false,menu=false;
+// The course router owns lesson URLs. The workbench owns #study/... views.
+// Store progress once. The history entry contains only the view a reader left.
+const storageKey='AD_course_v1.study';
+const storage=window.CourseStorage;
+const inReader=()=>document.body.classList.contains("reading-course");
+function routeKey(s){
+ if(s.page==="outline")return "module-"+s.entry.replace(".","/lesson-");
+ if(s.page==="path")return "path";
+ const id=({fe:s.fid+1,field:s.field+1,sample:s.unit,ref:s.topic,
+ role:s.chosen,prep:s.chosen,work:s.chosen,family:s.family})[s.page];
+ return "study/"+s.page+(id?"/"+id:"");
+}
+function historyEntry(s){
+ const slot=place18(s);
+ return {goal:goal18,view:slot};
+}
+function changeURL(change,s){
+ const target="#"+routeKey(s);
+ try{history[change+"State"](historyEntry(s),"",target)}
+ catch(_){if(location.hash!==target)location.hash=target}
+}
+function save(){
+ if(state.page==="goals")return;
+ storage.write(storageKey,JSON.stringify(snapshot18()));
+ if(storage.hasFailed())q(".storage-message").hidden=false;
+}
+function persist(){
+ save();
+ if(state.page!=="goals"&&!inReader()&&location.hash==="#"+routeKey(state))changeURL("replace",state);
+}
+function selectReader(active){
+ if(inReader()&&!active){
+ Router.navGeneration++;
+ Router.clearStaleTimers?.();
+ WidgetFactory.destroyAll();
+ Router.updateNextFab(null,null);
+ document.getElementById("lesson-content").replaceChildren();
+ }
+ document.body.classList.toggle("reading-course",active);
+ document.getElementById("sidebar").hidden=!active;
+ document.getElementById("content").hidden=!active;
+ q(".elayout").hidden=active;
+ q("#switch18").hidden=true;
+ if(active){
+ observer.disconnect();main.replaceChildren();q(".outline5").replaceChildren();
+ document.getElementById("mark-complete").hidden=state.page==="path";
+ }
+}
+function openLocation(hash){
+ const lesson=/^module-(\d+)\/lesson-(\d+)$/.exec(hash);
+ if(hash==="path"||lesson&&CURRICULUM.getLesson(+lesson[1],+lesson[2])){
+ if(lesson){
+ state.entry=Number(lesson[1])+"."+Number(lesson[2]);state.lastModule=+lesson[1];
+ if(state.range17!==3)state.range17=Math.floor((state.lastModule-1)/10);
+ }
+ state.page=lesson?"outline":"path";goal18=goal18||"learn";
+ choosing18=false;mobileRail=false;manual17=false;menu=false;
+ selectReader(true);chrome();save();
+ document.title=label18(state)+" · EE Review";
+ return false;
+ }
+ const match=/^study\/([a-z]+)(?:\/([a-z0-9]+))?$/.exec(hash);
+ if(match){
+ const [,page,id]=match;
+ const previous=history.state?.view;
+ const saved=previous&&typeof previous==="object"&&previous.page===page?decode18(previous):null;
+ let next=state;
+ if(saved&&routeKey(saved)===hash){
+ next=decode18({...state,...place18(saved)});
+ const goal=history.state.goal;
+ if(option18(goal)&&goal!==goal18){
+ if(goal18)places18[goal18]=place18(activity18());
+ goal18=goal;delete places18[goal18];
+ }
+ }else if(hash!==routeKey(state)){
+ const change={page};
+ if(page==="fe")Object.assign(change,{fid:Number(id||1)-1,plan18:false});
+ if(page==="field")change.field=Number(id)-1;
+ if(page==="family")change.family=id;
+ if(page==="ref")change.topic=id||"";
+ if(["role","prep","work"].includes(page))change.chosen=id;
+ if(page==="sample"||page==="lesson")Object.assign(change,{unit:id||"rc",unitTab:0,tab:0,from:"",returnPractice:false});
+ next=decode18({...state,...change});
+ }
+ if(["goals","outline","path"].includes(next.page))next.page="learn";
+ if(next.page==="search")lastPage=state.page==="goals"?"courses":state.page;
+ else lastPage=next.page;
+ const origin=lastPage;apply18(next);lastPage=origin;
+ goal18=goal18||defaultGoal18(state.page);
+ }else if(!hash&&state.page==="goals"&&!goal18){
+ // A first visit counts even when the reader leaves without choosing.
+ storage.write(storageKey,JSON.stringify({...snapshot18(),goal18:"courses",page:"courses"}));
+ render();return true;
+ }else{
+ state.page="learn";goal18=goal18||"learn";
+ }
+ render();save();return true;
+}
+function route(hash){
+ routing=true;
+ try{return openLocation(hash)}finally{routing=false}
+}
+function start(){
+ const saved=storage.readObject(storageKey);
+ if(saved.visit18===1)restore(saved);
+ if(!goal18){
+ const resume=/^module-(\d+)\/lesson-(\d+)$/.exec(AD.getLastVisited()||"");
+ if(resume&&CURRICULUM.getLesson(+resume[1],+resume[2])){
+ state.page="outline";state.entry=Number(resume[1])+"."+Number(resume[2]);goal18="learn";
+ }
+ }
+ if(!location.hash&&goal18)changeURL("replace",state);
+ q(".storage-message").hidden=!storage.hasFailed();
+ storage.subscribe(()=>{q(".storage-message").hidden=false});
+}
+let routing=false,shown="";
+window.EEStudy={route,start};
+function decode18(o){
+ const s=defaultState(),all=["rc",...Object.keys(units)];
+ if(["goals","path","fe","scope","tuned","outline","learn","lesson","courses","search","field","paths","role","sample","compare","practice","family","work","prep","ref"].includes(o.page))s.page=o.page;
+ if(Number.isInteger(o.field)&&fields[o.field])s.field=o.field;
+ s.family="";if(roleFor(o.chosen))s.chosen=o.chosen;
+ if(roleFor(o.review))s.review=o.review;
+ if(typeof o.topic==="string"&&Object.hasOwn(book,o.topic))s.topic=o.topic;
+ for(const [k,lo,hi] of [["axis",0,2],["tab",0,4],["unitTab",0,2],["mode",0,2],["r",1,22],["c",1,47],["f",200,2000]])if(Number.isInteger(o[k])&&o[k]>=lo&&o[k]<=hi)s[k]=o[k];
+ if([0,1,2,3].includes(o.range17))s.range17=o.range17;
+ if(Number.isInteger(o.tryHz)&&o.tryHz>=200&&o.tryHz<=2000&&o.tryHz%50===0)s.tryHz=o.tryHz;
+ if([2,3,4,5].includes(o.pace))s.pace=o.pace;
+ if(o.feVersion===feSpec17.id){
+ if(Number.isInteger(o.fid)&&feTopics17[o.fid])s.fid=o.fid;
+ if(Array.isArray(o.fans))s.fans=feTopics17.map((_,i)=>[0,1,2,3].includes(o.fans[i])?o.fans[i]:-1);
+ }
+
+ if(o.scope)restoreScope(s.scope,o.scope);
+ if(pickRow5(o.entry))s.entry=o.entry;
+ if(outline5.some(r=>r[0]===o.lastModule))s.lastModule=o.lastModule;
+ s.compact=o.compact===true;
+ if(o.browse===1)s.browse=1;
+ if(Array.isArray(o.marked))s.marked=Object.keys(book).filter(k=>o.marked.includes(k));
+ if(typeof o.family==="string"&&(Object.hasOwn(disciplines,o.family)||Object.hasOwn(industries,o.family))){
+ s.family=o.family;
+ if(typeof o.filter==="string"&&Object.hasOwn(industries[s.family]?disciplines:industries,o.filter)&&entriesOf(s.family).some(r=>included(r,o.filter)))s.filter=o.filter;
+ }else if(s.page==="family")s.page="paths";
+ if(all.includes(o.unit))s.unit=o.unit;
+ if(s.page==="lesson")s.unit="rc";
+ if(s.page==="sample"&&s.unit==="rc")s.unit="chip";
+ if(roleFor(o.from)?.unit===s.unit)s.from=o.from;
+ s.returnPractice=o.returnPractice===true;
+ for(const k of all){
+ const d=o.progress?.[k];if(!d||typeof d!=="object")continue;
+ const r=starter(k);
+ for(const [a,lo,hi] of [["p",-1,1],["a",-1,1],["trial",0,2],["seen",1,7]])if(Number.isInteger(d[a])&&d[a]>=lo&&d[a]<=hi)r[a]=d[a];
+ for(const [a,n] of [["x",9],["y",10]]){
+ const z=units[k]?.[n],val=d[a];if(!z||!Number.isFinite(val))continue;
+ const t=(val-z[1])/z[3];if(val>=z[1]&&val<=z[2]&&Math.abs(t-Math.round(t))<1e-6)r[a]=val;
+ }
+ s.progress[k]=r;
+ }
+ if(Array.isArray(o.done))s.done=all.filter(k=>o.done.includes(k));
+ if([-1,0,1,2].includes(o.quiz18))s.quiz18=o.quiz18;
+ s.legend18=o.legend18===true;
+ s.plan18=o.plan18===true;
+ if(s.page==="outline"&&!pickRow5(o.entry))s.page="learn";
+ if(s.page==="sample"&&!all.includes(o.unit))s.page="learn";
+ if(["work","prep","role"].includes(s.page)&&!roleFor(o.chosen))s.page="paths";
+ if(s.page==="field"&&!(Number.isInteger(o.field)&&fields[o.field]))s.page="courses";
+ return s;
+}
+const options18=[
+ ["learn","learn","Learn a topic","Start with the basics or pick a subject","learn"],
+ ["jobs","jobs","Explore career paths","Browse by discipline or industry","paths"],
+ ["fe","fe","Study for the FE exam","Electrical and Computer","fe"],
+ ["practice","labs","Practice in a lab","Try a circuit or test a design","practice"],
+ ["courses","courses","Browse subjects","Explore the full catalog","courses"]
+];
+const option18=k=>options18.find(v=>v[0]===k);
+const defaultGoal18=p=>({paths:"jobs",family:"jobs",compare:"jobs",role:"jobs",prep:"jobs",work:"jobs",fe:"fe",scope:"practice",practice:"practice",ref:"courses",courses:"courses",search:"courses"})[p]||"learn";
+let goal18="",places18={},choosing18=false,origin18=null;
+function place18(s){
+ const {progress,done,marked,pace,fans,tryHz,...place}=s;
+ return JSON.parse(JSON.stringify(place));
+}
+function activity18(){
+ const page=state.page==="search"?lastPage:state.page;
+ return {...state,page:page==="goals"||page==="search"?"courses":page,quiz18:answer,legend18:key};
+}
+function snapshot18(){
+ const saved=activity18();
+ return {...saved,visit18:1,goal18:goal18||defaultGoal18(saved.page),places18};
+}
+function restore(o){
+ if(!o||typeof o!=="object"||Array.isArray(o))return;
+ const s=decode18(o);
+ if(s.page==="search")s.page="courses";
+ if(s.page==="goals"&&(o.visit18===1||option18(o.goal18)))s.page=option18(o.goal18)?.[4]||"courses";
+ goal18=s.page==="goals"?"":option18(o.goal18)?.[0]||defaultGoal18(s.page);
+ places18={};
+ for(const [id] of options18){
+ const raw=o.places18?.[id];
+ if(id===goal18||!raw||typeof raw!=="object")continue;
+ const slot=decode18(raw);
+ if(slot.page!=="goals"&&slot.page!=="search")places18[id]=place18(slot);
+ }
+ apply18(s);
+}
+function apply18(s){
+ state=s;answer=s.quiz18;key=s.legend18;menu=false;mobileRail=false;manual17=false;
+ choosing18=false;lastPage=s.page;usedAnalog17=s.page==="scope"&&s.scope.kind===1;
+}
+function label18(s){
+ if(s.page==="outline")return s.entry+" · "+pickRow5(s.entry).row[1];
+ if(s.page==="lesson")return unitName("rc")+" · "+["Explore","Derivation","Example","Practice","Guided lab"][s.tab];
+ if(s.page==="sample")return unitName(s.unit)+" · "+["Concept","Worked example","Guided lab"][s.unitTab];
+ if(s.page==="fe")return "FE · "+feTopics17[s.fid][0];
+ if(s.page==="scope")return (s.scope.kind?"Analog":"Digital")+" scope · "+(s.scope.rf?"Tuned MOSFET":"RC filter");
+ if(s.page==="field")return fields[s.field][0];
+ if(s.page==="ref"&&s.topic)return book[s.topic][0];
+ if(s.page==="role"||s.page==="prep"||s.page==="work")return (s.page==="role"?"":actions[s.page]+" · ")+roleFor(s.chosen).name;
+ if(s.page==="family"&&s.family)return directoryOf(s.family)[0];
+ if(s.page==="paths"&&s.family)return "Careers · "+directoryOf(s.family)[0];
+ return ({paths:"Career paths",compare:"Compare grid careers",courses:"All subjects"})[s.page]||actions[s.page]||"Learn";
+}
+function picker18(){
+ const current=option18(goal18);
+ const options=options18.filter(([id])=>id!==goal18).map(([id,icon,title,desc])=>{
+ const last=places18[id];
+ return btn("choose18-"+id,ico(icon)+"<span><strong>"+title+"</strong><small>"+(last?"Resume · "+label18(last):desc)+"</small></span>"+ico("next"),"intent17");
+ }).join("");
+ return '<div class="switch18"><div class="current18">'+texture+'<span>'+ico(current[1])+current[2]+'</span><h2>'+label18(activity18())+'</h2>'+btn("back18","Continue"+ico("link"),"ebutton")+'</div><section class="choices17"><h1>Change goal</h1><p class="note18">Your progress stays with you.</p><nav aria-label="Switch goals">'+options+'</nav></section></div>';
+}
+function choose18(id){
+ const option=option18(id);if(!option||id===goal18)return;
+ if(goal18)places18[goal18]=place18(activity18());
+ const prior=places18[id],base=prior||{...defaultState(),page:option[4]};
+ const next=decode18({...base,progress:state.progress,done:state.done,marked:state.marked,tryHz:state.tryHz,pace:state.pace,fans:state.fans,feVersion:feSpec17.id,fid:prior?.fid??state.fid,compact:state.compact});
+ goal18=id;delete places18[id];apply18(next);render();persist();
+ const first=[...main.querySelectorAll("button,summary,input,select")].find(n=>n.offsetHeight&&!n.disabled);
+ first?.focus({preventScroll:true});
+}
+function toggle18(){
+ if(!goal18)return;
+ if(!choosing18)origin18=document.activeElement;
+ choosing18=!choosing18;menu=false;mobileRail=false;manual17=false;
+ if(!choosing18){
+ chrome();sidebar5();q("#switch18").hidden=true;q(".elayout").hidden=inReader();
+ const origin=origin18?.isConnected&&origin18.offsetHeight?origin18:q(".elogo");
+ origin.focus({preventScroll:true});return;
+ }
+ chrome();sidebar5();q(".elayout").hidden=true;
+ const region=q("#switch18");region.hidden=false;region.innerHTML=picker18();
+ region.querySelector("button").focus({preventScroll:true});
+}
+const saved=k=>btn("save-"+k,ico("save")+(state.marked.includes(k)?"Saved":"Save"),"ebutton",'aria-pressed="'+state.marked.includes(k)+'" aria-label="Bookmark '+book[k][0]+'"');
+
+function chrome(){
+ host.classList.toggle("start17",state.page==="goals");
+ host.classList.toggle("switching18",choosing18);
+ const picker=q(".elogo");
+ picker.disabled=!goal18;picker.setAttribute("aria-expanded",String(choosing18));
+ picker.setAttribute("aria-label",choosing18?"Close goal switcher":goal18?"Change goal, currently "+option18(goal18)[2]:"EE Review");
+ picker.querySelector("small").hidden=!goal18;
+ picker.querySelector("small").textContent=choosing18?"Close":"Change goal";
+
+ q(".ecur").innerHTML=ico("ref")+"<span>Reference</span>";q(".ecur").setAttribute("aria-pressed",state.page==="ref");
+
+ q(".esearch").innerHTML=ico("search")+'<span>Search topics, equations, career paths…</span><b>Search</b><kbd>/</kbd>';
+ q(".emenubtn").innerHTML=ico(menu?"close":"menu");q(".emenubtn").setAttribute("aria-expanded",menu);
+ const area=({scope:"tree5",tuned:"tree5",outline:"tree5",lesson:state.returnPractice?"practice":"learn",sample:state.returnPractice?"practice":"learn",family:"jobs",field:"courses",courses:"courses",compare:"jobs",paths:"jobs",role:"jobs"})[state.page]||state.page;
+ const links=[["learn","Learn"],["tree5","Lessons"],["courses","Subjects"],["jobs","Career paths"],["fe","FE prep"],["practice","Practice"],["prep","Interviews"],["work","Projects"]];
+ const active=state.page==="courses"||state.page==="field"?"courses":area;
+ const nav='<nav class="enav" aria-label="Main">'+links.map(([k,n])=>btn(k,ico(k==="tree5"?"learn":k==="practice"?"labs":k)+n,"",k===active?'aria-current="page"':"")).join("")+'</nav>';
+ const sidebar=nav;
+ const savedList='<div class="mini">Bookmarks</div><div class="esaved">'+(state.marked.map(k=>btn("topic-"+k,ico("save")+book[k][0])).join("")||"<p>Save a topic for quick access.</p>")+'</div>';
+ q(".eside").innerHTML=sidebar;
+ q(".emenu").hidden=!menu;q(".emenu").innerHTML=menu?nav+savedList:"";
+ const lessons=q(".phoneLessons5");
+ lessons.setAttribute("aria-controls",inReader()?"sidebar":"tree-list5");
+ lessons.setAttribute("aria-expanded",inReader()?String(document.getElementById("sidebar").classList.contains("open")):String(mobileRail));
+}
+function lab(){
+ if(state.tab===4)return '<section class="einstrument" aria-label="Loaded and unloaded RC filter"><div class="efigs"><div class="ecircuit"><div class="ecaption"><span class="mini">Circuit</span>'+btn("key",ico("key")+"Symbols","","aria-expanded="+key)+'</div><svg class="epic" id="eed-net" role="img"></svg></div><div class="egraph"><div class="ecaption" id="eed-legend"></div><svg class="epic" id="eed-trace" role="img"></svg></div></div><div class="ekey" '+(key?"":"hidden")+'><strong>R</strong> and the load are resistors (zigzags). <strong>C</strong> is a capacitor (parallel plates). Dots connect wires, open circles mark voltage terminals, and stacked lines mark ground.</div><div class="ereads" aria-live="polite"></div></section>';
+ const knobs=[["r","Resistance",1,22,1],["c","Capacitance",1,47,1],["f","Frequency",200,2000,50]];
+ return '<section class="einstrument" aria-label="Interactive filter"><div class="einstHead"><h3>'+ico("wave")+'Signal explorer</h3><div class="erow">'+go("rcbench","Scope")+modes("mode-",["Sine","Step","Bode"],state.mode,"emodes")+btn("reset",ico("reset")+"<span>Reset</span>","ecorner",'aria-label="Reset filter values"')+'</div></div><div class="efigs"><div class="ecircuit"><div class="ecaption"><span class="mini">Circuit</span>'+btn("key",ico("key")+"Symbols","","aria-expanded="+key)+'</div><svg class="epic" id="eed-net" role="img"></svg></div><div class="egraph"><div class="ecaption" id="eed-legend"></div><svg class="epic" id="eed-trace" role="img"></svg></div></div><div class="ekey" '+(key?"":"hidden")+'><strong>R</strong> is the resistor (zigzag). <strong>C</strong> is the capacitor (parallel plates). A dot joins wires, the open circles are voltage terminals and the stacked lines mark the ground reference for both voltages.</div><div class="eknobs">'+knobs.slice(0,state.mode===1?2:3).map(([k,n,lo,hi,step])=>'<label><span>'+n+'<output id="eed-v'+k+'"></output></span><input type="range" aria-label="'+n+'" data-set="'+k+'" min="'+lo+'" max="'+hi+'" step="'+step+'" value="'+state[k]+'"></label>').join("")+'</div><div class="ereads" aria-live="polite" aria-atomic="true"></div></section>';
+}
+const freq=f=>f>=1000?(f/1000).toFixed(2)+" kHz":(f<100?f.toFixed(1):Math.round(f))+" Hz";
+const tm=seconds=>seconds>=0.001?(seconds*1000).toFixed(2)+" ms":Math.round(seconds*1e6)+" µs";
+const round=(v,n)=>v.toFixed(n).replace("-","−");
+const line=(d,col="var(--ink)",w=1.8,other="")=>'<path d="'+d+'" stroke="'+col+'" stroke-width="'+w+'" fill="none" stroke-linejoin="round" stroke-linecap="round" '+other+'/>';
+const label=(x,y,v,col="var(--ink)",size=13,anchor="middle",family="inherit")=>'<text x="'+x+'" y="'+y+'" fill="'+col+'" style="font-family:'+family+';font-size:'+size+'px" text-anchor="'+anchor+'">'+v+'</text>';
+const dot=(x,y,r,c,fill)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+(fill||c)+'" stroke="'+c+'" stroke-width="1.8"/>';
+function redraw(){
+ const net=q("#eed-net"),graph=q("#eed-trace");if(!net||!graph)return;
+ const trial=state.tab===4?record("rc").trial:0,r=state.r,c=state.c*(trial===1?2:1),f=state.f,mode=state.tab===4?0:state.mode,K=trial===2?10/(10+r):1,tau=r*c*1e-6*K,fc=1/(2*Math.PI*tau),gain=K/Math.hypot(1,f/fc),db=20*Math.log10(gain),phase=-Math.atan(f/fc);
+ const cyan="var(--a)",gold="var(--b)",muted="var(--sub)",paper="var(--scope)",grid="var(--grid)",mono="var(--mono)";
+ const vals={r:r+" kΩ",c:c+" nF",f:freq(f)};
+ for(let el of main.querySelectorAll("[data-set]")){
+ const k=el.dataset.set;el.style.setProperty("--pos",(el.value-el.min)/(el.max-el.min)*100+"%");el.setAttribute("aria-valuetext",vals[k]);q("#eed-v"+k).textContent=vals[k];
+ }
+ const step=mode===1,bode=mode===2;
+ const readings=step?[["Time constant",tm(tau)],["10–90% rise",tm(tau*Math.log(9))],["Cutoff",freq(fc)],["At 200 µs",round(1-Math.exp(-2e-4/tau),3)+" V"]]:[["Cutoff",freq(fc)],["Gain",round(db,2)+" dB"],["Phase",round(phase*180/Math.PI,1)+"°"],["Output peak",round(gain,3)+" V"]];
+ q(".ereads").innerHTML=readings.map(([k,v])=>'<div><span>'+k+'</span><b>'+v+'</b></div>').join("");
+ const rel=f/fc;
+ if(q("#eed-live"))q("#eed-live").textContent=step?"The capacitor reaches 63.2% of its final voltage after "+tm(tau)+". Increasing either R or C slows the rise.":"At "+freq(f)+" ("+Number(rel.toPrecision(3))+" × cutoff), the output has "+(gain*100).toFixed(1)+"% of the input amplitude and lags by "+(-phase*180/Math.PI).toFixed(1)+"°.";
+ if(q("#eed-eq"))q("#eed-eq").textContent=" = "+freq(fc);
+ const a=net.clientWidth,h=net.clientHeight,w=graph.clientWidth,z=graph.clientHeight;if(!a||!w)return;
+ let xL=Math.max(24,a*.105),xR=a-xL,xC=Math.round(a*.68),yR=Math.round(h*.34),center=Math.round(a*.38),rx=Math.min(6,a*.019),yC=Math.round(h*.63),gy=h-22;
+ if(trial===2){xC=Math.round(a*.47);center=Math.round(a*.275);rx=Math.min(5,a*.015);yR=Math.round(h*.29);yC=Math.round(h*.66)}
+ const sym=(x,y,t,col)=>label(x,y,'V<tspan dy="3" style="font-size:11px">'+t+'</tspan>',col,15);
+ let path='M'+xL+' '+yR+'H'+(center-rx*5);
+ for(let i=-4;i<=4;i++)path+='L'+(center+i*rx)+' '+(yR+(i%2===0?-7:7));
+ path+='L'+(center+5*rx)+' '+yR+'H'+xR+'M'+xC+' '+yR+'V'+(yC-5)+'m-16 0h32m0 10h-32m16 0V'+gy+'m-13 0h26m-21 5h16m-11 5h6';
+ net.setAttribute("viewBox","0 0 "+a+" "+h);net.setAttribute("aria-label","Input through a "+vals.r+" resistor to the output. A "+vals.c+" capacitor joins the output to ground.");
+ net.innerHTML=line(path,"var(--ink)",2)+dot(xC,yR,2.7,"var(--ink)")+dot(xL,yR,4,cyan,paper)+dot(xR,yR,4,gold,paper)+sym(xL,yR-19,"in",cyan)+sym(xR,yR-19,"out",gold)+label(center,yR-22,"R",muted,13)+label(center,yR+29,vals.r,"var(--ink)",14,"middle",mono)+label(xC-25,yC+4,"C",muted,13,"end")+label(xC-25,yC+24,vals.c,"var(--ink)",14,"end",mono);
+ if(trial===2){
+ const xp=Math.round(a*.81),tx=(xp+xC)/2;
+ const loadPath='M'+xp+' '+yR+'V'+(yC-20)+'l-6 4 12 8 -12 8 12 8 -12 8 6 4V'+gy+'m-13 0h26m-21 5h16m-11 5h6';
+ net.innerHTML+=line(loadPath,"var(--ink)",2)+dot(xp,yR,2.7,"var(--ink)")+label(tx,yC-4,"Load",muted,12)+label(tx,yC+15,"10 kΩ","var(--ink)",12,"middle",mono);
+ net.setAttribute("aria-label",net.getAttribute("aria-label")+" A 10 kilohm load is in parallel with the capacitor.");
+ }
+ const left=45,right=w-18,top=17,bottom=z-33,ww=right-left,hh=bottom-top,xx=t=>left+ww*t;
+ const y=v=>step?top+(1.08-v)*hh/1.16:bode?top+(3-v)*hh/83:top+hh*(1.15-v)/2.30;
+ const logX=n=>xx((Math.log10(n)-1)/5);
+ let drawing="",xvals=bode?[[0,"10"],[.2,"100"],[.4,"1k"],[.6,"10k"],[.8,"100k"],[1,"1M"]]:step?[[0,"0"],[.2,"0.4"],[.4,"0.8"],[.6,"1.2"],[.8,"1.6"],[1,"2"]]:[[0,"0"],[1/3,"1"],[2/3,"2"],[1,"3"]];
+ const yvals=step?[1,.5,0]:bode?[0,-20,-40,-60,-80]:[1,0,-1];
+ for(let i=0;i<=(bode?10:12);i++)drawing+=line('M'+xx(i/(bode?10:12))+' '+top+'V'+bottom,grid,1);
+ for(let [v,txt] of xvals)if(!bode||w>=330||v===0||v===.4||v===.8||v===1)drawing+=label(xx(v),z-13,txt,muted,11.5,"middle",mono);
+ for(let v of yvals)drawing+=line("M"+left+" "+y(v)+"H"+right,v===0?"color-mix(in srgb,var(--sub) 52%,var(--grid))":grid,1)+label(left-8,y(v)+4,(v+"").replace("-","−")+(bode?"":" V"),muted,11.5,"end",mono);
+ if(!step&&!bode)for(let v of [.5,-.5])drawing+=line("M"+left+" "+y(v)+"H"+right,grid,1);
+ const series=fn=>{let d="";const N=Math.ceil(ww*1.3);for(let i=0;i<=N;i++){const t=i/N;d+=(i?"L":"M")+xx(t).toFixed(2)+" "+y(fn(t)).toFixed(2)}return d};
+ const bodeDb=hz=>-10*Math.log10(1+(hz/fc)**2);
+ if(bode){
+ const d=series(t=>bodeDb(10**(1+5*t)));
+ drawing+=line("M"+logX(fc)+" "+top+"V"+bottom,cyan,1.5,'stroke-dasharray="4 5"')+line(d,gold,2.4)+dot(logX(fc),y(bodeDb(fc)),3,cyan,paper)+dot(logX(f),y(db),4,gold,paper);
+ }else{
+ const input=step?"M"+left+" "+y(0)+"V"+y(1)+"H"+right:series(t=>Math.sin(2*Math.PI*f*.003*t));
+ const out=series(t=>step?1-Math.exp(-t*.002/tau):gain*Math.sin(2*Math.PI*f*.003*t+phase));
+ drawing+=line(input,cyan,1.9,'stroke-dasharray="5 4"')+line(out,gold,2.4);
+ if(step)drawing+=dot(xx(.1),y(1-Math.exp(-.0002/tau)),3,gold,paper);
+ }
+ graph.setAttribute("viewBox","0 0 "+w+" "+z);
+ graph.innerHTML=drawing;
+
+ graph.setAttribute("aria-label",bode?"Log frequency magnitude plot. Cutoff "+freq(fc)+". Selected gain "+round(db,2)+" dB.":step?"One volt step. Time constant "+tm(tau)+".":"One volt peak sine at "+freq(f)+". Output "+round(gain,3)+" volts peak, phase "+round(phase*180/Math.PI,1)+" degrees.");
+ q("#eed-legend").innerHTML='<div class="elegend"><span><i class="in"></i>'+(bode?"Cutoff":"Input")+'</span><span><i></i>'+(bode?"Gain":"Output")+'</span></div><span class="esmall">'+(bode?"dB · Hz":"Time (ms)")+'</span>';
+}
+
+const title=(t,action="")=>'<div class="etitle"><h1>'+t+'</h1>'+action+'</div>';
+const rule=(k,formula,more="")=>'<div class="erule"><div class="mini">'+k+'</div><div class="equation">'+formula+'</div>'+more+'</div>';
+const more=(k,p)=>'<details><summary>'+k+'</summary><p>'+p+'</p></details>';
+const foot=(a,b)=>'<div class="erow eapart efoot">'+a+b+'</div>';
+
+function lesson(){
+ const tabs='<div class="etabs rc-tabs">'+[[0,"Explore"],[1,"Derivation"],[2,"Example"],[4,'<span>Guided </span>Lab'+(state.done.includes("rc")?" ✓":"")],[3,"Practice"]].map(([n,label])=>btn("tab-"+n,label,"",'aria-pressed="'+(state.tab===n)+'"')).join("")+'</div>';
+ let body="";
+ if(state.tab===4){body=rcExperiment()+endUnit("rc")}else if(state.tab===0){
+ body=lab()+btn("tab-4",ico("labs")+(state.done.includes("rc")?"Review lab":"Guided lab")+" · Why did the output shrink?"+ico("link"),"lab-launch")+'<div class="epair"><article class="ereader"><h2>Why it works</h2><p>At higher frequencies the capacitor presents less impedance. More of the input voltage drops across the resistor, leaving less at the output.</p><p id="eed-live"></p></article>'+rule("Cutoff frequency",cut+'<span id="eed-eq"></span>','<p>Calculated for an ideal source and an unloaded output.</p>')+'</div>';
+ }else if(state.tab===1){
+ body='<article class="estack"><h2>From voltage division to cutoff</h2><p>Take the output across the capacitor. Use an ideal source and assume the load draws no current.</p>'+rule("01   ·   Capacitor impedance","<span>Z<sub>C</sub> = </span>"+frac("1","jωC"),"<p>Here ω = 2πf is angular frequency and j is the imaginary unit.</p>")+rule("02   ·   Divide the input voltage","<span>H(jω) = </span>"+frac("Z<sub>C</sub>","R + Z<sub>C</sub>")+"<span> = </span>"+frac("1","1 + jωRC"),"<p>Multiply the numerator and denominator by jωC. H is the complex output-to-input ratio.</p>")+rule("03   ·   Find the corner","<span>|H| = </span>"+frac("1","√(1 + (ωRC)²)"),"<p>At 1/√2 of the low-frequency amplitude, ωRC = 1. Solving for f gives the cutoff frequency.</p>")+rule("Result",cut,"<p>At this point the gain is about −3.01 dB and phase is −45°.</p>")+'</article>'+foot(go("topic-cap","Look up impedance"),go("tab-2","Worked example"));
+ }else if(state.tab===2){
+ body='<article class="estack"><h2>Size a sensor filter</h2><p>A sensor produces a 1 V peak sine at 1 kHz. How much reaches an ideal high-impedance input through a 10 kΩ resistor with a 22 nF capacitor to ground?</p>'+rule("01   ·   Calculate the time constant","τ = RC = 220 µs","<p>Convert 10 kΩ to 10,000 Ω and 22 nF to 22 × 10⁻⁹ F.</p>")+rule("02   ·   Find the cutoff",cut+"<span>≈ 723 Hz</span>")+rule("03   ·   Evaluate the gain","<span>|H| = </span>"+frac("1","√(1 + (1000/723.4)²)")+"<span>≈ 0.586</span>","<p>The output is about 0.586 V peak. It lags the input by roughly 54.1°. A low input impedance at the next stage would change this result.</p>")+'<div class="erow">'+btn("load-example","Try these values in the lab","eprimary")+go("tab-3","Practice")+'</div></article>';
+ }else{
+ body='<article class="estack"><span class="mini">Concept check</span><h2>What happens if you double the capacitance?</h2><p>The resistor stays at 10 kΩ. Change the capacitor from 22 nF to 44 nF. How does the cutoff frequency change?</p><div class="eoptions">'+["It doubles.","It stays the same.","It halves."].map((v,i)=>btn("answer-"+i,"<b>"+"ABC"[i]+"</b> "+v,"",'aria-pressed="'+(i===answer)+'"')).join("")+'</div><div aria-live="polite">'+(answer<0?more("Hint","Write the cutoff frequency in terms of R and C. Which term is in the denominator?"):'<div class="erule"><h3>'+(answer===2?"Correct. The new cutoff is about 362 Hz.":"Check the denominator.")+'</h3><p>'+(answer===2?"Doubling C doubles the time constant. Since cutoff is inversely proportional to RC, the cutoff halves.":"The product RC doubles. What happens when you divide a fixed number by twice its original denominator?")+'</p></div>')+'</div></article>'+foot(go("tab-1","Review derivation"),go("double","Check in the lab"));
+ }
+ return lessonNav("rc")+title("RC low-pass filter",'<span class="rc-actions">'+go("topic-rc","Quick reference")+saved("rc")+'</span>')+'<p>A resistor (R) and capacitor (C) pass low frequencies and reduce the amplitude of higher ones.</p>'+tabs+body;
+}
+const library=[
+[["Engineering mathematics","Complex numbers, calculus, differential equations and probability.","Predict a circuit’s decay from its differential equation.","topic-tau"],
+["Circuit analysis","Ohm’s law, dividers, Kirchhoff’s laws, AC and first-order circuits.","Use a voltage divider and capacitor impedance to predict the output of a filter.","learn"],
+["Signals & systems","Convolution, Fourier analysis, spectral content and sampling.","Compare attenuation at different frequencies.","labs"],
+["Electromagnetics","Electric fields, capacitance, magnetic fields and transmission lines.","Relate a physical capacitor to its AC impedance.","topic-cap"],
+["Semiconductor physics","Carrier transport, junctions, band diagrams and switching.","Explain how bias changes the resistance of a conducting channel."],
+["Control systems","Feedback, poles, Bode plots, root locus and state space.","Recognize how a first-order pole changes the magnitude response.","load-bode"]],
+[["Analog electronics","Bias networks, amplifiers, filters, oscillators and noise.","Estimate how source resistance changes a filter’s cutoff.","learn"],
+["Digital electronics","Logic families, timing, sequential circuits and RTL verification.","Explain why a fast clock edge can be distorted by a slow line."],
+["Embedded systems","Bare-metal C for board bring-up, timer outputs, interrupts, serial buses and real-time scheduling.","Correlate boot logs with actual pin activity.","related-0"],
+["Power electronics","Switching converters, magnetics, loop stability and motors.","Budget rail droop during a load transient.","project-0"],
+["RF & communications","Modulation, link budgets, matching and measurement.","Identify why a physical component departs from its ideal impedance.","topic-cap"],
+["Hardware engineering","PCB layout, power integrity, signal integrity and EMC.","Write a validation plan for a board interface.","related-0"]],
+[["Power systems","Three-phase circuits, faults, relays, substations and transmission planning.","Evaluate a campus connection after an outage.","project-2"],
+["Industrial automation","Instrumentation, PLC logic, SCADA, state machines and commissioning.","Decide whether an operator display can be trusted.","case-1"],
+["Energy storage","Cell behavior, battery management, pack protection and grid integration.","Separate a voltage sensing error from real sag under load."],
+["Systems engineering","Architecture, interface control, requirements and verification.","Turn an ambiguous interface requirement into a pass criterion.","related-0"],
+["Engineering practice","Measurement uncertainty, documentation and failure analysis.","Defend a release decision with incomplete evidence.","case-0"],
+["Industry applications","Automotive, aerospace, medical electronics and critical power.","Review capacity for a proposed data-center expansion.","related-2"]]];
+const subjectInfo=[["Sums, phasors & calculus","Algebra and trigonometry",["Complex numbers and phasors","Derivatives and first-order equations","Probability and uncertainty"],[["3-3","Poles, Zeros and Bode Plots by Hand"],["27-0","AC Power: RMS, Phasors and the Power Triangle"],["11-15","Tolerance Analysis: Worst Case, RSS and Monte Carlo"]],"topic-tau"],["Ohm’s law, dividers & filters","Basic algebra",["Voltage and current","Dividers and impedance","First-order filters"],[["2-3","Active Filters"],["3-3","Poles, Zeros and Bode Plots by Hand"],["14-7","Power Supply Filtering"]],"lesson"],["Sampling, spectra & Fourier analysis","Complex numbers",["Frequency and phase","Convolution and Fourier analysis","Sampling and reconstruction"],[["17-2","ADC Fundamentals"],["17-9","Anti-Aliasing and Reconstruction Filters"],["9-7","Jitter and Phase Noise"]],"labs"],["Fields, waves & transmission lines","Vector calculus",["Electric and magnetic fields","Faraday’s law and induction","Propagation and reflection"],[["21-6","Transmission Lines and S-Parameters"],["21-11","Antennas, and the Board They Sit On"],["30-1","Lossy Lines: Why the Eye Closes"]],"topic-cap"],["Diodes, BJTs & MOSFETs","Circuit analysis",["Carrier transport","PN junctions and diodes","BJT and MOSFET operation"],[["4-1","The pn Junction and the Exponential"],["4-2","Diodes in Practice: an Overview"],["5-1","BJT as Voltage-Controlled Current Source"],["6-1","MOSFET Fundamentals"]],"topic-ohm"],["PID, Bode plots & root locus","Complex numbers and differential equations",["Transfer functions and feedback","Stability, Nyquist and root locus","PID and state-space control"],[["3-3","Poles, Zeros and Bode Plots by Hand"],["3-9","Nyquist Stability Criterion"],["3-10","Root Locus Analysis"],["26-8","Motor Control System"]],"load-bode"],["Op-amps, biasing & noise","Circuit analysis",["Bias and small-signal models","Feedback and op-amps","Active filters and noise"],[["1-2","Golden Rules and Basic Configurations"],["2-3","Active Filters"],["2-16","Noise: the Floor You Cannot Design Below"]],"lesson"],["Logic, timing & FPGA design","Voltage and current",["Combinational logic","Registers and clock domains","FPGA verification"],[["19-1","Logic Level Fundamentals"],["9-10","Clock Domain Crossing"],["20-2","SPI Signal Integrity"]],"role-chip"],["Microcontrollers, bare-metal C & RTOS","Digital logic and binary numbers",["Startup, memory-mapped registers and GPIO","Timer outputs, interrupts and serial buses","Concurrency, watchdogs and real-time scheduling"],[["19-4","GPIO Electrical Characteristics"],["20-1","I2C Physical Layer & Analog Challenges"],["20-2","SPI Signal Integrity"],["9-12","Watchdog Timers"]],"role-firm"],["Converters, magnetics & drives","Circuit analysis and MOSFETs",["Switching topologies","Control loops and magnetics","Thermal and transient design"],[["13-2","Buck Converter Basics"],["13-7","Control Loop Fundamentals"],["25-16","DC-DC Converter Loop Compensation"],["25-20","Thermal Management for Power Electronics"]],"project-0"],["Antennas, modulation & RF tests","Signals and waves",["Matching and S-parameters","Noise figure and link budgets","Receiver architecture"],[["21-6","Transmission Lines and S-Parameters"],["21-7","Noise Figure, the Cascade and Receiver Sensitivity"],["21-10","Receiver and Transmitter Architectures"]],"role-rf"],["PCB design, SI/PI & validation","Analog and digital circuits",["Schematic review and layout","Power and signal integrity","Board bring-up and validation"],[["10-3","PCB Layout for Analog Circuits"],["29-8","Capacitor Banks: Package, Bias and Antiresonance"],["30-3","The Power Network from Regulator to Die"],["24-13","Signal Integrity Debugging: Measurement and Fixes"]],"related-0"],["Power flow, relays & substations","AC circuits and phasors",["Three-phase and per-unit models","Faults, protection and substations","Load flow and contingencies"],[["27-1","Three-Phase Power and the Per-Unit System"],["27-4","Symmetrical Components and Fault Analysis"],["27-5","Power Flow and the Power-Angle Equation"],["27-9","Substation Engineering"],["27-22","Transmission planning under NERC and ERCOT standards"],["27-23","Relay loadability, coordination and event review"]],"project-2"],["Sensors, PLCs & SCADA","Signals and digital logic",["Field instruments and I/O","PLC sequences and interlocks","SCADA and commissioning"],[["23-4","Industrial Sensor Interface"],["25-12","Industrial 4-20mA Current Loop"],["26-8","Motor Control System"],["27-24","Substation automation and commissioning evidence"]],"case-1"],["Cells, battery packs & BMS","DC circuits",["Cell behavior and state of charge","Pack protection and balancing","Energy management"],[["15-1","Fuel Gauge Algorithms"],["15-2","Cell Balancing Circuits"],["15-7","Pack Architecture: Series, Parallel and the C-Rate"],["25-2","Battery Management System"]],"role-bms"],["Requirements, interfaces & testing","A small design project",["Requirements and architecture","Interface control","Verification and validation"],[["11-4","System-Level Trade-offs"],["11-16","Trade Studies and Requirements"],["24-10","Systematic Debug Methodology"]],"related-0"],["Measurement, debug & reliability","Circuit analysis",["Instrument fundamentals","Tolerance and uncertainty","Failure analysis and design reviews"],[["10-5","Test Equipment Essentials"],["10-13","Environmental Testing and Reliability"],["11-15","Tolerance Analysis: Worst Case, RSS and Monte Carlo"],["24-14","Debug Decision Trees and Test-Point Strategy"]],"case-0"],["Automotive, aerospace & medical","Analog and digital systems",["Application requirements","Electrical architecture","Qualification and integration"],[["23-5","Automotive Power System"],["23-6","Medical Instrumentation"],["25-13","Automotive 48V Mild Hybrid"],["27-21","How the Power Grid Works in Texas"]],"role-air"]];
+const extraRoles=[["test","Electrical integration & test","Turn a requirement into a repeatable test with a fixture drawing, measurement uncertainty and unambiguous pass criteria.","Script instrument commands and data capture with a mock instrument. Exercise timeouts, invalid samples and a second board revision.","Compare lots, isolate a regression, document containment and prove the fix with a repeat run.","Submit a test plan, annotated traces, reproducible CSV, defect report and a short decision memo.","Every unit fails on fixture B and passes on A. Would you stop shipments?","Contain suspect results. Cross the same units, channels and fixtures in random order. Check the reference, calibration and contact resistance. Quantify repeatability before releasing retested units."],["sys","Electrical systems & requirements","Convert a customer need into operating modes, measurable requirements, interface limits, acceptance methods and owners.","Learn model-based systems engineering with SysML context, sequence, requirements and state diagrams. Allocate current, latency and reliability budgets.","Run a trade study, failure modes and effects analysis, and change review. Separate product verification from validation in realistic use.","Hand over an interface control document, architecture, requirements-to-test matrix and signed-off change proposal for a power module.","Two suppliers meet their specifications. Why does the complete system reset?","Draw the interface and timing assumptions. Include harness drop, startup order and reset duration. Allocate a measurable system limit, identify who owns it and name the regression test."],["field","Data-center electrical & commissioning","Read a one-line from utility to rack. Map switchgear, generators, automatic transfers, uninterruptible power supplies, static bypass and redundant paths.","Calculate kW, kVA, capacity after one loss and energy reserve. Evaluate shared failure points and coordination assumptions.","Review simulated transfer records, monitoring alarms, acceptance criteria and corrective action. Learn how to identify applicable project codes and who approves procedures.","Deliver a marked one-line, capacity sheet, failure matrix, simulated integrated test report and corrective-action ticket.","A site has N+1 UPS modules. Can one downstream breaker still take down both racks?","Trace each energized path to the load in normal, bypass and maintenance states. Find shared distribution and dependencies. Use the failed-state load and rating basis before claiming redundancy."],["automation","Industrial automation & controls","Read a piping and instrumentation diagram. Derive a point list, loop diagram, scaling, alarm limits and failure indications for a simulated pump.","Implement a PLC scan, timers, permissives, interlocks and modes in ladder and structured text. Add a human-machine interface and trace a stale input.","Tune a sampled PID controller with saturation, anti-windup and delay. Test sensor failure, manual transfer and restart in a simulator. Distinguish process control from independent safety functions.","Build a virtual station with an I/O list, sequence chart, trend history, fault log and factory acceptance tests.","The tank level rises while the displayed value stays fixed. What would you check before tuning the loop?","Compare simulated process truth, raw signal, scaled value, timestamp, quality flag and controller mode. Check for a frozen input and a saturated output. Show a defined fault response and recovery."],["store","Grid batteries & plant controls","Distinguish battery management, inverter control, plant controller and energy management. Define command authority, units, signs and capability limits.","Translate dispatch to a feasible plant command with state-of-charge, thermal and grid limits. Reconcile meter data at the interconnection.","Simulate communications loss, stale measurements and a curtailed inverter. Link tests to vendor interfaces and acceptance criteria.","Create a plant control diagram, signal dictionary, dispatch trace, vendor discrepancy and acceptance report.","The operator requests 50 MW but the meter shows 42 MW. Is this a battery fault?","Compare available power and energy, active limits, inverter status, point of measurement, losses, units and timestamps. Trace one command end to end and show what data would distinguish clipping from stale feedback."],["bms","Battery management & pack validation","Identify simple cell model parameters from pulse data, calibrate a current sensor, reconcile charge balance and quantify drift and uncertainty.","Model pack variation, thermal derating, balancing, contactor state and diagnostic coverage using synthetic data.","Replay a battery controller test with injected sensor bias, communication loss and voltage sag. Compare the modeled plant with controller decisions.","Provide cell-model residuals, a fault matrix, annotated telemetry and a design verification plan and report.","One cell looks weak only on acceleration. Capacity loss or measurement error?","Compare relaxed voltage, load-dependent sag, temperature, current direction and sensor offsets. Fit an effective resistance and test a second pulse. Use a controlled capacity dataset before diagnosing lost capacity."],["ev","Automotive electronics & vehicle integration","Extend CAN wiring to message databases, arbitration, counters, timeouts, diagnostics and wake/sleep state machines.","Create a requirements-based test plan for a controller revision. Introduce Automotive SPICE and ISO 26262 concepts with explicit scope checks.","Analyze timestamps from a simulated vehicle network. Inject a stuck-awake module, lost frame and reset. Track software versions and regression results.","Submit a power-state chart, decoded network capture, traceable tests, failed-case replay and release recommendation.","The parked vehicle drains its battery after a software update. Where do you start?","Align current with network wake events, gateway requests and reset causes. Estimate charge lost per night, isolate one change at a time and prove normal sleep plus valid wake behavior."],["air","Avionics & aerospace electrical systems","Allocate power, bonding, signal return and connector limits. Read a harness drawing and identify common-cause failures in redundant channels.","Use bus timing and fault evidence. Compare a commercial aircraft assurance example with a space qualification case, keeping standards tied to the actual program.","Build an environmental qualification matrix, separate acceptance from qualification, and defend an anomaly disposition after a design change.","Deliver an electrical interface specification, harness table, qualification rationale and review-board presentation.","Two redundant channels fail at the same instant during a thermal cycle. What is your first hypothesis?","List shared supplies, references, harnesses, software and test fixtures. Verify timing and instrument validity. Choose a reversible discriminating test, then revisit the independence claim."],["power","Power electronics & conversion","Reconcile an efficiency map with switching, conduction and magnetic losses. Budget thermal rise and worst-case tolerances.","Compare averaged loop response to step data with defined load slew, probe point and parasitics. Evaluate safe operating area and alternatives.","Branch to multiphase rail tuning or inverter control, sampled delay and grid events. Defend the model limits and propose validation.","Produce a loss model, transient overlay, thermal budget, trade study and a measurement plan with acceptance criteria.","A rail passes steady load but resets on a fast step. Should we double the capacitance?","Compare immediate resistive and inductive drop, charge deficit and loop recovery. Check effective capacitance and stability. Predict a change and test it at the load."],["firm","Embedded firmware & board bring-up","Bring up a peripheral in bare-metal C, check the pin with a scope and isolate a timing fault.","Trace reset to main, then follow a volatile register write to a pin. Check bit masks, interrupts, shared buffers, task deadlines and watchdog recovery against captured edges.","Bisect an intermittent initialization failure across board revisions. Add reproducible build, recovery and regression procedures.","Submit a tested driver, logic trace, timing budget, build instructions and bug postmortem.","Why does adding a log line fix first boot?","Test timing, uninitialized state and concurrency hypotheses. Replace text output with a timestamped event trace, reproduce on cold starts and prove the actual ordering requirement."],["chip","Digital design verification","Build sequential and combinational logic in a hardware description language. Read timing diagrams and analyze crossings between clock domains.","Write a scoreboard, assertions and constrained-random tests. Introduce SystemVerilog and Universal Verification Methodology (UVM) concepts.","Reproduce a failing seed, close a coverage hole, review vacuous passes and distinguish design defects from testbench defects.","Hand in a verified FIFO or bus peripheral, coverage report, failing seed, waveform and defect fix.","All tests pass, yet data is occasionally lost under backpressure. Why?","Inspect protocol assumptions and concurrent full, read and write conditions. Add an independent transaction model and assertion. Force the uncovered combination and check that an intentionally broken implementation fails."],["rf","RF systems & test","Build a link budget with losses, noise figure and compression headroom. Model instrument dynamic range.","Interpret network analyzer files. Move the calibration plane, estimate fixture loss and compare conducted with radiated results.","Sweep temperature and channel. Separate interference, nonlinearity and measurement artifacts with controlled tests.","Submit a reference-plane drawing, budget, traceable sweep and failed-unit investigation.","A receiver loses 3 dB of sensitivity after a fixture change. How do you isolate it?","Check the calibration plane and source level at the device. Repeat with a reference unit, interchange cables and compare loss versus frequency before changing the receiver."],["fae","Field applications & technical sales","Translate a customer complaint to a reproducer and a measurable design objective. Compare options with supply, cost and support constraints.","Review a schematic against datasheet limits, design an evaluation plan and prioritize the smallest change that tests your hypothesis.","Practice a customer call, write an escalation packet and defend a technically honest recommendation when your product is a poor fit.","Deliver a redlined schematic, two-page application note, test evidence and a five-minute customer briefing.","A customer insists the converter is defective but the evaluation board is clean. What can you promise?","Align on a pass criterion and shared setup. Compare layout, supply, firmware and measurement method. Offer a time-bound next test, explicit uncertainty and an escalation owner."],["server","Server & AI platform integration","Compare client and server power-up. Trace standby rails, board management controller logs, firmware handshakes, reset and peripheral enumeration.","Triangulate board capture, Linux events, PCIe link state and telemetry. Track known-good configuration, firmware revision, load and temperature.","Automate a cold-start test matrix. Compare failure rates and affected populations, control confounders and defend release or containment.","Publish a synthetic platform block diagram, interface budget, fault timeline, regression summary and supplier-facing issue report.","One card disappears after cold boot on one firmware version. What would distinguish power, timing, signal integrity and enumeration?","Start with a reproducible baseline. Correlate power-good, clock and reset to link training, firmware and OS logs. Cross board, image and slot independently. Retest the fix across corners with explicit sample limits."]];
+const fields=library.flat();
+const roleNames=["Hardware integration","Protection & control","Transmission planning"];
+const roleTasks=["Validate a board design","Investigate a relay trip","Study a grid contingency"];
+const glyphs=[
+ "M18 5c-1-3-5-3-6 1l-3 12c-1 4-5 4-6 1m3-9h12m-3 4 6 7m0-7-6 7",
+ "M1 12h3l2-5 3 10 3-10 3 10 3-10 2 5h3",
+ paths.wave,"M2 12c2-11 18-11 20 0S4 23 2 12ZM12 3v18M8 3c-5 5-5 13 0 18M16 3c5 5 5 13 0 18",
+ "M1 12h6m10 0h6M7 5v14l10-7zM17 5v14",
+ "M2 4h6v8H2zM8 8h14m-4-3 4 3-4 3M17 8v11H5v-6m-2 3 2-3 2 3",
+ "M2 7h5M2 17h5M7 3v18l14-9zM10 9h3m-3 6h3m-1.5-1.5v3",
+ "M2 6h4m-4 12h4m0-15v18h4a9 9 0 0 0 0-18zM19 12h3",
+ "M5 5h14v14H5zM8 1v4m4-4v4m4-4v4M8 19v4m4-4v4m4-4v4M1 8h4m-4 4h4m-4 4h4m14-8h4m-4 4h4m-4 4h4M9 9h6v6H9z",
+ "M1 18h4V6h5v12h5V6h5v12h3",
+ "M11 21V12m-3-2a4 4 0 1 1 6 0M6 14a9 9 0 1 1 10 0M7 21h8",
+ "M2 3h20v18H2zM5 9h5v6h7M14 7h5v4h-5zM6 17h1",
+ "M13 2 4 14h7l-1 8 10-13h-8z",
+ "M3 4v17m9-17v17m9-17v17M1 8h4m5 7h4m5-5h4",
+ "M2 6h18v12H2zm18 4h2v4h-2M7 9v6m-3-3h6m3 0h4",
+ "M8 2h8v6H8zM2 16h7v6H2zm13 0h7v6h-7zM12 8v4M5 16v-4h14v4",
+ paths.labs,paths.work
+];
+const prompts=[["Why keep both magnitude and phase when adding two AC voltages?","How does a differential equation predict capacitor voltage after a step?","When will a worst-case budget differ from a statistical estimate?"],[],["How can a filter change phase while passing almost the full amplitude?","What can the response to a short pulse tell you about an arbitrary input?","Which unwanted frequencies could alias into a sensor measurement?"],["Where does a capacitor store energy?","How does a changing magnetic flux induce voltage in a loop?","When should a wire be treated as a transmission line?"],["Why do electrons and holes move when a voltage is applied?","What changes in a diode as temperature rises?","How do gate drive and base drive differ?"],["How does negative feedback change sensitivity to gain variation?","How do pole locations, root locus and phase margin relate to ringing?","How does actuator saturation affect a PID loop?"],["How do you choose a bias point with sufficient output swing?","What sets closed-loop gain and usable bandwidth?","What noise could a filter remove before the ADC?"],["How do you translate a truth table into a circuit?","Why might a pulse disappear between clock domains?","How would you test simultaneous reads and writes to a full buffer?"],["After reset, what must happen before a register write becomes a voltage change at a pin?","How can a timer toggle a pin while the CPU is busy handling a serial interrupt?","Which work belongs in an interrupt handler? How would you bound latency and recover from a stalled task?"],["Which path carries inductor current when the switch opens?","How do inductance and feedback affect a load transient?","Can a converter meet its voltage limit and still overheat?"],["How much of an incident wave reflects at a mismatched load?","Which stage has the greatest effect on receiver noise?","Where can an interfering tone enter the signal chain?"],["How would you locate a missing return path?","Does a rail droop come from the load, layout or probe?","Which measurements establish whether a board is ready to ship?"],["How do you convert MW and power factor to line current?","Which protection zone should clear a fault, and what provides backup?","After a line outage, which loading or voltage constraint binds first?"],["How do you tell a failed sensor from a frozen display?","What should happen after power returns in the middle of a sequence?","How can you verify the source and age of a remote indication?"],["How does a small current-sensor offset affect charge estimates?","What could make one cell appear weak under load?","Why might a plant deliver less power than the dispatch request?"],["How do you turn a customer need into a measurable requirement?","What happens when two subsystems assume different startup delays?","Which tests verify a requirement and which validate a use case?"],["Can the probe change the behavior you are measuring?","Does a passing measurement still pass after uncertainty is included?","What evidence would rule out your preferred explanation?"],["Which environment creates the tightest design constraint?","Where can a shared supply defeat redundant channels?","How should a proposed component change affect the qualification plan?"]],relatedPaths=[["related-2","role-chip"],["related-0","role-test"],["role-rf","role-firm"],["role-rf","related-0"],["role-chip","role-power"],["role-automation","role-power"],["role-fae","related-0"],["role-chip","role-firm"],["role-firm","role-ev"],["role-power","role-bms"],["role-rf","role-air"],["related-0","role-server"],["related-1","related-2","role-field"],["role-automation","related-1"],["role-bms","role-store"],["role-sys","related-0"],["role-test","role-fae"],["role-air","role-ev"]];
+glyphs.forEach((d,i)=>paths["g"+i]=d);
+const ink=["var(--a)","var(--b)","var(--ok)","var(--reference)"];
+function tile(i){
+ const meta=subjectInfo[i];
+ return btn("field-"+i,'<span class="emblem" style="color:'+ink[([1,6,2,5,12,8].includes(i)?[1,6,2,5,12,8].indexOf(i):i)%4]+'">'+ico("g"+i)+'</span><span><b>'+fields[i][0]+'</b><small>'+meta[0]+'</small></span>'+ico("next"),"field");
+}
+const pickRoles=()=>'<div class="dest-grid">'+roleNames.map((name,i)=>btn("related-"+i,'<span class="draw">'+art(i)+'</span><span class="copy"><b>'+name+'</b><small>'+roleTasks[i]+'</small></span>',"dest-role")).join("")+'</div>';
+const trail=(act,tag,cur)=>'<div class="etrail">'+btn("learn","Learn")+ico("next")+(act?btn(act,tag)+ico("next"):"")+'<b>'+cur+'</b></div>';
+function home(){
+ const intro='<div class="door-title"><h1>Learn</h1>'+go("scope","Oscilloscope lab")+'</div>'+
+ '<div class="lessonset17">'+btn("basics",'<span class="lesson-icon">'+ico("learn")+'</span><span><small>First lesson</small><b>Voltage and current</b></span>'+ico("link"),"begin")+
+ btn("lesson",'<span class="lesson-icon">'+ico("wave")+'</span><span><small>Interactive lesson</small><b>RC low-pass filter</b></span>'+ico("link"),"begin")+'</div>';
+ const switcher=modes("browse-",["Subjects · 18","Career paths · "+countRoles],state.browse,"etabs mobile-browse");
+ const subjects='<section class="dest subjects" data-shown="'+(state.browse===0)+'"><div class="erow eapart"><h2>Subjects</h2>'+go("courses","All 18 subjects")+'</div><div class="fields">'+[1,6,2,5,12,8].map(tile).join("")+'</div></section>';
+ const careers='<section class="dest careers" data-shown="'+(state.browse===1)+'"><div class="erow eapart"><h2>Career paths</h2>'+go("paths","All "+countRoles+" paths")+'</div><div class="erow">'+go("axis-0","By discipline")+go("axis-1","By industry")+'</div>'+pickRoles()+compareLink()+'</section>';
+ return intro+'<a class="ordered" href="#path">Follow the learning path '+ico("link")+'</a>'+switcher+subjects+careers;
+}
+function directory(){
+ return trail("","","Subjects")+title("All subjects")+'<p>Find a starting point, check the prerequisites and see what to study next.</p>'+
+ ["Foundations","Electronics","Industry & practice"].map((name,g)=>'<section class="dest"><div class="erow eapart"><h2>'+name+'</h2></div><div class="fields">'+library[g].map((_,i)=>tile(g*6+i)).join("")+'</div></section>').join("");
+}
+function subjectPage(){
+ const i=state.field,[name,topics,goal]=fields[i],info=subjectInfo[i];
+ const routes={lesson:"Study the RC low-pass filter",labs:"Explore the filter response","load-bode":"Explore the Bode plot","topic-tau":"Look up the RC time constant","topic-cap":"Look up capacitor impedance","topic-ohm":"Look up Ohm’s law","project-0":"Board release project","project-2":"Campus load project","case-0":"Try a validation interview","case-1":"Try a protection interview","related-0":"Hardware integration path"};
+ const nextPaths=relatedPaths[i].map(dest=>{const [type,id]=dest.split("-");const text=type==="role"?extraRoles.find(t=>t[0]===id)[1]:roleNames[id];return list(dest,text,"")}).join("");
+ let order='<div class="unitWrap">'+info[2].map((t,j)=>'<details><summary><small>0'+(j+1)+'</small>'+t+'</summary><p><b>Question to explore</b></p><p>'+prompts[i][j]+'</p></details>').join("")+'</div>';
+ if(i===1)order=[["basics","Voltage and current","First lesson · Ohm’s law and a practice question"],["topic-div","Voltage dividers","Quick reference"],["topic-cap","Capacitor impedance","Quick reference"],["topic-tau","RC time constant","Quick reference"],["lesson","RC low-pass filter","Interactive lesson · Derivation, example and practice"]].map(([to,t,desc],j)=>'<div class="eunit"><span class="eunit-n">0'+(j+1)+'</span><div>'+go(to,t)+'<span class="enote">'+desc+'</span></div></div>').join("");
+ const prereq={4:"field-1",6:"field-1",7:"basics",12:"ac",14:"basics",16:"field-1"}[i];
+ const before='<div class="erule eshort"><div class="mini">Before you start</div>'+(prereq?go(prereq,info[1]):'<p><b>'+info[1]+'</b></p>')+'</div>';
+ if(i===12){
+ const units=[["topic-power","Three-phase power",[0]],["topic-ct","Current transformer ratio",[1,3,5]],["case-2","Try a line outage case",[2,4]]];
+ order='<div class="unitWrap">'+units.map(([to,label,ids],j)=>'<details '+(j===0?'open':'')+'><summary><small>0'+(j+1)+'</small>'+info[2][j]+'</summary><p>'+prompts[i][j]+'</p>'+go(to,label)+'<div class="unit-links"><div class="mini">Course lessons</div>'+ids.map(n=>chapter(info[3][n][0].replace("-","."))).join("")+'</div></details>').join("")+'</div>';
+ }
+ const path=roleFor(state.review);
+ const context=path?'<div class="backstudy">'+go("route-"+path.id,path.name)+go("study-"+path.id,"Continue to lesson")+'</div>':"";
+ const examples=Object.keys(units).filter(k=>units[k][16]===i);
+ if([1,2,5,6,10].includes(i))examples.unshift("rc");
+ if(i===17)examples.push("aircraft","marine","thermal");
+ if(i===11)examples.push("droop","limit");
+ if(i===8||i===15)examples.push("timing","event");
+ const activities=examples.length?'<section class="path-section"><h3>Lessons with guided labs</h3><div class="practice-list">'+examples.map(k=>moduleLink(k,path?.unit===k?"study-"+path.id:"lessonunit-"+k)).join("")+'</div></section>':"";
+ const target='<div class="goal eshort"><p>'+goal+'</p>'+(i===1?"":btn(info[4],(routes[info[4]]||"Explore the related career path")+ico("link"),"eprimary"))+'</div>';
+ const related=i===12?compareLink()+'<div class="elist">'+list("related-1",roleNames[1],"Investigate a trip · Faults and relay logic")+list("related-2",roleNames[2],"Check capacity · Phasors and AC power flow")+list("role-field",extraRoles.find(t=>t[0]==="field")[1],"Verify power delivery · Drawings and test plans")+'</div>':'<div class="elist">'+nextPaths+'</div>';
+ const catalog=i===12?"":'<details><summary>Related lessons in EE Review</summary><div class="estack">'+info[3].map(([num])=>chapter(num.replace("-","."))).join("")+'</div></details>';
+ return trail("courses","Subjects",["Foundations","Electronics","Industry & practice"][Math.floor(i/6)])+title(name)+'<p>'+topics+'</p>'+context+before+'<h3>Suggested order</h3>'+order+([6,10,4].includes(i)?btn("tuned",ico("wave")+"Single-tuned MOSFET amplifier · Design lab"+ico("link"),"lab-launch"):"")+([1,2,6,10,11,16].includes(i)?go("scope","Oscilloscope techniques"):"")+activities+target+'<div class="eshort"><h3>Related career paths</h3>'+related+'</div>'+catalog+foot(go("courses","All subjects"),go("paths","All career paths"));
+}
+
+const disciplines={
+ silicon:["Silicon engineering","Post-silicon validation, chip design and test",8],
+ grid:["Power systems","Grid planning, protection and operations",12],
+ conversion:["Power electronics","Converters, motor drives and power integrity",9],
+ hardware:["Hardware engineering","Integration, board design and validation",11],
+ control:["Controls & automation","Feedback, automation and robotics",5],
+ embedded:["Embedded & digital","Firmware, timing and digital interfaces",7],
+ battery:["Batteries & storage","Cells, packs and energy management",14],
+ radio:["RF & communications","Radios, antennas and signal chains",10],
+ system:["Systems & test","Requirements, test and reliability",15]
+};
+const industries={
+ flight:["Aerospace","Aircraft power, avionics and actuation",17],
+ sea:["Marine & offshore","Shipboard power, drives and automation",12],
+ car:["Automotive","Traction, charging and vehicle electronics",9],
+ space:["Space","Spacecraft power, radios and avionics",10],
+ semi:["Semiconductors","From architecture to production test",8],
+ utility:["Energy & utilities","Grid studies, storage and renewables",12],
+ compute:["Computing & AI","Servers, silicon and data centers",11],
+ consumer:["Consumer electronics","Devices, power delivery and wireless",14],
+ factory:["Industrial automation","Drives, controls and instrumentation",13],
+ rail:["Rail","Traction, braking and auxiliaries",9],
+ med:["Medical devices","Sensing, power and verification",6],
+ telecom:["Telecommunications","RF links and network infrastructure",10]
+};
+const variants={
+ t0:["hardware","compute consumer flight space car med","droop"],t1:["grid","utility sea factory","event"],t2:["grid","utility","grid"],
+ test:["system","compute consumer med flight car","limit"],sys:["system","flight space car sea med","limit"],field:["grid","compute","grid"],
+ automation:["control","factory sea rail","event"],store:["battery","utility","energy"],bms:["battery","car sea flight consumer med","energy"],
+ ev:["embedded","car","event"],air:["system","flight","aircraft"],power:["conversion","consumer compute factory med telecom","droop"],firm:["embedded","consumer compute flight med space factory car","timer"],
+ chip:["silicon","semi compute","timing"],rf:["radio","telecom consumer med space","rc"],fae:["system","semi factory","limit"],server:["hardware","compute","droop"]
+};
+const clusters={silicon:"Architecture & design",grid:"Network studies",conversion:"Converter design",system:"Systems & assurance",hardware:"Integration",embedded:"Embedded systems",control:"Automation",battery:"Storage",radio:"RF engineering"};
+const catalog=[];
+function addPath(id,name,summary,task,discipline,ind,unit,cluster,question,explain){
+ catalog.push({id,name,summary,task,discipline,ind:ind.split(" "),unit,cluster:cluster||clusters[discipline],question,explain});
+}
+tracks.forEach((v,i)=>addPath("t"+i,v[1],v[2],v[12],...variants["t"+i],i===1?"Protection & substations":null,v[7],v[8]));
+extraRoles.forEach(v=>addPath(v[0],v[1],v[2],v[5],...variants[v[0]],v[0]==="field"?"Facilities":null,v[6],v[7]));
+function group(discipline,cluster,rows){
+ for(const [id,n,ind,u,desc,task,ask,answer] of rows)addPath(id,n,desc,task,discipline,ind,u,cluster,ask,answer);
+}
+group("silicon","Post-silicon validation",[
+ ["bring","SoC bring-up & functional validation","semi compute consumer","timing","Trace reset, boot firmware and register state on first silicon.","Turn an intermittent cold boot into a reproducible regression with a passing control.","A fault stays with the board when packages are swapped. What would you compare?","Check supply and reset traces, clock startup, straps and firmware versions before attributing the issue to silicon."],
+ ["perf","Power & performance validation","semi compute consumer","chip","Characterize voltage, clock frequency and workload limits on a real chip.","Build a voltage–frequency pass map and defend a follow-up test across samples and temperatures.","A heavy workload fails at the same clock as a passing light workload. What changed?","Activity can change rail droop and temperature. Compare synchronized voltage, clock and thermal evidence under controlled conditions."],
+ ["memory","DDR & memory validation","semi compute consumer","timing","Explore training failures, data patterns and timing margin.","Compare two training logs and isolate the failing board, channel or device.","Why might only one lane fail?","Compare the lane routing, training result and error pattern. Change one variable before repeating."],
+ ["io","PCIe & high-speed I/O validation","semi compute telecom","timing","Separate link training, channel loss and firmware effects.","Build a lane-by-lane reproduction matrix for a speed downgrade.","What does a clean run at a lower rate tell you?","It suggests a rate-dependent condition. Check signal integrity and negotiation logs to separate causes."],
+ ["mixed","Analog & mixed-signal IC validation","semi consumer med","rc","Measure bandwidth, noise, linearity and bench uncertainty.","Reconcile a bench sweep with the expected response and fixture impedance.","What moves the measured corner?","Consider source impedance, load, tolerances and probe capacitance. Check each against a known reference."],
+ ["pmic","Power management IC validation","semi compute consumer car","droop","Test regulator sequencing and response to load steps.","Write an automated transient test plan with scope captures, limits and a retest rule.","What separates a probe artifact from real rail droop?","Compare a second verified measurement path at the specified sense point with equivalent bandwidth."]
+]);
+group("silicon","Architecture & design",[
+ ["rtl","CPU, GPU & RTL design","semi compute","timing","Translate an architecture into clocked logic.","Specify a pipelined datapath and identify its limiting stage."],
+ ["analog","Analog & power IC design","semi consumer car","droop","Study transistor bias, feedback and power stage sizing.","Present a regulator design trade study across loads and operating corners."],
+ ["physical","Physical design & timing","semi compute","timing","Close timing across placement, routing and operating corners.","Explain a setup violation and outline a check for unintended hold regressions."]
+]);
+group("silicon","Production & technology",[
+ ["dft","Design for test","semi compute","timing","Plan scan, test clocks and built-in self-test.","Document fault coverage and untested logic in a sample block."],
+ ["ate","ATE & production test","semi","limit","Connect bench data to automated test equipment.","Analyze tester correlation and propose a retest rule for marginal parts."],
+ ["yield","Product engineering & yield","semi","limit","Trace yield excursions across lots and test stations.","Explain an apparent yield drop after a change in test setup."],
+ ["fab","Devices & process integration","semi","limit","Connect process variation to electrical behavior.","Compare device distributions by wafer and identify measurement confounders."],
+ ["pkg","Packaging & silicon reliability","semi compute","thermal","Relate package losses and thermal paths to stress.","Prepare a thermal margin comparison for two package options."]
+]);
+group("grid","Network studies",[
+ ["stability","Stability & dynamics","utility","grid","Distinguish a steady loading limit from a dynamic stability question.","List the dynamic models and disturbance cases missing from a steady-state screen."],
+ ["dist","Distribution planning & DER","utility","grid","Check feeder capacity and the impact of distributed generation.","Compare peak load and reverse flow cases with voltage checks."],
+ ["inter","Generation & load interconnection","utility compute","grid","Evaluate a new plant or large load connection.","Write a study scope with network assumptions and affected equipment."],
+ ["ops","Grid operations & modeling","utility","grid","Reconcile topology, outages and real-time limits.","Compare a dispatch case against the active network model."],
+ ["ship","Shipboard power systems","sea","energy","Balance propulsion and auxiliary power on a vessel.","Prepare a generation and battery budget for two operating modes."],
+ ["facility","Industrial power & power quality","factory rail sea telecom","grid","Review loading, harmonics and supply redundancy.","Mark up a one-line and identify missing harmonic and short-circuit studies."]
+]);
+group("grid","Protection & substations",[
+ ["sub","Substation design","utility factory","event","Follow a breaker command through station DC and secondary wiring.","Trace a trip circuit and a separate indication circuit on a schematic."],
+ ["scada","Substation automation & SCADA","utility","event","Trace status from field contacts to the control room.","Check time quality, data age and point mapping for a disputed indication."]
+]);
+group("conversion","Converter design",[
+ ["plane","Aircraft power conversion","flight","aircraft","Design and validate power conversion through aircraft bus transfers.","Document hold-up margin, input transients and missing qualification evidence for an avionics supply.","Can a capacitor energy calculation establish compliance?","It screens one operating point. Source impedance, converter limits, losses, tolerances and qualification testing still matter."],
+ ["orbit","Spacecraft power electronics","space","orbit","Manage solar generation, eclipse storage and bus regulation.","Build a payload duty-cycle budget for an eclipse and explain reserve policy."],
+ ["charger","Onboard charging & vehicle DC/DC","car","thermal","Relate charge power and converter loss to cooling needs.","Explain a charger derating event with a power balance and thermal assumptions."],
+ ["vrm","Processor power & multiphase VRMs","compute consumer","droop","Connect a processor workload to its supply transient.","Reconcile the observed rail minimum with a first-order droop model."],
+ ["usb","USB-C power delivery & charging","consumer","thermal","Check cable and converter losses across power profiles.","Prepare a charging efficiency and temperature test matrix."],
+ ["inverter","Grid-connected inverters & HVDC","utility","grid","Connect converter limits to network studies.","Compare a plant model with a supplied trace and flag the need for dynamic studies."],
+ ["backup","Medical power & backup supplies","med","energy","Model battery reserve and power-source transitions.","Write a synthetic backup-power verification plan with stated assumptions."]
+]);
+group("conversion","Motor drives & actuation",[
+ ["prop","Marine propulsion drives","sea","marine","Study a propulsion step on a shared DC bus with limited source response.","Reconstruct a bus dip, compare load ramps and specify the next measurement.","Why measure both drive current and source current?","The difference sets the current drawn from storage. Synchronize measurements to distinguish a source delay from a larger load."],
+ ["traction","EV traction inverters","car","thermal","Connect switching loss, cooling and torque demand.","Use a loss map to explain a thermal limit and propose a verification run."],
+ ["railway","Rail traction & regenerative braking","rail","energy","Budget braking energy and storage headroom.","Compare recoverable energy to the available storage window."],
+ ["vfd","Industrial motor drives","factory","thermal","Relate inverter duty cycle and loss to drive sizing.","Review a motor load cycle and document the limiting operating point."],
+ ["servo","Electric aircraft actuation","flight","thermal","Estimate power and thermal margins of an actuator drive.","Check a burst-duty requirement against thermal and power assumptions."]
+]);
+group("hardware","Board engineering",[
+ ["pcb","PCB layout, SI & power integrity","consumer compute car med telecom","droop","Follow high-current paths, return currents and interface limits.","Review stackup, decoupling placement and a measured supply disturbance."],
+ ["instrument","Analog hardware & instrumentation","med factory consumer","rc","Design a sensor front end with a defined bandwidth.","Estimate loading error and compare two filter choices."],
+ ["avionics","Spaceflight avionics integration","space","orbit","Link payload interfaces to spacecraft energy constraints.","Prepare an operating-mode and verification matrix for a payload."],
+ ["emc","EMC & environmental qualification","flight car med consumer rail","limit","Separate test setup effects from genuine margin problems.","Write a repeatability study for a borderline emissions result."]
+]);
+group("control","Feedback & motion",[
+ ["motion","Control systems & robotics","factory car flight","rc","Study poles, loop shape and sensor dynamics.","Explain how sensor lag affects an actuator loop and propose a stability check."],
+ ["powercontrol","Digital power control","compute car utility","timing","Account for sampling, computation and update delays.","Budget a digital regulator control cycle."],
+ ["shipauto","Marine automation","sea","event","Check alarm timing and power-management signals.","Reconcile a stale indication against a simulated source transfer."]
+]);
+group("embedded","Firmware & interfaces",[
+ ["fpga","FPGA & digital systems","flight rail telecom factory","timing","Connect device interfaces to pipelines and timing constraints.","Present a timing budget and test plan for a streaming interface."],
+ ["vehicle","Vehicle networks & diagnostics","car rail","event","Decode timestamps, counters and state changes.","Align two logs to explain an intermittent wake-up."]
+]);
+group("battery","Pack & cell engineering",[
+ ["cell","Cell characterization","car consumer med","energy","Relate usable energy to rate and operating limits.","Compare a modeled energy budget with a cell discharge record."],
+ ["hybrid","Hybrid marine storage","sea","energy","Balance auxiliary loads and battery reserves.","Estimate time at berth under a selected load and reserve policy."]
+]);
+group("radio","Wireless links",[
+ ["antenna","Antennas & wireless integration","consumer space telecom","limit","Review the link budget, antenna loss and measurement uncertainty.","Compare two antenna configurations under controlled conditions."]
+]);
+group("system","Systems & assurance",[
+ ["safe","Functional safety & reliability","car rail factory med","event","Trace fault detection, timing assumptions and diagnostic coverage.","Describe the evidence missing from a fault-injection test."],
+ ["medical","Medical device verification","med","limit","Connect performance limits to test evidence.","Draft a traceable acceptance test for a simulated sensor channel."]
+]);
+const roleFor=id=>catalog.find(r=>r.id===id);
+const countRoles=catalog.length;
+const routeTo=id=>"route-"+id;
+const units={
+ timer:["Bare-metal C · Timers and pins","Generate a 1 kHz square wave","A peripheral is a hardware block controlled through registers. In this teaching model the CPU selects a pin function and configures a timer. Hardware then toggles the pin without an interrupt or a running loop.","A 1 MHz source divided by DIV advances the counter once every DIV microseconds. Counting from zero through TOP takes TOP + 1 ticks. Two toggles make a full period.","With DIV = 2 and TOP = 499, one toggle takes 2 × 500 µs. A complete cycle lasts 2 ms, so the pin produces 500 Hz.","If you double DIV and keep TOP fixed, the pin frequency…",["Doubles","Halves"],1,"Use DIV = 1. Set TOP for a 1 kHz output on pin 2.",["Clock divider",1,4,1,1,"×"],["TOP register",199,999,50,999,""],(x,y)=>[500000/(x*(y+1)),1000,2500,"Hz","Pin 2",x===1&&y===499,"One edge every "+x*(y+1)+" µs. The period is "+x*2*(y+1)+" µs."],"Why do two counter wraps make one output cycle?",["Each wrap flips the level once.","The CPU handles every other interrupt."],0,"One wrap makes the rising edge and the next makes the falling edge. The timer drives the pin directly.",8],
+ dc:["Voltage and current","Measure current in a resistor","The voltage across an ideal resistor sets the current through it. Doubling resistance at the same voltage halves current.","I = V / R. Volts divided by kilohms give milliamperes.","With 3 V across 1.5 kΩ, expect 2 mA. Doubling the resistance to 3 kΩ reduces current to 1 mA.","If resistance doubles at fixed voltage, current…",["Halves","Doubles"],0,"Make the current 1 mA. Try more than one pair of settings.",["Voltage",1,6,0.5,3,"V"],["Resistance",1,4,0.5,1.5,"kΩ"],(v,r)=>[v/r,1,6,"mA","Current",Math.abs(v/r-1)<.00001,"The target is 1 mA."],"Why can two settings give the same current?",["The ratio V/R is unchanged.","The product VR is unchanged."],0,"Current depends on the ratio. Power can differ at the same current if voltage changes.",1],
+ ac:["AC circuits and phasors","Read phase and real power","A sinusoid’s phasor records its size and phase. A current at −30° lags a voltage at 0° by 30°. Here both magnitudes are root mean square (RMS) values.","Single phase, sinusoidal. P = V I cos(φ), with a fixed 120 V RMS supply.","At 10 A RMS and 30° lag the apparent power is 1,200 VA. Real power is about 1,039 W.","At fixed voltage and current, increasing the lag from 0° to 60° will…",["Double real power","Halve real power"],1,"Set 10 A and find the lag that gives 600 W.",["Current",5,15,1,10,"A"],["Phase lag",0,90,5,30,"°"],(i,deg)=>[120*i*Math.cos(deg*Math.PI/180),600,1800,"W","Real power",i===10&&deg===60,"Apparent power = "+120*i+" VA."],"At fixed RMS voltage and current, which quantity stays constant?",["Real power","Apparent power"],1,"The product of the RMS magnitudes stays fixed while the cosine changes.",12],
+ chip:["Silicon voltage & frequency margins","Find a passing operating point","A shmoo plot records test outcomes across two settings. Here a synthetic workload runs at several clock frequencies and supply voltages. Each cell represents one condition.","Pass when the selected voltage meets the listed synthetic minimum for that clock. Hold workload and temperature constant.","At 2.0 GHz this example needs 800 mV. A setting of 825 mV leaves 25 mV of margin for this test.","In this sample, which change is more likely to recover a failure at a fixed clock?",["Decrease voltage","Increase voltage"],1,"At 2.4 GHz, find the lowest passing voltage in this sweep.",["Clock",1.6,2.8,0.2,2,"GHz"],["Core voltage",700,1000,25,800,"mV"],(f,v)=>{const need=chipMin(f);return [v,need,1000,"mV","Core voltage",f===2.4&&v===need,(v>=need?"Pass":"Fail")+" · "+(v-need)+" mV to the synthetic boundary."]},"Does a pass prove the point works across production?",["Yes, the test passed.","No, repeat across samples, workloads and temperatures."],1,"A sweep bounds one test under its stated conditions. Check repeatability, other workloads, voltage error and device variation.",4],
+ timing:["Timing margin","Find the clock limit","A synchronous path must deliver its result before the next capturing edge. Reserve time for setup and uncertainty before comparing a path to its period.","Period in ns = 1,000 / frequency in MHz. Required time = path delay + 0.5 ns allowance. Ignore skew here.","At 200 MHz the period is 5 ns. A 4 ns path and a 0.5 ns allowance leave 0.5 ns of setup slack.","With unchanged path delay, a faster clock gives…",["Less setup slack","More setup slack"],0,"At a 3.5 ns delay, find the highest selectable clock with nonnegative setup slack.",["Clock",100,400,25,200,"MHz"],["Path delay",2,6,0.5,4,"ns"],(f,d)=>[d+0.5,1000/f,10,"ns","Required time",f===250&&d===3.5,"Setup slack = "+(1000/f-d-0.5).toFixed(2)+" ns."],"What does a zero setup margin establish?",["All timing checks pass.","This setup budget is exactly used."],1,"Hold time and other corners still require separate checks.",7],
+ droop:["Load-step response","Trace a supply dip","A sudden extra load draws charge from the output capacitor until the regulator responds. Series resistance adds an immediate voltage drop.","Dip = ΔI × (R + Δt / C). Use 2 mΩ and a 1.2 µs response delay. Ignore inductance and subsequent recovery.","A 10 A step on 500 µF gives 20 mV of series drop plus 24 mV of capacitor discharge. A 1.000 V rail reaches 0.956 V.","At the same current step, more capacitance changes which part?",["Only the initial resistive drop","The discharge slope"],1,"Set a 15 A step. Find the smallest available capacitance that keeps the dip at or below 50 mV.",["Current step",5,20,1,10,"A"],["Capacitance",200,1400,100,500,"µF"],(i,c)=>[i*(2+1200/c),50,160,"mV","Voltage dip",i===15&&c===900,"Minimum rail = "+(1-i*(2+1200/c)/1000).toFixed(3)+" V."],"What remains as capacitance becomes very large?",["The series drop","No drop at all"],0,"The initial ΔI × R term remains. Layout inductance and control behavior require a richer model.",9],
+ aircraft:["Aircraft bus transfer","Check capacitor hold-up","In this illustrative avionics supply, a capacitor supplies the entire input current during a short source transfer. The bus starts at 28 V and must stay at or above 22 V in this exercise.","ΔV = I Δt / C. Use a constant 3 A discharge. A constant-power load would require a different model. Ignore series resistance, tolerances and losses.","For 2 ms and 1,500 µF, the drop is 4 V and the bus ends at 24 V.","If the transfer lasts twice as long at constant current, what happens to the voltage drop?",["It doubles","It halves"],0,"Set the gap to 4 ms and find the smallest listed capacitor that leaves at least 22 V.",["Transfer gap",1,5,0.5,2,"ms"],["Capacitance",1000,4000,250,1500,"µF"],(t,c)=>[3*t*1000/c,6,15,"V","Voltage drop",t===4&&c===2000,"End of transfer = "+(28-3*t*1000/c).toFixed(2)+" V."],"Is exactly 22 V sufficient to qualify the design?",["Yes, the nominal value is enough.","No, evaluate tolerance, source, load and real transfer behavior."],1,"At 22 V the idealized case has no reserve. This exercise cannot establish qualification.",9],
+ marine:["Propulsion drive transients","Investigate a DC bus dip","A ship’s propulsion demand changes faster than its source can respond. The DC link supplies the current deficit. Compare two source delays using a 750 V starting bus.","ΔV = ΔI × Δt / C. Hold link capacitance at 20 mF and assume a constant shortfall through the delay.","A 100 A deficit for 4 ms draws 0.4 C. At 20 mF that causes a 20 V drop.","With the same shortfall, which change reduces the dip?",["A faster source response","A longer delay"],0,"Use a 150 A deficit. Find the longest listed delay that limits the drop to 30 V.",["Current deficit",50,250,25,100,"A"],["Response delay",1,8,1,6,"ms"],(i,t)=>[i*t/20,30,100,"V","DC link dip",i===150&&t===4,"Final bus = "+(750-i*t/20).toFixed(1)+" V."],"Which records would best separate a load increase from a slow source?",["Bus voltage alone","Time-aligned source and load currents"],1,"The net current drives capacitor discharge. Measure both contributions on the same clock.",9],
+ thermal:["Power conversion & heat","Locate a cooling limit","Some of the electrical input becomes heat. Compare converter losses to a fixed illustrative cooling budget of 400 W at steady state.","Loss = output power × (1 / efficiency − 1). Express efficiency as a fraction. Treat it as constant at each selected point.","At 10 kW output and 96% efficiency, input is 10.417 kW and loss is about 417 W.","At fixed output power, increasing efficiency will…",["Increase heat loss","Decrease heat loss"],1,"At 15 kW output, find the lowest listed efficiency that keeps losses within 400 W.",["Output power",5,25,1,10,"kW"],["Efficiency",94,99,0.5,96,"%"],(p,e)=>{const loss=p*1000*(100/e-1);return [loss,400,1600,"W","Heat loss",p===15&&e===97.5,"Cooling margin = "+Math.round(400-loss)+" W."]},"Can this determine peak junction temperature?",["No, thermal impedance and duty cycle still matter.","Yes, efficiency alone sets it."],0,"Loss is the heat input to a thermal model. Include ambient, thermal path and operating duration.",9],
+ grid:["Transmission contingency screening","Study a line outage","Two identical paths share a load equally. One is lost. Each path has a 20 MVA limit in this example. Set the demand and power factor to see the before and after cases.","Apparent power = MW / power factor. Assume equal sharing, a fixed load and no losses. This is a screening calculation.","At 24 MW and 0.96 power factor, the load is 25 MVA. Each line starts at 12.5 MVA. The survivor rises to 125% of its rating.","Can correcting power factor alone bring a 24 MW load below a single 20 MVA rating?",["Yes","No"],1,"Set power factor to 0.96 and find the highest demand the remaining line can carry.",["Demand",12,30,0.2,24,"MW"],["Power factor",0.8,1,0.01,0.96,""],(p,k)=>[p/k,20,40,"MVA","After outage",p===19.2&&k===0.96,"Before outage · "+(p/k/2).toFixed(2)+" MVA each. After · "+(5*p/k).toFixed(1)+"% of rating."],"What is missing from this screening calculation?",["Voltages, losses, controls and applicable limits","Only the case name"],0,"Validate with an appropriate network model, operating assumptions and study criteria before drawing a planning conclusion.",12],
+ event:["Event timestamps & indication","Reconstruct a status conflict","A controller issued a command at 0 ms. Local status changed at 60 ms. At 100 ms the remote display still reports the old state. Compare the sample time to the local status transition.","Sample time = display time − sample age. Assume synchronized clocks. An old sample cannot establish the latest state.","At 100 ms a sample aged 70 ms was captured at 30 ms, before the local change.","Does an old remote indication prove that a command failed?",["Yes","No"],1,"Find the oldest sample captured strictly after 60 ms, in steps of 5 ms.",["Sample age",0,120,5,70,"ms"],null,(age)=>[100-age,60,100,"ms","Sample time",age===35,age>40?"Captured before the local change.":age===40?"Same timestamp. Sequence unresolved.":"Captured after the local change. Check mapping and quality."],"What should be checked when a fresh sample disagrees?",["Point identity, quality, clock and source","Assume the newest display is correct"],0,"A timestamp establishes timing under the stated assumptions. It does not validate the mapping or measurement.",13],
+ energy:["Usable battery energy","Budget time on battery","Only part of stored energy is available to the load. Leave a reserve and account for conversion losses.","Time = nameplate energy × usable fraction × efficiency / load power. Assume 10 kWh, 90% efficiency and constant power.","With 20% reserve and 3 kW load, the load receives 7.2 kWh and runs for 2.4 hours.","At constant power, increasing reserve will…",["Shorten runtime","Extend runtime"],0,"Keep 20% in reserve. Find the highest listed load that can run for at least 2 hours.",["Load",1,6,0.2,3,"kW"],["Reserve",0,50,5,20,"%"],(p,r)=>[9*(1-r/100)/p,2,9,"h","Runtime",p===3.6&&r===20,"Delivered energy = "+(9*(1-r/100)).toFixed(2)+" kWh."],"Which effect can reduce actual runtime?",["A lower load at fixed efficiency","Lower usable capacity in the cold"],1,"Nameplate energy can overstate available energy. Check temperature, aging and rate limits.",14],
+ orbit:["Eclipse energy balance","Budget a spacecraft payload","During eclipse, solar generation falls away. A fictional spacecraft has 120 Wh available after reserve. The base load draws 100 W. Payload power is additional.","Battery draw in Wh = (base + payload) × minutes / (60 × efficiency). Use 90% conversion efficiency.","A 60 W payload running for 30 minutes draws about 88.9 Wh including the base load.","What happens to battery draw if eclipse duration doubles at the same load?",["It doubles","It remains fixed"],0,"At 36 minutes of eclipse, find the largest listed payload power within 120 Wh.",["Payload",20,160,10,60,"W"],["Eclipse",20,50,2,30,"min"],(p,t)=>[(100+p)*t/54,120,250,"Wh","Energy drawn",p===80&&t===36,"Reserve beyond this budget is excluded."],"What else must an orbital energy budget cover?",["Only payload peak power","Sunlit recharge, aging and peak load limits"],1,"An eclipse calculation alone cannot establish that the next orbit starts with enough charge.",14],
+ limit:["Validation & uncertainty","Make a release decision","A supply must stay at or above 950 mV. A measured minimum has a bounded error. Use the entire interval when assessing the result.","Lowest possible value = measured minimum − error bound. This exercise assumes a hard bound and no other errors.","A reading of 952 mV with ±6 mV uncertainty bounds the result between 946 and 958 mV. It is inconclusive.","Is 952 mV with an error bound of ±6 mV a demonstrated pass?",["Yes","No"],1,"Hold the reading at 952 mV. Find the largest error bound that still guarantees at least 950 mV.",["Reading",940,970,1,952,"mV"],["Error bound",0,10,1,6,"mV"],(v,u)=>[v-u,950,970,"mV","Lower bound",v===952&&u===2,"Interval "+(v-u)+"–"+(v+u)+" mV · "+(v-u>=950?"Pass under model":v+u<950?"Below limit":"Inconclusive")],"If the interval crosses the threshold, what is the best next step?",["Reduce measurement uncertainty and repeat","Accept the center value"],0,"The interval includes both acceptable and unacceptable values. Improve the measurement before claiming a pass.",16]
+};
+function chipMin(f){return [725,750,800,850,900,950,1000][Math.round((f-1.6)*5)]}
+
+function areaArt(k){
+ if(k==="silicon"||k==="hardware")return art(0);
+ if(k==="grid"||k==="utility")return art(2);
+ if(k==="conversion"||k==="flight"||k==="sea"||k==="car"){
+ const a="var(--a)",b="var(--b)",m="var(--sub)",p="var(--pane)",t="var(--tint)";
+ const shape=(d,fill=t,col=a)=>'<path d="'+d+'" stroke="'+col+'" fill="'+fill+'" stroke-width="2" stroke-linejoin="round"/>';
+ let v="";
+ if(k==="conversion"){
+ v=shape("M20 50H260V132H20Z",p,m)+line("M26 92H50M228 92H253",a,3);
+ for(let x of [51,199])v+=shape("M"+x+" 67h30v50h-30z")+line("M"+(x+6)+" 74h18m-18 6h18m-18 6h18m-18 6h18m-18 6h18m-18 6h18m-18 6h18",m,1.3);
+ v+=shape("M90 64h100v53H90z","var(--soft)",m);
+ for(let j=0;j<9;j++){let x=96+j*10;v+=shape("M"+x+" 114l4-48q3-13 9-5l-4 53q-5 12-9 0Z","color-mix(in srgb,var(--b) 17%,var(--scope))",b)}
+ for(let x of [30,250])for(let y of [59,123])v+=dot(x,y,3.8,m,p);
+ v+=line("M38 43V26H88V43M202 43V26H231V43",m,1.4)+line("M92 146h97",a,1.6);
+ }else if(k==="flight"){
+ v='<g transform="translate(140 85) rotate(-17) scale(0.94)">'+shape("M0 -87Q10 -84 10 -54L11 -26 114 28 114 42 11 8 8 52 43 75 43 81 0 73 -43 81 -43 75 -8 52 -11 8 -114 42 -114 28 -11 -26 -10 -54Q-10 -84 0 -87Z");
+ for(const s of [-1,1])v+='<g transform="scale('+s+' 1)">'+shape("M41 -19Q51 -23 58 -19V13L41 6Z",p,b)+line("M14 -10 102 32M4 -16 4 54",m,1.6)+line("M45 -12H54",b,2)+'</g>';
+ v+=line("M-6 -63Q0 -68 6 -63",b,3)+'</g>';
+ }else if(k==="sea"){
+ v=shape("M25 92H207L225 78H262L232 122H49Z")+shape("M55 92V53H104V92M45 53V38H113V53M68 38V28H86V38",p)+line("M74 28V12M64 18H86M52 45H107M63 63H96M63 72H96",a,2.4);
+ for(let j=0;j<3;j++)v+=shape("M"+(120+30*j)+" 89v-29h26v29Z",p,m);
+ v+=line("M35 105H235M45 112H165",b,2);
+ for(let j=0;j<2;j++)v+=line("M17 "+(134+12*j)+"q10 -6 22 0t22 0t22 0t22 0t22 0t22 0t22 0t22 0t22 0t22 0t22 0",a,1.6);
+ }else{
+ v=shape("M15 111L17 84Q20 76 56 70L99 41Q112 36 158 40L204 69 238 76Q261 83 263 111L247 115H27Z")+shape("M70 70L106 47H155L189 70Z",p,m)+line("M128 46V111M183 77V109M78 77V109M20 90H39M237 87H258",a,2);
+ for(let x of [59,214])v+=dot(x,112,22,a,p)+dot(x,112,10,m,t);
+ for(let j=0;j<8;j++)v+=shape("M"+(88+j*12)+" 101h9v11h-9z",t,b);
+ v+=line("M21 136H257",m,1.4);
+ }
+ return '<svg aria-hidden="true" viewBox="0 0 280 173">'+v+'</svg>';
+ }
+ return art(1);
+}
+function directoryOf(id){return disciplines[id]||industries[id]}
+function included(r,k){return !k||r.discipline===k||r.ind.includes(k)}
+const unitName=k=>k==="rc"?"RC low-pass filter":units[k][0];
+const entriesOf=k=>catalog.filter(r=>included(r,k));
+
+const texture='<svg aria-hidden="true" focusable="false" class="glass-noise"><rect width="100%" height="100%" fill="url(#frost4)"/></svg>';
+function specimen(k){
+ const model=({silicon:"die",semi:"die",compute:"die",embedded:"die",hardware:"board",consumer:"board",grid:"tower",utility:"tower",conversion:"coil",factory:"coil",flight:"aircraft",space:"satellite",sea:"ship",car:"auto",rail:"rail",med:"trace",battery:"power",radio:"radio",telecom:"radio",system:"trace",control:"loop"})[k]||"board";
+ const a="var(--ice)",b="var(--b)",m="var(--etch)",p="var(--deep)",w="var(--silver)",c="var(--copper)";
+ const path=(d,fill="none",stroke=a,weight=1,other="")=>'<path d="'+d+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+weight+'" stroke-linejoin="round" '+other+'/>';
+ const rect=(x,y,u,v,f,col="none",r=1,weight=1)=>'<rect x="'+x+'" y="'+y+'" width="'+u+'" height="'+v+'" rx="'+r+'" fill="'+f+'" stroke="'+col+'" stroke-width="'+weight+'"/>';
+ const disk=(x,y,r,color,stroke="none",weight=1)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" stroke="'+stroke+'" stroke-width="'+weight+'" fill="'+color+'"/>';
+ const grad=(n,colors,x=1,y=0)=>'<linearGradient id="ee4'+n+'" x2="'+x+'" y2="'+y+'">'+colors.map((color,i)=>'<stop offset="'+i/(colors.length-1)+'" stop-color="'+color+'"/>').join("")+'</linearGradient>';
+ const fill=n=>"url(#ee4"+n+")";
+ const metal=fill("metal"),titan=fill("titan"),glass=fill("glass"),shade=fill("shade"),foil=fill("foil"),die=fill("die");
+ const defs='<defs>'+grad("metal",[m,w,a,w,m,p,m,a])+grad("titan",[p,m,p,m,p],1,1)+grad("glass",[m,p,p,m],1,.8)+grad("shade",[p,m,w,m,p],0,1)+grad("foil",[c,b,"var(--gold)",c,"var(--gold)",b,c])+grad("die",[p,m,p,a,m,p],.7,1)+'<pattern id="eebumps" patternUnits="userSpaceOnUse" width="10" height="10">'+disk(5,5,3.6,p)+disk(5,4.1,2.8,metal)+disk(4,3,.9,w)+'</pattern><pattern id="eepads" patternUnits="userSpaceOnUse" width="7" height="7">'+rect(1,1,4.5,4.5,foil,p,.55,.5)+'</pattern></defs>';
+ let v="";
+ const group=(t,x)=>'<g transform="'+t+'">'+x+'</g>';
+ const aim=(x,y,r)=>disk(x,y,r,"none",m,.6)+disk(x,y,r+7,"none",m,.65)+line("M"+(x-r-18)+" "+y+'h'+(2*r+36)+' M'+x+' '+(y-r-18)+'v'+(2*r+36),m,.7,'stroke-dasharray="12 4 2 4"');
+ const iso=(y,elem)=>group("matrix(1 .44 -1 .44 233 "+y+")",elem);
+ if(model==="die"||model==="board"||model==="coil"){
+ const slab=(y,n,depth,top,edge,accent)=>{
+ const lo=233-n*2,hi=233+n*2,pl=y+2*.44*n;
+ return path("M"+lo+" "+y+"v"+depth+"L233 "+(pl+depth)+" "+hi+" "+(y+depth)+"v-"+depth+"L233 "+pl+"Z",edge,p,.8)+iso(y,rect(-n,-n,n*2,n*2,top,accent,2,1.3))};
+ const board=model==="board",coil=model==="coil";
+ let tracks="",pads="";
+ for(let j=0;j<4;j++){
+ let one="";
+ for(let n=-10;n<=10;n++){
+ const x=5.8*n,end=n%3===0?-81:n%2===0?-77:-85;
+ one+=line("M"+x+" -34V-53l"+n+" -14V"+end,n%3===0?b:a,.92)+disk(x+n,end,1.85,p,n%3===0?b:a,1);
+ }
+ tracks+=group("rotate("+90*j+")",one);
+ pads+=group("rotate("+90*j+")",rect(-84,-86,168,14,"url(#eepads)","none",0));
+ }
+ if(!coil){
+ v+=iso(188,rect(-88,-88,176,176,"url(#eebumps)","none",3));
+ v+=slab(167,93,8,glass,titan,a)+iso(167,tracks);
+ v+=iso(167,rect(-92,-92,184,184,"none",w,3,.7)+rect(-53,-53,106,106,p,m,2)+rect(-49,-49,98,98,"url(#eepads)"));
+ for(const s of [-1,1]){const dx=233+s*135;v+=line("M"+dx+" 108V170",m,1,'stroke-dasharray="4 4"')+disk(dx,167,2,b)}
+ v+=slab(120,69,9,glass,metal,a);
+ let sub=rect(-65,-65,130,130,"none",a,2,.7)+rect(-45,-45,90,90,"url(#eepads)");
+ for(let j=0;j<4;j++){
+ let out="";
+ for(let n=-9;n<=9;n++)out+=rect(n*5.8-2,-61,3.5,10,n%3===0?foil:metal,p,.45,.35);
+ sub+=group("rotate("+90*j+")",out);
+ }
+ v+=iso(120,sub);
+ if(!board){
+ v+=slab(72,47,8,die,titan,a);
+ let mask=rect(-45,-45,90,90,p,a,1,.8);
+ for(let x=0;x<4;x++)for(let y=0;y<3;y++){
+ let xx=-42+x*21,yy=-42+y*29;
+ mask+=rect(xx,yy,19.5,27,glass,y===1?b:m,.35,.7);
+ for(let n=0;n<5;n++)mask+=rect(xx+2,yy+2+n*3.1,15,2,n===0?b:a,"none",0);
+ mask+=rect(xx+2,yy+19,7,6,titan,m,0,.6)+rect(xx+10,yy+19,7,6,titan,m,0,.6);
+ }
+ v+=iso(72,mask)+iso(72,'<g opacity=".28">'+rect(-46,-46,92,92,die)+'</g>');
+ for(let s of [-1,1])v+=line("M"+(233+s*93)+" 82V120",m,1,'stroke-dasharray="3 4"');
+ }else{
+ v+=slab(87,36,12,glass,titan,w)+iso(87,rect(-32,-32,64,64,titan,a,1,1)+rect(-19,-19,38,38,metal,w)+disk(-27,-27,2,b));
+ for(const s of [-1,1])for(let x=-4;x<=4;x++){const y=92+(x*6)*.44+(s*44)*.44;v+=group("translate("+(233+x*6-s*44)+" "+y+")",path("M0 0v9l-8 4", "none",w,2.4))}
+ }
+ }else{
+ v+=slab(169,94,7,glass,titan,a)+iso(169,pads+rect(-65,-65,130,130,titan,m));
+ for(let i=0;i<2;i++)v+=group("translate("+(118+142*i)+" "+(99+63*i)+")",path("M0 0 56 -25 56 8 0 33Z",metal,p));
+ v+=group("matrix(.92 .405 -.67 .57 231 125)",rect(-110,-67,220,115,p,m,8)+rect(-117,-75,35,127,titan,w,3)+rect(82,-75,35,127,titan,w,3)+rect(-84,-53,168,91,titan,a,8));
+ for(let j=0;j<14;j++)v+=group("translate("+(144+j*11.7)+" "+(85+j*5.15)+")",path("M0 44Q-12 24 16 -18Q26 -34 40 -37L52 -32Q36 -30 27 -12Q3 24 12 49Z",foil,c,1.35));
+ }
+ }else if(model==="aircraft"){
+ v+='<g opacity=".74">'+aim(231,136,110)+line("M44 44L422 227M40 208L417 58",m,.8,'stroke-dasharray="3 4"')+'</g>';
+ let aircraft="";
+ for(let s of [-1,1]){
+ let half=path("M-60 0L77 -154L92 -160L81 -133L12 0Z",metal,w,1.2)+path("M-39 -14L76 -146L12 -15Z",glass,a,.8);
+ half+=path("M111 -6L169 -56L179 -54L142 -6Z",metal,a);
+ for(let n=0;n<6;n++)half+=line("M"+(-36+n*18)+" "+(-20-n*20)+"l"+(48-6*n)+" 0",m,.9);
+ half+=line("M-44 -19L74 -147 M25 -30L77 -134",b,1.7);
+ half+=path("M-51 -70Q-30 -76 -5 -72L7 -66V-57L-4 -52Q-32 -47 -51 -52Z",shade,w,1)+rect(-49,-70,3,19,foil)+line("M-37 -71V-50 M-19 -72V-51",p,1.1)+path("M-4 -66L30 -63L-4 -58Z",metal,m,1);
+ aircraft+=group("scale(1 "+s+")",half);
+ }
+ aircraft+=path("M-174 0Q-163 -17 -121 -19L68 -19Q124 -18 163 -6Q183 0 163 6Q124 18 68 19L-121 19Q-163 17 -174 0Z",shade,w,1.3);
+ aircraft+=path("M-148 0L-141 -10L-129 -14L-134 0L-129 14L-141 10Z",p,m)+line("M-146 0H-130 M-138 -7L-134 -7 M-138 7L-134 7",a,1)+line("M-105 -18V18M82 -17V17 M102 -15V15",m,1);
+ for(let j=0;j<24;j++)for(let s of [-1,1])aircraft+=rect(-100+j*7.2,s*13-1.5,3.8,3.2,p,a,.9,.4);
+ aircraft+=path("M93 0L164 -4L180 0L164 4Z",metal,w)+line("M96 0H176",b,2.2);
+ v+=group("translate(232 147) rotate(-21) scale(.96 .66)",aircraft);
+ }else if(model==="tower"){
+ const tower=(cx,cy,s)=>{
+ let x="";
+ for(let j=0;j<8;j++){
+ const y=j*26,d=4+j*j*.56,h=4+(j+1)*(j+1)*.56;
+ x+=path("M-"+d+" "+y+"H"+d+"L"+h+" "+(y+26)+"H-"+h+"Z",glass,m,1)+line("M-"+d+" "+y+"L"+h+" "+(y+26)+"M"+d+" "+y+"L-"+h+" "+(y+26),a,1.6);
+ }
+ for(let j=0;j<3;j++){const y=40+36*j,w=48+j*8;
+ x+=path("M-"+w+" "+y+"L-10 "+(y-15)+"H10L"+w+" "+y+"Z",titan,w>53?a:m,1.5);
+ for(let t of [-1,1])for(let z=0;z<5;z++)x+=rect(t*(w-4)-3,y+2+z*2.9,6,2,foil);
+ }
+ return group("translate("+cx+" "+cy+") scale("+s+")",x)};
+ v+=tower(362,103,.56)+tower(145,24,1.06);
+ for(let j=0;j<3;j++)for(let s of [-1,1])v+=line("M"+(145+s*(44+8*j)*1.06)+" "+(24+(56+36*j)*1.06)+"Q270 "+(198+30*j)+" "+(362+s*(44+8*j)*.56)+" "+(103+(56+36*j)*.56),s===1?b:a,1.25);
+ }else{
+ v+='<g opacity=".68">'+aim(232,135,104)+'</g>';
+ if(["auto","ship","trace","loop","rail"].includes(model)){
+ const base=areaArt(model==="auto"?"car":model==="ship"?"sea":"test").replace('viewBox="0 0 280 173"','x="44" y="19" width="376" height="232" viewBox="0 0 280 173"').replaceAll("var(--tint)",glass).replaceAll("var(--a)",a).replaceAll("var(--b)",b).replaceAll("var(--pane)",titan);
+ v+=base;
+ }else if(model==="power"){
+ for(let j=0;j<5;j++){const x=91+55*j,y=76+11*j;
+ v+=path("M"+(x-26)+" "+y+"v102a26 11 0 1 0 52 0v-102Z",metal,p)+group("translate("+x+" "+y+") scale(1 .45)",disk(0,0,26,titan,w)+disk(0,0,17,foil,c)+disk(0,0,12,metal,w))}
+ }else if(model==="satellite"){
+ let x=rect(-35,-39,70,78,foil,w,5)+rect(-27,-28,54,56,glass,a,4)+disk(0,0,17,metal,p)+disk(0,0,12,glass,w);
+ for(const s of [-1,1]){
+ x+=line("M0 0H"+s*180,m,4);
+ for(let j=0;j<9;j++)for(let i=0;i<6;i++)x+=rect((s<0?-60:46)+s*j*16,i*14-41,14,12,glass,a,1,.8)}
+ v+=group("translate(232 130) rotate(-18)",x);
+ }else{
+ for(let i=1;i<6;i++)for(let s of [-1,1])v+=group("translate(230 112) scale("+s+" 1)",path("M"+(i*20)+" -"+i*14+" q"+(i*13)+" "+i*14+" 0 "+i*28,"none",i===2?b:a,3));
+ v+=disk(230,112,12,foil,w)+path("M222 141L209 221H251L238 141Z",metal,a);
+ }
+ }
+ return '<svg class="portrait" viewBox="0 0 466 276" aria-hidden="true">'+defs+v+'</svg>';
+}
+function careerTiles(i){
+ const data=Object.entries(i===0?disciplines:industries);
+ const key=data.some(([id])=>id===state.family)?state.family:data[0][0],all=entriesOf(key),[name,desc]=directoryOf(key);
+ const pos=data.findIndex(([id])=>key===id);
+ const n=x=>String(x).padStart(2,"0");
+ const opts=Object.entries(i===0?industries:disciplines).filter(([id])=>all.some(r=>included(r,id)));
+ const filter='<label class="refine"><span>'+(i===1?"Discipline":"Industry")+'</span><select aria-label="Filter by '+(i===1?"discipline":"industry")+'" id="cross-scope"><option value="">All '+(i===1?"disciplines":"industries")+'</option>'+opts.map(([id,v])=>'<option value="'+id+'" '+(id===state.filter?"selected":"")+'>'+v[0]+'</option>').join("")+'</select>'+ico("next")+'</label>';
+ const result=all.filter(r=>included(r,state.filter)),priority=["perf","bring","mixed","pmic","plane","prop","traction","t1","t2","scada","orbit","vrm","charger","power","inverter","pcb","t0","bms","motion","vehicle","shipauto","server","field","cell","antenna","test"];
+ const idx=r=>priority.indexOf(r.id)===-1?100:priority.indexOf(r.id);
+ result.sort((r,t)=>idx(r)-idx(t));
+ const prefix=i?"Industry":"Discipline";
+ const small='<label class="mobile-index"><select id="directory4" aria-label="'+prefix+'">'+data.map(([id,[title]],j)=>'<option value="'+id+'" '+(id===key?"selected":"")+'>'+n(j+1)+'  /  '+title+'</option>').join("")+'</select>'+ico("next")+'</label>';
+ const rail='<div class="rail4">'+data.map(([id,[label]],j)=>btn("dial-"+id,'<span>'+n(j+1)+'</span><b>'+label+'</b><i></i>',"entry4",'aria-pressed="'+(id===key)+'"')).join("")+'</div>';
+ const plate='<section class="plate">'+texture+'<div class="graticule"></div><div class="rotor">'+specimen(key)+'</div><div class="plate-copy"><span class="coord">'+prefix+' &nbsp; '+n(pos+1)+' / '+n(data.length)+'</span><h2>'+name+'</h2><p>'+desc+'</p>'+btn("entire","View all "+all.length+" paths"+ico("link"),"all4")+'</div></section>';
+ const items=result.slice(0,4).map((r,j)=>btn("route-"+r.id,'<span><b>'+r.name+'</b><small>Lab · '+unitName(r.unit)+'</small></span><span class="edge">'+ico("link")+'</span>',"choice4")).join("");
+ return '<section class="catalog4"><div class="scope4">'+modes("axis-",["By discipline","By industry"],i,"toggle4")+small+rail+btn("axis-2","All "+countRoles+" paths"+ico("link"),"all4 browse4")+'</div><div class="focus4">'+plate+'<div class="strip4"><span>'+(state.filter?result.length+(result.length===1?" match":" matches"):"Explore paths")+'</span>'+filter+'</div><div class="sheets4" aria-live="polite">'+items+'</div>'+((result.length>4&&state.filter)||key==="grid"||key==="utility"?'<div class="below4">'+(key==="grid"||key==="utility"?compareLink():"")+(result.length>4&&state.filter?go("familyback","See all "+result.length+" paths"):"")+'</div>':"")+'</div></section>';
+}
+function pathsPage(){
+ const i=state.axis;
+ const head='<div class="mast4"><h1>Career paths</h1>'+btn("scope",ico("wave")+'Try the oscilloscope lab'+ico("link"),"try4")+'</div>';
+ return head+(i===2?modes("axis-",["By discipline","By industry","All paths"],i)+showPaths(catalog,r=>disciplines[r.discipline][0],false):careerTiles(i))+foot(go("learn","Browse subjects"),go("practice","Revisit a lab"));
+}
+const grouping=(arr,fn)=>{let o=new Map;for(const e of arr){const key=fn(e);if(!o.has(key))o.set(key,[]);o.get(key).push(e)}return [...o]};
+function showPaths(arr,by,scoped){
+ return grouping(arr,by).map(([label,rows])=>'<section class="path-block"><h3>'+label+'</h3><div class="path-list">'+rows.map(r=>btn((scoped?"route-":"open-")+r.id,'<span><b>'+r.name+'</b><small>'+r.summary+'</small></span>'+ico("next"),"routebtn")).join("")+'</div></section>').join("");
+}
+
+function familyPage(){
+ const k=state.family,[name,desc]=directoryOf(k),industry=!!industries[k],all=entriesOf(k);
+ const other=industry?disciplines:industries;
+ const selected=state.filter;
+ const matches=all.filter(r=>included(r,selected));
+ const opts=Object.entries(other).filter(([id])=>all.some(r=>included(r,id)));
+ const select='<label class="path-picker"><span>'+(industry?"Discipline":"Industry")+'</span><select id="cross-scope"><option value="">All '+(industry?"disciplines":"industries")+'</option>'+opts.map(([id,data])=>'<option value="'+id+'" '+(selected===id?"selected":"")+'>'+data[0]+'</option>').join("")+'</select>'+ico("next")+'</label>';
+ const parent=industry?"By industry":"By discipline";
+ const how=r=>industry?disciplines[r.discipline][0]:r.cluster;
+ const top=k==="silicon"?"Post-silicon validation":k==="grid"?"Protection & substations":k==="conversion"?"Converter design":industry?"Power electronics":"";
+ const rows=matches.filter(r=>how(r)===top).concat(matches.filter(r=>how(r)!==top));
+ return '<div class="etrail">'+btn("paths","Career paths")+ico("next")+btn("axis-"+(industry?1:0),parent)+ico("next")+'<b>'+name+'</b></div><div class="cat-top">'+title(name)+go("axis-"+(industry?0:1),industry?"Browse disciplines":"Browse industries")+'</div><p>'+desc+'.</p>'+select+'<div class="result-line" aria-live="polite">'+matches.length+(matches.length===1?" career path":" career paths")+(k==="grid"||k==="utility"?compareLink():"")+'</div>'+showPaths(rows,how,true)+foot(go("paths","All categories"),go("practice","Practice a lab"));
+}
+function pathPicker(active){
+ const choices=catalog.slice().sort((x,y)=>x.name.localeCompare(y.name));
+ return '<label class="path-picker"><span>Switch path</span><select aria-label="Switch career path">'+choices.map(r=>'<option value="route-'+r.id+'" '+(r.id===active?"selected":"")+'>'+r.name+'</option>').join("")+'</select>'+ico("next")+'</label>';
+}
+const careersCrumb=()=>'<div class="etrail">'+btn("paths","Career paths")+(state.family?ico("next")+btn("familyback",directoryOf(state.family)[0]):"")+'</div>';
+function moduleLink(k,action){
+ const done=state.done.includes(k);
+ return btn(action,'<span class="flask">'+ico("labs")+'</span><span class="mltext"><small>'+(action.startsWith("study-")&&state.page==="role"?"02 · ":"")+(done?"Lab complete · Review lesson":"Lesson with guided lab")+'</small><b>'+unitName(k)+'</b><span>'+(k==="rc"?"Diagnose a change in filter gain":units[k][1])+'</span></span><span class="mlink">'+(done?"Review":"Open")+'</span>'+ico("link"),"module-link");
+}
+function rolePage(){
+ const r=roleFor(state.chosen),k=r.unit,index=["t0","t1","t2"].indexOf(r.id),e=extraRoles.find(t=>t[0]===r.id),track=tracks[index];
+ const section=fields[k==="rc"?1:units[k][16]][0];
+ const bread=careersCrumb();
+ const header='<div class="role-badges">'+btn("family-"+r.discipline,disciplines[r.discipline][0],"taglink")+r.ind.map(i=>btn("family-"+i,industries[i][0],"taglink")).join("")+'</div>';
+ const project=track?track[10]:r.name+" project";
+ const tasks=track?track.slice(4,7).map(([name,desc])=>more(name,desc)).join(""):e?e.slice(3,5).map((text,i)=>more(["Build a test case","Evaluate the evidence"][i],text)).join(""):"";
+ return bread+title(r.name)+'<p>'+r.summary+'</p>'+header+
+ '<section class="path-section"><h3>Learning sequence</h3><div class="lightrow"><span>01</span>'+go("review-"+r.id,"Review "+section)+'</div>'+moduleLink(k,"study-"+r.id)+'<div class="lightrow"><span>03</span>'+go("task-"+r.id,project)+'</div></section>'+
+ (tasks?'<section class="path-section"><h3>Skills to practice</h3><div class="unitWrap">'+tasks+'</div></section>':"")+
+ '<section class="path-section"><h3>Portfolio assignment</h3><p>'+r.task+'</p>'+go("question-"+r.id,"Try the interview question")+'</section>'+
+ (index>=0?scope(index):"")+pathPicker(r.id)+foot(go(state.family?"familyback":"paths","Back to paths"),go("practice","Practice"));
+}
+function projectView(ask){
+ const r=roleFor(state.chosen),track=tracks[["t0","t1","t2"].indexOf(r.id)];
+ const prompt=r.question||"Walk me through your approach to this assignment. Which assumption would you check first, and why?";
+ const answer=r.explain||"State the decision and acceptance limit. Make a prediction, identify a competing explanation and specify the test that would distinguish the two. Describe how you would verify the corrective action.";
+ return careersCrumb()+title(ask?"Interview practice":"Engineering project")+go(routeTo(r.id),r.name)+
+ '<article class="estack eshort"><div class="erule"><div class="mini">'+(ask?"Interview case":"Deliverable")+'</div><h3>'+(ask?prompt:track?track[10]:r.name)+'</h3><p>'+(ask&&r.question?r.summary:r.task)+'</p></div>'+
+ (ask?more("Compare your reasoning",answer)+more("Follow-up",track?track[9]:"What new evidence would change your conclusion?"):
+ (track?'<h3>Assignment</h3><p>'+track[11]+'</p>'+more("Check the calculation",track[13]):'<p>'+r.summary+'</p>'+more("Review checklist","State the assumptions, units and operating limits. Annotate the relevant evidence. Explain the decision and the next test.")))+'</article>'+
+ moduleLink(r.unit,"study-"+r.id)+pathPicker(r.id)+foot(go(routeTo(r.id),"Back to path"),go((ask?"task-":"question-")+r.id,ask?"Open project":"Interview question"));
+}
+function practicePage(){
+ return title("Practice")+'<p>Revisit a lab in its lesson. Your settings and completed checks stay with the lesson.</p><div class="erow">'+go("scope","Oscilloscope lab")+go("tuned","Tuned MOSFET lab")+'</div><div class="practice-list">'+["rc","chip","aircraft","marine","thermal","grid","event","droop","orbit","timing","timer","limit","energy","dc","ac"].map(k=>moduleLink(k,"repeat-"+k)).join("")+'</div>';
+}
+const rcGuide={5:"A 10 kΩ load is connected across the capacitor. Compared with the unloaded circuit, which way does the cutoff move?",6:["Lower","Higher"],7:1,12:"Both changes reduce the output. Which test distinguishes them?",13:["Measure the low-frequency gain","Check only whether the peak fell"],14:0,15:"The load divides the DC voltage and lowers the resistance seen by C, raising the corner. Doubling C leaves DC gain at 1 and halves the corner. Cutoff is relative to each passband."};
+const getUnit=k=>k==="rc"?rcGuide:units[k];
+const starter=k=>({p:-1,a:-1,x:units[k]?.[9]?.[4]??0,y:units[k]?.[10]?.[4]??0,trial:0,seen:1});
+function record(k){return state.progress[k]||(state.progress[k]=starter(k))}
+function lessonNav(k){
+ const r=state.from?roleFor(state.from):null;
+ if(r)return '<div class="etrail">'+btn("paths","Career paths")+ico("next")+btn(routeTo(r.id),r.name)+ico("next")+'<b>Lesson</b></div>';
+ if(state.returnPractice)return '<div class="etrail">'+btn("practice","Practice")+ico("next")+'<b>'+unitName(k)+'</b></div>';
+ const i=k==="rc"?1:units[k][16];
+ return trail("field-"+i,fields[i][0],k==="rc"?"First-order circuits":"Lesson");
+}
+function endUnit(k){
+ const r=roleFor(state.from);
+ if(r)return foot(go(routeTo(r.id),"Back to path"),go("task-"+r.id,"Continue to project"));
+ if(state.returnPractice)return foot(go("practice","All practice"),go("learn","Learn"));
+ if(k==="rc")return foot(go("topic-rc","Quick reference"),go("tab-3","Next · Practice"));
+ if(k==="dc")return foot(go("topic-ohm","Ohm’s law"),go("topic-div","Next · Voltage dividers"));
+ if(k==="ac")return foot(go("topic-power","Three-phase power"),go("field-12","Power systems"));
+ return foot(go("field-"+units[k][16],"Related subject"),go("practice","More practice"));
+}
+function choices(code,options,value){
+ return '<div class="responses">'+options.map((v,i)=>btn(code+"-"+i,'<span>'+"AB"[i]+'</span>'+v,"reply",'aria-pressed="'+(value===i)+'"')).join("")+'</div>';
+}
+function prediction(k){
+ const u=getUnit(k),d=record(k);
+ return '<div class="predict"><div class="mini">01 · Predict</div><h3>'+u[5]+'</h3>'+choices("predict",u[6],d.p)+(d.p<0?'<p class="hinted">Choose a prediction to begin. You can revise it as you explore.</p>':'<p class="hinted">Prediction recorded. Test it below.</p>')+'</div>';
+}
+function finishLab(k,ok){
+ const u=getUnit(k),d=record(k);
+ if(!ok)return '<div class="lab-note" role="status">'+(k==="rc"?"Try both changes to unlock the explanation.":"Adjust the controls to reach the target. Then explain your result.")+'</div>';
+ const review='<div class="explain-note"><b>'+(d.p===u[7]?"Your prediction holds.":"Revisit your prediction.")+'</b> '+u[6][u[7]].replace(/[.]$/,"")+'. '+((k==="rc"?"The parallel load reduces the resistance seen by C, so the cutoff rises.":k==="chip"?"In this sweep a higher voltage can move the run into the passing region.":u[4]))+'</div>';
+ const correct=d.a===u[14],feedback=d.a<0?"":correct?u[15]:"Try again. "+(k==="rc"?"At very low frequency, the capacitor draws almost no current.":u[3]);
+ return '<section class="defend"><div class="mini">03 · Explain</div>'+review+'<h3>'+u[12]+'</h3>'+choices("reason",u[13],d.a)+
+ (feedback?'<div class="lab-note '+(correct?'success':'')+'" role="status"><strong>'+(correct?'Lab complete. ':'')+'</strong>'+feedback+'</div>':"")+
+ (correct?'<div class="erow eapart">'+go("restart","Repeat lab")+go("finish","Return to lesson")+'</div>':"")+'</section>';
+}
+const shownNum=n=>Number(n.toFixed(3));
+function inputRange(code,s,v){
+ return '<label><span>'+s[0]+'<output data-read="'+code+'">'+v+' '+s[5]+'</output></span><input type="range" aria-label="'+s[0]+'" data-knob="'+code+'" value="'+v+'" min="'+s[1]+'" max="'+s[2]+'" step="'+s[3]+'" style="--pos:'+((v-s[1])/(s[2]-s[1])*100)+'%"></label>';
+}
+function shmoo(d){
+ const fs=[1.6,1.8,2,2.2,2.4,2.6,2.8];
+ let rows='<div class="shmoo" role="img" aria-label="Synthetic test sweep. P means pass and F means fail. Rows are in millivolts, columns in gigahertz. Lowest passing voltage at '+d.x+' GHz is '+chipMin(d.x)+' millivolts."><span>mV</span>'+fs.map(f=>'<b class="'+(f===d.x?'current':'')+'">'+f.toFixed(1)+'</b>').join("");
+ for(let v=1000;v>=700;v-=25)rows+='<b class="'+(v===d.y?'current':'')+'">'+v+'</b>'+fs.map(f=>'<div class="'+(v>=chipMin(f)?'passed':'failed')+(v===d.y&&d.x===f?' picked':'')+'">'+(v>=chipMin(f)?'P':'F')+'</div>').join("");
+ return '<div class="legend3">Clock (GHz) · P passes · F fails</div>'+rows+'</div>';
+}
+function traceCase(k){return ["aircraft","marine","droop"].includes(k)}
+function drawBus(){
+ const svg=q(".bus-plot"),k=state.unit;
+ if(!svg||!traceCase(k))return;
+ const w=svg.clientWidth,h=svg.clientHeight;
+ if(!w||!h)return;
+ const d=record(k),u=units[k],air=k==="aircraft",m=k==="marine";
+ const start=air?28:m?750:1000,end=air?12:m?640:820,scale=air?5:m?8:1.2,unit=m||air?"V":"mV",xUnit=m||air?"ms":"µs";
+ const left=42,right=w-13,top=12,bottom=h-33,x=t=>left+t*(right-left)/scale,y=v=>top+(start-v)/(start-end)*(bottom-top);
+ const first=starter(k);
+ const sample=s=>[air?s.x:m?s.y:1.2,start-u[11](s.x,s.y)[0],start-(air||m?0:2*s.x)];
+ const [t,v,atZero]=sample(d),[t0,v0,initial]=sample(first),limit=start-u[11](d.x,d.y)[1];
+ let g="";
+ for(const tick of [0,0.25,0.5,0.75,1]){
+ const level=start-tick*(start-end);
+ g+=line("M"+left+" "+y(level)+"H"+right,"var(--grid)",1);
+ if(tick===0||tick===.5||tick===1)g+=label(left-6,y(level)+4,shownNum(level),"var(--sub)",11,"end","var(--mono)");
+ }
+ for(const tick of [0,.5,1]){
+ const t=tick*scale;
+ g+=line("M"+x(t)+" "+top+"V"+bottom,"var(--grid)",1)+label(x(t),bottom+17,shownNum(t),"var(--sub)",11.5,"middle","var(--mono)");
+ }
+ g+=line("M"+left+" "+y(limit)+"H"+right,"var(--trigger)",1.6,'stroke-dasharray="3 4"');
+ const trace=(t,v,a,c,ref)=>line("M"+left+" "+top+"V"+y(a)+"L"+x(t)+" "+y(v),c,ref?2:2.4,ref?'stroke-dasharray="6 4"':"")+dot(x(t),y(v),ref?4.6:3.1,c,ref?"var(--scope)":c);
+ g+=trace(t0,v0,initial,"var(--reference)",true)+trace(t,v,atZero,"var(--a)",false);
+ svg.setAttribute("viewBox","0 0 "+w+" "+h);
+ svg.setAttribute("aria-label","Voltage from "+start+" "+unit+" to "+shownNum(v)+" "+unit+" at "+t+" "+xUnit+". The initial case ends at "+shownNum(v0)+" "+unit+" at "+t0+" "+xUnit+". Limit "+limit+" "+unit+".");
+ svg.innerHTML=g;
+}
+function busView(k){
+ const u=k==="droop"?"mV":"V",l=k==="droop"?950:k==="aircraft"?22:720;
+ return '<div class="bus-head"><span>Voltage ('+u+')</span><span>Time ('+(k==="droop"?"µs":"ms")+')</span></div><svg role="img" class="bus-plot"></svg><div class="bus-key"><span>Initial</span><span>Selected</span><span>'+l+' '+u+' limit</span></div>';
+}
+function timerPlot10(d,values){
+ const [v,,,,,,caption]=values;
+ const waves=(ticks,base)=>{let plot="M0 "+base,y=base;for(let i=ticks;i<4000;i+=ticks){y=y===base?base-25:base;plot+="H"+i/4000*320+"V"+y}return plot+"H320"};
+ return '<div class="pin10"><span>Pin 2 · logic level</span><span>0.5 ms/div</span></div><svg class="pinWave10" role="img" aria-label="Logic level for four milliseconds. Initial rate 500 Hz. Current rate '+shownNum(v)+' Hz." viewBox="0 0 320 107"><path d="M0 0V107M40 0V107M80 0V107M120 0V107M160 0V107M200 0V107M240 0V107M280 0V107M320 0V107M0 13H320M0 38H320M0 68H320M0 93H320" stroke="#294769" stroke-width="1.25"/><path d="'+waves(1000,38)+'" fill="none" stroke="#75d9ff" stroke-dasharray="5 3" stroke-width="2.4"/><path d="'+waves(d.x*(d.y+1),93)+'" fill="none" stroke="#ffda39" stroke-width="2.7"/></svg><div class="pin10"><span>Top · 500 Hz reference</span><b>Bottom · '+shownNum(v)+' Hz</b></div><div class="read-result" aria-live="polite"><span>'+caption+'</span></div>'+timerCode10(d.x,d.y);
+}
+function timerCode10(div,top){
+ return '<div class="code10"><small>Illustrative C · mock registers</small><code>PORT.FUNC[2] = TIMER0_OUT;<br>T0.CTRL = 0u;<br>T0.DIV = <b>'+div+'u</b>;<br>T0.TOP = <b>'+top+'u</b>;<br>T0.CNT = 0u;<br>T0.CTRL = EN | TOGGLE;</code></div>';
+}
+function embedded10(){
+ return '<details class="ref10"><summary>Read the C beside the hardware</summary><p>In this model the port and timer clocks are on, the pin starts low and the timer is stopped. PORT.FUNC routes the timer to pin 2. T0 names a group of volatile hardware registers. The suffix u marks an unsigned constant. The | operator combines enable and toggle bit masks.</p><p>On a real board, check the clock tree, pin mux, divider encoding and flag clearing rules in the reference manual. Measure two rising edges on the same pin to find the period.</p><a class="pub5" href="https://beej.us/guide/bgc/html/split/" target="_blank" rel="noopener noreferrer">C syntax reference · Beej’s Guide '+ico("link")+'</a></details>';
+}
+function outputVisual(k,d,values){
+ if(k==="timer")return timerPlot10(d,values);
+ const [value,limit,max,unit,name,ok,caption]=values;
+ const minimum=k==="limit"?930:k==="event"?-20:0;
+ const pct=v=>Math.max(0,Math.min(100,100*(v-minimum)/(max-minimum)));
+ const base=units[k][11](starter(k).x,starter(k).y)[0];
+ const rail=(text,v,color)=>'<div class="bar-title">'+text+'<b>'+shownNum(v)+' '+unit+'</b></div><div class="lab-bar"><i style="width:'+pct(v)+'%;background:'+color+'"></i><b style="left:'+pct(limit)+'%"></b></div>';
+ const graph=k==="chip"?shmoo(d):traceCase(k)?busView(k):'<div class="barbox">'+rail(k==="grid"?"Before outage":"Initial setting",k==="grid"?value/2:base,"var(--sub)")+rail(name,value,"var(--a)")+'<div class="bar-legend"><span>'+minimum+' '+unit+'</span><b>Marker · '+shownNum(limit)+' '+unit+'</b><span>'+max+' '+unit+'</span></div></div>';
+ return graph+'<div class="read-result" aria-live="polite"><b>'+name+' · '+shownNum(value)+' '+unit+'</b><span>'+caption+'</span></div>';
+}
+function refreshExperiment(k){
+ const d=record(k),u=units[k],values=u[11](d.x,d.y);
+ if(!q(".lab-graph"))return;
+ q(".lab-graph").innerHTML=outputVisual(k,d,values);drawBus();
+ q(".end-check").innerHTML=finishLab(k,values[5]);
+ main.querySelectorAll("[data-knob]").forEach(input=>{
+ const prop=input.dataset.knob,s=u[prop==="x"?9:10];
+ input.style.setProperty("--pos",((d[prop]-s[1])/(s[2]-s[1])*100)+"%");
+ const val=d[prop]+" "+s[5];q('[data-read="'+prop+'"]').textContent=val;
+ input.setAttribute("aria-valuetext",val);
+ });
+}
+function experiment(k){
+ const u=units[k],d=record(k);
+ const boxes=d.p<0?"":'<div class="experiment"><div class="test-heading"><div class="mini">02 · Test</div>'+btn("resetcase",ico("reset")+"Reset settings","ecorner")+'</div><p><strong>'+u[8]+'</strong></p><div class="bench"><div class="lab-graph"></div><div class="eknobs knobs3">'+inputRange("x",u[9],d.x)+(u[10]?inputRange("y",u[10],d.y):"")+'<p class="hinted">'+(k==="timer"?"The horizontal scale stays fixed. Compare rising edges against the dashed reference.":state.unitTab===2?u[3]:traceCase(k)?"Each trace stops at the end of its discharge interval. The dashed trace uses the initial settings.":k==="chip"?"The highlighted cell follows your selections.":"The vertical marker shows the comparison value.")+'</p><p class="hinted">'+(k==="chip"||k==="event"?"Synthetic data":"Calculated example")+'</p></div></div></div><div class="end-check"></div>';
+ return '<section class="inline-lab"><header>'+ico("labs")+'<h2>'+u[1]+'</h2></header>'+prediction(k)+boxes+'</section>';
+}
+function sampleUnit(){
+ const k=state.unit,u=units[k];
+ const mode=state.unitTab;
+ return lessonNav(k)+title(u[0])+modes("studyview-",["Concept","Worked example","Guided lab"+(state.done.includes(k)?" ✓":"")],mode)+
+ (mode===0?'<div class="estack"><p>'+u[2]+'</p><div class="erule"><div class="mini">Model</div><p>'+u[3]+'</p></div>'+go("studyview-1","See a worked example")+'</div>':mode===1?'<div class="estack"><h3>Worked example</h3><p>'+u[4]+'</p><p>'+u[3]+'</p></div>':"")+
+ (mode===2?'<p>'+u[2]+'</p>':"")+
+ (mode===0&&state.done.includes(k)?'<div class="completed">'+ico("labs")+'Lab complete '+go("studyview-2","Review results")+'</div>':experiment(k))+(k==="timer"?embedded10():"")+endUnit(k);
+}
+function rcExperiment(){
+ const k="rc",d=record(k);
+ const rx=state.r*1e3,cap=state.c*1e-9,corner=1/(2*Math.PI*rx*cap);
+ const trial=d.trial;
+ const variants=["Unloaded","Double C","Add 10 kΩ"];
+ const relative=10/(10+state.r);
+ const predict=prediction(k);
+ return '<section class="inline-lab rc-in"><header>'+ico("labs")+'<h2>Why did the output shrink?</h2></header><p class="rc-intro">Start with your lesson values, '+state.r+' kΩ and '+state.c+' nF at '+freq(state.f)+'. The lab uses a 1 V peak sine.</p>'+predict+
+ (d.p<0?"":'<div class="experiment"><div class="mini">02 · Compare</div><p>Try both changes separately. Watch the corner frequency and the low-frequency gain.</p>'+modes("trial-",variants,trial,"trials")+lab()+
+ '<div class="lab-stats">'+variants.map((v,i)=>'<div class="'+(trial===i?'here':'')+'"><b>'+v+'</b><span>'+((d.seen&(1<<i))?freq(i===0?corner:i===1?corner/2:corner/relative)+" · "+(i===2?relative.toFixed(3):"1.000")+" V/V":"Try this case")+'</span></div>').join("")+'</div><p class="hinted">Each entry shows cutoff and low-frequency gain. The cutoff is measured relative to that case’s own passband.</p></div>'+finishLab(k,d.seen===7))+'</section>';
+}
+
+
+function reference(){
+ const k=state.topic,d=book[k];
+ if(!d)return crumb("Reference","Handbook")+title("Quick reference")+(state.marked.length?'<div class="esaved saved4"><div class="mini">Bookmarks</div>'+state.marked.map(t=>btn("topic-"+t,ico("save")+book[t][0])).join("")+"</div>":"")+'<p>Look up an equation, its units and the conditions where it applies.</p><div class="elist eshort">'+Object.keys(book).map(x=>list("topic-"+x,book[x][0],book[x][1]+" · "+book[x][3])).join("")+'</div>';
+ const related=k==="ct"||k==="power"?["power","ct"].filter(a=>a!==k):["rc","tau","cap","div","ohm"].filter(a=>a!==k).slice(0,3);
+ return '<div class="erow eapart">'+btn('field-'+(related.includes('ct')||related.includes('power')?12:1),d[1]+ico('next'),'elink')+go("ref","All topics")+'</div>'+title(d[0],saved(k))+'<article class="estack eshort">'+rule(d[3],d[4],"<p>"+d[5]+"</p>")+'<h3>When it applies</h3><p>'+d[6]+'</p><h3>Worked value</h3><p>'+d[7]+'</p>'+(k==="rc"?'<div class="erow">'+btn("lesson","Study the lesson","eprimary")+go("repeat-rc","Try the guided lab")+'</div>':"")+'</article><h3>Related topics</h3><div class="elist">'+related.map(x=>list("topic-"+x,book[x][0],book[x][3])).join("")+'</div>'+(k==="ct"||k==="power"?go("related-"+(k==="ct"?1:2),"Explore a power systems case"):"");
+}
+function art(i){
+ let g="",a="var(--a)",b="var(--b)",d="var(--line)",m="var(--sub)",paper="var(--pane)";
+ if(i===0){
+ g='<g transform="translate(142 84) matrix(.94 .41 -.95 .49 0 0)">';
+ g+='<rect x="-73" y="-63" width="146" height="138" rx="7" fill="var(--bar)" stroke="'+m+'"/><rect x="-76" y="-69" width="152" height="138" rx="7" fill="var(--tint)" stroke="'+a+'" stroke-width="1.7"/>';
+ for(let s=0;s<4;s++){g+='<g transform="rotate('+s*90+')">';for(let j=-2;j<=2;j++){let x=9*j;g+=line("M"+x+" -25v-10l"+(j*4)+" -9v-11",s%2?a:b,1.2)+dot(x+4*j,-55,1.8,paper,a)}g+='</g>'}
+ for(let x of [-60,60])for(let y of [-50,50])g+=dot(x,y,4,m,paper);
+ g+='<rect x="-27" y="-27" width="54" height="54" fill="'+paper+'" stroke="'+m+'"/><rect x="-31" y="-31" width="54" height="54" rx="4" fill="var(--soft)" stroke="'+a+'"/><rect x="-18" y="-18" width="28" height="28" fill="'+paper+'" stroke="'+a+'"/></g>';
+ }else if(i===1){
+ g='<rect x="36" y="17" width="208" height="137" rx="10" fill="'+paper+'" stroke="'+m+'" stroke-width="1.6"/><rect x="50" y="32" width="119" height="58" rx="4" fill="var(--scope)" stroke="'+a+'"/>';
+ g+=line("M58 59h20l6-15 10 33 11-29 9 22 9-18 8 13 7-7h23",a,2.1);
+ for(let k=0;k<5;k++)g+=dot(187,38+11*k,2.2,k<3?a:b)+line("M198 "+(38+11*k)+"h28",m,1.4);
+ for(let j=0;j<2;j++)for(let k=0;k<7;k++)g+='<rect x="'+(51+26*k)+'" y="'+(104+j*20)+'" width="19" height="11" rx="2" fill="'+d+'" stroke="'+m+'"/>';
+ }else{
+ for(let x of [44,236]){
+ g+='<g transform="translate('+x+' 0) scale('+(x===44?1:-1)+' 1)">'+line("M-24 154 -9 80 -6 38 0 12 6 38 9 80 24 154 M-9 80 9 80 M-21 140 16 112H-16L21 140M-16 112 9 80M16 112 -9 80M-9 80 7 59 -6 38H6L-7 59 9 80M-6 38 -35 49H35L6 38M-8 65 -40 76H40L8 65",a,1.6)+line("M34 49v9m5 18v9",m,2)+'</g>';
+ }
+ for(const [x,y,span] of [[78,58,124],[83,85,114]])g+=line("M"+x+" "+y+"q"+(span/2)+" 21 "+span+" 0",b,1.5);
+ g+=line("M14 154h254",m,1)+line("M44 12q96 22 192 0",m,1.2);
+ }
+ return '<svg viewBox="0 0 280 173" aria-hidden="true">'+g+'</svg>';
+}
+const compareLink=()=>'<div class="compare-link">'+go("compare","Compare protection and planning")+'</div>';
+const jobNotes=[
+ ["Board bring-up, power rails and digital timing","Oscilloscope, logic analyzer and test scripts","Defend a release decision with a validation report."],
+ ["Fault current, relay logic and breaker operation","Relay settings software and a waveform viewer","Reconstruct a trip from relay and breaker records."],
+ ["Phasors, per-unit quantities and AC power flow","A power-flow solver and contingency reports","Find the limiting element after a line outage."]
+];
+
+function scope(i){
+ const [prep,tools]=jobNotes[i];
+ return '<div class="scope"><p><b>Start with</b> '+prep+'</p><p><b>Tools</b> '+tools+'</p>'+(i?compareLink():"")+'</div>';
+}
+function gridCompare(){
+ const pairs=[["Decision","Did the right breaker clear the fault?","Can the grid serve a new load after a line outage?"],["Start with",jobNotes[1][0],jobNotes[2][0]],["Tools",jobNotes[1][1],jobNotes[2][1]],["First assignment",jobNotes[1][2],jobNotes[2][2]]];
+ return trail("paths","Career paths","Power systems")+title("Compare grid careers")+'<div class="grid-compare"><div class="compare-cols">'+[1,2].map(i=>'<h3>'+tracks[i][1]+'</h3>').join("")+'</div>'+pairs.map(row=>'<section><div class="mini">'+row[0]+'</div><div class="compare-cols"><p>'+row[1]+'</p><p>'+row[2]+'</p></div></section>').join("")+'<div class="compare-cols">'+go("related-1","Protection path")+go("related-2","Planning path")+'</div></div>'+foot(go("field-12","Power systems"),go("paths","All career paths"));
+}
+
+
+
+function searchView(){
+ return title("Search EE Review")+'<label class="efind">'+ico("search")+'<input type="search" aria-label="Find a topic" placeholder="Try RC, impedance or protection"></label><div class="elist eshort" id="eed-results" aria-live="polite"></div>';
+}
+function findResults(v,page=0){
+ let entries=[["lessonunit-timer","Bare-metal C · Timers and pins","Embedded systems · Guided lab","embedded firmware GPIO peripheral microcontroller programming registers bare metal C interrupt timer divider driver pin mux"],["scope","Oscilloscope techniques","Equipment lab · Learner","scope digital CRT lab trigger volts per division equipment"],["tuned","Single-tuned MOSFET amplifier","Design lab · RF","single tuned design amplifier LC tank Q gain frequency resonance MOSFET tuned bandwidth"],["basics","Voltage and current","First lesson · Circuit analysis","voltage current resistance beginner ohms law basics"],["ac","AC circuits and phasors","Prerequisite · Power systems","phasor phase angles rms power factor"],["compare","Compare grid careers","Career paths · Power systems","compare grid careers"],["courses","Subjects","Curriculum · 18 subjects","subjects engineering foundations"],["lesson","RC low-pass filter","Lesson · Circuit analysis","sine RC time filter example passive"],["practice","Practice","Guided labs within lessons","replay experiments"],["paths","Career paths","By discipline or industry","work career roles industry specialization"],...Object.entries(book).map(([k,t])=>["topic-"+k,t[0],"Reference · "+t[3],t[2]]),...Object.entries({...disciplines,...industries}).map(([k,v])=>["family-"+k,v[0],industries[k]?"Industry":"Discipline",v[1]]),...catalog.map(r=>["open-"+r.id,r.name,"Career path · "+disciplines[r.discipline][0],r.cluster+" "+r.summary+" "+r.ind.map(k=>industries[k][0]).join(" ")]),...fields.map((t,i)=>["field-"+i,t[0],"Subject · "+subjectInfo[i][0],t[1]+" "+subjectInfo[i][2].join(" ")+" "+subjectInfo[i][3].flat().join(" ")+(i===12?" AEP ERCOT NERC protection coordination planning TPL":"")]),...["rc",...Object.keys(units)].map(k=>["repeat-"+k,unitName(k),"Guided lab",k==="rc"?"filter amplitude frequency sine bode gain":units[k][1]])];
+ entries.push(["fe","FE Electrical and Computer","Study guide · NCEES","FE exam study guide fundamentals of engineering exam prep"],...feTopics17.map(([n,r,topics],i)=>["fesel-"+i,n,"FE prep · "+r+" questions",topics.replaceAll("|"," ")]),...summaries5);
+ const compact=t=>t.normalize("NFKC").toLowerCase().replace(/&/g," and ").replace(/[-–—]/g," ").replace(/[’']/g,"").trim().split(/\s+/).join(" ");
+ const query=compact(v);
+ const alias={"fe":"fe","fe exam":"fe","fe prep":"fe","silicon validation":"family-silicon","post silicon validation":"family-silicon","nerc":"field-12","aep":"family-grid","aerospace":"family-flight","power electronics":"family-conversion","marine":"family-sea","p and c":"open-t1","p c":"open-t1","p&c":"open-t1","protection and control":"open-t1","t planning":"open-t2","tplanning":"open-t2","transmission planning":"open-t2","phasors":"ac","voltage and current":"basics","rc filter":"topic-rc","cutoff":"topic-rc","cutoff frequency":"topic-rc"};
+ const top=Object.hasOwn(alias,query)?alias[query]:null;
+ const phrase=top==="open-t1"?"protection and control":top==="open-t2"?"transmission planning":query;
+ const terms=phrase.split(" ").filter(w=>w!=="and");
+ const matches=entries.filter(e=>{
+ const words=compact(e.slice(1).join(" ")).split(" ");
+ if(e[0]===top)return true;
+ if(top==="open-t1")return ["compare","topic-ct","field-12"].includes(e[0]);
+ if(top==="open-t2")return ["compare","field-12","topic-power"].includes(e[0]);
+ return terms.every(w=>words.some(token=>w.length<3?token.replace(/[^a-z0-9]/g,"")===w:token.includes(w)));
+ });
+ if(top)matches.sort((x,y)=>Number(y[0]===top)-Number(x[0]===top));
+ const n=matches.length,offset=page*18,limit=v.trim()?18:8;
+ const pager=v.trim()&&n?'<div class="pager17"><span>'+ (offset+1)+'–'+Math.min(n,offset+limit)+' of '+n+' results</span>'+(page?btn("findpage-"+(page-1),"Previous","elink"):"")+(n>offset+limit?btn("findpage-"+(page+1),"Next results","elink"):"")+'</div>':"";
+ q("#eed-results").innerHTML=pager+(matches.slice(offset,offset+limit).map(e=>list(...e)).join("")||"<p>No matches. Try RC, power or hardware.</p>");
+}
+const observer=new ResizeObserver(()=>{arrangeBench17();paint17();redraw();drawBus();paint5();drawTank()});
+function defaultScope(){return {kind:0,analog:freshAnalog(),rf:0,sel:0,time:3,v0:3,v1:3,y0:0,y1:0,pos:0,level:0,fall:0,cap:85,load:2,drive:10,quiz:-1,task:-1,source:10}}
+const bounds5={kind:[0,1],rf:[0,1],sel:[0,1],time:[0,5],v0:[0,5],v1:[0,5],y0:[-6,6],y1:[-6,6],pos:[-4,4],level:[-6,6],fall:[0,1],cap:[55,125,5],load:[.5,8,.5],drive:[7,14,.05],quiz:[-1,1],task:[-1,1]};
+function restoreScope(to,raw){
+ restoreAnalog6(to.analog,raw.analog);
+ for(const [k,[a,b,incr=1]] of Object.entries(bounds5)){
+ const v=raw[k],n=(v-a)/incr;
+ if(Number.isFinite(v)&&v>=a&&v<=b&&Math.abs(n-Math.round(n))<1e-6)to[k]=v;
+ }
+ if(raw.source===24)to.source=24;
+}
+function resetScope(resetCircuit){
+ const s=state.scope;
+ const keep={kind:s.kind,rf:s.rf,cap:s.cap,load:s.load,drive:s.drive,quiz:s.quiz,source:s.source};
+ Object.assign(s,defaultScope(),keep);
+ const view=state.scope.kind&&host.clientWidth<=695?1:0;
+ s.analog=freshAnalog(s.rf);s.analog.view=view;if(s.rf){s.v0=3;s.v1=0}
+ if(resetCircuit){
+ if(s.rf){Object.assign(s,{cap:85,load:2,drive:10})}
+ else Object.assign(state,{r:10,c:22,f:1000});
+ }
+}
+function tankModel(){
+ const s=state.scope,L=2.533e-6,C=(15+s.cap)*1e-12,R=1/(1/8000+1/(1000*s.load)),f0=1/(2*Math.PI*Math.sqrt(L*C)),bw=1/(2*Math.PI*R*C);
+ const peak=.005*R,at=f=>{const w=2*Math.PI*f,x=R*(w*C-1/(w*L));return {g:peak/Math.hypot(1,x),phase:-Math.PI-Math.atan(x)}};
+ const mid=Math.hypot(f0,bw/2);
+ return {R,f0,bw,peak,at,lo:mid-bw/2,hi:mid+bw/2,Q:f0/bw,...at(s.drive*1e6)};
+}
+function benchSignal(){
+ const s=state.scope;
+ if(s.rf){
+ const z=tankModel();
+ return {a:[.01*z.g,.01],phase:[z.phase,0],f:s.drive*1e6,volts:[.005,.01,.02,.05,.1,.2],seconds:[2,5,10,20,50,100].map(n=>n*1e-9)};
+ }
+ const x=2*Math.PI*state.f*state.r*state.c*1e-6;
+ return {a:[1/Math.hypot(1,x),1],phase:[-Math.atan(x),0],f:state.f,volts:[.05,.1,.2,.5,1,2],seconds:[20,50,100,200,500,1000].map(n=>n*1e-6)};
+}
+const vv5=v=>Math.abs(v)>=.999999?Number(v.toFixed(3))+" V":Number((v*1000).toFixed(2))+" mV";
+const tt5=t=>t>=.000999999?Number((t*1000).toFixed(3))+" ms":t>=.000000999999?Number((t*1e6).toFixed(3))+" µs":Number((t*1e9).toFixed(2))+" ns";
+function ctl5(code,name){
+ const s=state.scope,prop=code==="v"||code==="y"?code+s.sel:code,[lo,hi]=bounds5[prop];
+ const label=({pos:"Horizontal position",y:"CH "+(s.sel+1)+" vertical position",v:"CH "+(s.sel+1)+" volts per division",level:"CH 2 trigger level",time:"Time per division"})[code];
+ const scale=code==="time"||code==="v",level=code==="level";
+ const dial='<svg viewBox="-24 -24 48 48" aria-hidden="true"><circle cy="1.4" r="22" fill="#050b14"/><circle r="21.4" stroke="currentColor" stroke-width="2.1" fill="#515e6e"/><circle r="19.7" fill="url(#silver6)" stroke="#8996a7" stroke-width="1"/><circle r="18.9" fill="none" stroke="#ffffff" stroke-opacity=".48" stroke-width="1.9" stroke-dasharray="1.6 1.7"/><g data-pointer5="'+code+'"><circle r="17.5" fill="url(#porcelain6)" stroke="#bac2cc" stroke-width="1.35"/><path d="M0 -17V-10.5" stroke="#5a6676" stroke-width="2.2"/></g></svg>';
+ return '<div class="knob5 k5-'+code+'">'+(!level&&!scale?'<span>'+name+'</span>':"")+'<div class="turn5">'+btn("less5-"+code,"−","notch5",'aria-label="Decrease '+label+'"')+'<label class="wheel5">'+dial+'<input type="range" data-wheel5="'+code+'" aria-label="'+label+'" min="'+lo+'" max="'+hi+'" value="'+s[prop]+'" step="1"></label>'+btn("more5-"+code,"+","notch5",'aria-label="Increase '+label+'"')+'</div><div class="legend6"><span>'+(level?"Level":scale?"Scale":"Position")+'</span><output data-dialvalue="'+code+'"></output></div></div>';
+}
+function front5(){
+ const s=state.scope;
+ const keys=btn("rezero","Reset","key5")+[1,0].map(i=>btn("channel5-"+i,"CH "+(i+1),"key5 ch"+i,'aria-pressed="'+(i===s.sel)+'" aria-label="Adjust channel '+(i+1)+'"')).join("");
+ const ports=[0,1,2,3].map(i=>'<span class="port5 ch'+i+'"><b>'+(i+1)+'</b><svg viewBox="-22 -22 44 67" aria-hidden="true"><circle r="18.5" stroke="currentColor" stroke-width="2.6" fill="#081626"/><use href="#'+(i<2?"lead5":"socket6")+'"/>'+(i<2?'<use href="#wire6" transform="scale('+(i===0?-1:1)+' 1)"/>':"")+'</svg></span>').join("");
+ const meters='<div class="meter6"><div class="ch1"><span>CH2 '+(s.rf?"Gate":"Input")+' pk</span><b id="in6"></b></div><div class="ch0"><span>CH1 '+(s.rf?"Drain":"Output")+' pk</span><b id="out6"></b></div><div><span>Phase</span><b id="phase6"></b></div></div>';
+ const face='<div class="screen5"><div class="face6"><div class="traceArea6"><svg id="trace5" role="img" aria-label="Input and output"></svg></div>'+meters+'</div><div class="chline5"><span class="ch0"></span><span class="ch1"></span><span id="time5"></span><span class="couple6">DC / DC</span></div></div>';
+ const control='<div class="controls5"><div class="keys5">'+keys+'</div><div class="dialgrid5"><div class="edge5"><b>Trigger</b>'+btn("edge5",s.fall?"Falling":"Rising","key5",'aria-label="Toggle CH 2 trigger slope"')+'</div>'+ctl5("level","Level")+ctl5("pos","Horizontal")+ctl5("y","Vertical")+ctl5("time","Time / div")+ctl5("v","Volts / div")+'</div></div>';
+ return '<div class="machine5 dso5" data-selected="'+s.sel+'"><div class="housing5"><div class="brand5"><b>Learner</b><span>Digital oscilloscope</span><strong id="trig5"></strong></div>'+face+'<div class="ports5">'+ports+'<span class="portLabel6">Analog<br>inputs</span></div></div>'+control+'</div><div class="below6"><span id="delay5"></span><span>CH '+(s.sel+1)+' selected · Drag dials horizontally or use − / +</span></div>';
+}
+function scopeInputs(){
+ const s=state.scope,sets=s.rf?[["drive","Input frequency",7,14,.05,"MHz"],["cap","Tuning capacitor",55,125,5,"pF"],["load","Load",.5,8,.5,"kΩ"]]:[["f","Input frequency",200,2000,50,"Hz"],["r","Resistance",1,22,1,"kΩ"],["c","Capacitance",1,47,1,"nF"]];
+ return '<div class="eknobs stimulus5">'+sets.map(([k,name,a,b,step,unit])=>'<label><span>'+name+'<output data-stimval="'+k+'"></output></span><input type="range" aria-label="'+name+'" data-stim="'+k+'" data-u="'+unit+'" min="'+a+'" max="'+b+'" step="'+step+'" value="'+(s.rf?s[k]:state[k])+'"></label>').join("")+'</div>';
+}
+function freshAnalog(rf=false){
+ return {av1:rf?3:0,av2:rf?6:0,av1Trim:0,av2Trim:0,at:rf?6:3,atTrim:0,ap1:0,ap2:0,apx:0,intensity:10,focus:0,illum:8,al:0,mag:false,ch:3,fall:false,ground1:false,ground2:false,invert:false,source:2,auto:false,delay:12,bl:0,bfall:false,bsrc:0,bt:rf?6:5,mode:"main",holdoff:0,part:"at",view:0};
+}
+const ranges6={ap1:[-16,16],ap2:[-16,16],av1:[0,6],av2:[0,6],av1Trim:[0,15],av2Trim:[0,15],at:[0,6],atTrim:[0,15],apx:[-16,16],intensity:[0,10],focus:[-8,8],illum:[0,10],al:[-24,24],delay:[0,40],bl:[-24,24],holdoff:[0,20],bt:[0,6],ch:[1,4],bsrc:[0,3],source:[0,2],view:[0,3]};
+const dialNames6={at:"A · Time / div",atTrim:"A · Red fine adjustment",av1:"CH 1 · Volts / div",av1Trim:"CH 1 · Red fine adjustment",av2:"CH 2 · Volts / div",av2Trim:"CH 2 · Red fine adjustment",ap1:"CH 1 · Position",ap2:"CH 2 · Position",apx:"Horizontal position",al:"A · Trigger level",holdoff:"A · Holdoff",delay:"Delay time position",bt:"B · Time / div",bl:"B · Trigger level",intensity:"Trace intensity",illum:"Grid illumination",focus:"Focus"};
+function restoreAnalog6(a,raw){
+ if(!raw||typeof raw!=="object")return;
+ for(const [k,[lo,hi]] of Object.entries(ranges6))if(Number.isInteger(raw[k])&&raw[k]>=lo&&raw[k]<=hi)a[k]=raw[k];
+ for(const k in a)if(typeof a[k]==="boolean"&&typeof raw[k]==="boolean")a[k]=raw[k];
+ if(["main","delayed","mix","inten"].includes(raw.mode))a.mode=raw.mode;
+ if(Object.hasOwn(dialNames6,raw.part))a.part=raw.part;
+}
+function analogFront6(){
+ const a=state.scope.analog;
+ const controls='<div class="precision6"><label><span>Adjust</span><select id="knobList6" aria-label="Choose an analog control">'+Object.entries(dialNames6).map(([k,v])=>'<option value="'+k+'" '+(k===a.part?'selected':'')+'>'+v+'</option>').join("")+'</select></label><div class="adjust6">'+btn("counter6","−","ebutton",'aria-label="Turn the selected knob counterclockwise"')+'<output id="aKnob6" aria-live="polite"></output>'+btn("clock6","+","ebutton",'aria-label="Turn the selected knob clockwise"')+'</div>'+btn("analogreset",ico("reset")+"Reset panel","elink")+'</div>';
+ return '<div class="analog6"><div class="partView6"><strong>Dual trace · 465 style</strong>'+modes("aview-",["Full panel","Volts","Screen","Sweep"],a.view,"emodes")+'</div><div class="frame6"><div class="real6"></div><svg class="monitor6" viewBox="164 5 341 274" aria-label="Enlarged CRT" role="img"><use href="#analog-panel" clip-path="url(#frontCRT6)"/></svg></div><div class="aRead6" aria-live="polite"></div>'+controls+'<p class="hinted">Choose Volts or Sweep to enlarge the controls. Drag a dial vertically or use − / +. The outer ring sets the scale. Turn the red center fully clockwise for calibrated readings.</p></div>';
+}
+function setupAnalog6(){
+ const mount=q(".real6");if(!mount)return;
+ mount.append(q("#template6").content.cloneNode(true));
+ const panel=q("#analog-panel");
+ const controls=panel.querySelectorAll("[data-key],[data-dial]");
+ const holder=q(".precision6");
+ const showKey=document.createElement("select");showKey.id="allkeys6";showKey.setAttribute("aria-label","Analog scope switches");
+ showKey.add(new Option("Panel switches…",""));
+ for(const el of controls){
+ const k=el.dataset.key,d=el.dataset.dial;
+ if(k){
+ showKey.add(new Option(({ch1:"Display channel 1",ch2:"Display channel 2",alt:"Alternate channels",add:"Add channels",invert:"Invert channel 2",ground1:"CH 1 · DC / Ground",ground2:"CH 2 · DC / Ground",src1:"A source · CH 1",src2:"A source · CH 2",ext:"A source · External",auto:"Auto trigger",norm:"Normal trigger",main:"A sweep",delayed:"B sweep",mix:"Mixed sweep",inten:"Intensify B window",bsource:"B source",bslope:"B slope",aslope:"A slope",areset:"Reset panel",mag:"×10 magnification"})[k],k));
+ el.addEventListener("click",()=>switch6(k));continue
+ }
+ let origin=0,drag=false;
+ el.onpointerdown=e=>{
+ if(e.button!==0)return;e.preventDefault();el.setPointerCapture(e.pointerId);origin=e.clientY;drag=false;
+ state.scope.analog.part=d;q("#knobList6").value=d;drawAnalog6();
+ };
+ el.onpointermove=e=>{
+ if(!el.hasPointerCapture(e.pointerId))return;
+ const n=Math.trunc((origin-e.clientY)/9);
+ if(n){origin-=n*9;drag=true;turn6(d,n,false)}
+ };
+ el.onpointerup=e=>{if(!el.hasPointerCapture(e.pointerId))return;
+ if(!drag){const [min,max]=runs6(d);turn6(d,e.shiftKey||state.scope.analog[d]===(d.endsWith("Trim")?min:max)?-1:1,false)}
+ persist()};
+ el.onwheel=e=>{if(!e.deltaY||!e.shiftKey||e.ctrlKey)return;e.preventDefault();turn6(d,-Math.sign(e.deltaY))};
+ }
+ holder.append(showKey);
+ const scale=q('[data-dial="at"]');if(scale)scale.setAttribute("aria-label","Sweep time per division");
+}
+function runs6(k){return k==="bt"?[state.scope.analog.at,6]:ranges6[k]}
+function turn6(k,delta,save=true){
+ const a=state.scope.analog,[min,max]=runs6(k);
+ a.part=k;q("#knobList6").value=k;
+ a[k]=Math.max(min,Math.min(max,a[k]+(k.endsWith("Trim")?-delta:delta)));drawAnalog6();if(save)persist();
+}
+function switch6(k){
+ const a=state.scope.analog;
+ if(k==="areset")state.scope.analog={...freshAnalog(state.scope.rf),view:a.view};
+ if(["ch1","ch2","alt","add"].includes(k))a.ch=1+["ch1","ch2","alt","add"].indexOf(k);
+ if(["mag","ground1","ground2","invert"].includes(k))a[k]=!a[k];
+ if(["src1","src2","ext"].includes(k))a.source=["ext","src1","src2"].indexOf(k);
+ if(["auto","norm"].includes(k))a.auto=k==="auto";
+ if(["main","inten","mix","delayed"].includes(k))a.mode=k;
+ if(k==="aslope")a.fall=!a.fall;if(k==="bslope")a.bfall=!a.bfall;
+ if(k==="bsource")a.bsrc=(a.bsrc+1)%4;
+ drawAnalog6();persist();
+}
+function view6(){
+ const a=state.scope.analog,svg=q(".whole6");if(!svg)return;
+ const views=["-23 -4 742 346","-23 -4 186 346","161 -4 345 330","504 -4 214 330"];
+ svg.setAttribute("viewBox",views[a.view]);views[a.view].split(" ").forEach((v,i)=>q("#area6").setAttribute(["x","y","width","height"][i],v));q(".frame6").dataset.view=a.view;
+ for(let j=0;j<4;j++)q('[data-action="aview-'+j+'"]').setAttribute("aria-pressed",String(a.view===j));
+ q("#knobList6").value=a.part;
+}
+function drawAnalog6(){
+ const s=state.scope,a=s.analog,svg=q(".whole6");if(!svg)return;
+ view6();
+ const one=id=>svg.querySelector("#"+id),set=(id,k,v)=>one(id).setAttribute(k,String(v)),text=(id,v)=>{one(id).textContent=v};
+ const key=k=>svg.querySelector('[data-key="'+k+'"]'),press=(k,on)=>key(k).setAttribute("aria-pressed",String(on));
+ const caption=(k,v)=>{key(k).querySelector("text").textContent=v;key(k).setAttribute("aria-label",v)};
+ const volts=[500,200,100,50,20,10,5],times=[2000,1000,500,200,100,50,20],sig=benchSignal();
+ const unit=s.rf?"ns":"µs",base=s.rf?1e-9:1e-6,period=1/(sig.f*base),theta=2*Math.PI/period;
+ const scale=k=>(k==="at"?times:volts)[a[k]]*(1+a[k+"Trim"]/10);
+ const amp=[0,a.ground1?0:sig.a[0]*1e3,a.ground2?0:sig.a[1]*1e3,0],phase=[0,sig.phase[0],0,0];
+ const dv=s.rf?1:50,level=a.al*dv,lock=Math.abs(level)<amp[a.source],angle=(lev,source,fall)=>(fall?Math.PI-Math.asin(lev/amp[source]):Math.asin(lev/amp[source]))-phase[source];
+ const start=lock?angle(level,a.source,a.fall):a.auto?0:NaN;
+ const main=scale("at"),mag=a.mag?10:1;
+ a.bt=Math.max(a.at,a.bt);
+ const late=times[a.bt];
+ let delay=a.delay*main/4;
+ const sync=a.bsrc===0||Math.abs(a.bl*dv)<amp[a.bsrc];
+ if(a.bsrc&&sync&&Number.isFinite(start)){
+ const target=angle(a.bl*dv,a.bsrc,a.bfall),cycle=2*Math.PI;
+ let remainder=(target-start-delay*theta)%cycle;if(Math.abs(remainder)<1e-10||Math.abs(Math.abs(remainder)-cycle)<1e-10)remainder=0;
+ delay+=((remainder+cycle)%cycle)/theta;
+ }
+ const live=sync&&delay<10*main&&Number.isFinite(start),only=a.mode==="delayed",mix=a.mode==="mix"&&live;
+ const dt=(only?late:main)/mag,offset=a.apx/4-(mag-1)*5,split=mix?mag*delay/main:Infinity;
+ const begin=only?(live?start+delay*theta:NaN):start;
+ const range1=scale("av1"),range2=scale("av2");
+ function path(which){
+ if(!Number.isFinite(begin))return "";
+ const cycles=10*dt/period,N=Math.min(16000,Math.max(1000,Math.ceil(cycles*36)));
+ let d="";
+ for(let j=0;j<=N;j++){
+ const div=j/N*10-offset;if(div<0)continue;
+ const t=Math.min(div,split)*dt+Math.max(0,div-split)*late/mag;
+ const u=begin+t*theta;
+ const y1=amp[1]/range1*Math.sin(u+phase[1])+a.ap1/4;
+ const y2=amp[2]/range2*(a.invert?-1:1)*Math.sin(u)+a.ap2/4;
+ const y=which===2?y2:which===4?y1+y2:y1;
+ d+=(d?"L":"M")+(j/N*300).toFixed(2)+" "+(30*(4-y)).toFixed(2);
+ }
+ return d;
+ }
+ set("sine","d",path(a.ch));set("sine","stroke-dasharray",a.ch===2?"5 4":"none");set("chTwo","d",a.ch===3?path(2):"");
+ set("second","visibility",a.ch===3?"visible":"hidden");
+ set("delayWindow","x",30*(offset+mag*delay/main));set("delayWindow","width",300*mag*late/main);
+ set("gate","visibility",a.mode==="inten"&&live?"visible":"hidden");
+ set("graticule","opacity",.15+.085*a.illum);
+ set("beam","filter",a.focus===0?"none":"url(#phosphor)");set("beam","opacity",a.intensity/10);
+ set("core","stroke-width",1.85+Math.abs(a.focus)*.55);set("core","opacity",1-Math.abs(a.focus)*.087);set("aled","opacity",Number(lock));
+ for(const [j,k] of ["ch1","ch2","alt","add"].entries())press(k,a.ch===j+1);
+ for(const [j,k] of ["ext","src1","src2"].entries())press(k,a.source===j);
+ for(const k of ["main","inten","mix","delayed"])press(k,a.mode===k);
+ for(const k of ["mag","auto","invert"])press(k,a[k]);press("norm",!a.auto);
+ for(const k of ["ground1","ground2"]){press(k,!a[k]);caption(k,a[k]?"GND":"DC")}
+ caption("aslope",a.fall?"FALLING":"RISING");caption("bslope",a.bfall?"FALLING":"RISING");
+ caption("bsource",["DELAY","CH 1","CH 2","EXT"][a.bsrc]);press("bslope",!!a.bsrc);
+ const fmt=v=>String(+v.toFixed(3));
+ text("sweep-unit6",unit);text("bval",late+" "+unit);text("delayValue",(a.delay/4).toFixed(2));text("aval",level+" mV");
+ const occupied=mix?delay+(10-delay/main)*late:only&&live?Math.max(10*main,delay+10*late):10*main;
+ const rate=sig.f/Math.ceil((occupied+a.holdoff*500)/period-1e-10);
+ text("rate",lock?(rate>=1e6?fmt(rate/1e6)+"M":rate>=1e4?fmt(rate/1e3)+"k":fmt(rate)):"—");
+ const display={bt:late+" "+unit+"/div",delay:a.delay/4+" A divisions",bl:a.bl*dv+" mV",holdoff:tt5(a.holdoff*500*base),illum:a.illum*10+"%",intensity:a.intensity*10+"%",al:level+" mV",focus:a.focus===0?"In focus":String(a.focus)};
+ for(const k of ["av1","av2","at"]){
+ const trim=a[k+"Trim"];set(k+"uncal","opacity",Number(trim>0));
+ display[k]=fmt(scale(k))+(k==="at"?" "+unit:" mV")+"/div";display[k+"Trim"]=trim?"UNCAL ×"+fmt(1+trim/10):"CAL";
+ }
+ for(const k of ["ap1","ap2","apx"])display[k]=a[k]/4+" div";
+ for(const k of Object.keys(dialNames6)){
+ const el=svg.querySelector('[data-dial="'+k+'"]'),[lo,hi]=runs6(k),n=k.endsWith("Trim")?15-a[k]:a[k];
+ const rotation=k.endsWith("Trim")?130-260*a[k]/15:["av1","av2","at","bt"].includes(k)?38*(a[k]-3):k==="bt"?0:240*(n-lo)/(hi-lo)-120;
+ el.querySelector(".arm6").setAttribute("transform","rotate("+rotation+")");
+ el.querySelector("title").textContent=dialNames6[k]+" · "+display[k];
+ el.setAttribute("aria-valuetext",display[k]);
+ for(const [attr,val] of [["now",n],["min",lo],["max",hi]])el.setAttribute("aria-value"+attr,val);
+ }
+ q("#aKnob6").textContent=display[a.part];
+ const off1=a.ch!==2&&amp[1]/range1+Math.abs(a.ap1/4)>4,off2=a.ch!==1&&amp[2]/range2+Math.abs(a.ap2/4)>4;
+ const trig=!lock?a.auto?"Free run":"No trigger":a.mode!=="main"&&!live?"No B sweep":"Triggered";
+ const channels=["","CH 1","CH 2","ALT","ADD"];
+ q(".aRead6").innerHTML='<b>'+trig+' · '+channels[a.ch]+'</b><span>CH 1 &nbsp;'+display.av1+'</span><span>CH 2 &nbsp;'+display.av2+'</span><span>'+fmt(dt)+(mix?" / "+fmt(late/mag):"")+" "+unit+'/div</span>';
+ const status=q(".condition5");
+ if(status)status.textContent=(!lock?"Select a connected trigger source and set the level within its swing.":a.mode!=="main"&&!live?"Check the B sweep delay and trigger source.":a.ch!==4&&(off1||off2)?"Trace off scale. Increase volts per division or adjust the vertical position.":(a.av1Trim||a.av2Trim||a.atTrim)?"UNCAL is on. The readouts include the variable adjustments.":a.ch===3?"ALT alternates between channels. The dashed line identifies the input in this model.":a.ch===4?"ADD sums the two deflections. Use equal scales to compare voltages.":"Input and output use independent vertical scales.");
+ svg.setAttribute("aria-label","Learner analog oscilloscope. "+q(".aRead6").textContent+" "+status.textContent);
+ refreshStimulus();
+ const readings=[["Input peak",vv5(sig.a[1])],["Output peak",vv5(sig.a[0])],["Period",tt5(1/sig.f)],["Output phase",Math.round(Math.atan2(Math.sin(sig.phase[0]),Math.cos(sig.phase[0]))*1800/Math.PI)/10+"°"]];
+ q(".results5").innerHTML=readings.map(([k,v])=>'<div><span>'+k+'</span><b>'+v+'</b></div>').join("");
+}
+function paint5(fit=true){
+ if(q(".whole6")){drawAnalog6();return}
+ const svg=q("#trace5");if(!svg)return;
+ const s=state.scope,b=benchSignal(),time=b.seconds[s.time],levels=[b.volts[s.v0],b.volts[s.v1]],x0=(5+s.pos)/10;
+ const triggered=Math.abs(s.level)<5,level=s.level*b.a[1]/5,edge=triggered?Math.asin(s.level/5):0,phase=s.fall?Math.PI-edge:edge;
+ const w=svg.clientWidth,h=svg.clientHeight;if(!w||!h)return;
+ const x=t=>t*w/10,zero=i=>h*(4-s["y"+i]/2)/8,y=(volts,i)=>zero(i)-volts*h/(8*levels[i]);
+ svg.setAttribute("viewBox","0 0 "+w+" "+h);
+ let g="",colors=["#ffda39","#7bd3ff"];
+ for(let i=0;i<=10;i++)g+=line("M"+x(i)+" 0V"+h,i===5?"var(--crossline)":"var(--raster)",i===5?1.25:1);
+ for(let i=0;i<=8;i++)g+=line("M0 "+h*i/8+"H"+w,i===4?"var(--crossline)":"var(--raster)",i===4?1.25:1);
+ let ticks="";
+ for(let i=1;i<50;i++)if(i%5)ticks+="M"+w*i/50+" "+(h/2-2.7)+"v5.4";
+ for(let i=1;i<40;i++)if(i%5)ticks+="M"+(w/2-2.7)+" "+h*i/40+"h5.4";
+ g+=line(ticks,"var(--crossline)",1);
+ const tx=x0*w,ty=y(level,1);
+ g+=line("M"+tx+" 1V"+h,"#eca943",1,'opacity=".48" stroke-dasharray="3 5"')+'<path d="M'+(tx-6)+' 0h12l-6 7Z" fill="#ffbd56"/>';
+ if(ty>=0&&ty<=h)g+=line("M0 "+ty+"H"+w,"#ff9e77",1,'opacity=".76" stroke-dasharray="2 6"')+line("M"+(w-7)+" "+ty+"l6 -4v8Z","#ff996b",1.6);
+ let clipped=[];
+ for(let i of [1,0]){
+ const amp=b.a[i],count=Math.ceil(Math.max(w*1.6,10*time*b.f*68));let d="";
+ if(y(amp,i)<-.001||y(-amp,i)>h+.001)clipped.push("CH "+(i+1));
+ if(triggered){
+ for(let j=0;j<=count;j++){
+ const t=j/count;
+ const v=amp*Math.sin(phase+b.phase[i]+2*Math.PI*b.f*(t-x0)*time*10);
+ d+=(j?"L":"M")+(t*w).toFixed(2)+" "+y(v,i).toFixed(2);
+ }
+ g+=line(d,colors[i],s.kind?1.85:2.05,'data-ch="'+(i+1)+'" '+(i?'stroke-dasharray="6 4"':""));
+ }
+ g+=line("M1 "+(zero(i)-3)+"l5 3 -5 3",colors[i],1.7);
+ }
+ svg.innerHTML=g;
+ const txt=(sel,value)=>{q(sel).textContent=value};
+ const labelV=i=>"CH"+(i+1)+" "+vv5(levels[i])+"/div";
+ txt("#trig5",triggered?"CH2 "+(s.fall?"FALLING ":"RISING ")+(level>0?"+":"")+vv5(level):"Waiting for CH2");
+ txt("#delay5",triggered?clipped.length?clipped.join(" + ")+" off scale":"10 × 8 divisions · CH 2 trigger":"No crossing");
+ txt(".chline5 .ch0",labelV(0));txt(".chline5 .ch1",labelV(1));txt("#time5",tt5(time)+"/div");
+ const shift=v=>(v>0?"+":"")+v+" div";
+ const values={time:tt5(time),v:vv5(levels[s.sel]),level:vv5(level),pos:shift(s.pos),y:shift(s["y"+s.sel]/2)};
+ for(const el of main.querySelectorAll("[data-wheel5]")){
+ const k=el.dataset.wheel5,prop=k==="y"||k==="v"?k+s.sel:k;
+ el.value=s[prop];el.setAttribute("aria-valuetext",values[k]);
+ const angle=-138+276*(s[prop]-Number(el.min))/(el.max-el.min);
+ q('[data-pointer5="'+k+'"]').setAttribute("transform","rotate("+angle+")");
+ txt('[data-dialvalue="'+k+'"]',values[k]);
+ for(let c of ["less5","more5"])q('[data-action="'+c+'-'+k+'"]').disabled=el.value===(c==="less5"?el.min:el.max);
+ }
+ const readings=[["Input peak",vv5(b.a[1])],["Output peak",vv5(b.a[0])],["Period",tt5(1/b.f)],["Output phase",Math.round(Math.atan2(Math.sin(b.phase[0]),Math.cos(b.phase[0]))*1800/Math.PI)/10+"°"]];
+ q(".results5").innerHTML=readings.map(([k,v])=>'<div><span>'+k+'</span><b>'+v+'</b></div>').join("");
+ for(const [id,v] of [["#in6",b.a[1]],["#out6",b.a[0]]]){
+ const [amount,unit]=vv5(v).split(" ");q(id).innerHTML=triggered?amount+' <small>'+unit+'</small>':"—";
+ }
+ txt("#phase6",triggered?readings[3][1]:"—");
+ svg.setAttribute("aria-label",triggered?"Calculated sine waves. "+readings.map(z=>z.join(" ")).join(". ")+". "+labelV(0)+". "+labelV(1)+". "+tt5(time)+" per division.":"No trace. Trigger level lies outside the CH 2 crossings.");
+ txt(".condition5",!triggered?"No trigger crossing. Bring Level inside the input peak or press Reset.":clipped.length?"Part of the trace is off screen. Increase volts per division or adjust vertical position.":levels[0]!==levels[1]?"Different vertical scales. Multiply each height by its own volts per division.":"Equal vertical scales. Compare heights from each channel’s zero marker.");
+ refreshStimulus();
+ if(fit&&(w!==svg.clientWidth||h!==svg.clientHeight))paint5(false);
+}
+function refreshStimulus(){
+ main.querySelectorAll("[data-stim]").forEach(el=>{
+ const k=el.dataset.stim,unit=el.dataset.u,val=el.value+" "+unit;
+ q('[data-stimval="'+k+'"]').textContent=val;
+ el.setAttribute("aria-valuetext",val);el.style.setProperty("--pos",100*(el.value-el.min)/(el.max-el.min)+"%");
+ });
+}
+function scopePage(){
+ const s=state.scope;
+ const body=trail("field-16","Engineering practice","Equipment lab")+'<div class="equipTitle">'+title(s.source===24?"Oscilloscope techniques for analog debug":"Oscilloscope techniques")+modes("model5-",["Digital","Analog CRT"],s.kind,"emodes")+'</div>'+
+ '<div class="scopeRoutes">'+modes("feed5-",["RC filter","Tuned MOSFET"],Number(s.rf),"etabs")+go(s.rf?"tuned":"lesson","View the circuit")+'</div>'+
+ '<p class="probes5"><span><i></i>CH 1 · '+(s.rf?"Drain":"Output")+' · solid</span><span><i></i>CH 2 · '+(s.rf?"Gate":"Input")+' · dashed</span><span>Both referenced to circuit ground</span></p>'+
+ '<div class="bench17">'+(s.kind?analogFront6():front5())+scopeInputs()+'</div><div class="scopeTip"><span class="condition5" role="status"></span>'+btn("restore5","Reset all","elink")+'</div>'+
+ '<div class="ereads results5" aria-live="polite"></div><p class="hinted">Calculated signals · '+(s.rf?"10 mV peak at the gate. AC components only.":"1 V peak at the input.")+' Ideal probes. Values below the controls describe the model even when the display loses its trigger.</p>';
+ const trial='<section class="inline-lab"><header>'+ico("labs")+'<h2>Read the time base</h2></header><div class="predict"><p>Each major grid interval is one division. '+(s.kind?"Use A TIME/DIV on the sweep panel. Keep the red fine adjustment at CAL.":"Select CH 1 or CH 2 for the vertical controls. The horizontal scale changes both channels.")+'</p><h3>What happens when you increase the time per division and keep the same input?</h3>'+choices("scopeanswer",["More cycles fit on screen.","The signal frequency doubles."],s.task)+(s.task===-1?"":'<p class="lab-note '+(s.task===0?"success":"")+'">'+(s.task===0?"Correct. The ten horizontal divisions now span more time.":"The sweep changes the time shown. The source frequency stays fixed.")+'</p>')+'<p class="hinted">Try '+(s.rf?"10 MHz at 20 ns/div, then 50 ns/div. Look for two cycles, then five.":"1 kHz at 200 µs/div, then 500 µs/div. Look for two cycles, then five.")+'</p></div></section>';
+ return body+trial+more("What the instruments model","The Learner instruments show idealized waveforms. The analog layout is inspired by the Tektronix 465. Scale ranges are simplified for each signal. Both panels start on a rising CH 2 crossing. ALT combines successive sweeps into one steady picture. Peak values describe a full cycle and phase compares output with input. The calculations omit noise, sampling effects, bandwidth limits and probe loading.")+pub5(s.source,s.source===24?11:1)+foot(go("lesson","RC filter lesson"),go("tuned","Design a tuned amplifier"));
+}
+function tunedPage(){
+ const s=state.scope;
+ const build='<article class="estack"><h2>Design for 10 MHz</h2><p>A single-tuned amplifier uses one resonator to favor a narrow band of frequencies. Here a common-source MOSFET turns a small gate voltage into drain current. At resonance, the inductor and capacitor currents cancel at the drain, so the same current produces a larger voltage swing.</p>'+
+ '<div class="erule"><h3>1 · Set the gain and bandwidth targets</h3><p>Aim for a magnitude of 8 V/V and about 1 MHz of bandwidth. The loaded quality factor Q is the center frequency divided by bandwidth, so aim for Q ≈ 10.</p></div>'+
+ '<div class="erule"><h3>2 · Choose a bias point</h3><p>Assume a 5 V supply and a device with transconductance gₘ = 5 mS at the chosen drain current. This means 10 mV of gate signal produces 50 µA of drain signal. Use the device curves or model to set the gate bias. The inductor supplies DC to the drain. Check saturation and swing at both peaks.</p></div>'+
+ '<div class="erule"><h3>3 · Tune the parallel LC network</h3><p>Choose L = 2.533 µH. Total capacitance C = 1 / [(2πf₀)²L] ≈ 100 pF. Allow 15 pF for the device and board, then fit about 85 pF. The supply is bypassed, so it is ground for small AC signals.</p></div>'+
+ '<div class="erule"><h3>4 · Include the following stage</h3><p>At resonance the gain is −gₘRₚ. For a magnitude of 8, Rₚ must be 1.6 kΩ. Assume 8 kΩ of effective parallel resistance from tank loss and transistor output resistance. A 2 kΩ load in parallel gives 1.6 kΩ. Then BW = 1 / (2πRₚC) ≈ 995 kHz. The minus sign means the drain signal is inverted at resonance.</p></div></article>';
+ return trail("field-6","Analog electronics","Design lab")+title("Single-tuned MOSFET amplifier")+'<p>Design a narrowband amplifier and compare the gate and drain signals. G, D and S label the gate, drain and source.</p>'+
+ '<section class="einstrument"><div class="einstHead"><h3>Common-source stage</h3>'+btn("tunezero",ico("reset")+"Reset design","ecorner")+'</div><div class="tankCanvas"><div><p>AC model · L, C and Rₚ in parallel</p><svg id="tank-net5" role="img"></svg></div><div><p>Gain magnitude (V/V) · Frequency (MHz)</p><svg id="tank-curve5" role="img"></svg></div></div><div class="tankKey"><span>Rₚ includes losses and load</span><span>−3 dB band</span><span>Input tone</span></div>'+scopeInputs()+'<div class="ereads tankResults" aria-live="polite"></div></section>'+
+ '<div class="scopeTip"><p class="toneInfo"></p>'+btn("tunedbench",ico("wave")+"Probe on the scope"+ico("link"),"lab-launch")+'</div>'+
+ '<p class="hinted">Calculated small-signal response. The source is grounded. The bias network and DC blocking at the load are omitted. The fixed 15 pF estimate is included in C.</p>'+build+
+ '<section class="inline-lab"><header>'+ico("labs")+'<h2>Change the load</h2></header><div class="predict"><h3>Reset the design. What happens when you increase the load resistance from 2 to 8 kΩ?</h3>'+choices("tankanswer",["Higher peak gain, narrower band","Lower peak gain, wider band"],s.quiz)+(s.quiz===-1?"":'<p class="lab-note '+(s.quiz===0?"success":"")+'">'+(s.quiz===0?"Correct. With 8 kΩ in parallel with 8 kΩ, Rₚ is 4 kΩ. Peak gain rises to 20 V/V and bandwidth falls to about 398 kHz.":"A larger load resistance draws less current for a given voltage. Recalculate the parallel resistance and the bandwidth.")+'</p>')+'</div></section>'+
+ more("What to verify on a physical design","Check inductor self-resonance and loss, the actual load seen at the drain, bias drift, capacitance versus voltage, and input-to-output feedback through the MOSFET. Sweep the response under the intended load. Probe capacitance can move the peak. This example uses a constant transconductance and fixed equivalent losses.")+
+ '<p class="hinted">Further reading · <a href="https://ocw.mit.edu/courses/6-976-high-speed-communication-circuits-and-systems-spring-2003/8885340f0efba2784f45b83fa4ac4518_lec6.pdf#page=30" target="_blank" rel="noopener noreferrer">MIT 6.976, tuned amplifiers</a> · <a href="https://web.mit.edu/6.101/www/s2020/handouts/L02_4.pdf#page=2" target="_blank" rel="noopener noreferrer">MIT 6.101, parallel resonance</a></p>'+foot(go("pick-6.3","Common-source basics"),go("tunedbench","Use the oscilloscope"));
+}
+function drawTank(){
+ const net=q("#tank-net5"),svg=q("#tank-curve5");if(!net||!svg)return;
+ const s=state.scope,z=tankModel(),n=net.clientWidth,w=svg.clientWidth,h=svg.clientHeight;
+ if(!n||!w)return;
+ const c="var(--ink)",m="var(--sub)",a="var(--a)",b="var(--b)",l=Math.round(n*.19),x=Math.round(n*.49),r=Math.round(n*.779),p=115;
+ const top=31;
+ let v=label(x,17,"VDD · AC ground",m,12)+line("M"+l+" 31H"+r+"M"+l+" 115H"+(n-23)+"M"+x+" 31V65m-14 0h28m0 9h-28m14 0V115",c);
+ let inductor="M"+l+" 31V47";for(let j=0;j<4;j++)inductor+="a6.5 6.5 0 0 1 0 13";
+ v+=line(inductor+"V115",c)+line("M"+r+" 31V47l-6 4 12 8 -12 8 12 8 -12 8 12 8 -6 4V115",c);
+ v+=label(l-14,76,"L",m,13,"end")+label(x+20,76,"C",m,13,"start")+label(r+14,76,"Rₚ",m,13,"start");
+ v+=line("M"+x+" 115V154h-18m0 -6v12m0 5v12m0 5v12m0 -6h18v24m-12 0h24m-20 5h16m-11 5h6M"+(x-25)+" 150v42M"+(x-25)+" 171H24",c,2);
+ v+=line("M"+(x-18)+" 171h18v17",c)+line("M"+(x-11)+" 167l-6 4 6 4",c,1.7);
+ for(const j of [x,r])v+=dot(j,115,2.6,c);
+ v+=dot(x,31,2.5,c)+dot(n-23,p,3.5,b,"var(--scope)")+dot(24,171,3.5,a,"var(--scope)");
+ v+=label(n-17,136,"Output",b,12,"end")+label(15,156,"Input",a,12,"start")+label(x-36,161,"G",m,12)+label(x+13,149,"D",m,12)+label(x+13,197,"S",m,12)+label(x+25,175,"NMOS",c,13,"start");
+ net.setAttribute("viewBox","0 0 "+n+" 235");net.setAttribute("aria-label","Grounded-source NMOS with gate input and drain output. Parallel inductance, capacitance and equivalent resistance join the drain to AC ground.");net.innerHTML=v;
+ const left=31,right=w-17,bottom=h-30,xx=f=>left+(f-6)*(right-left)/9,yy=g=>bottom-g*(bottom-12)/22;
+ let g='<rect x="'+xx(z.lo/1e6)+'" y="12" width="'+(xx(z.hi/1e6)-xx(z.lo/1e6))+'" height="'+(bottom-12)+'" fill="var(--reference)" opacity=".15"/>';
+ for(let j=0;j<=20;j+=5)g+=line("M"+left+" "+yy(j)+"H"+right,"var(--grid)",1)+label(left-7,yy(j)+4,j,m,12,"end");
+ for(let j=6;j<=15;j++)g+=line("M"+xx(j)+" 12V"+bottom,"var(--grid)",1)+label(xx(j),bottom+19,j,m,11.5);
+ let d="";
+ for(let j=0;j<=900;j++){const f=6+j/100;d+=(j?"L":"M")+xx(f).toFixed(2)+" "+yy(z.at(f*1e6).g).toFixed(2)}
+ g+=line(d,a,2.35)+line("M"+xx(s.drive)+" 12V"+bottom,b,1.5,'stroke-dasharray="4 4"');
+ for(const f of [z.lo,z.hi])g+=dot(xx(f/1e6),yy(z.peak/Math.SQRT2),3,"var(--reference)","var(--scope)");
+ svg.setAttribute("viewBox","0 0 "+w+" "+h);svg.innerHTML=g+dot(xx(s.drive),yy(z.g),4,b,"var(--scope)");
+ svg.setAttribute("aria-label","Gain versus frequency. Half-power edges "+(z.lo/1e6).toFixed(3)+" and "+(z.hi/1e6).toFixed(3)+" MHz. Gain at "+s.drive+" MHz is "+z.g.toFixed(2)+" volts per volt.");
+ const values=[["Center",(z.f0/1e6).toFixed(3)+" MHz"],["Bandwidth",Math.round(z.bw/1e3)+" kHz"],["Loaded Q",z.Q.toFixed(2)],["Peak gain",z.peak.toFixed(2)+" V/V"]];
+ q(".tankResults").innerHTML=values.map(([k,v])=>'<div><span>'+k+'</span><b>'+v+'</b></div>').join("");
+ q(".toneInfo").textContent="At "+s.drive+" MHz, 10 mV peak at the gate gives "+(10*z.g).toFixed(1)+" mV peak at the drain. Total C = "+(s.cap+15)+" pF. Rₚ = "+(z.R/1000).toFixed(2)+" kΩ.";
+ refreshStimulus();
+}
+const outline5=CURRICULUM.modules.map(m=>[m.id,m.title,m.lessons.map(l=>[l.id,l.title,l.description])]);
+let mobileRail=false,manual17=false,usedAnalog17=false;
+const pickRow5=key=>{if(typeof key!=="string")return null;const [id,n]=key.split(".").map(Number),mod=outline5.find(v=>v[0]===id),row=mod?.[2].find(v=>v[0]===n);return row&&key===id+"."+n?{id,n,mod,row}:null};
+const summaries5=outline5.flatMap(([id,mod,rows])=>rows.map(([n,t,d])=>["pick-"+id+"."+n,t,id+"."+n+" · "+mod,d]));
+const pub5=(id,n)=>'<a class="pub5" href="#module-'+id+'/lesson-'+n+'">Read lesson '+id+'.'+n+ico("link")+'</a>';
+function sidebar5(){
+ const el=q(".outline5"),wrap=q(".elayout");
+ const present=["learn","field","sample","lesson","scope","tuned","outline"].includes(state.page);
+ const visible=mobileRail||manual17||(present&&!state.compact);
+ wrap.classList.toggle("reader5",visible);el.hidden=!visible;
+ const mobile=q(".phoneLessons5");mobile.setAttribute("aria-expanded",visible&&mobileRail?"true":"false");
+ const hit=state.page==="outline"?state.entry:"";
+ const here=state.page==="tuned"?6:hit?pickRow5(hit).id:state.lastModule;
+ const opener=btn("railphone",ico("learn")+(mobileRail?"Close lessons":"All lessons")+ico("next"),"mobileToggle5",'aria-expanded="'+mobileRail+'"');
+ if(!visible){el.innerHTML="";return}
+ const completed=AD.getProgress().lessons;
+ const list=outline5.map(([id,title,rows])=>{
+ const items=rows.map(([n,t])=>{
+ const key=id+"."+n;
+ return btn("pick-"+key,"<small>"+n+"</small><span>"+t+"</span>"+(completed["m"+id+"l"+n]===true?'<span class="done-index" aria-label="Complete">✓</span>':""),"child5",hit===key?'aria-current="page"':"")+(key==="6.3"||key==="21.2"||key==="28.1"?btn("tuned","<small>+</small><span>Single-tuned MOSFET <em>Lab</em></span>","child5",state.page==="tuned"?'aria-current="page"':""):"");
+ }).join("");
+ return '<details class="module5" '+(state.range17===3||Math.floor((id-1)/10)===state.range17?"":"hidden ")+'name="modules5" data-mod="'+id+'" '+(id===here?"open":"")+'><summary><span>'+id+'</span><b>'+title+'</b>'+ico("next")+'</summary>'+items+'</details>';
+ }).join("");
+ el.innerHTML=opener+'<div class="syllabus5'+(mobileRail?' unfolded5':'')+'"><div class="railTitle5"><b>Lessons</b>'+btn("hiderail",ico("close"),"hide5",'aria-label="Hide lesson list"')+'</div><div class="railDesc5">'+CURRICULUM.totalModules+' modules · '+CURRICULUM.totalLessons+' lessons</div><div class="range17" role="group" aria-label="Show modules">'+["1–10","11–20","21–30","All"].map((n,i)=>btn("ranges-"+i,n,"",'aria-label="Show '+n+' modules" aria-pressed="'+(state.range17===i)+'"')).join("")+'</div>'+btn("tuned","Tuned MOSFET · Lab"+ico("link"),"new5")+btn("scope","Oscilloscope lab"+ico("link"),"new5")+list+'</div>';
+}
+
+function panelActions5(cmd,arg){
+ const s=state.scope;
+ if(cmd==="tuned"){state.page="tuned";if(!s.rf){s.rf=1;resetScope(false)}}
+ if(cmd==="scope"||cmd==="tunedbench"||cmd==="rcbench"){
+ state.page="scope";s.source=10;
+ if(cmd!=="scope"&&s.rf!==Number(cmd==="tunedbench")){s.rf=Number(cmd==="tunedbench");resetScope(false)}
+ }
+ if(cmd==="model5")s.kind=+arg;
+ if(cmd==="feed5"&&+arg!==s.rf){s.rf=+arg;resetScope(false)}
+ if(cmd==="edge5")s.fall=1-s.fall;
+ if(cmd==="channel5")s.sel=+arg;
+ if(cmd==="scopeanswer")s.task=+arg;
+ if(cmd==="tankanswer")s.quiz=+arg;
+ if(cmd==="restore5"||cmd==="rezero"||cmd==="tunezero")resetScope(cmd!=="rezero");
+
+
+ if(["pick","scope","tuned","tunedbench","rcbench","learn","lesson","field","lessonunit","study","repeat"].includes(cmd))mobileRail=false;
+}
+function adjustWheel5(code,delta){
+ const s=state.scope,k=code==="y"||code==="v"?code+s.sel:code;
+ const [lo,hi]=bounds5[k];s[k]=Math.max(lo,Math.min(hi,s[k]+delta));paint5();persist();
+}
+host.addEventListener("click",e=>{const item=e.target.closest("summary");if(item?.parentElement?.matches(".module5")){const section=item.parentElement;state.lastModule=section.open?0:+section.dataset.mod;persist()}});
+
+function render(){
+ if(["path","outline"].includes(state.page)){
+ const hash=routeKey(state);
+ if(location.hash==="#"+hash)Router.handleRoute();else location.hash=hash;
+ return;
+ }
+ const current=routeKey(state),changed=shown!==current||inReader();
+ if(!routing&&changed&&state.page!=="goals"&&location.hash!=="#"+current)changeURL("push",state);
+ shown=current;
+ selectReader(false);
+ if(changed||routing)window.scrollTo(0,0);
+ document.title=state.page==="goals"?"EE Review · Electrical engineering":label18(state)+" · EE Review";
+ observer.disconnect();q("#switch18").hidden=true;q("#switch18").replaceChildren();q(".elayout").hidden=false;
+ chrome();sidebar5();
+ switch(state.page){
+ case "goals":main.innerHTML=welcome17();paint17();observer.observe(q("#signal17"));break;
+ case "fe":main.innerHTML=fe17();break;
+
+ case "scope":main.innerHTML=scopePage();arrangeBench17();observer.observe(q(".bench17"));if(state.scope.kind)setupAnalog6();paint5();if(q("#trace5"))observer.observe(q("#trace5"));break;
+ case "tuned":main.innerHTML=tunedPage();drawTank();observer.observe(q("#tank-curve5"));observer.observe(q("#tank-net5"));break;
+ case "learn":main.innerHTML=home();break;
+ case "sample":main.innerHTML=sampleUnit();refreshExperiment(state.unit);if(q(".lab-graph"))observer.observe(q(".lab-graph"));break;
+ case "family":main.innerHTML=familyPage();break;
+ case "compare":main.innerHTML=gridCompare();break;
+ case "lesson":main.innerHTML=lesson();break;
+ case "field":main.innerHTML=subjectPage();break;
+ case "paths":main.innerHTML=pathsPage();break;
+ case "role":main.innerHTML=rolePage();break;
+ case "courses":main.innerHTML=directory();break;
+ case "practice":main.innerHTML=practicePage();break;
+ case "ref":main.innerHTML=reference();break;
+ case "search":main.innerHTML=searchView();findResults("");q(".efind input").focus({preventScroll:true});break;
+ default:main.innerHTML=projectView(state.page==="prep");
+ }
+ if(state.page!=="goals")main.insertAdjacentHTML("beforeend",'<footer class="course-tools"><span>'+AppState.getOverallProgress()+'% of lessons complete</span><a href="#path">Learning path</a>'+btn("records","Learning data","elink")+btn("goals","Change goal","elink")+'</footer>');
+ main.querySelectorAll(".inline-lab>header,.einstHead,.path-section>.module-link,.lab-launch,.begin").forEach(el=>el.insertAdjacentHTML("afterbegin",texture));
+ if(q("#eed-net")){redraw();observer.observe(q("#eed-net"));observer.observe(q("#eed-trace"))}
+}
+let lastPage="goals";
+function navigate(a){
+ if(a==="back18"&&choosing18&&state.page==="search"){state.page=lastPage;choosing18=false;render();persist();q(".elogo").focus({preventScroll:true});return}
+ if(a==="goals"||a==="back18"){toggle18();return}
+ if(a.startsWith("choose18-")){if(choosing18)choose18(a.split("-")[1]);return}
+ if(choosing18)return;
+ if(!goal18)goal18=option18(a)?.[0]||(a==="enterlab"?"learn":"courses");
+ if(a==="menu"){menu=!menu;chrome();return}
+
+ if(a==="key"){key=!key;q(".ekey").hidden=!key;q('[data-action="key"]').setAttribute("aria-expanded",key);persist();return}
+ if(a==="search"&&state.page!=="search")lastPage=state.page==="goals"?"courses":state.page;
+ menu=false;
+ if(a==="enterlab"){Object.assign(state,{r:10,c:22,f:state.tryHz,mode:0});a="lesson"}
+ const prior=state.page;
+ const [cmd,arg]=a.split("-");
+ if(cmd==="findpage"){findResults(q(".efind input").value,+arg);q("#eed-results button")?.focus();return}
+ if(cmd==="tree5"&&inReader()){
+ chrome();
+ if(matchMedia("(max-width:980px)").matches)document.getElementById("menu-toggle").click();
+ else document.getElementById("search-input").focus();
+ return
+ }
+ if(["tree5","hiderail","railphone","ranges"].includes(cmd)){
+ const small=host.clientWidth<=875;
+ if(cmd==="ranges"){state.range17=+arg}
+ else if(cmd==="hiderail"){if(!small)state.compact=true;mobileRail=false;manual17=false}
+ else{mobileRail=small&&!mobileRail;manual17=!small;state.compact=false}
+ chrome();sidebar5();
+ if(cmd==="ranges")q(".range17 [aria-pressed=true]")?.focus({preventScroll:true});
+ else if(cmd==="hiderail"||small&&!mobileRail)q(small?".phoneLessons5":'.eside [data-action="tree5"]')?.focus({preventScroll:true});
+ else q(".hide5")?.focus({preventScroll:true});
+ persist();return
+ }
+ manual17=false;mobileRail=false;
+ if(cmd==="fesel"&&feTopics17[+arg]){state.fid=+arg;state.page="fe";state.plan18=false}
+ if(cmd==="feans"){if(state.fans[state.fid]!==-1)return;state.fans[state.fid]=+arg}
+ if(cmd==="fetry")state.fans[state.fid]=-1;
+ if(cmd==="pick"&&pickRow5(arg)){location.hash="module-"+arg.replace(".","/lesson-");return}
+ if(cmd==="records"){document.getElementById("learning-data-open").click();return}
+ if(["scope","tuned","rcbench","tunedbench"].includes(cmd)&&state.range17!==3)state.range17=cmd==="scope"&&state.scope.source===24?2:0;
+ if(cmd==="model5"&&+arg===1&&host.clientWidth<=694&&state.scope.analog.view===0&&!usedAnalog17){state.scope.analog.view=1;usedAnalog17=true}
+
+
+
+ if(cmd==="save"){
+ state.marked=state.marked.includes(arg)?state.marked.filter(m=>m!==arg):state.marked.concat(arg);
+ chrome();const old=q(".etitle .ebutton");if(old){old.outerHTML=saved(arg);q(".etitle .ebutton").focus({preventScroll:true})}
+ persist();return
+ }
+ if(Object.hasOwn(actions,a)||["search","courses","paths","compare","sample","family"].includes(a)){state.page=a;if(a==="ref")state.topic=""}
+ if(cmd==="aview"){state.scope.analog.view=+arg;view6();persist();return}
+ if(cmd==="clock6"||cmd==="counter6"){turn6(state.scope.analog.part,cmd==="clock6"?1:-1);return}
+ if(cmd==="analogreset"){switch6("areset");return}
+ if(cmd==="less5"||cmd==="more5"){adjustWheel5(arg,cmd==="less5"?-1:1);return}
+ panelActions5(cmd,arg);
+ if(a==="jobs")state.page="paths";
+ if(cmd==="topic"){state.page="ref";state.topic=arg}
+ if(cmd==="tab"){state.tab=+arg;answer=-1}
+ if(cmd==="mode")state.mode=+arg;
+ if(cmd==="axis"){Object.assign(state,{axis:+arg,family:arg==="1"?"flight":arg==="0"?"silicon":"",filter:"",page:"paths"})}
+ if(cmd==="dial"){Object.assign(state,{family:arg,filter:"",page:"paths"})}
+ if(cmd==="route"&&state.page==="paths"&&!state.family&&state.axis!==2)state.family=state.axis?"flight":"silicon";
+ if(cmd==="family"){Object.assign(state,{axis:industries[arg]?1:0,family:arg,filter:"",page:"family"})}
+ if(cmd==="familyback"){if(!state.family)state.family=state.axis?"flight":"silicon";state.page="family"}
+ if(cmd==="entire"){if(!state.family)state.family=state.axis?"flight":"silicon";state.filter="";state.page="family"}
+ if(["open","route","role","related","case","project","task","question"].includes(cmd)){
+ const id=["related","case","project"].includes(cmd)?"t"+arg:arg;
+ const r=roleFor(id);if(!r)return;
+ if(cmd==="open"||!included(r,state.family)||!included(r,state.filter)){state.family="";state.filter=""}
+ state.chosen=id;
+ state.page=["project","task"].includes(cmd)?"work":["case","question"].includes(cmd)?"prep":"role";
+ }
+ if(["study","lessonunit","repeat","lesson","labs","basics","ac"].includes(cmd)||a==="load-bode"){
+ const r=cmd==="study"?roleFor(arg):null;
+ const k=r?r.unit:cmd==="basics"?"dc":cmd==="ac"?"ac":cmd==="lessonunit"||cmd==="repeat"?arg:"rc";
+ const direct=cmd==="repeat";
+ Object.assign(state,{from:r?r.id:"",returnPractice:direct,unit:k,unitTab:direct?2:0,tab:direct?4:0,page:k==="rc"?"lesson":"sample"});
+ if(a==="load-bode")state.mode=2;
+ if(cmd==="labs")state.mode=0;
+ }
+ if(cmd==="studyview")state.unitTab=+arg;
+ if(["predict","reason","trial","restart","resetcase","finish"].includes(cmd)){
+ const k=state.unit,d=record(k),u=getUnit(k);
+ if(cmd==="predict")d.p=+arg;
+ if(cmd==="trial"){d.trial=+arg;d.seen|=1<<d.trial}
+ if(cmd==="reason"){if(k!=="rc"&&state.unitTab===0&&+arg===u[14])state.unitTab=2;d.a=+arg;if(d.a===u[14]&&!state.done.includes(k))state.done.push(k)}
+ if(cmd==="restart"){state.progress[k]=starter(k);state.done=state.done.filter(i=>i!==k)}
+ if(cmd==="resetcase"){d.x=starter(k).x;d.y=starter(k).y;d.a=-1}
+ if(cmd==="finish"){state.tab=0;state.unitTab=0}
+ }
+ if(cmd==="answer")answer=+arg;
+ if(cmd==="browse")state.browse=+arg;
+ if(cmd==="field"){state.page="field";state.field=+arg;state.review=""}
+ if(cmd==="review"){const r=roleFor(arg);state.page="field";state.field=r.unit==="rc"?1:units[r.unit][16];state.review=r.id}
+
+ if(a==="load-example"||a==="double"||a==="reset"){
+ Object.assign(state,{r:10,c:22,f:1000});
+ if(a!=="reset"){
+ state.tab=4;state.mode=0;
+ const d=record("rc");d.trial=a==="double"?1:0;d.seen|=1<<d.trial;
+ }
+ }
+ render();
+ const visible17=s=>[...host.querySelectorAll(s)].find(n=>n.getClientRects().length&&n.getBoundingClientRect().height>0);
+ if(state.page!=="search"){
+ let target=prior===state.page?visible17('.emain [data-action="'+a+'"]'):null;
+ if(cmd==="fesel")target=visible17('.topic17[aria-current="true"],#feJump17');
+ if(cmd==="fetry")target=visible17('.ans17');
+ if(!target)target=visible17(".emain button:not([disabled]), .emain select, .emain summary, .emain input");
+ target?.focus({preventScroll:true});
+ }
+ persist();
+}
+host.addEventListener("pointermove",e=>{
+ if(e.pointerType==="touch"||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+ const plate=e.target.closest(".plate");if(!plate)return;
+ const bounds=plate.getBoundingClientRect();plate.style.setProperty("--mx",(100*(e.clientX-bounds.left)/bounds.width)+"%");plate.style.setProperty("--my",(100*(e.clientY-bounds.top)/bounds.height)+"%");
+});
+host.addEventListener("click",e=>{const b=e.target.closest("button[data-action]");if(b)navigate(b.dataset.action)});
+document.addEventListener("keydown",e=>{
+ if(!choosing18&&e.key==="/"&&!e.target.closest("input,select,textarea,[contenteditable],dialog")&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();navigate("search")}
+ if(e.key==="Escape"&&!document.querySelector("dialog[open]")){if(choosing18)toggle18();else if(menu)navigate("menu");else if(mobileRail||manual17)navigate("hiderail");else if(state.page==="search"){state.page=lastPage;render();persist()}}
+});
+host.addEventListener("input",e=>{
+ const el=e.target;
+ if(el.type==="search"){findResults(el.value);return}
+ if(el.id==="sweep17"){state.tryHz=el.valueAsNumber;paint17();return}
+ if(el.dataset.stim){
+ const k=el.dataset.stim;
+ if(state.page==="tuned"||state.scope.rf)state.scope[k]=el.valueAsNumber;
+ else state[k]=el.valueAsNumber;
+ paint5();drawTank();return
+ }
+ if(el.dataset.wheel5){const k=el.dataset.wheel5;state.scope[k==="y"||k==="v"?k+state.scope.sel:k]=el.valueAsNumber;paint5();return}
+ if(el.dataset.knob){const d=record(state.unit);d[el.dataset.knob]=el.valueAsNumber;refreshExperiment(state.unit);return}
+ if(el.dataset.set){state[el.dataset.set]=el.valueAsNumber;redraw()}
+});
+host.addEventListener("toggle",e=>{
+ const el=e.target;
+ if(!el.isConnected||!el.matches("details.sessions17")||state.page!=="fe"||state.plan18===el.open)return;
+ state.plan18=el.open;persist()
+},true);
+host.addEventListener("change",e=>{
+ const el=e.target;
+ if(el.dataset.set||el.dataset.knob||el.dataset.wheel5||el.dataset.stim||el.id==="sweep17")persist();
+ if(el.id==="pace17"){
+ state.plan18=true;state.pace=Number(el.value);q(".sessions17").outerHTML=sessions17();q(".sessions17").open=true;q("#pace17").focus({preventScroll:true});persist();return
+ }
+ if(el.id==="feJump17"){navigate("fesel-"+el.value);q("#feJump17").focus({preventScroll:true});return}
+ if(el.id==="knobList6"){state.scope.analog.part=el.value;drawAnalog6();persist();return}
+ if(el.id==="allkeys6"){if(el.value)switch6(el.value);el.value="";return}
+ if(el.id==="directory4"){navigate("dial-"+el.value);q("#directory4").focus({preventScroll:true});return}
+ if(el.id==="cross-scope"){if(!state.family)state.family=state.axis?"flight":"silicon";state.filter=el.value;render();persist();q("#cross-scope").focus({preventScroll:true});return}
+ if(el.matches(".path-picker select")){navigate(el.value);q(".path-picker select")?.focus({preventScroll:true})}
+});
+})();

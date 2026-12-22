@@ -121,6 +121,7 @@ function inlineScript(src) {
 
 let assetBytes = 0;
 assetBytes += inlineStylesheet('assets/styles.css');
+assetBytes += inlineStylesheet('assets/study.css');
 [
     'assets/figure-quality.js',
     'assets/lesson-plots.js',
@@ -144,7 +145,8 @@ assetBytes += inlineStylesheet('assets/styles.css');
     'assets/design-brief.js',
     'assets/learning-path.js',
     'assets/curriculum.js',
-    'assets/exercises.js'
+    'assets/exercises.js',
+    'assets/study.js'
 ].forEach(s => { assetBytes += inlineScript(s); });
 
 // ---------------------------------------------------------------- MathJax
