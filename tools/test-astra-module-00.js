@@ -68,6 +68,67 @@ for (const [limit, n] of [1, 16, 512, 1024, 1025, 2048].entries()) {
 }
 console.log('Verified 81 operating times and 246 timing budgets.');
 
+// Independent transcription of area ranges and letter counts. Each reference
+// belongs to the dated PDF, not a configured percentage of the test.
+const exams = JSON.parse(source.match(/const examTargets=(\{[\s\S]*?\n\});/)[1]);
+const drills = JSON.parse(source.match(/const examProblems=(\{[\s\S]*?\n\});/)[1]);
+const dimensions = {
+    fe: ['July 2020', 110, '83343743543446833', ranges],
+    power: ['October 2025', 80, '354622584', '6–9 8–12 10–15 10–15 5–8 5–8 8–12 8–12 10–15'.split(' ')],
+    ecc: ['April 2026', 85, '534546366234', '10–15 5–8 5–8 5–8 7–11 5–8 6–9 7–11 8–12 4–6 4–6 4–6'.split(' ')],
+    computer: ['October 2025', 85, '55557523', '7–11 12–18 9–14 8–12 8–12 8–12 11–17 7–11'.split(' ')]
+};
+const seen = new Set();
+for (const [key, [date,total,lengths,limits]] of Object.entries(dimensions)) {
+    const exam = exams[key];
+    assert.equal(exam.effective, date);
+    assert.equal(exam.questions, total);
+    assert.match(exam.url, /^https:\/\/ncees\.org\/wp-content\/uploads\/.+\.pdf$/);
+    assert.deepEqual(exam.groups.map(a=>a[1]), limits);
+    assert.equal(exam.groups.map(a=>a[2].length).join(''), lengths);
+    for (const [,,rows] of exam.groups) {
+        for (const [name,kind,scope,keys,drill] of rows) {
+            assert(name && scope && ['P','D','L','G'].includes(kind));
+            assert.equal(keys.length > 0, ['P','L'].includes(kind), name);
+            assert(kind !== 'D' || drill, name);
+            assert(kind !== 'G' || !drill, name);
+            if (drill) {
+                assert(Object.hasOwn(drills,drill), drill);
+                seen.add(drill);
+            }
+            for (const k of keys) {
+                if (/^f\d+$/.test(k)) assert(topics[Number(k.slice(1))-1]);
+                else if (['timer','limit'].includes(k)) assert(source.includes(' '+k+':['));
+                else checkLink(k);
+            }
+        }
+    }
+}
+assert.deepEqual([...seen].sort(), Object.keys(drills).sort());
+const model = {examProblems:drills};
+vm.runInNewContext(source.match(/function starterResult\(id,entry\)\{[\s\S]*?\n\}/)[0],model);
+const expected = {
+    count:8*7/2, retry:100*(1/20)**2, nodes:14*(.75/(1+.75))*(2/3), source:12/3,
+    filter:1-.75**3, slip:100*(1-1746/1800), qam:Math.log2(16)*2*.75, layers:2,
+    signed:0xec-256, logic:1, states:Math.ceil(Math.log2(9)), light:9600/24,
+    demand:600/3+150*2/3, kvar:375-Math.sqrt((500/.95)**2-500**2),
+    fiber:-3-12*.35-2*.5-4*.1-3+18, code:Math.floor((5-1)/2),
+    cache:2*.95+62*.05, cpi:(9+3*5)/600*1000, schedule:7+2+2
+};
+assert.deepEqual(Object.keys(drills).sort(),Object.keys(expected).sort());
+for (const [k,answer] of Object.entries(expected)) {
+    const [title,question,unit,,tol,hint,solution,sourceName,url] = drills[k];
+    assert(title && question && unit && hint && solution && sourceName && /^https:\/\//.test(url));
+    assert(tol >= 0 && tol < .1);
+    for (const invalid of ['', ' ', '0x10', 'Infinity', '1e900', answer+' units']) {
+        assert.equal(model.starterResult(k,invalid)[0],'empty',k);
+    }
+    assert.equal(model.starterResult(k,String(answer+1))[0],'retry',k);
+    assert.equal(model.starterResult(k,String(answer))[0],'pass',k);
+}
+assert.equal(model.starterResult('signed','−20')[0],'pass');
+console.log('Verified the four exam maps, 202 objective entries, course targets and 19 practice answers.');
+
 // Optional end-to-end check in isolated browser contexts. Run with --browser,
 // or --live to verify the deployment. Never touches the reader's profile.
 async function checkHome(live) {
@@ -142,8 +203,9 @@ async function checkHome(live) {
                 await resources.waitFor();
                 assert.equal(await resources.locator('a').first().getAttribute('href'),
                     'https://help.ncees.org/article/87-ncees-exam-reference-handbooks');
-                assert.equal(await resources.locator('a').last().getAttribute('href'),
+                assert.equal(await resources.locator('a').nth(1).getAttribute('href'),
                     'https://account.ncees.org/reference-handbooks/');
+                assert.equal(await resources.locator('a').nth(2).getAttribute('href'), '#study/exams/fe');
                 if (view.includes('/fe/')) await p.locator('.source17 summary').click();
                 assert(await p.locator('.exam-guide a').isVisible());
                 assert.equal(await p.locator('.exam-guide a').getAttribute('href'),
@@ -155,6 +217,29 @@ async function checkHome(live) {
             await p.locator('#eed-results button').first().click();
             await p.locator('.exam-resources').waitFor();
             assert.equal(new URL(p.url()).hash, '#study/ref');
+            for (const [key,exam] of Object.entries(exams)) {
+                await open('#study/exams/'+key);
+                const select=p.locator('#coverage24');
+                await select.waitFor();
+                const rows=exam.groups.flatMap(g=>g[2]);
+                const visible=p.locator('.area24 li:not([hidden])');
+                assert.equal(await visible.count(), rows.length);
+                assert.equal(await p.locator('.spec24 a').getAttribute('href'),exam.url);
+                await select.selectOption('G');
+                assert.equal(await visible.count(), rows.filter(row=>row[1]==='G').length);
+                await select.selectOption('drill');
+                assert.equal(await visible.count(), new Set(rows.map(row=>row[4]).filter(Boolean)).size);
+                const exercise=visible.first().locator('.starter24');
+                await exercise.locator('summary').first().click();
+                const form=exercise.locator('form');
+                const id=await form.getAttribute('data-exercise');
+                for (const [value,status] of [['-987','retry'],[String(expected[id]),'pass']]) {
+                    await form.locator('input').fill(value);
+                    await form.locator('button').click();
+                    assert.equal(await form.locator('output').getAttribute('data-result'),status);
+                }
+                assert(await p.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+            }
             assert.deepEqual(errors, []);
             await p.close();
             console.log(width, 'px passed first visit, saved lesson, resume, history, FE, home and deep links');

@@ -416,13 +416,433 @@ function adjustCase(control){
 }
 function studyLinks(i){
  const more=i===7?'<details class="application"><summary>Worked example · Can one RC stage stop an alias?</summary><p>A 7 kHz, 1 V peak tone reaches an ideal sampler running at 10 kS/s. The samples also fit a 3 kHz tone with a different phase. After sampling, a digital filter cannot separate these two contributions at 3 kHz.</p><p>Place a 10 kΩ resistor in series before the sampler and 22 nF to ground at its input. With an ideal source and negligible loading, the cutoff is 1/(2πRC) ≈ 723 Hz. At 7 kHz the gain is 1/√(1 + (7000/723)²) ≈ 0.103. About 103 mV peak can still fold into the band.</p><p>For a 10 mV peak limit the permitted gain is 0.010, or −40 dB. This stage gives only about −19.8 dB. Specify the wanted passband and allowed loss before choosing a steeper filter or a higher sample rate.</p><p>See <a href="https://www.analog.com/media/en/training-seminars/tutorials/MT-002.pdf" target="_blank" rel="noopener noreferrer">Analog Devices MT-002 on sampling and aliasing</a>. The values above are a calculated example.</p></details>':"";
- return workedCase(i)+more+(relatedFE[i]?.length?'<section class="apply17"><h3>Related course lessons</h3>'+relatedFE[i].map(chapter).join("")+'</section>':"");
+ return workedCase(i)+more+extraFE(i)+(relatedFE[i]?.length?'<section class="apply17"><h3>Related course lessons</h3>'+relatedFE[i].map(chapter).join("")+'</section>':"");
 }
+// Mapped to the numbered areas and lettered objectives in the linked NCEES PDFs.
+// Each row is [skill, evidence type, scope or next step, course links, starter ID].
+// One exercise can support several objectives. Never convert counts into a readiness score.
+const examChecked="2026-12-22";
+const examTargets={
+ "fe":{"name":"FE Electrical and Computer","short":"FE","effective":"July 2020","questions":110,"url":"https://ncees.org/wp-content/uploads/2022/09/FE-Electrical-and-Computer-CBT-specs.pdf","advice":"Start with math and circuit methods. Then work through logic design, networks and the computer topics. The FE quick checks sample each area once.",
+  "groups":[
+   ["Math for engineers","11–17",[
+    ["Algebra and trigonometry","L","Use the power triangle, then solve inverse trig equations in all four quadrants.",["27.0"],""],
+    ["Complex arithmetic","P","Check magnitude, then convert between polar and rectangular form for division.",["f1","27.0"],""],
+    ["Counting and discrete structures","D","Count unordered pairs. Compare with ordered selections and sets.",[],"count"],
+    ["Coordinate geometry","G","Derive lines, intersections and distances from coordinates.",[],""],
+    ["Calculus","L","Compare ideal integration and differentiation. Add partial derivatives and multivariable extrema.",["1.3"],""],
+    ["Differential equations","L","Set initial conditions and solve a forced first-order response by hand.",["8.10"],""],
+    ["Linear systems of equations","D","Eliminate a voltage in a two-node network. Follow with rank and eigenvalue problems.",[],"nodes"],
+    ["Vector calculus","G","Practice dot and cross products, flux, divergence and curl.",[],""]
+   ]],
+   ["Data and probability","4–6",[
+    ["Descriptive statistics","L","Relate spread to tolerances. Compute sample variance from raw test data next.",["11.15"],""],
+    ["Probability models","D","Compute an independent retry probability. Extend to correlated failures and conditional probability.",[],"retry"],
+    ["Expected value","P","Weight the tester run times, then vary the probability of a retry.",["f2"],""]
+   ]],
+   ["Professional decisions","4–6",[
+    ["Ethics and disclosure","P","Decide what to do with an unverified test report. Review model rules separately.",["f3"],""],
+    ["Intellectual property","G","Distinguish patents, copyright, trademarks and trade secrets in design ownership scenarios.",[],""],
+    ["Safe practice","L","Study electrical hazards. Add safety data sheets, radiation and protection selection.",["27.14","27.19"],""]
+   ]],
+   ["Cost and risk","5–8",[
+    ["Discounting cash flows","P","Check present value and discounted recurring savings. Add unequal periods.",["f4"],""],
+    ["Cost estimates","L","Compare lifetime volumes and cost drivers. Add uncertain labor and overhead.",["11.3"],""],
+    ["Project risk","L","Use failure and trade studies, then build a risk register with cost consequences.",["11.12","11.16"],""],
+    ["Economic decisions","P","Test the converter premium against savings. Extend to mutually exclusive projects.",["f4","11.3"],""]
+   ]],
+   ["Electrical materials","4–6",[
+    ["Carrier motion and junctions","L","Work through doping and the junction model. Add transport and band diagram problems.",["4.1","6.1"],""],
+    ["Electrical and magnetic properties","P","Scale conductor resistance. Add permeability and dielectric field applications.",["f5","29.2"],""],
+    ["Thermal properties","P","Calculate a temperature rise. Extend to expansion mismatch and material selection.",["10.7","10.13"],""]
+   ]],
+   ["DC and sinusoidal networks","11–17",[
+    ["Kirchhoff laws","D","Balance currents at both nodes. Add a loop-voltage check around independent paths.",[],"nodes"],
+    ["Series and parallel equivalents","P","Check a voltage divider. Repeat with a finite parallel load.",["f6","5.5"],""],
+    ["Equivalent sources","D","Find open-circuit voltage and resistance. Check the equivalent short-circuit current.",[],"source"],
+    ["Node and mesh methods","D","Solve a coupled nodal system. Add mesh currents and dependent sources.",[],"nodes"],
+    ["Waveform quantities","P","Use RMS and phase. Integrate a piecewise waveform next.",["27.0","10.1"],""],
+    ["Phasors","P","Compare current angle and real power. Construct the complex sum of two currents.",["27.0","27.1"],""],
+    ["Impedance","P","Predict reflections and matching. Add arbitrary series-parallel loads.",["21.1","21.6"],""]
+   ]],
+   ["Linear response","5–8",[
+    ["Transient and frequency response","P","Connect a time constant to bandwidth and settling.",["f7","3.3","8.5"],""],
+    ["Resonance","P","Compute LC resonance. Distinguish the loaded peak from natural frequency.",["9.1","25.16"],""],
+    ["Laplace methods","L","The PLL uses the s domain. Add initial conditions, partial fractions and inversion.",["8.1"],""],
+    ["Transfer functions","P","Find loop gain or pole locations. Derive a transfer function from a circuit next.",["3.1","3.10"],""]
+   ]],
+   ["Signal processing","5–8",[
+    ["Sampling and folding","P","Predict the observed alias and check attenuation before sampling.",["f8","17.9"],""],
+    ["Continuous-time filters","P","Calculate cutoff and compare filter order with rejection.",["2.3","17.9"],""],
+    ["Discrete filtering","D","Trace a recurrence. Extend to a z-domain frequency response and pole locations.",[],"filter"]
+   ]],
+   ["Electronics","7–11",[
+    ["Discrete devices","P","Check operating point and small-signal gain. Add thyristor behavior.",["5.5","6.8","4.2"],""],
+    ["Amplifier stages","P","Work common-emitter and differential gain problems.",["5.6","5.11"],""],
+    ["Operational amplifiers","P","Calculate ideal gain and account for input errors.",["f9","1.2","1.5"],""],
+    ["Instrumentation","P","Follow a sensor through conditioning and conversion.",["18.7","25.15"],""],
+    ["Power conversion","P","Test ripple and converter balances. Add controlled rectifier waveforms.",["13.2","12.6"],""]
+   ]],
+   ["Electrical power","8–12",[
+    ["Real and reactive power","P","Convert line quantities to balanced three-phase power.",["f10","27.0","27.1"],""],
+    ["Distribution and transmission","P","Estimate feeder drop and explain voltage support. Add unbalanced losses.",["27.10","27.5"],""],
+    ["Transformer behavior","P","Check impedance and winding connections. Extend to reflected load impedance.",["27.3"],""],
+    ["Motors and generators","D","Calculate induction motor slip. Use lesson 27.6 for generator dynamics. Add DC machine equations.",[],"slip"]
+   ]],
+   ["Fields and waves","4–6",[
+    ["Static electric and magnetic fields","G","Calculate field direction and magnitude from simple charge and current distributions.",[],""],
+    ["Time-varying fields","L","Connect propagation to antennas and return paths. Derive plane-wave relations from Maxwell equations.",["21.11","29.1"],""],
+    ["Transmission lines","P","Compute a reflection and relate it to a mismatch.",["f11","21.6"],""]
+   ]],
+   ["Feedback and control","6–9",[
+    ["Block reduction","P","Work a feedback loop. Add feedforward paths and nested diagrams.",["3.1","3.2"],""],
+    ["Bode response","P","Place poles and zeros and read crossover.",["3.3","3.4"],""],
+    ["Stability","P","Check encirclements and pole motion with changing gain.",["3.9","3.10"],""],
+    ["Controller performance","P","Estimate error and overshoot. Add settling constraints and controller tuning.",["f12","3.4"],""]
+   ]],
+   ["Communications","5–8",[
+    ["Modulation and detection","P","Find AM sidebands and relate them to multiplication. Add FM and PCM recovery.",["f13","2.13"],""],
+    ["Fourier analysis","L","Use measured spectra as a starting point. Derive series coefficients and transform pairs.",["22.5","22.6"],""],
+    ["Multiplexing","G","Compare channel separation in time, frequency and code with guard overhead.",[],""],
+    ["Digital signaling","D","Convert symbols into payload bits. Add error probability and receiver decisions.",[],"qam"]
+   ]],
+   ["Computer networks","4–6",[
+    ["Ethernet switching and routing","P","Trace switch learning and expiry. Add longest-prefix forwarding.",["f14"],""],
+    ["Network topology","G","Compare star, ring and mesh failure paths.",[],""],
+    ["Network scope","G","Distinguish local segments, wide-area links and internetworks.",[],""],
+    ["Protocol layers","D","Identify a switch decision in the OSI model. Trace a routed path next.",[],"layers"],
+    ["Detection and prevention","G","Compare defensive monitoring, endpoint alerts and traffic filtering.",[],""],
+    ["Security goals","G","Map protection requirements to confidentiality, integrity and availability.",[],""]
+   ]],
+   ["Digital systems","8–12",[
+    ["Radices and signed numbers","D","Interpret an eight-bit word and check the signed range. Add fractional formats.",[],"signed"],
+    ["Boolean expressions","D","Reduce adjacent minterms. Extend to De Morgan transformations.",[],"logic"],
+    ["Gate-level circuits","L","Check inverter behavior and input thresholds. Add multi-gate truth tables.",["6.10","19.1"],""],
+    ["Logic minimization","D","Group adjacent ones. Add wraparound groups, product of sums and unused states.",[],"logic"],
+    ["Registers and counters","L","Compare flip-flops and latches. Add counter sequences and timing tables.",["9.10","9.4"],""],
+    ["Programmable logic","G","Build a small function from lookup tables and registers. FPGA power design is a separate skill.",[],""],
+    ["Finite-state design","D","Size a binary state register. Draw transitions and output logic next.",[],"states"],
+    ["Timing and hazards","P","Check a clock path and synchronizer. Add a combinational glitch example.",["f15","9.10","20.2"],""]
+   ]],
+   ["Computer systems","5–8",[
+    ["Processor operation","L","Set a peripheral timer. Add instruction execution, addressing modes and interrupts.",["timer"],""],
+    ["Memory and addressing","P","Count byte locations. Add cache organization, storage devices and hierarchy.",["f16"],""],
+    ["Interfacing","P","Calculate GPIO load and bus timing. Add a memory-mapped register transaction.",["20.1","19.4"],""]
+   ]],
+   ["Software for EE","4–6",[
+    ["Algorithm cost","P","Count doubling-loop iterations. Compare search and sorting costs next.",["f17"],""],
+    ["Data structures","G","Choose a bounded queue, array or tree for a concrete engineering requirement.",[],""],
+    ["Implementation","P","Trace a loop against a deadline. Extend to recursion, conditions and boundary tests.",["f17","timer"],""]
+   ]]
+  ]},
+ "power":{"name":"PE Power","short":"Power","effective":"October 2025","questions":80,"url":"https://ncees.org/wp-content/uploads/2025/04/PE-Electrical_Power_Oct_2025.pdf","advice":"Start with electrical safety. The existing grid lessons go further on faults and coordination than on installations, test methods and motor starting.",
+  "groups":[
+   ["Measurements","6–9",[
+    ["Instrument transformers and meters","P","Refer impedance to secondary ohms and check scaling. Add burden and revenue metering.",["27.8","27.24"],""],
+    ["Insulation condition tests","G","Interpret supplied readings with temperature, time and equipment history.",[],""],
+    ["Electrode resistance tests","G","Interpret a fall-of-potential curve and recognize an invalid plateau.",[],""]
+   ]],
+   ["Utility and facility applications","8–12",[
+    ["Lightning protection","L","Relate shielding and insulation levels. Add a complete protection-zone case.",["27.17","27.9"],""],
+    ["Surge protection","P","Compute arrester margin. Separate station insulation coordination from board surge tests.",["27.9","22.4"],""],
+    ["Lighting","D","Find mean illuminance on a work plane. Extend to maintenance and utilization factors.",[],"light"],
+    ["Demand and energy","D","Distinguish interval demand from energy. Add tariffs, diversity and load factors.",[],"demand"],
+    ["Grounding and bonding","L","Study station ground grids. Add facility bonding paths and supplied touch-voltage data.",["27.9","27.14"],""]
+   ]],
+   ["Electrical safety","10–15",[
+    ["Installation rules","G","Practice finding the applicable wiring and installation requirements by edition.",[],""],
+    ["Classified areas","G","Work through material, location and equipment classifications using the listed references.",[],""],
+    ["Special occupancies","G","Compare requirements for a normal supply and a required emergency system.",[],""],
+    ["Shock and thermal hazards","L","Review exposure concepts. Add edition-specific questions about shock and arc hazards.",["27.14","27.19"],""]
+   ]],
+   ["Circuit calculations","10–15",[
+    ["Three-phase networks","P","Solve a balanced load. Add phase imbalance and neutral current.",["f10","27.1"],""],
+    ["Sequence networks","P","Calculate a ground fault. Compare line-to-line faults and grounding assumptions.",["27.4"],""],
+    ["Per-unit quantities","P","Calculate base current, then move transformer impedance to a common base.",["27.1","27.3"],""],
+    ["Phasor diagrams","L","Study displacement angle and vector groups. Draw line-to-neutral and line-to-line vectors.",["27.0","27.3"],""],
+    ["Single-phase AC","P","Resolve apparent power into real and reactive parts.",["27.0"],""],
+    ["DC network analysis","D","Solve node voltages. Add a dependent source and confirm power balance.",[],"nodes"]
+   ]],
+   ["Conversion and control hardware","5–8",[
+    ["Conversion and drives","P","Work DC conversion and inverter loss examples. Extend to grid inverter behavior and AC drives.",["13.2","26.1","27.22"],""],
+    ["Relay and ladder logic","L","Trace a protective command. Add seal-in contacts, interlocks and Boolean rungs.",["27.8","27.24"],""]
+   ]],
+   ["Machines","5–8",[
+    ["Motor and generator types","D","Calculate slip, then compare torque, excitation and speed across machine types.",[],"slip"],
+    ["Starting a motor","G","Compare starting torque, inrush and bus sag for different starting methods.",[],""]
+   ]],
+   ["Power equipment","8–12",[
+    ["Transformers","P","Use nameplate impedance and explain parallel load division.",["27.3"],""],
+    ["Shunt capacitors","P","Calculate compensation at one operating point. Add switching and resonance checks.",["27.10"],""],
+    ["Storage","P","Compare pack voltage, energy and power. Extend to grid-scale storage and ultracapacitors.",["15.7","25.2"],""],
+    ["Renewable sources","P","Calculate PV operating power. Add a wind power curve and inverter limits.",["25.11","27.12"],""],
+    ["Equipment testing","L","Distinguish commissioning evidence from transformer ratio, polarity and loss tests.",["27.24","27.3"],""]
+   ]],
+   ["Network studies","8–12",[
+    ["Feeder drop","P","Trace load and impedance in the feeder model. Add a mixed-load branch calculation.",["27.10"],""],
+    ["Voltage support","P","Explain reactive support at a weak bus. Extend to regulator tap settings.",["27.5","27.10"],""],
+    ["Power factor","P","Calculate the compensation required for a specified displacement factor.",["27.10"],"kvar"],
+    ["Power quality","L","Distinguish displacement and distortion. Add harmonic spectra, sags and unbalance.",["27.0","13.8"],""],
+    ["Short-circuit current","P","Compare three-phase duty with sequence-network faults.",["27.3","27.4"],""],
+    ["Winding connections","L","Trace the phase shift and zero-sequence path. Add an independent vector-group problem.",["27.3"],""],
+    ["Load flow","P","Compute a lossless transfer and screen contingencies. Add a full AC iteration with reactive limits.",["27.5","27.22"],""],
+    ["Stability","P","Check the initial frequency slope. Add a clearing-time stability case.",["27.6","27.22"],""]
+   ]],
+   ["System protection","10–15",[
+    ["Overcurrent","P","Check pickup and time curves against load and fault range.",["27.7","27.23"],""],
+    ["Protective relays","P","Calculate distance reach and assess differential restraint and pilot logic.",["27.8","27.23"],""],
+    ["Fault-interrupting devices","L","Compare breakers, fuses and reclosers. Add interrupting ratings and fuse selection.",["27.9","27.10"],""],
+    ["Coordination","P","Check grading over a current range. Add a multi-device curve with tolerances.",["27.7","27.23"],""]
+   ]]
+  ]},
+ "ecc":{"name":"PE Electronics, Controls, and Communications","short":"Electronics","effective":"April 2026","questions":85,"url":"https://ncees.org/wp-content/uploads/2025/10/PE-Electrical_ECC_April_2026.pdf","advice":"Use the circuit and feedback problems first. Give extra time to communication systems, digital control and electromagnetic exposure.",
+  "groups":[
+   ["Circuit design and analysis","10–15",[
+    ["Passive and active parts","P","Choose bias and filter components under explicit assumptions.",["2.3","5.5"],""],
+    ["DC equivalents","D","Determine a source model, then repeat with a dependent source.",[],"source"],
+    ["AC circuits","P","Work impedance and phasor problems. Add a multi-node AC network.",["21.1","27.0"],""],
+    ["Transients","P","Check settling and startup against initial conditions.",["8.5","14.8"],""],
+    ["Batteries","P","Estimate capacity and runtime under a specified load.",["15.7","18.1"],""]
+   ]],
+   ["Measurement systems","5–8",[
+    ["Transducers","P","Measure a bridge or temperature sensor and account for excitation.",["18.3","18.7"],""],
+    ["Operational amplifiers","P","Choose gain and estimate input-referred errors.",["2.2","1.5"],""],
+    ["Instrument design","P","Work through acquisition and conversion. Extend to a calibration uncertainty budget.",["25.15","26.6"],""]
+   ]],
+   ["Safety and reliability","5–8",[
+    ["Failure limits","P","Check a transient against device ratings and protection limits.",["6.16","24.2"],""],
+    ["Field exposure","G","Compare supplied exposure data with the appropriate reference. EMC limits answer a different question.",[],""],
+    ["Electrical protection","L","Study insulation and measurement categories. Add a complete isolation design review.",["29.4","27.19"],""],
+    ["Reliability","P","Use failure rates and tolerances. Add repairable systems and redundancy.",["11.12","11.15"],""]
+   ]],
+   ["Signal processing","5–8",[
+    ["Sampling","P","Locate folded frequency and calculate prefilter rejection.",["f8","17.9"],""],
+    ["Transforms","L","Connect poles to frequency response. Add Fourier, Laplace and z-domain conversions.",["3.3","22.6"],""],
+    ["Conversion","P","Calculate converter resolution and quantization limits.",["17.1","17.2"],""],
+    ["Digital and analog filtering","D","Step through a recursive filter. Compare with an analog design in lesson 2.3.",[],"filter"],
+    ["Signal chain design","P","Budget bandwidth and acquisition. Add a multirate design case.",["17.9","26.6"],""]
+   ]],
+   ["Digital systems","7–11",[
+    ["Combinational functions","D","Minimize a truth table. Add hazards and gate-level timing.",[],"logic"],
+    ["Sequential logic","D","Size a state register. Derive the next-state logic and check reset.",[],"states"],
+    ["Logic devices","P","Calculate noise margin and energy per transition.",["19.1","6.10"],""],
+    ["Programmable controllers","L","Program a timer. Add programmable logic design and PLC execution.",["timer","18.5"],""]
+   ]],
+   ["Fields and optical links","5–8",[
+    ["Material parameters","L","Relate dielectric and magnetic properties to propagation. Add a material-boundary calculation.",["29.2","27.17"],""],
+    ["Wave propagation","P","Calculate wavelength and compare line loss. Add polarization and reflection at a boundary.",["21.11","30.1"],""],
+    ["Compatibility","P","Test shielding, return paths and surge assumptions.",["22.4","22.6","14.3"],""],
+    ["Lines and waveguides","P","Check mismatch and shielding apertures. Add guided modes and cutoff.",["21.6","22.1"],""],
+    ["Antenna systems","P","Calculate wavelength and sensitivity. Combine gain, range and polarization losses.",["21.11","21.7"],""],
+    ["Optical links","D","Close a fiber power budget. Add dispersion and receiver overload.",[],"fiber"]
+   ]],
+   ["Electronic hardware","6–9",[
+    ["Semiconductor devices","P","Predict bias and gain. Compare small- and large-signal operation.",["5.5","6.8","4.2"],""],
+    ["Supply conversion","P","Check ripple and duty at operating limits.",["13.2","14.4"],""],
+    ["Power amplification","P","Calculate load drive, compression and dissipation.",["16.8","21.3"],""]
+   ]],
+   ["Circuit behavior","7–11",[
+    ["Device models","P","Relate a bias point to incremental parameters and model limits.",["5.1","6.1"],""],
+    ["Networks and filters","P","Select a pole or matching network and check the load.",["2.3","21.5"],""],
+    ["Nonlinearity","P","Work comparator hysteresis and nonlinear transfer problems.",["2.4","2.6"],""],
+    ["Frequency response","P","Locate poles and compare exact and asymptotic response.",["5.15","3.3"],""],
+    ["Time-domain response","P","Calculate a settling or switching interval.",["8.5","6.12"],""],
+    ["Dissipation","P","Translate loss into a temperature rise and test assumptions.",["10.7","6.17"],""]
+   ]],
+   ["Feedback systems","8–12",[
+    ["Signal paths","P","Reduce feedback and check signs. Add a multi-loop signal-flow graph.",["3.1","3.2"],""],
+    ["Characteristic roots","P","Relate the closed-loop equation to the locus of poles.",["3.10"],""],
+    ["Frequency-domain control","P","Check margins and crossover for a loop.",["3.3","3.4"],""],
+    ["Time response","P","Estimate overshoot from damping and compare settling.",["3.4","11.7"],""],
+    ["Stability tests","P","Practice Nyquist and root locus. Add transport delay and polynomial tests.",["3.9","3.10"],""],
+    ["Digital control","L","Review sampling delay. Add discrete compensation and unit-circle stability.",["13.14","26.8"],""]
+   ]],
+   ["Modulation","4–6",[
+    ["Analog modulation","P","Calculate AM sidebands. Add FM deviation and phase modulation.",["f13","2.13"],""],
+    ["Digital modulation","D","Count bits per symbol. Add phase decisions and error probability.",[],"qam"]
+   ]],
+   ["Noise and interference","4–6",[
+    ["Noise budgets","P","Compare noise density, noise figure and quantization limits.",["21.7","17.2"],""],
+    ["Interference","P","Diagnose an interferer and compute mixing products.",["23.10","21.8"],""],
+    ["Error control","D","Use minimum distance to distinguish guaranteed detection from correction.",[],"code"]
+   ]],
+   ["Communication systems","4–6",[
+    ["Wired channels","P","Work line and channel budgets. Add end-to-end throughput.",["20.5","30.5"],""],
+    ["Wireless channels","P","Check receiver architecture and antenna length. Add fading statistics.",["21.10","21.11"],""],
+    ["Channel access","G","Compare time slots, contention and wavelength sharing.",[],""],
+    ["Traffic capacity","G","Distinguish offered load, blocking probability and queue delay.",[],""]
+   ]]
+  ]},
+ "computer":{"name":"PE Computer Engineering","short":"Computer","effective":"October 2025","questions":85,"url":"https://ncees.org/wp-content/uploads/2025/01/FINAL_PE-Electrical_Computer_Oct_2025.pdf","advice":"Start with architecture and network design. Board interfaces are a strength. Operating systems, software tools and verification need separate practice.",
+  "groups":[
+   ["Data formats","7–11",[
+    ["Binary values","D","Interpret a signed word. Add fixed-point scaling and floating-point error.",[],"signed"],
+    ["Character sets","G","Compare byte counts and representation across ASCII and Unicode encodings.",[],""],
+    ["Data encoding","L","Compare pulse-amplitude symbol mappings. Add reversible code conversions.",["30.2"],""],
+    ["Detecting and correcting errors","D","Apply Hamming distance. Extend to constructing codewords and parity checks.",[],"code"],
+    ["Compression","G","Compare lossless representations, expected length and reconstruction loss.",[],""]
+   ]],
+   ["Computer architecture","12–18",[
+    ["Processor organization","L","Trace a register write. Add datapath, interrupts, buses and power states.",["timer","19.4"],""],
+    ["Embedded interfaces","P","Program a peripheral and budget interface timing. Add recovery from faults.",["timer","20.1"],""],
+    ["System architecture","L","Start with platform power and reliability. Add distributed processing and availability.",["25.5","11.12"],""],
+    ["Memory hierarchy","D","Calculate hit and miss latency. Add mapping, translation and redundant storage.",[],"cache"],
+    ["Execution performance","D","Compute run time from a measured instruction mix. Add speedup and multicore limits.",[],"cpi"]
+   ]],
+   ["System software","9–14",[
+    ["Operating systems","G","Study processes, memory protection, scheduling and device services.",[],""],
+    ["Real-time tasks","D","Check a preempted job against its deadline. Add blocking and priority inversion.",[],"schedule"],
+    ["Virtual machines and containers","G","Distinguish isolation boundaries, overhead and resource limits.",[],""],
+    ["Interrupts and exceptions","L","Bound one interrupt. Add context save, masking, exceptions and nesting.",["f17","timer"],""],
+    ["Firmware","L","Configure a peripheral and study watchdogs. Add reset vectors, startup and boot handoff.",["timer","9.12"],""]
+   ]],
+   ["Software development","8–12",[
+    ["Design methods","L","Relate a requirement to state behavior. Add software architecture and fault containment.",["11.16","15.6"],""],
+    ["Software quality","L","Use fault isolation and acceptance evidence. Add software reviews and regression strategy.",["24.10","27.24"],""],
+    ["Algorithms and synchronization","P","Trace a loop. Add data structures, protocols and synchronization invariants.",["f17"],""],
+    ["Development tools","G","Practice interpreting a debugger trace, a build report and static analysis.",[],""],
+    ["Machine learning","G","Compare training and validation data, confusion matrices and inference limits.",[],""]
+   ]],
+   ["Digital design","8–12",[
+    ["Memory devices","L","Count addresses. Add SRAM, DRAM and nonvolatile device timing.",["f16"],""],
+    ["Standard logic blocks","G","Assemble multiplexers, encoders, adders, storage elements and an ALU.",[],""],
+    ["Custom and programmable logic","G","Practice an HDL design, synthesis resources and programmable logic trade-offs.",[],""],
+    ["Logic functions and buses","D","Reduce a Boolean function. Add tri-state ownership and sequential behavior.",[],"logic"],
+    ["Synchronous and asynchronous logic","L","Study clock crossings. Add asynchronous state transitions and hazard-free logic.",["9.10","20.12"],""],
+    ["Testability","G","Compare scan, built-in test, fault coverage and production test time.",[],""],
+    ["Digital system integration","L","Study FPGA supply and bus handoff. Add interface contracts and top-level verification.",["18.5","20.11"],""]
+   ]],
+   ["Digital hardware","8–12",[
+    ["Semiconductor fundamentals","P","Relate device operation to inverter behavior.",["6.1","6.10"],""],
+    ["Operating margins","P","Check drive, loading and noise limits. Add thermal corners.",["19.1","19.4"],""],
+    ["Interfacing measurements","P","Size a signal path and estimate conversion error.",["17.2","18.7"],""],
+    ["Hardware implementation","P","Compare CMOS switching and differential buses. Add current-mode logic.",["6.10","20.9","20.6"],""],
+    ["Timing and synchronization","P","Budget a clock path and study metastability. Add handshake timing.",["9.10","f15","20.2"],""]
+   ]],
+   ["Networked systems","11–17",[
+    ["Network engineering","L","Trace switching and endpoint evidence. Add architecture, addressing, redundancy and test planning.",["f14","27.24"],""],
+    ["Defensive system design","G","Assess access control, segmentation, monitoring and recovery in a design review.",[],""]
+   ]],
+   ["Quality processes","7–11",[
+    ["Requirements","P","Turn requirements into acceptance criteria and rank design options.",["11.16"],""],
+    ["Test planning and reviews","L","Build a test matrix with conditions, expected values, owners and review gates.",["27.24","24.14"],""],
+    ["Verification and validation","L","Trace measurements to requirements. Add assertions, coverage and a user acceptance case.",["limit","11.16","27.24"],""]
+   ]]
+  ]}
+};
+// Each original problem is [title, question, unit, answer, absolute tolerance, hint, solution, source, URL].
+const examProblems={
+ "count":["Pairwise validation","A test rack has eight distinct boards. A test compares two different boards at a time. How many runs cover every unordered pair once?","runs",28,0,"Count the ordered pairs, then ask how many times you counted the same comparison.","There are 8 choices for the first board and 7 for the second. Swapping the boards gives the same comparison, so 8 × 7 / 2 = 28 runs. If each board could play a different role, such as sender and receiver, there would be 56 ordered tests.","MIT · Counting","https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/d9b5409a84567a002ebecf3b188dd2c7_MITRES_6_012S18_L04.pdf#page=5"],
+ "retry":["Retest a failing device","Each measurement has a 5% chance of a false failure. A good unit is rejected only if two independent measurements both fail. What percentage of good units are rejected?","%",0.25,0.0001,"Convert percentages to fractions before multiplying. Check that the second error is independent.","The probability is 0.05 × 0.05 = 0.0025. Multiplying by 100 gives 0.25%. A persistent fixture offset can affect both readings, so independence needs evidence before applying this model to test data.","MIT · Independence","https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/b252f66a64dfdfeba5387696f78c1039_MITRES_6_012S18_L03AS.pdf#page=7"],
+ "nodes":["Solve two coupled nodes","A 14 V source feeds A through 1 kΩ. A also connects to ground through 1 kΩ and to B through 1 kΩ. B connects to ground through 2 kΩ. All voltages use that same ground. What is the voltage at B?","V",4,0.001,"Sum currents leaving each node. In volts and kilohms the equations give milliamps.","At A, (A − 14) + A + (A − B) = 0. At B, (B − A) + B/2 = 0. The second equation gives A = 1.5B. Substituting into 3A − B = 14 gives B = 4 V and A = 6 V. The source supplies 8 mA, split into 6 mA and 2 mA.","MIT · Node and mesh methods","https://ocw.mit.edu/courses/6-071j-introduction-to-electronics-signals-and-measurement-spring-2006/9d19116cbabeada1c98004a4367a0ee0_nodal_mesh_methd.pdf#page=1"],
+ "source":["Change the source model","An ideal 12 V supply drives a 3 kΩ resistor into a port. A 6 kΩ resistor joins that port to ground. What current would the Norton equivalent deliver into an ideal short across the port? Work on paper.","mA",4,0.001,"Find the unloaded divider voltage and the resistance seen at the port with the ideal source set to zero.","The Thévenin voltage is 12 × 6 / (3 + 6) = 8 V. Setting the ideal voltage source to zero puts 3 kΩ and 6 kΩ in parallel, giving 2 kΩ. The equivalent current is 8 V / 2 kΩ = 4 mA. The short bypasses the 6 kΩ resistor, which gives the same result directly.","Michigan State · Circuit analysis","https://www.maec.msu.edu/application/files/8017/1923/9648/Tech_Note_230_Advanced_Circuit_Analysis.pdf#page=11"],
+ "filter":["Trace a digital filter","A filter uses y[n] = 0.25x[n] + 0.75y[n−1]. The previous output y[−1] is zero. A unit step starts at n = 0. What is y[2]?","unitless",0.578125,0.0005,"The first update is at zero. Include three updates to reach sample two.","The sequence starts at 0.25, then 0.4375, then 0.578125. As a cross-check, the distance to the final value of 1 shrinks by a factor of 0.75 each time. After three updates the output is 1 − 0.75³.","DSP Guide · Single-pole filters","https://www.dspguide.com/ch19/2.htm"],
+ "slip":["Compare rotor and field speed","A four-pole induction motor on a 60 Hz source turns at 1,746 rpm. What is its slip as a percentage of synchronous speed?","%",3,0.001,"Synchronous speed in rpm is 120 times electrical frequency divided by the number of poles.","The field turns at 120 × 60 / 4 = 1,800 rpm. The rotor falls behind by 54 rpm. Divide by the field speed, 54 / 1,800 = 0.03, or 3%. Dividing by rotor speed changes the definition.","University of Utah · Induction motors","https://my.ece.utah.edu/~ece3600/Notes_Induction_Motors_S23.pdf#page=1"],
+ "qam":["From symbols to payload","A 16-QAM link sends 2 million symbols per second with a 3/4 code rate. Quadrature amplitude modulation (QAM) uses one of 16 signal points per symbol. Ignore pilots, framing and retransmissions. What information rate remains?","Mbit/s",6,0.001,"How many bits distinguish 16 points? The code rate gives the information fraction.","Four bits select one of 16 points because 2⁴ = 16. At 2 million symbols per second that is 8 Mbit/s of coded bits. The information share is 8 × 3/4 = 6 Mbit/s. Pilots and headers would reduce payload further.","WPI · Wireless transmission","https://web.cs.wpi.edu/~emmanuel/courses/cs525m/S06/slides/wireless_transmission.pdf#page=29"],
+ "layers":["Which layer makes the decision?","A conventional Ethernet bridge forwards a frame using its destination MAC address. Which numbered layer of the seven-layer OSI model makes that forwarding decision?","layer",2,0,"The physical layer carries signals. The next layer interprets frames.","The data link layer is layer 2. An Ethernet frame carries the MAC addresses used to select a port. A router instead makes its IP forwarding decision at layer 3, the network layer.","Cloudflare · Network layers","https://developers.cloudflare.com/fundamentals/reference/network-layers/"],
+ "signed":["Decode a signed register","A sensor returns the eight-bit word 1110 1100. Its data sheet specifies two’s complement with one count per unit. What signed number does the word represent?","counts",-20,0,"The most significant bit has weight −128. All other bit weights stay positive.","The set bits sum to −128 + 64 + 32 + 8 + 4 = −20. Another check starts with the unsigned value 236. Since the sign bit is set, subtract 256 to get −20.","Computation Structures · Information","https://computationstructures.org/notes/information/notes.html"],
+ "logic":["Reduce a logic equation","For inputs A, B, C in that order, an output is one only for 100, 101, 110 and 111. How many input literals remain in its shortest sum-of-products expression? A literal is a variable or its complement.","literals",1,0,"Group the four ones on a Karnaugh map. Which input is unchanged?","For each value of B and C, the output is 1 exactly when A is 1. The four-cell group removes B and C. The result is F = A, with one literal. A single zero in that group would invalidate the reduction.","Computation Structures · Combinational logic","https://computationstructures.org/lectures/combinational/combinational.html"],
+ "states":["Size a state register","A synchronous controller has nine distinct reachable states. With ordinary binary state encoding, what is the minimum number of one-bit flip-flops needed just to store its state?","flip-flops",4,0,"Find the smallest whole number b for which 2 raised to b is at least nine.","Three bits provide only eight codes. Four give sixteen, leaving seven unused codes. Define recovery from unused states in a real design. A one-hot design would allocate nine state bits.","Computation Structures · State machines","https://computationstructures.org/notes/fsms/notes.html"],
+ "light":["Light on the work plane","A total of 9,600 lumens reaches a 24 m² work plane after all losses. What is the average illuminance?","lx",400,0.01,"One lux is one lumen per square metre. Use the light reaching the surface.","Divide the incident luminous flux by area. The mean is 9,600 / 24 = 400 lx. This number alone cannot tell you the minimum at a workstation or the uniformity across the room.","NIST · Lux","https://www.nist.gov/glossary-term/26871"],
+ "demand":["Read a demand interval","During one fixed 15-minute billing interval, a site draws 600 kW for 5 minutes and 150 kW for 10 minutes. Find the average demand for that interval.","kW",300,0.01,"Compute energy in kWh, then divide by the duration in hours.","Energy is 600 × 5/60 + 150 × 10/60 = 75 kWh. Over 0.25 h the average is 300 kW. This is a single interval. Finding the billed demand also requires the tariff and the other intervals.","Oak Ridge · Electricity bills","https://info.ornl.gov/sites/publications/Files/Pub152386.pdf#page=12"],
+ "kvar":["Correct displacement power factor","A balanced sinusoidal load takes 500 kW at 0.80 lagging power factor. Keeping real power fixed, what magnitude of capacitive reactive power raises it to 0.95 lagging? Round to one decimal place.","kvar",210.7,0.051,"For each power factor, compute Q = P tan(arccos PF). The capacitor supplies the difference.","Initial reactive power is 375 kvar. The target is about 164.34 kvar. Compensation is 375 − 164.34 ≈ 210.7 kvar. This ideal calculation omits harmonics and switching constraints. Actual bank selection needs a system study.","US DOE · Motor systems","https://www.energy.gov/sites/prod/files/2014/04/f15/amo_motors_guidebook_web.pdf#page=127"],
+ "fiber":["Close a fiber link budget","The worst-case launch power is −3 dBm and receiver sensitivity is −18 dBm. The link has 12 km at 0.35 dB/km, two mated connector pairs at 0.5 dB each and four splices at 0.1 dB each. Reserve 3 dB for aging and repairs. What margin remains?","dB",6.4,0.01,"Subtract dBm levels to find the budget in dB. Subtract every loss and the reserve once.","The budget is −3 − (−18) = 15 dB. Physical losses total 4.2 + 1 + 0.4 = 5.6 dB. The margin after reserve is 15 − 5.6 − 3 = 6.4 dB. Also check maximum received power and dispersion separately.","Fiber Optic Association · Loss budgets","https://www.thefoa.org/tech/lossbudg.htm"],
+ "code":["Guarantee error correction","The minimum Hamming distance of a binary block code is 5. Hamming distance counts the bit positions where two codewords differ. How many arbitrary bit errors in one word can a nearest-codeword decoder always correct?","errors",2,0,"Two error neighborhoods of radius t must remain disjoint, so 2t must be less than the minimum distance.","The largest integer with 2t below 5 is 2. A received word within two flips of the transmitted word is at least three away from any other codeword. For detection alone, as many as four flipped bits are guaranteed detectable.","Computation Structures · Error control","https://computationstructures.org/lectures/index.html"],
+ "cache":["Budget a cache miss","A memory lookup always costs 2 ns. A miss adds 60 ns after that lookup. The cache hit rate is 95%. What is the average access time?","ns",5,0.001,"Only misses pay the additional penalty. The hit time applies to every access.","The miss fraction is 0.05. Average latency is 2 + 0.05 × 60 = 5 ns. Equivalently, weight 2 ns hits and 62 ns misses. A miss time quoted as a total would require different arithmetic.","Computation Structures · Memory hierarchy","https://computationstructures.org/lectures/caches/caches.html"],
+ "cpi":["Estimate execution time","A processor executes 12 million instructions at 600 MHz. Three quarters take one cycle each and the rest take five cycles each. Assume no overlap or additional stalls. How long does the run take?","ms",40,0.001,"Weight cycles per instruction by how often each class runs, then divide total cycles by cycles per second.","Average cycles per instruction are 0.75 × 1 + 0.25 × 5 = 2. The run takes 24 million cycles at 600 million cycles per second, or 0.04 s = 40 ms. A clock frequency alone cannot determine execution time.","Computation Structures · Processor performance","https://computationstructures.org/lectures/lectures.pdf#page=351"],
+ "schedule":["Check a preempted task","One processor runs the highest-priority ready job. A low-priority job released at t = 0 needs 7 ms of CPU time. Higher-priority jobs arrive at 2 ms and 7 ms and each needs 2 ms. Ignore switching overhead and blocking. When does the first job finish?","ms",11,0.001,"Track time actually spent executing the first job. A release at 7 ms still preempts it.","The first job runs from 0 to 2 ms and from 4 to 7 ms, completing 5 ms of work. The second interruption occupies 7 to 9 ms. Two more milliseconds finish the job at 11 ms, one millisecond late for a 10 ms deadline.","FreeRTOS · Scheduling","https://www.freertos.org/Documentation/02-Kernel/02-Kernel-features/01-Tasks-and-co-routines/04-Task-scheduling/"]
+};
+const evidenceLabels={P:"Course practice",D:"Starter only",L:"Related material",G:"Gap"};
+const examText=s=>String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
+const examExternal=(url,text)=>'<a target="_blank" rel="noopener noreferrer" href="'+examText(url)+'">'+examText(text)+'&nbsp;↗</a>';
+function starterProblem(id){
+ const [title,question,unit,,,hint,solution,label,url]=examProblems[id];
+ return '<details class="starter24"><summary>Try it · '+examText(title)+'</summary><p>'+examText(question)+'</p>'+
+ '<form data-exercise="'+id+'"><label><span>Answer ('+examText(unit)+')</span><input type="text" inputmode="text" autocomplete="off" maxlength="32" placeholder="Number only"></label>'+
+ '<button type="submit" class="eprimary">Check</button><output aria-live="polite"></output></form>'+
+ '<details><summary>Hint</summary><p>'+examText(hint)+'</p></details>'+
+ '<details><summary>Worked solution</summary><p>'+examText(solution)+'</p>'+examExternal(url,label)+'</details></details>';
+}
+function starterResult(id,entry){
+ const [,,,answer,tolerance]=examProblems[id];
+ const raw=entry.trim().replace(/^−/,"-");
+ if(!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(raw)||!Number.isFinite(Number(raw)))return ["empty","Enter a number in the unit shown."];
+ if(Math.abs(Number(raw)-answer)>tolerance+1e-12)return ["retry","Try again. Check the units or open the hint."];
+ return ["pass","Correct. Open the worked solution to check your method."];
+}
+host.addEventListener("submit",event=>{
+ const form=event.target;
+ if(!form.matches("form[data-exercise]"))return;
+ event.preventDefault();
+ const [result,message]=starterResult(form.dataset.exercise,form.querySelector("input").value);
+ const output=form.querySelector("output");
+ output.dataset.result=result;
+ output.textContent=message;
+});
+function extraFE(i){
+ const ids=new Set(examTargets.fe.groups[i][2].map(row=>row[4]).filter(Boolean));
+ return ids.size?'<section class="extra24"><h3>More practice</h3>'+Array.from(ids,starterProblem).join("")+'</section>':"";
+}
+function examEvidence(key){
+ if(/^f\d+$/.test(key))return '<a href="#study/fe/'+key.slice(1)+'">FE '+key.slice(1)+' · '+feTopics17[Number(key.slice(1))-1][0]+'</a>';
+ if(Object.hasOwn(units,key))return '<a href="#study/sample/'+key+'">Guided lab · '+unitName(key)+'</a>';
+ return chapter(key);
+}
+function examRow(group,row,index){
+ const [skill,kind,next,links,drill]=row;
+ const code=(group+1)+String.fromCharCode(65+index);
+ return '<li data-kind="'+kind+'" data-code="'+code+'"><div class="status24"><span>'+code+'</span>'+evidenceLabels[kind]+'</div>'+
+ '<div><h3>'+examText(skill)+'</h3><p>'+examText(next)+'</p>'+links.map(examEvidence).join("")+(drill?starterProblem(drill):"")+'</div></li>';
+}
+function examList(){
+ const key=state.exam,spec=examTargets[key],all=spec.groups.flatMap(g=>g[2]);
+ const counts=Object.entries(evidenceLabels).map(([k,v])=>'<span><b>'+all.filter(row=>row[1]===k).length+'</b> '+(k==="G"?"Gaps":v)+'</span>').join("");
+ const coverage=spec.groups.map(([area,range,rows],i)=>{
+ const gap=rows.filter(row=>row[1]==="G").length;
+ return '<details class="area24"'+(i===0?" open":"")+'><summary><b>'+(i+1)+'. '+examText(area)+'</b><span>'+range+' questions'+(gap?' · '+gap+(gap===1?' gap':' gaps'):'')+'</span></summary>'+
+ '<ul>'+rows.map((r,j)=>examRow(i,r,j)).join("")+'</ul></details>';
+ }).join("");
+ const codes=key!=="power"?"":'<details class="sources24"><summary>Power exam code editions · 6 references</summary>'+
+ '<p>Practice finding the relevant chapter in the edition specified for your exam. The grid lessons do not cover all six books. Check the rules adopted for the project separately when working in the field.</p>'+
+ '<ul><li>NFPA 70 (2020) · installations</li><li>NFPA 70E (2021) · electrical workplace safety</li><li>ANSI C2 (2017) · National Electrical Safety Code</li>'+
+ '<li>NFPA 497 (2021) · flammable gases, vapors and liquids</li><li>NFPA 499 (2021) · combustible dusts</li><li>NFPA 30B (2023) · aerosol products</li></ul>'+
+ '<p>For example, where would you start a lookup on combustible dust classification? Use NFPA 499. NFPA 497 addresses a different group of hazards. See '+examExternal(spec.url+"#page=3","NCEES exam references, page 3")+'.</p></details>';
+ return '<section class="exam24">'+crumb("Exam prep","Course coverage")+
+ '<h1>FE and PE study map</h1><nav aria-label="Choose an exam">'+Object.entries(examTargets).map(([id,item])=>'<a href="#study/exams/'+id+'" '+(id===key?'aria-current="page"':'')+'>'+examText(id==="fe"?"FE":"PE "+item.short)+'</a>').join("")+'</nav>'+
+ '<h2>'+examText(spec.name)+'</h2><p class="spec24">'+spec.questions+' questions · Effective '+spec.effective+' · '+examExternal(spec.url,"NCEES specification")+'</p>'+
+ '<p>'+examText(spec.advice)+'</p><div class="counts24">'+counts+'</div>'+
+ '<details class="sources24"><summary>How to read the '+all.length+' objectives</summary>'+
+ '<p>Each number and letter follows the linked specification. The question range applies to the whole numbered area. These are our study notes. The counts describe coverage, never a pass probability.</p>'+
+ '<p><b>Course practice</b> links to a problem, prediction or quick check with feedback on at least one part of the objective. <b>Starter only</b> offers an introductory problem here. <b>Related material</b> gives context where we found no matching practice. <b>Gap</b> means we found no focused lesson or exercise.</p>'+
+ '<p>One exercise can serve multiple objectives and a check can cover only part of a topic. The problem filter shows each exercise here once. Try each problem before opening its solution. These optional drills are unscored and reset when you leave.</p>'+
+ '<p>Reviewed '+examChecked+'. '+(Date.now()-Date.parse(examChecked)>90*864e5?"This review is over 90 days old. ":"")+'Confirm your exam date and edition on the '+examExternal(key==="fe"?"https://ncees.org/exams/fe-exam/":"https://ncees.org/exams/pe-exam/electrical-and-computer/","official exam page")+'.</p></details>'+codes+
+ '<div class="view24"><label><span>Show</span><select id="coverage24"><option value="all">All objectives</option><option value="G">Gaps only</option><option value="L">Related material only</option><option value="D">Starter only</option><option value="P">Course practice</option><option value="drill">Try a problem</option></select></label>'+
+ '<span role="status" id="count24">'+all.length+' objectives</span></div>'+coverage+
+ '<div class="erow">'+go("fe","FE study guide")+go("ref","Quick reference")+'</div>'+handbookLinks()+'</section>';
+}
+function filterExam(value){
+ const drills=new Set();
+ let count=0;
+ for(const group of host.querySelectorAll(".area24")){
+ const rows=Array.from(group.querySelectorAll("li[data-kind]"));
+ let present=false;
+ for(const row of rows){
+ const id=row.querySelector("[data-exercise]")?.dataset.exercise;
+ row.hidden=value==="drill"?(!id||drills.has(id)):value!=="all"&&row.dataset.kind!==value;
+ if(id)drills.add(id);
+ if(!row.hidden){count++;present=true}
+ }
+ group.hidden=!present;
+ group.open=present&&(value!=="all"||count===rows.length);
+ }
+ q("#count24").textContent=count+(value==="drill"?" distinct problems":count===1?" objective":" objectives");
+}
+
 function handbookLinks(){
  const link=(url,label)=>'<a href="'+url+'" target="_blank" rel="noopener noreferrer">'+label+'<span aria-hidden="true"> ↗</span></a>';
  return '<nav class="exam-resources" aria-label="NCEES exam resources">'+
  link("https://help.ncees.org/article/87-ncees-exam-reference-handbooks","FE &amp; PE reference handbooks")+
- link("https://account.ncees.org/reference-handbooks/","Download via MyNCEES")+'</nav>';
+ link("https://account.ncees.org/reference-handbooks/","Download via MyNCEES")+(state.page==="exams"?"":'<a href="#study/exams/fe">FE &amp; PE study map</a>')+'</nav>';
 }
 function handbookGuide(){
  return '<p class="exam-guide">Sign in to MyNCEES for a free copy. For FE Electrical and Computer, choose the <strong>FE Reference Handbook</strong>. For PE, select your exam and check the <a href="https://ncees.org/exams/pe-exam/electrical-and-computer/" target="_blank" rel="noopener noreferrer">PE Electrical and Computer specifications</a> for the applicable codes and standards.</p>';
@@ -444,7 +864,7 @@ function fe17(){
  ''+sessions17()+'<div class="plan17"><div><label class="choose17">Choose a topic<select aria-label="Choose an FE topic" id="feJump17">'+feGroups17.map(([n,a,b])=>'<optgroup label="'+n+'">'+feTopics17.map((t,j)=>j>=a&&j<b?'<option value="'+j+'" '+(j===i?'selected':'')+'>'+(j+1)+'. '+t[0]+'</option>':"").join("")+'</optgroup>').join("")+'</select></label>'+groups17+'<div class="queue17"><span>'+seen+' of '+feTopics17.length+' checks tried</span>'+(review!==undefined?go("fesel-"+review,"Review "+missed.length+" missed"):missed.length?"<span>1 to review</span>":"")+'</div></div>'+details+'</div>';
 }
 
-const defaultState=()=>({page:"goals",caseValues:caseSettings(),caseOpen:-1,quiz18:-1,legend18:false,plan18:false,tryHz:1000,pace:3,fid:0,feVersion:feSpec17.id,fans:feTopics17.map(()=>-1),axis:0,family:"silicon",filter:"",chosen:"perf",review:"",progress:{},done:[],unit:"chip",unitTab:0,from:"",returnPractice:false,browse:0,field:1,tab:0,topic:"",mode:0,r:10,c:22,f:1000,marked:["ohm","power"],scope:defaultScope(),compact:false,entry:"10.1",lastModule:0,range17:0});
+const defaultState=()=>({page:"goals",exam:"fe",caseValues:caseSettings(),caseOpen:-1,quiz18:-1,legend18:false,plan18:false,tryHz:1000,pace:3,fid:0,feVersion:feSpec17.id,fans:feTopics17.map(()=>-1),axis:0,family:"silicon",filter:"",chosen:"perf",review:"",progress:{},done:[],unit:"chip",unitTab:0,from:"",returnPractice:false,browse:0,field:1,tab:0,topic:"",mode:0,r:10,c:22,f:1000,marked:["ohm","power"],scope:defaultScope(),compact:false,entry:"10.1",lastModule:0,range17:0});
 let state=defaultState(),answer=-1,key=false,menu=false;
 // The course router owns lesson URLs. The workbench owns #study/... views.
 // Store progress once. The history entry contains only the view a reader left.
@@ -454,7 +874,7 @@ const inReader=()=>document.body.classList.contains("reading-course");
 function routeKey(s){
  if(s.page==="outline")return "module-"+s.entry.replace(".","/lesson-");
  if(s.page==="path")return "path";
- const id=({fe:s.fid+1,field:s.field+1,sample:s.unit,ref:s.topic,
+ const id=({exams:s.exam,fe:s.fid+1,field:s.field+1,sample:s.unit,ref:s.topic,
  role:s.chosen,prep:s.chosen,work:s.chosen,family:s.family})[s.page];
  return "study/"+s.page+(id?"/"+id:"");
 }
@@ -533,6 +953,7 @@ function openLocation(hash){
  if(page==="field")change.field=Number(id)-1;
  if(page==="family")change.family=id;
  if(page==="ref")change.topic=id||"";
+ if(page==="exams")change.exam=id;
  if(["role","prep","work"].includes(page))change.chosen=id;
  if(page==="sample"||page==="lesson")Object.assign(change,{unit:id||"rc",unitTab:0,tab:0,from:"",returnPractice:false});
  next=decode18({...state,...change});
@@ -572,7 +993,8 @@ let routing=false,shown="",atHome=false;
 window.EEStudy={route,start};
 function decode18(o){
  const s=defaultState(),all=["rc",...Object.keys(units)];
- if(["goals","path","fe","scope","tuned","outline","learn","lesson","courses","search","field","paths","role","sample","compare","practice","family","work","prep","ref"].includes(o.page))s.page=o.page;
+ if(["goals","path","fe","scope","tuned","outline","learn","lesson","courses","search","field","paths","role","sample","compare","practice","family","work","prep","ref","exams"].includes(o.page))s.page=o.page;
+ if(typeof o.exam==="string"&&Object.hasOwn(examTargets,o.exam))s.exam=o.exam;
  if(Number.isInteger(o.field)&&fields[o.field])s.field=o.field;
  s.family="";if(roleFor(o.chosen))s.chosen=o.chosen;
  if(roleFor(o.review))s.review=o.review;
@@ -631,7 +1053,7 @@ const options18=[
  ["courses","courses","Browse subjects","Explore the full catalog","courses"]
 ];
 const option18=k=>options18.find(v=>v[0]===k);
-const defaultGoal18=p=>({paths:"jobs",family:"jobs",compare:"jobs",role:"jobs",prep:"jobs",work:"jobs",fe:"fe",scope:"practice",practice:"practice",ref:"courses",courses:"courses",search:"courses"})[p]||"learn";
+const defaultGoal18=p=>({paths:"jobs",family:"jobs",compare:"jobs",role:"jobs",prep:"jobs",work:"jobs",exams:"fe",fe:"fe",scope:"practice",practice:"practice",ref:"courses",courses:"courses",search:"courses"})[p]||"learn";
 let goal18="",places18={},choosing18=false,origin18=null;
 function place18(s){
  const {progress,done,marked,pace,fans,caseValues,tryHz,...place}=s;
@@ -669,6 +1091,7 @@ function label18(s){
  if(s.page==="lesson")return unitName("rc")+" · "+["Explore","Derivation","Example","Practice","Guided lab"][s.tab];
  if(s.page==="sample")return unitName(s.unit)+" · "+["Concept","Worked example","Guided lab"][s.unitTab];
  if(s.page==="fe")return "FE · "+feTopics17[s.fid][0];
+ if(s.page==="exams")return examTargets[s.exam].name+" · Study map";
  if(s.page==="scope")return (s.scope.kind?"Analog":"Digital")+" scope · "+(s.scope.rf?"Tuned MOSFET":"RC filter");
  if(s.page==="field")return fields[s.field][0];
  if(s.page==="ref"&&s.topic)return book[s.topic][0];
@@ -1486,9 +1909,13 @@ function searchView(){
 function findResults(v,page=0){
  let entries=[["lessonunit-timer","Bare-metal C · Timers and pins","Embedded systems · Guided lab","embedded firmware GPIO peripheral microcontroller programming registers bare metal C interrupt timer divider driver pin mux"],["scope","Oscilloscope techniques","Equipment lab · Learner","scope digital CRT lab trigger volts per division equipment"],["tuned","Single-tuned MOSFET amplifier","Design lab · RF","single tuned design amplifier LC tank Q gain frequency resonance MOSFET tuned bandwidth"],["basics","Voltage and current","First lesson · Circuit analysis","voltage current resistance beginner ohms law basics"],["ac","AC circuits and phasors","Prerequisite · Power systems","phasor phase angles rms power factor"],["compare","Compare grid careers","Career paths · Power systems","compare grid careers"],["courses","Subjects","Curriculum · 18 subjects","subjects engineering foundations"],["lesson","RC low-pass filter","Lesson · Circuit analysis","sine RC time filter example passive"],["practice","Practice","Guided labs within lessons","replay experiments"],["paths","Career paths","By discipline or industry","work career roles industry specialization"],...Object.entries(book).map(([k,t])=>["topic-"+k,t[0],"Reference · "+t[3],t[2]]),...Object.entries({...disciplines,...industries}).map(([k,v])=>["family-"+k,v[0],industries[k]?"Industry":"Discipline",v[1]]),...catalog.map(r=>["open-"+r.id,r.name,"Career path · "+disciplines[r.discipline][0],r.cluster+" "+r.summary+" "+r.ind.map(k=>industries[k][0]).join(" ")]),...fields.map((t,i)=>["field-"+i,t[0],"Subject · "+subjectInfo[i][0],t[1]+" "+subjectInfo[i][2].join(" ")+" "+subjectInfo[i][3].flat().join(" ")+(i===12?" AEP ERCOT NERC protection coordination planning TPL":"")]),...["rc",...Object.keys(units)].map(k=>["repeat-"+k,unitName(k),"Guided lab",k==="rc"?"filter amplitude frequency sine bode gain":units[k][1]])];
  entries.push(["fe","FE Electrical and Computer","Study guide · NCEES","FE exam study guide fundamentals of engineering exam prep"],["ref","FE &amp; PE reference handbooks","NCEES · Official exam resources","handbook reference electrical computer engineering exam free download myncees pdf power electronics controls communications standards"],...feTopics17.map(([n,r,topics],i)=>["fesel-"+i,n,"FE prep · "+r+" questions",topics.replaceAll("|"," ")]),...summaries5);
+ for(const [id,spec] of Object.entries(examTargets)){
+ const terms=spec.groups.map(([name,,rows])=>[name,...rows.map(r=>r[0])].join(" ")).join(" ");
+ entries.push(["exammap-"+id,spec.name,"Study map · Course coverage and problems","ncees exam practice topics gaps specification "+(id==="ecc"?"ecc ":"")+terms]);
+ }
  const compact=t=>t.normalize("NFKC").toLowerCase().replace(/&/g," and ").replace(/[-–—]/g," ").replace(/[’']/g,"").trim().split(/\s+/).join(" ");
  const query=compact(v);
- const alias={"fe":"fe","fe exam":"fe","fe prep":"fe","pe":"ref","pe exam":"ref","handbook":"ref","silicon validation":"family-silicon","post silicon validation":"family-silicon","nerc":"field-12","aep":"family-grid","aerospace":"family-flight","power electronics":"family-conversion","marine":"family-sea","p and c":"open-t1","p c":"open-t1","p&c":"open-t1","protection and control":"open-t1","t planning":"open-t2","tplanning":"open-t2","transmission planning":"open-t2","phasors":"ac","voltage and current":"basics","rc filter":"topic-rc","cutoff":"topic-rc","cutoff frequency":"topic-rc"};
+ const alias={"fe":"fe","fe exam":"fe","fe prep":"fe","pe":"ref","pe exam":"ref","pe power":"exammap-power","pe computer":"exammap-computer","pe ecc":"exammap-ecc","exam coverage":"exammap-fe","study map":"exammap-fe","handbook":"ref","silicon validation":"family-silicon","post silicon validation":"family-silicon","nerc":"field-12","aep":"family-grid","aerospace":"family-flight","power electronics":"family-conversion","marine":"family-sea","p and c":"open-t1","p c":"open-t1","p&c":"open-t1","protection and control":"open-t1","t planning":"open-t2","tplanning":"open-t2","transmission planning":"open-t2","phasors":"ac","voltage and current":"basics","rc filter":"topic-rc","cutoff":"topic-rc","cutoff frequency":"topic-rc"};
  const top=Object.hasOwn(alias,query)?alias[query]:null;
  const phrase=top==="open-t1"?"protection and control":top==="open-t2"?"transmission planning":query;
  const terms=phrase.split(" ").filter(w=>w!=="and");
@@ -1914,6 +2341,7 @@ function render(landing=false){
  switch(state.page){
  case "goals":main.innerHTML=welcome17();paint17();observer.observe(q("#signal17"));break;
  case "fe":main.innerHTML=fe17();break;
+ case "exams":main.innerHTML=examList();break;
 
  case "scope":main.innerHTML=scopePage();arrangeBench17();observer.observe(q(".bench17"));if(state.scope.kind)setupAnalog6();paint5();if(q("#trace5"))observer.observe(q("#trace5"));break;
  case "tuned":main.innerHTML=tunedPage();drawTank();observer.observe(q("#tank-curve5"));observer.observe(q("#tank-net5"));break;
@@ -1970,6 +2398,7 @@ function navigate(a){
  persist();return
  }
  manual17=false;mobileRail=false;
+ if(cmd==="exammap"&&Object.hasOwn(examTargets,arg)){state.page="exams";state.exam=arg}
  if(cmd==="fesel"&&feTopics17[+arg]){state.fid=+arg;state.page="fe";state.plan18=false}
  if(cmd==="feans"){if(state.fans[state.fid]!==-1)return;state.fans[state.fid]=+arg}
  if(cmd==="fetry")state.fans[state.fid]=-1;
@@ -2061,6 +2490,7 @@ document.addEventListener("keydown",e=>{
 });
 host.addEventListener("input",e=>{
  const el=e.target;
+ if(el.closest("form[data-exercise]")){el.form.querySelector("output").textContent="";return}
  if(el.dataset.feControl){adjustCase(el);return}
  if(el.type==="search"){findResults(el.value);return}
  if(el.id==="sweep17"){state.tryHz=el.valueAsNumber;paint17();return}
@@ -2087,6 +2517,7 @@ host.addEventListener("toggle",e=>{
 host.addEventListener("change",e=>{
  const el=e.target;
  if(el.dataset.set||el.dataset.knob||el.dataset.wheel5||el.dataset.stim||el.id==="sweep17")persist();
+ if(el.id==="coverage24"){filterExam(el.value);return}
  if(el.dataset.feControl){adjustCase(el);persist();return}
  if(el.id==="pace17"){
  state.plan18=true;state.pace=Number(el.value);q(".sessions17").outerHTML=sessions17();q(".sessions17").open=true;q("#pace17").focus({preventScroll:true});persist();return
