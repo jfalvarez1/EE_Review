@@ -54,6 +54,48 @@ el('treble').value='120';
 assert.strictEqual(context.calculateToneControl(),null);
 console.log('PASS - Baxandall wipers, feedback, centered inversion and 27 response measurements.');
 
+// Test both the reader's timing table and what our waveform exporter actually sends.
+{
+    const source=fs.readFileSync('lessons/module-16/lesson-04.html','utf8');
+    const netlist=require('./netlist'), spice=require('./export-spice');
+    const [rows]=netlist.tablesIn(source);
+    const deck=rows.map(([ref,what,value,connect])=>{
+        const result=spice.emit({ref,what,value,connect,...netlist.terminals(connect)});
+        assert.deepStrictEqual(result.unsupported,[]);
+        assert.strictEqual(result.lines.length,1);
+        return result.lines[0];
+    });
+    assert.deepStrictEqual(deck.slice(0,2),['VDD vdd 0 DC 12','VSS vss 0 DC -12']);
+    assert.match(deck[2],/^M1 sw gate_h vdd PMOS\b/);
+    assert.match(deck[3],/^M2 sw gate_l vss NMOS\b/);
+    assert.deepStrictEqual(deck.slice(7),['L1 sw filt 22u','C1 filt 0 1u','RSPK filt 0 8']);
+    const pulses=['VGATE_H gate_h vdd','VWINDOW window vss','VMASK gate_l window'].map((pins,i)=>{
+        const line=deck[4+i];
+        assert(line.startsWith(pins+' PULSE('));
+        const [start,level,delay,rise,fall,width,period]=line.match(/PULSE\((.+)\)/)[1].split(' ').map(s=>netlist.magnitude(s));
+        assert(Math.abs(period-1.1e-6)<1e-15 && start===0 && delay===0);
+        return t=>level*Math.max(0,Math.min(1,t/rise,(rise+width+fall-t)/fall));
+    });
+    for(let tick=0;tick<11000;tick++){
+        const t=tick*1e-10,hi=pulses[0](t),lo=pulses[1](t)+pulses[2](t);
+        const ideal=k=>12*Math.min(1,Math.max(0,Math.min(k,5300-k)/20));
+        assert(Math.abs(hi+ideal(tick))<1e-7 && Math.abs(lo-ideal(tick-5500))<1e-7);
+    }
+    const lab=createLessonContext(source), field=id=>lab.document.getElementById('pwd-'+id);
+    const setInputs=(f,sw,m)=>{ field('freq').value=String(f); field('fsw').value=String(sw); field('mod').value=String(m); };
+    setInputs(1000,400,50);
+    for(const code of extractScripts(source)) vm.runInContext(code,lab.context);
+    assert.strictEqual(field('crest').textContent,'75% · 1.875 µs high');
+    assert.strictEqual(field('phase').textContent,'2.03° lag');
+    setInputs(5000,100,90);
+    field('mod')._listeners.get('input').forEach(fn=>fn());
+    assert.strictEqual(field('crest').textContent,'95% · 9.500 µs high');
+    assert.strictEqual(field('phase').textContent,'43.31° lag');
+    assert.strictEqual(field('osr').textContent,'20×');
+    assert.strictEqual(field('fc').textContent,'10 kHz');
+    console.log('PASS - Class D bridge, two 20 ns gaps, crest duty and Butterworth phase.');
+}
+
 // Public lesson views, including panels that stack on a phone.
 {
     const panels = require('./check-study-figures').studyFigures(16, {"5":[1,2],"7":[2,1],"8":[2],"9":[1,1],"10":[2,1],"11":[1,1,2],"12":[2,2],"13":[2,1],"14":[2,1,1]});
