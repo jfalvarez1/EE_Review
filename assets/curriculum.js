@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 30 Modules, 424 Lessons, in teaching order.
+ * 30 Modules, 427 Lessons, in teaching order.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -2628,6 +2628,24 @@ const CURRICULUM = {
                     title: 'How the Power Grid Works in Texas',
                     description: 'Follow a neighborhood from a Texas substation to a meter and replay a feeder fault',
                     topics: ['ERCOT and AEP Texas', 'Transmission planning and N−1', 'Protection and control', 'SCADA and distribution automation']
+                },
+                {
+                    id: 22,
+                    title: 'Transmission planning under NERC and ERCOT standards',
+                    description: 'Review a 138 kV outage, the limiting terminal and a proposed correction at actual voltage',
+                    topics: ['NERC TPL-001 and TPL-008', 'MOD-032 and MOD-033 model validation', 'FAC-008 equipment ratings', 'ERCOT planning criteria']
+                },
+                {
+                    id: 23,
+                    title: 'Relay loadability, coordination and event review',
+                    description: 'Check relay loadability, fault current changes, clearing time and a disturbance record',
+                    topics: ['NERC PRC-023 and PRC-027', 'Protection coordination', 'Breaker duty', 'Misoperations and COMTRADE']
+                },
+                {
+                    id: 24,
+                    title: 'Substation automation and commissioning evidence',
+                    description: 'Trace a signed measurement from the station to SCADA and assemble the acceptance record',
+                    topics: ['NERC TOP, IRO and CIP', 'DNP3 and IEC 61850', 'Station DC, EMC and PCB qualification', 'IEEE 1547 and 2800 interconnection']
                 }
             ]
         },

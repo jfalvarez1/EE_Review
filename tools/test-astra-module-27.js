@@ -113,7 +113,8 @@ const checks = [
     "on or off",
     "IEC 61010-2-030:2023",
     "assumptions aloud",
-    "lossless load split"
+    "lossless load split",
+    "MOD-033-3", "PRC-027-1", "TOP-003-7"
 ];
 const cases = [
     [[0, 1200], [60, 600], [90, 0]], // Real power
@@ -138,6 +139,9 @@ const cases = [
     [[1, 0.852071], [12, 3], [24, 2.666667]], // Power in a model load
     [[0, 0], [30, 500], [90, 1000]], // Peak transfer and actual flow
     [[0, 0], [30, 12], [120, 48]], // MWh interrupted at 24 MW
+    [[120,590.844141],[180,835.579798],[220,1004.241935]], // A on the receiving CT
+    [[7,30],[11.6,16],[13,30]], // absolute fault-current deviation
+    [[4,-100],[16,50],[20,100]], // bipolar MW transducer
 ];
 
 for (const [n, points] of cases.entries()) {
@@ -158,7 +162,7 @@ for (const [n, points] of cases.entries()) {
             const picture = L.inner(id + '-graph');
             const mark = picture.match(/<circle [^>]*data-mark="answer"[^>]*>/)[0];
             const line = L.text(id + '-answer');
-            const precision = [1, 1, 1, 2, 2, 2, 3, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 2, 2, 1, 1][n];
+            const precision = [1, 1, 1, 2, 2, 2, 3, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 2, 2, 1, 1, 1, 1, 2][n];
             close(number(line), y, 0.5 * 10 ** -precision + 1e-6, file + ' at ' + x);
             close(+attr(mark, 'cx'), 64 + 214 * (x - points[0][0]) / (points[2][0] - points[0][0]), 0.01, 'horizontal position');
             close(+attr(mark, 'cy'), 150 - 108 * (y - bottom) / (top - bottom), 0.015, 'vertical position');
@@ -247,7 +251,29 @@ check('TPL-001-5.1 parallel circuits and event sequence', () => {
         assert(l.text('tpl-result').includes((mw-cut)+' MW'));
     }
 });
+check('planning, protection and signed telemetry', () => {
+    const plan=open(22),relay=open(23),station=open(24);
+    for(let mw=120; mw<=220; mw++){
+        plan.set('predict-22-x',mw);
+        const i=number(plan.text('predict-22-answer'));
+        close((Math.sqrt(3)*131.1*i/1000)**2,mw**2+3600,6,'P and Q at receiving end');
+        const note=plan.text('std-22-note');
+        assert(note.startsWith(i>800?'Above':i>700?'Within 800':'Within both'));
+    }
+    for(let tenths=70;tenths<=130;tenths++){
+        relay.set('predict-23-x',tenths/10);
+        const deviation=Math.abs(tenths-100);
+        assert.strictEqual(number(relay.text('predict-23-answer')),deviation);
+        assert.strictEqual(relay.text('std-23-note').includes('Study triggered'),deviation>=15);
+    }
+    for(let ma=4;ma<=20;ma+=.5){
+        station.set('predict-24-x',ma);
+        const mw=number(station.text('predict-24-answer'));
+        close((mw+100)/200,(ma-4)/16,1e-8,'signed fraction of range');
+        assert(station.text('std-24-note').endsWith('error '+((100-mw)/2).toFixed(3)+' MW.'));
+    }
+});
 if (failures.length) {
     console.error(failures.join('\n'));
     process.exitCode = 1;
-} else console.log('Module 27: 22 self-paced predictions, 66 plotted cases, 25 contingency settings, station loading, event sequence, chart disposal and scope checks passed.');
+} else console.log('Module 27: 25 self-paced predictions, 75 plotted cases, 195 standards scenarios, 25 contingency settings, station loading, event sequence, chart disposal and scope checks passed.');
