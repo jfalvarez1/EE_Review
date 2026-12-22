@@ -4,6 +4,46 @@ const {createLessonContext,extractScripts}=require('./validate-schematics');
 const {issues}=require('./test-diagram-geometry');
 const {faults}=require('./test-grid-figures');
 const close=(x,y)=>assert(Math.abs(x-y)<1e-7, x+' vs '+y);
+// Exercise 13-2 uses a fixed switch-node stimulus. Independently integrate
+// the two state variables, keeping startup separate from settled ripple.
+function checkBuckFilter(html, config){
+    const netlist=require('./netlist'), spice=require('./export-spice');
+    const [rows]=netlist.tablesIn(html);
+    const deck=rows.flatMap(([ref,what,value,connect])=>
+        spice.emit({ref,what,value,connect,...netlist.terminals(connect)}).lines);
+    assert.deepEqual(deck,[
+        'VSW sw 0 PULSE(0 12 0 20n 20n 4.98u 10u)',
+        'L1 sw vout 100u','COUT vout 0 10u','RLOAD vout 0 5'
+    ]);
+    assert(config && config.probes.length===4 && config.experiments.length===2);
+    const simulate=(width,C)=>{
+        const dt=5e-9, L=100e-6, R=5, ticks=2000;
+        // Each linear edge lasts four steps. The pulse width excludes the edges.
+        const voltage=k=>12*Math.max(0,Math.min(1,k/4,(width+8-k)/4));
+        let i=0,v=0,peak=0,lo=Infinity,hi=-Infinity,imin=Infinity,imax=-Infinity;
+        let total=0,current=0;
+        for(let k=0;k<ticks*200;k++){
+            const j=k%ticks;
+            const midI=i+dt*(voltage(j)-v)/(2*L),midV=v+dt*(i-v/R)/(2*C);
+            i+=dt*(voltage(j+0.5)-midV)/L;
+            v+=dt*(midI-midV/R)/C;
+            peak=Math.max(peak,v);
+            if(k<ticks*190)continue;
+            total+=v;current+=i;
+            lo=Math.min(lo,v);hi=Math.max(hi,v);
+            imin=Math.min(imin,i);imax=Math.max(imax,i);
+        }
+        return {mean:total/(10*ticks),current:current/(10*ticks),swing:imax-imin,ripple:1000*(hi-lo),peak};
+    };
+    const base=simulate(996,10e-6);
+    for(const probe of config.probes){
+        assert(Math.abs(base[probe.id]-Number(probe.expect))<=probe.tol,probe.id);
+    }
+    assert(Math.abs(base.peak-8.11)<0.01 && Math.abs(base.ripple-37.58)<0.02);
+    const narrow=simulate(496,10e-6),larger=simulate(996,20e-6);
+    assert(Math.abs(narrow.mean-3)<0.001 && Math.abs(narrow.ripple-28.2)<0.1);
+    assert(Math.abs(larger.mean-6)<0.001 && Math.abs(larger.ripple-19)<0.5);
+}
 for (const [index,id] of ['ldo','buck','boost','fly'].entries()){
     const html=fs.readFileSync('lessons/module-13/lesson-0'+(index+1)+'.html','utf8');
     assert(!/createElementNS|<canvas|pmosLdo\(/.test(html),'Retire the legacy drawing '+id);
@@ -11,7 +51,8 @@ for (const [index,id] of ['ldo','buck','boost','fly'].entries()){
     const {context,document}=createLessonContext(html);
     vm.runInContext(fs.readFileSync('assets/component-models.js','utf8'),context);
     const el=k=>document.getElementById(k);
-    let spec,svg;
+    let spec,svg,filterCheck;
+    if(id==='buck')context.SimCheckWidget=function(_,options){filterCheck=options;};
     const draw=context.ComponentModels.diagram;
     context.ComponentModels.diagram=d=>{spec=d;svg=draw(d);return svg};
     const controls=[];
@@ -21,6 +62,7 @@ for (const [index,id] of ['ldo','buck','boost','fly'].entries()){
         controls.push([e,get('id'),get('min'),get('max'),get('value')]);
     }
     for(const code of extractScripts(html))vm.runInContext(code,context);
+    if(id==='buck')checkBuckFilter(html,filterCheck);
     assert.deepStrictEqual(issues({spec,svg}),[],id+' geometry');
     const run=()=>context[id+'Response']();
     const m=run();
