@@ -30,6 +30,49 @@ assert(cg.dots.some(([x,y])=>x===217&&y===299));
 assert(!cg.wires.some(w=>w.some(([x,y])=>x===217&&y>64&&y<114)));
 for (const id of ['soa-limits','soa-die','soa-ramp']) assert(lesson(16).includes("getElementById('"+id+"')"));
 assert(lesson(16).includes('thermal model alone'));
+
+{
+    const src=lesson(23);
+    assert(!/<canvas\b/.test(src), 'Replace the gate box and both bitmap plots');
+    const ui=require('./test-diagram-geometry').render('lessons/module-06/lesson-23.html',undefined,true);
+    const el=id=>ui.document.getElementById('app-'+id);
+    const change=(id,value)=>{const node=el(id);node.value=String(value);
+        node._listeners.get(id==='config'?'change':'input').forEach(fn=>fn());
+    };
+    const path=mark=>el('canvas').innerHTML.match(new RegExp('<path d="([^"]+)"[^>]*data-mark="'+mark+'"'))?.[1];
+    for(const mode of ['lowside','highside-p','highside-n']){
+        change('config',mode);
+        assert(el('canvas').innerHTML.includes(ui.document.getElementById(mode+'-schematic').innerHTML));
+        const low=mode==='lowside',p=mode==='highside-p';
+        for(const v of [5,12,26,48])for(const i of [.1,2,5,10]){
+            change('vdd',v);change('iload',i);
+            const drop=i/50,vo=low?drop:v-drop;
+            const vs=p?v:low?0:vo;
+            assert.equal(el('vdd-val').textContent,v+' V');
+            assert.equal(el('iload-val').textContent,i.toFixed(1)+' A');
+            assert.equal(parseFloat(el('vgs').textContent),p?-5:5);
+            assert.equal(parseFloat(el('gate').textContent),+(vs+(p?-5:5)).toFixed(3));
+            assert.equal(parseFloat(el('loss').textContent),+(i*i*10).toFixed(1));
+            assert(el('canvas').innerHTML.includes(vo.toFixed(3)+' V'));
+            for(const [name,high,on,off] of [['input',48,vo,low?v:0],['output',10,i,0]]){
+                const d=path(name);
+                assert(d);
+                const ys=[...d.matchAll(/[ML] [\d.]+ ([\d.]+)/g)].map(m=>Number(m[1]));
+                const top=name==='input'?38:162;
+                const expected=[off,off,on,on,off,off].map(y=>top+70*(1-y/high));
+                assert.equal(ys.length,6);
+                assert(ys.every((y,j)=>Math.abs(y-expected[j])<0.011));
+            }
+            assert.equal(!!path('reference-output'),i!==2);
+            assert.equal(!!path('reference-input'),v!==12||i!==2);
+        }
+    }
+    const plot=id=>ui.document.getElementById(id+'-canvas').innerHTML;
+    assert.match(plot('tgate-ron'),/data-mark="trace-2"/);
+    assert.match(plot('reverse-recovery'),/20 nC/);
+    assert.doesNotMatch(src,/gate to GND = ON|gate to ground turns ON|Flat R<sub>ON/);
+}
+
 const pass = get(23,'CMOS transmission gate');
 has(pass,[[121,104],[84,104],[84,200],[121,200]]);
 has(pass,[[191,104],[228,104],[228,200],[191,200]]);
