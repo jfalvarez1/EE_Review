@@ -1,0 +1,91 @@
+<div class="lesson-content" data-module="31" data-lesson="7">
+    <div class="card">
+        <h2>Matrices, eigenvectors and calibration</h2>
+        <p>A pair of sensor channels leaks signal in both directions. A calibration matrix can undo the mixing, yet a small reading error can make a perfectly plausible answer useless. How close to complete coupling would you trust it?</p>
+        <section class="response-lab" aria-label="Recover two sensor inputs and recognize ill-conditioned data">
+            <div class="lab-header">Calculated example<button type="button" id="study-31-7-reset">Reset</button></div>
+            <p>Read coupling as a percentage along the bottom and reconstructed voltage in volts up the side. Blue and gold estimate channels X and Y. Dashed lines are the true inputs of 1 V and 0.5 V. The vertical cursor selects your coupling. The curves stop at 98%.</p>
+            <div class="lab-drawing" id="study-31-7-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-31-7-a">Coupling (%)</label><output class="range-value" id="study-31-7-a-val" for="study-31-7-a">80</output>
+                    <input type="range" id="study-31-7-a" min="0" max="100" step="2" value="80"></div>
+                <div><label for="study-31-7-b">Reading error (mV)</label><output class="range-value" id="study-31-7-b-val" for="study-31-7-b">10</output>
+                    <input type="range" id="study-31-7-b" min="-20" max="20" step="2" value="10"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-31-7-result"></p>
+            <p><strong>Try it.</strong> Use a +10 mV error. Compare 80% and 98% coupling. At 100% try both 10 mV and zero error. Can either case identify both inputs?</p>
+            <details><summary>Check your prediction</summary><p>The X error grows from 50 to 500 mV. At 100% the equations have identical left sides. With nonzero error they contradict one another. With zero error only the sum is known.</p></details>
+        </section>
+    </div>
+    <div class="card">
+        <h3>Build and solve the system</h3>
+        <p>Let k be coupling as a fraction. Excite each input separately to measure the columns of the mixing matrix A = [[1, k], [k, 1]]. Ideal readings are u = x + ky and w = kx + y. The lab adds e volts to u and subtracts e from w, modeling a differential disturbance.</p>
+        <p>Subtract k times the second equation from the first. This eliminates y and leaves (1 − k²)x = u − kw. Interchange the rows and variables to get (1 − k²)y = w − ku. Divide both by the determinant 1 − k² when it is nonzero. At k = 0.8 the measured pair is (1.41, 1.29) V for e = 0.01 V. The solution is (1.05, 0.45) V.</p>
+    </div>
+    <div class="card">
+        <h3>Find the mode that amplifies noise</h3>
+        <p>Multiply A by the vector (1, 1). The output is (1 + k) times that vector. For (1, −1) the factor is 1 − k. Those two directions are eigenvectors and their scale factors are eigenvalues. Adding the readings measures the common mode. Subtracting them measures the difference.</p>
+        <p>The differential disturbance lies entirely in the second direction. Reconstruction multiplies it by 1/(1 − k). This symmetric matrix has perpendicular modes, so for 0 ≤ k &lt; 1 its 2-norm condition number is (1 + k)/(1 − k). At 98% it is 99. This bounds worst-case relative error amplification. The absolute per-channel error gain here is 50.</p>
+    </div>
+    <div class="card">
+        <h3>Decide whether to release a calibration</h3>
+        <p>At k = 1 the rank falls from two to one. The lost direction (1, −1) is in the null space. Adding any multiple of it leaves the measured sum unchanged. More digits in the inverse cannot recover that information.</p>
+        <p>In a production fixture, record zero offsets first. Fit the matrix from independent excitations, validate on held-out mixtures across temperature and propagate measured repeatability through the solve. For larger systems use a factored solve. Inspect singular values before accepting a small residual as evidence of accuracy. If a mode disappears, change the sensor geometry or obtain another independent observation.</p>
+    </div>
+    <div class="card">
+        <h3>FE practice</h3>
+        <div id="study-31-7-fe"></div>
+        <h3>PE practice · Electronics</h3>
+        <div id="study-31-7-pe"></div>
+        <p>Original practice problems. The PE case applies the method in an engineering decision.</p>
+    </div>
+    <div class="card">
+        <h3>Interview practice</h3>
+        <details><summary>Why could a corrected result have zero residual and still be wrong?</summary><p>An invertible square system can fit a noisy measurement exactly. A nearly lost mode magnifies noise in the recovered input. Test against an independent known mixture and compare with uncertainty predictions.</p></details>
+        <details><summary>Would averaging fix a rank-deficient fixture?</summary><p>Independent random noise averages down. Identical rows still reveal only a single combination. Change the excitation or add a measurement sensitive to the missing direction.</p></details>
+        <h3>Further study</h3>
+        <p>Compare with <a href="#module-11/lesson-15">tolerance and Monte Carlo analysis</a>.</p>
+        <p><a href="https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010/resources/lecture-7-solving-ax-0-pivot-variables-special-solutions/" target="_blank" rel="noopener noreferrer">MIT · 18.06 lecture 7, null spaces</a> · <a href="https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010/resources/lecture-21-eigenvalues-and-eigenvectors/" target="_blank" rel="noopener noreferrer">MIT · 18.06 lecture 21, eigenvectors</a></p>
+    </div>
+</div>
+
+<script>
+(function(){
+    EngineeringLab("study-31-7", (p,e,g)=>{
+        const {X,Y,gridLines}=g.axes(0,100,-1,2,[0,25,50,75,100],[-1,0,1,2]);
+        const k=p/100,delta=e/1000,det=1-k*k;
+        const solve=t=>{
+            const u=1+t/2+delta,w=t+0.5-delta;
+            return [(u-t*w)/(1-t*t),(w-t*u)/(1-t*t)];
+        };
+        let svg=gridLines+g.line(X(p),17,X(p),169,g.green,2,true);
+        [g.blue,g.gold].forEach((c,i)=>{
+            const y=Y(i?0.5:1);
+            svg+=g.line(46,y,340,y,g.ink,1,true)+g.path(Array.from({length:197},(_,j)=>[X(j/2),Y(solve(j/200)[i])]),c);
+            if(det)svg+=g.dot(X(p),Y(solve(k)[i]),4,c);
+        });
+        if(!det)return [svg,e?'Rank 1 · Inconsistent readings · No exact solution':'Rank 1 · Only the sum is known · Infinitely many solutions',[0]];
+        const [x,y]=solve(k);
+        return [svg,'X = '+x.toFixed(3)+' V · Y = '+y.toFixed(3)+' V · Determinant '+det.toFixed(4),[det,x,y]];
+    });
+
+    new ExerciseWidget("study-31-7-fe", {
+        "id": "study-31-7-fe",
+        "question": "Two calibrated readings in volts obey x + 0.5y = 4 and 0.5x + y = 3.5. Find x.",
+        "expected": 3,
+        "unit": "V",
+        "hint": "Eliminate y by subtracting half the second equation.",
+        "solution": "0.75x = 4 − 1.75 = 2.25, giving x = 3 V.",
+        "tolerance": 0.001
+    });
+    new ExerciseWidget("study-31-7-pe", {
+        "id": "study-31-7-pe",
+        "question": "A two-channel fixture with unit diagonal has opposing ±4 mV errors. What maximum symmetric coupling, in percent, keeps each reconstructed error at or below 40 mV?",
+        "expected": 90,
+        "unit": "%",
+        "hint": "Use the eigenvalue of the difference mode.",
+        "solution": "4/(1 − k) ≤ 40 requires 1 − k ≥ 0.1. The boundary is k = 0.9. Additional uncertainty would require a tighter limit.",
+        "tolerance": 0.001
+    });
+})();
+</script>

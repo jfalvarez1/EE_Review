@@ -1280,3 +1280,44 @@ window.CircuitWithSpiceWidget = CircuitWithSpiceWidget;
 window.BodePlotWidget = BodePlotWidget;
 window.CircuitExerciseWidget = CircuitExerciseWidget;
 window.WidgetFactory = WidgetFactory;
+
+// Plots for the engineering mathematics and digital design lessons. All axis
+// labels are SVG text. The response has an equivalent numerical description.
+window.StudyPlot = (() => {
+    const blue='#80dbff',gold='#ffd06c',green='#7be5b0',ink='#cbe1fa',grid='#2a4662';
+    const line=(x,y,u,v,c=ink,w=2,dash=false)=>
+        '<line x1="'+x+'" y1="'+y+'" x2="'+u+'" y2="'+v+'" stroke="'+c+'" stroke-width="'+w+'"'+(dash?' stroke-dasharray="5 4"':'')+'/>';
+    const dot=(x,y,r=4,c=gold)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+c+'"/>';
+    const text=(x,y,t,c=ink,anchor='middle',size=16)=>'<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'" font-size="'+size+'" font-family="inherit" fill="'+c+'">'+t+'</text>';
+    const rect=(x,y,w,h,fill,c=grid)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+fill+'" stroke="'+c+'" rx="2"/>';
+    const path=(points,c=blue,dashed=false)=>'<polyline fill="none" stroke="'+c+'" stroke-width="2.3" stroke-linejoin="round"'+(dashed?' stroke-dasharray="5 4"':'')+' points="'+points.map(p=>p.join(',')).join(' ')+'"/>';
+    function axes(xmin,xmax,ymin,ymax,xt,yt) {
+        const X=x=>46+294*(x-xmin)/(xmax-xmin),Y=y=>169-152*(y-ymin)/(ymax-ymin);
+        let gridLines='';
+        for(const x of xt)gridLines+=line(X(x),17,X(x),169,grid,1)+text(X(x),192,x);
+        for(const y of yt)gridLines+=line(46,Y(y),340,Y(y),y===0?'#6485a4':grid,1)+text(39,Y(y)+5,y,ink,'end');
+        const curve=(fn,color,dash=false)=>path(Array.from({length:301},(_,i)=>{
+            const x=xmin+(xmax-xmin)*i/300;
+            return [X(x),Y(fn(x))];
+        }),color,dash);
+        return {X,Y,gridLines,curve};
+    }
+    return {line,dot,text,rect,path,axes,blue,gold,green,ink,grid};
+})();
+
+window.EngineeringLab = function(id,model) {
+    const get=part=>document.getElementById(id+'-'+part);
+    const inputs=[get('a'),get('b')];
+    function draw(){
+        const [a,b]=inputs.map(e=>Number(e.value));
+        const [svg,summary]=model(a,b,window.StudyPlot);
+        get('a-val').textContent=String(a);
+        get('b-val').textContent=String(b);
+        get('result').textContent=summary;
+        const label=summary.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
+        get('view').innerHTML='<svg viewBox="0 0 360 204" role="img" aria-label="'+label+'" style="width:100%;max-width:550px;height:auto;display:block;margin:auto">'+svg+'</svg>';
+    }
+    inputs.forEach(e=>e.addEventListener('input',draw));
+    get('reset').addEventListener('click',()=>{inputs.forEach(e=>{e.value=e.defaultValue});draw()});
+    draw();
+};

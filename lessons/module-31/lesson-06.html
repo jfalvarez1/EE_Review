@@ -1,0 +1,83 @@
+<div class="lesson-content" data-module="31" data-lesson="6">
+    <div class="card">
+        <h2>Differential equations and settling time</h2>
+        <p>A multiplexer connects a previously charged 1 µF capacitor to a 3 V source through a resistor. How long must firmware wait before sampling to be within 30 mV of the target?</p>
+        <section class="response-lab" aria-label="Derive a forced RC step from its initial value and set a sampling deadline">
+            <div class="lab-header">Calculated example<button type="button" id="study-31-6-reset">Reset</button></div>
+            <p>Time runs across in milliseconds. The vertical scale is volts. Blue is the capacitor voltage, the dashed curve holds the original 5 kΩ and 1 V case, and gold samples at 10 ms. Green marks the 3 V target.</p>
+            <div class="lab-drawing" id="study-31-6-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-31-6-a">Resistance (kΩ)</label><output class="range-value" id="study-31-6-a-val" for="study-31-6-a">5</output>
+                    <input type="range" id="study-31-6-a" min="1" max="10" step="1" value="5"></div>
+                <div><label for="study-31-6-b">Initial voltage (V)</label><output class="range-value" id="study-31-6-b-val" for="study-31-6-b">1</output>
+                    <input type="range" id="study-31-6-b" min="0" max="5" step="0.5" value="1"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-31-6-result"></p>
+            <p><strong>Try it.</strong> Set the initial voltage to 5 V and keep 5 kΩ. Predict how the error magnitude at 10 ms compares with a 1 V start. Then start at 3 V.</p>
+            <details><summary>Check your prediction</summary><p>Both steps start 2 V from the target. The residuals are opposite in sign and equal in magnitude. At 3 V there is no transient, even if the resistance changes.</p></details>
+        </section>
+    </div>
+    <div class="card">
+        <h3>Turn current balance into an equation</h3>
+        <p>Let t = 0 be the switching instant. A finite resistor limits current, so the capacitor voltage cannot jump. Call its initial value V₀. The source current (3 − v)/R charges the capacitor at C dv/dt. Equating them gives RC dv/dt + v = 3. The coefficient τ = RC has units of seconds. Here each kΩ contributes one millisecond.</p>
+        <p>Shift the origin to the final value. Write e = v − 3. The constant forcing cancels and de/dt = −e/τ. For nonzero error separate variables and integrate from the start to t. This gives ln|e(t)/e(0)| = −t/τ. The sign is preserved, so v(t) = 3 + (V₀ − 3) exp(−t/τ). A zero initial error stays zero.</p>
+    </div>
+    <div class="card">
+        <h3>Design the wait interval</h3>
+        <p>For an allowed magnitude ε, solve |V₀ − 3| exp(−t/τ) ≤ ε. Divide by the initial magnitude, take the natural log and reverse the inequality when multiplying by −τ. Wait at least τ ln(|V₀ − 3|/ε) if the initial error exceeds ε. Otherwise the node is ready immediately.</p>
+        <p>At 5 kΩ with a 1 V start, 10 ms is two time constants. The capacitor reaches 2.7293 V. It needs 21.00 ms to reach the 30 mV band, rounded to the nearest 0.01 ms. At five time constants the residual is 0.674% of the original step. A fixed five-time-constant delay can miss a tight converter specification.</p>
+    </div>
+    <div class="card">
+        <h3>Choose an acquisition interval</h3>
+        <p>For an ideal N-bit converter with full-scale span F, one code is F/2ᴺ. Allocate half a code to settling on a full-span step. Dividing the initial error by the budget gives 2ᴺ⁺¹, so the wait is at least (N + 1)τ ln 2. For 12 bits that is about 9.01τ. Round up to a supported clock interval.</p>
+        <p>Use worst-case source and switch resistance plus the relevant sampling capacitance. Alternate the highest and lowest channels during validation. Sweep acquisition time and compare results with a long-wait baseline. Charge injection, amplifier slew, extra poles and leakage can invalidate the single-exponential fit.</p>
+    </div>
+    <div class="card">
+        <h3>FE practice</h3>
+        <div id="study-31-6-fe"></div>
+        <h3>PE practice · Electronics</h3>
+        <div id="study-31-6-pe"></div>
+        <p>Original practice problems. The PE case applies the method in an engineering decision.</p>
+    </div>
+    <div class="card">
+        <h3>Interview practice</h3>
+        <details><summary>Why does the error reverse when you swap the channel order?</summary><p>The sample capacitor retains the previous voltage. A residual proportional to the previous minus present channel and falling exponentially with acquisition time supports an incomplete settling diagnosis.</p></details>
+        <details><summary>How would you extract a time constant from a scope trace?</summary><p>Estimate the final value independently. Plot the log of absolute residual against time away from the noise floor. A straight segment has slope −1/τ. Curvature suggests multiple processes or an incorrect endpoint.</p></details>
+        <h3>Further study</h3>
+        <p>Compare the time response with the <a href="#module-31/lesson-2">steady-state phasor model</a>.</p>
+        <p><a href="https://my.ece.utah.edu/~ece3510/ECE3510_Week03_S23.pdf#page=9" target="_blank" rel="noopener noreferrer">University of Utah · ECE 3510, first-order response</a></p>
+    </div>
+</div>
+
+<script>
+(function(){
+    EngineeringLab("study-31-6", (r,v,g)=>{
+        const {X,Y,gridLines,curve}=g.axes(0,50,0,5,[0,10,20,30,40,50],[0,1,2,3,4,5]);
+        const voltage=t=>3+(v-3)*Math.exp(-t/r);
+        const wait=Math.abs(v-3)<=0.03?0:r*Math.log(Math.abs(v-3)/0.03);
+        const svg=gridLines+g.line(46,Y(3),340,Y(3),g.green,1.5)
+            +curve(voltage,g.blue)+curve(t=>3-2*Math.exp(-t/5),g.ink,true)
+            +g.line(X(10),169,X(10),Y(voltage(10)),g.gold,1.5,true)+g.dot(X(10),Y(voltage(10)));
+        return [svg,'At 10 ms · '+voltage(10).toFixed(4)+' V · Within 30 mV after '+wait.toFixed(3)+' ms',[voltage(10),wait]];
+    });
+
+    new ExerciseWidget("study-31-6-fe", {
+        "id": "study-31-6-fe",
+        "question": "A 1 µF capacitor starts at zero and charges toward 5 V through 2 kΩ. What is its voltage after 2 ms?",
+        "expected": 3.1606,
+        "unit": "V",
+        "hint": "The elapsed time is one time constant.",
+        "solution": "The voltage is 5(1 − exp(−1)) = 3.1606 V.",
+        "tolerance": 0.001
+    });
+    new ExerciseWidget("study-31-6-pe", {
+        "id": "study-31-6-pe",
+        "question": "A 12-bit ADC makes a full-span step with a 100 ns time constant. Acquisition time is programmable in 50 ns increments. How many increments meet a half-code settling limit?",
+        "expected": 19,
+        "unit": "increments",
+        "hint": "Find the required time, then round the increment count upward.",
+        "solution": "The limit is 100 × 13 ln 2 = 901.09 ns. Eighteen increments give only 900 ns. Choose 19 for 950 ns.",
+        "tolerance": 0.001
+    });
+})();
+</script>

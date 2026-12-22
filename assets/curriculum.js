@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 30 Modules, 427 Lessons, in teaching order.
+ * 31 Modules, 435 Lessons, in teaching order.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -2804,6 +2804,62 @@ const CURRICULUM = {
                     title: 'Channel Loss Budgets: From Chip to Chip',
                     description: 'Share out the decibels, turn what is left into inches and choose a repeater',
                     topics: ['PCIe loss budgets', 'Loss per inch to length', 'Heat and margin', 'Redrivers and retimers']
+                }
+            ]
+        },
+        // ========== MODULE 31: Engineering Mathematics ==========
+        {
+            id: 31,
+            title: 'Engineering Mathematics',
+            description: 'From signal phase and test combinations to calibration, differential equations and field integrals',
+            lessons: [
+                {
+                    id: 1,
+                    title: 'Sinusoids, phase and threshold crossings',
+                    description: 'Predict the first rising crossing and the time above threshold',
+                    topics: ['Inverse trigonometry', 'Comparator duty cycle', 'Trigger jitter']
+                },
+                {
+                    id: 2,
+                    title: 'Complex gain and phasors',
+                    description: 'Recover delay and attenuation in a sensor filter',
+                    topics: ['Polar division', 'RC frequency response', 'Phase delay']
+                },
+                {
+                    id: 3,
+                    title: 'Counting, sets and test coverage',
+                    description: 'Count unique test pairs and locate gaps in a validation plan',
+                    topics: ['Inclusion and exclusion', 'Permutations and combinations', 'Validation matrices']
+                },
+                {
+                    id: 4,
+                    title: 'Coordinate geometry and acceptance limits',
+                    description: 'Find the closest approach to a target and solve a line-circle intersection',
+                    topics: ['Orthogonal projection', 'Line and circle intersections', 'Tolerance margin']
+                },
+                {
+                    id: 5,
+                    title: 'Derivatives, integrals and power sensitivity',
+                    description: 'Optimize a load and quantify competing sources of error',
+                    topics: ['Partial derivatives', 'Maximum power transfer', 'Pulse energy']
+                },
+                {
+                    id: 6,
+                    title: 'Differential equations and settling time',
+                    description: 'Derive a forced RC step from its initial value and set a sampling deadline',
+                    topics: ['First-order ODE', 'Initial conditions', 'ADC acquisition']
+                },
+                {
+                    id: 7,
+                    title: 'Matrices, eigenvectors and calibration',
+                    description: 'Recover two sensor inputs and recognize ill-conditioned data',
+                    topics: ['Rank and null space', 'Condition number', 'Sensor mixing']
+                },
+                {
+                    id: 8,
+                    title: 'Vectors, flux and circulation',
+                    description: 'Connect a sheet-current field to charge conservation and rotation',
+                    topics: ['Dot and cross products', 'Divergence and curl', 'Green’s theorem']
                 }
             ]
         }
