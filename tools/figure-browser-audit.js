@@ -6,12 +6,16 @@
 // Example: node tools/figure-browser-audit.js 03 06. Omit numbers for all.
 // Include --strict to fail on layout problems as well as browser errors.
 // A label intersection is a review candidate. Canvas pixels need visual review.
+// Report the smallest observed canvas font separately from SVG geometry.
+// --strict-canvas also fails on unlabelled canvases or text below 11 CSS px.
+// This samples drawing commands and can include earlier animation frames.
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 const root = process.cwd();
 const strict = process.argv.includes('--strict');
-const wanted = process.argv.slice(2).filter(v=>v!=='--strict').map(Number);
+const strictCanvas = process.argv.includes('--strict-canvas');
+const wanted = process.argv.slice(2).filter(v=>v!=='--strict' && v!=='--strict-canvas').map(Number);
 const queue = [];
 for (const dir of fs.readdirSync('lessons').filter(d => /^module-\d+$/.test(d))) {
     const m = Number(dir.split('-')[1]);
@@ -23,8 +27,49 @@ for (const dir of fs.readdirSync('lessons').filter(d => /^module-\d+$/.test(d)))
 }
 if (!queue.length) throw Error('No matching lessons');
 
+// Record text in a test browser before figure-quality.js virtualizes the
+// backing store. Keep scale factors, not DPR-specific font sizes. A rotated
+// axis uses both components of the transformed vertical font vector.
+function watchCanvasLabels() {
+    const context = CanvasRenderingContext2D.prototype;
+    const transform = context.getTransform;
+    const width = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype,'width').get;
+    const height = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype,'height').get;
+    const samples = new WeakMap();
+    for (const name of ['fillText','strokeText']) {
+        const draw = context[name];
+        context[name] = function(...args) {
+            const result = draw.apply(this,args);
+            const canvas = this.canvas, w = width.call(canvas), h = height.call(canvas);
+            const size = Number(/([\d.]+)px/.exec(this.font)?.[1]);
+            if (!w || !h || !size || !this.globalAlpha || !String(args[0]).trim()) return result;
+            const m = transform.call(this);
+            const dx = size*m.c/w, dy = size*m.d/h;
+            if (dx || dy) {
+                const seen = samples.get(canvas) || new Map();
+                const key = dx.toFixed(6)+','+dy.toFixed(6);
+                if (!seen.has(key) && seen.size < 256)
+                    seen.set(key,{dx,dy,example:String(args[0]).slice(0,54)});
+                samples.set(canvas,seen);
+            }
+            return result;
+        };
+    }
+    window.readCanvasLabels = (canvas,box) => {
+        const seen = samples.get(canvas);
+        if (!seen) return null;
+        let least = Infinity, example;
+        for (const row of seen.values()) {
+            const size = Math.hypot(row.dx * box.width,row.dy * box.height);
+            if (size < least) { least = size; example = row.example; }
+        }
+        return {min:Math.round(least*100)/100,example};
+    };
+}
+
 function inspect() {
     const root = document.querySelector('.lesson-content'), problems = [];
+    const canvasLabels = [];
     let checked = 0;
     for (const e of root.querySelectorAll('svg,canvas,img')) {
         if (e.parentNode.closest('svg')) continue;
@@ -32,6 +77,10 @@ function inspect() {
         if (b.width < 55 || b.height < 30) continue;
         const name = e.id || e.parentNode.closest('[id]')?.id || e.getAttribute('aria-label')?.slice(0,30) || 'fig'+checked;
         checked++;
+        if (e.localName === 'canvas') {
+            const label = window.readCanvasLabels(e,b);
+            canvasLabels.push({name,min:label?.min ?? null,example:label?.example ?? ''});
+        }
         if (b.right > innerWidth + 2 || b.left < -2) {
             let parent = e.parentElement;
             while (parent && parent !== root && !/scroll|auto/.test(getComputedStyle(parent).overflowX))
@@ -80,11 +129,12 @@ function inspect() {
             }
         }
     }
-    return {checked, problems, title:root.querySelector('h1,h2,h3')?.textContent.slice(0,46)};
+    return {checked, problems, canvasLabels, title:root.querySelector('h1,h2,h3')?.textContent.slice(0,46)};
 }
 
 async function run(browser, results) {
     const page = await browser.newPage({viewport:{width:1043,height:844}, serviceWorkers:'block'});
+    await page.addInitScript(watchCanvasLabels);
     await page.route('**/*', route => {
         const u = new URL(route.request().url());
         if (u.origin !== 'http://localhost') return route.abort();
@@ -138,7 +188,12 @@ async function run(browser, results) {
         console.error(results.length+' views, '+errors.length+' errors, '+results.reduce((n,r)=>n+(r.checked||0),0)+' figures');
         const flagged = results.filter(r=>r.problems?.length);
         console.error(flagged.length+' views with layout findings');
-        if (results.length !== expected || errors.length || (strict && flagged.length)) process.exitCode=1;
+        const canvases = results.flatMap(r=>r.canvasLabels||[]);
+        const small = canvases.filter(c=>c.min !== null && c.min < 11);
+        const unknown = canvases.filter(c=>c.min === null);
+        console.error(canvases.length+' canvas views, '+small.length+' below 11 CSS px, '+unknown.length+' without detected text');
+        if (results.length !== expected || errors.length || (strict && flagged.length) ||
+            (strictCanvas && (small.length || unknown.length))) process.exitCode=1;
     } finally {
         await browser.close();
     }

@@ -8,25 +8,27 @@
         <div class="kv">
             <div class="box">
                 <div class="k">PSRR</div>
-                <div class="v">20 log(ΔVs/ΔVout)</div>
+                <div class="v">20 log₁₀(|ΔVs/ΔVout|)</div>
             </div>
             <div class="box">
-                <div class="k">DC PSRR</div>
-                <div class="v">80-120 dB typical</div>
+                <div class="k">Starting DC model</div>
+                <div class="v">90 dB</div>
             </div>
             <div class="box">
-                <div class="k">HF PSRR</div>
-                <div class="v">20-40 dB at 1 MHz</div>
+                <div class="k">Start at 100 kHz</div>
+                <div class="v">69.96 dB</div>
             </div>
         </div>
 
         <div class="notice">
-            <strong>Key Insight:</strong> PSRR degrades at high frequency. A 100dB PSRR at DC may be only 30dB at 100kHz. This means switching regulator noise at 500kHz passes through with minimal attenuation.
+            <strong>Which voltage?</strong> Here positive rejection in dB compares ripple on one supply rail with the resulting output ripple. If a datasheet gives an equivalent input error, multiply that error by the noise gain at the ripple frequency first. Check which rail and sign convention it uses. See <a href="https://www.analog.com/media/en/training-seminars/tutorials/MT-043.pdf">Analog Devices MT-043, p. 1</a>.
         </div>
     </div>
 
     <div class="card">
-        <h3>Interactive: PSRR and Noise Analysis</h3>
+        <h3>How much ripple reaches the output?</h3>
+        <p>Double the supply ripple. Both traces should double in amplitude. Now raise its frequency. This example uses rejection P(f) = P(0) − 10 log₁₀(1 + (f/f<sub>p</sub>)²). The output ripple is the supply ripple divided by 10<sup>P(f)/20</sup>. At the corner f<sub>p</sub>, rejection has fallen about 3 dB.</p>
+        <p>Compare peak-to-peak amplitudes. The drawings align the sine waves because the model gives magnitude only. The time window changes in steps to keep cycles visible. Use measured curves for real devices with multiple poles or resonances.</p>
 
         <div class="controls">
             <div class="c3">
@@ -46,14 +48,12 @@
             </div>
             <div class="c3">
                 <label for="psrr-fnoise">Noise Freq (kHz)</label>
-                <input type="range" id="psrr-fnoise" min="1" max="1000" step="10" value="100">
+                <input type="range" id="psrr-fnoise" min="1" max="1000" step="1" value="100">
                 <span id="psrr-fnoise-val" class="mono">100kHz</span>
             </div>
         </div>
 
-        <div class="canvas-wrap">
-            <canvas id="psrr-canvas" width="980" height="280"></canvas>
-        </div>
+        <div id="psrr-canvas"></div>
 
         <div class="kv">
             <div class="box">
@@ -61,11 +61,11 @@
                 <div class="v mono" id="psrr-at-f">—</div>
             </div>
             <div class="box">
-                <div class="k">Output Noise</div>
+                <div class="k">Output ripple</div>
                 <div class="v mono" id="psrr-vout">—</div>
             </div>
             <div class="box">
-                <div class="k">Attenuation Needed</div>
+                <div class="k">Extra rejection for one step</div>
                 <div class="v mono" id="psrr-atten">—</div>
             </div>
         </div>
@@ -73,44 +73,22 @@
 
     <div class="card">
         <h3>PSRR Frequency Behavior</h3>
-        <div class="diagram-container">
-            <canvas id="psrr-freq-canvas" width="800" height="500" style="width:100%;max-width:800px;background:#0d1117;border-radius:8px;"></canvas>
-        </div>
+        <div id="psrr-freq-canvas"></div>
     </div>
 
     <div class="card">
-        <h3>Impact on Signal Chain</h3>
-
+        <h3>How much rejection do you need?</h3>
+        <p>A 16-bit analog-to-digital converter (ADC) over 5 V has a 76.29 µV least significant bit (LSB). The calculator allocates one step peak to peak to this spur. The table uses a fixed 20 mV peak-to-peak supply sine and rounds the minimum rejection up to a whole decibel.</p>
         <table class="table">
-            <tr>
-                <th>Application</th>
-                <th>Max Tolerable Noise</th>
-                <th>Required PSRR</th>
-            </tr>
-            <tr>
-                <td>16-bit ADC (5V ref)</td>
-                <td>76µV (1 LSB)</td>
-                <td>>48dB for 20mV ripple</td>
-            </tr>
-            <tr>
-                <td>Audio (90dB SNR)</td>
-                <td>32µV for 1Vrms</td>
-                <td>>56dB for 20mV ripple</td>
-            </tr>
-            <tr>
-                <td>RF LNA bias</td>
-                <td>~1mV</td>
-                <td>>26dB for 20mV ripple</td>
-            </tr>
-            <tr>
-                <td>Precision instrumentation</td>
-                <td><10µV</td>
-                <td>>66dB for 20mV ripple</td>
-            </tr>
+            <tr><th>Example budget</th><th>Output limit</th><th>Required rejection</th></tr>
+            <tr><td>One ADC step</td><td>76.29 µVpp</td><td>49 dB</td></tr>
+            <tr><td>One tenth of a step</td><td>7.63 µVpp</td><td>69 dB</td></tr>
+            <tr><td>Precision channel</td><td>10 µVpp</td><td>67 dB</td></tr>
         </table>
+        <p>At the starting point, 20 mVpp at 100 kHz produces about 6.36 µVpp. Move the corner down to 1 kHz and compare. This test covers one sinusoid. Broadband noise and other errors need their own allocations.</p>
 
         <div class="warn">
-            <strong>Switching Regulator Noise:</strong> Noise at the switching frequency (100kHz-2MHz) often appears as spurs in FFT. These are particularly problematic for RF and precision analog because they can alias into the signal band.
+            <strong>Switching supplies.</strong> A switching tone or harmonic can alias into the sampled signal band. Check the rejection at that frequency and the anti-alias filter before choosing a regulator or adding a filter.
         </div>
     </div>
 
@@ -122,7 +100,7 @@
         from the table below. Node names are just labels &mdash; anything
         sharing a name is one wire.</p>
 
-        <p><strong>PSRR Measurement Circuit</strong></p>
+        <p><strong>Output-referred test</strong> Use an amplifier model with supply coupling. Verify that the DC output is near 2 V and within the model’s linear range. The ideal supply fixes the applied ripple, so CDEC alone cannot reduce it.</p>
 
         <div class="table-wrap">
             <table>
@@ -133,13 +111,13 @@
                     <tr><td class="mono">XU1</td><td>Block (op-amp, PSRR modelled)</td><td><span class="mono">Real Op-Amp</span></td><td>pins <span class="mono">inp</span>, <span class="mono">fb</span>, <span class="mono">out</span>, <span class="mono">vcc</span></td></tr>
                     <tr><td class="mono">RF</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between <span class="mono">out</span> and <span class="mono">fb</span></td></tr>
                     <tr><td class="mono">RI</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between <span class="mono">fb</span> and ground</td></tr>
-                    <tr><td class="mono">VIN</td><td>Voltage source</td><td>0&nbsp;V DC</td><td>from <span class="mono">inp</span> to ground</td></tr>
+                    <tr><td class="mono">VIN</td><td>Voltage source</td><td>1&nbsp;V DC</td><td>from <span class="mono">inp</span> to ground</td></tr>
                 </tbody>
             </table>
         </div>
 
         <p><strong>What to run:</strong> an <strong>AC sweep</strong> from 10&nbsp;Hz to 10&nbsp;MHz.</p>
-        <p><strong>What to watch:</strong> <span class="mono">VDB(out)</span>, <span class="mono">VP(out)</span>.</p>
+        <p><strong>What to watch:</strong> <span class="mono">VDB(out)</span>, <span class="mono">VP(out)</span>. For a 1 V AC test, negate the output magnitude in dBV to read positive rejection in dB.</p>
 
         <p>Then change one thing at a time and predict the result before you run
         it. A simulator is only worth the time if you are checking an answer you
@@ -160,110 +138,50 @@
 
 <script>
 (function() {
-    const canvas = document.getElementById('psrr-canvas');
-    const ctx = canvas.getContext('2d');
-
+    const art=window.GridArt;
+    const output=(d,p,v,f)=>1000*v*Math.hypot(1,f/p)/10**(d/20);
     function update() {
-        const psrrDc = AD.num('psrr-dc');
-        const pole = AD.num('psrr-pole') * 1e3;
-        const vnoise = AD.num('psrr-vnoise');
-        const fnoise = AD.num('psrr-fnoise') * 1e3;
-
-        document.getElementById('psrr-dc-val').textContent = psrrDc + 'dB';
-        document.getElementById('psrr-pole-val').textContent = (pole / 1e3).toFixed(0) + 'kHz';
-        document.getElementById('psrr-vnoise-val').textContent = vnoise + 'mV';
-        document.getElementById('psrr-fnoise-val').textContent = (fnoise / 1e3).toFixed(0) + 'kHz';
-
-        // PSRR at noise frequency (single pole rolloff)
-        const psrrAtF = psrrDc - 20 * Math.log10(Math.sqrt(1 + Math.pow(fnoise / pole, 2)));
-        document.getElementById('psrr-at-f').textContent = psrrAtF.toFixed(0) + 'dB';
-
-        // Output noise
-        const attenuation = Math.pow(10, psrrAtF / 20);
-        const vout = vnoise / attenuation * 1000; // µV
-        document.getElementById('psrr-vout').textContent = vout.toFixed(1) + 'µV';
-
-        // If we need <1LSB for 16-bit, what additional attenuation?
-        const targetNoise = 76; // µV for 16-bit, 5V
-        const additionalNeeded = vout > targetNoise ? 20 * Math.log10(vout / targetNoise) : 0;
-        const attenEl = document.getElementById('psrr-atten');
-        if (additionalNeeded > 0) {
-            attenEl.textContent = additionalNeeded.toFixed(0) + 'dB more';
-            attenEl.style.color = 'var(--warn)';
-        } else {
-            attenEl.textContent = 'Sufficient';
-            attenEl.style.color = 'var(--ok)';
+        const el=k=>document.getElementById('psrr-'+k);
+        const [dc,pole,v,f]=['dc','pole','vnoise','fnoise'].map(k=>AD.num('psrr-'+k));
+        el('dc-val').textContent=dc+' dB';
+        el('pole-val').textContent=pole+' kHz';
+        el('vnoise-val').textContent=v+' mVpp';
+        el('fnoise-val').textContent=f+' kHz';
+        const db=(dc,pole,f)=>dc-10*Math.log10(1+(f/pole)**2);
+        const out=output(dc,pole,v,f), start=output(90,10,20,100);
+        const extra=Math.max(0,20*Math.log10(out/(5e6/65536)));
+        el('at-f').textContent=db(dc,pole,f).toFixed(2)+' dB';
+        el('vout').textContent=Number(out.toPrecision(6))+' µVpp';
+        el('atten').textContent=extra.toFixed(2)+' dB';
+        el('atten').style.color=extra>0?'var(--warn)':'var(--ok)';
+        // The same time window and volts per division apply to each pair.
+        const us=f<10?500:f<50?100:f<250?20:5;
+        function wave(freq,pp) {
+            return Array.from({length:1201},(_,j)=>[j/1200,pp/2*Math.sin(2*Math.PI*freq*us*j/1200000)]);
         }
-
-        plotPSRR(psrrDc, pole, fnoise);
-    }
-
-    function plotPSRR(psrrDc, pole, fnoise) {
-        const w = canvas.width;
-        const h = canvas.height;
-
-        const fMin = 10;
-        const fMax = 10e6;
-
-        const axes = AD.drawAxes(ctx, w, h, {
-            xMin: Math.log10(fMin),
-            xMax: Math.log10(fMax),
-            yMin: 0,
-            yMax: psrrDc * 1.2,
-            xLabel: 'Frequency',
-            yLabel: 'PSRR',
-            xUnit: 'Hz',
-            yUnit: 'dB',
-            xDivs: 8,
-            yDivs: 6
-        });
-
-        const N = 200;
-        const fData = [];
-        const psrrData = [];
-
-        for (let i = 0; i < N; i++) {
-            const logF = Math.log10(fMin) + (i / N) * (Math.log10(fMax) - Math.log10(fMin));
-            const f = Math.pow(10, logF);
-            fData.push(logF);
-
-            // PSRR with single pole rolloff
-            const psrr = psrrDc - 20 * Math.log10(Math.sqrt(1 + Math.pow(f / pole, 2)));
-            psrrData.push(Math.max(0, psrr));
+        function track(label,unit,pp,ref) {
+            let top=ref*.625;
+            while(top<pp*.5)top*=2;
+            return {label,unit,range:[-top,top],points:wave(f,pp),reference:wave(100,ref)};
         }
-
-        AD.plotData(ctx, axes, fData, psrrData, {
-            color: 'rgba(110, 231, 255, 0.95)',
-            lineWidth: 2
-        });
-
-        // Mark operating frequency
-        ctx.save();
-        const psrrAtF = psrrDc - 20 * Math.log10(Math.sqrt(1 + Math.pow(fnoise / pole, 2)));
-        const opPt = axes.toCanvas(Math.log10(fnoise), psrrAtF);
-
-        ctx.fillStyle = 'rgba(52, 211, 153, 0.95)';
-        ctx.beginPath();
-        ctx.arc(opPt.x, opPt.y, 8, 0, 2 * Math.PI);
-        ctx.fill();
-
-        ctx.strokeStyle = 'rgba(52, 211, 153, 0.5)';
-        ctx.setLineDash([3, 3]);
-        ctx.beginPath();
-        ctx.moveTo(opPt.x, axes.top);
-        ctx.lineTo(opPt.x, axes.top + axes.height);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
-        ctx.font = '10px ui-sans-serif';
-        ctx.fillText('Noise freq', opPt.x + 5, opPt.y - 10);
-        ctx.fillText(AD.fmtUnit(fnoise, 'Hz'), opPt.x + 5, opPt.y + 5);
-        ctx.restore();
-
-        AD.drawLegend(ctx, axes.left + 10, axes.top + 15, [
-            { color: 'rgba(110, 231, 255, 0.95)', label: 'PSRR vs frequency' }
-        ]);
+        art.panels('psrr-canvas',[{
+            title:'Supply ripple and output error',
+            text:'The '+f+' kHz ripple produces '+Number(out.toPrecision(4))+' µV peak to peak. The violet trace, when different, shows the starting case on these same axes.',
+            svg:art.scope('Calculated sine amplitudes with phase aligned for comparison',
+                '0 to '+us+' µs · '+us/4+' µs/div',[
+                    track('Supply','mV',v,20),track('Output error','µV',out,start)
+                ])
+        }]);
+        const x=Math.log10(f)+3;
+        art.panels('psrr-freq-canvas',[{
+            title:'Read the shaded frequency',
+            text:'Each step on the horizontal axis multiplies frequency by ten. The band marks '+f+' kHz. Both curves coincide at the starting settings.',
+            svg:art.profile('Output-referred rejection versus frequency, with the selected tone marked',
+                'log₁₀(f / Hz)','Rejection (dB)',[3,4,5,6],[-20,0,20,40,60,80,100,120],[
+                    ['Selected model',t=>db(dc,pole,10**(t-3))],
+                    ['Start · 90 dB, 10 kHz',t=>db(90,10,10**(t-3))]
+                ],[Math.max(3,x-.04),Math.min(6,x+.04)])
+        }]);
     }
 
     ['psrr-dc', 'psrr-pole', 'psrr-vnoise', 'psrr-fnoise'].forEach(id => {
@@ -278,8 +196,8 @@
         lessonKey: 'm12l14',
         items: [
             'Check PSRR at switching regulator frequency',
-            'Add LDO post-regulation for sensitive circuits',
-            'Use ferrite + cap filtering for HF',
+            'Check the post-regulator rejection at the interfering frequency',
+            'Check filtering and resonance with the real source and load',
             'Select high-PSRR op-amps for analog',
             'Verify noise budget for ADC resolution'
         ]
@@ -288,228 +206,14 @@
     new ExerciseWidget('exercise-container', {
         id: 'EX21-4',
         type: 'numeric',
-        question: 'An op-amp has 80dB PSRR at DC with a 10kHz pole. What is the PSRR at 100kHz?',
-        hint: 'PSRR drops 20dB/decade above the pole',
+        question: 'For 80 dB output-referred DC rejection and a 10 kHz corner, what is the rejection at 100 kHz to the nearest dB?',
+        hint: 'Use the frequency ratio of ten in the single-corner model.',
         expected: 60,
         tolerance: 0.05,
         unit: 'dB',
-        solution: 'PSRR(100kHz) = 80dB - 20×log₁₀(100kHz/10kHz) = 80 - 20 = 60dB',
-        explanation: 'At 100kHz (one decade above the pole), PSRR has dropped by 20dB. 30mV of supply noise would appear as 30µV at the output - problematic for precision applications.'
+        solution: 'Subtract 10 log₁₀(101) from 80 dB to get about 59.96 dB.',
+        explanation: 'At this frequency a 30 mV peak-to-peak supply sine produces about 30.15 µV peak to peak at the output.'
     });
 })();
 
-// PSRR Frequency Behavior Canvas
-(function() {
-    const canvas = document.getElementById('psrr-freq-canvas');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const TEK = { ch1: '#FFFF00', ch2: '#00FFFF', ch3: '#FF66FF', ch4: '#00FF00' };
-
-    ctx.fillStyle = '#0d1117';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    // Title
-    ctx.fillStyle = TEK.ch1;
-    ctx.font = 'bold 14px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('PSRR Frequency Behavior', 30, 30);
-
-    // Draw simplified Bode plot
-    const plotX = 80, plotY = 80;
-    const plotW = 350, plotH = 200;
-
-    // Axes
-    ctx.strokeStyle = '#555';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(plotX, plotY);
-    ctx.lineTo(plotX, plotY + plotH);
-    ctx.lineTo(plotX + plotW, plotY + plotH);
-    ctx.stroke();
-
-    // Y-axis labels (PSRR in dB)
-    ctx.fillStyle = '#888';
-    ctx.font = '10px monospace';
-    ctx.textAlign = 'right';
-    const yLabels = ['100dB', '80dB', '60dB', '40dB', '20dB', '0dB'];
-    yLabels.forEach((label, i) => {
-        const y = plotY + i * (plotH / 5);
-        ctx.fillText(label, plotX - 5, y + 4);
-        ctx.strokeStyle = '#333';
-        ctx.beginPath();
-        ctx.moveTo(plotX, y);
-        ctx.lineTo(plotX + plotW, y);
-        ctx.stroke();
-    });
-
-    // X-axis labels (frequency)
-    ctx.textAlign = 'center';
-    const xLabels = ['10', '100', '1k', '10k', '100k', '1M'];
-    xLabels.forEach((label, i) => {
-        const x = plotX + i * (plotW / 5);
-        ctx.fillText(label, x, plotY + plotH + 15);
-    });
-    ctx.fillText('Frequency (Hz)', plotX + plotW/2, plotY + plotH + 35);
-
-    // Y-axis title
-    ctx.save();
-    ctx.translate(25, plotY + plotH/2);
-    ctx.rotate(-Math.PI/2);
-    ctx.textAlign = 'center';
-    ctx.fillText('PSRR (dB)', 0, 0);
-    ctx.restore();
-
-    // PSRR curve
-    ctx.strokeStyle = TEK.ch2;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    // Flat at 80dB until pole
-    ctx.moveTo(plotX, plotY + 40);
-    ctx.lineTo(plotX + plotW * 0.5, plotY + 40);
-    // Roll off at 20dB/decade
-    ctx.lineTo(plotX + plotW * 0.7, plotY + 80);
-    ctx.lineTo(plotX + plotW * 0.9, plotY + 120);
-    ctx.lineTo(plotX + plotW, plotY + 160);
-    ctx.stroke();
-
-    // Pole annotation
-    ctx.strokeStyle = TEK.ch1;
-    ctx.setLineDash([3, 3]);
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(plotX + plotW * 0.5, plotY);
-    ctx.lineTo(plotX + plotW * 0.5, plotY + plotH);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = TEK.ch1;
-    ctx.textAlign = 'center';
-    ctx.fillText('PSRR Pole', plotX + plotW * 0.5, plotY - 10);
-    ctx.font = '9px monospace';
-    ctx.fillText('(typically 1-10kHz)', plotX + plotW * 0.5, plotY + plotH + 50);
-
-    // Slope annotation
-    ctx.fillStyle = TEK.ch3;
-    ctx.font = '10px monospace';
-    ctx.fillText('-20dB/dec', plotX + plotW * 0.75, plotY + 70);
-
-    // Problem zone - switching regulator frequency
-    ctx.fillStyle = 'rgba(251, 113, 133, 0.2)';
-    ctx.fillRect(plotX + plotW * 0.7, plotY, plotW * 0.25, plotH);
-    ctx.fillStyle = '#fb7185';
-    ctx.font = 'bold 9px monospace';
-    ctx.fillText('Switch Reg', plotX + plotW * 0.82, plotY + 20);
-    ctx.fillText('Frequency', plotX + plotW * 0.82, plotY + 32);
-
-    // Power supply filtering strategies box
-    ctx.strokeStyle = '#374151';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(470, 60, 300, 180);
-    ctx.fillStyle = TEK.ch4;
-    ctx.font = 'bold 12px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('PSRR Enhancement:', 490, 90);
-
-    ctx.fillStyle = '#e6edf3';
-    ctx.font = '10px monospace';
-    const strategies = [
-        '1. Add LDO post-regulator',
-        '   +40-60dB at all frequencies',
-        '',
-        '2. LC filter before sensitive IC',
-        '   fc = 1/(2π√LC)',
-        '',
-        '3. Ferrite bead + cap',
-        '   Good for >1MHz noise',
-        '',
-        '4. Use high-PSRR op-amps'
-    ];
-    strategies.forEach((s, i) => {
-        ctx.fillText(s, 490, 115 + i * 15);
-    });
-
-    // Noise budget example
-    ctx.strokeRect(470, 260, 300, 200);
-    ctx.fillStyle = TEK.ch1;
-    ctx.font = 'bold 12px monospace';
-    ctx.fillText('Noise Budget Example:', 490, 290);
-
-    ctx.fillStyle = '#e6edf3';
-    ctx.font = '10px monospace';
-    const budget = [
-        'Supply ripple: 50mVpp @ 500kHz',
-        'Op-amp PSRR @ 500kHz: 40dB',
-        '',
-        'Output noise = 50mV / 100',
-        '             = 500µVpp',
-        '',
-        'For 16-bit ADC (76µV/LSB):',
-        'This is 6.5 LSB of noise!',
-        '',
-        'Solution: Add LDO or ferrite filter'
-    ];
-    budget.forEach((b, i) => {
-        ctx.fillText(b, 490, 315 + i * 17);
-    });
-
-    // Filter network diagram
-    ctx.fillStyle = TEK.ch2;
-    ctx.font = 'bold 11px monospace';
-    ctx.fillText('Ferrite + Cap Filter:', 80, 330);
-
-    // Simple filter schematic
-    ctx.strokeStyle = '#e6edf3';
-    ctx.lineWidth = 2;
-    // Input
-    ctx.beginPath();
-    ctx.moveTo(80, 370);
-    ctx.lineTo(120, 370);
-    ctx.stroke();
-    ctx.fillStyle = '#888';
-    ctx.font = '9px monospace';
-    ctx.fillText('Noisy', 85, 360);
-
-    // Ferrite bead (rectangle with X)
-    ctx.strokeRect(120, 360, 50, 20);
-    ctx.beginPath();
-    ctx.moveTo(125, 365);
-    ctx.lineTo(165, 375);
-    ctx.moveTo(125, 375);
-    ctx.lineTo(165, 365);
-    ctx.stroke();
-    ctx.fillText('FB', 140, 395);
-
-    // Output line
-    ctx.beginPath();
-    ctx.moveTo(170, 370);
-    ctx.lineTo(250, 370);
-    ctx.stroke();
-
-    // Capacitor to ground
-    ctx.beginPath();
-    ctx.moveTo(220, 370);
-    ctx.lineTo(220, 390);
-    ctx.moveTo(210, 390);
-    ctx.lineTo(230, 390);
-    ctx.moveTo(210, 400);
-    ctx.lineTo(230, 400);
-    ctx.moveTo(220, 400);
-    ctx.lineTo(220, 420);
-    ctx.stroke();
-    ctx.fillText('C', 235, 400);
-
-    // Ground symbol
-    ctx.beginPath();
-    ctx.moveTo(210, 420);
-    ctx.lineTo(230, 420);
-    ctx.moveTo(213, 425);
-    ctx.lineTo(227, 425);
-    ctx.moveTo(216, 430);
-    ctx.lineTo(224, 430);
-    ctx.stroke();
-
-    // Clean output
-    ctx.fillStyle = TEK.ch4;
-    ctx.fillText('Clean', 255, 360);
-    ctx.fillText('supply', 255, 375);
-})();
 </script>

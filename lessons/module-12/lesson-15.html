@@ -21,12 +21,13 @@
         </div>
 
         <div class="notice">
-            <strong>Design Challenge:</strong> The gain required is 4096V/50mV = 82×. This is too high for a single stage. Split into instrumentation amp (G=10) followed by single-ended gain stage (G=8.2).
+            <strong>Split the gain.</strong> Mapping 50 mV to 4.096 V requires 81.92 V/V. An instrumentation amplifier (INA) at 10 V/V gives 0.5 V. A second stage at 8.192 V/V then gives 4.096 V. A single stage may work if its bandwidth, noise and swing meet the specifications.
         </div>
     </div>
 
     <div class="card">
-        <h3>Interactive: Design Calculator</h3>
+        <h3>Move the gain between stages</h3>
+        <p>Raise the INA gain. The second gain adjusts to keep the same final span. Then raise the input noise density. The starting settings remain as dashed references where the curves differ. The scope shows the ideal signal alone. The noise plot integrates a separate, random contribution.</p>
 
         <div class="controls">
             <div class="c3">
@@ -43,15 +44,13 @@
                 <span id="sens-g1-val" class="mono">10×</span>
             </div>
             <div class="c3">
-                <label for="sens-noise">Op-amp Noise (nV/√Hz)</label>
+                <label for="sens-noise">INA input noise (nV/√Hz)</label>
                 <input type="range" id="sens-noise" min="1" max="50" step="1" value="10">
                 <span id="sens-noise-val" class="mono">10nV/√Hz</span>
             </div>
         </div>
 
-        <div class="canvas-wrap">
-            <canvas id="sens-canvas" width="980" height="280"></canvas>
-        </div>
+        <div id="sens-canvas"></div>
 
         <div class="kv">
             <div class="box">
@@ -63,67 +62,34 @@
                 <div class="v mono" id="sens-g2">—</div>
             </div>
             <div class="box">
-                <div class="k">RTI Noise</div>
+                <div class="k">Noise referred to the input (RTI)</div>
                 <div class="v mono" id="sens-rti">—</div>
             </div>
             <div class="box">
-                <div class="k">Effective Bits</div>
-                <div class="v mono" id="sens-enob">—</div>
+                <div class="k">Noise at ADC input</div>
+                <div class="v mono" id="sens-out-noise">—</div>
             </div>
         </div>
     </div>
 
     <div class="card">
         <h3>Design Block Diagram</h3>
-        <div class="diagram-container">
-            <canvas id="sensor-chain-canvas" width="900" height="450" style="width:100%;max-width:900px;background:#0d1117;border-radius:8px;"></canvas>
-        </div>
+        <div id="sensor-chain-canvas"></div>
     </div>
 
     <div class="card">
-        <h3>Error Budget Analysis</h3>
-
+        <h3>Refer every error to the same point</h3>
+        <p>Use the starting 50 mV sensor span and 4.096 V ADC span for this example. One least significant bit (LSB) is 62.5 µV at the ADC or about 0.763 µV at the sensor. Divide an output error by the total gain to refer it to the input.</p>
         <table class="table">
-            <tr>
-                <th>Error Source</th>
-                <th>Specification</th>
-                <th>RTI Contribution</th>
-            </tr>
-            <tr>
-                <td>INA offset voltage</td>
-                <td>50µV max</td>
-                <td>50µV</td>
-            </tr>
-            <tr>
-                <td>INA offset drift</td>
-                <td>0.5µV/°C × 50°C</td>
-                <td>25µV</td>
-            </tr>
-            <tr>
-                <td>INA gain error</td>
-                <td>0.02% of 50mV</td>
-                <td>10µV equiv</td>
-            </tr>
-            <tr>
-                <td>Op-amp noise (10nV/√Hz)</td>
-                <td>10nV × √1000Hz</td>
-                <td>316nV rms</td>
-            </tr>
-            <tr>
-                <td>Resistor noise (Johnson)</td>
-                <td>√(4kTR×BW)</td>
-                <td>~100nV rms</td>
-            </tr>
-            <tr style="font-weight: bold;">
-                <td>Total RSS</td>
-                <td></td>
-                <td>~56µV (dc+ac)</td>
-            </tr>
+            <tr><th>Illustrative DC limit</th><th>Condition</th><th>Input error magnitude</th></tr>
+            <tr><td>Initial INA offset</td><td>At calibration temperature</td><td>50 µV</td></tr>
+            <tr><td>Offset drift</td><td>0.5 µV/°C over 50 °C</td><td>25 µV</td></tr>
+            <tr><td>Gain error</td><td>0.02% at 50 mV</td><td>10 µV</td></tr>
+            <tr><td>Worst case before calibration</td><td>All three errors with the same sign</td><td>85 µV</td></tr>
         </table>
-
-        <div class="warn">
-            <strong>16-bit Requirement:</strong> For 5V range, 1 LSB = 76µV. Total error budget must be <76µV for 16-bit resolution. Our 56µV is marginal - consider lower noise INA or averaging.
-        </div>
+        <p>That bound is about 111 input steps. Averaging cannot remove a fixed offset. Calibrate offset and gain, then check residual drift. A 16-bit output word alone says little about accuracy.</p>
+        <p>For white noise, multiply the input density by the square root of the equivalent noise bandwidth. At 10 nV/√Hz over 1 kHz, this gives 0.316 µV RMS at the sensor or 25.9 µV RMS at the ADC. The calculator omits flicker noise, resistor and second-stage noise, distortion and converter errors. Effective number of bits requires a signal-to-noise-and-distortion test.</p>
+        <p>See Analog Devices <a href="https://www.analog.com/media/en/training-seminars/tutorials/MT-048.pdf">MT-048 on equivalent bandwidth</a> and <a href="https://www.analog.com/media/en/training-seminars/tutorials/MT-003.pdf">MT-003 on effective resolution</a>.</p>
     </div>
 
         <div class="card">
@@ -134,33 +100,21 @@
         from the table below. Node names are just labels &mdash; anything
         sharing a name is one wire.</p>
 
-        <p><strong>Complete Sensor Amplifier</strong></p>
+        <p><strong>Check the ideal gain split</strong> Use two voltage-controlled voltage sources for the signal path. Leave the filter and device limits out of this first test.</p>
 
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
                 <tbody>
-                    <tr><td class="mono">VSENS</td><td>Voltage source</td><td>0&nbsp;V DC, sine 25&nbsp;mV amplitude at 10&nbsp;Hz</td><td>from <span class="mono">inp</span> to <span class="mono">inn</span></td></tr>
-                    <tr><td class="mono">RIN1</td><td>Resistor</td><td>1&nbsp;k&Omega;</td><td>between <span class="mono">inp</span> and <span class="mono">in1_f</span></td></tr>
-                    <tr><td class="mono">CIN1</td><td>Capacitor</td><td>10&nbsp;nF</td><td>between <span class="mono">in1_f</span> and ground</td></tr>
-                    <tr><td class="mono">RIN2</td><td>Resistor</td><td>1&nbsp;k&Omega;</td><td>between <span class="mono">inn</span> and <span class="mono">in2_f</span></td></tr>
-                    <tr><td class="mono">CIN2</td><td>Capacitor</td><td>10&nbsp;nF</td><td>between <span class="mono">in2_f</span> and ground</td></tr>
-                    <tr><td class="mono">XINA</td><td>Block (INA128)</td><td><span class="mono">INA128</span></td><td>pins <span class="mono">in1_f</span>, <span class="mono">in2_f</span>, <span class="mono">ina_out</span>, ground, <span class="mono">rg1</span>, <span class="mono">rg2</span>, <span class="mono">vcc</span>, <span class="mono">vee</span></td></tr>
-                    <tr><td class="mono">RG</td><td>Resistor</td><td>5.55&nbsp;k&Omega;</td><td>between <span class="mono">rg1</span> and <span class="mono">rg2</span></td></tr>
-                    <tr><td class="mono">EGAIN2</td><td>Controlled source</td><td>8.2</td><td>output <span class="mono">out2</span> to ground, sensing <span class="mono">ina_out</span> to ground</td></tr>
-                    <tr><td class="mono">RAF</td><td>Resistor</td><td>64&nbsp;k&Omega;</td><td>between <span class="mono">out2</span> and <span class="mono">filt1</span></td></tr>
-                    <tr><td class="mono">RBF</td><td>Resistor</td><td>64&nbsp;k&Omega;</td><td>between <span class="mono">filt1</span> and <span class="mono">filt2</span></td></tr>
-                    <tr><td class="mono">CAF</td><td>Capacitor</td><td>100&nbsp;nF</td><td>between <span class="mono">filt1</span> and ground</td></tr>
-                    <tr><td class="mono">CBF</td><td>Capacitor</td><td>100&nbsp;nF</td><td>between <span class="mono">filt2</span> and <span class="mono">adc_in</span></td></tr>
-                    <tr><td class="mono">EBUF</td><td>Controlled source</td><td>1</td><td>output <span class="mono">adc_in</span> to ground, sensing <span class="mono">filt2</span> to ground</td></tr>
-                    <tr><td class="mono">VCC</td><td>Voltage source</td><td>5&nbsp;V DC</td><td>from <span class="mono">vcc</span> to ground</td></tr>
-                    <tr><td class="mono">VEE</td><td>Voltage source</td><td>-5&nbsp;V DC</td><td>from <span class="mono">vee</span> to ground</td></tr>
+                    <tr><td class="mono">VSENS</td><td>Voltage source</td><td>25 mV DC, sine 25 mV amplitude at 10 Hz, AC 1 V</td><td>from inp to ground</td></tr>
+                    <tr><td class="mono">EGAIN1</td><td>Controlled source</td><td>10</td><td>output ina_out to ground, sensing inp to ground</td></tr>
+                    <tr><td class="mono">EGAIN2</td><td>Controlled source</td><td>8.192</td><td>output adc_in to ground, sensing ina_out to ground</td></tr>
                 </tbody>
             </table>
         </div>
 
         <p><strong>What to run:</strong> an <strong>AC sweep</strong> from 100&nbsp;mHz to 10&nbsp;kHz; then a <strong>transient run</strong> of 500&nbsp;ms in steps of 1&nbsp;ms.</p>
-        <p><strong>What to watch:</strong> <span class="mono">V(adc_in)</span>, <span class="mono">V(ina_out)</span>, <span class="mono">V(inp,inn)</span>.</p>
+        <p><strong>What to watch:</strong> <span class="mono">V(adc_in)</span>, <span class="mono">V(ina_out)</span>, <span class="mono">V(inp)</span>.</p>
 
         <p>Then change one thing at a time and predict the result before you run
         it. A simulator is only worth the time if you are checking an answer you
@@ -181,123 +135,70 @@
 
 <script>
 (function() {
-    const canvas = document.getElementById('sens-canvas');
-    const ctx = canvas.getContext('2d');
-
+    const art=window.GridArt;
+    const el=k=>document.getElementById('sens-'+k);
     function update() {
-        const vinMax = AD.parseValue(document.getElementById('sens-vin').value) * 1e-3 || 0.05;
-        const voutMax = AD.parseValue(document.getElementById('sens-vout').value) || 4.096;
-        const g1 = AD.num('sens-g1');
-        const noise = AD.num('sens-noise');
-
-        document.getElementById('sens-g1-val').textContent = g1 + '×';
-        document.getElementById('sens-noise-val').textContent = noise + 'nV/√Hz';
-
-        // Total gain needed
-        const gTotal = voutMax / vinMax;
-        document.getElementById('sens-gtot').textContent = gTotal.toFixed(1) + '×';
-
-        // Second stage gain
-        const g2 = gTotal / g1;
-        document.getElementById('sens-g2').textContent = g2.toFixed(1) + '×';
-
-        // RTI noise (1kHz bandwidth)
-        const bw = 1000;
-        const vn = noise * 1e-9 * Math.sqrt(bw) * 1e6; // µVrms
-        document.getElementById('sens-rti').textContent = vn.toFixed(2) + 'µV rms';
-
-        // Effective number of bits
-        const lsb = voutMax / 65536; // 16-bit
-        const noiseAtOutput = vn * gTotal; // µV at output
-        const enob = 16 - Math.log2(6.6 * noiseAtOutput / (lsb * 1e6));
-        document.getElementById('sens-enob').textContent = enob.toFixed(1) + ' bits';
-
-        plotSignalChain(vinMax, g1, g2, gTotal);
-    }
-
-    function plotSignalChain(vinMax, g1, g2, gTotal) {
-        const w = canvas.width;
-        const h = canvas.height;
-
-        // Clear and setup
-        ctx.fillStyle = '#0b0f16';
-        ctx.fillRect(0, 0, w, h);
-
-        const margin = 60;
-        const plotW = w - 2 * margin;
-        const plotH = h - 2 * margin;
-
-        // Draw signal flow diagram
-        const stages = [
-            { name: 'Sensor', v: vinMax, color: 'rgba(110, 231, 255, 0.7)' },
-            { name: 'INA (G1)', v: vinMax * g1, color: 'rgba(52, 211, 153, 0.7)' },
-            { name: '2nd Stage', v: vinMax * gTotal, color: 'rgba(251, 191, 36, 0.7)' },
-            { name: 'ADC Input', v: vinMax * gTotal, color: 'rgba(251, 113, 133, 0.7)' }
+        const mv=Number(el('vin').value), volts=Number(el('vout').value);
+        const g1=AD.num('sens-g1'), density=AD.num('sens-noise');
+        el('g1-val').textContent=g1+'×';
+        el('noise-val').textContent=density+' nV/√Hz';
+        const chain=document.getElementById('sensor-chain-canvas');
+        if(!(mv>=1 && mv<=1000 && volts>=0.1 && volts<=10)){
+            for(const k of ['gtot','g2','rti','out-noise'])el(k).textContent='—';
+            el('canvas').innerHTML='<p class="warn">Enter a sensor span from 1 to 1000 mV and an ADC span from 0.1 to 10 V.</p>';
+            chain.innerHTML='';
+            return;
+        }
+        const total=1000*volts/mv, g2=total/g1, stage=mv*g1/1000;
+        const rti=density*Math.sqrt(1000)/1000;
+        const fmt=x=>Number(x.toPrecision(6));
+        el('gtot').textContent=fmt(total)+'×';
+        el('g2').textContent=fmt(g2)+'×';
+        el('rti').textContent=fmt(rti)+' µV RMS';
+        el('out-noise').textContent=fmt(total*rti)+' µV RMS';
+        function sine(peak) {
+            return Array.from({length:241},(_,i)=>[i/240,peak*(1+Math.sin(i*Math.PI/60))/2]);
+        }
+        function track(label,unit,now,base) {
+            return {label,unit,points:sine(now),reference:sine(base)};
+        }
+        art.panels('sens-canvas',[
+            {title:'A 10 Hz sensor signal',
+                text:'The first stage swings from 0 to '+fmt(stage)+' V. The violet reference uses the starting 50 mV span and a gain of ten.',
+                svg:art.scope('Ideal unipolar sensor sine and first-stage signal','0 to 200 ms · 50 ms/div',[
+                    track('Sensor','mV',mv,50),track('First stage','V',stage,.5)
+                ])},
+            {title:'White noise at the ADC',
+                text:'At 1 kHz equivalent bandwidth, this source contributes '+fmt(total*rti)+' µV RMS, or '+fmt(total*rti*65536/(volts*1e6))+' converter steps RMS.',
+                svg:noiseChart(total*density)}
+        ],{min:280});
+        const stages=[
+            ['Sensor','0 to '+fmt(mv)+' mV'],
+            ['INA · ×'+g1,'0 to '+fmt(stage)+' V'],
+            ['Stage 2 · ×'+fmt(g2),'0 to '+fmt(volts)+' V'],
+            ['Filter and 16-bit ADC',fmt(volts*1e6/65536)+' µV per step']
         ];
-
-        const stageWidth = plotW / stages.length;
-        const vMax = vinMax * gTotal * 1.2;
-
-        // Draw voltage bars
-        stages.forEach((stage, i) => {
-            const x = margin + i * stageWidth + stageWidth * 0.2;
-            const barW = stageWidth * 0.6;
-            const barH = (stage.v / vMax) * plotH;
-            const y = margin + plotH - barH;
-
-            ctx.fillStyle = stage.color;
-            ctx.fillRect(x, y, barW, barH);
-
-            // Label
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-            ctx.font = '11px ui-sans-serif';
-            ctx.textAlign = 'center';
-            ctx.fillText(stage.name, x + barW / 2, margin + plotH + 20);
-
-            // Value
-            ctx.fillText(AD.fmtUnit(stage.v, 'V'), x + barW / 2, y - 5);
-        });
-
-        // Draw gain arrows
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
-        ctx.font = '10px ui-sans-serif';
-
-        const gains = [g1, g2, 1];
-        for (let i = 0; i < 3; i++) {
-            const x1 = margin + i * stageWidth + stageWidth * 0.8;
-            const x2 = margin + (i + 1) * stageWidth + stageWidth * 0.2;
-            const y = margin + plotH * 0.3;
-
-            ctx.beginPath();
-            ctx.moveTo(x1, y);
-            ctx.lineTo(x2, y);
-            ctx.stroke();
-
-            // Arrow head
-            ctx.beginPath();
-            ctx.moveTo(x2, y);
-            ctx.lineTo(x2 - 8, y - 4);
-            ctx.lineTo(x2 - 8, y + 4);
-            ctx.fill();
-
-            // Gain label
-            ctx.textAlign = 'center';
-            if (gains[i] !== 1) {
-                ctx.fillText('×' + gains[i].toFixed(1), (x1 + x2) / 2, y - 8);
-            }
-        }
-
-        // Y-axis
-        ctx.textAlign = 'right';
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
-        for (let i = 0; i <= 5; i++) {
-            const v = (i / 5) * vMax;
-            const y = margin + plotH - (v / vMax) * plotH;
-            ctx.fillText(AD.fmtUnit(v, 'V'), margin - 5, y + 4);
-        }
-
-        ctx.textAlign = 'center';
+        const svg=art.svg(316,320,'Ideal full-span signal path to the ADC, assuming unity filter gain at the signal frequency',
+            stages.map(([title,level],i)=>[
+                art.box(47,8+i*81,222,59,[title,level],{size:15,color:i===1?art.INK.warn:art.INK.wire}),
+                i<3&&art.line(158,67+i*81,158,88+i*81,{arrow:'end',color:art.INK.soft,width:2})
+            ]));
+        art.panels(chain,[{title:g2<1?'Attenuation required':'Ideal signal levels',svg,
+            text:(g2<1?'A noninverting gain stage cannot give less than unity. Use a divider with a buffer or reduce the first gain. ':'')+
+                'Verify input common mode and output swing at both stages. Allow headroom at the ADC endpoints.'}]);
+    }
+    function noiseChart(nv) {
+        const rms=(nv,hz)=>nv*Math.sqrt(hz)/1000;
+        // Switch units as a pair so the two traces always use the same axis.
+        const mv=rms(nv,1000)>1000, factor=mv ? .001 : 1;
+        let limit=30;
+        while(limit<rms(nv,1000))limit*=2;
+        return art.profile('Calculated white noise of the first stage referred to the ADC',
+            'Equivalent bandwidth (Hz)',mv?'RMS noise (mV)':'RMS noise (µV)',
+            [0,250,500,750,1000],[0,1,2,3].map(i=>Number((i*limit*factor/3).toPrecision(4))),[
+                ['Selected settings',hz=>rms(nv,hz)*factor],
+                ['Start · 10 nV/√Hz, ×81.92',hz=>rms(819.2,hz)*factor]
+            ]);
     }
 
     ['sens-vin', 'sens-vout', 'sens-g1', 'sens-noise'].forEach(id => {
@@ -311,7 +212,7 @@
     new ChecklistWidget('checklist-container', {
         lessonKey: 'm12l15',
         items: [
-            'Define gain stages to avoid single-stage limits',
+            'Check gain, input range and swing for each stage',
             'Include EMI filtering at input',
             'Calculate complete error budget (RTI)',
             'Verify noise meets resolution requirement',
@@ -328,174 +229,8 @@
         tolerance: 0.05,
         unit: '×',
         solution: 'Gain = 4.096V / 0.020V = 204.8',
-        explanation: 'This 205× gain is high for single stage. Use INA with G=20 followed by G=10.24 stage, or INA with G=100 and G=2.05 second stage.'
+        explanation: 'One ideal split is 20 × 10.24. Another is 100 × 2.048. Leave room for tolerances and clipping in hardware.'
     });
 })();
 
-// Sensor Signal Chain Canvas
-(function() {
-    const canvas = document.getElementById('sensor-chain-canvas');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const TEK = { ch1: '#FFFF00', ch2: '#00FFFF', ch3: '#FF66FF', ch4: '#00FF00' };
-
-    ctx.fillStyle = '#0d1117';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    // Title
-    ctx.fillStyle = TEK.ch1;
-    ctx.font = 'bold 14px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('Precision Sensor Amplifier - Complete Design', 30, 30);
-
-    // Helper to draw rounded rect
-    function roundRect(x, y, w, h, r, color, fill) {
-        ctx.beginPath();
-        ctx.roundRect(x, y, w, h, r);
-        if (fill) {
-            ctx.fillStyle = fill;
-            ctx.fill();
-        }
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 2;
-        ctx.stroke();
-    }
-
-    // Signal chain blocks
-    const blocks = [
-        { x: 30, y: 80, w: 90, h: 60, label: 'Sensor', sublabel: '0-50mV diff', color: TEK.ch3 },
-        { x: 150, y: 80, w: 90, h: 60, label: 'EMI Filter', sublabel: 'RC input', color: '#555' },
-        { x: 270, y: 80, w: 100, h: 60, label: 'INA', sublabel: 'G=10', color: TEK.ch2 },
-        { x: 400, y: 80, w: 100, h: 60, label: 'Gain Stage', sublabel: 'G=8.2', color: TEK.ch2 },
-        { x: 530, y: 80, w: 100, h: 60, label: 'Anti-Alias', sublabel: '2nd order LP', color: '#555' },
-        { x: 660, y: 80, w: 100, h: 60, label: 'ADC', sublabel: '16-bit', color: TEK.ch4 }
-    ];
-
-    blocks.forEach(b => {
-        roundRect(b.x, b.y, b.w, b.h, 6, b.color);
-        ctx.fillStyle = '#e6edf3';
-        ctx.font = '11px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(b.label, b.x + b.w/2, b.y + 25);
-        ctx.fillStyle = TEK.ch1;
-        ctx.font = '9px monospace';
-        ctx.fillText(b.sublabel, b.x + b.w/2, b.y + 45);
-    });
-
-    // Arrows between blocks
-    ctx.strokeStyle = '#555';
-    ctx.lineWidth = 2;
-    for (let i = 0; i < blocks.length - 1; i++) {
-        const x1 = blocks[i].x + blocks[i].w;
-        const x2 = blocks[i+1].x;
-        const y = blocks[i].y + blocks[i].h/2;
-        ctx.beginPath();
-        ctx.moveTo(x1, y);
-        ctx.lineTo(x2 - 5, y);
-        ctx.stroke();
-        // Arrow head
-        ctx.beginPath();
-        ctx.moveTo(x2 - 5, y);
-        ctx.lineTo(x2 - 12, y - 4);
-        ctx.lineTo(x2 - 12, y + 4);
-        ctx.closePath();
-        ctx.fill();
-    }
-
-    // Signal levels annotation
-    ctx.fillStyle = TEK.ch1;
-    ctx.font = '10px monospace';
-    ctx.textAlign = 'center';
-    const levels = ['±25mV', '±25mV', '±250mV', '±2.05V', '±2.05V', '0-4.1V'];
-    levels.forEach((lvl, i) => {
-        ctx.fillText(lvl, blocks[i].x + blocks[i].w/2, blocks[i].y + blocks[i].h + 20);
-    });
-
-    // Error budget table
-    ctx.strokeStyle = '#374151';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(30, 190, 420, 230);
-
-    ctx.fillStyle = TEK.ch2;
-    ctx.font = 'bold 12px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('Error Budget (RTI):', 50, 220);
-
-    // Table headers
-    ctx.fillStyle = '#888';
-    ctx.font = '10px monospace';
-    ctx.fillText('Source', 50, 245);
-    ctx.fillText('Spec', 180, 245);
-    ctx.fillText('RTI (µV)', 320, 245);
-
-    // Separator
-    ctx.strokeStyle = '#374151';
-    ctx.beginPath();
-    ctx.moveTo(50, 255);
-    ctx.lineTo(430, 255);
-    ctx.stroke();
-
-    // Error sources
-    const errors = [
-        ['INA Offset', '50µV max', '50'],
-        ['INA Offset Drift', '0.5µV/°C × 50°C', '25'],
-        ['INA Gain Error', '0.02% of 50mV', '10'],
-        ['Op-amp Noise', '10nV/√Hz × √1kHz', '0.3 rms'],
-        ['Resistor Noise', 'Johnson noise', '0.1 rms'],
-        ['ADC Quantization', '62.5µV/LSB ÷ 82', '0.8 rms'],
-        ['Total (RSS)', '', '~56']
-    ];
-
-    ctx.fillStyle = '#e6edf3';
-    errors.forEach((err, i) => {
-        const y = 275 + i * 20;
-        if (i === errors.length - 1) {
-            ctx.fillStyle = TEK.ch4;
-            ctx.font = 'bold 10px monospace';
-        }
-        ctx.fillText(err[0], 50, y);
-        ctx.fillText(err[1], 180, y);
-        ctx.fillText(err[2], 340, y);
-    });
-
-    // Key design decisions
-    ctx.strokeRect(480, 190, 380, 230);
-
-    ctx.fillStyle = TEK.ch4;
-    ctx.font = 'bold 12px monospace';
-    ctx.fillText('Key Design Decisions:', 500, 220);
-
-    ctx.fillStyle = '#e6edf3';
-    ctx.font = '10px monospace';
-    const decisions = [
-        '1. Split gain into two stages',
-        '   - INA handles diff input, CMR',
-        '   - 2nd stage adds remaining gain',
-        '',
-        '2. EMI filter at input',
-        '   - Protects INA from RFI',
-        '   - Matched R for diff balance',
-        '',
-        '3. Anti-alias before ADC',
-        '   - fc = fs/10 = 10kHz',
-        '   - Prevents aliasing of HF noise',
-        '',
-        '4. Ratiometric reference',
-        '   - Same ref for excitation & ADC',
-        '   - Cancels reference drift'
-    ];
-    decisions.forEach((d, i) => {
-        ctx.fillText(d, 500, 245 + i * 15);
-    });
-
-    // Requirements summary
-    ctx.fillStyle = TEK.ch1;
-    ctx.font = 'bold 11px monospace';
-    ctx.fillText('Requirements Check:', 50, 440);
-
-    ctx.fillStyle = '#e6edf3';
-    ctx.font = '10px monospace';
-    ctx.fillText('✓ 16-bit resolution needs <76µV RTI noise → 56µV achieved', 70, 460);
-    ctx.fillText('✓ 0.1% accuracy needs <50µV offset → calibration required', 70, 480);
-})();
 </script>
