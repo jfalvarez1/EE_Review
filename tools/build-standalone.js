@@ -123,6 +123,7 @@ let assetBytes = 0;
 assetBytes += inlineStylesheet('assets/styles.css');
 [
     'assets/figure-quality.js',
+    'assets/lesson-plots.js',
     'assets/course-storage.js',
     'assets/learning-data-ui.js',
     'assets/ad-framework.js',

@@ -441,6 +441,7 @@
         var n = get.call(c), same = n === (isWidth ? s.lw : s.lh), real = isWidth ? s.bw : s.bh;
         if (isWidth) s.lw = n; else s.lh = n;
         s.ops = []; s.depth = 0; s.clipAt = -1;
+        if (s.plot) s.plot.reset();
         if (!same) { fit(s, false); return; }
         if (real !== n) set.call(c, real);               // same size as before: nothing moved on the page
         base(s);
@@ -489,6 +490,7 @@
         if (s.tries >= 8) return;                        // a layout that will not settle: stop chasing it
         s.tries++;
         fit(s, true);
+        if (s.plot) s.plot.request();
     }
     var observer = typeof win.ResizeObserver === 'function' ? new win.ResizeObserver(function (entries) {
         for (var i = 0; i < entries.length; i++) { var s = states.get(entries[i].target); if (s) later(s); }
@@ -516,7 +518,7 @@
         var ctx = nGetContext.apply(this, arguments), s;
         if (!ctx || type !== '2d' || !(ctx instanceof Context)) return ctx;
         s = states.get(this);
-        if (s) { if (!s.watched) later(s); return ctx; }
+        if (s) { if (!s.watched) later(s); return s.plot ? s.plot.context : ctx; }
         if (this.getAttribute && this.getAttribute('data-canvas-scale') === 'off') return ctx;
         s = { canvas: this, ctx: ctx, lw: wGet.call(this), lh: hGet.call(this), bw: 0, bh: 0, sx: 1, sy: 1,
             ops: [], depth: 0, clipAt: -1, busy: false, queued: false, watched: false, pinned: null, tries: 0 };
@@ -525,12 +527,32 @@
             states.set(this, s); ctx[KEY] = s;
             fit(s, false);
             watch(s);
+            if (win.LessonPlots) {
+                s.plot = win.LessonPlots.create(this, function (height, draw) {
+                    // Only the plot owns the CSS height. Logical dimensions stay
+                    // available to the calculation, even on the narrowest phone.
+                    s.canvas.style.setProperty('height', height + 'px', 'important');
+                    var box = shown(s.canvas);
+                    if (!box) return;
+                    var target = wanted(s, box);
+                    if (target.w !== s.bw || target.h !== s.bh) fit(s, false);
+                    s.busy = true;
+                    nSave.call(ctx);
+                    try {
+                        nSetTransform.call(ctx, s.bw / box.w, 0, 0, s.bh / box.h, 0, 0);
+                        draw(ctx);
+                    } finally {
+                        nRestore.call(ctx);
+                        s.busy = false;
+                    }
+                });
+            }
         } catch (e) {                                    // leave this one canvas as the browser would have it
             warn('a canvas was left unscaled', e);
             states.delete(this);
             try { delete ctx[KEY]; wSet.call(this, s.lw); hSet.call(this, s.lh); } catch (x) { /* nothing more to try */ }
         }
-        return ctx;
+        return s.plot ? s.plot.context : ctx;
     };
 
     // Only the width-aware plotters opt in. They can recompute axes, keys

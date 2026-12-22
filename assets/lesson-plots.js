@@ -1,0 +1,1224 @@
+/**
+ * Responsive plots for course figures. The lesson supplies its calculated
+ * paths, samples and readouts. Keep those in lesson units until layout, then
+ * typeset in screen pixels and draw the vector paths directly at device DPR.
+ * No bitmap stretching. No global changes for new, unregistered canvases.
+ */
+(function (win) {
+    'use strict';
+    const titles = {
+        "1-1-ia-canvas": "Source loading",
+        "1-1-lab-loading-canvas": "Jumper and loaded output",
+        "1-2-oa-canvas": "Inverting and noninverting gain",
+        "1-3-bode-canvas": "Slope vs frequency",
+        "1-3-diff-canvas": "Differentiator",
+        "1-3-int-canvas": "Integrator",
+        "1-3-wavegen-canvas": "Triangle and square waves",
+        "1-4-bw-canvas": "Open and closed loop",
+        "1-4-miller-canvas": "Miller compensation",
+        "1-4-sr-canvas": "Slew-rate limiting",
+        "1-5-dc-canvas": "Output error contributions",
+        "1-5-temp-sweep-canvas": "Offset drift",
+        "1-6-psrr-freq-canvas": "Supply rejection",
+        "1-7-ds-canvas": "Output error budget",
+        "1-8-bode-canvas": "Loop gain and phase",
+        "1-9-temp-bias-canvas": "Input bias drift",
+        "1-10-loadline-canvas": "Driving a load",
+        "1-15-bw-comparison-canvas": "Bandwidth vs gain",
+        "1-16-cost-perf-canvas": "Price and performance",
+        "1-16-noise-vs-rsource-canvas": "Input noise vs source resistance",
+        "2-1-tia-canvas": "Transimpedance and noise gain",
+        "2-2-cmrr-freq-canvas": "Common-mode rejection",
+        "2-3-filt-canvas": "Filter response",
+        "2-3-step-canvas": "Step response",
+        "2-4-cmp-canvas": "Comparator thresholds",
+        "2-5-pk-canvas": "Peak detector",
+        "2-6-log-canvas": "Log amplifier",
+        "2-8-sh-canvas": "Acquisition and droop",
+        "2-9-v2i-canvas": "Compliance limit",
+        "2-10-win-canvas": "Window comparator",
+        "2-11-wien-canvas": "Wien bridge output",
+        "2-13-mult-canvas": "Analog multiplier",
+        "2-16-nb-canvas": "Output noise power",
+        "3-3-bd-canvas": "Magnitude and phase",
+        "3-3-pm-canvas": "Loop gain and step response",
+        "3-4-bode-example-canvas": "First-order response",
+        "3-4-margins-canvas": "Loop crossover",
+        "3-4-stability-bode-canvas": "Phase margin",
+        "3-4-step-response-canvas": "Step response vs phase margin",
+        "3-5-compensation-canvas": "Compensation networks",
+        "3-5-dominant-pole-canvas": "Dominant pole",
+        "3-6-miller-bode-canvas": "Pole splitting",
+        "3-6-pole-zero-canvas": "Pole and zero locations",
+        "3-7-cap-load-canvas": "Capacitive loading",
+        "3-7-rlc-load-canvas": "Load impedance",
+        "3-8-buck-bode-canvas": "Buck converter plant",
+        "3-8-comp-bode-canvas": "Compensated loop",
+        "3-9-encirclement-canvas": "Encirclement of −1",
+        "3-9-nyquist-canvas": "Nyquist plane",
+        "3-9-nyquist-margins-canvas": "Distance to instability",
+        "3-10-damping-lines-canvas": "Constant damping ratio",
+        "3-10-root-locus-canvas": "Closed-loop roots",
+        "3-10-zero-effect-canvas": "Effect of a zero",
+        "4-1-pn-canvas": "Diode current vs voltage",
+        "4-2-rc-canvas": "Full-wave ripple",
+        "5-1-beta-ic-canvas": "Current gain",
+        "5-1-early-canvas": "Early effect",
+        "5-1-em-canvas": "Collector current",
+        "5-2-ds-canvas": "Tangent and actual current",
+        "5-2-ss-canvas": "Small-signal parameters",
+        "5-3-ft-vs-ic": "Transition frequency",
+        "5-3-hf-bode": "High-frequency gain",
+        "5-4-cs-canvas": "Cascode bandwidth",
+        "5-4-ml-canvas": "Miller approximation",
+        "5-5-beta-sensitivity-canvas": "Bias sensitivity",
+        "5-5-loadline-canvas": "DC load line",
+        "5-6-ce-canvas": "Common-emitter stage",
+        "5-6-loadline-canvas": "Collector load line",
+        "5-6-miller-canvas": "Miller roll-off",
+        "5-7-crossover-canvas": "Crossover distortion",
+        "5-7-zout-freq-canvas": "Emitter follower impedance",
+        "5-8-freq-response-canvas": "CE and CB bandwidth",
+        "5-8-zin-match-canvas": "Input matching",
+        "5-9-power-canvas": "Switching losses",
+        "5-10-cb-canvas": "Loaded voltage gain",
+        "5-10-cc-canvas": "Cascode output resistance",
+        "5-11-dp-canvas": "Current steering",
+        "5-12-cm-canvas": "Mirror output current",
+        "5-12-cmp-canvas": "Mirror accuracy",
+        "5-13-al-canvas": "Gain and headroom",
+        "5-13-am-canvas": "Output bias point",
+        "5-15-bode-canvas": "Band edges",
+        "5-15-ft-canvas": "Current gain roll-off",
+        "5-15-gbw-canvas": "Gain–bandwidth tradeoff",
+        "5-16-dist-canvas": "Nonlinear response",
+        "5-18-vbe-temp-canvas": "Base–emitter drift",
+        "5-23-ef-zout": "Emitter follower response",
+        "5-24-wb-bode": "Inductive peaking",
+        "5-25-lc-beta-curve": "Low-current gain",
+        "5-26-hc-ft-curve": "High-current roll-off",
+        "5-27-spice-params-canvas": "Small-signal slope",
+        "5-30-gm-comparison-canvas": "Transconductance",
+        "5-35-runaway-canvas": "Thermal equilibrium",
+        "5-35-soa-canvas": "Safe operating area",
+        "5-35-thermal-canvas": "Thermal path",
+        "5-35-transient-canvas": "Pulsed operation",
+        "5-36-bt-canvas": "Forced current gain",
+        "5-36-th-canvas": "Thermal derating",
+        "5-39-cm-canvas": "Mirror error budget",
+        "6-1-iv-family-canvas": "Output characteristics",
+        "6-1-mos-canvas": "Drain current",
+        "6-2-gm-canvas": "Transconductance",
+        "6-3-cs-canvas": "Threshold sensitivity",
+        "6-4-sf-canvas": "Follower gain",
+        "6-5-cg-canvas": "Input impedance",
+        "6-6-sq-canvas": "Square-law limits",
+        "6-8-cs-canvas": "Common-source stage",
+        "6-10-m5l10-vtc": "Inverter transfer",
+        "6-12-qg-curve-canvas": "Gate charge",
+        "6-12-sw-canvas": "Switching waveforms",
+        "7-1-classa-canvas": "Class A swing",
+        "7-2-classab-canvas": "Push-pull crossover",
+        "7-3-rro-canvas": "Output headroom",
+        "7-4-prot-canvas": "Overload response",
+        "9-1-lc-canvas": "Oscillator startup",
+        "9-2-wien-canvas": "Wien bridge output",
+        "9-3-xtal-canvas": "Crystal reactance",
+        "9-4-555-canvas": "Timer waveforms",
+        "9-5-schmitt-canvas": "Schmitt trigger",
+        "10-1-alias-canvas": "Sampling and aliasing",
+        "10-1-coupling-canvas": "Input coupling",
+        "10-1-cursor-canvas": "Cursor measurements",
+        "10-1-gnd-canvas": "Ground lead ringing",
+        "10-1-rt-canvas": "Rise time",
+        "10-1-rt-error-canvas": "Rise time error",
+        "10-1-scope-canvas": "Oscilloscope",
+        "10-1-trigger-canvas": "Trigger position",
+        "10-2-cap-derating-canvas": "Capacitor voltage bias",
+        "10-2-pwr-derating-canvas": "Power derating",
+        "10-2-tempco-canvas": "Resistor drift",
+        "11-1-gbw-canvas": "Gain and bandwidth",
+        "11-2-pwr-canvas": "Power by stage",
+        "11-3-cost-canvas": "Component cost",
+        "11-4-sys-canvas": "System error budget",
+        "12-1-gm-re-canvas": "Small-signal slope",
+        "12-2-gbw-canvas": "Amplifier bandwidth",
+        "12-3-mosfet-iv-canvas": "Drain current",
+        "12-4-i2c-risetime-canvas": "Bus rise time",
+        "12-4-spi-timing-canvas": "SPI timing",
+        "12-6-buck-efficiency-canvas": "Conversion efficiency",
+        "12-7-lc-resonance-canvas": "LC resonance",
+        "12-8-adc-transfer-canvas": "Quantizer transfer",
+        "12-8-sampling-canvas": "Sampling",
+        "12-9-thermal-canvas": "Junction temperature",
+        "12-10-filter-atten-canvas": "Filter rejection",
+        "12-11-bjt-canvas": "Bias and load line",
+        "12-11-bjt-regions-canvas": "Transistor regions",
+        "12-12-mos-canvas": "Gate charge",
+        "12-13-opamp-canvas": "Amplifier response",
+        "13-15-ci-canvas": "Coupled inductor currents",
+        "14-1-dec-canvas": "Decoupling network",
+        "14-2-fb-canvas": "Ferrite bead impedance",
+        "14-3-adc-placement-canvas": "Mixed-signal placement",
+        "14-3-gnd-canvas": "Signal and return",
+        "14-4-boost-canvas": "Boost switching cycle",
+        "14-6-fb-canvas": "Flyback currents",
+        "14-7-filt-canvas": "Output filter",
+        "14-8-ss-canvas": "Soft start",
+        "14-9-cl-canvas": "Current limiting",
+        "14-10-seq-canvas": "Supply sequence",
+        "14-10-seq-methods-canvas": "Sequencing methods",
+        "14-12-dis-canvas": "Discharge curve",
+        "14-13-sq-canvas": "Rail overlap",
+        "15-1-fg-algorithms-canvas": "Estimating charge",
+        "15-1-fg-canvas": "Charge estimates",
+        "15-2-bal-canvas": "Cell spread",
+        "15-2-bal-equations-canvas": "Balancing energy",
+        "15-3-prot-canvas": "Protection state",
+        "15-5-decision-matrix-canvas": "Choosing a chemistry",
+        "15-5-radar-canvas": "Chemistry tradeoffs",
+        "15-5-recommend-canvas": "Application fit",
+        "15-5-temp-canvas": "Capacity vs temperature",
+        "15-6-balance-canvas": "Balancing states",
+        "15-6-bms-arch-canvas": "Battery management",
+        "15-6-bms-canvas": "Pack monitor",
+        "15-6-fuelgauge-canvas": "Charge accounting",
+        "15-6-prot-canvas": "Protection windows",
+        "15-6-smbus-canvas": "Battery communication",
+        "15-7-pk-canvas": "Pack discharge",
+        "16-1-audio-canvas": "Audio passband",
+        "16-2-hp-canvas": "Headphone drive",
+        "16-3-pre-canvas": "Noise contributions",
+        "16-4-pwd-canvas": "Pulse-width modulation",
+        "17-1-dac-canvas": "DAC output",
+        "17-2-adc-canvas": "Quantized signal",
+        "17-3-sh-canvas": "Sample acquisition",
+        "17-4-sd-canvas": "Noise shaping",
+        "17-16-dnl-canvas": "Code linearity",
+        "17-16-histogram-method-canvas": "Measuring linearity",
+        "17-16-math-definitions-canvas": "Step size and linearity",
+        "17-17-arch-canvas": "Converter mismatch",
+        "17-17-arch-deep-dive-canvas": "Converter architecture",
+        "17-18-design-checklist-canvas": "Design review",
+        "17-18-test-canvas": "Histogram and DNL",
+        "17-18-testing-methodology-canvas": "Test methods",
+        "19-11-gd-canvas": "Gate drive",
+        "27-0-ac-canvas": "Voltage, current and power",
+        "27-0-pf-canvas": "Power-factor correction",
+        "27-2-tl-canvas": "Line loadability",
+        "27-4-sc-canvas": "Fault current",
+        "27-5-pa-canvas": "Power angle",
+        "27-5-pv-canvas": "Voltage stability",
+        "27-6-sw-canvas": "Trip response",
+        "27-7-oc-canvas": "Relay coordination",
+        "27-8-rx-canvas": "Impedance zones",
+        "27-11-elcc-canvas": "Peak contribution",
+        "27-12-uri-canvas": "Frequency event",
+        "27-13-corr-canvas": "Transmission corridor",
+        "27-14-af-canvas": "Arc-flash example",
+        "27-14-mad-canvas": "Approach distances",
+        "27-15-cd-canvas": "Conductor ampacity",
+        "27-16-sg-canvas": "Sag and clearance",
+        "27-19-ms-canvas": "Meter test conditions",
+        "28-2-cl-canvas": "Power and heat",
+        "28-5-pa-canvas": "Output stage dissipation",
+        "28-6-cd-canvas": "Reconstruction filter",
+        "28-7-hp-canvas": "Headphone drive",
+        "29-1-rc-canvas": "Return path",
+        "29-2-st-canvas": "Layer stack",
+        "29-3-im-canvas": "Controlled impedance",
+        "29-4-cc-canvas": "Insulation spacing",
+        "29-5-tw-canvas": "Current capacity",
+        "29-6-dc-canvas": "Decoupling impedance",
+        "29-8-pdn-canvas": "Supply network",
+        "30-1-ll-loss": "Loss components",
+        "30-1-ll-eyeplot": "Received eye",
+        "30-2-pm-eye": "Multilevel eye",
+        "30-3-pw-canvas": "Power distribution",
+        "30-4-eq-pulse": "Pulse response",
+        "30-4-eq-sent": "Transmitted symbols",
+        "30-4-eq-ffepulse": "Feed-forward equalization",
+        "30-4-eq-gain": "Equalizer gain",
+        "30-4-eq-ctlepulse": "Receiver equalization",
+        "30-4-eq-steps": "Feedback decisions",
+        "30-4-eq-eyeplot": "Equalized eye",
+        "30-5-cb-decay": "Received swing",
+        "30-5-cb-line": "Trace loss",
+        "30-5-cb-level": "Signal and noise"
+    };
+    const scopeRange = (base, live) => Math.max(Math.abs(base), Math.abs(live)) || 1;
+    const api = { titles, scopeRange, create };
+    if (!win) { module.exports = api; return; }
+    win.LessonPlots = api;
+    const ink = '#e4edf8', muted = '#b6c8de', cyan = '#73e4ff', green = '#60e8b7', amber = '#ffc56a';
+    const palette = [cyan, green, amber, '#c6a4ff', '#ff91a4', '#89baff'];
+    const bg = '#0e1621', surface = '#152232', grid = '#2b3d51';
+    const font = (px, weight = 500) => weight + ' ' + px + 'px ' + win.FigureQuality.siteFamilies();
+    const number = id => Number(document.getElementById(id)?.value);
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    const colorTable = new Map();
+    function color(value, text = false) {
+        if (typeof value !== 'string') return value;
+        const key = value + text;
+        if (colorTable.has(key)) return colorTable.get(key);
+        const components = value.startsWith('#') ? value.slice(1).match(/../g).map(v => parseInt(v,16)) :
+            (value.match(/[\d.]+/g) || []).map(Number);
+        const [r,g,b,a=1] = components, max = Math.max(r,g,b), min = Math.min(r,g,b);
+        let out = value;
+        if (components.length >= 3) {
+            if (!text && value==='#553333') return '#422836';
+            if (!text && r===0 && g===20 && b===0 && a===.3) return '#0c1825';
+            if (max-min < 38) {
+                out = text ? (max > 218 && a >= .85 ? ink : muted) :
+                    max < 80 && a > .65 ? grid : 'rgba(163,193,219,' + clamp(a,.18,.78) + ')';
+            } else {
+                // Compress neon primaries into the site's lighter channel colours.
+                const rgb = [r,g,b].map(v => Math.round(76 + 166*v/max));
+                out = 'rgba('+rgb.join(',')+','+(text ? 1 : a)+')';
+            }
+        }
+        if (colorTable.size < 512) colorTable.set(key,out);
+        return out;
+    }
+
+    // A small display list. A native context holds only drawing state and text
+    // metrics. Geometry stays in Path2D objects, independent of the pixel grid.
+    function create(canvas, paint) {
+        const route = location.hash.match(/module-(\d+)\/lesson-(\d+)/);
+        if (!route || !canvas.id || typeof OffscreenCanvas === 'undefined') return null;
+        const key = [+route[1], +route[2], canvas.id].join('-');
+        if (!titles[key]) return null;
+        const pen = new OffscreenCanvas(1,1).getContext('2d');
+        const state = {key, canvas, pen, paint};
+        canvas.style.setProperty('width','100%','important');
+        canvas.style.setProperty('min-width','0','important');
+        canvas.style.setProperty('max-width','100%','important');
+        canvas.style.setProperty('max-height','none','important');
+        canvas.style.display = 'block';
+        canvas.style.border = 'none';
+        canvas.style.borderRadius = '10px';
+        canvas.setAttribute('role','img');
+        let path, length, ends, queued = false, clip = null;
+        const clips = [];
+        function reset() {
+            state.paths = []; state.labels = []; state.scope = null; ends = [];
+            path = new Path2D(); length = 0;
+        }
+        reset();
+        function request() {
+            if (queued) return;
+            queued = true;
+            queueMicrotask(() => {
+                queued = false;
+                if (canvas.isConnected && canvas.clientWidth && (state.paths.length || state.labels.length)) layout(state);
+            });
+        }
+        function record(shape, filled, count, rect) {
+            state.paths.push({order:state.paths.length, shape, filled, count, rect, clip, ends:rect || (count<=3?ends:null), transform:pen.getTransform(),
+                style:filled ? pen.fillStyle : pen.strokeStyle, alpha:pen.globalAlpha,
+                dash:pen.getLineDash(), width:pen.lineWidth});
+            request();
+        }
+        function covers(x,y,w,h) {
+            return x<=0 && y<=0 && w>=canvas.width && h>=canvas.height && pen.getTransform().isIdentity;
+        }
+        const methods = {
+            canvas,
+            save() { pen.save(); clips.push(clip); },
+            restore() { pen.restore(); if (clips.length) clip = clips.pop(); },
+            clip() { clip = new Path2D(path); },
+            beginPath() { path = new Path2D(); length = 0; ends=[]; },
+            stroke(p) { record(p || path,false,length); },
+            fill(p) { record(p instanceof Path2D ? p : path,true,length); },
+            clearRect(x,y,w,h) {
+                // The Schmitt display clears its input and output separately.
+                // A new upper half starts a pair, the translated lower half
+                // continues it. Retaining both frames would accumulate noise.
+                if (covers(x,y,w,h) || (key==='9-5-schmitt-canvas' && covers(x,y,w,2*h))) reset();
+            },
+            fillRect(x,y,w,h) {
+                if (covers(x,y,w,h)) { reset(); return; }
+                const shape = new Path2D();
+                shape.rect(x,y,w,h);
+                record(shape,true,0,[x,y,w,h]);
+            },
+            strokeRect(x,y,w,h) {
+                const shape = new Path2D();
+                shape.rect(x,y,w,h);
+                record(shape,false,0,[x,y,w,h]);
+            },
+            // The layout gives every label its own clear background.
+            strokeText() {},
+            fillText(value,x,y) {
+                const t = String(value).trim();
+                if (!t) return;
+                const m = pen.getTransform(), p = m.transformPoint({x,y});
+                if (key==='3-3-bd-canvas' && t==='magnitude, dB') state.phaseStart=state.paths.length;
+                let c=color(pen.fillStyle,true);
+                // Pair a short swatch with the adjacent legend entry. Retain
+                // real plotted points and callouts on the coordinate plane.
+                // Link plots stack key samples by translating the pen on
+                // phones. The sample and label are in the same local frame.
+                const previous=state.paths.at(-1);
+                if (key.startsWith('30-') && y===27 && previous?.ends?.[1]===22 &&
+                    (x-previous.ends[0]===22 || x-previous.ends[0]===32)) {
+                    c=color(previous.style,true);
+                    previous.legend=true;
+                }
+                if (m.isIdentity && !/^[-+−.\d]/.test(t)) {
+                    const symbol=state.paths.at(-1);
+                    if (symbol?.ends && !symbol.legend && symbol.transform.isIdentity) {
+                        const [a,b,u,v]=symbol.ends;
+                        const dx=symbol.rect?u:u-a, dy=symbol.rect?v:v-b;
+                        const small=symbol.rect ? dx>=6 && dx<=38 && dy>0 && dy<=18 :
+                            symbol.count===2 && dx>=8 && dx<=40 && Math.abs(dy)<1;
+                        if (small && x-a-dx>=0 && x-a-dx<=14 && Math.abs(y-b-dy/2)<10) {
+                            symbol.legend=true;
+                            c=color(symbol.style,true);
+                        }
+                    }
+                }
+                state.labels.push({t,x:p.x,y:p.y,rot:Math.abs(m.b)>.5,align:pen.textAlign,c});
+                request();
+            },
+            scopeSamples(traces,div,offset,dt,unit,label) {
+                const samples = traces.map(t=>Array.from(t.samples));
+                const next = {samples,div,offset,dt,unit,label,names:traces.map(t=>t.name)};
+                if (!state.reference) state.reference = next;
+                state.scope = next;
+            }
+        };
+        for (const name of ['moveTo','lineTo','arc','ellipse','closePath','bezierCurveTo','quadraticCurveTo','rect','arcTo','roundRect']) {
+            methods[name] = (...args) => {
+                path[name](...args);
+                if (length<3 && args.length>=2) ends.push(args[0],args[1]);
+                length++;
+            };
+        }
+        const context = new Proxy(pen,{
+            get(target,name) {
+                if (Object.hasOwn(methods,name)) return methods[name];
+                const v = target[name];
+                return typeof v === 'function' ? v.bind(target) : v;
+            },
+            set(target,name,value) {
+                target[name] = name==='font' ? win.FigureQuality.fontFor(value) : value;
+                return true;
+            }
+        });
+        return {context,request,reset() { reset(); clips.length=0; clip=null; pen.reset(); }};
+    }
+
+    // Layout primitives. Measure with the same typeface as the final surface.
+    function layout(s) {
+        const {key,canvas,pen} = s;
+        const w = canvas.clientWidth, W = canvas.width, H = canvas.height;
+        const pad = w < 400 ? 11 : 18, inner = w - 2*pad;
+        const actions = [], alt = [];
+        let top = 13;
+        function measure(t,size=13,bold=500) {
+            pen.save(); pen.font = font(size,bold);
+            const width = pen.measureText(t).width;
+            pen.restore(); return Math.ceil(width);
+        }
+        function text(t,x,y,c=ink,size=13,bold=500,align='left') {
+            actions.push(ctx=>{
+                ctx.font=font(size,bold); ctx.textAlign=align; ctx.textBaseline='middle';
+                ctx.fillStyle=c; ctx.fillText(t,x,y);
+            });
+        }
+        function box(x,y,width,height,c,r=6) {
+            actions.push(ctx=>{ctx.fillStyle=c;ctx.beginPath();ctx.roundRect(x,y,width,height,r);ctx.fill();});
+        }
+        function wrap(t,width,size=13,bold=500) {
+            const lines = [];
+            let line = '';
+            for (const word of t.trim().split(/\s+/)) {
+                const test = line ? line+' '+word : word;
+                if (measure(test,size,bold)<=width) { line=test; continue; }
+                if (line) lines.push(line);
+                line = '';
+                for (const ch of word) {
+                    if (measure(line+ch,size,bold)>width) { lines.push(line); line=''; }
+                    line+=ch;
+                }
+            }
+            if (line) lines.push(line);
+            return lines;
+        }
+        const title = titles[key];
+        alt.push(title);
+        const titleLines=wrap(title,inner-14,16,650);
+        box(pad,top+2,3,16,cyan,1);
+        for(const line of titleLines){text(line,pad+12,top+10,ink,16,650);top+=21;}
+        top+=9;
+        function keyRows(rows) {
+            let x=pad;
+            for(const item of rows) {
+                if (!item.t) continue;
+                alt.push(item.t);
+                const lines=wrap(item.t,inner-17);
+                for(const line of lines) {
+                    const width=measure(line)+17;
+                    if (x>pad && x+width>w-pad) { top+=21; x=pad; }
+                    if (line===lines[0]) box(x,top+7,9,4,item.c || cyan,2);
+                    text(line,x+15,top+9,ink);
+                    x+=width+13;
+                }
+            }
+            if(x>pad) top+=26;
+        }
+        function cards(rows) {
+            const count=Math.min(rows.length,Math.max(1,Math.floor((inner+10)/285)));
+            const cw=(inner-(count-1)*10)/count;
+            for(let i=0;i<rows.length;i+=count) {
+                const group=rows.slice(i,i+count).map(([head,...lines])=>({
+                    head:wrap(head,cw-24,14,650),body:lines.flatMap(l=>wrap(l,cw-24))
+                }));
+                const height=Math.max(...group.map(v=>v.head.length*20+v.body.length*19))+24;
+                group.forEach(({head,body},j)=>{
+                    const x=pad+j*(cw+10);
+                    box(x,top,cw,height,surface);
+                    let y=top+19;
+                    for (const line of head) {text(line,x+12,y,palette[(i+j)%palette.length],14,650);y+=20;}
+                    for (const line of body) {text(line,x+12,y,ink);y+=19;}
+                    alt.push(...head,...body);
+                });
+                top+=height+9;
+            }
+        }
+        function graph(height,render) {
+            const y=top;
+            box(pad,y,inner,height,'#0a121c');
+            actions.push(ctx=>{
+                ctx.save(); ctx.translate(pad,y);
+                ctx.beginPath();ctx.rect(0,0,inner,height);ctx.clip();
+                ctx.lineJoin='round';ctx.lineCap='round';
+                render(ctx,inner,height);
+                ctx.restore();
+            });
+            top+=height+10;
+        }
+        function series(height,list) {
+            graph(height,(ctx,width,h)=>{
+                for (let axis=0;axis<2;axis++) {
+                    const n=axis?8:10;
+                    for(let i=0;i<=n;i++) {
+                        ctx.beginPath();ctx.strokeStyle=i===n/2?'#476280':'#22354b';ctx.lineWidth=1;
+                        ctx.moveTo(axis?0:width*i/n,axis?h*i/n:0);
+                        ctx.lineTo(axis?width:width*i/n,axis?h*i/n:h);ctx.stroke();
+                    }
+                }
+                for(const {points,c,dashed} of list) {
+                    ctx.strokeStyle=c;ctx.lineWidth=dashed?1.5:2;
+                    ctx.setLineDash(dashed?[5,5]:[]);
+                    ctx.beginPath();points.forEach(([x,y],i)=>ctx[i?'lineTo':'moveTo'](x*width,y*h));ctx.stroke();
+                }
+            });
+        }
+        function scope() {
+            const a=s.scope,b=s.reference;
+            const span=scopeRange(a.div,b.div), dt=a.dt||1;
+            const duration=dt;
+            const paths=[],names=[];
+            for(const [i,values] of a.samples.entries()){
+                const orig=b.samples[i] || [];
+                const different=b.dt!==a.dt || orig.length!==values.length || values.some((v,j)=>v!==orig[j]);
+                const points=(arr,time)=>arr.map((v,j)=>[time*j/((arr.length-1)*duration),.5-(v-a.offset)/(8*span)]);
+                if (different && orig.length && (b.dt||dt)/duration>=.15 && (b.dt||dt)/duration<=3) paths.push({points:points(orig,b.dt||dt),c:'#8fa5be',dashed:true});
+                paths.push({points:points(values,dt),c:palette[i]});
+                names.push({t:a.names[i]||'Channel '+(i+1),c:palette[i]});
+            }
+            if (paths.some(p=>p.dashed)) names.push({t:'Dashed · initial setting',c:'#8fa5be'});
+            if (key==='1-2-oa-canvas' && 4*span>=12) {
+                for(const voltage of [12,-12]) {
+                    const y=.5-voltage/(8*span);
+                    paths.push({points:[[0,y],[1,y]],c:amber,dashed:true});
+                }
+                names.push({t:'Amber · ±12 V rails',c:amber});
+            }
+            keyRows(names);
+            series(w<460?190:255,paths.sort((a,b)=>Number(!!b.dashed)-Number(!!a.dashed)));
+            const fmt=(v,u)=>win.AD.fmtUnit(v,u);
+            keyRows([{t:fmt(span,a.unit)+'/div',c:cyan},{t:a.dt?fmt(duration,'s')+'/div':'Three cycles',c:green},
+                ...(a.offset?[{t:'Centre '+fmt(a.offset,a.unit)}]:[]),{t:a.label,c:muted}]);
+        }
+        // Map the source plot rectangle onto the available column. Axis
+        // positions follow the same transform as the series. Tick labels are
+        // decimated by measured width, leaving the endpoints in place.
+        function chart(options={}) {
+            const {x=0,y=0,dw=W,dh=H,ratio=false,tall=false,labels=s.labels,paths=s.paths}=options;
+            const numeric = /^[-+−×]?(?:\d|\.\d)[\d.,]*(?:e[-+]?\d+)?(?:\s*(?:[mkMGTµnp]?(?:s|A|V|W|F|Hz|Ω|S)?|dB|%|°C?|j|×))?$/i;
+            const ticks=[],legend=[],used=new Set();
+            for(const l of labels) {
+                if (l.x<x-1 || l.x>x+dw+1 || l.y<y-1 || l.y>y+dh+1) continue;
+                if (l.t===title || used.has(l.t+'@'+l.x+','+l.y)) continue;
+                used.add(l.t+'@'+l.x+','+l.y);
+                if (!l.rot && (numeric.test(l.t)||options.pins?.test(l.t)||
+                    (key==='27-12-uri-canvas' && /^\d\d:\d\d$/.test(l.t)))) {
+                    ticks.push(l);
+                } else if(!legend.some(v=>v.t===l.t)) legend.push(l);
+            }
+            const left=ticks.filter(l=>l.x<x+dw*.18 && l.align==='right');
+            const axisW=left.length?Math.max(...left.map(l=>measure(l.t,12)))+4:0;
+            const inset=Math.max(5,axisW-inner*.05);
+            const width=inner-inset-12;
+            const height=ratio ? Math.min(460,width*dh/dw) :
+                clamp(width*dh/dw,tall?315:191,tall?480:347);
+            const sx=ratio?height/dh:width/dw, sy=height/dh;
+            const ox=inset+(width-sx*dw)/2-x*sx, oy=11-y*sy;
+            const occupied=[];
+            const placed=[];
+            const ends = a=>Math.min(a.x-x,x+dw-a.x,a.y-y,y+dh-a.y);
+            for(const l of ticks.sort((a,b)=>ends(a)-ends(b))) {
+                const tw=measure(l.t,12);
+                if (tw>inner-6) {legend.push(l);continue;}
+                const px=clamp(ox+l.x*sx+(l.align==='right'?-tw/2:l.align==='left'?tw/2:0),tw/2+2,inner-tw/2-2);
+                const py=clamp(oy+l.y*sy-2,9,height+13);
+                if (occupied.some(([ax,ay,aw])=>Math.abs(ay-py)<16 && Math.abs(px-ax)<(aw+tw)/2+6)) {
+                    if (!numeric.test(l.t) && !legend.some(v=>v.t===l.t)) legend.push(l);
+                    continue;
+                }
+                occupied.push([px,py,tw]);
+                placed.push({px,py,tw,l});
+            }
+            graph(Math.ceil(height)+22,(ctx,bw,bh)=>{
+                ctx.save();
+                ctx.translate(ox,oy);ctx.scale(sx,sy);
+                ctx.beginPath();ctx.rect(x,y,dw,dh);ctx.clip();
+                for (const a of paths) {
+                    if (a.legend) continue;
+                    // The framework's old 80-unit key is now in the caption.
+                    if (key==='9-1-lc-canvas' && a.rect?.[2]===80 && a.rect[3]===48) continue;
+                    ctx.save();
+                    if (key==='3-3-bd-canvas' && a.count>50) {
+                        const phase=a.order>s.phaseStart;
+                        ctx.beginPath();ctx.rect(52,phase?258:24,W-72,phase?130:190);ctx.clip();
+                    }
+                    const {a:xx,b,c,d,e,f}=a.transform;
+                    ctx.transform(xx,b,c,d,e,f);
+                    if (a.clip) ctx.clip(a.clip);
+                    ctx.globalAlpha=a.alpha;
+                    const style=color(a.style);
+                    if(a.filled){
+                        if (a.rect && Math.abs(a.rect[2])>.65*dw && Math.abs(a.rect[3])>.5*dh &&
+                            /^#(?:000000|0d1117|1a1a2e|243142|001[0-9a-f]{3})$/i.test(a.style)) {ctx.restore();continue;}
+                        if(a.rect && typeof a.style==='string' && /^#[0-9a-f]{6}$/i.test(a.style)) {
+                            const rgb=a.style.slice(1).match(/../g).map(v=>parseInt(v,16));
+                            if (Math.max(...rgb)<72 && Math.max(...rgb)-Math.min(...rgb)<35) {ctx.restore();continue;}
+                        }
+                        ctx.fillStyle=style;ctx.fill(a.shape);
+                    } else {
+                        ctx.strokeStyle=style;
+                        const thin=a.width<=1 && a.count<4;
+                        const projected=new Path2D();
+                        projected.addPath(a.shape,new DOMMatrix([sx,0,0,sy,0,0]));
+                        ctx.scale(1/sx,1/sy);
+                        ctx.lineWidth=thin?1:clamp(a.width,1.65,3);
+                        if(a.dash.length)ctx.setLineDash(a.dash.map(v=>clamp(v,2,8)));
+                        ctx.stroke(projected);
+                    }
+                    ctx.restore();
+                }
+                ctx.restore();
+                ctx.font=font(12);ctx.textAlign='center';ctx.textBaseline='middle';
+                for (const {px,py,tw,l} of placed) {
+                    ctx.fillStyle='rgba(10,18,28,.88)';ctx.fillRect(px-tw/2-2,py-7,tw+4,14);
+                    ctx.fillStyle=l.c;ctx.fillText(l.t,px,py);
+                }
+            });
+            keyRows(legend);
+        }
+
+        function bars(items) {
+            for(const [i,[name,value,fraction,c]] of items.entries()) {
+                const h=measure(name)+measure(value)+14>inner?41:21;
+                text(name,pad,top+9,ink);
+                text(value,w-pad,top+h-12,c||palette[i%palette.length],13,650,'right');
+                box(pad,top+h,inner,9,grid,4);
+                if(fraction>0)box(pad,top+h,inner*clamp(fraction,0,1),9,c||palette[i%palette.length],4);
+                top+=h+22;
+                alt.push(name+' '+value);
+            }
+        }
+        const labels=s.labels.map(l=>l.t);
+        if (s.scope) scope();
+        else if (!special({key,labels,s,W,H,w,chart,cards,keyRows,bars,series,graph})) {
+            const ratio=/3-(9|10)-|27-8-rx|15-5-radar|27-0-pf/.test(key);
+            const tall=/^3-|^9-5|^17-1[68]|^27-0-ac|^30-/.test(key);
+            chart({ratio,tall,pins:/^(?:[XYZ][123]|[σζω]|jω|Re|Im|Q|Z[123]|[fpz][012T]|V[LU]T|V[HL]I|π)$/});
+        }
+        const description=alt.join(' · ');
+        if (canvas.getAttribute('aria-label')!==description) canvas.setAttribute('aria-label',description);
+        s.paint(Math.ceil(top)+4,ctx=>{
+            ctx.fillStyle=bg;ctx.fillRect(0,0,w,Math.ceil(top)+4);
+            for(const step of actions) step(ctx);
+        });
+    }
+
+    function special(view) {
+        const {key,labels:t,W,H,w,chart,cards,keyRows,bars,series,graph,s}=view;
+        const curve=(c,fn,dashed=false,n=600)=>({c,dashed,points:Array.from({length:n+1},(_,i)=>[i/n,fn(i/n)])});
+        const names=(...items)=>keyRows(items.map((v,i)=>({t:v,c:palette[i%palette.length]})));
+        const fmt=(v,u)=>win.AD.fmtUnit(v,u);
+        const sample=(id)=>Number(document.getElementById(id).defaultValue);
+        const value=v=>parseFloat(String(v).replace(/,/g,''));
+        const si=v=>value(v)*({n:1e-9,'µ':1e-6,u:1e-6,m:1e-3,k:1e3,M:1e6}[String(v).match(/[\d.]\s*([nµumkM])/u)?.[1]]||1);
+        function compared(rows,minimum=0) {
+            const max=Math.max(minimum,...rows.map(r=>r[2]),1e-15);
+            bars(rows.map(([label,reading,n])=>[label,reading,n/max]));
+        }
+        function bus(nodes,signals,plane) {
+            graph(plane?145:195,(ctx,width,h)=>{
+                const bw=plane?Math.min(83,width/5.5):Math.min(78,width/4);
+                const gap=(width-12-bw*nodes.length)/(nodes.length-1);
+                ctx.font=font(13,600);ctx.textAlign='center';ctx.textBaseline='middle';
+                nodes.forEach((node,i)=>{
+                    const x=6+i*(bw+gap);
+                    ctx.fillStyle=surface;ctx.strokeStyle=i===2?amber:cyan;
+                    ctx.beginPath();ctx.roundRect(x,plane?22:15,bw,plane?39:h-30,5);ctx.fill();ctx.stroke();
+                    ctx.fillStyle=ink;ctx.fillText(node,x+bw/2,plane?42:h/2);
+                    if(plane && i>0){
+                        ctx.strokeStyle=green;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x-gap,42);ctx.lineTo(x,42);ctx.stroke();
+                        ctx.beginPath();ctx.moveTo(x-5,38);ctx.lineTo(x,42);ctx.lineTo(x-5,46);ctx.stroke();
+                    }
+                });
+                if (plane) {
+                    ctx.fillStyle='#174538';ctx.fillRect(6,92,width-12,42);
+                    ctx.fillStyle=green;ctx.fillText('Solid ground plane',width/2,113);
+                    const center=6+2*(bw+gap)+bw/2;
+                    for(const x of [center-10,center+10]) {ctx.fillRect(x-1,61,2,36);ctx.beginPath();ctx.arc(x,97,3,0,Math.PI*2);ctx.fill();}
+                } else {
+                    signals.concat('Ground').forEach((signal,i)=>{
+                        const y=41+i*43;
+                        ctx.fillStyle=palette[i];ctx.fillRect(bw+6,y,gap,2);
+                        ctx.fillText(signal,width/2,y-12);
+                    });
+                }
+            });
+        }
+        function tracks(rows,axis,high=145) {
+            for(const [i,[name,full,live,base]] of rows.entries()){
+                const c=palette[i];
+                keyRows([{t:name,c},{t:full,c:muted}]);
+                const paths=[curve(c,live)];
+                if(base)paths.unshift(curve('#8fa5be',base,true));
+                series(high,paths);
+            }
+            if(axis)keyRows([{t:axis,c:muted}]);
+        }
+        switch (key) {
+        // Keyed views for diagrams, tables and multiple plot areas. These
+        // use semantic rows and measured line breaks instead of a page of
+        // small print scaled down to the width of a phone.
+        case '14-3-adc-placement-canvas':
+            cards([['1   Analog side','Sensor → amplifier → ADC input. Keep the input and reference paths short.'],
+                ['2   Converter boundary','The ADC changes an analog voltage into a digital word. Keep its input facing the sensor and its data pins facing the controller.'],
+                ['3   Digital side','ADC data → controller → memory or I/O. Route clocks away from the input.'],
+                ['4   Continuous return plane','AGND and DGND are analog and digital ground pins. Both connect locally to the same solid plane in this example. Follow the converter data sheet.']]);
+            bus(['Sensor','Amp','ADC','MCU'],['Signal','Analog','Data'],true);
+            break;
+        case '14-10-seq-methods-canvas':
+            cards([['Power good → enable','Rail 1 valid → enable rail 2 → rail 2 valid → enable rail 3. Include the power-good delay.'],
+                ['Resistor and capacitor','Supply → RC delay → enable pin. Time depends on the enable threshold and part tolerances. A delay cannot confirm the upstream voltage.'],
+                ['Supervisor','Rail → voltage detector → delayed enable. Check the release threshold and what happens on a brownout.'],
+                ['Sequencer','Monitor each rail and drive individual enables. Set the start order, fault response and shutdown order.']]);
+            keyRows([{t:'Illustrative starts in order, with each rail scaled to its own final value.'}]);
+            series(140,[0,1,2].map(i=>curve(palette[i],x=>.86-.72*clamp((x-.05-.29*i)*6,0,1))));
+            keyRows([1,2,3].map((n,i)=>({t:'Rail '+n,c:palette[i]})));
+            break;
+        case '15-1-fg-algorithms-canvas':
+            cards([['Rested voltage → charge estimate','Open-circuit voltage (OCV) depends on chemistry and temperature. A load drops terminal voltage. A flat OCV curve gives a weak estimate.'],
+                ['Current → charge change','Integrate current over time. With discharge positive, subtract that charge from the initial estimate. Sensor offset accumulates.'],
+                ['Model → corrected estimate','Predict terminal voltage from charge, current and internal resistance. Compare it with the measured voltage.'],
+                ['Combine the evidence','Start from a known state, count charge, then use rested voltage or a verified endpoint to correct drift. Update usable capacity as the cell ages.']]);
+            break;
+        case '15-2-bal-equations-canvas':
+            cards([['Bleed path across one cell','Cell + → switch → resistor → cell −. While enabled, the path sees the cell voltage. The mismatch between two cells is a different quantity.'],
+                ['Passive · heat','Rpath = Vcell / Ibleed. At 4.2 V and 0.10 A the entire path is 42 Ω and dissipates 0.42 W. Switch and wiring resistance share the drop.'],
+                ['Time · charge to remove','t = ΔQ / Iavg. Bleeding 50 mAh at an average 100 mA takes 0.5 h. A voltage difference by itself does not give ΔQ.'],
+                ['Active · transfer','Higher-energy cell → converter → receiving cell or pack. Delivered energy equals input energy times efficiency. The remainder becomes heat.']]);
+            break;
+        case '15-5-decision-matrix-canvas':
+            cards([['Start with limits','Required energy = average power × run time. Check peak current, temperature, volume and mass before scoring.'],
+                ['Energy and mass','Compare usable Wh/kg at the intended current. Account for packaging, protection and the allowable charge window.'],
+                ['Power and runtime','Check pulse and continuous ratings separately. Estimate sag from current × internal resistance.'],
+                ['Service life and cost','Compare delivered energy over life under the same temperature, discharge depth and end-of-life criterion.'],
+                ['Choose a cell','Screen the actual cell data sheet and charger requirements. A chemistry score alone cannot qualify a pack.']]);
+            break;
+        case '15-6-balance-canvas':
+            cards([['Idle → check direction','Discharging → balancing off. Charging → compare the highest and lowest cell voltages.'],
+                ['Charging → balance','In this example, a spread above 10 mV starts balancing. The bleed path diverts some charge current from high cells.'],
+                ['Balance → charging','Below 5 mV, stop balancing. Between 5 and 10 mV keep the previous state to prevent chatter.'],
+                ['Any state → stop','A fault or end of charge overrides the balance request. Thresholds here illustrate the state machine.']]);
+            break;
+        case '15-6-bms-arch-canvas':
+            cards([['Cells → monitor','The analog front end measures cell taps, a current shunt and temperature sensors.'],
+                ['Monitor → controller','The battery management system (BMS) estimates charge, checks limits and selects cells for balancing.'],
+                ['Controller → switches','Charge and discharge gates control the pack path. Bleed switches act across individual cells.'],
+                ['Controller ↔ host','Report readings and alarms to the host over a supported interface such as SMBus or CAN.']]);
+            break;
+        case '15-6-fuelgauge-canvas':
+            cards([['Sense → integrate','For positive discharge current, charge removed in Ah = Σ I × Δt in hours. Reverse the sign when charging.'],
+                ['Integrate → state of charge','Subtract removed Ah divided by usable full capacity in Ah from the starting charge fraction.'],
+                ['Correct → report','Use a rested voltage estimate or a confirmed full or empty event to correct drift. Loaded voltage alone is uncertain.'],
+                ['Track usable capacity','Temperature, discharge rate and ageing affect how much charge the pack can deliver.']]);
+            break;
+        case '15-6-smbus-canvas':
+            keyRows([{t:'System Management Bus · example with a shared logic supply'}]);
+            bus(['Host','Gauge'],['SMBDAT','SMBCLK','SMBALERT#'],false);
+            cards([['Data and clock','SMBDAT carries data in both directions. The host clocks SMBCLK. Devices can pull a line low, and a pull-up resistor returns it high.'],
+                ['Optional alert','SMBALERT# is active low. A device can request attention, then the host reads its status. Use compatible logic levels and a common return.']]);
+            break;
+        case '15-6-prot-canvas': {
+            const uv=number('prot-uvp')/1000,ov=number('prot-ovp')/1000,oc=number('prot-ocp-d'),sc=number('prot-scp'),ot=number('prot-otp');
+            const range=(a,b,c)=>[a+'',b+'',c];
+            bars([range('Low voltage',uv+' V',uv/5),range('High voltage',ov+' V',ov/5)]);
+            bars([range('Discharge limit',oc+' A',oc/Math.max(oc,sc)),range('Short circuit',sc+' A',sc/Math.max(oc,sc))]);
+            cards([['Example trip settings','Voltage bars use a 5 V scale. Current bars share the larger current limit. Overtemperature threshold '+ot+' °C.',
+                uv>=ov||oc>=sc?'Check threshold order before interpreting this example.':'The controller checks each limit separately.']]);
+            break;
+        }
+        case '15-6-bms-canvas': {
+            const cells=t.flatMap((v,i)=>/^Cell \d+$/.test(v)?[[v,t[i+1],parseFloat(t[i+1])/5]]:[]);
+            bars(cells);
+            keyRows([{t:'Each bar spans 0 to 5 V'},...t.filter(v=>v.includes(':')||/^(IDLE|CHARGING|DISCHARGING|[-\d.]+ A)$/.test(v)).map(v=>({t:v}))]);
+            break;
+        }
+        case '15-3-prot-canvas': {
+            const v=parseFloat(t[4]),i=parseFloat(t[9]),uv=number('prot-uvp'),ov=number('prot-ovp'),oc=number('prot-ocp');
+            bars([['Cell · 0 to 4.5 V',t[4],v/4.5],['Current · 0 to 20 A',t[9],i/20]]);
+            cards([['Trip thresholds','Cell window '+uv+' to '+ov+' V. Overcurrent above '+oc+' A.'],
+                ['Protection switches','Charge '+t[t.indexOf('CHG')+1]+' · discharge '+t[t.indexOf('DSG')+1],t.at(-1)]]);
+            break;
+        }
+        case '15-2-bal-canvas': {
+            const cells=t.flatMap((v,i)=>/^Cell \d+$/.test(v)?[[v,t[i-1],parseFloat(t[i-1])/4.5]]:[]);
+            bars(cells);
+            keyRows([{t:'Cell voltage · 0 to 4.5 V'},...t.slice(2*cells.length).filter(v=>!/Highest|Lowest/.test(v)).map(v=>({t:v}))]);
+            break;
+        }
+        case '15-5-recommend-canvas': {
+            const list=[];
+            for (const [i,v] of t.entries()) if(/^Score/.test(v)) {
+                const score=v.split(':').at(-1);
+                list.push([t[i-1]+(t[i+1]?.includes('RECOMMENDED')?' ★':''),score,Number(score)/100]);
+            }
+            bars(list);keyRows([{t:'★ Highest illustrative score for these preferences'},
+                {t:'Energy target '+number('req-energy')+' Wh sizes the pack separately from this ranking.'}]);
+            break;
+        }
+        case '17-16-histogram-method-canvas':
+        case '17-18-testing-methodology-canvas':
+            cards([['ADC · uniform ramp','Ramp → conditioning → analog-to-digital converter → code counter. Exclude clipped endpoints. Compare each count with the expected count for a uniform stimulus.'],
+                ['Histogram → code width','DNL ≈ hits / expected hits − 1. An empty bin suggests a missing code. Check that the ramp crossed it and enough samples were captured.'],
+                ['DAC · measure each step','Code source → digital-to-analog converter → settled voltage measurement. Sweep adjacent codes in both directions.'],
+                ['Servo alternative','Compare output against a reference. Adjust the reference to find a null, record the value and repeat for the next code. Account for comparator offset and settling.']]);
+            break;
+        case '17-16-math-definitions-canvas':
+            cards([['One ideal step','One least significant bit (LSB) sets the ideal interval. Compare a measured DAC step or ADC code width with it.'],
+                ['Differential nonlinearity','DNL = actual interval / ideal interval − 1. A 1.25 LSB interval has DNL of +0.25 LSB.'],
+                ['Integral nonlinearity','INL measures deviation from the chosen straight line in LSB. Specify endpoint or best-fit reference.'],
+                ['What −1 LSB means','Zero ADC code width is a missing code. A zero DAC step is flat. A negative DAC step reverses direction and has DNL below −1 LSB.']]);
+            break;
+        case '17-17-arch-deep-dive-canvas':
+            cards([['Successive approximation','Input → comparator → bit decisions → capacitor DAC → comparator. A large carry transition exposes capacitor mismatch.'],
+                ['Resistor string','A selector reads ordered taps on a resistor ladder. Positive resistances maintain tap order. Switch and buffer errors can still affect the output.'],
+                ['Segmented DAC','Combine thermometer-coded upper bits with binary lower bits. Check the step when one segment hands off to the next.'],
+                ['Delta-sigma','Loop filter → quantizer → feedback DAC. A one-bit DAC has only two levels. Multibit element mismatch and the rest of the converter still matter.']]);
+            break;
+        case '17-18-design-checklist-canvas':
+            cards([['1   Define the requirement','Does a flat step matter, or only a reversal? Identify critical code ranges and the required settling time.'],
+                ['2   Read the specifications','Check guaranteed monotonicity or no missing codes over the required resolution, temperature and supply range.'],
+                ['3   Control the setup','Check reference drift, grounding, output load, noise and settling before attributing an error to the converter.'],
+                ['4   Verify transitions','Sweep codes and major carries. Check static step error separately from switching glitches. Repeat at operating limits.']]);
+            break;
+        case '12-11-bjt-regions-canvas':
+            cards([['Cutoff','Neither junction is forward biased. Collector current is close to zero apart from leakage.'],
+                ['Forward active','Base–emitter forward, base–collector reverse. Collector current is approximately current gain times base current.'],
+                ['Saturation','Both junctions are forward biased. The load limits collector current. Use the specified on-state voltage at the intended drive.']]);
+            break;
+
+        case '1-1-ia-canvas':
+        case '1-5-dc-canvas':
+        case '5-39-cm-canvas': {
+            const budget=key==='5-39-cm-canvas',start=budget?1:0;
+            const count=budget?4:3;
+            compared(Array.from({length:count},(_,i)=>{
+                const a=start+2*i;
+                return [t[a],t[a+1],si(t[a+1])];
+            }),budget?100:start===0&&key==='1-1-ia-canvas'?100:.01);
+            names(t.at(-1),budget?t[0]:null);
+            break;
+        }
+        case '1-7-ds-canvas': {
+            names(t[0]);
+            const rows=[];
+            for(let i=1;i<t.length-2;i+=3)rows.push([t[i],t[i+1],t[i+2]]);
+            cards([...rows,[t.at(-2),t.at(-1)]]);
+            break;
+        }
+        case '1-16-cost-perf-canvas':
+            chart({labels:s.labels.filter(l=>['Budget','Standard','Performance','Premium'].includes(l.t)),pins:/./});
+            cards([['Points from left to right',[...new Set(s.labels.filter(l=>/^(?:LM|TL|NE|OPA|AD)/.test(l.t)).sort((a,b)=>a.x-b.x).map(l=>l.t))].join(' → ')]]);
+            names('Horizontal · price tier','Vertical · performance index');
+            break;
+        case '11-2-pwr-canvas': {
+            const p=number('pwr-vsupply')*number('pwr-ibias')*1e-6;
+            const count=number('pwr-stages');
+            compared([['One stage',fmt(p,'W'),p],[count+' stages',fmt(p*count,'W'),p*count]],.002);
+            break;
+        }
+        case '11-3-cost-canvas': {
+            const qty=number('cost-qty');
+            const cost=t.map(v=>value(v.split('$').at(-1)));
+            compared(t.slice(0,3).map((v,i)=>[v.split(':')[0],'$'+cost[i].toFixed(2),cost[i]]));
+            names('Per unit',qty+' units · $'+(cost[2]*qty).toFixed(2));
+            break;
+        }
+        case '11-4-sys-canvas':
+            compared(['Sensor','Amplifier','ADC','Reference'].map((label,i)=>{
+                const v=number('sys-e'+(i+1));return [label,v+'%',v];
+            }),1);
+            names(t.at(-1));
+            break;
+        case '16-3-pre-canvas':
+            compared([0,1,2].map(i=>[t[i],t[i+3],si(t[i+3])]),5e-7);
+            break;
+        case '17-1-dac-canvas':
+            bars([['Output · 0 to 5 V',t[2],value(t[2])/5],['Reference',t[1],value(t[1])/5]]);
+            names(...t.slice(3));
+            break;
+        case '27-4-sc-canvas':
+            compared(t.filter(v=>/^[\d.]+ pu$/.test(v)).map((v,i)=>[
+                ['Three-phase','Line to ground','Line to line','Double line · phase','Double line · ground'][i],v,value(v)]));
+            names('Per unit on the selected base');
+            break;
+        case '27-19-ms-canvas':
+            compared([0,3].map(i=>[t[i],t[i+2],value(t[i+2])]));
+            cards([[t[0],t[1]],[t[3],t[4]],[t[6],t.slice(7).join(' ')]]);
+            break;
+        case '29-4-cc-canvas':
+            compared([0,3,6].map(i=>[t[i],t[i+2],value(t[i+2])]));
+            cards([[t[0],t[1]],[t[3],t[4]],[t[6],t[7]]]);
+            names(...t.slice(9));
+            break;
+        case '14-4-boost-canvas':
+        case '14-6-fb-canvas': {
+            const boost=key==='14-4-boost-canvas',pre=boost?'boost-':'fb-';
+            const vin=number(pre+'vin'),vo=number(pre+'vout'),fs=number(pre+'fsw')*1000;
+            const duty=boost?clamp(1-.85*vin/vo,.05,.9):.45;
+            const mean=boost?number('boost-iout')/1000/(1-duty):number('fb-pout')/(.85*vin*duty);
+            const ripple=boost?number('boost-ripple')/100:.4;
+            const ratio=vin*duty/((vo+.5)*(1-duty));
+            const peak=mean*(1+ripple/2);
+            const mode=boost?'ccm':document.getElementById('fb-mode').value.toLowerCase();
+            const dcm=mode!=='ccm', off=mode==='dcm'?.35:1-duty;
+            const span=Math.sqrt(4/(fs*sample(pre+'fsw')*1000));
+            const phase=x=>(x*fs*span)%1;
+            const tri=p=>p<duty?p/duty:1-(p-duty)/(1-duty);
+            const primary=p=>!boost&&p>=duty?0:dcm?peak*p/duty:mean*(1+ripple*(tri(p)-.5));
+            const other=p=>p<duty?0:boost?vo:dcm?peak*ratio*Math.max(0,1-(p-duty)/off):ratio*mean*(1+ripple*(tri(p)-.5));
+            const a=Math.max(boost?2.5:.8,peak*1.1),b=Math.max(boost?15:8,(boost?vo:peak*ratio)*1.1);
+            tracks([[boost?'Inductor current':'Primary current','0 to '+fmt(a,'A'),x=>.96-.92*primary(phase(x))/a],
+                [boost?'Switch node':'Secondary current','0 to '+fmt(b,boost?'V':'A'),x=>.96-.92*other(phase(x))/b]],
+                fmt(span,'s')+' across · '+fmt(fs,'Hz')+' switching');
+            if(boost) {
+                cards([['Input → boost → output',...t.filter(v=>/^(Vin|Vout|Iin|Iout|Pin|Pout|D=|η)/.test(v))]]);
+                if (vin>=vo || duty===.9 || duty===.05) names('Duty limited or outside boost operation. This sketch cannot establish regulation.');
+            } else cards([['Coupled windings',dcm?'Illustrative triangular currents. The peak uses the lesson’s continuous-mode estimate.':'Magnetizing current persists while the winding currents alternate.',
+                ...t.filter(v=>/^(Turns ratio|Switch:|Diode:)/.test(v))]]);
+            break;
+        }
+        case '14-8-ss-canvas':
+            chart({dw:W/2,dh:175});
+            chart({x:W/2,dw:W/2,dh:175});
+            cards([t.slice(t.findIndex(v=>v.startsWith('Soft Start Method')))]);
+            break;
+        case '14-9-cl-canvas':
+            chart({dw:W*.5});
+            names('Voltage decreases to the right');
+            compared([11,13,15].map(i=>[t[i],t[i+1],value(t[i+1])]));
+            names(t.at(-1));
+            break;
+        case '15-1-fg-canvas':
+            chart({dw:W*.49,labels:s.labels.filter(l=>l.y<H-34)});
+            keyRows([{t:'Open circuit',c:green},{t:'Terminal',c:'#ff91a4'}]);
+            bars(['Actual','Voltage','Coulomb','Combined'].map(name=>{
+                const readout=t[t.indexOf(name)+1];
+                return [name,readout,value(readout)/100];
+            }));
+            names(t.at(-1));
+            break;
+        case '15-5-radar-canvas':
+            chart({ratio:true,x:W*.25,dw:W*.5,labels:s.labels.filter(l=>l.x>W*.25&&l.x<W*.75&&!t.slice(0,6).includes(l.t))});
+            cards([['Spokes clockwise from the top',t.slice(0,6).join(' → ')]]);
+            keyRows(s.labels.slice(6));
+            break;
+        case '29-2-st-canvas':
+            chart({labels:[]});
+            cards([['Top to bottom',...t]]);
+            break;
+
+        case '5-11-dp-canvas': {
+            const tail=number('dp-itail'),r=number('dp-rc'),marker=(number('dp-vdiff')+150)/300;
+            const f=x=>Math.tanh((x*300-150)/52);
+            const imax=Math.max(1,tail),vmax=Math.max(5,r*tail);
+            const pin={c:amber,points:[[marker,.02],[marker,.98]],dashed:true};
+            names('Collector 1','Collector 2','Selected input');
+            series(150,[curve(cyan,x=>.96-.46*tail*(1+f(x))/imax),curve(green,x=>.96-.46*tail*(1-f(x))/imax),pin]);
+            names('0 to '+imax+' mA','Differential output ±'+vmax+' V');
+            series(145,[curve(green,x=>.5-.46*f(x)*tail*r/vmax),pin]);
+            names('Input −150 to +150 mV · 26 mV thermal voltage','Ideal pair · output before rail limits');
+            break;
+        }
+        case '6-1-mos-canvas': {
+            const v=number('mos-vgs'),th=number('mos-vth'),k=number('mos-k');
+            const max=1.1*Math.max(640,k*(10-th)**2);
+            const y=x=>.96-.92*k*Math.max(0,10*x-th)**2/max;
+            names('Drain current','Threshold','Selected bias');
+            series(214,[curve(cyan,y),{points:[[th/10,.04],[th/10,.96]],c:green,dashed:true},
+                {points:[[v/10,.96],[v/10,y(v/10)],[0,y(v/10)]],c:amber,dashed:true}]);
+            names(document.getElementById('mos-type').value==='pmos'?'P-channel · magnitudes':'N-channel','Gate drive 0 to 10 V','0 to '+fmt(max/1000,'A'),t.at(-1));
+            break;
+        }
+        case '7-4-prot-canvas': {
+            const vs=number('prot-vsupply'),lim=number('prot-ilim'),xmax=Math.max(15,vs),ymax=Math.max(1,lim);
+            names('Constant','Foldback','Hiccup average');
+            series(207,[()=>1,x=>.3+.7*Math.min(1,2*x),()=>.1].map((fn,i)=>{
+                const line=curve(palette[i],x=>.95-.86*lim*fn(x)/ymax,i===2);
+                line.points.forEach(p=>p[0]*=vs/xmax);return line;
+            }));
+            names('Output 0 to '+xmax+' V','Current 0 to '+ymax+' A','Curves end at the supply voltage');
+            break;
+        }
+        case '10-1-trigger-canvas':
+            chart();
+            bars([['Trigger holdoff',number('trig-holdoff')+'%',number('trig-holdoff')/100]]);
+            names('Holdoff delays rearming after a trigger. It leaves the captured signal alone.');
+            break;
+        case '12-12-mos-canvas': {
+            const q=number('mos-qg'),v=number('mos-vgs'),i=number('mos-ig'),f=number('mos-fsw')*1000;
+            const time=q/i, span=Math.max(60,time*1.1);
+            const vg=u=>u<.25?5*u/.25:u<.60?5:5+(v-5)*Math.min(1,(u-.6)/.4);
+            names('Gate voltage','Dashed · initial 50 nC at 1 A');
+            series(205,[curve(green,x=>.94-.88*(x*span<30?Math.min(5,x*span*.4):Math.min(10,5+(x*span-30)/4))/15,true),
+                curve(cyan,x=>.94-.88*vg(x*span/time)/15)]);
+            names('0 to 15 V',fmt(span*1e-9,'s')+' across',fmt(q*1e-9,'C')+' at '+fmt(i,'A'));
+            cards([['Illustrative constant gate current','The plateau spans 25% to 60% of the charge. Total charge time '+fmt(time*1e-9,'s')+'.'],
+                ['Repeated switching','Gate drive power Q × V × f = '+fmt(q*1e-9*v*f,'W')+'. Frequency changes the repetition interval.']]);
+            break;
+        }
+        case '16-1-audio-canvas': {
+            const lo=number('audio-fc-low'),hi=1000*number('audio-fc-high'),gain=number('audio-gain');
+            const db=(x,g,l,h)=>{
+                const f=10**(6*x);
+                return g-10*Math.log10((1+(l/f)**2)*(1+(f/h)**2));
+            };
+            names('Gain vs frequency','Dashed · initial passband');
+            series(210,[curve(green,x=>(70-db(x,Number(document.getElementById('audio-gain').defaultValue),20,50000))/120,true),
+                curve(cyan,x=>(70-db(x,gain,lo,hi))/120)]);
+            names('1 Hz to 1 MHz · log scale','−50 to +70 dB','Midband '+gain+' dB');
+            break;
+        }
+        case '17-4-sd-canvas': {
+            const bw=number('sd-bw')*1000,osr=number('sd-osr'),order=number('sd-order');
+            const fs=2*bw*osr,max=Math.max(fs/2,1.28e6);
+            const transform=(hz,end)=>Math.log10(1+hz/100)/Math.log10(1+end/100);
+            const ntf=(sampling,n,c,dashed)=>{
+                const p=curve(c,x=>1-(clamp(20*n*Math.log10(Math.max(1e-10,2*Math.sin(Math.PI*x/2))),-150,30)+150)/180,dashed,1000);
+                p.points=p.points.map(([x,y])=>[transform(x*sampling/2,max),y]);
+                return p;
+            };
+            names('Noise transfer','Signal band edge','Dashed · initial setting');
+            series(210,[ntf(2.56e6,2,amber,true),ntf(fs,order,cyan,false),
+                {points:[[transform(bw,max),0],[transform(bw,max),1]],c:green}]);
+            names('−150 to +30 dB','Frequency · log(1 + f / 100 Hz)','Right edge '+fmt(max,'Hz'),
+                'Curve ends at '+fmt(fs/2,'Hz'));
+            break;
+        }
+        case '5-35-transient-canvas': {
+            const pulse=number('pulse-dur')/1000,duty=number('duty-cycle')/100;
+            const period=pulse/duty,cycles=clamp(4*Math.sqrt(.01/period),1.25,9);
+            const points=[];
+            for(let i=0;i<Math.ceil(cycles);i++) {
+                const x=i/cycles,end=(i+duty)/cycles;
+                points.push([x,.18],[end,.18]);
+                if(duty<1)points.push([end,.82],[(i+1)/cycles,.82]);
+            }
+            names('On time '+fmt(pulse,'s'),'Duty '+Math.round(duty*100)+'%');
+            series(165,[{points,c:cyan}]);
+            names('Period '+fmt(period,'s'),fmt(cycles*period,'s')+' across');
+            break;
+        }
+        case '28-2-cl-canvas': {
+            const factor=number('cl-vcc')**2/number('cl-rl'),drive=number('cl-drive')/100,eta=number('cl-deff')/100;
+            const max=Math.max(160,1.05*factor);
+            const functions=[x=>1-x*x/2,x=>2*x/Math.PI-x*x/2,x=>x*x/2*(1/eta-1),x=>x*x/2];
+            names('Class A heat','Class AB heat','Class D heat','Load power');
+            series(225,[...functions.map((fn,i)=>curve(palette[i],x=>.97-.94*factor*fn(x)/max)),
+                {points:[[drive,0],[drive,1]],c:muted,dashed:true}]);
+            names('0 to full swing','0 to '+fmt(max,'W'),'Dashed · selected drive');
+            break;
+        }
+        case '12-13-opamp-canvas':
+        case '14-2-fb-canvas':
+            chart({labels:s.labels.map(l=>{
+                if(!/^[\d.]+Hz$/.test(l.t))return l;
+                const freq=10**parseFloat(l.t);
+                return {...l,t:freq>=1e9?freq/1e9+'G':freq>=1e6?freq/1e6+'M':freq>=1e3?freq/1e3+'k':String(freq)};
+            })});
+            break;
+        case '6-8-cs-canvas': {
+            const vdd=number('cs-vdd'),id=number('cs-id')/1000,k=number('cs-k')/1000,rd=number('cs-rd')*1000;
+            const bias=vdd-id*rd,overdrive=Math.sqrt(id/k),gm=2*Math.sqrt(id*k);
+            const vin=x=>.05*Math.sin(x*6*Math.PI);
+            const out=x=>clamp(bias-vin(x)*gm*rd,0,vdd);
+            const scale=Math.max(12,vdd)*1.05;
+            tracks([['Gate signal','±50 mV',x=>.5-8*vin(x)],['Drain voltage','0 to '+fmt(scale,'V'),x=>.96-.92*out(x)/scale,
+                x=>.96-.92*(8-vin(x)*2*Math.sqrt(.002*.01)*2000)/scale]],
+                'Three cycles · dashed drain trace at the initial bias');
+            names('Linearized gain −'+(gm*rd).toFixed(2)+' V/V','Bias '+fmt(bias,'V'));
+            if (bias-.05*gm*rd<overdrive+.05 || bias+.05*gm*rd>vdd)
+                cards([['Outside the small-signal range','The requested swing leaves saturation or the bias is infeasible. The trace only bounds the linear estimate at the supply rails.']]);
+            break;
+        }
+        case '7-1-classa-canvas': {
+            const v=number('classa-vcc'),i=number('classa-ibias'),a=number('classa-swing')/100;
+            const f=x=>a*Math.sin(6*Math.PI*x);
+            const imax=Math.max(200,2*i),vmax=Math.max(12,v);
+            tracks([['Collector current','0 to '+imax+' mA',x=>.95-.9*i*(1+f(x))/imax],
+                ['Collector voltage','0 to '+vmax+' V',x=>.95-.45*v*(1-f(x))/vmax]],'Three cycles · current and voltage swing in opposite directions');
+            break;
+        }
+        case '9-3-xtal-canvas': {
+            const read=id=>win.AD.parseValue(document.getElementById(id).value);
+            const fs=read('xtal-freq'),c0=read('xtal-co'),cl=read('xtal-cl'),cm=2e-14;
+            const fp=fs*Math.sqrt(1+cm/c0),span=fp-fs;
+            const fload=document.getElementById('xtal-mode').value==='parallel'?fs*(1+cm/(2*(c0+cl))):fs;
+            const u=.25+.5*(fload-fs)/span;
+            const response=x=>{
+                const r=(fs+span*(2*x-.5))/fs;
+                // Motional series branch in parallel with static capacitance.
+                const a=(r*r-1)*c0/cm;
+                return .5-.43*Math.tanh(a/(r*(1-a)));
+            };
+            names('Reactance · compressed scale','Selected operating frequency');
+            series(220,[curve(cyan,x=>response(.74999*x)),curve(cyan,x=>response(.75001+.24999*x)),
+                {points:[[u,0],[u,1]],c:green,dashed:true}].map((p,i)=>i===2?p:{...p,points:p.points.map(([x,y])=>[i?.75001+.24999*x:.74999*x,y])}));
+            cards([['Frequency increases →','Series zero at 25% of the span · '+fmt(fs,'Hz'),'Parallel pole at 75% · '+fmt(fp,'Hz')],
+                ['Lossless crystal','Above the centre line the reactance is inductive. Below it the reactance is capacitive. The break is the pole.']]);
+            break;
+        }
+        case '12-4-spi-timing-canvas': {
+            const freq=number('spi-freq-slider'),cycles=clamp(8*Math.sqrt(freq/10),2,14);
+            const bits=['01011010','01100110'];
+            const waves=['SCK','MOSI','MISO'].map((name,i)=>{
+                const points=[];
+                for(let j=0;j<Math.ceil(cycles*2);j++){
+                    const bit=i?Number(bits[i-1][Math.floor(j/2)%8]):j%2;
+                    const y=(i+.77-bit*.54)/3;
+                    points.push([j/(2*cycles),y],[(j+1)/(2*cycles),y]);
+                }
+                return {points,c:palette[i]};
+            });
+            names('SCK · clock','MOSI · to peripheral','MISO · from peripheral');
+            series(215,waves);
+            names(fmt(cycles/(freq*1e6),'s')+' across',fmt(1/(freq*1e6),'s')+' per clock');
+            cards([['Example · mode 0','Read on each rising clock edge. Data changes on falling edges. The eight-bit pattern repeats.']]);
+            break;
+        }
+        case '16-4-pwd-canvas': {
+            const fa=number('pwd-freq'),fs=number('pwd-fsw')*1000,mod=number('pwd-mod')/100;
+            const span=clamp(.002*Math.sqrt(1000/fa),1/fa,6/fa);
+            const input=t=>mod*Math.sin(2*Math.PI*fa*t);
+            const cut=fs/10,r=fa/cut,mag=1/Math.hypot(1-r*r,Math.SQRT2*r);
+            const phase=Math.atan2(Math.SQRT2*r,1-r*r);
+            names('Sine input','Filtered fundamental');
+            series(178,[curve(cyan,x=>.5-.44*input(span*x)),curve(green,x=>.5-.44*mod*mag*Math.sin(2*Math.PI*fa*span*x-phase),true)]);
+            const z=clamp(12e-6*Math.sqrt(4e5/fs),3/fs,10/fs);
+            const points=[];
+            for (let j=0;j<Math.ceil(z*fs);j++) {
+                const t=.25/fa+j/fs,left=j/(fs*z),edge=left+(.5+.5*input(t))/(fs*z);
+                points.push([left,.18],[edge,.18],[edge,.82],[(j+1)/(fs*z),.82]);
+            }
+            names('PWM detail at the sine crest',fmt(z,'s')+' across');
+            series(110,[{points,c:cyan}]);
+            cards([['Upper panel · '+fmt(span,'s')+' across','Dashed output is the sine component through a second-order Butterworth low-pass at '+fmt(cut,'Hz')+'. Switching ripple omitted.'],
+                ['Lower panel · enlarged','Duty = (1 + input) / 2, sampled once per carrier cycle. Levels are normalized to ±1.']]);
+            break;
+        }
+        case '17-2-adc-canvas': {
+            const v=number('adc-vref'),n=2**number('adc-bits'),f=number('adc-freq'),span=clamp(2.5/Math.sqrt(5*f),1/f,6/f);
+            const sine=x=>.5+.45*Math.sin(2*Math.PI*f*span*x);
+            const q=x=>(Math.floor(sine(x)*n)+.5)/n;
+            const scale=Math.max(v,3.3),y=a=>.97-.94*a*v/scale;
+            names('Analog input','Midpoint of each code');
+            series(180,[curve(cyan,x=>y(sine(x))),curve(green,x=>y(q(x)),true)]);
+            names('0 to '+fmt(scale,'V'),fmt(span,'s')+' across');
+            names('Quantization error · ±½ LSB');
+            const zoom=Math.asin(Math.min(1,6/(.45*n)))/(2*Math.PI*f*span);
+            series(105,[curve(cyan,x=>.5-.86*(q(x*zoom)-sine(x*zoom))*n)]);
+            names('Detail of first six code crossings · '+fmt(zoom*span,'s')+' across','Input tracks the reference.');
+            break;
+        }
+        case '17-3-sh-canvas': {
+            const tau=number('sh-ron')*number('sh-chold')*1e-12;
+            const acq=tau*(number('sh-bits')+1)*Math.LN2;
+            const scale=Math.max(140e-9,acq*1.2);
+            const y=v=>.9-.75*v/3.3;
+            const charge=rc=>curve(cyan,x=>y(2.5-1.5*Math.exp(-x*scale/rc)));
+            names('Hold capacitor','2.5 V target','Acquisition time');
+            series(192,[{...charge(sample('sh-ron')*sample('sh-chold')*1e-12),c:muted,dashed:true},
+                charge(tau),curve(green,()=>y(2.5),true),{points:[[acq/scale,0],[acq/scale,1]],c:amber}]);
+            names(fmt(scale,'s')+' across','Dashed grey · initial RC','Time constant '+fmt(tau,'s'));
+            break;
+        }
+        case '19-11-gd-canvas': {
+            const v=number('gd-vdrv'),vt=number('gd-vth'),q=number('gd-qg')*1e-9;
+            const current=Math.min(number('gd-idrv')*.001,v/number('gd-rg'));
+            const ton=q/current,full=Math.max(ton*1.35,5e-6),scale=Math.max(v,vt,3.3)*1.1;
+            const y=a=>.96-.92*a/scale;
+            keyRows([{t:'Gate voltage',c:cyan},{t:'Threshold',c:green},{t:'Dashed · initial drive',c:muted}]);
+            series(189,[curve(muted,x=>y(3.3*Math.min(1,x*full/3e-6)),true),
+                curve(cyan,x=>y(v*Math.min(1,x*full/ton))),curve(green,()=>y(vt),true)]);
+            names(fmt(full,'s')+' across','0 to '+fmt(scale,'V'),'Charge time '+fmt(ton,'s'));
+            const occupied=2*ton*10**number('gd-fsw');
+            bars([['Two edges per period',(occupied*100).toPrecision(3)+'%',occupied]]);
+            if (occupied>=1) names('The requested transitions cannot fit in one period.');
+            if (v<=vt) names('Drive does not exceed threshold');
+            else names('Threshold marks onset of conduction. Check the specified on-resistance at the actual drive.');
+            break;
+        }
+        case '27-0-ac-canvas': {
+            const v=number('ac-v'),i=number('ac-i'),p=number('ac-phi')*Math.PI/180;
+            const theta=x=>4*Math.PI*x,vr=Math.max(240,v)*1.5,ir=Math.max(20,i)*1.5;
+            const scale=Math.max(4800,v*i)*2.1,average=v*i*Math.cos(p);
+            const power=x=>2*v*i*Math.cos(theta(x))*Math.cos(theta(x)-p);
+            names('Voltage ±'+fmt(vr,'V'),'Current ±'+fmt(ir,'A'));
+            series(145,[curve(cyan,x=>.5-.5*Math.SQRT2*v*Math.cos(theta(x))/vr),
+                curve(green,x=>.5-.5*Math.SQRT2*i*Math.cos(theta(x)-p)/ir)]);
+            names('Power ±'+fmt(scale,'W'),'Average '+fmt(average,'W'));
+            series(145,[curve(cyan,x=>.5-.5*power(x)/scale),curve(green,()=>.5-.5*average/scale,true)]);
+            names('Two cycles · below the centre line power returns to the source.');
+            break;
+        }
+        case '1-4-miller-canvas':
+        case '3-3-pm-canvas':
+        case '4-1-pn-canvas':
+        case '5-2-ds-canvas':
+        case '2-8-sh-canvas':
+        case '2-9-v2i-canvas':
+        case '10-1-coupling-canvas':
+            if (w<600) {
+                chart({dw:W/2});
+                chart({x:W/2,dw:W/2});
+                return true;
+            }
+            return false;
+        default:
+            return false;
+        }
+        return true;
+    }
+})(typeof window === 'undefined' ? null : window);

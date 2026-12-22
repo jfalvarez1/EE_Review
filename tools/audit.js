@@ -33,6 +33,7 @@ const GATING = [
     ['test-grid-protection.js', 'settings, clearing times, arrester checks and feeder figures in the protection, substation and distribution lessons match separate calculations'],
     ['test-grid-lines.js', 'overhead-line constants, ampacity, sag, clearance and loadability in the line lessons match separate calculations'],
     ['test-grid-texas.js', 'inertia, ERCOT, 2021 storm and AEP figures match their sources and separate calculations'],
+    ['test-lesson-plots.js', 'Responsive lesson plots, reference ranges and coverage'],
     ['test-figure-quality.js', 'Canvas typeface and resolution, resize and standalone build'],
     ['test-responsive-figures.js', 'Figure labels stay readable in narrow and crowded panels'],
     ['test-emc-figures.js', 'EMC figures, circuit models, units and control limits'],

@@ -46,7 +46,16 @@ function watchCanvasLabels() {
             const m = transform.call(this);
             const dx = size*m.c/w, dy = size*m.d/h;
             if (dx || dy) {
-                const seen = samples.get(canvas) || new Map();
+                // Changing the backing store discards the entire old frame.
+                // Reusing its transform with a new phone layout would measure
+                // text that has already been erased. Keep every font on the
+                // current surface, including labels drawn before animation.
+                let seen = samples.get(canvas);
+                if (!seen || seen.width !== w || seen.height !== h) {
+                    seen = new Map();
+                    seen.width = w;
+                    seen.height = h;
+                }
                 const key = dx.toFixed(6)+','+dy.toFixed(6);
                 if (!seen.has(key) && seen.size < 256)
                     seen.set(key,{dx,dy,example:String(args[0]).slice(0,54)});

@@ -1229,6 +1229,8 @@ const AD = (() => {
         });
         ctx.restore();
 
+        // Give the responsive scope the physical samples before display clipping.
+        if (ctx.scopeSamples) ctx.scopeSamples(traces, actualVPerDiv, actualOffset, tPerDiv, yUnit, label);
         return { vPerDiv: actualVPerDiv, vOffset: actualOffset, clipped: hasClip };
     }
 
