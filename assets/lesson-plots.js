@@ -1017,13 +1017,29 @@
         case '12-12-mos-canvas': {
             const q=number('mos-qg'),v=number('mos-vgs'),i=number('mos-ig'),f=number('mos-fsw')*1000;
             const time=q/i, span=Math.max(60,time*1.1);
-            const vg=u=>u<.25?5*u/.25:u<.60?5:5+(v-5)*Math.min(1,(u-.6)/.4);
+            const vg=(u,level)=>u<.25?5*u/.25:u<.60?5:5+(level-5)*Math.min(1,(u-.6)/.4);
             names('Gate voltage','Dashed · initial 50 nC at 1 A');
-            series(205,[curve(green,x=>.94-.88*(x*span<30?Math.min(5,x*span*.4):Math.min(10,5+(x*span-30)/4))/15,true),
-                curve(cyan,x=>.94-.88*vg(x*span/time)/15)]);
+            series(205,[curve(green,x=>.94-.88*vg(x*span/50,10)/15,true),
+                curve(cyan,x=>.94-.88*vg(x*span/time,v)/15)]);
             names('0 to 15 V',fmt(span*1e-9,'s')+' across',fmt(q*1e-9,'C')+' at '+fmt(i,'A'));
-            cards([['Illustrative constant gate current','The plateau spans 25% to 60% of the charge. Total charge time '+fmt(time*1e-9,'s')+'.'],
-                ['Repeated switching','Gate drive power Q × V × f = '+fmt(q*1e-9*v*f,'W')+'. Frequency changes the repetition interval.']]);
+            // Use the logic command, since at high rates a gate may not finish charging.
+                const train=(hz,c,dashed)=>{
+                    const points=[[0,.18]], half=1/(2*hz*20e-6);
+                    let y=.18;
+                    for(let j=1;j*half<1;j++){
+                        points.push([j*half,y]);
+                        y=1-y;
+                        points.push([j*half,y]);
+                    }
+                    points.push([1,y]);
+                    return {points,c,dashed};
+                };
+                names('Drive command · 20 µs across','100 kHz · dashed');
+                series(98,[train(100000,green,true),train(f,cyan,false)]);
+                cards([['Illustrative constant gate current','The plateau spans 25% to 60% of the charge. Total charge time '+fmt(time*1e-9,'s')+'.'],
+                ['Repeated switching','50% duty command · period '+fmt(1/f,'s')+'. '+(time*1e-9>.5/f
+                    ? 'The charge time exceeds the on-time. Full gate swing and the Q × V × f power estimate may not be reached.'
+                    : 'Estimated full-swing gate drive power Q × V × f = '+fmt(q*1e-9*v*f,'W')+'.')]]);
             break;
         }
         case '16-1-audio-canvas': {

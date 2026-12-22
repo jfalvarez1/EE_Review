@@ -50,3 +50,27 @@ function render(n) {
     assert.equal(num('sens-gtot'),204.8);
 }
 console.log('PASS - output-referred rejection, selected ripple, sensor gain split, integrated noise and invalid inputs.');
+// Solve for the pin and load separately. The resistor has no effect at C=0.
+{
+    const page=require('./test-diagram-geometry').render(path.join(__dirname,'../lessons/module-12/lesson-13.html'),undefined,true);
+    const el=id=>page.document.getElementById(id);
+    const set=(id,v)=>{const e=el('opamp-'+id);e.value=String(v);e._listeners.get('input').forEach(fn=>fn());};
+    for (const gain of [1,10,100]) for(const cap of [0,500,1000]) {
+        set('gain',gain);
+        set('cload',cap);
+        let previous;
+        for(const r of [0,100,200]) {
+            set('riso',r);
+            const a=el('opamp-canvas').analysis;
+            const p=2*Math.PI*a.cross*cap*1e-12;
+            const loop=1e5/Math.hypot(1,a.cross/100)*Math.hypot(1,p*r)/Math.hypot(1,p*(r+50))/gain;
+            assert(Math.abs(loop-1)<1e-8);
+            assert(Math.abs(a.response(a.bw).load/a.response(0).load-Math.SQRT1_2)<1e-8);
+            if (!cap && previous) assert.equal(previous.pm,a.pm);
+            if (cap && previous) assert.notEqual(previous.bw,a.bw);
+            if (cap===500 && gain===1 && previous) assert(a.pm>previous.pm);
+            previous=a;
+        }
+    }
+    console.log('27 amplifier cases checked including the open load.');
+}

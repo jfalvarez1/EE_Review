@@ -8,10 +8,10 @@
         <div class="kv">
             <div class="box">
                 <div class="k">Phase Margin</div>
-                <div class="v">180° - phase @ unity gain</div>
+                <div class="v">180° + loop phase at crossover</div>
             </div>
             <div class="box">
-                <div class="k">Stable</div>
+                <div class="k">Design target</div>
                 <div class="v">PM > 45° typical</div>
             </div>
             <div class="box">
@@ -21,7 +21,7 @@
         </div>
 
         <div class="notice">
-            <strong>Key Insight:</strong> Capacitive loads add a pole in the feedback loop. A 100pF load on a typical op-amp can reduce phase margin from 60° to 20°, causing ringing or oscillation.
+            <strong>Try this.</strong> Set gain to 1 and load to 500 pF, then raise the isolation resistor from 0 to 100 Ω. Watch the blue load response lose its peak. With the load at 0 pF there is no load current in this model, so the resistor has no effect.
         </div>
     </div>
 
@@ -41,8 +41,8 @@
             </div>
             <div class="c3">
                 <label for="opamp-cload">C<sub>LOAD</sub> (pF)</label>
-                <input type="range" id="opamp-cload" min="0" max="1000" step="10" value="0">
-                <span id="opamp-cload-val" class="mono">0pF</span>
+                <input type="range" id="opamp-cload" min="0" max="1000" step="10" value="500">
+                <span id="opamp-cload-val" class="mono">500pF</span>
             </div>
             <div class="c3">
                 <label for="opamp-riso">R<sub>ISO</sub> (Ω)</label>
@@ -52,12 +52,13 @@
         </div>
 
         <div class="canvas-wrap">
-            <canvas id="opamp-canvas" width="980" height="300"></canvas>
+            <p>Feedback senses the amplifier pin before the isolation resistor. The dashed line shows the same load without isolation. The dotted line is loop gain. Where it passes 0 dB, the phase still available before −180° is the phase margin.</p>
+        <canvas id="opamp-canvas" width="980" height="300"></canvas>
         </div>
 
         <div class="kv">
             <div class="box">
-                <div class="k">Bandwidth</div>
+                <div class="k">Load −3 dB bandwidth</div>
                 <div class="v mono" id="opamp-bw">—</div>
             </div>
             <div class="box">
@@ -69,7 +70,7 @@
                 <div class="v mono" id="opamp-pole">—</div>
             </div>
             <div class="box">
-                <div class="k">Stability</div>
+                <div class="k">Margin guide</div>
                 <div class="v mono" id="opamp-stable">—</div>
             </div>
         </div>
@@ -77,6 +78,7 @@
 
     <div class="card">
         <h3>Compensation Techniques</h3>
+        <p>Model assumptions. A non-inverting stage has DC open-loop gain 100,000, one internal pole, output resistance 50 Ω and a purely capacitive load. The extra loop pole uses (50 Ω + R<sub>ISO</sub>)C<sub>L</sub>. A nonzero isolation resistor also creates a zero from R<sub>ISO</sub>C<sub>L</sub>. This can recover phase margin even as the load voltage rolls off sooner. Compare with <a href="https://www.ti.com/lit/ug/tidu032c/tidu032c.pdf" target="_blank" rel="noopener">TI’s isolation resistor analysis</a>. Real output impedances and higher poles vary by device.</p>
         <div class="diagram-container">
             <h4>Output isolation resistor</h4><div id="comp-isolation"></div><p>Feedback senses amp_out before Riso. Check the load-side voltage drop and response.</p><h4>Feedback capacitor with input capacitance</h4><div id="comp-feedback"></div><p>Cf reshapes noise gain; select it from the loop response and verify stability. Physical supplies are omitted in these signal-path templates. See <a href="#module-1/lesson-8">Stability and Compensation</a> for the equations and primary references.</p>
         </div>
@@ -183,136 +185,86 @@
         document.getElementById('opamp-cload-val').textContent = (cload * 1e12).toFixed(0) + 'pF';
         document.getElementById('opamp-riso-val').textContent = riso + 'Ω';
 
-        // Closed-loop bandwidth
-        const bw = gbw / gain;
-        document.getElementById('opamp-bw').textContent = AD.fmtUnit(bw, 'Hz');
-
-        // Pole from capacitive load (assuming Rout ~ 50Ω for typical op-amp)
-        const rout = 50 + riso;
-        const fpole = cload > 0 ? 1 / (2 * Math.PI * rout * cload) : Infinity;
-
-        if (cload > 0) {
-            document.getElementById('opamp-pole').textContent = AD.fmtUnit(fpole, 'Hz');
-        } else {
-            document.getElementById('opamp-pole').textContent = '—';
+        // A = A0/(1+jf/f1). Feedback is taken before Riso.
+        // D=(1+jf/f1)(1+jω(Ro+Riso)C), N=A0(1+jωRiso C).
+        // Loop gain is N/(G D), load gain is A0/(D+N/G).
+        const a0 = 1e5, f1 = gbw/a0, ro = 50;
+        function response(f, r = riso) {
+            const x = f/f1, wC = 2*Math.PI*f*cload;
+            const p = (ro+r)*wC, z = r*wC;
+            const re = 1-x*p, im = x+p;
+            return {
+                loop: a0*Math.hypot(1,z)/(gain*Math.hypot(re,im)),
+                load: a0/Math.hypot(re+a0/gain,im+z*a0/gain),
+                margin: 180+(Math.atan(z)-Math.atan(p)-Math.atan(x))*180/Math.PI
+            };
         }
-
-        // Phase margin (simplified)
-        // At unity gain crossover, phase from dominant pole + load pole
-        const fug = gbw; // Unity gain frequency
-        let pmBase = 90; // Degrees, from dominant pole
-        let pmLoad = 0;
-
-        if (cload > 0) {
-            pmLoad = Math.atan(fug / fpole) * 180 / Math.PI;
-        }
-
-        const pm = pmBase - pmLoad;
-        const pmEl = document.getElementById('opamp-pm');
-        pmEl.textContent = pm.toFixed(0) + '°';
-        pmEl.style.color = pm > 45 ? 'var(--ok)' : pm > 30 ? 'var(--warn)' : 'var(--bad)';
-
-        const stableEl = document.getElementById('opamp-stable');
-        if (pm > 45) {
-            stableEl.textContent = 'Stable';
-            stableEl.style.color = 'var(--ok)';
-        } else if (pm > 30) {
-            stableEl.textContent = 'Marginal';
-            stableEl.style.color = 'var(--warn)';
-        } else {
-            stableEl.textContent = 'Unstable!';
-            stableEl.style.color = 'var(--bad)';
-        }
-
-        plotBode(gbw, gain, cload, riso, rout);
-    }
-
-    function plotBode(gbw, gain, cload, riso, rout) {
-        const w = canvas.width;
-        const h = canvas.height;
-
-        const fMin = 100;
-        const fMax = gbw * 10;
-
-        const axes = AD.drawAxes(ctx, w, h, {
-            xMin: Math.log10(fMin),
-            xMax: Math.log10(fMax),
-            yMin: -20,
-            yMax: 80,
-            xLabel: 'Frequency',
-            yLabel: 'Gain',
-            xUnit: 'Hz',
-            yUnit: 'dB',
-            xDivs: 8,
-            yDivs: 10
-        });
-
-        const N = 200;
-        const fData = [];
-        const gainOpen = [];
-        const gainClosed = [];
-
-        const fpole = cload > 0 ? 1 / (2 * Math.PI * rout * cload) : 1e12;
-
-        for (let i = 0; i < N; i++) {
-            const logF = Math.log10(fMin) + (i / N) * (Math.log10(fMax) - Math.log10(fMin));
-            const f = Math.pow(10, logF);
-            fData.push(logF);
-
-            // Open loop gain (single pole at f1 = GBW/Aol_dc)
-            const f1 = gbw / 1e5; // Dominant pole
-            let aol = 1e5 / Math.sqrt(1 + Math.pow(f / f1, 2));
-
-            // Add load pole effect
-            if (cload > 0) {
-                aol = aol / Math.sqrt(1 + Math.pow(f / fpole, 2));
+        function crossing(field, level) {
+            let low = 0, high = 1e9;
+            for (let i=0; i<58; i++) {
+                const mid = (low+high)/2;
+                if (response(mid)[field] > level) low = mid;
+                else high = mid;
             }
-
-            gainOpen.push(20 * Math.log10(aol));
-
-            // Closed loop gain
-            const beta = 1 / gain;
-            const acl = aol / (1 + aol * beta);
-            gainClosed.push(20 * Math.log10(acl));
+            return (low+high)/2;
         }
+        const cross = crossing('loop',1);
+        const pm = response(cross).margin;
+        const bw = crossing('load',response(0).load*Math.SQRT1_2);
+        canvas.analysis = {cross, pm, bw, response};
+        document.getElementById('opamp-bw').textContent = AD.fmtUnit(bw,'Hz');
+        document.getElementById('opamp-pole').textContent = cload
+            ? AD.fmtUnit(1/(2*Math.PI*(ro+riso)*cload),'Hz') : 'No load pole';
+        const pmEl = document.getElementById('opamp-pm');
+        pmEl.textContent = pm.toFixed(1)+'° at '+AD.fmtUnit(cross,'Hz');
+        const status = document.getElementById('opamp-stable');
+        status.textContent = pm>=45 ? '≥45° target met' : pm>=30 ? 'Expect ringing' : 'Low margin';
+        status.style.color = pmEl.style.color = pm>=45 ? 'var(--ok)' : pm>=30 ? 'var(--warn)' : 'var(--bad)';
 
-        // Plot open loop (dashed)
-        ctx.save();
-        ctx.setLineDash([5, 5]);
-        AD.plotData(ctx, axes, fData, gainOpen, {
-            color: 'rgba(251, 191, 36, 0.5)',
-            lineWidth: 1
+        const w = canvas.width, h = canvas.height;
+        const X = d => 72+(w-104)*d/7;
+        const Y = db => 18+(h-62)*(100-db)/160;
+        ctx.clearRect(0,0,w,h);
+        ctx.fillStyle='#c7d9ea';
+        ctx.lineWidth=1;
+        ctx.strokeStyle='#293f56';
+        ctx.textAlign='center';
+        ['100','1k','10k','100k','1M','10M','100M','1G'].forEach((v,i)=>{
+            ctx.beginPath(); ctx.moveTo(X(i),Y(-60)); ctx.lineTo(X(i),Y(100)); ctx.stroke();
+            ctx.fillText(v,X(i),h-22);
         });
+        ctx.fillText('Frequency (Hz)',w/2,h-7);
+        ctx.textAlign='right';
+        for(let db=-60;db<=100;db+=20){
+            ctx.strokeStyle=db===0?'#7292b2':'#293f56';
+            ctx.beginPath();ctx.moveTo(X(0),Y(db));ctx.lineTo(X(7),Y(db));ctx.stroke();
+            ctx.fillText(String(db),64,Y(db)+4);
+        }
+        ctx.textAlign='left';
+        ctx.fillText('Gain (dB)',80,12);
+        for(const [reading,color,dash,name,pos] of [
+            [f=>response(f).loop,'#ffbe63',[2,4],'Loop gain',230],
+            [f=>response(f,0).load,'#96afc8',[7,5],'Load · 0 Ω',400],
+            [f=>response(f).load,'#6ee7ff',[],'Load · selected',600]
+        ]) {
+            ctx.strokeStyle=ctx.fillStyle=color;
+            ctx.fillText(name,pos,12);
+            ctx.lineWidth=2.4;
+            ctx.setLineDash(dash);
+            ctx.beginPath();
+            for(let i=0;i<=700;i++) {
+                const d=i/100, db=20*Math.log10(reading(10**(2+d)));
+                if (db < -60) break;
+                if (i) ctx.lineTo(X(d),Y(db));
+                else ctx.moveTo(X(d),Y(db));
+            }
+            ctx.stroke();
+        }
         ctx.setLineDash([]);
-        ctx.restore();
-
-        // Plot closed loop
-        AD.plotData(ctx, axes, fData, gainClosed, {
-            color: 'rgba(110, 231, 255, 0.95)',
-            lineWidth: 2
-        });
-
-        // Mark target gain
-        ctx.save();
-        ctx.strokeStyle = 'rgba(52, 211, 153, 0.5)';
-        ctx.setLineDash([3, 3]);
-        const gainDb = 20 * Math.log10(gain);
-        const gainPt = axes.toCanvas(Math.log10(fMin), gainDb);
+        ctx.fillStyle='#ffbe63';
         ctx.beginPath();
-        ctx.moveTo(axes.left, gainPt.y);
-        ctx.lineTo(axes.left + axes.width, gainPt.y);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        ctx.fillStyle = 'rgba(52, 211, 153, 0.9)';
-        ctx.font = '10px ui-sans-serif';
-        ctx.fillText('G=' + gain, axes.left + axes.width - 40, gainPt.y - 5);
-        ctx.restore();
-
-        AD.drawLegend(ctx, axes.left + 10, axes.top + 15, [
-            { color: 'rgba(110, 231, 255, 0.95)', label: 'Closed-loop gain' },
-            { color: 'rgba(251, 191, 36, 0.5)', label: 'Open-loop gain' }
-        ]);
+        ctx.arc(X(Math.log10(cross)-2),Y(0),6,0,2*Math.PI);
+        ctx.fill();
     }
 
     ['opamp-gbw', 'opamp-gain', 'opamp-cload', 'opamp-riso'].forEach(id => {
