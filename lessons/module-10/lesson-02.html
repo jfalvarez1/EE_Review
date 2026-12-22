@@ -413,38 +413,92 @@
 
         <!-- Crystal Oscillator Circuit Diagram -->
         <div data-rebuilt="10-2-1">
-            <p>Y1 is the crystal. The triangle and circle represent an inverting amplifier. Rf biases its input. Check whether the IC already contains Rf or load capacitors.</p>
-            <div class="ga-panels" style="--ga-min:315px;--ga-cols:1">
+            <p>The triangle with a circle is an inverting amplifier. Rf feeds its output back to its input for DC bias. The crystal Y1 bridges the same two nodes. Both ground symbols connect to the same return.</p>
+            <div class="ga-panels" style="--ga-min:300px;--ga-cols:2">
                 <figure class="ga-panel">
                     <div id="study-10-2-1-1"></div>
-                    <figcaption><strong>Pierce oscillator</strong>For two equal external capacitors the series contribution is half of either value. This simplified circuit omits any series drive resistor.</figcaption>
+                    <figcaption><strong>Pierce oscillator</strong>Follow the path from one end of Y1 through C1, ground and C2 to the other end. The two capacitors act in series across Y1.</figcaption>
+                </figure>
+                <figure class="ga-panel">
+                    <div id="study-10-2-1-2"></div>
+                    <figcaption><strong>Load seen by the crystal</strong><span id="pierce-load" aria-live="polite"></span></figcaption>
                 </figure>
             </div>
+            <div class="controls" style="padding-inline:6px">
+                <label class="c6" for="pierce-c1">C1 (pF)
+                    <input type="range" id="pierce-c1" min="6" max="30" step="1" value="19">
+                    <span class="range-value" id="pierce-c1-val">19 pF</span>
+                </label>
+                <label class="c6" for="pierce-c2">C2 (pF)
+                    <input type="range" id="pierce-c2" min="6" max="30" step="1" value="19">
+                    <span class="range-value" id="pierce-c2-val">19 pF</span>
+                </label>
+            </div>
+            <p>Try 12 pF and 30 pF, then swap them. Both give 11.57 pF because the series formula is symmetric. The model fixes effective stray capacitance at 3 pF and omits any series drive resistor. Check for internal load capacitors and bias resistors before choosing external parts.</p>
         </div>
         <script>
             (function () {
                 const A=window.GridArt, K=A.INK;
                 const el=id=>document.getElementById(id);
-                el('study-10-2-1-1').innerHTML=ComponentModels.diagram({
-                    width: 310, height: 302, title: "Inverting Pierce amplifier with crystal Y1 and bias resistor Rf in parallel. Each terminal has a load capacitor to ground.",
-                    parts: [
-                        {key:"not_gate",x:155,y:116,labelPos:"none"},
-                        {key:"resistor",x:155,y:47,label:"Rf",labelPos:"top"},
-                        {key:"crystal",x:155,y:183,label:"Y1",labelPos:"top"},
-                        {key:"capacitor",x:65,y:233,labelPos:"none",rotate:90},
-                        {key:"capacitor",x:245,y:233,labelPos:"none",rotate:90},
-                        {key:"ground",x:65,y:278},{key:"ground",x:245,y:278}
-                    ],
-                    wires: [
-                        [[130,47],[65,47],[65,208]],[[180,47],[245,47],[245,208]],
-                        [[65,116],[120,116]],[[190,116],[245,116]],
-                        [[65,183],[130,183]],[[180,183],[245,183]],
-                        [[65,258],[65,268]],[[245,258],[245,268]]
-                    ],
-                    dots: [[65,116],[65,183],[245,116],[245,183]],
-                    texts: [{x:31,y:121,text:"In",size:14},{x:277,y:121,text:"Out",size:14},
-                        {x:104,y:237,text:"C1",size:14},{x:207,y:237,text:"C2",size:14}]
-                });
+                function updatePierce() {
+                    let a=19, b=19;
+                    if (el('pierce-c1').value) a=Number(el('pierce-c1').value);
+                    if (el('pierce-c2').value) b=Number(el('pierce-c2').value);
+                    const series=a*b/(a+b), stray=3, load=series+stray, target=12.5;
+                    el('pierce-c1-val').textContent=a+' pF';
+                    el('pierce-c2-val').textContent=b+' pF';
+                    el('study-10-2-1-1').innerHTML=ComponentModels.diagram({
+                        width:310, height:302,
+                        title:'Pierce oscillator. Rf and crystal Y1 bridge the amplifier. Input and output capacitances to ground are '+a+' pF and '+b+' pF.',
+                        parts:[
+                            {key:"not_gate",x:155,y:105,labelPos:"none"},
+                            {key:"resistor",x:155,y:44,labelPos:"none"},
+                            {key:"crystal",x:155,y:173,labelPos:"none"},
+                            {key:"capacitor",x:48,y:231,labelPos:"none",rotate:90},
+                            {key:"capacitor",x:262,y:231,labelPos:"none",rotate:90},
+                            {key:"ground",x:48,y:278},{key:"ground",x:262,y:278}
+                        ],
+                        wires:[
+                            [[130,44],[48,44],[48,206]],[[180,44],[262,44],[262,206]],
+                            [[48,105],[120,105]],[[190,105],[262,105]],
+                            [[48,173],[130,173]],[[180,173],[262,173]],
+                            [[48,256],[48,268]],[[262,256],[262,268]]
+                        ],
+                        dots:[[48,105],[48,173],[262,105],[262,173]],
+                        texts:[
+                            {x:155,y:24,text:"Rf · DC bias",size:15},
+                            {x:82,y:92,text:"In",size:14},{x:228,y:92,text:"Out",size:14},
+                            {x:155,y:151,text:"Y1 · Crystal",size:15},
+                            {x:103,y:236,text:"C1 · "+a+" pF",size:14},
+                            {x:207,y:236,text:"C2 · "+b+" pF",size:14}
+                        ]
+                    });
+                    const y=pf=>225-9*pf;
+                    function bar(x,name,cap,label) {
+                        return [
+                            A.rect(x-29,y(cap),58,9*cap,{fill:K.wire,r:0,mark:name+'-series'}),
+                            A.rect(x-29,y(cap+stray),58,9*stray,{fill:K.warn,r:0,mark:name+'-stray'}),
+                            A.text(x,248,label,{bold:true,size:15}),
+                            A.text(x,271,(cap+stray).toFixed(2)+' pF',{color:K.wire,bold:true,size:15})
+                        ];
+                    }
+                    el('study-10-2-1-2').innerHTML=A.svg(310,302,
+                        'Calculated crystal load. Start 12.50 pF, now '+load.toFixed(2)+' pF, including 3 pF of stray capacitance.',
+                        A.text(12,23,'Load (pF)',{size:15,bold:true,anchor:'start'}),
+                        A.rect(114,12,12,12,{fill:K.wire}),A.text(133,23,'Series',{size:14,anchor:'start'}),
+                        A.rect(200,12,12,12,{fill:K.warn}),A.text(219,23,'Stray',{size:14,anchor:'start'}),
+                        [0,5,10,15,20].map(pf=>[A.line(44,y(pf),294,y(pf),{color:K.faint,width:1}),
+                            A.text(35,y(pf)+5,pf,{size:14,anchor:'end'})]),
+                        bar(103,'start',target-stray,'Start'),bar(232,'now',series,'Now'),
+                        A.line(44,y(target),294,y(target),{color:K.bg,width:4}),
+                        A.line(44,y(target),294,y(target),{color:K.violet,dash:'5 4',width:2.5,mark:'target'}),
+                        A.text(36,y(target)+5,'12.5',{anchor:'end',size:14,bold:true,color:K.violet}),
+                        A.text(155,295,'Dashed line · 12.5 pF target',{size:14,color:K.violet}));
+                    el('pierce-load').textContent=load.toFixed(2)+' pF total from '+series.toFixed(2)+' pF in series and 3 pF stray. '+
+                        (Math.abs(load-target)<1e-9?'On target.':Math.abs(load-target).toFixed(2)+' pF '+(load>target?'above':'below')+' target.');
+                }
+                for (const id of ['pierce-c1','pierce-c2']) el(id).addEventListener('input',updatePierce);
+                updatePierce();
             })();
         </script>
 
