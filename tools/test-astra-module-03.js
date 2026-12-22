@@ -153,4 +153,62 @@ const svf=pages[11].inner('svf-flow');
 for (const id of ['high-pass','band-pass','low-pass','damping','restore'])
     assert(svf.includes('data-mark="'+id+'"'));
 assert(pages[11].html.includes('6275') && !pages[11].html.includes('6267'));
-console.log('Module 3: circuit nets, feedback paths, topology choices, gain, photodiode and fault mutations passed.');
+// Substitute every indicated closed-loop pole into the original polynomial.
+const locus=open(10);
+for(const type of ['2pole','2pole1zero','3pole','complex']) {
+    locus.document.getElementById('rl-system').value=type;
+    for(const k of [0,0.25,1,5.75,6,6.25,16,16.25,50]) {
+        locus.document.getElementById('gain-k').value=String(k);
+        const poles=locus.context.updateRootLocus();
+        const cubic=type==='complex'||type==='3pole';
+        assert.equal(poles.length,cubic?3:2);
+        const coefficients=type==='complex'?[1,3,7,5+k]:type==='3pole'?[1,3,2,k]:
+            type==='2pole1zero'?[1,3+k,2+3*k]:[1,3,2+k];
+        for(const [x,y] of poles) {
+            const [r,i]=coefficients.reduce(([a,b],c)=>[a*x-b*y+c,b*x+a*y],[0,0]);
+            close(Math.hypot(r,i),0,1e-7,'polynomial residual '+type);
+        }
+        if(cubic) {
+            const limit=type==='complex'?16:6;
+            const state=k>limit?'Unstable':k===limit||(k===0&&limit===6)?'Boundary':'Stable';
+            assert(locus.text('rl-result').includes(state));
+        }
+    }
+}
+for(let z=-10;z<=-0.5;z+=0.5) {
+    locus.document.getElementById('zero-loc').value=String(z);
+    const [a,b]=locus.context.updateZeroEffect();
+    close(a[0]+b[0],-4,1e-7,'zero demo sum at K=1');
+    close(a[0]*b[0]-a[1]*b[1],2-z,1e-7,'zero demo product');
+}
+// The complete clockwise Nyquist contour counts both conjugate crossings.
+const ny = open(9), input = (id,x) => { ny.document.getElementById(id).value=String(x); };
+assert(ny.html.includes('Z = P + N') && ny.html.includes('two unstable poles'));
+for (const [db,a,b,c] of [[0,1,100,0],[40,100,1000,10000],[60,100,1000,10000],
+        [100,10000,100000,1000000],[60,100,10000,100000],[70,1,100000,0],
+        [20*Math.log10(8),100,100,100]]) {
+    for (const [i,v] of [db,a,b,c].entries()) input(['dc-gain-nyq','p1-nyq','p2-nyq','p3-nyq'][i],v);
+    const r=ny.context.updateNyquist(), gain=10**(db/20);
+    const mag=f=>gain/[a,b,c].filter(Boolean).reduce((m,p)=>m*Math.hypot(1,f/p),1);
+    if (db) close(mag(r.unity),1,1e-9,'true unity crossing');
+    else assert.equal(r.unity,null);
+    if (c) {
+        const w=r.phaseCross;
+        close(Math.atan(w/a)+Math.atan(w/b)+Math.atan(w/c),Math.PI,1e-10,'phase crossover');
+        close(r.gm,1/mag(w),1e-8,'gain margin');
+        // Independent Routh first column for (s+a)(s+b)(s+c)+Kabc.
+        const sign=(a+b+c)*(a*b+b*c+c*a)-a*b*c*(1+gain);
+        assert.strictEqual(r.n,Math.abs(sign)<1e-6?null:sign<0?2:0);
+    } else { assert.strictEqual(r.gm,Infinity); assert.equal(r.n,0); }
+}
+for(const [k,n] of Object.entries({stable:0,marginal:null,unstable1:1,unstable2:2,conditional:0})){
+    input('example-type',k);
+    assert.strictEqual(ny.context.updateEncirclement(),n);
+}
+for(const [x,correct] of [['',false],['foo',false],['1001',false],['none',true],['∞',true]]){
+    input('ex1-input',x);ny.context.checkEx1();assert.strictEqual(ny.inner('ex1-result').includes('Correct'),correct);
+}
+for (const x of ['1','3','1.5']) {
+    input('ex3-input',x);ny.context.checkEx3();assert.equal(ny.inner('ex3-result').includes('Correct'),x==='1');
+}
+console.log('Module 3: circuit nets, feedback paths, topology choices, gain, Nyquist contours, photodiode and fault mutations passed.');

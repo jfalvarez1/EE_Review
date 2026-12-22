@@ -56,10 +56,13 @@
                 <option value="complex">Complex Poles: 1/[(s+1)(s²+2s+5)]</option>
             </select>
         </label>
-        <label>Gain K: <input type="range" id="gain-k" min="0" max="50" value="1" step="0.5" oninput="updateRootLocus()"></label>
+        <label>Gain K: <input type="range" id="gain-k" min="0" max="50" value="1" step="0.25" oninput="updateRootLocus()"></label>
         <span id="gain-val">K = 1</span>
     </div>
-    <canvas id="root-locus-canvas" width="600" height="500"></canvas>
+    <p>Read real part σ horizontally and imaginary part jω vertically. The shaded half-plane is unstable.
+    Red crosses mark open-loop poles and a cyan circle marks a zero. Green traces show all roots for
+    gains from 0 to 50. Gold dots select the current gain. The numbers include roots outside the window.</p>
+    <canvas id="root-locus-canvas" width="600" height="500" aria-label="Closed-loop pole locations as gain varies"></canvas>
     <div id="rl-result" class="result-box"></div>
 
     <h2>Interpreting the Root Locus</h2>
@@ -97,32 +100,23 @@
     <h2>Effect of Adding Poles and Zeros</h2>
 
     <h3>Adding a Pole</h3>
-    <p>Adding a pole to G(s):</p>
-    <ul>
-        <li>Pulls the root locus toward the RHP</li>
-        <li>Reduces stability margins</li>
-        <li>May cause the locus to cross into instability at lower gain</li>
-    </ul>
+    <p>A further left-half-plane pole adds lag and can reduce the gain at which a pair enters
+    the right half-plane. Its effect depends on location and the rest of the loop.</p>
 
-    <h3>Adding a Zero</h3>
-    <p>Adding a zero to G(s):</p>
-    <ul>
-        <li>Pulls the root locus toward the LHP</li>
-        <li>Improves stability</li>
-        <li>Can be used for compensation (lead compensator)</li>
-    </ul>
-
-    <div class="design-tip">
-        <h4>Compensation Insight</h4>
-        <p>A lead compensator adds a zero closer to the origin than its pole, pulling nearby root locus branches toward the LHP and improving damping.</p>
-    </div>
+    <h3>Adding a zero</h3>
+    <p>A branch can end at a finite zero. A left-half-plane zero can help damping, but a zero
+    close to the origin can also attract a slow pole. Check where the roots go for the gains you use.</p>
 
     <h3>Interactive: Effect of Zero Placement</h3>
+    <p>For G(s) = (s − z) / [(s + 1)(s + 2)], solve s² + (3 + K)s + 2 − Kz = 0.
+    Keep the gold markers at K = 1 and move z. The green curve sweeps K from 0 to 50.
+    The far-left branch can leave the plot. Try z = −3, then −1.5.</p>
     <div class="control-group">
         <label>Zero location: <input type="range" id="zero-loc" min="-10" max="-0.5" value="-3" step="0.5" oninput="updateZeroEffect()"></label>
         <span id="zero-loc-val">z = -3</span>
     </div>
-    <canvas id="zero-effect-canvas" width="500" height="400"></canvas>
+    <canvas id="zero-effect-canvas" width="500" height="400" aria-label="Root locus as a real zero moves, with roots selected at unit gain"></canvas>
+    <div id="zero-result" class="result-box"></div>
 
     <h2>Root Locus for Common Systems</h2>
 
@@ -269,8 +263,8 @@
 
         function drawSPlane(ctx, canvas, options = {}) {
             const w = canvas.width, h = canvas.height;
-            const centerX = w * 0.6, centerY = h / 2;
-            const scale = options.scale || 50;
+            const centerX = w * (options.wide ? 0.78 : 0.60), centerY = h / 2;
+            const scale = options.scale;
 
             ctx.fillStyle = '#0d1117';
             ctx.fillRect(0, 0, w, h);
@@ -293,7 +287,7 @@
 
             // Grid
             ctx.strokeStyle = '#222';
-            for (let i = -10; i <= 5; i++) {
+            for (let i = -Math.floor(centerX/scale); i <= Math.floor((w-centerX)/scale); i++) {
                 const x = centerX + i * scale;
                 if (x > 0 && x < w) {
                     ctx.beginPath();
@@ -302,7 +296,7 @@
                     ctx.stroke();
                 }
             }
-            for (let i = -5; i <= 5; i++) {
+            for (let i = -Math.floor(centerY/scale); i <= Math.floor(centerY/scale); i++) {
                 const y = centerY - i * scale;
                 if (y > 0 && y < h) {
                     ctx.beginPath();
@@ -318,18 +312,15 @@
             ctx.textAlign = 'center';
             ctx.fillText('σ', w - 15, centerY - 10);
             ctx.fillText('jω', centerX + 15, 15);
-            ctx.fillText('0', centerX + 10, centerY + 15);
-
-            // Scale markers
-            for (let i = -8; i <= 2; i++) {
-                if (i !== 0) {
-                    const x = centerX + i * scale;
-                    if (x > 30 && x < w - 10) {
-                        ctx.fillText(i.toString(), x, centerY + 20);
-                    }
-                }
+            const spacing=options.wide?4:2;
+            for(let i=-5*spacing;i<=2*spacing;i+=spacing){
+                const x=centerX+i*scale;
+                if(x>18&&x<w-22) ctx.fillText(String(i),x,h-17);
             }
-
+            for(const i of [-2*spacing,-spacing,spacing,2*spacing]) {
+                const y=centerY-i*scale;
+                ctx.fillText((i>0?'+':'')+i+'j',w-23,y);
+            }
             return { centerX, centerY, scale };
         }
 
@@ -355,201 +346,81 @@
             ctx.stroke();
         }
 
+        function roots(type,k,z) {
+            function pair(mid,d) {
+                const u=Math.sqrt(Math.max(0,d)), v=Math.sqrt(Math.max(0,-d));
+                return [[mid+u,v],[mid-u,-v]];
+            }
+            if (type==='2pole') return pair(-1.5,0.25-k);
+            if (type==='2pole1zero') {
+                const mid=-(3+k)/2;
+                return pair(mid,mid*mid-2+k*z);
+            }
+            // Shift y=s+1. Both cubics reduce to y³+p y+K=0.
+            // Find the left root -u on a monotone interval and factor it out.
+            const p=type==='3pole' ? -1 : 4;
+            let lo=p<0?1:0, hi=5;
+            for(let i=0;i<54;i++){
+                const u=(lo+hi)/2;
+                if(u*u*u+p*u<k) lo=u;
+                else hi=u;
+            }
+            const u=(lo+hi)/2;
+            return [[-1-u,0],...pair(u/2-1,-p-0.75*u*u)];
+        }
+
+        function showLocus(canvas,type,k,z,wide) {
+            const ctx=canvas.getContext('2d');
+            const {centerX,centerY,scale}=drawSPlane(ctx,canvas,{scale:wide?18:31,wide});
+            const X=a=>centerX+a*scale, Y=b=>centerY-b*scale;
+            const current=roots(type,k,z), initial=roots(type,0,z);
+            const gains=Array.from({length:501},(_,i)=>i/10);
+            gains.push(k,0.25,2/(3*Math.sqrt(3)));
+            if(type==='2pole1zero' && z<=-2) {
+                const d=-3-2*z;
+                gains.push(d-Math.sqrt(d*d-1),d+Math.sqrt(d*d-1));
+            }
+            const samples=gains.sort((a,b)=>a-b).map(g=>roots(type,g,z));
+            ctx.strokeStyle='#34d399';ctx.lineWidth=2.6;
+            for(let i=0;i<initial.length;i++) {
+                ctx.beginPath();
+                samples.forEach((set,j)=>{
+                    const [a,b]=set[i];
+                    if(j) ctx.lineTo(X(a),Y(b));
+                    else ctx.moveTo(X(a),Y(b));
+                });
+                ctx.stroke();
+            }
+            if(type==='2pole1zero') drawZero(ctx,X(z),Y(0),'#6ee7ff');
+            for(const [a,b] of initial) drawPole(ctx,X(a),Y(b),'#fb7185');
+            for(const [a,b] of current) {
+                ctx.fillStyle='#fbbf24';
+                ctx.beginPath();ctx.arc(X(a),Y(b),4.5,0,2*Math.PI);ctx.fill();
+            }
+            ctx.fillStyle='#34d399';ctx.fillText('Locus · K from 0 to 50',110,24);
+            ctx.fillStyle='#fbbf24';ctx.fillText('Roots at K = '+k,110,48);
+            return current;
+        }
+
+        const describe = poles=>poles.map(([a,b])=>{
+            const re=Math.abs(a)<1e-10?'0':a.toFixed(3);
+            return re+(Math.abs(b)>1e-10?(b>0?' + j':' − j')+Math.abs(b).toFixed(3):'');
+        }).join('  ·  ');
+
         window.updateRootLocus = function() {
-            const systemType = document.getElementById('rl-system').value;
-            const K = AD.num('gain-k');
-            document.getElementById('gain-val').textContent = 'K = ' + K;
-
-            const info = drawSPlane(rlCtx, rlCanvas, { scale: 40 });
-            const { centerX, centerY, scale } = info;
-
-            let poles = [], zeros = [];
-            let description = '';
-
-            if (systemType === '2pole') {
-                poles = [{ re: -1, im: 0 }, { re: -2, im: 0 }];
-                zeros = [];
-                description = 'Two real poles at s = -1, -2. Locus meets at breakaway point, becomes complex, goes to ±j∞.';
-            } else if (systemType === '3pole') {
-                poles = [{ re: 0, im: 0 }, { re: -1, im: 0 }, { re: -2, im: 0 }];
-                zeros = [];
-                description = 'Three poles: origin, -1, -2. Two branches go to RHP at high gain (unstable).';
-            } else if (systemType === '2pole1zero') {
-                poles = [{ re: -1, im: 0 }, { re: -2, im: 0 }];
-                zeros = [{ re: -3, im: 0 }];
-                description = 'Two poles, one zero. Zero pulls locus toward LHP, improving stability.';
-            } else if (systemType === 'complex') {
-                poles = [{ re: -1, im: 0 }, { re: -1, im: 2 }, { re: -1, im: -2 }];
-                zeros = [];
-                description = 'Real pole plus complex pair. Branches interact as gain increases.';
-            }
-
-            // Draw open-loop poles
-            for (const p of poles) {
-                const x = centerX + p.re * scale;
-                const y = centerY - p.im * scale;
-                drawPole(rlCtx, x, y, TEK.red);
-            }
-
-            // Draw open-loop zeros
-            for (const z of zeros) {
-                const x = centerX + z.re * scale;
-                const y = centerY - z.im * scale;
-                drawZero(rlCtx, x, y, TEK.cyan);
-            }
-
-            // Draw root locus (simplified for visualization)
-            rlCtx.strokeStyle = TEK.green;
-            rlCtx.lineWidth = 2;
-
-            if (systemType === '2pole') {
-                // Locus from -1 and -2, breakaway at -1.5, goes to ±j∞
-                const breakaway = -1.5;
-                rlCtx.beginPath();
-                rlCtx.moveTo(centerX - 1 * scale, centerY);
-                rlCtx.lineTo(centerX + breakaway * scale, centerY);
-                rlCtx.stroke();
-                rlCtx.beginPath();
-                rlCtx.moveTo(centerX - 2 * scale, centerY);
-                rlCtx.lineTo(centerX + breakaway * scale, centerY);
-                rlCtx.stroke();
-
-                // Complex branches going up and down
-                rlCtx.beginPath();
-                for (let im = 0; im <= 5; im += 0.1) {
-                    const x = centerX + breakaway * scale;
-                    const y = centerY - im * scale;
-                    if (im === 0) rlCtx.moveTo(x, y);
-                    else rlCtx.lineTo(x, y);
-                }
-                rlCtx.stroke();
-                rlCtx.beginPath();
-                for (let im = 0; im <= 5; im += 0.1) {
-                    const x = centerX + breakaway * scale;
-                    const y = centerY + im * scale;
-                    if (im === 0) rlCtx.moveTo(x, y);
-                    else rlCtx.lineTo(x, y);
-                }
-                rlCtx.stroke();
-
-                // Draw closed-loop poles for current K
-                // For G(s) = 1/[(s+1)(s+2)], closed-loop poles from 1 + KG = 0
-                // s² + 3s + 2 + K = 0 → s = (-3 ± √(9 - 4(2+K)))/2
-                const disc = 9 - 4 * (2 + K);
-                if (disc >= 0) {
-                    const s1 = (-3 + Math.sqrt(disc)) / 2;
-                    const s2 = (-3 - Math.sqrt(disc)) / 2;
-                    rlCtx.fillStyle = TEK.yellow;
-                    rlCtx.beginPath();
-                    rlCtx.arc(centerX + s1 * scale, centerY, 8, 0, 2 * Math.PI);
-                    rlCtx.fill();
-                    rlCtx.beginPath();
-                    rlCtx.arc(centerX + s2 * scale, centerY, 8, 0, 2 * Math.PI);
-                    rlCtx.fill();
-                } else {
-                    const re = -1.5;
-                    const im = Math.sqrt(-disc) / 2;
-                    rlCtx.fillStyle = TEK.yellow;
-                    rlCtx.beginPath();
-                    rlCtx.arc(centerX + re * scale, centerY - im * scale, 8, 0, 2 * Math.PI);
-                    rlCtx.fill();
-                    rlCtx.beginPath();
-                    rlCtx.arc(centerX + re * scale, centerY + im * scale, 8, 0, 2 * Math.PI);
-                    rlCtx.fill();
-                }
-            } else if (systemType === '3pole') {
-                // Three-pole system - more complex locus
-                // Real axis segments: from -∞ to -2, from -1 to 0
-                rlCtx.beginPath();
-                rlCtx.moveTo(0, centerY);
-                rlCtx.lineTo(centerX - 2 * scale, centerY);
-                rlCtx.stroke();
-                rlCtx.beginPath();
-                rlCtx.moveTo(centerX - 1 * scale, centerY);
-                rlCtx.lineTo(centerX, centerY);
-                rlCtx.stroke();
-
-                // Breakaway and break-in, then to asymptotes at ±60°
-                const asymAngle = 60 * Math.PI / 180;
-                rlCtx.beginPath();
-                for (let t = 0; t <= 1; t += 0.02) {
-                    const r = t * 5;
-                    const x = centerX - 1 * scale + r * scale * Math.cos(asymAngle);
-                    const y = centerY - r * scale * Math.sin(asymAngle);
-                    if (t === 0) rlCtx.moveTo(centerX - 0.5 * scale, centerY);
-                    rlCtx.lineTo(x, y);
-                }
-                rlCtx.stroke();
-                rlCtx.beginPath();
-                for (let t = 0; t <= 1; t += 0.02) {
-                    const r = t * 5;
-                    const x = centerX - 1 * scale + r * scale * Math.cos(-asymAngle);
-                    const y = centerY - r * scale * Math.sin(-asymAngle);
-                    if (t === 0) rlCtx.moveTo(centerX - 0.5 * scale, centerY);
-                    rlCtx.lineTo(x, y);
-                }
-                rlCtx.stroke();
-            } else if (systemType === '2pole1zero') {
-                // Zero at -3 pulls the locus left
-                rlCtx.beginPath();
-                rlCtx.moveTo(centerX - 1 * scale, centerY);
-                rlCtx.lineTo(centerX - 2 * scale, centerY); // Breakaway
-                rlCtx.stroke();
-                rlCtx.beginPath();
-                rlCtx.moveTo(centerX - 2 * scale, centerY);
-                rlCtx.lineTo(centerX - 3 * scale, centerY); // Goes to zero
-                rlCtx.stroke();
-
-                // One branch goes to -∞
-                rlCtx.setLineDash([5, 5]);
-                rlCtx.beginPath();
-                rlCtx.moveTo(centerX - 2 * scale, centerY);
-                rlCtx.lineTo(0, centerY);
-                rlCtx.stroke();
-                rlCtx.setLineDash([]);
-            } else if (systemType === 'complex') {
-                // Complex conjugate poles with real pole
-                // Draw locus paths (simplified)
-                rlCtx.beginPath();
-                rlCtx.moveTo(centerX - 1 * scale, centerY);
-                rlCtx.lineTo(centerX - 3 * scale, centerY);
-                rlCtx.stroke();
-
-                // Complex poles migrate
-                for (const sign of [1, -1]) {
-                    rlCtx.beginPath();
-                    for (let t = 0; t <= 1; t += 0.05) {
-                        const re = -1 - t * 2;
-                        const im = 2 * (1 - t * 0.5) * sign;
-                        const x = centerX + re * scale;
-                        const y = centerY - im * scale;
-                        if (t === 0) rlCtx.moveTo(x, y);
-                        else rlCtx.lineTo(x, y);
-                    }
-                    rlCtx.stroke();
-                }
-            }
-
-            // Legend
-            rlCtx.font = '11px monospace';
-            drawPole(rlCtx, 20, 20, TEK.red);
-            rlCtx.fillStyle = '#fff';
-            rlCtx.textAlign = 'left';
-            rlCtx.fillText('Open-loop pole', 35, 24);
-
-            if (zeros.length > 0) {
-                drawZero(rlCtx, 20, 40, TEK.cyan);
-                rlCtx.fillText('Open-loop zero', 35, 44);
-            }
-
-            rlCtx.fillStyle = TEK.yellow;
-            rlCtx.beginPath();
-            rlCtx.arc(20, 60, 6, 0, 2 * Math.PI);
-            rlCtx.fill();
-            rlCtx.fillStyle = '#fff';
-            rlCtx.fillText('Closed-loop poles at K=' + K, 35, 64);
-
-            document.getElementById('rl-result').innerHTML = `<strong>System:</strong> ${description}`;
+            const type=document.getElementById('rl-system').value, k=AD.num('gain-k');
+            document.getElementById('gain-val').textContent='K = '+k;
+            const poles=showLocus(rlCanvas,type,k,-3,false);
+            const right=Math.max(...poles.map(p=>p[0]));
+            const state=right>1e-9?'Unstable':right<-1e-9?'Stable':'Boundary';
+            const note={
+                '2pole':'The branches meet at −1.5 when K = 0.25.',
+                '3pole':'One pole starts at zero. The pair crosses the imaginary axis at K = 6.',
+                'complex':'The pair crosses the imaginary axis at K = 16.',
+                '2pole1zero':'One branch tends to −3. The other eventually leaves the window to the left.'
+            };
+            document.getElementById('rl-result').textContent=state+' · s = '+describe(poles)+'. '+note[type];
+            return poles;
         };
 
         // Damping lines visualization
@@ -619,104 +490,16 @@
             dampCtx.fillText('ζ = cos(θ)', w/2, h - 10);
         }
 
-        // Zero effect visualization
-        const zeroCanvas = document.getElementById('zero-effect-canvas');
-        if (zeroCanvas) {
-            const zeroCtx = zeroCanvas.getContext('2d');
-
-            window.updateZeroEffect = function() {
-                const zeroLoc = AD.num('zero-loc');
-                document.getElementById('zero-loc-val').textContent = 'z = ' + zeroLoc;
-
-                const w = zeroCanvas.width, h = zeroCanvas.height;
-                const centerX = w * 0.6, centerY = h / 2;
-                const scale = 30;
-
-                zeroCtx.fillStyle = '#0d1117';
-                zeroCtx.fillRect(0, 0, w, h);
-
-                // RHP
-                zeroCtx.fillStyle = 'rgba(100, 30, 30, 0.2)';
-                zeroCtx.fillRect(centerX, 0, w - centerX, h);
-
-                // Axes
-                zeroCtx.strokeStyle = '#444';
-                zeroCtx.lineWidth = 1;
-                zeroCtx.beginPath();
-                zeroCtx.moveTo(0, centerY);
-                zeroCtx.lineTo(w, centerY);
-                zeroCtx.stroke();
-                zeroCtx.beginPath();
-                zeroCtx.moveTo(centerX, 0);
-                zeroCtx.lineTo(centerX, h);
-                zeroCtx.stroke();
-
-                // Poles at -1 and -2
-                drawPole(zeroCtx, centerX - 1 * scale, centerY, TEK.red);
-                drawPole(zeroCtx, centerX - 2 * scale, centerY, TEK.red);
-
-                // Zero
-                drawZero(zeroCtx, centerX + zeroLoc * scale, centerY, TEK.cyan);
-
-                // Draw simplified root locus
-                zeroCtx.strokeStyle = TEK.green;
-                zeroCtx.lineWidth = 2;
-
-                if (zeroLoc < -2) {
-                    // Zero is to the left of both poles
-                    // Real axis from -1 to -2 (between poles), and from zero to -∞
-                    zeroCtx.beginPath();
-                    zeroCtx.moveTo(centerX - 1 * scale, centerY);
-                    zeroCtx.lineTo(centerX - 2 * scale, centerY);
-                    zeroCtx.stroke();
-
-                    zeroCtx.beginPath();
-                    zeroCtx.moveTo(centerX + zeroLoc * scale, centerY);
-                    zeroCtx.lineTo(0, centerY);
-                    zeroCtx.stroke();
-
-                    // One branch goes to zero
-                    zeroCtx.setLineDash([3, 3]);
-                    zeroCtx.beginPath();
-                    zeroCtx.moveTo(centerX - 2 * scale, centerY);
-                    zeroCtx.lineTo(centerX + zeroLoc * scale, centerY);
-                    zeroCtx.stroke();
-                    zeroCtx.setLineDash([]);
-                } else if (zeroLoc > -1) {
-                    // Zero is to the right of poles
-                    // Locus from -1 toward zero, from -2 to -∞
-                    zeroCtx.beginPath();
-                    zeroCtx.moveTo(centerX - 1 * scale, centerY);
-                    zeroCtx.lineTo(centerX + zeroLoc * scale, centerY);
-                    zeroCtx.stroke();
-
-                    zeroCtx.beginPath();
-                    zeroCtx.moveTo(centerX - 2 * scale, centerY);
-                    zeroCtx.lineTo(0, centerY);
-                    zeroCtx.stroke();
-                } else {
-                    // Zero is between the poles - more complex behavior
-                    zeroCtx.beginPath();
-                    zeroCtx.moveTo(centerX - 1 * scale, centerY);
-                    zeroCtx.lineTo(centerX + zeroLoc * scale, centerY);
-                    zeroCtx.stroke();
-
-                    zeroCtx.beginPath();
-                    zeroCtx.moveTo(centerX - 2 * scale, centerY);
-                    zeroCtx.lineTo(0, centerY);
-                    zeroCtx.stroke();
-                }
-
-                zeroCtx.fillStyle = '#fff';
-                zeroCtx.font = '11px monospace';
-                zeroCtx.textAlign = 'left';
-                zeroCtx.fillText('Poles: s = -1, -2', 10, 20);
-                zeroCtx.fillText('Zero: s = ' + zeroLoc, 10, 35);
-                zeroCtx.fillText('Moving zero left pulls locus into LHP', 10, h - 10);
-            };
-
-            updateZeroEffect();
-        }
+        window.updateZeroEffect = function() {
+            const z=AD.num('zero-loc');
+            const pair=showLocus(document.getElementById('zero-effect-canvas'),'2pole1zero',1,z,true);
+            document.getElementById('zero-loc-val').textContent='z = '+z;
+            document.getElementById('zero-result').textContent='At K = 1, s = '+describe(pair)+'. '+
+                (z===-1||z===-2?'An exact cancellation fixes one root of the unreduced polynomial at z. The reduced transfer has only the other pole.':
+                z<-2?'Between the two real-axis meeting points, the roots form a conjugate pair.':'The roots stay on the real axis.');
+            return pair;
+        };
+        updateZeroEffect();
 
         // Exercise checking
         window.checkEx1 = function() {
