@@ -31,6 +31,26 @@ function checkLink(key, title) {
     assert(lesson, 'Missing study link ' + key);
     if (title) assert.equal(lesson.title, title, 'Stale lesson title at ' + key);
 }
+// Interview sources describe themes. The bank contains independently written cases.
+const interviews=JSON.parse(source.match(/const interviewSets=(\[[\s\S]*?\n\]);/)[1]);
+const caseTitles=new Set(),caseKeys=new Set();
+for(const [key,label,role,sources,cases] of interviews){
+    assert(!caseKeys.has(key) && label && role);
+    caseKeys.add(key);
+    assert(sources.length && cases.length>=3);
+    for(const [kind,topic,url] of sources){
+        assert(['Candidate account','Discussion','Practice guide','Technical reference'].includes(kind));
+        assert(topic && new URL(url).protocol==='https:');
+    }
+    for(const [title,lesson,prompt,solution,follow,answer] of cases){
+        assert(!caseTitles.has(title),title);
+        caseTitles.add(title);
+        checkLink(lesson);
+        assert(prompt.length>40 && solution.length>90 && follow.includes('?') && answer.length>40,title);
+    }
+}
+assert(caseTitles.size>=33);
+console.log('Checked %d interview cases, source labels, follow-ups and lesson links.',caseTitles.size);
 for (const key of links.flat()) checkLink(key);
 assert(links.flat().includes('27.0'));
 assert(subjects.length >= 18);
@@ -240,6 +260,26 @@ async function checkHome(live) {
                 }
                 assert(await p.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
             }
+            await open('#study/prep/t0');
+            const picker=p.locator('#round-topic26');
+            await picker.waitFor();
+            assert.equal(await picker.inputValue(),'board');
+            for(const [key,,,sources,cases] of interviews){
+                await picker.selectOption(key);
+                const bank=p.locator('#round-list26');
+                assert.equal(await bank.locator('.case26').count(),cases.length);
+                assert.equal(await bank.locator('a[target="_blank"]').count(),sources.length);
+                const first=bank.locator('.case26').first();
+                await first.locator(':scope > summary').click();
+                assert.equal(await first.locator('a').getAttribute('href'),'#module-'+cases[0][1].replace('.','/lesson-'));
+                assert(!(await first.locator('details p').first().isVisible()));
+                await first.locator('details summary').first().click();
+                assert((await first.innerText()).includes(cases[0][3]));
+                assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+            }
+            await p.locator('select[aria-label="Switch career path"]').selectOption('question-t1');
+            await p.locator('#round-topic26 option[value="protection"]:checked').waitFor({state:'attached'});
+            assert.equal(new URL(p.url()).hash,'#study/prep/t1');
             assert.deepEqual(errors, []);
             await p.close();
             console.log(width, 'px passed first visit, saved lesson, resume, history, FE, home and deep links');

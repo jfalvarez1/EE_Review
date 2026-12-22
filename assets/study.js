@@ -1687,7 +1687,7 @@ function familyPage(){
 }
 function pathPicker(active){
  const choices=catalog.slice().sort((x,y)=>x.name.localeCompare(y.name));
- return '<label class="path-picker"><span>Switch path</span><select aria-label="Switch career path">'+choices.map(r=>'<option value="route-'+r.id+'" '+(r.id===active?"selected":"")+'>'+r.name+'</option>').join("")+'</select>'+ico("next")+'</label>';
+ return '<label class="path-picker"><span>Switch path</span><select aria-label="Switch career path">'+choices.map(r=>'<option value="'+(state.page==="prep"?"question-":"route-")+r.id+'" '+(r.id===active?"selected":"")+'>'+r.name+'</option>').join("")+'</select>'+ico("next")+'</label>';
 }
 const careersCrumb=()=>'<div class="etrail">'+btn("paths","Career paths")+(state.family?ico("next")+btn("familyback",directoryOf(state.family)[0]):"")+'</div>';
 function moduleLink(k,action){
@@ -1707,6 +1707,281 @@ function rolePage(){
  '<section class="path-section"><h3>Portfolio assignment</h3><p>'+r.task+'</p>'+go("question-"+r.id,"Try the interview question")+'</section>'+
  (index>=0?scope(index):"")+pathPicker(r.id)+foot(go(state.family?"familyback":"paths","Back to paths"),go("practice","Practice"));
 }
+// Topic selection is editorial. Each set cites the origin of the themes.
+// The numerical cases, follow-ups and solutions are original EE Review material.
+const interviewSets=[
+ ["board","Hardware integration and validation","t0",[
+    ["Candidate account","ECE internships · serial buses and electrical margins","https://www.reddit.com/r/ECE/comments/iwmpw7"],
+    ["Candidate account","PCB interview · transistor whiteboard exercise","https://www.reddit.com/r/ElectricalEngineering/comments/1ch9xvd"],
+    ["Technical reference","TI · I²C pull-up calculations, p. 30","https://www.ti.com/lit/an/sbaa565/sbaa565.pdf#page=30"]
+  ],[
+    ["The second sensor breaks the bus","20.1",
+     "An open-drain bus has 2.2 kΩ pull-ups. A second sensor brings total bus capacitance to 200 pF. Does a 300 ns maximum 30–70% rise time still hold?",
+     "An exponential rise reaches fraction x at −RC ln(1 − x). Subtract the 30% time from the 70% time to get 0.8473RC, about 373 ns. The limit is missed. The nominal pull-up must be at most 1.77 kΩ for this capacitance.",
+     "Would you immediately fit 1 kΩ?",
+     "Check low-level sink capability first. At 3.3 V and 0.4 V low the resistor demands 2.9 mA. Check worst-case tolerances, all parallel pull-ups and probe capacitance. Measure at the receiving pin."],
+    ["The rail fails only on one bench","24.11",
+     "Two benches report 85 mV and 25 mV of overshoot on the same low-voltage rail. Which capture should go in the release report?",
+     "Keep both until the difference is explained. Compare the test point, return connection, probes, bandwidth, sample rate and applied load step. Swap one variable at a time on the same unit. Repeat with a short local return on this isolated test fixture.",
+     "The peak follows the probe. Does the board pass?",
+     "That implicates the measurement chain. Characterize it with a known input, then compare the corrected measurement and its uncertainty with the specified bandwidth and limit."],
+    ["A gate drive looks high enough","6.11",
+     "A board uses a low-side MOSFET to switch 3 A. Its threshold is 1.4 V. The gate driver delivers 1.8 V. Is that a sufficient design review?",
+     "Threshold describes the onset of conduction at a specified test current. Find the guaranteed on-resistance at the minimum actual gate-to-source voltage and operating temperature. Without that evidence the 3 A drop and heating are unresolved.",
+     "A suitable replacement guarantees 45 mΩ at the design corner. What loss remains?",
+     "At 3 A continuous conduction, I²R gives 405 mW. Add switching losses where applicable and check the thermal path, current waveform and transient limits."]
+  ]],
+ ["protection","Protection and control","t1",[
+    ["Discussion","PowerSystemsEE · recalled protection topics and fault types","https://www.reddit.com/r/PowerSystemsEE/comments/1pnjlmz/protection_controls_internship_technical_interview/"],
+    ["Discussion","PowerSystemsEE · instrument transformers and relay schemes","https://www.reddit.com/r/PowerSystemsEE/comments/1sj5oni/system_protection_internship_interview/"],
+    ["Technical reference","SEL · CT sizing and saturation","https://cms-cdn.selinc.com/assets/Literature/Publications/Technical%20Papers/6954_CTSizing_RC_20191105_Web.pdf?v=20200427-171017#page=4"]
+  ],[
+    ["Did the relay see pickup?","27.7",
+     "A disturbance record shows 720 A primary on a feeder with a 600 to 5 current transformer (CT). An ideal phase element picks up at 5.5 A secondary. What can the record establish?",
+     "The nominal ratio is 120 to 1. The equivalent secondary current is 6 A, or 1.09 times pickup. That clears the stated magnitude threshold for a faithful CT and matching RMS window. Timing, supervision, output logic and breaker response remain separate questions.",
+     "The breaker stayed closed. What evidence comes next?",
+     "Compare time-aligned current, pickup and timing bits, blocking inputs, trip output, trip-coil indication and breaker position. Verify the active settings group and channel mapping before assigning a cause."],
+    ["Through current looks internal","27.8",
+     "A two-terminal differential zone defines both currents positive into the zone. At one instant the compensated samples read +5 A and −4 A. What residual would a simple sum show?",
+     "The signed sum is +1 A. Ideal equal through currents would cancel under this convention. That residual alone cannot classify the fault. Check the full waveforms, polarity, ratio compensation, alignment, CT saturation and the actual restraint characteristic.",
+     "Why might an external fault produce this pattern?",
+     "High through current can saturate one CT more than the other. Compare onset and distortion with the through-current magnitude and adjacent records before inferring an internal fault."],
+    ["A sequence-current sanity check","27.4",
+     "A fault study gives phase-current phasors of 900 A at zero degrees, zero and zero at the fault. What zero-sequence and residual current should you expect?",
+     "Zero-sequence current is the complex sum of all three phase currents divided by three, here 300 A at zero degrees. The residual is three times that value, or 900 A. The other two sequence components also equal 300 A for this ideal phase-A-only set.",
+     "Can you use that same residual on the other side of a transformer?",
+     "Only after checking winding connections, grounding and the measurement location. A delta winding can support circulating zero-sequence current without passing it into its external lines."]
+  ]],
+ ["planning","Transmission planning","t2",[
+    ["Candidate account","Junior planning interview · load flow, outages and voltage","https://www.reddit.com/r/interviews/comments/1o73i38"],
+    ["Discussion","PowerSystemsEE · transmission engineering work","https://www.reddit.com/r/PowerSystemsEE/comments/1pc030l/what_exactly_do_transmission_engineers_do/"]
+  ],[
+    ["Two circuits share an export","27.22",
+     "A lossless two-bus model sends 150 MW over two identical parallel lines. Each has a 100 MVA post-contingency rating. One line opens and the transfer stays fixed. What can you conclude before an AC solve?",
+     "The base case splits into 75 MW per line. In the stated two-bus case the survivor carries 150 MW. Its apparent power is at least 150 MVA, so the rating is exceeded even at zero reactive flow. This is a screening conclusion for the assumed topology.",
+     "Would you double the flow in a meshed system?",
+     "No. Use the actual post-outage network. Confirm topology and dispatch, solve the AC case, inspect both ends, voltages, reactive limits and applicable duration ratings, then test candidate remedies."],
+    ["The generator hits a limit","27.5",
+     "A power-flow case holds a generator bus at 1.03 per unit by producing 92 MVAr. The unit’s upper reactive limit under study is 80 MVAr. What must be reconsidered?",
+     "The unconstrained solution requests 12 MVAr beyond the modeled capability. With no other voltage regulator there, enforce the reactive limit, fix the injection at 80 MVAr and solve for voltage. The usual bus representation changes from PV to PQ.",
+     "Is the new voltage necessarily below the planning criterion?",
+     "The deficit alone cannot give a voltage. Check other voltage controls, load models and the solved result against the criterion and operating scenario used for the study."],
+    ["A case refuses to solve","27.1",
+     "An imported transformer is 0.10 per unit on 50 MVA. A colleague enters 0.10 on 100 MVA at matching voltage bases. The outage case diverges. Where would you start?",
+     "At matching voltage bases, multiply by new MVA base divided by old. The correct impedance is 0.20 per unit. First check whether the software already performs this conversion. Reconcile the corrected intact case before rerunning the contingency.",
+     "Does nonconvergence establish voltage collapse?",
+     "No. Check islands and balancing sources, inconsistent controls, data errors and initialization. A credible unstable condition needs further study after validating the model and solver behavior."]
+  ]],
+ ["analog","Analog and mixed signal","analog",[
+    ["Candidate account","Chip design · analog interview experiences in the comments","https://www.reddit.com/r/chipdesign/comments/1m4d7bg/analog_ic_design_interview_questions/"],
+    ["Practice guide","Hardware FYI · analog and digital interview topics","https://www.hardwareinterviews.fyi/t/top-electrical-engineering-interview-questions/807"],
+    ["Discussion","Electrical Engineering Stack Exchange · amplifier limits","https://electronics.stackexchange.com/questions/743480/opamp-interview-question?noredirect=1"]
+  ],[
+    ["A correct gain gives the wrong answer","1.2",
+     "A noninverting stage uses 9 kΩ feedback and 1 kΩ to ground on a 0–5 V supply. Its input is 0.40 V DC plus a 0.20 V peak sine. What waveform would you expect?",
+     "Ideal closed-loop gain is 1 + 9/1 = 10. The requested output spans 2 to 6 V. The upper excursion is impossible on this supply. Check guaranteed output swing at the load and input common-mode range before choosing a smaller gain or changing bias.",
+     "Would changing to a rail-to-rail part preserve the waveform?",
+     "It still cannot produce the requested 6 V from that rail in this ordinary stage. Check headroom quantitatively rather than relying on a part label."],
+    ["The filter hides a phase error","31.2",
+     "Two identical sensors see a 1 kHz tone. One channel adds a 1 kΩ, 100 nF first-order low-pass. If the other channel is ideal, what relative error should appear?",
+     "For an unloaded filter, ωRC is about 0.628. The filtered magnitude is 1/√(1 + 0.628²), about 0.847 of the other channel. Phase is about −32.1°. That lag corresponds to roughly 89 µs at this frequency.",
+     "Would one fixed time correction align broadband data?",
+     "The phase is nonlinear in frequency. Measure the complex ratio across the passband and assess whether matching the analog paths or equalizing them is necessary."],
+    ["A converter remembers the last channel","31.6",
+     "A 12-bit converter alternates between opposite ends of its range. Its single-pole acquisition path has τ = 100 ns. Is 900 ns enough for half a code of settling error?",
+     "The residual in codes is 4096 exp(−9), about 0.5055. The ideal half-code requirement needs at least 100 ln(8192) = 901.09 ns. Round upward to a supported interval and budget real tolerances.",
+     "How would you distinguish incomplete settling from gain error?",
+     "Vary the previous channel while holding the measured input fixed. Sweep acquisition time. History-dependent error that decays with longer acquisition points to settling."]
+  ]],
+ ["digital","FPGA and digital design","fpga",[
+    ["Candidate account","FPGA interview · checking timing slack in a circuit","https://www.reddit.com/r/FPGA/comments/yg2jpz"],
+    ["Practice guide","Nandland · FPGA, FIFO and clock-domain interview topics","https://nandland.com/part-2-the-interview/"]
+  ],[
+    ["A slower clock still fails","32.8",
+     "The earliest data arrives 0.35 ns after launch. Capture skew is +0.20 ns, hold is 0.15 ns and hold uncertainty is 0.05 ns. What is the margin?",
+     "With skew defined as capture arrival minus launch arrival, the earliest legal transition is 0.20 + 0.15 + 0.05 = 0.40 ns. Hold slack is −0.05 ns. A longer period leaves this same-edge check unchanged.",
+     "A buffer adds 0.08 ns minimum and 0.18 ns maximum. Is that enough?",
+     "Hold becomes +0.03 ns. Check that the 0.18 ns late-path penalty still fits setup, including every affected endpoint and timing corner."],
+    ["A FIFO that fills every burst","32.5",
+     "An empty first-in, first-out buffer accepts 80 words per µs for 4 µs. A reader drains 50 words per µs throughout that interval. What storage is implied?",
+     "The net growth rate is 30 words per µs, giving 120 words in a continuous-rate model. This is an ideal lower bound. For real clocks count arrivals and departures at each edge and include startup, backpressure and pointer visibility.",
+     "A burst repeats every 5 µs. Can any finite depth sustain it indefinitely?",
+     "Each period adds 320 words and can drain only 250. Backlog rises by at least 70 words per period. Increase service, reduce traffic or apply backpressure."],
+    ["A short interrupt disappears","9.10",
+     "An asynchronous 4 ns event pulse feeds a two-flip-flop synchronizer in a 100 MHz destination. Why can an event disappear even with no observed metastability?",
+     "The 10 ns sampling interval can contain the entire pulse between edges. A synchronizer can reduce metastability propagation risk for a stable level. It does not guarantee observing a short event.",
+     "Would a toggle always work?",
+     "Two changes before observation can cancel. Establish a spacing guarantee or use an acknowledged transfer. For queued data with independent clocks, evaluate an asynchronous FIFO."]
+  ]],
+ ["firmware","Embedded systems and interfaces","firm",[
+    ["Candidate account","Firmware interview · scheduling decisions and ownership","https://www.reddit.com/r/embedded/comments/1tla48s"],
+    ["Discussion","Embedded engineers · volatile and interrupt behavior","https://www.reddit.com/r/embedded/comments/15n9cmw"],
+    ["Candidate account","ECE internships · SPI and I²C interfaces","https://www.reddit.com/r/ECE/comments/iwmpw7"]
+  ],[
+    ["A counter loses events","32.5",
+     "An interrupt increments a counter. A task reads it and then clears it. Both accesses use volatile and each word access is atomic. How can a count still vanish?",
+     "An interrupt can arrive between the read and clear. Its increment is overwritten. Volatile alone provides no atomic read-and-clear transaction. Use a suitable interrupt-safe exchange or a bounded critical section for the actual processor and interrupt sources.",
+     "What if the task runs on a different core?",
+     "Masking local interrupts alone cannot exclude another core. Verify shared-memory ordering, coherence and which synchronization operations are safe in the interrupt context."],
+    ["A timer runs one count slow","32.5",
+     "A peripheral receives 8 MHz, divides by four, counts from zero through TOP and toggles a pin at wrap. What TOP gives a 1 kHz square wave?",
+     "The divided clock is 2 MHz. One toggle is half the output period, so there must be 1000 counter ticks per toggle. With an inclusive terminal count, TOP is 999.",
+     "What if the captured output is 2 kHz?",
+     "Compare the measured input clock and divider with the programmed values. Check whether the peripheral produces a full pulse per period or toggles once per period."],
+    ["A fast SPI device returns stale bits","20.2",
+     "A peripheral changes data on one clock edge and the controller captures on the opposite edge. The clock is 20 MHz with 50% duty. Clock-to-data plus flight delay reaches 22 ns and setup takes 5 ns. Does the read close?",
+     "The available half period is 25 ns. The path needs 27 ns, giving −2 ns setup slack before added uncertainty. Confirm the configured edges and the timing reference points at the pins.",
+     "What would a slower clock test establish?",
+     "Improvement supports a timing hypothesis. Check duty cycle, first-bit behavior, skew, hold and electrical levels independently before assigning the fault to setup."]
+  ]],
+ ["conversion","Power electronics and drives","power",[
+    ["Candidate account","Electrical Engineering Stack Exchange · buck layout interview","https://electronics.stackexchange.com/questions/568126/power-supply-interview-questions"],
+    ["Discussion","Power electronics · preparing for a switch-mode design role","https://www.reddit.com/r/EEPowerElectronics/comments/1ynjcoi/need_suggestions_interview_prep_career_move_into/"],
+    ["Technical reference","TI · identifying high-current switching loops","https://www.ti.com/lit/ta/ssztae5/ssztae5.pdf#page=1"]
+  ],[
+    ["Estimate a buck ripple before simulation","13.2",
+     "An ideal continuous-conduction buck converts 12 V to 3 V at 500 kHz with 4.7 µH and a 2 A load. Estimate the inductor current swing and peak.",
+     "Volt-second balance gives duty 0.25. On-time is 0.5 µs, with 9 V across the inductor. The rise is 9 × 0.5 / 4.7 = 0.957 A peak to peak. Add half to the load current for about 2.48 A peak.",
+     "Does that model still hold at a 0.1 A load?",
+     "The predicted valley would be negative. Check whether the controller allows reverse current or enters discontinuous or pulse-skipping operation."],
+    ["The board rings after a layout change","13.10",
+     "A synchronous buck moves its ceramic input capacitor to the far side of a connector. The schematic is unchanged. Which current path would you mark first?",
+     "Trace the difference between the two switching-state current loops. The local input capacitor and the high-side and low-side switches form the fast commutation loop. Extra inductance can raise transient voltage through L di/dt. Trace return paths and vias as well as the outgoing path.",
+     "Can the layout alone tell you the ringing amplitude?",
+     "It identifies risk. Quantifying amplitude needs parasitics, device transitions, damping and credible measurement. Compare matched fixtures with consistent probing and load conditions."],
+    ["A thermal estimate misses the hot spot","13.11",
+     "A converter delivers 60 W at 92% efficiency. Its hottest switch is blamed for all the missing power. How would you challenge that conclusion?",
+     "Input power is about 65.22 W, so total loss is about 5.22 W. That budget includes switching and conduction losses, magnetics, control and interconnects. A hot surface can also reflect a poor thermal path or nearby heat sources.",
+     "How would you separate the hypotheses?",
+     "Compare losses versus current and switching frequency at controlled temperature. Use matched thermal conditions, account for sensor placement and check that the loss breakdown closes against input and output power."]
+  ]],
+ ["automation","Automation and instrumentation","automation",[
+    ["Discussion","PLC engineers · control loops and transmitter wiring","https://www.reddit.com/r/PLC/comments/1rpirec/what_are_your_favorite_controls_engineer/"],
+    ["Discussion","PLC engineers · assessing control logic and troubleshooting","https://www.reddit.com/r/PLC/comments/1bqs8tl"]
+  ],[
+    ["A transmitter reads half scale","23.4",
+     "A linear 4–20 mA transmitter represents 0–160 kPa. Its measured current is 12 mA, while the display says 96 kPa. What conversion might explain the discrepancy?",
+     "Subtract the 4 mA live zero and divide by the 16 mA span. The fraction is 8/16, giving 80 kPa. Scaling from zero to 20 mA instead produces 12/20 × 160 = 96 kPa. That is a hypothesis to check at the channel and display.",
+     "Which data would distinguish two scaling mistakes?",
+     "Compare raw counts, configured channel range, engineering units and display scaling at simulated low, midpoint and high values. Offset and slope errors leave different patterns."],
+    ["A PLC misses a pulse","9.10",
+     "A controller samples an input image every 10 ms. A part sensor can produce a 3 ms pulse. The process is slow, yet parts disappear from the count. Why?",
+     "A 3 ms pulse can begin and end between consecutive image updates. Check the module’s input filter and update interval as well as the program scan. A slower average part rate does not lengthen individual pulses.",
+     "Would a software edge detector solve it?",
+     "Only if an asserted sample reaches the program. Evaluate a capture latch or hardware counter with a defined acknowledgement, minimum pulse width and maximum event rate."],
+    ["The controller winds up","13.7",
+     "An actuator is limited to 100%. A simulated temperature loop demands 140% for thirty seconds and keeps heating after the error changes sign. What would you inspect?",
+     "Trend the requested output, limited output, error and integrator separately. Persistent error during saturation can accumulate an integral term. Compare with thermal lag and sensor delay before attributing all overshoot to windup.",
+     "How would you review a proposed fix?",
+     "Test clamping or back-calculation in the model with saturating and unsaturated steps. Check recovery, disturbance rejection and manual-to-automatic transfer with the same actuator limits."]
+  ]],
+ ["radio","RF systems and test","rf",[
+    ["Discussion","RF validation engineers · S-parameters and amplifier behavior","https://www.reddit.com/r/rfelectronics/comments/1ffbte2"],
+    ["Discussion","RF engineering · interviewer discussion of test fundamentals","https://www.reddit.com/r/rfelectronics/comments/12mg3z5"]
+  ],[
+    ["A return-loss sign error","21.6",
+     "A calibrated network analyzer reads S11 = −10 dB at a 50 Ω reference plane. What fraction of incident power is reflected?",
+     "S11 in dB equals 20 log₁₀ of the reflection coefficient magnitude. Its magnitude is about 0.316. Squaring gives a 0.10 power fraction. The corresponding positive return loss is 10 dB.",
+     "Does the remaining 90% all radiate from an antenna?",
+     "No. Accepted power can also become heat. Separate mismatch from radiation efficiency and account for loss between the calibration plane and antenna."],
+    ["Where is compression?","21.8",
+     "A power amplifier has 20 dB small-signal gain. At 0 dBm input you measure 19 dBm output at the calibrated device planes. What have you observed?",
+     "The linear prediction is 20 dBm, so the measured point is 1 dB below extrapolation. If this is the first such crossing on the sweep, the input compression point is 0 dBm and the output compression point is 19 dBm.",
+     "How do you rule out the analyzer?",
+     "Repeat with known extra attenuation after the device and correct for it. Confirm the source power at the input plane and compare corrected sweeps at different analyzer levels."],
+    ["A passive loss moves ahead of the amplifier","21.7",
+     "A 3 dB passive loss at the reference temperature feeds a 2 dB noise-figure amplifier. Assume matched stages. What is their combined noise figure?",
+     "In linear units the passive stage has loss L, gain 1/L and noise factor L. The cascade is L + (F₂ − 1)L = LF₂, hence 5 dB in this order.",
+     "What changes if the amplifier comes first?",
+     "The loss contribution then divides by amplifier gain in the cascade formula. Check input overload and linearity as well as noise before moving the gain stage."]
+  ]],
+ ["battery","Battery and pack validation","bms",[
+    ["Discussion","Formula SAE team · load sag and cell characterization","https://www.reddit.com/r/FSAE/comments/1dmtio4"],
+    ["Technical reference","Analog Devices · how fuel gauges estimate charge","https://www.analog.com/en/resources/glossary/battery-fuel-gauge.html"]
+  ],[
+    ["A cell sags under a pulse","15.6",
+     "A recorded 15 A increase in discharge current coincides with a terminal drop from 3.76 V to 3.55 V. What resistance does that imply?",
+     "The observed step ratio is 0.21 V divided by 15 A, giving 14 mΩ at that sampling delay. It is an apparent path resistance. Contact loss, sensing location, temperature and electrochemical response affect it.",
+     "Why might a value measured one second later differ?",
+     "Slower polarization contributes at longer times. Align current and voltage records and compare steps at matched state of charge, temperature, pulse length and sense points."],
+    ["The charge estimate drifts overnight","15.1",
+     "A 2 Ah pack is actually idle. Its gauge reports a constant extra 5 mA discharge. With no correction, how far does the indicated state of charge drift in 12 hours?",
+     "The phantom discharge integrates to 60 mAh. Relative to 2000 mAh usable capacity, the indicated state falls by three percentage points. This assumes a fixed capacity estimate and no intervening recalibration.",
+     "What would separate sensor bias from a real load?",
+     "Compare an independent current measurement with raw gauge data during known idle intervals. Check sleep transitions, sampling cadence, offset versus temperature and any periodic wake current."],
+    ["One series cell runs out first","15.7",
+     "Four series cells start full. Three can each deliver 3.0 Ah and one can deliver 2.7 Ah at the stated rate and limits. What charge can the string deliver without bypass?",
+     "Every series cell carries the same current. The first cell to reach its discharge limit ends the usable interval, giving at most 2.7 Ah under the stated assumptions. The series connection increases voltage.",
+     "Will balancing restore 3.0 Ah to the weak cell?",
+     "Balancing can correct charge imbalance. It cannot reverse lost capacity. Compare matched full-cycle records and voltage sag before distinguishing imbalance from aging."]
+  ]],
+ ["systems","Systems engineering and integration","sys",[
+    ["Practice guide","Ohio State Engineering Career Services · technical case interviews","https://www.ecs.osu.edu/news/2026/04/technical-and-case-interviews-guide-prepare"],
+    ["Practice guide","Minnesota State University · electrical interview practice","https://mankato.mnsu.edu/university-life/career-development-center/student-and-alumni-career-resources/jobs-and-internships/Interviewing/interview_and_question_types/practice-interview-questions/electrical-engineering-questions/"],
+    ["Discussion","ECE engineers · whiteboarding and project ownership","https://www.reddit.com/r/ECE/comments/p36g9n"]
+  ],[
+    ["A requirement nobody can test","11.16",
+     "A review document says the unit must start quickly at low temperature. Rewrite it so two independent teams would reach the same result.",
+     "Define the temperature and soak, supply profile, start edge, observable ready signal, deadline, allowable failures and sample plan. For a hypothetical bench example, measure from a defined supply crossing to the first valid frame, with an agreed 200 ms maximum.",
+     "Which ambiguity would you resolve before signing?",
+     "Agree on what makes the first frame valid, timestamp uncertainty and the permitted configuration. Record unexpected resets and timeouts instead of silently excluding them."],
+    ["Separate a board change from a software change","31.3",
+     "A new board and a new firmware image arrive together. The old combination works. The new combination fails. What is the smallest useful comparison matrix?",
+     "If both images are compatible, cross two boards with two images to form four combinations. Reproduce the two known corners and add both mixed pairs. Keep fixture, workload and initial state controlled. Repeat over multiple units before generalizing.",
+     "Only the new board with new firmware fails. Who owns the bug?",
+     "The pattern suggests an interaction. Compare interface timing, pin configuration and configuration assumptions across both mixed pairs. Assign ownership after locating the first violated contract."],
+    ["A passing demo with no margin","11.15",
+     "A requirement limits latency to 10.0 ms. The observed worst case is 9.8 ms and the stated absolute measurement error bound is 0.4 ms. What would you report?",
+     "The bounded interval extends to 10.2 ms. The test by itself cannot establish compliance under a conservative worst-case rule. Separate measurement error from run-to-run variation and check the agreed acceptance rule.",
+     "What would make the evidence stronger?",
+     "Use a common timebase, characterize fixed measurement delay, reduce the error bound and test relevant operating corners. Report sample size and any missed events."]
+  ]],
+ ["silicon","Silicon validation and production test","perf",[
+    ["Candidate account","ECE candidate · measurement bandwidth and debug scenarios","https://www.reddit.com/r/ECE/comments/iwmpw7"],
+    ["Discussion","ECE · FPGA validation and board bring-up preparation","https://www.reddit.com/r/ECE/comments/1r60g9m/4hr_microchip_fpga_validation_interview/"],
+    ["Practice guide","Ohio State · explaining technical decisions","https://www.ecs.osu.edu/news/2026/04/technical-and-case-interviews-guide-prepare"]
+  ],[
+    ["A cold boot fails on one lot","23.3",
+     "A board passes warm reset but sometimes fails cold boot with a new silicon lot. What do you capture before requesting a silicon change?",
+     "Align rail ramps, power-good, clock settling, reset release and the first boot transaction on passing and failing runs. Control the off interval, firmware, temperature and fixture. Cross boards and lots where possible and locate the first divergence.",
+     "The failure follows the lot. Is that enough to claim a defect?",
+     "Compare actual interface margins with guaranteed specifications. A lot shift can expose a marginal board or sequencing assumption even when each component still meets its limits."],
+    ["A scope makes the edge look slow","10.1",
+     "A measured transition is 1.0 ns. The scope and probe together contribute 0.8 ns. Assuming independent Gaussian-like responses and the same rise-time convention, estimate the source rise time.",
+     "Using the root-sum-square approximation, the estimate is √(1.0² − 0.8²) = 0.60 ns. This is sensitive to error because the measured rise is near the instrument response.",
+     "When would you reject this estimate?",
+     "A nonpositive radicand, ringing, different rise-time definitions or significant probe loading breaks the inference. Compare a better-characterized or faster measurement path."],
+    ["A production screen loses yield","24.10",
+     "A tester passes 980 of 1000 devices on first attempt. Fifteen of the twenty rejects pass on repeat. What numbers belong in the report?",
+     "First-pass yield is 98%. If the retest rule permits those recoveries, cumulative yield is 995/1000 or 99.5%. The recovery fraction among first failures is 75%. Preserve the original failures and device identities.",
+     "Why investigate if cumulative yield looks good?",
+     "Repeat success could hide contact intermittency, temperature dependence or a marginal part. Correlate failures with socket, site, lot and raw measurement distance to the limit."]
+  ]]
+];
+function interviewTopic26(r){
+ const byRole={t1:"protection",sub:"protection",scada:"protection",analog:"analog",mixed:"analog",instrument:"analog",pmic:"conversion",
+  chip:"digital",rtl:"digital",fpga:"digital",physical:"digital",dft:"digital",powercontrol:"conversion",test:"board",bring:"silicon"};
+ const byField={hardware:"board",silicon:"silicon",grid:"planning",embedded:"firmware",conversion:"conversion",control:"automation",battery:"battery",radio:"radio",system:"systems"};
+ return byRole[r.id]||byField[r.discipline]||"systems";
+}
+function roundList26(key){
+ const [,label,,sources,cases]=interviewSets.find(set=>set[0]===key);
+ const esc=examText;
+ return cases.map(([name,lesson,prompt,answer,follow,second],i)=>
+  '<details class="case26"><summary><small>0'+(i+1)+'</small>'+esc(name)+'</summary>'+
+  '<p>'+esc(prompt)+'</p>'+more('Compare your reasoning',esc(answer))+
+  '<details><summary>Follow-up question</summary><p>'+esc(follow)+'</p>'+more('Check the follow-up',esc(second))+'</details>'+
+  '<div class="mini">Review the concept</div>'+chapter(lesson)+'</details>').join("")+
+  '<details class="refs26"><summary>Sources for this topic</summary><p>These links explain the themes behind the practice. Candidate accounts are unverified recollections. Discussions can include suggestions from people preparing for interviews.</p>'+
+  sources.map(([kind,topic,url])=>'<div><span>'+esc(kind)+'</span><a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">'+esc(topic)+'</a></div>').join("")+'</details>';
+}
+function interviewBank26(r){
+ const key=interviewTopic26(r);
+ return '<section id="interview26" class="eshort" aria-labelledby="bank-title26"><h3 id="bank-title26">Practice by topic</h3>'+
+  '<p>Try the case aloud, then take the follow-up. These are original EE Review questions. The source notes identify what candidates and engineers discussed.</p>'+
+  '<label class="path-picker"><span>Practice topic</span><select id="round-topic26">'+interviewSets.map(([id,label])=>'<option value="'+id+'" '+(id===key?'selected':'')+'>'+examText(label)+'</option>').join("")+'</select>'+ico("next")+'</label>'+
+  '<div id="round-list26">'+roundList26(key)+'</div></section>';
+}
 function projectView(ask){
  const r=roleFor(state.chosen),track=tracks[["t0","t1","t2"].indexOf(r.id)];
  const prompt=r.question||"Walk me through your approach to this assignment. Which assumption would you check first, and why?";
@@ -1715,7 +1990,7 @@ function projectView(ask){
  '<article class="estack eshort"><div class="erule"><div class="mini">'+(ask?"Interview case":"Deliverable")+'</div><h3>'+(ask?prompt:track?track[10]:r.name)+'</h3><p>'+(ask&&r.question?r.summary:r.task)+'</p></div>'+
  (ask?more("Compare your reasoning",answer)+more("Follow-up",track?track[9]:"What new evidence would change your conclusion?"):
  (track?'<h3>Assignment</h3><p>'+track[11]+'</p>'+more("Check the calculation",track[13]):'<p>'+r.summary+'</p>'+more("Review checklist","State the assumptions, units and operating limits. Annotate the relevant evidence. Explain the decision and the next test.")))+'</article>'+
- moduleLink(r.unit,"study-"+r.id)+pathPicker(r.id)+foot(go(routeTo(r.id),"Back to path"),go((ask?"task-":"question-")+r.id,ask?"Open project":"Interview question"));
+ (ask?interviewBank26(r):"")+moduleLink(r.unit,"study-"+r.id)+pathPicker(r.id)+foot(go(routeTo(r.id),"Back to path"),go((ask?"task-":"question-")+r.id,ask?"Open project":"Interview question"));
 }
 function practicePage(){
  return title("Practice")+'<p>Revisit a lab in its lesson. Your settings and completed checks stay with the lesson.</p><div class="erow">'+go("scope","Oscilloscope lab")+go("tuned","Tuned MOSFET lab")+'</div><div class="practice-list">'+["rc","chip","aircraft","marine","thermal","grid","event","droop","orbit","timing","timer","limit","energy","dc","ac"].map(k=>moduleLink(k,"repeat-"+k)).join("")+'</div>';
@@ -1910,6 +2185,9 @@ function searchView(){
 function findResults(v,page=0){
  let entries=[["lessonunit-timer","Bare-metal C · Timers and pins","Embedded systems · Guided lab","embedded firmware GPIO peripheral microcontroller programming registers bare metal C interrupt timer divider driver pin mux"],["scope","Oscilloscope techniques","Equipment lab · Learner","scope digital CRT lab trigger volts per division equipment"],["tuned","Single-tuned MOSFET amplifier","Design lab · RF","single tuned design amplifier LC tank Q gain frequency resonance MOSFET tuned bandwidth"],["basics","Voltage and current","First lesson · Circuit analysis","voltage current resistance beginner ohms law basics"],["ac","AC circuits and phasors","Prerequisite · Power systems","phasor phase angles rms power factor"],["compare","Compare grid careers","Career paths · Power systems","compare grid careers"],["courses","Subjects","Curriculum · 18 subjects","subjects engineering foundations"],["lesson","RC low-pass filter","Lesson · Circuit analysis","sine RC time filter example passive"],["practice","Practice","Guided labs within lessons","replay experiments"],["paths","Career paths","By discipline or industry","work career roles industry specialization"],...Object.entries(book).map(([k,t])=>["topic-"+k,t[0],"Reference · "+t[3],t[2]]),...Object.entries({...disciplines,...industries}).map(([k,v])=>["family-"+k,v[0],industries[k]?"Industry":"Discipline",v[1]]),...catalog.map(r=>["open-"+r.id,r.name,"Career path · "+disciplines[r.discipline][0],r.cluster+" "+r.summary+" "+r.ind.map(k=>industries[k][0]).join(" ")]),...fields.map((t,i)=>["field-"+i,t[0],"Subject · "+subjectInfo[i][0],t[1]+" "+subjectInfo[i][2].join(" ")+" "+subjectInfo[i][3].flat().join(" ")+(i===12?" AEP ERCOT NERC protection coordination planning TPL":"")]),...["rc",...Object.keys(units)].map(k=>["repeat-"+k,unitName(k),"Guided lab",k==="rc"?"filter amplitude frequency sine bode gain":units[k][1]])];
  entries.push(["fe","FE Electrical and Computer","Study guide · NCEES","FE exam study guide fundamentals of engineering exam prep"],["ref","FE &amp; PE reference handbooks","NCEES · Official exam resources","handbook reference electrical computer engineering exam free download myncees pdf power electronics controls communications standards"],...feTopics17.map(([n,r,topics],i)=>["fesel-"+i,n,"FE prep · "+r+" questions",topics.replaceAll("|"," ")]),...summaries5);
+ for(const [,label,role,,cases] of interviewSets){
+  entries.push(["question-"+role,label,"Interview practice · Three cases","interview questions follow up "+cases.map(c=>c[0]).join(" ")]);
+ }
  for(const [id,spec] of Object.entries(examTargets)){
  const terms=spec.groups.map(([name,,rows])=>[name,...rows.map(r=>r[0])].join(" ")).join(" ");
  entries.push(["exammap-"+id,spec.name,"Study map · Course coverage and problems","ncees exam practice topics gaps specification "+(id==="ecc"?"ecc ":"")+terms]);
@@ -2528,6 +2806,10 @@ host.addEventListener("change",e=>{
  if(el.id==="allkeys6"){if(el.value)switch6(el.value);el.value="";return}
  if(el.id==="directory4"){navigate("dial-"+el.value);q("#directory4").focus({preventScroll:true});return}
  if(el.id==="cross-scope"){if(!state.family)state.family=state.axis?"flight":"silicon";state.filter=el.value;render();persist();q("#cross-scope").focus({preventScroll:true});return}
- if(el.matches(".path-picker select")){navigate(el.value);q(".path-picker select")?.focus({preventScroll:true})}
+ if(el.id==="round-topic26"){
+  q("#round-list26").innerHTML=roundList26(el.value);
+  return;
+ }
+ if(el.matches(".path-picker select")){navigate(el.value);q('.path-picker select[aria-label="Switch career path"]')?.focus({preventScroll:true})}
 });
 })();
