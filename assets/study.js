@@ -50,7 +50,8 @@ host.innerHTML=String.raw`<svg width="0" height="0" aria-hidden="true" style="po
 <header class="ehdr"><svg aria-hidden="true" focusable="false" class="glass-noise"><rect width="100%" height="100%" fill="url(#frost4)"/></svg>
 <button class="emob emenubtn" data-action="menu" aria-expanded="false" aria-label="Navigation" aria-controls="ee-menu"></button>
 
-<button type="button" class="elogo" data-action="goals" aria-label="EE Review" aria-controls="switch18"><span>EE<span>Review</span></span><small hidden>Change goal</small></button>
+<div class="elogo"><a class="home-link" href="#" aria-label="EE Review home" title="Home">EE<span>Review</span></a>
+<button type="button" class="goal-link" data-action="goals" aria-controls="switch18"><small>Change goal</small></button></div>
 <div class="eside"></div><button type="button" data-action="tree5" class="phoneLessons5" aria-expanded="false" aria-controls="tree-list5">Lessons<svg class="eico" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 7 7-7 7"/></svg></button>
 <button class="esearch" data-action="search" aria-label="Search lessons, equations and paths"></button>
 <div class="etool"><button class="ecur" data-action="ref" aria-label="Quick reference"></button></div>
@@ -245,7 +246,7 @@ const feGroup17=id=>feGroups17.findIndex(([,a,b])=>id>=a&&id<b);
 function welcome17(){
  const entries=options18.slice(0,4);
  const rows=entries.map(([act,icon,n,t])=>btn(act,ico(icon)+"<span><strong>"+n+"</strong><small>"+t+"</small></span>"+ico("next"),"intent17")).join("");
- return '<div class="arrival17"><div class="choices17"><h1>What would you like to do?</h1><p class="note18">Next time, you’ll pick up where you left off.</p><nav aria-label="Choose your goal">'+rows+'</nav>'+go("courses","Skip and browse all subjects")+'</div>'+
+ return '<div class="arrival17"><div class="choices17"><h1>What would you like to do?</h1><p class="note18">Next time, choose Continue on the homepage to pick up here.</p><nav aria-label="Choose your goal">'+rows+'</nav>'+go("courses","Skip and browse all subjects")+'</div>'+
  '<section class="peek17" aria-label="Interactive circuit preview">'+texture+'<div class="peektitle17"><h2>RC low-pass filter</h2><span>10 kΩ · 22 nF</span></div><div class="screen17"><div class="key17"><span>Input · 1 V peak</span><span id="vout17"></span></div><svg id="signal17" role="img"></svg><div class="times17"><span>0 ms</span><span>1 ms</span><span>2 ms</span></div></div><div class="eknobs preview17"><label for="sweep17"><span>Input frequency<output id="hz17" for="sweep17"></output></span><input id="sweep17" type="range" min="200" step="50" max="2000" value="'+state.tryHz+'"></label></div><div class="erow eapart"><span class="lag17" aria-live="polite"></span>'+go("enterlab","Open lesson")+'</div></section></div>';
 }
 function paint17(){
@@ -277,17 +278,145 @@ function arrangeBench17(){
 // Link the exam blueprint to live lessons. Applications are intentionally
 // separate from the official weight ranges and the original check questions.
 const relatedFE=[
- ["27.0","3.3"],["11.15"],[],[],["4.1","4.2"],["27.0","1.2"],
+ ["27.0","3.3"],["11.15"],["11.15"],["13.2"],["4.1","4.2"],["27.0","1.2"],
  ["3.3","3.10"],["17.2","17.9"],["1.2","13.2"],["27.1","27.4","27.5"],
- ["21.6","21.11"],["3.1","3.9","3.10"],["21.4","21.10"],[],["19.1","20.2"],["19.4","20.1"],[]
+ ["21.6","21.11"],["3.1","3.9","3.10"],["21.4","21.10"],["25.9"],["19.1","20.2"],["19.4","20.1"],["19.9"]
 ];
 function chapter(key){
  const v=pickRow5(key);
  return v?'<a class="chapter-link" href="#module-'+v.id+'/lesson-'+v.n+'">'+v.id+'.'+v.n+' · '+v.row[1]+'</a>':"";
 }
+// Each case names its assumptions and keeps its controls separate from the scored quick check.
+const caseControls={
+ evidence:{label:"Evidence available",options:["Only two files found","Operator confirms a skipped run","Third run completed later"],initial:0},
+ hours:{label:"Operating hours per year",max:8000,step:100,initial:4000,unit:"h"},
+ frame:{label:"Frame in the exchange",options:["1 · Sensor to recorder","2 · Recorder replies","3 · Sensor sends again","4 · After both entries expire"],initial:0},
+ limit:{label:"Loop limit n",options:["1","16","512","1024","1025","2048"],initial:3},
+ delay:{label:"Interrupt budget",max:40,step:1,initial:25,unit:"µs"}
+};
+function caseSettings(stored){
+ const settings={};
+ for(const [id,spec] of Object.entries(caseControls)){
+ const v=stored?.[id];
+ settings[id]=Number.isInteger(v)&&v>=0&&(spec.options?v<spec.options.length:v<=spec.max&&v%spec.step===0)?v:spec.initial;
+ }
+ return settings;
+}
+function caseInput(id){
+ const cfg=caseControls[id],v=state.caseValues[id];
+ const attr='id="case-'+id+'" data-fe-control="'+id+'"';
+ return '<div class="case-input"><label for="case-'+id+'">'+cfg.label+'</label>'+
+ (cfg.options?'<select '+attr+'>'+cfg.options.map((t,n)=>'<option value="'+n+'"'+(v===n?' selected':'')+'>'+t+'</option>').join("")+'</select>':
+ '<output id="read-'+id+'" for="case-'+id+'">'+v+' '+cfg.unit+'</output><input type="range" '+attr+' style="--pos:'+(100*v/cfg.max)+'%" min="0" max="'+cfg.max+'" step="'+cfg.step+'" value="'+v+'">')+'</div>';
+}
+const feCases={
+ 2:{
+ title:"Can you sign the test report?",
+ intro:"A board must start at −20 °C, 25 °C and 70 °C. The draft report says all three runs passed. You can verify the first two. Before choosing a record below, write exactly what you can certify about the hot start.",
+ controls:["evidence"],
+ check:"If an analysis predicts a pass at 70 °C, can it fill the test row?",
+ answer:"Keep the prediction separate. It cannot serve as an observed result. If an authorized reviewer changes the verification method, document that decision and the evidence behind it.",
+ transfer:"In the tolerance lesson, distinguish a simulated yield from the number of boards that passed a physical test.",
+ source:"NSPE Code of Ethics · II.3.a",url:"https://www.nspe.org/categories/code-ethics/ii3a"
+ },
+ 3:{
+ title:"Is the efficient converter worth $180 more?",
+ intro:"Two converters deliver the same output. One draws 100 W less whenever it runs and costs $180 more today. Assume five years, electricity at $0.12/kWh, an 8% annual discount rate, equal maintenance and resale values, and savings at each year’s end. Predict the effect of halving the run time.",
+ controls:["hours"],
+ check:"What annual use would just cover the premium?",
+ answer:"Each additional hour of use per year saves $0.012 annually. Divide $180 by ($0.012 × 3.99271) to get about 3,757 h/year. At 2,000 h/year the savings are worth only $95.83 today.",
+ transfer:"In the buck converter lesson, use input power minus output power to estimate the loss at each load. Weight each saving by the hours spent at that load.",
+ source:"NIST Handbook 135 · discount factors",url:"https://nvlpubs.nist.gov/nistpubs/hb/2022/NIST.HB.135e2022-upd1.pdf#page=55"
+ },
+ 13:{
+ title:"Which switch ports see the measurement?",
+ intro:"A sensor on port 1 sends an Ethernet frame to a recorder on port 2. A laptop is on port 3. All three belong to one virtual LAN (VLAN). The sensor and recorder know each other’s hardware addresses, called MAC addresses. The switch starts with an empty table. It learns the source port, then looks up the destination. Assume all ports forward and flooding is allowed.",
+ controls:["frame"],
+ check:"If the recorder stays silent, does the switch learn its address?",
+ answer:"No. It learns from the source address of each arriving frame. A destination address alone cannot tell the switch which port leads to that device. With the recorder still unknown, more sensor frames are flooded.",
+ transfer:"The Power over Ethernet (PoE) lesson covers power delivery over the cable. A powered sensor can still fail to reach the recorder. Check the link, VLAN membership and forwarding table separately.",
+ source:"Cisco · unicast flooding",url:"https://www.cisco.com/c/en/us/support/docs/switches/catalyst-6000-series-switches/23563-143.html"
+ },
+ 16:{
+ title:"Can the task meet a 100 µs deadline?",
+ intro:"A periodic task starts with i = 1. While i < n, it does one unit of work and doubles i. Assume no overflow, at most 6 µs per iteration and 18 µs for all other task work, including loop overhead. At most one interrupt can delay it. Include the interrupt’s entry and exit in its budget. Assume no other delays.",
+ controls:["limit","delay"],
+ check:"What changes when n rises from 1,024 to 1,025?",
+ answer:"An extra iteration raises the task bound by 6 µs. At n = 1,024 the interrupt can consume at most 22 µs to guarantee the deadline. At 1,025 only 16 µs remain. A logarithmic growth rate alone cannot establish a time bound.",
+ transfer:"For the debounce lesson, separate the interval between samples from the time the processor spends taking one sample.",
+ source:"UC Berkeley · response time",url:"https://ptolemy.berkeley.edu/projects/chess/design/2012/lectures/EE249_13_RTOS.pdf#page=101",
+ extra:'<a href="https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-fall-2011/ce8348ec64dce3841ced6a9d0c9e48f2_MIT6_006F11_rec01.pdf" target="_blank" rel="noopener noreferrer">MIT 6.006 · growth rates</a>'
+ }
+};
+function costCase(hours){
+ const annual=0.1*hours*0.12;
+ const present=annual*(1-1.08**-5)/0.08;
+ return {annual,present,net:present-180};
+}
+function timingCase(limit,delay){
+ const n=Number(caseControls.limit.options[limit]);
+ const count=Math.ceil(Math.log2(n)),task=18+6*count;
+ return {n,count,task,bound:task+delay};
+}
+function budgetBar(value,target,max,unit,caption,marker){
+ return '<div class="case-key"><span>'+caption+'</span><b>'+unit(target)+' '+marker+'</b></div>'+
+ '<div class="case-scale" aria-hidden="true"><div style="width:'+(100*value/max)+'%"></div><i style="left:'+(100*target/max)+'%"></i></div>'+
+ '<div class="case-axis" aria-hidden="true"><span>'+unit(0)+'</span><span>'+unit(max)+'</span></div>';
+}
+function caseResult(i){
+ const {evidence,hours,frame,limit,delay}=state.caseValues;
+ if(i===2){
+ const [status,note,reason]=[
+ ["Unverified","No 70 °C record located. Two verified passes.","Ask for the original log and check the serial number, procedure and date. A missing record cannot tell you whether someone ran the test."],
+ ["Not run","70 °C run omitted. Two passes, one open requirement.","Correct the draft, notify the reviewer and arrange the missing run. The board has neither passed nor failed the hot test."],
+ ["Pass on actual test date","70 °C pass recorded later. Keep the original gap in the revision history.","Assume a valid run now exists for the same board and procedure. Attach the dated evidence, revise the result and request review. Do not backdate the pass."]
+ ][evidence];
+ return '<strong>'+status+'</strong><p>Report entry · “'+note+'”</p><p>'+reason+'</p>';
+ }
+ if(i===3){
+ const {annual,present,net}=costCase(hours);
+ return '<strong>$'+Math.abs(net).toFixed(2)+(net>=0?' net saving':' shortfall')+' today</strong>'+
+ '<p>0.100 kW × '+hours+' h × $0.12/kWh = $'+annual.toFixed(2)+' per year.</p>'+
+ '<p>Each year’s saving is worth less today. The five-year factor is [1 − (1.08)⁻⁵] / 0.08 ≈ 3.99271. Multiplying gives $'+present.toFixed(2)+' in present savings.</p>'+
+ budgetBar(present,180,400,x=>'$'+x,'Present savings','premium')+
+ '<p>Subtract the $180 premium once, at purchase. The gold mark shows the upfront premium.</p>';
+ }
+ if(i===13){
+ const [sent,ports,table,why]=[
+ ["Sensor → recorder","2 and 3","Sensor → 1","The switch learns the sensor’s port. The recorder is unknown, so both other ports receive a copy. The laptop’s network interface normally discards the frame."],
+ ["Recorder → sensor","1 only","Sensor → 1, recorder → 2","The reply teaches the switch where the recorder is. The sensor’s address already has an entry."],
+ ["Sensor → recorder","2 only","Sensor → 1, recorder → 2","The switch looks up the destination within this VLAN. The laptop no longer receives a copy."],
+ ["Sensor → recorder","2 and 3","Sensor → 1","After a long idle interval both entries have aged out. The sensor is learned again and the unknown destination is flooded."]
+ ][frame];
+ return '<strong>'+sent+'</strong><p>Outgoing ports · '+ports+'</p><p>Table after forwarding · '+table+'</p><p>'+why+'</p>';
+ }
+ const {n,count,task,bound}=timingCase(limit,delay);
+ return '<strong>'+bound+' µs upper bound</strong><p>Iterations = ⌈log₂('+n+')⌉ = '+count+'. The ceiling brackets ⌈ ⌉ mean round up to a whole iteration.</p>'+
+ '<p>'+count+' × 6 + 18 = '+task+' µs of task time. Add up to '+delay+' µs for the interrupt.</p>'+
+ budgetBar(bound,100,130,x=>x+' µs','Response bound','deadline')+
+ '<p>'+(bound<=100?'The bound meets the deadline with '+(100-bound)+' µs to spare under these assumptions.':'The bound exceeds the deadline by '+(bound-100)+' µs. You cannot guarantee the deadline from these bounds. A particular run may still finish on time.')+'</p>';
+}
+function workedCase(i){
+ const c=feCases[i];
+ if(!c)return "";
+ return '<details class="application fe-case" data-case="'+i+'" '+(state.caseOpen===i?'open':'')+'><summary>Worked case · '+c.title+'</summary>'+
+ '<p>'+c.intro+'</p>'+c.controls.map(caseInput).join("")+'<div class="case-result" role="status" aria-atomic="true">'+caseResult(i)+'</div>'+
+ '<details class="case-check"><summary>'+c.check+'</summary><p>'+c.answer+'</p></details><p>'+c.transfer+'</p>'+
+ '<a href="'+c.url+'" target="_blank" rel="noopener noreferrer">'+c.source+'</a>'+(c.extra?' · '+c.extra:'')+'</details>';
+}
+function adjustCase(control){
+ const id=control.dataset.feControl,spec=caseControls[id];
+ if(!spec||!feCases[state.fid]?.controls.includes(id))return;
+ state.caseValues[id]=Number(control.value);
+ if(!spec.options){
+ control.style.setProperty("--pos",100*control.valueAsNumber/spec.max+"%");
+ q("#read-"+id).textContent=control.value+" "+spec.unit;
+ }
+ q(".case-result").innerHTML=caseResult(state.fid);
+}
 function studyLinks(i){
  const more=i===7?'<details class="application"><summary>Worked example · Can one RC stage stop an alias?</summary><p>A 7 kHz, 1 V peak tone reaches an ideal sampler running at 10 kS/s. The samples also fit a 3 kHz tone with a different phase. After sampling, a digital filter cannot separate these two contributions at 3 kHz.</p><p>Place a 10 kΩ resistor in series before the sampler and 22 nF to ground at its input. With an ideal source and negligible loading, the cutoff is 1/(2πRC) ≈ 723 Hz. At 7 kHz the gain is 1/√(1 + (7000/723)²) ≈ 0.103. About 103 mV peak can still fold into the band.</p><p>For a 10 mV peak limit the permitted gain is 0.010, or −40 dB. This stage gives only about −19.8 dB. Specify the wanted passband and allowed loss before choosing a steeper filter or a higher sample rate.</p><p>See <a href="https://www.analog.com/media/en/training-seminars/tutorials/MT-002.pdf" target="_blank" rel="noopener noreferrer">Analog Devices MT-002 on sampling and aliasing</a>. The values above are a calculated example.</p></details>':"";
- return more+(relatedFE[i]?.length?'<section class="apply17"><h3>Related course lessons</h3>'+relatedFE[i].map(chapter).join("")+'</section>':"");
+ return workedCase(i)+more+(relatedFE[i]?.length?'<section class="apply17"><h3>Related course lessons</h3>'+relatedFE[i].map(chapter).join("")+'</section>':"");
 }
 function fe17(){
  const i=state.fid,topic=feTopics17[i], [title17,count,objectives,prompt,opts,ok,solution,transfer,lab]=topic;
@@ -306,7 +435,7 @@ function fe17(){
  ''+sessions17()+'<div class="plan17"><div><label class="choose17">Choose a topic<select aria-label="Choose an FE topic" id="feJump17">'+feGroups17.map(([n,a,b])=>'<optgroup label="'+n+'">'+feTopics17.map((t,j)=>j>=a&&j<b?'<option value="'+j+'" '+(j===i?'selected':'')+'>'+(j+1)+'. '+t[0]+'</option>':"").join("")+'</optgroup>').join("")+'</select></label>'+groups17+'<div class="queue17"><span>'+seen+' of '+feTopics17.length+' checks tried</span>'+(review!==undefined?go("fesel-"+review,"Review "+missed.length+" missed"):missed.length?"<span>1 to review</span>":"")+'</div></div>'+details+'</div>';
 }
 
-const defaultState=()=>({page:"goals",quiz18:-1,legend18:false,plan18:false,tryHz:1000,pace:3,fid:0,feVersion:feSpec17.id,fans:feTopics17.map(()=>-1),axis:0,family:"silicon",filter:"",chosen:"perf",review:"",progress:{},done:[],unit:"chip",unitTab:0,from:"",returnPractice:false,browse:0,field:1,tab:0,topic:"",mode:0,r:10,c:22,f:1000,marked:["ohm","power"],scope:defaultScope(),compact:false,entry:"10.1",lastModule:0,range17:0});
+const defaultState=()=>({page:"goals",caseValues:caseSettings(),caseOpen:-1,quiz18:-1,legend18:false,plan18:false,tryHz:1000,pace:3,fid:0,feVersion:feSpec17.id,fans:feTopics17.map(()=>-1),axis:0,family:"silicon",filter:"",chosen:"perf",review:"",progress:{},done:[],unit:"chip",unitTab:0,from:"",returnPractice:false,browse:0,field:1,tab:0,topic:"",mode:0,r:10,c:22,f:1000,marked:["ohm","power"],scope:defaultScope(),compact:false,entry:"10.1",lastModule:0,range17:0});
 let state=defaultState(),answer=-1,key=false,menu=false;
 // The course router owns lesson URLs. The workbench owns #study/... views.
 // Store progress once. The history entry contains only the view a reader left.
@@ -330,7 +459,7 @@ function changeURL(change,s){
  catch(_){if(location.hash!==target)location.hash=target}
 }
 function save(){
- if(state.page==="goals")return;
+ if(atHome||state.page==="goals")return;
  storage.write(storageKey,JSON.stringify(snapshot18()));
  if(storage.hasFailed())q(".storage-message").hidden=false;
 }
@@ -357,6 +486,13 @@ function selectReader(active){
  }
 }
 function openLocation(hash){
+ // Home is a view of the last activity. Visiting it must never replace that activity.
+ atHome=false;
+ if(!hash&&goal18){
+ apply18(activity18());
+ render(true);
+ return true;
+ }
  const lesson=/^module-(\d+)\/lesson-(\d+)$/.exec(hash);
  if(hash==="path"||lesson&&CURRICULUM.getLesson(+lesson[1],+lesson[2])){
  if(lesson){
@@ -419,11 +555,11 @@ function start(){
  state.page="outline";state.entry=Number(resume[1])+"."+Number(resume[2]);goal18="learn";
  }
  }
- if(!location.hash&&goal18)changeURL("replace",state);
+ // Leave the root URL intact even when migrating a pre-study lesson.
  q(".storage-message").hidden=!storage.hasFailed();
  storage.subscribe(()=>{q(".storage-message").hidden=false});
 }
-let routing=false,shown="";
+let routing=false,shown="",atHome=false;
 window.EEStudy={route,start};
 function decode18(o){
  const s=defaultState(),all=["rc",...Object.keys(units)];
@@ -437,6 +573,8 @@ function decode18(o){
  if(Number.isInteger(o.tryHz)&&o.tryHz>=200&&o.tryHz<=2000&&o.tryHz%50===0)s.tryHz=o.tryHz;
  if([2,3,4,5].includes(o.pace))s.pace=o.pace;
  if(o.feVersion===feSpec17.id){
+ s.caseValues=caseSettings(o.caseValues);
+ if(Number.isInteger(o.caseOpen)&&feCases[o.caseOpen])s.caseOpen=o.caseOpen;
  if(Number.isInteger(o.fid)&&feTopics17[o.fid])s.fid=o.fid;
  if(Array.isArray(o.fans))s.fans=feTopics17.map((_,i)=>[0,1,2,3].includes(o.fans[i])?o.fans[i]:-1);
  }
@@ -487,7 +625,7 @@ const option18=k=>options18.find(v=>v[0]===k);
 const defaultGoal18=p=>({paths:"jobs",family:"jobs",compare:"jobs",role:"jobs",prep:"jobs",work:"jobs",fe:"fe",scope:"practice",practice:"practice",ref:"courses",courses:"courses",search:"courses"})[p]||"learn";
 let goal18="",places18={},choosing18=false,origin18=null;
 function place18(s){
- const {progress,done,marked,pace,fans,tryHz,...place}=s;
+ const {progress,done,marked,pace,fans,caseValues,tryHz,...place}=s;
  return JSON.parse(JSON.stringify(place));
 }
 function activity18(){
@@ -530,19 +668,40 @@ function label18(s){
  if(s.page==="paths"&&s.family)return "Careers · "+directoryOf(s.family)[0];
  return ({paths:"Career paths",compare:"Compare grid careers",courses:"All subjects"})[s.page]||actions[s.page]||"Learn";
 }
-function picker18(){
- const current=option18(goal18);
- const options=options18.filter(([id])=>id!==goal18).map(([id,icon,title,desc])=>{
+function otherGoals(){
+ return options18.filter(([id])=>id!==goal18).map(([id,icon,title,desc])=>{
  const last=places18[id];
  return btn("choose18-"+id,ico(icon)+"<span><strong>"+title+"</strong><small>"+(last?"Resume · "+label18(last):desc)+"</small></span>"+ico("next"),"intent17");
  }).join("");
+}
+// Read progress from the same records as the lesson tree, including lesson zero.
+function homeProgress(current){
+ if(current.page==="outline"){
+ const {mod}=pickRow5(current.entry),done=AD.getProgress().lessons;
+ const completed=mod[2].filter(([id])=>done["m"+mod[0]+"l"+id]===true).length;
+ return completed+" of "+mod[2].length+" lessons complete in Module "+mod[0];
+ }
+ if(current.page==="fe")return current.fans.filter(a=>a>=0).length+" of "+feTopics17.length+" FE quick checks tried";
+ return AppState.getOverallProgress()+"% of the course complete";
+}
+function returningHome(){
+ const current=activity18(),group=option18(goal18);
+ const label=current.page==="outline"?"Module "+pickRow5(current.entry).id:group[2];
+ return '<div class="returning"><h1>Welcome back</h1><div class="switch18">'+
+ '<section class="current18">'+texture+'<span>'+ico(group[1])+label+'</span><h2>'+label18(current)+'</h2>'+
+ '<p>'+homeProgress(current)+'</p>'+btn("resume","Continue where you left off"+ico("link"),"ebutton")+'</section>'+
+ '<section class="choices17"><h2>Other goals</h2><nav aria-label="Other goals">'+otherGoals()+'</nav></section></div>'+
+ '<footer class="course-tools"><a href="#path">Learning path</a>'+btn("records","Learning data","elink")+'</footer></div>';
+}
+function picker18(){
+ const current=option18(goal18),options=otherGoals();
  return '<div class="switch18"><div class="current18">'+texture+'<span>'+ico(current[1])+current[2]+'</span><h2>'+label18(activity18())+'</h2>'+btn("back18","Continue"+ico("link"),"ebutton")+'</div><section class="choices17"><h1>Change goal</h1><p class="note18">Your progress stays with you.</p><nav aria-label="Switch goals">'+options+'</nav></section></div>';
 }
 function choose18(id){
  const option=option18(id);if(!option||id===goal18)return;
  if(goal18)places18[goal18]=place18(activity18());
  const prior=places18[id],base=prior||{...defaultState(),page:option[4]};
- const next=decode18({...base,progress:state.progress,done:state.done,marked:state.marked,tryHz:state.tryHz,pace:state.pace,fans:state.fans,feVersion:feSpec17.id,fid:prior?.fid??state.fid,compact:state.compact});
+ const next=decode18({...base,progress:state.progress,done:state.done,marked:state.marked,tryHz:state.tryHz,pace:state.pace,fans:state.fans,caseValues:state.caseValues,feVersion:feSpec17.id,fid:prior?.fid??state.fid,compact:state.compact});
  goal18=id;delete places18[id];apply18(next);render();persist();
  const first=[...main.querySelectorAll("button,summary,input,select")].find(n=>n.offsetHeight&&!n.disabled);
  first?.focus({preventScroll:true});
@@ -553,7 +712,7 @@ function toggle18(){
  choosing18=!choosing18;menu=false;mobileRail=false;manual17=false;
  if(!choosing18){
  chrome();sidebar5();q("#switch18").hidden=true;q(".elayout").hidden=inReader();
- const origin=origin18?.isConnected&&origin18.offsetHeight?origin18:q(".elogo");
+ const origin=origin18?.isConnected&&origin18.offsetHeight?origin18:q(".goal-link");
  origin.focus({preventScroll:true});return;
  }
  chrome();sidebar5();q(".elayout").hidden=true;
@@ -565,19 +724,19 @@ const saved=k=>btn("save-"+k,ico("save")+(state.marked.includes(k)?"Saved":"Save
 function chrome(){
  host.classList.toggle("start17",state.page==="goals");
  host.classList.toggle("switching18",choosing18);
- const picker=q(".elogo");
+ const picker=q(".goal-link");
  picker.disabled=!goal18;picker.setAttribute("aria-expanded",String(choosing18));
  picker.setAttribute("aria-label",choosing18?"Close goal switcher":goal18?"Change goal, currently "+option18(goal18)[2]:"EE Review");
- picker.querySelector("small").hidden=!goal18;
+ picker.hidden=!goal18;
  picker.querySelector("small").textContent=choosing18?"Close":"Change goal";
 
- q(".ecur").innerHTML=ico("ref")+"<span>Reference</span>";q(".ecur").setAttribute("aria-pressed",state.page==="ref");
+ q(".ecur").innerHTML=ico("ref")+"<span>Reference</span>";q(".ecur").setAttribute("aria-pressed",!atHome&&state.page==="ref");
 
  q(".esearch").innerHTML=ico("search")+'<span>Search topics, equations, career paths…</span><b>Search</b><kbd>/</kbd>';
  q(".emenubtn").innerHTML=ico(menu?"close":"menu");q(".emenubtn").setAttribute("aria-expanded",menu);
  const area=({scope:"tree5",tuned:"tree5",outline:"tree5",lesson:state.returnPractice?"practice":"learn",sample:state.returnPractice?"practice":"learn",family:"jobs",field:"courses",courses:"courses",compare:"jobs",paths:"jobs",role:"jobs"})[state.page]||state.page;
  const links=[["learn","Learn"],["tree5","Lessons"],["courses","Subjects"],["jobs","Career paths"],["fe","FE prep"],["practice","Practice"],["prep","Interviews"],["work","Projects"]];
- const active=state.page==="courses"||state.page==="field"?"courses":area;
+ const active=atHome?"":state.page==="courses"||state.page==="field"?"courses":area;
  const nav='<nav class="enav" aria-label="Main">'+links.map(([k,n])=>btn(k,ico(k==="tree5"?"learn":k==="practice"?"labs":k)+n,"",k===active?'aria-current="page"':"")).join("")+'</nav>';
  const sidebar=nav;
  const savedList='<div class="mini">Bookmarks</div><div class="esaved">'+(state.marked.map(k=>btn("topic-"+k,ico("save")+book[k][0])).join("")||"<p>Save a topic for quick access.</p>")+'</div>';
@@ -1684,7 +1843,7 @@ const summaries5=outline5.flatMap(([id,mod,rows])=>rows.map(([n,t,d])=>["pick-"+
 const pub5=(id,n)=>'<a class="pub5" href="#module-'+id+'/lesson-'+n+'">Read lesson '+id+'.'+n+ico("link")+'</a>';
 function sidebar5(){
  const el=q(".outline5"),wrap=q(".elayout");
- const present=["learn","field","sample","lesson","scope","tuned","outline"].includes(state.page);
+ const present=!atHome&&["learn","field","sample","lesson","scope","tuned","outline"].includes(state.page);
  const visible=mobileRail||manual17||(present&&!state.compact);
  wrap.classList.toggle("reader5",visible);el.hidden=!visible;
  const mobile=q(".phoneLessons5");mobile.setAttribute("aria-expanded",visible&&mobileRail?"true":"false");
@@ -1727,20 +1886,22 @@ function adjustWheel5(code,delta){
 }
 host.addEventListener("click",e=>{const item=e.target.closest("summary");if(item?.parentElement?.matches(".module5")){const section=item.parentElement;state.lastModule=section.open?0:+section.dataset.mod;persist()}});
 
-function render(){
- if(["path","outline"].includes(state.page)){
+function render(landing=false){
+ atHome=landing;
+ if(!atHome&&["path","outline"].includes(state.page)){
  const hash=routeKey(state);
  if(location.hash==="#"+hash)Router.handleRoute();else location.hash=hash;
  return;
  }
- const current=routeKey(state),changed=shown!==current||inReader();
- if(!routing&&changed&&state.page!=="goals"&&location.hash!=="#"+current)changeURL("push",state);
+ const current=atHome?"":routeKey(state),changed=shown!==current||inReader();
+ if(!atHome&&!routing&&changed&&state.page!=="goals"&&location.hash!=="#"+current)changeURL("push",state);
  shown=current;
  selectReader(false);
  if(changed||routing)window.scrollTo(0,0);
- document.title=state.page==="goals"?"EE Review · Electrical engineering":label18(state)+" · EE Review";
+ document.title=atHome?"Home · EE Review":state.page==="goals"?"EE Review · Electrical engineering":label18(state)+" · EE Review";
  observer.disconnect();q("#switch18").hidden=true;q("#switch18").replaceChildren();q(".elayout").hidden=false;
  chrome();sidebar5();
+ if(atHome){main.innerHTML=returningHome();return}
  switch(state.page){
  case "goals":main.innerHTML=welcome17();paint17();observer.observe(q("#signal17"));break;
  case "fe":main.innerHTML=fe17();break;
@@ -1767,9 +1928,10 @@ function render(){
 }
 let lastPage="goals";
 function navigate(a){
- if(a==="back18"&&choosing18&&state.page==="search"){state.page=lastPage;choosing18=false;render();persist();q(".elogo").focus({preventScroll:true});return}
+ if(a==="back18"&&choosing18&&state.page==="search"){state.page=lastPage;choosing18=false;render();persist();q(".goal-link").focus({preventScroll:true});return}
  if(a==="goals"||a==="back18"){toggle18();return}
- if(a.startsWith("choose18-")){if(choosing18)choose18(a.split("-")[1]);return}
+ if(a.startsWith("choose18-")){if(choosing18||atHome)choose18(a.split("-")[1]);return}
+ if(a==="resume"&&atHome&&!choosing18){render();persist();return}
  if(choosing18)return;
  if(!goal18)goal18=option18(a)?.[0]||(a==="enterlab"?"learn":"courses");
  if(a==="menu"){menu=!menu;chrome();return}
@@ -1890,6 +2052,7 @@ document.addEventListener("keydown",e=>{
 });
 host.addEventListener("input",e=>{
  const el=e.target;
+ if(el.dataset.feControl){adjustCase(el);return}
  if(el.type==="search"){findResults(el.value);return}
  if(el.id==="sweep17"){state.tryHz=el.valueAsNumber;paint17();return}
  if(el.dataset.stim){
@@ -1904,12 +2067,18 @@ host.addEventListener("input",e=>{
 });
 host.addEventListener("toggle",e=>{
  const el=e.target;
+ if(el.isConnected&&el.matches("details.fe-case")&&state.page==="fe"){
+ const next=el.open?Number(el.dataset.case):-1;
+ if(state.caseOpen!==next){state.caseOpen=next;persist()}
+ return
+ }
  if(!el.isConnected||!el.matches("details.sessions17")||state.page!=="fe"||state.plan18===el.open)return;
  state.plan18=el.open;persist()
 },true);
 host.addEventListener("change",e=>{
  const el=e.target;
  if(el.dataset.set||el.dataset.knob||el.dataset.wheel5||el.dataset.stim||el.id==="sweep17")persist();
+ if(el.dataset.feControl){adjustCase(el);persist();return}
  if(el.id==="pace17"){
  state.plan18=true;state.pace=Number(el.value);q(".sessions17").outerHTML=sessions17();q(".sessions17").open=true;q("#pace17").focus({preventScroll:true});persist();return
  }
