@@ -56,6 +56,7 @@ const GATING = [
     ['test-astra-module-11.js', 'EMI rise time, load power and buck frequency tradeoffs'],
     ['test-astra-module-12.js', 'PSRR, supply ripple, sensor gain and noise budgets'],
     ['test-astra-module-13.js', 'Converter scope plots, LDO feedback and headroom'],
+    ['test-astra-module-14.js', 'Buck-boost voltage, timing, volt-second balance and SEPIC return'],
     ['test-astra-module-29.js', 'KiCad trace measurements and opposite-face placement'],
     ['test-astra-response-labs.js', 'Interactive input and output traces, circuit symbols and transfer functions'],
     ['test-astra-module-16.js', 'Baxandall feedback and 27 response values'],

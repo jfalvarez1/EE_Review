@@ -1,0 +1,34 @@
+'use strict';
+const assert=require('assert');
+const file='lessons/module-14/lesson-05.html';
+const html=require('fs').readFileSync(file,'utf8');
+assert(!/bb-eff|diode_a|<canvas|AD\.Schematic\.create/.test(html),'Replace clipped mode map, unchecked efficiency and conflicting SEPIC wiring');
+assert(html.includes('anode <span class="mono">l2_in</span>'));
+assert(html.includes('between <span class="mono">l2_in</span> and ground'));
+const page=require('./test-diagram-geometry').render(file,undefined,true);
+const el=k=>page.document.getElementById('bb-'+k);
+const set=(k,v)=>{el(k).value=String(v);el(k)._listeners.get('input').forEach(fn=>fn());};
+const schematic=el('schematic').innerHTML;
+for(const label of ['L1','L2','D1','Cc','Cout','PWM','Out'])assert(schematic.includes(label),label);
+for(const t of ['inverting','sepic','4switch'])for(const a of [2,3.7,4,6])for(const b of [2,3.3,4,6]){
+    set('topology',t);set('vin',a);set('vout',b);
+    const bridge=t==='4switch',buck=bridge&&a>b,boost=bridge&&a<b;
+    const D=bridge?(buck?b/a:boost?1-a/b:1):b/(a+b);
+    const read=k=>parseFloat(el(k).textContent);
+    assert.equal(read('vin-val'),a);
+    assert.equal(read('vout-val'),b);
+    assert.equal(read('rail'),t==='inverting'?-b:b);
+    assert.equal(read('stress'),+(bridge?Math.max(a,b):a+b).toFixed(1));
+    assert.equal(read('duty'),+(100*D).toFixed(1));
+    const svg=el('canvas').innerHTML;
+    assert(svg.includes('data-mark="operating-point"')&&!/NaN|Infinity/.test(svg));
+    const path=svg.match(/<path d="([^"]+)"[^>]*data-mark="output"/)[1];
+    const p=[...path.matchAll(/[ML] ([\d.]+) ([\d.]+)/g)].map(m=>[+m[1],+m[2]]);
+    assert(Math.abs(p[1][0]-(65+232*D))<.01);
+    const on=buck?a-b:bridge&&a===b?0:a;
+    const off=boost?a-b:bridge&&a===b?0:-b;
+    assert(Math.abs(on*D+off*(1-D))<1e-10);
+    assert(Math.abs(p[0][1]-(197-70*on/12))<.01);
+    assert(Math.abs(p.at(-1)[1]-(197-70*off/12))<.01);
+}
+console.log('PASS - 48 duty, blocking voltage, polarity and volt-second balance checks.');
