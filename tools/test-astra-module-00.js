@@ -136,6 +136,25 @@ async function checkHome(live) {
             assert.equal(await p.locator('#case-hours').inputValue(), '0');
             await open('#module-27/lesson-0');
             await p.locator('#lesson-content h2').filter({hasText: 'AC Power'}).first().waitFor();
+            for (const view of ['#study/fe/4', '#study/ref']) {
+                await open(view);
+                const resources = p.locator('.exam-resources');
+                await resources.waitFor();
+                assert.equal(await resources.locator('a').first().getAttribute('href'),
+                    'https://help.ncees.org/article/87-ncees-exam-reference-handbooks');
+                assert.equal(await resources.locator('a').last().getAttribute('href'),
+                    'https://account.ncees.org/reference-handbooks/');
+                if (view.includes('/fe/')) await p.locator('.source17 summary').click();
+                assert(await p.locator('.exam-guide a').isVisible());
+                assert.equal(await p.locator('.exam-guide a').getAttribute('href'),
+                    'https://ncees.org/exams/pe-exam/electrical-and-computer/');
+                assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+            }
+            await open('#study/search');
+            await p.locator('.efind input').fill('PE handbook');
+            await p.locator('#eed-results button').first().click();
+            await p.locator('.exam-resources').waitFor();
+            assert.equal(new URL(p.url()).hash, '#study/ref');
             assert.deepEqual(errors, []);
             await p.close();
             console.log(width, 'px passed first visit, saved lesson, resume, history, FE, home and deep links');
