@@ -1,0 +1,87 @@
+<div class="lesson-content" data-module="32" data-lesson="5">
+    <div class="card">
+        <h2>Flip-flops, resets and modulo counters</h2>
+        <p>A data logger must request one conversion every N clock cycles. Derive the counter, then inject a one-cycle reset. Does the next request occur where the software expects?</p>
+        <section class="response-lab" aria-label="Predict every register value before and after a synchronous reset">
+            <div class="lab-header">Calculated example<button type="button" id="study-32-5-reset">Reset</button></div>
+            <p>The bottom axis counts rising clock edges. The blue staircase is the stored count Q after each edge. The dashed trace is the uninterrupted count. Gold marks the edge that samples an asserted reset. The initial count at edge zero is zero.</p>
+            <div class="lab-drawing" id="study-32-5-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-32-5-a">Modulus</label><output class="range-value" id="study-32-5-a-val" for="study-32-5-a">5</output>
+                    <input type="range" id="study-32-5-a" min="2" max="8" step="1" value="5"></div>
+                <div><label for="study-32-5-b">Reset edge</label><output class="range-value" id="study-32-5-b-val" for="study-32-5-b">7</output>
+                    <input type="range" id="study-32-5-b" min="1" max="10" step="1" value="7"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-32-5-result"></p>
+            <p><strong>Try it.</strong> Choose modulus 5 and reset at edge 7. Predict the count after edge 10. Then reset at edge 5. Can you see the reset in Q alone?</p>
+            <details><summary>Check your prediction</summary><p>Edge 7 forces zero. Three later edges give 3. At edge 5 the counter would have wrapped anyway. Q looks identical, but a request explicitly suppressed by reset will be missing.</p></details>
+        </section>
+    </div>
+    <div class="card">
+        <h3>Start with a storage element</h3>
+        <p>A D flip-flop copies its data input D to output Q at the active clock edge after a finite clock-to-output delay. Between edges Q retains its value. A level-sensitive latch instead passes input changes during its transparent phase. These behaviors require different timing analyses.</p>
+        <p>An unsigned w-bit register stores 2ʷ possible patterns. A modulo-N counter uses N states, zero through N − 1. Choose the smallest w with 2ʷ ≥ N, which is the ceiling of log₂N. For five states use three bits. The normal sequence is 000, 001, 010, 011, 100, then 000 again.</p>
+    </div>
+    <div class="card">
+        <h3>Derive the next state</h3>
+        <p>A combinational network drives D from the current Q. If reset is sampled high, select zero. Otherwise select zero for Q ≥ N − 1 and Q + 1 for smaller values. The comparison also recovers from unused encodings 101, 110 and 111 on the next edge. The lab assumes a fixed modulus for each run and continuously enabled counting.</p>
+        <p>For N = 5 let the current bits be q₂, q₁ and q₀. The condition Q ≥ 4 is just q₂. Define run = ¬reset · ¬q₂. Incrementing the low bits flips q₀ and toggles q₁ when q₀ is one. This gives D₀ = run · ¬q₀, D₁ = run · (q₁ ⊕ q₀) and D₂ = run · q₁q₀. Check 011 → 100 and 100 → 000.</p>
+    </div>
+    <div class="card">
+        <h3>Specify the event separately</h3>
+        <p>To create a one-cycle request, register the condition ¬reset AND (Q = N − 1) using Q just before the edge. An uninterrupted counter driven at 50 MHz with N = 5 emits 10 million requests per second. Its one-cycle pulse lasts 20 ns. A toggling output on each terminal count would instead complete one full cycle every 2N clocks.</p>
+        <p>Use a clock enable when the destination stays in the same clock domain. Verify priority if enable and reset coincide. A synchronous reset must be stable around an active edge. For asynchronous assertion, check recovery and removal during release and provide synchronized deassertion in each destination domain. The ideal step plot omits these analog timing limits.</p>
+    </div>
+    <div class="card">
+        <h3>FE practice</h3>
+        <div id="study-32-5-fe"></div>
+        <h3>PE practice · Electronics</h3>
+        <div id="study-32-5-pe"></div>
+        <p>Original practice problems. The PE case applies the method in an engineering decision.</p>
+    </div>
+    <div class="card">
+        <h3>Interview practice</h3>
+        <details><summary>Why can a counter that wraps correctly still miss a request?</summary><p>Inspect the registered request independently of Q. A reset coincident with terminal count or a disabled destination can suppress a pulse. Capture reset, enable, prior count and the consumer’s acceptance together.</p></details>
+        <details><summary>How would you test an unused encoding?</summary><p>Force an unused state in a verification model, release it before the next edge and check return to zero with no spurious event. Confirm the intended recovery logic survives synthesis if fault recovery is required.</p></details>
+        <h3>Further study</h3>
+        <p>See <a href="#module-9/lesson-10">clock domain crossing</a> before transferring the event to an unrelated clock.</p>
+        <p><a href="https://computationstructures.org/notes/sequential_logic/notes.html" target="_blank" rel="noopener noreferrer">Computation Structures · Chapter 8</a> · <a href="https://computationstructures.org/notes/fsms/notes.html" target="_blank" rel="noopener noreferrer">Computation Structures · Chapter 9</a></p>
+    </div>
+</div>
+
+<script>
+(function(){
+    EngineeringLab("study-32-5", (n,clear,g)=>{
+        const {X,Y,gridLines}=g.axes(0,10,0,7,[0,2,4,6,8,10],[0,1,2,3,4,5,6,7]);
+        const vals=[0],ref=[0],steps=vs=>vs.flatMap((v,i)=>i?[[X(i),Y(vs[i-1])],[X(i),Y(v)]]:[[X(0),Y(0)]]);
+        for(let i=1;i<=10;i++){
+            const q=vals[i-1];
+            vals.push(i===clear||q>=n-1?0:q+1);
+            ref.push(i%n);
+        }
+        let svg=gridLines+g.path(steps(vals),g.blue)+g.path(steps(ref),g.ink,true)
+            +g.line(X(clear),17,X(clear),169,g.gold,2,true);
+        vals.forEach((v,i)=>svg+=g.dot(X(i),Y(v),i===clear?5:3,i===clear?g.gold:g.blue));
+        return [svg,Math.ceil(Math.log2(n))+(n===2?' bit':' bits')+' · Q at edges 0–10 · '+vals.join(' '),vals];
+    });
+
+    new ExerciseWidget("study-32-5-fe", {
+        "id": "study-32-5-fe",
+        "question": "What is the minimum number of binary flip-flops for a modulo-37 counter?",
+        "expected": 6,
+        "unit": "flip-flops",
+        "hint": "Find the first power of two at least as large as 37.",
+        "solution": "Five bits give 32 states. Six give 64.",
+        "tolerance": 0.001
+    });
+    new ExerciseWidget("study-32-5-pe", {
+        "id": "study-32-5-pe",
+        "question": "A logger clock is 80 MHz. It needs one registered request every 2.5 µs in continuous operation. What decimal terminal count should a zero-based counter compare against?",
+        "expected": 199,
+        "unit": "counts",
+        "hint": "Find the number of cycles first, then identify the last state.",
+        "solution": "80 cycles per µs × 2.5 µs gives 200 cycles. The count runs from 0 through 199.",
+        "tolerance": 0.001
+    });
+})();
+</script>

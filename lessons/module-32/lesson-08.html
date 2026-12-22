@@ -1,0 +1,87 @@
+<div class="lesson-content" data-module="32" data-lesson="8">
+    <div class="card">
+        <h2>Setup, hold and clock skew</h2>
+        <p>A data path at 200 MHz nearly misses its setup requirement. Delaying the receiving clock helps slow data. Can it also make fast data overwrite the previous sample too soon?</p>
+        <section class="response-lab" aria-label="Separate early and late data arrivals in a register-to-register timing budget">
+            <div class="lab-header">Calculated example<button type="button" id="study-32-8-reset">Reset</button></div>
+            <p>Time in ns runs right from the launch edge at zero. The gold bar spans earliest to latest data arrival. The blue bar spans legal arrival times after hold and before setup. The gold bar must fit inside the blue bar. Red marks a violation. Positive skew delays the capture clock.</p>
+            <div class="lab-drawing" id="study-32-8-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-32-8-a">Max logic delay (ns)</label><output class="range-value" id="study-32-8-a-val" for="study-32-8-a">3.75</output>
+                    <input type="range" id="study-32-8-a" min="0.5" max="5" step="0.25" value="3.75"></div>
+                <div><label for="study-32-8-b">Capture skew (ns)</label><output class="range-value" id="study-32-8-b-val" for="study-32-8-b">0</output>
+                    <input type="range" id="study-32-8-b" min="-1" max="1" step="0.125" value="0"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-32-8-result"></p>
+            <p><strong>Try it.</strong> With 3.75 ns of maximum logic delay, move skew from zero to +0.5 ns. Then shorten the maximum logic delay. Does the hold violation disappear?</p>
+            <details><summary>Check your prediction</summary><p>Setup slack improves from 0.150 to 0.650 ns. Hold slack drops from 0.200 to −0.300 ns. Changing only maximum logic delay leaves the earliest arrival unchanged. Slowing the clock would also leave this same-edge hold problem intact.</p></details>
+        </section>
+    </div>
+    <div class="card">
+        <h3>Draw two separate checks</h3>
+        <p>A launch flip-flop sends data through combinational logic to a capture flip-flop. Take the launch edge as time zero. A 200 MHz clock has period T = 5 ns. Define skew s as capture clock arrival minus launch clock arrival. The corresponding capture edges occur at s and T + s.</p>
+        <p>The launch flip-flop can begin changing its output after 0.2 ns and settles by 0.6 ns. The logic delay ranges from 0.3 ns to the selected maximum d. New data can reach the destination as early as 0.5 ns and must arrive by 0.6 + d ns. These bounds represent separate worst cases.</p>
+    </div>
+    <div class="card">
+        <h3>Derive both slacks</h3>
+        <p>The destination needs 0.4 ns of setup before the next edge. Reserve another 0.1 ns for setup uncertainty. The latest acceptable time is T + s − 0.4 − 0.1. Subtract latest arrival to get setup slack = 3.9 + s − d ns. A negative result means the data may arrive too late.</p>
+        <p>The old sample needs 0.2 ns of hold after the corresponding edge. Reserve 0.1 ns for hold uncertainty. New data must wait until s + 0.3 ns. Earliest arrival minus that bound gives hold slack = 0.2 − s ns. A negative result means the data may change too early.</p>
+        <p>With d = 3.75 ns, the setup constraint requires s ≥ −0.15 ns and the hold constraint requires s ≤ 0.2 ns. At s = 0, reducing the period to 4.85 ns would use all setup slack on this path. The slowest constrained path across the design sets the overall limit.</p>
+    </div>
+    <div class="card">
+        <h3>Close timing and cross domains</h3>
+        <p>For late arrival, reduce the long path, pipeline the operation or increase the period where allowed. For early arrival, add controlled minimum delay or rebalance the clock paths. A delay cell also increases maximum delay. Recheck both constraints across operating corners and inspect the routed paths.</p>
+        <p>This example assumes related rising edges, a single-cycle path and fixed margins. Unrelated clocks have no fixed s. For a persistent single-bit level, a destination synchronizer provides resolution time and reduces metastability risk. A short pulse can still be missed. For events consider an acknowledged transfer. For a stream use a correctly constrained asynchronous FIFO. Synchronizing individual bus bits can yield a word that never existed at the source.</p>
+    </div>
+    <div class="card">
+        <h3>FE practice</h3>
+        <div id="study-32-8-fe"></div>
+        <h3>PE practice · Computer Engineering</h3>
+        <div id="study-32-8-pe"></div>
+        <p>Original practice problems. The PE case applies the method in an engineering decision.</p>
+    </div>
+    <div class="card">
+        <h3>Interview practice</h3>
+        <details><summary>Why might a slower test clock leave a failure unchanged?</summary><p>Same-edge hold depends on minimum data delay and clock arrival difference. Check early-path reports and whether the transfer actually crosses unrelated clocks before assuming a setup problem.</p></details>
+        <details><summary>What would you inspect before accepting a multicycle exception?</summary><p>Show that the destination cannot use data on intervening edges and that the source holds the intended value. Check launch and capture waveforms, paired setup and hold constraints, and a test that exercises the enable logic.</p></details>
+        <h3>Further study</h3>
+        <p>Explore <a href="#module-9/lesson-10">clock domain crossing and metastability</a> and compare a <a href="#module-32/lesson-4">logic hazard</a>.</p>
+        <p><a href="https://computationstructures.org/notes/sequential_logic/notes.html" target="_blank" rel="noopener noreferrer">Computation Structures · Chapter 8</a> · <a href="https://computationstructures.org/notes/arbitration/notes.html" target="_blank" rel="noopener noreferrer">Computation Structures · Chapter 10</a></p>
+    </div>
+</div>
+
+<script>
+(function(){
+    EngineeringLab("study-32-8", (d,s,g)=>{
+        const early=0.2+0.3,late=0.6+d,first=s+0.2+0.1,last=5+s-0.4-0.1;
+        const setup=last-late,hold=early-first,X=t=>61+47*t;
+        let svg='';
+        for(let t=-1;t<=6;t++)svg+=g.line(X(t),28,X(t),167,g.grid,1)+g.text(X(t),190,t);
+        svg+=g.text(180,21,'Legal arrival window',g.blue)+g.rect(X(first),38,X(last)-X(first),23,g.blue,g.blue)
+            +g.text(180,96,'Data arrival range',g.gold)+g.rect(X(early),109,X(late)-X(early),23,g.gold,g.gold);
+        if(hold<0)svg+=g.rect(X(early),109,X(first)-X(early),23,'#ff7378','#ff7378');
+        if(setup<0)svg+=g.rect(X(last),109,X(late)-X(last),23,'#ff7378','#ff7378');
+        for(const t of [first,last])svg+=g.line(X(t),62,X(t),76,g.blue,2,true)+g.line(X(t),99,X(t),157,g.blue,2,true);
+        return [svg,'Setup '+setup.toFixed(3)+' ns · Hold '+hold.toFixed(3)+' ns · '+(Math.min(setup,hold)<-1e-10?'Fails':'Meets both limits'),[setup,hold]];
+    });
+
+    new ExerciseWidget("study-32-8-fe", {
+        "id": "study-32-8-fe",
+        "question": "A zero-skew path has 0.7 ns maximum clock-to-output time, 4.2 ns logic delay and 0.3 ns setup. With no uncertainty, what is the minimum period?",
+        "expected": 5.2,
+        "unit": "ns",
+        "hint": "Place data arrival before the next edge by the setup interval.",
+        "solution": "Add 0.7 + 4.2 + 0.3 = 5.2 ns. Hold requires a separate minimum-delay check.",
+        "tolerance": 0.001
+    });
+    new ExerciseWidget("study-32-8-pe", {
+        "id": "study-32-8-pe",
+        "question": "A routed path has +0.55 ns setup slack and −0.18 ns hold slack. Each inserted buffer adds 0.10 ns minimum and 0.22 ns maximum. What is the fewest buffers that meet both limits if everything else stays fixed?",
+        "expected": 2,
+        "unit": "buffers",
+        "hint": "Round the hold fix upward, then check setup.",
+        "solution": "Two buffers improve hold to +0.02 ns. Setup falls to +0.11 ns. One buffer misses hold and three would fail setup.",
+        "tolerance": 0.001
+    });
+})();
+</script>

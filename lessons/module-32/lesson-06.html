@@ -1,0 +1,94 @@
+<div class="lesson-content" data-module="32" data-lesson="6">
+    <div class="card">
+        <h2>FPGA lookup tables and Verilog</h2>
+        <p>Three status inputs feed a majority voter. A field-programmable gate array (FPGA) can store the complete truth table in a lookup table (LUT). Can you identify a single incorrect bit in its configuration?</p>
+        <section class="response-lab" aria-label="Program a three-input lookup table and verify a majority voter">
+            <div class="lab-header">Calculated example<button type="button" id="study-32-6-reset">Reset</button></div>
+            <p>Read each three-bit address as ABC with C least significant. The top row gives the address, the middle row the programmed output and the bottom row the required majority. Blue is one, gold outlines the selected address, and a red dot flags disagreement. The byte slider edits the teaching model only.</p>
+            <div class="lab-drawing" id="study-32-6-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-32-6-a">Table byte</label><output class="range-value" id="study-32-6-a-val" for="study-32-6-a">232</output>
+                    <input type="range" id="study-32-6-a" min="0" max="255" step="1" value="232"></div>
+                <div><label for="study-32-6-b">Input address</label><output class="range-value" id="study-32-6-b-val" for="study-32-6-b">5</output>
+                    <input type="range" id="study-32-6-b" min="0" max="7" step="1" value="5"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-32-6-result"></p>
+            <p><strong>Try it.</strong> Use table byte 232 and address 011, entered as 3. Now lower the byte to 224. Which input fails? Try a different address to see why one passing test can be misleading.</p>
+            <details><summary>Check your prediction</summary><p>232 is E8 in hexadecimal. Subtracting 8 clears bit 3. Address 011 now gives zero with two high inputs. The other seven addresses still agree.</p></details>
+        </section>
+    </div>
+    <div class="card">
+        <h3>Derive the configuration</h3>
+        <p>At least two inputs are high if any pair is high. The equation is Y = AB + AC + BC. Here juxtaposition means AND and + means OR. The true input words are 011, 101, 110 and 111. With address i = 4A + 2B + C, set memory bits 3, 5, 6 and 7.</p>
+        <p>The initialization value is 2³ + 2⁵ + 2⁶ + 2⁷ = 232. Written from bit 7 down to bit 0 it is 11101000. The diagram enumerates addresses in ascending order, so reading its middle row left to right gives the reverse of that printed byte. A k-input LUT needs 2ᵏ configuration bits for one binary output.</p>
+    </div>
+    <div class="card">
+        <h3>Write the register-transfer logic</h3>
+        <p>This Verilog describes the combinational function. A synthesis tool may infer a lookup table or combine the logic with neighboring functions.</p>
+        <p><code>module voter(input a, b, c, output y);</code><br><code>assign y = (a &amp; b) | (a &amp; c) | (b &amp; c);</code><br><code>endmodule</code></p>
+        <p>For a table implementation inside the module, replace the assignment with the two lines below. The braces concatenate the input bits into the index.</p>
+        <p><code>localparam [7:0] INIT = 8'hE8;</code><br><code>assign y = INIT[{a,b,c}];</code></p>
+        <p>For the linked AMD LUT3 primitive, wire C to I0, B to I1 and A to I2 for this convention. The example is a logical mapping. Physical packing, routing and clock speed depend on the target and build. Registering the result changes the interface by adding a sampling edge.</p>
+    </div>
+    <div class="card">
+        <h3>Verify before trusting the voter</h3>
+        <p>Enumerate all eight inputs. Compute the expected result with the independent rule “count asserted inputs and compare with two.” Widen one-bit inputs before adding in hardware description languages so the count can represent three. Also test unknown values in simulation according to the interface contract.</p>
+        <p>Because majority is symmetric, permuting input pins can pass every functional test. To check pin identity, drive a walking one and observe the raw signals or temporarily implement a nonsymmetric diagnostic function. A voter can mask one erroneous channel when the other two agree correctly. It cannot fix a shared faulty reference or make asynchronous sensor inputs coherent.</p>
+    </div>
+    <div class="card">
+        <h3>FE practice</h3>
+        <div id="study-32-6-fe"></div>
+        <h3>PE practice · Computer Engineering</h3>
+        <div id="study-32-6-pe"></div>
+        <p>Original practice problems. The PE case applies the method in an engineering decision.</p>
+    </div>
+    <div class="card">
+        <h3>Interview practice</h3>
+        <details><summary>What evidence would you ask for after synthesis?</summary><p>Inspect the inferred logic, utilization, register boundaries, constraints, warnings and routed timing paths. Compare the implementation against the specification with independent vectors or formal equivalence.</p></details>
+        <details><summary>Why could a fault escape despite 100% address coverage?</summary><p>The expected model may repeat the implementation error, a symmetric function may hide swapped inputs, and stable logic tests omit transition timing. Add an independent oracle, raw pin observations and timing checks.</p></details>
+        <h3>Further study</h3>
+        <p>Apply <a href="#module-31/lesson-3">coverage counting</a> to a larger verification plan.</p>
+        <p><a href="https://docs.amd.com/r/2025.1-English/ug1704-spartan-ultrascaleplus-libraries/LUT3" target="_blank" rel="noopener noreferrer">AMD UG1704 · LUT3 truth table</a> · <a href="https://computationstructures.org/notes/combinational_logic/notes.html" target="_blank" rel="noopener noreferrer">Computation Structures · Chapter 7</a></p>
+    </div>
+</div>
+
+<script>
+(function(){
+    EngineeringLab("study-32-6", (mask,addr,g)=>{
+        const table=[],hex=mask.toString(16).padStart(2,'0').toUpperCase();
+        let svg='',errors=0;
+        for(let i=0;i<8;i++){
+            const a=i>>2,b=(i>>1)&1,c=i&1,want=(a&b)|(a&c)|(b&c),bit=(mask>>i)&1;
+            table.push(bit);
+            const x=12+42*i;
+            if(i===addr)svg+=g.rect(x,10,40,143,'#13304c',g.gold);
+            svg+=g.text(x+20,36,i.toString(2).padStart(3,'0'),g.ink,'middle',15);
+            for(const [v,y] of [[bit,49],[want,102]]){
+                svg+=g.rect(x+6,y,28,30,v?g.blue:'none',g.grid)+g.text(x+20,y+21,v,v?'#081628':g.ink);
+            }
+            if(bit!==want){errors++;svg+=g.dot(x+20,90,5,'#ff8086')}
+        }
+        svg+=g.text(180,182,'0x'+hex+' · bits 7…0 = '+mask.toString(2).padStart(8,'0'));
+        return [svg,'Address '+addr+' · Output '+table[addr]+' · '+errors+' of 8 addresses disagree',[table[addr],errors,...table]];
+    });
+
+    new ExerciseWidget("study-32-6-fe", {
+        "id": "study-32-6-fe",
+        "question": "How many truth-table bits are needed for one arbitrary binary output of six input bits?",
+        "expected": 64,
+        "unit": "bits",
+        "hint": "Each additional input doubles the address count.",
+        "solution": "There are 2⁶ = 64 distinct input combinations.",
+        "tolerance": 0.001
+    });
+    new ExerciseWidget("study-32-6-pe", {
+        "id": "study-32-6-pe",
+        "question": "A LUT uses address 4A + 2B + C. The required output is A AND NOT B, independent of C. Enter the decimal initialization byte.",
+        "expected": 48,
+        "unit": "decimal",
+        "hint": "Find the two addresses with A = 1 and B = 0.",
+        "solution": "Addresses 100 and 101 are 4 and 5. Set bits 4 and 5, giving 16 + 32 = 48. This asymmetric function also checks pin ordering.",
+        "tolerance": 0.001
+    });
+})();
+</script>

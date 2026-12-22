@@ -1,0 +1,94 @@
+<div class="lesson-content" data-module="32" data-lesson="7">
+    <div class="card">
+        <h2>Finite-state machines and sequence detection</h2>
+        <p>A serial receiver looks for 101 in a bitstream. In 10101 the third bit ends one match and begins the next. What must the receiver remember to catch both?</p>
+        <section class="response-lab" aria-label="Derive a serial detector and trace overlapping matches one bit at a time">
+            <div class="lab-header">Calculated example<button type="button" id="study-32-7-reset">Reset</button></div>
+            <p>Choose a six-bit word by its decimal value. Read bits from left to right. Before and After are state numbers. State 0 means no partial match, 1 means the suffix 1, and 2 means the suffix 10. A gold hit marks a match on that edge. A blue outline marks the last processed bit.</p>
+            <div class="lab-drawing" id="study-32-7-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-32-7-a">Six-bit word</label><output class="range-value" id="study-32-7-a-val" for="study-32-7-a">43</output>
+                    <input type="range" id="study-32-7-a" min="0" max="63" step="1" value="43"></div>
+                <div><label for="study-32-7-b">Bits processed</label><output class="range-value" id="study-32-7-b-val" for="study-32-7-b">5</output>
+                    <input type="range" id="study-32-7-b" min="1" max="6" step="1" value="5"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-32-7-result"></p>
+            <p><strong>Try it.</strong> Set the word to 43, which is 101011. Process two bits, then three, then five. Predict the state immediately after each hit.</p>
+            <details><summary>Check your prediction</summary><p>After 10 the state is 2. The third and fifth bits both complete a match. Each leaves state 1 because the newly consumed one can begin the next pattern.</p></details>
+        </section>
+    </div>
+    <div class="card">
+        <h3>Keep the longest useful suffix</h3>
+        <p>A finite-state machine stores a summary of prior inputs. After each bit retain the longest suffix that is also a proper prefix of 101. The possible summaries are empty, 1 and 10. No earlier bit can affect a future match once this suffix is known.</p>
+        <p>From state 0, a zero leaves state 0 and a one moves to state 1. From state 1, a zero moves to state 2 and another one retains state 1. From state 2, a zero loses the prefix and returns to state 0. A one emits a hit and returns to state 1. These six transitions define the machine for every legal input.</p>
+    </div>
+    <div class="card">
+        <h3>Translate transitions into gates</h3>
+        <p>Use two flip-flops with codes 00, 01 and 10. Call their bits q₁ and q₀. Let x be the arriving bit. A sampled high reset clears state and hit with priority. For other cycles define valid = ¬(q₁q₀) to recover from unused state 11.</p>
+        <p>A new one always moves a valid state to 01. Thus D₀ = valid · x. Only 01 followed by zero moves to 10, so D₁ = ¬q₁ · q₀ · ¬x. The match is q₁ · ¬q₀ · x from the old state and input. State 11 therefore gives no hit and recovers to 00 regardless of x.</p>
+        <p>This is a Mealy decision because it uses state and current input. The table reports the decision captured at that edge. Register it to avoid exposing combinational glitches between edges. A Moore alternative can dedicate a fourth state to “just matched” with a high output. From that state zero moves to the suffix 10 and one retains suffix 1. Specify output sampling edges when comparing latency.</p>
+    </div>
+    <div class="card">
+        <h3>Verify a receiver</h3>
+        <p>Use a reference that compares the last three accepted bits directly. Compare hits at the same pipeline latency as the design. Test all-zero, all-one, overlapping, back-to-back and partial patterns interrupted by reset. A six-bit exhaustive test has 64 words and exposes both overlapping and nonoverlapping examples.</p>
+        <p>The lab consumes one stable bit per clock with no gaps. On a valid/ready interface advance only when both are high. Otherwise preserve the partial state and suppress duplicate hit events. Define whether packet boundaries clear the machine before collecting coverage.</p>
+    </div>
+    <div class="card">
+        <h3>FE practice</h3>
+        <div id="study-32-7-fe"></div>
+        <h3>PE practice · Computer Engineering</h3>
+        <div id="study-32-7-pe"></div>
+        <p>Original practice problems. The PE case applies the method in an engineering decision.</p>
+    </div>
+    <div class="card">
+        <h3>Interview practice</h3>
+        <details><summary>How do you know these three states are necessary?</summary><p>A final one distinguishes suffix 10 from the other two because only it can complete a hit immediately. Appending 01 distinguishes suffix 1 from the empty state. Each pair has a different possible future output.</p></details>
+        <details><summary>Why did matches disappear under backpressure?</summary><p>Check the acceptance condition and compare only accepted bits. Probe whether a stalled cycle advances the state, repeats an event or drops a buffered output. Include reset and packet-boundary handling in the trace.</p></details>
+        <h3>Further study</h3>
+        <p>Use <a href="#module-32/lesson-5">register and reset design</a> to implement the transitions.</p>
+        <p><a href="https://computationstructures.org/notes/fsms/notes.html" target="_blank" rel="noopener noreferrer">Computation Structures · Chapter 9</a></p>
+    </div>
+</div>
+
+<script>
+(function(){
+    EngineeringLab("study-32-7", (word,used,g)=>{
+        const bits=word.toString(2).padStart(6,'0'),states=[],hits=[];
+        let q=0,count=0,svg='';
+        ['Edge','Input','Before','After','Hit'].forEach((t,j)=>svg+=g.text(9,24+37*j,t,g.ink,'start'));
+        for(let i=0;i<6;i++){
+            const x=98+45*i,bit=Number(bits[i]);
+            if(i===used-1)svg+=g.rect(x-19,5,38,180,'#173555',g.blue);
+            svg+=g.text(x,24,i+1)+g.text(x,61,bit,bit?g.blue:g.ink);
+            if(i>=used)continue;
+            const hit=Number(q===2&&bit===1);
+            svg+=g.text(x,98,q);
+            q=bit?1:q===1?2:0;
+            count+=hit;states.push(q);hits.push(hit);
+            svg+=g.rect(x-13,115,26,26,['none','#154e64','#21593b'][q],g.grid)+g.text(x,135,q);
+            if(hit)svg+=g.dot(x,166,13,g.gold);
+            svg+=g.text(x,172,hit,hit?'#071421':g.ink);
+        }
+        return [svg,'Consumed '+bits.slice(0,used)+' · State '+q+' · Hits '+count,[count,...states,...hits]];
+    });
+
+    new ExerciseWidget("study-32-7-fe", {
+        "id": "study-32-7-fe",
+        "question": "A controller has nine distinguishable states. How many state flip-flops are needed at minimum with binary encoding?",
+        "expected": 4,
+        "unit": "flip-flops",
+        "hint": "Compare 2³ and 2⁴.",
+        "solution": "Three flip-flops encode only eight states. Four allow up to sixteen.",
+        "tolerance": 0.001
+    });
+    new ExerciseWidget("study-32-7-pe", {
+        "id": "study-32-7-pe",
+        "question": "A receiver accepts 11010101 without stalls and starts empty. How many 101 detections must its event counter record if overlaps are allowed?",
+        "expected": 3,
+        "unit": "events",
+        "hint": "Test each three-bit window, sliding one place at a time.",
+        "solution": "The matches end at positions 4, 6 and 8. After each, the final one remains useful.",
+        "tolerance": 0.001
+    });
+})();
+</script>

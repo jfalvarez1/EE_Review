@@ -1,0 +1,88 @@
+<div class="lesson-content" data-module="32" data-lesson="1">
+    <div class="card">
+        <h2>Binary, hexadecimal and signed fixed point</h2>
+        <p>A sensor sends the byte EC in hexadecimal. One tool displays 236 and another shows −2.5. Could both tools have read the same wire correctly?</p>
+        <section class="response-lab" aria-label="Decode a register and move its binary point without changing the stored bits">
+            <div class="lab-header">Calculated example<button type="button" id="study-32-1-reset">Reset</button></div>
+            <p>Each box is one bit. Read the most significant bit first. The upper numbers are bit positions. Filled boxes are ones. The gold sign bit has negative weight. The vertical marker is the binary point. The lower number line shows the raw signed code before scaling.</p>
+            <div class="lab-drawing" id="study-32-1-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-32-1-a">Signed code</label><output class="range-value" id="study-32-1-a-val" for="study-32-1-a">-20</output>
+                    <input type="range" id="study-32-1-a" min="-128" max="127" step="1" value="-20"></div>
+                <div><label for="study-32-1-b">Fraction bits</label><output class="range-value" id="study-32-1-b-val" for="study-32-1-b">3</output>
+                    <input type="range" id="study-32-1-b" min="0" max="7" step="1" value="3"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-32-1-result"></p>
+            <p><strong>Try it.</strong> Keep the code at −20. Move from three fractional bits to four. Then compare the smallest and largest codes with seven fractional bits.</p>
+            <details><summary>Check your prediction</summary><p>The byte stays EC. Its value changes from −2.5 to −1.25. With seven fractional bits the range is −1 through +0.9921875. Positive 1 is just outside it.</p></details>
+        </section>
+    </div>
+    <div class="card">
+        <h3>Read the bit weights</h3>
+        <p>In radix r, moving one place left multiplies the weight by r. Binary places therefore have weights 1, 2, 4, 8 and so on. Four bits span 0 through 15, which fits one hexadecimal digit. A through F mean 10 through 15. Split 1110 1100 into 14 and 12. Hex EC means 14 × 16 + 12 = 236 unsigned.</p>
+        <p>Two’s complement gives the top bit weight −128 in an eight-bit word. Replacing +128 by −128 subtracts 256 whenever that bit is set. So EC represents 236 − 256 = −20. Check by inverting the bits and adding one. The magnitude becomes 0001 0100, or 20. Negating 1000 0000 in eight bits returns the same bits because +128 cannot fit.</p>
+    </div>
+    <div class="card">
+        <h3>Place the binary point</h3>
+        <p>With F fractional bits, decode the signed integer s and then multiply by 2⁻ᶠ. The least significant bit represents one step of size Δ = 2⁻ᶠ. The endpoints are −128Δ and 127Δ. At F = 3 a step is 0.125. A value of −2.49 rounds to code −20 and reconstructs as −2.5.</p>
+        <p>For nearest rounding without clipping, absolute error is at most Δ/2. Truncating toward zero can lose almost a whole step. To encode, multiply the physical number by 2ᶠ, apply the chosen rounding rule and compare with the signed limits before narrowing. Specify how out-of-range inputs are handled. Wrapping +128 codes to −128 can turn a large positive measurement negative.</p>
+    </div>
+    <div class="card">
+        <h3>Debug a telemetry mismatch</h3>
+        <p>Capture the bytes before conversion. Check word length, byte order, bit alignment, sign convention, scale and offset against the register definition. For a packed 12-bit result, extract those 12 bits before sign extension. Replicating a sign bit into higher positions preserves a signed value. Zero extension changes negative values.</p>
+        <p>Test zero, one step either side of zero, the most negative value and the positive limit. If every result differs by a power of two, inspect the binary point. If only negative values disagree, inspect sign extension. If byte reversal changes the pattern, compare a multibyte test word with different high and low bytes.</p>
+    </div>
+    <div class="card">
+        <h3>FE practice</h3>
+        <div id="study-32-1-fe"></div>
+        <h3>PE practice · Computer Engineering</h3>
+        <div id="study-32-1-pe"></div>
+        <p>Original practice problems. The PE case applies the method in an engineering decision.</p>
+    </div>
+    <div class="card">
+        <h3>Interview practice</h3>
+        <details><summary>Why might a negative temperature appear hundreds of degrees too hot?</summary><p>Compare a raw negative sample before and after sign extension. Interpreting an eight-bit signed reading as unsigned adds 256 counts when the top bit is set. Multiply that offset by the scale to check the hypothesis.</p></details>
+        <details><summary>Can the same byte encode a different real value without any corruption?</summary><p>Yes. A fixed-point format depends on external metadata. Compare the signedness, scale and offset specified at both ends, including any firmware version that changed the format.</p></details>
+        <h3>Further study</h3>
+        <p>Next, follow bit patterns through <a href="#module-32/lesson-3">a four-stage adder</a>.</p>
+        <p><a href="https://computationstructures.org/notes/information/notes.html" target="_blank" rel="noopener noreferrer">Computation Structures · Chapter 3</a></p>
+    </div>
+</div>
+
+<script>
+(function(){
+    EngineeringLab("study-32-1", (s,f,g)=>{
+        const u=s&255,bits=u.toString(2).padStart(8,'0'),step=1/(1<<f);
+        const value=s*step,hex=u.toString(16).toUpperCase().padStart(2,'0');
+        let svg=g.text(180,23,'0x'+hex+'   ·   '+u+' unsigned',g.ink);
+        for(let i=0;i<8;i++){
+            const x=23+i*40,c=i?g.blue:g.gold,one=bits[i]==='1';
+            svg+=g.text(x+14,55,7-i)+g.rect(x,65,28,34,one?c:'none',c)+g.text(x+14,88,bits[i],one?'#0b1521':c);
+        }
+        const p=17+40*(8-f),X=n=>34+292*(n+128)/255;
+        svg+=g.line(p,62,p,105,g.green,3)+g.dot(p,105,3.5,g.green)
+            +g.line(34,147,326,147,g.ink)+g.line(X(0),139,X(0),155,g.ink)
+            +g.dot(X(s),147,6,g.gold)+g.text(34,179,'−128')+g.text(X(0),179,'0')+g.text(326,179,'127');
+        return [svg,'0x'+hex+' · '+s+' × '+step+' = '+value+' · Step '+step,[u,value,step]];
+    });
+
+    new ExerciseWidget("study-32-1-fe", {
+        "id": "study-32-1-fe",
+        "question": "Decode hexadecimal DA as an eight-bit two’s complement integer.",
+        "expected": -38,
+        "unit": "counts",
+        "hint": "Convert D and A to decimal digits first.",
+        "solution": "13 × 16 + 10 = 218. The sign bit is set, so subtract 256 to obtain −38.",
+        "tolerance": 0.001
+    });
+    new ExerciseWidget("study-32-1-pe", {
+        "id": "study-32-1-pe",
+        "question": "A signed 12-bit current register must include +12 A. With a power-of-two scale of 2⁻ᶠ A per count, what is the largest integer F that fits?",
+        "expected": 7,
+        "unit": "bits",
+        "hint": "Check the positive endpoint 2047/2ᶠ.",
+        "solution": "At seven bits the endpoint is 15.9921875 A. At eight it drops below 8 A. Choose seven and verify the negative limit too.",
+        "tolerance": 0.001
+    });
+})();
+</script>

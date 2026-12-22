@@ -71,6 +71,7 @@ const GATING = [
     ['test-opening-figures.js', 'the first lesson opens with the ideal op-amp, and its circuits have the right nets, signs and impedances'],
     ['test-astra-module-00.js', 'FE topic ranges, worked answers and study links to the live curriculum'],
     ['test-astra-module-31.js', 'Engineering Mathematics labs, all slider combinations and practice widgets'],
+    ['test-astra-module-32.js', 'Digital Design labs, all slider combinations and practice widgets'],
     ['test-course-storage.js', 'saved learning records survive storage failures and deletion stays scoped to the course'],
     ['check-structure.js',
      'lessons stay fragments: no standalone documents, stray nav, <h1> or netlists'],

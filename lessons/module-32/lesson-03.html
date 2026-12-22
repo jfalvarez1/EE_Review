@@ -1,0 +1,92 @@
+<div class="lesson-content" data-module="32" data-lesson="3">
+    <div class="card">
+        <h2>Gates, full adders and overflow</h2>
+        <p>A four-bit accumulator adds 7 and 1. Its output is 1000 with no carry out. Has the calculation overflowed? Start with the meaning of the bits.</p>
+        <section class="response-lab" aria-label="Follow carry through four stages and compare signed and unsigned results">
+            <div class="lab-header">Calculated example<button type="button" id="study-32-3-reset">Reset</button></div>
+            <p>Each column represents a full adder. Start at bit 0 on the right and follow the gold carries to the left. A and B are input words. Each carry row shows the bit entering or leaving that column. Filled circles mark ones. The blue row is the stored sum.</p>
+            <div class="lab-drawing" id="study-32-3-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-32-3-a">Word A</label><output class="range-value" id="study-32-3-a-val" for="study-32-3-a">7</output>
+                    <input type="range" id="study-32-3-a" min="0" max="15" step="1" value="7"></div>
+                <div><label for="study-32-3-b">Word B</label><output class="range-value" id="study-32-3-b-val" for="study-32-3-b">1</output>
+                    <input type="range" id="study-32-3-b" min="0" max="15" step="1" value="1"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-32-3-result"></p>
+            <p><strong>Try it.</strong> Compare 7 + 1, 15 + 1 and 8 + 8. For each case predict the unsigned carry and signed overflow separately.</p>
+            <details><summary>Check your prediction</summary><p>7 + 1 overflows signed four-bit arithmetic only. 15 + 1 produces carry but the signed sum is −1 + 1 = 0. For 8 + 8 the signed operands are both −8. Both flags assert.</p></details>
+        </section>
+    </div>
+    <div class="card">
+        <h3>Derive one stage from binary addition</h3>
+        <p>An exclusive OR, written ⊕, outputs one when its two inputs differ. For two single bits a and b the low bit of their sum is p = a ⊕ b. The high bit g = ab is one when both bits are one. This pair of gates forms a half adder.</p>
+        <p>A full adder also accepts carry c. Add c to p with a second half adder. The result is s = p ⊕ c. A carry occurs if the original pair generated one or if p and c are both one. Thus c′ = g + pc where + means OR. Numerically a + b + c = s + 2c′ using ordinary addition. Check the all-ones case, which yields binary 11.</p>
+    </div>
+    <div class="card">
+        <h3>Chain the carries and derive overflow</h3>
+        <p>Pass c′ to the next higher column. Set c₀ = 0. For 0111 + 0001, bit 0 generates a carry, bits 1 and 2 propagate it, and bit 3 stores it. The word 1000 is 8 unsigned but −8 signed. The exact signed result +8 exceeds the range −8 through +7.</p>
+        <p>Unsigned overflow is c₄. Signed overflow occurs when equal-sign operands give a result of the opposite sign. At the sign bit, two zeros give c₄ = 0 and overflow only when c₃ = 1. Two ones give c₄ = 1 and overflow only when c₃ = 0. Different signs propagate the incoming carry, so overflow is c₃ ⊕ c₄.</p>
+    </div>
+    <div class="card">
+        <h3>Design a data path</h3>
+        <p>An arithmetic logic unit can reuse an adder for subtraction. For subtract control D, XOR every B bit with D and set the initial carry to D. D = 1 gives A + ¬B + 1, equal to A − B modulo the word size. In this implementation a final carry of one means no unsigned borrow. Check the processor convention before interpreting a flag.</p>
+        <p>In a long ripple chain, a low-bit change may pass through every carry stage. Substitute c₁ = g₀ + p₀c₀ into c₂ = g₁ + p₁c₁ to obtain g₁ + p₁g₀ + p₁p₀c₀. Parallel generation can reduce logic depth. On an FPGA compare the routed result against the dedicated carry chain. The lab shows settled bits and omits propagation time.</p>
+    </div>
+    <div class="card">
+        <h3>FE practice</h3>
+        <div id="study-32-3-fe"></div>
+        <h3>PE practice · Computer Engineering</h3>
+        <div id="study-32-3-pe"></div>
+        <p>Original practice problems. The PE case applies the method in an engineering decision.</p>
+    </div>
+    <div class="card">
+        <h3>Interview practice</h3>
+        <details><summary>Why would a signed saturation circuit ignore the carry flag?</summary><p>Carry tests the unsigned range. Use signed overflow and the operand signs to choose the positive or negative saturation limit. Test both sign boundaries and mixed signs.</p></details>
+        <details><summary>Which vectors stress a ripple path?</summary><p>Make higher stages propagate by giving them unequal operand bits, then toggle the least significant stage between killing and generating a carry. Observe the last affected bit after accounting for routing and loading.</p></details>
+        <h3>Further study</h3>
+        <p>Check whether a real carry path meets <a href="#module-32/lesson-8">register timing</a>.</p>
+        <p><a href="https://computationstructures.org/notes/combinational_logic/notes.html" target="_blank" rel="noopener noreferrer">Computation Structures · Chapter 7</a> · <a href="https://computationstructures.org/notes/tradeoffs/notes.html" target="_blank" rel="noopener noreferrer">Computation Structures · Chapter 12</a></p>
+    </div>
+</div>
+
+<script>
+(function(){
+    EngineeringLab("study-32-3", (a,b,g)=>{
+        const rows=['Bit','A','B','Carry in','Sum','Carry out'],ys=[22,53,82,116,150,184];
+        let svg=g.rect(99,129,253,29,'#123551',g.grid),carry=0,sum=0,overflow=0;
+        rows.forEach((t,j)=>svg+=g.text(10,ys[j],t,j===4?g.blue:j===3||j===5?g.gold:g.ink,'start'));
+        for(let i=0;i<4;i++){
+            const x=320-i*62,u=(a>>i)&1,v=(b>>i)&1,p=u^v,s=p^carry,next=(u&v)|(p&carry);
+            [i,u,v,carry,s,next].forEach((n,j)=>{
+                const c=j===4?g.blue:j===3||j===5?g.gold:g.ink;
+                if(j&&n)svg+=g.dot(x,ys[j]-5,12,c);
+                svg+=g.text(x,ys[j],n,j&&n?'#081628':c);
+            });
+            if(i<3)svg+=g.path([[x-10,179],[x-31,179],[x-31,111],[x-49,111],[x-43,106],[x-49,111],[x-43,116]],g.gold);
+            if(i===3)overflow=carry^next;
+            carry=next;sum|=s<<i;
+        }
+        const signed=n=>n&8?n-16:n,total=signed(a)+signed(b);
+        return [svg,'Unsigned '+(a+b)+' · Carry '+carry+' · Signed ('+signed(a)+') + ('+signed(b)+') = '+total+' · Stored signed '+signed(sum)+' · Overflow '+overflow,[sum,carry,overflow,total]];
+    });
+
+    new ExerciseWidget("study-32-3-fe", {
+        "id": "study-32-3-fe",
+        "question": "A four-bit adder receives unsigned 13 and 6 with zero carry in. What unsigned value remains in its four sum bits?",
+        "expected": 3,
+        "unit": "counts",
+        "hint": "The stored word is the remainder after division by 16.",
+        "solution": "19 = 16 + 3. The carry is one and the stored bits are 0011.",
+        "tolerance": 0.001
+    });
+    new ExerciseWidget("study-32-3-pe", {
+        "id": "study-32-3-pe",
+        "question": "A DSP accumulates 64 signed eight-bit samples with no scaling and zero initial sum. What minimum signed accumulator width covers every input sequence?",
+        "expected": 14,
+        "unit": "bits",
+        "hint": "Find the most negative total as well as the largest positive one.",
+        "solution": "The range is −8192 to 8128. A 14-bit signed accumulator spans −8192 to 8191. Thirteen bits cannot hold the negative limit.",
+        "tolerance": 0.001
+    });
+})();
+</script>

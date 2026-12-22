@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 31 Modules, 435 Lessons, in teaching order.
+ * 32 Modules, 443 Lessons, in teaching order.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -2860,6 +2860,62 @@ const CURRICULUM = {
                     title: 'Vectors, flux and circulation',
                     description: 'Connect a sheet-current field to charge conservation and rotation',
                     topics: ['Dot and cross products', 'Divergence and curl', 'Green’s theorem']
+                }
+            ]
+        },
+        // ========== MODULE 32: Digital Design ==========
+        {
+            id: 32,
+            title: 'Digital Design',
+            description: 'From number formats and gates to FPGA logic, state machines and timing closure',
+            lessons: [
+                {
+                    id: 1,
+                    title: 'Binary, hexadecimal and signed fixed point',
+                    description: 'Decode a register and move its binary point without changing the stored bits',
+                    topics: ['Two’s complement', 'Fixed-point scaling', 'Radix conversion']
+                },
+                {
+                    id: 2,
+                    title: 'Boolean algebra and active-low controls',
+                    description: 'Prove an enable equation and catch a missing pair of parentheses',
+                    topics: ['De Morgan’s laws', 'Truth tables', 'Interlock polarity']
+                },
+                {
+                    id: 3,
+                    title: 'Gates, full adders and overflow',
+                    description: 'Follow carry through four stages and compare signed and unsigned results',
+                    topics: ['Ripple carry', 'Full adder', 'Signed overflow']
+                },
+                {
+                    id: 4,
+                    title: 'Karnaugh maps and static hazards',
+                    description: 'Group a wraparound pair and locate a pulse caused by unequal path delays',
+                    topics: ['Gray code', 'Sum of products', 'Consensus term']
+                },
+                {
+                    id: 5,
+                    title: 'Flip-flops, resets and modulo counters',
+                    description: 'Predict every register value before and after a synchronous reset',
+                    topics: ['D flip-flop', 'Synchronous reset', 'Clock enable']
+                },
+                {
+                    id: 6,
+                    title: 'FPGA lookup tables and Verilog',
+                    description: 'Program a three-input lookup table and verify a majority voter',
+                    topics: ['LUT3', 'Verilog HDL', 'Majority vote']
+                },
+                {
+                    id: 7,
+                    title: 'Finite-state machines and sequence detection',
+                    description: 'Derive a serial detector and trace overlapping matches one bit at a time',
+                    topics: ['Mealy and Moore', 'Transition tables', 'Overlapping matches']
+                },
+                {
+                    id: 8,
+                    title: 'Setup, hold and clock skew',
+                    description: 'Separate early and late data arrivals in a register-to-register timing budget',
+                    topics: ['Static timing', 'Clock skew', 'Metastability']
                 }
             ]
         }
