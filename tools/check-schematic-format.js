@@ -28,23 +28,10 @@
  * against 20 lessons on AD.Schematic. It was the de facto format, which is
  * exactly why nothing gated it.
  *
- * What it flags
- * -------------
- * A literal <svg> (or one inside an innerHTML template) that draws a circuit
- * and was not produced by the schematic system.
- *
- *   "draws a circuit"   carries class="circuit-diagram" (the convention the
- *                       ad-hoc figures adopted), OR paints with hard-coded
- *                       colour attributes AND contains a circuit symbol - an
- *                       op-amp triangle, a resistor zig-zag - or two or more
- *                       circuit labels (Vout, V+, GND, R1, Rf, Cf, Q1, U1 ...)
- *   "on the system"     AD.Schematic.create() / SchematicSVG output, which is
- *                       built in JS and carries class="schematic-svg"; it is
- *                       never literal markup, so anything literal is not it
- *
- * Plots and block diagrams with hard-coded ink are a real but different
- * problem; this check is about circuits only, so a figure with no circuit
- * signature is left alone.
+ * Every lesson SVG root should come from a reviewed renderer. Flag literal
+ * roots and direct DOM construction, even for plots with no circuit labels.
+ * Keep the symbol and ink diagnostics to help identify circuit figures.
+ * Adding annotations to a kit drawing is allowed.
  *
  * The manifest identifies the remaining literal figures by lesson and content.
  * Compare as a multiset so replacing or copying one cannot use a freed slot.
@@ -199,18 +186,27 @@ function checkInlineMarkup(src,name) {
     }
 }
 
+// Detect the root, even if a lesson assembles all its children separately.
+// Exclude expressions like /^<svg[^>]*>/ that strip a kit-generated wrapper.
+function drawingRoots(src) {
+    const roots=/<svg(?=\s|\/?>)|\bcreateElement(?:NS\s*\(\s*[^,;]+,|\s*\()\s*(["'\x60])svg\1/gi;
+    return Array.from(src.matchAll(roots),match=>({
+        index:match.index,
+        reason:match[0].startsWith('<')?'literal SVG root':'runtime SVG root'
+    }));
+}
+
 function scan(file) {
     const src = fs.readFileSync(file, 'utf8');
     checkInlineMarkup(src,rel(file));
-    const hits = [];
-    for (const b of svgBlocks(src)) {
-        const c = classify(b.markup);
-        if (!c) continue;
-        const line = src.slice(0, b.index).split('\n').length;
-        const id = createHash('sha256').update(b.markup.replace(/\r\n/g,'\n')).digest('hex');
-        hits.push({ line, id, ink: c.ink, reasons: c.reasons });
-    }
-    return hits;
+    const blocks=new Map(svgBlocks(src).map(b=>[b.index,b.markup]));
+    return drawingRoots(src).map(root=>{
+        const line=src.slice(0,root.index).split('\n').length;
+        const markup=blocks.get(root.index);
+        const circuit=markup && classify(markup);
+        const id=createHash('sha256').update((markup || src.split('\n')[line-1]).replace(/\r\n/g,'\n')).digest('hex');
+        return {line,id,ink:circuit?.ink || 0,reasons:[root.reason,...(circuit?.reasons || [])]};
+    });
 }
 
 /* ------------------------------------------------------------------ main */
@@ -250,16 +246,16 @@ function main() {
         }
     }
     if (errors) {
-        console.error(errors+' new or changed inline circuit figure(s). Use ComponentModels.diagram or GridArt.');
+        console.error(errors+' new or changed lesson figure(s). Use ComponentModels.diagram or GridArt.');
         return 1;
     }
     if (UPDATE) {
         const sorted = Object.fromEntries(Object.keys(current).sort().map(name => [name,current[name]]));
         fs.writeFileSync(BASELINE, JSON.stringify(sorted, null, 2)+'\n');
     }
-    console.log('PASS - '+figures+' existing inline figures in '+Object.keys(current).length+' lessons, no substitutions or additions.');
+    console.log('PASS - '+figures+' standalone SVG roots in '+Object.keys(current).length+' lessons, no substitutions or additions.');
     return 0;
 }
 
-module.exports = { unexpected, scan, lessonFiles, rel, svgBlocks, classify };
+module.exports = { unexpected, scan, lessonFiles, rel, svgBlocks, classify, drawingRoots };
 if (require.main === module) process.exit(main());
