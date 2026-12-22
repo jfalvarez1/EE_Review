@@ -711,6 +711,107 @@
         // Keyed views for diagrams, tables and multiple plot areas. These
         // use semantic rows and measured line breaks instead of a page of
         // small print scaled down to the width of a phone.
+        case '2-16-nb-canvas': {
+            chart();
+            const fc=10**number('nb-bw'),order=number('nb-poles');
+            const power=(x,f,n)=>.95-.9/(1+(10**(10*x-1)/f)**(2*n));
+            names('Noise weighting · '+fmt(fc,'Hz')+' · order '+order,'100 kHz, one pole · dashed');
+            series(158,[curve(green,x=>power(x,1e5,1),true),curve(cyan,x=>power(x,fc,order))]);
+            keyRows([{t:'0.1 Hz to 1 GHz · one decade per division. Half power is on the centre line. A shared Butterworth filter changes integrated noise, leaving the source fractions alone.'}]);
+            break;
+        }
+        case '11-1-gbw-canvas': {
+            chart();
+            const z=number('gbw-margin')/90,wn=2*Math.PI*number('gbw-gbw')*1e6/number('gbw-gain');
+            const step=(x,d)=>{
+                const u=16*x,v=Math.sqrt(1-d*d);
+                return 1-Math.exp(-d*u)*(Math.cos(v*u)+(v?d*Math.sin(v*u)/v:u));
+            };
+            names('Unit step · '+number('gbw-margin')+'°','60° reference · dashed');
+            series(157,[curve(muted,()=>.35,true),curve(green,x=>.95-.6*step(x,2/3),true),curve(cyan,x=>.95-.6*step(x,z))]);
+            keyRows([{t:'0 to '+fmt(16/wn,'s')+' · final value 1 on the horizontal guide. The step uses the lesson’s approximate second-order damping model. The single-pole bandwidth estimate above omits ringing.'}]);
+            break;
+        }
+        case '14-12-dis-canvas': {
+            // The chosen E24 resistance is already calculated in the lesson.
+            const v=10**number('dis-v0'),c=10**number('dis-c')*1e-6;
+            const target=number('dis-vf')/100,deadline=10**number('dis-t');
+            const tau=si(document.getElementById('dis-r').textContent)*c;
+            const ref=1.2,top=Math.max(1.5,2**Math.ceil(Math.log2(v*1.05)));
+            const at=initial=>x=>1-initial*Math.exp(-x*1.6*deadline/tau)/top;
+            names('Start '+fmt(v,'V'),'1.2 V start · dashed','Target '+fmt(v*target,'V'));
+            series(210,[curve(amber,()=>1-v*target/top,true),
+                {c:muted,dashed:true,points:[[.625,0],[.625,1]]},
+                curve(green,at(ref),true),curve(cyan,at(v))]);
+            keyRows([{t:'Voltage from 0 to '+fmt(top,'V')+' · time from 0 to '+fmt(1.6*deadline,'s')+
+                '. The vertical guide is the '+fmt(deadline,'s')+' deadline. Both traces use the selected RC. The vertical scale expands in steps.'}]);
+            break;
+        }
+        case '27-0-pf-canvas': {
+            chart({ratio:true});
+            const p=1000*number('pf-p'),v=number('pf-v'),pf=number('pf-now');
+            const before=p/(Math.sqrt(3)*v*pf),after=p/(Math.sqrt(3)*v*Math.max(pf,number('pf-tgt')));
+            const base=100000/(Math.sqrt(3)*480*.7);
+            names('RMS line current · balanced three-phase load');
+            compared([['Before correction',fmt(before,'A'),before],['After correction',fmt(after,'A'),after],
+                ['100 kW · 480 V · PF 0.70',fmt(base,'A'),base]]);
+            break;
+        }
+        case '28-5-pa-canvas': {
+            chart();
+            const freq=si(document.getElementById('pa-fc').textContent);
+            const initial=1/(13+100)/(2*Math.PI*22*100e-12);
+            const response=(f,x)=>.95-.9/Math.hypot(1,10**(3+5*x)/f);
+            names('Small signal · '+fmt(freq,'Hz')+' corner','100 Ω and 100 pF · dashed');
+            series(139,[curve(green,x=>response(initial,x),true),curve(cyan,x=>response(freq,x))]);
+            keyRows([{t:'1 kHz to 100 MHz · two divisions per decade · linear gain relative to DC. A one-pole illustration only. Large steps can slew-limit.'}]);
+            const ambient=number('pa-ta'),pairs=number('pa-n'),rail=value(document.getElementById('pa-rails').textContent.replace('±',''));
+            const total=2*rail**2/(Math.PI**2*number('pa-rl'));
+            const rise=1.5*total/(2*pairs);
+            bars([['Ambient',ambient+' °C',ambient/150],
+                ['Junction with ideal sink',(ambient+rise).toFixed(1)+' °C',(ambient+rise)/150]]);
+            keyRows([{t:'Scale ends at 150 °C. Equal sharing and a sink held at ambient give a lower bound on junction temperature at peak dissipation.'}]);
+            break;
+        }
+        case '28-6-cd-canvas': {
+            chart();
+            const load=number('cd-rl'),p=number('cd-p'),r=number('cd-rds')*.001;
+            const loss=2*p*r/load,ref=2*50*.05/8;
+            names('Two-device conduction loss · RMS load current squared × 2R');
+            compared([['Selected',fmt(loss,'W'),loss],['50 W · 8 Ω · 50 mΩ',fmt(ref,'W'),ref]]);
+            const dt=number('cd-dt');
+            names('High-side off','Low-side on after '+dt+' ns');
+            series(96,[
+                {c:cyan,points:[[0,.08],[.15,.08],[.15,.42],[1,.42]]},
+                {c:green,points:[[0,.92],[.15+dt/200,.92],[.15+dt/200,.58],[1,.58]]}
+            ]);
+            keyRows([{t:'One transition over 200 ns. The gap between edges is dead time. The LC values are reselected for the load, keeping the design curve fixed.'}]);
+            break;
+        }
+        case '28-7-hp-canvas': {
+            chart();
+            keyRows([{t:'The upper plot switches sensitivity conventions at 100 Ω, from dB/mW to dB/V. That jump is a change of examples. Check the actual unit on the datasheet.'}]);
+            const z=10**number('hp-z'),r=number('hp-zout'),swing=number('hp-swing');
+            const db=x=>20*Math.log10((z*x/(z*x+r))/(z/(z+r)));
+            const span=Math.max(.5,Math.ceil(db(swing)*2)/2),end=(swing-1)/5;
+            names('Change vs minimum impedance','Selected peak · '+db(swing).toFixed(2)+' dB');
+            const points=Array.from({length:301},(_,i)=>i*end/300).map(x=>[x,.94-.88*db(1+5*x)/span]);
+            series(148,[{c:cyan,points},{c:green,dashed:true,points:[[end,.03],[end,.97]]}]);
+            keyRows([{t:'Impedance from '+fmt(z,'Ω')+' to '+fmt(6*z,'Ω')+' · 0 to '+span.toFixed(1)+' dB. The trace ends at the selected impedance ratio. A zero-ohm source gives no variation.'}]);
+            break;
+        }
+        case '29-3-im-canvas': {
+            chart();
+            // Use the displayed total. Multiplying rounded ps/mm can add a picosecond.
+            const reading=document.getElementById('im-tpd').textContent;
+            const delay=Number(reading.match(/(\d+)\s+ps over/)[1]);
+            // The incident and received voltages on a matched, lossless line.
+            const edge=(x,ps)=>.94-.88*clamp((4000*x-150-ps)/200,0,1);
+            names('Launched edge','Received · '+Math.round(delay)+' ps later');
+            series(134,[curve(cyan,x=>edge(x,0),true),curve(green,x=>edge(x,delay))]);
+            keyRows([{t:'0 to 4 ns · equal swing. A matched, lossless line delays the edge. Length alone does not change its characteristic impedance.'}]);
+            break;
+        }
         case '14-3-adc-placement-canvas':
             cards([['1   Analog side','Sensor → amplifier → ADC input. Keep the input and reference paths short.'],
                 ['2   Converter boundary','The ADC changes an analog voltage into a digital word. Keep its input facing the sensor and its data pins facing the controller.'],
@@ -888,9 +989,16 @@
             }),1);
             names(t.at(-1));
             break;
-        case '16-3-pre-canvas':
+        case '16-3-pre-canvas': {
+            names('Input-referred noise · RMS');
             compared([0,1,2].map(i=>[t[i],t[i+3],si(t[i+3])]),5e-7);
+            const g=number('pre-gain');
+            const rms=Math.sqrt(((number('pre-en')*1e-9)**2+4*1.38e-23*300*number('pre-rsrc'))*number('pre-bw')*1000);
+            const out=rms*10**(g/20);
+            names('Output RMS · flat voltage gain over the noise band');
+            compared([['At '+g+' dB',fmt(out,'V'),out],['40 dB reference',fmt(rms*100,'V'),rms*100]]);
             break;
+        }
         case '17-1-dac-canvas':
             bars([['Output · 0 to 5 V',t[2],value(t[2])/5],['Reference',t[1],value(t[1])/5]]);
             names(...t.slice(3));
@@ -972,10 +1080,16 @@
             cards([['Spokes clockwise from the top',t.slice(0,6).join(' → ')]]);
             keyRows(s.labels.slice(6));
             break;
-        case '29-2-st-canvas':
+        case '29-2-st-canvas': {
             chart({labels:[]});
             cards([['Top to bottom',...t]]);
+            const rise=number('st-tr')/10;
+            const edge=(x,tr)=>.06+.88*Math.exp(-8*x*Math.log(9)/tr);
+            names('10–90% rise · '+rise+' ns','0.5 ns reference · dashed');
+            series(142,[curve(green,x=>edge(x,.5),true),curve(cyan,x=>edge(x,rise))]);
+            keyRows([{t:'0 to 8 ns · normalized one-pole step. A faster edge needs more bandwidth. The stackup stays fixed.'}]);
             break;
+        }
 
         case '5-11-dp-canvas': {
             const tail=number('dp-itail'),r=number('dp-rc'),marker=(number('dp-vdiff')+150)/300;

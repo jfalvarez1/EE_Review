@@ -30,6 +30,16 @@ async function verifyTraces() {
     const { chromium } = require('playwright');
     const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL});
     const cases = [
+        [2,16,'nb-canvas','nb-bw','nb-poles'],
+        [11,1,'gbw-canvas','gbw-margin'],
+        [14,12,'dis-canvas','dis-v0'],
+        [16,3,'pre-canvas','pre-gain'],
+        [27,0,'pf-canvas','pf-p','pf-v'],
+        [28,5,'pa-canvas','pa-ta','pa-n','pa-degen','pa-cdom'],
+        [28,6,'cd-canvas','cd-p','cd-rl','cd-rds','cd-dt'],
+        [28,7,'hp-canvas','hp-zout','hp-swing'],
+        [29,2,'st-canvas','st-tr'],
+        [29,3,'im-canvas','im-len'],
         [1,2,'oa-canvas','oa-vin','oa-freq'],
         [1,3,'int-canvas','int-vin','int-freq'],
         [1,3,'wavegen-canvas','wg-vsat','wg-ratio'],
@@ -123,7 +133,13 @@ async function verifyTraces() {
                     for(const name of controls) {
                         const e=document.getElementById(name),start=e.value;
                         const states=[];
-                        for(const v of [start,+e.min,(+e.min+ +e.max)/2,+e.max,start]) states.push(await set(e,v));
+                        for(const v of [start,+e.min,(+e.min+ +e.max)/2,+e.max,start]) {
+                            states.push(await set(e,v));
+                            if(name==='im-len') {
+                                const ps=document.getElementById('im-tpd').textContent.match(/(\d+) ps over/)[1];
+                                if(!c.getAttribute('aria-label').includes('Received · '+ps+' ps later')) errors.push('Delay mismatch');
+                            }
+                        }
                         if(states.some(v=>!v)||new Set(states).size<2||states[0]!==states.at(-1))
                             errors.push([name,states]);
                     }
