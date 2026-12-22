@@ -215,7 +215,39 @@ check('Texas station loading and the event log', () => {
         assert(l.inner('tx-replay').includes(flow));
     }
 });
+check('TPL-001-5.1 parallel circuits and event sequence', () => {
+    const l = open(5);
+    for (let i = 0; i <= 7; i++) assert(l.html.includes('<strong>P' + i + '</strong>'));
+    assert(l.html.includes('tpl-001-5.1.pdf#page=21') && l.html.includes('Draft 4'));
+    for (const mw of [300, 450, 600, 750, 900]) for (const cut of [0, 60, 120, 180, 240]) {
+        l.set('tpl-flow', mw);
+        l.set('tpl-shift', cut);
+        const svg = l.inner('tpl-cases');
+        assert(!/NaN|undefined|Infinity/.test(svg));
+        assert.strictEqual(number(l.text('tpl-flow-val')), mw);
+        assert.strictEqual(number(l.text('tpl-shift-val')), cut);
+        for (const [event, powers] of Object.entries({
+            P0: [0.4*mw, 0.4*mw, 0.2*mw], P1: [0, 2*mw/3, mw/3],
+            P6: [0, 0, mw-cut], P7: [0, 0, mw]
+        })) {
+            const image = svg.match(new RegExp('<svg [^>]*aria-label="' + event + '[^>]*>[\\s\\S]*?</svg>'))[0];
+            for (let i = 0; i < 3; i++) {
+                const id = event + '-' + 'ABC'[i];
+                const bar = image.match(new RegExp('<rect [^>]*data-mark="' + id + '"[^>]*>'));
+                if (!powers[i]) { assert(!bar); continue; }
+                const x = [0.1, 0.1, 0.2][i];
+                // Independent phasor-current calculation at the sending end, 1 pu voltage.
+                const angle = Math.asin(powers[i]*x/1000);
+                const mva = 1000*Math.hypot(Math.cos(angle)-1, Math.sin(angle))/x;
+                close(+attr(bar[0], 'width'), 272*mva/1000, 0.006, id);
+                assert(image.includes(powers[i].toFixed(1)+' MW') && image.includes(mva.toFixed(1)+' MVA'));
+                assert.strictEqual(attr(bar[0], 'fill'), mva > 500 ? '#fb7185' : '#6ee7ff');
+            }
+        }
+        assert(l.text('tpl-result').includes((mw-cut)+' MW'));
+    }
+});
 if (failures.length) {
     console.error(failures.join('\n'));
     process.exitCode = 1;
-} else console.log('Module 27: 22 self-paced predictions, 66 plotted cases, station loading, event sequence, chart disposal and scope checks passed.');
+} else console.log('Module 27: 22 self-paced predictions, 66 plotted cases, 25 contingency settings, station loading, event sequence, chart disposal and scope checks passed.');

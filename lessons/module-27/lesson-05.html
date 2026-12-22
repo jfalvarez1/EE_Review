@@ -108,7 +108,7 @@
         <div id="nr-steps"></div>
 
         <p>Newton-Raphson linearises about the current guess using the Jacobian and converges
-        quadratically &mdash; typically 3&ndash;5 iterations regardless of system size. Fast
+        quadratically near a regular solution. A poor starting point or a nearly singular Jacobian can prevent convergence. Fast
         Decoupled Power Flow exploits the P&ndash;&delta; / Q&ndash;V decoupling above to hold the
         Jacobian constant, trading a few more iterations for far cheaper ones.</p>
 
@@ -149,16 +149,111 @@
 
         <p>Steady-state voltage is held inside a planning envelope. The planning standard of the North
         American Electric Reliability Corporation,
-        <a href="https://www.nerc.com/pa/Stand/Reliability%20Standards/TPL-001-5.1.pdf" target="_blank" rel="noopener">NERC TPL-001</a>,
-        does not set the numbers: its requirement R5 makes each planner have its own. A contingency is the
-        unexpected loss of a line, a transformer or a generator. ERCOT's limits,
+        <a href="https://www.nerc.com/globalassets/standards/reliability-standards/tpl/tpl-001-5.1.pdf#page=9" target="_blank" rel="noopener">NERC TPL-001</a>,
+        does not set the numbers. R5 requires planners to establish voltage criteria.</p>
+        <p>Start with a simple single-outage model. A contingency is the unexpected loss of a line, a transformer or a generator.
+        The full planning table below also covers other disturbances. ERCOT's limits,
         for buses above 100 kV, are <strong>0.95&ndash;1.05 pu</strong> before a contingency and
-        <strong>0.90&ndash;1.05 pu</strong> after one. If a load-serving bus moves by more than 8%
-        after a contingency, ERCOT requires further analysis of voltage stability
+        <strong>0.90&ndash;1.05 pu</strong> after one (P0 and P1–P7 respectively). A post-event deviation of more than 8%
+        at a load-serving bus above 100 kV triggers further voltage-stability analysis. The guide
+        excludes radial buses serving only Resource Entities and/or Load from this deviation test
         (<a href="https://www.ercot.com/files/docs/2026/11/30/December-1-2026-Planning-Guide.pdf" target="_blank" rel="noopener">Planning Guide, December 2026</a>,
         section 4.1.1.4). A utility can be stricter: AEP plans its ERCOT system to 0.92 pu after a
         contingency
         (<a href="https://docs.aep.com/docs/requiredpostings/TransmissionStudies/docs/2024/TransmissionPlanningReliabilityCriteria-AEP_ERCOT-2024_Filing.pdf" target="_blank" rel="noopener">2024 filing</a>).</p>
+    </div>
+
+    <div class="card" id="tpl-study">
+        <h3>NERC transmission planning (TPL) and power-flow contingencies</h3>
+        <p>Suppose three circuits carry power into a city. If two open, does the third overload?
+        The answer depends on <em>when</em> they open. Between separate events a local generator
+        might pick up some of the city's demand. A single fault on a shared tower gives it no such interval.</p>
+
+        <p>The North American Electric Reliability Corporation (NERC) groups planning events by
+        what initiates them and how protection clears them. A <strong>contingency</strong> is the
+        disturbance you study. An <strong>outage list</strong> describes the equipment actually
+        disconnected. One bus fault can trip several circuits. Counting open lines alone cannot identify the event.</p>
+
+        <h4>Read Table 1 before building the outage list</h4>
+        <p>Each letter P labels a planning category. Start from a solved base case. A bus is a common electrical connection. “N−1” is shorthand
+        for losing one element of that network. “N−1−1” leaves time for specified adjustments between losses.</p>
+        <ul>
+            <li><strong>P0</strong> · Normal conditions. Solve the study case with its scheduled outages already modeled. This is the steady-state reference.</li>
+            <li><strong>P1</strong> · One loss. Study a generator, transmission circuit, transformer, shunt device or one pole of a direct-current link. A shunt connects at a bus to supply or absorb reactive power.</li>
+            <li><strong>P2</strong> · A line section opens at one end without a fault, potentially leaving a single feed, or a fault starts on a bus section or <em>inside</em> a breaker. Distinguish a bus-tie breaker, which joins bus sections.</li>
+            <li><strong>P3</strong> · Lose a generating unit, adjust the system, then apply a second event from the P1 equipment list. Rebalance generation after the first loss.</li>
+            <li><strong>P4</strong> · A fault occurs and a breaker sticks. Follow backup tripping to find the extra elements lost and the delay in clearing.</li>
+            <li><strong>P5</strong> · A required protection component with no redundant counterpart fails to operate. Model the slower clearing and resulting trips. Here the initiating protection failure differs from a stuck breaker.</li>
+            <li><strong>P6</strong> · Two overlapping losses with adjustments between them. Each can involve a circuit, transformer, shunt or single DC pole. The first stays out. For an initial generator loss followed by adjustment and a second listed loss, use P3.</li>
+            <li><strong>P7</strong> · Lose two adjacent circuits carried together on shared structures for more than one mile, or lose a bipolar DC line. There is no redispatch between the two circuit losses.</li>
+        </ul>
+        <p class="fig-note">For P7, adjacent can mean side by side or vertically stacked. A shared
+        right-of-way alone does not establish P7. Table 1 treats loss of all lines on a shared
+        right-of-way longer than one mile, or two independent forced outages before adjustment,
+        separately as <strong>extreme events</strong>. Assess their impacts and evaluate mitigation if cascading is identified.</p>
+
+        <h4>Try the same two outages with and without time to adjust</h4>
+        <p>Circuits A and B share towers for three miles. C takes a separate route. All three
+        join the same two buses. A and B each have 0.10 pu reactance and C has 0.20 pu on a common
+        1,000 MVA base. Start at 600 MW. Predict which case will exceed the example 500 MVA limit.</p>
+        <div class="controls">
+            <div class="c6">
+                <label for="tpl-flow">Initial transfer into the city</label>
+                <input type="range" id="tpl-flow" style="margin-inline:0" min="300" max="900" step="15" value="600">
+                <span class="range-value" id="tpl-flow-val">600 MW</span>
+            </div>
+            <div class="c6">
+                <label for="tpl-shift">Local generation added between P6 trips</label>
+                <input type="range" id="tpl-shift" style="margin-inline:0" min="0" max="240" step="15" value="120">
+                <span class="range-value" id="tpl-shift-val">120 MW</span>
+            </div>
+        </div>
+        <p class="fig-note">Read left to right from zero. The dashed mark at 500 MVA is fixed.
+        Bars show apparent power. Red and the word “over” flag excess loading. MW measures the real power delivered.
+        The sending generator backs down by the same MW that the city adds.</p>
+        <p class="field-note" id="tpl-result" aria-live="polite"></p>
+        <div id="tpl-cases"></div>
+        <details class="qa">
+            <summary>Why is the remaining circuit above 600 MVA when it delivers 600 MW?</summary>
+            <p>With identical voltage magnitudes of 1 pu, the same angle spans every parallel path.
+            Real power therefore splits in proportion to 1/X. The weights 10, 10 and 5 give 240, 240
+            and 120 MW. Trip A and the split becomes 400 MW on B and 200 MW on C.
+            Move 120 MW of generation into the city and those values fall to 320 and 160 MW.
+            Trip B next and C carries 480 MW. Lose both together instead and C carries all 600 MW.</p>
+            <p>For C alone, sin δ = 0.60 × 0.20 = 0.12. On the low-angle solution the sending end
+            supplies Q = (1 − cos δ) × 1,000 / 0.20 ≈ 36.1 MVAr. The current carries both components,
+            so |S| = √(P² + Q²) ≈ 601.1 MVA. At 480 MW the result is about 480.6 MVA.
+            Try zero local generation. P6 and P7 then have identical final flows but different event histories.</p>
+        </details>
+        <p class="fig-note">Calculated two-bus AC example with lossless series reactances, fixed voltages,
+        no charging and ample reactive support. Both ends have equal MVA magnitude in this model.
+        The common rating is invented. This exercise cannot establish voltage security, fault duty,
+        stability or compliance for any real network.</p>
+
+        <h4>From a flagged circuit to a planning decision</h4>
+        <ol>
+            <li><strong>Prepare the cases.</strong> Under R1 and R2 the Transmission Planner and Planning Coordinator maintain models and prepare an annual assessment of the Bulk Electric System. Vary load, dispatch, transfers, planned outages and future facilities across the study years. Check the base case first.</li>
+            <li><strong>Apply the event.</strong> Under R3, select and justify the more severe cases. Coordinate with adjacent planners to include events across the boundary that affect your system. Remove everything automatic protection and controls disconnect. Model tap changes, switched shunts, generator reactive limits and further trips. Record the immediate condition, each timed adjustment and the next solved state. Only credit feasible actions within the relevant rating duration.</li>
+            <li><strong>Review the AC solution.</strong> Check both ends of each facility against its applicable rating, bus voltages and changes from the reference. Check for islands and power imbalance. If the solver fails, investigate connectivity, limits and voltage collapse before drawing conclusions. R5 covers voltage criteria and R6 the method for identifying instability.</li>
+            <li><strong>Study the fault and recovery.</strong> Check breaker interrupting duty in a short-circuit study. For R4 stability studies apply the row's fault type, such as three-phase for P1 circuit loss or single-line-to-ground for P7, with the appropriate clearing times. Check synchronism, damping and voltage recovery. Planning events must avoid cascading and uncontrolled islanding.</li>
+            <li><strong>Document and retest.</strong> Record the limiting facility, time, loading, voltage and corrective action. For the example, test additional local generation available <em>before</em> P7 or a stronger independent path. Repeat the affected cases and track the corrective action plan where required.</li>
+        </ol>
+        <details class="qa">
+            <summary>Can I drop load to make a case solve?</summary>
+            <p>A fault can disconnect demand because its only supply path trips. That is consequential
+            load loss. Deliberately dropping other customers is a separate question. Check the exact
+            Table 1 subrow for interruption of firm transmission service and non-consequential load loss.
+            P1 normally permits neither. P6 and P7 permit both subject to applicable conditions.
+            For P2, P4 and P5 the row and voltage level matter. The table distinguishes above 300 kV
+            from 300 kV and below. Consult notes 1, 3–5, 9 and 12 and Attachment 1 before assuming
+            an exception. A converged case alone establishes none of these permissions.</p>
+        </details>
+        <p class="fig-note">Sources for this study include
+        <a href="https://www.nerc.com/globalassets/standards/reliability-standards/tpl/tpl-001-5.1.pdf#page=21" title="TPL-001-5.1.pdf · Planning events and performance requirements" target="_blank" rel="noopener">NERC TPL-001-5.1, R1–R6 and Table 1 (pp. 21–30)</a>.
+        The <a href="https://www.nerc.com/globalassets/standards/projects/2015-10/tpl-001-5_clean_07302018.pdf#page=19" target="_blank" rel="noopener">July 2018 Draft 4</a>
+        uses the same P6 adjustment sequence and P7 common-structure distinction. As of December 2026 NERC lists
+        <a href="https://prod.nerc.com/standards/reliability-standards/tpl/tpl-001-5.1" target="_blank" rel="noopener">5.1 as enforceable</a> and
+        <a href="https://prod.nerc.com/standards/reliability-standards/tpl/tpl-001-6" target="_blank" rel="noopener">version 6 as pending approval</a>.</p>
     </div>
 
     <div class="card">
@@ -291,6 +386,60 @@ GridArt.prediction('predict-5', 'Angle (°)', 'pu', 2, 0, 120, x => 5 * Math.sin
             { key: 'capacitor', x: 225, y: 165, rotate: 90, label: 'shunt C', labelPos: 'left', labelDx: -6 }, { key: 'ground', x: 225, y: 208 }, { key: 'motor', x: 280, y: 165, label: 'load', labelPos: 'right' }, { key: 'ground', x: 280, y: 208 }],
         // Both shunt elements need a return, so each has its own ground.
         wires: [[[60, 75], [60, 115]], [[100, 115], [130, 115]], [[180, 115], [210, 115]], [[225, 115], [225, 140]], [[280, 115], [280, 140]], [[225, 190], [225, 198]], [[280, 190], [280, 198]]] }) }], { cols: 1 });
+
+    (function contingencyStudy() {
+        const byId = id => document.getElementById(id);
+        const base = 1000, rating = 500, x = [0.10, 0.10, 0.20];
+        function solve(mw, first) {
+            const b = x.slice(first).reduce((sum, xi) => sum + 1 / xi, 0);
+            const angle = Math.asin(mw / (base * b));
+            return x.map((xi, i) => {
+                if (i < first) return null;
+                const p = base * Math.sin(angle) / xi, q = base * (1 - Math.cos(angle)) / xi;
+                return { p, s: Math.hypot(p, q) };
+            });
+        }
+        function panel(code, title, lines, text) {
+            const parts = [], names = [];
+            const label = (x, y, s, o) => A.text(x, y, s, { size: 15, plain: true, ...o });
+            parts.push(label(14, 23, code + '   ' + title, { anchor: 'start', bold: true }),
+                label(14, 50, '0', { anchor: 'start', color: INK.soft }),
+                label(150, 50, '500 MVA', { color: INK.warn, bold: true }),
+                label(286, 50, '1,000', { anchor: 'end', color: INK.soft }));
+            lines.forEach((flow, i) => {
+                const y = 76 + i * 55, name = 'ABC'[i], over = flow && flow.s > rating;
+                const value = flow ? flow.p.toFixed(1) + ' MW  ·  ' + flow.s.toFixed(1) + ' MVA' : 'Open';
+                names.push(name + ' ' + value + (over ? ' over' : ''));
+                parts.push(label(14, y, name, { anchor: 'start', bold: true }),
+                    label(40, y, value, { anchor: 'start', color: flow ? INK.text : INK.soft }),
+                    A.rect(14, y+10, 272, 12, { fill: INK.earth }),
+                    flow && A.rect(14, y+10, 272*flow.s/base, 12, { fill: over ? INK.hot : INK.wire, mark: code+'-'+name }),
+                    A.line(150, y+6, 150, y+26, { dash: '3 3', color: INK.warn, width: 2.4 }),
+                    over && label(286, y, 'over', { anchor: 'end', color: INK.hot, bold: true }));
+            });
+            return { svg: A.svg(300, 224, code+' '+title+'. Limit 500 MVA. '+names.join('. '), parts), text };
+        }
+        function update() {
+            const mw = +byId('tpl-flow').value, shift = +byId('tpl-shift').value;
+            const p0 = solve(mw, 0), p1 = solve(mw, 1), adjusted = solve(mw-shift, 1);
+            const p6 = solve(mw-shift, 2), p7 = solve(mw, 2);
+            const margin = s => Math.abs(s-rating).toFixed(1)+' MVA '+(s > rating ? 'over' : 'below');
+            byId('tpl-flow-val').textContent = mw+' MW';
+            byId('tpl-shift-val').textContent = shift+' MW';
+            byId('tpl-result').textContent = 'With only C left, P6 delivers '+(mw-shift)+' MW ('+margin(p6[2].s)+
+                ' the limit). P7 delivers '+mw+' MW ('+margin(p7[2].s)+' the limit).'+
+                (p1[1].s > rating ? ' B already exceeds its rating after the first trip. Resolve that overload too.' : '');
+            A.panels('tpl-cases', [
+                panel('P0', 'All in service', p0, 'The two lower-reactance paths each carry twice as much real power as C.'),
+                panel('P1', 'A trips', p1, 'B now carries two thirds of the transfer. C takes the rest. Check this first stage before redispatch.'),
+                panel('P6', 'A trips, adjust, B trips', p6, 'After redispatch B carries '+adjusted[1].p.toFixed(1)+
+                    ' MW and C carries '+adjusted[2].p.toFixed(1)+' MW. The bars show the next step, after B opens.'),
+                panel('P7', 'A and B trip together', p7, 'The same two circuits open together. C carries the original transfer before any redispatch.')
+            ], { cols: 2 });
+        }
+        ['tpl-flow', 'tpl-shift'].forEach(id => byId(id).addEventListener('input', update));
+        update();
+    })();
 
     (function angleAndSize() {
         const X = 0.2, VOLT = 150, AMP = 45, POWER = 60, x0 = 24, y0 = 100;
