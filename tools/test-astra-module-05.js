@@ -183,6 +183,49 @@ console.log('PASS - 40 BJT lessons, '+trials+' slider trials and independent cir
     limiter.el('fb-isc')._listeners.get('input').forEach(f=>f());
     assert.match(limiter.el('fb-check').textContent,/below/i);
 }
+{
+    const {el}=run(9);
+    const waves=()=>el('switching-canvas').innerHTML;
+    const curves=()=>Array.from(waves().matchAll(/<path d="([^"]+)"[^>]*data-mark="trace-([01])"/g),m=>m[1]);
+    const base=curves();
+    assert.equal(base.length,4);
+    for(const [id,min,start,max,which] of [['tr',10,50,200,0],['ts',50,200,500,2],['tf',20,100,300,2]]){
+        for (const v of [min,max,min+10,start]) {
+            el(id).value=String(v);
+            el(id)._listeners.get('input').forEach(h=>h());
+            const p=curves();
+            assert.equal(p[1],base[1]);
+            assert.equal(p[3],base[3]);
+            assert.equal(p[which]===base[which],v===start);
+            assert.equal(p[2-which],base[2-which]);
+            assert.equal(parseFloat(el('ton').textContent),25+Number(el('tr').value));
+            assert.equal(parseFloat(el('toff').textContent),Number(el('ts').value)+Number(el('tf').value));
+            assert.equal(parseFloat(el('fmax').textContent),+(500/Math.max(25+Number(el('tr').value),Number(el('ts').value)+Number(el('tf').value))).toFixed(2));
+            assert(!/NaN|Infinity/.test(waves()));
+        }
+    }
+}
+// Include drawings composed at runtime, even if the file never contains an SVG root.
+for (const [n,id,clue] of [
+    [1,'bjt-symbol-schematic','Collector'], [7,'impedance-diagram','Emitter follower'],
+    [9,'timing-diagram','storage'],[17,'study-5-17-1-1','shot noise'],
+    [35,'thermal-model-container','Ambient'],[35,'sb-diagram','current crowding'],
+    [35,'parallel-schematic','ballast']
+]) {
+    const page=require('./test-diagram-geometry').render('lessons/module-05/lesson-'+String(n).padStart(2,'0')+'.html',undefined,true);
+    const svg=page.document.getElementById(id).innerHTML;
+    assert.match(svg,/class="(?:circuit-diagram|ga)"/);
+    assert(svg.toLowerCase().includes(clue.toLowerCase()),id);
+    assert(!lesson(n).includes('svg.innerHTML = `'));
+}
+assert(lesson(17).includes('NF = 10 log₁₀(F)'));
+assert(!lesson(9).includes('Schottky for fastest turn-off'));
+assert(lesson(9).includes('higher clamp voltage'));
+run(17).exercise((v,t)=>{
+    const ic=v('noise-ic')/1000, rs=v('noise-rs'), rb=v('noise-rb');
+    const F=1+(rb+0.026/(2*ic))/rs+(2*1.6e-19*ic/150)*rs/(4*1.38e-23*300);
+    assert(Math.abs(parseFloat(t('noise-nf'))-10*Math.log10(F))<0.006);
+});
 // Public lesson views, including panels that stack on a phone.
 {
     const panels = require('./check-study-figures').studyFigures(5, {"2":[1],"4":[2],"14":[1,1],"18":[1,1],"19":[1,1],"20":[1],"21":[1,1],"22":[1,1]});

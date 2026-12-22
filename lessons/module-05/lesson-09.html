@@ -128,7 +128,7 @@
         <h3>Switching Times</h3>
         <p>BJT switching isn't instantaneous. Understanding timing is critical for high-speed applications:</p>
 
-        <div id="timing-diagram" style="display: flex; justify-content: center; margin: 20px 0;"></div>
+        <div id="timing-diagram" class="ga-figure"></div>
 
         <div class="kv">
             <div class="box">
@@ -150,7 +150,7 @@
         </div>
 
         <div class="notice" style="margin-top: 15px;">
-            <strong>Storage Time Problem:</strong> In saturation, excess carriers flood the base region. When turning off, these must recombine before the transistor turns off. This is the "storage time" - often the slowest part of switching.
+            <strong>Storage Time Problem:</strong> In saturation, excess carriers flood the base region. After the drive falls, stored charge can recombine or be extracted through the base. Collector current can stay high during this storage interval.
         </div>
     </div>
 
@@ -203,13 +203,15 @@
         </div>
 
         <div class="notice" style="margin-top: 15px;">
-            <strong>Always use a flyback diode</strong> when switching relays, solenoids, motors, or any inductive load. Use a fast diode (1N4148 for small loads, 1N4007 for larger ones, or Schottky for fastest turn-off).
+            <strong>Give the coil current a path.</strong> A plain flyback diode limits transistor voltage but slows current decay. A higher clamp voltage shortens the decay. Check the switch voltage margin, peak current and energy rating of the clamp. Compare the <a href="https://www.ti.com/document-viewer/lit/html/SLVAF04/GUID-6EC58385-6811-4984-B5CF-9CD8D8E7D24E" target="_blank" rel="noopener">TI discharge curves</a>.
         </div>
     </div>
 
     <div class="card">
         <h3>Interactive: Switching Waveforms</h3>
-        <canvas id="switching-canvas" width="600" height="300" style="width: 100%; max-width: 600px; background: #1a1a2e; border-radius: 8px;"></canvas>
+        <p>Compare two edges of a long pulse. Each plot starts at its drive transition and has its own fixed time scale. The dashed starting trace coincides with the solid trace until you change a time.</p>
+        <div id="switching-canvas" class="ga-figure"></div>
+        <p>These straight segments illustrate timing. For a 50% duty cycle, the longer of the two switching times must fit in half a period to reach the 90% and 10% levels. This timing ceiling leaves no margin for settling or heating.</p>
 
         <div class="controls" style="margin-top: 15px;">
             <label>Storage Time: <span id="ts-val">200</span>ns
@@ -233,8 +235,8 @@
                 <div class="v" id="toff">300ns</div>
             </div>
             <div class="box">
-                <div class="k">Max Freq (50% duty)</div>
-                <div class="v" id="fmax">1.3MHz</div>
+                <div class="k">Timing ceiling (50% duty)</div>
+                <div class="v" id="fmax">1.67 MHz</div>
             </div>
         </div>
     </div>
@@ -469,59 +471,20 @@
     // ===== Timing Diagram =====
     const timingContainer = document.getElementById('timing-diagram');
     if (timingContainer) {
-        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('viewBox', '0 0 500 200');
-        svg.setAttribute('width', '500');
-        svg.setAttribute('height', '200');
-        svg.style.fontFamily = 'monospace';
-
-        svg.innerHTML = `
-            <!-- Input waveform -->
-            <text x="10" y="40" fill="#60a5fa" font-size="10">VIN</text>
-            <line x1="50" y1="50" x2="100" y2="50" stroke="#60a5fa" stroke-width="2"/>
-            <line x1="100" y1="50" x2="100" y2="20" stroke="#60a5fa" stroke-width="2"/>
-            <line x1="100" y1="20" x2="300" y2="20" stroke="#60a5fa" stroke-width="2"/>
-            <line x1="300" y1="20" x2="300" y2="50" stroke="#60a5fa" stroke-width="2"/>
-            <line x1="300" y1="50" x2="450" y2="50" stroke="#60a5fa" stroke-width="2"/>
-
-            <!-- Output waveform (IC) -->
-            <text x="10" y="130" fill="#34d399" font-size="10">IC</text>
-            <line x1="50" y1="140" x2="110" y2="140" stroke="#34d399" stroke-width="2"/>
-            <line x1="110" y1="140" x2="130" y2="100" stroke="#34d399" stroke-width="2"/>
-            <line x1="130" y1="100" x2="300" y2="100" stroke="#34d399" stroke-width="2"/>
-            <line x1="300" y1="100" x2="340" y2="100" stroke="#34d399" stroke-width="2"/>
-            <line x1="340" y1="100" x2="370" y2="140" stroke="#34d399" stroke-width="2"/>
-            <line x1="370" y1="140" x2="450" y2="140" stroke="#34d399" stroke-width="2"/>
-
-            <!-- Time markers -->
-            <line x1="100" y1="160" x2="100" y2="180" stroke="#888" stroke-width="1"/>
-            <line x1="110" y1="160" x2="110" y2="180" stroke="#888" stroke-width="1"/>
-            <line x1="130" y1="160" x2="130" y2="180" stroke="#888" stroke-width="1"/>
-            <line x1="300" y1="160" x2="300" y2="180" stroke="#888" stroke-width="1"/>
-            <line x1="340" y1="160" x2="340" y2="180" stroke="#888" stroke-width="1"/>
-            <line x1="370" y1="160" x2="370" y2="180" stroke="#888" stroke-width="1"/>
-
-            <!-- Time labels -->
-            <text x="100" y="195" fill="#fbbf24" font-size="9" text-anchor="middle">td</text>
-            <text x="120" y="195" fill="#34d399" font-size="9" text-anchor="middle">tr</text>
-            <text x="320" y="195" fill="#fb7185" font-size="9" text-anchor="middle">ts</text>
-            <text x="355" y="195" fill="#a78bfa" font-size="9" text-anchor="middle">tf</text>
-
-            <!-- Bracket labels -->
-            <path d="M 100 175 L 130 175" stroke="#fbbf24" stroke-width="1"/>
-            <text x="115" y="170" fill="#fbbf24" font-size="8" text-anchor="middle">ton</text>
-
-            <path d="M 300 175 L 370 175" stroke="#fb7185" stroke-width="1"/>
-            <text x="335" y="170" fill="#fb7185" font-size="8" text-anchor="middle">toff</text>
-
-            <!-- 10% and 90% markers -->
-            <line x1="45" y1="132" x2="55" y2="132" stroke="#888" stroke-width="1"/>
-            <text x="35" y="135" fill="#888" font-size="8">10%</text>
-            <line x1="45" y1="108" x2="55" y2="108" stroke="#888" stroke-width="1"/>
-            <text x="35" y="111" fill="#888" font-size="8">90%</text>
-        `;
-
-        timingContainer.appendChild(svg);
+        const A = window.GridArt, K = A.INK;
+        A.panels('timing-diagram', [{
+            title: "Switching a saturated NPN",
+            text: "Read left to right. Delay (td) and rise (tr) end at 10% and 90% of on-current. After drive falls, storage (ts) ends at 90% and fall (tf) ends at 10%. Illustrative timing only.",
+            svg: A.svg(304,234,'The collector current keeps flowing during storage after base drive falls.',
+                A.text(12,20,'Base drive',{anchor:'start',color:K.wire,bold:true,size:14}),
+                A.text(12,97,'Collector current',{anchor:'start',color:K.ok,bold:true,size:14}),
+                A.poly([[42,67],[55,67],[55,36],[180,36],[180,67],[292,67]],{color:K.wire,width:2.5}),
+                [55,88,130,180,235,273].map((x,i)=>A.line(x,[36,174,126,36,126,174][i],x,198,{color:K.steel,dash:'3 4',width:1})),
+                [126,174].map((y,i)=>[A.text(35,y+5,i?'10%':'90%',{anchor:'end',size:14}),A.line(42,y,292,y,{color:K.faint,width:1})]),
+                A.poly([[42,180],[82.75,180],[135.25,120],[230.25,120],[277.75,180],[292,180]],{color:K.ok,width:2.5}),
+                [[55,88,'td'],[88,130,'tr'],[180,235,'ts'],[235,273,'tf']].map(([x,z,label])=>[
+                    A.line(x,198,z,198,{arrow:'both',color:K.warn}), A.text((x+z)/2,221,label,{size:15,color:K.warn,bold:true})]))
+        }]);
     }
 
     // ===== Baker Clamp Schematic - using AD.Schematic =====
@@ -848,121 +811,34 @@
     // ===== Switching Waveforms Canvas =====
     const switchingCanvas = document.getElementById('switching-canvas');
     if (switchingCanvas) {
-        const ctx = switchingCanvas.getContext('2d');
-
-        function drawSwitching() {
-            const W = switchingCanvas.width;
-            const H = switchingCanvas.height;
-            const ts = AD.num('ts');
-            const tr = AD.num('tr');
-            const tf = AD.num('tf');
-
-            document.getElementById('ts-val').textContent = ts;
-            document.getElementById('tr-val').textContent = tr;
-            document.getElementById('tf-val').textContent = tf;
-
-            const td = 25; // Fixed delay time
-            const ton = td + tr;
-            const toff = ts + tf;
-            const maxFreq = 1 / ((ton + toff) * 2e-9) / 1e6;
-
-            document.getElementById('ton').textContent = ton + 'ns';
-            document.getElementById('toff').textContent = toff + 'ns';
-            document.getElementById('fmax').textContent = maxFreq.toFixed(1) + 'MHz';
-
-            ctx.clearRect(0, 0, W, H);
-
-            // Draw axes
-            ctx.strokeStyle = '#444';
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(50, H - 30);
-            ctx.lineTo(W - 20, H - 30);
-            ctx.stroke();
-
-            // Labels
-            ctx.fillStyle = '#888';
-            ctx.font = '11px monospace';
-            ctx.fillText('Time →', W / 2, H - 10);
-
-            // Time scale (normalized to period)
-            const period = 1000; // ns
-            const pxPerNs = (W - 70) / period;
-
-            // Input waveform (top)
-            ctx.strokeStyle = '#60a5fa';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.moveTo(50, 80);
-            ctx.lineTo(50 + 100 * pxPerNs, 80);
-            ctx.lineTo(50 + 100 * pxPerNs, 40);
-            ctx.lineTo(50 + 600 * pxPerNs, 40);
-            ctx.lineTo(50 + 600 * pxPerNs, 80);
-            ctx.lineTo(50 + 1000 * pxPerNs, 80);
-            ctx.stroke();
-            ctx.fillStyle = '#60a5fa';
-            ctx.fillText('VIN', 20, 60);
-
-            // Output waveform (bottom)
-            const baseY = 200;
-            const ampY = 80;
-
-            ctx.strokeStyle = '#34d399';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-
-            // OFF -> ON transition
-            const onStart = 100; // Input goes high
-            const t1 = onStart + td;
-            const t2 = t1 + tr;
-
-            ctx.moveTo(50, baseY);
-            ctx.lineTo(50 + t1 * pxPerNs, baseY);
-            ctx.lineTo(50 + t2 * pxPerNs, baseY - ampY);
-
-            // ON state
-            const offStart = 600;
-            ctx.lineTo(50 + offStart * pxPerNs, baseY - ampY);
-
-            // ON -> OFF transition
-            const t3 = offStart + ts;
-            const t4 = t3 + tf;
-
-            ctx.lineTo(50 + t3 * pxPerNs, baseY - ampY);
-            ctx.lineTo(50 + t4 * pxPerNs, baseY);
-            ctx.lineTo(50 + 1000 * pxPerNs, baseY);
-            ctx.stroke();
-
-            ctx.fillStyle = '#34d399';
-            ctx.fillText('IC', 20, 180);
-
-            // Timing markers
-            ctx.strokeStyle = 'rgba(255,255,255,0.3)';
-            ctx.setLineDash([3, 3]);
-            [onStart, t1, t2, offStart, t3, t4].forEach(t => {
-                const x = 50 + t * pxPerNs;
-                ctx.beginPath();
-                ctx.moveTo(x, 30);
-                ctx.lineTo(x, H - 30);
-                ctx.stroke();
-            });
-            ctx.setLineDash([]);
-
-            // Timing labels
-            ctx.fillStyle = '#fbbf24';
-            ctx.fillText('td', 50 + (onStart + td/2) * pxPerNs - 5, H - 35);
-            ctx.fillStyle = '#34d399';
-            ctx.fillText('tr', 50 + (t1 + tr/2) * pxPerNs - 5, H - 35);
-            ctx.fillStyle = '#fb7185';
-            ctx.fillText('ts', 50 + (offStart + ts/2) * pxPerNs - 5, H - 35);
-            ctx.fillStyle = '#a78bfa';
-            ctx.fillText('tf', 50 + (t3 + tf/2) * pxPerNs - 5, H - 35);
+        const A = window.GridArt;
+        // Breakpoints are the specified 10% and 90% crossings.
+        function edge(delay, span, stop, rising) {
+            const pts = [[0,0],[Math.max(0,delay-span/8),0],[delay,10],
+                [delay+span,90],[delay+span*9/8,100],[stop,100]];
+            return pts.map(([t,p])=>[t,rising?p:100-p]);
         }
-
-        ['ts', 'tr', 'tf'].forEach(id => {
-            const el = document.getElementById(id);
-            if (el) el.addEventListener('input', drawSwitching);
-        });
+        function drawSwitching() {
+            const ts = AD.num('ts'), tr = AD.num('tr'), tf = AD.num('tf');
+            const td = 25, ton = td+tr, toff = ts+tf;
+            for (const id of ['ts','tr','tf']) document.getElementById(id+'-val').textContent = AD.num(id);
+            document.getElementById('ton').textContent = ton + ' ns';
+            document.getElementById('toff').textContent = toff + ' ns';
+            document.getElementById('fmax').textContent = (500/Math.max(ton,toff)).toFixed(2) + ' MHz';
+            A.panels(switchingCanvas, [
+                { title:'Turn-on', text:'Drive rises at zero. Current reaches 10% at 25 ns and 90% at '+ton+' ns.',
+                  svg:A.profile('Turn-on current compared with the starting rise time','Time after drive rises (ns)','Collector current (%)',
+                      [0,50,100,150,200,250],[0,25,50,75,100],[
+                          ['Now · rise '+tr+' ns',edge(td,tr,250,true)],
+                          ['Start · rise 50 ns',edge(td,50,250,true)]]) },
+                { title:'Turn-off', text:'Drive falls at zero. Current crosses 90% at '+ts+' ns and 10% at '+toff+' ns.',
+                  svg:A.profile('Turn-off current compared with starting storage and fall times','Time after drive falls (ns)','Collector current (%)',
+                      [0,225,450,675,900],[0,25,50,75,100],[
+                          ['Now · '+ts+' + '+tf+' ns',edge(ts,tf,900,false)],
+                          ['Start · 200 + 100 ns',edge(200,100,900,false)]]) }
+            ]);
+        }
+        for (const id of ['ts','tr','tf']) document.getElementById(id).addEventListener('input',drawSwitching);
         drawSwitching();
     }
 
