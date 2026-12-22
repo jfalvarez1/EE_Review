@@ -30,7 +30,11 @@
     </div>
 
     <div class="card">
-        <h3>Interactive: SOC Estimation Methods</h3>
+        <h3>Comparing state of charge (SOC) estimates</h3>
+        <p>Start with a full 3 Ah cell. The charge removed sets the snapshot. Change the load to
+        see how internal resistance lowers terminal voltage below open-circuit voltage (OCV).
+        The voltage method treats the loaded reading as OCV. The coulomb counter assumes the
+        nominal capacity. Selecting a method changes which error is reported.</p>
 
         <div class="controls">
             <div class="c3">
@@ -50,6 +54,11 @@
                 <label for="fg-temp">Temperature (°C)</label>
                 <input type="range" id="fg-temp" min="-20" max="60" step="5" value="25">
                 <span id="fg-temp-val" class="mono">25°C</span>
+            </div>
+            <div class="c3">
+                <label for="fg-drawn">Charge removed since full</label>
+                <input type="range" id="fg-drawn" min="0" max="1.5" step="0.05" value="0.75">
+                <span id="fg-drawn-val" class="mono">0.75 Ah</span>
             </div>
         </div>
 
@@ -71,10 +80,22 @@
                 <div class="v mono" id="fg-actual">—</div>
             </div>
             <div class="box">
-                <div class="k">Error</div>
+                <div class="k">Combined SOC</div>
+                <div class="v mono" id="fg-combined">—</div>
+            </div>
+            <div class="box">
+                <div class="k">Available capacity when full</div>
+                <div class="v mono" id="fg-capacity">—</div>
+            </div>
+            <div class="box">
+                <div class="k">Selected estimate minus actual</div>
                 <div class="v mono" id="fg-error">—</div>
             </div>
         </div>
+        <p class="fig-note">Illustrative model. Capacity falls by 1% of nominal per degree away
+        from 25 °C in this exercise. Real cells need measured data. Actual SOC is one minus the
+        fraction of available capacity removed. The combined estimate weights voltage by
+        exp(−I / 1 A) and gives the remaining weight to counting. Errors are in percentage points.</p>
     </div>
 
     <div class="card">
@@ -257,26 +278,19 @@ float get_effective_capacity(float temp_C) {
     }
 
     function socFromOcv(voltage) {
-        // Inverse lookup (simplified)
-        if (voltage <= 3.0) return 0;
-        if (voltage >= 4.2) return 100;
-        // Binary search would be better, but linear approximation works
-        for (let soc = 0; soc <= 100; soc++) {
-            if (ocvFromSoc(soc) >= voltage) return soc;
-        }
-        return 100;
+        // Invert 0.2u² + 0.8u = (V−3)/1.2, where u = sqrt(SOC fraction).
+        const v = Math.min(1, Math.max(0, (voltage - 3) / 1.2));
+        return 100 * (Math.sqrt(4 + 5*v) - 2) ** 2;
     }
 
-    // Simulation state
-    let simTime = 0;
-    let coulombAh = 3.0; // Ah remaining (3Ah battery)
-    let actualSoc = 100;
-    const Qmax = 3.0; // 3Ah capacity
+    const Qmax = 3.0; // Ah at the reference temperature
 
     function update() {
         const method = document.getElementById('fg-method').value;
         const current = AD.num('fg-current') || 1;
-        const temp = AD.num('fg-temp') || 25;
+        const temp = AD.num('fg-temp');
+        const drawn = AD.num('fg-drawn');
+        document.getElementById('fg-drawn-val').textContent = drawn.toFixed(2) + ' Ah';
 
         document.getElementById('fg-current-val').textContent = current.toFixed(1) + 'A';
         document.getElementById('fg-temp-val').textContent = temp + '°C';
@@ -286,8 +300,8 @@ float get_effective_capacity(float temp_C) {
         const effectiveQmax = Qmax * tempFactor;
 
         // Actual SOC (simulation)
-        actualSoc = (coulombAh / effectiveQmax) * 100;
-        actualSoc = Math.max(0, Math.min(100, actualSoc));
+        const actualSoc = 100 * (1 - drawn / effectiveQmax);
+        document.getElementById('fg-capacity').textContent = effectiveQmax.toFixed(2) + ' Ah';
 
         // Battery terminal voltage (OCV - IR drop)
         const R_internal = 0.05 + 0.02 * (1 - actualSoc / 100); // Increases at low SOC
@@ -296,25 +310,17 @@ float get_effective_capacity(float temp_C) {
 
         // SOC estimates by different methods
         const socVoltage = socFromOcv(Vterm); // Voltage-based (uses terminal, not OCV!)
-        const socCoulomb = (coulombAh / Qmax) * 100; // Coulomb counting (ignores temp)
-
-        let socEstimate;
-        if (method === 'voltage') {
-            socEstimate = socVoltage;
-        } else if (method === 'coulomb') {
-            socEstimate = socCoulomb;
-        } else {
-            // Combined: weight based on current
-            const alpha = Math.exp(-current); // Low current → trust voltage
-            socEstimate = alpha * socVoltage + (1 - alpha) * socCoulomb;
-        }
-
+        const socCoulomb = 100 * (1 - drawn / Qmax);
+        const alpha = Math.exp(-current);
+        const combined = alpha * socVoltage + (1 - alpha) * socCoulomb;
+        const socEstimate = method === 'voltage' ? socVoltage : method === 'coulomb' ? socCoulomb : combined;
         const error = socEstimate - actualSoc;
+        document.getElementById('fg-combined').textContent = combined.toFixed(1) + '%';
 
         document.getElementById('fg-vsoc').textContent = socVoltage.toFixed(1) + '%';
         document.getElementById('fg-csoc').textContent = socCoulomb.toFixed(1) + '%';
         document.getElementById('fg-actual').textContent = actualSoc.toFixed(1) + '%';
-        document.getElementById('fg-error').textContent = (error > 0 ? '+' : '') + error.toFixed(1) + '%';
+        document.getElementById('fg-error').textContent = (error > 0 ? '+' : '') + error.toFixed(1) + ' pp';
 
         // Draw visualization
         ctx.fillStyle = '#000';
@@ -414,7 +420,7 @@ float get_effective_capacity(float temp_C) {
             {label: 'Actual', value: actualSoc, color: '#4f4'},
             {label: 'Voltage', value: socVoltage, color: TEK.ch1},
             {label: 'Coulomb', value: socCoulomb, color: TEK.ch2},
-            {label: 'Combined', value: socEstimate, color: TEK.ch3}
+            {label: 'Combined', value: combined, color: TEK.ch3}
         ];
 
         bars.forEach((bar, idx) => {
@@ -445,22 +451,12 @@ float get_effective_capacity(float temp_C) {
         ctx.font = '10px monospace';
         ctx.textAlign = 'left';
 
-        let message;
-        if (method === 'voltage') {
-            message = 'Voltage method: IR drop causes ' + Math.abs(socVoltage - actualSoc).toFixed(0) + '% underestimate under load';
-        } else if (method === 'coulomb') {
-            if (temp !== 25) {
-                message = 'Coulomb counting: Temperature affects capacity, ' + Math.abs(socCoulomb - actualSoc).toFixed(0) + '% error';
-            } else {
-                message = 'Coulomb counting: Accurate when Qmax is known and temperature = 25°C';
-            }
-        } else {
-            message = 'Combined: Blends methods, error = ' + Math.abs(error).toFixed(1) + '%';
-        }
+        const label = method === 'voltage' ? 'Voltage' : method === 'coulomb' ? 'Coulomb' : 'Combined';
+        const message = label + ' error · ' + (error > 0 ? '+' : '') + error.toFixed(1) + ' percentage points';
         ctx.fillText(message, mL, H - 15);
     }
 
-    ['fg-method', 'fg-current', 'fg-temp'].forEach(id => {
+    ['fg-method', 'fg-current', 'fg-temp', 'fg-drawn'].forEach(id => {
         const el = document.getElementById(id);
         el.addEventListener('input', update);
         el.addEventListener('change', update);
@@ -623,7 +619,7 @@ float get_effective_capacity(float temp_C) {
         // Column 4: Temperature Comp
         drawAlgorithmBox(startX + 3*(colW + colGap), startY, colW, 130,
             'Temperature Comp',
-            ['Qmax(T) = Qmax(25°C) ×', '  [1 - 0.01×(25-T)]', '', 'Low temp → less capacity'],
+            ['Qmax(T) = Qmax(25°C) ×', '  [1 - 0.01×|25-T|]', '', 'Low temp → less capacity'],
             ['Must adjust SOC calc'],
             TEK.ch5 || '#FF6600'
         );

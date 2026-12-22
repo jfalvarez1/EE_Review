@@ -774,8 +774,9 @@
             const uv=number('prot-uvp')/1000,ov=number('prot-ovp')/1000,oc=number('prot-ocp-d'),sc=number('prot-scp'),ot=number('prot-otp');
             const range=(a,b,c)=>[a+'',b+'',c];
             bars([range('Low voltage',uv+' V',uv/5),range('High voltage',ov+' V',ov/5)]);
-            bars([range('Discharge limit',oc+' A',oc/Math.max(oc,sc)),range('Short circuit',sc+' A',sc/Math.max(oc,sc))]);
-            cards([['Example trip settings','Voltage bars use a 5 V scale. Current bars share the larger current limit. Overtemperature threshold '+ot+' °C.',
+            bars([range('Discharge limit',oc+' A',oc/200),range('Short circuit',sc+' A',sc/200),
+                range('Overtemperature',ot+' °C',ot/80)]);
+            cards([['Example trip settings','Full scales are 5 V, 200 A and 80 °C.',
                 uv>=ov||oc>=sc?'Check threshold order before interpreting this example.':'The controller checks each limit separately.']]);
             break;
         }
@@ -788,6 +789,8 @@
         case '15-3-prot-canvas': {
             const v=parseFloat(t[4]),i=parseFloat(t[9]),uv=number('prot-uvp'),ov=number('prot-ovp'),oc=number('prot-ocp');
             bars([['Cell · 0 to 4.5 V',t[4],v/4.5],['Current · 0 to 20 A',t[9],i/20]]);
+            bars([['Low limit · 4.5 V scale',uv+' V',uv/4.5],['High limit · 4.5 V scale',ov+' V',ov/4.5],
+                ['Trip current · 20 A scale',oc+' A',oc/20]]);
             cards([['Trip thresholds','Cell window '+uv+' to '+ov+' V. Overcurrent above '+oc+' A.'],
                 ['Protection switches','Charge '+t[t.indexOf('CHG')+1]+' · discharge '+t[t.indexOf('DSG')+1],t.at(-1)]]);
             break;
@@ -795,6 +798,9 @@
         case '15-2-bal-canvas': {
             const cells=t.flatMap((v,i)=>/^Cell \d+$/.test(v)?[[v,t[i-1],parseFloat(t[i-1])/4.5]]:[]);
             bars(cells);
+            const spread=number('bal-imbalance'),active=spread>0 && document.getElementById('bal-method').value!=='none';
+            bars([['Spread · 200 mV scale',spread+' mV',spread/200],
+                ['Balance path · 500 mA scale',active?number('bal-current')+' mA':'Off',active?number('bal-current')/500:0]]);
             keyRows([{t:'Cell voltage · 0 to 4.5 V'},...t.slice(2*cells.length).filter(v=>!/Highest|Lowest/.test(v)).map(v=>({t:v}))]);
             break;
         }
@@ -949,7 +955,18 @@
                 return [name,readout,value(readout)/100];
             }));
             names(t.at(-1));
+            const capacity=document.getElementById('fg-capacity').textContent;
+            bars([['Capacity · 3 Ah nominal',capacity,parseFloat(capacity)/3]]);
             break;
+        case '15-7-pk-canvas': {
+            chart();
+            const hours=s.canvas.runtimeHours;
+            const q=number('pk-q')/1000;
+            const time=h=>h>=1?h.toFixed(2)+' h':h>=1/60?Math.round(60*h)+' min':Math.round(h*3600)+' s';
+            if(hours>0) bars([['3 Ah reference',time(hours*3/q),0.5],['Selected · '+q+' Ah',time(hours),q/6]]);
+            else names('No usable runtime at this load.');
+            break;
+        }
         case '15-5-radar-canvas':
             chart({ratio:true,x:W*.25,dw:W*.5,labels:s.labels.filter(l=>l.x>W*.25&&l.x<W*.75&&!t.slice(0,6).includes(l.t))});
             cards([['Spokes clockwise from the top',t.slice(0,6).join(' → ')]]);

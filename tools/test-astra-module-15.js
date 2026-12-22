@@ -35,4 +35,52 @@ for(const c of [500,2000,2700,5000])for(const rate of [.2,1,1.1,2])for(const v o
     }
     assert(Math.abs(q/c-1)<.002,'chart must integrate to 0.2% of the specified mAh');
 }
-console.log('PASS - 64 charge integrals, termination currents, voltage ceilings and elapsed times.');
+function batteryLesson(n) {
+    const page=require('./test-diagram-geometry').render('lessons/module-15/lesson-0'+n+'.html',undefined,true);
+    const field=id=>page.document.getElementById(id);
+    const set=(id,value)=>{
+        const input=field(id);
+        input.value=String(value);
+        input._listeners.get('input').forEach(fn=>fn());
+    };
+    return {set, num:id=>parseFloat(field(id).textContent), text:id=>field(id).textContent, field};
+}
+const gauge=batteryLesson(1);
+for(const t of [-20,0,25,60]) for(const q of [0,0.75,1.5]) for(const i of [.1,1,5]){
+    gauge.set('fg-temp',t);gauge.set('fg-current',i);gauge.set('fg-drawn',q);
+    const cap=3*(1-Math.abs(25-t)/100),actual=100*(1-q/cap),count=100*(1-q/3);
+    assert.equal(gauge.num('fg-temp-val'),t);
+    assert(Math.abs(gauge.num('fg-actual')-actual)<0.051);
+    assert(Math.abs(gauge.num('fg-capacity')-cap)<0.001);
+    const v=gauge.num('fg-vsoc'),blend=v*Math.exp(-i)+count*(1-Math.exp(-i));
+    for(const [method,expected] of Object.entries({voltage:v,coulomb:count,combined:blend})){
+        gauge.set('fg-method',method);
+        assert(Math.abs(gauge.num('fg-combined')-blend)<0.11);
+        assert(Math.abs(gauge.num('fg-error')-(expected-actual))<0.11);
+    }
+}
+const balance=batteryLesson(2);
+for(const mode of ['none','active','passive']) for(const diff of [0,100,200]) for(const i of [10,100,500]) {
+    balance.set('bal-method',mode);balance.set('bal-current',i);balance.set('bal-imbalance',diff);
+    assert.equal(balance.num('bal-imbalance-val'),diff);
+    assert(Math.abs(balance.num('bal-capacity')-(mode==='active'?2500:2500-1.25*diff))<.51);
+    if(mode!=='none')assert(Math.abs(balance.num('bal-time')-60*diff*2.5/i*(mode==='active'?0.5:1))<0.051);
+    if(diff===0)assert.equal(balance.num('bal-waste'),0);
+}
+const protection=batteryLesson(3);
+for(const i of [0,5,5.5,15]){
+    protection.set('prot-ocp',5);protection.set('prot-icell',i);
+    assert.equal(protection.num('prot-icell-val'),i);
+    assert.equal(protection.field('prot-ocp-status').innerHTML.includes('TRIPPED'),i>5);
+}
+const pack=batteryLesson(7);
+for(const c of [500,3000,6000]){
+    pack.set('pk-q',c);
+    const time=pack.field('pk-canvas').runtimeHours;
+    assert(time>0);
+    if(c===500) pack.base=time;
+    assert(Math.abs(time-pack.base*c/500)<1e-7);
+}
+pack.set('pk-s',1);pack.set('pk-p',1);pack.set('pk-w',2000);
+assert.equal(pack.field('pk-canvas').runtimeHours,0);
+console.log('PASS - gauging, balancing, protection, runtime, 64 charge integrals, termination currents, voltage ceilings and elapsed times.');

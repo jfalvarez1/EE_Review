@@ -47,19 +47,22 @@
                 <span id="bal-imbalance-val" class="mono">100mV</span>
             </div>
             <div class="c3">
-                <label for="bal-current">Balance Current (mA)</label>
+                <label for="bal-current">Average balance current (mA)</label>
                 <input type="range" id="bal-current" min="10" max="500" step="10" value="100">
                 <span id="bal-current-val" class="mono">100mA</span>
             </div>
         </div>
 
         <div class="canvas-wrap">
+            <p class="fig-note">Initial voltages of four matched 3 Ah cells in series. For this
+            example only, open-circuit voltage rises linearly from 3.0 to 4.2 V, so a 100 mV
+            spread represents 250 mAh. The lowest cell limits the charge you can draw.</p>
             <canvas id="bal-canvas" width="980" height="340"></canvas>
         </div>
 
         <div class="kv">
             <div class="box">
-                <div class="k">Pack Capacity</div>
+                <div class="k">Usable charge after balancing</div>
                 <div class="v mono" id="bal-capacity">—</div>
             </div>
             <div class="box">
@@ -67,7 +70,7 @@
                 <div class="v mono" id="bal-time">—</div>
             </div>
             <div class="box">
-                <div class="k">Energy Wasted</div>
+                <div class="k">Bleed resistor heat</div>
                 <div class="v mono" id="bal-waste">—</div>
             </div>
             <div class="box">
@@ -75,6 +78,12 @@
                 <div class="v mono" id="bal-status">—</div>
             </div>
         </div>
+        <p>Passive paths work in parallel until each high cell matches the lowest.
+        At a 100 mV spread and 100 mA per path the highest cell sheds 250 mAh in 150 minutes.
+        This equalizes the cells without raising the lowest. In the active example a capacitor
+        moves half the difference from highest to lowest in 75 minutes at the same average current.
+        The active example neglects switching losses in the charge calculation. Zero bleed heat
+        does not mean zero total loss. With balancing off the current setting has no effect.</p>
     </div>
 
     <div class="card">
@@ -264,64 +273,30 @@
 
     // Cell simulation state
     const numCells = 4;
-    let cells = [];
-
-    function initCells(imbalance) {
-        cells = [];
-        for (let i = 0; i < numCells; i++) {
-            cells.push({
-                voltage: 4.0 + (Math.random() - 0.5) * imbalance / 1000,
-                capacity: 3000 // mAh
-            });
-        }
-        // Ensure at least one cell is high
-        cells[0].voltage = 4.0 + imbalance / 2000;
-        cells[numCells-1].voltage = 4.0 - imbalance / 2000;
-    }
-
-    initCells(100);
+    // Use the same cells in every mode so changing the current leaves the starting state intact.
 
     function update() {
         const method = document.getElementById('bal-method').value;
-        const imbalance = AD.num('bal-imbalance') || 100;
+        const imbalance = AD.num('bal-imbalance');
         const balCurrent = AD.num('bal-current') || 100;
 
         document.getElementById('bal-imbalance-val').textContent = imbalance + 'mV';
         document.getElementById('bal-current-val').textContent = balCurrent + 'mA';
 
-        initCells(imbalance);
-
-        // Calculate pack capacity (limited by weakest cell)
-        const minVoltage = Math.min(...cells.map(c => c.voltage));
-        const maxVoltage = Math.max(...cells.map(c => c.voltage));
-        const voltageSpread = (maxVoltage - minVoltage) * 1000;
-
-        // Without balancing, can't charge past weakest cell
-        const effectiveCapacity = method === 'none' ?
-            (1 - imbalance / 400) * 100 : // Reduced capacity
-            100; // Full capacity with balancing
-
-        // Balance time calculation
-        const deltaQ = imbalance * 0.01; // Approximate mAh difference
-        const balanceTime = deltaQ / balCurrent * 3600; // seconds
-
-        // Energy wasted (passive only)
-        const energyWasted = method === 'passive' ?
-            4.0 * balCurrent / 1000 * balanceTime / 3600 : // Wh
-            0;
-
-        let status;
-        if (method === 'none') {
-            status = 'Imbalanced - Capacity limited';
-        } else if (method === 'passive') {
-            status = 'Balancing - Bleeding excess charge';
-        } else {
-            status = 'Balancing - Shuttling charge';
-        }
-
-        document.getElementById('bal-capacity').textContent = effectiveCapacity.toFixed(0) + '%';
-        document.getElementById('bal-time').textContent = method === 'none' ? 'N/A' : (balanceTime / 60).toFixed(0) + ' min';
-        document.getElementById('bal-waste').textContent = method === 'passive' ? (energyWasted * 1000).toFixed(0) + 'mWh' : '0';
+        const half = imbalance / 2000;
+        const cells = [4+half, 4, 4, 4-half].map(voltage => ({voltage}));
+        const maxVoltage = 4+half, minVoltage = 4-half, voltageSpread = imbalance;
+        const deltaQ = imbalance * 3000 / 1200; // mAh from the chosen linear characteristic
+        const usable = 2500 - (method === 'active' ? 0 : deltaQ/2);
+        const minutes = 60 * deltaQ / balCurrent * (method === 'active' ? 0.5 : 1);
+        // Highest cell loses deltaQ at an average 4 V. Two middle cells
+        // each shed deltaQ/2 at an average of 4−half/2 volts.
+        const heat = method === 'passive' ? deltaQ * (8 - half/2) : 0;
+        const status = !imbalance ? 'Cells already equal' : method === 'none' ? 'Limited by lowest cell' :
+            method === 'passive' ? 'Bleed to lowest voltage' : 'Transfer to lowest cell';
+        document.getElementById('bal-capacity').textContent = usable.toFixed(1) + ' mAh';
+        document.getElementById('bal-time').textContent = method === 'none' ? 'N/A' : minutes.toFixed(1) + ' min';
+        document.getElementById('bal-waste').textContent = heat.toFixed(1) + ' mWh';
         document.getElementById('bal-status').textContent = status;
 
         // Draw visualization
@@ -348,9 +323,9 @@
 
             // Color based on voltage
             let fillColor;
-            if (cell.voltage >= maxVoltage - 0.005) {
+            if (imbalance && cell.voltage === maxVoltage) {
                 fillColor = '#f44'; // Highest - needs balance
-            } else if (cell.voltage <= minVoltage + 0.005) {
+            } else if (imbalance && cell.voltage === minVoltage) {
                 fillColor = '#44f'; // Lowest
             } else {
                 fillColor = '#4a4'; // Middle
@@ -375,7 +350,7 @@
             ctx.fillText('Cell ' + (idx + 1), x + cellW/2, y + cellH + 15);
 
             // Draw balancing indicator
-            if (method !== 'none' && cell.voltage >= maxVoltage - 0.005) {
+            if (imbalance && (method === 'passive' ? cell.voltage > minVoltage : method === 'active' && cell.voltage === maxVoltage)) {
                 ctx.fillStyle = method === 'passive' ? '#fa4' : '#4af';
                 ctx.font = '10px monospace';
                 ctx.fillText(method === 'passive' ? '⚡ Bleeding' : '⚡ Shuttling', x + cellW/2, y + 30);
@@ -418,19 +393,19 @@
         ctx.fillStyle = '#888';
         ctx.font = '10px monospace';
 
-        if (method === 'none') {
+        if (!imbalance || method === 'none') {
             ctx.fillText('No balancing active', diagramX + 10, diagramY + 45);
             ctx.fillText('Pack limited by lowest cell', diagramX + 10, diagramY + 60);
-            ctx.fillText('Capacity: ' + effectiveCapacity.toFixed(0) + '%', diagramX + 10, diagramY + 80);
+            ctx.fillText('Usable: ' + usable.toFixed(1) + ' mAh', diagramX + 10, diagramY + 80);
         } else if (method === 'passive') {
             ctx.fillText('Resistor bleeds excess', diagramX + 10, diagramY + 45);
             ctx.fillText('Energy lost as heat', diagramX + 10, diagramY + 60);
             ctx.fillText('Ibal: ' + balCurrent + 'mA', diagramX + 10, diagramY + 80);
-            ctx.fillText('P: ' + (4.0 * balCurrent).toFixed(0) + 'mW per cell', diagramX + 10, diagramY + 95);
+            ctx.fillText('At 4 V: ' + (4.0 * balCurrent).toFixed(0) + ' mW per path', diagramX + 10, diagramY + 95);
         } else {
             ctx.fillText('Capacitor shuttles charge', diagramX + 10, diagramY + 45);
             ctx.fillText('High to low cell transfer', diagramX + 10, diagramY + 60);
-            ctx.fillText('Efficiency: ~90%', diagramX + 10, diagramY + 80);
+            ctx.fillText('Equal charge transferred', diagramX + 10, diagramY + 80);
             ctx.fillText('Ibal: ' + balCurrent + 'mA', diagramX + 10, diagramY + 95);
         }
 
@@ -653,10 +628,10 @@
         ctx.fillText('Balance Resistor:', x + 15, y);
         y += 18;
         ctx.fillStyle = '#fff';
-        ctx.fillText('R = (Vcell - Vtarget) / Ibal', x + 25, y);
+        ctx.fillText('Rpath = Vcell / Ibal', x + 25, y);
         ctx.fillStyle = '#888';
         ctx.font = '10px ui-sans-serif';
-        ctx.fillText('Example: (4.2V - 4.1V) / 0.1A = 1Ω', x + 220, y);
+        ctx.fillText('4.2 V / 0.10 A = 42 Ω', x + 220, y);
 
         y += 25;
         ctx.fillStyle = '#4af';
@@ -664,7 +639,7 @@
         ctx.fillText('Balance Time:', x + 15, y);
         y += 18;
         ctx.fillStyle = '#fff';
-        ctx.fillText('t = ΔQ / Ibal = (ΔV × C_cell) / Ibal', x + 25, y);
+        ctx.fillText('t = ΔQ / Iavg (Ah / A gives hours)', x + 25, y);
 
         y += 25;
         ctx.fillStyle = '#4af';
@@ -690,7 +665,7 @@
         ctx.fillStyle = '#4af';
         ctx.font = '11px monospace';
         y += 45;
-        ctx.fillText('Charge Transferred per Cycle:', x + 15, y);
+        ctx.fillText('Ideal charge per cycle (full settling):', x + 15, y);
         y += 18;
         ctx.fillStyle = '#fff';
         ctx.fillText('ΔQ = Cfly × ΔV', x + 25, y);

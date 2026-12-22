@@ -318,6 +318,10 @@
 
         <div class="canvas-wrap">
             <canvas id="pk-canvas" width="900" height="320"></canvas>
+            <p class="fig-note">At fixed resistance the same voltage curve spans the same fraction
+            of charge, whatever the cell capacity. The time bars below the curve compare the selected
+            cell with a 3 Ah reference under the same load. The scale ends at the runtime of a
+            6 Ah cell. The loaded trace stops at cutoff or loss of a feasible operating point.</p>
         </div>
 
         <div class="kv">
@@ -734,7 +738,11 @@
             // Terminal voltage under a constant-power load: solve
             //   V*(Voc - V)/Rpack = Pload  =>  V^2 - Voc*V + Pload*Rpack = 0
             var disc = voc * voc - 4 * Pload * Rpack;
-            var vt = disc > 0 ? (voc + Math.sqrt(disc)) / 2 : 0;
+            var vt = disc >= 0 ? (voc + Math.sqrt(disc)) / 2 : 0;
+            if (i === 0 && vt <= Vempty) {
+                hitCut = true;
+                cutSoc = 1;
+            }
             socs.push(soc); vocs.push(voc); vterms.push(vt);
 
             if (i > 0 && !hitCut) {
@@ -751,6 +759,7 @@
         if (cutHours >= 1) rtTxt = cutHours.toFixed(2) + ' h';
         else if (cutHours >= 1 / 60) rtTxt = (cutHours * 60).toFixed(0) + ' min';
         else rtTxt = (cutHours * 3600).toFixed(0) + ' s';
+        canvas.runtimeHours = cutHours;
         AD.setText('pk-rt', rtTxt + '   (' + ((1 - cutSoc) * 100).toFixed(0) + '% of capacity used)');
 
         // ---- plot ---------------------------------------------------------
@@ -761,7 +770,7 @@
         AD.drawGrid(ctx, w, h, 10, 8);
 
         var vMax = Vfull * 1.05;
-        var vMin = Math.min(Vempty * 0.85, vterms[vterms.length - 1] * 0.95);
+        var vMin = Vempty * 0.85;
         if (!(vMin < vMax)) vMin = 0;
         var X = function (soc) { return ml + (1 - soc) * pw; };
         var Y = function (v) { return mt + ph - (v - vMin) / (vMax - vMin) * ph; };
@@ -787,10 +796,13 @@
             ctx.restore();
         }
         trace(vocs, TEK.ideal, 1.5);
-        trace(vterms, TEK.ch1, 2);
+        var activePoints = hitCut ? Math.round(N * (1 - cutSoc)) : N+1;
+        var loaded = vterms.slice(0,activePoints);
+        if (activePoints > 0 && hitCut) loaded.push(Vempty);
+        if (loaded.length > 1) trace(loaded, TEK.ch1, 2);
 
         // where it crosses the cutoff
-        if (hitCut && cutSoc > 0) {
+        if (hitCut && cutSoc > 0 && cutSoc < 1) {
             ctx.save();
             ctx.fillStyle = TEK.ref;
             ctx.beginPath();
@@ -831,6 +843,8 @@
                       'state of charge — the constant-power solution has no real root, ' +
                       'which physically means the pack collapses rather than supplying it. ' +
                       'More parallel strings or lower-resistance cells.';
+        } else if (cutSoc === 1) {
+            verdict = 'Terminal voltage starts at or below the cutoff. No usable runtime at this load.';
         } else if (crate > 10) {
             verdict = 'Each cell is at ' + crate.toFixed(1) + 'C. Only pouch cells and ' +
                       'dedicated power cells sustain that, and only briefly. ' +
