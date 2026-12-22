@@ -251,3 +251,44 @@ run(17).exercise((v,t)=>{
     }
     console.log('Module 05 verified',panels.size,'rendered panels');
 }
+
+// Real slider experiments. Check the corners from gain, independent of the
+// root search, and check that the output quantities follow the controls.
+{
+    const turn=(page,id,v)=>{
+        const input=page.el(id); input.value=String(v);
+        for(const f of input._listeners.get('input')||[]) f({target:input});
+    };
+    const p=run(15);
+    for (const u of [1,10,100]) {
+        turn(p,'ce-bypass',u);
+        const {lo,hi,peak}=p.el('bode-canvas').band;
+        const mag=f=>{
+            const c=2*Math.PI*f*1e-6, r=13+1000/100;
+            const bypass=Math.hypot(1/1000,c*u)/Math.hypot(1/1000+1/r,c*u);
+            return (2200/13)*bypass/Math.hypot(1,1/(c*11000))/Math.hypot(1,2*Math.PI*f*1000*(20+2*(1+2200/13))*1e-12);
+        };
+        assert(hi>lo && lo>5000/u && lo<11000/u);
+        for(const f of [lo,hi]) assert(Math.abs(mag(f)*Math.SQRT2-peak)<1e-5);
+    }
+    const wb=run(24);
+    for (const m of [0,.15,.4,.7]) {
+        turn(wb,'wb-peaking',m);
+        const x=parseFloat(wb.el('wb-improvement').textContent);
+        assert(Math.abs(Math.hypot(1,m*x)/Math.hypot(1-m*x*x,x)-Math.SQRT1_2)<.005);
+    }
+    const sp=run(27);
+    turn(sp,'sp-bf',50);
+    assert.equal(parseFloat(sp.el('sp-ib').textContent),20);
+    turn(sp,'sp-bf',500);
+    assert.equal(parseFloat(sp.el('sp-ib').textContent),2);
+    const hc=run(26);
+    turn(hc,'hc-ic',50);
+    assert.equal(hc.el('hc-ft').textContent,'100%');
+    const ef=run(23);
+    for(const b of [50,150,400]) {
+        turn(ef,'ef-beta',b);
+        assert(Math.abs(ef.el('ef-zout').lowResistance-(26/+ef.el('ef-ic').value + +ef.el('ef-rs').value/b))<1e-8);
+    }
+    console.log('BJT slider models and -3 dB crossings checked.');
+}

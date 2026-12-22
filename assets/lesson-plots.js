@@ -1220,10 +1220,22 @@
             names('Two cycles · below the centre line power returns to the source.');
             break;
         }
+        case '5-2-ds-canvas': {
+                if (w<600) { chart({dw:W/2}); chart({x:W/2,dw:W/2}); }
+                else chart();
+                // Same normalized distortion at any bias. Compare absolute current.
+                const bias=10**number('ds-ic'),ref=10**sample('ds-ic');
+                const a=number('ds-amp')*.001/(1.380649e-23*300.15/1.602176634e-19);
+                const top=1.1*Math.max(bias,ref)*Math.exp(a);
+                const wave=(v,x)=>1-v*Math.exp(a*Math.cos(2*Math.PI*x))/top;
+                keyRows([{t:'Collector current · one cycle · 0 to '+fmt(top,'A')},
+                    {t:fmt(bias,'A')+' bias',c:cyan},{t:'1 mA bias · dashed',c:green}]);
+                series(148,[curve(green,x=>wave(ref,x),true),curve(cyan,x=>wave(bias,x))]);
+                return true;
+            }
         case '1-4-miller-canvas':
         case '3-3-pm-canvas':
         case '4-1-pn-canvas':
-        case '5-2-ds-canvas':
         case '2-8-sh-canvas':
         case '2-9-v2i-canvas':
         case '10-1-coupling-canvas':

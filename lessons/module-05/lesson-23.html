@@ -115,7 +115,8 @@
     </div>
 
     <div class="card">
-        <h3>Output Impedance vs Frequency</h3>
+        <h3>Loaded output impedance vs frequency</h3>
+    <p>At low frequency the output looks like R = r<sub>e</sub> + R<sub>s</sub>/β. Raise β to lower that floor. This illustrative model puts R and the effective inductance in series, with the load capacitance across both. The dashed line marks the ideal LC frequency. A high Q suggests ringing but cannot establish instability.</p>
         <div class="canvas-wrap">
             <canvas id="ef-zout" width="980" height="280"></canvas>
         </div>
@@ -342,13 +343,13 @@
         // Risk assessment
         const riskEl = document.getElementById('ef-risk');
         if (q > 5) {
-            riskEl.textContent = 'HIGH - Will oscillate!';
+            riskEl.textContent = 'High Q · strong ringing possible';
             riskEl.style.color = '#fb7185';
         } else if (q > 2) {
-            riskEl.textContent = 'MODERATE - May ring';
+            riskEl.textContent = 'Moderate Q · may ring';
             riskEl.style.color = '#fbbf24';
         } else {
-            riskEl.textContent = 'LOW - Stable';
+            riskEl.textContent = 'Low Q · well damped';
             riskEl.style.color = '#34d399';
         }
 
@@ -397,38 +398,35 @@
             ctx.stroke();
         }
 
-        // Calculate and plot |Zout| vs frequency
-        const zoutLf = re + rs / 150;  // Low-freq baseline
+        // Magnitude of (R + jωL) in parallel with C.
+            const resistance = re + rs / beta;
+            canvas.lowResistance = resistance;
+            const points = Array.from({length:601}, (_,i)=>fMin*(fMax/fMin)**(i/600));
+            if (fres > fMin && fres < fMax) {
+                for (let i=-100; i<=100; i++) {
+                    const f = fres * (1+i/500);
+                    if (f>fMin && f<fMax) points.push(f);
+                }
+            }
+            ctx.strokeStyle = TEK.ch1;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            points.sort((a,b)=>a-b).forEach((f,i)=>{
+                const omega = 2*Math.PI*f;
+                const z = Math.hypot(resistance,omega*leff)
+                    / Math.hypot(1-omega*omega*leff*cl,omega*cl*resistance);
+                const y = zToY(Math.max(zMin,Math.min(zMax,z)));
+                if (i) ctx.lineTo(fToX(f),y);
+                else ctx.moveTo(fToX(f),y);
+            });
+            ctx.stroke();
+            ctx.fillStyle = '#c0d2e8';
+            ctx.textAlign = 'right';
+            ['1','10','100','1k','10k'].forEach((v,i)=>ctx.fillText(v,margin.left-6,zToY(10**i)+3));
+            ctx.textAlign = 'center';
+            ['1k','10k','100k','1M','10M','100M','1G'].forEach((v,i)=>ctx.fillText(v,fToX(10**(i+3)),h-21));
 
-        ctx.strokeStyle = TEK.ch1;
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-
-        let first = true;
-        for (let exp = 3; exp <= 9; exp += 0.02) {
-            const f = Math.pow(10, exp);
-            const omega = 2 * Math.PI * f;
-
-            // Simplified Zout model: resistive + inductive at HF
-            const xl = omega * leff;
-            const xc = 1 / (omega * cl);
-
-            // Parallel resonance with CL
-            const zMag = Math.sqrt(zoutLf * zoutLf + xl * xl);
-
-            // At resonance, impedance peaks then falls
-            const dampedZ = zMag / Math.sqrt(1 + Math.pow((f - fres) / (fres / 5), 2) * 0.1);
-
-            const x = fToX(f);
-            const y = zToY(Math.max(zMin, Math.min(zMax, dampedZ)));
-
-            if (first) { ctx.moveTo(x, y); first = false; }
-            else ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-
-        // Mark resonance
-        if (fres > fMin && fres < fMax) {
+            if (fres > fMin && fres < fMax) {
             ctx.strokeStyle = TEK.ch2;
             ctx.setLineDash([5, 5]);
             ctx.beginPath();
@@ -455,7 +453,7 @@
         ctx.fillStyle = TEK.ch1;
         ctx.fillText('|Zout|', w - 100, 30);
         ctx.fillStyle = TEK.ch2;
-        ctx.fillText('fres: ' + AD.fmtUnit(fres, 'Hz'), w - 100, 50);
+        ctx.fillText('LC frequency ' + AD.fmtUnit(fres, 'Hz'), w - 100, 50);
     }
 
     // Bind events

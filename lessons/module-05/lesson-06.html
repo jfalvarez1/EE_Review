@@ -89,7 +89,7 @@
 
     <div class="card">
         <h3>Waveform Visualization</h3>
-        <p>See the input and output waveforms. Notice the phase inversion and clipping behavior.</p>
+        <p>The output inverts. Change the input level or target gain to see clipping. Changing bias current or β redesigns the resistors above to keep the same target gain. R1 connects to the supply and R2 to ground. This estimate assumes emitter current ≈ collector current.</p>
 
         <div class="controls">
             <div class="c4">
@@ -446,10 +446,10 @@
 
         // Bias resistor design: R1||R2 = 0.1 * beta * RE
         const rThev = 0.1 * beta * (reExt > 0 ? reExt : 100);
-        // VB = VCC * R2/(R1+R2), and R1||R2 = rThev
-        // Solving: R2 = rThev * VCC / VB, R1 = rThev * VCC / (VCC - VB)
-        const r2 = rThev * vcc / vb;
-        const r1 = rThev * vcc / (vcc - vb);
+        // The divider must also supply the DC base current.
+        const unloaded = vb + ic / beta * rThev;
+        const r1 = rThev * vcc / unloaded;
+        const r2 = rThev * vcc / (vcc - unloaded);
 
         // Actual gain
         const actualGain = rc / (reExt + re);
@@ -477,7 +477,7 @@
         document.getElementById('ce-vin-val').textContent = (vinAmplitude * 1000).toFixed(0) + 'mV';
         document.getElementById('ce-freq-val').textContent = (freq / 1000).toFixed(1) + 'kHz';
 
-        const { vcc, vc, actualGain } = designParams;
+        const { vcc, vc, ve, actualGain } = designParams;
         if (!vcc) return;
 
         // Generate waveforms
@@ -498,8 +498,10 @@
 
         // Apply clipping at supply rails and saturation
         const headroomHigh = vcc - vc; // How much VC can rise
-        const headroomLow = vc - 0.3; // How much VC can drop (saturation ~0.3V)
+        // As IC rises, VE rises by RE/RC times the drop at the collector.
+        const headroomLow = Math.max(0, (vc - ve - 0.3) / (1 + designParams.reExt / designParams.rc));
         const vout = voutIdeal.map(v => {
+            if (!headroomLow) return 0;
             if (v > headroomHigh) return headroomHigh;
             if (v < -headroomLow) return -headroomLow;
             return v;
@@ -530,8 +532,8 @@
         // Update status
         const measuredGain = Math.max(...vout.map(Math.abs)) / vinAmplitude;
         document.getElementById('ce-actual-gain').textContent = actualGain.toFixed(1) + '×';
-        document.getElementById('ce-swing').textContent = AD.fmtUnit(Math.max(...vout.map(Math.abs)) * 2, 'V') + ' pk-pk';
-        document.getElementById('ce-status').textContent = isClipping ? 'CLIPPING!' : 'Linear';
+        document.getElementById('ce-swing').textContent = headroomLow ? AD.fmtUnit(Math.max(...vout) - Math.min(...vout), 'V') + ' pk-pk' : 'No linear bias';
+        document.getElementById('ce-status').textContent = !headroomLow ? 'No headroom · raise target gain' : isClipping ? 'CLIPPING!' : 'Linear';
         document.getElementById('ce-status').style.color = isClipping ? 'var(--bad)' : 'var(--ok)';
 
         // Labels

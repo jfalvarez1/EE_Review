@@ -99,7 +99,7 @@
                 <div class="v mono" id="wb-f3db-bare">-</div>
             </div>
             <div class="box">
-                <div class="k">Optimal L</div>
+                <div class="k">Selected L</div>
                 <div class="v mono" id="wb-l-opt">-</div>
             </div>
             <div class="box">
@@ -118,7 +118,7 @@
         <div class="canvas-wrap">
             <canvas id="wb-bode" width="980" height="280"></canvas>
         </div>
-        <p class="muted">Yellow: Without peaking | Blue: With optimal shunt peaking | Green: Overpeak (ringing)</p>
+        <p class="muted">The frequency axis stays fixed. Increasing R or C shifts all three curves left. The factor m = L/(R²C) sets the shape. The −3 dB crossing is relative to the DC gain. At m = 0 the selected and bare curves coincide.</p>
     </div>
 
     <div class="card">
@@ -299,11 +299,13 @@
         // Bandwidth without peaking
         const f3dbBare = 1 / (2 * Math.PI * rc * cl);
 
-        // Optimal inductor for shunt peaking: L = m * R² * C
+        // Selected inductor for shunt peaking: L = m * R² * C
         const lOpt = m * rc * rc * cl;
 
         // Bandwidth improvement factor (approximately 1.7 for m = 0.4)
-        const bwFactor = 1 + m * 1.75;
+        // |(1 + jmx)/(1 − mx² + jx)|² = 1/2 at x = f/f3dbBare.
+        const b = 1 - 2*m - 2*m*m;
+        const bwFactor = Math.sqrt(2 / (b + Math.hypot(b, 2*m)));
         const f3dbPeaked = f3dbBare * bwFactor;
 
         // Update results
@@ -314,131 +316,54 @@
 
         // Plot frequency response
         if (ctx) {
-            plotBode(rc, cl, m, f3dbBare);
+            plotBode(m, f3dbBare);
         }
     }
 
-    function plotBode(rc, cl, m, f3dbBare) {
+    function plotBode(m, f3dbBare) {
         const w = canvas.width, h = canvas.height;
-        const margin = { left: 60, right: 20, top: 20, bottom: 40 };
-        const plotW = w - margin.left - margin.right;
-        const plotH = h - margin.top - margin.bottom;
-
-        // Clear
-        ctx.fillStyle = '#0d1117';
-        ctx.fillRect(0, 0, w, h);
-
-        const fMin = f3dbBare / 100, fMax = f3dbBare * 100;
-        const dbMin = -30, dbMax = 10;
-
-        function fToX(f) {
-            return margin.left + (Math.log10(f / fMin) / Math.log10(fMax / fMin)) * plotW;
-        }
-        function dbToY(db) {
-            return margin.top + plotH - ((db - dbMin) / (dbMax - dbMin)) * plotH;
-        }
-
-        // Grid
-        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
-        for (let db = dbMin; db <= dbMax; db += 10) {
-            const y = dbToY(db);
-            ctx.beginPath();
-            ctx.moveTo(margin.left, y);
-            ctx.lineTo(margin.left + plotW, y);
-            ctx.stroke();
-        }
-
-        // 0dB line
-        ctx.strokeStyle = 'rgba(255,255,255,0.25)';
-        ctx.beginPath();
-        ctx.moveTo(margin.left, dbToY(0));
-        ctx.lineTo(margin.left + plotW, dbToY(0));
-        ctx.stroke();
-
-        // -3dB line
-        ctx.setLineDash([5, 5]);
-        ctx.beginPath();
-        ctx.moveTo(margin.left, dbToY(-3));
-        ctx.lineTo(margin.left + plotW, dbToY(-3));
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        const omega3db = 2 * Math.PI * f3dbBare;
-
-        // Without peaking (yellow) - simple RC rolloff
-        ctx.strokeStyle = TEK.ch1;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        for (let exp = Math.log10(fMin); exp <= Math.log10(fMax); exp += 0.02) {
-            const f = Math.pow(10, exp);
-            const omega = 2 * Math.PI * f;
-            const h = 1 / Math.sqrt(1 + Math.pow(omega / omega3db, 2));
-            const db = 20 * Math.log10(h);
-            const x = fToX(f);
-            const y = dbToY(db);
-            if (exp === Math.log10(fMin)) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-
-        // With optimal peaking (blue)
-        const lOpt = m * rc * rc * cl;
-        ctx.strokeStyle = TEK.ch2;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        for (let exp = Math.log10(fMin); exp <= Math.log10(fMax); exp += 0.02) {
-            const f = Math.pow(10, exp);
-            const omega = 2 * Math.PI * f;
-            // Shunt peaking transfer function (simplified)
-            const s = omega;
-            const wL = omega * lOpt;
-            const zL = Math.sqrt(rc * rc + wL * wL);
-            const h = zL / (rc * Math.sqrt(1 + Math.pow(omega * rc * cl, 2)));
-            const db = 20 * Math.log10(Math.min(h, 2));
-            const x = fToX(f);
-            const y = dbToY(db);
-            if (exp === Math.log10(fMin)) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-
-        // Overpeaked (green) - m = 0.7
-        const mOver = 0.7;
-        const lOver = mOver * rc * rc * cl;
-        ctx.strokeStyle = TEK.ch3;
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([3, 3]);
-        ctx.beginPath();
-        for (let exp = Math.log10(fMin); exp <= Math.log10(fMax); exp += 0.02) {
-            const f = Math.pow(10, exp);
-            const omega = 2 * Math.PI * f;
-            const wL = omega * lOver;
-            const zL = Math.sqrt(rc * rc + wL * wL);
-            const h = zL / (rc * Math.sqrt(1 + Math.pow(omega * rc * cl, 2)));
-            const db = 20 * Math.log10(Math.min(h, 3));
-            const x = fToX(f);
-            const y = dbToY(db);
-            if (exp === Math.log10(fMin)) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        // Labels
-        ctx.fillStyle = 'rgba(255,255,255,0.8)';
-        ctx.font = '11px ui-sans-serif';
+        const X = d => 68 + (w-93)*d/5;
+        const Y = db => 20 + (h-65)*(10-db)/50;
+        ctx.clearRect(0,0,w,h);
+        ctx.fillStyle = '#c0d2e8';
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = '#304358';
+        ctx.textAlign = 'center';
+        ['100k','1M','10M','100M','1G','10G'].forEach((v,i)=>{
+            ctx.beginPath(); ctx.moveTo(X(i),Y(10)); ctx.lineTo(X(i),Y(-40)); ctx.stroke();
+            ctx.fillText(v,X(i),h-27);
+        });
+        ctx.fillText('Frequency (Hz)',w/2,h-10);
         ctx.textAlign = 'right';
-        for (let db = dbMin; db <= dbMax; db += 10) {
-            ctx.fillText(db + 'dB', margin.left - 8, dbToY(db) + 4);
+        for(let db=-40; db<=10; db+=10) {
+            ctx.beginPath(); ctx.moveTo(X(0),Y(db)); ctx.lineTo(X(5),Y(db)); ctx.stroke();
+            ctx.fillText(String(db),60,Y(db)+3);
         }
-
         ctx.textAlign = 'left';
-        ctx.fillStyle = TEK.ch1;
-        ctx.fillText('No peaking', w - 120, 30);
-        ctx.fillStyle = TEK.ch2;
-        ctx.fillText('Optimal peaking', w - 120, 50);
-        ctx.fillStyle = TEK.ch3;
-        ctx.fillText('Overpeaked', w - 120, 70);
+        ctx.strokeStyle = ctx.fillStyle = '#9bb1cd';
+        ctx.setLineDash([3,5]);
+        ctx.beginPath(); ctx.moveTo(X(0),Y(-3.0103)); ctx.lineTo(X(5),Y(-3.0103)); ctx.stroke();
+        ctx.fillText('Relative gain (dB) · −3 dB guide',70,15);
+        for(const [k,color,dash,name] of [
+            [0,TEK.ch1,[7,4],'Bare RC'],
+            [.8,TEK.ch3,[2,4],'Overpeaked · m = 0.8'],
+            [m,TEK.ch2,[],'Selected · m = '+m.toFixed(2)]
+        ]) {
+            ctx.fillStyle = ctx.strokeStyle = color;
+            ctx.lineWidth = 2.3;
+            ctx.setLineDash(dash);
+            ctx.beginPath();
+            for(let i=0;i<=500;i++) {
+                const x = 10**(5+i/100)/f3dbBare;
+                const db = 20*Math.log10(Math.hypot(1,k*x)/Math.hypot(1-k*x*x,x));
+                if (db < -40) break;
+                if (i) ctx.lineTo(X(i/100),Y(db));
+                else ctx.moveTo(X(0),Y(db));
+            }
+            ctx.stroke();
+            ctx.fillText(name,400+(dash.length===0?340:k===.8?130:0),15);
+        }
+        ctx.setLineDash([]);
     }
 
     [rcEl, clEl, peakingEl].forEach(el => el.addEventListener('input', update));
@@ -532,8 +457,8 @@
                   why: 'Without the inductor the corner is 1/(2&pi; &times; 1&nbsp;k &times; 10&nbsp;pF) = ' +
                        '15.9&nbsp;MHz. With m = L/(R<sub>C</sub>&sup2;C<sub>L</sub>) = 0.41 the inductor holds the ' +
                        'collector impedance up as the capacitor pulls it down, and the corner moves ' +
-                       'to 1.72 &times; 15.9 = 27.4&nbsp;MHz with the response flat to within 0.1&nbsp;dB ' +
-                       'below it. <strong>That is the maximally flat case</strong>; more inductance ' +
+                       'to 1.72 &times; 15.9 = 27.3&nbsp;MHz. The passband has no gain peak. ' +
+                       '<strong>Maximum flatness occurs near m = 0.414</strong>. A little more inductance ' +
                        'buys more bandwidth at the price of a bump.' }
             ],
             experiments: [
@@ -541,14 +466,14 @@
                   expect: 'The midband is unchanged and the corner falls to <strong>15.9 MHz</strong>.',
                   why: 'The bare RC: 1/(2&pi; &times; 1&nbsp;k &times; 10&nbsp;pF). Everything above it was the inductor.' },
                 { action: 'Set LP to 8 µH (m = 0.8).',
-                  expect: 'The response <strong>peaks by about 0.9 dB</strong> near 20 MHz and the ' +
-                          'corner reaches about 30 MHz.',
+                  expect: 'The response <strong>peaks by about 2.1 dB</strong> near 14 MHz and the ' +
+                          'corner reaches about 29 MHz.',
                   why: 'Past m &asymp; 0.41 the inductor overshoots: it holds the impedance up ' +
                        'harder than the capacitor pulls it down over a band, and that band is a ' +
-                       'bump. Another 10% of bandwidth for a decibel of ripple and ringing on a ' +
+                       'bump. About 7% more bandwidth for 2 dB of peaking and ringing on a ' +
                        'step &mdash; the trade every peaked amplifier makes somewhere.' },
                 { action: 'Set CL to 22 pF, leaving LP at 4.1 µH.',
-                  expect: 'The corner falls to <strong>about 9.4 MHz</strong>.',
+                  expect: 'The corner falls to <strong>about 9.2 MHz</strong>.',
                   why: 'The bare corner is now 7.2&nbsp;MHz, and m has fallen to 4.1&nbsp;&micro;H/(1&nbsp;k&sup2; ' +
                        '&times; 22&nbsp;pF) = 0.19, which is only a 1.3&times; extension. The inductor ' +
                        'was chosen for one load capacitance; change the load and it is the wrong ' +
