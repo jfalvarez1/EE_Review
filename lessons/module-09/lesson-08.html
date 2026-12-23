@@ -2,25 +2,25 @@
 <div class="lesson-content" data-module="9" data-lesson="8">
     <div class="card">
         <h2>Clock Distribution Networks</h2>
-        <p>Distributing a clean clock signal across a PCB or system while maintaining signal integrity is critical for reliable digital operation. This lesson covers clock buffer selection, tree topologies, and skew management.</p>
+        <p>A board works at 100 MHz. You add 80 mm of copper to one clock route, and it starts dropping bits. Even at 10 MHz it still fails. Which edge matters, and why can slowing the clock leave the problem untouched?</p>
 
         <div class="kv">
             <div class="box">
                 <h4>Key Challenges</h4>
                 <ul>
-                    <li><strong>Skew:</strong> Arrival time differences</li>
-                    <li><strong>Jitter accumulation:</strong> Each stage adds</li>
-                    <li><strong>Signal integrity:</strong> Reflections, crosstalk</li>
-                    <li><strong>EMI:</strong> Clock is prime radiator</li>
+                    <li><strong>Skew</strong> between clock arrivals</li>
+                    <li><strong>Jitter</strong> in the timing of successive edges</li>
+                    <li><strong>Signal integrity</strong> under reflections and crosstalk</li>
+                    <li><strong>Interference</strong> from fast clock edges</li>
                 </ul>
             </div>
             <div class="box">
                 <h4>Design Goals</h4>
                 <ul>
-                    <li><strong>Matched delays:</strong> Equal path lengths</li>
-                    <li><strong>Low additive jitter:</strong> Clean buffers</li>
-                    <li><strong>Proper termination:</strong> Match Z0</li>
-                    <li><strong>Controlled edges:</strong> Balance SI/EMI</li>
+                    <li><strong>Matched delays</strong> including buffers and loads</li>
+                    <li><strong>Low additive jitter</strong> from buffers</li>
+                    <li><strong>Termination</strong> matched to trace impedance</li>
+                    <li><strong>Edge rates</strong> fast enough for reliable switching</li>
                 </ul>
             </div>
         </div>
@@ -29,8 +29,8 @@
     <div class="card">
         <h3>Clock Tree Topologies</h3>
 
-        <div data-study="9-8-1">
-            <p>The middle dot is the distribution point. Each square is a receiver. The drawing compares routing geometry, not copper lengths on a specific board.</p>
+        <div data-study="9-8-1" data-clear-navigation>
+            <p>The gold dot is the distribution point. Each square is a receiver. Blue dots mark branches. These sketches show routing geometry. Actual delays depend on the board stackup and loads.</p>
             <div class="ga-panels" style="--ga-min:325px;--ga-cols:1">
                 <figure class="ga-panel">
                     <div id="study-9-8-1-1"></div>
@@ -80,23 +80,60 @@
 
     <div class="card">
         <h3>Skew Calculator</h3>
-        <div class="controls">
-            <label>Trace length 1: <input type="text" id="skew-l1" value="100" style="width:60px;"> mm</label>
-            <label>Trace length 2: <input type="text" id="skew-l2" value="105" style="width:60px;"> mm</label>
-            <label>Propagation delay: <input type="text" id="skew-tpd" value="170" style="width:60px;"> ps/in</label>
-            <label>Clock frequency: <input type="text" id="skew-freq" value="100M" style="width:70px;"> Hz</label>
-            <label>Setup time: <input type="text" id="skew-tsu" value="500" style="width:60px;"> ps</label>
-            <label>Hold time: <input type="text" id="skew-th" value="200" style="width:60px;"> ps</label>
-            <button onclick="calculateSkew()">Calculate</button>
-        </div>
-        <div id="skew-results" class="results"></div>
+        <p>Two registers share a rising-edge clock. Trace 1 feeds the sender. Trace 2 feeds the receiver. <strong>Skew</strong> is the receiving clock delay minus the sending clock delay. A positive value means the receiving edge comes later.</p>
+        <p>For <strong>setup</strong>, the new bit must reach the receiver early enough before its next edge. For <strong>hold</strong>, the old bit must stay put long enough after its current edge. The time left over in each test is its <strong>slack</strong>.</p>
+
+        <section class="response-lab" data-keep-signal-lab data-clear-navigation aria-label="Calculate setup and hold slack from two clock routes">
+            <div class="lab-header">Calculated timing
+                <div><button type="button" id="skew-swap">Swap lengths</button><button type="button" id="skew-reset">Reset</button></div>
+            </div>
+            <p>Type 180 mm for the receiver or move its slider. Which test fails? Swap the lengths and compare. Each bar starts at zero. A red bar to the left means a timing violation. An arrow means the value exceeds the fixed scale.</p>
+            <div class="lab-drawing" id="skew-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="skew-l1">Sender (mm)</label>
+                    <input id="skew-l1" type="text" inputmode="decimal" value="100" style="grid-column:2;width:68px">
+                    <input type="range" id="skew-range1" aria-label="Sender trace in millimeters" min="0" max="400" step="0.1" value="100"></div>
+                <div><label for="skew-l2">Receiver (mm)</label>
+                    <input id="skew-l2" type="text" inputmode="decimal" value="105" style="grid-column:2;width:68px">
+                    <input type="range" id="skew-range2" aria-label="Receiver trace in millimeters" min="0" max="400" step="0.1" value="105"></div>
+            </div>
+            <p class="lab-result" id="skew-status" aria-live="polite"></p>
+            <details>
+                <summary>Clock, data delays and uncertainty</summary>
+                <p>Both routes use the same delay per inch. Include the sending register’s clock-to-output time, logic and data trace in each data delay. Extra skew is a bound in either direction, such as a buffer’s output skew. Use zero to isolate routing.</p>
+                <div class="controls" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))">
+                    <label class="skew-field">Clock (Hz, 100M = 100 MHz)<input type="text" id="skew-freq" value="100M"></label>
+                    <label class="skew-field">Trace delay (ps/in)<input type="text" id="skew-tpd" value="170"></label>
+                    <label class="skew-field">Setup time (ps)<input type="text" id="skew-tsu" value="500"></label>
+                    <label class="skew-field">Hold time (ps)<input type="text" id="skew-th" value="200"></label>
+                    <label class="skew-field">Shortest data delay (ps)<input type="text" id="skew-dmin" value="500"></label>
+                    <label class="skew-field">Longest data delay (ps)<input type="text" id="skew-dmax" value="9200"></label>
+                    <label class="skew-field">Extra skew bound (±ps)<input type="text" id="skew-bound" value="0"></label>
+                </div>
+            </details>
+            <div id="skew-results"></div>
+            <details><summary>Check your prediction</summary>
+                <p>With the original 100 MHz clock and a 100 mm sender trace, 80 mm of extra receiver routing costs 80 × 170 / 25.4 ≈ 535.4 ps. Hold slack falls to 500 − 535.4 − 200 = −235.4 ps. Change the clock to 10M. Hold still fails because it compares two arrivals of the <em>same</em> clock edge.</p>
+                <p>Return to 100M and swap the traces. The receiver now clocks early. Setup slack falls to 10,000 − 535.4 − 500 − 9,200 = −235.4 ps.</p>
+            </details>
+        </section>
+
+        <h4>Derive the routing limits</h4>
+        <p>Set time zero at the sending edge. Let <strong>T</strong> be one period, <strong>s</strong> the signed trace skew and <strong>B</strong> the extra skew bound. Actual skew can range from s − B to s + B. Use the earliest receiving edge for setup and the latest for hold.</p>
+        <ul>
+            <li><strong>Setup slack</strong> = T + s − B − setup time − longest data delay.</li>
+            <li><strong>Hold slack</strong> = shortest data delay − s − B − hold time.</li>
+        </ul>
+        <p>Requiring both slacks to be nonnegative sets a lower limit on s from setup and an upper limit from hold. At reset those limits are 9,200 + 500 − 10,000 = −300 ps and 500 − 200 = +300 ps. Divide by 170 ps/in and multiply by 25.4 mm/in for a length difference of about ±44.8 mm. Add a 100 ps bound and the range shrinks to ±200 ps, about ±29.9 mm.</p>
+        <p><strong>Model limits.</strong> This single-cycle example assumes one clock source and constant trace velocity. For a board review, use actual stackup delays, clock and data corners, load mismatch and jitter budgets. Check the next path too. Delaying a register’s clock also delays its launch.</p>
+        <p>Compare the <a href="#module-32/lesson-8">data arrival window in lesson 32-8</a> with the <a href="https://www.mathworks.com/help/signal-integrity/ug/synchronous-interface-timing.html" target="_blank" rel="noopener noreferrer">MathWorks board timing equations</a>.</p>
     </div>
 
     <div class="card">
         <h3>Termination Strategies</h3>
 
-        <div data-study="9-8-2">
-            <p>TX is the driver and RX the receiver. Z₀ is the trace impedance. These ideal single-ended examples assume a 50 Ω trace.</p>
+        <div data-study="9-8-2" data-clear-navigation>
+            <p>TX is the driver and RX the receiver. Z₀ is the trace impedance. The zigzag is a resistor, the dot a connected branch and the stacked lines the ground reference. These ideal single-ended examples assume a 50 Ω trace.</p>
             <div class="ga-panels" style="--ga-min:325px;--ga-cols:2">
                 <figure class="ga-panel">
                     <div id="study-9-8-2-1"></div>
@@ -145,135 +182,123 @@
         </script>
     </div>
 
-    <div class="card">
-        <h3>Common Clock Buffer ICs</h3>
-        <table class="data-table">
-            <tr>
-                <th>Part Number</th>
-                <th>Fanout</th>
-                <th>Max Freq</th>
-                <th>Additive Jitter</th>
-                <th>Skew</th>
-            </tr>
-            <tr>
-                <td>CDCLVD1208</td>
-                <td>1:8 LVDS</td>
-                <td>400MHz</td>
-                <td>150fs</td>
-                <td>&lt;50ps</td>
-            </tr>
-            <tr>
-                <td>SY89295U</td>
-                <td>1:4 LVPECL</td>
-                <td>2.5GHz</td>
-                <td>100fs</td>
-                <td>&lt;15ps</td>
-            </tr>
-            <tr>
-                <td>LMK00304</td>
-                <td>1:4 LVDS/CMOS</td>
-                <td>800MHz</td>
-                <td>250fs</td>
-                <td>&lt;75ps</td>
-            </tr>
-            <tr>
-                <td>CDCV304</td>
-                <td>1:4 LVCMOS</td>
-                <td>200MHz</td>
-                <td>2ps</td>
-                <td>&lt;100ps</td>
-            </tr>
-            <tr>
-                <td>PI6C49X0204</td>
-                <td>1:4 PCIe</td>
-                <td>100MHz</td>
-                <td>1ps</td>
-                <td>&lt;50ps</td>
-            </tr>
-        </table>
+    <div class="card" data-clear-navigation>
+        <h3>Choosing a clock buffer</h3>
+        <p>A fanout buffer sends one selected clock to several outputs. Start with the receiver’s signaling standard. A single-ended LVCMOS receiver senses voltage relative to ground. A differential LVDS receiver senses the voltage difference across a pair. Then check the output skew limit for the supply, loading and output type you intend to use.</p>
+        <ul>
+            <li><a href="https://www.ti.com/lit/ds/symlink/cdclvd1208.pdf#page=5" target="_blank" rel="noopener noreferrer">TI CDCLVD1208</a> selects one of two inputs and drives eight LVDS pairs up to 800 MHz. The maximum skew between outputs is 45 ps. Between separate parts the limit is 600 ps.</li>
+            <li><a href="https://www.ti.com/lit/ds/symlink/lmk00304.pdf#page=13" target="_blank" rel="noopener noreferrer">TI LMK00304</a> has four configurable differential outputs. The data sheet lists 50 ps maximum between equally loaded outputs of the same type at the same supply and temperature. A separate LVCMOS reference output has different timing.</li>
+            <li><a href="https://www.ti.com/lit/ds/symlink/cdcv304.pdf#page=5" target="_blank" rel="noopener noreferrer">TI CDCV304</a> drives four single-ended outputs up to 200 MHz. With equal 10 pF loads, maximum output skew is 100 ps at nominal 3.3 V and 150 ps at nominal 2.5 V. Try each limit as the extra skew bound above.</li>
+            <li><a href="https://www.diodes.com/datasheet/download/PI6C49X0204B-A.pdf#page=5" target="_blank" rel="noopener noreferrer">PI6C49X0204B-A</a> is a four-output LVCMOS/LVTTL buffer rated up to 200 MHz. At 3.3 V the maximum output skew is 45 ps with equal loads. Check the full suffix when selecting a device.</li>
+        </ul>
+        <p><strong>Adjusting one path?</strong> The <a href="https://www.microchip.com/content/dam/mchp/documents/OTH/ProductDocuments/DataSheets/sy89295u.pdf" target="_blank" rel="noopener noreferrer">SY89295U</a> is a programmable delay line. Its 10 ps programming step describes how finely you can change the delay. It does not specify matching between clock outputs.</p>
+        <p><strong>Skew and jitter answer different questions.</strong> Skew compares two clock arrivals. Jitter tracks variation over time. For example, the CDCV304 data sheet lists typical additive jitter of 56 fs RMS at 125 MHz over 12 kHz to 20 MHz at 3.3 V. Compare jitter values over the same frequency band. A root-mean-square value alone cannot bound worst-case skew.</p>
     </div>
 
     <div class="card">
-        <div id="exercise-container"></div>
+        <div id="exercise-container" data-clear-navigation></div>
     </div>
 
     <script>
     (function() {
-        function calculateSkew() {
-            const l1 = AD.num('skew-l1') || 100;
-            const l2 = AD.num('skew-l2') || 105;
-            const tpd = AD.num('skew-tpd') || 170; // ps/inch
-            const freq = AD.num('skew-freq') || 100e6;
-            const tsu = AD.num('skew-tsu') || 500; // ps
-            const th = AD.num('skew-th') || 200; // ps
+        const field = name => document.getElementById('skew-' + name);
+        const names = ['l1','l2','tpd','freq','tsu','th','dmin','dmax','bound'];
+        const routes = [['l1','range1'],['l2','range2']];
+        const fixed = value => (value !== 0 && (Math.abs(value) < 0.05 || Math.abs(value) >= 1e7))
+            ? value.toExponential(2) : value.toFixed(1);
+        const signed = value => (value > 0 ? '+' : '') + fixed(value);
+        const interval = (lo,hi,unit) => lo > hi ? 'None' : signed(lo) + ' to ' + signed(hi) + ' ' + unit;
 
-            // Convert mm to inches
-            const l1_in = l1 / 25.4;
-            const l2_in = l2 / 25.4;
-
-            // Calculate delays
-            const delay1 = l1_in * tpd; // ps
-            const delay2 = l2_in * tpd; // ps
-
-            // Skew
-            const skew = Math.abs(delay2 - delay1); // ps
-
-            // Clock period
-            const period = 1e12 / freq; // ps
-
-            // Timing budget
-            const dataWindow = period - tsu - th; // Available data valid window
-            const skewBudget = dataWindow * 0.2; // Typically 20% of window for skew
-
-            // Check if skew is acceptable
-            const skewOK = skew < skewBudget;
-
-            // Length matching required
-            const lengthDiff = Math.abs(l2 - l1);
-            const maxLengthDiff = skewBudget / tpd * 25.4; // mm
-
-            let html = '<h4>Delay Analysis</h4>';
-            html += '<table class="data-table">';
-            html += '<tr><td>Path 1 delay</td><td>' + delay1.toFixed(1) + ' ps</td></tr>';
-            html += '<tr><td>Path 2 delay</td><td>' + delay2.toFixed(1) + ' ps</td></tr>';
-            html += '<tr><td>Skew (difference)</td><td><strong>' + skew.toFixed(1) + ' ps</strong></td></tr>';
-            html += '</table>';
-
-            html += '<h4>Timing Budget</h4>';
-            html += '<table class="data-table">';
-            html += '<tr><td>Clock period</td><td>' + period.toFixed(1) + ' ps</td></tr>';
-            html += '<tr><td>Setup time</td><td>' + tsu.toFixed(0) + ' ps</td></tr>';
-            html += '<tr><td>Hold time</td><td>' + th.toFixed(0) + ' ps</td></tr>';
-            html += '<tr><td>Data valid window</td><td>' + dataWindow.toFixed(1) + ' ps</td></tr>';
-            html += '<tr><td>Skew budget (20%)</td><td>' + skewBudget.toFixed(1) + ' ps</td></tr>';
-            html += '</table>';
-
-            html += '<h4>Length Matching</h4>';
-            html += '<table class="data-table">';
-            html += '<tr><td>Current length difference</td><td>' + lengthDiff.toFixed(1) + ' mm</td></tr>';
-            html += '<tr><td>Max allowable difference</td><td>' + maxLengthDiff.toFixed(1) + ' mm</td></tr>';
-            html += '<tr><td>Status</td><td style="color:' + (skewOK ? '#27ae60' : '#e74c3c') + ';font-weight:bold;">' + (skewOK ? 'OK' : 'FAIL - reduce skew') + '</td></tr>';
-            html += '</table>';
-
-            // Recommendations
-            html += '<h4>Recommendations</h4>';
-            html += '<ul>';
-            if (!skewOK) {
-                const requiredMatch = skewBudget / tpd * 25.4;
-                html += '<li style="color:#e74c3c;">Match trace lengths within ±' + (requiredMatch / 2).toFixed(1) + ' mm</li>';
-            } else {
-                html += '<li style="color:#27ae60;">Current length matching is adequate</li>';
+        function drawSlack(setup,hold) {
+            const G = window.GridArt, c = G.INK;
+            const label = (x,y,value,color=c.text,anchor='middle') =>
+                G.text(x,y,value,{size:15,color,anchor,plain:true});
+            function bar(name,value,y,passColor) {
+                const color = value < 0 ? c.hot : passColor;
+                const end = 160 + 0.13 * Math.max(-1000,Math.min(1000,value));
+                const status = value < 0 ? 'Fail' : value === 0 ? 'Limit' : 'Pass';
+                return [
+                    label(15,y-22,name,c.text,'start'),
+                    label(305,y-22,status+'  '+signed(value)+' ps',color,'end'),
+                    G.line(30,y,290,y,{color:c.faint,width:2}),
+                    G.rect(Math.min(160,end),y-7,Math.abs(end-160),14,{fill:color,r:3,mark:name}),
+                    [30,160,290].map(x=>G.line(x,y-12,x,y+12,{color:x===160?c.text:c.soft,width:1.5})),
+                    Math.abs(value)>1000 ? G.head(end+12*Math.sign(value),y,value,0,color,11)
+                        : G.circle(end,y,4,{color:c.bg,fill:color})
+                ];
             }
-            if (freq > 500e6) {
-                html += '<li>Consider LVDS or differential signaling for better noise immunity</li>';
-            }
-            if (skew > 100) {
-                html += '<li>Use serpentine routing to match lengths</li>';
-            }
-            html += '</ul>';
-
-            document.getElementById('skew-results').innerHTML = html;
+            field('view').innerHTML = G.svg(320,165,
+                'Calculated slack in picoseconds. Setup '+signed(setup)+', hold '+signed(hold)+'. Negative means failure.',
+                bar('Setup',setup,46,c.wire),bar('Hold',hold,111,c.ok),
+                label(30,149,'−1000'),label(160,149,'0 ps'),label(290,149,'+1000'));
         }
+
+        function calculateSkew() {
+            const status = field('status'), results = field('results');
+            function invalid(message) {
+                status.textContent = message;
+                field('view').innerHTML = '';
+                results.innerHTML = '';
+            }
+            const [l1,l2,tpd,freq,tsu,th,dmin,dmax,bound] = names.map(name=>{
+                const raw = field(name).value.trim().replace(/^−/,'-');
+                // Only the clock accepts SI prefixes. Typing "500ps" must not scale a ps field twice.
+                if (name === 'freq' && /^[+]?(?:\d+\.?\d*|\.\d+)\s*[kKMG]?(?:Hz)?$/.test(raw))
+                    return AD.parseNumValue(raw);
+                return /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(raw) ? Number(raw) : NaN;
+            });
+            if (![l1,l2,tpd,freq,tsu,th,dmin,dmax,bound].every(Number.isFinite))
+                return invalid('Enter a number in every field using the units shown. Use 100M for 100 MHz.');
+            if (freq <= 0 || tpd <= 0) return invalid('Clock frequency and delay per inch must be positive.');
+            if (Math.min(l1,l2,dmin,dmax,bound) < 0) return invalid('Use nonnegative lengths, data delays and extra skew bound.');
+            if (dmin > dmax) return invalid('The shortest data delay cannot exceed the longest.');
+
+            const period = 1e12 / freq, delay1 = l1 * tpd / 25.4, delay2 = l2 * tpd / 25.4;
+            const skew = (l2 - l1) * tpd / 25.4;
+            const lowest = dmax + tsu + bound - period, highest = dmin - th - bound;
+            const mm = ps => ps * 25.4 / tpd;
+            // Do not turn a few floating-point roundoff bits at a limit into a timing failure.
+            const difference = (a,b) => Math.abs(a-b) <= 8*Number.EPSILON*Math.max(Math.abs(a),Math.abs(b)) ? 0 : a-b;
+            const setup = difference(skew,lowest), hold = difference(highest,skew);
+            if (![period,delay1,delay2,skew,setup,hold,mm(lowest),mm(highest)].every(Number.isFinite))
+                return invalid('These values exceed the calculation range.');
+            for (const [i,length] of [l1,l2].entries()) {
+                const control = field(routes[i][1]);
+                control.max = String(Math.max(400,Math.ceil(length)));
+                control.value = String(length);
+            }
+
+            drawSlack(setup,hold);
+            const pass = setup >= 0 && hold >= 0;
+            status.textContent = 'Trace skew '+signed(skew)+' ps · '+
+                (pass ? 'Both checks pass' : [setup < 0 && 'Setup fails',hold < 0 && 'Hold fails'].filter(Boolean).join(' · '));
+            const advice = [];
+            if (lowest > highest) advice.push('No trace difference satisfies both checks. Change the data path, uncertainty or period.');
+            if (setup < 0) advice.push('Reduce the longest data delay or slow the clock. A later receiving edge also helps setup but costs hold margin.');
+            if (hold < 0) advice.push('Increase the minimum data delay or advance the receiving edge. Recheck setup. Slowing the clock cannot fix hold.');
+            if (pass) advice.push(Math.min(setup,hold) === 0
+                ? 'One or both checks are exactly at the limit. There is no reserve.'
+                : 'Both slacks are positive for this model. Compare the smaller one with any remaining timing uncertainty.');
+            results.innerHTML = '<p>'+advice.join(' ')+'</p>'+
+                '<p><strong>Allowed trace skew</strong> '+interval(lowest,highest,'ps')+
+                '<br><strong>Receiver minus sender</strong> '+interval(mm(lowest),mm(highest),'mm')+'</p>'+
+                '<p>Sender delay '+fixed(delay1)+' ps · Receiver delay '+fixed(delay2)+' ps · Period '+fixed(period)+' ps</p>';
+            return {skew,setup,hold,lowest,highest,pass};
+        }
+        names.forEach(name=>field(name).addEventListener('input',calculateSkew));
+        routes.forEach(([name,slider])=>field(slider).addEventListener('input',()=>{
+            field(name).value = field(slider).value;
+            calculateSkew();
+        }));
+        field('swap').addEventListener('click',()=>{
+            const a=field('l1'), b=field('l2');
+            [a.value,b.value]=[b.value,a.value];
+            calculateSkew();
+        });
+        field('reset').addEventListener('click',()=>{
+            names.forEach(name=>{field(name).value=field(name).defaultValue;});
+            calculateSkew();
+        });
         window.calculateSkew = calculateSkew;
         calculateSkew();
 
@@ -281,27 +306,40 @@
             {
                 id: 'skew1',
                 type: 'numeric',
-                question: 'A 10mm trace length difference with 6ps/mm propagation delay causes what skew?',
+                question: 'The receiver clock trace is 10 mm longer than the sender trace. At 6 ps/mm, what is the signed trace skew in ps?',
                 expected: 60,
-                tolerance: 5,
+                tolerance: 0.01,
                 unit: 'ps',
-                hint: 'Skew = length difference × propagation delay'
+                hint: 'Skew = length difference × propagation delay',
+                solution: 'The receiver is later by 10 × 6 = +60 ps.'
             },
             {
                 id: 'skew2',
                 type: 'choice',
                 question: 'Which layout recursively branches in an H pattern to balance nominal delay?',
                 options: ['Daisy chain', 'Star', 'H-tree', 'Ring'],
-                correct: 2,
-                hint: 'Think about path lengths from center to endpoints'
+                answer: 2,
+                hint: 'Think about path lengths from center to endpoints',
+                solution: 'The H-tree repeats symmetric branches to equalize nominal delays.'
             },
             {
                 id: 'skew3',
                 type: 'choice',
-                question: 'Series source termination uses what resistor value?',
+                question: 'For a driver resistance below Z₀, which series resistor matches the source to the line?',
                 options: ['Z0', 'Z0/2', 'Z0 - Rdriver', '2×Z0'],
-                correct: 2,
-                hint: 'The goal is Rdriver + Rs = Z0'
+                answer: 2,
+                hint: 'The goal is Rdriver + Rs = Z0',
+                solution: 'Subtract the driver resistance from the trace impedance. A 20 Ω driver on a 50 Ω line needs 30 Ω.'
+            },
+            {
+                id: 'skew4',
+                type: 'numeric',
+                question: 'The receiving clock arrives 400 ps late. The earliest new data reaches the receiver 500 ps after the sending edge. Hold time is 200 ps. With no extra uncertainty, what is the hold slack in ps? Use a minus sign for a failure.',
+                expected: -100,
+                tolerance: 0.01,
+                unit: 'ps',
+                hint: 'Subtract skew and hold time from the earliest data delay.',
+                solution: '500 − 400 − 200 = −100 ps. Data can change 100 ps too early. Slowing the clock does not fix this.'
             }
         ];
 

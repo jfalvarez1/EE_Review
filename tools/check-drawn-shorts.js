@@ -31,7 +31,7 @@ const fs = require('fs');
 const path = require('path');
 
 process.chdir(path.dirname(__dirname));
-const { render } = require('./test-diagram-geometry');
+const { render, targets } = require('./test-diagram-geometry');
 const { checkDrawings } = require('./check-diagram-nets');
 
 const TOL = 1.5;
@@ -101,11 +101,13 @@ function walk(dir, out = []) {
 }
 
 const failures = [];
+const inspected = new Set();
 let drawings = 0, transistors = 0, models = 0, modelBJTs = 0;
 for (const file of walk('lessons')) {
     const { figures } = render(file, undefined, true);
     for (const [id, figure] of figures) {
         if (figure.spec) {
+            inspected.add(file+'#'+id);
             models++;
             modelBJTs += figure.spec.parts.filter(p => p.key === 'npn' || p.key === 'pnp').length;
             for (const f of checkDrawings(file+' #'+id,[figure.spec]).findings)
@@ -113,6 +115,7 @@ for (const file of walk('lessons')) {
             continue;
         }
         if (!figure.wires || !figure.wires.length) continue;
+        inspected.add(file+'#'+id);
         drawings++;
         transistors += bipolar(figure).length;
         for (const q of shorted(figure)) failures.push(`${file} #${id}: the transistor at ${q.x},${q.y}${q.label ? ` (${q.label})` : ''} has its emitter wired to its own base or collector`);
@@ -122,10 +125,15 @@ for (const file of walk('lessons')) {
         if (got !== want) failures.push(`${file} #${id}:\n      drawn    ${got}\n      expected ${want}`);
     }
 }
-// An empty sweep must not read as a clean one.
-assert(drawings > 150 && transistors > 50, `swept only ${drawings} drawings and ${transistors} transistors`);
-
-assert(models > 0 && modelBJTs > 0, 'no component-model transistor drawings were inspected');
+// The same circuit can migrate between renderers. Require every registered
+// target by name so unrelated additions cannot hide a missing circuit.
+for (const [file, ids] of Object.entries(targets)) for (const id of ids) {
+    assert(inspected.has(file+'#'+id), 'no short check for '+file+'#'+id);
+}
+assert(inspected.size >= 396 && transistors+modelBJTs >= 124,
+    `swept only ${inspected.size} drawings and ${transistors+modelBJTs} transistors`);
+assert(drawings > 0 && transistors > 50 && models > 0 && modelBJTs > 0,
+    'incomplete transistor coverage across schematic renderers');
 if (failures.length) {
     console.log(`FAIL - ${failures.length} faults in how drawings are joined:`);
     failures.forEach(f => console.log('  ' + f));

@@ -1231,7 +1231,9 @@ AD.parallelPair = function () {
     }
     function mount(host,moduleId,lessonId){
         const key=pages.get(moduleId+'-'+lessonId);
-        if(!key || host.querySelector('.response-lab'))return;
+        // A complementary calculator can keep the circuit lab. The injected
+        // lab itself still matches this guard, so mounting twice is harmless.
+        if(!key || host.querySelector('.response-lab:not([data-keep-signal-lab])'))return;
         const m=examples[key];
         const card=document.createElement('section');
         card.className='card response-lab';

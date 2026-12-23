@@ -121,7 +121,7 @@
         "7-2-classab-canvas": "Push-pull crossover",
         "7-3-rro-canvas": "Output headroom",
         "7-4-prot-canvas": "Overload response",
-        "9-1-lc-canvas": "Oscillator startup",
+        "9-1-lc-canvas": "LC tank response",
         "9-2-wien-canvas": "Wien bridge output",
         "9-3-xtal-canvas": "Crystal reactance",
         "9-4-555-canvas": "Timer waveforms",

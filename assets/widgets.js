@@ -328,7 +328,11 @@ class ExerciseWidget extends BaseWidget {
         if (o.answer === undefined && o.correctAnswer !== undefined) o.answer = o.correctAnswer;
         const hasChoices = Array.isArray(o.choices) && o.choices.length > 0;
         if (!hasChoices && Array.isArray(o.options) && o.options.length) {
-            const idx = Number(o.answer);
+            // Some option lists call the zero-based answer index "correct".
+            // Keep explicit answers and per-option booleans authoritative.
+            const legacy = o.answer === undefined && Number.isInteger(o.correct) &&
+                !o.options.some(opt => opt && opt.correct === true);
+            const idx = Number(legacy ? o.correct : o.answer);
             o.choices = o.options.map((opt, i) => {
                 const isObj = opt !== null && typeof opt === 'object';
                 const choice = { text: isObj ? opt.text : String(opt),
