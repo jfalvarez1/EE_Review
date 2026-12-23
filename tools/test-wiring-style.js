@@ -12,8 +12,8 @@
  *              A step with a junction dot on it is a branch, not a bend.
  *   slants     a wire that is neither level nor upright
  *   crossings  two wires that cross without joining
- *   winding    a wire with three or more corners, which is what a feedback path
- *              needs and little else does
+ *   winding    a wire with three or more corners. A feedback path needs only two
+ *              when it leaves the input pin straight up or down
  *   through    a wire drawn over the body of a part. A symbol drawn larger or
  *              smaller than usual is measured at its own scale.
  *   past-pin   a wire that runs on past the pin of a ground, supply, port or test
@@ -32,7 +32,7 @@ const { wiresOf, dotsOf, partsOf } = require('./drawn-circuit');
 
 const ROOT = path.resolve(__dirname, '..');
 const LIST = 'tools/fixtures/wiring-style.json';
-const DRAWINGS = 672;   // read when last reviewed. Raise it when lessons gain circuits.
+const DRAWINGS = 680;   // read when last reviewed. Raise it when lessons gain circuits.
 const STEP = 26;        // a sideways step shorter than this is a jog, not a route
 const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1.6;
 const level = (a, b) => Math.abs(a[1] - b[1]) < 1, upright = (a, b) => Math.abs(a[0] - b[0]) < 1;

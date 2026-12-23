@@ -278,9 +278,9 @@ function arrangeBench17(){
 // Link the exam blueprint to live lessons. Applications are intentionally
 // separate from the official weight ranges and the original check questions.
 const relatedFE=[
- ["31.1","31.5","31.7","27.0","3.3"],["31.9","11.15"],["11.15"],["13.2"],["4.1","4.2"],["31.10","27.0","1.2"],
+ ["31.1","31.5","31.7","27.0","3.3"],["31.9","11.15"],["10.15","11.15"],["13.2"],["4.1","4.2"],["31.10","27.0","1.2"],
  ["3.3","3.10"],["17.2","17.9","3.13"],["1.2","13.2"],["27.1","27.4","27.5","27.25"],
- ["31.11","21.6","21.11"],["3.1","3.9","3.10","3.13"],["21.13","21.4","21.10"],["32.11","25.9"],["32.1","32.5","32.7","19.1","20.2"],["32.13","19.4","20.1"],["32.13","19.9"]
+ ["31.11","21.6","21.11"],["3.1","3.9","3.10","3.13"],["21.13","21.14","21.4","21.10"],["32.11","25.9"],["32.1","32.5","32.7","19.1","20.2"],["32.14","32.13","19.4","20.1"],["32.13","32.16","19.9"]
 ];
 function chapter(key){
  const v=pickRow5(key);
@@ -442,7 +442,7 @@ const examTargets={
    ]],
    ["Professional decisions","4–6",[
     ["Ethics and disclosure","P","Decide what to do with an unverified test report. Review model rules separately.",["f3"],""],
-    ["Intellectual property","G","Distinguish patents, copyright, trademarks and trade secrets in design ownership scenarios.",[],""],
+    ["Intellectual property","P","Tell patents, copyright, trademarks and trade secrets apart and check filing dates after a public demo.",["10.15"],""],
     ["Safe practice","L","Study electrical hazards. Add safety data sheets, radiation and protection selection.",["27.14","27.19"],""]
    ]],
    ["Cost and risk","5–8",[
@@ -531,7 +531,7 @@ const examTargets={
    ]],
    ["Software for EE","4–6",[
     ["Algorithm cost","P","Count doubling-loop iterations, then scale a run time to ten times the data. Compare sorting costs next.",["f17","32.13"],""],
-    ["Data structures","G","Choose a bounded queue, array or tree for a concrete engineering requirement.",[],""],
+    ["Data structures","P","Size a ring buffer for the longest gap, then choose an array, a tree or a hash table by its search cost.",["32.16"],""],
     ["Implementation","P","Trace a loop against a deadline. Extend to recursion, conditions and boundary tests.",["f17","timer"],""]
    ]]
   ]},
@@ -545,8 +545,8 @@ const examTargets={
    ["Utility and facility applications","8–12",[
     ["Lightning protection","L","Relate shielding and insulation levels. Add a complete protection-zone case.",["27.17","27.9"],""],
     ["Surge protection","P","Compute arrester margin. Separate station insulation coordination from board surge tests.",["27.9","22.4"],""],
-    ["Lighting","D","Find mean illuminance on a work plane. Extend to maintenance and utilization factors.",[],"light"],
-    ["Demand and energy","D","Distinguish interval demand from energy. Add tariffs, diversity and load factors.",[],"demand"],
+    ["Lighting","P","Find the mean light on a work plane, then count lights with the utilization and light loss factors.",["27.29"],"light"],
+    ["Demand and energy","P","Tell interval demand from energy, then apply a ratchet, a power factor charge and the load, demand and diversity factors.",["27.30"],"demand"],
     ["Grounding and bonding","L","Study station ground grids. Add facility bonding paths and supplied touch-voltage data.",["27.9","27.14"],""]
    ]],
    ["Electrical safety","10–15",[
@@ -611,7 +611,7 @@ const examTargets={
    ]],
    ["Safety and reliability","5–8",[
     ["Failure limits","P","Check a transient against device ratings and protection limits.",["6.16","24.2"],""],
-    ["Field exposure","G","Compare supplied exposure data with the appropriate reference. EMC limits answer a different question.",[],""],
+    ["Field exposure","P","Calculate the power density near an antenna and add the shares of several transmitters. EMC limits answer a different question.",["21.15"],""],
     ["Electrical protection","L","Study insulation and measurement categories. Add a complete isolation design review.",["29.4","27.19"],""],
     ["Reliability","P","Use failure rates and tolerances. Add repairable systems and redundancy.",["11.12","11.15"],""]
    ]],
@@ -634,7 +634,7 @@ const examTargets={
     ["Compatibility","P","Test shielding, return paths and surge assumptions.",["22.4","22.6","14.3"],""],
     ["Lines and waveguides","P","Check mismatch and shielding apertures. Add guided modes and cutoff.",["21.6","22.1"],""],
     ["Antenna systems","P","Calculate wavelength and sensitivity. Combine gain, range and polarization losses.",["21.11","21.7"],""],
-    ["Optical links","D","Close a fiber power budget. Add dispersion and receiver overload.",[],"fiber"]
+    ["Optical links","P","Close a fiber power budget, then check dispersion and receiver overload.",["21.14"],"fiber"]
    ]],
    ["Electronic hardware","6–9",[
     ["Semiconductor devices","P","Predict bias and gain. Compare small- and large-signal operation.",["5.5","6.8","4.2"],""],
@@ -687,21 +687,21 @@ const examTargets={
     ["Embedded interfaces","P","Program a peripheral and budget interface timing. Add recovery from faults.",["timer","20.1"],""],
     ["System architecture","L","Start with platform power and reliability. Add distributed processing and availability.",["25.5","11.12"],""],
     ["Memory hierarchy","P","Average the hit and miss times and see why loop order matters. Add mapping, translation and redundant storage.",["32.13"],"cache"],
-    ["Execution performance","D","Compute run time from a measured instruction mix. Add speedup and multicore limits.",[],"cpi"]
+    ["Execution performance","P","Compute a run time from an instruction mix, then find the limit of extra cores.",["32.17"],"cpi"]
    ]],
    ["System software","9–14",[
-    ["Operating systems","G","Study processes, memory protection, scheduling and device services.",[],""],
+    ["Operating systems","P","Translate a program address to real memory and find the cost of a page fault. Add device services.",["32.14","32.13"],""],
     ["Real-time tasks","P","Find the worst finish time of a preempted task and set priorities by period. Add blocking.",["32.13"],"schedule"],
-    ["Virtual machines and containers","G","Distinguish isolation boundaries, overhead and resource limits.",[],""],
+    ["Virtual machines and containers","P","Compare what containers and virtual machines share, and what happens at a memory limit.",["32.14"],""],
     ["Interrupts and exceptions","L","Bound one interrupt. Add context save, masking, exceptions and nesting.",["f17","timer"],""],
     ["Firmware","L","Configure a peripheral and study watchdogs. Add reset vectors, startup and boot handoff.",["timer","9.12"],""]
    ]],
    ["Software development","8–12",[
     ["Design methods","L","Relate a requirement to state behavior. Add software architecture and fault containment.",["11.16","15.6"],""],
     ["Software quality","L","Use fault isolation and acceptance evidence. Add software reviews and regression strategy.",["24.10","27.24"],""],
-    ["Algorithms and synchronization","P","Trace a loop. Add data structures, protocols and synchronization invariants.",["f17"],""],
-    ["Development tools","G","Practice interpreting a debugger trace, a build report and static analysis.",[],""],
-    ["Machine learning","G","Compare training and validation data, confusion matrices and inference limits.",[],""]
+    ["Algorithms and synchronization","P","Trace a loop and share a ring buffer with an interrupt. Add protocols and synchronization invariants.",["f17","32.16"],""],
+    ["Development tools","P","Read a size report, walk down a call stack and judge a static analysis warning.",["32.18"],""],
+    ["Machine learning","P","Read a confusion matrix, choose a threshold and split the data. Add inference limits.",["32.15"],""]
    ]],
    ["Digital design","8–12",[
     ["Memory devices","L","Count addresses. Add SRAM, DRAM and nonvolatile device timing.",["f16"],""],

@@ -1,5 +1,6 @@
 'use strict';
 const {verify}=require('./test-astra-module-31');
+const {picture,close,one,colors,answers}=require('./lab-picture');
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const lesson=n=>fs.readFileSync('lessons/module-32/lesson-'+String(n).padStart(2,'0')+'.html','utf8');
 // When two panels overlap the viewport, keep the floating link clear of
@@ -74,6 +75,11 @@ for(const [skill,n] of [['Relay and ladder logic',9],['Programmable controllers'
     const row=map.split('\n').find(line=>line.includes('["'+skill+'","P"'));
     assert(row && row.includes('"32.'+n+'"'),skill);
 }
+const near=(x,y)=>assert(Math.abs(x-y)<1e-6,x+' vs '+y);
+for(const [n,fe,pe] of [
+    [14,9*4096+10000-2*4096,80+0.02*2*80],[15,100*40/(40+10),100*0.05*0.9/(0.05*0.9+0.95*0.1)],
+    [16,Math.floor(Math.log2(4000))+1,2**Math.ceil(Math.log2(2000*0.06+1))],[17,30/500*2*1000,1/(0.1+0.9/8)],[18,120000+4000,32768-4000-16000-5000]
+])answers('lessons/module-32/lesson-'+n+'.html',fe,pe);
 verify(32,[
     (s,f)=>{
         const unsigned=s<0?s+256:s;
@@ -155,5 +161,113 @@ verify(32,[
         const ok=finish<=15;
         assert.equal(result.includes('in time'),ok);
         return [10*fast+20*slow/3,ok?finish:0];
+    },
+    // 32-14. Bit masks on the byte address, with the map written frame by frame.
+    (address,program,svg,result)=>{
+        const bytes=address*1024,page=bytes>>12,offset=(bytes&4095)/1024;
+        const holder={2:[1,0],5:[1,1],6:[2,0],1:[2,1],7:[3,0],3:[3,1]};
+        let real=-1;
+        for(const [frame,[who,which]] of Object.entries(holder))if(who===program&&which===page)real=(frame<<12|bytes&4095)/1024;
+        if(page===3)real=(4<<12|bytes&4095)/1024;
+        assert.equal(result.includes('page fault'),real<0);
+        const p=picture(svg),pages=p.rects.filter(r=>r.x===12),frames=p.rects.filter(r=>r.x===232),home=real<0?-1:Math.floor(real/4);
+        assert.equal(pages.length,6);assert.equal(frames.length,8);
+        pages.forEach((r,i)=>{close(r.y,26+27*i,'page');assert.equal(r.stroke===colors.gold,i===page)});
+        frames.forEach((r,i)=>{
+            close(r.y,26+20.25*i,'frame');
+            assert.equal(r.stroke===colors.gold,i===home,'gold frame');
+            assert.equal(r.fill,i===4?'#1d4a3a':holder[i]&&holder[i][0]===program?'#17405c':'#10233a','frame color');
+            const name=i===4?'Library':holder[i]?'Program '+holder[i][0]:'System';
+            assert(p.texts.some(t=>t.text===i+' · '+name),'owner of frame '+i);
+        });
+        const arrow=one(p.lines,l=>l.x1===114,'arrow');
+        close(arrow.y1,26+27*page+13.5,'arrow start');
+        assert.equal(arrow.stroke,real<0?colors.red:colors.gold);
+        close(arrow.y2,real<0?arrow.y1:26+20.25*home+10,'arrow end');
+        return [page,offset,real];
+    },
+    // 32-15. The share of a normal curve from its power series instead of slices.
+    (threshold,bad,svg,result)=>{
+        const above=z=>{let t=z,s=z;for(let n=1;n<250;n++){t*=-z*z/(2*n);s+=t/(2*n+1)}return 0.5-s/Math.sqrt(2*Math.PI)};
+        const recall=above((threshold-65)/10),alarm=above((threshold-40)/10),p=bad/1000;
+        const precision=p*recall/(p*recall+(1-p)*alarm);
+        assert(result.includes('Caught '+(bad*recall).toFixed(1)+' of '+bad+' '));
+        const seen=picture(svg),rough=(got,want,what)=>assert(Math.abs(got-want)<1e-3,what+': '+got+' instead of '+want);
+        close(one(seen.lines,l=>l.stroke===colors.gold,'threshold').x1,20+3.2*threshold,'threshold');
+        for(const [color,mid] of [[colors.green,40],[colors.red,65]]){
+            const points=one(seen.curves,c=>c.stroke===color,'curve').points,top=points.reduce((a,b)=>b[1]<a[1]?b:a);
+            close(top[0],20+3.2*mid,'top of the curve');close(points[mid-10][1],84-62*Math.exp(-0.5),'width of the curve');
+        }
+        for(const [name,y,share] of [['Flagged',132,precision],['Bad',168,recall]]){
+            assert.equal(one(seen.texts,t=>t.text===name,name).y,y+16);
+            const [red,rest]=seen.rects.filter(r=>r.y===y);
+            assert.equal(red.stroke,colors.red);
+            rough(red.width,270*share,name);rough(rest.x,red.x+red.width,name);rough(rest.x+rest.width,344,name);
+        }
+        return [100*precision,100*recall,100*(p*recall+(1-p)*(1-alarm))];
+    },
+    // 32-16. Drop the bytes into a real ring, one by one, with the head and tail rules.
+    (size,gap,svg,result)=>{
+        let head=0,arrived=0,lost=0;
+        // The first byte lands just after the read, then one every 10/115.2 ms.
+        for(let t=1e-9;t<gap;t+=10/115.2){
+            arrived++;
+            const next=(head+1)%size;
+            if(next===0)lost++;else head=next;
+        }
+        assert(result.includes('Up to '+arrived+' bytes'));
+        assert.equal(result.includes('none lost'),lost===0);
+        assert.equal((svg.match(/stroke-width="(2.2|3.2)"/g)||[]).length,size);
+        // The picture: one line per slot in the right color, then the two marks.
+        const slots=[...svg.matchAll(/stroke="([^"]+)" stroke-width="(?:2\.2|3\.2)"/g)].map(m=>m[1]);
+        assert.deepEqual(slots,Array.from({length:size},(_,i)=>i>=head?'#2a4662':lost?'#ff8a8a':'#80dbff'));
+        const mark=color=>Number(svg.match(new RegExp('x1="([^"]+)"[^>]*stroke="'+color+'" stroke-width="4"'))[1]);
+        near(mark('#7be5b0'),104);
+        near(mark('#ffd06c'),104+74*Math.sin(2*Math.PI*head/size));
+        assert(svg.includes('Room: '+(size-1)+'<')&&svg.includes('Lost: '+lost+'<'));
+        assert(result.endsWith(lost?' '+lost+' lost':' '+(size-1-arrived)+' slots to spare'));
+        return [arrived,lost];
+    },
+    // 32-17. Share 1,000 equal pieces of work and add up the time.
+    (shared,cores,svg,result)=>{
+        const time=(1000-10*shared)+10*shared/cores;
+        assert(Math.abs(result.match(/becomes (\d+) ms/)[1]-time/10)<=0.5+1e-9);
+        assert.equal((svg.match(/stroke="#ffd06c"/g)||[]).length,Number(shared<=93));
+        const height=s=>169-9.5*s,dot=svg.match(/<circle cx="([^"]+)" cy="([^"]+)"/).slice(1).map(Number);
+        near(dot[0],46+294*cores/16);near(dot[1],height(1000/time));
+        const end=svg.match(/<polyline[^>]*points="([^"]+)"/)[1].split(' ').pop().split(',').map(Number);
+        near(end[0],340);near(end[1],height(1000/((1000-10*shared)+10*shared/16)));
+        const gold=svg.match(/y1="([^"]+)"[^>]*stroke="#ffd06c"/);
+        if(gold)near(Number(gold[1]),height(100/(100-shared)));
+        assert(svg.indexOf('>Speedup<')>0&&svg.indexOf('>Speedup<')<svg.indexOf('>Cores →<'));
+        const shown=result.match(/^Speedup ([\d.]+) .*limit ([\d.]+)$/);
+        assert(Math.abs(shown[1]-1000/time)<=0.005+1e-9&&Math.abs(shown[2]-100/(100-shared))<=0.05+1e-9);
+        return [1000/time,100/(100-shared)];
+    },
+    // 32-18. Count both memories in bytes.
+    (table,buffer,svg,result)=>{
+        const flash=204800+1024*table,ram=14336+1024*(table+buffer);
+        assert.equal(result.endsWith('It fits'),flash<=262144&&ram<=65536);
+        assert.equal(result.includes('Not enough flash'),flash>262144);
+        assert.equal(/Not enough.*RAM/.test(result),ram>65536);
+        const parts=[...svg.matchAll(/<rect x="([^"]+)" y="(\d+)" width="([^"]+)"[^>]*fill="([^"]+)"/g)].map(m=>[+m[2],+m[1],+m[3],m[4]]);
+        const wanted=[];
+        for(const [y,size,list] of [[40,256,[[200,'#17405c'],[table,'#5a4517']]],[132,64,[[table,'#5a4517'],[buffer,'#1d4a3a'],[14,'#2a3a4c']]]]){
+            let x=10;
+            for(const [amount,fill] of list){
+                const width=amount*160/size;
+                if(width)wanted.push([y,x,width,fill]);
+                x+=width;
+            }
+            assert(x<=350,'the bar leaves the picture');
+        }
+        assert.equal(parts.length,wanted.length);
+        wanted.forEach((w,i)=>{assert.equal(parts[i][0],w[0]);near(parts[i][1],w[1]);near(parts[i][2],w[2]);assert.equal(parts[i][3],w[3])});
+        assert.equal((svg.match(/<line x1="170"[^>]*x2="170"/g)||[]).length,2);
+        for(const [name,need,size] of [['Flash',flash/1024,256],['RAM',ram/1024,64]]){
+            assert(svg.includes(name+': '+need+' of '+size+' KiB<'));
+            assert(result.includes(name+' '+need+' of '+size+' KiB'));
+        }
+        return [flash/1024,ram/1024];
     }
 ]);

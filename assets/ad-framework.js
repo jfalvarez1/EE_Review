@@ -298,19 +298,19 @@ const AD = (() => {
     // A box that asks for mA must take "8", "8 mA", "0.008 A" and "8000 µA".
     // parseNumValue alone turns "8 mA" into 0.008, which is right for a
     // calculator that works in amps and wrong for a box that works in mA.
-    const ANSWER_UNITS = ['Ω', 'Hz', 'V', 'A', 'W', 'VA', 'F', 'H', 's', 'S', 'J', 'C', 'm', 'g', 'T', 'Wh', 'Ah', 'b/s'];
+    const ANSWER_UNITS = ['Ω', 'Hz', 'V', 'A', 'W', 'VA', 'F', 'H', 's', 'S', 'J', 'C', 'm', 'g', 'T', 'Wh', 'Ah', 'b/s', 'W/m²', 'B'];
 
     // Phones drop the capitals: "5 v", "0.008 a". A letter that is also a
     // prefix or another unit (f, h, c, s) keeps its case.
     const LOOSE_UNITS = { v: 'V', a: 'A', w: 'W', j: 'J', hz: 'Hz', HZ: 'Hz', va: 'VA', wh: 'Wh', ah: 'Ah' };
 
-    const UNIT_WORDS = [[/bytes?$/i, 'B'], [/sec(onds?)?$/i, 's'], [/volts?$/i, 'V'], [/amp(ere)?s?$/i, 'A'], [/watts?$/i, 'W'], [/hertz$/i, 'Hz'], [/farads?$/i, 'F'], [/henr(y|ies|ys)$/i, 'H'],
+    const UNIT_WORDS = [[/bytes?$/i, 'B'], [/sec(onds?)?$/i, 's'], [/volts?$/i, 'V'], [/amp(ere)?s?$/i, 'A'], [/watts?$/i, 'W'], [/hertz$/i, 'Hz'], [/farads?$/i, 'F'], [/^lux$/i, 'lx'], [/^dollars?$/i, '$'], [/henr(y|ies|ys)$/i, 'H'],
         [/^milli(?=.)/i, 'm'], [/^micro(?=.)/i, 'u'], [/^nano(?=.)/i, 'n'], [/^pico(?=.)/i, 'p'], [/^kilo(?=.)/i, 'k'], [/^mega(?=.)/i, 'M'], [/^giga(?=.)/i, 'G']];
 
     function tidyUnit(unit) {
         const plain = part => UNIT_WORDS.reduce((u, [word, symbol]) => u.replace(word, symbol), part.trim());
         return String(unit || '').split(/\sper\s|\//i).map(plain).join('/').replace(/[\u00b5\u03bc]/g, 'u').replace(/\u2126|ohms?/gi, 'Ω')
-            .replace(/[\s\u00b0]/g, '').replace(/deg(rees?)?(?=[CF]?$)/i, '')
+            .replace(/[\s\u00b0]/g, '').replace(/m\^?2$/, 'm²').replace(/deg(rees?)?(?=[CF]?$)/i, '')
             .replace(/(bps|bits?\/s)$/i, 'b/s').replace(/^mb\/s$/, 'Mb/s').replace(/^x$/i, '×').replace(/^v\/v$/i, 'V/V').replace(/^mhz$/, 'MHz')
             .replace(/^K(?=\/)/, 'C').replace(/^K(?=.)/, 'k').replace(/A\/V$/, 'S');
     }
@@ -329,7 +329,7 @@ const AD = (() => {
      * back. A unit of another quantity ("8 V" in an mA box) gives NaN.
      */
     function answerReadings(raw, unit) {
-        const text = String(raw ?? '').trim().replace(/[\u2212\u2013]/g, '-').replace(/\u03bc/g, '\u00b5')
+        const text = String(raw ?? '').trim().replace(/^\$\s*/, '').replace(/[\u2212\u2013]/g, '-').replace(/\u03bc/g, '\u00b5')
             .replace(/^([-+]?)([1-9]\d{0,2}(?:,\d{3})+)(?![\d,])/, (all, sign, digits) => sign + digits.replace(/,/g, ''))
             .replace(/\s*[x\u00d7*]\s*10\s*\^\s*\(?([-+]?\d+)\)?/i, 'e$1')
             .replace(/^([-+]?\d*)R(\d+)$/, '$1.$2').replace(/(\d)\s*R$/, '$1')

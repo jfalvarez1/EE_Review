@@ -36,7 +36,8 @@ if (typeof AD.answerReadings !== 'function' || typeof AD.checkAnswerText !== 'fu
 const near = (list, want) => list.some(v => Math.abs(v - want) <= Math.abs(want) * 1e-9);
 
 // [typed, unit of the box, the number it means there]
-const same = [['8', 'mA', 8], ['8 mA', 'mA', 8], ['8mA', 'mA', 8], ['8 ma', 'mA', 8], ['0.008 A', 'mA', 8],
+const same = [['$6,240', '$', 6240], ['$ 6240', '$', 6240], ['6240 dollars', '$', 6240], ['200 lux', 'lx', 200], ['200 lx', 'lx', 200], ['0.159 W/m^2', 'W/m²', 0.159], ['0.159 W/m2', 'W/m²', 0.159], ['0.159 W/m²', 'W/m²', 0.159], ['15.9 mW/m2', 'W/m²', 0.0159], ['124 kB', 'bytes', 124000], ['124KB', 'bytes', 124000], ['124,000 bytes', 'bytes', 124000],
+    ['8', 'mA', 8], ['8 mA', 'mA', 8], ['8mA', 'mA', 8], ['8 ma', 'mA', 8], ['0.008 A', 'mA', 8],
     ['8000 µA', 'mA', 8], ['8000uA', 'mA', 8], ['8m', 'mA', 8], ['150 kΩ', 'kΩ', 150], ['150k', 'kΩ', 150],
     ['150 kohm', 'kΩ', 150], ['150000', 'Ω', 150000], ['150k', 'Ω', 150000], ['0.15 MΩ', 'kΩ', 150],
     ['4k7', 'Ω', 4700], ['4k7', 'kΩ', 4.7], ['2u2', 'µF', 2.2], ['2.2 \u03bcF', '\u00b5F', 2.2], ['2.2 \u00b5F', '\u03bcF', 2.2],
@@ -56,7 +57,7 @@ for (const [text, unit, want] of same) {
 }
 
 // A wrong scale or a different quantity must stay wrong, in the reader and in the grader.
-for (const [text, unit, not] of [['8 A', 'mA', 8], ['8 µA', 'mA', 8], ['5 mW', 'MW', 5], ['150 Ω', 'kΩ', 150], ['8 mA', 'mA', 0.008], ['8 kHz', 'Hz', 8],
+for (const [text, unit, not] of [['0.159 W', 'W/m²', 0.159], ['0.159 W/m', 'W/m²', 0.159], ['$5,670', '$', 6240], ['200 fc', 'lx', 200], ['124 kb', 'bytes', 124000], ['124 bytes', 'bytes', 124000], ['8 A', 'mA', 8], ['8 µA', 'mA', 8], ['5 mW', 'MW', 5], ['150 Ω', 'kΩ', 150], ['8 mA', 'mA', 0.008], ['8 kHz', 'Hz', 8],
     ['500m', 'mV', 0.5], ['1k', 'MHz', 1000], ['693m', 'ms', 0.693], ['4k7Ω', 'kΩ', 4700], ['1,5', 'V', 15],
     ['8 V', 'mA', 8], ['10 V', 'kΩ', 10], ['110 F', '°C', 110], ['22.4 dB', 'V/V', 22.4], ['8 dBm', 'dB', 8], ['8 dB', 'mA', 8], ['-1 V/ns', 'V/ms', -1], ['2.048 MB/s', 'Mb/s', 2.048]]) {
     check(`"${text}" in a ${unit} box is not ${not}`, !near(AD.answerReadings(text, unit), not));

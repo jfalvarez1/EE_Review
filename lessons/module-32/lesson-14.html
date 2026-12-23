@@ -1,0 +1,118 @@
+<div class="lesson-content" data-module="32" data-lesson="14">
+    <div class="card">
+        <h2>How do programs share one computer?</h2>
+        <p>Three programs run on one processor. All three store a number at address 5,120. Yet no program changes the number of the other two. How can that work?</p>
+        <p>The address is not the real place in memory. The <strong>operating system</strong> gives each running program, or <strong>process</strong>, its own map. Memory is cut into blocks. Here each block has 4 KiB, the most common size. One KiB is 1,024 bytes, so a block has 4,096 bytes. A block in the program is a <strong>page</strong>. A block in the real memory is a <strong>frame</strong>. The map says which frame holds which page. The processor looks it up on every access.</p>
+        <section class="response-lab" data-clear-navigation aria-label="Change the address and the program and follow the page to its frame in memory">
+            <div class="lab-header">Calculated example · From program address to real memory<button type="button" id="study-32-14-reset">Reset</button></div>
+            <ul>
+                <li><strong>Left column:</strong> pages 0 to 5 of the chosen program, 4 KiB each. The gold one holds your address.</li>
+                <li><strong>Right column:</strong> the eight frames of the real memory. Each label has the number of the frame and its owner. System is the operating system.</li>
+                <li><strong>Blue:</strong> frames of the chosen program. <strong>Green:</strong> library code that all three programs may read but not change.</li>
+                <li><strong>Gold arrow:</strong> the entry in the map. If there is none, you see a red line that stops at a red bar.</li>
+                <li><strong>Offset in the result:</strong> how far your address is from the start of its page. It is the same in the frame. Frame 5 starts at 5 × 4 = 20 KiB, so offset 1 KiB gives the real address 21 KiB.</li>
+            </ul>
+            <div class="lab-drawing" id="study-32-14-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-32-14-a">Address in the program (KiB)</label><output class="range-value" id="study-32-14-a-val" for="study-32-14-a">5</output>
+                    <input type="range" id="study-32-14-a" min="0" max="23" step="1" value="5"></div>
+                <div><label for="study-32-14-b">Program</label><output class="range-value" id="study-32-14-b-val" for="study-32-14-b">1</output>
+                    <input type="range" id="study-32-14-b" min="1" max="3" step="1" value="1"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-32-14-result"></p>
+            <p><strong>Try it.</strong> Leave the address at 5 KiB, which is byte 5,120, and change the program. Where does the address go? Then set 13 KiB and change the program again.</p>
+            <details><summary>Check your prediction</summary><p>Address 5 KiB goes to three different frames, so the programs cannot touch each other's data. For Program 2 the real address is also 5 KiB. That is a coincidence. Address 13 KiB goes to frame 4 for all three. That frame holds shared library code. One copy serves everyone and saves memory.</p></details>
+            <details><summary>What happens at address 9 KiB?</summary><p>No program has a frame for that page. The processor stops the program and calls the operating system. This is a <strong>page fault</strong>. If the page belongs to the program, the system needs a free frame. Here all eight are taken, so it must empty one first and may save its content on the disk. Then it loads the missing page, fills in the map and lets the program continue. If the page does not belong to the program, the system ends the program.</p></details>
+        </section>
+    </div>
+    <div class="card">
+        <h3>Translate an address by hand</h3>
+        <p>Divide the address by the page size. The whole number is the page. The rest is the <strong>offset</strong>, the place inside the page. Only the page is swapped for a frame. The offset stays the same.</p>
+        <p>Program 1 reads address 6,000. The picture above shows its page 1 in frame 5:</p>
+        <table><thead><tr><th>Step</th><th>Calculation</th><th>Result</th></tr></thead>
+            <tbody><tr><td>Page</td><td>6,000 / 4,096, whole part</td><td>1</td></tr>
+            <tr><td>Offset</td><td>6,000 − 1 × 4,096</td><td>1,904</td></tr>
+            <tr><td>Real address</td><td>5 × 4,096 + 1,904</td><td><strong>22,384</strong></td></tr></tbody></table>
+        <p>Program 3 has its page 1 in frame 3. When it reads address 6,000, it gets the byte at 3 × 4,096 + 1,904 = 14,192. Same address, other data.</p>
+        <p>With 4,096 = 2<sup>12</sup> bytes per page, the offset is just the lowest 12 bits. No division is needed in the hardware.</p>
+    </div>
+    <div class="card">
+        <h3>What the map costs</h3>
+        <p>The map itself is in memory. If the processor had to read it first, every access would take twice as long. So a small, fast table in the processor keeps the entries that were used last. It is called the <strong>TLB</strong>, short for translation lookaside buffer. If the entry is not there, that is a miss, and the processor reads the map in memory. The <strong>miss rate</strong> is the share of lookups that miss.</p>
+        <p class="mono">average time = memory time + miss rate × time to read the map</p>
+        <p>Memory takes 100 ns and one read of the map also takes 100 ns. If 80% of the lookups are in the TLB, the average is 100 + 0.20 × 100 = <strong>120 ns</strong>. At 99% it is 101 ns.</p>
+        <p>A page that must come from a disk is far worse. Take a new example. Memory takes 200 ns, and loading a page from a hard disk takes 8 ms. Only 1 access in 1,000 has to load a page. The average is 200 ns + 0.001 × 8 ms = 0.2 µs + 8 µs = 8.2 µs. That is about 40 times as long as 200 ns. A solid-state drive is much faster, but still far slower than memory. When memory is nearly full, the system can move pages to the disk. It loads them back when they are needed. This is why a computer that runs out of memory seems to freeze.</p>
+        <p><strong>Holds when</strong> the times add up as shown and the TLB itself takes no extra time. Modern processors split the map into several levels, so a miss can need more than one read.</p>
+    </div>
+    <div class="card">
+        <h3>Process, thread, container or virtual machine?</h3>
+        <p>All four let several jobs share a computer. A <strong>thread</strong> is one line of work inside a process. One process can run many threads. A <strong>container</strong> is a group of processes with its own closed view of the system. A <strong>virtual machine</strong> is a whole computer made by software. The four differ in what the jobs share.</p>
+        <table><thead><tr><th>Kind</th><th>Shared</th><th>Separate</th></tr></thead>
+            <tbody><tr><td>Threads of one process</td><td>Memory and open files</td><td>Stack (the data of the functions that are running) and processor registers</td></tr>
+            <tr><td>Processes</td><td>The operating system and its files</td><td>Memory map</td></tr>
+            <tr><td>Containers</td><td>The <strong>kernel</strong>, the core of the operating system</td><td>View of files, network and processes, plus set limits</td></tr>
+            <tr><td>Virtual machines</td><td>The real hardware</td><td>A full operating system each</td></tr></tbody></table>
+        <p>Threads suit fast work on the same data. Processes keep programs from damaging each other. Containers start quickly, so one server can run many small services. Virtual machines can run different operating systems, and they separate users who do not trust each other.</p>
+        <p>On Linux, two kernel functions do most of the work for a container. <strong>Namespaces</strong> decide which files, networks and processes it can see. <strong>Control groups</strong> decide how much memory and processor time it can use. If a container reaches its memory limit and nothing can be freed, the kernel ends a program inside it. The server keeps running.</p>
+        <p>Virtual machines run on a <strong>hypervisor</strong>, a program that gives each of them its own virtual hardware. This separates them better than containers. Containers share one kernel, so an error in it can open all of them. In return, a virtual machine needs more memory and starts more slowly.</p>
+    </div>
+    <div class="card">
+        <h3>FE practice</h3>
+        <div id="study-32-14-fe"></div>
+        <h3>PE practice · Computer Engineering</h3>
+        <div id="study-32-14-pe"></div>
+        <p>Original practice for the Fundamentals of Engineering (FE) and Principles and Practice of Engineering (PE) exams.</p>
+    </div>
+    <div class="card">
+        <h3>Interview practice</h3>
+        <details><summary>When would you use threads, and when separate processes?</summary><p>Threads share memory, so they exchange data fast. But if one thread writes to a wrong address, it can damage the data of all of them. Shared data also needs locks, so that only one thread changes it at a time. Processes are separated, so a crash stays in one of them. They must send messages, which costs time. I use processes when a part may fail or is not trusted.</p></details>
+        <details><summary>A service in a container restarts every few hours. The server has plenty of free memory. What do you check?</summary><p>The memory limit of the container, not of the server. If the service leaks memory, it keeps asking for more and does not give it back. It then reaches its own limit and the kernel ends it. I look in the system log for a message about this and plot the memory use over time. A steady climb points to a leak. A higher limit would only delay the next restart.</p></details>
+        <h3>Further study</h3>
+        <p>See how tasks share the time of one processor in <a href="#module-32/lesson-13">Will the code finish in time?</a></p>
+        <p><a href="https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-190.pdf" target="_blank" rel="noopener noreferrer">NIST SP 800-190 · Containers and virtual machines</a> · <a href="https://man7.org/linux/man-pages/man7/namespaces.7.html" target="_blank" rel="noopener noreferrer">Linux manual · Namespaces</a> · <a href="https://man7.org/linux/man-pages/man7/cgroups.7.html" target="_blank" rel="noopener noreferrer">Linux manual · Control groups</a></p>
+    </div>
+</div>
+
+<script>
+(function(){
+    EngineeringLab("study-32-14",(address,program,g)=>{
+        // Page → frame for each program. Page 3 is one shared library. Pages that are missing have no frame.
+        const maps=[{0:2,1:5,3:4},{0:6,1:1,3:4},{0:7,1:3,3:4}],owner=['System','Program 2','Program 1','Program 3','Library','Program 1','Program 2','Program 3'];
+        const page=Math.floor(address/4),offset=address%4,frame=maps[program-1][page],known=frame!==undefined,red='#ff8a8a';
+        const pageY=p=>26+p*27,frameY=f=>26+f*20.25;
+        const mine=Object.values(maps[program-1]);
+        let svg=g.text(62,16,'Program '+program,g.ink,'middle',15)+g.text(292,16,'Real memory',g.ink,'middle',15);
+        for(let p=0;p<6;p++)svg+=g.rect(12,pageY(p),100,27,p===page?'#5a4517':'#10233a',p===page?g.gold:g.grid)+g.text(62,pageY(p)+19,'Page '+p,g.ink,'middle',14);
+        for(let f=0;f<8;f++){
+            const shared=f===4,own=!shared&&mine.includes(f);
+            svg+=g.rect(232,frameY(f),120,20.25,shared?'#1d4a3a':own?'#17405c':'#10233a',f===frame?g.gold:shared?g.green:own?g.blue:g.grid)
+                +g.text(292,frameY(f)+15,f+' · '+owner[f],g.ink,'middle',14);
+        }
+        const from=pageY(page)+13.5,to=known?frameY(frame)+10:from,end=known?230:170,angle=Math.atan2(to-from,end-114);
+        svg+=g.line(114,from,end,to,known?g.gold:red,2.5);
+        svg+=known?[2.6,-2.6].map(t=>g.line(end,to,end+10*Math.cos(angle+t),to+10*Math.sin(angle+t),g.gold,2.5)).join('')
+            :g.line(170,from-11,170,from+11,red,4);
+        return [svg,'Page '+page+', offset '+offset+' KiB · '+(known?'frame '+frame+', real address '+(4*frame+offset)+' KiB':'no frame, so a page fault'),
+            [page,offset,known?4*frame+offset:-1]];
+    },'From program address to real memory');
+
+    new ExerciseWidget("study-32-14-fe",{
+        "id":"study-32-14-fe",
+        "question":"The page size is 4,096 bytes. A program reads address 10,000. Its page 2 is in frame 9. What is the real address?",
+        "expected":38672,
+        "unit":"",
+        "hint":"Find the offset inside page 2. Add it to the start of frame 9.",
+        "solution":"The offset is 10,000 − 2 × 4,096 = 1,808. Frame 9 starts at 9 × 4,096 = 36,864. The real address is 36,864 + 1,808 = 38,672.",
+        "tolerance":0.00001
+    });
+    new ExerciseWidget("study-32-14-pe",{
+        "id":"study-32-14-pe",
+        "question":"Memory takes 80 ns. The TLB finds 98% of the pages at once. On a miss, the processor first reads the map in memory, which takes two extra reads. What is the average time of one access?",
+        "expected":83.2,
+        "unit":"ns",
+        "hint":"Every access pays for one read. Only the misses pay for two more.",
+        "solution":"80 + 0.02 × (2 × 80) = 83.2 ns.",
+        "tolerance":0.005
+    });
+})();
+</script>

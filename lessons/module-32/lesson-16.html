@@ -1,0 +1,111 @@
+<div class="lesson-content" data-module="32" data-lesson="16">
+    <div class="card">
+        <h2>Where do you keep the data?</h2>
+        <p>A GPS module sends text to your microcontroller at 115,200 bits per second. One byte takes 10 bits on the line, 8 for the data plus a start bit and a stop bit. So 11.52 bytes arrive every millisecond while the module sends. The bytes come whether the program is ready or not. The main loop, the part of the program that repeats without end, looks at them only now and then. Where do they wait, and how much room do they need?</p>
+        <p>The usual answer is a <strong>ring buffer</strong>. It is a block of memory with a fixed number of slots. The next slot after the last one is the first one again, so the data runs in a circle. When a byte arrives, the main loop stops for a moment. A short piece of code, the <strong>interrupt</strong>, puts the byte into the next free slot. Then the main loop goes on. Later it takes the bytes out in the order in which they came.</p>
+        <section class="response-lab" data-clear-navigation aria-label="Change the size of the ring buffer and the time between reads and see when bytes are lost">
+            <div class="lab-header">Calculated example · Bytes waiting in a ring<button type="button" id="study-32-16-reset">Reset</button></div>
+            <ul>
+                <li><strong>Ring:</strong> each line is one slot. The ring fills clockwise. Light blue slots hold a byte that waits to be read. Dark blue slots are free. The picture shows the fullest moment, just before the main loop reads.</li>
+                <li><strong>Green mark at the top:</strong> the <strong>tail</strong>, the next byte to read.</li>
+                <li><strong>Gold mark:</strong> the <strong>head</strong>, the slot for the next byte that arrives.</li>
+                <li><strong>Red ring:</strong> bytes were lost. The buffer was full. The bytes in it are safe, but the ones that came later were thrown away.</li>
+            </ul>
+            <div class="lab-drawing" id="study-32-16-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-32-16-a">Slots in the buffer</label><output class="range-value" id="study-32-16-a-val" for="study-32-16-a">64</output>
+                    <input type="range" id="study-32-16-a" min="16" max="128" step="16" value="64"></div>
+                <div><label for="study-32-16-b">Longest time between two reads (ms)</label><output class="range-value" id="study-32-16-b-val" for="study-32-16-b">5</output>
+                    <input type="range" id="study-32-16-b" min="1" max="10" step="1" value="5"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-32-16-result"></p>
+            <p><strong>Try it.</strong> The main loop gets one more job. The longest time between two reads grows from 5 to 6 ms. Does a buffer with 64 slots still work?</p>
+            <details><summary>Check your prediction</summary><p>No. 6 × 11.52 = 69.1. Round up, because one more byte may just get in. So up to 70 bytes can arrive in 6 ms, but only 63 fit. Seven are lost. The program may run for days before all the slow jobs fall together, so this error looks random. Size the buffer for the longest gap, not for the usual one.</p></details>
+            <details><summary>Why do only 63 fit into 64 slots?</summary><p>If all 64 were used, head and tail would point to the same slot. An empty buffer looks exactly like that too. Leaving one slot free is the simple way to tell full from empty. That is why one slot in the ring always stays dark.</p></details>
+        </section>
+    </div>
+    <div class="card">
+        <h3>The rules of a ring buffer</h3>
+        <table><thead><tr><th>Question</th><th>Test or action</th></tr></thead>
+            <tbody><tr><td>Is it empty?</td><td>head = tail</td></tr>
+            <tr><td>Is it full?</td><td>The slot after head is tail</td></tr>
+            <tr><td>How many bytes wait?</td><td>head − tail. If that is negative, add the size</td></tr>
+            <tr><td>Put a byte in</td><td>Write to the slot at head, then move head by one</td></tr>
+            <tr><td>Take a byte out</td><td>Read the slot at tail, then move tail by one</td></tr></tbody></table>
+        <p>Order matters. The writing side writes the byte first and moves head after that. The reading side reads the byte first and moves tail after that. In this example the main loop cannot stop the interrupt halfway, so a wrong order on the writing side may never show. A wrong order on the reading side can. If the main loop moves tail past several bytes and copies them after that, the interrupt can write over them first. The wrong order on the writing side does harm when the reader can run in the middle of a write. The reader then takes a slot that is not filled yet. One case is a buffer for sending. There the main loop writes and the interrupt reads, and the interrupt can come at any moment. The other case is a chip with two processor cores, because both run code at the same time.</p>
+        <p>The slots are numbered from 0. Head and tail each hold such a number, an <strong>index</strong>. After the last slot, the index must go back to 0. If the size is 64, 128 or another power of 2, this takes one fast step. The new index is (index + 1) AND (size − 1). AND compares two numbers bit by bit and keeps a 1 only where both have one. For 64 slots, size − 1 is 63, or 111111 in binary. After slot 63 comes 64, or 1000000. The two share no 1, so the index is 0. With 48 slots, size − 1 is 47, or 101111. The 0 in it turns index 16 into 0, so only 16 slots are ever used.</p>
+        <p><strong>Holds when</strong> only one side writes, only one side reads and the processor reads or writes an index in one step. The interrupt changes only head and the main loop changes only tail, so they need no lock. If two tasks write, they do need one. An 8-bit processor needs two steps for an index above 255, so block the interrupt for a moment while the main loop reads head or changes tail. The size calculation also assumes that the main loop empties the whole buffer each time it looks.</p>
+        <p>In C, mark head, tail and the buffer as <span class="mono">volatile</span>. The <strong>compiler</strong>, the tool that turns C into instructions for the processor, then knows that an interrupt can change them. Otherwise the finished program may read head once and never look again. With several cores, volatile is not enough. You also need a <strong>memory barrier</strong>, an instruction that keeps the reads and writes in order.</p>
+    </div>
+    <div class="card">
+        <h3>Choose the structure by the question you ask</h3>
+        <table><thead><tr><th>What you need</th><th>Structure</th><th>Steps to find one of 1,000 items</th></tr></thead>
+            <tbody><tr><td>The item at a known position</td><td>Array, items side by side in memory</td><td>1</td></tr>
+            <tr><td>First in, first out</td><td>Ring buffer or queue</td><td>1, but only the oldest</td></tr>
+            <tr><td>A name or number in a short list</td><td>Plain array, checked one by one</td><td>500 on average, 1,000 if it is not there</td></tr>
+            <tr><td>A name or number in a table that seldom changes</td><td>Sorted array, halved at each step</td><td>10 at most</td></tr>
+            <tr><td>Fast search and frequent changes, always sorted</td><td>Balanced tree</td><td>About 10, up to 17 depending on the kind of tree</td></tr>
+            <tr><td>Fast search, order does not matter</td><td>Hash table</td><td>1 or 2 while many slots are empty, 1,000 at worst</td></tr></tbody></table>
+        <p>A <strong>hash table</strong> calculates the slot from the name itself, for example from the codes of its letters. If two names give the same slot, the second one must go elsewhere, and finding it takes more checks. This happens more often in a full table, so keep many slots empty. A simple table that is 70% full needs about 2 checks for an item it holds. At 90% it needs about 5. A <strong>tree</strong> starts at one item. Smaller items branch off to one side and larger ones to the other, and each branch splits again in the same way. A search follows only one branch at each item. It stays fast only if the tree is <strong>balanced</strong>, with branches of about equal length.</p>
+        <p>Halving is powerful. Each check rules out half of what is left, so 1,000 items need at most 10 checks, since 2<sup>10</sup> is 1,024. For a million it is 20. But inserting a new item into a sorted array means moving all items behind it.</p>
+    </div>
+    <div class="card">
+        <h3>On a small processor, memory decides</h3>
+        <p>A <strong>linked list</strong> stores the address of the next item with each item. You can add an item in the middle without moving the others. But on a 32-bit processor each address takes 4 bytes, so a 4-byte number needs at least 8 bytes. The items can be anywhere in memory, so the cache helps less.</p>
+        <p>Asking for memory while the program runs can also fail. After days, the free memory may be split into pieces that are all too small. Many embedded programs therefore reserve every array and buffer before the main loop starts. You then know on day one that the data fits. The stack, the memory for the functions that are running, still needs its own check.</p>
+        <p>For ten items, use a plain array. It is short, easy to test and often the fastest.</p>
+    </div>
+    <div class="card">
+        <h3>FE practice</h3>
+        <div id="study-32-16-fe"></div>
+        <h3>PE practice · Computer Engineering</h3>
+        <div id="study-32-16-pe"></div>
+        <p>Original practice for the Fundamentals of Engineering (FE) and Principles and Practice of Engineering (PE) exams.</p>
+    </div>
+    <div class="card">
+        <h3>Interview practice</h3>
+        <details><summary>A serial link loses a few bytes about once a day. Would you make the buffer larger?</summary><p>Not before I know why. I record the highest fill level that the buffer ever reaches and count the bytes that are thrown away. If it gets full, I look for the job that blocks the main loop. If it never gets full, the bytes were lost before they reached it. In that case I read the error flags of the serial port, bits that it sets when something goes wrong. The overrun flag means that the interrupt came too late and the port had no room for the next byte. A larger buffer helps only if the program catches up on average. If it never does, any buffer fills up.</p></details>
+        <details><summary>You must look up one of 200 fault codes in a table that never changes. What do you use?</summary><p>A sorted array with a halving search. 2<sup>8</sup> is 256, so it needs at most 8 checks. The table never changes, so it can stay in flash, the memory that keeps its content without power. It then takes no RAM, the memory for data that changes, and needs no setup. If the codes were 0 to 199, I would use the code as the index and need no search at all.</p></details>
+        <h3>Further study</h3>
+        <p>See what the cache does with neighboring items in <a href="#module-32/lesson-13">Will the code finish in time?</a></p>
+        <p><a href="https://docs.kernel.org/6.12/core-api/circular-buffers.html" target="_blank" rel="noopener noreferrer">Linux kernel · Circular buffers</a> · <a href="https://www.cs.hmc.edu/cs70/lessons/week09/lesson1/search/" target="_blank" rel="noopener noreferrer">Harvey Mudd College · Searching arrays and lists</a></p>
+    </div>
+</div>
+
+<script>
+(function(){
+    EngineeringLab("study-32-16",(size,gap,g)=>{
+        // 115,200 bits per second with 10 bits per byte. The worst window catches one byte more than the average.
+        const arrived=Math.ceil(11.52*gap),room=size-1,held=Math.min(arrived,room),lost=arrived-held,red='#ff8a8a';
+        const at=(slot,r)=>{const angle=2*Math.PI*slot/size-Math.PI/2;return [104+r*Math.cos(angle),106+r*Math.sin(angle)]};
+        const mark=(slot,from,to,color,width)=>g.line(...at(slot,from),...at(slot,to),color,width);
+        let svg='';
+        for(let i=0;i<size;i++)svg+=mark(i,52,74,i<held?(lost?red:g.blue):g.grid,size>64?2.2:3.2);
+        svg+=mark(0,74,92,g.green,4)+mark(held,74,92,g.gold,4)
+            +g.text(104,102,held,g.ink,'middle',20)+g.text(104,120,'waiting',g.ink,'middle',14)
+            +g.text(226,62,'Arrived: '+arrived,g.ink,'start',16)+g.text(226,94,'Room: '+room,g.ink,'start',16)
+            +g.text(226,126,'Lost: '+lost,lost?red:g.green,'start',16)
+            +g.line(226,152,240,152,g.green,4)+g.text(248,157,'tail',g.ink,'start',14)+g.line(226,174,240,174,g.gold,4)+g.text(248,179,'head',g.ink,'start',14);
+        return [svg,'Up to '+arrived+' bytes arrive, room for '+room+' · '+(lost?lost+' lost':'none lost, '+(room-held)+' slots to spare'),[arrived,lost]];
+    },'Bytes waiting in a ring');
+
+    new ExerciseWidget("study-32-16-fe",{
+        "id":"study-32-16-fe",
+        "question":"A sorted table has 4,000 entries. A search checks the middle one and drops the half that cannot hold the item. It repeats this until it finds the item or nothing is left. How many checks can it need at most?",
+        "expected":12,
+        "unit":"checks",
+        "hint":"Find the smallest power of 2 that is larger than the number of entries.",
+        "solution":"2¹¹ = 2,048 is too small and 2¹² = 4,096 is larger than 4,000. So at most 12 checks.",
+        "tolerance":0.005
+    });
+    new ExerciseWidget("study-32-16-pe",{
+        "id":"study-32-16-pe",
+        "question":"A sensor delivers 2,000 samples per second. The main loop can be blocked for up to 60 ms. When it runs again, it empties the buffer at once. The ring buffer keeps one slot free and its size must be a power of 2. What is the smallest size that loses nothing?",
+        "expected":128,
+        "unit":"slots",
+        "hint":"Count the samples that arrive in the longest gap. Add the free slot. Round up to a power of 2.",
+        "solution":"2,000 × 0.060 = 120 samples. With the free slot that is 121. The next power of 2 is 128.",
+        "tolerance":0.002
+    });
+})();
+</script>

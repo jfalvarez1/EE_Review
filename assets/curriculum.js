@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 32 Modules, 457 Lessons, in teaching order.
+ * 32 Modules, 467 Lessons, in teaching order.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -1101,6 +1101,12 @@ const CURRICULUM = {
                     title: 'Interview Prep — Measurement and Debug',
                     description: '"Here is a board that does not work" — the question the decision turns on',
                     topics: ['Power first, at the pin', 'Bisect, do not sweep', 'Validate the instrument', 'A rare failure is a distribution']
+                },
+                {
+                    id: 15,
+                    title: 'Who owns your design?',
+                    description: 'See how a public demo starts the patent clock and compare four kinds of protection',
+                    topics: ['Patents and filing dates', 'Copyright', 'Trademarks', 'Trade secrets']
                 }
             ]
         },
@@ -2065,6 +2071,18 @@ const CURRICULUM = {
                     title: 'How much fits through one channel?',
                     description: 'Compare a constellation with the Shannon limit, then share the channel between users',
                     topics: ['QAM and symbol errors', 'Shannon limit', 'FDM, TDM and CDM', 'Erlang B traffic']
+                },
+                {
+                    id: 14,
+                    title: 'How far can a fiber carry your data?',
+                    description: 'Check a fiber link for loss, pulse spread and too much light',
+                    topics: ['Loss budget', 'Chromatic dispersion', 'Receiver overload', 'Multimode and single-mode']
+                },
+                {
+                    id: 15,
+                    title: 'How close is too close to an antenna?',
+                    description: 'Compare the power density near an antenna with the public and worker limits',
+                    topics: ['Power density', 'Exposure limits', 'Several antennas', 'SAR']
                 }
             ]
         },
@@ -2682,6 +2700,18 @@ const CURRICULUM = {
                     title: 'Two field tests: ground resistance and insulation',
                     description: 'Recognize a ground test with no flat region and compare insulation readings at one temperature',
                     topics: ['Fall of potential', '62% rule', 'Insulation resistance', 'Polarization index']
+                },
+                {
+                    id: 29,
+                    title: 'How many lights does a room need?',
+                    description: 'Count the lights with the lumen method and check the dark spots between them',
+                    topics: ['Lumen, candela and lux', 'Lumen method', 'Room cavity ratio', 'Light loss factor']
+                },
+                {
+                    id: 30,
+                    title: 'Why did the power bill jump?',
+                    description: 'Follow a demand charge through the power factor rule and the ratchet',
+                    topics: ['Demand interval', 'Ratchet', 'Power factor charge', 'Load factor']
                 }
             ]
         },
@@ -2921,7 +2951,7 @@ const CURRICULUM = {
         {
             id: 32,
             title: 'Digital Design',
-            description: 'From number formats and gates to FPGA timing, PLC motor control, production test, networks and real-time code',
+            description: 'From number formats and gates to FPGA timing, PLC motor control, production test, networks, operating systems, software and machine learning',
             lessons: [
                 {
                     id: 1,
@@ -3000,6 +3030,36 @@ const CURRICULUM = {
                     title: 'Will the code finish in time?',
                     description: 'Find the worst finish time of a task and see why averages mislead',
                     topics: ['Response time', 'Rate monotonic', 'Cache misses', 'Big O']
+                },
+                {
+                    id: 14,
+                    title: 'How do programs share one computer?',
+                    description: 'Translate a program address to real memory and compare containers with virtual machines',
+                    topics: ['Pages and frames', 'TLB', 'Page fault', 'Containers and virtual machines']
+                },
+                {
+                    id: 15,
+                    title: 'Is 99% accuracy any good?',
+                    description: 'Move a threshold and see what precision and recall say that accuracy hides',
+                    topics: ['Confusion matrix', 'Precision and recall', 'Overfitting', 'Data splits']
+                },
+                {
+                    id: 16,
+                    title: 'Where do you keep the data?',
+                    description: 'Size a ring buffer for the longest gap and choose a structure by the search it needs',
+                    topics: ['Ring buffer', 'Sorted array', 'Hash table', 'Memory use']
+                },
+                {
+                    id: 17,
+                    title: 'How much faster will it get?',
+                    description: 'Find the limit of extra cores and work out a run time from an instruction mix',
+                    topics: ['Amdahl’s law', 'Cycles per instruction', 'Profiling']
+                },
+                {
+                    id: 18,
+                    title: 'What do the tools tell you?',
+                    description: 'Read a size report, a call stack and a static analysis warning',
+                    topics: ['Flash and RAM', 'Call stack', 'Watchpoint', 'Static analysis']
                 }
             ]
         }
