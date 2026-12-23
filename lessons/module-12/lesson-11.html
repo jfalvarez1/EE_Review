@@ -8,25 +8,27 @@
         <div class="kv">
             <div class="box">
                 <div class="k">Cutoff</div>
-                <div class="v">V<sub>BE</sub> < 0.5V, IC ≈ 0</div>
+                <div class="v">Both junctions off, IC ≈ 0</div>
             </div>
             <div class="box">
                 <div class="k">Active</div>
-                <div class="v">V<sub>BE</sub> ≈ 0.7V, IC = β×IB</div>
+                <div class="v">Forward active, IC ≈ β × IB</div>
             </div>
             <div class="box">
                 <div class="k">Saturation</div>
-                <div class="v">V<sub>CE</sub> < 0.2V, IC limited</div>
+                <div class="v">Both junctions forward biased</div>
             </div>
         </div>
 
         <div class="notice">
-            <strong>Key Insight:</strong> In saturation, V<sub>CE(sat)</sub> is NOT zero - it ranges from 50mV to 500mV depending on IC/IB ratio. This voltage drop causes power dissipation and affects switching circuits.
+            In saturation the load limits collector current. The collector-emitter voltage still dissipates power. Check V<sub>CE(sat)</sub> at the specified collector current, base drive and temperature.
         </div>
     </div>
 
     <div class="card">
         <h3>Interactive: BJT Operating Regions</h3>
+        <p>Model a grounded-emitter NPN. RC connects the supply to the collector. RB connects the input to the base. This switch approximation uses β = 100, a 0.7 V turn-on threshold and a fixed 0.2 V saturation drop. It ignores leakage and the Early effect.</p>
+        <p>The yellow line follows IC = (VCC − VCE)/RC. Blue curves show five example base drives. The dot marks the operating point for your input. At the default 12 V and 1 kΩ, try 5 V input and lower RB from 100 kΩ to 10 kΩ. Why does IC stop rising near 11.8 mA?</p>
 
         <div class="controls">
             <div class="c3">
@@ -48,6 +50,7 @@
             </div>
         </div>
 
+        <p id="bjt-warning" role="status" hidden></p>
         <div class="canvas-wrap">
             <canvas id="bjt-canvas" width="980" height="320"></canvas>
         </div>
@@ -193,13 +196,20 @@
 
     const beta = 100;
     const VBE_ON = 0.7;
-    const VA = 100; // Early voltage
+    const VCE_SAT = 0.2;
 
     function update() {
-        const vcc = AD.parseValue(document.getElementById('bjt-vcc').value) || 12;
-        const rc = AD.parseValue(document.getElementById('bjt-rc').value) || 1000;
-        const rb = AD.parseValue(document.getElementById('bjt-rb').value) || 100000;
+        const [vcc,rc,rb]=['bjt-vcc','bjt-rc','bjt-rb'].map(id=>AD.parseValue(document.getElementById(id).value));
         const vin = AD.num('bjt-vin');
+        const warning=document.getElementById('bjt-warning');
+        const valid=[vcc,rc,rb].every(v=>Number.isFinite(v) && v>0) && vcc>VCE_SAT;
+        warning.hidden=valid;
+        canvas.hidden=!valid;
+        if(!valid){
+            warning.textContent='Enter VCC above 0.2 V and positive values for both resistors.';
+            for(const id of ['bjt-ib','bjt-ic','bjt-vce','bjt-region']) document.getElementById(id).textContent='—';
+            return;
+        }
 
         document.getElementById('bjt-vin-val').textContent = vin.toFixed(1) + 'V';
 
@@ -213,15 +223,14 @@
             const ic_active = beta * ib;
             const vce_active = vcc - ic_active * rc;
 
-            if (vce_active > 0.2) {
+            if (vce_active > VCE_SAT) {
                 // Active region
                 ic = ic_active;
                 vce = vce_active;
                 region = 'Active';
             } else {
                 // Saturation
-                vce = 0.1 + 0.1 * (beta * ib * rc / vcc); // VCE(sat) varies
-                vce = Math.max(0.1, Math.min(0.3, vce));
+                vce = VCE_SAT;
                 ic = (vcc - vce) / rc;
                 region = 'Saturation';
             }
@@ -236,10 +245,10 @@
         regionEl.style.color = region === 'Active' ? 'var(--ok)' :
                                region === 'Saturation' ? 'var(--warn)' : 'var(--text)';
 
-        plotOutputCharacteristics(vcc, rc, ib, ic, vce, region);
+        plotOutputCharacteristics(vcc, rc, ic, vce, region);
     }
 
-    function plotOutputCharacteristics(vcc, rc, ib, ic, vce, region) {
+    function plotOutputCharacteristics(vcc, rc, ic, vce, region) {
         const w = canvas.width;
         const h = canvas.height;
 
@@ -264,7 +273,7 @@
         const loadX = [];
         const loadY = [];
 
-        for (let i = 0; i < N; i++) {
+        for (let i = 0; i <= N; i++) {
             const v = (i / N) * vcc;
             loadX.push(v);
             loadY.push((vcc - v) / rc * 1000); // mA
@@ -275,62 +284,20 @@
             lineWidth: 2
         });
 
-        // Draw IC curves for different IB values
-        const ibValues = [10e-6, 20e-6, 50e-6, 100e-6, 200e-6];
-
-        for (const ibVal of ibValues) {
-            const curveX = [];
-            const curveY = [];
-
-            for (let i = 0; i < N; i++) {
-                const v = (i / N) * vceMax;
-                curveX.push(v);
-
-                let icVal;
-                if (v < 0.2) {
-                    // Saturation region - IC rises sharply
-                    icVal = beta * ibVal * (v / 0.2) * (1 + v / VA);
-                } else {
-                    // Active region with Early effect
-                    icVal = beta * ibVal * (1 + v / VA);
-                }
-
-                curveY.push(icVal * 1000); // mA
-            }
-
-            AD.plotData(ctx, axes, curveX, curveY, {
-                color: 'rgba(110, 231, 255, 0.4)',
-                lineWidth: 1
+        // Reference currents are 20% steps of the load-line intercept.
+        for (let step=1;step<=5;step++) {
+            const plateau = vcc/rc * (step/5) * 1000;
+            AD.plotData(ctx,axes,[0,VCE_SAT,vceMax],[0,plateau,plateau],{
+                color:'rgba(110,231,255,0.75)',lineWidth:1.5
             });
         }
 
-        // Mark operating point
-        if (ic > 0) {
-            const opPt = axes.toCanvas(vce, ic * 1000);
-            ctx.save();
-            ctx.fillStyle = region === 'Saturation' ? 'rgba(251, 113, 133, 0.95)' :
-                            region === 'Active' ? 'rgba(52, 211, 153, 0.95)' :
-                            'rgba(255, 255, 255, 0.5)';
-            ctx.beginPath();
-            ctx.arc(opPt.x, opPt.y, 8, 0, 2 * Math.PI);
-            ctx.fill();
-
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
-            ctx.font = '10px ui-sans-serif';
-            ctx.fillText('Q-point', opPt.x + 12, opPt.y - 8);
-            ctx.fillText(region, opPt.x + 12, opPt.y + 8);
-            ctx.restore();
-        }
-
-        // Mark saturation region
+        const opPt = axes.toCanvas(vce, ic * 1000);
         ctx.save();
-        ctx.fillStyle = 'rgba(251, 113, 133, 0.1)';
-        const satPt = axes.toCanvas(0.3, 0);
-        ctx.fillRect(axes.left, axes.top, satPt.x - axes.left, axes.height);
-
-        ctx.fillStyle = 'rgba(251, 113, 133, 0.6)';
-        ctx.font = '10px ui-sans-serif';
-        ctx.fillText('SAT', axes.left + 5, axes.top + 15);
+        ctx.fillStyle = region==='Saturation'?'#ff8399':region==='Active'?'#34d399':'#b9cadd';
+        ctx.beginPath();
+        ctx.arc(opPt.x,opPt.y,7,0,2*Math.PI);
+        ctx.fill();
         ctx.restore();
 
         AD.drawLegend(ctx, w - 180, axes.top + 15, [
@@ -424,10 +391,10 @@
                 let ic;
                 if (vce < 50) {
                     // Saturation region
-                    ic = (vce / 50) * (ib * 100 * graphH * 0.8);
+                    ic = (vce / 50) * (ib * 10 * graphH * 0.8);
                 } else {
                     // Active region with slight slope (Early effect)
-                    ic = ib * 100 * graphH * 0.8 * (1 + (vce - 50) / graphW * 0.1);
+                    ic = ib * 10 * graphH * 0.8 * (1 + (vce - 50) / graphW * 0.1);
                 }
                 ic = Math.min(ic, graphH - 10);
                 const px = graphX + vce;
@@ -535,9 +502,9 @@
     new ChecklistWidget('checklist-container', {
         lessonKey: 'm12l11',
         items: [
-            'Identify cutoff: VBE < 0.5V, IC ≈ 0',
-            'Identify active: VBE ≈ 0.7V, VCE > 0.3V',
-            'Identify saturation: VCE < 0.3V',
+            'Recognize cutoff from negligible collector current',
+            'Use IC ≈ β × IB only in forward active operation',
+            'Check whether the load limits collector current',
             'Understand VCE(sat) depends on overdrive',
             'Account for β variation with IC and temp'
         ]
@@ -546,10 +513,10 @@
     new ExerciseWidget('exercise-container', {
         id: 'EX21-1',
         type: 'numeric',
-        question: 'A BJT with β=100 has IC=5mA in saturation with VCE(sat)=0.2V. If VCC=5V and RC=1kΩ, what is the actual IC?',
+        question: 'An NPN transistor with grounded emitter is driven into saturation. Its collector connects through 1 kΩ to 5 V. With VCE(sat) = 0.2 V, what is the collector current?',
         hint: 'In saturation, IC is limited by the external circuit: IC = (VCC - VCE(sat)) / RC',
         expected: 4.8,
-        tolerance: 0.05,
+        tolerance: 0.01,
         unit: 'mA',
         solution: 'IC = (5V - 0.2V) / 1kΩ = 4.8mA',
         explanation: 'In saturation, the transistor acts like a closed switch with ~0.2V drop. The current is determined by the load, not by β×IB.'

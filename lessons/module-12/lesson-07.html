@@ -47,6 +47,8 @@
 
     <div class="card">
         <h3>Interactive: LC Resonance Calculator</h3>
+        <p>Read capacitance along the bottom and frequency in MHz up the left side. Both axes use logarithmic spacing. The yellow line follows f₀ = 1/(2π√(LC)). Change the inductance to reveal the dashed 10 µH starting line. Quadrupling L halves f₀ at a fixed C.</p>
+        <p>For each target frequency the boxes give the ideal total capacitance. Values below 1 pF can be smaller than the stray capacitance of the layout. Check the inductor’s self-resonant frequency before choosing real parts.</p>
         <canvas id="lc-resonance-canvas" width="600" height="260" style="width: 100%; max-width: 600px; background: #1a1a2e; border-radius: 8px;"></canvas>
         <div class="controls" style="margin-top: 10px;">
             <label>Inductance: <span id="l-val">10</span>µH
@@ -146,85 +148,50 @@
             ctx.fillStyle = '#1a1a2e';
             ctx.fillRect(0, 0, W, H);
 
-            const margin = { left: 60, right: 30, top: 30, bottom: 40 };
-            const plotW = W - margin.left - margin.right;
-            const plotH = H - margin.top - margin.bottom;
-
-            // Draw axes
-            ctx.strokeStyle = '#444';
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(margin.left, margin.top);
-            ctx.lineTo(margin.left, H - margin.bottom);
-            ctx.lineTo(W - margin.right, H - margin.bottom);
-            ctx.stroke();
-
-            // Labels
-            ctx.fillStyle = '#888';
-            ctx.font = '11px monospace';
-            ctx.fillText('Capacitance (log scale)', W/2 - 50, H - 5);
+            // Logarithmic scales include the full range for every slider setting.
+            const left=75,right=W-32,top=19,bottom=H-52;
+            const x = c => left+(Math.log10(c)+14)*(right-left)/7;
+            const y = f => bottom-(Math.log10(f)-4)*(bottom-top)/6;
+            const stroke = (x1,y1,x2,y2,color,width=1) => {
+                ctx.strokeStyle=color;
+                ctx.lineWidth=width;
+                ctx.beginPath();
+                ctx.moveTo(x1,y1);
+                ctx.lineTo(x2,y2);
+                ctx.stroke();
+            };
             ctx.save();
-            ctx.translate(15, H/2 + 20);
-            ctx.rotate(-Math.PI/2);
-            ctx.fillText('Frequency (MHz)', 0, 0);
+            ctx.fillStyle='#b9cadd';
+            ctx.font='13px sans-serif';
+            ctx.textAlign='right';
+            for(let d=4;d<=10;d++){
+                const f=10**d;
+                stroke(left,y(f),right,y(f),'#354765');
+                ctx.fillText(String(f/1e6),left-10,y(f)+4);
+            }
+            ctx.textAlign='center';
+            for(const [c,label] of [[1e-14,'0.01pF'],[1e-12,'1pF'],[1e-10,'100pF'],[1e-8,'10nF'],[1e-7,'100nF']]){
+                stroke(x(c),top,x(c),bottom,'#354765');
+                ctx.fillText(label,x(c),bottom+34);
+            }
+            const resonance=(l,c)=>1/(2*Math.PI*Math.sqrt(l*c));
+            function trace(l,color,width) {
+                stroke(left,y(resonance(l,1e-14)),right,y(resonance(l,1e-7)),color,width);
+            }
+            ctx.setLineDash([6,5]);
+            trace(10e-6,TEK.ch2,2);
+            ctx.setLineDash([]);
+            trace(L,TEK.yellow,2.5);
+            ctx.fillStyle=TEK.yellow;
+            ctx.fillText('Selected inductance',160,14);
+            ctx.fillStyle=TEK.ch2;
+            ctx.fillText('Starting inductance',345,14);
+            ctx.fillStyle='#b9cadd';
+            ctx.fillText('Frequency (MHz)',488,14);
+            ctx.fillText('Capacitance',W/2,H-5);
             ctx.restore();
 
-            // Log scale for capacitance: 1pF to 10µF
-            const cMin = 1e-12;   // 1pF
-            const cMax = 1e-5;    // 10µF
-            const logCMin = Math.log10(cMin);
-            const logCMax = Math.log10(cMax);
-
-            // Draw resonant frequency curves for different target frequencies
-            const targetFreqs = [100e3, 1e6, 10e6, 100e6];  // 100kHz, 1MHz, 10MHz, 100MHz
-            const colors = [TEK.green, TEK.yellow, TEK.cyan, TEK.red];
-            const labels = ['100kHz', '1MHz', '10MHz', '100MHz'];
-
-            targetFreqs.forEach((freq, idx) => {
-                ctx.strokeStyle = colors[idx];
-                ctx.lineWidth = 2;
-                ctx.setLineDash(idx === 1 ? [] : [5, 5]);  // Solid for 1MHz
-                ctx.beginPath();
-
-                for (let i = 0; i <= 100; i++) {
-                    const logC = logCMin + (i / 100) * (logCMax - logCMin);
-                    const c = Math.pow(10, logC);
-                    const f = 1 / (2 * Math.PI * Math.sqrt(L * c));
-
-                    const x = margin.left + (i / 100) * plotW;
-                    const y = H - margin.bottom - Math.min((f / 100e6), 1) * plotH;
-
-                    if (i === 0) ctx.moveTo(x, Math.max(y, margin.top));
-                    else ctx.lineTo(x, Math.max(y, margin.top));
-                }
-                ctx.stroke();
-                ctx.setLineDash([]);
-
-                // Label at right side
-                ctx.fillStyle = colors[idx];
-                ctx.font = '11px monospace';
-                ctx.fillText(labels[idx], W - margin.right - 60, margin.top + 20 + idx * 15);
-            });
-
-            // Axis markers for capacitance (log scale)
-            ctx.fillStyle = '#888';
-            ctx.font = '10px monospace';
-            const cMarkers = [1e-12, 1e-10, 1e-8, 1e-6, 1e-5];
-            const cLabels = ['1pF', '100pF', '10nF', '1µF', '10µF'];
-            cMarkers.forEach((c, i) => {
-                const logC = Math.log10(c);
-                const frac = (logC - logCMin) / (logCMax - logCMin);
-                const x = margin.left + frac * plotW;
-                ctx.fillText(cLabels[i], x - 15, H - margin.bottom + 15);
-            });
-
-            // Frequency markers
-            for (let f = 0; f <= 100; f += 20) {
-                const y = H - margin.bottom - (f / 100) * plotH;
-                ctx.fillText(f.toString(), margin.left - 30, y + 4);
-            }
-
-            // Calculate C values for specific frequencies
+            // Ideal capacitor for each design target.
             const freqs = [1e6, 10e6, 100e6];
             const cValues = freqs.map(f => 1 / (4 * Math.PI * Math.PI * f * f * L));
 
@@ -252,7 +219,7 @@
         exercises: [{
             question: 'A phase shift oscillator uses three RC stages with R=10kΩ each. What C gives 1kHz?',
             answer: '6.5nF',
-            solution: 'f = 1/(2π√6×RC). C = 1/(2π√6×R×f) = 1/(2π×2.449×10k×1k) = 1/(153.8k) = 6.5nF',
+            solution: 'For three equal, unbuffered RC sections in this model, C = 1/(2π × √6 × 10 kΩ × 1 kHz) ≈ 6.50 nF.',
             hints: ['Phase shift: f = 1/(2π√6×RC)', 'Solve for C']
         }]
     });
@@ -262,7 +229,7 @@
         exercises: [{
             question: 'An LC oscillator uses L=100µH and C=100pF. What is the resonant frequency?',
             answer: '1.59MHz',
-            solution: 'f = 1/(2π√LC) = 1/(2π√(100µ × 100p)) = 1/(2π√10⁻¹¹) = 1/(2π × 3.16µs) = 1.59MHz',
+            solution: 'LC = 100 µH × 100 pF = 10⁻¹⁴ s². Then 1/(2π × 10⁻⁷ s) ≈ 1.59 MHz.',
             hints: ['LC resonance: f = 1/(2π√LC)', 'Watch units: µH and pF']
         }]
     });
@@ -288,17 +255,17 @@
 
     new ExerciseWidget('exercise-7-6', {
         exercises: [{
-            question: 'For a 555 at 10kHz with 50% duty cycle, R1 must be small. If C=10nF and R2=7.2kΩ, what is R1?',
-            answer: '≈0 (use diode)',
-            solution: 'For ~50%: tH ≈ tL, need R1 << R2. f = 1.44/((R1+2R2)×C). 10k = 1.44/((R1+14.4k)×10n). R1+14.4k = 14.4k. R1 ≈ 0. Use steering diode for true 50%.',
-            hints: ['Standard 555 cannot achieve exactly 50%', 'Need R1 << R2 for close to 50%']
+            question: 'A 555 astable uses a diode across R2, anode at discharge pin 7 and cathode at the timing capacitor. For 10 kHz, 50% duty and 10 nF, choose R1 and R2. Ignore diode and switch drops.',
+            answer: 'R1 = R2 ≈ 7.2 kΩ',
+            solution: 'The capacitor charges through R1 and the diode, then discharges through R2. Each half-cycle takes about 0.693 RC. Thus R = 50 µs / (0.693 × 10 nF) ≈ 7.2 kΩ for both. Keep R1 in circuit to limit supply current when pin 7 pulls low. Check the real diode drop and duty cycle.',
+            hints: ['Find the duration of one half-cycle.', 'Use equal charge and discharge times.']
         }]
     });
 
     // Level 4: Crystal Oscillators
     new ExerciseWidget('exercise-7-7', {
         exercises: [{
-            question: 'A 10MHz crystal has Lm=10mH, Cm=2.53fF, Rs=5Ω. What is the Q factor?',
+            question: 'A crystal has nominal series resonance 10 MHz, motional Lm = 10 mH, Cm ≈ 25.3 fF and Rs = 5 Ω. What is its unloaded Q?',
             answer: '125,664',
             solution: 'Q = 2πf×L/Rs = 2π×10M×10m/5 = 2π×100k/5 = 628.3k/5 = 125,664',
             hints: ['Crystal Q = 2πfL/Rs', 'Very high Q is normal for crystals']
@@ -326,10 +293,10 @@
 
     new ExerciseWidget('exercise-7-10', {
         exercises: [{
-            question: 'A VCO uses varactor with C(V) from 50pF (5V) to 10pF (0V) with L=1µH. What is the tuning range?',
-            answer: '15.9MHz to 50.3MHz',
-            solution: 'At Cmax=50pF: f_min = 1/(2π√(1µ×50p)) = 1/(2π×7.07n) = 22.5MHz. At Cmin=10pF: f_max = 1/(2π√(1µ×10p)) = 50.3MHz. Wait, recalculating: f_min = 1/(2π√(1e-6×50e-12)) = 22.5MHz, f_max = 50.3MHz. Ratio = 2.24:1',
-            hints: ['Calculate f at each C extreme', 'Lower C = higher frequency']
+            question: 'An ideal LC voltage-controlled oscillator has L = 1 µH. Its varactor capacitance falls from 50 pF to 10 pF as reverse bias rises from 1 V to 5 V. Ignore stray capacitance. Find the tuning range.',
+            answer: '22.5 MHz to 50.3 MHz',
+            solution: 'Use 1/(2π√(LC)) at both endpoints. At 50 pF the frequency is 22.5 MHz. At 10 pF it rises to 50.3 MHz. The ratio is √5 ≈ 2.24.',
+            hints: ['Larger reverse bias reduces junction capacitance.', 'Smaller C raises frequency.']
         }]
     });
 

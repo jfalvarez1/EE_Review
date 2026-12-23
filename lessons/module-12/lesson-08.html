@@ -59,6 +59,7 @@
 
     <div class="card">
         <h3>Interactive: Sampling and Aliasing</h3>
+        <p>Yellow dots sample the blue sine. The folded frequency is the distance to the nearest multiple of the sample rate. Try a 60 kHz tone at 20 kHz sampling. Each sample lands on the same zero crossing, so the recorded signal is zero. The time window adjusts to show the samples.</p>
         <canvas id="sampling-canvas" width="600" height="220" style="width: 100%; max-width: 600px; background: #1a1a2e; border-radius: 8px;"></canvas>
         <div class="controls" style="margin-top: 10px;">
             <label>Sample Rate: <span id="fs-val">44.1</span>kHz
@@ -298,6 +299,7 @@
             // the sample rate: everything lands in 0..fs/2.
             const falias = Math.abs(fsig - fs * Math.round(fsig / fs));
             const aliased = fsig > fnyq;
+            const atBoundary = Math.abs(falias - fnyq) < 1e-6;
 
             // Three cycles of whatever the dots are going to trace out. The
             // floor stops the window running away to infinity when fsig is an
@@ -328,7 +330,7 @@
             // The wave the samples reconstruct. This is the payoff of the
             // whole widget and it was never drawn: without it the yellow dots
             // are just dots, and the reader has to take the alias on trust.
-            if (aliased) {
+            if (aliased && !atBoundary) {
                 // Sampling cannot preserve the sign of the folded frequency,
                 // so the reconstruction may be time-reversed. Fit the phase
                 // to the samples rather than assuming it.
@@ -383,9 +385,12 @@
             ctx.fillStyle = TEK.yellow;
             ctx.fillText('samples at ' + (fs / 1000).toFixed(1) + ' kHz',
                          margin.left + 8, margin.top + 26);
-            if (aliased) {
+            if (atBoundary) {
                 ctx.fillStyle = TEK.red;
-                ctx.fillText('what you get back: ' + (falias / 1000).toFixed(1) + ' kHz',
+                ctx.fillText('Zero crossings only', margin.left + 8, margin.top + 40);
+            } else if (aliased) {
+                ctx.fillStyle = TEK.red;
+                ctx.fillText('Folded tone ' + (falias / 1000).toFixed(1) + ' kHz',
                              margin.left + 8, margin.top + 40);
             }
 
@@ -402,8 +407,10 @@
             document.getElementById('sig-freq-val').textContent = (fsig / 1000).toFixed(0);
             document.getElementById('nyquist-display').textContent = (fnyq / 1000).toFixed(2) + ' kHz';
 
-            if (fsig > fnyq) {
-                const falias = Math.abs(fs - fsig);
+            if (atBoundary) {
+                document.getElementById('alias-status-display').textContent = 'Nyquist edge · all samples zero';
+                document.getElementById('alias-status-display').style.color = TEK.red;
+            } else if (aliased) {
                 document.getElementById('alias-status-display').textContent = `Yes (${(falias/1000).toFixed(1)} kHz)`;
                 document.getElementById('alias-status-display').style.color = TEK.red;
             } else {
@@ -440,10 +447,10 @@
     // Level 2: Sampling and Nyquist
     new ExerciseWidget('exercise-8-3', {
         exercises: [{
-            question: 'Audio is sampled at 44.1kHz. What is the maximum frequency that can be captured without aliasing?',
-            answer: '22.05kHz',
-            solution: 'f_max = f_sample / 2 = 44.1kHz / 2 = 22.05kHz (Nyquist frequency)',
-            hints: ['Nyquist theorem: f_sample ≥ 2 × f_max', 'Solve for f_max']
+            question: 'Audio is sampled at 44.1 kHz. What is the Nyquist frequency?',
+            answer: '22.05 kHz',
+            solution: 'Half the sample rate is 22.05 kHz. Keep the signal band strictly below this boundary and leave room for the anti-alias filter. A sine at the boundary can be sampled at every zero crossing.',
+            hints: ['Divide the sample rate by two.']
         }]
     });
 
@@ -452,7 +459,7 @@
             question: 'A 25kHz signal is sampled at 40kHz. Where does the aliased component appear?',
             answer: '15kHz',
             solution: 'f_alias = |f_sample - f_signal| = |40kHz - 25kHz| = 15kHz. Signal folds back around Nyquist (20kHz).',
-            hints: ['Signal above Nyquist folds back', 'f_alias = |f_sample - f_signal|']
+            hints: ['Find the distance to the nearest multiple of the sample rate.']
         }]
     });
 
@@ -497,9 +504,9 @@
     // Challenge Problems
     new ExerciseWidget('exercise-8-9', {
         exercises: [{
-            question: 'A 14-bit ADC with 100ps aperture jitter samples a 10MHz signal. What is the jitter-limited SNR?',
-            answer: '70.1dB',
-            solution: 'SNR = -20log(2π × f × tj) = -20log(2π × 10M × 100p) = -20log(6.28 × 10⁻³) = -20 × (-2.20) = 70.1dB. This limits effective resolution to about 11.3 ENOB.',
+            question: 'A 14-bit ADC samples a 10 MHz sine with 100 ps RMS aperture jitter. What signal-to-noise ratio (SNR) does this jitter alone allow?',
+            answer: '44.0 dB',
+            solution: 'For small uncorrelated timing errors the RMS voltage error is the RMS signal slope times the RMS jitter. The ratio of error to signal is 2π × 10 MHz × 100 ps ≈ 0.006283. This gives −20 log₁₀(0.006283) ≈ 44.0 dB. A larger ADC word cannot recover that lost timing precision.',
             hints: ['Aperture jitter limits high-frequency SNR', 'SNR_limit = -20log(2πf × tj)']
         }]
     });
