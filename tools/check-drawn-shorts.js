@@ -12,11 +12,17 @@
  * check passed.
  *
  * This renders each lesson, reads the nets back from the wires as drawn, and
- * checks two things:
+ * checks four things, in both drawing formats:
  *
  *   1. No bipolar transistor has its emitter wired to its base or collector.
  *      Either leaves it doing nothing, and it is what a short looks like.
  *   2. The current mirrors in 05-12 have exactly the connections they should.
+ *   3. Every drawing named in fixtures/transistor-drawings.json is still there,
+ *      in the format it is listed under, with its own number of transistors.
+ *      A total alone would let a new drawing hide a missing one.
+ *   4. A circuit redrawn from the older format as component models is listed
+ *      under "moved", with the exact connections of every panel that replaced
+ *      it. That is the only way out of the older list.
  *
  * Wires join where one ends on another, where they overlap, or where a dot
  * marks a crossing. A crossing with no dot is not a connection.
@@ -45,8 +51,10 @@ function on(p, a, b) {
 
 /** The net at a point of a drawn figure, or null where nothing is drawn. */
 function netsOf(figure) {
-    const wires = figure.wires.map(w => w.getAttribute('points').split(' ').map(p => p.split(',').map(Number)));
-    const dots = [...figure.nodeRegistry.nodes.values()].filter(n => n.types.has('junction')).map(n => [n.x, n.y]);
+    const wires = figure.spec ? figure.spec.wires
+        : figure.wires.map(w => w.getAttribute('points').split(' ').map(p => p.split(',').map(Number)));
+    const dots = figure.spec ? figure.spec.dots || []
+        : [...figure.nodeRegistry.nodes.values()].filter(n => n.types.has('junction')).map(n => [n.x, n.y]);
     const segs = wires.flatMap((w, k) => w.slice(1).map((p, i) => ({ k, a: w[i], b: p })));
     const parent = wires.map((_, k) => k);
     const root = k => parent[k] === k ? k : (parent[k] = root(parent[k]));
@@ -61,7 +69,12 @@ function netsOf(figure) {
     };
 }
 
-const bipolar = figure => (figure.components || []).filter(c => /^(npn|pnp)$/.test(c.type) && c.terminals);
+/** A component model's parts, with the pin positions its own symbol reports. */
+const { ComponentModels } = render('lessons/module-12/lesson-01.html', undefined, true).context;
+const placed = spec => spec.parts.map(p => ({ ...p, type: p.key, terminals: ComponentModels.draw(p.key, p).pins }));
+
+const bipolar = figure => (figure.spec ? placed(figure.spec) : figure.components || [])
+    .filter(c => /^(npn|pnp)$/.test(c.type) && c.terminals);
 
 function shorted(figure) {
     const net = netsOf(figure);
@@ -80,6 +93,49 @@ function connections(figure, names) {
         groups.set(n, (groups.get(n) || []).concat(`${names[i]}.${pin[0]}`));
     }));
     return [...groups.values()].map(g => g.sort().join(' ')).sort().join(' | ');
+}
+
+/** Every pin of a component model grouped by net, e.g. "RE.a npn.emitter | ...". */
+function paths(figure) {
+    const net = netsOf(figure), groups = new Map();
+    for (const p of placed(figure.spec)) for (const [pin, at] of Object.entries(p.terminals)) {
+        const n = net(at), name = `${(p.label || p.key).split(' ')[0]}.${pin}`;
+        const key = n === null ? 'open ' + name : n;
+        groups.set(key, (groups.get(key) || []).concat(n === null ? key : name));
+    }
+    return [...groups.values()].map(g => g.sort().join(' ')).sort().join(' | ');
+}
+
+const register = require('./fixtures/transistor-drawings.json');
+
+/**
+ * Compare what was drawn with the named register. `found` maps "file#id" to its
+ * figure, for every drawing that holds a bipolar transistor.
+ */
+function census(found) {
+    const wrong = [];
+    for (const [format, listed] of [['older', register.older], ['component', register.component]]) {
+        for (const [name, want] of Object.entries(listed)) {
+            const figure = found.get(name);
+            const got = figure ? bipolar(figure).length : 0;
+            if (!got) wrong.push(`${name}: no transistor drawn, expected ${want}`);
+            else if (!!figure.spec !== (format === 'component')) wrong.push(`${name}: not drawn in the ${format} format it is listed under`);
+            else if (got !== want) wrong.push(`${name}: ${got} transistors drawn, expected ${want}`);
+        }
+    }
+    for (const [name, figure] of found) if (!figure.spec && !(name in register.older))
+        wrong.push(`${name}: a transistor drawing in the older format that the register does not name`);
+    for (const [name, move] of Object.entries(register.moved)) {
+        if (name in register.older) wrong.push(`${name}: listed both as older and as moved`);
+        if (!Object.keys(move.panels).length) wrong.push(`${name}: moved, but no panel replaces it`);
+        for (const [panel, want] of Object.entries(move.panels)) {
+            const figure = found.get(panel);
+            const got = figure && figure.spec ? paths(figure) : 'nothing';
+            if (got !== want) wrong.push(`${panel}, which replaces ${name}:\n      drawn    ${got}\n      expected ${want}`);
+            else if (bipolar(figure).length !== move.transistors) wrong.push(`${panel}, which replaces ${name}: ${bipolar(figure).length} transistors drawn, but the move claims ${move.transistors}`);
+        }
+    }
+    return wrong;
 }
 
 const MIRRORS = 'lessons/module-05/lesson-12.html';
@@ -101,23 +157,24 @@ function walk(dir, out = []) {
 }
 
 const failures = [];
-const inspected = new Set();
+const inspected = new Set(), found = new Map();
 let drawings = 0, transistors = 0, models = 0, modelBJTs = 0;
 for (const file of walk('lessons')) {
     const { figures } = render(file, undefined, true);
     for (const [id, figure] of figures) {
+        if (!figure.spec && (!figure.wires || !figure.wires.length)) continue;
+        inspected.add(file+'#'+id);
+        const count = bipolar(figure).length;
+        if (count) found.set(file+'#'+id, figure);
         if (figure.spec) {
-            inspected.add(file+'#'+id);
             models++;
-            modelBJTs += figure.spec.parts.filter(p => p.key === 'npn' || p.key === 'pnp').length;
+            modelBJTs += count;
             for (const f of checkDrawings(file+' #'+id,[figure.spec]).findings)
                 failures.push(f.tag+': '+f.kind+' '+f.msg);
-            continue;
+        } else {
+            drawings++;
+            transistors += count;
         }
-        if (!figure.wires || !figure.wires.length) continue;
-        inspected.add(file+'#'+id);
-        drawings++;
-        transistors += bipolar(figure).length;
         for (const q of shorted(figure)) failures.push(`${file} #${id}: the transistor at ${q.x},${q.y}${q.label ? ` (${q.label})` : ''} has its emitter wired to its own base or collector`);
     }
     if (file === MIRRORS) for (const [id, [names, want]] of Object.entries(expected)) {
@@ -130,9 +187,12 @@ for (const file of walk('lessons')) {
 for (const [file, ids] of Object.entries(targets)) for (const id of ids) {
     assert(inspected.has(file+'#'+id), 'no short check for '+file+'#'+id);
 }
-assert(inspected.size >= 396 && transistors+modelBJTs >= 124,
+failures.push(...census(found));
+assert(inspected.size >= 398 && transistors+modelBJTs >= 125,
     `swept only ${inspected.size} drawings and ${transistors+modelBJTs} transistors`);
-assert(drawings > 0 && transistors > 50 && models > 0 && modelBJTs > 0,
+// A transistor may leave the older format only through a named, traced move.
+const moved = Object.values(register.moved).reduce((sum, m) => sum + m.transistors, 0);
+assert(drawings > 0 && transistors + moved > 50 && models > 0 && modelBJTs >= 77,
     'incomplete transistor coverage across schematic renderers');
 if (failures.length) {
     console.log(`FAIL - ${failures.length} faults in how drawings are joined:`);
@@ -146,4 +206,34 @@ const [, q2, q3] = bipolar(figure).map(q => q.terminals);
 figure.wire([[q2.base.x, q2.base.y], [q2.base.x, q2.collector.y], [q2.collector.x + 10, q2.collector.y], [q2.collector.x + 10, q3.emitter.y]]);
 assert.equal(shorted(figure).length > 0, true, 'the original short was not detected');
 
-console.log(`PASS - ${transistors+modelBJTs} transistors in ${drawings+models} drawings (${models} component models), none shorted by a wire; the mirrors are wired as they should be.`);
+// It also has to notice a transistor that goes missing from any named drawing,
+// and a missing or shorted one in each panel that replaced an older drawing.
+const swap = (name, change) => new Map(found).set(name, change(found.get(name)));
+const without = f => f.spec ? { spec: { ...f.spec, parts: f.spec.parts.filter(p => !/^(npn|pnp)$/.test(p.key)) } }
+    : { wires: f.wires, nodeRegistry: f.nodeRegistry, components: f.components.filter(c => !/^(npn|pnp)$/.test(c.type)) };
+const named = [...Object.keys(register.older), ...Object.keys(register.component)];
+for (const name of named) {
+    assert(census(swap(name, without)).some(w => w.startsWith(name + ': no transistor')), 'a transistor missing from ' + name + ' was not detected');
+    const gone = new Map(found);
+    gone.delete(name);
+    assert(census(gone).some(w => w.startsWith(name + ': no transistor')), 'a missing ' + name + ' was not detected');
+}
+let shorts = 0;
+for (const move of Object.values(register.moved)) for (const panel of Object.keys(move.panels)) {
+    const { spec } = found.get(panel);
+    for (const q of bipolar({ spec })) for (const pin of ['base', 'collector']) {
+        const wire = [[q.terminals.emitter.x, q.terminals.emitter.y], [q.terminals[pin].x, q.terminals.emitter.y], [q.terminals[pin].x, q.terminals[pin].y]];
+        const bad = { spec: { ...spec, wires: [...spec.wires, wire] } };
+        assert(shorted(bad).some(s => s.x === q.x && s.y === q.y), `an emitter wired to the ${pin} in ${panel} was not detected`);
+        assert(census(swap(panel, () => bad)).some(w => w.startsWith(panel + ', which replaces')), `the changed path in ${panel} was not detected`);
+        shorts++;
+    }
+    spec.wires.forEach((_, i) => {
+        const cut = { spec: { ...spec, wires: spec.wires.filter((__, k) => k !== i) } };
+        assert(census(swap(panel, () => cut)).some(w => w.startsWith(panel + ', which replaces')), `wire ${i} missing from ${panel} was not detected`);
+    });
+}
+
+console.log(`PASS - ${transistors+modelBJTs} transistors in ${drawings+models} drawings (${models} component models), none shorted by a wire; the mirrors are wired as they should be. ` +
+    `All ${named.length} named transistor drawings matched, ${transistors} transistors in the older format and ${moved} moved. ` +
+    `Self-test: ${named.length} missing drawings and ${shorts} shorts refused.`);
