@@ -139,6 +139,8 @@ function inspect() {
         }
     }
     // A box the reader types in must be on screen, not past the edge of a scrolling table.
+    // It must also show its whole value, and a slider needs room to move.
+    const ruler = document.createElement('canvas').getContext('2d');
     for (const e of root.querySelectorAll('input,select,textarea')) {
         const b = e.getBoundingClientRect();
         if (!b.width || !b.height || getComputedStyle(e).visibility === 'hidden') continue;
@@ -149,6 +151,16 @@ function inspect() {
             hidden = b.left<x-2 || b.right>x+p.clientWidth+2;
         }
         if (hidden) problems.push([e.id || e.dataset.probe || e.className || e.localName,'hidden input',Math.round(b.left),Math.round(b.right)]);
+        const css = getComputedStyle(e), name = e.id || e.dataset.probe || e.className || e.localName;
+        if (e.type === 'range' && Math.max(b.width, b.height) < 100) problems.push([name,'narrow slider',Math.round(b.width)]);
+        if (/^(text|number)$/.test(e.type) && e.value && e.scrollWidth > e.clientWidth + 1)
+            problems.push([name,'cut value',e.value,e.clientWidth]);
+        if (e.localName !== 'select' || !e.options.length) continue;
+        // A list reports no overflow, so measure its longest entry. The marker takes about 16 px.
+        ruler.font = css.font;
+        const room = e.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - 16;
+        const longest = [...e.options].map(o => o.text).sort((a, b) => ruler.measureText(b).width - ruler.measureText(a).width)[0];
+        if (ruler.measureText(longest).width > room + 1) problems.push([name,'cut value',longest,Math.round(room)]);
     }
     return {checked, problems, canvasLabels, title:root.querySelector('h1,h2,h3')?.textContent.slice(0,46)};
 }
