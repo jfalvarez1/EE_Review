@@ -65,7 +65,7 @@ answer(11,'interstage load',10/(1/10+1/47+1/4.7+1/100),0.05);
             tails.push(id);
         }
     }
-    assert.deepEqual(tails.sort(),['cs-steering-schematic','sch-diff-pair','sch-diff-pair-active','simlab-m1l3-2-schematic']);
+    assert.deepEqual(tails.sort(),['cs-steering-schematic','sch-diff-pair','sch-diff-pair-active','simlab-m1l3-2-schematic','simlab-m1l3-3-schematic']);
 }
 assert(fs.readFileSync(path.join(__dirname,'../assets/schematic-svg.js'),'utf8').includes("tailTopY, 'vertical', { direction: 'down'"));
 const mirror=run(13), product=run(28);
@@ -155,7 +155,7 @@ assert(trials>0);
 {
     const page=lesson(11);
     assert(!/opamp-(arch|block)-canvas|ensures stability|universal input stage/.test(page),'Retire repeated op-amp block canvases and unqualified claims');
-    answer(11,'net charging current of 100',100/30,0.01);
+    answer(11,'full 100 µA tail current charges the 30 pF capacitor',100/30,0.01);
     const {faults}=require('./test-grid-figures');
     const {el,drawings}=run(11), ramp=()=>el('dp-ramp').innerHTML;
     const cap=drawings.find(s=>s.title && s.title.includes('charging current'));

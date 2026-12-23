@@ -286,6 +286,27 @@ assert.deepEqual([lmPair('cmrr'), lmPair('psrr')], [[85, 65], [100, 65]], '01-07
 assert(/driftNote: '[^']*LM358A[^']*'/.test(lm358[1]) && /P\.driftNote/.test(sheet), '01-07: the worst-case drift must say it is the LM358A figure');
 assert(/<td>250 nA<\/td><td>85 typ \/ 65 min dB<\/td>/.test(sheet), '01-07: table CMRR of the LM358 class');
 
+// 05-11 Lab 4. The build table has to bias and amplify. At each level of its input pulse the output must
+// settle at 1 + RF/RI times that level, with every loop transistor out of saturation.
+{
+    const N = require('./netlist'), OP = require('./solve-op');
+    const rows = N.tablesIn(read('module-05/lesson-11.html')).find(t => t.some(r => r[0] === 'ITAIL1') && t.some(r => r[0] === 'Q7'));
+    assert(rows, '05-11 Lab 4: no build table');
+    const drive = rows.find(r => r[0] === 'VIN+');
+    const levels = /pulse (-?[\d.]+) V to \+?(-?[\d.]+) V/.exec(drive[2].replace(/−/g, '-'));
+    assert(levels, '05-11 Lab 4: the input must be a pulse, or a transient run shows no slewing');
+    const ohms = part => N.magnitude(rows.find(r => r[0] === part)[2]);
+    const gain = 1 + ohms('RF') / ohms('RI');
+    for (const level of levels.slice(1).map(Number)) {
+        const p = N.parse(rows.map(r => r === drive ? [r[0], r[1], level + ' V DC', r[3]] : r), 'op');
+        assert(!p.error, '05-11 Lab 4: ' + p.error);
+        const r = OP.operatingPoint(p.parts, N.nodeIndex(p.parts));
+        assert(r && !OP.absurdity(p.parts, r.v), `05-11 Lab 4 has no usable operating point at ${level} V in`);
+        close(r.v.out, gain * level, 0.05, `05-11 Lab 4 output at ${level} V in`);
+        for (const line of OP.devices(p.parts, r.v)) if (/^\s*Q[1-5]\s/.test(line)) assert(!/saturated|\[off\]/.test(line), '05-11 Lab 4: ' + line.trim());
+    }
+}
+
 // The header comment in curriculum.js must match the catalogue below it.
 const catalogue = fs.readFileSync(path.join(ROOT, 'assets/curriculum.js'), 'utf8');
 const CURRICULUM = new Function('window', 'document', 'localStorage',
