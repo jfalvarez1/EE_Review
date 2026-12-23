@@ -372,7 +372,7 @@
         var probeRows = (o.probes || []).map(function (p) {
             var saved = (st.values && st.values[p.id] != null) ? st.values[p.id] : '';
             var tolTxt = p.tol != null
-                ? (p.tolPct ? '&plusmn;' + (p.tol * 100) + '%' : '&plusmn;' + p.tol + ' ' + (p.unit || ''))
+                ? '(&plusmn;' + (p.tolPct ? p.tol * 100 + '%' : p.tol) + ')'
                 : '';
             // Some quantities cannot honestly be predicted to a number - a
             // collector current set by I_S varies three to one between two
@@ -380,8 +380,10 @@
             // teach the reader to distrust a correct result. So a probe can
             // ask to be RECORDED rather than judged, and the checks that
             // follow are built on ratios of it, which are solid.
+            var unit = p.unit || '';
             var expCell = p.record
-                ? '<span class="sc-record">write down what you get</span>'
+                ? '<span class="sc-record">write down what you get' +
+                  (unit[0] === '(' ? ' ' + esc(unit) : unit && unit !== '×' ? ', in ' + esc(unit) : '') + '</span>'
                 : '<strong>' + esc(p.expect) + '</strong> ' + esc(p.unit || '') +
                   (tolTxt ? ' <span class="sc-tol">' + tolTxt + '</span>' : '');
             return '<tr>' +
@@ -459,6 +461,13 @@
         box.hidden = false;
     };
 
+    // "4.3 mA" and "4.3" are the same reading in a row marked mA.
+    function readProbe(text, unit, want) {
+        var list = window.AD.answerReadings(text, unit).filter(isFinite);
+        return list.length ? list.reduce(function (a, b) { return Math.abs(b - want) < Math.abs(a - want) ? b : a; }) : NaN;
+    }
+    SimCheckWidget.readProbe = readProbe;
+
     SimCheckWidget.prototype.compare = function () {
         var o = this.o, self = this;
         var raw = {}, results = [];
@@ -467,10 +476,11 @@
             var el = self.host.querySelector('.sc-input[data-probe="' + p.id + '"]');
             var text = el ? el.value : '';
             raw[p.id] = text;
-            var got = parseValue(text);
+            var want = parseValue(p.expect);
+            var got = readProbe(text, p.unit, want);
             var mark = self.host.querySelector('[data-mark="' + p.id + '"]');
 
-            if (!isFinite(got)) {
+            if (!String(text).trim()) {
                 if (mark) { mark.textContent = ''; mark.className = 'sc-mark'; }
                 results.push({ id: p.id, state: 'blank' });
                 return;
@@ -480,7 +490,12 @@
                 results.push({ id: p.id, state: 'noted' });
                 return;
             }
-            var want = parseValue(p.expect);
+            if (!isFinite(got)) {
+                if (mark) { mark.textContent = '?'; mark.className = 'sc-mark sc-noted'; }
+                results.push({ id: p.id, state: 'unread', label: p.label,
+                               say: window.AD.unreadMessage(text, p.unit).replace(/([^.])$/, '$1.') });
+                return;
+            }
             var tol = p.tol != null ? p.tol : Math.abs(want) * 0.05;
             var limit = p.tolPct ? Math.abs(want) * p.tol : tol;
             var ok = Math.abs(got - want) <= limit;
@@ -495,6 +510,7 @@
 
         var filled = results.filter(function (r) { return r.state !== 'blank'; });
         var bad = filled.filter(function (r) { return r.state === 'bad'; });
+        var unread = filled.filter(function (r) { return r.state === 'unread'; });
         var box = this.host.querySelector('.sc-verdict');
 
         if (!filled.length) {
@@ -504,12 +520,12 @@
         }
 
         this.state.values = raw;
-        this.state.passed = filled.length === (o.probes || []).length && !bad.length;
+        this.state.passed = filled.length === (o.probes || []).length && !bad.length && !unread.length;
         if (this.state.passed) this.state.passedAt = new Date().toISOString().slice(0, 10);
         saveState('sim:' + this.id, this.state);
         this.host.classList.toggle('sc-solved', !!this.state.passed);
 
-        if (!bad.length) {
+        if (!bad.length && !unread.length) {
             var judged = filled.filter(function (r) { return r.state === 'ok'; }).length;
             var noted = filled.length - judged;
             box.innerHTML = '<div class="sc-msg sc-pass"><strong>Entered measurements are within tolerance.</strong> ' +
@@ -522,11 +538,16 @@
             return;
         }
 
-        box.innerHTML = '<div class="sc-msg sc-fail"><strong>' + bad.length +
+        // An entry that could not be read says nothing about the circuit.
+        var one = unread.length === 1;
+        box.innerHTML = (bad.length ? '<div class="sc-msg sc-fail"><strong>' + bad.length +
             ' measurement' + (bad.length === 1 ? ' does' : 's do') + ' not match.</strong> ' +
             'Compare the model parameters, run settings, component values and connections. ' +
             'A difference does not by itself identify a wiring fault. The reference ' +
-            'values and their derivations follow.</div>' +
+            'values and their derivations follow.</div>' : '') +
+            (unread.length ? '<div class="sc-msg sc-none"><strong>' + unread.length + (one ? ' entry' : ' entries') +
+                ' could not be read.</strong> ' + (one ? 'It was not compared. Correct it' : 'They were not compared. Correct them') +
+                ' and press Compare again.</div>' : '') +
             '<ul class="sc-diffs">' + bad.map(function (r) {
                 var off = r.want !== 0 ? ((r.got - r.want) / Math.abs(r.want) * 100) : 0;
                 return '<li><strong>' + r.label + '</strong>: you have ' +
@@ -535,7 +556,9 @@
                            ' (difference ' + (r.got > 0 ? '+' : '') + r.got + ' ' + esc(r.unit) + ')') +
                        (r.why ? '<div class="sc-diff-why">' + r.why + '</div>' : '') +
                        '</li>';
-            }).join('') + '</ul>';
+            }).concat(unread.map(function (r) {
+                return '<li><strong>' + r.label + '</strong>: ' + esc(r.say.charAt(0).toLowerCase() + r.say.slice(1)) + '</li>';
+            })).join('') + '</ul>';
     };
 
     SimCheckWidget.completed = function () {

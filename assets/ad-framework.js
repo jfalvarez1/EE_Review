@@ -180,6 +180,10 @@ const AD = (() => {
         const sciBody = body.match(/^[-+]?(\d+(\.\d*)?|\.\d+)(e[-+]?\d+)?$/i);
         if (sciBody) return Number(body);
 
+        // 4k7 and 2u2: the prefix stands where the decimal point would.
+        const infix = body.match(/^([-+]?\d+)([GMkKmµunp])(\d{1,3})$/);
+        if (infix) return Number(infix[1] + '.' + infix[3]) * SUFFIX_MULTIPLIERS[infix[2]];
+
         // Handle engineering suffix
         const engMatch = body.match(/^([-+]?[\d.]+)\s*([TtGgMkKmµuUnNpPfF]?)\s*$/);
         if (!engMatch) return Number(body);
@@ -285,8 +289,76 @@ const AD = (() => {
         if (diff <= margin) {
             return { ok: true, msg: 'Correct!' };
         }
+        if (!expected) return { ok: false, msg: 'Not quite' };
         const pctOff = ((value - expected) / expected * 100).toFixed(1);
         return { ok: false, msg: `Off by ${pctOff}%` };
+    }
+
+    // ===== TYPED ANSWERS =====
+    // A box that asks for mA must take "8", "8 mA", "0.008 A" and "8000 µA".
+    // parseNumValue alone turns "8 mA" into 0.008, which is right for a
+    // calculator that works in amps and wrong for a box that works in mA.
+    const ANSWER_UNITS = ['Ω', 'Hz', 'V', 'A', 'W', 'VA', 'F', 'H', 's', 'S', 'J', 'C', 'm', 'g', 'T', 'Wh', 'Ah'];
+
+    // Phones drop the capitals: "5 v", "0.008 a". A letter that is also a
+    // prefix or another unit (f, h, c, s) keeps its case.
+    const LOOSE_UNITS = { v: 'V', a: 'A', w: 'W', j: 'J', hz: 'Hz', HZ: 'Hz', va: 'VA', wh: 'Wh', ah: 'Ah' };
+
+    const UNIT_WORDS = [[/volts?$/i, 'V'], [/amp(ere)?s?$/i, 'A'], [/watts?$/i, 'W'], [/hertz$/i, 'Hz'], [/farads?$/i, 'F'], [/henr(y|ies|ys)$/i, 'H'],
+        [/^milli(?=.)/i, 'm'], [/^micro(?=.)/i, 'u'], [/^nano(?=.)/i, 'n'], [/^pico(?=.)/i, 'p'], [/^kilo(?=.)/i, 'k'], [/^mega(?=.)/i, 'M'], [/^giga(?=.)/i, 'G']];
+
+    function tidyUnit(unit) {
+        return UNIT_WORDS.reduce((u, [word, symbol]) => u.replace(word, symbol), String(unit || '').trim()).replace(/[\u00b5\u03bc]/g, 'u').replace(/\u2126|ohms?/gi, 'Ω')
+            .replace(/[\s\u00b0]/g, '').replace(/^x$/i, '×').replace(/^v\/v$/i, 'V/V').replace(/^mhz$/, 'MHz')
+            .replace(/^K(?=\/)/, 'C').replace(/^K(?=.)/, 'k').replace(/A\/V$/, 'S').replace(/sec(onds?)?$/, 's');
+    }
+
+    // "kHz" is [1000, 'Hz']. Null when the unit is not a prefix on a known unit.
+    function unitParts(unit) {
+        const base = u => ANSWER_UNITS.includes(u) ? u : LOOSE_UNITS[u];
+        if (base(unit)) return [1, base(unit)];
+        const scale = SUFFIX_MULTIPLIERS[unit[0]];
+        return scale && base(unit.slice(1)) ? [scale, base(unit.slice(1))] : null;
+    }
+
+    /**
+     * Every number a typed answer can mean, in the unit its box asks for.
+     * "8m" in an mA box is 8 mA. "1k" there may be 1000 mA or 1 kA, so both come
+     * back. A unit of another quantity ("8 V" in an mA box) gives NaN.
+     */
+    function answerReadings(raw, unit) {
+        const text = String(raw ?? '').trim().replace(/[\u2212\u2013]/g, '-').replace(/\u03bc/g, '\u00b5')
+            .replace(/^([-+]?)([1-9]\d{0,2}(?:,\d{3})+)(?![\d,])/, (all, sign, digits) => sign + digits.replace(/,/g, ''))
+            .replace(/\s*[x\u00d7*]\s*10\s*\^\s*\(?([-+]?\d+)\)?/i, 'e$1')
+            .replace(/^([-+]?\d*)R(\d+)$/, '$1.$2').replace(/(\d)\s*R$/, '$1')
+            .replace(/^([-+]?\d+)([GMkKm\u00b5unp])(\d{1,3})(?![\d.])/, '$1.$3$2');
+        const typed = text.match(/^([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)\s*(\D.*)$/i);
+        if (!typed) return [parseNumValue(text)];
+        const value = Number(typed[1]);
+        const got = tidyUnit(typed[2]);
+        const wanted = [tidyUnit(unit), tidyUnit(String(unit || '').trim().split(/\s+/)[0])];
+        const same = w => w === got || (w && w[0] === got[0] && w.toLowerCase() === got.toLowerCase());
+        if (!got || wanted.some(same)) return [value];
+        const from = unitParts(got), to = unitParts(wanted[1]);
+        if (from && to && from[1].toLowerCase() === to[1].toLowerCase()) return [value * from[0] / to[0]];
+        const prefix = SUFFIX_MULTIPLIERS[got];
+        if (prefix && to) return prefix > 1 && to[0] < 1 ? [value * prefix, value * prefix / to[0]] : [value * prefix / to[0]];
+        if (from && to || /^dB/.test(got) && unit && !wanted[0].startsWith(got)) return [NaN];
+        return [parseNumValue(text)];
+    }
+
+    // What to say about an entry that gives no number in the box's unit.
+    function unreadMessage(raw, unit) {
+        if (!/\d/.test(raw)) return 'Enter a number';
+        return 'Could not read your entry. Type only the number, with a point for decimals.' + (unit ? ` Unit: ${unit}.` : '');
+    }
+
+    // Grade typed text against an answer, on the reading nearest to it.
+    function checkAnswerText(raw, unit, expected, tolerancePct) {
+        const readings = answerReadings(raw, unit).filter(isFinite);
+        if (!readings.length) return { ok: false, msg: unreadMessage(raw, unit) };
+        const off = v => Math.abs(v - expected);
+        return checkTolerance(readings.reduce((a, b) => off(b) < off(a) ? b : a), expected, tolerancePct);
     }
 
     // ===== UI HELPERS =====
@@ -1513,6 +1585,9 @@ const AD = (() => {
         // Validation
         checkRange,
         checkTolerance,
+        answerReadings,
+        unreadMessage,
+        checkAnswerText,
 
         // UI
         setStatus,

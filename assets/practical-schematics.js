@@ -506,7 +506,7 @@ AD.parallelPair = function () {
         [resistor,cap],['Initial','V','Remaining','V'],(a,b)=>timed(t=>[5,5*Math.exp(-t*100/(a*b))],'0 to 100 µs'));
     for(const fet of [false,true])register(fet?'cs':'ce',fet?"6-1 6-3 6-8 6-23 12-3":"5-1 5-2 5-5 5-6 5-13 5-16 5-24 5-27 5-30 5-38 7-1 12-1 12-11",fet?'cs':'ce',fet?'Common-source gain':'Common-emitter gain',
         'Increase the load resistance. Look for the polarity reversal.',
-        'Local model at a valid DC bias point. The small output change is −gm × load × input change. Input is 1 mV peak. Ignore output resistance, capacitance and clipping.',
+        'Local model at a valid DC bias point. '+(fet?'The load is Rd. VDD is the supply voltage.':'The load is Rc. VCC is the supply voltage.')+' The small output change is −gm × load × input change. Input is 1 mV peak. Ignore output resistance, capacitance and clipping.',
         [gm,load],['Input change','mV','Output change','mV'],(a,b)=>sinusoid(-a*b,1,1e6));
     for(const [id,ids] of [['cb',"5-8"],['cg',"6-5"]]) register(id,ids,id,'Noninverting transistor stage',
         'Compare the phase here with a collector or drain driven from the base or gate.',
@@ -946,7 +946,7 @@ AD.parallelPair = function () {
                 {key: "resistor", x: 154, y: 81, label: "Rc", labelPos: "left", rotate: 90},
                 {key: "port", x: 41, y: 155, label: "In", labelPos: "top", rotate: 180},
                 {key: "port", x: 275, y: 113, label: "Out", labelPos: "top"},
-                {key: "port", x: 93, y: 40, label: "VDD", labelPos: "bottom", rotate: 180},
+                {key: "port", x: 93, y: 40, label: "VCC", labelPos: "bottom", rotate: 180},
                 {key: "ground", x: 154, y: 215}
             ],
             wires: [
@@ -1022,7 +1022,7 @@ AD.parallelPair = function () {
             parts: [
                 {key: "npn", x: 133, y: 101},
                 {key: "port", x: 54, y: 101, label: "In", labelPos: "top", rotate: 180},
-                {key: "port", x: 82, y: 45, label: "VDD", labelPos: "top", rotate: 180},
+                {key: "port", x: 82, y: 45, label: "VCC", labelPos: "top", rotate: 180},
                 {key: "resistor", x: 148, y: 189, label: "RL", labelPos: "right", rotate: 90},
                 {key: "port", x: 265, y: 149, label: "Out", labelPos: "top"},
                 {key: "ground", x: 148, y: 240}
@@ -1273,7 +1273,8 @@ AD.parallelPair = function () {
             refresh();
         });
         const page=host.querySelector('.lesson-content')||host;
-        const first=page.querySelector(':scope > .card');
+        // A lesson can mark the card the lab should follow.
+        const first=page.querySelector(':scope > .card[data-lab-after]')||page.querySelector(':scope > .card');
         const before=page.querySelector(':scope > h3');
         if(first)first.after(card);
         else if(before)before.before(card);

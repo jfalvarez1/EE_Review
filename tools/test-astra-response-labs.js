@@ -111,4 +111,30 @@ for(const key of ['cb','cg'])near(at(key,10,2,50),20);
 for(const key of ['follower','mf'])near(at(key,10,2,50),200/21);
 near(at('ring',40,250,400),1-(1+10.8)*Math.exp(-10.8));
 assert(fs.readFileSync('assets/curriculum.js','utf8').includes('ResponseLabs.mount('));
+// A bipolar stage runs from VCC and a MOSFET stage from VDD.
+for(const key of routes){
+    let spec;
+    const orig=context.ComponentModels.diagram;
+    context.ComponentModels.diagram=s=>{spec=s;return orig(s)};
+    api.circuit(key);
+    context.ComponentModels.diagram=orig;
+    if(!spec)continue;
+    const kinds=spec.parts.map(p=>p.key), names=spec.parts.map(p=>p.label);
+    const bipolar=kinds.some(k=>/^(npn|pnp)$/.test(k)), mos=kinds.some(k=>/^(nmos|pmos)/.test(k));
+    if(bipolar && !mos)assert(!names.includes('VDD'),key+' names a bipolar supply VDD');
+    if(mos && !bipolar)assert(!names.includes('VCC'),key+' names a MOSFET supply VCC');
+}
+// The lab follows the first card, or the card a lesson marks. Lesson 06-01 marks the one that explains gm.
+for(const marked of [false,true]){
+    const order=[];
+    const card=name=>({after:()=>order.push(name)});
+    const page={querySelector:s=>s===':scope > .card[data-lab-after]'?(marked?card('marked'):null):s===':scope > .card'?card('first'):null,
+        appendChild:()=>order.push('end')};
+    const host={querySelector:s=>s==='.lesson-content'?page:null};
+    try{api.mount(host,6,1);}catch(error){if(!order.length)throw error;}
+    assert.deepStrictEqual(order,[marked?'marked':'first']);
+}
+const mosfet=fs.readFileSync('lessons/module-06/lesson-01.html','utf8');
+assert(/<div class="card" data-lab-after>\s*<h3>Transconductance<\/h3>/.test(mosfet),'06-01 should place the gm lab after the card that explains gm');
+assert(/<div class="card" data-lab-after>\s*<h3>Transconductance \(gm\)<\/h3>/.test(fs.readFileSync('lessons/module-05/lesson-01.html','utf8')),'05-01 should place the gm lab after the card that explains gm');
 console.log('PASS - '+api.pages.size+' routes, '+routes.size+' circuit labs and '+trials+' control combinations.');

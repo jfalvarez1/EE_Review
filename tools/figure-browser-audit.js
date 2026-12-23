@@ -138,6 +138,18 @@ function inspect() {
             }
         }
     }
+    // A box the reader types in must be on screen, not past the edge of a scrolling table.
+    for (const e of root.querySelectorAll('input,select,textarea')) {
+        const b = e.getBoundingClientRect();
+        if (!b.width || !b.height || getComputedStyle(e).visibility === 'hidden') continue;
+        let hidden = b.right > innerWidth+2 || b.left < -2;
+        for (let p=e.parentElement; p && p!==root && !hidden; p=p.parentElement) {
+            if (!/auto|scroll|hidden|clip/.test(getComputedStyle(p).overflowX)) continue;
+            const x = p.getBoundingClientRect().left+p.clientLeft;
+            hidden = b.left<x-2 || b.right>x+p.clientWidth+2;
+        }
+        if (hidden) problems.push([e.id || e.dataset.probe || e.className || e.localName,'hidden input',Math.round(b.left),Math.round(b.right)]);
+    }
     return {checked, problems, canvasLabels, title:root.querySelector('h1,h2,h3')?.textContent.slice(0,46)};
 }
 

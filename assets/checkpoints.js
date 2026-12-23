@@ -165,14 +165,15 @@
             el.appendChild(feedback);
 
             const check = () => {
-                const v = parseNum(input.value);
-                if (!isFinite(v)) {
+                // "8 mA" and "8" are the same answer to a question in mA.
+                const readings = AD.answerReadings(input.value, unit).filter(isFinite);
+                if (!readings.length) {
                     feedback.hidden = false;
                     feedback.className = 'cp-feedback';
-                    feedback.textContent = 'Enter a number — 4k7, 4700 and 4.7e3 all work.';
+                    feedback.textContent = AD.unreadMessage(input.value, unit);
                     return;
                 }
-                const err = Math.abs(v - target) / (Math.abs(target) || 1);
+                const err = Math.min(...readings.map(v => Math.abs(v - target) / (Math.abs(target) || 1)));
                 const ok = err <= tol;
                 settle(ok, (el.dataset.why || '') +
                     (ok ? '' : ' The value is about <strong>' + el.dataset.answer +

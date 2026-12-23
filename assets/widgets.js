@@ -372,6 +372,8 @@ class ExerciseWidget extends BaseWidget {
         if (ok(asFraction) && ok(asUnits)) return Math.max(asFraction, asUnits);
         if (ok(asUnits)) return asUnits;
         if (ok(asFraction)) return asFraction;
+        // 1 or more is never a fraction: 500 mΩ +/- 1 is 1 mΩ, not 100 %.
+        if (asFraction >= 1 && asUnits < LO) return LO;
         const off = x => (x < LO ? Math.log(LO / x) : Math.log(x / HI));
         return off(asUnits) < off(asFraction) ? asUnits : asFraction;
     }
@@ -470,8 +472,8 @@ class ExerciseWidget extends BaseWidget {
         let correct = false;
 
         if (this.type === 'numeric') {
-            const answer = AD.num(`${this.exerciseId}-answer`);
-            const result = AD.checkTolerance(answer, this.expected, ExerciseWidget.toleranceFraction(this.expected, this.tolerance));
+            const typed = document.getElementById(`${this.exerciseId}-answer`).value;
+            const result = AD.checkAnswerText(typed, this.unit, this.expected, ExerciseWidget.toleranceFraction(this.expected, this.tolerance));
             correct = result.ok;
 
             if (correct) {
@@ -1179,15 +1181,8 @@ class CircuitExerciseWidget extends BaseWidget {
             const answerEl = document.getElementById(`${this.exerciseId}-answer`);
             if (!answerEl) return;
 
-            let answer;
-            if (typeof AD.num === 'function') {
-                answer = AD.num(`${this.exerciseId}-answer`);
-            } else {
-                answer = parseFloat(answerEl.value);
-            }
-
             const tolerance = this.tolerance * Math.abs(this.expected);
-            correct = Math.abs(answer - this.expected) <= tolerance;
+            correct = AD.answerReadings(answerEl.value, this.unit).some(v => Math.abs(v - this.expected) <= tolerance);
 
             if (correct) {
                 feedback.innerHTML = `<span style="color:var(--ok)">✓ Correct! ${this.explanation || ''}</span>`;

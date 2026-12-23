@@ -138,6 +138,8 @@ const GATING = [
      'a widget given an argument shape it cannot render - the [object Object] class of bug'],
     ['test-exercise-widget.js',
      'every exercise shape lessons write shows its choices and marks answers right, with a sensible tolerance window'],
+    ['test-typed-answers.js',
+     'an answer box or a Verify it table that refuses its own answer when the unit is typed after it'],
     ['check-empty-containers.js',
      'a figure the markup promises, with a caption, that no code ever draws into'],
     ['check-build-nets.js',

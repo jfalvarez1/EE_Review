@@ -114,7 +114,7 @@ if (EW && typeof EW.normalise === 'function') {
 }
 const widgetBody = src.slice(src.indexOf('class ExerciseWidget'), src.indexOf('\nclass ', src.indexOf('class ExerciseWidget') + 10));
 check('the numeric check uses toleranceFraction',
-      /checkTolerance\(\s*answer\s*,\s*this\.expected\s*,\s*ExerciseWidget\.toleranceFraction\(/.test(widgetBody));
+      /checkAnswerText\(\s*typed\s*,\s*this\.unit\s*,\s*this\.expected\s*,\s*ExerciseWidget\.toleranceFraction\(/.test(widgetBody));
 
 // 4. The real exercises of the lessons that use the wrapper.
 function exerciseArrays(html) {
