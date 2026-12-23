@@ -58,7 +58,7 @@
 
 <div class="card">
     <h2>Non-Inverting Buck-Boost</h2>
-    <p>Uses two switches to achieve buck or boost operation as needed. Also called "4-switch buck-boost" or cascaded buck-boost.</p>
+    <p>Two switch legs, each with two switches, let this four-switch converter step voltage down or up.</p>
 
     <div data-study="13-5-2">
             <p>Q1–Q4 represent controlled switches, shown open to identify the connections. The two legs share ground. Drivers, body diodes and bypass capacitors are omitted.</p>
@@ -207,7 +207,7 @@
 
 <div class="card">
     <h2>Coupled Inductor SEPIC</h2>
-    <p>Using a coupled inductor (two windings on one core) instead of two separate inductors reduces size, improves efficiency, and can reduce ripple.</p>
+    <p>Two windings on one core can save space. Efficiency and ripple depend on coupling, winding loss and the series capacitor.</p>
 
     <div class="kv">
         <div class="box">
@@ -216,8 +216,8 @@
                 <tr><th>Aspect</th><th>Separate Inductors</th><th>Coupled Inductor</th></tr>
                 <tr><td>Size</td><td>Larger (2 cores)</td><td>Smaller (1 core)</td></tr>
                 <tr><td>Ripple</td><td>Higher</td><td>Can be reduced</td></tr>
-                <tr><td>Leakage</td><td>N/A</td><td>Causes voltage spikes</td></tr>
-                <tr><td>Cost</td><td>May be lower</td><td>Usually lower</td></tr>
+                <tr><td>Leakage</td><td>N/A</td><td>Can limit circulating current</td></tr>
+                <tr><td>Parts to price</td><td>Two inductors</td><td>One coupled part</td></tr>
             </table>
         </div>
     </div>
@@ -225,7 +225,8 @@
     <div class="kv">
         <div class="box warning">
             <h3>Leakage Inductance</h3>
-            <p>Coupled inductors have leakage inductance that stores energy not transferred between windings. This energy causes voltage spikes during switching. Use a snubber or clamp circuit to protect the MOSFET.</p>
+            <p>Ripple across the coupling capacitor can drive AC current around the two windings. A little leakage inductance opposes this circulating current. Very tight coupling can therefore increase winding loss. Check the capacitor ripple and both winding currents together. See <a href="https://e2e.ti.com/cfs-file/__key/communityserver-discussions-components-files/234/SEPIC-Converter-Benefits-from-Leakage-Inductance-final.pdf">TI’s coupled SEPIC example</a>.</p>
+            <p>When the diode conducts, the switch sees roughly Vin + Vout plus the diode drop. Layout inductance can still cause overshoot. Verify the peak before choosing a voltage rating or snubber.</p>
         </div>
     </div>
 </div>
@@ -237,10 +238,13 @@
 <script>
 (function() {
     function calculateBuckBoost() {
-        const VinMin = AD.num('bb-vin-min') || 3.0;
-        const VinMax = AD.num('bb-vin-max') || 4.2;
-        const Vout = AD.num('bb-vout') || 3.3;
-        const Iout = AD.num('bb-iout') || 0.5;
+        const inputs = ['bb-vin-min', 'bb-vin-max', 'bb-vout', 'bb-iout'].map(id =>
+            AD.parseNumValue(document.getElementById(id).value));
+        const [VinMin, VinMax, Vout, Iout] = inputs;
+        if (!inputs.every(v => Number.isFinite(v) && v > 0) || VinMin > VinMax) {
+            document.getElementById('bb-results').textContent = 'Use positive values and put the lower input voltage first.';
+            return;
+        }
 
         const Pout = Vout * Iout;
 
@@ -264,26 +268,25 @@
             </table>
 
             <h3>Topology Recommendation</h3>
+            <p>This first check reserves 10% of Vout for headroom. Confirm duty limits and voltage drops for the selected device.</p>
         `;
 
         if (buckOnly) {
             html += `
-                <p style="color:#27ae60; font-weight:bold;">✓ Buck converter is sufficient</p>
-                <p>Vin is always higher than Vout. A simple buck topology will work.</p>
+                <p><strong>Buck candidate.</strong> The input stays more than 10% above Vout.</p>
                 <p>Duty cycle range: ${(D_buck_min*100).toFixed(1)}% to ${(D_buck_max*100).toFixed(1)}%</p>
             `;
         } else if (boostOnly) {
             html += `
-                <p style="color:#27ae60; font-weight:bold;">✓ Boost converter is sufficient</p>
-                <p>Vin is always lower than Vout. A simple boost topology will work.</p>
+                <p><strong>Boost candidate.</strong> The input stays more than 10% below Vout.</p>
                 <p>Duty cycle range: ${(D_boost_min*100).toFixed(1)}% to ${(D_boost_max*100).toFixed(1)}%</p>
             `;
         } else {
             html += `
-                <p style="color:#e74c3c; font-weight:bold;">⚠ Buck-Boost topology required</p>
-                <p>Input voltage overlaps output voltage. Options:</p>
+                <p><strong>Consider a buck-boost converter.</strong> ${VinMin <= Vout && VinMax >= Vout ?
+                    'The input range includes Vout.' : 'The input comes within 10% of Vout. A single-mode converter may still work if it has enough headroom.'}</p>
                 <ul>
-                    <li><strong>4-Switch Buck-Boost:</strong> Best efficiency, highest cost</li>
+                    <li><strong>Four-switch buck-boost</strong> uses one inductor and can reduce switching loss</li>
                     <li><strong>SEPIC:</strong> Single switch, moderate efficiency</li>
                     <li><strong>Inverting Buck-Boost:</strong> If negative output is acceptable</li>
                 </ul>
@@ -350,15 +353,15 @@
         {
             id: 'bb4',
             type: 'multiple-choice',
-            question: 'Why does a 4-switch buck-boost achieve higher efficiency than SEPIC?',
+            question: 'Which feature can reduce losses in a four-switch buck-boost relative to a SEPIC when input and output voltages are far apart?',
             options: [
-                'Uses smaller inductors',
-                'Lower component count',
-                'In buck or boost mode, only 2 switches operate, reducing losses',
-                'No coupling capacitor losses'
+                'The inductor carries no DC current',
+                'Both legs always switch together',
+                'One leg can stay in a fixed state and no series coupling capacitor carries power',
+                'The switching frequency must be lower'
             ],
             correct: 2,
-            solution: 'The 4-switch buck-boost operates in pure buck mode (2 switches active) when Vin > Vout and pure boost mode when Vin < Vout. This avoids the losses of the coupling capacitor and second inductor that SEPIC requires at all times.'
+            solution: 'Far from the transition, one leg can switch while the other holds its state. This limits switching losses. A SEPIC also passes energy through a coupling capacitor, whose resistance dissipates power. Compare actual devices and operating points before ranking efficiency.'
         },
         {
             id: 'bb5',

@@ -20,7 +20,7 @@
                     <li><strong>Inrush limiting:</strong> Slow capacitor charging</li>
                     <li><strong>Overcurrent protection:</strong> Fault detection</li>
                     <li><strong>Undervoltage lockout:</strong> Wait for valid supply</li>
-                    <li><strong>Connector make-before-break:</strong> Ground first</li>
+                    <li><strong>Staged pins</strong> let ground connect first and disconnect last</li>
                 </ul>
             </div>
         </div>
@@ -99,55 +99,51 @@
         <h3>Hot-Swap Controller</h3>
         <p>Hot-swap controllers manage inrush current and protect the system during live board insertion. They use a series MOSFET to slowly charge bulk capacitance.</p>
 
+        <p>VIN is the backplane supply. The controller senses current across Rs, a 5 mΩ resistor, and adjusts the gate of Q1, an N-channel MOSFET. Cload is the board capacitance at VOUT. The three descending bars mark the common return.</p>
         <div id="hotswap-circuit-diagram"></div>
+        <p>With constant charging current, the voltage across Cload rises in a straight line. Q1 initially drops nearly the full supply voltage. Check the startup pulse against its safe operating area.</p>
     </div>
 
     <div class="card">
         <h3>Hot-Swap Inrush Calculator</h3>
-        <p>Calculate the maximum inrush current and required MOSFET SOA for hot-swap applications.</p>
+        <p>Estimate startup stress with a constant current limit. Assume the capacitor starts discharged and the load stays off until charging ends. The safe operating area (SOA) is the set of voltage, current and pulse durations the device can withstand at a specified temperature. This estimate alone cannot establish safety.</p>
 
         <div class="controls">
             <label>Input Voltage: <input type="text" id="hs-vin" value="48" style="width:80px;"> V</label>
             <label>Load Capacitance: <input type="text" id="hs-cload" value="1000u" style="width:80px;"> F</label>
-            <label>Startup Time: <input type="text" id="hs-tstart" value="50m" style="width:80px;"> s</label>
+            <label>Target startup time: <input type="text" id="hs-tstart" value="50m" style="width:80px;"> s</label>
         </div>
         <div class="controls">
             <label>Current Limit: <input type="text" id="hs-ilimit" value="3" style="width:80px;"> A</label>
             <button onclick="calculateHotSwap()">Calculate</button>
         </div>
-        <div id="hotswap-results" class="results"></div>
+        <div id="hotswap-results" class="results" aria-live="polite"></div>
+        <details><summary>What if the load starts drawing current immediately?</summary>
+            <p>Only the remaining current charges the capacitor. With a constant load below the limit, charging time is C × Vin / (Ilimit − Iload). If a 2 A load draws from a 3 A limit throughout the ramp, only 1 A remains. At 48 V and 1000 µF this triples the time from 16 ms to 48 ms. The pass device still carries 3 A, so energy also triples from 1.152 J to 3.456 J. At or above the limit, the ramp stalls in this model.</p>
+            <p>Power limiting, foldback and fault timers can change or interrupt this ramp. Check the startup and short-circuit cases separately. See <a href="https://www.analog.com/en/resources/technical-articles/mosfet-safe-operating-area-and-hot-swap-circuits.html">Analog Devices on hot-swap SOA and current sharing</a>.</p>
+        </details>
 
         <h4>Common Hot-Swap Controller ICs</h4>
         <table class="data-table">
             <tr>
-                <th>IC</th>
-                <th>Voltage Range</th>
-                <th>Features</th>
-                <th>Application</th>
+                <th scope="col">Controller</th>
+                <th scope="col">Operating range and use</th>
             </tr>
             <tr>
-                <td>LTC4215</td>
-                <td>2.9V - 15V</td>
-                <td>I²C, electronic CB, PG output</td>
-                <td>PCIe, server boards</td>
+                <td><a href="https://www.analog.com/en/products/ltc4215.html">LTC4215</a></td>
+                <td><strong>2.9 to 15 V</strong><br>Server boards. I²C monitoring and current sensing with an external MOSFET.</td>
             </tr>
             <tr>
-                <td>TPS2491</td>
-                <td>9V - 80V</td>
-                <td>Adjustable current limit, timer</td>
-                <td>Telecom -48V, industrial</td>
+                <td><a href="https://www.ti.com/product/TPS2491">TPS2491</a></td>
+                <td><strong>9 to 80 V</strong><br>Positive rails such as +48 V. Adjustable current and power limits with a fault timer.</td>
             </tr>
             <tr>
-                <td>LTC4260</td>
-                <td>15V - 80V</td>
-                <td>UV/OV, current limit, timer</td>
-                <td>48V backplane</td>
+                <td><a href="https://www.analog.com/en/products/ltc4260.html">LTC4260</a></td>
+                <td><strong>8.5 to 80 V</strong><br>48 V backplanes. I²C monitoring, foldback current limit and voltage protection.</td>
             </tr>
             <tr>
-                <td>MAX5976</td>
-                <td>3.3V - 16.5V</td>
-                <td>PMBus, MOSFET stress monitor</td>
-                <td>Blade servers</td>
+                <td><a href="https://www.analog.com/en/products/max5976b.html">MAX5976B</a></td>
+                <td><strong>2.7 to 18 V</strong><br>Plug-in boards. Integrated MOSFET and electronic circuit breaker.</td>
             </tr>
         </table>
     </div>
@@ -229,16 +225,19 @@
         // script body is wrapped in an IIFE.
         window.calculateHotSwap = calculateHotSwap;
         function calculateHotSwap() {
-            const vin = AD.num('hs-vin') || 48;
-            const cload = AD.num('hs-cload') || 1000e-6;
-            const tstart = AD.num('hs-tstart') || 50e-3;
-            const ilimit = AD.num('hs-ilimit') || 3;
+            const fields = ['hs-vin', 'hs-cload', 'hs-tstart', 'hs-ilimit'];
+            const values = fields.map(id => AD.parseNumValue(document.getElementById(id).value));
+            if (!values.every(v => Number.isFinite(v) && v > 0)) {
+                document.getElementById('hotswap-results').textContent = 'Enter a positive value for every field. Use u for micro and m for milli.';
+                return;
+            }
+            const [vin, cload, tstart, ilimit] = values;
 
             // Capacitor charging with current limit
             // I = C * dV/dt => t = C * V / I
             const tCharge = (cload * vin) / ilimit;
 
-            // If startup time is less than charge time, we need higher current
+            // The target sets a comparison point, not the actual charging current.
             const requiredCurrent = (cload * vin) / tstart;
 
             // MOSFET stress during startup (linear region)
@@ -259,21 +258,19 @@
             html += '<tr><td>Required current (for Tstart)</td><td>' + requiredCurrent.toFixed(2) + ' A</td></tr>';
             html += '<tr><td>Peak MOSFET power</td><td><strong>' + peakPower.toFixed(1) + ' W</strong></td></tr>';
             html += '<tr><td>MOSFET energy (startup)</td><td>' + AD.fmtUnit(energy, 'J') + '</td></tr>';
-            html += '<tr><td>Sense resistor power</td><td>' + AD.fmtUnit(sensePower, 'W') + '</td></tr>';
+            html += '<tr><td>Sense power at 5 mΩ</td><td>' + AD.fmtUnit(sensePower, 'W') + '</td></tr>';
             html += '</table>';
 
             // MOSFET SOA check
             html += '<h4>MOSFET SOA Requirements</h4>';
-            html += '<p>The MOSFET must survive ' + peakPower.toFixed(0) + ' W for ' + AD.fmtUnit(tCharge, 's') + ' during startup.</p>';
-            html += '<p>Check datasheet SOA curve for: V<sub>DS</sub> = ' + vin + ' V, I<sub>D</sub> = ' + ilimit + ' A, t = ' + AD.fmtUnit(tCharge, 's') + '</p>';
+            html += '<p>Power falls linearly from ' + AD.fmtUnit(peakPower, 'W') + ' to zero. Average power is half the peak. Multiply that average by the charge time to get the startup energy.</p>';
+            html += '<p>For a conservative first check, bound the ramp with a rectangular pulse at V<sub>DS</sub> = ' + vin + ' V and I<sub>D</sub> = ' + ilimit + ' A for ' + AD.fmtUnit(tCharge, 's') + '. Check the device SOA at the actual starting temperature and account for repeated starts.</p>';
 
             if (tCharge > tstart) {
-                html += '<p style="color:#e67e22;"><strong>Warning:</strong> Charge time exceeds target startup time. Increase current limit or decrease load capacitance.</p>';
+                html += '<p><strong>Target missed.</strong> Check capacitance, the allowed startup time and the controller timer. Recheck stress before changing the limit.</p>';
             }
 
-            if (peakPower > 50) {
-                html += '<p style="color:#e74c3c;"><strong>Caution:</strong> High peak power - consider multiple MOSFETs in parallel or staged startup.</p>';
-            }
+            html += '<p><strong>Check one device for the full pulse.</strong> Parallel MOSFETs on a common gate can share unevenly during startup. One can carry nearly all the current. Only credit sharing if a control scheme enforces it.</p>';
 
             document.getElementById('hotswap-results').innerHTML = html;
         }
@@ -294,11 +291,12 @@
             {
                 id: 'seq2',
                 type: 'numeric',
-                question: 'A hot-swap circuit limits inrush to 2A while charging 500μF to 12V. How long does charging take?',
+                question: 'A constant 2 A charges an initially empty 500 µF capacitor to 12 V with the load off. How long does charging take?',
                 expected: 3,
-                tolerance: 0.1,
+                tolerance: 0.01,
                 unit: 'ms',
-                hint: 't = C × V / I'
+                hint: 't = C × V / I',
+                solution: 'Charging time is 500 µF × 12 V / 2 A = 3 ms.'
             },
             {
                 id: 'seq3',
@@ -315,7 +313,8 @@
                 expected: 144,
                 tolerance: 1,
                 unit: 'W',
-                hint: 'The MOSFET operates in its linear region with nearly the full supply across it'
+                hint: 'The capacitor starts discharged. Use the voltage across the MOSFET times its current.',
+                solution: 'At startup the MOSFET drops nearly the full 48 V. Peak power is 48 V × 3 A = 144 W.'
             },
             {
                 id: 'seq5',
@@ -350,23 +349,22 @@
     const GND = 320;
 
     host.innerHTML = ComponentModels.diagram({
-        width: 700, height: 380, title: 'Hot-swap controller circuit',
+        width: 700, height: 355, title: 'Hot-swap controller senses voltage across Rs and drives Q1. The source charges Cload at VOUT.',
         blocks: [
             // h=70 so the half-height lands on the 5 px grid and the ground
             // stub below leaves the block at a gridded y.
-            { x: CTRL_X, y: CTRL_Y, w: 130, h: 70, label: 'Hot-Swap',
-              sub: ['Controller'], color: '#34d399' }
+            { x: CTRL_X, y: CTRL_Y, w: 130, h: 70, label: 'Controller', color: '#34d399' }
         ],
         parts: [
             // Stacked above, not to the left: "backplane" is 50 px wide and a
             // left label at x=60 runs off the sheet.
-            { key: 'port', x: 60, y: RAIL, label: 'VIN', value: 'backplane', labelPos: 'top' },
-            { key: 'resistor', x: 165, y: RAIL, label: 'Rs', value: '5 m\u03a9', labelPos: 'top' },
+            { key: 'port', x: 60, y: RAIL, label: 'VIN', labelPos: 'top' },
+            { key: 'resistor', x: 165, y: RAIL, label: 'Rs', labelPos: 'top' },
             // rotate:270 puts the drain on the left and the source on the
             // right, and the +15 offset drops both onto the rail. With
             // rotate:90 they sit 15 px below it and the FET is out of circuit.
-            { key: 'nmos', x: QX, y: RAIL + 15, rotate: 270, label: 'Q1', value: 'N-FET', labelPos: 'top' },
-            { key: 'capacitor_pol', x: 470, y: 175, rotate: 90, label: 'Cload', labelPos: 'left' },
+            { key: 'nmos', x: QX, y: RAIL + 15, rotate: 270, label: 'Q1', labelPos: 'top' },
+            { key: 'capacitor_pol', x: 470, y: 175, rotate: 90, label: 'Cload', labelPos: 'left', labelDx: -10 },
             { key: 'port', x: 620, y: RAIL, label: 'VOUT', labelPos: 'right' },
             { key: 'ground', x: 470, y: GND },
             { key: 'ground', x: CTRL_X, y: GND }
@@ -379,8 +377,8 @@
             [[470, 200], [470, GND]],
             // Rs sensed across both ends, each on its own row into the
             // controller's left edge.
-            [[140, RAIL], [140, 230], [CTRL_X - 65, 230]],
-            [[190, RAIL], [190, 250], [CTRL_X - 65, 250]],
+            [[140, RAIL], [140, 260], [CTRL_X - 65, 260]],
+            [[190, RAIL], [190, 230], [CTRL_X - 65, 230]],
             // Gate leaves on the right-hand side. Routing it down x=235
             // put it on top of the two sense taps' endpoints, which made
             // all three one node.
@@ -388,13 +386,7 @@
             [[QX, RAIL + 40], [QX, 190], [380, 190], [380, 250], [CTRL_X + 65, 250]],
             [[CTRL_X, CTRL_Y + 35], [CTRL_X, GND]]
         ],
-        dots: [[140, RAIL], [190, RAIL], [470, RAIL]],
-        texts: [
-            { x: 60, y: 350, text: 'Startup: the controller holds Q1 in its linear region so dV/dt across Cload is a ramp.',
-              size: 10, anchor: 'start' },
-            { x: 60, y: 366, text: 'Q1 dissipates the whole inrush - check it against the SOA curve, not just Rdson.',
-              size: 10, anchor: 'start' }
-        ]
+        dots: [[140, RAIL], [190, RAIL], [470, RAIL]]
     });
 })();
 </script>

@@ -22,7 +22,7 @@
     <h2>Basic Feedback Control</h2>
 
     <div data-study="13-7-1">
-            <p>The error is reference minus sensed output. The violet path carries the scaled output back to the error amplifier. PWM means pulse-width modulation.</p>
+            <p>The compensator compares the reference with the sensed output at its input. The violet path returns H × Vout for subtraction there. PWM means pulse-width modulation. The modulator gain Km here is the change in duty per volt of command.</p>
             <div class="ga-panels" style="--ga-min:325px;--ga-cols:1">
                 <figure class="ga-panel">
                     <div id="study-13-7-1-1"></div>
@@ -47,7 +47,7 @@
             <div class="ga-panels" style="--ga-min:325px;--ga-cols:2">
                 <figure class="ga-panel">
                     <div id="study-13-7-2-1"></div>
-                    <figcaption><strong>Voltage mode</strong>A linear ramp from 0 to 1 V crosses 0.6 V at 60% of the period. The power-stage current is not the ramp in this comparison.</figcaption>
+                    <figcaption><strong>Voltage mode</strong>The controller generates a 0 to 1 V ramp. It crosses a 0.6 V command at 60% of the period.</figcaption>
                 </figure>
                 <figure class="ga-panel">
                     <div id="study-13-7-2-2"></div>
@@ -59,7 +59,7 @@
             (function () {
                 if (!window.GridArt) return;
                 const {INK:c,svg,rect,text,line,poly,circle,path,profile,sequence} = GridArt;
-                document.getElementById('study-13-7-2-1').innerHTML = profile("Voltage mode. A linear ramp from 0 to 1 V crosses 0.6 V at 60% of the period. The power-stage current is not the ramp in this comparison.", "Fraction of period", "Comparator voltage (V)", [0,0.3,0.6,1], [0,0.3,0.6,1], [
+                document.getElementById('study-13-7-2-1').innerHTML = profile("Voltage mode. The controller generates a 0 to 1 V ramp. It crosses a 0.6 V command at 60% of the period.", "Fraction of period", "Comparator voltage (V)", [0,0.3,0.6,1], [0,0.3,0.6,1], [
                     ["Ramp", x=>x],
                     ["Command", x=>0.6]
                 ], [0,0.6]);
@@ -73,6 +73,7 @@
 
 <div class="card">
     <h2>Power Stage Transfer Functions</h2>
+    <p>For small changes around a continuous-conduction operating point, let R be load resistance, L inductance and C output capacitance. ESR is the capacitor’s equivalent series resistance. For a sine at frequency f, use s = j2πf. Convert angular frequencies to hertz by dividing by 2π.</p>
 
     <div class="kv">
         <div class="box">
@@ -80,14 +81,15 @@
             <p class="formula">Gvd(s) = Vin × (1 + s/ωz) / [(s/ω0)² + s/(Q×ω0) + 1]</p>
             <p>Where:</p>
             <ul>
-                <li>ω0 = 1/√(LC) - LC resonant frequency</li>
-                <li>Q = R√(C/L) - quality factor</li>
+                <li>ω0 ≈ 1/√(LC) is the natural angular frequency with small ESR.</li>
+                <li>Q ≈ R√(C/L) neglects all loss except the load. The calculator below includes capacitor damping.</li>
                 <li>ωz = 1/(ESR×C) - ESR zero</li>
             </ul>
-            <p>Double pole at ω0 causes −40dB/decade rolloff, requiring Type III compensation.</p>
+            <p>The pole pair contributes −90° at ω0 and approaches −180° well above it. Above the pair and below the ESR zero the slope approaches −40 dB per decade. If loop gain crosses 0 dB in that range, a Type III compensator can restore some of the lost phase. See the compensation table below.</p>
         </div>
         <div class="box">
             <h3>Buck Converter - Current Mode</h3>
+            <p>With well-separated poles, the simplest model assumes the inner current loop has high gain. This requires Ksw × Ri to be much greater than the load resistance R. Light loads can violate this assumption.</p>
             <p class="formula">Gvc(s) ≈ (R/Ri) × (1 + s/ωz) / [(1 + s/ωp) × (1 + s/ωL)]</p>
             <p>Where:</p>
             <ul>
@@ -95,9 +97,10 @@
                 <li>Ri = current-sense gain in V/A (amplifier gain × sense resistor)</li>
                 <li>ωp = 1/(R×C) - dominant pole from output cap and load</li>
                 <li>ωz = 1/(ESR×C) - ESR zero</li>
-                <li>ωL = Km×Ri/L - second, much higher pole from the inductor (Km = modulator gain)</li>
+                <li>ωL ≈ Ksw × Ri/L is the higher pole in the separated-pole approximation. Ksw is switch-node voltage change per volt of control error. TI calls this gain Km in equation 25. Here we use Ksw because it includes the input voltage, whereas Km in the loop drawing converts the command to duty alone.</li>
             </ul>
-            <p>The current loop splits the LC double pole into two separate real poles, so one pole dominates below crossover and Type II is often sufficient. This averaged model ignores the sampling effect near fsw/2.</p>
+            <p>For finite gain, define K<sub>D</sub> = 1 + R/(Ksw × Ri). The low-frequency gain becomes R/(Ri × K<sub>D</sub>) and the output pole moves up to approximately K<sub>D</sub>/(R × C) in radians per second. The fast pole must still be well above it. This model omits sampling effects near half the switching frequency.</p>
+            <p>For the calculator, assume peak current control with an added ramp that rises as fast as the sensed current falls during the off interval. Then Ksw × Ri = 2 × L × fsw. A different ramp changes the pole. See the <a href="https://www.ti.com/lit/an/snva555/snva555.pdf">buck transfer function and design example in TI SNVA555</a>.</p>
             <p class="small">Source: <a href="https://www.ti.com/lit/pdf/slup340" target="_blank" rel="noopener">TI SLUP340</a>, equations 22 to 26.</p>
         </div>
     </div>
@@ -107,7 +110,7 @@
     <h2>Bode Plot Visualization</h2>
 
     <div data-study="13-7-3">
-            <p>A step of one on the horizontal axis is a decade. The shaded band brackets 10 kHz. The teaching loop is an integrator followed by a pole at 10 kHz, scaled for unity there.</p>
+            <p>Each step on the horizontal axis multiplies frequency by ten. The mark 4 means 10⁴ Hz, or 10 kHz. The shaded band brackets 10 kHz. The teaching loop is an integrator followed by a pole at 10 kHz, scaled for unity there.</p>
             <div class="ga-panels" style="--ga-min:325px;--ga-cols:2">
                 <figure class="ga-panel">
                     <div id="study-13-7-3-1"></div>
@@ -135,36 +138,39 @@
 
 <div class="card">
     <h2>Crossover Frequency Calculator</h2>
+    <p>Use this calculator for a buck converter. In continuous conduction a boost or flyback also has a right-half-plane zero that limits crossover. See lesson 13.3.</p>
+    <p>Use k for thousands and u for millionths. The estimates assume continuous conduction, a 5 mΩ capacitor ESR and negligible winding resistance. The target is a fraction of switching frequency. Results update as you type.</p>
 
     <div class="controls">
         <div class="control-row">
-            <label>Switching Frequency:</label>
+            <label for="cl-fsw">Switching Frequency</label>
             <input type="text" id="cl-fsw" value="500k" style="width:80px"> Hz
         </div>
         <div class="control-row">
-            <label>Target Crossover (fc/fsw):</label>
+            <label for="cl-ratio">Target Crossover (fc/fsw)</label>
             <input type="text" id="cl-ratio" value="0.1" style="width:80px">
         </div>
         <div class="control-row">
-            <label>Output Capacitance:</label>
+            <label for="cl-cout">Output Capacitance</label>
             <input type="text" id="cl-cout" value="100u" style="width:80px"> F
         </div>
         <div class="control-row">
-            <label>Output Inductance:</label>
+            <label for="cl-lout">Output Inductance</label>
             <input type="text" id="cl-lout" value="2.2u" style="width:80px"> H
         </div>
         <div class="control-row">
-            <label>Load Resistance:</label>
+            <label for="cl-rload">Load Resistance</label>
             <input type="text" id="cl-rload" value="1" style="width:80px"> Ω
         </div>
-        <button onclick="calculateControlLoop()">Calculate</button>
+        <button type="button" id="cl-reset">Reset values</button>
     </div>
 
-    <div id="cl-results" class="results" style="margin-top:15px;"></div>
+    <div id="cl-results" class="results" aria-live="polite" style="margin-top:15px;"></div>
 </div>
 
 <div class="card">
     <h2>Compensation Network Types</h2>
+    <p>The phase boost column gives the theoretical limit relative to a plain integrator. Actual lead depends on zero and pole placement.</p>
 
     <table class="data-table">
         <thead>
@@ -175,13 +181,13 @@
                 <td><strong>Type I</strong></td>
                 <td>1 pole at origin</td>
                 <td>0°</td>
-                <td>Current mode, single pole plant</td>
+                <td>Slow loops that cross 0 dB well below the first plant pole or resonance. Check that any later resonance peak stays below 0 dB.</td>
             </tr>
             <tr>
                 <td><strong>Type II</strong></td>
                 <td>2 poles, 1 zero</td>
                 <td>Up to 90°</td>
-                <td>Current mode with ESR zero</td>
+                <td>Current mode with a dominant output pole</td>
             </tr>
             <tr>
                 <td><strong>Type III</strong></td>
@@ -192,132 +198,187 @@
         </tbody>
     </table>
 
-    <div id="type3-template" class="schematic-container"></div><p class="small">Op-amp Type III template, using the component names in <a href="https://www.ti.com/lit/an/slva662/slva662.pdf" target="_blank" rel="noopener">TI SLVA662, Figure 7</a>. Zi = R1 ∥ (R3 + 1/sC2), Zf = (R2 + 1/sC1) ∥ 1/sC3 and the signed incremental gain is −Zf/Zi. R4 sets the DC divider ratio; Vref is AC ground. The zeros are 1/[2π(R1+R3)C2] and 1/(2πR2C1); besides the origin pole, the poles are 1/(2πR3C2) and (C1+C3)/(2πR2C1C3). Supply connections are omitted. Check the actual controller error-amplifier type: an OTA needs a different network.</p>
+    <p>In the Type III circuit, Vo is the sensed output, EA is the error amplifier, Ve is its command output and Vref is the fixed reference. The two capacitor branches provide different paths as frequency rises.</p>
+    <div id="type3-template" class="schematic-container"></div>
+    <details><summary>Read the two zeros and three poles</summary>
+        <p>Use the op-amp circuit in <a href="https://www.ti.com/lit/an/slva662/slva662.pdf">TI SLVA662, Figure 7</a>. The symbol ∥ means parallel. With Vref at AC ground, the input impedance is Zi = R1 ∥ (R3 + 1/sC2). Feedback impedance is Zf = (R2 + 1/sC1) ∥ 1/sC3. The signed incremental gain is −Zf/Zi.</p>
+        <p>The zeros in hertz are 1/[2π(R1+R3)C2] and 1/(2πR2C1). The integrator gives a pole at the origin. The other two are 1/(2πR3C2) and (C1+C3)/(2πR2C1C3).</p>
+        <p>R4 sets the DC divider with R1. Supply connections are omitted. A transconductance error amplifier needs a different network.</p>
+    </details>
 </div>
 
 <div class="card">
     <h2>Subharmonic Oscillation</h2>
-    <p>Current mode control can oscillate at half the switching frequency if duty cycle exceeds 50% without slope compensation.</p>
-
-    <div class="kv">
-        <div class="box warning">
-            <h3>The Problem</h3>
-            <p>At D > 50%, a small perturbation in inductor current grows each cycle instead of decaying. This causes alternating large/small duty cycles at fsw/2.</p>
-        </div>
-        <div class="box">
-            <h3>Slope Compensation</h3>
-            <p>Add an artificial ramp to the current sense signal:</p>
-            <p class="formula">m_c ≥ 0.5 × m₂</p>
-            <p>Where m₂ is the inductor current down-slope.</p>
-            <p>This stabilizes the inner current loop for all duty cycles.</p>
-        </div>
-    </div>
+    <p>A trailing-edge peak current controller starts a pulse at each clock tick and ends it when the sensed signal reaches a threshold. At fixed frequency in continuous conduction, a small current error can grow from one cycle to the next. The pulses alternate between wide and narrow. This is an inner-loop effect at half the switching frequency.</p>
+    <p>Measure slopes at the comparator in volts per second. Let m₁ be the rising sensed-current slope, m₂ the positive magnitude of its falling slope and mc the slope of an added rising ramp.</p>
+    <p class="formula">Error multiplier per period = (mc − m₂)/(m₁ + mc)</p>
+    <p>Multiply the initial sense-voltage error by this factor to find the error one cycle later. A factor of −0.5 flips its sign and halves it each cycle. A factor of −1.5 flips its sign and makes it grow.</p>
+    <p>For a small starting error e, the pulse ends Δt = −e/(m₁ + mc) later than planned. A negative Δt means it ends early. The next error is e + (m₁ + m₂)Δt because extra rising time replaces falling time. Dividing by e gives the multiplier.</p>
+    <p>The multiplier must have magnitude below one for errors to shrink. Thus mc &gt; (m₂ − m₁)/2. In steady state the rise and fall balance, so m₁D = m₂(1 − D). With no added ramp the magnitude is m₂/m₁ = D/(1 − D), so 50% duty is the boundary and higher duty is unstable in this model. Half the falling slope is sufficient for positive m₁, but the multiplier magnitude then equals D/(2 − D). At 90% duty it is still 0.82. With mc = m₂, the multiplier is zero and the error vanishes in one cycle in this ideal model. Check the controller’s built-in ramp and sense gain. See <a href="https://www.ti.com/lit/an/slua110/slua110.pdf">TI’s current-mode design notes</a>.</p>
 </div>
 
+<section class="card response-lab" data-clear-navigation data-keep-signal-lab>
+    <div class="lab-header">Calculated loop response <button type="button" id="loop-reset">Reset</button></div>
+    <h2>Can a supply pass at full load and fail in standby?</h2>
+    <p>Start at full load (1 Ω) with a synchronous buck forced to switch continuously. Its voltage loop crosses 0 dB near 1 kHz. Increase load resistance to 10 Ω to draw less current. Watch what happens near 10.7 kHz. Then add 10 mΩ in series with the inductor to model winding and switch losses.</p>
+    <p>The dashed line holds the 1 Ω starting case. Read the horizontal scale as powers of ten in hertz. The tick marked 3 means 1 kHz and 4 means 10 kHz. Shading marks the LC resonance region.</p>
+    <div class="response-pair">
+        <div id="loop-amp" class="lab-drawing"></div>
+        <div id="loop-phase" class="lab-drawing"></div>
+    </div>
+    <div class="lab-sliders">
+        <div>
+            <label for="loop-load">Load resistance</label>
+            <output id="loop-load-val" for="loop-load">1 Ω</output>
+            <input type="range" id="loop-load" min="1" max="10" step="0.1" value="1">
+        </div>
+        <div>
+            <label for="loop-loss">Series resistance</label>
+            <output id="loop-loss-val" for="loop-loss">0 mΩ</output>
+            <input type="range" id="loop-loss" min="0" max="20" step="0.1" value="0">
+        </div>
+    </div>
+    <p class="lab-result" id="loop-verdict" aria-live="polite"></p>
+    <p>When the load draws less current, it damps the resonance less. Find where the phase reaches −180° and read the gain at that same frequency. In this model the feedback then reinforces the disturbance. With a 10 Ω load and no added loss, the gain there exceeds 0 dB (a ratio of one), so the disturbance grows. Checking only the first crossover misses this instability.</p>
+    <details><summary>What the calculation assumes</summary>
+        <p>This example has its own fixed parts. L = 2.2 µH, C = 100 µF, capacitor series resistance r = 5 mΩ and switching frequency 500 kHz. Resistance u models winding and switch loss in series with L. R is the load. A Type I integrator and the DC gains together would cross unity at 1 kHz with a flat plant. Hold that gain fixed while changing the damping.</p>
+        <p>Combine the load in parallel with r + 1/(sC), then divide its impedance by the total including u + sL. Normalizing to the DC gain gives (1 + srC)/(1 + as + bs²).</p>
+        <p>a = [L + C(Rr + u(R + r))]/(R + u)</p>
+        <p>b = LC(R + r)/(R + u)</p>
+        <p>With K = 2π × 1000 per second, multiply by K/s to obtain loop gain. The natural frequency is 1/(2π√b), and Q = √b/a. The loop is stable if every root of bs³ + as² + (1 + KrC)s + K = 0 has a negative real part. The Routh test checks this without finding the roots. For these positive coefficients it reduces to a(1 + KrC) &gt; bK.</p>
+        <p>For the 10 Ω load, adding 10 mΩ lowers Q from about 20.6 to 8.6. Real designs also have delay and parasitics. Verify the loop across line and load. Pulse skipping and discontinuous conduction need different models.</p>
+    </details>
+</section>
+
 <div class="card">
+    <h2>Practice and interview checks</h2>
+    <p>Type only the number in the displayed unit.</p>
+    <details><summary>Interview question · Why could a light-load test overturn a good full-load result?</summary>
+        <p>Less load damping can reveal a second crossing around resonance. Check the entire gain and phase response, identify whether the controller changes mode and vary loss assumptions. In the lab above, adding 10 mΩ of series resistance changes the 10 Ω case from unstable to stable.</p>
+    </details>
     <div id="exercise-container"></div>
 </div>
 
 <script>
 (function() {
-    function calculateControlLoop() {
-        const fsw = AD.num('cl-fsw') || 500e3;
-        const ratio = AD.num('cl-ratio') || 0.1;
-        const Cout = AD.num('cl-cout') || 100e-6;
-        const Lout = AD.num('cl-lout') || 2.2e-6;
-        const Rload = AD.num('cl-rload') || 1;
-
-        // Target crossover
-        const fc = fsw * ratio;
-
-        // LC resonant frequency
-        const f_LC = 1 / (2 * Math.PI * Math.sqrt(Lout * Cout));
-
-        // Output pole (RC)
-        const fp_out = 1 / (2 * Math.PI * Rload * Cout);
-
-        // Q factor
-        const Q = Rload * Math.sqrt(Cout / Lout);
-
-        // ESR zero estimate (assume ceramic caps, ESR ~ 5mΩ)
-        const ESR = 0.005;
-        const fz_esr = 1 / (2 * Math.PI * ESR * Cout);
-
-        let html = `
-            <h3>Power Stage Analysis</h3>
-            <table class="data-table">
-                <tr><td>Switching Frequency (fsw)</td><td>${AD.fmtUnit(fsw, 'Hz')}</td></tr>
-                <tr><td>Target Crossover (fc)</td><td><strong>${AD.fmtUnit(fc, 'Hz')}</strong></td></tr>
-                <tr><td>LC Resonant Frequency</td><td>${AD.fmtUnit(f_LC, 'Hz')}</td></tr>
-                <tr><td>Output Pole (R×C)</td><td>${AD.fmtUnit(fp_out, 'Hz')}</td></tr>
-                <tr><td>Quality Factor Q</td><td>${Q.toFixed(2)}</td></tr>
-                <tr><td>ESR Zero (estimated)</td><td>${AD.fmtUnit(fz_esr, 'Hz')}</td></tr>
-            </table>
-
-            <h4>Compensation Recommendation</h4>
-        `;
-
-        if (fc > f_LC) {
-            // Voltage mode - Type III needed
-            html += `
-                <p style="color:#3498db; font-weight:bold;">Voltage Mode: Type III Compensation Required</p>
-                <ul>
-                    <li>LC double-pole at ${AD.fmtUnit(f_LC, 'Hz')} causes -180° phase shift</li>
-                    <li>Place two compensator zeros near f_LC to recover phase</li>
-                    <li>High-frequency pole at ≥ fc/2 for noise filtering</li>
-                </ul>
-            `;
-        } else {
-            html += `
-                <p style="color:#27ae60; font-weight:bold;">Crossover below f_LC - simpler compensation possible</p>
-                <p>Consider increasing crossover for faster transient response.</p>
-            `;
+    // A normalized voltage-mode plant and a Type I controller. The adjacent
+    // crossover estimator is a separate design exercise.
+    const byId = id => document.getElementById(id);
+    function loopCase(R,u) {
+        const L=2.2e-6, C=100e-6, r=0.005, K=2*Math.PI*1000;
+        const a=(L+C*(R*r+u*(R+r)))/(R+u);
+        const b=L*C*(R+r)/(R+u);
+        const f0=1/(2*Math.PI*Math.sqrt(b));
+        const stable=a*(1+K*r*C)>b*K;
+        function point(f) {
+            const w=2*Math.PI*f;
+            const gain=K/w*Math.hypot(1,w*r*C)/Math.hypot(1-b*w*w,a*w);
+            const angle=Math.atan(w*r*C)-Math.atan2(a*w,1-b*w*w);
+            return [20*Math.log10(gain),-90+angle*180/Math.PI];
         }
-
-        // Current mode suggestion
-        html += `
-            <h4>If Using Current Mode</h4>
-            <ul>
-                <li>Single pole at ${AD.fmtUnit(fp_out, 'Hz')} from output RC</li>
-                <li>Type II compensation typically sufficient</li>
-                <li>Place zero near output pole for phase boost</li>
-            </ul>
-        `;
-
-        // Bandwidth limits
-        html += `
-            <h4>Bandwidth Limits</h4>
-            <p>Max recommended fc: ${AD.fmtUnit(fsw/5, 'Hz')} (fsw/5)</p>
-            <p>Your target: ${AD.fmtUnit(fc, 'Hz')} (fsw/${(1/ratio).toFixed(0)})</p>
-        `;
-
-        if (fc > fsw / 5) {
-            html += `<p style="color:#e74c3c;">Warning: Crossover may be too aggressive. Sampling effects become significant.</p>`;
+        const amp=[],phase=[];
+        for(let i=0;i<=1200;i++){
+            const x=2+i/400;
+            const [db,deg]=point(10**x);
+            amp.push([x,db]);
+            phase.push([x,deg]);
         }
-
-        document.getElementById('cl-results').innerHTML = html;
+        return {amp,phase,f0,q:Math.sqrt(b)/a,db:point(f0)[0],stable};
     }
+    const baseline=loopCase(1,0);
+    function drawLoop() {
+        const R=Number(byId('loop-load').value)||1;
+        const loss=Number(byId('loop-loss').value)||0;
+        const state=loopCase(R,loss/1000);
+        byId('loop-load-val').textContent=R.toFixed(1)+' Ω';
+        byId('loop-loss-val').textContent=loss.toFixed(1)+' mΩ';
+        const label=state.stable?'Stable':'Unstable';
+        byId('loop-verdict').textContent=label+' in this model · Q = '+state.q.toFixed(2)+
+            ' · '+state.db.toFixed(2)+' dB at '+(state.f0/1000).toFixed(2)+' kHz';
+        for(const [name,axis,ticks] of [['amp','Loop gain (dB)',[-80,-60,-40,-20,0,20,40]],
+            ['phase','Phase (degrees)',[-270,-225,-180,-135,-90]]]) {
+            byId('loop-'+name).innerHTML=GridArt.profile(axis+' versus frequency, '+R+' Ω load and '+loss+' mΩ series. '+label+' in this model.',
+                'log₁₀ frequency in Hz',axis,[2,3,4,5],ticks,
+                [['Selected case',state[name]],['Starting case',baseline[name]]],[3.98,4.08]);
+        }
+        return state;
+    }
+    for(const id of ['loop-load','loop-loss']) byId(id).addEventListener('input',drawLoop);
+    byId('loop-reset').addEventListener('click',()=>{
+        byId('loop-load').value='1';
+        byId('loop-loss').value='0';
+        drawLoop();
+    });
+    drawLoop();
 
+    function calculateControlLoop() {
+        const fsw=AD.num('cl-fsw'), ratio=AD.num('cl-ratio');
+        const C=AD.num('cl-cout'), L=AD.num('cl-lout'), R=AD.num('cl-rload');
+        const out=byId('cl-results');
+        if(![fsw,ratio,C,L,R].every(v=>Number.isFinite(v)&&v>0) || ratio>=0.5) {
+            out.innerHTML='<p>Use positive finite values and a target ratio below 0.5. Try 0.1 for one tenth of switching frequency.</p>';
+            return;
+        }
+        const r=0.005, fc=fsw*ratio;
+        const a=L/R+r*C, b=L*C*(1+r/R);
+        const f0=1/(2*Math.PI*Math.sqrt(b));
+        const Q=Math.sqrt(b)/a;
+        const fp=1/(2*Math.PI*R*C), fz=1/(2*Math.PI*r*C);
+        const innerResistance=2*L*fsw;
+        const compensatedPole=fp*(1+R/innerResistance);
+        const phaseCost=Math.atan(2*ratio)*180/Math.PI;
+        const hz=f=>AD.fmtUnit(f,'Hz');
+        if(![fc,f0,Q,fp,fz,innerResistance,compensatedPole].every(x=>Number.isFinite(x)&&x>0)){
+            out.innerHTML='<p>Check the component values and unit prefixes.</p>';
+            return;
+        }
+        out.innerHTML=`
+            <h3>Power stage estimates</h3>
+            <table class="data-table">
+                <tr><td>Switching frequency</td><td>${hz(fsw)}</td></tr>
+                <tr><td>Target crossover</td><td>${hz(fc)}</td></tr>
+                <tr><td>Voltage mode LC natural frequency</td><td>${hz(f0)}</td></tr>
+                <tr><td>Voltage mode Q including capacitor ESR</td><td>${Q.toFixed(2)}</td></tr>
+                <tr><td>Output pole, ideal current source</td><td>${hz(fp)}</td></tr>
+                <tr><td>Output pole, full falling-slope ramp</td><td>${hz(compensatedPole)}</td></tr>
+                <tr><td>Capacitor ESR zero</td><td>${hz(fz)}</td></tr>
+            </table>
+            <p>These are design targets and component estimates. Actual crossover occurs where the complete loop gain reaches 0 dB.</p>
+            <p><strong>Voltage mode.</strong> ${fc>f0?
+                'Above the LC frequency, consider two Type III zeros near the pole pair. Include the ESR zero when estimating how much phase lead you need.':
+                'Even if the target is below the LC frequency, resonance can push the gain back above 0 dB. Check the peak at the lightest load, as in the lab below.'}</p>
+            <p><strong>Current mode.</strong> The ideal estimate assumes R is much smaller than Ksw × Ri. For the full ramp, Ksw × Ri is ${AD.fmtUnit(innerResistance, "Ω")}. Compare the two estimates as you increase R. If the poles are well separated, start the Type II zero near the pole for the actual ramp. Check the higher pole, sampling and delay.</p>
+            <p><strong>Noise filtering.</strong> Place a filtering pole well above crossover. A pole at half the switching frequency (${hz(fsw/2)}) costs ${phaseCost.toFixed(1)}° at the target. Moving it down to half the target crossover would cost 63.4°. Count each pole separately.</p>
+            <p>${ratio>=0.2?'This target is aggressive. Include sampling and switching delay before proceeding.':'One tenth of switching frequency is a starting point. Check gain and phase at every crossing, including light load.'}</p>`;
+    }
+    for(const key of ['fsw','ratio','cout','lout','rload']) byId('cl-'+key).addEventListener('input',calculateControlLoop);
+    byId('cl-reset').addEventListener('click',()=>{
+        for(const id of ['fsw','ratio','cout','lout','rload']) {
+            const field=byId('cl-'+id);
+            field.value=field.defaultValue;
+        }
+        calculateControlLoop();
+    });
     calculateControlLoop();
     window.calculateControlLoop = calculateControlLoop;
 
     // Exercises
     const exercises = [
         {
-            id: 'cl1',
+            id: 'M13L7-1',
             type: 'multiple-choice',
-            question: 'What is the main advantage of current mode control over voltage mode?',
+            question: 'How can a fast inner current loop simplify compensation of a continuous-conduction buck?',
             options: [
-                'Eliminates the need for an error amplifier',
-                'Converts the LC double-pole to a single-pole response',
-                'Allows higher switching frequencies',
-                'Reduces output voltage ripple'
+                'Removes the error amplifier',
+                'Leaves one dominant output pole over the outer-loop bandwidth',
+                'Guarantees a higher switching frequency',
+                'Eliminates output ripple'
             ],
             correct: 1,
-            solution: 'Current mode control uses the inductor current as an inner control loop, which effectively converts the complex LC double-pole into a single-pole response (from output RC). This greatly simplifies compensation design.'
+            solution: 'With sufficient separation the current-loop pole is much higher than the output pole. A Type II network can then supply enough phase lead.'
         },
         {
-            id: 'cl2',
+            id: 'M13L7-2',
             type: 'numeric',
             question: 'For a 1MHz switching regulator, what is a typical target crossover frequency (fc = fsw/10)?',
             expected: 100,
@@ -326,22 +387,22 @@
             solution: 'fc = fsw / 10 = 1MHz / 10 = 100kHz'
         },
         {
-            id: 'cl3',
+            id: 'M13L7-3',
             type: 'multiple-choice',
-            question: 'Why does voltage mode control typically require Type III compensation?',
+            question: 'Why might a designer choose Type III for a voltage-mode buck crossing above the LC pair?',
             options: [
-                'To increase DC gain',
-                'To compensate for the LC double-pole which causes 180° phase lag',
-                'To reduce output ripple',
+                'Only to increase DC gain',
+                'To recover phase lost to the LC pole pair',
+                'To remove all ripple',
                 'To enable current limiting'
             ],
             correct: 1,
-            solution: 'The LC filter in voltage mode creates a double-pole that causes 180° of phase lag. Type III compensation provides two zeros to add up to 180° of phase boost, recovering adequate phase margin for stability.'
+            solution: 'Two zeros can add phase lead. The actual margin also depends on both high-frequency poles, the plant zero and delay.'
         },
         {
             id: 'cl4',
             type: 'multiple-choice',
-            question: 'What causes subharmonic oscillation in current mode control?',
+            question: 'Which condition causes alternating pulses in the ideal continuous-conduction peak current model with a fixed clock?',
             options: [
                 'Insufficient loop gain',
                 'Duty cycle > 50% without slope compensation',
@@ -349,16 +410,17 @@
                 'Excessive output capacitance'
             ],
             correct: 1,
-            solution: 'At duty cycles above 50%, current perturbations grow rather than decay each cycle, causing alternating wide/narrow pulses at half the switching frequency. Slope compensation adds an artificial ramp to stabilize the current loop.'
+            solution: 'Without slope compensation at duty cycles above 50%, small current errors alternate in sign and grow. The pulses alternate between wide and narrow at half the switching frequency. A sufficient ramp lets the errors shrink.'
         },
         {
             id: 'cl5',
             type: 'numeric',
-            question: 'A buck converter has L=4.7µH and C=220µF. What is the LC resonant frequency?',
+            question: 'A buck converter has L = 4.7 µH and C = 220 µF. What is the LC resonant frequency?',
+            hint: 'Use f = 1/(2π√(LC)) with L in henries and C in farads. Convert hertz to kilohertz.',
             expected: 4.95,
             unit: 'kHz',
-            tolerance: 0.2,
-            solution: 'f_LC = 1/(2π√(LC)) = 1/(2π√(4.7µ × 220µ)) = 1/(2π × 1.017m) = 156.5 rad/s / 2π = 4.95 kHz'
+            tolerance: 0.015,
+            solution: 'The square root of 4.7 µH × 220 µF is about 32.16 µs. The angular frequency is about 31,100 rad/s. Divide by 2π to get 4.95 kHz.'
         }
     ];
 

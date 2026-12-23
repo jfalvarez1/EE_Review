@@ -221,3 +221,171 @@ console.log('PASS - LDO, buck, boost and flyback connections, scope traces, limi
     }
     console.log('Module 13 verified',panels.size,'rendered panels');
 }
+
+// Additional worked examples and interactive checks.
+{
+    const {render}=require('./test-diagram-geometry');
+    const lesson=n=>render('lessons/module-13/lesson-0'+n+'.html',s=>
+        s.replace('<script>', '<script>\nwindow.bank={};function capture(id,row){window.bank[row.id]=row;}')
+            // The lightweight DOM has no parentElement for the dynamic labs.
+            .replace('// Create container for concept exercises','simLabs.forEach(row=>capture(null,row));')
+            .replaceAll('new ExerciseWidget(', 'capture('),true);
+    const pages=new Map([1,2,3,4,7].map(n=>[n,lesson(n)]));
+    function check(n,rows) {
+        const {bank,ExerciseWidget}=pages.get(n).context;
+        for(const [id,right,wrong] of rows){
+            const q=bank[id];
+            assert(q,id);
+            const span=Math.abs(q.expected)*ExerciseWidget.toleranceFraction(q.expected,q.tolerance);
+            assert(Math.abs(q.expected-right)<=span,id+' refuses '+right);
+            assert(Math.abs(q.expected-wrong)>span,id+' accepts '+wrong);
+        }
+    }
+    check(1,[
+        ['M6L1-2',500/12,58.3],['M6L1-6',10*(5/1.25-1),40],
+        ['SIM-M6L1-1',5,4],['SIM-M6L1-3',-20*Math.log10(0.00316),40],
+        ['SIM-M6L1-4',5-4.7,0.35],['SIM-M6L1-5',5.3,5]
+    ]);
+    const duty=3.3/24, ripple=3.3*(1-duty)/(10e-6*300e3);
+    check(2,[
+        ['M6-2-L1a',500/12,58.3],['M6-2-L3a',200*5/12,200],
+        ['M6-2-L4a',3.3*(1-duty)/(0.9*0.3),10],['M6-2-L4b',3+ripple/2,3]
+    ]);
+    const avg=12/(3.3*0.9), vOn=3.3*(1-3.3/12);
+    check(3,[
+        ['M6-3-L1a',100*(1-5/12),41.7],['M6-3-L4a',vOn/(2*avg*0.5),2.4],
+        ['M6-3-L4b',avg+vOn/(2*4.7*0.5),avg]
+    ]);
+    check(4,[
+        ['M6-4-L1b',50,57],['M6-4-L3b',2*30/(0.85*170*0.4),0.42],
+        ['M6-4-L4a',100/12,10],['M6-4-L4b',100*96/471,24.2]
+    ]);
+    check(7,[['cl5',1/(2*Math.PI*Math.sqrt(4.7e-6*220e-6))/1000,4]]);
+    for(const [n,id,re] of [[2,'M6-2-L4c',/shorter than/],[3,'M6-3-L3b',/Higher input current/],
+        [4,'M6-4-L4c',/minimum on-time/]]) {
+        const answers=pages.get(n).context.bank[id].choices.filter(c=>c.correct);
+        assert.equal(answers.length,1);
+        assert.match(answers[0].text,re);
+    }
+    const element=(n,id)=>pages.get(n).document.getElementById(id);
+    function set(n,id,x){
+        const el=element(n,id);
+        el.value=String(x);
+        el._listeners.get('input').forEach(fn=>fn());
+    }
+    const ldo=pages.get(1).context;
+    const scope=ldo.GridArt.scope;
+    let waves;
+    ldo.GridArt.scope=(...args)=>{waves=args[2];return scope(...args);};
+    for(const db of [20,40,50,80]) {
+        set(1,'ldo-reject',db);
+        waves[1].points.forEach(([t,y])=>close(y,25*Math.sin(8*Math.PI*t)/10**(db/20)));
+    }
+    set(3,'boost-vin',3.3);
+    set(3,'boost-iout',1000);
+    set(3,'boost-fsw',500);
+    close(pages.get(3).context.boostResponse().avg,12/3.3);
+    set(4,'fly-turns',0.125);
+    for(const vin of [100,375]){
+        set(4,'fly-vin',vin);
+        const model=pages.get(4).context.flyResponse();
+        close(model.d,96/(vin+96));close(model.vds,vin+96);
+    }
+    const ctx=pages.get(7).context;
+    const profile=ctx.GridArt.profile,trace={};
+    ctx.GridArt.profile=(...args)=>{trace[args[2]]=args[5];return profile(...args);};
+    for(const [r,u,stable] of [[1,0,true],[10,0,false],[10,10,true],[10,20,true]]) {
+        set(7,'loop-load',r);set(7,'loop-loss',u);
+        const txt=element(7,'loop-verdict').textContent;
+        assert.equal(txt.startsWith('Stable'),stable,txt);
+        // Check against direct impedance division, without the polynomial coefficients.
+        const gain=trace['Loop gain (dB)'][0][1],phase=trace['Phase (degrees)'][0][1];
+        for(let i=0;i<gain.length;i+=10){
+            const [x,db]=gain[i], w=2*Math.PI*10**x;
+            const xc=1/(w*100e-6),den=(r+.005)**2+xc**2;
+            const re=r*(.005*(r+.005)+xc**2)/den,im=-r*r*xc/den;
+            const sr=re+u/1000,si=im+w*2.2e-6;
+            const ratio=Math.hypot(re,im)/Math.hypot(sr,si)*(1+u/1000/r);
+            close(db,20*Math.log10(ratio*1000/10**x));
+            close(phase[i][1],-90+(Math.atan2(im,re)-Math.atan2(si,sr))*180/Math.PI);
+        }
+    }
+    for(const load of [0.1,1,10]){
+        set(7,'cl-rload',load);
+        // Low-frequency equivalent is C driven into R in parallel with 2 L fsw.
+        const parallel=load*2.2/(load+2.2);
+        const pole=1/(2*Math.PI*parallel*100e-6);
+        const row=element(7,'cl-results').innerHTML.match(/full falling-slope ramp<\/td><td>([^<]+)/);
+        assert(row && row[1]===pages.get(7).context.AD.fmtUnit(pole,'Hz'));
+    }
+    set(7,'cl-rload',1);
+    set(7,'cl-ratio',0);
+    assert.match(element(7,'cl-results').innerHTML,/positive/);
+    set(7,'cl-ratio',0.1);
+    assert.match(element(7,'cl-results').innerHTML,/11.3°/);
+    assert.match(element(7,'cl-results').innerHTML,/5.51/);
+    console.log('PASS - converter keys, LDO waveform, flyback stress and voltage-loop gain, phase and stability.');
+}
+
+{
+    const {render}=require('./test-diagram-geometry');
+    const page=n=>render('lessons/module-13/lesson-'+String(n).padStart(2,'0')+'.html',s=>s,true);
+    const pfc=page(8), hs=page(12);
+    const field=(page,id)=>page.document.getElementById(id);
+    const readPfc=()=>field(pfc,'pfc-results').innerHTML;
+    const readHs=()=>field(hs,'hotswap-results').innerHTML;
+    const bb=page(5), sr=page(6);
+    field(bb,'bb-vin-min').value='3.4';
+    bb.context.calculateBuckBoost();
+    assert.match(field(bb,'bb-results').innerHTML,/within 10%/);
+    field(bb,'bb-vin-min').value='5';
+    bb.context.calculateBuckBoost();
+    assert.match(field(bb,'bb-results').textContent,/lower input/);
+    for(const id of ['sr-iout','sr-duty']){
+        const input=field(sr,id), initial=input.value;
+        input.value='0';
+        sr.context.calculateSRLoss();
+        assert.match(field(sr,'sr-results').textContent,/positive/);
+        input.value=initial;
+    }
+    assert(!readPfc().includes('line crossings'));
+    field(pfc,'pfc-ripple').value='40';
+    pfc.context.calculatePFC();
+    assert.match(readPfc(),/line crossings[\s\S]*37\.4%/);
+    field(pfc,'pfc-ripple').value='30';
+    pfc.context.calculatePFC();
+    assert(readPfc().includes('198.944µF') && readPfc().includes('285.714µF'));
+    assert(readPfc().includes('1.60 A') && readPfc().includes('0.97 A'));
+    // Independent time-domain quadrature of i^2 during the switch on-time.
+    for(const vac of [90,115,180,230,264]){
+        field(pfc,'pfc-vac').value=String(vac);
+        pfc.context.calculatePFC();
+        let integral=0;
+        const steps=4096;
+        for(let k=0;k<steps;k++){
+            const v=vac*Math.SQRT2*Math.sin(Math.PI*(k+0.5)/steps);
+            const i=v*500/(0.95*vac**2);
+            integral+=i*i*(1-v/400);
+        }
+        const result=Number(/MOSFET Irms<\/td><td>≈ ([\d.]+) A/.exec(readPfc())[1]);
+        assert(Math.abs(result-Math.sqrt(integral/steps))<=0.005);
+    }
+    field(pfc,'pfc-vac').value='270';
+    pfc.context.calculatePFC();
+    assert.match(readPfc(),/headroom/);
+    field(pfc,'pfc-vac').value='0';
+    pfc.context.calculatePFC();
+    assert.match(field(pfc,'pfc-results').textContent,/positive/);
+    assert.match(readHs(),/16\.000ms/);
+    assert.match(readHs(),/1\.152J/);
+    assert.match(readHs(),/one device for the full pulse/i);
+    field(hs,'hs-ilimit').value='0.5';
+    hs.context.calculateHotSwap();
+    assert.match(readHs(),/96\.000ms/);
+    assert.match(readHs(),/1\.152J/);
+    assert.match(readHs(),/Target missed/);
+    field(hs,'hs-ilimit').value='-1';
+    hs.context.calculateHotSwap();
+    assert.match(field(hs,'hotswap-results').textContent,/positive/);
+    console.log('PASS - separate PFC ripple and hold-up, line-cycle RMS and hot-swap pulse energy.');
+}

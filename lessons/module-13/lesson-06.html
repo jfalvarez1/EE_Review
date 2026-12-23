@@ -12,7 +12,7 @@
             <p>At 3.3V output, 10A load:</p>
             <ul>
                 <li>Diode loss: 0.4V × 10A × 50% = <strong>2W</strong></li>
-                <li>Power lost: ~12% of output power!</li>
+                <li>Output power is 3.3 V × 10 A = 33 W. Diode loss is 2 W / 33 W ≈ 6.1% of output power.</li>
             </ul>
         </div>
         <div class="box">
@@ -21,7 +21,7 @@
             <p>At same 3.3V output, 10A load:</p>
             <ul>
                 <li>MOSFET loss: 10² × 0.003 × 50% = <strong>0.15W</strong></li>
-                <li>13× reduction in rectifier loss!</li>
+                <li>The diode dissipates about 13 times as much in conduction alone. Include dead time, gate drive and switching losses when comparing total loss.</li>
             </ul>
         </div>
     </div>
@@ -165,7 +165,7 @@
     <div class="kv">
         <div class="box">
             <h3>Bootstrap Operation</h3>
-            <p>The bootstrap capacitor charges when Q_LS is ON (VSW = 0V). This stored energy drives the high-side MOSFET gate above VIN.</p>
+            <p>The bootstrap capacitor charges while the lower switch QL is on. The switch node, marked VS in the bootstrap drawing and VSW in the text, is near ground. This stored energy drives the high-side MOSFET gate above VIN.</p>
             <p><strong>CBOOT sizing:</strong> Qg(HS) / ΔV, where ΔV ≤ 0.3V typical</p>
         </div>
         <div class="box">
@@ -181,10 +181,10 @@
 
 <div class="card">
     <h2>Diode Emulation Mode</h2>
-    <p>At light loads, continuous conduction mode (CCM) wastes energy. Diode emulation lets the low-side MOSFET turn off when current reverses, improving efficiency.</p>
+    <p>At light loads, forced continuous switching can drive current backward. Diode emulation turns the low-side MOSFET off when current reaches zero, which can reduce losses.</p>
 
     <div data-study="13-6-3">
-            <p>Compare two ideal light-load inductor currents at the same switching period. The zero line separates forward current from reverse current.</p>
+            <p>Both ideal traces average 1 A over the same switching period. The forced trace swings from −1 A to 3 A. With diode emulation, a shorter pulse peaks at about 2.83 A and the current stays at zero for the rest of the cycle. The zero line separates forward current from reverse current.</p>
             <div class="ga-panels" style="--ga-min:325px;--ga-cols:1">
                 <figure class="ga-panel">
                     <div id="study-13-6-3-1"></div>
@@ -198,7 +198,7 @@
                 const {INK:c,svg,rect,text,line,poly,circle,path,profile,sequence} = GridArt;
                 document.getElementById('study-13-6-3-1').innerHTML = profile("Turn off at zero current. The forced synchronous stage can sink current. Diode emulation opens the lower switch at zero current and leaves an idle interval. The controller adjusts on-time to regulate the output.", "Time (cycles)", "Inductor current (A)", [0,0.5,1,1.5,2], [-1,0,1,2,3], [
                     ["Forced synchronous", x=>-1+4*(1-Math.abs(2*((x+0)%1)-1))],
-                    ["Diode emulation", x=>{const a=x%1;return Math.max(0,Math.min(8*a,6-8*a))}]
+                    ["Diode emulation", x=>{const a=x%1;return Math.max(0,Math.min(8*a,4*Math.SQRT2-8*a))}]
                 ]);
             })();
         </script>
@@ -211,12 +211,10 @@
 <script>
 (function() {
     function calculateSRLoss() {
-        const Iout = AD.num('sr-iout') || 10;
-        const D = (AD.num('sr-duty') || 30) / 100;
-        const Vf = AD.num('sr-vf') || 0.4;
-        const Rds = AD.num('sr-rds') || 0.003;
-        const dt = AD.num('sr-dt');
-        const fsw = AD.num('sr-fsw') || 500e3;
+        const values = ['sr-iout', 'sr-duty', 'sr-vf', 'sr-rds', 'sr-dt', 'sr-fsw'].map(id =>
+            AD.parseNumValue(document.getElementById(id).value));
+        const [Iout, duty, Vf, Rds, dt, fsw] = values;
+        const D = duty / 100;
 
         // Off-time fraction
         const offTime = 1 - D;
@@ -226,7 +224,7 @@
 
         // Sync FET channel conduction losses
         const blanking = 2 * dt * fsw;
-        if (!(D>0 && D<1 && dt>=0 && blanking<offTime && Iout>0 && Rds>0 && Vf>0 && fsw>0)) {
+        if (!values.every(Number.isFinite) || !(D>0 && D<1 && dt>=0 && blanking<offTime && Iout>0 && Rds>0 && Vf>0 && fsw>0)) {
             document.getElementById('sr-results').textContent='Use positive quantities and leave off-time for the low-side channel after both dead times.';
             return;
         }
