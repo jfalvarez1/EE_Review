@@ -185,6 +185,129 @@ console.log('PASS - MOSFET pins, common gate, SOA panels, switch references and 
     }
 }
 
+// 06-01 simulator labs. The build table, the drawing and the stored answer must
+// describe one circuit. Solve it from the table's own values.
+{
+    const check=require('node:assert/strict');
+    const {render}=require('./test-diagram-geometry');
+    const {circuit}=require('./drawn-circuit');
+    const file=path.join(__dirname,'../lessons/module-06/lesson-01.html');
+    const page=render(file,s=>s.replaceAll('new ExerciseWidget(','capture(')
+        .replace('<script>','<script>\nwindow.bank={};function capture(id,row){window.bank[row.id]=row;}'),true);
+    const {bank,ExerciseWidget}=page.context;
+    const windowOf=row=>ExerciseWidget.toleranceFraction(row.expected,row.tolerance);
+    const accepts=(row,v)=>Math.abs(v-row.expected)<=windowOf(row)*Math.abs(row.expected);
+    const Vth=2, K=2e-3;
+    const plain=s=>s.replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&Omega;/g,'Ω').replace(/&micro;/g,'µ').replace(/\s+/g,' ').replace(/ ,/g,',').trim();
+    const labs=plain(lesson(1).match(/<h3>Simulator Labs<\/h3>[\s\S]*?<div id="sim-labs-container">/)[0]);
+    check.ok(labs.includes('Vth = 2 V') && labs.includes('K = 2 mA/V²') && labs.includes('Kn to 4 mA/V²'),'state the MOSFET once, before the labs');
+    check.ok(!/\.MODEL/i.test(lesson(1)),'the page has no .MODEL statement to point at');
+
+    // [part, value, {pin: node}] for each row of a build table.
+    const table=id=>[...bank[id].question.matchAll(/<tr><td class="mono">(\w+)<\/td><td>([\s\S]*?)<\/td><td>([\s\S]*?)<\/td><td>([\s\S]*?)<\/td><\/tr>/g)].map(([,name,what,value,joins])=>{
+        const text=plain(joins);
+        const two=/^(?:from|between) (\w+) (?:to|and) (\w+)$/.exec(text);
+        const three=/^drain (\w+), gate (\w+), source (\w+)$/.exec(text);
+        check.ok(two||three,id+' '+name+': '+text);
+        return {name,value:plain(value),source:/source/.test(what),joins:two?[two[1],two[2]]:[three[1],three[2],three[3]]};
+    });
+    const number=s=>{const [,n,p]=/([\d.]+) (k|m|µ)?[ΩFV]/.exec(s);return n*({k:1e3,m:1e-3,'µ':1e-6}[p]||1);};
+    for(const [id,figure] of [['SIM-M5L1-1','lab-bias-schematic'],['SIM-M5L1-4','lab-cs-schematic'],['SIM-M5L1-5','lab-follower-schematic']]) {
+        const rows=table(id), c=circuit(page,figure), nodes=new Map();
+        const pins={vsource:['plus','minus'],acsource:['plus','minus'],resistor:['a','b'],capacitor:['a','b'],nmos:['drain','gate','source'],vcc:['vcc']};
+        nodes.set('ground',c.node('ground','gnd'));
+        for(const row of rows) {
+            const part=row.name==='VDD'?c.part('vcc'):c.part(row.name);
+            check.ok(part,figure+' does not draw '+row.name);
+            if(row.name==='VDD') check.ok(part.label.endsWith(row.value.replace(' DC','')),figure+' supply value');
+            else if(part.value) check.ok(row.value.includes(part.value),figure+' shows '+row.name+' as '+part.value+', the table says '+row.value);
+            else check.equal(row.name,'M1',figure+' gives no value for '+row.name);
+            pins[part.key].forEach((pin,i)=>{
+                const name=row.joins[i], net=c.node(part.key==='vcc'?'vcc':row.name,pin);
+                if(nodes.has(name)) check.equal(net,nodes.get(name),figure+': '+row.name+' '+pin+' is not on '+name);
+                else nodes.set(name,net);
+            });
+        }
+        check.equal(new Set(nodes.values()).size,nodes.size,figure+' joins two nodes the table keeps apart');
+        check.equal(c.parts.filter(p=>!['ground','port'].includes(p.key)).length,rows.length,figure+' draws a part the table does not list');
+    }
+
+    const get=(id,name)=>number(table(id).find(r=>r.name===name).value);
+    // Bisect for the overdrive at which the source resistor takes the rest of VG.
+    const overdrive=(vg,rs,k=K,vth=Vth)=>{let lo=0,hi=vg-vth;for(let i=0;i<90;i++){const v=(lo+hi)/2;if(v+k*v*v*rs>vg-vth)hi=v;else lo=v;}return lo;};
+    const grade=(id,want,...traps)=>{
+        check.ok(accepts(bank[id],want),id+' refuses '+want);
+        for(const t of traps){check.ok(Number.isFinite(t));check.ok(!accepts(bank[id],t),id+' accepts '+t);}
+    };
+    const spare={k:0.55e-3,vth:0.7}; // Circuit Toy's MOSFET before anyone sets it.
+    {
+        const vg=get('SIM-M5L1-1','VGS'), rd=get('SIM-M5L1-1','RD'), v=vg-Vth, id=K*v*v;
+        check.ok(get('SIM-M5L1-1','VDD')-id*rd>v,'Lab 1 must stay in saturation');
+        grade('SIM-M5L1-1',id*1000,K*v*1000,id*500,4,10/rd*1000,spare.k*(vg-spare.vth)**2*1000);
+    }
+    grade('SIM-M5L1-2',Vth,spare.vth,1.5);
+    grade('SIM-M5L1-3',get('SIM-M5L1-3','VGS')-Vth,get('SIM-M5L1-3','VGS'),Vth,get('SIM-M5L1-3','VGS')-spare.vth);
+    {
+        const g=n=>get('SIM-M5L1-4',n), vg=g('VDD')*g('R2')/(g('R1')+g('R2')), rs=g('RS'), rd=g('RD');
+        const v=overdrive(vg,rs), id=K*v*v, gm=2*K*v;
+        check.ok(g('VDD')-id*(rd+rs)>v,'Lab 4 must stay in saturation');
+        const v0=overdrive(vg,rs,spare.k,spare.vth), gm0=2*spare.k*v0;
+        const drain=x=>g('VDD')-rd*K*overdrive(x,rs)**2, peak=g('VIN');
+        grade('SIM-M5L1-4',gm*rd/(1+gm*rs),gm*rd,rd/rs,gm*rd/(1+gm*rs/2),gm0*rd/(1+gm0*rs));
+        grade('SIM-M5L1-4',(drain(vg-peak)-drain(vg+peak))/(2*peak));
+    }
+    {
+        const vg=get('SIM-M5L1-5','VIN'), rs=get('SIM-M5L1-5','RS'), v=overdrive(vg,rs);
+        check.ok(get('SIM-M5L1-5','VDD')-(vg-Vth-v)>v,'Lab 5 must stay in saturation');
+        grade('SIM-M5L1-5',vg-Vth-v,vg-Vth,vg,3.5,vg-spare.vth-overdrive(vg,rs,spare.k,spare.vth));
+    }
+    // L3a and L3b share one MOSFET. Its overdrive and its gm must not be the same number.
+    {
+        const k=+/K = ([\d.]+)mA/.exec(bank['M5L1-L3a'].question)[1], v=Math.sqrt(1/k);
+        check.equal(+/K = ([\d.]+)mA/.exec(bank['M5L1-L3b'].question)[1],k);
+        grade('M5L1-L3a',1+v,v,1+1/k);
+        grade('M5L1-L3b',2*k*v,v,k*v,1/0.026);
+    }
+    grade('M5L1-L4b',(2/0.026)/(2*Math.sqrt(8)),(2/0.026)/Math.sqrt(8),2*Math.sqrt(8)/(2/0.026));
+    grade('M5L1-L4b',80/(2*Math.sqrt(8)));
+    for(const row of Object.values(bank)) if(row.type==='numeric')
+        check.ok(windowOf(row)<=0.1001,row.id+' accepts answers '+(100*windowOf(row)).toFixed(0)+'% off');
+    // A P-channel device is on only when VGS is below a negative Vth.
+    {
+        const live=render(file,undefined,true).document, el=id=>live.getElementById(id);
+        const set=(id,v)=>{el(id).value=String(v);for(const type of ['input','change'])for(const fn of el(id)._listeners.get(type)||[])fn();};
+        set('mos-type','pmos');
+        for(const [vgs,vth,word,region] of [[1,2,'above','Cutoff'],[2,2,'at','Cutoff'],[5,2,'below','Saturation'],[0,4,'above','Cutoff']]) {
+            set('mos-vgs',vgs);set('mos-vth',vth);
+            check.match(el('mos-vov').textContent,new RegExp('VGS '+word+' Vth'));
+            check.ok(el('mos-region').textContent.startsWith(region));
+        }
+        set('mos-type','nmos');
+        check.doesNotMatch(el('mos-vov').textContent,/Vth/);
+    }
+    // Each symbol names itself, and every symbol in the first formula is explained beside it.
+    circuit(page,'nmos-symbol-svg').shows('N-channel (NMOS)');
+    circuit(page,'pmos-symbol-svg').shows('P-channel (PMOS)');
+    const opening=plain(lesson(1).slice(0,lesson(1).indexOf('<h3>')));
+    for(const says of ['V th is the threshold voltage','W and L are','µ is','C ox is','K = µC ox W/2L','Saturation has a new meaning here'])
+        check.ok(opening.includes(says),'the opening should say: '+says);
+    const words=plain(lesson(1).replace(/' \+\s*'/g,''));
+    // The experiments share one bench, so each has to undo the one before it.
+    check.match(words,/Raise the source terminal of M1\. Set VDS back to 5 V\./);
+    check.match(words,/Take out the 0\.5 V source and ground the source of M1 again\./);
+    for(const wrong of [/goes BELOW the source/,/tens of thousands/,/Nothing else about its shape changes/,/ceiling on the gain of every/,/1000A/,/virtually infinite/,/250 µA and say so in a footnote/])
+        check.doesNotMatch(words,wrong);
+    // The VDS source current reads negative in SPICE and in Circuit Toy.
+    check.ok(!words.includes('I(VDS)'),'watch the drain current of M1');
+    // Both conducting rows need a gate above threshold.
+    check.equal((plain(lesson(1).match(/<h3>Operating Regions<\/h3>[\s\S]*?<\/table>/)[0]).match(/V GS > V th and V DS/g)||[]).length,2);
+    // Nothing may call a drawing that has been removed.
+    const kit=page.context.AD.Schematic;
+    for(const gone of ['nmosDcBias','nmosCommonSource','sourceFollower']) check.ok(!kit[gone],gone+' draws a wrong circuit and no lesson uses it');
+    const gallery=fs.readFileSync(path.join(__dirname,'../_audit/schematic-test.html'),'utf8');
+    for(const [,name] of gallery.matchAll(/AD\.Schematic\.(\w+)\('/g)) check.equal(typeof kit[name],'function','_audit/schematic-test.html calls '+name);
+}
+
 // Public lesson views, including panels that stack on a phone.
 {
     const panels = require('./check-study-figures').studyFigures(6, {"14":[1],"15":[2,1,1],"20":[2,1,1,1],"21":[2,1,1,1,1,1],"22":[1,1,1,1,1],"25":[1,1,2,1]});

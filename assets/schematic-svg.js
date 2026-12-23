@@ -7108,95 +7108,6 @@ const SchematicLib = (() => {
     }
 
     /**
-     * JFET Source Follower - High input impedance voltage buffer
-     * JFET = Junction Field-Effect Transistor (depletion-mode N-channel)
-     * Output follows input with Av ≈ 1, Zin in megaohms range
-     */
-    function sourceFollower(container, options = {}) {
-        const { width = 320, height = 280, rs = '10k' } = options;
-
-        const sch = new Schematic(container, { width, height });
-
-        const vddY = 30;
-        const gndY = 240;
-        const jfetX = 160, jfetY = 110;
-
-        // Draw N-channel JFET symbol manually
-        const g = sch.svg.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'g');
-        g.setAttribute('transform', `translate(${jfetX}, ${jfetY})`);
-
-        // Vertical channel bar
-        const channel = sch.svg.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'line');
-        channel.setAttribute('x1', 0);
-        channel.setAttribute('y1', -20);
-        channel.setAttribute('x2', 0);
-        channel.setAttribute('y2', 20);
-        channel.setAttribute('stroke', COLORS.component);
-        channel.setAttribute('stroke-width', '3');
-        g.appendChild(channel);
-
-        // Gate lead (horizontal line to channel)
-        const gate = sch.svg.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'line');
-        gate.setAttribute('x1', -20);
-        gate.setAttribute('y1', 0);
-        gate.setAttribute('x2', 0);
-        gate.setAttribute('y2', 0);
-        gate.setAttribute('stroke', COLORS.component);
-        gate.setAttribute('stroke-width', '2');
-        g.appendChild(gate);
-
-        // Arrow pointing INTO channel (N-channel JFET)
-        const arrow = sch.svg.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'polygon');
-        arrow.setAttribute('points', '-12,-4 -4,0 -12,4');
-        arrow.setAttribute('fill', COLORS.component);
-        g.appendChild(arrow);
-
-        sch.componentGroup.appendChild(g);
-        sch.text(jfetX + 12, jfetY - 5, 'J1', { size: 10 });
-
-        // Drain terminal (top of JFET at jfetY - 20)
-        const drainY = jfetY - 20;
-        // Source terminal (bottom of JFET at jfetY + 20)
-        const sourceY = jfetY + 20;
-        // Gate terminal (left at jfetX - 20)
-        const gateX = jfetX - 20;
-
-        // Register JFET terminals so connected wires aren't treated as floating.
-        sch.nodeRegistry.register(jfetX, drainY, null, 'pin');
-        sch.nodeRegistry.register(jfetX, sourceY, null, 'pin');
-        sch.nodeRegistry.register(gateX, jfetY, null, 'pin');
-
-        // VDD supply to drain
-        sch.vcc(jfetX, vddY, { label: 'VDD' });
-        sch.wire([[jfetX, vddY], [jfetX, drainY]]);
-
-        // Source resistor RS
-        sch.wire([[jfetX, sourceY], [jfetX, sourceY + 15]]);
-        sch.resistor(jfetX, sourceY + 15, 'vertical', { label: 'RS', value: rs });
-        sch.wire([[jfetX, sourceY + 65], [jfetX, gndY]]);
-        sch.dot(jfetX, sourceY);
-
-        // Ground
-        sch.ground(jfetX, gndY);
-
-        // Input at gate (high impedance)
-        const vinX = 40;
-        sch.nodeLabel(vinX, jfetY, 'Vin');
-        sch.wire([[vinX, jfetY], [gateX, jfetY]]);
-
-        // Output from source (low impedance)
-        const voutX = jfetX + 80;
-        sch.wire([[jfetX, sourceY], [voutX, sourceY]]);
-        sch.nodeLabel(voutX, sourceY, 'Vout');
-
-        sch.text(width / 2, height - 15, 'Av ≈ 1, Zin = 10^9 Ω (gate leakage only)',
-            { size: 10, color: COLORS.annotation });
-
-        sch.finalize();
-        return sch;
-    }
-
-    /**
      * Active Lowpass Filter - Sallen-Key Butterworth 2nd order
      * Provides -40dB/decade rolloff with maximally flat passband
      * fc = 1/(2π√(R1×R2×C1×C2)), Q depends on component ratios
@@ -7615,134 +7526,6 @@ const SchematicLib = (() => {
         return sch;
     }
 
-    /**
-     * NMOS DC Bias - Simple MOSFET test circuit
-     * VGS source to gate, drain through RD to VDD
-     */
-    function nmosDcBias(container, options = {}) {
-        const { width = 280, height = 240, vdd = '10V', rd = '1k', vgs = '4V' } = options;
-
-        const sch = new Schematic(container, { width, height });
-
-        const vddY = 30;
-        const gndY = 210;
-        const mosX = 150, mosY = 130;
-
-        // NMOS symbol (terminal-first)
-        const m1 = Schematic.nmosTerminals(mosX, mosY, false);
-        sch.nmos(mosX, mosY, { label: 'M1', showType: true, showTerminals: false });
-
-        // VDD rail
-        sch.vcc(m1.drain.x, vddY, { label: 'VDD' });
-
-        // RD from VDD to drain
-        sch.wire([[m1.drain.x, vddY], [m1.drain.x, vddY + 15]]);
-        sch.resistor(m1.drain.x, vddY + 15, 'vertical', { label: null, value: null });
-        sch.text(m1.drain.x - 40, vddY + 33, 'RD', { size: 11, anchor: 'end', bold: true });
-        sch.text(m1.drain.x - 40, vddY + 47, rd, { size: 10, anchor: 'end', color: COLORS.value });
-        sch.wire([[m1.drain.x, vddY + 65], [m1.drain.x, m1.drain.y]]);
-
-        // VGS source to gate
-        const vgsX = 50;
-        sch.nodeLabel(vgsX, m1.gate.y, 'VGS');
-        sch.text(vgsX - 12, m1.gate.y + 22, vgs, { size: 9, color: COLORS.value, anchor: 'end' });
-        sch.wire([[vgsX, m1.gate.y], [m1.gate.x, m1.gate.y]]);
-
-        // Source to ground
-        sch.wire([[m1.source.x, m1.source.y], [m1.source.x, gndY]]);
-        sch.ground(m1.source.x, gndY);
-
-        // VGS source ground
-        sch.wire([[vgsX, m1.gate.y], [vgsX, gndY]]);
-        sch.wire([[vgsX, gndY], [m1.source.x, gndY]]);
-
-        sch.text(width / 2 - 12, height - 10, 'ID = K(VGS - Vth)²',
-            { size: 10, color: COLORS.annotation });
-
-        sch.finalize();
-        return sch;
-    }
-
-    /**
-     * NMOS Common-Source Amplifier
-     */
-    function nmosCommonSource(container, options = {}) {
-        const { width = 340, height = 280, vdd = '12V', rd = '2k', rs = '500' } = options;
-
-        const sch = new Schematic(container, { width, height });
-
-        const vddY = 30;
-        const gndY = 250;
-        const mosX = 180, mosY = 130;
-
-        // NMOS symbol (terminal-first)
-        const m1 = Schematic.nmosTerminals(mosX, mosY, false);
-        sch.nmos(mosX, mosY, { label: 'M1', showType: true, showTerminals: false });
-
-        // VDD rail
-        sch.vcc(m1.drain.x, vddY, { label: 'VDD' });
-
-        // RD from VDD to drain
-        sch.wire([[m1.drain.x, vddY], [m1.drain.x, vddY + 15]]);
-        sch.resistor(m1.drain.x, vddY + 15, 'vertical', { label: null, value: null });
-        sch.text(m1.drain.x - 40, vddY + 33, 'RD', { size: 11, anchor: 'end', bold: true });
-        sch.text(m1.drain.x - 40, vddY + 47, rd, { size: 10, anchor: 'end', color: COLORS.value });
-        sch.wire([[m1.drain.x, vddY + 65], [m1.drain.x, m1.drain.y]]);
-        sch.dot(m1.drain.x, vddY + 65);
-
-        // RS from source to ground
-        sch.wire([[m1.source.x, m1.source.y], [m1.source.x, m1.source.y + 15]]);
-        sch.resistor(m1.source.x, m1.source.y + 15, 'vertical', { label: 'RS', value: rs });
-        sch.wire([[m1.source.x, m1.source.y + 65], [m1.source.x, gndY]]);
-
-        // Gate bias divider
-        const biasX = m1.gate.x - 60;
-        sch.wire([[m1.gate.x, m1.gate.y], [biasX, m1.gate.y]]);
-        sch.dot(biasX, m1.gate.y);
-
-        // R1 from VDD
-        sch.wire([[biasX, vddY], [biasX, vddY + 15]]);
-        sch.resistor(biasX, vddY + 15, 'vertical', { label: 'R1' });
-        sch.wire([[biasX, vddY + 65], [biasX, m1.gate.y]]);
-
-        // R2 to ground
-        sch.wire([[biasX, m1.gate.y], [biasX, m1.gate.y + 15]]);
-        sch.resistor(biasX, m1.gate.y + 15, 'vertical', { label: 'R2' });
-        sch.wire([[biasX, m1.gate.y + 65], [biasX, gndY]]);
-
-        // VDD rail to R1
-        sch.wire([[m1.drain.x, vddY], [biasX, vddY]]);
-        sch.dot(biasX, vddY);
-
-        // Input at gate (capacitor connects Vin to bias node)
-        const vinX = 30;
-        const cinStartX = vinX + 15;
-        const cinEndX = cinStartX + 50;  // capacitor is 50px wide
-        sch.nodeLabel(vinX, m1.gate.y, 'Vin');
-        sch.wire([[vinX, m1.gate.y], [cinStartX, m1.gate.y]]);
-        sch.capacitor(cinStartX, m1.gate.y, 'horizontal', { label: 'Cin' });
-        sch.wire([[cinEndX, m1.gate.y], [biasX, m1.gate.y]]);  // Wire from capacitor to bias node
-
-        // Output at drain
-        const drainNodeY = vddY + 65;
-        const voutX = m1.drain.x + 130;
-        sch.wire([[m1.drain.x, drainNodeY], [m1.drain.x + 15, drainNodeY]]);
-        sch.capacitor(m1.drain.x + 15, drainNodeY, 'horizontal', { label: null });
-        sch.text(m1.drain.x + 70, drainNodeY - 22, 'Cout', { size: 11, bold: true, anchor: 'start' });
-        sch.wire([[m1.drain.x + 65, drainNodeY], [voutX, drainNodeY]]);
-        sch.nodeLabel(voutX, drainNodeY, 'Vout');
-
-        // Ground rail
-        sch.wire([[biasX, gndY], [m1.source.x, gndY]]);
-        sch.ground((biasX + m1.source.x) / 2, gndY);
-
-        sch.text(width / 2, height + 2, 'Av = -gm × RD',
-            { size: 10, color: COLORS.annotation });
-
-        sch.finalize();
-        return sch;
-    }
-
     // ===== FACTORY =====
     function create(container, options) {
         return new Schematic(container, options);
@@ -7759,8 +7542,6 @@ const SchematicLib = (() => {
         bjtDcBias,
         bjtDcSweep,
         bjtTempSweep,
-        nmosDcBias,
-        nmosCommonSource,
         twoStageCE,
         emitterFollower,
         cascodeAmp,
@@ -7771,7 +7552,6 @@ const SchematicLib = (() => {
         sziklaiPair,
         darlingtonPair,
         bootstrapBias,
-        sourceFollower,
         // Op-amp circuits
         nonInvertingAmp,
         invertingAmp,
