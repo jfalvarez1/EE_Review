@@ -5,7 +5,7 @@ const near=(x,y)=>assert(Math.abs(x-y)<1e-7*Math.max(1,Math.abs(y)),x+' vs '+y);
 const pi=Math.PI;
 function verify(moduleId, checks){
     for(const [index,check] of checks.entries()){
-        const file='lessons/module-'+moduleId+'/lesson-0'+(index+1)+'.html';
+        const file='lessons/module-'+moduleId+'/lesson-'+String(index+1).padStart(2,'0')+'.html';
         const html=fs.readFileSync(file,'utf8');
         const {document,context}=createLessonContext(html);
         let model;
@@ -41,7 +41,7 @@ function verify(moduleId, checks){
             for(let b=fields[1].min;b<=fields[1].max;b+=fields[1].step){
                 const [image,result,values]=model(a,b,context.StudyPlot);
                 assert.doesNotMatch(image+result,/NaN|undefined|Infinity/);
-                const expected=check(a,b);
+                const expected=check(a,b,image,result);
                 assert.equal(values.length,expected.length,file);
                 expected.forEach((value,i)=>near(values[i],value));
             }

@@ -2,15 +2,15 @@
     <div class="card">
         <h2>Finite-state machines and sequence detection</h2>
         <p>A serial receiver looks for 101 in a bitstream. In 10101 the third bit ends one match and begins the next. What must the receiver remember to catch both?</p>
-        <section class="response-lab" aria-label="Derive a serial detector and trace overlapping matches one bit at a time">
+        <section class="response-lab" data-clear-navigation aria-label="Derive a serial detector and trace overlapping matches one bit at a time">
             <div class="lab-header">Calculated example<button type="button" id="study-32-7-reset">Reset</button></div>
             <p>Choose a six-bit word by its decimal value. Read bits from left to right. Before and After are state numbers. State 0 means no partial match, 1 means the suffix 1, and 2 means the suffix 10. A gold hit marks a match on that edge. A blue outline marks the last processed bit.</p>
             <div class="lab-drawing" id="study-32-7-view"></div>
             <div class="controls lab-sliders">
                 <div><label for="study-32-7-a">Six-bit word</label><output class="range-value" id="study-32-7-a-val" for="study-32-7-a">43</output>
                     <input type="range" id="study-32-7-a" min="0" max="63" step="1" value="43"></div>
-                <div><label for="study-32-7-b">Bits processed</label><output class="range-value" id="study-32-7-b-val" for="study-32-7-b">5</output>
-                    <input type="range" id="study-32-7-b" min="1" max="6" step="1" value="5"></div>
+                <div><label for="study-32-7-b">Bits processed</label><output class="range-value" id="study-32-7-b-val" for="study-32-7-b">2</output>
+                    <input type="range" id="study-32-7-b" min="1" max="6" step="1" value="2"></div>
             </div>
             <p class="lab-result" aria-live="polite" id="study-32-7-result"></p>
             <p><strong>Try it.</strong> Set the word to 43, which is 101011. Process two bits, then three, then five. Predict the state immediately after each hit.</p>
@@ -19,8 +19,13 @@
     </div>
     <div class="card">
         <h3>Keep the longest useful suffix</h3>
-        <p>A finite-state machine stores a summary of prior inputs. After each bit retain the longest suffix that is also a proper prefix of 101. The possible summaries are empty, 1 and 10. No earlier bit can affect a future match once this suffix is known.</p>
-        <p>From state 0, a zero leaves state 0 and a one moves to state 1. From state 1, a zero moves to state 2 and another one retains state 1. From state 2, a zero loses the prefix and returns to state 0. A one emits a hit and returns to state 1. These six transitions define the machine for every legal input.</p>
+        <p>A finite-state machine stores a summary of prior inputs. Keep the longest ending (suffix) that could start the next 101. That beginning (prefix) must be shorter than the whole pattern. The possible summaries are empty, 1 and 10. No earlier bit can affect a future match once this suffix is known.</p>
+        <p>Each arrow reads <strong>input / hit</strong>. The circles show memory before and after one accepted bit. Start at S0. Only the green arrow completes 101.</p>
+        <div class="lab-drawing" data-clear-navigation id="sequence-states"></div>
+        <table><thead><tr><th>Before</th><th>Read 0</th><th>Read 1</th></tr></thead>
+            <tbody><tr><td>State 0 · empty</td><td>S0</td><td>S1</td></tr>
+            <tr><td>State 1 · 1</td><td>S2</td><td>S1</td></tr>
+            <tr><td>State 2 · 10</td><td>S0</td><td>S1 + hit</td></tr></tbody></table>
     </div>
     <div class="card">
         <h3>Translate transitions into gates</h3>
@@ -30,7 +35,7 @@
     </div>
     <div class="card">
         <h3>Verify a receiver</h3>
-        <p>Use a reference that compares the last three accepted bits directly. Compare hits at the same pipeline latency as the design. Test all-zero, all-one, overlapping, back-to-back and partial patterns interrupted by reset. A six-bit exhaustive test has 64 words and exposes both overlapping and nonoverlapping examples.</p>
+        <p>Compare the last three bits accepted since the most recent reset. Clear the reference history on reset. In 1, 0, reset, 1 there is no hit. Only one bit has arrived since reset. Compare hits at the same pipeline latency as the design. Test all-zero, all-one, overlapping, back-to-back and partial patterns interrupted by reset. A six-bit exhaustive test has 64 words and exposes both overlapping and nonoverlapping examples.</p>
         <p>The lab consumes one stable bit per clock with no gaps. On a valid/ready interface advance only when both are high. Otherwise preserve the partial state and suppress duplicate hit events. Define whether packet boundaries clear the machine before collecting coverage.</p>
     </div>
     <div class="card">
@@ -52,6 +57,24 @@
 
 <script>
 (function(){
+    const G=window.GridArt, ink=G.INK;
+    const state=(x,y,name)=>G.circle(x,y,23,{fill:ink.water,color:ink.wire,width:2})+
+        G.text(x,y+5,name,{size:16,plain:true});
+    // Each arrowhead follows the final tangent of its curve.
+    function transition(path,x,y,dx,dy,tx,ty,bit,hit=0){
+        const color=hit?ink.ok:ink.text;
+        return G.path(path,{color,width:hit?3:2})+G.head(x,y,dx,dy,color,11)+
+            G.text(tx,ty,bit+' / '+hit,{size:16,plain:true,color});
+    }
+    document.getElementById('sequence-states').innerHTML=G.svg(360,218,
+        'Three states of the 101 detector. S0 retains zero matched bits, S1 retains 1, S2 retains 10. A one at S2 emits a hit and returns to S1. The table below lists every transition.',
+        state(50,80,'S0'),state(310,80,'S1'),state(180,178,'S2'),
+        transition('M34 63 C-18 8 118 8 66 63',66,63,-52,55,50,18,0),
+        transition('M72 72 H288',288,72,1,0,180,61,1),
+        transition('M298 101 Q273 164 204 177',204,177,-69,13,290,166,0),
+        transition('M294 63 C242 8 378 8 326 63',326,63,-52,55,310,18,1),
+        transition('M161 163 L70 95',70,95,-91,-68,84,150,0),
+        transition('M187 155 Q212 107 289 92',289,92,77,-15,184,115,1,1));
     EngineeringLab("study-32-7", (word,used,g)=>{
         const bits=word.toString(2).padStart(6,'0'),states=[],hits=[];
         let q=0,count=0,svg='';

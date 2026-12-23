@@ -565,7 +565,7 @@ const examTargets={
    ]],
    ["Conversion and control hardware","5–8",[
     ["Conversion and drives","P","Work DC conversion and inverter loss examples. Extend to grid inverter behavior and AC drives.",["13.2","26.1","27.22"],""],
-    ["Relay and ladder logic","L","Trace a protective command. Add seal-in contacts, interlocks and Boolean rungs.",["27.8","27.24"],""]
+    ["Relay and ladder logic","P","Trace a seal-in rung, test a lost interlock and calculate output delay. Compare a protective command.",["32.9","27.8","27.24"],""]
    ]],
    ["Machines","5–8",[
     ["Motor and generator types","D","Calculate slip, then compare torque, excitation and speed across machine types.",[],"slip"],
@@ -626,7 +626,7 @@ const examTargets={
     ["Combinational functions","P","Compare full-adder paths and check a static hazard on a minimized function.",["32.3","32.4"],"logic"],
     ["Sequential logic","P","Derive counter behavior and detector equations. Verify reset and overlapping input sequences.",["32.5","32.7"],"states"],
     ["Logic devices","P","Map a voter into a lookup table, then check logic margins and switching energy.",["32.6","19.1","6.10"],""],
-    ["Programmable controllers","L","Program a timer. Add programmable logic design and PLC execution.",["timer","18.5"],""]
+    ["Programmable controllers","P","Trace PLC input sampling, command memory and the output update. Compare an FPGA implementation and a timer.",["32.9","32.6","timer","18.5"],""]
    ]],
    ["Fields and optical links","5–8",[
     ["Material parameters","L","Relate dielectric and magnetic properties to propagation. Add a material-boundary calculation.",["29.2","27.17"],""],
@@ -706,10 +706,10 @@ const examTargets={
    ["Digital design","8–12",[
     ["Memory devices","L","Count addresses. Add SRAM, DRAM and nonvolatile device timing.",["f16"],""],
     ["Standard logic blocks","P","Build a ripple adder and a modulo counter. Extend to encoders and a complete ALU.",["32.3","32.5"],""],
-    ["Custom and programmable logic","P","Program a lookup table, check the Verilog equivalent and distinguish logic from physical placement. Add a routed implementation report.",["32.6"],""],
+    ["Custom and programmable logic","P","Program a lookup table and trace a PLC scan. Extend to a routed FPGA implementation report.",["32.6","32.9"],""],
     ["Logic functions and buses","P","Prove an enable function, then repair a static hazard in a multiplexer. Extend to bus turnaround and tri-state ownership.",["32.2","32.4"],"logic"],
     ["Synchronous and asynchronous logic","P","Work through synchronous state, overlapping sequences and a combinational hazard. Add asynchronous state-machine design.",["32.5","32.7","32.4","9.10","20.12"],""],
-    ["Testability","G","Compare scan, built-in test, fault coverage and production test time.",[],""],
+    ["Testability","P","Budget scan clock cycles, compare built-in test and distinguish modeled fault coverage from outgoing quality.",["32.10"],""],
     ["Digital system integration","L","Study FPGA supply and bus handoff. Add interface contracts and top-level verification.",["18.5","20.11"],""]
    ]],
    ["Digital hardware","8–12",[

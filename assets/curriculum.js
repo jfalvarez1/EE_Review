@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 32 Modules, 443 Lessons, in teaching order.
+ * 32 Modules, 445 Lessons, in teaching order.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -2867,7 +2867,7 @@ const CURRICULUM = {
         {
             id: 32,
             title: 'Digital Design',
-            description: 'From number formats and gates to FPGA logic, state machines and timing closure',
+            description: 'From number formats and gates to FPGA timing, PLC motor control and production test',
             lessons: [
                 {
                     id: 1,
@@ -2916,6 +2916,18 @@ const CURRICULUM = {
                     title: 'Setup, hold and clock skew',
                     description: 'Separate early and late data arrivals in a register-to-register timing budget',
                     topics: ['Static timing', 'Clock skew', 'Metastability']
+                },
+                {
+                    id: 9,
+                    title: 'Motor control, ladder logic and PLC scans',
+                    description: 'Trace a seal-in command through an interlock loss and budget the input-to-output delay',
+                    topics: ['Programmable logic controller', 'Motor starter', 'Ladder logic', 'Scan cycle', 'Restart']
+                },
+                {
+                    id: 10,
+                    title: 'Design for test, scan chains and fault coverage',
+                    description: 'Calculate production test time and distinguish fault coverage from outgoing quality',
+                    topics: ['Design for testability', 'Scan chains', 'Fault coverage', 'BIST', 'Silicon test']
                 }
             ]
         }
@@ -3558,6 +3570,7 @@ const Router = {
                 lessonHtml += this.renderLessonNav(module, lesson);
 
                 content.innerHTML = lessonHtml;
+                this.clearLessonFigures(content);
                 this.scrollToTop();
 
                 // Execute any scripts in the loaded content.
@@ -3781,9 +3794,34 @@ const Router = {
      * order. This keeps the next step one thumb away at all times, which
      * matters most on a phone where the sidebar is behind a hamburger.
      */
+    // Opt-in for figures with controls or answers at the bottom of a panel.
+    // Keep the regular previous/next links at the foot of every lesson.
+    clearLessonFigures(content) {
+        const fab = document.getElementById('next-lesson-fab');
+        if (!fab || fab.hidden || typeof IntersectionObserver === 'undefined') return;
+        const panels = content.querySelectorAll('[data-clear-navigation]');
+        if (!panels.length) return;
+        const visible = new Set();
+        const observer = new IntersectionObserver(entries => {
+            if (this.figureObserver !== observer) return;
+            for (const entry of entries) {
+                if (entry.isIntersecting) visible.add(entry.target);
+                else visible.delete(entry.target);
+            }
+            fab.style.visibility = visible.size ? 'hidden' : '';
+        });
+        this.figureObserver = observer;
+        panels.forEach(panel => observer.observe(panel));
+    },
+
     updateNextFab(module, lesson) {
+        if (this.figureObserver) {
+            this.figureObserver.disconnect();
+            this.figureObserver = null;
+        }
         const fab = document.getElementById('next-lesson-fab');
         if (!fab) return;
+        fab.style.visibility = '';
         const next = module && lesson ? this.nextFrom(module, lesson) : null;
         if (!next) { fab.hidden = true; return; }
         fab.hidden = false;

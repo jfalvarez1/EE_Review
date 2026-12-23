@@ -2,9 +2,9 @@
     <div class="card">
         <h2>Flip-flops, resets and modulo counters</h2>
         <p>A data logger must request one conversion every N clock cycles. Derive the counter, then inject a one-cycle reset. Does the next request occur where the software expects?</p>
-        <section class="response-lab" aria-label="Predict every register value before and after a synchronous reset">
+        <section class="response-lab" data-clear-navigation aria-label="Predict every register value before and after a synchronous reset">
             <div class="lab-header">Calculated example<button type="button" id="study-32-5-reset">Reset</button></div>
-            <p>The bottom axis counts rising clock edges. The blue staircase is the stored count Q after each edge. The dashed trace is the uninterrupted count. Gold marks the edge that samples an asserted reset. The initial count at edge zero is zero.</p>
+            <p>Start with count Q = 0. Each rising edge stores a new Q. Blue shows Q with the gold reset edge, dashed shows uninterrupted counting. Where they coincide, the dashes sit on the blue line. Each green square marks a conversion request.</p>
             <div class="lab-drawing" id="study-32-5-view"></div>
             <div class="controls lab-sliders">
                 <div><label for="study-32-5-a">Modulus</label><output class="range-value" id="study-32-5-a-val" for="study-32-5-a">5</output>
@@ -13,14 +13,14 @@
                     <input type="range" id="study-32-5-b" min="1" max="10" step="1" value="7"></div>
             </div>
             <p class="lab-result" aria-live="polite" id="study-32-5-result"></p>
-            <p><strong>Try it.</strong> Choose modulus 5 and reset at edge 7. Predict the count after edge 10. Then reset at edge 5. Can you see the reset in Q alone?</p>
-            <details><summary>Check your prediction</summary><p>Edge 7 forces zero. Three later edges give 3. At edge 5 the counter would have wrapped anyway. Q looks identical, but a request explicitly suppressed by reset will be missing.</p></details>
+            <p><strong>Try it.</strong> With modulus 5, predict the next request if reset moves from edge 7 to edge 5. Then try it. Can you see the reset in Q alone?</p>
+            <details><summary>Check your prediction</summary><p>Edge 7 forces zero. Three later edges give 3. The next request shifts from edge 10 to edge 12. Reset at edge 5 instead and the next request is at edge 10. At edge 5 the counter would have wrapped anyway. Q looks identical, but a request explicitly suppressed by reset will be missing.</p></details>
         </section>
     </div>
     <div class="card">
         <h3>Start with a storage element</h3>
         <p>A D flip-flop copies its data input D to output Q at the active clock edge after a finite clock-to-output delay. Between edges Q retains its value. A level-sensitive latch instead passes input changes during its transparent phase. These behaviors require different timing analyses.</p>
-        <p>An unsigned w-bit register stores 2ʷ possible patterns. A modulo-N counter uses N states, zero through N − 1. Choose the smallest w with 2ʷ ≥ N, which is the ceiling of log₂N. For five states use three bits. The normal sequence is 000, 001, 010, 011, 100, then 000 again.</p>
+        <p>An unsigned w-bit register holds one of 2ʷ possible patterns. A modulo-N counter uses N states, zero through N − 1. Choose the smallest w with 2ʷ ≥ N, which is the ceiling of log₂N. For five states use three bits. The normal sequence is 000, 001, 010, 011, 100, then 000 again.</p>
     </div>
     <div class="card">
         <h3>Derive the next state</h3>
@@ -29,6 +29,15 @@
     </div>
     <div class="card">
         <h3>Specify the event separately</h3>
+        <details><summary>Which flip-flop changes on an edge?</summary>
+            <p>Read Q as the old bit. A toggle changes 0 to 1 or 1 to 0.</p>
+            <table><thead><tr><th>Type</th><th>Sampled inputs</th><th>Next bit</th></tr></thead>
+                <tbody><tr><td>D</td><td>0 or 1</td><td>Copy D</td></tr>
+                <tr><td>T</td><td>0 / 1</td><td>Keep / toggle</td></tr>
+                <tr><td>JK</td><td>00 / 11</td><td>Keep / toggle</td></tr>
+                <tr><td>JK</td><td>01 / 10</td><td>Clear / set</td></tr></tbody></table>
+            <p>Feed a D flip-flop with T ⊕ Q to get a toggle stage. In a ripple counter each stage clocks the next. With falling-edge toggles, 011 → 100 can briefly pass through 010 and 000. A zero detector can then race the last bit and fire early. A synchronous counter clocks all stages together. Output delays can still differ, so register the decoded event after checking its timing.</p>
+        </details>
         <p>To create a one-cycle request, register the condition ¬reset AND (Q = N − 1) using Q just before the edge. An uninterrupted counter driven at 50 MHz with N = 5 emits 10 million requests per second. Its one-cycle pulse lasts 20 ns. A toggling output on each terminal count would instead complete one full cycle every 2N clocks.</p>
         <p>Use a clock enable when the destination stays in the same clock domain. Verify priority if enable and reset coincide. A synchronous reset must be stable around an active edge. For asynchronous assertion, check recovery and removal during release and provide synchronized deassertion in each destination domain. The ideal step plot omits these analog timing limits.</p>
     </div>
@@ -45,24 +54,32 @@
         <details><summary>How would you test an unused encoding?</summary><p>Force an unused state in a verification model, release it before the next edge and check return to zero with no spurious event. Confirm the intended recovery logic survives synthesis if fault recovery is required.</p></details>
         <h3>Further study</h3>
         <p>See <a href="#module-9/lesson-10">clock domain crossing</a> before transferring the event to an unrelated clock.</p>
-        <p><a href="https://computationstructures.org/notes/sequential_logic/notes.html" target="_blank" rel="noopener noreferrer">Computation Structures · Chapter 8</a> · <a href="https://computationstructures.org/notes/fsms/notes.html" target="_blank" rel="noopener noreferrer">Computation Structures · Chapter 9</a></p>
+        <p><a href="https://computationstructures.org/notes/sequential_logic/notes.html" target="_blank" rel="noopener noreferrer">Computation Structures · Chapter 8</a> · <a href="https://computationstructures.org/notes/fsms/notes.html" target="_blank" rel="noopener noreferrer">Computation Structures · Chapter 9</a> · <a href="https://hdlbits.01xz.net/wiki/Dff8r" target="_blank" rel="noopener noreferrer">HDLBits · Synchronous reset</a> · <a href="https://hdlbits.01xz.net/wiki/Exams/ece241_2013_q7" target="_blank" rel="noopener noreferrer">HDLBits · JK truth table</a></p>
     </div>
 </div>
 
 <script>
 (function(){
     EngineeringLab("study-32-5", (n,clear,g)=>{
-        const {X,Y,gridLines}=g.axes(0,10,0,7,[0,2,4,6,8,10],[0,1,2,3,4,5,6,7]);
-        const vals=[0],ref=[0],steps=vs=>vs.flatMap((v,i)=>i?[[X(i),Y(vs[i-1])],[X(i),Y(v)]]:[[X(0),Y(0)]]);
-        for(let i=1;i<=10;i++){
+        const X=i=>44+16.6*i,Y=q=>111-14*q;
+        const vals=[0],ref=[0],requests=[];
+        const steps=vs=>vs.flatMap((v,i)=>i?[[X(i),Y(vs[i-1])],[X(i),Y(v)]]:[[X(0),Y(0)]]);
+        let svg=g.text(9,65,'Q',g.ink,'start')+g.text(9,141,'Req',g.green,'start')+g.text(191,195,'Rising edge');
+        for(let q=0;q<=7;q++)svg+=g.line(X(0),Y(q),X(18),Y(q),g.grid,1)+([0,2,4,7].includes(q)?g.text(32,Y(q)+5,q):'');
+        for(let i=0;i<=18;i++){
+            svg+=g.line(X(i),10,X(i),147,g.grid,1);
+            if(i%2===0)svg+=g.text(X(i),166,i);
+            if(!i)continue;
             const q=vals[i-1];
+            if(i!==clear&&q===n-1)requests.push(i);
             vals.push(i===clear||q>=n-1?0:q+1);
             ref.push(i%n);
         }
-        let svg=gridLines+g.path(steps(vals),g.blue)+g.path(steps(ref),g.ink,true)
-            +g.line(X(clear),17,X(clear),169,g.gold,2,true);
+        svg+=g.line(X(clear),8,X(clear),146,g.gold,2,true)
+            +g.path(steps(vals),g.blue)+g.path(steps(ref),g.ink,true);
         vals.forEach((v,i)=>svg+=g.dot(X(i),Y(v),i===clear?5:3,i===clear?g.gold:g.blue));
-        return [svg,Math.ceil(Math.log2(n))+(n===2?' bit':' bits')+' · Q at edges 0–10 · '+vals.join(' '),vals];
+        for(const i of requests)svg+='<g data-request="'+i+'">'+g.rect(X(i)-5,130,10,10,g.green,g.green)+'</g>';
+        return [svg,Math.ceil(Math.log2(n))+(n===2?' bit':' bits')+' · Requests at edges '+requests.join(', ')+' · Q at edge 10 = '+vals[10],[...vals,...requests]];
     });
 
     new ExerciseWidget("study-32-5-fe", {

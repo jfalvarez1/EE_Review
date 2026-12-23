@@ -2,8 +2,9 @@
     <div class="card">
         <h2>Setup, hold and clock skew</h2>
         <p>A data path at 200 MHz nearly misses its setup requirement. Delaying the receiving clock helps slow data. Can it also make fast data overwrite the previous sample too soon?</p>
-        <section class="response-lab" aria-label="Separate early and late data arrivals in a register-to-register timing budget">
+        <section class="response-lab" data-clear-navigation aria-label="Separate early and late data arrivals in a register-to-register timing budget">
             <div class="lab-header">Calculated example<button type="button" id="study-32-8-reset">Reset</button></div>
+            <p>The sending register launches a bit and the receiving register captures it. Setup requires stable data before capture. Hold requires it afterward. Slack is the time left over after meeting a requirement. Negative slack means a violation.</p>
             <p>Time in ns runs right from the launch edge at zero. The gold bar spans earliest to latest data arrival. The blue bar spans legal arrival times after hold and before setup. The gold bar must fit inside the blue bar. Red marks a violation. Positive skew delays the capture clock.</p>
             <div class="lab-drawing" id="study-32-8-view"></div>
             <div class="controls lab-sliders">
@@ -19,14 +20,21 @@
     </div>
     <div class="card">
         <h3>Draw two separate checks</h3>
-        <p>A launch flip-flop sends data through combinational logic to a capture flip-flop. Take the launch edge as time zero. A 200 MHz clock has period T = 5 ns. Define skew s as capture clock arrival minus launch clock arrival. The corresponding capture edges occur at s and T + s.</p>
+        <p>A launch flip-flop sends data through combinational logic to a capture flip-flop. Take the launch edge as time zero. A 200 MHz clock has period T = 5 ns. Define skew s as capture clock arrival minus launch clock arrival. If a report subtracts in the opposite order, reverse its sign before using these equations. The corresponding capture edges occur at s and T + s.</p>
         <p>The launch flip-flop can begin changing its output after 0.2 ns and settles by 0.6 ns. The logic delay ranges from 0.3 ns to the selected maximum d. New data can reach the destination as early as 0.5 ns and must arrive by 0.6 + d ns. These bounds represent separate worst cases.</p>
     </div>
     <div class="card">
         <h3>Derive both slacks</h3>
         <p>The destination needs 0.4 ns of setup before the next edge. Reserve another 0.1 ns for setup uncertainty. The latest acceptable time is T + s − 0.4 − 0.1. Subtract latest arrival to get setup slack = 3.9 + s − d ns. A negative result means the data may arrive too late.</p>
         <p>The old sample needs 0.2 ns of hold after the corresponding edge. Reserve 0.1 ns for hold uncertainty. New data must wait until s + 0.3 ns. Earliest arrival minus that bound gives hold slack = 0.2 − s ns. A negative result means the data may change too early.</p>
-        <p>With d = 3.75 ns, the setup constraint requires s ≥ −0.15 ns and the hold constraint requires s ≤ 0.2 ns. At s = 0, reducing the period to 4.85 ns would use all setup slack on this path. The slowest constrained path across the design sets the overall limit.</p>
+        <p>With d = 3.75 ns, the setup constraint requires s ≥ −0.15 ns and the hold constraint requires s ≤ 0.2 ns. At s = 0, reducing the period to 4.85 ns would use all setup slack on this path. Check every constrained path before raising the clock rate.</p>
+        <details><summary>Who pays for a later capture edge?</summary>
+            <p>Put two identical paths in a row with d = 3.75 ns. Delay only the middle register’s clock by 0.5 ns. It captures later on the first path but also launches later on the next.</p>
+            <table><thead><tr><th>Path</th><th>Skew (ns)</th><th>Setup slack (ns)</th><th>Hold slack (ns)</th></tr></thead>
+                <tbody><tr><td>Into middle</td><td>+0.5</td><td>+0.650</td><td>−0.300</td></tr>
+                <tr><td>Out of middle</td><td>−0.5</td><td>−0.350</td><td>+0.700</td></tr></tbody></table>
+            <p>The first path now fails hold and the second fails setup. Check both neighbors after a clock change.</p>
+        </details>
     </div>
     <div class="card">
         <h3>Close timing and cross domains</h3>
@@ -46,7 +54,7 @@
         <details><summary>What would you inspect before accepting a multicycle exception?</summary><p>Show that the destination cannot use data on intervening edges and that the source holds the intended value. Check launch and capture waveforms, paired setup and hold constraints, and a test that exercises the enable logic.</p></details>
         <h3>Further study</h3>
         <p>Explore <a href="#module-9/lesson-10">clock domain crossing and metastability</a> and compare a <a href="#module-32/lesson-4">logic hazard</a>.</p>
-        <p><a href="https://computationstructures.org/notes/sequential_logic/notes.html" target="_blank" rel="noopener noreferrer">Computation Structures · Chapter 8</a> · <a href="https://computationstructures.org/notes/arbitration/notes.html" target="_blank" rel="noopener noreferrer">Computation Structures · Chapter 10</a></p>
+        <p><a href="https://computationstructures.org/notes/sequential_logic/notes.html" target="_blank" rel="noopener noreferrer">Computation Structures · Chapter 8</a> · <a href="https://computationstructures.org/notes/arbitration/notes.html" target="_blank" rel="noopener noreferrer">Computation Structures · Chapter 10</a> · <a href="https://eclipse.umbc.edu/robucci/cmpe316/lectures/L15_FPGA_Physical_Design_Flow_and_Timing_Analysis/" target="_blank" rel="noopener noreferrer">UMBC CMPE 316 · Positive clock skew</a></p>
     </div>
 </div>
 
@@ -58,11 +66,11 @@
         let svg='';
         for(let t=-1;t<=6;t++)svg+=g.line(X(t),28,X(t),167,g.grid,1)+g.text(X(t),190,t);
         svg+=g.text(180,21,'Legal arrival window',g.blue)+g.rect(X(first),38,X(last)-X(first),23,g.blue,g.blue)
-            +g.text(180,96,'Data arrival range',g.gold)+g.rect(X(early),109,X(late)-X(early),23,g.gold,g.gold);
-        if(hold<0)svg+=g.rect(X(early),109,X(first)-X(early),23,'#ff7378','#ff7378');
+            +g.text(180,96,'Data arrival range (ns)',g.gold)+g.rect(X(early),109,X(late)-X(early),23,g.gold,g.gold);
+        if(hold<0)svg+=g.rect(X(early),109,X(Math.min(first,late))-X(early),23,'#ff7378','#ff7378');
         if(setup<0)svg+=g.rect(X(last),109,X(late)-X(last),23,'#ff7378','#ff7378');
         for(const t of [first,last])svg+=g.line(X(t),62,X(t),76,g.blue,2,true)+g.line(X(t),99,X(t),157,g.blue,2,true);
-        return [svg,'Setup '+setup.toFixed(3)+' ns · Hold '+hold.toFixed(3)+' ns · '+(Math.min(setup,hold)<-1e-10?'Fails':'Meets both limits'),[setup,hold]];
+        return [svg,'Setup slack '+setup.toFixed(3)+' ns · Hold slack '+hold.toFixed(3)+' ns · '+(Math.min(setup,hold)<-1e-10?'Fails':'Meets both limits'),[setup,hold]];
     });
 
     new ExerciseWidget("study-32-8-fe", {

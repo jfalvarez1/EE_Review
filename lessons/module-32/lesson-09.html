@@ -1,0 +1,115 @@
+<div class="lesson-content" data-module="32" data-lesson="9">
+    <div class="card">
+        <h2>Motor control, ladder logic and PLC scans</h2>
+        <p>A conveyor loses permission to run for one control cycle. When permission returns, should the motor start again? Follow the command bit through a programmable logic controller (PLC). One scan is one pass through the control program.</p>
+        <section class="response-lab" data-clear-navigation aria-label="Trace the motor command through eight scans and a lost permissive">
+            <div class="lab-header">Calculated example<button type="button" id="study-32-9-reset">Reset</button></div>
+            <p>Read the ladder rung from left to right. Each pair of vertical bars tests a bit for 1. Series means AND, parallel means OR. The curved coil writes the result. Permit combines the stop, overload and interlock checks. Run reads the previous command on the lower branch and writes the new one at the coil. Green paths conduct logically. The gold column selects a scan.</p>
+            <div class="lab-drawing" id="study-32-9-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-32-9-a">Start held (scans)</label><output class="range-value" id="study-32-9-a-val" for="study-32-9-a">1</output>
+                    <input type="range" id="study-32-9-a" min="1" max="8" step="1" value="1"></div>
+                <div><label for="study-32-9-b">Inspect scan</label><output class="range-value" id="study-32-9-b-val" for="study-32-9-b">2</output>
+                    <input type="range" id="study-32-9-b" min="1" max="8" step="1" value="2"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-32-9-result"></p>
+            <p><strong>Try it.</strong> Start with a one-scan press. Inspect scans 2, 4 and 5. The interlock drops only on scan 4. Predict what happens on scan 5 if Start stays high for five scans instead.</p>
+            <details><summary>Check your prediction</summary><p>On scan 2 the old Run bit keeps the command high. On scan 4 the interlock wins even if Start is high. On scan 5 a released Start leaves the motor command off, but a held Start energizes it again. Holding for exactly four scans does not restart it.</p></details>
+        </section>
+    </div>
+    <div class="card">
+        <h3>Turn the rung into an equation</h3>
+        <p>In a conventional three-wire starter, pressing Start picks up a contactor, an electrically controlled power switch. A normally open auxiliary contact closes in parallel with Start. This <strong>seal-in</strong> path holds the coil after release. A normally closed Stop contact opens when pressed, breaking both paths.</p>
+        <p>In the PLC model, a healthy Stop input reads 1. A ladder contact testing for 1 therefore passes when the physical Stop button is released. Read the bit definition first. A slash through the ladder contact would test for 0 instead.</p>
+        <p>Let P = StopOK AND OverloadOK AND InterlockOK. At scan k, Run[k] = P[k] AND (Start[k] OR Run[k − 1]). Run[0] = 0. This assumes one writer, a fresh input snapshot each scan and a command bit cleared on startup.</p>
+        <details><summary>Does clearing memory prevent a restart?</summary>
+            <p>A maintained two-wire demand can return immediately with power. A three-wire circuit with a released Start loses its seal when power drops. A stuck Start can defeat that expectation. If a fresh command is required, specify release and a new press after permission returns. Test held inputs and retained memory explicitly.</p>
+        </details>
+    </div>
+    <div class="card">
+        <h3>Where the second scan comes from</h3>
+        <p>Assume local I/O with a fixed 20 ms cycle. At each boundary the controller writes the previous output image, samples inputs, then executes the program. An image is a stored copy of the input or output bits. The diagram shows the <strong>computed</strong> command. The terminal updates at the next boundary.</p>
+        <table><thead><tr><th>Boundary</th><th>Input seen</th><th>Terminal</th></tr></thead>
+            <tbody><tr><td>0 ms</td><td>Permit still high</td><td>On</td></tr>
+            <tr><td>20 ms</td><td>Loss sampled</td><td>On</td></tr>
+            <tr><td>40 ms</td><td>Still lost</td><td>Off command applied</td></tr></tbody></table>
+        <p>The filtered loss arrived just after zero and persisted. Waiting for the sample costs up to one cycle, then publishing costs one more. With a 10 ms input filter and 10 ms output delay, the upper bound is 10 + 2 × 20 + 10 = <strong>60 ms</strong>. A change ready just before sampling takes about 40 ms including those same delays.</p>
+        <p><strong>Limits.</strong> A pulse shorter than a scan can be missed. Interrupts, asynchronous I/O and networks change the timing. Neither bound includes contactor release or mechanical stopping time. This is a logic exercise. A personnel safety function needs an independently validated safety design.</p>
+    </div>
+    <div class="card">
+        <h3>FE practice</h3>
+        <div id="study-32-9-fe"></div>
+        <h3>PE practice · Power and Electronics</h3>
+        <div id="study-32-9-pe"></div>
+        <p>Original practice for the Fundamentals of Engineering (FE) and Principles and Practice of Engineering (PE) exams.</p>
+    </div>
+    <div class="card">
+        <h3>Interview practice</h3>
+        <details><summary>Run is true but the conveyor is stationary. Where would you look?</summary><p>Compare time-aligned records of the input snapshot, command, terminal status, contactor feedback and speed. A true bit alone cannot establish motion. A missing output update and a commanded drive with a fault leave different evidence.</p></details>
+        <details><summary>How would you catch an unintended restart?</summary><p>In a test model, remove permission during operation and restore it with Start released, held and pressed again. Repeat across startup with the documented memory policy. Check for even a single unwanted pulse and compare with the required restart sequence.</p></details>
+        <h3>Further study</h3>
+        <p>Review <a href="#module-32/lesson-2">polarity</a> and compare a <a href="#module-32/lesson-7">state machine</a> that remembers the last input.</p>
+        <p><a href="https://www.se.com/uk/en/faqs/FA147367/" target="_blank" rel="noopener noreferrer">Schneider Electric · Two- and three-wire control</a> · <a href="https://docs.tia.siemens.cloud/r/en-us/v20/lad-s7-1200-s7-1500/bit-logic-operations-s7-1200-s7-1500/normally-open-contact-s7-1200-s7-1500" target="_blank" rel="noopener noreferrer">Siemens STEP 7 · Normally open contact</a> · <a href="https://docs.tia.siemens.cloud/r/simatic_s7_1200_manual_collection_eses_20/plc-concepts/execution-of-the-user-program/processing-the-scan-cycle-in-run-mode" target="_blank" rel="noopener noreferrer">Siemens S7-1200 · Scan cycle</a></p>
+    </div>
+</div>
+
+<script>
+(function(){
+    EngineeringLab("study-32-9", (length,k,g)=>{
+        const run=[0],start=[0],permit=[0];
+        for(let i=1;i<=8;i++){
+            start.push(Number(i<=length));
+            permit.push(Number(i!==4));
+            run.push(permit[i]&&(start[i]||run[i-1]));
+        }
+        const ok=permit[k],old=run[k-1],next=run[k],tone=x=>x?g.green:'#819ab5';
+        const wire=(x,y,u,v,on)=>g.line(x,y,u,v,tone(on),2.5);
+        const contact=(x,y,name,value,power)=>g.text(x,y-15,name+' '+value,g.ink,'middle',15)
+            +wire(x-5,y-9,x-5,y+9,power)+wire(x+5,y-9,x+5,y+9,power&&value);
+        let svg=wire(9,24,9,90,1)+wire(350,24,350,90,next)
+            +wire(9,38,54,38,1)+contact(59,38,'Permit',ok,1)+wire(64,38,108,38,ok)
+            +wire(108,38,108,85,ok)+wire(239,38,239,85,ok&&old);
+        for(const [y,name,v] of [[38,'Start',start[k]],[85,'Run',old]]){
+            svg+=wire(108,y,168,y,ok)+contact(173,y,name,v,ok)+wire(178,y,239,y,ok&&v);
+        }
+        svg+=g.dot(108,38,3.5,tone(ok))+g.dot(239,38,3.5,tone(next))
+            +wire(239,38,288,38,next)+wire(316,38,350,38,next)
+            +'<path d="M296 27 Q280 38 296 49 M308 27 Q324 38 308 49" fill="none" stroke="'+tone(next)+'" stroke-width="2.5"/>'
+            +g.text(302,21,'Run '+next,tone(next))+g.line(8,103,352,103,g.grid,1);
+        const rows=[null,start,permit,run];
+        ['Scan','Start','Permit','Run'].forEach((t,j)=>svg+=g.text(9,124+23*j,t,g.ink,'start',15));
+        for(let i=1;i<=8;i++){
+            const x=85+36*(i-1);
+            svg+='<g data-scan="'+i+'">';
+            if(k===i)svg+=g.rect(x-15,107,30,93,'#182e45',g.gold);
+            rows.forEach((row,j)=>{
+                const v=row?row[i]:i;
+                if(j===3&&v)svg+=g.dot(x,188,10,g.green);
+                svg+=g.text(x,124+23*j,v,j===3&&v?'#071421':j===0&&i===k?g.gold:g.ink,'middle',15);
+            });
+            svg+='</g>';
+        }
+        return [svg,'Scan '+k+' · Prior '+old+' · Start '+start[k]+' · Permit '+ok+' · Run '+next+
+            (k===4?' · Interlock open':k===5&&next?' · Restart with Start held':''),[old,next,...run.slice(1)]];
+    });
+
+    new ExerciseWidget("study-32-9-fe", {
+        "id": "study-32-9-fe",
+        "question": "Start is pressed only on scan 1. Permit is high except on scan 4. Run starts at zero. How many of the eight scans end with Run high?",
+        "expected": 3,
+        "unit": "scans",
+        "hint": "Count the first press and each successful seal-in.",
+        "solution": "The first press sets Run. Scans 2 and 3 retain it. Scan 4 clears it and the other four scans have no Start.",
+        "tolerance": 0.001
+    });
+    new ExerciseWidget("study-32-9-pe", {
+        "id": "study-32-9-pe",
+        "question": "A cyclic controller uses the output-first sequence above. Each cycle takes at most 12 ms. A persistent change has a 6 ms input delay and a 4 ms output delay. Find the upper bound to the electrical output.",
+        "expected": 34,
+        "unit": "ms",
+        "hint": "Allow for a missed sample and one more output update.",
+        "solution": "The bound is 6 + 12 + 12 + 4 = 34 ms. A mechanical stopping requirement needs a separate budget.",
+        "tolerance": 0.001
+    });
+})();
+</script>
