@@ -27,7 +27,7 @@ const close = (got, want, tol, what) => assert(Math.abs(got - want) <= tol, `${w
         assert(html.includes('data-part="'+k+'"'), k);
         assert(html.includes('class="cm-symbol cm-'+k+'"'), k);
     }
-    for(const word of ['Continuation','Junction','Circuit breaker','Power transformer','Fuse','Protective relay'])assert(html.includes(word),word);
+    for(const word of ['Connection point','Junction','Circuit breaker','Power transformer','Fuse','Protective relay'])assert(html.includes(word),word);
     assert(!context.GridArt.symbolGuide(['port'],false).includes('Circuit breaker'));
 }
 

@@ -28,7 +28,7 @@
             </div>
             <div style="background: rgba(167,139,250,0.2); border-radius: 4px; padding: 8px; text-align: center;">
                 <div style="font-size: 11px; color: #888;">Challenge</div>
-                <div style="font-size: 14px; color: #a78bfa; font-weight: bold;">9-10</div>
+                <div style="font-size: 14px; color: #a78bfa; font-weight: bold;">9-11</div>
             </div>
         </div>
     </div>
@@ -51,15 +51,17 @@
                 <div class="v" id="rp-std-display">5.9 kΩ</div>
             </div>
             <div class="box">
-                <div class="k">Max I2C Mode</div>
-                <div class="v" id="i2c-mode-display">Fast (400kHz)</div>
+                <div class="k">Rp (for 120ns)</div>
+                <div class="v" id="rp-plus-display">708 Ω</div>
             </div>
         </div>
+        <p>Each box shows the largest pull-up that still meets one rise-time limit. The limit is 300 ns for Fast mode (400 kHz), 1000 ns for Standard mode (100 kHz) and 120 ns for Fast-mode Plus (1 MHz). There is a smallest value too. At 3.3 V, a driver that sinks 3 mA at 0.4 V needs at least 967 Ω. Many buses cannot meet both limits at 1 MHz without a stronger driver.</p>
     </div>
 
     <div class="card">
         <h3>Interactive: SPI Timing Diagram</h3>
         <canvas id="spi-timing-canvas" width="600" height="200" style="width: 100%; max-width: 600px; background: #1a1a2e; border-radius: 8px;"></canvas>
+        <p>This is SPI mode 0. Data changes on the falling edge of the clock (SCK) and is read on the rising edge.</p>
         <div class="controls" style="margin-top: 10px;">
             <label>SPI Clock (MHz): <span id="spi-freq-val">10</span>
                 <input type="range" id="spi-freq-slider" min="1" max="50" value="10" step="1">
@@ -105,6 +107,7 @@
         <h3 style="color: #a78bfa;">Challenge Problems</h3>
         <div id="exercise-4-9"></div>
         <div id="exercise-4-10" style="margin-top: 20px;"></div>
+        <div id="exercise-4-11" style="margin-top: 20px;"></div>
     </div>
 
     <div class="card">
@@ -246,14 +249,7 @@
             document.getElementById('rp-fast-display').textContent = AD.fmtUnit(rpFast, 'Ω');
             document.getElementById('rp-std-display').textContent = AD.fmtUnit(rpStd, 'Ω');
 
-            // Determine max I2C mode
-            if (cbus * 1e12 <= 200) {
-                document.getElementById('i2c-mode-display').textContent = 'Fast+ (1MHz)';
-            } else if (cbus * 1e12 <= 400) {
-                document.getElementById('i2c-mode-display').textContent = 'Fast (400kHz)';
-            } else {
-                document.getElementById('i2c-mode-display').textContent = 'Standard (100kHz)';
-            }
+            document.getElementById('rp-plus-display').textContent = AD.fmtUnit(120e-9 / (0.8473 * cbus), 'Ω');
         }
 
         if (cbusSlider) cbusSlider.addEventListener('input', drawI2CRiseTime);
@@ -288,7 +284,7 @@
             const signals = [
                 { name: 'SCK', y: margin.top + 30, data: [0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1] },
                 { name: 'MOSI', y: margin.top + 80, data: [0,0,1,1,0,0,1,1,1,1,0,0,1,1,0,0] },
-                { name: 'MISO', y: margin.top + 130, data: [0,1,1,0,0,1,0,1,1,0,1,0,0,1,1,0] }
+                { name: 'MISO', y: margin.top + 130, data: [0,0,1,1,0,0,1,1,1,1,0,0,0,0,1,1] }
             ];
 
             signals.forEach(sig => {
@@ -303,16 +299,15 @@
                 ctx.lineWidth = 2;
                 ctx.beginPath();
 
-                const bitTime = period / 2;  // Each transition is half period
+                const bitTime = period / 2;  // Two entries per clock, each held for half a period
+                const level = v => sig.y + (v === 0 ? 20 : 0);
+                ctx.moveTo(margin.left, level(sig.data[0]));
                 for (let i = 0; i < sig.data.length; i++) {
                     const x = margin.left + i * bitTime * pxPerNs;
-                    const y = sig.y + (sig.data[i] === 0 ? 20 : 0);
-
-                    if (i === 0) {
-                        ctx.moveTo(margin.left, sig.y + (sig.data[0] === 0 ? 20 : 0));
-                    }
-                    ctx.lineTo(x, sig.y + (sig.data[i] === 0 ? 20 : 0));
+                    ctx.lineTo(x, level(sig.data[Math.max(0, i - 1)]));
+                    ctx.lineTo(x, level(sig.data[i]));
                 }
+                ctx.lineTo(margin.left + sig.data.length * bitTime * pxPerNs, level(sig.data[sig.data.length - 1]));
                 ctx.stroke();
             });
 
@@ -350,7 +345,7 @@
         id: 'P4-1',
         type: 'numeric',
         question: 'An I2C bus has 150pF total capacitance and uses 4.7kΩ pull-ups. What is the rise time?',
-        hint: 'tr = 0.8473 × R × C (time to reach 70% of VDD)',
+        hint: 'tr = 0.8473 × R × C, the time from 30% to 70% of VDD',
         expected: 598,
         tolerance: 0.05,
         unit: 'ns',
@@ -380,19 +375,19 @@
         tolerance: 0.1,
         unit: 'kΩ',
         solution: 'R = 300ns / (0.8473 × 200pF) = 300ns / 169.5ps = 1.77kΩ',
-        explanation: 'With 200pF load, use 1.5kΩ or 1.8kΩ. Lower resistance means higher power consumption when line is driven low (P = V²/R).'
+        explanation: 'Use 1.5 kΩ. The next common value, 1.8 kΩ, gives 305 ns and misses the limit. Lower resistance means more power when the line is held low (P = V²/R).'
     });
 
     new ExerciseWidget('exercise-4-4', {
         id: 'P4-4',
         type: 'numeric',
-        question: 'An I2C bus at 400kHz has 5 devices, each with 10pF capacitance, plus 50pF trace capacitance. How many more devices can be added before reaching Fast mode\'s 400pF limit?',
+        question: 'An I2C bus at 400kHz has 5 devices, each with 10pF capacitance, plus 50pF trace capacitance. How many more devices can be added before reaching Fast mode\'s 400pF limit? Consider only that limit.',
         hint: 'Current: 5×10pF + 50pF. Remaining: 400pF - current',
         expected: 30,
         tolerance: 0.05,
         unit: 'devices',
         solution: 'Current capacitance = 5×10pF + 50pF = 100pF. Remaining = 400pF - 100pF = 300pF. Devices = 300pF / 10pF = 30',
-        explanation: 'Fast mode allows 400pF max. Each additional device adds capacitance. In practice, add margin for connectors and vias.'
+        explanation: 'Fast mode allows 400pF max. Each additional device adds capacitance. The pull-up may stop you sooner. At 3.3 V a 3 mA driver needs at least 967 Ω, and that meets 300 ns only up to 366 pF.'
     });
 
     // Level 3: SPI Design
@@ -436,13 +431,13 @@
     new ExerciseWidget('exercise-4-8', {
         id: 'P4-8',
         type: 'numeric',
-        question: 'An RS-485 bus is 100m long with 120Ω termination at each end. What is the DC load on the driver when idle (both terminators in parallel)?',
+        question: 'An RS-485 bus is 100m long with 120Ω termination at each end. What is the DC load on the driver when it is driving (both terminators in parallel)?',
         hint: 'Two 120Ω in parallel = 60Ω. Typical RS-485 driver outputs ±2V differentially.',
         expected: 60,
         tolerance: 0.05,
         unit: 'Ω',
         solution: 'Total load = 120Ω || 120Ω = 60Ω',
-        explanation: 'RS-485 drivers must source/sink 60mA minimum (2V/60Ω = 33mA per side). Most drivers can handle 32 unit loads (ULs) plus termination.'
+        explanation: 'An RS-485 driver must hold at least 1.5 V across a 54 Ω test load, about 28 mA. That load is close to two 120 Ω terminators in parallel.'
     });
 
     // Challenge Problems
@@ -470,6 +465,18 @@
         explanation: 'Use the total capacitance seen by the pull-up. The I²C 30% to 70% rise time for this ideal RC is shorter, about 0.8473 RC or 169 ns.'
     });
 
+    new ExerciseWidget('exercise-4-11', {
+        id: 'P4-11',
+        type: 'numeric',
+        question: 'An I²C bus runs at 3.3 V. Its drivers can sink 3 mA while holding the line at 0.4 V. What is the smallest pull-up you can use?',
+        hint: 'The pull-up has the rest of the supply voltage across it while the driver holds the line low.',
+        expected: 967,
+        tolerance: 0.02,
+        unit: 'Ω',
+        solution: 'R = (3.3 V − 0.4 V)/3 mA = 967 Ω',
+        explanation: 'Rise time sets the largest value and driver strength sets the smallest. A bus works only if the two limits leave a gap.'
+    });
+
     new ChecklistWidget('checklist-container', {
         lessonKey: 'm12l4',
         items: [
@@ -482,7 +489,7 @@
             'Know UART throughput calculation',
             'Understand RS-485 termination loading',
             'Can design resistor divider level shifter',
-            'Completed all 10 practice problems'
+            'Completed all 11 practice problems'
         ]
     });
 })();

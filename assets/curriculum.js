@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 32 Modules, 445 Lessons, in teaching order.
+ * 32 Modules, 457 Lessons, in teaching order.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -301,6 +301,12 @@ const CURRICULUM = {
                     title: 'Interview Prep — Feedback and Stability',
                     description: 'The whole module as it gets asked on a whiteboard',
                     topics: ['Bode plot by hand', 'Why unity gain is the worst case', 'RHP zeros', 'Conditional stability']
+                },
+                {
+                    id: 13,
+                    title: 'Digital control: when the loop only looks now and then',
+                    description: 'Find the slowest sampling a loop survives, and what the delay costs in phase margin',
+                    topics: ['Sampling delay', 'Difference equations', 'Unit circle', 'Integrator windup']
                 }
             ]
         },
@@ -2053,6 +2059,12 @@ const CURRICULUM = {
                     title: 'Modern Power Amplifiers: Doherty, Envelope Tracking and DPD',
                     description: 'Three different attacks on the same number: efficiency at backoff',
                     topics: ['Why backoff costs so much', 'Doherty load modulation', 'Envelope tracking', 'Digital predistortion', 'GaN, LDMOS and what changed']
+                },
+                {
+                    id: 13,
+                    title: 'How much fits through one channel?',
+                    description: 'Compare a constellation with the Shannon limit, then share the channel between users',
+                    topics: ['QAM and symbol errors', 'Shannon limit', 'FDM, TDM and CDM', 'Erlang B traffic']
                 }
             ]
         },
@@ -2646,6 +2658,30 @@ const CURRICULUM = {
                     title: 'Substation automation and commissioning evidence',
                     description: 'Trace a signed measurement from the station to SCADA and assemble the acceptance record',
                     topics: ['NERC TOP, IRO and CIP', 'DNP3 and IEC 61850', 'Station DC, EMC and PCB qualification', 'IEEE 1547 and 2800 interconnection']
+                },
+                {
+                    id: 25,
+                    title: 'Starting a large motor',
+                    description: 'Choose a start that turns the pump without pulling the supply down too far',
+                    topics: ['Voltage dip', 'Autotransformer and wye starts', 'Slip', 'Soft starters and drives']
+                },
+                {
+                    id: 26,
+                    title: 'Electrical equipment near flammable vapor',
+                    description: 'Accept or reject three light fixtures by division and surface temperature',
+                    topics: ['Class and division', 'Autoignition temperature', 'NFPA 497 and 499']
+                },
+                {
+                    id: 27,
+                    title: 'Two code calculations: a solar string and a feeder',
+                    description: 'Find the string voltage on the coldest morning and size a feeder with two checks',
+                    topics: ['Cold open-circuit voltage', 'Terminal and insulation limits', 'NEC section numbers']
+                },
+                {
+                    id: 28,
+                    title: 'Two field tests: ground resistance and insulation',
+                    description: 'Recognize a ground test with no flat region and compare insulation readings at one temperature',
+                    topics: ['Fall of potential', '62% rule', 'Insulation resistance', 'Polarization index']
                 }
             ]
         },
@@ -2811,7 +2847,7 @@ const CURRICULUM = {
         {
             id: 31,
             title: 'Engineering Mathematics',
-            description: 'From signal phase and test combinations to calibration, differential equations and field integrals',
+            description: 'From signal phase and test statistics to circuit equations, calibration, differential equations and fields',
             lessons: [
                 {
                     id: 1,
@@ -2860,6 +2896,24 @@ const CURRICULUM = {
                     title: 'Vectors, flux and circulation',
                     description: 'Connect a sheet-current field to charge conservation and rotation',
                     topics: ['Dot and cross products', 'Divergence and curl', 'Green’s theorem']
+                },
+                {
+                    id: 9,
+                    title: 'Test data, failure rates and confidence',
+                    description: 'Decide what a small test result can rule out',
+                    topics: ['Sample standard deviation', 'Binomial bound', 'Normal tail', 'Conditional probability']
+                },
+                {
+                    id: 10,
+                    title: 'Node voltages and equivalent sources',
+                    description: 'Solve two supplies that share one load, three ways',
+                    topics: ['Node equation', 'Thevenin and Norton', 'Superposition', 'Loop currents']
+                },
+                {
+                    id: 11,
+                    title: 'Fields from charges and currents',
+                    description: 'Find the force between two bus bars and the voltage that an air gap can hold',
+                    topics: ['Ampère’s law', 'Gauss’s law', 'Faraday’s law', 'Capacitance']
                 }
             ]
         },
@@ -2867,7 +2921,7 @@ const CURRICULUM = {
         {
             id: 32,
             title: 'Digital Design',
-            description: 'From number formats and gates to FPGA timing, PLC motor control and production test',
+            description: 'From number formats and gates to FPGA timing, PLC motor control, production test, networks and real-time code',
             lessons: [
                 {
                     id: 1,
@@ -2928,6 +2982,24 @@ const CURRICULUM = {
                     title: 'Design for test, scan chains and fault coverage',
                     description: 'Calculate production test time and distinguish fault coverage from outgoing quality',
                     topics: ['Design for testability', 'Scan chains', 'Fault coverage', 'BIST', 'Silicon test']
+                },
+                {
+                    id: 11,
+                    title: 'Networks: layers, addresses and routes',
+                    description: 'Tell whether two devices can talk directly, and what a broken cable takes down',
+                    topics: ['Prefix length', 'TCP and UDP', 'Topology', 'Firewalls']
+                },
+                {
+                    id: 12,
+                    title: 'Error control, characters and compression',
+                    description: 'Repair a flipped bit, spot a wrong character set and shorten a message',
+                    topics: ['Hamming code', 'CRC', 'UTF-8', 'Huffman code']
+                },
+                {
+                    id: 13,
+                    title: 'Will the code finish in time?',
+                    description: 'Find the worst finish time of a task and see why averages mislead',
+                    topics: ['Response time', 'Rate monotonic', 'Cache misses', 'Big O']
                 }
             ]
         }

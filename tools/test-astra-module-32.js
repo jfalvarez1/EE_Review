@@ -64,7 +64,10 @@ for(const [n,words] of [
     [7,['most recent reset','<table','State 2']],
     [8,['Setup slack','Hold slack','−0.350']],
     [9,['seal-in','scan','interlock','60 ms']],
-    [10,['scan chain','capture','coverage','50.125']]
+    [10,['scan chain','capture','coverage','50.125']],
+    [11,['255.255.255.192','firewall','availability','wide area network']],
+    [12,['Hamming','CRC','UTF-8','entropy']],
+    [13,['rate monotonic','hit time','priority inversion','n log n']]
 ])for(const word of words)assert(lesson(n).includes(word),'32-'+n+' needs '+word);
 const map=fs.readFileSync('assets/study.js','utf8');
 for(const [skill,n] of [['Relay and ladder logic',9],['Programmable controllers',9],['Testability',10]]){
@@ -126,5 +129,31 @@ verify(32,[
         const clocks=depth+patterns*(depth+1);
         assert(result.includes((clocks/20000).toFixed(3)+' ms'));
         return [depth,clocks,clocks/20000];
+    },
+    // 32-11. Bit masks instead of division.
+    (prefix,last,svg,result)=>{
+        const hosts=2**(32-prefix)-1,mask=255-hosts,start=21&mask;
+        const reserved=(last&hosts)===0||(last&hosts)===hosts,same=(last&mask)===start;
+        const code=last===21?0:reserved?3:same?1:2;
+        assert(result.includes(['Address clash','straight through the switch','need a router','is reserved'][code]));
+        return [start,hosts-1,code];
+    },
+    // 32-12. The three parity equations written out, and the flipped place read back directly.
+    (data,flip,svg,result)=>{
+        const [a,b,c,d]=[8,4,2,1].map(w=>Number((data&w)>0));
+        const word=[a^b^d,a^c^d,a,b^c^d,b,c,d];
+        assert(result.includes('Sent '+word.join('')+' '));
+        const got=word.map((bit,i)=>i+1===flip?1-bit:bit);
+        assert(result.includes('Got '+got.join('')+' '));
+        assert.equal(result.includes('No error found'),flip===0);
+        return [word.reduce((s,bit)=>2*s+bit,0),flip];
+    },
+    // 32-13. The response time equation instead of a millisecond-by-millisecond timeline.
+    (fast,slow,svg,result)=>{
+        let finish=slow;
+        for(let i=0;i<50;i++)finish=slow+Math.ceil(finish/10)*fast;
+        const ok=finish<=15;
+        assert.equal(result.includes('in time'),ok);
+        return [10*fast+20*slow/3,ok?finish:0];
     }
 ]);

@@ -278,9 +278,9 @@ function arrangeBench17(){
 // Link the exam blueprint to live lessons. Applications are intentionally
 // separate from the official weight ranges and the original check questions.
 const relatedFE=[
- ["31.1","31.5","31.7","27.0","3.3"],["11.15"],["11.15"],["13.2"],["4.1","4.2"],["27.0","1.2"],
- ["3.3","3.10"],["17.2","17.9"],["1.2","13.2"],["27.1","27.4","27.5"],
- ["21.6","21.11"],["3.1","3.9","3.10"],["21.4","21.10"],["25.9"],["32.1","32.5","32.7","19.1","20.2"],["19.4","20.1"],["19.9"]
+ ["31.1","31.5","31.7","27.0","3.3"],["31.9","11.15"],["11.15"],["13.2"],["4.1","4.2"],["31.10","27.0","1.2"],
+ ["3.3","3.10"],["17.2","17.9","3.13"],["1.2","13.2"],["27.1","27.4","27.5","27.25"],
+ ["31.11","21.6","21.11"],["3.1","3.9","3.10","3.13"],["21.13","21.4","21.10"],["32.11","25.9"],["32.1","32.5","32.7","19.1","20.2"],["32.13","19.4","20.1"],["32.13","19.9"]
 ];
 function chapter(key){
  const v=pickRow5(key);
@@ -436,8 +436,8 @@ const examTargets={
     ["Vector calculus","P","Apply dot and cross products, divergence, curl and flux to a current sheet. Extend to 3D fields.",["31.8"],""]
    ]],
    ["Data and probability","4–6",[
-    ["Descriptive statistics","L","Relate spread to tolerances. Compute sample variance from raw test data next.",["11.15"],""],
-    ["Probability models","D","Compute an independent retry probability. Extend to correlated failures and conditional probability.",[],"retry"],
+    ["Descriptive statistics","P","Compute a mean and sample standard deviation from raw readings, then judge a test limit.",["31.9","11.15"],""],
+    ["Probability models","P","Bound a failure rate, read a normal tail and reverse a conditional probability.",["31.9"],"retry"],
     ["Expected value","P","Weight the tester run times, then vary the probability of a retry.",["f2"],""]
    ]],
    ["Professional decisions","4–6",[
@@ -457,10 +457,10 @@ const examTargets={
     ["Thermal properties","P","Calculate a temperature rise. Extend to expansion mismatch and material selection.",["10.7","10.13"],""]
    ]],
    ["DC and sinusoidal networks","11–17",[
-    ["Kirchhoff laws","D","Balance currents at both nodes. Add a loop-voltage check around independent paths.",[],"nodes"],
+    ["Kirchhoff laws","P","Balance the currents at a shared node, then check the loop voltages.",["31.10"],"nodes"],
     ["Series and parallel equivalents","P","Check a voltage divider. Repeat with a finite parallel load.",["f6","5.5"],""],
-    ["Equivalent sources","D","Find open-circuit voltage and resistance. Check the equivalent short-circuit current.",[],"source"],
-    ["Node and mesh methods","D","Solve a coupled nodal system. Add mesh currents and dependent sources.",[],"nodes"],
+    ["Equivalent sources","P","Replace two supplies with one source, then check the short-circuit current.",["31.10"],"source"],
+    ["Node and mesh methods","P","Solve one circuit with a node equation and with loop currents. Add dependent sources.",["31.10"],"nodes"],
     ["Waveform quantities","P","Use RMS and phase. Integrate a piecewise waveform next.",["27.0","10.1"],""],
     ["Phasors","P","Compare current angle and real power. Construct the complex sum of two currents.",["27.0","27.1"],""],
     ["Impedance","P","Predict reflections and matching. Add arbitrary series-parallel loads.",["21.1","21.6"],""]
@@ -474,7 +474,7 @@ const examTargets={
    ["Signal processing","5–8",[
     ["Sampling and folding","P","Predict the observed alias and check attenuation before sampling.",["f8","17.9"],""],
     ["Continuous-time filters","P","Calculate cutoff and compare filter order with rejection.",["2.3","17.9"],""],
-    ["Discrete filtering","D","Trace a recurrence. Extend to a z-domain frequency response and pole locations.",[],"filter"]
+    ["Discrete filtering","P","Trace a recurrence and find where its poles make it unstable. Extend to a z-domain frequency response.",["3.13"],"filter"]
    ]],
    ["Electronics","7–11",[
     ["Discrete devices","P","Check operating point and small-signal gain. Add thyristor behavior.",["5.5","6.8","4.2"],""],
@@ -487,10 +487,10 @@ const examTargets={
     ["Real and reactive power","P","Convert line quantities to balanced three-phase power.",["f10","27.0","27.1"],""],
     ["Distribution and transmission","P","Estimate feeder drop and explain voltage support. Add unbalanced losses.",["27.10","27.5"],""],
     ["Transformer behavior","P","Check impedance and winding connections. Extend to reflected load impedance.",["27.3"],""],
-    ["Motors and generators","D","Calculate induction motor slip. Use lesson 27.6 for generator dynamics. Add DC machine equations.",[],"slip"]
+    ["Motors and generators","P","Calculate induction motor slip and starting torque, then study generator dynamics. Add DC machine equations.",["27.25","27.6"],"slip"]
    ]],
    ["Fields and waves","4–6",[
-    ["Static electric and magnetic fields","G","Calculate field direction and magnitude from simple charge and current distributions.",[],""],
+    ["Static electric and magnetic fields","P","Find the force between two currents, the field of simple charges and the voltage an air gap can hold.",["31.11"],""],
     ["Time-varying fields","L","Connect propagation to antennas and return paths. Derive plane-wave relations from Maxwell equations.",["21.11","29.1"],""],
     ["Transmission lines","P","Compute a reflection and relate it to a mismatch.",["f11","21.6"],""]
    ]],
@@ -503,16 +503,16 @@ const examTargets={
    ["Communications","5–8",[
     ["Modulation and detection","P","Find AM sidebands and relate them to multiplication. Add FM and PCM recovery.",["f13","2.13"],""],
     ["Fourier analysis","L","Use measured spectra as a starting point. Derive series coefficients and transform pairs.",["22.5","22.6"],""],
-    ["Multiplexing","G","Compare channel separation in time, frequency and code with guard overhead.",[],""],
-    ["Digital signaling","D","Convert symbols into payload bits. Add error probability and receiver decisions.",[],"qam"]
+    ["Multiplexing","P","Compute the bit rate of a time-division frame. Compare separation by frequency, time and code.",["21.13"],""],
+    ["Digital signaling","P","See how noise turns into symbol errors, then compare the bits per symbol with the Shannon limit.",["21.13"],"qam"]
    ]],
    ["Computer networks","4–6",[
-    ["Ethernet switching and routing","P","Trace switch learning and expiry. Add longest-prefix forwarding.",["f14"],""],
-    ["Network topology","G","Compare star, ring and mesh failure paths.",[],""],
-    ["Network scope","G","Distinguish local segments, wide-area links and internetworks.",[],""],
-    ["Protocol layers","D","Identify a switch decision in the OSI model. Trace a routed path next.",[],"layers"],
-    ["Detection and prevention","G","Compare defensive monitoring, endpoint alerts and traffic filtering.",[],""],
-    ["Security goals","G","Map protection requirements to confidentiality, integrity and availability.",[],""]
+    ["Ethernet switching and routing","P","Trace switch learning, then decide whether two addresses need a router. Add longest-prefix forwarding.",["f14","32.11"],""],
+    ["Network topology","L","Compare star, line, ring and mesh when one cable breaks. Add a scored case.",["32.11"],""],
+    ["Network scope","L","Distinguish a local network, a wide-area link and an internetwork. Add a scored case.",["32.11"],""],
+    ["Protocol layers","P","Name the layer that makes a decision and count what each layer adds to a frame.",["32.11"],"layers"],
+    ["Detection and prevention","L","Separate traffic filtering from monitoring. Add endpoint alerts and a scored case.",["32.11"],""],
+    ["Security goals","L","Compare how an office and a plant rank confidentiality, integrity and availability. Add a scored case.",["32.11"],""]
    ]],
    ["Digital systems","8–12",[
     ["Radices and signed numbers","P","Decode a two’s complement register in binary and hexadecimal, then set its fractional precision.",["32.1"],"signed"],
@@ -526,11 +526,11 @@ const examTargets={
    ]],
    ["Computer systems","5–8",[
     ["Processor operation","L","Set a peripheral timer. Add instruction execution, addressing modes and interrupts.",["timer"],""],
-    ["Memory and addressing","P","Count byte locations. Add cache organization, storage devices and hierarchy.",["f16"],""],
+    ["Memory and addressing","P","Count byte locations, then average the hit and miss times of a cache. Add storage devices.",["f16","32.13"],""],
     ["Interfacing","P","Calculate GPIO load and bus timing. Add a memory-mapped register transaction.",["20.1","19.4"],""]
    ]],
    ["Software for EE","4–6",[
-    ["Algorithm cost","P","Count doubling-loop iterations. Compare search and sorting costs next.",["f17"],""],
+    ["Algorithm cost","P","Count doubling-loop iterations, then scale a run time to ten times the data. Compare sorting costs next.",["f17","32.13"],""],
     ["Data structures","G","Choose a bounded queue, array or tree for a concrete engineering requirement.",[],""],
     ["Implementation","P","Trace a loop against a deadline. Extend to recursion, conditions and boundary tests.",["f17","timer"],""]
    ]]
@@ -539,8 +539,8 @@ const examTargets={
   "groups":[
    ["Measurements","6–9",[
     ["Instrument transformers and meters","P","Refer impedance to secondary ohms and check scaling. Add burden and revenue metering.",["27.8","27.24"],""],
-    ["Insulation condition tests","G","Interpret supplied readings with temperature, time and equipment history.",[],""],
-    ["Electrode resistance tests","G","Interpret a fall-of-potential curve and recognize an invalid plateau.",[],""]
+    ["Insulation condition tests","P","Correct a reading to one temperature, then compare it with last year.",["27.28"],""],
+    ["Electrode resistance tests","P","Find the flat part of a fall-of-potential curve and recognize when there is none.",["27.28"],""]
    ]],
    ["Utility and facility applications","8–12",[
     ["Lightning protection","L","Relate shielding and insulation levels. Add a complete protection-zone case.",["27.17","27.9"],""],
@@ -550,9 +550,9 @@ const examTargets={
     ["Grounding and bonding","L","Study station ground grids. Add facility bonding paths and supplied touch-voltage data.",["27.9","27.14"],""]
    ]],
    ["Electrical safety","10–15",[
-    ["Installation rules","G","Practice finding the applicable wiring and installation requirements by edition.",[],""],
-    ["Classified areas","G","Work through material, location and equipment classifications using the listed references.",[],""],
-    ["Special occupancies","G","Compare requirements for a normal supply and a required emergency system.",[],""],
+    ["Installation rules","P","Check a solar string and a feeder conductor, then find each rule by section. Add breaker sizing.",["27.27"],""],
+    ["Classified areas","P","Check a fixture against the division and the ignition temperature. Add gas groups and dust.",["27.26"],""],
+    ["Special occupancies","L","Find the emergency system rules and keep that wiring separate. Add a scored case.",["27.27"],""],
     ["Shock and thermal hazards","L","Review exposure concepts. Add edition-specific questions about shock and arc hazards.",["27.14","27.19"],""]
    ]],
    ["Circuit calculations","10–15",[
@@ -561,15 +561,15 @@ const examTargets={
     ["Per-unit quantities","P","Calculate base current, then move transformer impedance to a common base.",["27.1","27.3"],""],
     ["Phasor diagrams","L","Study displacement angle and vector groups. Draw line-to-neutral and line-to-line vectors.",["27.0","27.3"],""],
     ["Single-phase AC","P","Resolve apparent power into real and reactive parts.",["27.0"],""],
-    ["DC network analysis","D","Solve node voltages. Add a dependent source and confirm power balance.",[],"nodes"]
+    ["DC network analysis","P","Solve node voltages and check them with loop currents. Add a dependent source.",["31.10"],"nodes"]
    ]],
    ["Conversion and control hardware","5–8",[
     ["Conversion and drives","P","Work DC conversion and inverter loss examples. Extend to grid inverter behavior and AC drives.",["13.2","26.1","27.22"],""],
     ["Relay and ladder logic","P","Trace a seal-in rung, test a lost interlock and calculate output delay. Compare a protective command.",["32.9","27.8","27.24"],""]
    ]],
    ["Machines","5–8",[
-    ["Motor and generator types","D","Calculate slip, then compare torque, excitation and speed across machine types.",[],"slip"],
-    ["Starting a motor","G","Compare starting torque, inrush and bus sag for different starting methods.",[],""]
+    ["Motor and generator types","P","Calculate slip and starting torque. Compare excitation and speed across machine types next.",["27.25"],"slip"],
+    ["Starting a motor","P","Compare supply dip, starting demand and torque for four ways to start a motor.",["27.25"],""]
    ]],
    ["Power equipment","8–12",[
     ["Transformers","P","Use nameplate impedance and explain parallel load division.",["27.3"],""],
@@ -599,7 +599,7 @@ const examTargets={
   "groups":[
    ["Circuit design and analysis","10–15",[
     ["Passive and active parts","P","Choose bias and filter components under explicit assumptions.",["2.3","5.5"],""],
-    ["DC equivalents","D","Determine a source model, then repeat with a dependent source.",[],"source"],
+    ["DC equivalents","P","Reduce two supplies to one source, then repeat with a dependent source.",["31.10"],"source"],
     ["AC circuits","P","Work impedance and phasor problems. Add a multi-node AC network.",["21.1","27.0"],""],
     ["Transients","P","Check settling and startup against initial conditions.",["8.5","14.8"],""],
     ["Batteries","P","Estimate capacity and runtime under a specified load.",["15.7","18.1"],""]
@@ -619,7 +619,7 @@ const examTargets={
     ["Sampling","P","Locate folded frequency and calculate prefilter rejection.",["f8","17.9"],""],
     ["Transforms","L","Connect poles to frequency response. Add Fourier, Laplace and z-domain conversions.",["3.3","22.6"],""],
     ["Conversion","P","Calculate converter resolution and quantization limits.",["17.1","17.2"],""],
-    ["Digital and analog filtering","D","Step through a recursive filter. Compare with an analog design in lesson 2.3.",[],"filter"],
+    ["Digital and analog filtering","P","Step through a recursive filter, then compare it with an analog design.",["3.13","2.3"],"filter"],
     ["Signal chain design","P","Budget bandwidth and acquisition. Add a multirate design case.",["17.9","26.6"],""]
    ]],
    ["Digital systems","7–11",[
@@ -655,43 +655,43 @@ const examTargets={
     ["Frequency-domain control","P","Check margins and crossover for a loop.",["3.3","3.4"],""],
     ["Time response","P","Estimate overshoot from damping and compare settling.",["3.4","11.7"],""],
     ["Stability tests","P","Practice Nyquist and root locus. Add transport delay and polynomial tests.",["3.9","3.10"],""],
-    ["Digital control","L","Review sampling delay. Add discrete compensation and unit-circle stability.",["13.14","26.8"],""]
+    ["Digital control","P","Turn sampling delay into lost phase margin and find when a loop leaves the unit circle. Add discrete compensation.",["3.13","13.14","26.8"],""]
    ]],
    ["Modulation","4–6",[
     ["Analog modulation","P","Calculate AM sidebands. Add FM deviation and phase modulation.",["f13","2.13"],""],
-    ["Digital modulation","D","Count bits per symbol. Add phase decisions and error probability.",[],"qam"]
+    ["Digital modulation","P","Count bits per symbol and relate noise to symbol errors. Add phase decisions.",["21.13"],"qam"]
    ]],
    ["Noise and interference","4–6",[
     ["Noise budgets","P","Compare noise density, noise figure and quantization limits.",["21.7","17.2"],""],
     ["Interference","P","Diagnose an interferer and compute mixing products.",["23.10","21.8"],""],
-    ["Error control","D","Use minimum distance to distinguish guaranteed detection from correction.",[],"code"]
+    ["Error control","P","Repair one flipped bit, then use the distance to separate detection from correction.",["32.12"],"code"]
    ]],
    ["Communication systems","4–6",[
     ["Wired channels","P","Work line and channel budgets. Add end-to-end throughput.",["20.5","30.5"],""],
     ["Wireless channels","P","Check receiver architecture and antenna length. Add fading statistics.",["21.10","21.11"],""],
-    ["Channel access","G","Compare time slots, contention and wavelength sharing.",[],""],
-    ["Traffic capacity","G","Distinguish offered load, blocking probability and queue delay.",[],""]
+    ["Channel access","P","Size a time-slot frame and compare it with frequency and code sharing. Add contention and wavelength sharing.",["21.13"],""],
+    ["Traffic capacity","L","Turn call arrivals into offered load and a blocking probability. Add queue delay and a scored case.",["21.13"],""]
    ]]
   ]},
  "computer":{"name":"PE Computer Engineering","short":"Computer","effective":"October 2025","questions":85,"url":"https://ncees.org/wp-content/uploads/2025/01/FINAL_PE-Electrical_Computer_Oct_2025.pdf","advice":"Start with architecture and network design. Board interfaces are a strength. Operating systems, software tools and verification need separate practice.",
   "groups":[
    ["Data formats","7–11",[
     ["Binary values","P","Decode an eight-bit signed fixed-point register. Extend to floating-point error.",["32.1"],"signed"],
-    ["Character sets","G","Compare byte counts and representation across ASCII and Unicode encodings.",[],""],
+    ["Character sets","L","Compare byte counts in ASCII and UTF-8 and recognize a wrong decoding. Add a scored case.",["32.12"],""],
     ["Data encoding","L","Compare pulse-amplitude symbol mappings. Add reversible code conversions.",["30.2"],""],
-    ["Detecting and correcting errors","D","Apply Hamming distance. Extend to constructing codewords and parity checks.",[],"code"],
-    ["Compression","G","Compare lossless representations, expected length and reconstruction loss.",[],""]
+    ["Detecting and correcting errors","P","Build a Hamming codeword, locate a flipped bit and divide a message by a CRC pattern.",["32.12"],"code"],
+    ["Compression","P","Find the average length of a prefix code and compare it with the entropy.",["32.12"],""]
    ]],
    ["Computer architecture","12–18",[
     ["Processor organization","L","Trace a register write. Add datapath, interrupts, buses and power states.",["timer","19.4"],""],
     ["Embedded interfaces","P","Program a peripheral and budget interface timing. Add recovery from faults.",["timer","20.1"],""],
     ["System architecture","L","Start with platform power and reliability. Add distributed processing and availability.",["25.5","11.12"],""],
-    ["Memory hierarchy","D","Calculate hit and miss latency. Add mapping, translation and redundant storage.",[],"cache"],
+    ["Memory hierarchy","P","Average the hit and miss times and see why loop order matters. Add mapping, translation and redundant storage.",["32.13"],"cache"],
     ["Execution performance","D","Compute run time from a measured instruction mix. Add speedup and multicore limits.",[],"cpi"]
    ]],
    ["System software","9–14",[
     ["Operating systems","G","Study processes, memory protection, scheduling and device services.",[],""],
-    ["Real-time tasks","D","Check a preempted job against its deadline. Add blocking and priority inversion.",[],"schedule"],
+    ["Real-time tasks","P","Find the worst finish time of a preempted task and set priorities by period. Add blocking.",["32.13"],"schedule"],
     ["Virtual machines and containers","G","Distinguish isolation boundaries, overhead and resource limits.",[],""],
     ["Interrupts and exceptions","L","Bound one interrupt. Add context save, masking, exceptions and nesting.",["f17","timer"],""],
     ["Firmware","L","Configure a peripheral and study watchdogs. Add reset vectors, startup and boot handoff.",["timer","9.12"],""]
@@ -720,8 +720,8 @@ const examTargets={
     ["Timing and synchronization","P","Compute setup and hold with skew, then choose a clock crossing method. Extend to handshake latency.",["32.8","9.10","f15","20.2"],""]
    ]],
    ["Networked systems","11–17",[
-    ["Network engineering","L","Trace switching and endpoint evidence. Add architecture, addressing, redundancy and test planning.",["f14","27.24"],""],
-    ["Defensive system design","G","Assess access control, segmentation, monitoring and recovery in a design review.",[],""]
+    ["Network engineering","P","Trace switching, read a prefix and find the payload rate. Add architecture, redundancy and test planning.",["32.11","f14","27.24"],""],
+    ["Defensive system design","L","Separate a plant network, limit access, watch it and plan recovery. Add a scored design review.",["32.11"],""]
    ]],
    ["Quality processes","7–11",[
     ["Requirements","P","Turn requirements into acceptance criteria and rank design options.",["11.16"],""],
@@ -1332,7 +1332,7 @@ function subjectPage(){
  const i=state.field,[name,topics,goal]=fields[i],info=subjectInfo[i];
  const routes={lesson:"Study the RC low-pass filter",labs:"Explore the filter response","load-bode":"Explore the Bode plot","topic-tau":"Look up the RC time constant","topic-cap":"Look up capacitor impedance","topic-ohm":"Look up Ohm’s law","project-0":"Board release project","project-2":"Campus load project","case-0":"Try a validation interview","case-1":"Try a protection interview","related-0":"Hardware integration path"};
  const nextPaths=relatedPaths[i].map(dest=>{const [type,id]=dest.split("-");const text=type==="role"?extraRoles.find(t=>t[0]===id)[1]:roleNames[id];return list(dest,text,"")}).join("");
- const guided={0:[["31.1","31.2","31.4"],["31.3"],["31.5","31.6"],["31.7","31.8"],["11.15"]],7:[["32.1","32.2"],["32.3","32.4"],["32.5","32.6","32.7"],["32.8","9.10"]]}[i];
+ const guided={0:[["31.1","31.2","31.4"],["31.3"],["31.5","31.6"],["31.7","31.8"],["31.9","11.15"]],7:[["32.1","32.2"],["32.3","32.4"],["32.5","32.6","32.7"],["32.8","9.10"]]}[i];
  let order='<div class="unitWrap">'+info[2].map((t,j)=>'<details><summary><small>0'+(j+1)+'</small>'+t+'</summary><p><b>Question to explore</b></p><p>'+prompts[i][j]+'</p>'+(guided?'<div class="unit-links">'+guided[j].map(chapter).join("")+'</div>':"")+'</details>').join("")+'</div>';
  if(i===1)order=[["basics","Voltage and current","First lesson · Ohm’s law and a practice question"],["topic-div","Voltage dividers","Quick reference"],["topic-cap","Capacitor impedance","Quick reference"],["topic-tau","RC time constant","Quick reference"],["lesson","RC low-pass filter","Interactive lesson · Derivation, example and practice"]].map(([to,t,desc],j)=>'<div class="eunit"><span class="eunit-n">0'+(j+1)+'</span><div>'+go(to,t)+'<span class="enote">'+desc+'</span></div></div>').join("");
  const prereq={4:"field-1",6:"field-1",7:"basics",12:"ac",14:"basics",16:"field-1"}[i];
@@ -1713,7 +1713,9 @@ const interviewSets=[
  ["board","Hardware integration and validation","t0",[
     ["Candidate account","ECE internships · serial buses and electrical margins","https://www.reddit.com/r/ECE/comments/iwmpw7"],
     ["Candidate account","PCB interview · transistor whiteboard exercise","https://www.reddit.com/r/ElectricalEngineering/comments/1ch9xvd"],
-    ["Technical reference","TI · I²C pull-up calculations, p. 30","https://www.ti.com/lit/an/sbaa565/sbaa565.pdf#page=30"]
+    ["Technical reference","TI · I²C pull-up calculations, p. 30","https://www.ti.com/lit/an/sbaa565/sbaa565.pdf#page=30"],
+    ["Technical reference","TI SLYT467 · Remote sensing and path resistance","https://www.ti.com/lit/an/slyt467/slyt467.pdf"],
+    ["Practice guide","Hardware interview guide · questions by topic (2023)","https://www.hardwareinterviews.fyi/t/top-electrical-engineering-interview-questions/807"]
   ],[
     ["The second sensor breaks the bus","20.1",
      "An open-drain bus has 2.2 kΩ pull-ups. A second sensor brings total bus capacitance to 200 pF. Does a 300 ns maximum 30–70% rise time still hold?",
@@ -1729,12 +1731,23 @@ const interviewSets=[
      "A board uses a low-side MOSFET to switch 3 A. Its threshold is 1.4 V. The gate driver delivers 1.8 V. Is that a sufficient design review?",
      "Threshold describes the onset of conduction at a specified test current. Find the guaranteed on-resistance at the minimum actual gate-to-source voltage and operating temperature. Without that evidence the 3 A drop and heating are unresolved.",
      "A suitable replacement guarantees 45 mΩ at the design corner. What loss remains?",
-     "At 3 A continuous conduction, I²R gives 405 mW. Add switching losses where applicable and check the thermal path, current waveform and transient limits."]
+     "At 3 A continuous conduction, I²R gives 405 mW. Add switching losses where applicable and check the thermal path, current waveform and transient limits."],
+    ["The rail is right at the regulator","29.5",
+     "A 3.3 V rail reads 3.30 V at the regulator and 3.17 V at the load while drawing 2.6 A. The load accepts ±5%. The next build draws 4 A. Is it ready?",
+     "No. The path drops 130 mV at 2.6 A, so it is 50 mΩ. At 4 A it drops 200 mV and the load sees 3.10 V. The limit is 3.135 V. Lower both supply and return resistance, or move the regulator closer.",
+     "Would remote sense, where the regulator measures at the load, fix it?",
+     "Only at the sensed load. The regulator would output 3.50 V, above the 3.465 V ceiling for any similar load near the regulator. The path still burns 0.8 W."]
   ]],
  ["protection","Protection and control","t1",[
     ["Discussion","PowerSystemsEE · recalled protection topics and fault types","https://www.reddit.com/r/PowerSystemsEE/comments/1pnjlmz/protection_controls_internship_technical_interview/"],
     ["Discussion","PowerSystemsEE · instrument transformers and relay schemes","https://www.reddit.com/r/PowerSystemsEE/comments/1sj5oni/system_protection_internship_interview/"],
-    ["Technical reference","SEL · CT sizing and saturation","https://cms-cdn.selinc.com/assets/Literature/Publications/Technical%20Papers/6954_CTSizing_RC_20191105_Web.pdf?v=20200427-171017#page=4"]
+    ["Technical reference","SEL · CT sizing and saturation","https://cms-cdn.selinc.com/assets/Literature/Publications/Technical%20Papers/6954_CTSizing_RC_20191105_Web.pdf?v=20200427-171017#page=4"],
+    ["Technical reference","NERC LL20200702 · in-service check after a wrong CT ratio","https://www.nerc.com/pa/rrm/ea/Lessons%20Learned%20Document%20Library/LL20200702_Commissioning_Testing.pdf"],
+    ["Practice guide","Liberty Utilities · describing your own part in a result (2025)","https://libertyutilities.com/careers/blog/interview-like-a-pro-tips-to-make-a-good-impression.html"],
+    ["Technical reference","NERC PRC-005-6 · trip coil and control circuit checks","https://www.nerc.com/pa/Stand/Reliability%20Standards/PRC-005-6.pdf"],
+    ["Technical reference","PowerStream · copper wire resistance by gauge","https://www.powerstream.com/Wire_Size.htm"],
+    ["Technical reference","NERC TPL-001-5.1 · planning events and single points of failure","https://www.nerc.com/pa/Stand/Reliability%20Standards/TPL-001-5.1.pdf"],
+    ["Practice guide","Northeastern University · asking clarifying questions","https://careers.northeastern.edu/resources/interview-type-technical/"]
   ],[
     ["Did the relay see pickup?","27.7",
      "A disturbance record shows 720 A primary on a feeder with a 600 to 5 current transformer (CT). An ideal phase element picks up at 5.5 A secondary. What can the record establish?",
@@ -1750,11 +1763,32 @@ const interviewSets=[
      "A fault study gives phase-current phasors of 900 A at zero degrees, zero and zero at the fault. What zero-sequence and residual current should you expect?",
      "Zero-sequence current is the complex sum of all three phase currents divided by three, here 300 A at zero degrees. The residual is three times that value, or 900 A. The other two sequence components also equal 300 A for this ideal phase-A-only set.",
      "Can you use that same residual on the other side of a transformer?",
-     "Only after checking winding connections, grounding and the measurement location. A delta winding can support circulating zero-sequence current without passing it into its external lines."]
+     "Only after checking winding connections, grounding and the measurement location. A delta winding can support circulating zero-sequence current without passing it into its external lines."],
+    ["The relay and the meter disagree by one third","27.7",
+     "A trusted meter shows 432 A on a feeder. The new relay shows 288 A, and its current transformer (CT) delivers 1.8 A. The settings assume an 800 to 5 CT and a 4 A trip threshold (pickup). What is wrong?",
+     "The CT is 1200 to 5, since 432/1.8 = 240. The relay uses 160. Pickup is wrong too. 4 A means 960 A on the feeder, not 640 A. Stop and confirm the CT’s ratio tap.",
+     "You correct the ratio and the display reads 432 A. Done?",
+     "No. The 4 A pickup still means 960 A. It needs 640/240 = 2.67 A under an approved change. Then check every phase. Never open a live CT secondary."],
+    ["The breaker trips but the coil is short of volts","27.7",
+     "A breaker opens in a trip test. The settled readings are 112 V at the battery, 78 V at the trip coil and 9 A. The drawings show 0.8 Ω of wire. The coil needs 70 V. Do you accept?",
+     "No. The path drops 34 V at 9 A, or 3.8 Ω, so 3 Ω is unexplained. A battery sagging to 105 V gives the coil 73 V, only 3 V spare. Under an approved plan, measure each contact during a trip.",
+     "The trip-circuit monitor looked healthy all year. Why?",
+     "It only checks continuity at a tiny current. At 5 mA, 3 Ω drops 15 mV. At 9 A it drops 27 V. Track coil voltage every trip."],
+    ["Energize tonight without the pilot channel","27.8",
+     "A 40-mile line is ready, but its pilot channel, which trips both ends together, has failed. Zone 1 trips without delay and reaches 85% from each end. Zone 2 covers the rest in 24 cycles. Nearby generators lose stability after 12. Energize tonight?",
+     "No. Both ends trip fast only from 15% to 85%, or 28 miles. Within 6 miles of either end, one terminal takes 24 cycles, twice the limit. Tell the decision owner in writing. Repair the channel or study lower generation.",
+     "What if Zone 2 clears in 9 cycles?",
+     "That beats 12, but Zone 2 reaches past the line and could trip for a neighbor’s slow fault. Check coordination, get approval and set an expiry date."]
   ]],
  ["planning","Transmission planning","t2",[
     ["Candidate account","Junior planning interview · load flow, outages and voltage","https://www.reddit.com/r/interviews/comments/1o73i38"],
-    ["Discussion","PowerSystemsEE · transmission engineering work","https://www.reddit.com/r/PowerSystemsEE/comments/1pc030l/what_exactly_do_transmission_engineers_do/"]
+    ["Discussion","PowerSystemsEE · transmission engineering work","https://www.reddit.com/r/PowerSystemsEE/comments/1pc030l/what_exactly_do_transmission_engineers_do/"],
+    ["Technical reference","ERCOT Planning Guide, December 1, 2026 · voltage criteria in section 4.1.1.4","https://www.ercot.com/files/docs/2026/11/30/December-1-2026-Planning-Guide.pdf"],
+    ["Practice guide","Transmission planning engineer · typical duties","https://jobdescription.org/jobs/energy/transmission-planning-engineer"],
+    ["Technical reference","Texas A&M ECEN 615, Lecture 16 · line outage distribution factors, slide 26 (2019)","https://overbye.engr.tamu.edu/wp-content/uploads/sites/146/2019/10/ECEN615_Fall2019_Lect16-1.pdf"],
+    ["Technical reference","NERC TPL-001-5.1 · system adjustments and facility ratings, Table 1","https://www.nerc.com/pa/Stand/Reliability%20Standards/TPL-001-5.1.pdf"],
+    ["Technical reference","NERC Incident Review · loss of large loads during repeated faults (2025)","https://nerc.com/pa/rrm/ea/Documents/Incident_Review_Large_Load_Loss.pdf"],
+    ["Technical reference","ERCOT NOGRR282 · ride-through for large computing loads","https://www.ercot.com/mktrules/issues/NOGRR282"]
   ],[
     ["Two circuits share an export","27.22",
      "A lossless two-bus model sends 150 MW over two identical parallel lines. Each has a 100 MVA post-contingency rating. One line opens and the transfer stays fixed. What can you conclude before an AC solve?",
@@ -1770,7 +1804,22 @@ const interviewSets=[
      "An imported transformer is 0.10 per unit on 50 MVA. A colleague enters 0.10 on 100 MVA at matching voltage bases. The outage case diverges. Where would you start?",
      "At matching voltage bases, multiply by new MVA base divided by old. The correct impedance is 0.20 per unit. First check whether the software already performs this conversion. Reconcile the corrected intact case before rerunning the contingency.",
      "Does nonconvergence establish voltage collapse?",
-     "No. Check islands and balancing sources, inconsistent controls, data errors and initialization. A credible unstable condition needs further study after validating the model and solver behavior."]
+     "No. Check islands and balancing sources, inconsistent controls, data errors and initialization. A credible unstable condition needs further study after validating the model and solver behavior."],
+    ["The capacitor step is bigger than the study","27.10",
+     "A 30 MVAr capacitor bank closes on a 138 kV bus. The bus rises from 137.0 to 140.4 kV. The planning study predicted 1.5%. What does the difference suggest?",
+     "The rise is 2.5%. As a fraction it is about bank MVAr divided by short-circuit MVA, a measure of source strength. That implies about 1,200 MVA, while the study implies 2,000. The real source looked weaker. Check for a line or generator outage, then for a transformer tap change.",
+     "One source line was open. Does that validate the model?",
+     "Not by itself. Open that line in the study and rerun the step. It should give about 2.5% and match the reactive flows elsewhere."],
+    ["The redispatch runs out of generator","27.22",
+     "Line M carries 210 MW and line K 250. If K trips, 40% moves to M. M can carry 277 MW. With K out, each megawatt moved from plant P to Q takes 0.45 MW off M. P makes 60 MW. Can this redispatch protect M?",
+     "No. M would carry 310 MW, so 33 MW must come off. That needs 73 MW from P, which has 60. M still carries 283 MW. Find another resource, then confirm with an AC solution.",
+     "K later trips from those flows and M settles at 288 MW. Change the 40%?",
+     "The record implies 31% (78/250). Do not edit the factor to fit. Check line status and impedances, then whether generation had moved."],
+    ["A flexible load without a number","27.11",
+     "A 400 MW computing site calls itself flexible. After the worst outage, the area can serve 250 MW continuously and 350 MW for 15 minutes. The site sheds 5 MW per minute. How much load do you support?",
+     "In 15 minutes it sheds 75 MW, so the ceiling is 250 + 75 = 325 MW. Each minute of delay costs 5 MW. Support 250 MW now, and more only with enforceable curtailment, telemetry and witnessed testing.",
+     "It claims to ride through any fault. What do you ask?",
+     "How deep, how long and how many voltage dips per minute? In 2024, six faults in 82 seconds dropped about 1,500 MW of load. Some equipment disconnects after several dips."]
   ]],
  ["analog","Analog and mixed signal","analog",[
     ["Candidate account","Chip design · analog interview experiences in the comments","https://www.reddit.com/r/chipdesign/comments/1m4d7bg/analog_ic_design_interview_questions/"],
@@ -1857,7 +1906,13 @@ const interviewSets=[
   ]],
  ["automation","Automation and instrumentation","automation",[
     ["Discussion","PLC engineers · control loops and transmitter wiring","https://www.reddit.com/r/PLC/comments/1rpirec/what_are_your_favorite_controls_engineer/"],
-    ["Discussion","PLC engineers · assessing control logic and troubleshooting","https://www.reddit.com/r/PLC/comments/1bqs8tl"]
+    ["Discussion","PLC engineers · assessing control logic and troubleshooting","https://www.reddit.com/r/PLC/comments/1bqs8tl"],
+    ["Technical reference","TI E2E · two-wire transmitters and maximum loop resistance (2014)","https://e2e.ti.com/blogs_/archives/b/precisionhub/posts/two-wire-4-20-ma-transmitters-background-and-common-issues"],
+    ["Technical reference","TI SLYT847 · voltage a loop-powered transmitter needs, p. 2 (2024)","https://www.ti.com/lit/SLYT847"],
+    ["Technical reference","ISA · telling a valve problem from a tuning problem","https://www.isa.org/web/acom/article/closed-loop-control-troubleshooting"],
+    ["Technical reference","University of Alberta · wave shapes from a sticking valve","https://sites.ualberta.ca/~control/references/stiction/Stiction_Adconip.pdf"],
+    ["Technical reference","OSHA 1910.217 · mechanical power presses, safety distance","https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.217"],
+    ["Technical reference","OSHA eTool · press safety distance and stop-time checks","https://www.osha.gov/etools/machine-guarding/presses/safety-distance"]
   ],[
     ["A transmitter reads half scale","23.4",
      "A linear 4–20 mA transmitter represents 0–160 kPa. Its measured current is 12 mA, while the display says 96 kPa. What conversion might explain the discrepancy?",
@@ -1873,7 +1928,22 @@ const interviewSets=[
      "An actuator is limited to 100%. A simulated temperature loop demands 140% for thirty seconds and keeps heating after the error changes sign. What would you inspect?",
      "Trend the requested output, limited output, error and integrator separately. Persistent error during saturation can accumulate an integral term. Compare with thermal lag and sensor delay before attributing all overshoot to windup.",
      "How would you review a proposed fix?",
-     "Test clamping or back-calculation in the model with saturating and unsaturated steps. Check recovery, disturbance rejection and manual-to-automatic transfer with the same actuator limits."]
+     "Test clamping or back-calculation in the model with saturating and unsaturated steps. Check recovery, disturbance rejection and manual-to-automatic transfer with the same actuator limits."],
+    ["The pressure reading stops at 80","25.12",
+     "A 4 to 20 mA transmitter spans 0 to 100 psi and needs at least 12 V. The supply is 23.4 V. Someone added a 120 Ω indicator to a 560 Ω loop. Readings now stop rising near 80 psi. Why?",
+     "The loop has 23.4 − 12 = 11.4 V to spend. At 560 Ω that allows 20.4 mA. At 680 Ω it allows only 16.8 mA, which is 80 psi. Below that the reading is still right.",
+     "Could you rescale the controller input?",
+     "No. The current stops changing, so the information is gone. Remove the indicator or raise the supply within ratings. To confirm, look for 12 V across the transmitter at the flat point."],
+    ["Halving the gain makes the cycle slower","26.8",
+     "A loop’s flow sits flat 1.5% off setpoint for 6 minutes while the proportional-integral (PI) controller output ramps 1.8%. Then flow jumps 3% and the pattern reverses. The overall gain is 0.4. Would halving it help?",
+     "No. Flat flow under a moving output suggests a sticking valve. It frees after 3.0%: the 1.8% ramp plus the instant 0.4 × 3 = 1.2% when flow jumps. Half the gain makes that 0.6% and the ramp 0.15% a minute. The other 2.4% takes 16 minutes. The cycle slows but stays.",
+     "What test would settle it?",
+     "Hold the output in manual, with operations’ agreement. If cycling stops, step it both ways and look for a dead band. If not, look upstream."],
+    ["As safe as before","11.16",
+     "A mechanical power press gets a new controller. The contract says “as safe as before”. Breaking the light curtain, 17 inches from the hazard, stops the press. Stopping time rose from 0.24 s to 0.31 s. Do you release it?",
+     "No. The U.S. press rule assumes a hand speed of 63 in/s. It needs 63 × 0.31 = 19.5 inches, so the curtain is 2.5 inches too close. Keep the press locked out. Replace the phrase with a maximum stopping time and test method.",
+     "The vendor quotes 0.28 s with a faster card. Enough?",
+     "No. That needs 17.6 inches. The rule needs under 0.27 s, and other standards add more. Measure repeated stops and use the slowest."]
   ]],
  ["radio","RF systems and test","rf",[
     ["Discussion","RF validation engineers · S-parameters and amplifier behavior","https://www.reddit.com/r/rfelectronics/comments/1ffbte2"],
@@ -1939,7 +2009,12 @@ const interviewSets=[
  ["silicon","Silicon validation and production test","perf",[
     ["Candidate account","ECE candidate · measurement bandwidth and debug scenarios","https://www.reddit.com/r/ECE/comments/iwmpw7"],
     ["Discussion","ECE · FPGA validation and board bring-up preparation","https://www.reddit.com/r/ECE/comments/1r60g9m/4hr_microchip_fpga_validation_interview/"],
-    ["Practice guide","Ohio State · explaining technical decisions","https://www.ecs.osu.edu/news/2026/04/technical-and-case-interviews-guide-prepare"]
+    ["Practice guide","Ohio State · explaining technical decisions","https://www.ecs.osu.edu/news/2026/04/technical-and-case-interviews-guide-prepare"],
+    ["Technical reference","NIST e-Handbook 7.2.4.1 · confidence intervals for a proportion","https://www.itl.nist.gov/div898/handbook/prc/section2/prc241.htm"],
+    ["Discussion","Hardware engineers · sample size for a reliability test (2021)","https://www.hardwareinterviews.fyi/t/how-do-you-calculate-the-correct-sample-size-for-reliability-testing/282"],
+    ["Practice guide","Northeastern University · explaining your process in technical interviews","https://careers.northeastern.edu/resources/interview-type-technical/"],
+    ["Technical reference","UT Austin, Y. Kim and L. K. John · code patterns that make a chip's supply resonate","https://utw10244.utweb.utexas.edu/pubs/young_islped11.pdf"],
+    ["Practice guide","Siemens · thinking aloud and clarifying questions (2025)","https://blogs.sw.siemens.com/academic/engineering-interview-tips-for-students-or-early-career-engineers/"]
   ],[
     ["A cold boot fails on one lot","23.3",
      "A board passes warm reset but sometimes fails cold boot with a new silicon lot. What do you capture before requesting a silicon change?",
@@ -1955,7 +2030,17 @@ const interviewSets=[
      "A tester passes 980 of 1000 devices on first attempt. Fifteen of the twenty rejects pass on repeat. What numbers belong in the report?",
      "First-pass yield is 98%. If the retest rule permits those recoveries, cumulative yield is 995/1000 or 99.5%. The recovery fraction among first failures is 75%. Preserve the original failures and device identities.",
      "Why investigate if cumulative yield looks good?",
-     "Repeat success could hide contact intermittency, temperature dependence or a marginal part. Correlate failures with socket, site, lot and raw measurement distance to the limit."]
+     "Repeat success could hide contact intermittency, temperature dependence or a marginal part. Correlate failures with socket, site, lot and raw measurement distance to the limit."],
+    ["Sixty clean starts close a bug","24.10",
+     "A board failed 1 in 40 cold starts. After a firmware change, the next 60 starts pass and a teammate closes the bug. Do you agree?",
+     "Not yet. With no fix at all, 60 clean starts would still happen 22% of the time (0.975⁶⁰). Getting that below 5% takes 119 clean starts under the failing conditions. I also want a mechanism, such as a measured reset margin that the change improved.",
+     "The 1 in 40 came from 2 failures in 80 starts. Is 119 enough?",
+     "Maybe not. If the true rate were 1 in 80, I would need 239. I would alternate old and new firmware on the same boards. A measured margin convinces me sooner."],
+    ["It fails in the middle of the frequency range","30.3",
+     "A processor fails at 427 MHz but passes at 400 and 450. The failing code repeats a current burst every six clocks. The supply model shows 50 pH feeding 100 nF on the die. The lead wants to raise the 0.90 V supply by 50 mV and ship. Your call?",
+     "Hold it. A slow path would fail at 450 too. The burst repeats at 427/6 = 71 MHz, which matches 1/(2π√(LC)). That suggests supply resonance. At 427 MHz a five-clock burst should make the failure vanish.",
+     "It does. Is 50 mV now the fix?",
+     "No, a stopgap. It adds 11% dynamic power. Check voltage and temperature limits and other burst lengths, then ship only with measured margin."]
   ]]
 ];
 function interviewTopic26(r){

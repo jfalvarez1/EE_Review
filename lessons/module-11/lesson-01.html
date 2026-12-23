@@ -45,6 +45,7 @@
         <div class="canvas-wrap">
             <canvas id="gbw-canvas" width="980" height="280"></canvas>
         </div>
+        <p><strong>What the plot shows.</strong> The upper plot ignores the phase margin slider. It draws an op-amp with one pole, which has about 90° of margin. The lower plot shows the step response and follows the slider. From 80° up it stays the same. It then shows the fastest response with no overshoot. The lower plot and the overshoot number assume a loop with a second pole and no zeros. <a href="#module-3/lesson-4">Stability Analysis</a> shows the rule.</p>
 
         <div class="kv">
             <div class="box">
@@ -52,7 +53,7 @@
                 <div class="v mono" id="gbw-bw">—</div>
             </div>
             <div class="box">
-                <div class="k">Settling Time (0.1%)</div>
+                <div class="k">Settling Time (0.1%), rough estimate</div>
                 <div class="v mono" id="gbw-settle">—</div>
             </div>
             <div class="box">
@@ -60,6 +61,16 @@
                 <div class="v mono" id="gbw-overshoot">—</div>
             </div>
         </div>
+    </div>
+
+    <div class="card">
+        <h3>Picking an amplifier for a fast ADC</h3>
+        <p class="small">Invented example.</p>
+        <p>An amplifier drives an analog-to-digital converter (ADC). The converter's input must not go above 3.3 V, or it can be damaged. The signal steps from 0 to 3.0 V. With 60° of margin the overshoot is 8.8%, so the peak is 3.26 V, which just fits. With 45° it is 23%, and the peak is 3.70 V. That is over the limit.</p>
+        <p><strong>1.</strong> The slider is at 50°. A 2 V step goes in and the gain is 1. How high does the output go?</p>
+        <details class="qa"><summary>Check your answer</summary><p>18.1% of 2 V is 0.36 V, so 2.36 V.</p></details>
+        <p><strong>2.</strong> What is the smallest margin on this slider that keeps the overshoot under 5%?</p>
+        <details class="qa"><summary>Check your answer</summary><p>65°, at 4.7%.</p></details>
     </div>
 
     <div class="card">
@@ -173,14 +184,13 @@
 
         const bw = gbw / gain;
 
-        // Settling time depends on phase margin
-        const dampingRatio = phaseMargin / 90; // Rough approximation
-        const wn = 2 * Math.PI * bw;
-        const settlingTime = 7 / (dampingRatio * wn); // To 0.1%
+        // Overshoot of a two-pole loop with no zeros. Above a damping ratio of 1 there is none.
+        const pm = phaseMargin * Math.PI / 180;
+        const zeta = Math.sin(pm) / (2 * Math.sqrt(Math.max(Math.cos(pm), 1e-9)));
+        const overshootPct = zeta < 1 ? 100 * Math.exp(-Math.PI * zeta / Math.sqrt(1 - zeta * zeta)) : 0;
 
-        // Overshoot
-        const overshoot = Math.exp(-Math.PI * dampingRatio / Math.sqrt(1 - dampingRatio * dampingRatio));
-        const overshootPct = overshoot * 100;
+        // The envelope falls to 0.1% after ln(1000) = 7 time constants of 1/(zeta wn).
+        const settlingTime = 7 / (Math.min(1, zeta) * 2 * Math.PI * bw);
 
         document.getElementById('gbw-bw').textContent = AD.fmtUnit(bw, 'Hz');
         document.getElementById('gbw-settle').textContent = AD.fmtUnit(settlingTime, 's');
@@ -336,12 +346,12 @@
         {
             id: 'H1-1-4',
             type: 'numeric',
-            question: 'Reducing input capacitance from 10pF to 2pF increases noise by what factor?',
-            hint: 'In a TIA, noise ∝ √(1 + Cpd/Cf). Assume Cf stays constant.',
-            expected: 2.2,
-            tolerance: 0.2,
+            question: 'You shrink an input transistor 5× at the same current density, so its current falls 5× too. Its input capacitance falls from 10pF to 2pF. By what factor does its thermal noise voltage rise?',
+            hint: 'gm falls 5×, and noise voltage is proportional to 1/√gm.',
+            expected: 2.24,
+            tolerance: 0.03,
             unit: '×',
-            solution: 'If we reduce total capacitance 5×, we typically reduce Cf proportionally. Noise scales roughly as √Cpd.',
+            solution: '√5 = 2.24',
             explanation: 'Smaller devices are faster but noisier - a fundamental trade-off.'
         },
         {

@@ -69,6 +69,7 @@
                 <div class="v mono" id="filt-delay">—</div>
             </div>
         </div>
+        <p><strong>Reading the Chebyshev curve.</strong> The plot shows one filter at a time, so switch the type to compare. This curve ripples between 0 and −1 dB in the passband. At even orders it starts at −1 dB. Its cutoff is the edge of that ripple band, not the −3 dB point. At order 2 it even sits slightly above Butterworth past f<sub>c</sub>. At order 4 it is 34 dB down at 2f<sub>c</sub>, and Butterworth is 24 dB down.</p>
     </div>
 
     <div class="card">
@@ -107,6 +108,19 @@
     </div>
 
     <div class="card">
+        <h3>Five words people mix up</h3>
+        <p>They describe a two-pole lowpass filter.</p>
+        <table class="table">
+            <tr><th>Word</th><th>What it means</th><th>What decides it</th></tr>
+            <tr><td>Quality factor, \(Q\)</td><td>How little the filter damps itself. A high \(Q\) means a tall peak and long ringing</td><td>Part values</td></tr>
+            <tr><td>Natural frequency, \(f_0\)</td><td>The frequency the parts would ring at with no damping. The gain there is \(Q\) times its low-frequency value</td><td>Part values</td></tr>
+            <tr><td>Damping</td><td>How fast ringing dies after a sudden change</td><td>\(Q\). Ringing happens when \(Q\) is above 0.5</td></tr>
+            <tr><td>Peaking</td><td>Gain above its low-frequency value, near \(f_0\)</td><td>\(Q\). It starts when \(Q\) is above 0.707</td></tr>
+            <tr><td>Cutoff, \(f_c\)</td><td>Usually the frequency where the gain has dropped 3 dB. For a Chebyshev filter, the edge of the ripple band</td><td>\(f_0\) and \(Q\) together. The −3 dB point equals \(f_0\) only when \(Q\) is 0.707</td></tr>
+        </table>
+    </div>
+
+    <div class="card">
         <h3>Sallen-Key Topology</h3>
         <p>The Sallen-Key is the most common 2-pole active filter topology:</p>
 
@@ -116,13 +130,35 @@
         <div class="kv">
             <div class="box">
                 <div class="k">Unity-Gain Lowpass</div>
-                <div class="v mono">f<sub>c</sub> = 1/(2π√(R1×R2×C1×C2))</div>
+                <div class="v mono">f<sub>0</sub> = 1/(2π√(R1×R2×C1×C2))</div>
             </div>
             <div class="box">
                 <div class="k">Q Factor</div>
                 <div class="v mono">Q = √(R1×R2×C1×C2)/(C2×(R1+R2))</div>
             </div>
         </div>
+
+        <p>C1 is the feedback capacitor. It runs from the output to node 1, the middle point between R1 and R2. C2 runs from node 2, the op-amp's + input, to ground.</p>
+        <details class="qa"><summary>Where do these two formulas come from?</summary>
+            <ol>
+                <li>Here \(s = j2\pi f\) stands for frequency. A capacitor's current is \(sC\) times the voltage across it.</li>
+                <li>The buffer copies the + input to the output. Call both voltages \(V\).</li>
+                <li>C2 takes a current \(sC_2V\). It flows through R2. So node 1 is at \(V_1 = V(1 + sR_2C_2)\).</li>
+                <li>C1 connects node 1 to the output. Its current is \(sC_1(V_1 - V) = s^2R_2C_1C_2V\).</li>
+                <li>R1 carries both currents. So \(V_{in} = V_1 + R_1(sC_2V + s^2R_2C_1C_2V)\).</li>
+                <li>Collect terms: \(\dfrac{V_{in}}{V} = 1 + sC_2(R_1+R_2)\) \({}+ s^2R_1R_2C_1C_2\). The gain is one over this.</li>
+                <li>Every two-pole lowpass can be written with \(1 + \dfrac{s}{Q\omega_0} + \dfrac{s^2}{\omega_0^2}\) in that place, where \(\omega_0 = 2\pi f_0\). Match the terms. The last one gives \(f_0\). The middle one gives \(Q\).</li>
+                <li>With \(R_1 = R_2\) this becomes \(Q = \tfrac12\sqrt{C_1/C_2}\). <strong>The capacitor ratio alone sets the shape.</strong></li>
+            </ol>
+            <table class="table">
+                <tr><th>C1/C2, equal resistors</th><th>Q</th><th>Result</th></tr>
+                <tr><td>1</td><td>0.5</td><td>No overshoot, soft knee</td></tr>
+                <tr><td>1.33</td><td>0.577</td><td>Bessel. Set f<sub>0</sub> to 1.27 × f<sub>c</sub></td></tr>
+                <tr><td>2</td><td>0.707</td><td>Butterworth. f<sub>0</sub> equals f<sub>c</sub></td></tr>
+                <tr><td>4</td><td>1.0</td><td>Peaks by 1.25 dB</td></tr>
+                <tr><td>8</td><td>1.414</td><td>Peaks by 3.6 dB</td></tr>
+            </table>
+        </details>
 
         <div class="warn">
             <strong>Sensitivity Warning:</strong> Sallen-Key filters are sensitive to component tolerances. Use 1% resistors minimum. 5% components can cause significant deviation from target response.
@@ -138,8 +174,20 @@
         </div>
 
         <div class="notice">
-            <strong>Key Observation:</strong> Chebyshev has the most overshoot/ringing. Bessel has almost no overshoot - the output rises smoothly. Butterworth is a compromise between the two.
+            <strong>Key Observation:</strong> These are the three second-order filters from the plot above, all with the same cutoff. Chebyshev overshoots 14%. Butterworth overshoots 4%. Bessel overshoots 0.4%, so the output rises smoothly.
         </div>
+    </div>
+
+    <div class="card">
+        <h3>Where the choice matters: a motor drive's current limit</h3>
+        <p class="small">Invented example.</p>
+        <p>A motor drive filters its current signal before a comparator that trips at 21 A. The load steps to 19 A, which is allowed. All three filters have the same 5 kHz cutoff.</p>
+        <ul>
+            <li>A 1 dB Chebyshev overshoots 14%. The comparator sees 21.7 A and trips for no reason.</li>
+            <li>A Butterworth overshoots 4%. It sees 19.8 A.</li>
+            <li>A Bessel overshoots 0.4%. It sees 19.1 A.</li>
+        </ul>
+        <p>The Bessel also filters switching noise least. An engineer weighs the two. One Bessel design is R1 = 1.44 kΩ, R2 = 2.89 kΩ, C1 = 15 nF and C2 = 10 nF. Unequal resistors let both capacitors be standard values.</p>
     </div>
 
     <div class="card">
@@ -154,17 +202,17 @@
                 <th>Highpass</th>
             </tr>
             <tr>
-                <td>R1 = R2 = R</td>
-                <td class="mono">choose it &mdash; 10 k&Omega; is a good default</td>
-                <td class="mono">R1 = 0.707/(2&pi;f<sub>c</sub>C), R2 = 1.414/(2&pi;f<sub>c</sub>C)</td>
+                <td>R1 and R2</td>
+                <td class="mono">R1 = R2 = R. Choose R. 10 k&Omega; is a good default</td>
+                <td class="mono">R1 (node&nbsp;1 to output) = 0.707/(2&pi;f<sub>c</sub>C), R2 (+ input to ground) = 1.414/(2&pi;f<sub>c</sub>C)</td>
             </tr>
             <tr>
-                <td>C1 (feedback, node&nbsp;1 to output)</td>
+                <td>C1 (lowpass: node&nbsp;1 to output)</td>
                 <td class="mono">1.414/(2&pi;f<sub>c</sub>R)</td>
-                <td class="mono">C1 = C2 = C</td>
+                <td class="mono">C1 = C2 = C, both in series with the signal</td>
             </tr>
             <tr>
-                <td>C2 (node&nbsp;2 to ground)</td>
+                <td>C2 (lowpass: node&nbsp;2 to ground)</td>
                 <td class="mono">0.707/(2&pi;f<sub>c</sub>R)</td>
                 <td class="mono">&mdash;</td>
             </tr>
@@ -223,6 +271,14 @@
     </div>
 
     <div class="card">
+        <h3>Try it</h3>
+        <p><strong>1. Design a real fourth-order Butterworth.</strong> f<sub>c</sub> = 5 kHz, two unity-gain stages, equal resistors in each stage, C2 = 10 nF in both. The stage Qs are 0.541 and 1.307. Find C1 and R for each stage. Why should the Q = 1.307 stage go last?</p>
+        <details class="qa"><summary>Check your answer</summary><p>C1 = 4Q² × C2. Stage A needs 11.7 nF and stage B needs 68.3 nF. Then R = 1/(2πf<sub>c</sub>√(C1 × C2)), which gives 2.94 kΩ for A and 1.22 kΩ for B. The high-Q stage goes last, so its peak does not overload the other stage. TI's <a href="https://ti.com/lit/SLOA049" target="_blank" rel="noopener">SLOA049</a> lists the stage Qs for higher orders.</p></details>
+        <p><strong>2. Peak or overshoot?</strong> R1 = R2 = 10 kΩ, C1 = 47 nF, C2 = 10 nF. Find f<sub>0</sub> and Q. How big is the peak? The peak gain is Q/√(1 − 1/(4Q²)). What C1 removes the peak? What C1 removes the overshoot too?</p>
+        <details class="qa"><summary>Check your answer</summary><p>f<sub>0</sub> = 1/(2π × 10 kΩ × 21.68 nF) = 734 Hz. Q = ½√4.7 = 1.08. The peak is 1.7 dB, and a step overshoots 19.5%. C1 = 20 nF gives Q = 0.707 and no peak. It still overshoots 4.3%. C1 = 10 nF gives Q = 0.5 and no overshoot. Each new C1 moves f<sub>0</sub> as well.</p></details>
+    </div>
+
+    <div class="card">
         <h3>Verification Checklist</h3>
         <div id="checklist-container"></div>
     </div>
@@ -272,25 +328,25 @@
         const plotW = w - leftMargin - rightMargin;
         const plotH = h - topMargin - bottomMargin;
 
-        // Time axis: 0 to 5 time constants
-        const N = 200;
+        // Time axis: 0 to 8, in units of 1/(2 pi fc)
+        const N = 200, tEnd = 8, top = 1.5;
 
         // Step responses for 2nd order filters
         const responses = [
             {
                 name: 'Chebyshev',
                 color: 'rgba(251, 113, 133, 0.9)',
-                damping: 0.3 // Low damping = more overshoot
+                damping: 0.526, f0: 1.057 // Q 0.951, 1 dB ripple
             },
             {
                 name: 'Butterworth',
                 color: 'rgba(52, 211, 153, 0.9)',
-                damping: 0.707 // Q = 0.707, no overshoot
+                damping: 0.7071, f0: 1 // Q 0.707, 4.3% overshoot
             },
             {
                 name: 'Bessel',
                 color: 'rgba(110, 231, 255, 0.9)',
-                damping: 1.5 // Overdamped, smooth
+                damping: 0.866, f0: 1.272 // Q 0.577, 0.4% overshoot
             }
         ];
 
@@ -301,7 +357,8 @@
             ctx.beginPath();
 
             for (let i = 0; i < N; i++) {
-                const t = (i / N) * 5; // 0 to 5 time constants
+                const time = (i / N) * tEnd;
+                const t = time * resp.f0; // each filter runs on its own natural frequency
                 let y;
 
                 if (resp.damping < 1) {
@@ -319,8 +376,8 @@
                     y = 1 - (s2 * Math.exp(s1 * t) - s1 * Math.exp(s2 * t)) / (s2 - s1);
                 }
 
-                const px = leftMargin + (t / 5) * plotW;
-                const py = topMargin + plotH - y * plotH;
+                const px = leftMargin + (time / tEnd) * plotW;
+                const py = topMargin + plotH - (y / top) * plotH;
 
                 if (i === 0) ctx.moveTo(px, py);
                 else ctx.lineTo(px, py);
@@ -337,8 +394,8 @@
         ctx.beginPath();
         ctx.moveTo(leftMargin, topMargin + plotH);
         ctx.lineTo(leftMargin + 5, topMargin + plotH);
-        ctx.lineTo(leftMargin + 5, topMargin);
-        ctx.lineTo(leftMargin + plotW, topMargin);
+        ctx.lineTo(leftMargin + 5, topMargin + plotH * (1 - 1 / top));
+        ctx.lineTo(leftMargin + plotW, topMargin + plotH * (1 - 1 / top));
         ctx.stroke();
         ctx.restore();
 
@@ -361,7 +418,7 @@
         ctx.fillStyle = 'rgba(255,255,255,0.6)';
         ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('Time (normalized to fc)', leftMargin + plotW / 2, h - 5);
+        ctx.fillText('Time × 2πfc', leftMargin + plotW / 2, h - 5);
         ctx.fillText('Step Response: Overshoot comparison', leftMargin + plotW / 2, 15);
         ctx.restore();
     })();
@@ -385,11 +442,11 @@
             ripple = '0 dB (maximally flat)';
             delay = 'Moderate variation';
         } else if (type === 'cheby') {
-            ripple = '0.5-3 dB (equiripple)';
+            ripple = '1 dB in this plot (designs use 0.1 to 3 dB)';
             delay = 'High variation (ringing)';
         } else if (type === 'bessel') {
             ripple = 'Rounded (~3dB at fc)';
-            delay = 'Nearly constant (linear phase)';
+            delay = mode === 'hp' ? 'Not constant. Only the lowpass Bessel keeps it nearly constant.' : 'Nearly constant in the passband (linear phase)';
         }
 
         document.getElementById('filt-ripple').textContent = ripple;
@@ -420,7 +477,7 @@
         for (let i = 0; i < 500; i++) {
             const logF = logMin + (i / 499) * (logMax - logMin);
             const f = Math.pow(10, logF);
-            const fnorm = f / fc;
+            const fnorm = mode === 'hp' ? fc / f : f / fc; // a highpass is the lowpass mirrored about fc
 
             let mag;
             if (type === 'butter') {
@@ -432,12 +489,7 @@
                 const Tn = chebyshevPoly(order, fnorm);
                 mag = 1 / Math.sqrt(1 + epsilon * epsilon * Tn * Tn);
             } else {
-                // Bessel (approximate)
-                mag = 1 / Math.sqrt(1 + Math.pow(fnorm, 2 * order) * 0.8);
-            }
-
-            if (mode === 'hp') {
-                mag = 1 / Math.sqrt(1 + Math.pow(fc / f, 2 * order));
+                mag = besselMag(order, fnorm);
             }
 
             const db = 20 * Math.log10(mag);
@@ -483,6 +535,22 @@
         ctx.restore();
     }
 
+    // Bessel lowpass from its polynomial, scaled so that x = 1 is the -3 dB point
+    function besselMag(n, x) {
+        const table = {
+            2: { a: [3, 3, 1], k: 1.3617 },
+            4: { a: [105, 105, 45, 10, 1], k: 2.1139 },
+            6: { a: [10395, 10395, 4725, 1260, 210, 21, 1], k: 2.7034 }
+        }[n];
+        let re = 0, im = 0;
+        table.a.forEach((c, i) => {
+            const term = c * Math.pow(x * table.k, i);
+            if (i % 2) im += i % 4 === 1 ? term : -term;
+            else re += i % 4 === 0 ? term : -term;
+        });
+        return table.a[0] / Math.hypot(re, im);
+    }
+
     function chebyshevPoly(n, x) {
         if (x <= 1) {
             return Math.cos(n * Math.acos(x));
@@ -511,7 +579,7 @@
             'Understand order determines rolloff rate (6n dB/oct, 20n dB/dec)',
             'Calculate attenuation at given frequency above fc',
             'Know Sallen-Key is unity-gain 2-pole topology',
-            'Calculate fc = 1/(2π√(R1×R2×C1×C2)) for Sallen-Key',
+            'Calculate f₀ = 1/(2π√(R1×R2×C1×C2)) for Sallen-Key',
             'Understand Q affects step response overshoot',
             'Use 1% components to avoid fc deviation',
             'Verified filter response and step response in simulation'
@@ -591,7 +659,7 @@
         {
             id: 'C3-3-L3b',
             type: 'choice',
-            question: '<span class="difficulty">Level 3</span> You\'re filtering a square wave clock to extract the fundamental. Preserving waveform shape is critical. Which filter type?',
+            question: '<span class="difficulty">Level 3</span> You\'re removing noise from a stream of digital pulses. The pulse shape must be preserved. Which filter type?',
             choices: [
                 { text: 'Butterworth - good compromise', correct: false },
                 { text: 'Chebyshev - removes harmonics best', correct: false },
@@ -628,26 +696,26 @@
         {
             id: 'C3-3-L4a',
             type: 'numeric',
-            question: '<span class="difficulty">Level 4</span> Design: You need a 4th-order Butterworth lowpass at 5kHz. If using two cascaded Sallen-Key stages with C = 10nF, what is R for the first stage (assume simplified fc = 1/(2πRC) for each stage)?',
-            hint: 'For cascaded stages, each stage has same fc. R = 1/(2πfcC).',
+            question: '<span class="difficulty">Level 4</span> You cascade two unity-gain Sallen-Key stages with equal parts, C = 10nF. What R gives each stage f₀ = 5kHz?',
+            hint: 'R = 1/(2πf₀C) for equal parts.',
             expected: 3.18,
-            tolerance: 0.1,
+            tolerance: 0.02,
             unit: 'kΩ',
             solution: 'R = 1/(2π × 5kHz × 10nF) = 1/(3.14×10⁻⁴) = 3,180Ω ≈ 3.18kΩ',
-            explanation: 'In practice, the two stages have different Q values to achieve Butterworth response.'
+            explanation: 'This sets f₀ only. With equal parts and unity gain each stage has Q = 0.5, so the pair is 12 dB down at 5kHz. A real 4th-order Butterworth needs stage Qs of 0.541 and 1.307.'
         },
         {
             id: 'C3-3-L4b',
             type: 'choice',
             question: '<span class="difficulty">Level 4</span> Your 4th-order Butterworth filter shows peaking at fc when built. The most likely cause is:',
             choices: [
-                { text: 'Capacitor tolerance too loose', correct: false },
+                { text: 'Every capacitor is 5% high', correct: false },
                 { text: 'Q of one stage is too high', correct: true },
-                { text: 'Op-amp bandwidth too low', correct: false },
+                { text: 'Op-amp input offset voltage', correct: false },
                 { text: 'Power supply noise', correct: false }
             ],
-            solution: 'Peaking at fc indicates Q > 0.707. Component mismatch can cause higher Q in one stage.',
-            explanation: 'In cascaded stages, each stage has a specific Q. If Q > 0.707, you get peaking instead of flat response.'
+            solution: 'A peak at fc means one stage has a higher Q than designed. Mismatched capacitors can cause it.',
+            explanation: 'The Q = 1.307 stage peaks by itself, and the Q = 0.541 stage cancels it. If the 1.307 comes out too high, the peak shows.'
         },
         {
             id: 'C3-3-L4c',
@@ -729,8 +797,8 @@
                       '910 Hz even though f<sub>0</sub> has moved <strong>up</strong> ' +
                       'to 1414 Hz, the knee gets visibly rounder, and the gain at ' +
                       '2 kHz <em>rises</em> to about &minus;9.5 dB from &minus;12.3.',
-              why: 'Q drops to 0.5, which is two coincident real poles and the most ' +
-                   'damped a second-order lowpass can be. It is worth knowing ' +
+              why: 'Q drops to 0.5, which is two coincident real poles. That is ' +
+                   'critical damping, the edge of overshoot. It is worth knowing ' +
                    '<em>why</em> you cannot get Butterworth back by adjusting the ' +
                    'resistors: with C<sub>1</sub> = C<sub>2</sub> the Q expression ' +
                    'collapses to &radic;(R<sub>1</sub>R<sub>2</sub>)/(R<sub>1</sub>+' +
@@ -744,8 +812,9 @@
                       'below the corner. Switch to a transient run with a square ' +
                       'wave in and you will see the step response ring.',
               why: 'Peaking in the frequency domain and ringing in the time domain ' +
-                   'are the same fact seen from two angles. Above Q = 0.707 you get ' +
-                   'both; below it you get neither, at the cost of a softer knee. ' +
+                   'have the same cause, which is low damping. Peaking starts at ' +
+                   'Q = 0.707. Step overshoot starts earlier, at Q = 0.5. ' +
+                   'Butterworth has no peak and still overshoots by 4.3%. ' +
                    'Chebyshev alignments deliberately sit high on this scale to ' +
                    'buy a sharper transition and accept the passband ripple and the ' +
                    'overshoot; Bessel sits low to keep the group delay flat and ' +

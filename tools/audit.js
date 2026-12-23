@@ -72,6 +72,7 @@ const GATING = [
     ['test-astra-module-00.js', 'FE topic ranges, worked answers and study links to the live curriculum'],
     ['test-astra-module-31.js', 'Engineering Mathematics labs, all slider combinations and practice widgets'],
     ['test-astra-module-32.js', 'Digital Design labs, all slider combinations and practice widgets'],
+    ['test-engineering-labs.js', 'digital control, channel capacity, motor starting, hazardous areas, code sizing and field test labs at every setting'],
     ['test-course-storage.js', 'saved learning records survive storage failures and deletion stays scoped to the course'],
     ['check-structure.js',
      'lessons stay fragments: no standalone documents, stray nav, <h1> or netlists'],

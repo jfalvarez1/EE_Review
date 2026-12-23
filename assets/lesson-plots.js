@@ -723,14 +723,15 @@
         }
         case '11-1-gbw-canvas': {
             chart();
-            const z=number('gbw-margin')/90,wn=2*Math.PI*number('gbw-gbw')*1e6/number('gbw-gain');
+            // Damping of a two-pole loop with no zeros, from its phase margin. The lesson's overshoot uses the same rule.
+            const pm=number('gbw-margin')*Math.PI/180,z=Math.min(1,Math.sin(pm)/(2*Math.sqrt(Math.max(Math.cos(pm),1e-9)))),wn=2*Math.PI*number('gbw-gbw')*1e6/number('gbw-gain');
             const step=(x,d)=>{
                 const u=16*x,v=Math.sqrt(1-d*d);
                 return 1-Math.exp(-d*u)*(Math.cos(v*u)+(v?d*Math.sin(v*u)/v:u));
             };
             names('Unit step · '+number('gbw-margin')+'°','60° reference · dashed');
-            series(157,[curve(muted,()=>.35,true),curve(green,x=>.95-.6*step(x,2/3),true),curve(cyan,x=>.95-.6*step(x,z))]);
-            keyRows([{t:'0 to '+fmt(16/wn,'s')+' · final value 1 on the horizontal guide. The step uses the lesson’s approximate second-order damping model. The single-pole bandwidth estimate above omits ringing.'}]);
+            series(157,[curve(muted,()=>.35,true),curve(green,x=>.95-.6*step(x,.612),true),curve(cyan,x=>.95-.6*step(x,z))]);
+            keyRows([{t:'0 to '+fmt(16/wn,'s')+' · final value 1 on the horizontal guide. The step uses the same two-pole model as the overshoot number. The bandwidth estimate above uses one pole and leaves out ringing.'}]);
             break;
         }
         case '14-12-dis-canvas': {

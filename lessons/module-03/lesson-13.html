@@ -1,0 +1,136 @@
+<div class="lesson-content" data-module="3" data-lesson="13">
+    <div class="card">
+        <h2>Digital control: when the loop only looks now and then</h2>
+        <p>An analog speed loop runs smoothly. You move the same gain into a microcontroller. Now the motor overshoots and swings back and forth. The formula did not change. What did?</p>
+        <p>The microcontroller measures the speed once per <strong>sample period</strong> T<sub>s</sub>. Then it needs time to calculate, so its answer reaches the motor one sample later. It then holds that answer until the next one. The loop always acts on old news.</p>
+        <section class="response-lab" data-clear-navigation aria-label="Slow the sampling down until a calm loop overshoots">
+            <div class="lab-header">Calculated example · One loop, analog and digital<button type="button" id="study-3-13-reset">Reset</button></div>
+            <ul>
+                <li><strong>Across:</strong> time in milliseconds. Zero is when the first correction reaches the motor.</li>
+                <li><strong>Up:</strong> speed, as a share of the target. The green line at 1 is the target.</li>
+                <li><strong>Pale dashed curve:</strong> the analog loop with the same gain.</li>
+                <li><strong>Blue line:</strong> the digital loop. Each dot is a sample. The picture cuts the line off above 2 and below 0.</li>
+            </ul>
+            <div class="lab-drawing" id="study-3-13-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-3-13-a">Loop gain K (per second)</label><output class="range-value" id="study-3-13-a-val" for="study-3-13-a">50</output>
+                    <input type="range" id="study-3-13-a" min="20" max="100" step="5" value="50"></div>
+                <div><label for="study-3-13-b">Sample period (ms)</label><output class="range-value" id="study-3-13-b-val" for="study-3-13-b">5</output>
+                    <input type="range" id="study-3-13-b" min="1" max="12" step="1" value="5"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-3-13-result"></p>
+            <p><strong>Try it.</strong> Keep the gain at 50. Sample every 10 ms instead of 5. What happens to the speed?</p>
+            <details><summary>Check your prediction</summary><p>It overshoots by 25%. At 5 ms there was no overshoot. The gain is the same, so only the delay grew. It even reached the target sooner than the analog loop. Delay can look harmless until the margin is gone.</p></details>
+            <details><summary>Set the gain to 100. How slowly can you sample before the loop never settles?</summary><p>At 10 ms the speed swings between 0 and twice the target forever. At 11 ms each swing is larger than the last. Only K × T<sub>s</sub> matters here. The overshoot starts above 0.25, and at 1 the loop stops settling.</p></details>
+        </section>
+        <p><strong>In this example</strong> the speed changes at a rate set by the controller output, with no friction. The controller multiplies the error, target minus speed, by K. A real motor and a real controller have more terms, but the delay does the same harm.</p>
+    </div>
+    <div class="card">
+        <h3>Count the delay in degrees</h3>
+        <p>Two delays add up. Holding the output for a full sample acts like a delay of about half a sample. The calculation adds a further delay of anything from zero to one full sample. The total lies between 0.5 and 1.5 samples.</p>
+        <p>A delay does not change the gain. It shifts the phase, and more so at high frequency. At the crossover frequency f<sub>c</sub>, where the loop gain is 1, it costs</p>
+        <p class="mono">lost phase margin = 360° × f<sub>c</sub> × delay</p>
+        <p>A power supply loop crosses over at 2 kHz and is sampled at 100 kHz. One sample lasts 10 µs. In the worst case the delay is 1.5 × 10 µs = 15 µs. The loss is 360° × 2,000 × 15 × 10⁻⁶ = <strong>10.8°</strong>. If the analog design had 60° of margin, about 49° are left.</p>
+        <p><strong>Decide.</strong> A common starting point is a sample rate of about 15 times the loop bandwidth or more. The bandwidth is close to f<sub>c</sub>. At 15 times, 1.5 samples of delay can still cost up to 360° × 1.5/15 = 36°. If the loss is still too large, start the calculation right after the sample and write the output as soon as it is ready. That removes delay without a faster processor.</p>
+    </div>
+    <div class="card">
+        <h3>From formula to code</h3>
+        <p>The processor knows only the present sample, written [k], and the ones that it stored, such as [k − 1]. An equation between them is a <strong>difference equation</strong>. A sum of samples × T<sub>s</sub> takes the place of an integral.</p>
+        <p>A <strong>proportional-integral (PI)</strong> controller reacts to the error e now and to its sum over time. K<sub>p</sub> sets how strongly it reacts to the error now. K<sub>i</sub> sets how strongly it reacts to the sum. The last output u[k−1] already holds everything up to now, so each step only adds the change:</p>
+        <p class="mono">u[k] = u[k−1] + K<sub>p</sub> (e[k] − e[k−1]) + K<sub>i</sub> T<sub>s</sub> e[k]</p>
+        <p>Take K<sub>p</sub> = 2, K<sub>i</sub> = 50 per second and T<sub>s</sub> = 1 ms. The error jumps from 0 to 0.1 and stays there. So K<sub>i</sub> T<sub>s</sub> = 50 × 0.001 = 0.05. The first step adds 2 × 0.1 + 0.05 × 0.1 = 0.205. After that the error no longer changes, so each later step adds only 0.05 × 0.1 = 0.005.</p>
+        <pre class="mono">e  = target - speed;
+u += Kp * (e - e_old) + Ki * Ts * e;
+if (u &gt; U_MAX) u = U_MAX;
+if (u &lt; U_MIN) u = U_MIN;
+e_old = e;</pre>
+        <p>The two limits matter. A real output cannot exceed its supply. Without them, u keeps growing while the motor is already at full power, and it takes a long time to come back. This is called <strong>windup</strong>.</p>
+        <p>T<sub>s</sub> is part of the formula. If you change the sample rate and leave K<sub>i</sub> T<sub>s</sub> as a fixed number, you have changed the controller.</p>
+    </div>
+    <div class="card">
+        <h3>Will it settle?</h3>
+        <p>Here is a digital low-pass filter: y[k] = 0.8 y[k−1] + 0.2 x[k]. The input is x and the output is y. Set the input to 0, and each output is 0.8 of the last one. That factor is the <strong>pole</strong> of the filter. The letter z stands for one step forward in time, so the pole is at z = 0.8.</p>
+        <table><thead><tr><th>Pole</th><th>What each step does</th><th>Result</th></tr></thead>
+            <tbody><tr><td>0.8</td><td>Shrinks to 80%</td><td>Settles smoothly</td></tr>
+            <tr><td>−0.8</td><td>Shrinks to 80% and changes sign</td><td>Settles, but flips every sample</td></tr>
+            <tr><td>1</td><td>Stays the same</td><td>Never settles. This is an integrator.</td></tr>
+            <tr><td>1.1</td><td>Grows by 10%</td><td>Unstable</td></tr></tbody></table>
+        <p>Poles can come in pairs with an imaginary part. The rule is the same. The loop is stable when every pole lies less than 1 away from zero. That is <strong>inside the unit circle</strong>, the circle of radius 1 around zero.</p>
+        <p>Take an analog part and only sample its output. Its pole s becomes z = e<sup>sT<sub>s</sub></sup>. A pole at −50 per second, sampled every 5 ms, moves to e<sup>−0.25</sup> = 0.78. A pole in the left half of the s-plane lands inside the circle. Do not use this rule on a loop that you close through the processor. The delay gives that loop new poles, so a loop that is stable in analog can become unstable.</p>
+        <p>In the lab each step is y[k+1] = y[k] + K T<sub>s</sub> (1 − y[k−1]), where 1 is the target. One step forward multiplies y by z. Without the target this gives z² = z − K T<sub>s</sub>, or z² − z + K T<sub>s</sub> = 0. At K T<sub>s</sub> = 0.25 both poles sit at 0.5. At K T<sub>s</sub> = 1 they reach the circle, just where you saw the swing that never ends.</p>
+    </div>
+    <div class="card">
+        <h3>Three faults that the formula does not show</h3>
+        <ul>
+            <li><strong>Fast noise looks slow.</strong> Ripple above half the sample rate shows up as a false slow signal, and the loop follows it. This is aliasing. Filter the signal before the analog-to-digital converter (ADC). Code after the ADC cannot tell the two apart.</li>
+            <li><strong>The output steps are too coarse.</strong> If one output step moves the result by more than one step of the measurement, there may be no output value that gives the right reading. The loop then hops between two values and never rests. Use finer output steps than measurement steps.</li>
+            <li><strong>The sample moment wanders.</strong> Many motor and power circuits switch transistors on and off. A sample taken near a switching edge catches the noise. Trigger the ADC from the same timer that drives the transistors.</li>
+        </ul>
+    </div>
+    <div class="card">
+        <h3>FE practice</h3>
+        <div id="study-3-13-fe"></div>
+        <h3>PE practice · Electronics, Controls, and Communications</h3>
+        <div id="study-3-13-pe"></div>
+        <p>Original practice for the Fundamentals of Engineering (FE) and Principles and Practice of Engineering (PE) exams.</p>
+    </div>
+    <div class="card">
+        <h3>Interview practice</h3>
+        <details><summary>Your loop was stable in simulation but rings on the processor. What do you check first?</summary><p>The real delay. I toggle a pin when the sample is taken and another when the output changes, and measure the time between them. I put that delay into the simulation. If it then rings too, I shorten the delay or lower the crossover frequency. I also check that the code uses the true sample period.</p></details>
+        <details><summary>Why not simply sample as fast as the hardware allows?</summary><p>Less time is left to calculate. The change between two samples gets so small that noise and rounding hide it. Slow filters also need more digits, because their poles crowd close to 1. I sample fast enough that the delay is affordable, then stop.</p></details>
+        <h3>Further study</h3>
+        <p>Review phase margin in <a href="#module-3/lesson-4">Stability Analysis</a>. See a digital supply in <a href="#module-13/lesson-14">Digital Power Control and Multi-Phase VRMs</a>.</p>
+        <p><a href="https://ocw.mit.edu/courses/16-30-feedback-control-systems-fall-2010/25129dabd19249e15c1df8034335aafa_MIT16_30F10_lec20.pdf" target="_blank" rel="noopener noreferrer">MIT 16.30, Topic 20 · Digital control, delay and sample rate</a> · <a href="https://web.mit.edu/2.14/www/Handouts/nov17.pdf" target="_blank" rel="noopener noreferrer">MIT 2.14 · Z-plane analysis</a></p>
+    </div>
+</div>
+
+<script>
+(function(){
+    EngineeringLab("study-3-13",(gain,period,g)=>{
+        const a=gain*period/1000,end=200;
+        const {X,Y,gridLines,curve}=g.axes(0,end,0,2,[0,50,100,150,200],[0,0.5,1,1.5,2],['Speed / target','Time (ms)']);
+        // y[k+1] = y[k] + K Ts (1 - y[k-1]): the correction is one sample old.
+        const run=[0];
+        let old=0,now=0,peak=0;
+        for(let k=0;k<400;k++){
+            const next=now+a*(1-old);
+            old=now;now=next;run.push(now);
+            if(a<1)peak=Math.max(peak,now);
+        }
+        // Keep only the part of each step between 0 and 2, so nothing lies outside the frame.
+        const parts=[],points=run.map((y,k)=>[k*period,y]).filter(p=>p[0]<=end&&p[1]>=0&&p[1]<=2).map(p=>[X(p[0]),Y(p[1])]);
+        for(let k=0;k*period<end;k++){
+            const y=run[k],rise=run[k+1]-y,at=v=>(v-y)/rise;
+            let from=0,to=Math.min(1,end/period-k);
+            if(rise){from=Math.max(from,Math.min(at(0),at(2)));to=Math.min(to,Math.max(at(0),at(2)));}
+            else if(y<0||y>2)continue;
+            if(from<to)parts.push([from,to].map(u=>[X((k+u)*period),Y(y+u*rise)]));
+        }
+        const over=100*Math.max(0,peak-1);
+        const state=a>1+1e-9?'Unstable. Each swing is larger than the last.':a>1-1e-9?'It swings forever.':a<=0.25+1e-9?'It settles without overshoot.':over<0.5?'It settles. Any overshoot is below 0.5%.':'It overshoots by '+over.toFixed(0)+'%, then settles.';
+        const svg=gridLines+g.line(X(0),Y(1),X(end),Y(1),g.green,2)
+            +curve(t=>1-Math.exp(-gain*t/1000),g.ink,true)
+            +parts.map(p=>g.path(p,g.blue)).join('')+points.map(p=>g.dot(p[0],p[1],2.2,g.blue)).join('');
+        return [svg,'K × sample period = '+a.toFixed(2)+' · '+state,[a,a>=1-1e-9?-1:over]];
+    },'One loop, analog and digital');
+
+    new ExerciseWidget("study-3-13-fe",{
+        "id":"study-3-13-fe",
+        "question":"A digital filter runs y[k] = 0.8 y[k−1] + 0.2 x[k]. The stored output is 0. From k = 0 on, the input is 1. What is y[2]?",
+        "expected":0.488,
+        "unit":"",
+        "hint":"Work out y[0], then y[1], then y[2].",
+        "solution":"y[0] = 0.2. y[1] = 0.8 × 0.2 + 0.2 = 0.36. y[2] = 0.8 × 0.36 + 0.2 = 0.488.",
+        "tolerance":0.005
+    });
+    new ExerciseWidget("study-3-13-pe",{
+        "id":"study-3-13-pe",
+        "question":"A digital loop crosses over at 1 kHz and is sampled at 20 kHz. The total delay is 1.5 samples. How many degrees of phase margin does the delay cost?",
+        "expected":27,
+        "unit":"degrees",
+        "hint":"Find the delay in seconds first. A delay of one full cycle is 360°.",
+        "solution":"One sample is 50 µs, so the delay is 75 µs. 360° × 1,000 × 75 × 10⁻⁶ = 27°.",
+        "tolerance":0.01
+    });
+})();
+</script>

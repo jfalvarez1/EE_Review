@@ -324,8 +324,9 @@ class ExerciseWidget extends BaseWidget {
     // leaves the other two shapes as they are (tools/test-exercise-widget.js).
     static normalise(options = {}) {
         const o = Object.assign({}, options);
-        // Modules 19 and 25 name the answer `correctAnswer`.
-        if (o.answer === undefined && o.correctAnswer !== undefined) o.answer = o.correctAnswer;
+        // Modules 19 and 25 name the answer `correctAnswer`, and Module 19 names a choice `correctIndex`.
+        if (o.answer === undefined) o.answer = o.correctAnswer !== undefined ? o.correctAnswer : o.correctIndex;
+        if (o.answer === undefined) delete o.answer;
         const hasChoices = Array.isArray(o.choices) && o.choices.length > 0;
         if (!hasChoices && Array.isArray(o.options) && o.options.length) {
             // Some option lists call the zero-based answer index "correct".
@@ -1290,11 +1291,12 @@ window.StudyPlot = (() => {
     const text=(x,y,t,c=ink,anchor='middle',size=16)=>'<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'" font-size="'+size+'" font-family="inherit" fill="'+c+'">'+t+'</text>';
     const rect=(x,y,w,h,fill,c=grid)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+fill+'" stroke="'+c+'" rx="2"/>';
     const path=(points,c=blue,dashed=false)=>'<polyline fill="none" stroke="'+c+'" stroke-width="2.3" stroke-linejoin="round"'+(dashed?' stroke-dasharray="5 4"':'')+' points="'+points.map(p=>p.join(',')).join(' ')+'"/>';
-    function axes(xmin,xmax,ymin,ymax,xt,yt) {
+    function axes(xmin,xmax,ymin,ymax,xt,yt,names=[]) {
         const X=x=>46+294*(x-xmin)/(xmax-xmin),Y=y=>169-152*(y-ymin)/(ymax-ymin);
         let gridLines='';
         for(const x of xt)gridLines+=line(X(x),17,X(x),169,grid,1)+text(X(x),192,x);
         for(const y of yt)gridLines+=line(46,Y(y),340,Y(y),y===0?'#6485a4':grid,1)+text(39,Y(y)+5,y,ink,'end');
+        if(names.length)gridLines+=text(46,12,names[0],ink,'start',15)+text(340,12,names[1]+' →',ink,'end',15);
         const curve=(fn,color,dash=false)=>path(Array.from({length:301},(_,i)=>{
             const x=xmin+(xmax-xmin)*i/300;
             return [X(x),Y(fn(x))];
@@ -1304,7 +1306,7 @@ window.StudyPlot = (() => {
     return {line,dot,text,rect,path,axes,blue,gold,green,ink,grid};
 })();
 
-window.EngineeringLab = function(id,model) {
+window.EngineeringLab = function(id,model,title='') {
     const get=part=>document.getElementById(id+'-'+part);
     const inputs=[get('a'),get('b')];
     function draw(){
@@ -1313,7 +1315,7 @@ window.EngineeringLab = function(id,model) {
         get('a-val').textContent=String(a);
         get('b-val').textContent=String(b);
         get('result').textContent=summary;
-        const label=summary.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
+        const label=(title?title+'. ':'')+summary.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
         get('view').innerHTML='<svg viewBox="0 0 360 204" role="img" aria-label="'+label+'" style="width:100%;max-width:550px;height:auto;display:block;margin:auto">'+svg+'</svg>';
     }
     inputs.forEach(e=>e.addEventListener('input',draw));

@@ -3,14 +3,16 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const {createLessonContext,extractScripts}=require('./validate-schematics');
 const near=(x,y)=>assert(Math.abs(x-y)<1e-7*Math.max(1,Math.abs(y)),x+' vs '+y);
 const pi=Math.PI;
-function verify(moduleId, checks){
+// first is the lesson number of the first check.
+function verify(moduleId, checks, first=1){
     for(const [index,check] of checks.entries()){
-        const file='lessons/module-'+moduleId+'/lesson-'+String(index+1).padStart(2,'0')+'.html';
+        const number=index+first,two=n=>String(n).padStart(2,'0');
+        const file='lessons/module-'+two(moduleId)+'/lesson-'+two(number)+'.html';
         const html=fs.readFileSync(file,'utf8');
         const {document,context}=createLessonContext(html);
-        let model;
+        let model,title;
         const mount=context.EngineeringLab;
-        context.EngineeringLab=(id,fn)=>{model=fn;mount(id,fn)};
+        context.EngineeringLab=(id,fn,name)=>{model=fn;title=name;mount(id,fn,name)};
         const inputs=[...html.matchAll(/<input type="range" id="([^"]+)" min="([^"]+)" max="([^"]+)" step="([^"]+)" value="([^"]+)"/g)];
         assert.equal(inputs.length,2,file);
         const fields=inputs.map(([,id,min,max,step,def])=>{
@@ -20,8 +22,11 @@ function verify(moduleId, checks){
         });
         for(const script of extractScripts(html))vm.runInContext(script,context);
         assert.equal(typeof model,'function');
-        const root='study-'+moduleId+'-'+(index+1),get=s=>document.getElementById(root+'-'+s);
+        const root='study-'+moduleId+'-'+number,get=s=>document.getElementById(root+'-'+s);
         assert.match(get('view').innerHTML,/<svg/);
+        // The visible heading and the text for screen readers carry the same name.
+        assert(title&&html.includes(' · '+title+'<button'),file+' needs its lab title in the heading');
+        assert(get('view').innerHTML.includes('aria-label="'+title+'. '),file+' needs its lab title in the picture');
         const initial=get('view').innerHTML;
         for(const field of fields){
             const pictures=new Set();
@@ -63,5 +68,35 @@ if(require.main===module)verify(31,[
     (r,v)=>[r*(v/(r+20))**2,v*v*(20-r)/(20+r)**3],
     (r,v)=>[3+(v-3)*Math.exp(-10/r),Math.abs(v-3)<=.03?0:r*Math.log(Math.abs(v-3)/.03)],
     (p,e)=>{const k=p/100;return p===100?[0]:[1-k*k,1+e*.001/(1-k),.5-e*.001/(1-k)]},
-    (a,b)=>[2*a,2*b,8*a,8*b]
+    (a,b)=>[2*a,2*b,8*a,8*b],
+    // 31-9. The binomial sum equals an integral, so this route shares no arithmetic with the lesson.
+    (n,x)=>{
+        let scale=n-x;
+        for(let k=1;k<=x;k++)scale*=(n-k+1)/k;
+        const f=u=>u**x*(1-u)**(n-x-1),steps=20000;
+        const tail=p=>{
+            const h=(1-p)/steps;let sum=f(p)+f(1);
+            for(let i=1;i<steps;i++)sum+=(i%2?4:2)*f(p+i*h);
+            return scale*sum*h/3;
+        };
+        let low=x/n,high=0.5;
+        for(let i=0;i<40;i++){const p=(low+high)/2;if(tail(p)>0.05)low=p;else high=p}
+        return [100*x/n,50*(low+high)];
+    },
+    // 31-10. Two loop currents instead of one node equation.
+    (load,adapter,svg,result)=>{
+        const det=6*(2+load)-4,left=((adapter-9)*(2+load)+18)/det,right=(54+2*(adapter-9))/det;
+        const battery=right-left;
+        assert.equal(result.includes('charged'),battery<-1e-9);
+        assert.equal(result.includes('at rest'),Math.abs(battery)<=1e-9);
+        return [load*right,battery];
+    },
+    // 31-11. Energy method: the force is the slope of the stored energy per meter.
+    (gap,kiloamps,svg,result)=>{
+        const i=kiloamps*1000,d=gap/100,step=d*1e-4,mu=4e-7*pi;
+        const energy=x=>mu*i*i/(2*pi)*Math.log(x);
+        const force=(8*(energy(d+step)-energy(d-step))-(energy(d+2*step)-energy(d-2*step)))/(12*step);
+        assert.equal(result.includes('supports hold'),force<=1000.001);
+        return [force,1000*mu*i/(2*pi*d)];
+    }
 ]);

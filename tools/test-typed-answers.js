@@ -46,7 +46,10 @@ const same = [['8', 'mA', 8], ['8 mA', 'mA', 8], ['8mA', 'mA', 8], ['8 ma', 'mA'
     // The way a phone or a parts list writes it.
     ['5.5v', 'V', 5.5], ['0.008 a', 'mA', 8], ['100 mhz', 'MHz', 100], ['4.6 v/v', 'V/V', 4.6], ['3 sec', 's', 3], ['5 msec', 'ms', 5],
     ['8 amps', 'A', 8], ['8 milliamps', 'mA', 8], ['5 volts', 'V', 5], ['2 megahertz', 'MHz', 2], ['4k7Ω', 'kΩ', 4.7], ['4R7', 'Ω', 4.7], ['R47', 'Ω', 0.47], ['4.7R', 'Ω', 4.7], ['1,500', 'Ω', 1500], ['1,234,567 Ω', 'Ω', 1234567],
-    ['1.5 x 10^-3 A', 'mA', 1.5], ['2×10^3', 'Ω', 2000], ['77 mA/V', 'mS', 77], ['0.5 K/W', '°C/W', 0.5], ['1k', 'mA', 1000]];
+    ['1.5 x 10^-3 A', 'mA', 1.5], ['2×10^3', 'Ω', 2000], ['77 mA/V', 'mS', 77], ['0.5 K/W', '°C/W', 0.5], ['1k', 'mA', 1000],
+    ['2.048 Mbps', 'Mb/s', 2.048], ['2048 kb/s', 'Mb/s', 2.048], ['2 mbps', 'Mb/s', 2], ['49.8 Mbit/s', 'Mb/s', 49.8], ['27 deg', '°', 27], ['27 degrees', '°', 27],
+    ['25 deg C', '°C', 25], ['1.6 bits/symbol', 'bits per symbol', 1.6], ['1.6 bits per symbol', 'bits per symbol', 1.6], ['1.6 bits', 'bits per symbol', 1.6],
+    ['10 volts per second', 'V/s', 10], ['10 Mbits per second', 'Mb/s', 10], ['11520 bytes/s', 'B/s', 11520], ['11520 bytes per second', 'B/s', 11520], ['3 volts/microsecond', 'V/µs', 3], ['5 microseconds', 'µs', 5]];
 for (const [text, unit, want] of same) {
     check(`"${text}" in a ${unit} box is ${want}`, near(AD.answerReadings(text, unit), want));
     check(`"${text}" is right when the answer is ${want} ${unit}`, AD.checkAnswerText(text, unit, want, 0.01).ok);
@@ -55,7 +58,7 @@ for (const [text, unit, want] of same) {
 // A wrong scale or a different quantity must stay wrong, in the reader and in the grader.
 for (const [text, unit, not] of [['8 A', 'mA', 8], ['8 µA', 'mA', 8], ['5 mW', 'MW', 5], ['150 Ω', 'kΩ', 150], ['8 mA', 'mA', 0.008], ['8 kHz', 'Hz', 8],
     ['500m', 'mV', 0.5], ['1k', 'MHz', 1000], ['693m', 'ms', 0.693], ['4k7Ω', 'kΩ', 4700], ['1,5', 'V', 15],
-    ['8 V', 'mA', 8], ['10 V', 'kΩ', 10], ['110 F', '°C', 110], ['22.4 dB', 'V/V', 22.4], ['8 dBm', 'dB', 8], ['8 dB', 'mA', 8], ['-1 V/ns', 'V/ms', -1]]) {
+    ['8 V', 'mA', 8], ['10 V', 'kΩ', 10], ['110 F', '°C', 110], ['22.4 dB', 'V/V', 22.4], ['8 dBm', 'dB', 8], ['8 dB', 'mA', 8], ['-1 V/ns', 'V/ms', -1], ['2.048 MB/s', 'Mb/s', 2.048]]) {
     check(`"${text}" in a ${unit} box is not ${not}`, !near(AD.answerReadings(text, unit), not));
     check(`"${text}" is wrong when the answer is ${not} ${unit}`, !AD.checkAnswerText(text, unit, not, 0.05).ok);
 }
@@ -79,7 +82,7 @@ const lessons = fs.readdirSync('lessons').filter(d => fs.statSync('lessons/' + d
 const designBrief = fs.readFileSync('assets/design-brief.js', 'utf8');
 const CAPTURE = '<script>\nwindow.boxes=[];window.tables=[];function captureBox(id,row){window.boxes.push(row);}' +
     'function captureTable(id,row){window.tables.push(row);}\n';
-let boxes = 0, rows = 0;
+let boxes = 0, rows = 0, picks = 0;
 for (const file of lessons) {
     const html = fs.readFileSync(file, 'utf8');
     if (!/new (ExerciseWidget|SimCheckWidget)\(/.test(html)) continue;
@@ -89,7 +92,15 @@ for (const file of lessons) {
     // A lesson passes one question, or a list of them.
     for (const raw of found.flatMap(r => Array.isArray(r.exercises) ? r.exercises : [r])) {
         const row = ExerciseWidget.normalise(raw);
-        if (typeof row.expected !== 'number' || (row.choices || []).length) continue;
+        // A question with no right choice, or no number to check, can never be answered.
+        if ((row.choices || []).length) {
+            picks++;
+            check(`${file} ${row.id || ''}: exactly one right choice`, row.choices.filter(c => c.correct === true).length === 1);
+            check(`${file} ${row.id || ''}: every choice has words`, row.choices.every(c => typeof c.text === 'string' && c.text.trim()));
+            continue;
+        }
+        if (row.type === 'numeric' || /choice/.test(row.type || '')) check(`${file} ${row.id || ''}: has an answer to check`, typeof row.expected === 'number' && Number.isFinite(row.expected));
+        if (typeof row.expected !== 'number') continue;
         boxes++;
         const unit = row.unit || '', limit = ExerciseWidget.toleranceFraction(row.expected, row.tolerance || 0.05);
         for (const text of [`${row.expected}`, `${row.expected} ${unit}`, `${row.expected}${unit}`])
@@ -111,6 +122,7 @@ for (const file of lessons) {
     }
 }
 check('found the numeric boxes: ' + boxes, boxes >= 900);
+check('found the choice questions: ' + picks, picks >= 300);
 check('found the checked table rows: ' + rows, rows >= 100);
 
 // The widgets themselves. Press Check or Compare on stand-in boxes and read what the reader sees.
@@ -169,5 +181,5 @@ const checkpoints = fs.readFileSync('assets/checkpoints.js', 'utf8');
 for (const line of ['AD.answerReadings(input.value, unit)', 'Math.min(...readings.map('])
     check(`assets/checkpoints.js keeps ${line}`, checkpoints.includes(line));
 
-console.log(`${failed ? 'FAIL' : 'PASS'} - typed answers: ${passed} passed, ${failed} failed (${boxes} answer boxes, ${rows} table rows).`);
+console.log(`${failed ? 'FAIL' : 'PASS'} - typed answers: ${passed} passed, ${failed} failed (${boxes} answer boxes, ${picks} choice questions, ${rows} table rows).`);
 process.exit(failed ? 1 : 0);

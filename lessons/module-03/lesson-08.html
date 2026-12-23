@@ -10,7 +10,7 @@
         <ul>
             <li><strong>Right-half-plane zeros:</strong> Boost and flyback converters have RHP zeros that limit bandwidth</li>
             <li><strong>LC resonance:</strong> The output filter creates a double pole with potential 180° phase shift</li>
-            <li><strong>ESR zeros:</strong> Output capacitor ESR creates zeros that can help or hurt stability</li>
+            <li><strong>ESR zeros:</strong> A real capacitor has a small resistance inside it, called equivalent series resistance (ESR). It creates zeros that can help or hurt stability</li>
             <li><strong>Operating point dependence:</strong> Pole/zero locations vary with duty cycle and load</li>
         </ul>
     </div>
@@ -32,15 +32,23 @@
         <ul>
             <li><strong>LC resonance:</strong> f<sub>0</sub> = 1/(2π√(LC))</li>
             <li><strong>ESR zero:</strong> f<sub>z,ESR</sub> = 1/(2πR<sub>ESR</sub>C)</li>
-            <li><strong>Q factor:</strong> Q = R<sub>load</sub>√(C/L) (can be very high!)</li>
+            <li><strong>Q factor:</strong> 1/Q ≈ √(L/C)/R<sub>load</sub> + R<sub>ESR</sub>√(C/L), when R<sub>load</sub> is much larger than R<sub>ESR</sub>. The first term is damping from the load. The second is damping from the ESR. A light load means a large R<sub>load</sub>, which gives a higher Q. Even with no load, Q cannot rise above about √(L/C)/R<sub>ESR</sub></li>
         </ul>
+        <details class="qa"><summary>Where does Q come from?</summary>
+            <ol>
+                <li>Write \(R\) for the load and \(r\) for the ESR. The load is in parallel with C and its ESR. Together: \(Z = \dfrac{R(1 + srC)}{1 + s(R + r)C}\)</li>
+                <li>L and \(Z\) form a divider: \(H = \dfrac{Z}{Z + sL}\). Put \(Z\) in and tidy up: \(H = \dfrac{1 + srC}{D}\), where \(D = 1 + s\left(\frac{L}{R} + rC\right)\) \({}+ s^2LC\left(1 + \frac{r}{R}\right)\).</li>
+                <li>Compare \(D\) with \(1 + \dfrac{s}{Q\omega_0} + \dfrac{s^2}{\omega_0^2}\). This gives \(\omega_0 = \dfrac{1}{\sqrt{LC(1 + r/R)}}\) and \(Q = \dfrac{\sqrt{LC(1 + r/R)}}{L/R + rC}\). The plot below uses these exact forms.</li>
+                <li>When \(R\) is much larger than \(r\), this becomes \(\dfrac1Q \approx \dfrac{\sqrt{L/C}}{R} + r\sqrt{\dfrac{C}{L}}\).</li>
+            </ol>
+        </details>
     </div>
 
     <div class="warning-box">
         <h4>The LC Double-Pole Problem</h4>
         <p>At the LC resonance frequency:</p>
         <ul>
-            <li>The gain peaks by a factor of Q (Q can be 10-100!)</li>
+            <li>The gain at f<sub>0</sub> is about Q times its low-frequency value. A light load and a low ESR make this peak higher</li>
             <li>Phase drops by 180° very quickly</li>
             <li>Without proper compensation, this creates severe instability</li>
         </ul>
@@ -107,7 +115,7 @@
         <p>This cancels the -180° phase shift from the LC double pole</p>
 
         <p><strong>Step 3: Place Poles at High Frequency</strong></p>
-        <p>f<sub>p1</sub> = f<sub>z,ESR</sub> (cancel ESR zero if it causes gain peaking)</p>
+        <p>f<sub>p1</sub> = f<sub>z,ESR</sub>, or f<sub>sw</sub>/2 if that is lower</p>
         <p>f<sub>p2</sub> = f<sub>sw</sub>/2 (filter switching noise)</p>
 
         <p><strong>Step 4: Set Gain for Desired Crossover</strong></p>
@@ -148,7 +156,8 @@
         <button onclick="calcCompensation()">Calculate Compensator</button>
     </div>
     <div id="comp-result" class="result-box"></div>
-    <canvas id="comp-bode-canvas" width="700" height="400"></canvas>
+    <canvas id="comp-bode-canvas" width="700" height="280"></canvas>
+    <p>This curve assumes that the zeros cancel the power stage exactly. So changing f<sub>0</sub> does not move it. A real voltage-mode loop keeps a bump near f<sub>0</sub> when Q is above 0.5. The curve shows gain only. Switching delay costs phase, so you cannot see it here.</p>
 
     <h2>Right-Half-Plane Zero (Boost and Flyback)</h2>
     <p>Boost, buck-boost, and flyback converters have a fundamental bandwidth limitation: the right-half-plane zero.</p>
@@ -213,27 +222,32 @@
         <p>f<sub>z1</sub> = f<sub>z2</sub> = 7.3 kHz</p>
 
         <h4>Step 4: Place Compensator Poles</h4>
-        <p>First pole to cancel ESR zero (if needed) or at crossover: f<sub>p1</sub> = 50 kHz</p>
-        <p>Second pole at half switching frequency: f<sub>p2</sub> = 250 kHz</p>
+        <p>The ESR zero is at 318 kHz, above half the switching frequency. So put the first pole at f<sub>sw</sub>/2: f<sub>p1</sub> = 250 kHz</p>
+        <p>Second pole, also at half the switching frequency: f<sub>p2</sub> = 250 kHz</p>
 
         <h4>Step 5: Calculate Component Values</h4>
-        <p>Using standard Type III compensator topology:</p>
+        <p>The names match the Type III drawing above. The load is 1 Ω. The controller compares its error voltage with a rising ramp to set the duty cycle. We assume this PWM ramp is 1 V tall:</p>
         <ul>
             <li>Choose C1 = 1 nF (starting point)</li>
             <li>R2 = 1/(2π × f<sub>z1</sub> × C1) = 1/(2π × 7.3k × 1n) = 21.8 kΩ → use 22 kΩ</li>
-            <li>C2 = 1/(2π × R2 × f<sub>p1</sub>) = 1/(2π × 22k × 50k) = 145 pF → use 150 pF</li>
-            <li>R3 calculated for desired gain at crossover</li>
-            <li>C3 = 1/(2π × R3 × f<sub>z2</sub>)</li>
+            <li>C3 sets the second pole: C3 ≈ 1/(2π × R2 × f<sub>p2</sub>) = 1/(2π × 22k × 250k) = 29 pF → use 30 pF</li>
+            <li>R1 sets the gain. At 50 kHz the power stage has a gain of about 0.27, so the compensator must supply 1/0.27 = 3.7. That needs R1 ≈ 37.4 kΩ</li>
+            <li>R3 and C2 set both f<sub>z2</sub> and f<sub>p1</sub>, and f<sub>p1</sub>/f<sub>z2</sub> = (R1 + R3)/R3. So R3 = 37.4k/(34.2 − 1) ≈ 1.1 kΩ</li>
+            <li>C2 = 1/(2π × (R1 + R3) × f<sub>z2</sub>) ≈ 560 pF</li>
         </ul>
+
+        <h4>Step 6: Check the Phase Margin</h4>
+        <p>Add the phase of each part at 50 kHz: −90° (integrator) + 163° (two zeros) − 180° (LC) + 9° (ESR zero) − 11° − 11° (two poles) = −120°. The margin is 180° − 120° = 60°.</p>
+        <p>A pole at the crossover frequency always costs 45°. With f<sub>p1</sub> at 50 kHz the margin would be only 26°. The PWM also reacts a little late. That switching delay lowers the real margin. A 1 µs delay costs another 18° at 50 kHz.</p>
 
         <div class="formula-box" style="background: #1a3a1a;">
             <h4>Design Summary</h4>
             <table>
                 <tr><td>f<sub>z1</sub>, f<sub>z2</sub></td><td>7.3 kHz (at LC resonance)</td></tr>
-                <tr><td>f<sub>p1</sub></td><td>50 kHz (at crossover)</td></tr>
+                <tr><td>f<sub>p1</sub></td><td>250 kHz (f<sub>sw</sub>/2)</td></tr>
                 <tr><td>f<sub>p2</sub></td><td>250 kHz (f<sub>sw</sub>/2)</td></tr>
                 <tr><td>Crossover</td><td>50 kHz (f<sub>sw</sub>/10)</td></tr>
-                <tr><td>Phase Margin</td><td>~60° (verify in simulation)</td></tr>
+                <tr><td>Phase Margin</td><td>About 60° before switching delay (check it on hardware)</td></tr>
             </table>
         </div>
     </div>
@@ -270,11 +284,23 @@
             </tr>
             <tr>
                 <td>Instability at light load</td>
-                <td>Output pole moves to higher frequency</td>
+                <td>Output pole moves lower (current mode), or the LC peak grows (voltage mode)</td>
                 <td>Add minimum load or modify compensation</td>
             </tr>
         </tbody>
     </table>
+
+    <h2>The Supply That Rang After a Cost Cut</h2>
+    <p class="small">Invented example.</p>
+    <p>Imagine a 12 V to 5 V supply that passes every test. Then the purchasing team replaces its 100 µF electrolytic output capacitor with a 100 µF ceramic one. The ESR falls from 60 mΩ to 5 mΩ. The compensator was designed for the old capacitor, and nobody changed it.</p>
+    <p>The ESR zero moved from 27 kHz to 318 kHz. At the 50 kHz crossover it now adds 9° instead of 62°. Phase added at crossover is margin, so the loop lost 53° of margin. The output rings on every load step.</p>
+    <p>Nothing in the parts list looks wrong. An engineer asks for the loop measurement again whenever the output capacitor changes.</p>
+
+    <h3>Try it</h3>
+    <p><strong>1.</strong> A buck has L = 4.7 µH, C = 100 µF, ESR = 5 mΩ and a 1 Ω load. Find f<sub>0</sub> and Q. The load gets lighter, so its resistance rises to 10 Ω. What is Q now?</p>
+    <details class="qa"><summary>Check your answer</summary><p>f<sub>0</sub> = 7.3 kHz and √(L/C) = 0.217 Ω. With 1 Ω, 1/Q = 0.217 + 0.023 = 0.240, so Q = 4.2. With 10 Ω, 1/Q = 0.0217 + 0.0231 = 0.0448, so Q = 22. The ESR now does half of the damping.</p></details>
+    <p><strong>2.</strong> A loop crosses over at 40 kHz with 65° of margin. Someone adds a noise filter with one pole at 40 kHz. What is the new margin, roughly? Where should the pole go to cost only 10°?</p>
+    <details class="qa"><summary>Check your answer</summary><p>The pole costs 45° at its own frequency, so about 20° is left. The crossover also drops a little, which gives some back. For 10°, 40/f = tan(10°) = 0.176, so f = 227 kHz.</p></details>
 
     <h2>Exercises</h2>
     <div id="exercises-container">
@@ -316,9 +342,10 @@
             const Rload = AD.num('rload-buck');
 
             // Calculate key frequencies
-            const f0 = 1 / (2 * Math.PI * Math.sqrt(L * C));
+            const LCr = Math.sqrt(L * C * (1 + ESR / Rload));
+            const f0 = 1 / (2 * Math.PI * LCr);
             const fESR = 1 / (2 * Math.PI * ESR * C);
-            const Q = Rload * Math.sqrt(C / L);
+            const Q = LCr / (L / Rload + ESR * C);
 
             const w = buckCanvas.width, h = buckCanvas.height;
             const margin = { left: 60, right: 30, top: 30, bottom: 50 };
@@ -337,7 +364,7 @@
 
             const magTop = margin.top;
             const magBot = margin.top + plotH;
-            const dBMin = -60, dBMax = 40;
+            const dBMin = -60, dBMax = 80;
 
             function dBToY(dB) {
                 return magBot - (dB - dBMin) / (dBMax - dBMin) * plotH;
@@ -346,7 +373,7 @@
             // Grid
             buckCtx.strokeStyle = '#333';
             buckCtx.lineWidth = 1;
-            for (let dB = -60; dB <= 40; dB += 20) {
+            for (let dB = -60; dB <= 80; dB += 20) {
                 const y = dBToY(dB);
                 buckCtx.beginPath();
                 buckCtx.moveTo(margin.left, y);
@@ -529,15 +556,13 @@
                     result += '<br><strong>Type III Compensator Design:</strong><br>';
                     result += '• Zero 1: ' + AD.fmtUnit(f0, 'Hz') + ' (at LC resonance)<br>';
                     result += '• Zero 2: ' + AD.fmtUnit(f0, 'Hz') + ' (at LC resonance)<br>';
-                    result += '• Pole 1: ' + AD.fmtUnit(fc, 'Hz') + ' (at crossover)<br>';
+                    result += '• Pole 1: ' + AD.fmtUnit(Math.min(fESR, fsw/2), 'Hz') + ' (at the ESR zero or f<sub>sw</sub>/2, whichever is lower)<br>';
                     result += '• Pole 2: ' + AD.fmtUnit(fsw/2, 'Hz') + ' (at f<sub>sw</sub>/2)<br>';
                 } else {
                     // Type II compensator
                     result += '<br><strong>Type II Compensator Design:</strong><br>';
-                    // Output pole is at 1/(2πRloadC), approximate
-                    const fpout = f0 * 2; // Rough estimate
-                    result += '• Zero: ' + AD.fmtUnit(fpout, 'Hz') + ' (near output pole)<br>';
-                    result += '• Pole: ' + AD.fmtUnit(Math.min(fESR, fsw/2), 'Hz') + ' (at ESR zero or f<sub>sw</sub>/2)<br>';
+                    result += '• Zero: at the output pole, 1/(2πR<sub>load</sub>C)<br>';
+                    result += '• Pole: ' + AD.fmtUnit(Math.min(fESR, fsw/2), 'Hz') + ' (at the ESR zero or f<sub>sw</sub>/2, whichever is lower)<br>';
                 }
 
                 document.getElementById('comp-result').innerHTML = result;
@@ -546,7 +571,7 @@
                 const w = compCanvas.width, h = compCanvas.height;
                 const margin = { left: 60, right: 30, top: 30, bottom: 50 };
                 const plotW = w - margin.left - margin.right;
-                const plotH = (h - margin.top - margin.bottom - 20) / 2;
+                const plotH = h - margin.top - margin.bottom;
 
                 compCtx.fillStyle = '#0d1117';
                 compCtx.fillRect(0, 0, w, h);
@@ -589,33 +614,16 @@
                 compCtx.lineTo(w - margin.right, dBToY(0));
                 compCtx.stroke();
 
-                // Idealized loop gain (simplified)
+                // Loop gain when the zeros cancel the power stage exactly. What is left is
+                // the integrator, the ESR zero and the compensator's poles. Scaled to cross
+                // 0 dB at fc. Switching delay is left out.
+                const fp1 = Math.min(fESR, fsw / 2), fp2 = fsw / 2;
+                function shape(f) {
+                    const lag = (1 + (f / fp1) ** 2) * (mode === 'voltage' ? 1 + (f / fp2) ** 2 : 1);
+                    return (1 + (f / fESR) ** 2) / lag;
+                }
                 function loopGainMag(f) {
-                    // Start with integrator, gain set to cross at fc
-                    let gain = fc / f * 10; // Integrator + DC gain
-
-                    if (mode === 'voltage') {
-                        // LC double pole effect
-                        if (f > f0 / 2) {
-                            gain *= (f0 / f) ** 2;
-                        }
-                        // Type III zeros compensate (simplified)
-                        if (f > f0 / 10) {
-                            gain *= (f / f0) ** 2; // Two zeros at f0
-                        }
-                    } else {
-                        // Current mode - single pole
-                        if (f > f0) {
-                            gain *= f0 / f;
-                        }
-                    }
-
-                    // High frequency rolloff
-                    if (f > fsw / 4) {
-                        gain *= (fsw / 4 / f);
-                    }
-
-                    return 20 * Math.log10(Math.max(gain, 0.001));
+                    return 20 * Math.log10(fc / f) + 10 * Math.log10(shape(f) / shape(fc));
                 }
 
                 // Draw compensated loop gain

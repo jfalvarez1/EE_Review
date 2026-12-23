@@ -298,19 +298,21 @@ const AD = (() => {
     // A box that asks for mA must take "8", "8 mA", "0.008 A" and "8000 µA".
     // parseNumValue alone turns "8 mA" into 0.008, which is right for a
     // calculator that works in amps and wrong for a box that works in mA.
-    const ANSWER_UNITS = ['Ω', 'Hz', 'V', 'A', 'W', 'VA', 'F', 'H', 's', 'S', 'J', 'C', 'm', 'g', 'T', 'Wh', 'Ah'];
+    const ANSWER_UNITS = ['Ω', 'Hz', 'V', 'A', 'W', 'VA', 'F', 'H', 's', 'S', 'J', 'C', 'm', 'g', 'T', 'Wh', 'Ah', 'b/s'];
 
     // Phones drop the capitals: "5 v", "0.008 a". A letter that is also a
     // prefix or another unit (f, h, c, s) keeps its case.
     const LOOSE_UNITS = { v: 'V', a: 'A', w: 'W', j: 'J', hz: 'Hz', HZ: 'Hz', va: 'VA', wh: 'Wh', ah: 'Ah' };
 
-    const UNIT_WORDS = [[/volts?$/i, 'V'], [/amp(ere)?s?$/i, 'A'], [/watts?$/i, 'W'], [/hertz$/i, 'Hz'], [/farads?$/i, 'F'], [/henr(y|ies|ys)$/i, 'H'],
+    const UNIT_WORDS = [[/bytes?$/i, 'B'], [/sec(onds?)?$/i, 's'], [/volts?$/i, 'V'], [/amp(ere)?s?$/i, 'A'], [/watts?$/i, 'W'], [/hertz$/i, 'Hz'], [/farads?$/i, 'F'], [/henr(y|ies|ys)$/i, 'H'],
         [/^milli(?=.)/i, 'm'], [/^micro(?=.)/i, 'u'], [/^nano(?=.)/i, 'n'], [/^pico(?=.)/i, 'p'], [/^kilo(?=.)/i, 'k'], [/^mega(?=.)/i, 'M'], [/^giga(?=.)/i, 'G']];
 
     function tidyUnit(unit) {
-        return UNIT_WORDS.reduce((u, [word, symbol]) => u.replace(word, symbol), String(unit || '').trim()).replace(/[\u00b5\u03bc]/g, 'u').replace(/\u2126|ohms?/gi, 'Ω')
-            .replace(/[\s\u00b0]/g, '').replace(/^x$/i, '×').replace(/^v\/v$/i, 'V/V').replace(/^mhz$/, 'MHz')
-            .replace(/^K(?=\/)/, 'C').replace(/^K(?=.)/, 'k').replace(/A\/V$/, 'S').replace(/sec(onds?)?$/, 's');
+        const plain = part => UNIT_WORDS.reduce((u, [word, symbol]) => u.replace(word, symbol), part.trim());
+        return String(unit || '').split(/\sper\s|\//i).map(plain).join('/').replace(/[\u00b5\u03bc]/g, 'u').replace(/\u2126|ohms?/gi, 'Ω')
+            .replace(/[\s\u00b0]/g, '').replace(/deg(rees?)?(?=[CF]?$)/i, '')
+            .replace(/(bps|bits?\/s)$/i, 'b/s').replace(/^mb\/s$/, 'Mb/s').replace(/^x$/i, '×').replace(/^v\/v$/i, 'V/V').replace(/^mhz$/, 'MHz')
+            .replace(/^K(?=\/)/, 'C').replace(/^K(?=.)/, 'k').replace(/A\/V$/, 'S');
     }
 
     // "kHz" is [1000, 'Hz']. Null when the unit is not a prefix on a known unit.
@@ -337,7 +339,8 @@ const AD = (() => {
         const value = Number(typed[1]);
         const got = tidyUnit(typed[2]);
         const wanted = [tidyUnit(unit), tidyUnit(String(unit || '').trim().split(/\s+/)[0])];
-        const same = w => w === got || (w && w[0] === got[0] && w.toLowerCase() === got.toLowerCase());
+        // A byte is 8 bits, so MB/s is never Mb/s.
+        const same = w => w === got || (w && !/b\/s$/i.test(w) && w[0] === got[0] && w.toLowerCase() === got.toLowerCase());
         if (!got || wanted.some(same)) return [value];
         const from = unitParts(got), to = unitParts(wanted[1]);
         if (from && to && from[1].toLowerCase() === to[1].toLowerCase()) return [value * from[0] / to[0]];

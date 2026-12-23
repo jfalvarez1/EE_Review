@@ -31,6 +31,16 @@
 
     <div class="card">
         <h3>Interactive: Filter Design Calculator</h3>
+        <p>The sliders use these names:</p>
+        <ul>
+            <li><strong>L, C</strong>: the filter inductor and the output capacitor</li>
+            <li><strong>DCR</strong>: the resistance of the inductor's wire</li>
+            <li><strong>ESR</strong>: the small resistance inside a real capacitor</li>
+            <li><strong>fc</strong>: corner frequency. It is the frequency where L and C resonate. On this page it is not the −3 dB point</li>
+            <li><strong>Q</strong>: quality factor. A high Q means a tall peak and long ringing</li>
+            <li><strong>fz</strong>: ESR zero. Above it the capacitor acts like its ESR, so the filter improves more slowly</li>
+            <li><strong>fsw</strong>: switching frequency of the converter</li>
+        </ul>
 
         <div class="controls">
             <div class="c3">
@@ -111,7 +121,7 @@
             </tr>
             <tr>
                 <td>π filter (CLC)</td>
-                <td>-60dB/decade</td>
+                <td>-60dB/decade if the source has impedance</td>
                 <td>2C, L</td>
                 <td>High attenuation</td>
             </tr>
@@ -137,37 +147,70 @@ LC Filter Corner Frequency:
     fc = 1 / (2π × √(L × C))
 
 Filter Attenuation at fsw:
-    Atten(dB) = 40 × log10(fsw / fc)  ; Above resonance
+    Well above fc, but below the ESR zero:
+        Atten(dB) ≈ 40 × log10(fsw / fc)
+    Above the ESR zero:
+        Atten(dB) ≈ 40 × log10(fz / fc)
+                    + 20 × log10(fsw / fz)
 
-Quality Factor:
+Quality Factor (no load connected):
     Q = (1/R) × √(L/C)
     R = DCR + ESR
 
-    Q > 1: Peaking at resonance (can cause instability!)
-    Q = 0.707: Critically damped (Butterworth)
+    Q > 0.5: Underdamped. The output
+             rings after a step.
+    Q = 0.5: Critically damped. No ringing.
     Q < 0.5: Overdamped (slow response)
+
+    Q = 0.707: Butterworth poles, still
+               underdamped. With very little
+               ESR the gain is flattest and a
+               step overshoots by 4.3%.
+    Q > 0.707: Gain peaks near fc
+               (1.25 dB at Q = 1).
 
 ESR Zero Frequency:
     fz = 1 / (2π × ESR × C)
 
-    This limits high-freq attenuation!
+    This limits high-freq attenuation
+    and adds step overshoot.
 
-Damping Resistor:
-    For Q = 1: Rd = √(L/C)
+Two ways to damp:
+    In series:  total R = √(L/C) gives Q = 1.
+                Simple, but the load current
+                flows through it and makes heat.
+    Rd and Cd:  put Rd = √(L/C) in series with
+                Cd ≥ 5 × C, then connect the
+                pair across C. Cd blocks DC,
+                so Rd wastes very little.
 
-Capacitor Current (ripple):
-    Ic_rms = Vripple / (ESR × √2)
+Capacitor Current (triangular ripple,
+peak-to-peak values):
+    Ic_rms = IL_ripple / √12
 
 Output Ripple:
     Vripple ≈ IL_ripple × ESR  ; If ESR dominates
     Vripple ≈ IL_ripple / (8 × fsw × C)  ; If C dominates
         </pre>
+        <p>The Rd and Cd branch is described in TI's application note <a href="https://www.ti.com/lit/pdf/slvafe0" target="_blank" rel="noopener">SLVAFE0</a>.</p>
+        <details class="qa"><summary>Where do fc, Q and fz come from?</summary>
+            <ol>
+                <li>L and its DCR are in series. Their impedance is \(sL + R_{DCR}\). Here \(s = j2\pi f\).</li>
+                <li>C and its ESR are in series to ground. Their impedance is \(R_{ESR} + \frac{1}{sC}\).</li>
+                <li>The output is a voltage divider: \(H = \dfrac{R_{ESR} + \frac{1}{sC}}{sL + R_{DCR} + R_{ESR} + \frac{1}{sC}}\)</li>
+                <li>Multiply top and bottom by \(sC\), and write \(R\) for DCR plus ESR: \(H = \dfrac{1 + sR_{ESR}C}{1 + sRC + s^2LC}\)</li>
+                <li>Compare the bottom with the standard form \(1 + \dfrac{s}{Q\omega_0} + \dfrac{s^2}{\omega_0^2}\), where \(\omega_0 = 2\pi f_c\). The last term gives \(f_c = \dfrac{1}{2\pi\sqrt{LC}}\).</li>
+                <li>The middle term gives \(RC = \dfrac{1}{Q\omega_0}\), so \(Q = \dfrac{1}{R}\sqrt{\dfrac{L}{C}}\).</li>
+                <li>The top starts to grow where the ESR equals the capacitor's own impedance. That is the ESR zero: \(f_z = \dfrac{1}{2\pi R_{ESR}C}\).</li>
+            </ol>
+        </details>
     </div>
 
     <div class="card">
         <h3>Filter Schematic</h3>
         <div id="filt-schematic"></div>
-        <p>Follow the switching ripple from left to right. C1 returns current locally. L opposes changing current into C2 and the load. Include the impedance of the source and load when predicting peaking. The simple LC estimate below treats the first node as a stiff source.</p>
+        <p>Follow the switching ripple from left to right. C1 returns current locally. L opposes changing current into C2 and the load. Include the impedance of the source and load when predicting peaking.</p>
+        <p>In the calculator above, L is this inductor and C is C2. C1 is left out, because an ideal source holds the first node steady with or without it. The load is left out too. A resistor as the load lowers the peak a little. A switching converter does the opposite. When its input voltage falls it draws more current, and that takes damping away.</p>
         <details class="qa"><summary>Can a bead replace L?</summary><p>A bead has frequency-dependent loss and bias-dependent impedance. Check impedance at operating current and look for resonance with C2. Model capacitor series resistance in series with its ideal capacitance. See <a href="https://www.analog.com/media/en/technical-documentation/application-notes/AN-1368.pdf" target="_blank" rel="noopener">Analog Devices AN-1368</a>.</p></details>
     </div>
 
@@ -186,9 +229,9 @@ Output Ripple:
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
                 <tbody>
                     <tr><td class="mono">Vsw</td><td>Voltage source</td><td>pulse 4.90&nbsp;V to 5.10&nbsp;V, period 1&nbsp;&micro;s</td><td>from <span class="mono">in</span> to ground</td></tr>
-                    <tr><td class="mono">L1</td><td>Inductor</td><td>10&nbsp;&micro;H</td><td>between <span class="mono">in</span> and <span class="mono">out</span></td></tr>
-                    <tr><td class="mono">Rl</td><td>Resistor</td><td>20&nbsp;m&Omega;</td><td>between <span class="mono">in</span> and <span class="mono">out</span></td></tr>
-                    <tr><td class="mono">C1</td><td>Capacitor</td><td>100&nbsp;&micro;F</td><td>between <span class="mono">out</span> and <span class="mono">cap_esr</span></td></tr>
+                    <tr><td class="mono">L1</td><td>Inductor</td><td>10&nbsp;&micro;H</td><td>between <span class="mono">in</span> and <span class="mono">lx</span></td></tr>
+                    <tr><td class="mono">Rl</td><td>Resistor</td><td>20&nbsp;m&Omega; (the inductor's DCR)</td><td>between <span class="mono">lx</span> and <span class="mono">out</span></td></tr>
+                    <tr><td class="mono">C2</td><td>Capacitor</td><td>100&nbsp;&micro;F</td><td>between <span class="mono">out</span> and <span class="mono">cap_esr</span></td></tr>
                     <tr><td class="mono">Resr</td><td>Resistor</td><td>50&nbsp;m&Omega;</td><td>between <span class="mono">cap_esr</span> and ground</td></tr>
                     <tr><td class="mono">Rload</td><td>Resistor</td><td>5&nbsp;&Omega;</td><td>between <span class="mono">out</span> and ground</td></tr>
                     <tr><td class="mono">Vac</td><td>Voltage source</td><td>AC 1&nbsp;V for a frequency sweep</td><td>from <span class="mono">in</span> to ground</td></tr>
@@ -196,12 +239,29 @@ Output Ripple:
             </table>
         </div>
 
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 100&nbsp;&micro;s in steps of 100&nbsp;ns; then an <strong>AC sweep</strong> from 100&nbsp;Hz to 10&nbsp;MHz.</p>
+        <p>C1 from the drawing is not needed here, because the source is ideal. The calculator shows Q = 4.52 with no load. The 5&nbsp;&Omega; load here lowers Q to 3.53.</p>
+        <p><strong>Use one source at a time.</strong> Remove Vac for the transient run. Remove Vsw for the sweep.</p>
+        <p><strong>What to run:</strong> a <strong>transient run</strong> of 2.5&nbsp;ms in steps of 100&nbsp;ns. Read the ripple in the last few microseconds, after the start-up ringing has faded. It is only about 0.25&nbsp;mV. Then run an <strong>AC sweep</strong> from 100&nbsp;Hz to 10&nbsp;MHz.</p>
         <p><strong>What to watch:</strong> <span class="mono">V(out)</span>, <span class="mono">V(in)</span>.</p>
 
         <p>Then change one thing at a time and predict the result before you run
         it. A simulator is only worth the time if you are checking an answer you
         already have &mdash; otherwise it is a very slow way of being surprised.</p>
+    </div>
+
+    <div class="card">
+        <h3>Where this bites: plugging in a 24 V board</h3>
+        <p class="small">Invented example.</p>
+        <p>An industrial controller takes 24 V through a filter with L = 4.7 µH and a ceramic C = 22 µF. The ESR is 3 mΩ and the DCR is 15 mΩ. Then fc is 15.7 kHz and Q is about 26.</p>
+        <p>Suppose the board is plugged in while the 24 V supply is already on. That is a step. With almost no damping, an LC filter overshoots to nearly twice the step, here about 47 V. The converter behind the filter is rated for 36 V, so it fails, although the supply never left 24 V.</p>
+        <p>The fix is the Rd and Cd branch from above: 0.47 Ω in series with 120 µF, across C. In a simple model the first peak drops to about 31 V. A designer still checks the real peak on the bench, because the supply cable adds its own inductance.</p>
+        <p>The branch matters after start-up too. A converter drawing 24 W cuts this filter's damping in half, so the Q without the branch goes from 26 to about 51. Near 49 W the filter can oscillate by itself.</p>
+
+        <h4>Try it</h4>
+        <p><strong>1. Read the filter.</strong> L = 4.7 µH, C = 47 µF, ESR = 10 mΩ, DCR = 15 mΩ, no load. Find fc and Q. Does the output ring after a step? Does the gain peak?</p>
+        <details class="qa"><summary>Check your answer</summary><p>√(LC) = 14.86 µs, so fc = 10.7 kHz. √(L/C) = 0.316 Ω and R = 25 mΩ, so Q = 12.6. Q is above 0.5, so it rings. Q is above 0.707, so the gain peaks. The peak is about Q, or 22 dB. The plot on this page stops at +20 dB, so the top is cut off.</p></details>
+        <p><strong>2. Damp it two ways.</strong> Use the filter from question 1. Its load draws 3 A. (a) How much resistance must you add in series with L for Q = 0.707? How much heat does the path from input to output then make? (b) What Rd and Cd would you use instead?</p>
+        <details class="qa"><summary>Check your answer</summary><p>(a) Total R = 0.316/0.707 = 0.447 Ω. DCR and ESR already give 0.025 Ω, so add 0.422 Ω. The load current flows through the added part and the DCR, but not through the ESR. The drop is 3 × (0.422 + 0.015) = 1.31 V, which makes 3.9 W of heat. (b) Rd = 0.316 Ω, so use the standard 0.33 Ω. Cd must be at least 5 × 47 = 235 µF, so use 270 µF. No steady current flows in Rd.</p></details>
     </div>
 
     <div class="card">
@@ -244,21 +304,17 @@ Output Ripple:
         const R_total = DCR + ESR;
         const Q = (1 / R_total) * Math.sqrt(L / C);
 
-        // Attenuation at fsw
-        let atten_dB;
-        if (fsw > fc) {
-            if (fsw > fz) {
-                // Above ESR zero - only -20dB/decade
-                atten_dB = 40 * Math.log10(fz / fc) + 20 * Math.log10(fsw / fz);
-            } else {
-                atten_dB = 40 * Math.log10(fsw / fc);
-            }
-        } else {
-            atten_dB = 0;
-        }
+        // One gain formula for the curve and the readout, in dB:
+        // H(s) = (1 + s/wz) / (1 + s/(Q*w0) + (s/w0)^2)
+        const gain_dB = f => {
+            const x = f / fc;
+            return 10 * Math.log10(1 + (f / fz) ** 2)
+                 - 10 * Math.log10((1 - x * x) ** 2 + (x / Q) ** 2);
+        };
+        const atten_dB = -gain_dB(fsw);
 
         document.getElementById('filt-fc').textContent = AD.formatValue(fc, 'Hz');
-        document.getElementById('filt-atten').textContent = atten_dB.toFixed(1) + 'dB';
+        document.getElementById('filt-atten').textContent = atten_dB.toFixed(1) + 'dB' + (atten_dB < 0 ? ' (amplifies)' : '');
         document.getElementById('filt-q').textContent = Q.toFixed(2);
         document.getElementById('filt-zero').textContent = AD.formatValue(fz, 'Hz');
 
@@ -333,31 +389,8 @@ Output Ripple:
             const logF = (i / plotW) * decades;
             const f = fMin * Math.pow(10, logF);
 
-            // Calculate transfer function magnitude
-            const w = 2 * Math.PI * f;
-            const wc = 2 * Math.PI * fc;
-            const wz = 2 * Math.PI * fz;
-
-            // H(s) = 1 / (1 + s/wz) / (1 + s/(Q*wc) + (s/wc)²)
-            // Simplified: at low freq = 0dB, at high freq = -40dB/dec until ESR zero
-            let mag_dB;
-
-            if (f < fc * 0.1) {
-                mag_dB = 0;
-            } else if (f < fc) {
-                // Approaching resonance
-                const ratio = f / fc;
-                mag_dB = 20 * Math.log10(1 / Math.sqrt((1 - ratio*ratio)**2 + (ratio/Q)**2));
-            } else if (f < fz) {
-                // Between fc and fz: -40dB/decade
-                mag_dB = 20 * Math.log10(Q) - 40 * Math.log10(f / fc);
-            } else {
-                // Above ESR zero: -20dB/decade
-                mag_dB = 20 * Math.log10(Q) - 40 * Math.log10(fz / fc) - 20 * Math.log10(f / fz);
-            }
-
-            // Clamp
-            mag_dB = Math.max(magMin, Math.min(magMax, mag_dB));
+            // Keep the curve inside the axes
+            const mag_dB = Math.max(magMin, Math.min(magMax, gain_dB(f)));
 
             const y = mT + ((magMax - mag_dB) / (magMax - magMin)) * plotH;
 
@@ -479,12 +512,12 @@ Output Ripple:
                 {
                     question: 'LC filter: L=22µH, C=100µF. What is the corner frequency?',
                     answer: '3.4kHz',
-                    solution: 'fc = 1/(2π√(LC)) = 1/(2π√(22µ × 100µ)) = 1/(2π × 1.48m) = 3.4kHz'
+                    solution: 'fc = 1/(2π√(LC)) = 1/(2π√(22µ × 100µ)) = 1/(2π × 46.9µ) = 3.4kHz'
                 },
                 {
                     question: 'The above filter at fsw=500kHz. Expected attenuation?',
-                    answer: '~86dB',
-                    solution: 'Atten = 40 × log10(fsw/fc) = 40 × log10(500k/3.4k) = 40 × 2.17 = 86.8dB (if no ESR zero)'
+                    answer: '~87dB',
+                    solution: 'Atten = 40 × log10(fsw/fc) = 40 × log10(500k/3.4k) = 40 × 2.17 = 86.7dB (if no ESR zero)'
                 },
                 {
                     question: 'Capacitor is 100µF with 50mΩ ESR. At what frequency does ESR dominate?',

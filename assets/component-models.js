@@ -1997,7 +1997,7 @@ const ComponentModels = (() => {
         equations: [
             { name: 'Non-inverting gain', expr: 'Av = 1 + Rf/Rg' },
             { name: 'Inverting gain', expr: 'Av = -Rf/Rin' },
-            { name: 'Closed-loop bandwidth', expr: 'f = GBW / Av' },
+            { name: 'Closed-loop bandwidth', expr: 'f = GBW / (1 + Rf/Rg)' },
             { name: 'Slew limit', expr: 'fmax = SR / (2 pi Vpk)' },
             { name: 'Offset referred to output', expr: 'Vout_err = Vos (1 + Rf/Rg) + Ib Rf' }
         ],

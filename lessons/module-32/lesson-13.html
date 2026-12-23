@@ -1,0 +1,123 @@
+<div class="lesson-content" data-module="32" data-lesson="13">
+    <div class="card">
+        <h2>Will the code finish in time?</h2>
+        <p>One processor runs two jobs. A control loop runs every 10 ms and a display update runs every 15 ms. Each needs 5 ms. The processor is busy 5/10 + 5/15 = 83% of the time, so there is room to spare. Can the display still miss its deadline?</p>
+        <p>Give each job, or <strong>task</strong>, a priority. When the control loop becomes ready, it interrupts the display. The display waits, then carries on where it stopped. This is called <strong>preemption</strong>. The display must finish before its next turn, 15 ms after it became ready.</p>
+        <section class="response-lab" data-clear-navigation aria-label="Change the run times and find the moment the slow task misses its deadline">
+            <div class="lab-header">Calculated example · Two tasks on one processor<button type="button" id="study-32-13-reset">Reset</button></div>
+            <ul>
+                <li><strong>Top row:</strong> the fast task. It is ready at 0, 10 and 20 ms and always runs first. Each small block is 1 ms.</li>
+                <li><strong>Lower row:</strong> the slow task. It is ready at 0 and 15 ms and gets only the time that is left.</li>
+                <li><strong>Gold line:</strong> the deadline of the first slow run, at 15 ms.</li>
+                <li><strong>Red blocks:</strong> work of the first slow run that is done too late. Green blocks after the gold line belong to the second run.</li>
+            </ul>
+            <div class="lab-drawing" id="study-32-13-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-32-13-a">Run time of the fast task (ms)</label><output class="range-value" id="study-32-13-a-val" for="study-32-13-a">5</output>
+                    <input type="range" id="study-32-13-a" min="1" max="7" step="1" value="5"></div>
+                <div><label for="study-32-13-b">Run time of the slow task (ms)</label><output class="range-value" id="study-32-13-b-val" for="study-32-13-b">5</output>
+                    <input type="range" id="study-32-13-b" min="1" max="9" step="1" value="5"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-32-13-result"></p>
+            <p><strong>Try it.</strong> Leave the fast task at 5 ms. Raise the slow task to 6 ms. The processor is now 90% busy. Will the slow task finish in time?</p>
+            <details><summary>Check your prediction</summary><p>No. At 5 ms it ended at 10 ms, so it was safe. At 6 ms it gets 5 ms before the fast task returns at 10 ms. The last 1 ms has to wait until 15 ms, so it ends at 16 ms. It is 1 ms late, although 10% of the time is free.</p></details>
+            <details><summary>What would make it fit?</summary><p>Shorten either task by 1 ms. Or give the slow task a longer period. A faster processor also works, but only if the code really runs faster on it. The card about caches below shows why it may not.</p></details>
+        </section>
+    </div>
+    <div class="card">
+        <h3>Find the worst finish time</h3>
+        <p>The worst case is when all tasks become ready together. Let R be the time when the slow task ends. Count the work that must be done by then. Its own run time is C₂. The fast task has the run time C₁ and the period T₁. It adds C₁ each time it returns:</p>
+        <p class="mono">R = C₂ + ⌈R / T₁⌉ × C₁</p>
+        <p>The brackets ⌈ ⌉ mean "round up". R is on both sides, so start with R = C₂ and repeat until it stops changing. For C₁ = 5 and C₂ = 6:</p>
+        <table><thead><tr><th>Try R (ms)</th><th>Fast runs, R/10 rounded up</th><th>New R (ms)</th></tr></thead>
+            <tbody><tr><td>6</td><td>1</td><td>6 + 1 × 5 = 11</td></tr>
+            <tr><td>11</td><td>2</td><td>6 + 2 × 5 = 16</td></tr>
+            <tr><td>16</td><td>2</td><td>6 + 2 × 5 = 16</td></tr></tbody></table>
+        <p>It settles at 16 ms. The deadline is 15 ms, so it fails. With more tasks, add one such term for every task of higher priority.</p>
+        <p><strong>Which task goes first?</strong> With fixed priorities, give the shortest period the highest priority. This is called <strong>rate monotonic</strong>. If any fixed order works, this one does.</p>
+        <p>There is also a quick test. Add up run time ÷ period for all n tasks. If the sum is no more than n(2<sup>1/n</sup> − 1), every deadline is met. That is 82.8% for two tasks and drops toward 69% for many. The two tasks at the top of the page use 83.3%, so this test cannot promise that they fit. They do fit. Above the limit, calculate R.</p>
+        <p><strong>Holds when</strong> one processor runs tasks that do not wait for each other, each deadline equals the period, and switching tasks takes no time. If a slow task holds something that a fast task needs, add the longest such wait to R.</p>
+    </div>
+    <div class="card">
+        <h3>Why the same code takes a different time</h3>
+        <p>A processor is much faster than its main memory. A <strong>cache</strong> is a small, fast memory between them. It keeps copies of data that was used lately and of its neighbors. If the data is there, it is a <strong>hit</strong>. If not, it is a <strong>miss</strong>, and the processor waits for the main memory.</p>
+        <p class="mono">average time = hit time + miss rate × extra time per miss</p>
+        <p>Say a hit takes 1 ns and a miss costs 80 ns more. If 5% of the reads miss, the average is 1 + 0.05 × 80 = <strong>5 ns</strong>. Lower the misses to 2% and it is 2.6 ns. The processor did not change, yet memory is nearly twice as fast.</p>
+        <p>The order of your loops matters. A cache loads a whole block at a time, often 64 bytes. That is 16 numbers of 4 bytes. Read a large table in the order it is stored and one read in 16 misses. Jump a full row each time and every read may miss.</p>
+        <p>For a deadline, the average is not enough. The first run after a task switch can miss far more often. Measure the longest time under the worst conditions you can create, and add margin. Some controllers let you lock critical code into fast memory.</p>
+    </div>
+    <div class="card">
+        <h3>How run time grows</h3>
+        <p>Your code handles 1,000 samples in 2 ms. How long will it take for 10,000? It depends on how the work grows. <strong>Big O</strong> names that growth and leaves out the constants.</p>
+        <table><thead><tr><th>Growth</th><th>Example</th><th>1,000 samples</th><th>10,000 samples</th></tr></thead>
+            <tbody><tr><td>O(log n)</td><td>Search a sorted list by halving it</td><td>2 ms</td><td>2.7 ms</td></tr>
+            <tr><td>O(n)</td><td>Add up all samples</td><td>2 ms</td><td>20 ms</td></tr>
+            <tr><td>O(n log n)</td><td>Fast Fourier transform (FFT)</td><td>2 ms</td><td>27 ms</td></tr>
+            <tr><td>O(n²)</td><td>Compare each sample with every other</td><td>2 ms</td><td>200 ms</td></tr></tbody></table>
+        <p>The times in the last column scale each example from the same 2 ms. For O(log n) that is 2 × log 10,000/log 1,000 = 2 × 4/3 = 2.7 ms. They assume that everything still fits in the cache. Big O says how a method grows. It does not say which one is faster for a short list.</p>
+    </div>
+    <div class="card">
+        <h3>FE practice</h3>
+        <div id="study-32-13-fe"></div>
+        <h3>PE practice · Computer Engineering</h3>
+        <div id="study-32-13-pe"></div>
+        <p>Original practice for the Fundamentals of Engineering (FE) and Principles and Practice of Engineering (PE) exams.</p>
+    </div>
+    <div class="card">
+        <h3>Interview practice</h3>
+        <details><summary>A control task overruns about once a day. The average load is 60%. How do you find the cause?</summary><p>The average hides the worst case, so I record the start and end time of every run. I toggle a pin or use a trace, and trigger on a run that is too long. Then I look at what else ran just before it. Usual causes are a burst of interrupts, a task that holds a shared resource or a rare path through the code.</p></details>
+        <details><summary>A high-priority task waits while a middle one runs. How is that possible?</summary><p>A low-priority task holds a lock that the high one needs. The middle task interrupts the low one, so the lock is not released. This is priority inversion. With priority inheritance, the low task borrows the high priority until it lets go. I also keep the locked section short.</p></details>
+        <h3>Further study</h3>
+        <p>Compare with the fixed scan of a controller in <a href="#module-32/lesson-9">Motor control, ladder logic and PLC scans</a>.</p>
+        <p><a href="https://www.student.cs.uwaterloo.ca/~cs452/F23/lectures/lec17.html" target="_blank" rel="noopener noreferrer">University of Waterloo CS 452 · Rate monotonic scheduling</a> · <a href="https://www.math.unipd.it/~tullio/RTS/2015/A6.pdf" target="_blank" rel="noopener noreferrer">University of Padua · Response time analysis</a> · <a href="https://ocw.mit.edu/courses/6-004-computation-structures-spring-2017/e3780374f88b6201126fccda717635f7_caches_worksheet.pdf" target="_blank" rel="noopener noreferrer">MIT 6.004 · Caches and average access time</a></p>
+    </div>
+</div>
+
+<script>
+(function(){
+    EngineeringLab("study-32-13",(fast,slow,g)=>{
+        const T1=10,T2=15,end=25,red='#ff8a8a',at=t=>52+t*11.6;
+        // One entry per millisecond: which task has the processor. The fast task always goes first.
+        const left=[0,0],run=[],lateFrom=T2;
+        let first=0,done=0;
+        for(let t=0;t<end;t++){
+            if(t%T1===0)left[0]+=fast;
+            if(t%T2===0)left[1]+=slow;
+            if(left[0]>0){left[0]--;run.push(0);}
+            else if(left[1]>0){left[1]--;run.push(1);if(!done&&++first===slow)done=t+1;}
+            else run.push(-1);
+        }
+        const load=100*(fast/T1+slow/T2),ok=done>0&&done<=T2;
+        let blocks='',count=0;
+        run.forEach((who,t)=>{
+            if(who===0)blocks+=g.rect(at(t),40,11.6,34,'#17405c',g.blue);
+            if(who===1){count++;blocks+=g.rect(at(t),100,11.6,34,count<=slow&&t>=lateFrom?'#5c2430':'#1d4a3a',count<=slow&&t>=lateFrom?red:g.green);}
+        });
+        const svg=[0,5,10,15,20,25].map(t=>g.line(at(t),30,at(t),148,g.grid,1)+g.text(at(t),166,t,g.ink,'middle',14)).join('')
+            +g.text(4,62,'Fast',g.ink,'start',15)+g.text(4,122,'Slow',g.ink,'start',15)+blocks
+            +g.line(at(T2),22,at(T2),148,g.gold,2)+g.text(at(T2),15,'deadline',g.gold,'middle',14)
+            +g.text(at(12.5),192,'Time (ms)',g.ink,'middle',15);
+        const verdict=ok?'The slow task ends at '+done+' ms, in time.':done?'The slow task ends at '+done+' ms, too late.':'The slow task has not finished after 25 ms.';
+        return [svg,'Processor '+load.toFixed(1)+'% busy · '+verdict,[load,ok?done:0]];
+    },'Two tasks on one processor');
+
+    new ExerciseWidget("study-32-13-fe",{
+        "id":"study-32-13-fe",
+        "question":"A cache answers in 2 ns. On a miss, the main memory takes 60 ns more. If 4% of the reads miss, what is the average read time?",
+        "expected":4.4,
+        "unit":"ns",
+        "hint":"Every read pays the hit time. Only the misses pay the extra time.",
+        "solution":"2 + 0.04 × 60 = 4.4 ns.",
+        "tolerance":0.005
+    });
+    new ExerciseWidget("study-32-13-pe",{
+        "id":"study-32-13-pe",
+        "question":"Three tasks have the run times 2, 3 and 5 ms and the periods 8, 12 and 24 ms. The shortest period has the highest priority and all tasks start together. What is the worst finish time of the slowest task?",
+        "expected":12,
+        "unit":"ms",
+        "hint":"Start with R = 5 ms. Add 2 ms for every 8 ms and 3 ms for every 12 ms that R covers, rounded up.",
+        "solution":"R = 5 gives 5 + 1 × 2 + 1 × 3 = 10. R = 10 gives 5 + 2 × 2 + 1 × 3 = 12. R = 12 gives 5 + 2 × 2 + 1 × 3 = 12. It settles at 12 ms, inside the 24 ms period.",
+        "tolerance":0.005
+    });
+})();
+</script>
