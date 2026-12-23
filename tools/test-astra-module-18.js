@@ -211,7 +211,10 @@ for (let n=1; n<=10; ++n) {
             }
         }
         if (n===4) {
-            assert.match(html,/key: "opamp"/);
+            const {render}=require('./test-diagram-geometry'),{paths}=require('./drawn-circuit');
+            const driver=[...render('lessons/module-18/lesson-04.html',undefined,true).figures.values()].filter(f=>f.spec&&f.spec.title==='Non-inverting audio driver');
+            assert.equal(driver.length,1);
+            assert.equal(paths(driver[0]),'+12.vcc opamp.vcc | 10.a 5.b opamp.in_neg | 10.b Out.a opamp.out | 5.a ground.gnd | In.a opamp.in_pos | opamp.vee −12.vee');
             assert.match(html,/Use one solid ground plane and keep load current away from the DAC reference/);
             set('dac-rload',32); check('power',125);
         }

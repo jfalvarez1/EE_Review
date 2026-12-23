@@ -58,8 +58,8 @@ function shorted(figure) {
 }
 
 const pair = p => { const t = p.terminals || {}, k = Object.keys(t); return t.in_pos && t.in_neg ? [t.in_pos, t.in_neg] : k.length === 2 ? [t[k[0]], t[k[1]]] : null; };
-/** The pins of a part that must not share a net: a pair, or every two contacts of a changeover switch. */
-const apart = p => { const t = p.terminals || {}; return p.type === 'switch_spdt' ? [[t.common, t.no], [t.common, t.nc], [t.no, t.nc]] : pair(p) ? [pair(p)] : []; };
+/** The pins of a part that must not share a net: a pair, or every two contacts of a changeover switch. A busbar is one conductor, so its ends do. */
+const apart = p => { const t = p.terminals || {}; return p.type === 'busbar' ? [] : p.type === 'switch_spdt' ? [[t.common, t.no], [t.common, t.nc], [t.no, t.nc]] : pair(p) ? [pair(p)] : []; };
 /** Parts that a wire bypasses: op amps with joined inputs, two-pin parts with both ends on one net, joined contacts. */
 function bypassed(figure) {
     const net = netsOf(figure);
@@ -86,6 +86,8 @@ function connections(figure, names) {
 }
 
 const register = require('./fixtures/transistor-drawings.json');
+// What the sweep read when it was last reviewed. Raise these when lessons gain circuits.
+const FLOOR = { drawings: 672, transistors: 174, moved: 76, pairs: 2176, switches: 38, amps: 151 };
 
 /**
  * Compare what was drawn with the named register. `found` maps "file#id" to its
@@ -174,14 +176,16 @@ for (const [file, ids] of Object.entries(targets)) for (const id of ids) {
     assert(inspected.has(file+'#'+id), 'no short check for '+file+'#'+id);
 }
 failures.push(...census(found));
-assert(inspected.size >= 428 && transistors+modelBJTs >= 153,
+assert(inspected.size >= FLOOR.drawings && transistors+modelBJTs >= FLOOR.transistors,
     `swept only ${inspected.size} drawings and ${transistors+modelBJTs} transistors`);
-// A transistor may leave the older format only through a named, traced move.
+// A transistor may leave the older format only through a named, traced move. Once
+// none is left on the older list, no lesson may draw in that format at all.
 const moved = Object.values(register.moved).reduce((sum, m) => sum + m.transistors, 0);
-assert(drawings > 0 && transistors + moved > 75 && models > 0 && modelBJTs >= 147,
+assert((drawings > 0) === (Object.keys(register.older).length > 0) && transistors + moved >= FLOOR.moved && models > 0 && modelBJTs >= FLOOR.transistors,
     'incomplete transistor coverage across schematic renderers');
-assert(pairs >= 1472 && switches >= 19 && amps.older >= 39 && amps.component >= 94,
+assert(pairs >= FLOOR.pairs && switches >= FLOOR.switches && amps.older + amps.component >= FLOOR.amps,
     `only ${pairs} parts, ${switches} switches, ${amps.older} older and ${amps.component} component op amps were checked for a bypass`);
+if (process.argv.includes('--counts')) console.log({ drawings: inspected.size, transistors: transistors + modelBJTs, moved: transistors + moved, pairs, switches, amps: amps.older + amps.component });
 if (failures.length) {
     console.log(`FAIL - ${failures.length} faults in how drawings are joined:`);
     failures.forEach(f => console.log('  ' + f));
@@ -197,7 +201,18 @@ const original = { spec: { ...wilson, wires: [...wilson.wires, overlap] } };
 assert.equal(shorted(original).length > 0, true, 'the original short was not detected');
 
 // So does the op amp short it was extended for, and a wire across a resistor.
+// No lesson draws in the older format now, so its half of the check gets a drawing made here.
+const olderSample = () => {
+    const page = render(MIRRORS, undefined, true), s = page.context.AD.Schematic.create(page.document.createElement('div'), { width: 300, height: 200 });
+    s.resistor(40, 60, 'horizontal', { label: 'R1' }); s.opamp(180, 100); s.npn(120, 160, { label: 'Q1' });
+    const [r, u, q] = s.components.map(c => c.terminals);
+    s.wire([[r.pin2.x, r.pin2.y], [u.in_neg.x, r.pin2.y], [u.in_neg.x, u.in_neg.y]]); s.wire([[r.pin1.x, r.pin1.y], [20, r.pin1.y]]);
+    s.wire([[u.in_pos.x, u.in_pos.y], [140, u.in_pos.y]]); s.wire([[u.out.x, u.out.y], [280, u.out.y]]);
+    s.wire([[q.base.x, q.base.y], [q.base.x - 20, q.base.y]]);
+    return s;
+};
 const first = (type, format) => {
+    if (!format) { const s = olderSample(); assert.equal(bypassed(s).length, 0); return [s, partsOf(s).find(q => q.type === type)]; }
     for (const file of ['lessons/module-02/lesson-02.html', 'lessons/module-01/lesson-02.html']) for (const [, f] of render(file, undefined, true).figures)
         if (!!f.spec === format && !bypassed(f).length) { const p = partsOf(f).find(q => q.type === type); if (p) return [f, p]; }
     assert.fail(`no ${type} to test with`);
@@ -215,6 +230,9 @@ const cell = partsOf({ spec: balancer }).find(p => p.type === 'battery').termina
 const across = { key: 'switch_spst', x: cell.plus.x - 60, y: (cell.plus.y + cell.minus.y) / 2, rotate: 90 };
 assert.equal(shorting({ spec: { ...balancer, parts: [...balancer.parts, across], wires: [...balancer.wires, [[across.x, cell.plus.y], [cell.plus.x, cell.plus.y]], [[across.x, cell.minus.y], [cell.minus.x, cell.minus.y]]] } }).length, 1, 'a switch across a cell was not detected');
 assert.equal(bypassed({ spec: { ...balancer, wires: [...balancer.wires, [[s1.no.x, s1.no.y], [s1.nc.x, s1.nc.y]]] } }).some(p => p.type === 'switch_spdt'), true, 'joined switch contacts were not detected');
+
+// A transistor drawn in the older format is refused, because no lesson is listed for one.
+assert(census(new Map(found).set('lessons/new.html#older', olderSample())).some(w => /older format that the register does not name/.test(w)), 'an older-format transistor drawing was accepted');
 
 // It also has to notice a transistor that goes missing from any named drawing,
 // and a missing or shorted one in each panel that replaced an older drawing.

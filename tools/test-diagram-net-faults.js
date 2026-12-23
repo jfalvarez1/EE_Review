@@ -75,6 +75,13 @@ test(chip);
 test({...chip,wires:chip.wires.slice(0,1)},'ISOLATED PART');
 test({...chip,wires:[[[150,75],[100,75]],chip.wires[1]]},'ISOLATED PART');
 test({...chip,blocks:[]},'ISOLATED PART');
+// A block diagram needs no symbols, but every block needs a name, a place and a size.
+const chain = {parts:[],blocks:[{x:60,y:50,w:80,h:40,label:'A'},{x:200,y:50,w:80,h:40,label:'B'}],wires:[[[100,50],[160,50]]]};
+test(chain);
+test({...chain,blocks:[]},'INVALID DATA');
+test({...chain,blocks:[chain.blocks[0],{...chain.blocks[1],label:''}]},'INVALID DATA');
+test({...chain,blocks:[chain.blocks[0],{...chain.blocks[1],w:undefined}]},'INVALID DATA');
+test({...chain,wires:[[[100,50],[150,50]]]},'FLOATING WIRE');
 // A base on the right is only for the left half of a mirror with its bases facing.
 const mirror = {
     parts: [

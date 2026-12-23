@@ -173,7 +173,9 @@ assert(Math.abs(M.lineLoss(5e9, FR4).rough * 300 / 25.4 - 5) < 0.5, '29-03: copp
     figures(t, /π·R1·C1\) = ([\d.]+) GHz, and stops at the pole, .*? = ([\d.]+) GHz/, 1 / (2 * Math.PI * rc.r1 * rc.c1) / 1e9, 1 / (2 * Math.PI * rc.r1 * rc.r2 / (rc.r1 + rc.r2) * (rc.c1 + rc.c2)) / 1e9);
     figures(html, /rises from ([\d.]+) to ([\d.]+), and together/, slow, fast);
     figures(t, /RS = 300 Ω that is ([\d.]+), or ([\d.]+) dB/, 1 + 0.020 * 300 / 2, dB(1 + 0.020 * 300 / 2));
-    const rd = Number(/label, value: '(\d+) Ω' \}\);/.exec(html)[1]), full = 0.020 * rd;
+    const ohms = name => { const m = [...html.matchAll(new RegExp(`label: '${name}', value: '(\\d+) Ω'`, 'g'))]; assert.strictEqual(m.length, 1, '30-04 drawing: ' + name); return Number(m[0][1]); };
+    const rd = ohms('RD1'), full = 0.020 * rd;
+    assert.strictEqual(ohms('RD2'), rd, '30-04: both sides of the pair need the same load'); assert.strictEqual(ohms('RS'), 300, '30-04: RS in the drawing and in the text');
     figures(t, /With RD = (\d+) Ω the full gain is 20 mS × \d+ Ω = ([\d.]+), and the low-frequency gain is [\d.]+ \/ 4 = ([\d.]+)\./, rd, full, full / 4);
     // Step 3: the best boost, what is left there, and what happens beyond it.
     const boosted = range(0, 15, 1).map(b => ({ b, e: link(16, { boost: b }).height })), top = [...boosted].sort((x, y) => y.e - x.e)[0], given = b => { const g = M.receiveStage(RATE, b); return dB(g(5e9) / g(0)); };

@@ -1,36 +1,87 @@
 #!/usr/bin/env node
 'use strict';
-const assert=require('assert');const {render}=require('./test-diagram-geometry');
-const on=(p,s)=>s.x1===s.x2?p[0]===s.x1&&p[1]>=Math.min(s.y1,s.y2)&&p[1]<=Math.max(s.y1,s.y2):p[1]===s.y1&&p[0]>=Math.min(s.x1,s.x2)&&p[0]<=Math.max(s.x1,s.x2);
-function connected(s,a,b){
-    const segs=[...s.segmentRegistry.segments.values()],points=[a],seen=new Set();
-    while(points.length){const p=points.pop();if(p[0]===b[0]&&p[1]===b[1])return true;
-        segs.forEach((seg,i)=>{if(!seen.has(i)&&on(p,seg)){seen.add(i);points.push([seg.x1,seg.y1],[seg.x2,seg.y2]);for(const other of segs)for(const t of [[other.x1,other.y1],[other.x2,other.y2]])if(on(t,seg))points.push(t);if(on(b,seg))points.push(b);}});
-    }return false;
+// Trace power and filter circuits as a reader sees them: every pin, grouped by net.
+// Each circuit must also be refused after any one wire is taken out, and after two
+// of its nets are joined.
+const assert = require('assert');
+const { render, issues } = require('./test-diagram-geometry');
+const { netsOf, partsOf, paths } = require('./drawn-circuit');
+
+const EXPECTED = {
+    'lessons/module-14/lesson-04.html#boost-schematic': [
+        'Cout.a D1.cathode Rload.a', 'Cout.b ground.gnd', 'D1.anode L1.b Q1.drain', 'L1.a Vin.plus', 'Q1.gate Vpwm.plus',
+        'Q1.source ground.gnd', 'Rload.b ground.gnd', 'Vin.minus ground.gnd', 'Vpwm.minus ground.gnd'],
+    // C1 returns from the output to the R1 and R2 junction. R2 is not bypassed.
+    'lessons/module-25/lesson-15.html#daq-antialias': [
+        'C1.a R1.b R2.a', 'C1.b U1.in_neg U1.out Vout.a', 'C2.a R2.b U1.in_pos', 'C2.b ground.gnd', 'R1.a Vin.a', 'open U1.vcc', 'open U1.vee'],
+    // The phase outputs run to the motor block, so each has two pins here.
+    'lessons/module-25/lesson-06.html#motor-three-phase': [
+        'Cdc.a QHU.drain QHV.drain QHW.drain VDC.a', 'Cdc.b ground.gnd',
+        ...['U', 'V', 'W'].flatMap(p => [`GH${p}.a QH${p}.gate`, `GL${p}.a QL${p}.gate`, `QH${p}.source QL${p}.drain`, `QL${p}.source Rs${p}.a`, `Rs${p}.b ground.gnd`])],
+    'lessons/module-13/lesson-07.html#type3-template': [
+        'C1.a R2.b', 'C1.b C3.b EA.out Ve.a', 'C2.a R3.b', 'C2.b C3.a EA.in_neg R1.b R2.a R4.a', 'EA.in_pos Vref.a', 'R1.a R3.a Vo.a',
+        'R4.b ground.gnd', 'open EA.vcc', 'open EA.vee'],
+    'lessons/module-13/lesson-08.html#bridge-rectifier-template': [
+        'AC.minus D2.anode D4.cathode', 'AC.plus D1.anode D3.cathode', 'Cbulk.a D1.cathode D2.cathode DC.a Load.a', 'Cbulk.b D3.anode D4.anode DC.a Load.b']
+};
+const sorted = list => [...list].sort().join(' | ');
+
+const toBlock = (spec, wire) => (spec.blocks || []).some(b => wire.at(-1)[1] === b.y - b.h / 2 && Math.abs(wire.at(-1)[0] - b.x) < b.w / 2);
+
+let cuts = 0, joins = 0;
+function trace(name, figure, want) {
+    assert(figure && figure.spec, name + ' is not drawn');
+    const same = spec => paths({ spec }) === sorted(want), { spec } = figure;
+    assert.equal(paths(figure), sorted(want), name);
+    spec.wires.forEach((_, i) => {
+        // The motor wires end on a block, which has no pins. They are traced below.
+        if (toBlock(spec, spec.wires[i])) return;
+        assert(!same({ ...spec, wires: spec.wires.filter((__, k) => k !== i) }), `${name}: losing wire ${i} was not detected`);
+        cuts++;
+    });
+    const net = netsOf(figure), pins = new Map();
+    for (const p of partsOf(figure)) for (const at of Object.values(p.terminals)) { const n = net(at); if (n !== null && !pins.has(n)) pins.set(n, at); }
+    const [first, ...rest] = pins.values();
+    for (const at of rest) {
+        assert(!same({ ...spec, wires: [...spec.wires, [[first.x, first.y], [at.x, at.y]]] }), `${name}: joined nets were not detected`);
+        joins++;
+    }
 }
-function checkBoost(s){
-    for(const [a,b] of [[[65,170],[145,85]],[[195,85],[260,160]],[[195,85],[350,85]],[[400,85],[450,170]],[[400,85],[550,170]],[[260,220],[65,290]],[[220,190],[160,220]]])assert(connected(s,a,b),`Missing boost net ${a} to ${b}`);
-    for(const [a,b] of [[[65,170],[65,290]],[[195,85],[65,290]],[[195,85],[400,85]],[[220,190],[195,85]]])assert(!connected(s,a,b),`Shorted boost nets ${a} to ${b}`);
+const pages = {};
+for (const [name, want] of Object.entries(EXPECTED)) {
+    const [file, id] = name.split('#');
+    trace(name, (pages[file] ||= render(file, undefined, true)).figures.get(id), want);
 }
-const f='lessons/module-14/lesson-04.html';checkBoost(render(f).figures.get('boost-schematic'));
-const broken=render(f).figures.get('boost-schematic');broken.wire([[65,170],[65,290]]);assert.throws(()=>checkBoost(broken),/Shorted/);
-const filter=render('lessons/module-25/lesson-15.html').figures.get('daq-antialias');
-assert(connected(filter,[165,190],[365,65])); // R1/R2 junction -> feedback capacitor.
-assert(connected(filter,[415,65],[565,175])); // Feedback capacitor -> op-amp output.
-assert(connected(filter,[485,190],[400,250])); // Non-inverting input -> grounded capacitor.
-assert(!connected(filter,[165,190],[485,190])); // R2 is not bypassed.
-console.log('PASS - boost power/drive/return nets and Sallen–Key capacitor placement; an input-ground short is rejected.');
-// Shared templates: exercise actual wire graphs, including the old bypass failure.
-const stage=render('lessons/module-25/lesson-06.html').figures.get('motor-three-phase');
-for(const x of [220,500,780]){assert(connected(stage,[90,60],[x,110]));assert(connected(stage,[x,170],[x,290]));assert(connected(stage,[x,220],[x+80,510]));assert(connected(stage,[x,350],[x,375]));assert(!connected(stage,[x,375],[x,425]));assert(!connected(stage,[x,110],[x,170]));}
-const comp=render('lessons/module-13/lesson-07.html').figures.get('type3-template');
-assert(connected(comp,[105,275],[140,175]));assert(connected(comp,[295,175],[465,275]));assert(connected(comp,[400,275],[460,120]));assert(connected(comp,[620,120],[545,290]));assert(!connected(comp,[140,275],[190,275]));assert(!connected(comp,[465,275],[545,290]));
-const {context,document}=render('lessons/module-21/lesson-05.html');
-for(let n=1;n<=5;n++){
- const components=Array.from({length:n},(_,i)=>({type:i%2?'L':'C',value:i%2?1e-8:1e-11}));
- const s=context.AD.Schematic.lcLadderTemplate(document.createElement('div'),components,50);
- for(let i=0;i<n;i++){const x=220+95*i;if(i%2)assert(!connected(s,[x,105],[x+50,105]),`Order ${n}: L${i} bypassed`);else assert(connected(s,[x,105],[x,190]));}
+// Each phase reaches the motor. Its wire must end on the block.
+{
+    const { spec } = pages['lessons/module-25/lesson-06.html'].figures.get('motor-three-phase'), net = netsOf({ spec });
+    const ends = spec.wires.filter(w => toBlock(spec, w)).map(w => w.at(-1));
+    assert.equal(ends.length, 3, 'three phases at the motor');
+    const parts = partsOf({ spec }), pin = (label, name) => net(parts.find(p => p.label === label).terminals[name]);
+    assert.deepEqual(ends.map(([x, y]) => net({ x, y })), ['U', 'V', 'W'].map(p => pin('QH' + p, 'source')), 'phase order at the motor');
 }
-const rect=render('lessons/module-13/lesson-08.html').figures.get('bridge-rectifier-template');
-assert(connected(rect,[250,220],[325,220]));assert(connected(rect,[375,220],[450,220]));assert(!connected(rect,[325,220],[375,220]));assert(!connected(rect,[700,80],[700,360]));
-console.log('PASS - three-phase shunts/gates, Type III branches, LC orders 1–5 (no bypassed inductors) and rectifier AC/DC isolation.');
+
+// The low-pass ladder at every order the page offers: capacitors to ground, no inductor bypassed.
+const file = 'lessons/module-21/lesson-05.html';
+const { document } = render(file);
+const slider = document.getElementById('lc-order');
+const [low, high] = ['min', 'max'].map(a => Number(slider.getAttribute(a)));
+assert.deepEqual([low, high], [2, 5], 'ladder orders on the page');
+for (let order = low; order <= high; order++) {
+    const page = render(file, html => html.replace(/(id="lc-order"[^>]*value=")[^"]+/, `$1${order}`), true);
+    const [name, figure] = [...page.figures].find(([, f]) => f.spec && f.spec.title.startsWith(`Order ${order} `)) || [];
+    assert(figure, `no order ${order} ladder`);
+    assert.deepEqual(issues(figure), [], name);
+    const nodes = Array.from({ length: Math.floor(order / 2) + 1 }, () => []), caps = Math.ceil(order / 2), coils = Math.floor(order / 2);
+    for (let i = 1; i <= caps; i++) nodes[i - 1].push(`C${i}.a`);
+    for (let i = 1; i <= coils; i++) { nodes[i - 1].push(`L${i}.a`); nodes[i].push(`L${i}.b`); }
+    nodes[0].push('In.a');
+    nodes.at(-1).push('Out.a');
+    trace(`order ${order} ladder`, figure, [...nodes.map(n => n.sort().join(' ')), ...Array.from({ length: caps }, (_, i) => `C${i + 1}.b ground.gnd`)]);
+    // Neither terminal may be drawn over a part.
+    const parts = partsOf(figure);
+    for (const p of parts.filter(q => q.key === 'port')) for (const q of parts.filter(r => r.key === 'inductor'))
+        assert(Math.abs(p.x - q.x) >= 40, `order ${order}: ${q.label} is drawn over ${p.label}`);
+}
+console.log(`PASS - boost, anti-alias filter, three-phase stage, Type III compensator, rectifier and ladder orders ${low} to ${high} are wired as they should be. ` +
+    `Self-test: ${cuts} missing wires and ${joins} joined nets refused.`);

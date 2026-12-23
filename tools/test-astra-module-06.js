@@ -16,11 +16,13 @@ for (const kind of ['N','P']) {
     const fet = get(1, kind+'-channel MOSFET');
     assert.equal(fet.parts[0].key,kind.toLowerCase()+'mos');
     assert.equal(fet.parts.find(p=>p.y===35).label,kind==='N'?'Drain':'Source');
-    const body = get(23,kind+'-channel body diode');
-    assert.equal(body.parts.find(p=>p.key==='diode').rotate,270);
-    assert.equal(body.parts.find(p=>p.y===34&&p.key==='port').label,kind==='N'?'D':'S');
-    has(body,[[115,62],[115,34],[202,34],[202,72]]);
-    has(body,[[115,132],[115,160],[202,160],[202,122]]);
+    // The body diode points from source to drain in an NMOS and from drain to source in a PMOS, so it points up in both.
+    const body = require('./test-diagram-geometry').render('lessons/module-06/lesson-23.html',undefined,true).figures.get(kind==='N'?'body-diode-schematic':'body-diode-p');
+    assert.equal(body.spec.parts.find(p=>p.key==='diode').rotate,270);
+    assert.equal(body.spec.parts.filter(p=>p.key==='port').sort((a,b)=>a.y-b.y)[0].label,kind==='N'?'D':'S');
+    assert.equal(require('./drawn-circuit').paths(body),kind==='N'
+        ? 'D.a diode.cathode nmos.drain | G.a nmos.gate | S.a diode.anode nmos.source'
+        : 'D.a diode.anode pmos.drain | G.a pmos.gate | S.a diode.cathode pmos.source');
 }
 const cg = get(5,'Common-gate amplifier');
 has(cg,[[217,35],[217,64]]);
@@ -100,7 +102,9 @@ for(const compact of [true,false]) for(const p of [true,false]) for(const d of [
 for (const n of [18,19]) assert(!lesson(n).includes('<svg '),'replace legacy MOSFET drawings');
 assert(lesson(18).includes('same net') && !/Connect to ground planes/.test(lesson(18)));
 assert(lesson(19).includes('source return') && lesson(19).includes('AD.parallelPair()'));
-assert(lesson(7).includes('separateBody: true') && lesson(7).includes('[bodyX, gndY]'));
+// The body-effect drawing needs a body terminal of its own, on ground, while the source sits above ground on RS.
+assert.equal(require('./drawn-circuit').paths(require('./test-diagram-geometry').render('lessons/module-06/lesson-07.html',undefined,true).figures.get('sch-m5l8-bodyeffect')),
+    'M1.body ground.gnd | M1.drain RD.b | M1.gate Vg.a | M1.source RS.a Vs.a | RD.a VDD.vcc | RS.b ground.gnd');
 assert(!lesson(8).includes('CS (bypass)'));
 const kit=fs.readFileSync(path.join(__dirname,'../assets/practical-schematics.js'),'utf8');
 const pair=kit.match(/AD\.parallelPair = function \(\) \{[\s\S]*?\n\};/);

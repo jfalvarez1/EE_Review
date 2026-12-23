@@ -46,7 +46,7 @@
             <div class="c3">
                 <label for="m5l9-rds">R<sub>DS(on)</sub> (m&Omega;)</label>
                 <input type="range" id="m5l9-rds" min="1" max="100" step="1" value="12">
-                <span id="m5l9-rds-val" class="mono">12 m\u03a9</span>
+                <span id="m5l9-rds-val" class="mono">12 m&Omega;</span>
             </div>
             <div class="c3">
                 <label for="m5l9-v">V (V)</label>
@@ -132,7 +132,7 @@
             </table>
         </div>
 
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 50&nbsp;&micro;s in steps of 0&nbsp;s.</p>
+        <p><strong>What to run:</strong> a <strong>transient run</strong> of 50&nbsp;&micro;s in steps of 10&nbsp;ns.</p>
         <p><strong>What to watch:</strong> <span class="mono">V(gate)</span>, <span class="mono">V(drain)</span>, <span class="mono">I(VDD)</span>.</p>
 
         <p>Then change one thing at a time and predict the result before you run
@@ -156,69 +156,28 @@
 (function() {
     if (typeof AD === 'undefined' || !AD.Schematic) return;
 
-    const S = AD.Schematic;
 
     // ===== SCHEMATIC =====
-    (function() {
-        const container = document.getElementById('sch-m5l9-power-switch');
-        if (!container) return;
-
-        const sch = S.create(container, { width: 460, height: 280 });
-
-        const vddY = 30;
-        const gndY = 245;
-
-        const mosX = 320, mosY = 150;
-        const m1 = S.nmosTerminals(mosX, mosY, false);
-        sch.nmos(mosX, mosY, { label: 'M1', showType: true });
-
-        // Load from VDD to drain
-        sch.vcc(m1.drain.x, vddY, { label: 'VDD', value: '12V' });
-        const rlY = vddY + 15;
-        sch.resistor(m1.drain.x, rlY, 'vertical', { label: 'Load', value: 'R' });
-        const rl = S.resistorTerminals(m1.drain.x, rlY, 'vertical');
-        sch.wire([[m1.drain.x, vddY], [rl.start.x, rl.start.y]]);
-        sch.wire([[rl.end.x, rl.end.y], [m1.drain.x, m1.drain.y]]);
-        const vswX = m1.drain.x + 35;
-        sch.wire([[m1.drain.x, m1.drain.y], [vswX, m1.drain.y]]);
-        sch.nodeLabel(vswX, m1.drain.y, 'Vsw');
-        sch.junction(m1.drain.x, m1.drain.y);
-
-        // Source to ground
-        sch.wire([[m1.source.x, m1.source.y], [m1.source.x, gndY]]);
-        sch.ground(m1.source.x, gndY);
-
-        // Gate drive
-        const drvX = 70;
-        const rgX = 180;
-        const gateY = m1.gate.y;  // = 150
-
-        // Position voltage source so its TOP terminal (pin1) aligns with gate wire level
-        // Vertical voltage source: pin1 at (x, y), pin2 at (x, y+50)
-        // We want pin1 at gateY, so place the voltage source at y = gateY
-        const drvY = gateY;
-        sch.voltageSource(drvX, drvY, 'vertical', { label: 'DRV', value: 'PWM' });
-        // pin2 = (drvX, drvY + 50) = (70, 200)
-        sch.wire([[drvX, drvY + 50], [drvX, gndY]]);
-        sch.ground(drvX, gndY);
-
-        // Gate resistor
-        sch.resistor(rgX, gateY, 'horizontal', { label: 'Rg' });
-        const rg = S.resistorTerminals(rgX, gateY, 'horizontal');
-
-        // Wire from DRV output (top terminal at drvY) directly to Rg (both at gateY)
-        sch.wire([[drvX, drvY], [rg.start.x, rg.start.y]]);
-        sch.wire([[rg.end.x, rg.end.y], [m1.gate.x, m1.gate.y]]);
-        sch.dot(m1.gate.x, m1.gate.y);
-
-        // PWM label on left side of voltage source output
-        const pwmLabelX = drvX - 25;
-        sch.wire([[drvX, drvY], [pwmLabelX, drvY]]);
-        sch.nodeLabel(pwmLabelX, drvY, 'PWM');
-        sch.junction(drvX, drvY);
-
-        sch.finalize();
-    })();
+    document.getElementById('sch-m5l9-power-switch').innerHTML = ComponentModels.diagram({
+        width: 368, height: 250,
+        title: 'Low-side switch. The PWM driver charges the gate of M1 through Rg, and M1 connects the load to ground.',
+        parts: [
+            { key: 'vcc', x: 265, y: 25, label: 'VDD', labelPos: 'right' },
+            { key: 'resistor', x: 265, y: 70, rotate: 90, label: 'RL', value: 'load', labelPos: 'right', labelDx: -9 },
+            { key: 'nmos', x: 250, y: 150, label: 'M1', labelPos: 'right' },
+            { key: 'ground', x: 265, y: 235 },
+            { key: 'port', x: 325, y: 105, label: 'Vsw', labelPos: 'right', labelDy: 9, labelDx: -6 },
+            { key: 'vsource', x: 45, y: 175, label: 'VDRV', labelDy: 9, labelPos: 'right', labelDx: -2 },
+            { key: 'ground', x: 45, y: 235 },
+            { key: 'resistor', x: 120, y: 150, label: 'Rg', labelPos: 'top', labelDy: 14 }
+        ],
+        wires: [
+            [[265,35],[265,45]], [[265,95],[265,115]], [[265,105],[310,105]], [[265,185],[265,225]],
+            [[45,150],[95,150]], [[145,150],[225,150]], [[45,200],[45,225]]
+        ],
+        dots: [[265,105]],
+        texts: [{ x: 62, y: 139, text: 'PWM', size: 12 }]
+    });
 
     // ===== CALCULATOR =====
     const iEl = document.getElementById('m5l9-i');

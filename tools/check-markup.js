@@ -19,6 +19,9 @@
  * into run-together italics. Five lessons were garbled that way. TeX in a lesson
  * goes between \\( and \\) or \\[ and \\].
  *
+ * And it looks for a value that never arrived. Four answer boxes in Module 20 held
+ * the word "undefined", with the answer printed where the question belongs.
+ *
  *   node tools/check-markup.js
  *   node tools/check-markup.js lessons/module-14/lesson-10.html
  */
@@ -113,12 +116,16 @@ files.forEach(f => {
         const tex = /\$[^$]*\\[a-zA-Z]+[^$]*\$/.exec(text);
         if (tex) p.push({ line: 0, msg: 'TeX between dollar signs: ' + tex[0].slice(0, 50) });
     });
+    strip(fs.readFileSync(path.join(ROOT, f), 'utf8')).split('\n').forEach((line, i) => {
+        const lost = />\s*(undefined|null|NaN|\[object \w+\])\s*</.exec(line);
+        if (lost) p.push({ line: i + 1, msg: 'an element holds only "' + lost[1] + '"' });
+    });
     if (p.length) { bad.push({ file: f, problems: p }); total += p.length; }
 });
 
 console.log(files.length + ' lessons checked');
 if (!bad.length) {
-    console.log('PASS - markup is balanced, and prices are not read as formulas.');
+    console.log('PASS - markup is balanced, prices are not read as formulas, and no element holds a missing value.');
     process.exit(0);
 }
 console.log('\nMARKUP PROBLEMS (' + total + ' in ' + bad.length + ' files)');

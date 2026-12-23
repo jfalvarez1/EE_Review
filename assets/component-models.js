@@ -1685,6 +1685,43 @@ const ComponentModels = (() => {
         }
     });
 
+    // The body has its own pin, for circuits where it is not tied to the source.
+    define({
+        key: 'nmos_body',
+        name: 'NMOS with a separate body',
+        category: 'FETs',
+        refdes: 'M',
+        aliases: ['four-terminal mosfet', 'nmos4'],
+        pins: [...FET_PINS, { name: 'body', x: 25, y: 0, dir: 'E' }],
+        body: { x: -25, y: -25, w: 50, h: 50 },
+        ops: [
+            ['circle',0,0,25],
+            ['line',-25,0,-14,0],
+            ['line',-14,-14,-14,14],
+            ['line',-8,-14,-8,-6],
+            ['line',-8,-4,-8,4],
+            ['line',-8,6,-8,14],
+            ['line',-8,-10,15,-10],
+            ['line',15,-10,15,-35],
+            ['line',-8,10,15,10],
+            ['line',15,10,15,35],
+            ['line',-8,0,25,0],
+            ['poly',[[-4,0],[4,-4],[4,4]],{fill: true}]
+        ],
+        params: [
+            { key: 'Vth', label: 'Threshold voltage at VSB = 0', unit: 'V', typ: '0.7' },
+            { key: 'gamma', label: 'Body-effect coefficient', unit: '√V', typ: '0.4', note: 'How strongly VSB raises the threshold' }
+        ],
+        equations: [
+            { name: 'Threshold', expr: 'Vth = Vth0 + gamma (sqrt(2 phiF + VSB) - sqrt(2 phiF))' }
+        ],
+        study: {
+            what: 'An NMOS drawn with its body as a fourth terminal, so the body can sit at a different voltage from the source.',
+            remember: ['When the source rises above the body, VSB is positive and the threshold goes up.'],
+            gotchas: ['A discrete power MOSFET ties the body to the source inside the package. The fourth pin exists on an IC.']
+        }
+    });
+
     function jfetOps(nChannel) {
         return [
             ['circle', 0, 0, 25],
@@ -2987,6 +3024,41 @@ const ComponentModels = (() => {
         }
     });
 
+    // Two transformers feed a differential relay, so each needs its own terminal. The trip leaves at the bottom.
+    define({
+        key: 'relay_differential',
+        name: 'Differential Relay',
+        category: 'Power Systems',
+        refdes: '',
+        aliases: ['87t', '87b', '87l'],
+        pins: [
+            { name: 'input_1', x: -30, y: 0, dir: 'W' },
+            { name: 'input_2', x: 30, y: 0, dir: 'E' },
+            { name: 'trip', x: 0, y: 30, dir: 'S' }
+        ],
+        body: { x: -16, y: -16, w: 32, h: 32 },
+        ops: [
+            ['line', -30, 0, -16, 0],
+            ['circle', 0, 0, 16],
+            ['line', 16, 0, 30, 0],
+            ['line', 0, 16, 0, 30],
+            ['text', 0, 5, '$device', { size: 12, weight: 'bold' }]
+        ],
+        opDefaults: { device: '87' },
+        params: [
+            { key: 'device', label: 'ANSI device number', unit: '', typ: '87' },
+            { key: 'slope', label: 'Percentage slope', unit: '%', typ: '25', note: 'Difference allowed, as a share of the through-current' }
+        ],
+        equations: [
+            { name: 'Trip condition', expr: '|I1 + I2| > slope (|I1| + |I2|) / 2' }
+        ],
+        study: {
+            what: 'Compares the currents that enter and leave one zone, and trips when they do not balance.',
+            remember: ['The zone ends at the current transformers.'],
+            gotchas: ['Current transformer errors grow with the through-current, so the limit has to rise with it.']
+        }
+    });
+
     // ===== PUBLIC API =====
 
     const KEYS = Object.keys(MODELS);
@@ -3146,6 +3218,12 @@ const ComponentModels = (() => {
                 lx = o.x + halfW + 9; ly = o.y - 5; vy = o.y + 10; anchor = 'start';
             }
             lx += o.labelDx || 0; ly += o.labelDy || 0; vy += o.labelDy || 0;
+            // Beside an upright part the text starts clear of its widest point. A
+            // capacitor is 6 px long and its plates are 24 px wide, so the plain
+            // offset above put the first letter against the end of a plate.
+            if (!horizontal && b.h > b.w && (pos === 'left' || pos === 'right')) {
+                lx = pos === 'right' ? Math.max(lx, o.x + halfH + 4) : Math.min(lx, o.x - halfH - 4);
+            }
             if (pos !== 'none') {
                 if (o.label) {
                     outer.push(opToSVG(['text', lx, ly, o.label,

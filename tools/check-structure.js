@@ -32,6 +32,9 @@
  *     from search or a deep link cannot tell what they are reading, and no
  *     checker can verify the file holds the lesson it claims to.
  *
+ *   BROKEN LESSON LINK
+ *     A link written as #/6/16 looked right in the text and went nowhere.
+ *
  * Every finding names the file and says what to do about it.
  *
  *   node tools/check-structure.js
@@ -105,6 +108,14 @@ const RULES = [
         test: s => !/class="lesson-content"/.test(s),
         fix: 'Wrap the lesson in ' +
              '<div class="lesson-content" data-module="M" data-lesson="L">.'
+    },
+    {
+        id: 'BROKEN LESSON LINK',
+        test: s => [...s.matchAll(/href=["'](#[^"']+)["']/g)].some(m => {
+            const k = /^#module-(\d+)\/lesson-(\d+)$/.exec(m[1]);
+            return !k || !lessons.includes(`lessons/module-${k[1].padStart(2, '0')}/lesson-${k[2].padStart(2, '0')}.html`);
+        }),
+        fix: 'A link inside the course is #module-N/lesson-N, and that lesson must exist.'
     }
 ];
 

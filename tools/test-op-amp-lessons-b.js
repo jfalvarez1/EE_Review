@@ -123,7 +123,7 @@ function polylines(canvas) {
     return out;
 }
 const geometry = (n, id) => {
-    const { figures } = render(path.join(ROOT, rel(n)));
+    const { figures } = render(path.join(ROOT, rel(n)), undefined, true);
     assert(figures.has(id), `${rel(n)}: no #${id}`);
     const found = issues(figures.get(id));
     assert.deepStrictEqual(found.map(f => f.type + ': ' + f.message), [], `${rel(n)} #${id}`);

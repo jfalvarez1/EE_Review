@@ -258,9 +258,9 @@
         <h3>4. Switching it: the circuit, and the part everyone gets wrong</h3>
 
         <div id="dis-diagram"></div>
-        <p class="fig-note">The discharge FET is off whenever the gate is held low.
-        Q1 does that, and Q1's base is driven from EN, a rail that is still alive. When
-        EN collapses, Q1 lets go, R2 pulls M1's gate up and the discharge starts. C_bulk
+        <p class="fig-note">The discharge FET M1 is off while EN is high, because Q1 holds its
+        gate at ground. When EN goes low, Q1 lets go. R2 then pulls M1's gate up to 3.3 V, a
+        supply that stays up longer than this rail, and the discharge starts. C_bulk
         is an electrolytic capacitor, so its + plate must be on V_RAIL.</p>
 
         <div class="notice">
@@ -366,7 +366,7 @@
                         <td>Designed at nominal. Size R from \(C_{max}\), not from the printed value.</td></tr>
                     <tr><td>No leakage when idle</td><td>EN high, rail at 1.2 V, steady state</td>
                         <td>Current into the discharge path &lt; 50 &micro;A</td>
-                        <td>Q1 is not holding the gate down, or R2 is too small</td></tr>
+                        <td>Q1 is not holding the gate down, so M1 is partly on</td></tr>
                     <tr><td>Clean restart</td><td>Power off then immediately on, 100 cycles</td>
                         <td>The downstream converter starts every time, no pre-bias</td>
                         <td>The reason this circuit exists. If this fails nothing else matters.</td></tr>
@@ -385,9 +385,9 @@
                         <td><strong>The 0603 resistor opens within a second or two</strong>, usually with a visible mark, and in doing so it disconnects the discharge path &mdash; which is a benign failure, because the circuit's job is only needed at shutdown. Design it that way deliberately: a small resistor is a fuse you did not have to buy. What is <em>not</em> acceptable is the resistor surviving while the FET fails short, which puts a permanent 12 &Omega; across the rail.</td>
                     </tr>
                     <tr>
-                        <td><span class="ac-tag ac-abuse">Abuse</span> <strong>EN and the rail fail together</strong> (a shared upstream supply dies)</td>
-                        <td>R2 pulls M1's gate up from the rail being discharged. As the rail falls, so does \(V_{GS}\), and below \(V_{th}\) the FET turns off with charge still on the capacitor.</td>
-                        <td>The rail stalls at roughly \(V_{th}\) &mdash; 1 to 2 V &mdash; and stays there. <strong>This is a design failure, not a component failure</strong>, and it is why the gate drive must come from a rail that outlives this one. If it cannot, write the specification against \(V_{th}\) rather than against zero.</td>
+                        <td><span class="ac-tag ac-abuse">Abuse</span> <strong>The 3.3 V gate supply dies with the rail</strong> (a shared upstream supply fails)</td>
+                        <td>R2 has nothing left to pull M1's gate up to. Once the gate falls below \(V_{th}\), the FET turns off with charge still on the capacitor.</td>
+                        <td>The rail stops part-way down and then only leaks away. If R2 is tied to the rail being discharged, this happens at every shutdown, and the rail stalls near \(V_{th}\). <strong>This is a design failure, not a component failure</strong>, and it is why the gate drive must come from a rail that outlives this one. If it cannot, write the specification against \(V_{th}\) rather than against zero.</td>
                     </tr>
                     <tr>
                         <td><span class="ac-tag ac-abuse">Abuse</span> <strong>EN left floating</strong> (unpopulated connector, broken track)</td>
@@ -473,7 +473,7 @@
                 <tbody>
                     <tr><td class="mono">C1</td><td>Capacitor</td><td>2200&nbsp;&micro;F, initial condition 1.2&nbsp;V</td><td>between <span class="mono">rail</span> and ground</td></tr>
                     <tr><td class="mono">R1</td><td>Resistor</td><td>12&nbsp;&Omega;</td><td>between <span class="mono">rail</span> and <span class="mono">drain</span></td></tr>
-                    <tr><td class="mono">M1</td><td>N-channel MOSFET</td><td><span class="mono">NMOS</span>, logic level</td><td>drain <span class="mono">drain</span>, gate <span class="mono">gate</span>, source ground</td></tr>
+                    <tr><td class="mono">M1</td><td>N-channel MOSFET</td><td><span class="mono">NMOS</span>, logic level, large width (on-resistance well below 12&nbsp;&Omega;)</td><td>drain <span class="mono">drain</span>, gate <span class="mono">gate</span>, source ground</td></tr>
                     <tr><td class="mono">VGATE</td><td>Voltage source</td><td>pulse: 0&nbsp;V until 10&nbsp;ms, then 3.3&nbsp;V</td><td>from <span class="mono">gate</span> to ground</td></tr>
                 </tbody>
             </table>
@@ -482,10 +482,10 @@
         <strong>What to watch:</strong> <span class="mono">V(rail)</span> and
         <span class="mono">I(R1)</span>.</p>
 
-        <p><strong>Then change one thing and predict first.</strong> Drop
-        <span class="mono">VGATE</span>'s high level from 3.3&nbsp;V to 1.5&nbsp;V.
-        The rail should stall part-way down, because \(R_{DS(on)}\) rises steeply as
-        \(V_{GS}\) approaches \(V_{th}\) and the FET stops being a switch. That is
+        <p><strong>Then change one thing and predict first.</strong> Remove
+        <span class="mono">VGATE</span> and connect <span class="mono">gate</span> to
+        <span class="mono">rail</span>. The rail now stops near \(V_{th}\), because
+        \(V_{GS}\) falls with it and the FET turns itself off. That is
         the failure this lesson's gate-drive section is about, and it is far more
         convincing when you have watched it happen than when you have read it.</p>
 
@@ -688,51 +688,29 @@
     (function schematic() {
         var host = document.getElementById('dis-diagram');
         if (!host || typeof ComponentModels === 'undefined') return;
-
-        // Pin geometry, so the wires below land on something:
-        //   port          (x-15, y), or (x+15, y) when rotated 180
-        //   resistor/cap  (x±25, y), or (x, y±25) when rotated 90
-        //   nmos / npn    gate|base (x-25, y), drain|collector (x+15, y-35),
-        //                 source|emitter (x+15, y+35)
-        //   ground        (x, y-10)
         host.innerHTML = ComponentModels.diagram({
-            width: 410, height: 365,
-            title: 'Switched rail discharge. R1 and M1 connect V_RAIL to ground. R2 pulls the gate of M1 up to V_RAIL. Q1, driven from EN through R3, holds that gate at ground while EN is alive. C_bulk is polarized, with its + plate on V_RAIL.',
+            width: 360, height: 365,
+            title: 'Switched rail discharge. R1 and M1 connect V_RAIL to ground. R2 pulls the gate of M1 up to a 3.3 V supply that outlives V_RAIL. Q1, driven from EN through R3, holds that gate at ground while EN is alive. C_bulk is polarized, with its + plate on V_RAIL.',
             parts: [
-                { key: 'port',      x: 45,  y: 60,  rotate: 180, label: 'V_RAIL', labelPos: 'top' },
-                { key: 'resistor',  x: 110, y: 200, label: 'R2', value: '100 kΩ', labelPos: 'top' },
-                { key: 'nmos',      x: 200, y: 200, label: 'M1', labelPos: 'right' },
-                { key: 'resistor',  x: 215, y: 110, rotate: 90, label: 'R1', value: '12 Ω', labelPos: 'right' },
-                { key: 'capacitor_pol', x: 330, y: 110, rotate: 90, label: 'Cbulk', value: '2200 µF', labelPos: 'right', labelDx: 12, labelDy: 8 },
-                { key: 'npn',       x: 140, y: 285, label: 'Q1', labelPos: 'right' },
-                { key: 'resistor',  x: 85,  y: 285, label: 'R3', value: '10 kΩ', labelPos: 'top' },
-                { key: 'port',      x: 35,  y: 285, rotate: 180, label: 'EN', labelPos: 'bottom' },
-                { key: 'ground',    x: 215, y: 275 },
-                { key: 'ground',    x: 330, y: 200 },
-                { key: 'ground',    x: 155, y: 340 }
+                { key: 'port', x: 45, y: 60, rotate: 180, label: 'V_RAIL', labelPos: 'top' },
+                { key: 'resistor', x: 110, y: 200, label: 'R2', value: '100 kΩ', labelPos: 'top' },
+                { key: 'nmos', x: 200, y: 200, label: 'M1', labelPos: 'right' },
+                { key: 'resistor', x: 215, y: 110, rotate: 90, label: 'R1', value: '12 Ω', labelPos: 'right' },
+                { key: 'capacitor_pol', x: 285, y: 110, rotate: 90, label: 'Cbulk', value: '2200 µF', labelPos: 'right', labelDx: 12, labelDy: 8 },
+                { key: 'npn', x: 140, y: 285, label: 'Q1', labelPos: 'right' },
+                { key: 'resistor', x: 85, y: 285, label: 'R3', value: '10 kΩ', labelPos: 'top' },
+                { key: 'port', x: 35, y: 285, rotate: 180, label: 'EN', labelPos: 'bottom' },
+                { key: 'ground', x: 215, y: 275 },
+                { key: 'ground', x: 285, y: 200 },
+                { key: 'ground', x: 155, y: 340 },
+                { key: 'port', x: 55, y: 200, rotate: 180, label: '3.3 V', labelPos: 'top' }
             ],
             wires: [
-                // The rail itself, ending at the bulk capacitor rather than
-                // running on into empty space.
-                [[60, 60], [330, 60]],
-                // bulk capacitance
-                [[330, 60], [330, 85]],
-                [[330, 135], [330, 190]],
-                // discharge resistor into the FET drain
-                [[215, 60], [215, 85]],
-                [[215, 135], [215, 165]],
-                // FET source to ground
-                [[215, 235], [215, 265]],
-                // gate pull-up, taken from the rail well clear of the drain
-                [[85, 200], [85, 60]],
-                [[135, 200], [175, 200]],
-                // Q1 holds the gate down while EN is alive
-                [[155, 250], [155, 200]],
-                [[155, 320], [155, 330]],
-                [[110, 285], [115, 285]],
-                [[50, 285], [60, 285]]
+                [[60,60],[285,60]], [[285,60],[285,85]], [[285,135],[285,190]], [[215,60],[215,85]], [[215,135],[215,165]],
+                [[215,235],[215,265]], [[135,200],[175,200]], [[155,250],[155,200]], [[155,320],[155,330]],
+                [[110,285],[115,285]], [[50,285],[60,285]], [[70,200],[85,200]]
             ],
-            dots: [[85, 60], [215, 60], [155, 200]]
+            dots: [[215,60], [155,200]]
         });
     })();
 })();

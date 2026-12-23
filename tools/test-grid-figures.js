@@ -44,31 +44,77 @@ function matrix(tag) {
     }
     return m;
 }
-/* Every label and every straight stroke, in the drawing's own coordinates.
+/* A path as runs of short straight pieces. Reads absolute M L H V Q C A Z. */
+function pieces(d) {
+    const v = d.match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?/g) || [], out = [];
+    let i = 0, c = '', p = [0, 0], from = p, run = [];
+    const next = () => Number(v[i++]), to = q => { run.push(q); p = q; };
+    while (i < v.length) {
+        if (/[a-zA-Z]/.test(v[i])) c = v[i++];
+        if (c === 'M') { if (run.length > 1) out.push(run); p = from = [next(), next()]; run = [p]; c = 'L'; }
+        else if (c === 'L') to([next(), next()]);
+        else if (c === 'H') to([next(), p[1]]);
+        else if (c === 'V') to([p[0], next()]);
+        else if (/^z$/i.test(c)) { to(from); c = ''; }
+        else if (c === 'Q' || c === 'C') {
+            const k = [p, ...Array.from({ length: c === 'Q' ? 2 : 3 }, () => [next(), next()])];
+            for (let j = 1; j <= 24; j++) {
+                let q = k;
+                while (q.length > 1) q = q.slice(1).map((b, m) => [0, 1].map(e => q[m][e] + (b[e] - q[m][e]) * j / 24));
+                to(q[0]);
+            }
+        } else if (c === 'A') {
+            const [rx, ry, , big, sweep, x, y] = Array.from({ length: 7 }, next), [a, b] = p, h = Math.hypot(x - a, y - b) / 2;
+            if (Math.abs(rx - ry) > 1e-6) { to([x, y]); continue; }          // an ellipse is kept as its chord
+            if (!h) continue;
+            const r = Math.max(rx, h), k = Math.sqrt(Math.max(0, r * r - h * h)) / (2 * h) * (big === sweep ? -1 : 1);
+            const cx = (a + x) / 2 - k * (y - b), cy = (b + y) / 2 + k * (x - a), s = Math.atan2(b - cy, a - cx);
+            let turn = Math.atan2(y - cy, x - cx) - s;
+            if (sweep && turn < 0) turn += 2 * Math.PI; else if (!sweep && turn > 0) turn -= 2 * Math.PI;
+            for (let j = 1; j <= 24; j++) to([cx + r * Math.cos(s + turn * j / 24), cy + r * Math.sin(s + turn * j / 24)]);
+        } else throw new Error('cannot read the path ' + d);
+    }
+    return run.length > 1 ? [...out, run] : out;
+}
+/* The outline of one drawn shape, as runs of points. */
+function outline(tag) {
+    const at = k => num(tag, k);
+    if (/^<line/.test(tag)) return [[[at('x1'), at('y1')], [at('x2'), at('y2')]]];
+    if (/^<path/.test(tag)) return pieces(attr(tag, 'd'));
+    if (/^<circle/.test(tag)) return [Array.from({ length: 25 }, (_, i) => [at('cx') + at('r') * Math.cos(i * Math.PI / 12), at('cy') + at('r') * Math.sin(i * Math.PI / 12)])];
+    if (/^<rect/.test(tag)) {
+        const [x, y, w, h] = ['x', 'y', 'width', 'height'].map(k => Number(attr(tag, k) || 0));
+        return [[[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]]];
+    }
+    const p = attr(tag, 'points').trim().split(/\s+/).map(q => q.split(',').map(Number));
+    return [/^<polygon/.test(tag) ? [...p, p[0]] : p];
+}
+/* Every label and every stroke, in the drawing's own coordinates.
    Strokes inside pictures of things (data-art) are left out; labels never are. */
 function read(svg) {
     const texts = [], lines = [], stack = [{ m: [1, 0, 0, 1, 0, 0], art: false }];
-    for (const t of svg.matchAll(/<g\b[^>]*>|<\/g>|(<text\b[^>]*>)([^<]*)<\/text>|<line\b[^>]*>|<path\b[^>]*>/g)) {
+    for (const t of svg.matchAll(/<g\b[^>]*>|<\/g>|(<text\b[^>]*>)([^<]*)<\/text>|<(?:line|path|polyline|polygon|circle|rect)\b[^>]*>/g)) {
         const tag = t[0], top = stack[stack.length - 1];
         if (tag === '</g>') stack.pop();
-        else if (/^<g\b/.test(tag)) stack.push({ m: times(top.m, matrix(tag)), art: top.art || /\sdata-art=/.test(tag) });
+        else if (/^<g\b/.test(tag)) stack.push({ m: times(top.m, matrix(tag)), art: top.art || /\sdata-art=/.test(tag), symbol: top.symbol || /class="cm-symbol/.test(tag) });
         else if (t[1]) {
             const size = num(t[1], 'font-size'), s = decode(t[2]), w = widthOf(s, size, /font-weight/.test(t[1]));
             const x = num(t[1], 'x'), y = num(t[1], 'y'), a = attr(t[1], 'text-anchor'), left = a === 'end' ? x - w : a === 'middle' ? x - w / 2 : x;
             const c = [[left, y - size * 0.74], [left + w, y - size * 0.74], [left, y + size * 0.2], [left + w, y + size * 0.2]].map(p => placed(top.m, ...p));
             const xs = c.map(p => p[0]), ys = c.map(p => p[1]);
-            texts.push({ s, size: size * Math.hypot(top.m[0], top.m[1]), x1: Math.min(...xs), x2: Math.max(...xs), y1: Math.min(...ys), y2: Math.max(...ys) });
+            texts.push({ s, symbol: top.symbol, size: size * Math.hypot(top.m[0], top.m[1]), x1: Math.min(...xs), x2: Math.max(...xs), y1: Math.min(...ys), y2: Math.max(...ys) });
         } else if (!top.art) {
-            const dash = /dasharray/.test(tag);
-            let pts = [];
-            if (/^<line/.test(tag)) pts = [[num(tag, 'x1'), num(tag, 'y1')], [num(tag, 'x2'), num(tag, 'y2')]];
-            else {
-                const d = attr(tag, 'd'), q = /^M ([-\d.]+) ([-\d.]+) Q ([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+)$/.exec(d);
-                if (q) { const v = q.slice(1).map(Number); for (let i = 0; i <= 24; i++) { const u = i / 24, e = (1 - u) ** 2, f = 2 * u * (1 - u), g = u * u; pts.push([e * v[0] + f * v[2] + g * v[4], e * v[1] + f * v[3] + g * v[5]]); } }
-                else if (!/[a-zA-KN-Y]/.test(d)) pts = [...d.matchAll(/([-\d.]+) ([-\d.]+)/g)].map(p => [Number(p[1]), Number(p[2])]);
+            // A solid box hides what was drawn under it, and a fill without an outline is not a line.
+            if (/^<rect/.test(tag) && /^#/.test(attr(tag, 'fill') || '') && !/opacity/.test(tag)) {
+                const c = outline(tag)[0].map(p => placed(top.m, ...p)), xs = c.map(p => p[0]), ys = c.map(p => p[1]);
+                lines.splice(0, lines.length, ...lines.flatMap(l => outside(l, { x1: Math.min(...xs), x2: Math.max(...xs), y1: Math.min(...ys), y2: Math.max(...ys) })));
             }
-            pts = pts.map(p => placed(top.m, ...p));
-            for (let i = 1; i < pts.length; i++) lines.push({ x1: pts[i - 1][0], y1: pts[i - 1][1], x2: pts[i][0], y2: pts[i][1], dash });
+            if (attr(tag, 'stroke') === 'none') continue;
+            const dash = /dasharray/.test(tag);
+            for (const run of outline(tag)) {
+                const pts = run.map(p => placed(top.m, ...p));
+                for (let i = 1; i < pts.length; i++) lines.push({ x1: pts[i - 1][0], y1: pts[i - 1][1], x2: pts[i][0], y2: pts[i][1], dash });
+            }
         }
     }
     return { texts, lines };
@@ -81,15 +127,23 @@ function bareWires(svg) {
     return ends.filter(e => tops.some(t => Math.hypot(e[0] - t[0], e[1] - t[1]) < 3)).length;
 }
 const labels = svg => read(svg).texts, strokes = svg => read(svg).lines;
-function crosses(l, b) {                                   // does segment l pass through box b?
+/* How much of segment l lies in box b, as two fractions of its length. */
+function within(l, b) {
     let t0 = 0, t1 = 1;
     const dx = l.x2 - l.x1, dy = l.y2 - l.y1;
     for (const [p, q] of [[-dx, l.x1 - b.x1], [dx, b.x2 - l.x1], [-dy, l.y1 - b.y1], [dy, b.y2 - l.y1]]) {
-        if (p === 0) { if (q < 0) return false; continue; }
+        if (p === 0) { if (q < 0) return null; continue; }
         const r = q / p;
         if (p < 0) t0 = Math.max(t0, r); else t1 = Math.min(t1, r);
     }
-    return t0 < t1;
+    return t0 < t1 ? [t0, t1] : null;
+}
+const crosses = (l, b) => !!within(l, b);                  // does segment l pass through box b?
+/* What is left of segment l when box b covers it. */
+function outside(l, b) {
+    const hit = within(l, b), at = t => [l.x1 + (l.x2 - l.x1) * t, l.y1 + (l.y2 - l.y1) * t];
+    if (!hit) return [l];
+    return [[0, hit[0]], [hit[1], 1]].filter(([s, e]) => e - s > 1e-6).map(([s, e]) => ({ ...l, x1: at(s)[0], y1: at(s)[1], x2: at(e)[0], y2: at(e)[1] }));
 }
 function faults(svg) {
     const found = [], box = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg);

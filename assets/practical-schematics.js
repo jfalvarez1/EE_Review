@@ -1,324 +1,589 @@
-// Shared lesson templates. Sources and omitted implementation details belong
-// in adjacent HTML captions, keeping labels clear of component bodies.
+// Circuits that more than one lesson can use. Sources and omitted implementation
+// details belong in the captions beside them.
 (function(){
 const S=AD.Schematic;
-function make(host,w=760,h=400){host.innerHTML='';return S.create(host,{width:w,height:h});}
-function block(s,x,y,w,h,title,pins=[]){
-    s.rect(x,y,w,h,{fill:'none',stroke:S.COLORS.component});s.text(x+w/2,y+h/2,title,{size:13,bold:true});
-    pins.forEach(([px,py,t,dx=0,dy=-12])=>{s.nodeRegistry.register(px,py,null,'pin');if(t)s.text(px+dx,py+dy,t,{size:10});});
-}
-S.buckLedTemplate=function(host){
-    const s=make(host,790,410);
-    s.voltageSource(65,215,'vertical',{label:'Vin'});s.wire([[65,215],[65,65],[245,65],[245,100]]);s.ground(65,265);
-    s.pmos(225,130,{label:'Q1'});s.wire([[245,160],[245,195],[400,195]]);s.nodeLabel(315,195,'SW');
-    s.wire([[205,130],[130,130]]);s.nodeLabel(130,130,'Gate drive');
-    s.inductor(400,195,'horizontal',{label:'L1'});s.wire([[450,195],[580,195],[580,215]]);
-    s.diode(580,215,'vertical');s.text(610,242,'LED string',{anchor:'start',size:12});
-    s.wire([[580,265],[580,290]]);s.resistor(580,290,'vertical',{label:'Rsense'});s.wire([[580,340],[580,370],[320,370]]);s.ground(320,370);
-    s.junction(320,195);s.wire([[320,195],[320,270]]);s.diode(320,270,'vertical',{flip:true});s.text(345,296,'Dfreewheel',{anchor:'start',size:11});s.wire([[320,320],[320,370]]);
-    s.junction(580,280);s.wire([[580,280],[710,280]]);s.nodeLabel(710,280,'Sense +');s.wire([[580,355],[710,355]]);s.junction(580,355);s.nodeLabel(710,355,'Sense −');
-    // Photon arrows identify the series LED load, independent of power wiring.
-    s.currentArrow(598,226,613,211);s.currentArrow(607,235,622,220);
-    s.finalize();return s;
-};
-S.inputProtectionTemplate=function(host){
-    const s=make(host,820,320);
-    s.voltageSource(55,175,'vertical',{label:'Vin'});s.wire([[55,175],[55,90],[125,90]]);s.ground(55,225);
-    block(s,125,75,65,30,'Fuse',[[125,90],[190,90]]);s.wire([[190,90],[240,90]]);
-    s.diode(240,90,'horizontal');s.text(265,57,'Dreverse',{size:11,bold:true});s.wire([[290,90],[350,90],[440,90]]);
-    s.junction(350,90);s.wire([[350,90],[350,175]]);block(s,320,175,60,55,'TVS',[[350,175],[350,230]]);s.wire([[350,230],[350,270]]);s.ground(350,270);
-    s.inductor(440,90,'horizontal',{label:'Lfilter'});s.wire([[490,90],[560,90],[650,90]]);s.junction(560,90);s.wire([[560,90],[560,180]]);s.capacitor(560,180,'vertical',{label:'Cin'});s.wire([[560,230],[560,270]]);s.ground(560,270);
-    block(s,650,65,120,75,'Regulator',[[650,90],[710,140],[770,90]]);s.wire([[710,140],[710,270]]);s.ground(710,270);s.wire([[770,90],[800,90]]);
-    s.finalize();return s;
-};
+const show = (host, spec) => { host.innerHTML = ComponentModels.diagram(spec); };
 
-S.hallElementTemplate=function(host){
-    const s=make(host,740,330);
-    s.rect(200,100,290,120,{fill:'none',stroke:S.COLORS.component});
-    s.currentArrow(65,160,180,160,{label:'I →'});s.currentArrow(510,160,665,160);
-    s.currentArrow(345,170,345,125);s.text(275,265,'Electron magnetic force ↑',{size:12});
-    s.text(270,65,'B into page: × × × ×',{size:13});
-    s.wire([[430,100],[430,40],[570,40]]);s.nodeLabel(570,40,'Vtop (−)');s.wire([[430,220],[430,290],[570,290]]);s.nodeLabel(570,290,'Vbottom (+)',{dy:22});
-    s.text(230,123,'−',{size:18});s.text(270,123,'−',{size:18});s.text(230,207,'+',{size:18});s.text(270,207,'+',{size:18});
-    s.finalize();return s;
+// Inverting amplifier. rin, rf: resistor values with units.
+S.invertingAmp = (host, { rin, rf, note = 'Gain = −Rf / Rin', title = 'Inverting amplifier' }) => show(host, {
+    width: 295, height: 203,
+    title,
+    parts: [
+        { key: 'port', x: 20, y: 110, rotate: 180, label: 'Vin', labelPos: 'top', labelDy: 12 },
+        { key: 'resistor', x: 75, y: 110, label: 'Rin', value: rin, labelPos: 'top', labelDy: -4 },
+        { key: 'opamp', x: 180, y: 120 },
+        { key: 'port', x: 270, y: 120, label: 'Vout', labelPos: 'top', labelDy: 12 },
+        { key: 'resistor', x: 180, y: 50, label: 'Rf', value: rf, labelPos: 'top', labelDy: -4 },
+        { key: 'ground', x: 145, y: 165 }
+    ],
+    wires: [
+        [[35,110],[50,110]], [[100,110],[145,110]], [[215,120],[255,120]], [[120,110],[120,50],[155,50]],
+        [[205,50],[240,50],[240,120]], [[145,130],[145,155]]
+    ],
+    dots: [[120,110], [240,120]],
+    texts: [{ x: 116, y: 126, text: 'V≈0', size: 12, color: '#e6edf3', anchor: 'end' }, { x: 147.5, y: 193, text: note, size: 12 }]
+});
+// Non-inverting amplifier. rin, rf: resistor values with units.
+S.nonInvertingAmp = (host, { rin, rf, note = 'Gain = 1 + Rf / Rin', title = 'Non-inverting amplifier' }) => show(host, {
+    width: 270, height: 252,
+    title,
+    parts: [
+        { key: 'port', x: 40, y: 50, rotate: 180, label: 'Vin', labelPos: 'top', labelDy: 12 },
+        { key: 'opamp', x: 150, y: 60, mirror: true, rotate: 180 },
+        { key: 'resistor', x: 165, y: 125, label: 'Rf', value: rf, labelPos: 'bottom' },
+        { key: 'resistor', x: 115, y: 165, rotate: 90, label: 'Rin', value: rin, labelPos: 'left' },
+        { key: 'ground', x: 115, y: 210 },
+        { key: 'port', x: 245, y: 60, label: 'Vout', labelPos: 'top', labelDy: 12 }
+    ],
+    wires: [
+        [[55,50],[115,50]], [[115,70],[115,140]], [[115,125],[140,125]], [[190,125],[215,125],[215,60]],
+        [[185,60],[230,60]], [[115,190],[115,200]]
+    ],
+    dots: [[115,125], [215,60]],
+    texts: [{ x: 135, y: 242, text: note, size: 12 }]
+});
+// A synchronous buck stage. battery: a battery takes the place of the load. loop: arrows mark the fast current loop.
+S.halfBridgeTemplate = (host, { battery = false, loop = false, title = 'Half bridge with its input capacitor, inductor and output capacitor.' } = {}) => show(host, {
+    width: battery ? 372 : 350, height: 355,
+    title,
+    parts: [
+        { key: 'port', x: 24, y: 25, rotate: 270, label: 'Vhigh', labelPos: 'right', labelDy: 9, labelDx: -6 },
+        { key: 'capacitor', x: 24, y: 190, rotate: 90, label: 'Cin', labelPos: 'right', labelDy: 9, labelDx: 6 },
+        { key: 'nmos', x: 140, y: 110, label: 'QH', labelPos: 'right', labelDy: 9 },
+        { key: 'nmos', x: 140, y: 265, label: 'QL', labelPos: 'right', labelDy: 9 },
+        { key: 'port', x: 80, y: 110, rotate: 180, label: 'GH', labelPos: 'top', labelDy: 12 },
+        { key: 'port', x: 80, y: 265, rotate: 180, label: 'GL', labelPos: 'top', labelDy: 12 },
+        { key: 'ground', x: 155, y: 335 },
+        { key: 'inductor', x: 205, y: 190, label: 'L1', labelPos: 'top', labelDy: 14 },
+        { key: 'capacitor', x: 245, y: 255, rotate: 90, label: 'Cout', labelPos: 'left', labelDy: 9, labelDx: -6 },
+        { key: 'ground', x: 245, y: 335 },
+        { key: 'port', x: 300, y: 145, rotate: 270, label: 'Vlow', labelPos: 'right', labelDy: 9, labelDx: -6 },
+        battery ? { key: 'battery', x: 300, y: 255, label: 'Battery', labelPos: 'right', labelDx: -6, labelDy: 18 }
+            : { key: 'resistor', x: 300, y: 255, rotate: 90, label: 'Load', labelPos: 'right', labelDy: 9, labelDx: -9 },
+        { key: 'ground', x: 300, y: 335 }
+    ],
+    wires: [
+        [[24,40],[24,165]], [[24,50],[155,50],[155,75]], [[95,110],[115,110]], [[95,265],[115,265]],
+        [[155,145],[155,230]], [[155,300],[155,325]], [[24,215],[24,325],[155,325]],
+        [[155,190],[180,190]], [[230,190],[300,190]], [[245,190],[245,230]], [[245,280],[245,325]],
+        [[300,160],[300,230]], [[300,280],[300,325]]
+    ],
+    dots: [[24,50], [155,190], [155,325], [245,190], [300,190]],
+    arrows: loop ? [{ x: 90, y: 50, dir: 'E' }, { x: 155, y: 166, dir: 'S' }, { x: 155, y: 212, dir: 'S' }, { x: 90, y: 325, dir: 'W' }, { x: 24, y: 120, dir: 'N' }] : [],
+    texts: [
+        { x: 162, y: 181, text: 'SW', size: 12, anchor: 'start' },
+        ...(loop ? [{ x: 97, y: 187, text: 'Fast', size: 12, color: '#fbbf24' }, { x: 97, y: 202, text: 'loop', size: 12, color: '#fbbf24' }] : [])
+    ]
+});
+// Three half bridges with a shunt under each.
+S.threePhaseTemplate = (host, title = 'Three-phase bridge. Each leg has an upper and a lower switch and drives one motor phase.') => show(host, {
+    width: 372, height: 415,
+    title,
+    parts: [
+        { key: 'port', x: 18, y: 25, rotate: 270, label: 'VDC', labelPos: 'right', labelDy: 9, labelDx: -6 },
+        { key: 'capacitor', x: 18, y: 160, rotate: 90, label: 'Cdc', labelPos: 'right', labelDy: 9, labelDx: 6 },
+        { key: 'ground', x: 18, y: 315 },
+        { key: 'nmos', x: 90, y: 110, label: 'QHU', labelPos: 'top', labelDx: -7, labelDy: 18 },
+        { key: 'nmos', x: 90, y: 210, label: 'QLU', labelPos: 'top', labelDx: -7, labelDy: 18 },
+        { key: 'port', x: 45, y: 110, rotate: 180, label: 'GHU', labelPos: 'top', labelDy: 13, labelDx: -1 },
+        { key: 'port', x: 45, y: 210, rotate: 180, label: 'GLU', labelPos: 'top', labelDy: 13, labelDx: -1 },
+        { key: 'resistor', x: 105, y: 275, rotate: 90, label: 'RsU', labelPos: 'left', labelDy: 9, labelDx: 9 },
+        { key: 'ground', x: 105, y: 315 },
+        { key: 'nmos', x: 200, y: 110, label: 'QHV', labelPos: 'top', labelDx: -7, labelDy: 18 },
+        { key: 'nmos', x: 200, y: 210, label: 'QLV', labelPos: 'top', labelDx: -7, labelDy: 18 },
+        { key: 'port', x: 155, y: 110, rotate: 180, label: 'GHV', labelPos: 'top', labelDy: 13, labelDx: -1 },
+        { key: 'port', x: 155, y: 210, rotate: 180, label: 'GLV', labelPos: 'top', labelDy: 13, labelDx: -1 },
+        { key: 'resistor', x: 215, y: 275, rotate: 90, label: 'RsV', labelPos: 'left', labelDy: 9, labelDx: 9 },
+        { key: 'ground', x: 215, y: 315 },
+        { key: 'nmos', x: 310, y: 110, label: 'QHW', labelPos: 'top', labelDx: -7, labelDy: 18 },
+        { key: 'nmos', x: 310, y: 210, label: 'QLW', labelPos: 'top', labelDx: -7, labelDy: 18 },
+        { key: 'port', x: 265, y: 110, rotate: 180, label: 'GHW', labelPos: 'top', labelDy: 13, labelDx: -1 },
+        { key: 'port', x: 265, y: 210, rotate: 180, label: 'GLW', labelPos: 'top', labelDy: 13, labelDx: -1 },
+        { key: 'resistor', x: 325, y: 275, rotate: 90, label: 'RsW', labelPos: 'left', labelDy: 9, labelDx: 9 },
+        { key: 'ground', x: 325, y: 315 }
+    ],
+    blocks: [
+        { x: 237, y: 373, w: 256, h: 56 }
+    ],
+    wires: [
+        [[18,40],[18,135]], [[18,185],[18,305]], [[18,50],[325,50],[325,75]], [[105,50],[105,75]],
+        [[215,50],[215,75]], [[60,110],[65,110]], [[60,210],[65,210]], [[105,145],[105,175]],
+        [[105,160],[127,160],[127,345]], [[105,245],[105,250]], [[105,300],[105,305]], [[170,110],[175,110]],
+        [[170,210],[175,210]], [[215,145],[215,175]], [[215,160],[237,160],[237,345]], [[215,245],[215,250]],
+        [[215,300],[215,305]], [[280,110],[285,110]], [[280,210],[285,210]], [[325,145],[325,175]],
+        [[325,160],[347,160],[347,345]], [[325,245],[325,250]], [[325,300],[325,305]]
+    ],
+    dots: [[18,50], [105,50], [215,50], [105,160], [215,160], [325,160]],
+    texts: [{ x: 127, y: 360, text: 'U', size: 12 }, { x: 237, y: 360, text: 'V', size: 12 }, { x: 347, y: 360, text: 'W', size: 12 }, { x: 237, y: 387, text: 'Three-phase motor', size: 13, weight: 'bold', color: '#6ee7ff' }]
+});
+// Full bridge that drives a series capacitor and a coil.
+S.fullBridgeTemplate = (host, title = 'Full bridge driving the transmitter coil. Cseries and Ltx sit between the two switch nodes.') => show(host, {
+    width: 372, height: 330,
+    title,
+    parts: [
+        { key: 'port', x: 20, y: 25, rotate: 270, label: 'Vdc', labelPos: 'right', labelDy: 9, labelDx: -6 },
+        { key: 'capacitor', x: 20, y: 175, rotate: 90, label: 'Cdc', labelPos: 'right', labelDy: 9, labelDx: 6 },
+        { key: 'ground', x: 20, y: 305 },
+        { key: 'nmos', x: 105, y: 110, label: 'Q1', labelPos: 'right', labelDy: 9 },
+        { key: 'nmos', x: 105, y: 240, label: 'Q2', labelPos: 'right', labelDy: 9 },
+        { key: 'nmos', x: 295, y: 110, mirror: true, label: 'Q3', labelPos: 'left', labelDy: 9 },
+        { key: 'nmos', x: 295, y: 240, mirror: true, label: 'Q4', labelPos: 'left', labelDy: 9 },
+        { key: 'port', x: 60, y: 110, rotate: 180, label: 'GH1', labelPos: 'top', labelDy: 12, labelDx: -3 },
+        { key: 'port', x: 60, y: 240, rotate: 180, label: 'GL1', labelPos: 'top', labelDy: 12, labelDx: -3 },
+        { key: 'port', x: 340, y: 110, label: 'GH2', labelPos: 'top', labelDy: 12, labelDx: 3 },
+        { key: 'port', x: 340, y: 240, label: 'GL2', labelPos: 'top', labelDy: 12, labelDx: 3 },
+        { key: 'ground', x: 120, y: 305 },
+        { key: 'ground', x: 280, y: 305 },
+        { key: 'capacitor', x: 165, y: 175, label: 'Cseries', labelPos: 'top', labelDy: 14 },
+        { key: 'inductor', x: 235, y: 175, label: 'Ltx', labelPos: 'top', labelDy: 14 }
+    ],
+    wires: [
+        [[20,40],[20,150]], [[20,200],[20,295]], [[20,50],[280,50],[280,75]], [[120,50],[120,75]],
+        [[75,110],[80,110]], [[75,240],[80,240]], [[320,110],[325,110]], [[320,240],[325,240]],
+        [[120,145],[120,205]], [[280,145],[280,205]], [[120,275],[120,295]], [[280,275],[280,295]],
+        [[120,175],[140,175]], [[190,175],[210,175]], [[260,175],[280,175]]
+    ],
+    dots: [[20,50], [120,50], [120,175], [280,175]],
+    texts: [{ x: 112, y: 179, text: 'SW1', size: 12, anchor: 'end' }, { x: 288, y: 179, text: 'SW2', size: 12, anchor: 'start' }]
+});
+// Bootstrap supply of a half-bridge gate driver.
+S.bootstrapTemplate = (host, title = 'Bootstrap supply of a half-bridge driver. Dboot charges Cboot from VDRV while VS is low. Cboot then feeds the high-side driver between VB and VS.') => show(host, {
+    width: 368, height: 325,
+    title,
+    parts: [
+        { key: 'vsource', x: 28, y: 255, label: 'VDRV', labelPos: 'right', labelDy: 9, labelDx: -3 },
+        { key: 'ground', x: 28, y: 305 },
+        { key: 'capacitor', x: 115, y: 255, rotate: 90, label: 'Cdrv', labelPos: 'right', labelDy: 9, labelDx: 6 },
+        { key: 'ground', x: 115, y: 305 },
+        { key: 'resistor', x: 85, y: 95, label: 'Rboot', labelPos: 'top', labelDy: 14 },
+        { key: 'diode', x: 140, y: 95, label: 'Dboot', labelPos: 'top', labelDy: 14 },
+        { key: 'capacitor', x: 180, y: 135, rotate: 90, label: 'Cboot', labelPos: 'left', labelDy: 9, labelDx: -6 },
+        { key: 'port', x: 130, y: 175, rotate: 180, label: 'VS / switch node', labelPos: 'bottom', labelDy: 4, labelDx: -10 },
+        { key: 'ground', x: 250, y: 305 },
+        { key: 'port', x: 335, y: 95, label: 'High-side', labelPos: 'top', labelDy: -4, value: 'gate' },
+        { key: 'port', x: 335, y: 175, label: 'Low-side', labelPos: 'top', labelDy: -4, value: 'gate' }
+    ],
+    blocks: [
+        { x: 250, y: 140, w: 90, h: 230 }
+    ],
+    wires: [
+        [[28,230],[28,50],[205,50]], [[28,280],[28,295]], [[28,215],[115,215],[115,230]], [[115,280],[115,295]],
+        [[60,50],[60,95]], [[110,95],[115,95]], [[165,95],[205,95]], [[180,95],[180,110]], [[180,160],[180,175]],
+        [[145,175],[205,175]], [[250,255],[250,295]], [[295,95],[320,95]], [[295,175],[320,175]]
+    ],
+    dots: [[60,50], [28,215], [180,95], [180,175]],
+    texts: [{ x: 211, y: 54, text: 'VCC', size: 12, anchor: 'start' }, { x: 211, y: 99, text: 'VB', size: 12, anchor: 'start' }, { x: 211, y: 179, text: 'VS', size: 12, anchor: 'start' }, { x: 289, y: 99, text: 'HO', size: 12, anchor: 'end' }, { x: 289, y: 179, text: 'LO', size: 12, anchor: 'end' }, { x: 250, y: 246, text: 'COM', size: 12 }, { x: 250, y: 134, text: 'Half-bridge', size: 12, weight: 'bold' }, { x: 250, y: 150, text: 'gate driver', size: 12 }]
+});
+// Single-phase diode bridge with a capacitor input.
+S.bridgeRectifierTemplate = (host, title = 'Diode bridge with a capacitor input. D1 and D4 conduct on one half cycle, D2 and D3 on the other. The DC return is not earth.') => show(host, {
+    width: 372, height: 320,
+    title,
+    parts: [
+        { key: 'diode', x: 45, y: 105, rotate: 270, label: 'D1', labelPos: 'right', labelDy: 9 },
+        { key: 'diode', x: 185, y: 105, rotate: 270, label: 'D2', labelPos: 'right', labelDy: 9 },
+        { key: 'diode', x: 45, y: 215, rotate: 270, label: 'D3', labelPos: 'right', labelDy: 9 },
+        { key: 'diode', x: 185, y: 215, rotate: 270, label: 'D4', labelPos: 'right', labelDy: 9 },
+        { key: 'acsource', x: 115, y: 160, rotate: 270, label: 'AC input', labelPos: 'top', labelDy: 14 },
+        { key: 'capacitor', x: 265, y: 160, rotate: 90, label: 'Cbulk', labelPos: 'left', labelDy: 9, labelDx: -6 },
+        { key: 'resistor', x: 320, y: 160, rotate: 90, label: 'Load', labelPos: 'right', labelDy: 9, labelDx: -9 },
+        { key: 'port', x: 320, y: 25, rotate: 270, label: 'DC +', labelPos: 'right', labelDy: 9, labelDx: -6 },
+        { key: 'port', x: 320, y: 295, rotate: 90, label: 'DC −', labelPos: 'right', labelDy: 9, labelDx: -6 }
+    ],
+    wires: [
+        [[45,80],[45,50],[320,50]], [[185,50],[185,80]], [[45,130],[45,190]], [[185,130],[185,190]],
+        [[45,160],[90,160]], [[140,160],[185,160]], [[45,240],[45,270],[320,270]], [[185,240],[185,270]],
+        [[265,50],[265,135]], [[265,185],[265,270]], [[320,40],[320,135]], [[320,185],[320,280]]
+    ],
+    dots: [[45,160], [185,160], [185,50], [185,270], [265,50], [265,270], [320,50], [320,270]]
+});
+// Boost converter power stage.
+S.boostPowerTemplate = (host, title = 'Boost converter. Q1 connects the switch node to ground. D1 conducts from the switch node to the output.') => show(host, {
+    width: 368, height: 280,
+    title,
+    parts: [
+        { key: 'vsource', x: 25, y: 125, label: 'Vin', labelPos: 'right', labelDy: 9, labelDx: -3 },
+        { key: 'ground', x: 25, y: 260 },
+        { key: 'inductor', x: 90, y: 60, label: 'L1', labelPos: 'top', labelDy: 14 },
+        { key: 'nmos', x: 150, y: 150, label: 'Q1', labelPos: 'right' },
+        { key: 'ground', x: 165, y: 260 },
+        { key: 'vsource', x: 90, y: 200, label: 'Vpwm', labelPos: 'right', labelDy: 9, labelDx: -3 },
+        { key: 'ground', x: 90, y: 260 },
+        { key: 'diode', x: 215, y: 60, label: 'D1', labelPos: 'top', labelDy: 14 },
+        { key: 'capacitor', x: 262, y: 195, rotate: 90, label: 'Cout', labelPos: 'left', labelDy: 9, labelDx: -6 },
+        { key: 'ground', x: 262, y: 260 },
+        { key: 'resistor', x: 320, y: 195, rotate: 90, label: 'Rload', labelPos: 'right', labelDy: 9, labelDx: -10 },
+        { key: 'ground', x: 320, y: 260 }
+    ],
+    wires: [
+        [[25,100],[25,60],[65,60]], [[25,150],[25,250]], [[115,60],[190,60]], [[165,60],[165,115]],
+        [[165,185],[165,250]], [[90,175],[90,150],[125,150]], [[90,225],[90,250]], [[240,60],[320,60],[320,170]],
+        [[262,60],[262,170]], [[262,220],[262,250]], [[320,220],[320,250]]
+    ],
+    dots: [[165,60], [262,60]],
+    texts: [{ x: 38, y: 49, text: 'in', size: 12 }, { x: 165, y: 49, text: 'sw', size: 12 }, { x: 300, y: 49, text: 'out / Vout', size: 12 }, { x: 105, y: 139, text: 'pwm', size: 12 }]
+});
+// Flyback power stage. The two returns are separate.
+S.flybackPowerStage = (host, title = 'Flyback power stage. The winding dots are at opposite ends, so D1 blocks while Q1 conducts and conducts when Q1 turns off.') => show(host, {
+    width: 372, height: 300,
+    title,
+    parts: [
+        { key: 'vsource', x: 25, y: 130, label: 'Vin', labelPos: 'right', labelDy: 9, labelDx: -3 },
+        { key: 'inductor', x: 145, y: 95, rotate: 90, label: 'Lp', labelPos: 'left', labelDy: 9, labelDx: 8 },
+        { key: 'nmos', x: 130, y: 190, label: 'Q1', labelPos: 'right', labelDy: 9 },
+        { key: 'port', x: 75, y: 190, rotate: 180, label: 'Gate drive', labelPos: 'bottom', labelDy: 3, labelDx: -10 },
+        { key: 'inductor', x: 191, y: 95, rotate: 270, mirror: true, label: 'Ls', labelPos: 'right', labelDy: 9, labelDx: -8 },
+        { key: 'diode', x: 235, y: 50, label: 'D1', labelPos: 'top', labelDy: 14 },
+        { key: 'capacitor', x: 275, y: 160, rotate: 90, label: 'Cout', labelPos: 'left', labelDy: 9, labelDx: -6 },
+        { key: 'resistor', x: 325, y: 160, rotate: 90, label: 'Load', labelPos: 'right', labelDy: 9, labelDx: -9 },
+        { key: 'port', x: 325, y: 25, rotate: 270, label: 'Vout', labelPos: 'right', labelDy: 9, labelDx: -6 }
+    ],
+    outlines: [[[164,72],[166,72],[166,118],[164,118]], [[170,72],[172,72],[172,118],[170,118]]],
+    wires: [
+        [[25,105],[25,50],[145,50],[145,70]], [[145,120],[145,155]], [[90,190],[105,190]],
+        [[25,155],[25,255],[145,255],[145,225]], [[191,70],[191,50],[210,50]], [[260,50],[325,50]],
+        [[275,50],[275,135]], [[325,40],[325,135]], [[191,120],[191,255],[325,255],[325,185]],
+        [[275,185],[275,255]]
+    ],
+    dots: [[275,50], [325,50], [275,255]],
+    texts: [{ x: 133, y: 80, text: '●', size: 11, color: '#6ee7ff' }, { x: 203, y: 118, text: '●', size: 11, color: '#6ee7ff' }, { x: 168, y: 138, text: 'Core', size: 12 }, { x: 85, y: 274, text: 'PRI−', size: 12 }, { x: 235, y: 274, text: 'SEC−', size: 12 }]
+});
+// Buck LED driver with a sense resistor under the string.
+S.buckLedTemplate = (host, title = 'Buck LED driver. While Q1 is off, L1 keeps current flowing through the LED string, Rsense and Dfreewheel.') => show(host, {
+    width: 372, height: 325,
+    title,
+    parts: [
+        { key: 'vsource', x: 25, y: 150, label: 'Vin', labelPos: 'right', labelDy: 9, labelDx: -3 },
+        { key: 'ground', x: 25, y: 305 },
+        { key: 'pmos', x: 140, y: 95, rotate: 180, mirror: true, label: 'Q1', labelPos: 'right', labelDy: 9 },
+        { key: 'port', x: 85, y: 95, rotate: 180, label: 'Gate drive', labelPos: 'top', labelDy: 12, labelDx: -8 },
+        { key: 'diode', x: 155, y: 215, rotate: 270, label: 'Dfreewheel', labelPos: 'left', labelDy: 9 },
+        { key: 'ground', x: 155, y: 305 },
+        { key: 'inductor', x: 205, y: 150, label: 'L1', labelPos: 'top', labelDy: 14 },
+        { key: 'led', x: 255, y: 190, rotate: 270, mirror: true, label: 'LED string', labelPos: 'right', labelDy: 9 },
+        { key: 'resistor', x: 255, y: 250, rotate: 90, label: 'Rsense', labelPos: 'left', labelDy: 9, labelDx: 9 },
+        { key: 'ground', x: 255, y: 305 },
+        { key: 'port', x: 330, y: 220, label: 'Sense +', labelPos: 'bottom', labelDy: -1, labelDx: -4 },
+        { key: 'port', x: 330, y: 280, label: 'Sense −', labelPos: 'bottom', labelDy: -1, labelDx: -4 }
+    ],
+    wires: [
+        [[25,125],[25,45],[155,45],[155,60]], [[25,175],[25,295]], [[100,95],[115,95]], [[155,130],[155,190]],
+        [[155,240],[155,295]], [[155,150],[180,150]], [[230,150],[255,150],[255,165]], [[255,215],[255,225]],
+        [[255,220],[315,220]], [[255,275],[255,295]], [[255,280],[315,280]]
+    ],
+    dots: [[155,150], [255,220], [255,280]],
+    texts: [{ x: 147, y: 154, text: 'SW', size: 12, anchor: 'end' }]
+});
+// Type III compensator, SLVA662 Fig. 7: Zi = R1 || (R3 + 1/sC2), Zf = (R2 + 1/sC1) || 1/sC3.
+S.typeThreeTemplate = (host, title = 'Type III error amplifier. R1 has R3 and C2 in series across it. The feedback is R2 in series with C1, and C3 across both. R4 runs from the inverting input to ground.') => show(host, {
+    width: 340, height: 290,
+    title,
+    parts: [
+        { key: 'port', x: 18, y: 165, rotate: 180, label: 'Vo', labelPos: 'bottom', labelDy: 0 },
+        { key: 'resistor', x: 105, y: 165, label: 'R1', labelPos: 'top', labelDy: 11 },
+        { key: 'resistor', x: 77, y: 115, label: 'R3', labelPos: 'top', labelDy: 10 },
+        { key: 'capacitor', x: 133, y: 115, label: 'C2', labelPos: 'top', labelDy: 14 },
+        { key: 'opamp', x: 225, y: 175, label: 'EA', labelPos: 'bottom' },
+        { key: 'port', x: 180, y: 235, rotate: 90, label: 'Vref', labelPos: 'right' },
+        { key: 'port', x: 318, y: 175, label: 'Ve', labelPos: 'top', labelDy: 10 },
+        { key: 'resistor', x: 200, y: 90, label: 'R2', labelPos: 'top', labelDy: 10 },
+        { key: 'capacitor', x: 255, y: 90, label: 'C1', labelPos: 'top', labelDy: 14 },
+        { key: 'capacitor', x: 228, y: 40, label: 'C3', labelPos: 'top', labelDy: 12 },
+        { key: 'resistor', x: 145, y: 220, rotate: 90, label: 'R4', labelPos: 'left' },
+        { key: 'ground', x: 145, y: 265 }
+    ],
+    wires: [
+        [[33,165],[80,165]], [[130,165],[190,165]], [[45,165],[45,115],[52,115]], [[102,115],[108,115]],
+        [[158,115],[168,115]], [[168,165],[168,40],[203,40]], [[168,90],[175,90]], [[225,90],[230,90]],
+        [[280,90],[285,90]], [[253,40],[285,40],[285,175]], [[190,185],[180,185],[180,220]], [[260,175],[303,175]],
+        [[145,165],[145,195]], [[145,245],[145,255]]
+    ],
+    dots: [[45,165], [145,165], [168,165], [168,115], [168,90], [285,90], [285,175]]
+});
+// Single-cell protection with two back-to-back MOSFETs in the negative lead.
+S.batteryProtectionTemplate = (host, title = 'Single-cell battery protection. Q1 and Q2 sit in the negative lead with their drains joined and their body diodes facing each other. DOUT drives Q1, the discharge FET. COUT drives Q2, the charge FET.') => show(host, {
+    width: 368, height: 385,
+    title,
+    parts: [
+        { key: 'battery', x: 30, y: 235, label: 'Cell', labelPos: 'right', labelDx: 2, labelDy: 14 },
+        { key: 'resistor', x: 100, y: 78, rotate: 90, label: 'R1', value: '330 Ω', labelPos: 'left' },
+        { key: 'capacitor', x: 100, y: 148, rotate: 90, label: 'C1', value: '0.1 µF', labelPos: 'left', labelDx: -4 },
+        { key: 'resistor', x: 325, y: 230, rotate: 90, label: 'R2', value: '2.2 kΩ', labelPos: 'left' },
+        { key: 'nmos', x: 165, y: 290, rotate: 90, label: 'Q1', labelPos: 'left' },
+        { key: 'nmos', x: 245, y: 290, rotate: 270, mirror: true, label: 'Q2', labelPos: 'right' },
+        { key: 'diode', x: 165, y: 345 },
+        { key: 'diode', x: 245, y: 345, rotate: 180 },
+        { key: 'port', x: 352, y: 40, label: 'P+', labelPos: 'top', labelDy: 10 },
+        { key: 'port', x: 352, y: 305, label: 'P−', labelPos: 'top', labelDy: 10 }
+    ],
+    blocks: [
+        { x: 210, y: 152, w: 130, h: 126 }
+    ],
+    wires: [
+        [[30,210],[30,40],[337,40]], [[100,40],[100,53]], [[100,103],[100,123]], [[100,113],[145,113]],
+        [[100,173],[100,305]], [[100,183],[145,183]], [[30,260],[30,305],[130,305]], [[165,215],[165,265]],
+        [[245,215],[245,265]], [[200,305],[210,305]], [[280,305],[337,305]], [[275,113],[325,113],[325,205]],
+        [[325,255],[325,305]], [[130,305],[130,345],[140,345]], [[205,305],[205,345]], [[190,345],[220,345]],
+        [[280,305],[280,345],[270,345]]
+    ],
+    dots: [[100,40], [100,113], [100,183], [100,305], [130,305], [205,305], [205,345], [280,305], [325,305]],
+    texts: [{ x: 210, y: 150, text: 'BQ2970', size: 12, weight: 'bold' }, { x: 150, y: 117, text: 'BAT', size: 12, anchor: 'start' }, { x: 150, y: 187, text: 'VSS', size: 12, anchor: 'start' }, { x: 270, y: 117, text: 'V−', size: 12, anchor: 'end' }, { x: 166, y: 209, text: 'DOUT', size: 12 }, { x: 245, y: 209, text: 'COUT', size: 12 }, { x: 30, y: 32, text: 'B+', size: 12 }, { x: 30, y: 322, text: 'B−', size: 12 }, { x: 156, y: 374, text: 'Discharge FET', size: 12 }, { x: 256, y: 374, text: 'Charge FET', size: 12 }]
+});
+// The three capacitances of a MOSFET, drawn outside it.
+S.mosCapTemplate = (host, title = 'The three capacitances of a MOSFET, drawn outside M1. Cgd joins gate and drain, Cgs joins gate and source, Cds joins drain and source.') => show(host, {
+    width: 372, height: 300,
+    title,
+    parts: [
+        { key: 'nmos', x: 185, y: 150, label: 'M1', labelPos: 'right', labelDy: 9 },
+        { key: 'port', x: 25, y: 150, rotate: 180, label: 'G', labelPos: 'top', labelDy: 12 },
+        { key: 'port', x: 345, y: 50, label: 'D', labelPos: 'top', labelDy: 12 },
+        { key: 'port', x: 345, y: 250, label: 'S', labelPos: 'top', labelDy: 12 },
+        { key: 'capacitor', x: 130, y: 50, label: 'Cgd', labelPos: 'top', labelDy: 14 },
+        { key: 'capacitor', x: 145, y: 250, label: 'Cgs', labelPos: 'top', labelDy: 14 },
+        { key: 'capacitor', x: 275, y: 150, rotate: 90, label: 'Cds', labelPos: 'right', labelDy: 9, labelDx: 6 }
+    ],
+    wires: [
+        [[40,150],[160,150]], [[75,150],[75,50],[105,50]], [[155,50],[330,50]], [[200,50],[200,115]],
+        [[100,150],[100,250],[120,250]], [[170,250],[330,250]], [[200,185],[200,250]], [[275,50],[275,125]],
+        [[275,175],[275,250]]
+    ],
+    dots: [[75,150], [100,150], [200,50], [275,50], [200,250], [275,250]]
+});
+// Hybrid-pi model of a bipolar transistor.
+S.hybridPiTemplate = (host, title = 'Hybrid-pi model of a transistor. The voltage vπ across rπ controls the current gm·vπ, which flows from C to E. ro sits beside it.') => show(host, {
+    width: 372, height: 195,
+    title,
+    parts: [
+        { key: 'port', x: 22, y: 50, rotate: 180, label: 'B', labelPos: 'top', labelDy: 10 },
+        { key: 'resistor', x: 100, y: 100, rotate: 90, label: 'rπ', labelPos: 'right' },
+        { key: 'vccs', x: 195, y: 100, rotate: 180, label: 'gm·vπ', labelPos: 'right' },
+        { key: 'resistor', x: 290, y: 100, rotate: 90, label: 'ro', labelPos: 'right' },
+        { key: 'port', x: 350, y: 50, label: 'C', labelPos: 'top', labelDy: 10 },
+        { key: 'port', x: 350, y: 160, label: 'E', labelPos: 'top', labelDy: 10 }
+    ],
+    wires: [
+        [[37,50],[100,50],[100,75]], [[195,75],[195,50],[335,50]], [[290,50],[290,75]],
+        [[100,125],[100,160],[335,160]], [[195,125],[195,160]], [[290,125],[290,160]]
+    ],
+    dots: [[290,50], [195,160], [290,160]],
+    texts: [{ x: 76, y: 86, text: '+', size: 12 }, { x: 76, y: 105, text: 'vπ', size: 12 }, { x: 76, y: 124, text: '−', size: 12 }]
+});
+// VBE multiplier.
+S.vbeMultiplierTemplate = (host, title = 'VBE multiplier. R1 runs from collector to base. R2 runs from base to emitter. The bias voltage appears from collector to emitter.') => show(host, {
+    width: 320, height: 250,
+    title,
+    parts: [
+        { key: 'npn', x: 185, y: 125, label: 'Qbias', labelPos: 'right' },
+        { key: 'resistor', x: 100, y: 80, rotate: 90, label: 'R1', labelPos: 'left' },
+        { key: 'resistor', x: 100, y: 170, rotate: 90, label: 'R2', labelPos: 'left' },
+        { key: 'port', x: 285, y: 35, label: 'Vbias +', labelPos: 'top', labelDy: 10 },
+        { key: 'port', x: 285, y: 215, label: 'Vbias −', labelPos: 'top', labelDy: 10 }
+    ],
+    wires: [
+        [[100,55],[100,35],[270,35]], [[200,35],[200,90]], [[100,105],[100,145]], [[100,125],[160,125]],
+        [[200,160],[200,215]], [[100,195],[100,215],[270,215]]
+    ],
+    dots: [[200,35], [100,125], [200,215]]
+});
+// Fully differential amplifier ahead of an ADC.
+S.fdaAdcTemplate = (host, title = 'Fully differential amplifier driving an ADC. Vin enters through Rg1. Rg2 goes to ground. Rf1 runs from OUT− to IN+ and Rf2 from OUT+ to IN−. Rs1, Rs2 and Cdiff sit between the amplifier and the ADC.') => show(host, {
+    width: 368, height: 290,
+    title,
+    parts: [
+        { key: 'port', x: 16, y: 118, rotate: 180, label: 'Vin', labelPos: 'top', labelDy: 10, labelDx: 2 },
+        { key: 'resistor', x: 60, y: 118, label: 'Rg1', labelPos: 'top' },
+        { key: 'resistor', x: 60, y: 172, label: 'Rg2', labelPos: 'bottom' },
+        { key: 'ground', x: 28, y: 208 },
+        { key: 'port', x: 80, y: 145, rotate: 180, label: 'VOCM', labelPos: 'left', labelDx: 2 },
+        { key: 'fda', x: 150, y: 145, rotate: 180, mirror: true, label: 'FDA', labelPos: 'none' },
+        { key: 'resistor', x: 150, y: 60, label: 'Rf1', labelPos: 'top', labelDy: 10 },
+        { key: 'resistor', x: 150, y: 230, label: 'Rf2', labelPos: 'bottom' },
+        { key: 'resistor', x: 246, y: 100, label: 'Rs1', labelPos: 'top', labelDy: 10 },
+        { key: 'resistor', x: 246, y: 190, label: 'Rs2', labelPos: 'bottom' },
+        { key: 'capacitor', x: 290, y: 145, rotate: 90, label: 'Cdiff', labelPos: 'left', labelDx: -8, labelDy: 5 }
+    ],
+    blocks: [
+        { x: 339, y: 145, w: 50, h: 130 }
+    ],
+    wires: [
+        [[31,118],[35,118]], [[85,118],[105,118]], [[35,172],[28,172],[28,198]], [[85,172],[105,172]],
+        [[95,145],[105,145]], [[96,118],[96,60],[125,60]], [[175,60],[212,60],[212,129],[202,129]],
+        [[96,172],[96,230],[125,230]], [[175,230],[212,230],[212,161],[202,161]], [[212,100],[221,100]],
+        [[212,190],[221,190]], [[271,100],[314,100]], [[271,190],[314,190]], [[290,100],[290,120]],
+        [[290,170],[290,190]]
+    ],
+    dots: [[96,118], [96,172], [212,100], [212,190], [290,100], [290,190]],
+    texts: [{ x: 166, y: 100, text: 'FDA', size: 12, weight: 'bold' }, { x: 339, y: 149, text: 'ADC', size: 12, weight: 'bold' }, { x: 319, y: 104, text: 'AIN−', size: 12, anchor: 'start' }, { x: 319, y: 194, text: 'AIN+', size: 12, anchor: 'start' }]
+});
+// Two clamp diodes ahead of an input.
+S.esdClampTemplate = (host, title = 'Rail clamp. Dupper conducts from the signal to the clamp rail. Dlower conducts from ground to the signal. Both sit ahead of the protected IC.') => show(host, {
+    width: 350, height: 240,
+    title,
+    parts: [
+        { key: 'vcc', x: 130, y: 28, label: 'Clamp rail', labelPos: 'right' },
+        { key: 'diode', x: 130, y: 75, rotate: 270, label: 'Dupper', labelPos: 'right' },
+        { key: 'diode', x: 130, y: 165, rotate: 270, label: 'Dlower', labelPos: 'right' },
+        { key: 'port', x: 22, y: 120, rotate: 180, label: 'Signal in', labelPos: 'top', labelDy: 10, labelDx: 16 },
+        { key: 'ground', x: 130, y: 212 },
+        { key: 'ground', x: 292, y: 212 }
+    ],
+    blocks: [
+        { x: 292, y: 120, w: 92, h: 70 }
+    ],
+    wires: [
+        [[130,38],[130,50]], [[37,120],[246,120]], [[130,100],[130,140]], [[130,190],[130,202]],
+        [[292,155],[292,202]]
+    ],
+    dots: [[130,120]],
+    texts: [{ x: 292, y: 116, text: 'Protected', size: 12, weight: 'bold' }, { x: 292, y: 132, text: 'IC', size: 12, weight: 'bold' }]
+});
+// Fuse, reverse-polarity diode, TVS and filter ahead of a regulator.
+S.inputProtectionTemplate = (host, title = 'Power input protection. A fuse, a reverse-polarity diode and Lfilter are in series with the supply. The TVS and Cin run to ground ahead of the regulator.') => show(host, {
+    width: 372, height: 215,
+    title,
+    parts: [
+        { key: 'vsource', x: 22, y: 130, label: 'Vin', labelPos: 'right' },
+        { key: 'fuse', x: 65, y: 60, label: 'Fuse', labelPos: 'top', labelDy: 10 },
+        { key: 'diode', x: 119, y: 60, label: 'Dreverse', labelPos: 'top', labelDy: 10 },
+        { key: 'tvs', x: 155, y: 130, rotate: 90, label: 'TVS', labelPos: 'right' },
+        { key: 'inductor', x: 192, y: 60, label: 'Lfilter', labelPos: 'top', labelDy: 10 },
+        { key: 'capacitor', x: 230, y: 130, rotate: 90, label: 'Cin', labelPos: 'right', labelDx: 8 },
+        { key: 'port', x: 354, y: 60, label: 'out', labelPos: 'top', labelDy: 10 },
+        { key: 'ground', x: 22, y: 190 },
+        { key: 'ground', x: 155, y: 190 },
+        { key: 'ground', x: 230, y: 190 },
+        { key: 'ground', x: 298, y: 190 }
+    ],
+    blocks: [
+        { x: 298, y: 75, w: 72, h: 60, label: 'Regulator' }
+    ],
+    wires: [
+        [[22,105],[22,60],[40,60]], [[90,60],[94,60]], [[144,60],[167,60]], [[217,60],[262,60]],
+        [[334,60],[339,60]], [[155,60],[155,105]], [[230,60],[230,105]], [[22,155],[22,180]],
+        [[155,155],[155,180]], [[230,155],[230,180]], [[298,105],[298,180]]
+    ],
+    dots: [[155,60], [230,60]]
+});
+// Voltage reference with its two capacitors.
+S.referenceTemplate = (host, title = 'Voltage reference REF5025. Cin sits from its input to ground. Cout sits from its 2.5 V output to ground.') => show(host, {
+    width: 360, height: 205,
+    title,
+    parts: [
+        { key: 'port', x: 25, y: 65, rotate: 180, label: 'Vsupply', labelPos: 'top', labelDy: 10, labelDx: 8 },
+        { key: 'capacitor', x: 80, y: 120, rotate: 90, label: 'Cin', labelPos: 'left', labelDx: -8 },
+        { key: 'capacitor', x: 285, y: 120, rotate: 90, label: 'Cout', labelPos: 'right', labelDx: 8 },
+        { key: 'port', x: 337, y: 65, label: '2.5 V', labelPos: 'top', labelDy: 10, labelDx: -2 },
+        { key: 'ground', x: 80, y: 180 },
+        { key: 'ground', x: 182, y: 180 },
+        { key: 'ground', x: 285, y: 180 }
+    ],
+    blocks: [
+        { x: 182, y: 85, w: 124, h: 90 }
+    ],
+    wires: [
+        [[40,65],[120,65]], [[244,65],[322,65]], [[80,65],[80,95]], [[285,65],[285,95]], [[80,145],[80,170]],
+        [[182,130],[182,170]], [[285,145],[285,170]]
+    ],
+    dots: [[80,65], [285,65]],
+    texts: [{ x: 182, y: 97, text: 'REF5025', size: 12, weight: 'bold' }, { x: 125, y: 69, text: 'VIN', size: 12, anchor: 'start' }, { x: 239, y: 69, text: 'VOUT', size: 12, anchor: 'end' }, { x: 182, y: 125, text: 'GND', size: 12 }]
+});
+// Unity-gain Sallen-Key low-pass with equal values.
+S.sallenKeyLowpass = (host, title = 'Unity-gain Sallen-Key low-pass. R1 and R2 are equal and in series. C1 returns from their junction to the output. C2, equal to C1, runs from the plus input to ground.') => show(host, {
+    width: 340, height: 245,
+    title,
+    parts: [
+        { key: 'port', x: 22, y: 136, rotate: 180, label: 'Vin', labelPos: 'top', labelDy: 10 },
+        { key: 'resistor', x: 70, y: 136, label: 'R1', value: 'R', labelPos: 'top', labelDy: -3 },
+        { key: 'resistor', x: 148, y: 136, label: 'R2', value: 'R', labelPos: 'top', labelDy: -3 },
+        { key: 'capacitor', x: 195, y: 50, label: 'C1', value: 'C', labelPos: 'top' },
+        { key: 'capacitor', x: 186, y: 180, rotate: 90, label: 'C2', value: 'C', labelPos: 'left', labelDx: -8 },
+        { key: 'opamp', x: 242, y: 126, label: 'U1', labelPos: 'bottom' },
+        { key: 'port', x: 322, y: 126, label: 'Vout', labelPos: 'top', labelDy: 10 },
+        { key: 'ground', x: 186, y: 225 }
+    ],
+    wires: [
+        [[37,136],[45,136]], [[95,136],[123,136]], [[173,136],[207,136]], [[109,136],[109,50],[170,50]],
+        [[220,50],[300,50],[300,126]], [[186,136],[186,155]], [[186,205],[186,215]],
+        [[207,116],[198,116],[198,84],[283,84],[283,126]], [[277,126],[307,126]]
+    ],
+    dots: [[109,136], [186,136], [283,126], [300,126]]
+});
+// Differential pair with a fixed tail current. ic1, ic2: the two collector currents as text.
+S.steeringPair = (host, ic1, ic2) => show(host, {
+    width: 340, height: 330,
+    title: 'Differential pair with a fixed tail current. V1 minus V2 decides how Itail divides between Q1 and Q2.',
+    parts: [
+        { key: 'vcc', x: 170, y: 20, label: '+Vs', labelPos: 'right' },
+        { key: 'resistor', x: 120, y: 75, rotate: 90, label: 'Rc1', labelPos: 'left' },
+        { key: 'resistor', x: 220, y: 75, rotate: 90, label: 'Rc2', labelPos: 'right' },
+        { key: 'npn', x: 105, y: 175, label: 'Q1', labelPos: 'right' },
+        { key: 'npn', x: 235, y: 175, mirror: true, label: 'Q2', labelPos: 'left' },
+        { key: 'port', x: 45, y: 175, rotate: 180, label: 'V1', labelPos: 'top', labelDy: 10 },
+        { key: 'port', x: 295, y: 175, label: 'V2', labelPos: 'top', labelDy: 10 },
+        { key: 'isource', x: 170, y: 260, rotate: 180, label: 'Itail', labelPos: 'right' },
+        { key: 'vee', x: 170, y: 305, label: '−Vs', labelPos: 'right' }
+    ],
+    wires: [
+        [[170,30],[170,40]], [[120,50],[120,40],[220,40],[220,50]], [[120,100],[120,140]], [[220,100],[220,140]],
+        [[60,175],[80,175]], [[260,175],[280,175]], [[120,210],[120,225],[220,225],[220,210]],
+        [[170,225],[170,235]], [[170,285],[170,295]]
+    ],
+    dots: [[170,40], [170,225]],
+    arrows: [{ x: 120, y: 120, dir: 'S' }, { x: 220, y: 120, dir: 'S' }],
+    texts: [{ x: 108, y: 124, text: 'Ic1 = ' + ic1, size: 12, anchor: 'end' }, { x: 232, y: 124, text: 'Ic2 = ' + ic2, size: 12, anchor: 'start' }]
+});
+// L network between Rs and RL. low: the series part is an inductor. shuntAtSource: the side the shunt is on. bypass: no network.
+S.matchNetwork = (host, { low, shuntAtSource, bypass }) => {
+    const x = shuntAtSource ? 135 : 220, side = shuntAtSource ? 'right' : 'left', dir = shuntAtSource ? 1 : -1;
+    show(host, {
+        width: 320, height: 195,
+        title: bypass ? 'Source Vs and Rs wired straight to the load RL. No matching network is needed.'
+            : `L network between Rs and RL. The series part is ${low ? 'an inductor' : 'a capacitor'}. The shunt ${low ? 'capacitor' : 'inductor'} is on the ${shuntAtSource ? 'source' : 'load'} side.`,
+        parts: [
+            { key: 'acsource', x: 35, y: 130, label: 'Vs', labelPos: 'right' }, { key: 'ground', x: 35, y: 175 },
+            { key: 'resistor', x: 90, y: 50, label: 'Rs', labelPos: 'top', labelDy: 10 },
+            { key: 'resistor', x: 280, y: 130, rotate: 90, label: 'RL', labelPos: 'right' }, { key: 'ground', x: 280, y: 175 },
+            ...(bypass ? [] : [
+                low ? { key: 'inductor', x: 175, y: 50, label: 'L', labelPos: 'top', labelDy: 7 }
+                    : { key: 'capacitor', x: 175, y: 50, label: 'C', labelPos: 'top', labelDy: 14 },
+                low ? { key: 'capacitor', x, y: 130, rotate: 90, label: 'C', labelPos: side, labelDx: 8 * dir }
+                    : { key: 'inductor', x, y: 130, rotate: 90, label: 'L', labelPos: side, labelDx: shuntAtSource ? -2 : 2 },
+                { key: 'ground', x, y: 175 }
+            ])
+        ],
+        wires: [
+            [[35,105],[35,50],[65,50]], [[35,155],[35,165]], [[280,155],[280,165]],
+            ...(bypass ? [[[115,50],[280,50],[280,105]]]
+                : [[[115,50],[150,50]], [[200,50],[280,50],[280,105]], [[x,50],[x,105]], [[x,155],[x,165]]])
+        ],
+        dots: bypass ? [] : [[x,50]]
+    });
 };
-S.esdClampTemplate=function(host){
-    const s=make(host,720,340);
-    s.nodeLabel(70,170,'Signal in');s.wire([[70,170],[200,170],[440,170]]);s.junction(200,170);
-    s.diode(200,80,'vertical',{flip:true});s.wire([[200,130],[200,170],[200,210]]);s.diode(200,210,'vertical',{flip:true});s.wire([[200,80],[200,50]]);s.vcc(200,50,{label:'Clamp rail'});s.ground(200,260);
-    s.text(235,110,'Dupper',{anchor:'start',size:11});s.text(235,238,'Dlower',{anchor:'start',size:11});
-    block(s,440,140,145,95,'Protected IC',[[440,170],[510,235]]);s.wire([[510,235],[510,280]]);s.ground(510,280);s.finalize();return s;
-};
-S.simpleArchitecture=function(host,labels){
-    const s=make(host,760,210);const w=140,gap=38,start=35;
-    s.wire([[15,103],[35,103]]);s.nodeLabel(15,103,'In',{dx:0,dy:-16});s.nodeLabel(745,103,'Out',{dx:0,dy:-16});s.wire([[35+(labels.length-1)*(w+gap)+w,103],[745,103]]);
-    labels.forEach((label,i)=>{const x=start+i*(w+gap);block(s,x,65,w,75,label,[[x,103],[x+w,103]]);if(i)s.wire([[x-gap,103],[x,103]],{arrow:'end'});});s.finalize();return s;
-};
-S.batteryProtectionTemplate=function(host){
-        const s=AD.Schematic.create(host,{width:930,height:450});
-        s.voltageSource(90,195,'vertical',{label:'Cell'});
-        s.wire([[90,195],[90,60],[810,60]]);s.nodeLabel(90,60,'B+',{dy:-18});s.nodeLabel(810,60,'P+',{dy:-18});
-        s.wire([[90,245],[90,380],[300,380],[300,360]]);s.nodeLabel(90,380,'B−',{dy:20});
-        s.nmos(280,330,{label:'Q1'});s.nmos(560,330,{label:'Q2'});
-        s.wire([[300,300],[580,300]]);
-        s.wire([[580,360],[580,380],[810,380]]);s.nodeLabel(810,380,'P−',{dy:20});
-        s.wire([[260,330],[200,330]]);s.nodeLabel(200,330,'DOUT',{dy:-18});
-        s.wire([[540,330],[475,330]]);s.nodeLabel(475,330,'COUT',{dy:-18});
-        // Equivalent internal body-diode paths: source (bottom) to drain (top).
-        [360,640].forEach((x,i)=>{
-            const qx=i?580:300;
-            s.diode(x,305,'vertical',{flip:true});
-            s.wire([[qx,300],[x,300],[x,305]]);
-            s.wire([[x,355],[x,380],[qx,380]]);s.junction(qx,380);
-        });
-        s.rect(500,100,185,150,{fill:'none',stroke:'#6ee7ff'});
-        s.text(592,82,'BQ2970',{bold:true});
-        [[500,130,'BAT',18],[500,235,'VSS',18],[685,130,'V−',-18],[685,170,'COUT',-28],[685,210,'DOUT',-28]].forEach(([x,y,t,dx])=>{
-            s.text(x+dx,y,t,{size:10});s.nodeRegistry.register(x,y,null,'pin');
-        });
-        s.wire([[340,60],[340,130],[380,130]]);s.junction(340,60);
-        s.resistor(380,130,'horizontal',{label:'R1',value:'330 Ω'});s.wire([[430,130],[460,130],[500,130]]);
-        s.wire([[460,130],[460,160]]);s.junction(460,130);
-        s.capacitor(460,160,'vertical');s.text(436,184,'C1',{anchor:'end',bold:true});s.text(436,202,'0.1 µF',{anchor:'end',size:10});
-        s.wire([[460,210],[460,235],[500,235]]);
-        s.wire([[460,235],[150,235],[150,380]]);s.junction(150,380);s.junction(460,235);
-        s.wire([[685,170],[740,170]]);s.nodeLabel(740,170,'COUT',{dy:-18});
-        s.wire([[685,210],[740,210]]);s.nodeLabel(740,210,'DOUT',{dy:-18});
-        s.wire([[685,130],[810,130],[810,240]]);
-        s.resistor(810,240,'vertical',{label:'R2',value:'2.2 kΩ'});s.wire([[810,290],[810,380]]);
-        s.text(285,416,'Discharge FET',{size:10});s.text(575,416,'Charge FET',{size:10});
-        s.finalize();
-    
-};
-S.boostPowerTemplate=function(host){
-        const s = AD.Schematic.create(host, {width: 680, height: 350});
-        s.voltageSource(65, 170, 'vertical', {label: 'Vin'});
-        s.wire([[65, 170], [65, 85], [145, 85]]);
-        s.inductor(145, 85, 'horizontal'); s.text(170, 60, 'L1', {bold: true});
-        s.wire([[195, 85], [260, 85], [350, 85]]);
-        s.nodeLabel(110, 85, 'in', 'top');
-        s.junction(260, 85); s.nodeLabel(260, 85, 'sw', 'top');
-        s.nmos(240, 190, {label: 'Q1', showType: true});
-        const q = AD.Schematic.nmosTerminals(240, 190);
-        s.wire([[260, 85], [q.drain.x, q.drain.y]]);
-        s.wire([[q.source.x, q.source.y], [260, 290]]);
-        s.diode(350, 85, 'horizontal'); s.text(375, 60, 'D1', {bold: true});
-        s.wire([[400, 85], [450, 85], [550, 85], [610, 85]]);
-        s.nodeLabel(610, 85, 'out / Vout', 'top');
-        s.junction(450, 85); s.junction(550, 85);
-        s.wire([[450, 85], [450, 170]]);
-        s.capacitor(450, 170, 'vertical', {label: 'Cout'});
-        s.wire([[450, 220], [450, 290]]);
-        s.wire([[550, 85], [550, 170]]);
-        s.resistor(550, 170, 'vertical', {label: 'Rload'});
-        s.wire([[550, 220], [550, 290]]);
-        s.wire([[65, 220], [65, 290], [550, 290]]);
-        [160, 260, 450, 550].forEach(x => s.junction(x, 290));
-        s.ground(260, 290);
-        s.voltageSource(160, 220, 'vertical', {label: 'Vpwm'});
-        s.wire([[160, 220], [160, 190], [q.gate.x, q.gate.y]]);
-        s.nodeLabel(160, 190, 'pwm', 'top');
-        s.wire([[160, 270], [160, 290]]);
-        s.finalize();
-    
-};
-
-// Power-stage teaching templates: device selection, gate drivers and control are
-// specified by the linked application notes rather than invented in the picture.
-S.halfBridgeTemplate=function(host,options={}){
- const s=make(host,780,440);
- s.nodeLabel(100,60,'Vhigh');s.wire([[100,60],[320,60],[320,95]]);
- s.nmos(300,125,{label:'QH'});s.nmos(300,325,{label:'QL'});
- s.wire([[320,155],[320,220],[320,295]]);s.junction(320,220);s.nodeLabel(320,220,'SW',{dx:-20,dy:-18});
- s.wire([[280,125],[195,125]]);s.nodeLabel(195,125,'GH');s.wire([[280,325],[195,325]]);s.nodeLabel(195,325,'GL');
- s.wire([[320,355],[320,395],[660,395]]);s.ground(320,395);
- s.capacitor(100,195,'vertical',{label:'Cin'});s.wire([[100,60],[100,195]]);s.wire([[100,245],[100,395],[320,395]]);
- s.wire([[320,220],[420,220]]);s.inductor(420,220,'horizontal',{label:'L1'});s.wire([[470,220],[560,220],[660,220]]);s.nodeLabel(660,220,'Vlow');
- s.capacitor(560,290,'vertical',{label:'Cout'});s.wire([[560,220],[560,290]]);s.wire([[560,340],[560,395]]);s.junction(560,220);s.junction(560,395);
- if(options.battery)s.voltageSource(660,290,'vertical',{label:'Battery'});else s.resistor(660,290,'vertical',{label:'Load'});
- s.wire([[660,220],[660,290]]);s.wire([[660,340],[660,395]]);
- s.finalize();return s;
-};
-S.fullBridgeTemplate=function(host){
- const s=make(host,800,460);
- s.nodeLabel(90,60,'Vdc');s.wire([[90,60],[240,60],[640,60],[640,105]]);s.wire([[240,60],[240,105]]);s.junction(240,60);
- [[220,135,'Q1','GH1'],[220,345,'Q2','GL1'],[620,135,'Q3','GH2'],[620,345,'Q4','GL2']].forEach(([x,y,q,g])=>{s.nmos(x,y,{label:q});s.wire([[x-20,y],[x-90,y]]);s.nodeLabel(x-90,y,g);});
- [240,640].forEach(x=>{s.wire([[x,165],[x,240],[x,315]]);s.junction(x,240);s.wire([[x,375],[x,420]]);});
- s.wire([[90,420],[640,420]]);s.ground(240,420);s.capacitor(90,210,'vertical',{label:'Cdc'});s.wire([[90,60],[90,210]]);s.wire([[90,260],[90,420]]);
- s.wire([[240,240],[330,240]]);s.capacitor(330,240,'horizontal',{label:'Cseries'});s.wire([[380,240],[455,240]]);s.inductor(455,240,'horizontal',{label:'Ltx'});s.wire([[505,240],[640,240]]);
- s.nodeLabel(240,240,'SW1',{dx:-30,dy:-17});s.nodeLabel(640,240,'SW2',{dx:30,dy:-17});s.finalize();return s;
-};
-S.mosCapTemplate=function(host){
- const s=make(host,740,430);
- s.nmos(360,220,{label:'M1'});s.wire([[340,220],[170,220],[80,220]]);s.nodeLabel(80,220,'G');
- s.wire([[380,190],[380,90],[600,90]]);s.nodeLabel(600,90,'D');s.wire([[380,250],[380,355],[600,355]]);s.nodeLabel(600,355,'S');
- s.wire([[170,220],[170,90],[230,90]]);s.capacitor(230,90,'horizontal',{label:'Cgd'});s.wire([[280,90],[380,90]]);
- s.wire([[170,220],[170,270]]);s.capacitor(170,270,'vertical',{label:'Cgs'});s.wire([[170,320],[170,355],[380,355]]);
- s.capacitor(555,195,'vertical',{label:'Cds'});s.wire([[555,90],[555,195]]);s.wire([[555,245],[555,355]]);
- [[170,220],[380,90],[380,355],[555,90],[555,355]].forEach(p=>s.junction(...p));s.finalize();return s;
-};
-S.rs485TerminationTemplate=function(host,ac=false){
- const s=make(host,690,360);
- s.wire([[70,80],[580,80]]);s.wire([[70,300],[580,300]]);s.nodeLabel(70,80,'A');s.nodeLabel(70,300,'B');
- s.resistor(350,125,'vertical',{label:'RT',value:'Z0'});s.wire([[350,80],[350,125]]);
- if(ac){s.capacitor(350,220,'vertical',{label:'CT'});s.wire([[350,175],[350,220]]);s.wire([[350,270],[350,300]]);}else s.wire([[350,175],[350,300]]);
- s.junction(350,80);s.junction(350,300);s.nodeLabel(580,80,'Bus end',{dy:-16});s.nodeLabel(580,300,'Bus end',{dy:22});s.finalize();return s;
-};
-S.rs485BiasTemplate=function(host){
- const s=make(host,690,420);
- s.vcc(245,40,{label:'Vcc'});s.resistor(245,40,'vertical',{label:'Rpull-up'});s.wire([[245,90],[245,135]]);
- s.wire([[70,135],[570,135]]);s.wire([[70,270],[570,270]]);s.nodeLabel(70,135,'A');s.nodeLabel(70,270,'B');
- s.resistor(400,170,'vertical',{label:'RT'});s.wire([[400,135],[400,170]]);s.wire([[400,220],[400,270]]);
- s.wire([[245,270],[245,305]]);s.resistor(245,305,'vertical',{label:'Rpull-down'});s.ground(245,355);
- [[245,135],[245,270],[400,135],[400,270]].forEach(p=>s.junction(...p));s.nodeLabel(570,135,'A / +');s.nodeLabel(570,270,'B / −');s.finalize();return s;
-};
-S.referenceTemplate=function(host){
- const s=make(host,740,350);
- block(s,270,80,180,135,'REF5025',[[270,120,'VIN',24,-16],[450,120,'VOUT',-32,-16],[360,215,'GND',0,-12]]);
- s.wire([[70,120],[170,120],[270,120]]);s.nodeLabel(70,120,'Vsupply');s.wire([[450,120],[550,120],[680,120]]);s.nodeLabel(680,120,'2.5 V');
- s.capacitor(170,195,'vertical',{label:'Cin'});s.wire([[170,120],[170,195]]);s.ground(170,245);s.junction(170,120);
- s.capacitor(550,195,'vertical',{label:'Cout'});s.wire([[550,120],[550,195]]);s.ground(550,245);s.junction(550,120);s.wire([[360,215],[360,275]]);s.ground(360,275);
- s.finalize();return s;
-};
-S.vbeMultiplierTemplate=function(host,r1='R1',r2='R2'){
- const s=make(host,650,380);
- s.npn(380,190,{label:'Qbias'});s.wire([[400,160],[400,60],[250,60],[250,95]]);s.nodeLabel(400,60,'Vbias +');
- s.resistor(250,95,'vertical',{label:'R1',value:r1});s.wire([[250,145],[250,190],[365,190]]);s.junction(250,190);
- s.wire([[250,190],[250,235]]);s.resistor(250,235,'vertical',{label:'R2',value:r2});s.wire([[250,285],[250,325],[400,325],[400,220]]);s.nodeLabel(400,325,'Vbias −',{dy:22});
- s.finalize();return s;
-};
-S.lnaDegenTemplate=function(host,Lg,Ls){
- const s=make(host,770,440);
- s.nmos(440,230,{label:'M1'});s.inductor(460,95,'vertical',{label:'Ld'});s.vcc(460,95,{label:'VDD'});s.wire([[460,145],[460,175],[460,200]]);
- s.wire([[460,175],[575,175]]);s.capacitor(575,175,'horizontal',{label:'Cout'});s.wire([[625,175],[705,175]]);s.nodeLabel(705,175,'RF out');s.junction(460,175);
- s.inductor(460,315,'vertical',{label:'Ls',value:Ls});s.wire([[460,260],[460,315]]);s.ground(460,365);
- s.nodeLabel(60,230,'RF in');s.wire([[60,230],[125,230]]);s.capacitor(125,230,'horizontal',{label:'Cblock'});s.wire([[175,230],[245,230]]);s.inductor(245,230,'horizontal',{label:'Lg',value:Lg});s.wire([[295,230],[370,230],[420,230]]);
- s.resistor(370,90,'vertical',{label:'Rbias'});s.vcc(370,90,{label:'Vbias'});s.wire([[370,140],[370,230]]);s.junction(370,230);s.finalize();return s;
-};
-S.lcLadderTemplate=function(host,components,Z0){
- const w=Math.max(760,390+components.length*95),s=make(host,w,340),end=w-80;
- s.voltageSource(55,190,'vertical',{label:'Vs'});s.ground(55,240);s.wire([[55,190],[55,105],[115,105]]);s.resistor(115,105,'horizontal',{label:'Rs',value:Z0+' Ω'});s.wire([[165,105],[220,105]]);
- let x=220;
- components.forEach((c,i)=>{if(c.type==='C'){s.wire([[x,105],[x,190]]);s.capacitor(x,190,'vertical',{label:'C'+(i/2+1),value:(c.value*1e12).toFixed(2)+' pF'});s.ground(x,240);s.junction(x,105);if(i<components.length-1)s.wire([[x,105],[x+95,105]]);}else{s.inductor(x,105,'horizontal',{label:'L'+((i+1)/2),value:(c.value*1e9).toFixed(2)+' nH'});if(i<components.length-1)s.wire([[x+50,105],[x+95,105]]);}x+=95;});
- s.wire([[x-95+(components.at(-1).type==='L'?50:0),105],[end,105],[end,190]]);s.resistor(end,190,'vertical',{label:'RL',value:Z0+' Ω'});s.ground(end,240);s.nodeLabel(end,105,'Vout');s.finalize();return s;
-};
-S.bridgeTemplate=function(host,values=['R1','R2','R3','R4']){
- const s=make(host,730,430);
- s.vcc(365,50,{label:'Vexc'});s.wire([[365,50],[365,85],[220,85],[220,120]]);s.wire([[365,85],[510,85],[510,120]]);s.junction(365,85);
- // Same arm numbering and output sign as the bridge equations in M18L7.
- [[220,120,0],[510,120,1],[220,270,2],[510,270,3]].forEach(([x,y,i])=>s.resistor(x,y,'vertical',{label:'R'+(i+1),value:values[i]}));
- [220,510].forEach(x=>{s.wire([[x,170],[x,220],[x,270]]);s.junction(x,220);s.wire([[x,320],[x,365]]);});s.wire([[220,365],[510,365]]);s.ground(365,365);
- s.wire([[220,220],[110,220]]);s.nodeLabel(110,220,'V+');s.wire([[510,220],[620,220]]);s.nodeLabel(620,220,'V−');s.finalize();return s;
-};
-S.logRatioCoreTemplate=function(host){
- const s=make(host,760,380);
- [230,530].forEach((x,i)=>{s.npn(x,215,{label:'Q'+(i+1)});s.wire([[x+20,185],[x+20,95]]);s.nodeLabel(x+20,95,i?'Iref in':'Iin');s.currentArrow(x+20,115,x+20,160);s.wire([[x-15,215],[x-65,215],[x-65,170],[x+20,170]]);s.junction(x+20,170);s.wire([[x+20,245],[x+20,300]]);s.ground(x+20,300);s.nodeLabel(x-65,170,i?'VBE2':'VBE1',{dy:-20});});
- s.finalize();return s;
-};
-
-
-// SLVA662 Fig. 7: Zi = R1 || (R3 + 1/sC2), Zf = (R2 + 1/sC1) || 1/sC3.
-S.typeThreeTemplate=function(host){
- const s=make(host,840,460);
- s.opamp(480,290,{label:'EA'});s.wire([[70,275],[140,275]]);s.nodeLabel(70,275,'Vo');
- s.resistor(140,275,'horizontal',{label:'R1'});s.wire([[190,275],[350,275],[465,275]]);
- s.wire([[105,275],[105,175],[140,175]]);s.junction(105,275);s.resistor(140,175,'horizontal',{label:'R3'});s.wire([[190,175],[245,175]]);s.capacitor(245,175,'horizontal',{label:'C2'});s.wire([[295,175],[350,175],[350,275]]);s.junction(350,275);
- s.wire([[400,275],[400,120],[460,120]]);s.junction(400,275);s.capacitor(460,120,'horizontal',{label:'C1'});s.wire([[510,120],[570,120]]);s.resistor(570,120,'horizontal',{label:'R2'});s.wire([[620,120],[700,120],[700,290]]);
- s.wire([[400,120],[400,50],[545,50]]);s.junction(400,120);s.capacitor(545,50,'horizontal',{label:'C3'});s.wire([[595,50],[700,50],[700,120]]);s.junction(700,120);
- s.wire([[545,290],[700,290],[770,290]]);s.junction(700,290);s.nodeLabel(770,290,'Ve');
- s.wire([[350,275],[350,350]]);s.resistor(350,350,'vertical',{label:'R4'});s.ground(350,400);
- s.wire([[465,305],[435,305],[435,385]]);s.nodeLabel(435,385,'Vref',{dy:22});s.finalize();return s;
-};
-S.threePhaseTemplate=function(host){
- const s=make(host,960,630);
- s.wire([[90,60],[780,60]]);s.nodeLabel(90,60,'VDC');s.capacitor(90,250,'vertical',{label:'Cdc'});s.wire([[90,60],[90,250]]);s.wire([[90,300],[90,450]]);s.ground(90,450);
- [220,500,780].forEach((x,i)=>{const p=['U','V','W'][i];s.nmos(x-20,140,{label:'QH'+p});s.nmos(x-20,320,{label:'QL'+p});s.wire([[x,60],[x,110]]);if(i<2)s.junction(x,60);s.wire([[x,170],[x,220],[x,290]]);s.junction(x,220);
- [140,320].forEach((y,k)=>{s.wire([[x-40,y],[x-100,y]]);s.nodeLabel(x-100,y,(k?'GL':'GH')+p);});
- s.wire([[x,350],[x,375]]);s.resistor(x,375,'vertical',{label:'Rs'+p});s.wire([[x,425],[x,450]]);s.ground(x,450);s.wire([[x,220],[x+80,220],[x+80,510]]);
- });
- block(s,140,510,740,90,'Three-phase motor',[[300,510,'U',0,20],[580,510,'V',0,20],[860,510,'W',0,20]]);s.finalize();return s;
-};
-S.hybridPiTemplate=function(host){
- const s=make(host,740,340);
- s.wire([[70,90],[180,90],[180,150]]);s.nodeLabel(70,90,'B');s.resistor(180,150,'vertical',{label:'rπ'});s.wire([[180,200],[180,270],[650,270]]);s.nodeLabel(650,270,'E',{dy:22});
- s.wire([[400,90],[650,90]]);s.nodeLabel(650,90,'C');s.wire([[400,90],[400,150]]);s.wire([[400,200],[400,270]]);s.junction(400,270);
- const diamond=document.createElementNS('http://www.w3.org/2000/svg','polygon');diamond.setAttribute('points','400,150 420,175 400,200 380,175');diamond.setAttribute('fill','none');diamond.setAttribute('stroke','#6ee7ff');diamond.setAttribute('stroke-width','1.5');s.componentGroup.appendChild(diamond);[[400,150],[400,200]].forEach(p=>s.nodeRegistry.register(...p,null,'pin'));s.currentArrow(400,161,400,189);s.text(440,179,'gm·vπ',{anchor:'start',size:12});
- s.wire([[580,90],[580,150]]);s.junction(580,90);s.resistor(580,150,'vertical',{label:'ro'});s.wire([[580,200],[580,270]]);s.junction(580,270);s.text(130,144,'+',{size:12});s.text(130,180,'vπ',{size:12});s.text(130,217,'−',{size:12});s.finalize();return s;
-};
-S.emiInputTemplate=function(host){
- const s=make(host,830,470);
- s.nodeLabel(60,90,'L in');s.nodeLabel(60,265,'N in');s.wire([[60,90],[160,90],[300,90]]);s.wire([[60,265],[160,265],[300,265]]);
- s.inductor(300,90,'horizontal',{label:'Lcm-1'});s.inductor(300,265,'horizontal',{label:'Lcm-2'});s.wire([[350,90],[760,90]]);s.wire([[350,265],[760,265]]);s.nodeLabel(760,90,'L out');s.nodeLabel(760,265,'N out');
- s.text(325,173,'Coupled',{size:12});s.text(325,195,'windings',{size:12});s.text(285,78,'•',{size:15});s.text(285,253,'•',{size:15});
- s.capacitor(160,160,'vertical',{label:'CX',value:'X rated'});s.wire([[160,90],[160,160]]);s.wire([[160,210],[160,265]]);s.junction(160,90);s.junction(160,265);
- // Two separate Y branches; PE is a third conductor, never a connection inside a capacitor.
- s.wire([[500,90],[500,125]]);s.capacitor(500,125,'vertical',{label:'CY1',value:'Y rated'});s.wire([[500,175],[500,205],[590,205],[590,405]]);s.junction(500,90);
- s.wire([[700,265],[700,320]]);s.capacitor(700,320,'vertical',{label:'CY2',value:'Y rated'});s.wire([[700,370],[700,405],[590,405],[80,405]]);s.nodeLabel(80,405,'PE');s.junction(700,265);s.junction(590,405);s.finalize();return s;
-};
-S.bridgeRectifierTemplate=function(host){
- const s=make(host,800,450);
- [250,450].forEach((x,i)=>{s.diode(x,120,'vertical',{label:'D'+(i+1),flip:true});s.diode(x,280,'vertical',{label:'D'+(i+3),flip:true});s.wire([[x,80],[x,120]]);s.wire([[x,170],[x,220],[x,280]]);s.wire([[x,330],[x,360]]);s.junction(x,220);});
- s.wire([[250,80],[700,80]]);s.wire([[250,360],[700,360]]);s.junction(450,80);s.junction(450,360);
- s.acSource(325,220,'horizontal');s.text(350,172,'AC input',{size:12});s.wire([[250,220],[325,220]]);s.wire([[375,220],[450,220]]);
- s.capacitor(590,195,'vertical',{label:'Cbulk'});s.resistor(700,195,'vertical',{label:'Load'});[590,700].forEach(x=>{s.wire([[x,80],[x,195]]);s.wire([[x,245],[x,360]]);});s.junction(590,80);s.junction(590,360);s.nodeLabel(700,80,'DC +');s.nodeLabel(700,360,'DC −',{dy:22});s.finalize();return s;
-};
-
-S.fdaAdcTemplate=function(host){
- const s=make(host,1050,510);
- block(s,420,160,190,180,'FDA',[[420,190,'IN+',30,-15],[420,310,'IN−',30,23],[610,190,'OUT−',-32,-15],[610,310,'OUT+',-32,23],[515,340,'VOCM',0,-15]]);
- s.nodeLabel(65,190,'Vin');s.wire([[65,190],[150,190]]);s.resistor(150,190,'horizontal',{label:'Rg1'});s.wire([[200,190],[300,190],[420,190]]);
- s.resistor(150,310,'horizontal',{label:'Rg2'});s.wire([[150,310],[80,310],[80,400]]);s.ground(80,400);s.wire([[200,310],[300,310],[420,310]]);
- [[190,75,'Rf1'],[310,425,'Rf2']].forEach(([y,fy,label])=>{s.wire([[300,y],[300,fy],[430,fy]]);s.resistor(430,fy,'horizontal',{label});s.wire([[480,fy],[660,fy],[660,y]]);s.junction(300,y);s.wire([[610,y],[660,y],[715,y]]);s.resistor(715,y,'horizontal',{label:y===190?'Rs1':'Rs2'});s.wire([[765,y],[845,y],[910,y]]);s.junction(660,y);s.junction(845,y);});
- s.capacitor(845,225,'vertical',{label:'Cdiff'});s.wire([[845,190],[845,225]]);s.wire([[845,275],[845,310]]);
- block(s,910,160,105,180,'ADC',[[910,190,'AIN−',35,22],[910,310,'AIN+',35,-15]]);
- s.wire([[515,340],[515,375]]);s.nodeLabel(515,375,'Vcm',{dx:14,dy:0,anchor:'start'});s.finalize();return s;
-};
+// The motor controller as signal blocks.
 S.focFlowTemplate=function(host){
- const s=make(host,1020,450);
- block(s,90,100,210,110,'Current PI d, q',[[90,140,'id*, iq*',35,-16],[195,210,'id, iq',0,-15],[300,155,'vd, vq',-35,-22]]);
- block(s,390,110,170,90,'Inverse Park',[[390,155,'',0,0],[475,200,'θe',0,-15],[560,155,'',0,0]]);
- block(s,680,110,160,90,'SVPWM',[[680,155,'',0,0],[840,155,'',0,0]]);
- s.nodeLabel(30,140,'References',{dy:-25});s.wire([[30,140],[90,140]]);s.wire([[300,155],[390,155]],{arrow:'end'});s.wire([[560,155],[680,155]],{arrow:'end'});s.text(620,133,'vα, vβ',{size:12});s.wire([[840,155],[950,155]],{arrow:'end'});s.nodeLabel(950,155,'To inverter',{dy:25});
- block(s,650,325,170,90,'Clarke + Park',[[820,370,'',0,0],[650,370,'',0,0],[735,325,'θe',0,15]]);
- s.wire([[950,370],[820,370]],{arrow:'end'});s.nodeLabel(950,370,'ia, ib, ic',{dy:-22});s.wire([[650,370],[195,370],[195,210]],{arrow:'end'});s.text(315,350,'Measured id, iq (−)',{size:12});
- s.nodeLabel(330,262,'Electrical rotor angle θe',{dy:25});s.wire([[330,262],[735,262],[735,325]],{arrow:'end'});s.wire([[475,262],[475,200]],{arrow:'end'});s.junction(475,262);s.finalize();return s;
+ host.innerHTML = ComponentModels.diagram({
+     width: 350, height: 262,
+     title: 'Field-oriented current control. The phase currents become id and iq through the Clarke and Park transforms. A PI controller compares them with their references. The inverse Park transform and space-vector modulation produce the inverter commands.',
+     parts: [
+         { key: 'port', x: 59, y: 27, rotate: 270, label: 'id*, iq*', labelPos: 'right' },
+         { key: 'port', x: 298, y: 27, rotate: 270, label: 'To inverter', labelPos: 'left' },
+         { key: 'port', x: 302, y: 220, label: 'ia, ib, ic', labelPos: 'top', labelDy: 10 },
+         { key: 'port', x: 244, y: 150, labelPos: 'right' }
+     ],
+     blocks: [
+         { x: 59, y: 85, w: 74, h: 40, label: 'Current PI', sub: 'd and q' },
+         { x: 183, y: 85, w: 78, h: 40, label: 'Inverse Park' },
+         { x: 298, y: 85, w: 60, h: 40, label: 'SVPWM' },
+         { x: 183, y: 220, w: 94, h: 44, label: 'Clarke + Park' }
+     ],
+     wires: [
+         [[59,42],[59,65]], [[96,85],[144,85]], [[222,85],[268,85]], [[298,65],[298,42]], [[287,220],[230,220]],
+         [[136,220],[59,220],[59,105]], [[229,150],[183,150]], [[183,150],[183,105]], [[183,150],[183,198]]
+     ],
+     dots: [[183,150]],
+     arrows: [{ x: 59, y: 59, dir: 'S' }, { x: 138, y: 85, dir: 'E' }, { x: 262, y: 85, dir: 'E' }, { x: 298, y: 48, dir: 'N' }, { x: 236, y: 220, dir: 'W' }, { x: 59, y: 111, dir: 'N' }, { x: 183, y: 111, dir: 'N' }, { x: 183, y: 192, dir: 'S' }],
+     texts: [{ x: 120, y: 76, text: 'vd, vq', size: 11 }, { x: 245, y: 76, text: 'vα, vβ', size: 11 }, { x: 73, y: 122, text: '−', size: 14, weight: 'bold' }, { x: 47, y: 58, text: '+', size: 14, weight: 'bold' }, { x: 98, y: 239, text: 'id, iq', size: 11 }, { x: 259, y: 147, text: 'rotor angle θe', size: 11, anchor: 'start' }, { x: 259, y: 161, text: '(electrical)', size: 11, anchor: 'start' }]
+ });
 };
-S.batteryDisconnectTemplate=function(host){
- const s=make(host,870,360);
- s.voltageSource(90,160,'vertical',{label:'Pack'});s.wire([[90,160],[90,60],[810,60]]);s.nodeLabel(810,60,'P+');
- s.wire([[90,210],[90,290],[300,290],[300,270]]);s.nodeLabel(90,290,'B−',{dy:25});s.nmos(280,240,{label:'Qdis'});s.nmos(560,240,{label:'Qchg'});s.wire([[300,210],[580,210]]);s.wire([[580,270],[580,290],[810,290]]);s.nodeLabel(810,290,'P−',{dy:25});
- s.wire([[260,240],[190,240]]);s.nodeLabel(190,240,'DSG');s.wire([[540,240],[470,240]]);s.nodeLabel(470,240,'CHG');
- [360,640].forEach((x,i)=>{const qx=i?580:300;s.diode(x,215,'vertical',{flip:true});s.wire([[qx,210],[x,210],[x,215]]);s.wire([[x,265],[x,290],[qx,290]]);s.junction(qx,290);});s.finalize();return s;
-};
-S.lisnSetupTemplate=function(host){
- const s=make(host,940,430);
- block(s,50,80,140,170,'AC supply',[[190,120,'L',-15,-12],[190,200,'N',-15,-12]]);
- block(s,320,80,180,170,'LISN',[[320,120,'L',15,-12],[320,200,'N',15,-12],[500,120,'L',-15,-12],[500,200,'N',-15,-12],[410,250,'RF',0,-15]]);
- block(s,710,80,140,170,'EUT',[[710,120,'L',15,-12],[710,200,'N',15,-12]]);
- [120,200].forEach(y=>{s.wire([[190,y],[320,y]]);s.wire([[500,y],[710,y]]);});
- block(s,560,315,250,80,'EMI receiver',[[560,355,'RF',20,-15]]);s.wire([[410,250],[410,355],[560,355]]);s.text(450,335,'50 Ω coax',{size:12});s.finalize();return s;
-};
-S.bootstrapTemplate=function(host){
-    const s=make(host,790,440);
-    s.voltageSource(80,200,'vertical');s.wire([[80,200],[80,80],[120,80]]);s.nodeLabel(80,80,'VDRV',{dy:-18});
-    s.resistor(120,80,'horizontal',{label:'Rboot'});s.wire([[170,80],[200,80]]);s.diode(200,80,'horizontal');s.text(225,55,'Dboot',{bold:true});
-    s.wire([[250,80],[300,80],[300,150],[360,150]]);
-    s.wire([[300,150],[300,200]]);s.capacitor(300,200,'vertical');s.text(278,226,'Cboot',{anchor:'end',size:11});s.junction(300,150);
-    s.wire([[300,250],[300,280],[360,280]]);s.nodeLabel(300,280,'VS / switch node',{dx:-15,dy:20,anchor:'end'});
-    s.capacitor(160,200,'vertical',{label:'Cdrv'});s.wire([[80,160],[160,160],[160,200]]);s.junction(80,160);
-    s.wire([[80,250],[80,335],[160,335],[160,250]]);s.ground(80,335);
-    s.rect(360,130,180,210,{fill:'none',stroke:'#6ee7ff'});
-    s.text(450,235,'Half-bridge',{size:12,bold:true});s.text(450,255,'gate driver',{size:12});
-    [[360,150,'VB',18],[360,280,'VS',18],[540,180,'HO',-18],[540,280,'LO',-18]].forEach(([x,y,t,dx])=>{s.text(x+dx,y,t,{size:10});s.nodeRegistry.register(x,y,null,'pin');});
-    s.text(400,322,'VCC',{size:10});s.text(480,322,'COM',{size:10});
-    s.wire([[400,340],[400,385]]);s.nodeLabel(400,385,'VDRV',{dy:20});
-    s.wire([[480,340],[480,385]]);s.ground(480,385);
-    s.wire([[540,180],[670,180]]);s.nodeLabel(670,180,'To high-side gate',{dy:-18});
-    s.wire([[540,280],[670,280]]);s.nodeLabel(670,280,'To low-side gate',{dy:-18});
-    [[400,340],[480,340]].forEach(p=>s.nodeRegistry.register(p[0],p[1],null,'pin'));
-    s.finalize();return s;
-};
-
 AD.circuitPlot=function(canvas,{xMin,xMax,yMin,yMax,xLabel='',yLabel='',log=false,curves=[]}){
  const c=canvas.getContext('2d'),W=canvas.width,H=canvas.height,left=85,right=W-35,top=W<760?Math.max(55,curves.length*20+10):55,bottom=H-(W<540?76:65),pw=right-left,ph=bottom-top;
  c.clearRect(0,0,W,H);c.font='15px system-ui';c.lineWidth=1;

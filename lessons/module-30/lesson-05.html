@@ -4,7 +4,7 @@
 <h2>Channel Loss Budgets: From Chip to Chip</h2>
 <p><a href="#module-30/lesson-1">Lesson 1</a> gave you dB per inch, and <a href="#module-30/lesson-4">lesson 4</a> showed how much a receiver can repair. A <strong>loss budget</strong> joins the two. It says how much loss the whole path may have and gives each part a share. This lesson builds one from zero, in small steps, until it answers a layout question.</p>
 <div class="notice"><strong>Design question:</strong> a processor talks to a PCIe 5.0 card in a slot. How far apart may they be on your board, and what do you do when they are too far apart?</div>
-<div class="canvas-wrap" style="overflow-x:auto"><div id="cb-path" style="min-width:900px"></div></div>
+<div class="canvas-wrap"><div id="cb-path"></div></div>
 <p class="fig-note">The path of one lane at 16 GHz. Blue parts belong to the chip makers, yellow is your board, and the grey parts come with the slot and the card.</p>
 </div>
 
@@ -103,8 +103,8 @@
 <div class="card">
 <h3>Step 5 — when the path is too long</h3>
 <p>Work from cheap to expensive: move the parts closer, choose a better laminate or smoother foil, replace part of the board with a cable, and only then add a chip. Two kinds of chip can go in the middle.</p>
-<div class="canvas-wrap" style="overflow-x:auto"><div id="cb-chips" style="min-width:900px"></div></div>
-<p class="fig-note">The redriver is an amplifier. The retimer is a complete receiver followed by a complete transmitter.</p>
+<div class="canvas-wrap"><div id="cb-chips"></div></div>
+<p class="fig-note">The redriver is an amplifier. The retimer is a complete receiver followed by a complete transmitter. Its bit buffer holds a few bits, so the receiving clock and the sending clock may differ slightly.</p>
 <p>A <strong>redriver</strong> makes everything larger: the signal, the noise and the crosstalk that came with it. A <strong>retimer</strong> decides every bit and sends it again, so the noise stops there and the loss budget starts again from zero.</p>
 <div class="controls">
 <div class="c6"><label for="cb-mode">Chip in the middle</label><select id="cb-mode"><option value="none">Nothing</option><option value="redriver" selected>Redriver</option><option value="retimer">Retimer</option></select></div>
@@ -171,39 +171,55 @@
         3: { f: 4e9, total: 22, root: 3.5, slot: 1.7, card: 6.5, board: 10.3 }, 4: { f: 8e9, total: 28, root: 5, slot: 1.5, card: 8, board: 13.5 },
         5: { f: 16e9, total: 36, root: 9, slot: 1.5, card: 9.5, board: 16 }, 6: { f: 16e9, total: 32, root: 8, slot: 0, card: 8.5, board: 15.5 }
     };
-    function arrow(s, points) { s.wire(points, { arrow: 'end' }); }
 
     // ---------- Schematics ----------
-    (function path() {
-        const s = AD.Schematic.create($('cb-path'), { width: 1130, height: 165 });
-        [['Processor', 'die', CYAN], ['Package', '9.0 dB', CYAN], ['Your board', '16.0 dB', GOLD], ['Slot', '1.5 dB', GREY], ['Card', '9.5 dB', GREY], ['Card chip', 'die', CYAN]].forEach(([a, b, color], i) => {
-            const x = 30 + i * 186;
-            M.block(s, x, 45, 140, 64, [a, b], { color });
-            if (i) arrow(s, [[x - 46, 77], [x, 77]]);
-        });
-        s.text(565, 145, 'PCIe 5.0, all shares at 16 GHz: 9.0 + 16.0 + 1.5 + 9.5 = 36 dB', { size: 13 });
-        M.finish(s);
-    })();
-    (function chips() {
-        const s = AD.Schematic.create($('cb-chips'), { width: 1120, height: 392 });
-        const row = (y, parts, w, gap, x0) => parts.forEach(([a, b, color], i) => {
-            const x = x0 + i * (w + gap);
-            M.block(s, x, y, w, 56, b ? [a, b] : [a], { color });
-            if (i) arrow(s, [[x - gap, y + 28], [x, y + 28]]);
-            else { s.nodeLabel(45, y + 28, 'In', { dy: -16 }); arrow(s, [[45, y + 28], [x, y + 28]]); }
-            if (i === parts.length - 1) { arrow(s, [[x + w, y + 28], [x + w + gap, y + 28]]); s.nodeLabel(x + w + gap, y + 28, 'Out', { dy: -16 }); }
-        });
-        s.text(30, 18, 'Redriver', { size: 14, anchor: 'start', bold: true });
-        row(45, [['CTLE', 'boosts', CYAN], ['Gain', 'all of it', CYAN], ['Linear driver', '', CYAN]], 140, 40, 100);
-        s.text(660, 73, 'Larger signal, larger noise', { size: 12, anchor: 'start' });
-        s.text(30, 155, 'Retimer', { size: 14, anchor: 'start', bold: true });
-        row(190, [['CTLE', 'boosts', CYAN], ['Slicer + DFE', 'decides bits', GOLD], ['Bit buffer', '', GOLD], ['Transmit FFE', '', CYAN], ['Driver', '', CYAN]], 140, 40, 100);
-        s.text(1020, 218, 'Clean signal', { size: 12, anchor: 'start' });
-        M.block(s, 280, 320, 140, 56, ['Clock recovery', 'from the data'], { color: VIOLET });
-        arrow(s, [[315, 246], [315, 320]]); arrow(s, [[385, 320], [385, 246]]);
-        s.text(305, 283, 'edges', { size: 11, anchor: 'end' }); s.text(395, 283, 'clock', { size: 11, anchor: 'start' });
-        M.finish(s);
-    })();
+    document.getElementById('cb-path').innerHTML = ComponentModels.diagram({
+        width: 350, height: 200,
+        title: 'The path from the processor through its package, your board, the slot and the card to the card chip, with the loss of each part.',
+        parts: [],
+        blocks: [
+            { x: 61, y: 47, w: 90, h: 44, label: 'Processor', sub: 'die' },
+            { x: 175, y: 47, w: 94, h: 44, label: 'Package', sub: '9.0 dB' },
+            { x: 290, y: 47, w: 92, h: 44, label: 'Your board', sub: '16.0 dB', color: '#ffce71' },
+            { x: 290, y: 123, w: 92, h: 44, label: 'Slot', sub: '1.5 dB', color: '#8b9eae' },
+            { x: 175, y: 123, w: 94, h: 44, label: 'Card', sub: '9.5 dB', color: '#8b9eae' },
+            { x: 61, y: 123, w: 90, h: 44, label: 'Card chip', sub: 'die' }
+        ],
+        wires: [
+            [[106,47],[128,47]], [[222,47],[244,47]], [[290,69],[290,101]], [[244,123],[222,123]],
+            [[128,123],[106,123]]
+        ],
+        arrows: [{ x: 122, y: 47, dir: 'E' }, { x: 238, y: 47, dir: 'E' }, { x: 290, y: 95, dir: 'S' }, { x: 228, y: 123, dir: 'W' }, { x: 112, y: 123, dir: 'W' }],
+        texts: [{ x: 175, y: 170, text: 'PCIe 5.0, all shares at 16 GHz:', size: 12 }, { x: 175, y: 187, text: '9.0 + 16.0 + 1.5 + 9.5 = 36 dB', size: 12 }]
+    });
+    document.getElementById('cb-chips').innerHTML = ComponentModels.diagram({
+        width: 350, height: 345,
+        title: 'A redriver is CTLE, gain and a linear driver. A retimer is CTLE, slicer with DFE, clock recovery and a bit buffer, followed by a transmit FFE and a driver.',
+        parts: [
+            { key: 'port', x: 20, y: 60, rotate: 180, label: 'In', labelPos: 'bottom' },
+            { key: 'port', x: 320, y: 60, label: 'Out', labelPos: 'top' },
+            { key: 'port', x: 20, y: 235, rotate: 180, label: 'In', labelPos: 'bottom' },
+            { key: 'port', x: 120, y: 305, rotate: 180, label: 'Out', labelPos: 'top' }
+        ],
+        blocks: [
+            { x: 81, y: 60, w: 54, h: 40, label: 'CTLE', sub: 'boosts' },
+            { x: 155, y: 60, w: 54, h: 40, label: 'Gain' },
+            { x: 245, y: 60, w: 86, h: 40, label: 'Linear driver' },
+            { x: 179, y: 158, w: 100, h: 40, label: 'Clock recovery', sub: 'from the data', color: '#a78bfa' },
+            { x: 85, y: 235, w: 62, h: 40, label: 'CTLE', sub: 'boosts' },
+            { x: 179, y: 235, w: 86, h: 40, label: 'Slicer + DFE', sub: 'decides bits', color: '#ffce71' },
+            { x: 280, y: 235, w: 76, h: 40, label: 'Bit buffer', color: '#ffce71' },
+            { x: 280, y: 305, w: 84, h: 40, label: 'Transmit FFE' },
+            { x: 185, y: 305, w: 66, h: 40, label: 'Driver' }
+        ],
+        wires: [
+            [[35,60],[54,60]], [[108,60],[128,60]], [[182,60],[202,60]], [[288,60],[305,60]], [[35,235],[54,235]],
+            [[116,235],[136,235]], [[222,235],[242,235]], [[160,215],[160,178]], [[198,178],[198,215]],
+            [[280,255],[280,285]], [[238,305],[218,305]], [[152,305],[135,305]]
+        ],
+        arrows: [{ x: 48, y: 60, dir: 'E' }, { x: 122, y: 60, dir: 'E' }, { x: 196, y: 60, dir: 'E' }, { x: 48, y: 235, dir: 'E' }, { x: 130, y: 235, dir: 'E' }, { x: 236, y: 235, dir: 'E' }, { x: 160, y: 184, dir: 'N' }, { x: 198, y: 209, dir: 'S' }, { x: 280, y: 279, dir: 'S' }, { x: 224, y: 305, dir: 'W' }],
+        texts: [{ x: 12, y: 22, text: 'Redriver', size: 13, anchor: 'start', weight: 'bold' }, { x: 338, y: 100, text: 'larger signal, larger noise', size: 11, anchor: 'end' }, { x: 12, y: 135, text: 'Retimer', size: 13, anchor: 'start', weight: 'bold' }, { x: 153, y: 200, text: 'edges', size: 11, anchor: 'end' }, { x: 205, y: 200, text: 'clock', size: 11, anchor: 'start' }, { x: 120, y: 333, text: 'clean signal', size: 11 }]
+    });
 
     // ---------- Step 1 ----------
     function step1() {

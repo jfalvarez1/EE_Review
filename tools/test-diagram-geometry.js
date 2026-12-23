@@ -62,6 +62,14 @@ function render(file, mutate = s => s, includeModels = false) {
         const spec = drawings.get(el.innerHTML);
         if (spec) figures.set(nameOf(el),{spec,svg:el.innerHTML});
     }
+    // A drawing inside a larger panel has no host of its own. Name it by its title.
+    const hosted = new Set([...figures.values()].map(f => f.svg));
+    for (const [svg,spec] of drawings) if (!hosted.has(svg)) {
+        const name = '~' + String(spec.title || 'untitled').toLowerCase().replace(/[^a-z0-9]+/g,'-').split('-').filter(Boolean).slice(0,6).join('-');
+        let n = 1;
+        while (figures.has(name + (n > 1 ? '-' + n : ''))) n++;
+        figures.set(name + (n > 1 ? '-' + n : ''),{spec,svg});
+    }
     return { context, document, figures };
 }
 
@@ -179,19 +187,30 @@ function main() {
 
     // Reintroduce the original codec-heading collision: this gate must detect it.
     const audioFile = 'lessons/module-25/lesson-01.html';
-    const collided = render(audioFile, s => s.replace(
-        "const labelY = heading ? y - h/2 + 25 : y - (sublabel ? 8 : 0);",
-        "const labelY = y - (sublabel ? 8 : 0);"));
-    assert(issues(collided.figures.get('audio-system-diag')).some(e => e.type === 'text_overlap'), 'The codec-heading regression was not detected');
-    const valid = render(audioFile).figures.get('audio-system-diag');
-    valid.wire([[260, 75], [590, 75]]); // A connector through the codec title.
-    assert(issues(valid).some(e => e.type === 'text_overlap_wire'), 'A wire through a title was not detected');
-    valid.wire([[20, 20], [40, 40]]);
-    assert(issues(valid).some(e => e.type === 'diagonal_wire'), 'A slanted connector was not detected');
+    const audioPage = render(audioFile, undefined, true), audio = audioPage.figures.get('audio-system-diag');
+    assert.deepEqual(issues(audio), []);
+    const redrawn = change => { const spec = { ...audio.spec, ...change }; return issues({ spec, svg: audioPage.context.ComponentModels.diagram(spec) }); };
+    const codec = audio.spec.blocks.find(b => b.label === 'Audio codec'), title = codec.y - 15 * codec.sub.length / 2;
+    assert(redrawn({ texts: [...audio.spec.texts, { x: codec.x, y: title + 6, text: 'heading', size: 12 }] }).some(e => e.type === 'text_overlap'), 'The codec-heading regression was not detected');
+    assert(redrawn({ wires: [...audio.spec.wires, [[110, title], [240, title]]] }).some(e => e.type === 'text_overlap_wire'), 'A wire through a title was not detected');
+    assert(redrawn({ wires: [...audio.spec.wires, [[20, 20], [40, 40]]] }).some(e => e.type === 'DIAGONAL'), 'A slanted connector was not detected');
+    // The same three faults in the older library, which no lesson draws with now.
+    const older = () => {
+        const s = audioPage.context.AD.Schematic.create(audioPage.document.createElement('div'), { width: 300, height: 120 });
+        s.nodeLabel(40, 60, 'In', { dy: -16 }); s.nodeLabel(260, 60, 'Out', { dy: -16 }); s.wire([[40, 60], [260, 60]], { arrow: 'end' });
+        s.text(150, 100, 'Title', { size: 14 });
+        return s;
+    };
+    assert.deepEqual(issues(older()), []);
+    const crossedTitle = older(); crossedTitle.wire([[100, 100], [200, 100]]);
+    assert(issues(crossedTitle).some(e => e.type === 'text_overlap_wire'), 'A wire through an older title was not detected');
+    const slanted = older(); slanted.wire([[20, 20], [40, 40]]);
+    assert(issues(slanted).some(e => e.type === 'diagonal_wire'), 'A slanted older connector was not detected');
+    const valid = older();
     const marker = valid.defs.children.find(n => String(n.tagName).toLowerCase() === 'marker');
     marker.attributes.delete('refX'); marker.setAttribute('ref-x', 0);
     assert(issues(valid).some(e => e.type === 'marker'), 'Invalid marker casing was not detected');
-    const missing = render(audioFile, s => s.replace("const container = document.getElementById('audio-system-diag');", 'const container = null;'));
+    const missing = render(audioFile, s => s.replace("document.getElementById('audio-system-diag').innerHTML = ", 'const unused = '), true);
     assert(!missing.figures.has('audio-system-diag'), 'The missing-figure mutation did not remove its figure');
     assert.throws(() => checkFigure(missing.figures, 'audio-system-diag', audioFile), /missing rendered figure/);
 

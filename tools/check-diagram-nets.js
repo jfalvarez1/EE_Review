@@ -288,7 +288,9 @@ function checkDrawings(file, specs) {
             return;
         }
         const parts = d.parts || [], wires = d.wires || [], blocks = d.blocks || [];
-        if (!Array.isArray(parts) || !Array.isArray(wires) || !parts.length ||
+        // A block diagram may have no symbols, but then every block needs a name, a place and a size.
+        if (!Array.isArray(parts) || !Array.isArray(wires) || !Array.isArray(blocks) || !parts.length && (!blocks.length ||
+            blocks.some(b => !b || ![b.x, b.y, b.w, b.h].every(Number.isFinite) || !String(b.label ?? '').trim())) ||
             parts.some(p => !p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) ||
             !Array.isArray(d.dots || []) || (d.dots || []).some(pt =>
                 !Array.isArray(pt) || pt.length !== 2 || !pt.every(Number.isFinite)) ||

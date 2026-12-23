@@ -18,7 +18,7 @@
         <details class="qa">
             <summary>Capture and playback paths</summary>
             <div id="audio-system-diag"></div>
-            <p>The digital microphone returns data to the codec while the clock travels out. The analogue microphone needs bias and gain. The speaker branch needs a power stage. The word widths and loads shown are examples.</p>
+            <p>The digital microphone returns data to the codec while the clock travels out. The analogue microphone needs bias and gain. The speaker branch needs a power stage. PDM is pulse-density modulation, the bitstream named above. I2S carries the sound samples and I2C carries the settings. An electret is the common analogue microphone. The word widths and loads shown are examples.</p>
         </details>
         <p class="small">Predict each change before moving the slider. The four examples are independent estimates. Use the units on each control and reset to the starting value to repeat the example.</p>
     </div>
@@ -126,7 +126,7 @@
             { key: "acsource", x: 46, y: 108, label: "1 V RMS", rotate: 0, labelPos: "right" },
             { key: "capacitor", x: 152, y: 46, label: "220 µF", rotate: 0, labelPos: "top" },
             { key: "resistor", x: 265, y: 108, label: "32 Ω", rotate: 90, labelPos: "left" },
-            { key: "ground", x: 46, y: 170 }
+            { key: "ground", x: 46, y: 180 }
           ],
           wires: [
             [
@@ -189,106 +189,24 @@
 </script>
 <script>
 (function() {
-    const Schematic = AD.Schematic;
-
-    // Helper for block diagrams
-    function drawBlock(sch, x, y, w, h, label, sublabel = '', heading = false) {
-        sch.rect(x - w/2, y - h/2, w, h, { fill: '#1a1f2e', stroke: '#6ee7ff' });
-        const labelY = heading ? y - h/2 + 25 : y - (sublabel ? 8 : 0);
-        sch.text(x, labelY, label, { color: '#6ee7ff', size: 14, bold: true });
-        if (sublabel) sch.text(x, labelY + 20, sublabel, { color: '#aebdce', size: 12 });
-        return {
-            x, y, w, h,
-            top: { x, y: y - h/2 },
-            bottom: { x, y: y + h/2 },
-            left: { x: x - w/2, y },
-            right: { x: x + w/2, y }
-        };
-    }
-
-    function drawArrow(sch, x1, y1, x2, y2, label = '', side = 'above', arrow = 'end') {
-        sch.line(x1, y1, x2, y2, { color: '#aebdce', width: 1.5, arrow });
-        if (label) {
-            const mx = (x1 + x2) / 2;
-            const my = (y1 + y2) / 2;
-            const vertical = x1 === x2;
-            const dx = vertical ? (side === 'left' ? -12 : 12) : 0;
-            const anchor = vertical ? (side === 'left' ? 'end' : 'start') : 'middle';
-            sch.text(mx + dx, my - (vertical ? 0 : 16), label, { color: '#aebdce', size: 12, anchor });
-        }
-    }
-
-    // Diagram 1: Audio System Architecture
-    (function() {
-        const container = document.getElementById('audio-system-diag');
-        if (!container) return;
-        const sch = Schematic.create(container, { width: 850, height: 435 });
-
-        // App Processor (Bottom)
-        const apX = 425, apY = 385;
-        const ap = drawBlock(sch, apX, apY, 290, 60, 'App Processor', 'I2S / I2C Host');
-
-        // Audio Codec (Center)
-        const codecX = 425, codecY = 175;
-        const codec = drawBlock(sch, codecX, codecY, 330, 250, 'AUDIO CODEC', '', true);
-
-        // Internal Codec Blocks
-        drawBlock(sch, codecX - 105, codecY, 80, 60, 'ADC', '24-bit');
-        drawBlock(sch, codecX, codecY, 80, 60, 'DSP', 'Mixing');
-        drawBlock(sch, codecX + 105, codecY, 80, 60, 'DAC', '24-bit');
-
-        // External Peripherals
-        const micX = 80;
-        const hpX = 770;
-
-        // Mics (Left)
-        const mems = drawBlock(sch, micX, 125, 120, 60, 'MEMS Mic', 'Digital PDM');
-        const amic = drawBlock(sch, micX, 245, 120, 60, 'Analog Mic', 'Electret');
-
-        // Outputs (Right)
-        const hp = drawBlock(sch, hpX, 125, 120, 60, 'Headphones', '32Ω Load');
-        const spk = drawBlock(sch, hpX, 245, 120, 60, 'Speaker', '4-8Ω Load');
-
-        // Connections
-        // AP to Codec
-        drawArrow(sch, ap.top.x - 85, ap.top.y, codec.bottom.x - 85, codec.bottom.y, 'I2S Audio', 'left', 'both');
-        drawArrow(sch, ap.top.x + 85, ap.top.y, codec.bottom.x + 85, codec.bottom.y, 'I2C Control', 'right', 'both');
-
-        // MEMS to Codec
-        drawArrow(sch, mems.right.x, mems.right.y, codec.left.x, mems.right.y, 'PDM Data/Clk', 'above', 'both');
-
-        // Analog Mic to Codec
-        drawArrow(sch, amic.right.x, amic.right.y, codec.left.x, amic.right.y, 'Analog In');
-
-        // Codec to HP
-        drawArrow(sch, codec.right.x, hp.left.y, hp.left.x, hp.left.y, 'Analog Out');
-
-        // Codec to Speaker (Class-D inside codec usually, or ext amp)
-        // Here we show it flowing from codec
-        drawArrow(sch, codec.right.x, spk.left.y, spk.left.x, spk.left.y, 'PWM / Analog');
-
-        sch.finalize({ validate: false });
-    })();
+    document.getElementById('audio-system-diag').innerHTML = ComponentModels.diagram({
+        width: 350, height: 316,
+        title: 'Audio system. Two microphones feed a codec, which drives headphones and a speaker. An application processor exchanges sound over I2S and settings over I2C.',
+        parts: [],
+        blocks: [
+            { x: 43, y: 81, w: 82, h: 44, label: 'Digital mic', sub: 'MEMS, PDM' },
+            { x: 43, y: 180, w: 82, h: 44, label: 'Analog mic', sub: 'electret' },
+            { x: 170, y: 124, w: 90, h: 196, label: 'Audio codec', sub: ["ADC, 24-bit","DSP, mixing","DAC, 24-bit"] },
+            { x: 305, y: 81, w: 86, h: 44, label: 'Headphones', sub: '32 Ω' },
+            { x: 305, y: 180, w: 86, h: 44, label: 'Speaker', sub: '4 to 8 Ω' },
+            { x: 170, y: 282, w: 140, h: 40, label: 'App processor', sub: 'I2S and I2C host' }
+        ],
+        wires: [
+            [[125,72],[84,72]], [[84,90],[125,90]], [[84,180],[125,180]], [[215,81],[262,81]], [[215,180],[262,180]],
+            [[150,222],[150,262]], [[190,222],[190,262]]
+        ],
+        arrows: [{ x: 90, y: 72, dir: 'W' }, { x: 119, y: 90, dir: 'E' }, { x: 119, y: 180, dir: 'E' }, { x: 256, y: 81, dir: 'E' }, { x: 256, y: 180, dir: 'E' }, { x: 150, y: 256, dir: 'S' }, { x: 150, y: 228, dir: 'N' }, { x: 190, y: 256, dir: 'S' }, { x: 190, y: 228, dir: 'N' }],
+        texts: [{ x: 104.5, y: 63, text: 'clock', size: 11 }, { x: 104.5, y: 107, text: 'data', size: 11 }, { x: 238.5, y: 72, text: 'analog', size: 11 }, { x: 238.5, y: 171, text: 'PWM /', size: 11 }, { x: 238.5, y: 197, text: 'analog', size: 11 }, { x: 141, y: 247, text: 'I2S sound', size: 11, anchor: 'end' }, { x: 199, y: 247, text: 'I2C settings', size: 11, anchor: 'start' }]
+    });
 })();
-
-// Each wide reference supplements the compact diagram and its text alternative.
-if (typeof ResizeObserver !== 'undefined') {
-    for (const id of ["audio-system-diag"]) {
-        const host = document.getElementById(id);
-        const svg = host.querySelector('svg');
-        if (!svg) continue;
-        const parent = host.parentElement;
-        const labels = Array.from(svg.querySelectorAll('text'), t => [t, +t.getAttribute('font-size') || 12]);
-        new ResizeObserver(([entry]) => {
-            const w = entry.contentRect.width - 4;
-            const box = svg.viewBox.baseVal;
-            host.hidden = w < box.width * 0.85;
-            if (host.hidden) return;
-            const scale = Math.min(1.1, w / box.width);
-            svg.setAttribute('width', box.width * scale);
-            svg.setAttribute('height', box.height * scale);
-            for (const [t, size] of labels) t.setAttribute('font-size', Math.max(size, 11 / scale));
-        }).observe(parent);
-    }
-}
 </script>

@@ -103,7 +103,7 @@ check(() => {
     };
     const ra = kohm('RA'), rb = kohm('RB'), r1 = kohm('(?:R1|Rin)'), rf = kohm('(?:RF|Rf)');
     const vsig = +/VSIG<\/td><td>Voltage source<\/td><td>(\d+)&nbsp;V DC/.exec(lab4)[1];
-    const drawn = /\{ fn: 'nonInvertingAmp', opts: \{ rf: '(\d+)k', rin: '(\d+)k'[^}]*\} \}\s*\/\/ Lab 4/.exec(l2);
+    const drawn = /\{ fn: 'nonInvertingAmp', opts: \{ rf: '(\d+) kΩ', rin: '(\d+) kΩ'[^}]*\} \}\s*\/\/ Lab 4/.exec(l2);
     assert(drawn, '1-2 Lab 4: no drawing for the lab');
     close(1 + drawn[1] / drawn[2], 1 + rf / r1, 1e-9, '1-2 Lab 4: gain of the drawing against the table');
     close(+/expected: ([\d.]+)/.exec(lab4)[1], vsig * rb / (ra + rb) * (1 + rf / r1), 1e-9, '1-2 Lab 4: answer');
@@ -319,11 +319,11 @@ check(() => {
 });
 
 // ---------------------------------------------------------------- lesson 12-2
-// The kit's non-inverting drawing reads rf and rin; any other name is dropped and
-// the drawing falls back to its default of 1 k.
+// The shared non-inverting drawing reads rf and rin; any other name is dropped and
+// the value is left out of the drawing.
 check(() => {
-    const kit = fs.readFileSync(path.join(ROOT, 'assets/schematic-svg.js'), 'utf8');
-    const keys = /function nonInvertingAmp\(container, options = \{\}\) \{\s*const \{([^}]*)\} = options;/.exec(kit)[1]
+    const kit = fs.readFileSync(path.join(ROOT, 'assets/practical-schematics.js'), 'utf8');
+    const keys = /S\.nonInvertingAmp = \(host, \{([^}]*)\}\) =>/.exec(kit)[1]
         .split(',').map(k => k.split('=')[0].trim());
     const calls = [...read('module-01/lesson-02.html').matchAll(/nonInvertingAmp(?:\([^{)]*, |', opts: )\{([^}]*)\}/g)];
     assert(calls.length > 1, '1-2: no non-inverting drawing found');
@@ -336,35 +336,16 @@ check(() => {
 });
 
 // ------------------------------------------------------- a 390 px phone
-// On a phone schematic-normalize.js gives a drawing min-width = max(300, viewBox
-// width), so a drawing wider than its box scrolls sideways and cuts its labels.
+// A drawing shrinks to its box, so its text shrinks with it.
 // The boxes are the widths measured at 390 px: 306 in 1-2's reference row, 340
 // for a 1-2 sim-lab drawing, 374 for the 1-3 wave generator and in 12-2. Text
 // must be at least 8.95·W/330 px, readable once the drawing is shrunk to 330.
-const vm = require('vm');
-const { createLessonContext, extractScripts } = require('./validate-schematics');
+const { labels } = require('./test-grid-figures');
 function drawings(file) {
-    const html = read(file);
-    const { context, document, runQueuedTasks } = createLessonContext(html);
-    // The sim labs are added after the exercise list's parent, which the stub leaves out.
-    const list = document._byId.get('exercise-container');
-    if (list) list.parentElement = document.createElement('div');
-    const found = [];
-    const proto = context.AD.Schematic.Schematic.prototype, finish = proto.finalize;
-    proto.finalize = function (o) { if (!found.includes(this)) found.push(this); return finish.call(this, o); };
-    for (const s of extractScripts(html)) new vm.Script(s, { filename: file }).runInContext(context);
-    runQueuedTasks(50);
-    return found.map(s => {
-        const host = [...document._byId].find(([, el]) => el.children && el.children.includes(s.svg));
-        const sizes = [];
-        const visit = n => {
-            if (String(n.tagName).toLowerCase() === 'text') sizes.push(parseFloat(n.getAttribute('font-size')));
-            (n.children || []).forEach(visit);
-        };
-        visit(s.svg);
-        const real = sizes.filter(Number.isFinite);
-        assert(real.length, `${file}: a drawing with no sized text`);
-        return { id: host ? host[0] : null, width: parseFloat(s.svg.getAttribute('viewBox').split(/\s+/)[2]), font: Math.min(...real) };
+    return [...render('lessons/' + file, undefined, true).figures].map(([id, { spec, svg }]) => {
+        const sizes = labels(svg).map(t => t.size);
+        assert(sizes.length && sizes.every(Number.isFinite), `${file} #${id}: a drawing with no sized text`);
+        return { id, width: spec.width, font: Math.min(...sizes) };
     });
 }
 function fits(d, box, what) {
@@ -377,17 +358,22 @@ check(() => {
     const d = drawings('module-01/lesson-02.html');
     fits(d.find(x => x.id === 'sch-noninv'), 306, '1-2 reference non-inverting drawing');
     fits(d.find(x => x.id === 'sch-inv'), 306, '1-2 reference inverting drawing');
-    const labs = d.filter(x => !x.id);
+    const labs = d.filter(x => /^late-\d+$/.test(x.id));   // added after the exercise list, with no name of their own
     assert.strictEqual(labs.length, 4, `1-2: expected 4 sim-lab drawings, found ${labs.length}`);
     labs.forEach((x, i) => fits(x, 340, `1-2 sim lab ${i + 1} drawing`));
 });
 
 check(() => {
     const l3 = read('module-01/lesson-03.html');
-    const block = /getElementById\('wavegen-schematic'\)[\s\S]*?sch\.finalize\(\);/.exec(l3)[0];
-    // The kit's text() reads size and anchor; fontSize and textAnchor were dropped,
-    // so the integral sign drew at 12 px instead of 24.
+    const block = /getElementById\('wavegen-schematic'\)[\s\S]*?\n    \}\);/.exec(l3)[0];
+    // Drawings read size and anchor. fontSize and textAnchor would be dropped in silence.
     assert.doesNotMatch(block, /fontSize|textAnchor/, '1-3 wave generator: text options the kit ignores');
+    // The loop: integrator to comparator, and the square wave back into the integrator.
+    const { spec } = render('lessons/module-01/lesson-03.html', undefined, true).figures.get('wavegen-schematic');
+    const [int, cmp] = ['Integrator', 'Comparator'].map(n => spec.blocks.find(b => b.label === n));
+    const touches = (b, [x, y]) => Math.abs(x - b.x) <= b.w / 2 && Math.abs(y - b.y) <= b.h / 2;
+    assert(spec.wires.some(w => touches(int, w[0]) && touches(cmp, w.at(-1))), '1-3 wave generator: the triangle goes to the comparator');
+    assert(spec.wires.some(w => spec.dots.some(d => d[0] === w[0][0] && d[1] === w[0][1]) && touches(int, w.at(-1))), '1-3 wave generator: the square wave returns to the integrator');
     fits(drawings('module-01/lesson-03.html').find(x => x.id === 'wavegen-schematic'), 374, '1-3 wave generator');
 });
 

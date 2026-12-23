@@ -225,8 +225,8 @@
         <p class="schematic-caption">One switcher, two regulators, two returns joined at a single
         point. The digital load's current never flows through the analog regulator's
         ground reference. On a board, get this by placement over one solid ground plane,
-        not by cutting the plane. Red carries the switcher's ripple and the digital current; green is
-        the clean analog supply. MCU = microcontroller; ADC = analog-to-digital converter, whose analog
+        not by cutting the plane. The red blocks carry the switcher's ripple and the
+        digital current. The green blocks are the clean analog supply. MCU = microcontroller; ADC = analog-to-digital converter, whose analog
         supply belongs on the clean side. The two return wires show where each current flows; on the
         board both are the same plane.</p>
     </div>
@@ -374,145 +374,91 @@
 
         // Circuit figures, on the course schematic system
         (function drawSchematics() {
-            const S = AD.Schematic;
-            if (!S) return;
-            const C = S.COLORS || {};
-            const RIPPLE = C.highlight;   // the rail carrying ripple
-            const CLEAN = C.vcc;          // the clean path
-
             // 1. The PSRR test circuit: follower, input grounded, ripple on V+
-            const f1 = document.getElementById('sch-psrr-follower');
-            if (f1) {
-                const sch = S.create(f1, { width: 560, height: 270 });
-                const opX = 220, opY = 170;
-                const op = S.opampTerminals(opX, opY);
-                sch.opamp(opX, opY);
-
-                // + input to ground
-                sch.wire([[op.nonInvInput.x, op.nonInvInput.y], [130, op.nonInvInput.y], [130, 235]]);
-                sch.ground(130, 235);
-
-                // Unity-gain feedback, routed over the top
-                sch.wire([[op.output.x, op.output.y], [360, op.output.y]]);
-                sch.junction(360, op.output.y);
-                sch.wire([[360, op.output.y], [360, 30], [130, 30], [130, op.invInput.y], [op.invInput.x, op.invInput.y]]);
-
-                // Output
-                sch.wire([[360, op.output.y], [430, op.output.y]]);
-                sch.nodeLabel(430, op.output.y, 'Vout', { dx: 0, dy: -14 });
-                sch.text(445, op.output.y + 2, '= \u0394v / 10^(PSRR/20)', { size: 10, anchor: 'start', color: RIPPLE });
-
-                // V+ with a ripple source in series; its labels sit clear of the body
-                const topY = opY - 30 + 15 * 0.6;    // triangle edge at x = opX + 15
-                sch.wire([[opX + 15, topY], [opX + 15, 120]]);
-                sch.acSource(opX + 15, 70, 'vertical', { color: RIPPLE });
-                sch.text(opX - 20,92, '\u0394v', { size: 11, anchor: 'end', color: RIPPLE, bold: true });
-                sch.text(opX - 20,105, 'ripple', { size: 9, anchor: 'end', color: RIPPLE });
-                sch.vcc(opX + 15, 70, { label: 'V+' });
-
-                // V-
-                sch.wire([[opX + 15, opY + 30 - 9], [opX + 15, 235]]);
-                sch.vee(opX + 15, 235, { label: 'V\u2212' });
-
-                sch.finalize();
-            }
+            document.getElementById('sch-psrr-follower').innerHTML = ComponentModels.diagram({
+                width: 340, height: 318,
+                title: 'PSRR test. A follower with its input grounded, and a ripple source in series with V+.',
+                parts: [
+                    { key: 'opamp', x: 140, y: 225, scale: 1.2 },
+                    { key: 'ground', x: 98, y: 272 },
+                    { key: 'acsource', x: 128, y: 125, color: '#ff6b6b', name: 'ripple', labelPos: 'none' },
+                    { key: 'vcc', x: 128, y: 72, label: 'V+', labelPos: 'right' },
+                    { key: 'vee', x: 128, y: 277, label: 'V−', labelPos: 'right' },
+                    { key: 'port', x: 250, y: 225, label: 'Vout', labelPos: 'top', labelDy: 12 }
+                ],
+                wires: [
+                    [[98,213],[98,35],[210,35],[210,225]], [[182,225],[235,225]], [[98,237],[98,262]], [[128,82],[128,100]],
+                    [[128,150],[128,204]], [[128,246],[128,267]]
+                ],
+                dots: [[210,225]],
+                texts: [{ x: 152, y: 122, text: 'Δv', size: 12, anchor: 'start', color: '#ff6b6b', weight: 'bold' }, { x: 152, y: 137, text: 'ripple', size: 12, anchor: 'start', color: '#ff6b6b' }, { x: 218, y: 252, text: 'Vout ripple =', size: 12, anchor: 'start', color: '#ff6b6b' }, { x: 218, y: 268, text: 'Δv / 10^(PSRR/20)', size: 12, anchor: 'start', color: '#ff6b6b' }]
+            });
 
             // 2. Non-inverting stage, noise gain 10
-            const f2 = document.getElementById('sch-psrr-noninv');
-            if (f2) {
-                const sch = S.create(f2, { width: 480, height: 330 });
-                const opX = 220, opY = 150;
-                const op = S.opampTerminals(opX, opY);
-                sch.opamp(opX, opY);
-
-                // Signal in on +
-                sch.nodeLabel(120, op.nonInvInput.y, 'Vin', { dx: -8, dy: 0, anchor: 'end' });
-                sch.wire([[120, op.nonInvInput.y], [op.nonInvInput.x, op.nonInvInput.y]]);
-
-                // Feedback divider below the amplifier: RF from output, RG to ground
-                sch.wire([[op.invInput.x, op.invInput.y], [170, op.invInput.y], [170, 230]]);
-                sch.junction(170, 230);
-                sch.wire([[170, 230], [190, 230]]);
-                const rf = sch.resistor(190, 230, 'horizontal', { label: 'RF', value: '9k' });
-                sch.wire([[rf.pin2.x, rf.pin2.y], [330, 230], [330, op.output.y]]);
-                sch.junction(330, op.output.y);
-                sch.wire([[170, 230], [170, 235]]);
-                const rg = sch.resistor(170, 235, 'vertical', { label: 'RG', value: '1k' });
-                sch.wire([[rg.pin2.x, rg.pin2.y], [170, 305]]);
-                sch.ground(170, 305);
-
-                // Output
-                sch.wire([[op.output.x, op.output.y], [330, op.output.y], [390, op.output.y]]);
-                sch.nodeLabel(390, op.output.y, 'Vout', { dx: 0, dy: -14 });
-
-                sch.text(300, 60, 'noise gain = 1 + RF/RG = 10', { size: 11 });
-                sch.finalize();
-            }
+            document.getElementById('sch-psrr-noninv').innerHTML = ComponentModels.diagram({
+                width: 270, height: 252,
+                title: 'Non-inverting stage with a noise gain of 10',
+                parts: [
+                    { key: 'port', x: 40, y: 50, rotate: 180, label: 'Vin', labelPos: 'top', labelDy: 12 },
+                    { key: 'opamp', x: 150, y: 60, mirror: true, rotate: 180 },
+                    { key: 'resistor', x: 165, y: 125, label: 'RF', value: '9 kΩ', labelPos: 'bottom' },
+                    { key: 'resistor', x: 115, y: 165, rotate: 90, label: 'RG', value: '1 kΩ', labelPos: 'left' },
+                    { key: 'ground', x: 115, y: 210 },
+                    { key: 'port', x: 245, y: 60, label: 'Vout', labelPos: 'top', labelDy: 12 }
+                ],
+                wires: [
+                    [[55,50],[115,50]], [[115,70],[115,140]], [[115,125],[140,125]], [[190,125],[215,125],[215,60]],
+                    [[185,60],[230,60]], [[115,190],[115,200]]
+                ],
+                dots: [[115,125], [215,60]],
+                texts: [{ x: 135, y: 242, text: 'Noise gain = 1 + RF / RG = 10', size: 12 }]
+            });
 
             // 3. RC filter between the switcher and the op-amp's supply pin
-            const f3 = document.getElementById('sch-psrr-filter');
-            if (f3) {
-                const sch = S.create(f3, { width: 560, height: 240 });
-                const y = 90;
-                sch.nodeLabel(40, y, 'from SMPS', { dx: 0, dy: -14, color: RIPPLE });
-                sch.wire([[40, y], [80, y]], { color: RIPPLE });
-                const rf = sch.resistor(80, y, 'horizontal', { label: 'RF', value: '10 \u03A9' });
-                sch.wire([[rf.pin2.x, rf.pin2.y], [180, y]]);
-                sch.junction(180, y);
-                const cf = sch.capacitor(180, y, 'vertical', { label: 'CF', value: '100 \u00B5F' });
-                sch.wire([[cf.pin2.x, cf.pin2.y], [180, 175]]);
-                sch.ground(180, 175);
-
-                // The op-amp it feeds, supply pin on top
-                const opX = 340, opY = 140;
-                const op = S.opampTerminals(opX, opY);
-                sch.opamp(opX, opY);
-                const topY = opY - 30 + 15 * 0.6;
-                sch.wire([[180, y], [opX + 15, y], [opX + 15, topY]], { color: CLEAN });
-                sch.nodeLabel(opX + 15, y, 'clean V+', { dx: 40, dy: 0, anchor: 'start', color: CLEAN });
-                sch.wire([[290, op.invInput.y], [op.invInput.x, op.invInput.y]]);
-                sch.nodeLabel(290, op.invInput.y, 'in\u2212', { dx: -8, dy: 0, anchor: 'end' });
-                sch.wire([[290, op.nonInvInput.y], [op.nonInvInput.x, op.nonInvInput.y]]);
-                sch.nodeLabel(290, op.nonInvInput.y, 'in+', { dx: -8, dy: 0, anchor: 'end' });
-                sch.wire([[op.output.x, op.output.y], [440, op.output.y]]);
-                sch.nodeLabel(440, op.output.y, 'Vout', { dx: 8, dy: 0, anchor: 'start' });
-                sch.wire([[opX + 15, opY + 30 - 9], [opX + 15, 200]]);
-                sch.vee(opX + 15, 200, { label: 'V\u2212' });
-
-                sch.text(440, 40, 'fc = 1 / (2\u03C0 \u00B7 RF \u00B7 CF) = 159 Hz', { size: 11 });
-                sch.finalize();
-            }
+            document.getElementById('sch-psrr-filter').innerHTML = ComponentModels.diagram({
+                width: 360, height: 262,
+                title: 'Supply filter. RF and CF sit between the switching supply and the V+ pin of the op-amp.',
+                parts: [
+                    { key: 'port', x: 25, y: 60, rotate: 180, label: 'smps', labelPos: 'top', labelDy: 12 },
+                    { key: 'resistor', x: 85, y: 60, label: 'RF', value: '10 Ω', labelPos: 'top', labelDy: -4 },
+                    { key: 'capacitor', x: 135, y: 115, rotate: 90, label: 'CF', value: '100 µF', labelPos: 'left', labelDx: -8 },
+                    { key: 'ground', x: 135, y: 160 },
+                    { key: 'opamp', x: 255, y: 150 },
+                    { key: 'vee', x: 245, y: 192, label: 'V−', labelPos: 'right' },
+                    { key: 'port', x: 195, y: 140, rotate: 180, label: 'in−', labelPos: 'none', labelDy: 12 },
+                    { key: 'port', x: 195, y: 160, rotate: 180, label: 'in+', labelPos: 'none', labelDy: 12 },
+                    { key: 'port', x: 325, y: 150, label: 'Vout', labelPos: 'top', labelDy: 12 }
+                ],
+                wires: [
+                    [[40,60],[60,60]], [[110,60],[245,60],[245,132.5]], [[135,60],[135,90]], [[135,140],[135,150]],
+                    [[210,140],[220,140]], [[210,160],[220,160]], [[290,150],[310,150]], [[245,167.5],[245,182]]
+                ],
+                dots: [[135,60]],
+                texts: [{ x: 172, y: 52, text: 'vsup', size: 12, color: '#e6edf3' }, { x: 253, y: 88, text: 'clean V+', size: 12, anchor: 'start', color: '#34d399', weight: 'bold' }, { x: 183, y: 144, text: 'in−', size: 12, anchor: 'end' }, { x: 183, y: 164, text: 'in+', size: 12, anchor: 'end' }, { x: 180, y: 246, text: 'fc = 1 / (2π · RF · CF) = 159 Hz', size: 12 }]
+            });
 
             // 4. One switcher, two regulators, two returns
-            const f4 = document.getElementById('sch-psrr-split');
-            if (f4) {
-                const sch = S.create(f4, { width: 560, height: 210 });
-                sch.rect(30, 70, 70, 40);
-                sch.text(65, 90, 'SMPS', { size: 11, bold: true });
-                sch.wire([[100, 90], [140, 90]]);
-                sch.junction(140, 90);
-
-                sch.wire([[140, 90], [140, 45], [180, 45]], { color: RIPPLE });
-                sch.rect(180, 25, 90, 40, { stroke: RIPPLE });
-                sch.text(225, 45, 'Digital LDO', { size: 10, color: RIPPLE });
-                sch.wire([[270, 45], [320, 45]], { color: RIPPLE });
-                sch.rect(320, 25, 100, 40, { stroke: RIPPLE });
-                sch.text(370, 45, 'MCU, logic', { size: 10, color: RIPPLE });
-
-                sch.wire([[140, 90], [140, 135], [180, 135]], { color: CLEAN });
-                sch.rect(180, 115, 90, 40, { stroke: CLEAN });
-                sch.text(225, 135, 'Low-noise LDO', { size: 10, color: CLEAN });
-                sch.wire([[270, 135], [320, 135]], { color: CLEAN });
-                sch.rect(320, 115, 100, 40, { stroke: CLEAN });
-                sch.text(370, 135, 'Op-amps, ADC', { size: 10, color: CLEAN });
-
-                sch.wire([[370, 65], [370, 90], [480, 90], [480, 180]], { color: RIPPLE });
-                sch.wire([[370, 155], [370, 180], [480, 180]], { color: CLEAN });
-                sch.junction(480, 180);
-                sch.ground(480, 180);
-                sch.text(480, 212, 'one return point', { size: 10 });
-                sch.finalize();
-            }
+            document.getElementById('sch-psrr-split').innerHTML = ComponentModels.diagram({
+                width: 372, height: 252,
+                title: 'One switcher feeds two regulators. The two loads return to a single ground point.',
+                parts: [
+                    { key: 'ground', x: 351, y: 236 }
+                ],
+                blocks: [
+                    { x: 34, y: 110, w: 56, h: 40, label: 'SMPS', color: '#e6edf3' },
+                    { x: 146, y: 50, w: 112, h: 44, label: 'Digital LDO', color: '#ff6b6b' },
+                    { x: 276, y: 50, w: 112, h: 44, label: 'MCU, logic', color: '#ff6b6b' },
+                    { x: 146, y: 170, w: 112, h: 44, label: 'Low-noise LDO', color: '#34d399' },
+                    { x: 276, y: 170, w: 112, h: 44, label: 'Op-amps, ADC', color: '#34d399' }
+                ],
+                wires: [
+                    [[62,110],[76,110]], [[76,110],[76,50],[90,50]], [[76,110],[76,170],[90,170]], [[202,50],[220,50]],
+                    [[202,170],[220,170]], [[332,50],[351,50],[351,215]], [[276,192],[276,215],[351,215]],
+                    [[351,215],[351,226]]
+                ],
+                dots: [[76,110], [351,215]],
+                texts: [{ x: 274, y: 236, text: 'one return point', size: 12, anchor: 'end' }]
+            });
         })();
 
         // What a correct build of the supply filter shows

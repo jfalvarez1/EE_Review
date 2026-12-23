@@ -32,7 +32,7 @@
     <div class="card">
         <h3>Low-Side Gate Drive Schematic</h3>
         <div class="schematic-container" id="sch-gate-drive-low"></div>
-        <p class="muted" style="margin-top: 0.75rem;">This is the basic building block for buck converters, motor phases, and low-side switching: a driver, a gate resistor, and a MOSFET switching a load.</p>
+        <p class="muted" style="margin-top: 0.75rem;">VDRV stands for the driver. Its PWM (pulse-width modulation) signal switches between 0 V and 10 V. Rg limits the gate current. Rpd holds the gate at 0 V when the driver is off, so M1 stays off. This is the basic building block for buck converters, motor phases, and low-side switching: a driver, a gate resistor, and a MOSFET switching a load.</p>
     </div>
 
     <div class="card">
@@ -102,13 +102,14 @@
                     <tr><td class="mono">VDD</td><td>Voltage source</td><td>12&nbsp;V DC</td><td>from <span class="mono">vdd</span> to ground</td></tr>
                     <tr><td class="mono">VDRV</td><td>Voltage source</td><td>pulse 0&nbsp;V to 10&nbsp;V, period 200&nbsp;ns</td><td>from <span class="mono">drv</span> to ground</td></tr>
                     <tr><td class="mono">RG</td><td>Resistor</td><td>5&nbsp;&Omega;</td><td>between <span class="mono">drv</span> and <span class="mono">gate</span></td></tr>
+                    <tr><td class="mono">RPD</td><td>Resistor</td><td>100&nbsp;k&Omega;</td><td>between <span class="mono">gate</span> and ground</td></tr>
                     <tr><td class="mono">RL</td><td>Resistor</td><td>10&nbsp;&Omega;</td><td>between <span class="mono">vdd</span> and <span class="mono">drain</span></td></tr>
                     <tr><td class="mono">M1</td><td>Transistor (MOSFET, switching — low Rds(on))</td><td><span class="mono">NMOS</span></td><td>drain <span class="mono">drain</span>, gate <span class="mono">gate</span>, source ground</td></tr>
                 </tbody>
             </table>
         </div>
 
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 5&nbsp;&micro;s in steps of 0&nbsp;s.</p>
+        <p><strong>What to run:</strong> a <strong>transient run</strong> of 5&nbsp;&micro;s in steps of 1&nbsp;ns.</p>
         <p><strong>What to watch:</strong> <span class="mono">V(gate)</span>, <span class="mono">V(drain)</span>, <span class="mono">I(VDD)</span>.</p>
 
         <p>Then change one thing at a time and predict the result before you run
@@ -133,79 +134,29 @@
     if (typeof AD === 'undefined') return;
 
     // ===== SCHEMATIC =====
-    (function() {
-        const container = document.getElementById('sch-gate-drive-low');
-        if (!container || !AD.Schematic) return;
-
-        const Schematic = AD.Schematic;
-        const sch = Schematic.create(container, { width: 420, height: 260 });
-
-        const vddY = 30;
-        const gndY = 230;
-
-        // Switch NMOS (low-side)
-        const mosX = 300, mosY = 140;
-        const m1 = Schematic.nmosTerminals(mosX, mosY, false);
-        sch.nmos(mosX, mosY, { label: 'M1', showType: true });
-
-        // Load from VDD to drain
-        sch.vcc(m1.drain.x, vddY, { label: 'VDD' });
-        const rlTopY = vddY + 15;
-        sch.resistor(m1.drain.x, rlTopY, 'vertical', { label: 'RL', value: '10' });
-        const rl = Schematic.resistorTerminals(m1.drain.x, rlTopY, 'vertical');
-        sch.wire([[m1.drain.x, vddY], [rl.start.x, rl.start.y]]);
-        sch.wire([[rl.end.x, rl.end.y], [m1.drain.x, m1.drain.y]]);
-        // Vsw label - extend wire to label position
-        const vswLabelX = m1.drain.x + 25;
-        sch.wire([[m1.drain.x, m1.drain.y], [vswLabelX, m1.drain.y]]);
-        sch.nodeLabel(vswLabelX, m1.drain.y, 'Vsw');
-        sch.junction(m1.drain.x, m1.drain.y);
-
-        // Source to ground
-        sch.wire([[m1.source.x, m1.source.y], [m1.source.x, gndY]]);
-        sch.ground(m1.source.x, gndY);
-
-        // Gate driver as a voltage source
-        // Position it so the output (top terminal) is at the gate level
-        const drvX = 80;
-        const gateY = m1.gate.y;  // = 140
-        const drvTopY = gateY;    // Align voltage source top with gate level
-        sch.voltageSource(drvX, drvTopY, 'vertical', { label: 'VDRV', value: '0-10V' });
-        sch.wire([[drvX, drvTopY + 50], [drvX, gndY]]);
-        sch.ground(drvX, gndY);
-
-        // Gate resistor
-        const rgX = 130;
-        sch.resistor(rgX, gateY, 'horizontal', { label: 'Rg', value: '5' });
-        const rg = Schematic.resistorTerminals(rgX, gateY, 'horizontal');
-
-        // Driver output (top of voltage source) directly to Rg
-        // PWM label on the left side of the voltage source output
-        const pwmLabelX = drvX - 25;
-        sch.wire([[drvX, drvTopY], [pwmLabelX, drvTopY]]);
-        sch.nodeLabel(pwmLabelX, drvTopY, 'PWM');
-        sch.junction(drvX, drvTopY);
-        // Direct connection from voltage source top to Rg (same Y level)
-        sch.wire([[drvX, drvTopY], [rg.start.x, rg.start.y]]);
-
-        // Rg to MOS gate
-        sch.wire([[rg.end.x, rg.end.y], [m1.gate.x, m1.gate.y]]);
-        // Junction at gate (Rg and Rpd meet here)
-        sch.junction(m1.gate.x, m1.gate.y);
-
-        // Gate pulldown (optional)
-        const rpdX = m1.gate.x - 30;
-        const rpdTopY = gateY + 10;
-        sch.resistor(rpdX, rpdTopY, 'vertical', { label: 'Rpd', value: '100k' });
-        const rpd = Schematic.resistorTerminals(rpdX, rpdTopY, 'vertical');
-        sch.wire([[m1.gate.x, m1.gate.y], [rpdX, m1.gate.y], [rpd.start.x, rpd.start.y]]);
-        // Junction where Rpd taps off gate line
-        sch.junction(rpdX, m1.gate.y);
-        sch.wire([[rpd.end.x, rpd.end.y], [rpdX, gndY]]);
-        sch.ground(rpdX, gndY);
-
-        sch.finalize();
-    })();
+    document.getElementById('sch-gate-drive-low').innerHTML = ComponentModels.diagram({
+        width: 368, height: 250,
+        title: 'Low-side gate drive. The driver charges the gate through Rg. Rpd holds M1 off when the driver is not active.',
+        parts: [
+            { key: 'vcc', x: 265, y: 25, label: 'VDD', labelPos: 'right' },
+            { key: 'resistor', x: 265, y: 70, rotate: 90, label: 'RL', value: '10 Ω', labelPos: 'right', labelDx: -9 },
+            { key: 'nmos', x: 250, y: 150, label: 'M1', labelPos: 'right' },
+            { key: 'ground', x: 265, y: 235 },
+            { key: 'port', x: 325, y: 105, label: 'Vsw', labelPos: 'right', labelDy: 9, labelDx: -6 },
+            { key: 'vsource', x: 45, y: 175, label: 'VDRV', value: '0 to 10 V', labelPos: 'right', labelDx: -2 },
+            { key: 'ground', x: 45, y: 235 },
+            { key: 'resistor', x: 120, y: 150, label: 'Rg', value: '5 Ω', labelPos: 'top', labelDy: -3 },
+            { key: 'resistor', x: 185, y: 195, rotate: 90, label: 'Rpd', value: '100 kΩ', labelPos: 'right', labelDx: -9 },
+            { key: 'ground', x: 185, y: 235 }
+        ],
+        wires: [
+            [[265,35],[265,45]], [[265,95],[265,115]], [[265,105],[310,105]], [[265,185],[265,225]],
+            [[45,150],[95,150]], [[145,150],[225,150]], [[45,200],[45,225]], [[185,150],[185,170]],
+            [[185,220],[185,225]]
+        ],
+        dots: [[265,105], [185,150]],
+        texts: [{ x: 62, y: 139, text: 'PWM', size: 12 }]
+    });
 
     // ===== CALCULATOR =====
     const qgEl = document.getElementById('gd-qg');

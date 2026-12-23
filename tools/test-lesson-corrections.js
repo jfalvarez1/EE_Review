@@ -157,10 +157,10 @@ assert.doesNotMatch(mirrors, /Both achieve β×r/, '05-12: a Wilson mirror does 
 const [, ofWilson, ofCascode] = [.../<td>Output Impedance<\/td>([\s\S]*?)<\/tr>/.exec(mirrors)[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)]
     .map(m => m[1].replace(/<[^>]+>|\s/g, ''));
 assert.equal(ofWilson, '≈β×ro/2', '05-12 table: Wilson output impedance');
-assert.equal(ofCascode, '≈β×ro', '05-12 table: cascode output impedance');
+assert.equal(ofCascode, '≈β×ro/2', '05-12 table: cascode output impedance');
 // The calculator at its defaults: ro = 100 V / 100 µA = 1 MΩ and β = 150.
 const mirrorPage = render('lessons/module-05/lesson-12.html');
-for (const [type, megohms] of [['simple', 1], ['wilson', 75], ['cascode', 150]]) {
+for (const [type, megohms] of [['simple', 1], ['wilson', 75], ['cascode', 75]]) {
     change(mirrorPage, 'cm-type', type, 'change');
     const shown = text(mirrorPage, 'cm-rout');
     assert.match(shown, /M/, `05-12 calculator, ${type}: ${shown} should be in megohms`);
@@ -168,9 +168,42 @@ for (const [type, megohms] of [['simple', 1], ['wilson', 75], ['cascode', 150]])
 }
 // Minimum output voltage. In the self-biased cascode as drawn, the top bases
 // sit at 2 VBE, so the output device's emitter is at VBE and it needs VCE(sat)
-// above that: the same VBE + VCE(sat) as a Wilson. A bipolar cascode's output
-// resistance stops at beta*ro, because r_pi loads the upper emitter; gm*ro^2 is
-// the MOSFET result. Every table row about a mirror has to agree.
+// above that: the same VBE + VCE(sat) as a Wilson. A bipolar cascode with its
+// bases held still stops at beta*ro, because r_pi loads the upper emitter;
+// gm*ro^2 is the MOSFET result. In the four-transistor mirror the bases are not
+// held: Q4's base current returns through the diodes Q3 and Q1, and Q2 copies it,
+// so half is left. Every table row about a mirror has to agree.
+/** Output resistance of the four-transistor mirror from its small-signal model. */
+function mirrorRout(beta, ro, gm, held) {
+    const G = [0, 1, 2, 3].map(() => [0, 0, 0, 0, 0]);          // nodes a, x, b, out, and the driven side
+    const put = (i, j, g) => { if (i !== null && j !== null) G[i][j] += g; };
+    const resistor = (i, j, g) => { put(i, i, g); put(j, j, g); put(i, j, -g); put(j, i, -g); };
+    const npn = (b, c, e) => {
+        resistor(b, e, gm / beta); resistor(c, e, 1 / ro);
+        put(c, b, gm); put(c, e, -gm); put(e, b, -gm); put(e, e, gm);
+    };
+    const [a, x, b, out] = [0, 1, 2, 3];
+    npn(a, a, null); npn(a, x, null); npn(b, b, a); npn(b, out, x);
+    if (held) { put(a, a, 1e6); put(b, b, 1e6); }
+    G[out][4] = 1;                                                 // one ampere into the output
+    for (let i = 0; i < 4; i++) {
+        const p = G.slice(i).reduce((best, _, k) => Math.abs(G[i + k][i]) > Math.abs(G[best][i]) ? i + k : best, i);
+        [G[i], G[p]] = [G[p], G[i]];
+        for (let r = 0; r < 4; r++) if (r !== i) { const f = G[r][i] / G[i][i]; for (let k = i; k < 5; k++) G[r][k] -= f * G[i][k]; }
+    }
+    return G[out][4] / G[out][out];
+}
+for (const beta of [100, 150, 200]) {
+    const ro = 1e6, gm = 100e-6 / 0.025;
+    close(mirrorRout(beta, ro, gm, false) / (beta * ro), 0.5, 0.03, `05-12: four-transistor cascode mirror at β = ${beta}`);
+    close(mirrorRout(beta, ro, gm, true) / (beta * ro), 1, 0.06, `05-12: cascode with its bases held, at β = ${beta}`);
+}
+// Its base currents: Q3 and Q4 take one each from Iref, Q1 and Q2 take theirs through Q3, and Q4 loses one more on the way out.
+for (const beta of [100, 150, 200]) {
+    const ie3 = 1 + 2 / beta, iref = ie3 + 1 / (beta + 1), iout = beta / (beta + 1);
+    close((1 - iout / iref) * beta, 4, 0.15, `05-12: base-current error of the cascode mirror at β = ${beta}`);
+}
+assert.match(mirrors, /<td>β Error<\/td>\s*<td>2\/β<\/td>\s*<td>2\/β²[^<]*<\/td>\s*<td>4\/β/, '05-12 table: base-current errors');
 const VBE = 0.65, stacked = VBE + 0.2;
 const plain = html => html.replace(/<[^>]+>/g, '').replace(/&beta;/g, 'β').replace(/&asymp;/g, '≈').replace(/&middot;/g, '·').replace(/\s+/g, ' ').trim();
 let resistances = 0, voltages = 0;
@@ -181,7 +214,7 @@ for (const [, row] of mirrors.matchAll(/<tr>([\s\S]*?)<\/tr>/g)) {
         if (/\bro\b|ro[²·]|× ro/.test(cell)) {
             assert.match(cell, /β/, `05-12 table, ${name}: ${cell}`);
             assert.doesNotMatch(cell, /gm|²/, `05-12 table, ${name}: ${cell}`);
-            assert.equal(/\/ ?2/.test(cell), name === 'Wilson', `05-12 table, ${name}: ${cell}`);
+            assert.equal(/\/ ?2/.test(cell), name !== 'Wide-swing Cascode', `05-12 table, ${name}: ${cell}`);
             resistances++;
         }
         const volts = /([\d.]+) ?V(?![A-Z(])/.exec(cell);
@@ -200,9 +233,43 @@ for (const type of ['wilson', 'cascode']) {
 const starts = /does not start working until ([\d.]+) V/.exec(text(mirrorPage, 'cmp-note'));
 assert(starts, '05-12: the comparison plot must state the cascode minimum voltage');
 close(+starts[1], stacked, 0.01, '05-12 plot: cascode minimum voltage');
-// At 1 V out every mirror is already working, so each copies about 100 µA.
+// At 1 V out every mirror is already working, so each copies about 100 µA less what the bases take.
+const b = 150, left = { simple: b / (b + 2), wilson: (b * b + 2 * b) / (b * b + 2 * b + 2), cascode: b * b / (b * b + 4 * b + 2) };
 change(mirrorPage, 'cmp-vout', 1);
-for (const type of ['simple', 'wilson', 'cascode']) close(number(text(mirrorPage, 'cmp-i-' + type)), 100, 0.5, `05-12 plot: ${type} current at 1 V`);
+for (const [type, k] of Object.entries(left)) close(number(text(mirrorPage, 'cmp-i-' + type)), 100 * k, 0.4, `05-12 plot: ${type} current at 1 V`);
+// The first calculator, 5 V out. The table beside it gives the cascode an error of 4/β, so it cannot read 99.9%.
+for (const [type, k] of Object.entries(left)) {
+    change(mirrorPage, 'cm-type', type, 'change');
+    const share = k * (type === 'simple' ? 1 + (5 - VBE) / 100 : 1 + (5 - stacked) / (100 * b / 2));
+    close(number(text(mirrorPage, 'cm-iout')), 100 * share, 0.06, `05-12 calculator: ${type} output current`);
+    close(number(text(mirrorPage, 'cm-accuracy')), 100 * (1 - Math.abs(share - 1)), 0.02, `05-12 calculator: ${type} accuracy`);
+}
+
+// A lab must describe the circuit it draws. 05-10: RE is bypassed, and a shorted CB takes the base to 0 V.
+const cascodeLab = read('module-05/lesson-10.html');
+assert.ok(cascodeLab.includes(String.raw`R_E = 600\,\Omega\) bypassed`), '05-10 lab');
+assert.match(cascodeLab, /label: 'CE'/, '05-10 draws the capacitor across RE');
+assert.doesNotMatch(cascodeLab, /change the DC voltage at all/, '05-10: a shorted CB does change the DC voltage');
+// 05-02: the drawn divider has to give the 1 mA the example starts from.
+const ce = read('module-05/lesson-02.html'), kohm = name => +new RegExp(`label: '${name}', value: '(\\d+) kΩ'`).exec(ce)[1] * 1e3;
+{
+    const r1 = kohm('R1'), r2 = kohm('R2'), rth = r1 * r2 / (r1 + r2);
+    close(150 * (10 * r2 / (r1 + r2) - 0.675) / (rth + 151 * kohm('RE')) * 1e3, 1, 0.05, '05-02 collector current in mA');
+}
+// 05-11: 2% between the load resistors, read between the two collectors.
+{
+    let lo = 0, hi = 5; const vt = 25.85;
+    for (let i = 0; i < 60; i++) { const v = (lo + hi) / 2, i1 = 1 / (1 + Math.exp(v / vt)); i1 * 5.1 < (1 - i1) * 5 ? hi = v : lo = v; }
+    const said = /input offset voltage of 50&nbsp;mV\/97 = ' \+\s*'([\d.]+)&nbsp;mV/.exec(read('module-05/lesson-11.html'));
+    assert(said, '05-11: offset voltage'); close(+said[1], lo, 0.02, '05-11: offset voltage in mV');
+}
+// 14-06 is a flyback, so the secondary starts at ground. 14-12: the gate supply is not the rail that M1 discharges.
+assert.match(read('module-14/lesson-06.html'), /<td class="mono">L2<\/td>.*between ground and <span class="mono">sec_a/, '14-06 secondary polarity');
+assert.doesNotMatch(read('module-14/lesson-12.html'), /pulls the gate of M1 up to V_RAIL/, '14-12 gate supply');
+// A high-side N-channel FET with a low gate is a follower. It is not hard off.
+for (const f of ['module-06/lesson-26.html', 'module-19/lesson-11.html']) assert.doesNotMatch(read(f), /hard off|Hard off/, f + ': high-side N-channel');
+// 02-03: with equal capacitors a unity-gain Sallen-Key lowpass cannot pass Q = 0.5.
+assert.doesNotMatch(read('module-02/lesson-03.html'), /Butterworth lowpass at fc = 1kHz with C1 = C2/, '02-03 exercise');
 
 // 01-04 and 01-07. LM358 figures from TI's datasheets: SLOS068AB (October 2024), section 5.7, for the
 // LM358; SNOSBT3J (March 2022) for the older LM358-N. Neither guarantees a CMRR or PSRR better than 65 dB,

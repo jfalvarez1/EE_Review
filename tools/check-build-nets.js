@@ -26,7 +26,11 @@
  *     lesson 4 and module 23 lesson 5 both drew their TVS this way, and the
  *     second one had a 13.5 V supply feeding it through 10 ohm.
  *
- * All three are invisible on the page and obvious to a parser.
+ *   - a group of parts that nothing drives. Module 14 lesson 2 put the source on
+ *     `in` and started its filter at `in_filt`, with no part between the two, so
+ *     every reading behind the bead was 0 V.
+ *
+ * All of these are invisible on the page and obvious to a parser.
  *
  * What counts as a net
  * --------------------
@@ -103,7 +107,7 @@ function nodesOf(cell) {
     const out = [];
     let matched = false;
 
-    const add = n => {
+    const add = (n, named) => {
         if (typeof n !== 'string') return;                  // an absent capture
         const clean = n.trim().replace(/^["'`]|["'`.,;]$/g, '');
         if (!clean) return;
@@ -111,7 +115,7 @@ function nodesOf(cell) {
         // here: "in", "a" and "on" are all real node names in these tables, and
         // filtering them made twenty lessons look like they watched a node they
         // never built.
-        if (/^(?:and|to|from|between|node|pin|pins|the)$/i.test(clean)) return;
+        if (!(named && clean === 'pin') && /^(?:and|to|from|between|node|pin|pins|the)$/i.test(clean)) return;
         if (/^[+\-]$/.test(clean)) return;             // a stray polarity marker
         // A quantity is not a node. The MCU lessons describe pseudo-code in the
         // Connect column and their identifiers were being read as nets.
@@ -122,12 +126,13 @@ function nodesOf(cell) {
     };
 
     // between A and B
+    // Lesson 23-05 has a node called "pin", so that word counts when it is the first name.
     let m = /\bbetween\s+([^\s,]+)\s+and\s+([^\s,.]+)/i.exec(s);
-    if (m) { matched = true; add(m[1]); add(m[2]); }
+    if (m) { matched = true; add(m[1], true); add(m[2]); }
 
     // from A to B
     m = /\bfrom\s+([^\s,]+)\s+to\s+([^\s,.]+)/i.exec(s);
-    if (m) { matched = true; add(m[1]); add(m[2]); }
+    if (m) { matched = true; add(m[1], true); add(m[2]); }
 
     // terminal-named forms: collector X, base Y, emitter Z / anode / cathode /
     // drain / gate / source / + input / - input / output / control
@@ -168,6 +173,22 @@ function anodeCathode(cell) {
     if (!a || !k) return null;
     const norm = n => (isGround(n) ? 'ground' : n);
     return [norm(a[1]), norm(k[1])];
+}
+
+/**
+ * Groups of joined nodes with nothing to drive them: no source, no supply rail and
+ * no starting charge. Ground does not join two groups, and a magnetic coupling does.
+ */
+function undriven(parts, couplings, started) {
+    const up = new Map(), find = n => { while (up.get(n) !== n) n = up.get(n); return n; };
+    const join = list => { list.forEach(n => up.has(n) || up.set(n, n)); list.slice(1).forEach(n => up.set(find(n), find(list[0]))); };
+    const live = p => p.nodes.filter(n => !isGround(n)), inductors = new Map(parts.map(p => [p.part, live(p)]));
+    const drives = p => isSource(p.what) || p.nodes.some(isRail) || /initial/i.test(p.value) || (started && /^capacitor$/i.test(p.what));
+    parts.forEach(p => join(live(p)));
+    couplings.forEach(c => join((c.match(/\b[LT]\w*/g) || []).flatMap(l => inductors.get(l) || [])));
+    const fed = new Set(parts.filter(drives).flatMap(live).map(find)), groups = new Map();
+    [...up.keys()].forEach(n => { if (!fed.has(find(n))) groups.set(find(n), [...(groups.get(find(n)) || []), n]); });
+    return [...groups.values()].map(g => g.join());
 }
 
 /** Is this row a source that hard-drives its node? */
@@ -216,11 +237,12 @@ files.forEach(file => {
         // transient it drifts. m05l24's `out` sat between COUT and CL with
         // nothing resistive on it and solved confidently to 0.000000 V.
         const conductive = new Set();
-        const parts = [];
+        const parts = [], couplings = [];
 
         rows.forEach(cells => {
             rowsSeen++;
             const [part, what, value, connect] = cells;
+            if (/coupling/i.test(what)) couplings.push(connect);
             const nodes = nodesOf(connect);
             if (nodes === null) {
                 unparsedRows.push(rel + '  ' + part + ': ' + connect.slice(0, 70));
@@ -271,10 +293,13 @@ files.forEach(file => {
             if (z.ak[0] === y.ak[1] && z.ak[1] === y.ak[0]) antiParallel.push(z.part + '/' + y.part);
         }));
 
-        if (dangling.length || unknown.length || floating.length || antiParallel.length) {
-            findings.push({ rel, dangling, unknown, floating, antiParallel, rows: rows.length });
+        // Oscillator labs have no input. The text below the table starts a capacitor charged.
+        const dead = undriven(parts, couplings, /\binitial(?:ly)?\b|\bIC=|\bStart C\d/.test(after));
+
+        if (dangling.length || unknown.length || floating.length || antiParallel.length || dead.length) {
+            findings.push({ rel, dangling, unknown, floating, antiParallel, dead, rows: rows.length });
         } else if (LIST) {
-            findings.push({ rel, dangling: [], unknown: [], floating: [], antiParallel: [], rows: rows.length, ok: true });
+            findings.push({ rel, dangling: [], unknown: [], floating: [], antiParallel: [], dead: [], rows: rows.length, ok: true });
         }
     }
 });
@@ -312,7 +337,7 @@ if (BLESS) {
     process.exit(0);
 }
 
-const count = f => f.dangling.length + f.unknown.length + f.floating.length + f.antiParallel.length;
+const count = f => f.dangling.length + f.unknown.length + f.floating.length + f.antiParallel.length + f.dead.length;
 
 findings.forEach(f => {
     const n = count(f);
@@ -332,6 +357,9 @@ findings.forEach(f => {
     }
     if (f.antiParallel.length) {
         console.log('          zeners in anti-parallel, a +/-0.7 V clamp: ' + f.antiParallel.join(', '));
+    }
+    if (f.dead.length) {
+        console.log('          nothing drives: ' + f.dead.join(', '));
     }
 });
 

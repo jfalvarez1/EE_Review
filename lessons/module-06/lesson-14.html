@@ -76,7 +76,18 @@
     <div class="card">
         <h3>Gate Driver Topologies</h3>
 
-        <div id="gate-driver-topologies"></div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(270px,1fr)); gap:16px;">
+            <div>
+                <h4>Totem-pole driver</h4>
+                <div id="gate-driver-totem"></div>
+                <p class="fig-note">MP pulls OUT up to VCC and MN pulls it down to ground. The pair supplies the gate charge that a logic pin cannot. Both gates join at IN, so OUT is the inverse of IN. IN has to swing all the way to VCC, or MP never turns fully off.</p>
+            </div>
+            <div>
+                <h4>Half-bridge with a bootstrap supply</h4>
+                <div id="gate-driver-bootstrap"></div>
+                <p class="fig-note">VBUS is the high supply, and SW is the node between MH and ML. The driver chip is not drawn. HO and LO are its two outputs. HO drives the gate of MH and LO drives the gate of ML. The source of MH is SW, which rises to VBUS. Cboot stands on SW and rises with it. The top of Cboot feeds the driver, so HO can go above the source of MH. Dboot recharges Cboot from VCC while SW is low.</p>
+            </div>
+        </div>
 
         <table class="table">
             <tr>
@@ -320,83 +331,45 @@
 </script>
 <script>
 (function () {
-    const host = document.getElementById('gate-driver-topologies');
-    if (!host || !window.ComponentModels) return;
-
-    // Two gate-drive stages side by side. Left: a complementary totem-pole
-    // buffer. Right: why the high-side FET of a half-bridge needs a
-    // bootstrap - its source swings, so the gate supply has to swing with it.
-    const AX = 150;                      // totem-pole column
-    const BX = 500;                      // half-bridge column
-
-    host.innerHTML = ComponentModels.diagram({
-        width: 700, height: 420, title: 'Gate driver topologies',
+    if (typeof ComponentModels === 'undefined') return;
+    document.getElementById('gate-driver-totem').innerHTML = ComponentModels.diagram({
+        width: 300, height: 320,
+        title: 'Totem-pole gate driver. The gates of MP and MN are joined at IN. The source of MP is at VCC and the source of MN is at ground. Their drains meet at OUT.',
         parts: [
-            // --- totem-pole buffer
-            { key: 'vcc', x: AX, y: 70, label: 'VCC', labelPos: 'left' },
-            { key: 'pmos', x: AX - 15, y: 140, label: 'MP', labelPos: 'left' },
-            { key: 'nmos', x: AX - 15, y: 250, label: 'MN', labelPos: 'left' },
-            { key: 'ground', x: AX, y: 330 },
-            { key: 'port', x: 55, y: 195, label: 'IN', labelPos: 'left' },
-            { key: 'port', x: 285, y: 195, label: 'OUT', labelPos: 'right' },
-            // --- half-bridge with bootstrap
-            { key: 'vcc', x: BX, y: 70, label: 'VBUS', labelPos: 'left' },
-            { key: 'nmos', x: BX - 15, y: 140, label: 'MH', labelPos: 'right' },
-            { key: 'nmos', x: BX - 15, y: 250, label: 'ML', labelPos: 'right' },
-            { key: 'ground', x: BX, y: 330 },
-            // Drawn anode-on-the-left so charge flows VCC -> Cboot. With
-            // rotate:180 the anode faced the capacitor and both terminals
-            // ended up wired to the same node, which shorted it out.
-            // At x=560 this symbol's label sat on Dboot's. Moved left, clear
-            // of both VBUS on one side and the diode on the other.
-            { key: 'vcc', x: 530, y: 60, label: 'VCC', labelPos: 'left' },
-            { key: 'schottky', x: 605, y: 100, label: 'Dboot', labelPos: 'top' },
-            { key: 'capacitor', x: 650, y: 160, rotate: 90, label: 'Cboot', labelPos: 'right' },
-            { key: 'port', x: 400, y: 195, rotate: 180, label: 'SW', labelPos: 'left' },
-            { key: 'port', x: 420, y: 105, rotate: 270, label: 'HO', labelPos: 'top' },
-            { key: 'port', x: 420, y: 300, rotate: 90, label: 'LO', labelPos: 'bottom' }
+            { key: 'vcc', x: 160, y: 30, label: 'VCC', labelPos: 'right' },
+            { key: 'pmos', x: 145, y: 95, rotate: 180, mirror: true, label: 'MP', labelPos: 'right' },
+            { key: 'nmos', x: 145, y: 215, label: 'MN', labelPos: 'right' },
+            { key: 'ground', x: 160, y: 280 },
+            { key: 'port', x: 35, y: 155, rotate: 180, label: 'IN', labelPos: 'top' },
+            { key: 'port', x: 260, y: 155, label: 'OUT', labelPos: 'top' }
         ],
         wires: [
-            // totem-pole: VCC -> MP -> output node -> MN -> ground
-            [[AX, 80], [AX, 105]],
-            [[AX, 175], [AX, 195]],
-            [[AX, 195], [AX, 215]],
-            [[AX, 285], [AX, 330]],
-            [[AX, 195], [270, 195]],
-            // input drives both gates, each on its own row
-            // The gate-drive column sits at x=75, not 95: the MP/MN labels are
-            // placed to the left of their symbols and their text boxes reach
-            // back to about x=81, so a column at 95 runs straight through them.
-            [[40, 195], [75, 195]],
-            [[75, 140], [AX - 40, 140]],
-            [[75, 250], [AX - 40, 250]],
-            [[75, 140], [75, 250]],
-            // half-bridge: VBUS -> MH -> SW node -> ML -> ground
-            [[BX, 80], [BX, 105]],
-            [[BX, 175], [BX, 195]],
-            [[BX, 195], [BX, 215]],
-            [[BX, 285], [BX, 330]],
-            [[415, 195], [BX, 195]],
-            // Bootstrap: VCC into the anode, cathode into Cboot, and Cboot's
-            // low side rides on the SW node - so Vgs for the high-side FET
-            // stays alive while its source swings.
-            [[530, 70], [530, 100], [580, 100]],
-            [[630, 100], [650, 100], [650, 135]],
-            [[650, 185], [650, 195], [BX, 195]],
-            // The two half-bridge gates. Without these the bridge has no
-            // drive at all, which is the one thing the figure is about.
-            [[BX - 40, 140], [420, 140], [420, 120]],
-            [[BX - 40, 250], [420, 250], [420, 285]]
+            [[160,40],[160,60]], [[160,130],[160,180]], [[160,250],[160,270]], [[160,155],[245,155]],
+            [[50,155],[90,155]], [[120,95],[90,95],[90,215],[120,215]]
         ],
-        dots: [[AX, 195], [75, 195], [BX, 195]],
-        texts: [
-            { x: AX, y: 40, text: 'Totem-pole buffer', size: 11, weight: 'bold' },
-            { x: BX, y: 40, text: 'Half-bridge (bootstrap)', size: 11, weight: 'bold' },
-            { x: 30, y: 380, text: 'Totem-pole: the pair sources and sinks the gate charge that a logic pin cannot.',
-              size: 10, anchor: 'start' },
-            { x: 30, y: 396, text: 'Bootstrap: MH\u2019s source is the SW node, so Cboot rides on it and keeps Vgs alive.',
-              size: 10, anchor: 'start' }
-        ]
+        dots: [[160,155], [90,155]]
+    });
+    document.getElementById('gate-driver-bootstrap').innerHTML = ComponentModels.diagram({
+        width: 340, height: 320,
+        title: 'Half-bridge with a bootstrap supply. HO drives the gate of MH and LO drives the gate of ML. Dboot charges Cboot from VCC. The lower end of Cboot is on the switch node SW.',
+        parts: [
+            { key: 'vcc', x: 160, y: 30, label: 'VBUS', labelPos: 'left' },
+            { key: 'nmos', x: 145, y: 95, label: 'MH', labelPos: 'right' },
+            { key: 'nmos', x: 145, y: 215, label: 'ML', labelPos: 'right' },
+            { key: 'ground', x: 160, y: 280 },
+            { key: 'port', x: 50, y: 95, rotate: 180, label: 'HO', labelPos: 'top', labelDy: 10 },
+            { key: 'port', x: 50, y: 155, rotate: 180, label: 'SW', labelPos: 'top', labelDy: 10 },
+            { key: 'port', x: 50, y: 215, rotate: 180, label: 'LO', labelPos: 'top', labelDy: 10 },
+            { key: 'vcc', x: 255, y: 20, label: 'VCC', labelPos: 'right' },
+            { key: 'schottky', x: 255, y: 60, rotate: 90, label: 'Dboot', labelPos: 'right' },
+            { key: 'capacitor', x: 255, y: 120, rotate: 90, label: 'Cboot', labelPos: 'right' }
+        ],
+        wires: [
+            [[160,40],[160,60]], [[160,130],[160,180]], [[160,250],[160,270]], [[65,95],[120,95]],
+            [[65,215],[120,215]], [[65,155],[160,155]], [[255,30],[255,35]], [[255,85],[255,95]],
+            [[255,145],[255,165],[160,165]]
+        ],
+        dots: [[160,155], [160,165]]
     });
 })();
 </script>

@@ -512,21 +512,6 @@
         legend(c, [{ label: 'Signal', color: CYAN }, { label: 'Noise carried along', color: GOLD, dash: [9, 5] }, { label: 'Noise of one receiver', color: '#8b9eae', dash: [3, 5] }]
             .concat(at !== null ? [{ label: 'Repeater', color: VIOLET }] : []), left, right - left);
     };
-    /* A labelled box for block diagrams, centred text, one line per entry. */
-    api.block = function (s, x, y, w, h, lines, { color = '#6ee7ff', fill = '#132230' } = {}) {
-        s.rect(x, y, w, h, { stroke: color, fill });
-        (s.blocks = s.blocks || []).push({ x, y, w, h });
-        lines.forEach((line, i) => s.text(x + w / 2, y + h / 2 + (i - (lines.length - 1) / 2) * 17, line, { size: i ? 11 : 13, bold: !i, color: i ? MUTED : INK }));
-    };
-    /* Finish a block diagram. A wire that ends on the edge of a block is
-       connected; one that ends anywhere else is still reported as loose. */
-    api.finish = function (s) {
-        for (const n of [...s.nodeRegistry.nodes.values()]) {
-            if (s.blocks.some(b => n.x >= b.x && n.x <= b.x + b.w && n.y >= b.y && n.y <= b.y + b.h
-                && (n.x === b.x || n.x === b.x + b.w || n.y === b.y || n.y === b.y + b.h))) s.nodeRegistry.register(n.x, n.y, null, 'pin');
-        }
-        return s.finalize();
-    };
     /* A folded eye, two symbols wide, with the worst-case opening boxed. */
     api.drawEye = function (canvas, { pulse, levels, eye, color = '#6ee7ff' }) {
         const c = canvas.getContext('2d'), W = canvas.width, H = canvas.height;
@@ -617,36 +602,49 @@
     }
     /* The regulator-to-die ladder with the default values. */
     api.ladderDiagram = function (host) {
-        const el = document.getElementById(host), p = PDN_DEFAULT;
-        const s = root.AD.Schematic.create(el, { width: 1150, height: 470 });
-        s.voltageSource(60, 200, 'vertical', { label: 'VREG', value: '0.8 V' });
-        s.wire([[60, 200], [60, 80], [90, 80]]);
-        const series = (x, r, l, name) => {
-            s.resistor(x, 80, 'horizontal', { label: 'R ' + name, value: (r * 1e3).toFixed(1) + ' mΩ' });
-            s.wire([[x + 50, 80], [x + 80, 80]]);
-            s.inductor(x + 80, 80, 'horizontal', { label: 'L ' + name, value: l >= 1e-9 ? l * 1e9 + ' nH' : (l * 1e12).toFixed(0) + ' pH' });
-        };
-        const branch = (x, title, r, l, c) => {
-            s.junction(x, 80); s.wire([[x, 80], [x, 140]]);
-            s.resistor(x, 140, 'vertical', { label: r });
-            if (l) { s.wire([[x, 190], [x, 220]]); s.inductor(x, 220, 'vertical', { label: l }); s.wire([[x, 270], [x, 300]]); }
-            else s.wire([[x, 190], [x, 300]]);
-            s.capacitor(x, 300, 'vertical', { label: c });
-            s.wire([[x, 350], [x, 390]]); s.ground(x, 390);
-            s.text(x, 445, title, { size: 13, bold: true });
-        };
-        series(90, p.rVrm, p.lVrm, 'reg'); s.wire([[220, 80], [330, 80]]);
-        branch(260, '2 × bulk', '6 mΩ', '2 nH', '220 µF');
-        series(330, p.rPlane, p.lPlane, 'board'); s.wire([[460, 80], [580, 80]]);
-        branch(510, '12 × ceramic', '4 mΩ', '0.6 nH', '10 µF');
-        series(580, p.rBall, p.lBall, 'balls'); s.wire([[710, 80], [840, 80]]);
-        branch(760, 'Package (optional)', '8 mΩ', '120 pH', '1 µF');
-        series(840, p.rBump, p.lBump, 'bumps'); s.wire([[970, 80], [1090, 80], [1090, 200]]);
-        branch(1010, 'Die', '4 mΩ', null, '200 nF');
-        s.currentSource(1090, 200, 'vertical', { label: 'Load', direction: 'down' });
-        s.wire([[1090, 250], [1090, 390]]); s.ground(1090, 390);
-        s.wire([[60, 250], [60, 390]]); s.ground(60, 390);
-        s.finalize();
-        return s;
+        const p = PDN_DEFAULT, ohms = r => (r * 1e3).toFixed(1) + ' mΩ', henries = l => l >= 1e-9 ? l * 1e9 + ' nH' : (l * 1e12).toFixed(0) + ' pH';
+        document.getElementById(host).innerHTML = root.ComponentModels.diagram({
+            width: 368, height: 615,
+            title: 'Power delivery ladder, from the regulator at the top to the load at the bottom. Each stage adds a series R and L and one capacitor branch to ground.',
+            parts: [
+                { key: 'resistor', x: 85, y: 65, rotate: 90, label: 'R reg', value: ohms(p.rVrm), labelPos: 'left' },
+                { key: 'inductor', x: 85, y: 115, rotate: 90, label: 'L reg', value: henries(p.lVrm), labelPos: 'left', labelDx: 2 },
+                { key: 'resistor', x: 125, y: 150, value: '6 mΩ', labelPos: 'top', labelDy: -3 },
+                { key: 'inductor', x: 178, y: 150, value: '2 nH', labelPos: 'top', labelDy: -4 },
+                { key: 'capacitor', x: 231, y: 150, value: '220 µF', labelPos: 'top' },
+                { key: 'ground', x: 262, y: 174 },
+                { key: 'resistor', x: 85, y: 185, rotate: 90, label: 'R board', value: ohms(p.rPlane), labelPos: 'left' },
+                { key: 'inductor', x: 85, y: 235, rotate: 90, label: 'L board', value: henries(p.lPlane), labelPos: 'left', labelDx: 2 },
+                { key: 'resistor', x: 125, y: 270, value: '4 mΩ', labelPos: 'top', labelDy: -3 },
+                { key: 'inductor', x: 178, y: 270, value: '0.6 nH', labelPos: 'top', labelDy: -4 },
+                { key: 'capacitor', x: 231, y: 270, value: '10 µF', labelPos: 'top' },
+                { key: 'ground', x: 262, y: 294 },
+                { key: 'resistor', x: 85, y: 305, rotate: 90, label: 'R balls', value: ohms(p.rBall), labelPos: 'left' },
+                { key: 'inductor', x: 85, y: 355, rotate: 90, label: 'L balls', value: henries(p.lBall), labelPos: 'left', labelDx: 2 },
+                { key: 'resistor', x: 125, y: 390, value: '8 mΩ', labelPos: 'top', labelDy: -3 },
+                { key: 'inductor', x: 178, y: 390, value: '120 pH', labelPos: 'top', labelDy: -4 },
+                { key: 'capacitor', x: 231, y: 390, value: '1 µF', labelPos: 'top' },
+                { key: 'ground', x: 262, y: 414 },
+                { key: 'resistor', x: 85, y: 425, rotate: 90, label: 'R bumps', value: ohms(p.rBump), labelPos: 'left' },
+                { key: 'inductor', x: 85, y: 475, rotate: 90, label: 'L bumps', value: henries(p.lBump), labelPos: 'left', labelDx: 2 },
+                { key: 'resistor', x: 125, y: 510, value: '4 mΩ', labelPos: 'top', labelDy: -3 },
+                { key: 'capacitor', x: 231, y: 510, value: '200 nF', labelPos: 'top' },
+                { key: 'ground', x: 262, y: 534 },
+                { key: 'vsource', x: 240, y: 65, label: 'VREG', value: '0.8 V', labelPos: 'right' },
+                { key: 'ground', x: 240, y: 105 },
+                { key: 'isource', x: 85, y: 550, rotate: 180, label: 'Load', labelPos: 'right' },
+                { key: 'ground', x: 85, y: 595 }
+            ],
+            wires: [
+                [[85,140],[85,160]], [[85,150],[100,150]], [[150,150],[153,150]], [[203,150],[206,150]],
+                [[256,150],[262,150],[262,164]], [[85,260],[85,280]], [[85,270],[100,270]], [[150,270],[153,270]],
+                [[203,270],[206,270]], [[256,270],[262,270],[262,284]], [[85,380],[85,400]], [[85,390],[100,390]],
+                [[150,390],[153,390]], [[203,390],[206,390]], [[256,390],[262,390],[262,404]], [[85,500],[85,520]],
+                [[85,510],[100,510]], [[150,510],[206,510]], [[256,510],[262,510],[262,524]],
+                [[85,40],[85,25],[240,25],[240,40]], [[240,90],[240,95]], [[85,510],[85,525]], [[85,575],[85,585]]
+            ],
+            dots: [[85,150], [85,270], [85,390], [85,510]],
+            texts: [{ x: 278, y: 154, text: '2 × bulk', size: 12, anchor: 'start', weight: 'bold' }, { x: 278, y: 274, text: '12 × ceramic', size: 12, anchor: 'start', weight: 'bold' }, { x: 278, y: 394, text: 'Package', size: 12, anchor: 'start', weight: 'bold' }, { x: 278, y: 409, text: '(optional)', size: 12, anchor: 'start' }, { x: 278, y: 514, text: 'Die', size: 12, anchor: 'start', weight: 'bold' }]
+        });
     };
 })(typeof window !== 'undefined' ? window : globalThis);

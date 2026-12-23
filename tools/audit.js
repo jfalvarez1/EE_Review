@@ -96,6 +96,8 @@ const GATING = [
      'a drawn circuit whose parts, pins or connections differ from the reviewed record'],
     ['test-wiring-style.js',
      'zigzag, slanted, crossing or winding wires, and wires drawn over a part'],
+    ['test-drawing-labels.js',
+     'cut, overlapping or tiny labels in any drawing, and drawings in the older format'],
     ['check-svg-nets.js',
      'render circuit variants in the lesson harness, including switched topologies'],
     ['check-raw-svg.js',

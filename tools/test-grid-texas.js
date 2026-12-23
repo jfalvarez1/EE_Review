@@ -548,7 +548,7 @@ if (pages['11']) {
         const rows = rowsOf(p.html, 'how scarcity is priced'); assert.strictEqual(rows.length, 5); has(rows[1].join(' '), /15 cycles \(0\.25 s\)/, /450 MW of RRS/); has(rows[2][2], /at least 2,300 MW/); has(rows[3].join(' '), /June 2023/); has(rows[4][1], /30 minutes/);
     });
     run('27-11 interconnection steps', () => {
-        const s = p.svg('ic-flow'), at = marked(s, 'stage', 4).map(r => r.x), words = wordsOf(s).join(' '); assert(at.every((x, i) => !i || x > at[i - 1]), 'the steps are out of order'); checked++;
+        const s = p.svg('ic-flow'), at = marked(s, 'stage', 4), words = wordsOf(s).join(' '); assert(at.every((b, i) => !i || b.y >= at[i - 1].y + at[i - 1].height), 'the steps are out of order'); assert(at.every(b => b.x === at[0].x), 'the steps are not in one column'); checked += 2;
         has(words, /Screening study.*Full Interconnection Study.*steady-state.*stability.*short-circuit.*facility.*Agreement/i); has(t, /is not intended to determine the deliverability of power/, /connect-and-manage/, /Order 2023/, /Planning Guide/);
     });
     run('27-11 queue bars', () => {

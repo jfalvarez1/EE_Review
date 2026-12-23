@@ -29,7 +29,7 @@ const { render } = require('./test-diagram-geometry');
 const { netsOf, partsOf, wiresOf } = require('./drawn-circuit');
 
 const FILE = 'tools/fixtures/circuit-connections.json';
-const short = p => String(p.label || p.key || p.type).trim().replace(/\s+/g, '_');
+const short = p => String(p.label || p.name || p.key || p.type).trim().replace(/\s+/g, '_');
 
 /** The room a printed pin name takes up. */
 function box(t) {
@@ -57,7 +57,8 @@ function blockPins(figure) {
         const edge = ([x, y]) => (Math.abs(Math.abs(x - b.x) - w) < 0.6 && Math.abs(y - b.y) <= h) || (Math.abs(Math.abs(y - b.y) - h) < 0.6 && Math.abs(x - b.x) <= w);
         for (const wire of spec.wires || []) for (const p of [wire[0], wire.at(-1)]) {
             if (!edge(p)) continue;
-            const near = inside.map(t => ({ t, d: gap(p, box(t)) })).filter(n => n.d <= 25).sort((m, n) => m.d - n.d)[0];
+            // A line centred on the block is its title. It names a pin only for a wire that ends straight above or below it.
+            const near = inside.filter(t => Math.abs(t.x - b.x) > 2 || Math.abs(p[0] - t.x) < 6).map(t => ({ t, d: gap(p, box(t)) })).filter(n => n.d <= 25).sort((m, n) => m.d - n.d)[0];
             const side = Math.abs(p[0] - b.x) > w - 0.6 ? (p[0] < b.x ? 'left' : 'right') : (p[1] < b.y ? 'top' : 'bottom');
             out.push({ at: p, prints: near ? inside.filter(t => t.text === near.t.text).length : 0, name: `[${name}.${near ? String(near.t.text).replace(/\s+/g, '_') : side}]`, named: !!near });
         }
@@ -156,7 +157,7 @@ for (const [name, figure] of figures) {
         change('chip pin names exchanged', { ...spec, texts: spec.texts.map(x => { const k = String(x.text).replace(/\s+/g, '_'); return k === s ? { ...x, text: t } : k === t ? { ...x, text: s } : x; }) });
     }
 }
-assert(now.size >= 428, `read only ${now.size} circuits`);
+assert(now.size >= 672, `read only ${now.size} circuits`);
 for (const [kind, n] of Object.entries(tried)) assert(n >= 10, `tried only ${n} ${kind}`);
 console.log(`PASS - ${now.size} drawn circuits have the parts and connections on record. ` +
     `Self-test, all refused: ${Object.entries(tried).map(([k, n]) => `${n} ${k}`).join(', ')}.`);

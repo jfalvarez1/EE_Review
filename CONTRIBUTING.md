@@ -14,10 +14,10 @@ and its HTTP tests. There is no npm install step and no agent service at runtime
 | Browser persistence and failure handling | `assets/course-storage.js` |
 | Data download/deletion controls | `assets/learning-data-ui.js` |
 | Shared exercises and design/measurement widgets | `assets/widgets.js`, `assets/design-brief.js` |
-| Reusable circuit symbols and geometry validation | `assets/schematic-svg.js` |
+| Circuit symbols and drawings | `assets/component-models.js`; drawings shared by several lessons in `assets/practical-schematics.js` |
 | Capacitor PCB placement illustrations | `tools/build-capacitor-layouts.js`; [editing and review guide](docs/CAPACITOR_PLACEMENT_DIAGRAMS.md) |
 | Geometry-derived placement simulations | `tools/run-placement-study.py`, `tools/plot-placement-study.py`; [model and reproduction](docs/PLACEMENT_SIMULATION.md) |
-| Topic-specific numerical models | `assets/*-model.js`, `assets/rf-matching.js`, `assets/protocol-signals.js` |
+| Topic-specific numerical models | `assets/*-model.js`, `assets/rf-matching.js` |
 | Evidence, simulation inputs, exported data | `docs/examples`, `docs/data`, evidence ledgers in `docs` |
 | Static checks and independent numerical regressions | `tools/audit.js` and the checks it lists |
 

@@ -71,7 +71,11 @@
     const bridge=lesson.figures.get('bridge-schematic'), arm=bridge.spec.parts.filter(p=>p.label==='R + ΔR');
     verify.equal(arm.length,1);
     const at=netsOf(bridge), part=partsOf(bridge).find(p=>p.label==='R + ΔR');
-    verify.equal(at(part.terminals.a),at({x:235,y:100}),'the active arm hangs from V+');
+    // V+ is the wire that ends on the amplifier's edge beside its printed name IN+.
+    const amp=bridge.spec.blocks.find(b=>b.label==='In-amp'), named=bridge.spec.texts.find(t=>t.text==='IN+');
+    const input=bridge.spec.wires.flatMap(w=>[w[0],w.at(-1)]).filter(([x,y])=>x===amp.x-amp.w/2&&Math.abs(y-named.y)<12);
+    verify.equal(input.length,1);
+    verify.equal(at(part.terminals.a),at({x:input[0][0],y:input[0][1]}),'the active arm hangs from V+');
     verify.equal(at(part.terminals.b),at(partsOf(bridge).find(p=>p.type==='ground').terminals.gnd));
     verify.match(html,/V<sub>exc<\/sub> × \(ΔR\/R\) \/ 4/);
     console.log('Module 02 verified',panels.size,'rendered panels');

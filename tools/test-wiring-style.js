@@ -14,7 +14,11 @@
  *   crossings  two wires that cross without joining
  *   winding    a wire with three or more corners, which is what a feedback path
  *              needs and little else does
- *   through    a wire drawn over the body of a part
+ *   through    a wire drawn over the body of a part. A symbol drawn larger or
+ *              smaller than usual is measured at its own scale.
+ *   past-pin   a wire that runs on past the pin of a ground, supply, port or test
+ *              point into the symbol itself, so a ground sits on its bus
+ *              instead of hanging from it
  *
  * tools/fixtures/wiring-style.json names every drawing that still has any, with
  * its exact counts. A drawing that is not on the list must have none. A count
@@ -28,6 +32,7 @@ const { wiresOf, dotsOf, partsOf } = require('./drawn-circuit');
 
 const ROOT = path.resolve(__dirname, '..');
 const LIST = 'tools/fixtures/wiring-style.json';
+const DRAWINGS = 672;   // read when last reviewed. Raise it when lessons gain circuits.
 const STEP = 26;        // a sideways step shorter than this is a jog, not a route
 const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1.6;
 const level = (a, b) => Math.abs(a[1] - b[1]) < 1, upright = (a, b) => Math.abs(a[0] - b[0]) < 1;
@@ -72,17 +77,31 @@ function clips(a, b, box) {
     return to > from - 1e-9;
 }
 
+/** The drawn body of each one-pin symbol, clear of its pin: left, top, right, bottom before it is turned. */
+const ENDS = { ground: [-11, -7, 11, 8], vcc: [-6, -6, 6, 7], vee: [-6, -7, 6, 6], port: [-6, -6, 6, 6], testpoint: [-5, -5, 5, 5] };
+function endBox(p) {
+    const [l, t, r, b] = ENDS[p.key], z = p.scale || 1, turn = (p.rotate || 0) * Math.PI / 180;
+    const c = Math.round(Math.cos(turn)), s = Math.round(Math.sin(turn));
+    const [m, n] = [[l, t], [r, b]].map(([x, y]) => [p.x + z * (x * c - y * s), p.y + z * (x * s + y * c)]);
+    return [0, 1].map(k => [Math.min(m[k], n[k]), Math.max(m[k], n[k])]);
+}
+
 /** Count the marks in one figure. */
 function measure(figure) {
     const dots = dotsOf(figure);
     const pins = partsOf(figure).flatMap(p => Object.values(p.terminals || {}).map(t => [t.x, t.y]));
     const list = runs(wiresOf(figure), [...pins, ...dots]);
-    const marks = { jogs: 0, 'S-bends': 0, slants: 0, crossings: 0, winding: 0, through: 0 };
+    const marks = { jogs: 0, 'S-bends': 0, slants: 0, crossings: 0, winding: 0, through: 0, 'past-pin': 0 };
+    for (const p of (figure.spec && figure.spec.parts) || []) if (ENDS[p.key]) {
+        const box = endBox(p);
+        if (wiresOf(figure).some(w => w.slice(1).some((b, i) => clips(w[i], b, box)))) marks['past-pin']++;
+    }
     for (const p of partsOf(figure)) {
         const at = Object.values(p.terminals || {});
         if (at.length < 2 || p.type === 'busbar') continue;
         // The middle of the box its pins span, or a narrow strip where the pins are in line.
-        const core = k => { const v = at.map(t => t[k]), a = Math.min(...v), b = Math.max(...v); return b - a > 20 ? [a + 12, b - 12] : [(a + b) / 2 - 5, (a + b) / 2 + 5]; };
+        const z = p.scale || 1;
+        const core = k => { const v = at.map(t => t[k]), a = Math.min(...v), b = Math.max(...v); return b - a > 20 * z ? [a + 12 * z, b - 12 * z] : [(a + b) / 2 - 5 * z, (a + b) / 2 + 5 * z]; };
         const box = [core('x'), core('y')];
         marks.through += wiresOf(figure).filter(w => w.slice(1).some((b, i) => clips(w[i], b, box))).length;
     }
@@ -152,10 +171,16 @@ function selfTest() {
     is(swap([[[120, 40], [120, 100], [230, 100], [230, 5], [205, 5]]]), '1 winding');
     // A wire over the resistor itself, as 05-32 once had.
     is(swap([clean.wires[1], [[70, 40], [120, 40]]]), '1 through');
+    // A ground whose pin is on the wire hangs from it. Centred on the wire, it is drawn over it.
+    const ground = y => ({ spec: { ...clean, parts: [...clean.parts, part('ground', 150, y)] } });
+    is(ground(50), 'none');
+    is(ground(40), '1 past-pin');
+    // The same for a wire that runs through a port to its far side.
+    is(swap([[[120, 40], [215, 40]]]), '1 past-pin');
     // One corner, or a plain U around a part, is an ordinary route.
     is(swap([[[120, 40], [120, 100], [190, 100]]]), 'none');
     is(swap([[[120, 40], [120, 100], [190, 100], [190, 40]]]), 'none');
-    return 11;
+    return 14;
 }
 
 if (require.main === module) {
@@ -171,13 +196,13 @@ if (require.main === module) {
         const now = found[name] || 'none', was = listed[name] || 'none';
         if (now !== was) faults.push(`${name}: ${now} (the list says ${was})`);
     }
-    if (seen < 428) faults.push(`only ${seen} circuit drawings were read`);
+    if (seen < DRAWINGS) faults.push(`only ${seen} circuit drawings were read`);
     if (faults.length) {
         console.error('FAIL - wiring that has changed:\n  ' + faults.join('\n  ') +
             '\nStraighten the wire by moving or turning a part. Edit ' + LIST + ' only for a route that has to stay.');
         process.exit(1);
     }
-    console.log(`PASS - ${seen} circuit drawings (${older} in the older format). ${seen - Object.keys(found).length} have no zigzag, S-bend, slant, crossing, winding wire or wire through a part, ` +
+    console.log(`PASS - ${seen} circuit drawings (${older} in the older format). ${seen - Object.keys(found).length} have no zigzag, S-bend, slant, crossing, winding wire or wire through a part or symbol, ` +
         `and ${Object.keys(found).length} listed ones have not changed. Self-test: ${cases} routes measured.`);
 }
 module.exports = { measure };

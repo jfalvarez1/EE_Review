@@ -331,154 +331,70 @@
 
 <script>
 (function() {
-    const Schematic = AD.Schematic;
-
     // ===== Error Source Diagram =====
-    (function() {
-        const container = document.getElementById('error-source-schematic');
-        if (!container) return;
-
-        const sch = Schematic.create(container, { width: 650, height: 310 });
-        // Equivalent error model: positive bias current is defined into either input.
-        // PowerNetDeclaration: ideal op-amp with external error sources; no supply pins.
-        sch.opamp(390, 160, { label: 'U1 ideal' });
-        sch.resistor(120, 145, 'horizontal', { label: 'R1', value: '10k' });
-        sch.wire([[70, 145], [120, 145]]); sch.nodeLabel(70, 145, 'Vin');
-        sch.wire([[170, 145], [315, 145], [375, 145]]); sch.junction(315, 145);
-        sch.wire([[315, 145], [315, 55], [395, 55]]);
-        sch.resistor(395, 55, 'horizontal', { label: 'Rf', value: '100k' });
-        sch.wire([[445, 55], [520, 55], [520, 160]]);
-        sch.wire([[455, 160], [520, 160], [570, 160]]); sch.junction(520, 160);
-        sch.nodeLabel(570, 160, 'Vout', { dx: 10, dy: 0, anchor: 'start' });
-        sch.wire([[375, 175], [315, 175], [315, 215]]);
-        sch.voltageSource(315, 215, 'vertical');
-        sch.text(280, 240, 'Vos', { anchor: 'end', size: 12 });
-        sch.wire([[315, 265], [315, 285]]); sch.ground(315, 285);
-        // Horizontal arrows, offset from the wires, point toward the actual input pins.
-        sch.currentArrow(335, 120, 375, 120, { label: 'Ib−' });
-        sch.currentArrow(335, 200, 375, 200);
-        sch.text(355, 220, 'Ib+', { size: 11, color: Schematic.COLORS.signal });
-        sch.finalize();
-    })();
+    document.getElementById('error-source-schematic').innerHTML = ComponentModels.diagram({
+        width: 315, height: 239,
+        title: 'DC errors of an op-amp drawn as an offset voltage source Vos and two bias currents that flow into the inputs',
+        parts: [
+            { key: 'port', x: 20, y: 110, rotate: 180, label: 'Vin', labelPos: 'top', labelDy: 12 },
+            { key: 'resistor', x: 75, y: 110, label: 'R1', value: '10 kΩ', labelPos: 'top', labelDy: -4 },
+            { key: 'opamp', x: 200, y: 120, label: 'U1 ideal', labelPos: 'bottom' },
+            { key: 'port', x: 290, y: 120, label: 'Vout', labelPos: 'top', labelDy: 12 },
+            { key: 'resistor', x: 200, y: 50, label: 'Rf', value: '100 kΩ', labelPos: 'top', labelDy: -4 },
+            { key: 'vsource', x: 120, y: 180, label: 'Vos', labelPos: 'left', labelDy: 9 },
+            { key: 'ground', x: 120, y: 225 }
+        ],
+        wires: [
+            [[35,110],[50,110]], [[100,110],[165,110]], [[235,120],[275,120]], [[120,110],[120,50],[175,50]],
+            [[225,50],[260,50],[260,120]], [[165,130],[120,130],[120,155]], [[120,205],[120,215]]
+        ],
+        dots: [[120,110], [260,120]],
+        arrows: [{ x: 142.5, y: 110, dir: 'E' }, { x: 142.5, y: 130, dir: 'E' }],
+        texts: [{ x: 144.5, y: 101, text: 'Ib−', size: 12, color: '#fbbf24' }, { x: 144.5, y: 147, text: 'Ib+', size: 12, color: '#fbbf24' }]
+    });
 
     // ===== Bias Compensation Schematics =====
     (function() {
         // Uncompensated
-        const container1 = document.getElementById('bias-uncomp-schematic');
-        if (container1) {
-            const sch = Schematic.create(container1, { width: 280, height: 200 });
-            sch.text(140, -4, 'Without Compensation', { size: 12, anchor: 'middle' });
-
-            const opX = 150, opY = 100;
-            sch.opamp(opX, opY, { label: '' });
-            const op = Schematic.opampTerminals(opX, opY);
-
-            // R1 (input resistor)
-            sch.resistor(60, op.invInput.y, 'horizontal', { label: 'R1' });
-            const r1 = Schematic.resistorTerminals(60, op.invInput.y, 'horizontal');
-            // Vin label - use text() for offset label
-            const vinX = r1.start.x - 25;
-            sch.wire([[r1.start.x, r1.start.y], [vinX, r1.start.y]]);
-            sch.nodeLabel(vinX, r1.start.y, 'Vin', { dx: -8, dy: 4, anchor: 'end' });
-            // R1 end to inverting input
-            sch.wire([[r1.end.x, r1.end.y], [op.invInput.x, op.invInput.y]]);
-
-            // Rf above (feedback resistor)
-            sch.resistor(opX - 10, op.invInput.y - 45, 'horizontal', { label: 'Rf' });
-            const rf = Schematic.resistorTerminals(opX - 10, op.invInput.y - 45, 'horizontal');
-            sch.wire([[op.invInput.x, op.invInput.y], [op.invInput.x, rf.start.y]]);
-            sch.wire([[op.invInput.x, rf.start.y], [rf.start.x, rf.start.y]]);
-            sch.wire([[rf.end.x, rf.end.y], [op.output.x + 20, rf.end.y]]);
-            sch.wire([[op.output.x + 20, rf.end.y], [op.output.x + 20, op.output.y]]);
-            sch.wire([[op.output.x, op.output.y], [op.output.x + 20, op.output.y]]);
-
-            // Vout label - use text() for offset label
-            const voutX = op.output.x + 35;
-            sch.wire([[op.output.x + 20, op.output.y], [voutX, op.output.y]]);
-            sch.nodeLabel(voutX, op.output.y, 'Vout', { dx: 8, dy: 4, anchor: 'start' });
-
-            // Junction at inverting input (where R1 meets feedback path)
-            sch.junction(op.invInput.x, op.invInput.y);
-            // Junction at output (where feedback meets output)
-            sch.junction(op.output.x + 20, op.output.y);
-
-            // + input to ground directly - wire must reach ground symbol
-            const gndX = op.nonInvInput.x - 20;
-            const gndY = op.nonInvInput.y + 35;
-            sch.wire([[op.nonInvInput.x, op.nonInvInput.y], [gndX, op.nonInvInput.y]]);
-            sch.wire([[gndX, op.nonInvInput.y], [gndX, gndY]]);
-            sch.ground(gndX, gndY);
-
-            // Error annotation
-            sch.text(140, 180, 'Output error = Ib × Rf', {
-                fontSize: '10px', textAnchor: 'middle', color: 'rgba(251, 113, 133, 0.9)'
-            });
-
-            sch.finalize();
-        }
+        document.getElementById('bias-uncomp-schematic').innerHTML = ComponentModels.diagram({
+            width: 295, height: 217,
+            title: 'Inverting amplifier without compensation',
+            parts: [
+                { key: 'port', x: 20, y: 124, rotate: 180, label: 'Vin', labelPos: 'top', labelDy: 12 },
+                { key: 'resistor', x: 75, y: 124, label: 'R1', labelPos: 'top', labelDy: 13 },
+                { key: 'opamp', x: 180, y: 134 },
+                { key: 'port', x: 270, y: 134, label: 'Vout', labelPos: 'top', labelDy: 12 },
+                { key: 'resistor', x: 180, y: 64, label: 'Rf', labelPos: 'top', labelDy: 13 },
+                { key: 'ground', x: 145, y: 179 }
+            ],
+            wires: [
+                [[35,124],[50,124]], [[100,124],[145,124]], [[215,134],[255,134]], [[120,124],[120,64],[155,64]],
+                [[205,64],[240,64],[240,134]], [[145,144],[145,169]]
+            ],
+            dots: [[120,124], [240,134]],
+            texts: [{ x: 147.5, y: 14, text: 'Without compensation', size: 12, color: '#e6edf3', weight: 'bold' }, { x: 147.5, y: 207, text: 'Output error = Ib × Rf', size: 12, color: '#ff6b6b' }]
+        });
 
         // Compensated
-        const container2 = document.getElementById('bias-comp-schematic');
-        if (container2) {
-            const sch = Schematic.create(container2, { width: 280, height: 200 });
-            sch.text(140, -4, 'With Compensation', { size: 12, anchor: 'middle' });
-
-            const opX = 150, opY = 100;
-            sch.opamp(opX, opY, { label: '' });
-            const op = Schematic.opampTerminals(opX, opY);
-
-            // R1 (input resistor)
-            sch.resistor(60, op.invInput.y, 'horizontal', { label: 'R1' });
-            const r1 = Schematic.resistorTerminals(60, op.invInput.y, 'horizontal');
-            // Vin label - use text() for offset label
-            const vinX = r1.start.x - 25;
-            sch.wire([[r1.start.x, r1.start.y], [vinX, r1.start.y]]);
-            sch.nodeLabel(vinX, r1.start.y, 'Vin', { dx: -8, dy: 4, anchor: 'end' });
-            // R1 end to inverting input
-            sch.wire([[r1.end.x, r1.end.y], [op.invInput.x, op.invInput.y]]);
-
-            // Rf above (feedback resistor)
-            sch.resistor(opX - 10, op.invInput.y - 45, 'horizontal', { label: 'Rf' });
-            const rf = Schematic.resistorTerminals(opX - 10, op.invInput.y - 45, 'horizontal');
-            sch.wire([[op.invInput.x, op.invInput.y], [op.invInput.x, rf.start.y]]);
-            sch.wire([[op.invInput.x, rf.start.y], [rf.start.x, rf.start.y]]);
-            sch.wire([[rf.end.x, rf.end.y], [op.output.x + 20, rf.end.y]]);
-            sch.wire([[op.output.x + 20, rf.end.y], [op.output.x + 20, op.output.y]]);
-            sch.wire([[op.output.x, op.output.y], [op.output.x + 20, op.output.y]]);
-
-            // Vout label - use text() for offset label
-            const voutX = op.output.x + 35;
-            sch.wire([[op.output.x + 20, op.output.y], [voutX, op.output.y]]);
-            sch.nodeLabel(voutX, op.output.y, 'Vout', { dx: 8, dy: 4, anchor: 'start' });
-
-            // Junction at inverting input (where R1 meets feedback path)
-            sch.junction(op.invInput.x, op.invInput.y);
-            // Junction at output (where feedback meets output)
-            sch.junction(op.output.x + 20, op.output.y);
-
-            // + input through Rcomp to ground
-            // Rcomp: resistor end connects to non-inv input, start goes to ground
-            const rcX = op.nonInvInput.x - 55;
-            const rcY = op.nonInvInput.y + 10;
-            sch.resistor(rcX, rcY, 'horizontal');
-            sch.text(rcX + 70, rcY + 25, 'Rcomp', { size: 11, bold: true, anchor: 'start' });
-            sch.text(rcX + 70, rcY + 38, 'R1||Rf', { size: 10, color: 'rgba(52, 211, 153, 0.9)', anchor: 'start' });
-            const rc = Schematic.resistorTerminals(rcX, rcY, 'horizontal');
-            // Wire from op-amp non-inverting input down to Rc
-            sch.wire([[op.nonInvInput.x, op.nonInvInput.y], [op.nonInvInput.x, rcY]]);
-            sch.wire([[op.nonInvInput.x, rcY], [rc.end.x, rc.end.y]]);
-            // Wire from resistor start down to ground - wire must reach ground symbol
-            const gndY = rcY + 35;
-            sch.wire([[rc.start.x, rc.start.y], [rc.start.x, gndY]]);
-            sch.ground(rc.start.x, gndY);
-
-            // Success annotation
-            sch.text(140, 192, 'Output error = Ios × Rf (smaller)', {
-                fontSize: '10px', textAnchor: 'middle', color: 'rgba(52, 211, 153, 0.9)'
-            });
-
-            sch.finalize();
-        }
+        document.getElementById('bias-comp-schematic').innerHTML = ComponentModels.diagram({
+            width: 295, height: 277,
+            title: 'Inverting amplifier with compensation',
+            parts: [
+                { key: 'port', x: 20, y: 124, rotate: 180, label: 'Vin', labelPos: 'top', labelDy: 12 },
+                { key: 'resistor', x: 75, y: 124, label: 'R1', labelPos: 'top', labelDy: 13 },
+                { key: 'opamp', x: 180, y: 134 },
+                { key: 'port', x: 270, y: 134, label: 'Vout', labelPos: 'top', labelDy: 12 },
+                { key: 'resistor', x: 180, y: 64, label: 'Rf', labelPos: 'top', labelDy: 13 },
+                { key: 'resistor', x: 145, y: 194, rotate: 90, label: 'Rcomp', value: 'R1 ∥ Rf', labelPos: 'right' },
+                { key: 'ground', x: 145, y: 239 }
+            ],
+            wires: [
+                [[35,124],[50,124]], [[100,124],[145,124]], [[215,134],[255,134]], [[120,124],[120,64],[155,64]],
+                [[205,64],[240,64],[240,134]], [[145,144],[145,169]], [[145,219],[145,229]]
+            ],
+            dots: [[120,124], [240,134]],
+            texts: [{ x: 147.5, y: 14, text: 'With compensation', size: 12, color: '#e6edf3', weight: 'bold' }, { x: 147.5, y: 267, text: 'Output error = Ios × Rf (smaller)', size: 12, color: '#34d399' }]
+        });
     })();
 
     // ===== Temperature Sweep Visualization =====
@@ -618,23 +534,23 @@
                 { key: 'vsource', name: 'Vin', x: 35, y: 120 },
                 { key: 'ground', name: 'g-vin', x: 35, y: 170 },
                 { key: 'capacitor', name: 'C', x: 105, y: 85 },
-                { key: 'opamp', x: 220, y: 75 },
-                { key: 'port', name: 'vout', x: 300, y: 75 }
+                { key: 'opamp', x: 220, y: 95, mirror: true, rotate: 180 },
+                { key: 'port', name: 'vout', x: 300, y: 95 }
             ].concat(withR ? [
                 { key: 'resistor', name: 'Rb', x: 150, y: 125, rotate: 90 },
                 { key: 'ground', name: 'g-rb', x: 150, y: 170 }
             ] : []),
             wires: [
                 [[35, 95], [35, 85], [80, 85]], [[35, 145], [35, 160]], [[130, 85], [185, 85]],
-                [[255, 75], [285, 75]], [[270, 75], [270, 35], [170, 35], [170, 65], [185, 65]]
+                [[255, 95], [285, 95]], [[185, 105], [185, 150], [270, 150], [270, 95]]
             ].concat(withR ? [[[150, 85], [150, 100]], [[150, 150], [150, 160]]] : []),
-            dots: [[270, 75]].concat(withR ? [[150, 85]] : []),
+            dots: [[270, 95]].concat(withR ? [[150, 85]] : []),
             arrows: [{ x: 172, y: 85, dir: 'E' }],   // the lesson's arrow convention: positive into the input
             texts: [
                 { x: 105, y: 112, text: 'C', size: 12, color: '#e6edf3' },
-                { x: 172, y: 103, text: 'Ib', size: 12, color: '#fbbf24' },
-                { x: 297, y: 95, text: 'vout', size: 12 }
-            ].concat(withR ? [{ x: 165, y: 130, text: '1 MΩ', size: 12, anchor: 'start', color: '#e6edf3' }] : [])
+                { x: 172, y: 74, text: 'Ib', size: 12, color: '#fbbf24' },
+                { x: 297, y: 118, text: 'vout', size: 12 }
+            ].concat(withR ? [{ x: 136, y: 138, text: '1 MΩ', size: 12, anchor: 'end', color: '#e6edf3' }] : [])
         });
         GridArt.panels('dc-path', [
             { title: 'No DC path', text: 'I<sub>b</sub> has nowhere to go but into C. It charges C until the input, and with it the output, reaches a rail.', svg: follower(false) },
@@ -1041,32 +957,25 @@
 
 <script>
 (function () {
-    (function () {
-        const host = document.getElementById('sch-build-dc-errors');
-        if (!host) return;
-        const S = AD.Schematic, s = S.create(host, { width: 700, height: 300 });
-        // PowerNetDeclaration: Circuit Toy Real Op-Amp supplies are model properties.
-        s.opamp(390, 155, { label: 'U1' });
-        s.resistor(395, 55, 'horizontal', { label: 'RF' });
-        s.wire([[445, 55], [510, 55], [510, 155]]);
-        s.wire([[455, 155], [510, 155], [560, 155]]); s.junction(510, 155);
-        s.nodeLabel(560, 155, 'out', { dx: 10, dy: 0, anchor: 'start' });
-        s.wire([[375, 140], [340, 140], [340, 55], [395, 55]]);
-        s.nodeLabel(340, 140, 'inv', { dx: -10, dy: -15, anchor: 'end' });
-        s.voltageSource(65, 195, 'vertical', { label: 'VIN' });
-        s.wire([[65, 245], [65, 270]]); s.ground(65, 270);
-
-        s.wire([[65, 195], [65, 140], [120, 140]]);
-        s.nodeLabel(65, 140, 'src', { dy: -18 });
-
-        s.resistor(120, 140, 'horizontal', { label: 'RSRC' });
-        s.wire([[170, 140], [205, 140], [230, 140]]);
-        s.nodeLabel(205, 140, 'in', { dy: -18 });
-
-        s.resistor(230, 140, 'horizontal', { label: 'R1' });
-        s.wire([[280, 140], [340, 140]]); s.junction(340, 140);
-        s.wire([[375, 170], [350, 170], [350, 230]]); s.ground(350, 230);
-        s.finalize();
-    })();
+    document.getElementById('sch-build-dc-errors').innerHTML = ComponentModels.diagram({
+        width: 365, height: 226,
+        title: 'Build this circuit: VIN, RSRC, R1, RF and U1',
+        parts: [
+            { key: 'vsource', x: 35, y: 165, label: 'VIN', labelPos: 'right', labelDy: 9 },
+            { key: 'ground', x: 35, y: 210 },
+            { key: 'resistor', x: 75, y: 110, label: 'RSRC', labelPos: 'top', labelDy: 13 },
+            { key: 'resistor', x: 145, y: 110, label: 'R1', labelPos: 'top', labelDy: 13 },
+            { key: 'opamp', x: 250, y: 120, label: 'U1', labelPos: 'bottom' },
+            { key: 'port', x: 340, y: 120, label: 'out', labelPos: 'top', labelDy: 12 },
+            { key: 'resistor', x: 250, y: 50, label: 'RF', labelPos: 'top', labelDy: 13 },
+            { key: 'ground', x: 215, y: 165 }
+        ],
+        wires: [
+            [[35,140],[35,110],[50,110]], [[35,190],[35,200]], [[100,110],[120,110]], [[170,110],[215,110]],
+            [[285,120],[325,120]], [[190,110],[190,50],[225,50]], [[275,50],[310,50],[310,120]], [[215,130],[215,155]]
+        ],
+        dots: [[190,110], [310,120]],
+        texts: [{ x: 35, y: 100, text: 'src', size: 12, color: '#e6edf3' }, { x: 110, y: 101, text: 'in', size: 12, color: '#e6edf3' }, { x: 186, y: 126, text: 'inv', size: 12, color: '#e6edf3', anchor: 'end' }]
+    });
 })();
 </script>

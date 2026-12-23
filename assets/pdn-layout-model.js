@@ -26,94 +26,175 @@
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     root.PDN = api;
     if (!root.AD) return;
-    const S = root.AD.Schematic;
-    function make(host,w,h) { const el=document.getElementById(host);el.classList.add('pdn-drawing');return S.create(el,{width:w,height:h}); }
-    function block(s,x,y,w,h,label,ports) {
-        s.rect(x,y,w,h,{fill:'none',stroke:'#6ee7ff'});s.text(x+w/2,y+h/2,label,{size:14,bold:true});
-        ports.forEach(([px,py,t,dx,dy])=>{s.nodeRegistry.register(px,py,null,'pin');if(t)s.text(px+dx,py+dy,t,{size:11});});
-    }
     api.bankDiagram = function(host,shared=false) {
-        const s=make(host,800,420);
-        s.voltageSource(65,220,'vertical',{label:'VAC',value:'AC 1 V'});
-        s.wire([[65,220],[65,80],[120,80]]);
-        if(shared)s.inductor(120,80,'horizontal',{label:'Lshared'});else s.wire([[120,80],[170,80]]);
-        s.wire([[170,80],[700,80]]);s.nodeLabel(65,80,'Port',{dy:-25});s.wire([[65,270],[65,370]]);s.ground(65,370);
-        [300,500,700].forEach((x,i)=>{
-            s.junction(x,80);s.wire([[x,80],[x,120]]);s.resistor(x,120,'vertical',{label:'R'+(i+1),value:'ESR'});
-            s.wire([[x,170],[x,200]]);s.inductor(x,200,'vertical',{label:'L'+(i+1),value:'Mounted ESL'});
-            s.wire([[x,250],[x,280]]);s.capacitor(x,280,'vertical',{label:'C'+(i+1),value:'Effective C'});
-            s.wire([[x,330],[x,370]]);s.ground(x,370);
-        });s.finalize();return s;
+        document.getElementById(host).innerHTML = root.ComponentModels.diagram({
+            width: 350, height: 325,
+            title: 'Three series R, L and C branches in parallel across an AC source.' + (shared ? ' Lshared lies between the source and all three.' : '') + ' R is the ESR, L the mounted ESL and C the effective capacitance of each capacitor.',
+            parts: [
+                { key: 'acsource', x: 40, y: 165, label: 'VAC', value: 'AC 1 V', labelPos: 'right' },
+                { key: 'ground', x: 40, y: 280 },
+                ...(shared ? [{ key: 'inductor', x: 85, y: 55, label: 'Lshared', labelPos: 'top', labelDy: 10, labelDx: 4 }] : []),
+                { key: 'resistor', x: 135, y: 105, rotate: 90, label: 'R1', labelPos: 'right' },
+                { key: 'inductor', x: 135, y: 170, rotate: 90, label: 'L1', labelPos: 'right', labelDx: -2 },
+                { key: 'capacitor', x: 135, y: 235, rotate: 90, label: 'C1', labelPos: 'right', labelDx: 8 },
+                { key: 'ground', x: 135, y: 280 },
+                { key: 'resistor', x: 215, y: 105, rotate: 90, label: 'R2', labelPos: 'right' },
+                { key: 'inductor', x: 215, y: 170, rotate: 90, label: 'L2', labelPos: 'right', labelDx: -2 },
+                { key: 'capacitor', x: 215, y: 235, rotate: 90, label: 'C2', labelPos: 'right', labelDx: 8 },
+                { key: 'ground', x: 215, y: 280 },
+                { key: 'resistor', x: 295, y: 105, rotate: 90, label: 'R3', labelPos: 'right' },
+                { key: 'inductor', x: 295, y: 170, rotate: 90, label: 'L3', labelPos: 'right', labelDx: -2 },
+                { key: 'capacitor', x: 295, y: 235, rotate: 90, label: 'C3', labelPos: 'right', labelDx: 8 },
+                { key: 'ground', x: 295, y: 280 }
+            ],
+            wires: [
+                ...(shared ? [[[40,140],[40,55],[60,55]], [[110,55],[295,55],[295,80]]] : [[[40,140],[40,55],[295,55],[295,80]]]), [[40,190],[40,270]], [[135,55],[135,80]],
+                [[215,55],[215,80]], [[135,130],[135,145]], [[135,195],[135,210]], [[135,260],[135,270]],
+                [[215,130],[215,145]], [[215,195],[215,210]], [[215,260],[215,270]], [[295,130],[295,145]],
+                [[295,195],[295,210]], [[295,260],[295,270]]
+            ],
+            dots: [[135,55], [215,55]],
+            texts: [{ x: 36, y: 42, text: 'Port', size: 12 }, { x: 175, y: 312, text: 'R: ESR.  L: mounted ESL.  C: effective C.', size: 12 }]
+        });
     };
     api.buckDiagram = function(host) {
-        const s=make(host,1020,510);
-        block(s,180,100,170,225,'Buck IC',[[180,145,'VIN',25,-15],[350,145,'SW',-20,-15],[350,295,'FB',-20,-15],[265,325,'PGND',0,-15]]);
-        s.nodeLabel(60,90,'VIN',{dy:-20});s.wire([[60,90],[130,90],[130,145],[180,145]]);s.junction(130,145);
-        s.capacitor(130,205,'vertical',{label:'Cin'});s.wire([[130,145],[130,205]]);s.wire([[130,255],[130,350],[265,350],[265,325]]);s.ground(130,350);
-        s.wire([[350,145],[410,145]]);s.inductor(410,145,'horizontal',{label:'L'});s.wire([[460,145],[800,145]]);
-        s.capacitor(540,205,'vertical',{label:'Cout'});s.wire([[540,145],[540,205]]);s.junction(540,145);s.wire([[540,255],[540,265]]);s.ground(540,265);
-        s.resistor(800,145,'horizontal',{label:'Rpath'});s.wire([[850,145],[880,145]]);s.inductor(880,145,'horizontal',{label:'Lpath'});s.wire([[930,145],[980,145],[980,205]]);s.nodeLabel(980,145,'Load rail',{dy:-70,dx:-10,anchor:'end'});
-        s.capacitor(980,205,'vertical',{label:'Clocal',labelDx:-65});s.wire([[980,255],[980,265]]);s.ground(980,265);
-        s.nodeLabel(640,145,'VOUT sense',{dy:-25});s.junction(640,145);s.wire([[640,145],[640,205]]);s.resistor(640,205,'vertical',{label:'Rtop'});
-        s.wire([[640,255],[640,350]]);s.resistor(640,350,'vertical',{label:'Rbot'});s.wire([[640,400],[640,450]]);s.ground(640,450);
-        s.wire([[640,295],[350,295]]);s.junction(640,295);
-        s.capacitor(740,205,'vertical',{label:'Cff'});s.wire([[640,180],[740,180],[740,205]]);s.junction(640,180);s.wire([[740,255],[740,295],[640,295]]);
-        s.finalize();return s;
+        document.getElementById(host).innerHTML = root.ComponentModels.diagram({
+            width: 372, height: 450,
+            title: 'Buck converter with its capacitors. Cin joins VIN to PGND. Cout and the divider Rtop and Rbot sit after L. Cff is across Rtop. Rpath and Lpath lead to the load rail, where Clocal sits.',
+            parts: [
+                { key: 'port', x: 24, y: 25, rotate: 270, label: 'VIN', labelPos: 'right' },
+                { key: 'capacitor', x: 24, y: 125, rotate: 90, label: 'Cin', labelPos: 'right', labelDx: 4 },
+                { key: 'ground', x: 101, y: 260 },
+                { key: 'inductor', x: 165, y: 65, label: 'L', labelPos: 'top', labelDy: 10 },
+                { key: 'capacitor', x: 196, y: 125, rotate: 90, label: 'Cout', labelPos: 'left', labelDx: -6 },
+                { key: 'ground', x: 196, y: 167 },
+                { key: 'resistor', x: 258, y: 115, rotate: 90, label: 'Rtop', labelPos: 'left', labelDx: 5 },
+                { key: 'capacitor', x: 300, y: 115, rotate: 90, label: 'Cff', labelPos: 'right', labelDx: 6 },
+                { key: 'resistor', x: 258, y: 250, rotate: 90, label: 'Rbot', labelPos: 'left' },
+                { key: 'ground', x: 258, y: 295 },
+                { key: 'resistor', x: 350, y: 225, rotate: 90, label: 'Rpath', labelPos: 'left' },
+                { key: 'inductor', x: 350, y: 285, rotate: 90, label: 'Lpath', labelPos: 'left', labelDx: 2 },
+                { key: 'capacitor', x: 350, y: 385, rotate: 90, label: 'Clocal', labelPos: 'left', labelDx: -8 },
+                { key: 'ground', x: 350, y: 430 },
+                { key: 'port', x: 300, y: 335, rotate: 180, label: 'Load rail', labelPos: 'left', labelDy: 10 }
+            ],
+            blocks: [
+                { x: 101, y: 132.5, w: 62, h: 185 }
+            ],
+            wires: [
+                [[24,40],[24,100]], [[24,65],[70,65]], [[24,150],[24,240],[101,240]], [[101,225],[101,250]],
+                [[132,65],[140,65]], [[190,65],[350,65],[350,200]], [[196,65],[196,100]], [[196,150],[196,157]],
+                [[258,65],[258,90]], [[300,65],[300,90]], [[258,140],[258,225]], [[300,140],[300,160],[258,160]],
+                [[132,190],[258,190]], [[258,275],[258,285]], [[350,250],[350,260]], [[350,310],[350,360]],
+                [[315,335],[350,335]], [[350,410],[350,420]]
+            ],
+            dots: [[24,65], [101,240], [196,65], [258,65], [300,65], [258,160], [258,190], [350,335]],
+            texts: [{ x: 101, y: 134, text: 'Buck IC', size: 12, weight: 'bold' }, { x: 75, y: 69, text: 'VIN', size: 12, anchor: 'start' }, { x: 127, y: 69, text: 'SW', size: 12, anchor: 'end' }, { x: 127, y: 194, text: 'FB', size: 12, anchor: 'end' }, { x: 101, y: 219, text: 'PGND', size: 12 }, { x: 258, y: 52, text: 'VOUT sense', size: 12 }]
+        });
     };
     api.mountDiagram = function(host) {
-        const s=make(host,810,370);
-        block(s,300,70,220,210,'PMIC / BGA',[[300,125,'VIN',25,-15],[300,225,'PGND',35,-15],[520,125,'Rail B',-35,-15],[520,225,'PGND',-35,-15]]);
-        s.capacitor(130,150,'vertical',{label:'Cin A'});s.wire([[130,150],[130,125],[300,125]]);s.wire([[130,200],[130,225],[300,225]]);
-        s.capacitor(690,150,'vertical',{label:'Cin B'});s.wire([[690,150],[690,125],[520,125]]);s.wire([[690,200],[690,225],[520,225]]);
-        s.nodeLabel(130,125,'Supply A',{dy:-45});s.nodeLabel(690,125,'Supply B',{dy:-45});
-        s.junction(130,225);s.wire([[130,225],[130,300]]);s.ground(130,300);s.junction(690,225);s.wire([[690,225],[690,300]]);s.ground(690,300);
-        s.finalize();return s;
+        document.getElementById(host).innerHTML = root.ComponentModels.diagram({
+            width: 372, height: 215,
+            title: 'A PMIC with two power ports. Cin A joins VIN to its PGND. Cin B joins Rail B to its own PGND. Each capacitor closes its own local loop.',
+            parts: [
+                { key: 'port', x: 62, y: 30, rotate: 270, label: 'Supply A', labelPos: 'right' },
+                { key: 'port', x: 310, y: 30, rotate: 270, label: 'Supply B', labelPos: 'left' },
+                { key: 'capacitor', x: 62, y: 115, rotate: 90, label: 'Cin A', labelPos: 'left', labelDx: -8 },
+                { key: 'capacitor', x: 310, y: 115, rotate: 90, label: 'Cin B', labelPos: 'right', labelDx: 8 },
+                { key: 'ground', x: 62, y: 188 },
+                { key: 'ground', x: 310, y: 188 }
+            ],
+            blocks: [
+                { x: 186, y: 115, w: 144, h: 120 }
+            ],
+            wires: [
+                [[62,45],[62,90]], [[62,72],[114,72]], [[62,140],[62,178]], [[62,158],[114,158]], [[310,45],[310,90]],
+                [[310,72],[258,72]], [[310,140],[310,178]], [[310,158],[258,158]]
+            ],
+            dots: [[62,72], [62,158], [310,72], [310,158]],
+            texts: [{ x: 186, y: 119, text: 'PMIC / BGA', size: 12, weight: 'bold' }, { x: 119, y: 76, text: 'VIN', size: 12, anchor: 'start' }, { x: 119, y: 162, text: 'PGND', size: 12, anchor: 'start' }, { x: 253, y: 76, text: 'Rail B', size: 12, anchor: 'end' }, { x: 253, y: 162, text: 'PGND', size: 12, anchor: 'end' }]
+        });
     };
     api.distributionDiagram = function(host) {
-        const s=make(host,960,460);
-        s.voltageSource(70,200,'vertical',{label:'VREG',value:'1 V'});s.wire([[70,200],[70,80],[140,80]]);
-        s.resistor(140,80,'horizontal',{label:'Rreg',value:'5 mΩ'});s.wire([[190,80],[380,80]]);
-        s.resistor(380,80,'horizontal',{label:'Rpath',value:'5 mΩ'});s.wire([[430,80],[490,80]]);s.inductor(490,80,'horizontal',{label:'Lpath'});s.wire([[540,80],[850,80],[850,200]]);
-        [[280,'Bulk','100 µF'],[660,'Local','Sweep C']].forEach(([x,label,value])=>{
-            s.junction(x,80);s.wire([[x,80],[x,140]]);s.resistor(x,140,'vertical',{label:'ESR',value:'10 mΩ'});
-            s.wire([[x,190],[x,220]]);s.inductor(x,220,'vertical',{label:'ESL',value:'1 nH'});
-            s.wire([[x,270],[x,300]]);s.capacitor(x,300,'vertical',{label:label,value:value});s.wire([[x,350],[x,400]]);s.ground(x,400);
+        document.getElementById(host).innerHTML = root.ComponentModels.diagram({
+            width: 368, height: 300,
+            title: 'A 1 V source with Rreg feeds a 100 µF bulk capacitor. Rpath and Lpath lead to the load port, where a local capacitor and the load current sit. Each capacitor has its ESR and ESL in series.',
+            parts: [
+                { key: 'vsource', x: 25, y: 165, label: 'VREG', value: '1 V', labelPos: 'right' },
+                { key: 'resistor', x: 75, y: 55, label: 'Rreg', value: '5 mΩ', labelPos: 'top', labelDy: -3 },
+                { key: 'resistor', x: 150, y: 55, label: 'Rpath', value: '5 mΩ', labelPos: 'top', labelDy: -3 },
+                { key: 'inductor', x: 208, y: 55, label: 'Lpath', labelPos: 'top', labelDy: 12 },
+                { key: 'resistor', x: 106, y: 110, rotate: 90, label: 'ESR', value: '10 mΩ', labelPos: 'right' },
+                { key: 'inductor', x: 106, y: 170, rotate: 90, label: 'ESL', value: '1 nH', labelPos: 'right', labelDx: -2 },
+                { key: 'capacitor', x: 106, y: 230, rotate: 90, label: 'Bulk', value: '100 µF', labelPos: 'right', labelDx: 8 },
+                { key: 'resistor', x: 262, y: 110, rotate: 90, label: 'ESR', value: '10 mΩ', labelPos: 'left' },
+                { key: 'inductor', x: 262, y: 170, rotate: 90, label: 'ESL', value: '1 nH', labelPos: 'left', labelDx: 2 },
+                { key: 'capacitor', x: 262, y: 230, rotate: 90, label: 'Clocal', value: 'swept', labelPos: 'left', labelDx: -8 },
+                { key: 'isource', x: 335, y: 165, rotate: 180, label: 'Load', value: '0–4 A', labelPos: 'left' },
+                { key: 'ground', x: 25, y: 280 },
+                { key: 'ground', x: 106, y: 280 },
+                { key: 'ground', x: 262, y: 280 },
+                { key: 'ground', x: 335, y: 280 }
+            ],
+            wires: [
+                [[25,140],[25,55],[50,55]], [[100,55],[125,55]], [[175,55],[183,55]], [[233,55],[335,55],[335,140]],
+                [[106,55],[106,85]], [[262,55],[262,85]], [[106,135],[106,145]], [[106,195],[106,205]],
+                [[262,135],[262,145]], [[262,195],[262,205]], [[25,190],[25,270]], [[106,255],[106,270]],
+                [[262,255],[262,270]], [[335,190],[335,270]]
+            ],
+            dots: [[106,55], [262,55]],
+            texts: [{ x: 292, y: 42, text: 'Load port', size: 12 }]
         });
-        s.nodeLabel(660,80,'Load port',{dy:-45});s.currentSource(850,200,'vertical',{label:'Load',value:'0–4 A',direction:'down'});
-        s.wire([[850,250],[850,400]]);s.ground(850,400);s.wire([[70,250],[70,400]]);s.ground(70,400);s.finalize();return s;
     };
     api.placementTestDiagram = function(host) {
-        const s=make(host,900,560);
-        s.voltageSource(70,220,'vertical',{label:'VREG',value:'1 V'});
-        s.wire([[70,220],[70,80],[150,80]]);
-        s.resistor(150,80,'horizontal',{label:'Rsource',value:'20 mΩ'});
-        s.wire([[200,80],[300,80]]);
-        s.inductor(300,80,'horizontal',{label:'Lsource',value:'20 nH'});
-        s.wire([[350,80],[760,80],[760,220]]);
-        s.junction(480,80);s.nodeLabel(600,80,'Load port',{dy:-35});
-        s.wire([[480,80],[480,140]]);
-        block(s,395,140,170,70,'Extracted loop',[[480,140,'',0,0],[480,210,'',0,0]]);
-        s.wire([[480,210],[480,250]]);
-        s.resistor(480,250,'vertical',{label:'ESR 10 mΩ'});
-        s.wire([[480,300],[480,330]]);
-        s.inductor(480,330,'vertical',{label:'ESL 0.3 nH'});
-        s.wire([[480,380],[480,410]]);
-        s.capacitor(480,410,'vertical',{label:'Clocal 10 µF'});
-        s.wire([[480,460],[480,510]]);s.ground(480,510);
-        s.currentSource(760,220,'vertical',{label:'Load 0–2 A',direction:'down'});
-        s.wire([[760,270],[760,320]]);s.ground(760,320);
-        s.wire([[70,270],[70,320]]);s.ground(70,320);
-        s.finalize();return s;
+        document.getElementById(host).innerHTML = root.ComponentModels.diagram({
+            width: 360, height: 360,
+            title: 'Test circuit for the placement study. A 1 V source feeds the load port through Rsource and Lsource. The extracted copper loop is in series with the ESR, the ESL and Clocal. The load current steps from 0 to 2 A.',
+            parts: [
+                { key: 'vsource', x: 32, y: 165, label: 'VREG', value: '1 V', labelPos: 'right' },
+                { key: 'resistor', x: 85, y: 55, label: 'Rsource', value: '20 mΩ', labelPos: 'top', labelDy: -3 },
+                { key: 'inductor', x: 147, y: 55, label: 'Lsource', value: '20 nH', labelPos: 'top', labelDy: -3 },
+                { key: 'resistor', x: 205, y: 160, rotate: 90, label: 'ESR', value: '10 mΩ', labelPos: 'left' },
+                { key: 'inductor', x: 205, y: 220, rotate: 90, label: 'ESL', value: '0.3 nH', labelPos: 'left', labelDx: 2 },
+                { key: 'capacitor', x: 205, y: 280, rotate: 90, label: 'Clocal', value: '10 µF', labelPos: 'left', labelDx: -8 },
+                { key: 'isource', x: 292, y: 165, rotate: 180, label: 'Load', value: '0–2 A', labelPos: 'right' },
+                { key: 'ground', x: 32, y: 210 },
+                { key: 'ground', x: 205, y: 330 },
+                { key: 'ground', x: 292, y: 210 }
+            ],
+            blocks: [
+                { x: 205, y: 105, w: 112, h: 36, label: 'Extracted loop' }
+            ],
+            wires: [
+                [[32,140],[32,55],[60,55]], [[110,55],[122,55]], [[172,55],[292,55],[292,140]], [[205,55],[205,87]],
+                [[205,123],[205,135]], [[205,185],[205,195]], [[205,245],[205,255]], [[205,305],[205,320]],
+                [[32,190],[32,200]], [[292,190],[292,200]]
+            ],
+            dots: [[205,55]],
+            texts: [{ x: 256, y: 42, text: 'Load port', size: 12 }]
+        });
     };
     api.treeDiagram = function(host) {
-        const s=make(host,900,410);
-        block(s,60,140,140,100,'Input bus',[[200,190,'',0,0]]);
-        block(s,330,50,230,90,'N-phase VR / TLVR',[[330,95,'',0,0],[560,95,'',0,0]]);
-        block(s,330,245,230,90,'LDO',[[330,290,'',0,0],[560,290,'',0,0]]);
-        block(s,680,50,170,90,'Core load',[[680,95,'',0,0]]);
-        block(s,680,245,170,90,'Load switch',[[680,290,'',0,0],[765,335,'',0,0]]);
-        s.wire([[200,190],[260,190],[260,95],[330,95]],{arrow:'end'});s.wire([[260,190],[260,290],[330,290]],{arrow:'end'});s.junction(260,190);
-        s.wire([[560,95],[680,95]],{arrow:'end'});s.wire([[560,290],[680,290]],{arrow:'end'});s.wire([[765,335],[765,375]],{arrow:'end'});s.nodeLabel(765,375,'Switched domain',{dy:24});s.finalize();return s;
+        document.getElementById(host).innerHTML = root.ComponentModels.diagram({
+            width: 350, height: 245,
+            title: 'Power tree. The input bus feeds a multiphase regulator for the core load and an LDO followed by a load switch.',
+            parts: [
+                { key: 'port', x: 298, y: 220, rotate: 90, label: 'Switched domain', labelPos: 'left' }
+            ],
+            blocks: [
+                { x: 41, y: 105, w: 66, h: 46, label: 'Input bus' },
+                { x: 170, y: 50, w: 116, h: 44, label: 'N-phase VR / TLVR' },
+                { x: 170, y: 160, w: 116, h: 44, label: 'LDO' },
+                { x: 298, y: 50, w: 84, h: 44, label: 'Core load' },
+                { x: 298, y: 160, w: 84, h: 44, label: 'Load switch' }
+            ],
+            wires: [
+                [[74,105],[86,105]], [[86,105],[86,50],[112,50]], [[86,105],[86,160],[112,160]], [[228,50],[256,50]],
+                [[228,160],[256,160]], [[298,182],[298,205]]
+            ],
+            dots: [[86,105]],
+            arrows: [{ x: 106, y: 50, dir: 'E' }, { x: 106, y: 160, dir: 'E' }, { x: 250, y: 50, dir: 'E' }, { x: 250, y: 160, dir: 'E' }]
+        });
     };
     api.plot = function(canvas,curves) {
         root.AD.circuitPlot(canvas,{xMin:1e3,xMax:1e8,yMin:-3,yMax:curves.length>3?4:2,xLabel:'Frequency (Hz)',yLabel:'log10 |Z / Ω|',log:true,
