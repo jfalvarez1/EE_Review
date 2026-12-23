@@ -7,12 +7,12 @@
 
         <div class="kv">
             <div class="box">
-                <div class="k">Differential Gain</div>
+                <div class="k">Gain, Between Both Collectors</div>
                 <div class="v mono">G<sub>diff</sub> = g<sub>m</sub> × R<sub>C</sub></div>
             </div>
             <div class="box">
-                <div class="k">With Degeneration</div>
-                <div class="v mono">G<sub>diff</sub> = R<sub>C</sub> / (2R<sub>E</sub> + 2r<sub>e</sub>)</div>
+                <div class="k">Gain, One Collector, With R<sub>E</sub> in Each Emitter</div>
+                <div class="v mono">G = R<sub>C</sub> / (2R<sub>E</sub> + 2r<sub>e</sub>)</div>
             </div>
         </div>
 
@@ -32,7 +32,7 @@
             </div>
             <div>
                 <div class="schematic-container" id="sch-diff-pair-active"></div>
-                <p class="schematic-caption">Active Load (Op-Amp Input Stage)</p>
+                <p class="schematic-caption">Current-Source Tail With Active Load (Op-Amp Input Stage). Q3 and Q4 take the place of the two RC resistors.</p>
             </div>
         </div>
 
@@ -496,93 +496,6 @@
         sch.finalize();
     }
 
-    // 2. Diff Pair with Active Load (using library function if available)
-    const container2 = document.getElementById('sch-diff-pair-active');
-    if (container2 && Schematic.diffPairActiveLoad) {
-        Schematic.diffPairActiveLoad(container2, { width: 340, height: 300 });
-    } else if (container2) {
-        // Fallback: simple version
-        const sch = Schematic.create(container2, { width: 340, height: 300 });
-
-        const vccY = 35;
-        const pnpY = 85;
-        const npnY = 175;
-        const leftX = 100;
-        const rightX = 240;
-        const centerX = 170;
-        const gndY = 292;
-
-        // VCC
-        sch.vcc(centerX, vccY, { label: 'VCC' });
-        sch.wire([[leftX + 20, vccY + 5], [rightX + 20, vccY + 5]]);
-        sch.dot(centerX, vccY + 5);
-        sch.wire([[centerX, vccY], [centerX, vccY + 5]]);
-
-        // PNP current mirror (active load)
-        sch.pnp(leftX, pnpY, { label: 'Q3', circle: false });
-        sch.pnp(rightX, pnpY, { label: 'Q4', circle: false, flip: true });
-
-        const q3 = Schematic.pnpTerminals(leftX, pnpY, false);
-        const q4 = Schematic.pnpTerminals(rightX, pnpY, true);
-
-        sch.wire([[q3.emitter.x, q3.emitter.y], [q3.emitter.x, vccY + 5]]);
-        sch.wire([[q4.emitter.x, q4.emitter.y], [q4.emitter.x, vccY + 5]]);
-
-        // Q3 diode-connected (base-collector tied)
-        sch.wire([[q3.base.x, q3.base.y], [q3.base.x - 8, q3.base.y]]);
-        sch.wire([[q3.base.x - 8, q3.base.y], [q3.base.x - 8, q3.collector.y]]);
-        sch.wire([[q3.base.x - 8, q3.collector.y], [q3.collector.x, q3.collector.y]]);
-        sch.dot(q3.base.x - 8, q3.base.y);
-
-        // Mirror bases connected
-        sch.wire([[q3.base.x - 8, pnpY - 30], [q3.base.x - 8, q3.base.y]]);
-        sch.wire([[q3.base.x - 8, pnpY - 30], [q4.base.x + 8, pnpY - 30]]);
-        sch.wire([[q4.base.x + 8, pnpY - 30], [q4.base.x + 8, q4.base.y]]);
-        sch.wire([[q4.base.x + 8, q4.base.y], [q4.base.x, q4.base.y]]);
-
-        // NPN diff pair
-        sch.npn(leftX, npnY, { label: 'Q1', circle: false });
-        sch.npn(rightX, npnY, { label: 'Q2', circle: false, flip: true });
-
-        const q1 = Schematic.npnTerminals(leftX, npnY, false);
-        const q2 = Schematic.npnTerminals(rightX, npnY, true);
-
-        // Connect collectors to PNP collectors
-        const midY = (q3.collector.y + q1.collector.y) / 2;
-        sch.wire([[q3.collector.x, q3.collector.y], [q3.collector.x, midY]]);
-        sch.wire([[q1.collector.x, q1.collector.y], [q1.collector.x, midY]]);
-        sch.dot(q1.collector.x, midY);
-
-        sch.wire([[q4.collector.x, q4.collector.y], [q4.collector.x, midY]]);
-        sch.wire([[q2.collector.x, q2.collector.y], [q2.collector.x, midY]]);
-        sch.dot(q2.collector.x, midY);
-
-        // Tail current source
-        sch.currentSource(centerX, npnY + 55, 'vertical', { direction: 'down', label: 'IEE' });
-        sch.wire([[q1.emitter.x, q1.emitter.y], [q1.emitter.x, npnY + 55]]);
-        sch.wire([[q2.emitter.x, q2.emitter.y], [q2.emitter.x, npnY + 55]]);
-        sch.wire([[q1.emitter.x, npnY + 55], [centerX, npnY + 55]]);
-        sch.wire([[q2.emitter.x, npnY + 55], [centerX, npnY + 55]]);
-        sch.dot(centerX, npnY + 55);
-
-        sch.wire([[centerX, npnY + 105], [centerX, gndY]]);
-        sch.ground(centerX, gndY);
-
-        // Inputs - wire connects to label position
-        const vplusX = q1.base.x - 25;
-        sch.wire([[q1.base.x, q1.base.y], [vplusX, q1.base.y]]);
-        sch.nodeLabel(vplusX, q1.base.y, 'V+');
-        const vminusX = q2.base.x + 25;
-        sch.wire([[q2.base.x, q2.base.y], [vminusX, q2.base.y]]);
-        sch.nodeLabel(vminusX, q2.base.y, 'V-');
-
-        // Output - wire connects to label position
-        const voutX = q2.collector.x + 35;
-        sch.wire([[q2.collector.x, midY], [voutX, midY]]);
-        sch.nodeLabel(voutX, midY, 'Vout');
-
-        sch.finalize();
-    }
 
 })();
 
@@ -1299,34 +1212,106 @@ Build a Darlington pair for very high current gain:
     if (!parent) return;
     parent.appendChild(simLabSection);
 
-    // Create SVG schematics using the SchematicSVG library
+    // A differential pair whose collectors feed a PNP mirror, Q3 and Q4.
+    const activePair = (title, plus, minus, tail) =>
+        ComponentModels.diagram({
+            width: 340, height: 330,
+            title: title,
+            parts: [
+                { key: 'npn', x: 105, y: 185, label: 'Q1', labelPos: 'right' },
+                { key: 'npn', x: 235, y: 185, label: 'Q2', labelPos: 'left', mirror: true },
+                { key: 'pnp', x: 135, y: 85, rotate: 180, label: 'Q3', labelPos: 'left' },
+                { key: 'pnp', x: 205, y: 85, rotate: 180, mirror: true, label: 'Q4', labelPos: 'right' },
+                { key: 'vcc', x: 170, y: 20, label: 'VCC', labelPos: 'right' },
+                { key: 'isource', x: 170, y: 270, rotate: 180, label: tail, value: '1 mA', labelPos: 'right' },
+                { key: 'port', x: 45, y: 185, rotate: 180, label: plus, labelPos: 'top', labelDy: 10 },
+                { key: 'port', x: 295, y: 185, label: minus, labelPos: 'top', labelDy: 10 },
+                { key: 'port', x: 310, y: 135, label: 'Vout', labelPos: 'top', labelDy: 10 },
+                { key: 'vee', x: 170, y: 312, label: 'VEE', labelPos: 'right' }
+            ],
+            wires: [
+                [[170,30],[170,40]], [[120,50],[120,40],[220,40],[220,50]], [[160,85],[180,85]],
+                [[170,85],[170,130],[120,130]], [[120,120],[120,150]], [[220,120],[220,150]], [[220,135],[295,135]],
+                [[60,185],[80,185]], [[260,185],[280,185]], [[120,220],[120,235],[220,235],[220,220]],
+                [[170,235],[170,245]], [[170,295],[170,302]]
+            ],
+            dots: [[170,40], [170,85], [120,130], [220,135], [170,235]]
+        });
+    // Two common-emitter stages, with the values of the Lab 1 build table.
+    const twoStage = title =>
+        ComponentModels.diagram({
+            width: 350, height: 315,
+            title: title,
+            parts: [
+                { key: 'port', x: 12, y: 175, rotate: 180, label: 'Vin', labelPos: 'top', labelDy: 10 },
+                { key: 'capacitor', x: 56, y: 175, label: 'CIN', value: '1 µF', labelPos: 'top', labelDy: -8 },
+                { key: 'resistor', x: 90, y: 100, rotate: 90, label: 'R1', value: '47 kΩ', labelPos: 'left', labelDy: -10 },
+                { key: 'resistor', x: 90, y: 225, rotate: 90, label: 'R2', value: '4.7 kΩ', labelPos: 'left' },
+                { key: 'resistor', x: 152, y: 70, rotate: 90, label: 'RC1', value: '10 kΩ', labelPos: 'left', labelDy: -8 },
+                { key: 'npn', x: 137, y: 175, label: 'Q1', labelPos: 'right' },
+                { key: 'resistor', x: 152, y: 245, rotate: 90, label: 'RE1', value: '1 kΩ', labelPos: 'left' },
+                { key: 'capacitor', x: 193, y: 130, label: 'CC1', value: '1 µF', labelPos: 'top', labelDy: -8 },
+                { key: 'resistor', x: 234, y: 70, rotate: 90, label: 'R3', value: '47 kΩ', labelPos: 'left', labelDy: -8 },
+                { key: 'resistor', x: 234, y: 225, rotate: 90, label: 'R4', value: '4.7 kΩ', labelPos: 'left' },
+                { key: 'resistor', x: 289, y: 70, rotate: 90, label: 'RC2', value: '10 kΩ', labelPos: 'right' },
+                { key: 'npn', x: 274, y: 175, label: 'Q2', labelPos: 'right' },
+                { key: 'resistor', x: 289, y: 245, rotate: 90, label: 'RE2', value: '1 kΩ', labelPos: 'right' },
+                { key: 'vcc', x: 193, y: 18, label: 'VCC = 12 V', labelPos: 'right' },
+                { key: 'port', x: 332, y: 130, label: 'Vout', labelPos: 'top', labelDy: 10 },
+                { key: 'ground', x: 90, y: 295 },
+                { key: 'ground', x: 152, y: 295 },
+                { key: 'ground', x: 234, y: 295 },
+                { key: 'ground', x: 289, y: 295 }
+            ],
+            wires: [
+                [[193,28],[193,38]], [[90,75],[90,38],[289,38],[289,45]], [[152,38],[152,45]], [[234,38],[234,45]],
+                [[27,175],[31,175]], [[81,175],[112,175]], [[90,125],[90,200]], [[90,250],[90,285]], [[152,95],[152,140]],
+                [[152,130],[168,130]], [[152,210],[152,220]], [[152,270],[152,285]], [[218,130],[234,130]],
+                [[234,95],[234,200]], [[234,175],[249,175]], [[234,250],[234,285]], [[289,95],[289,140]],
+                [[289,130],[317,130]], [[289,210],[289,220]], [[289,270],[289,285]]
+            ],
+            dots: [[193,38], [152,38], [234,38], [90,175], [152,130], [234,130], [234,175], [289,130]]
+        });
+    const darlington = title =>
+        ComponentModels.diagram({
+            width: 300, height: 300,
+            title: title,
+            parts: [
+                { key: 'port', x: 30, y: 115, rotate: 180, label: 'Vin', labelPos: 'top', labelDy: 10 },
+                { key: 'npn', x: 110, y: 115, label: 'Q1', labelPos: 'top', labelDx: -30, labelDy: 6 },
+                { key: 'npn', x: 180, y: 150, label: 'Q2', labelPos: 'right' },
+                { key: 'vcc', x: 195, y: 20, label: 'VCC', labelPos: 'right' },
+                { key: 'resistor', x: 195, y: 235, rotate: 90, label: 'RL', value: '1 kΩ', labelPos: 'right' },
+                { key: 'port', x: 265, y: 200, label: 'Vout', labelPos: 'top', labelDy: 10 },
+                { key: 'ground', x: 195, y: 285 }
+            ],
+            wires: [
+                [[45,115],[85,115]], [[125,80],[125,45],[195,45]], [[195,30],[195,115]], [[125,150],[155,150]],
+                [[195,185],[195,210]], [[195,200],[250,200]], [[195,260],[195,275]]
+            ],
+            dots: [[195,45], [195,200]]
+        });
+
+    document.getElementById('sch-diff-pair-active').innerHTML = activePair('Differential pair with a mirror load. Q3 and Q4 are PNP. Q3 has its base tied to its collector. The current of Q1 is copied by Q4 into the output node, where it meets the collector of Q2.', 'VIN+', 'VIN−', 'ITAIL');
+    document.getElementById('sch-two-stage').innerHTML = twoStage('Two common-emitter stages. Each has a divider for base bias, a collector resistor and an emitter resistor. CC1 couples the collector of Q1 to the base of Q2.');
+    document.getElementById('sch-diff-pair').innerHTML = activePair('Differential pair with an active load. The PNP mirror Q3 and Q4 takes the place of two collector resistors.', 'VIN+', 'VIN−', 'ITAIL');
     if (typeof AD.Schematic !== 'undefined') {
         // CE Amplifier schematic
         AD.Schematic.ceAmplifier('sch-ce-amp', {
             rc: '4.7k', re: '1k', r1: '47k', r2: '10k', ce: false
-        });
-
-        // Two-stage CE-CE amplifier
-        AD.Schematic.twoStageCE('sch-two-stage', {
-            width: 550, height: 400
-        });
-
-        // Differential pair with active load
-        AD.Schematic.diffPairActiveLoad('sch-diff-pair', {
-            width: 500, height: 420
         });
     }
 
     const simLabContainer = document.getElementById('sim-labs-container');
     if (!simLabContainer) return;
 
-    // Schematic configs for each simulator lab
+    // Labs 1, 3 and 5 show their circuit above the build table.
     const simLabSchematics = [
-        { fn: 'twoStageCE', opts: {} },           // Lab 1: Two-stage CE
-        null,                                      // Lab 2: CC-CE (uses emitter follower concept)
-        { fn: 'diffPairActiveLoad', opts: {} },   // Lab 3: Diff pair with active load
-        null,                                      // Lab 4: 3-stage op-amp
-        { fn: 'darlingtonPair', opts: {} }        // Lab 5: Darlington
+        twoStage('Lab 1. Two common-emitter stages coupled by CC1, with the values from the build table.'),
+        null,
+        activePair('Lab 3. Differential pair Q1 and Q2 with the PNP mirror load Q3 and Q4, and a 1 mA tail current into VEE.', 'VIN+', 'VIN−', 'ITAIL'),
+        null,
+        darlington('Lab 5. Darlington pair with both collectors on VCC and a 1 kΩ load from the emitter of Q2 to ground.')
     ];
 
     simLabs.forEach((lab, i) => {
@@ -1334,13 +1319,12 @@ Build a Darlington pair for very high current gain:
         wrapper.style.marginBottom = '15px';
 
         // Create schematic container BEFORE the exercise
-        const schematicConfig = simLabSchematics[i];
-        if (schematicConfig && typeof SchematicSVG !== 'undefined' && SchematicSVG[schematicConfig.fn]) {
+        if (simLabSchematics[i]) {
             const schematicDiv = document.createElement('div');
             schematicDiv.id = `simlab-m1l3-${i}-schematic`;
             schematicDiv.style.marginBottom = '10px';
+            schematicDiv.innerHTML = simLabSchematics[i];
             wrapper.appendChild(schematicDiv);
-            SchematicSVG[schematicConfig.fn](schematicDiv, schematicConfig.opts);
         }
 
         // Create exercise div and add to wrapper

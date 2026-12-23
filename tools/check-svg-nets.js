@@ -23,6 +23,8 @@ for (const folder of fs.readdirSync('lessons').filter(d=>d.startsWith('module-')
         try {
             const {context, document, runQueuedTasks} = createLessonContext(html);
             model.runInContext(context);
+            // Labs are added beside the practice card, so it needs a parent here too.
+            document.getElementById('exercise-container').parentElement = document.body;
             // The simulated DOM needs explicit control defaults.
             const attr = (tag, name) => { const m = new RegExp(`\\s${name}="([^"]*)"`).exec(tag); return m ? m[1] : null; };
             const controls = [];

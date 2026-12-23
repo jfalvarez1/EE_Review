@@ -7,22 +7,6 @@ function block(s,x,y,w,h,title,pins=[]){
     s.rect(x,y,w,h,{fill:'none',stroke:S.COLORS.component});s.text(x+w/2,y+h/2,title,{size:13,bold:true});
     pins.forEach(([px,py,t,dx=0,dy=-12])=>{s.nodeRegistry.register(px,py,null,'pin');if(t)s.text(px+dx,py+dy,t,{size:10});});
 }
-S.currentSenseTemplate=function(host,low=false,bidirectional=false){
-    const s=make(host,760,460),y=low?160:90;
-    s.voltageSource(65,250,'vertical',{label:'Vbus'});s.ground(65,300);
-    if(low){s.wire([[65,250],[65,55],[155,55],[155,80]]);s.resistor(155,80,'vertical',{label:'Load'});s.wire([[155,130],[155,y],[250,y]]);}
-    else{s.wire([[65,250],[65,y],[250,y]]);}
-    s.resistor(250,y,'horizontal',{label:'Rsense'});s.wire([[300,y],[610,y]]);
-    if(low){s.wire([[610,y],[610,200]]);s.ground(610,200);}
-    else{s.wire([[610,y],[610,130]]);if(bidirectional)s.voltageSource(610,130,'vertical',{label:'Battery'});else s.resistor(610,130,'vertical',{label:'Load'});s.wire([[610,180],[610,200]]);s.ground(610,200);}
-    // Separate Kelvin taps, terminating at IN+ and IN−.
-    s.junction(220,y);s.junction(340,y);s.wire([[220,y],[220,220],[250,220],[250,270]]);s.wire([[340,y],[340,235],[365,235],[365,270]]);
-    block(s,210,270,200,115,'INA181',[[250,270,'IN+',0,18],[365,270,'IN−',0,18],[305,270,'VS',0,18],[410,330,'OUT',-23,-12],[250,385,'GND',0,-12],[365,385,'REF',0,-12]]);
-    s.wire([[305,270],[305,240]]);s.vcc(305,240,{label:'Vs'});s.wire([[410,330],[625,330]]);s.nodeLabel(625,330,'Vout');
-    s.wire([[250,385],[250,420]]);s.ground(250,420);s.wire([[365,385],[365,420]]);if(bidirectional)s.nodeLabel(365,420,'Vref',{dy:20});else s.ground(365,420);
-    s.capacitor(540,365,'vertical',{label:'Cbypass',value:'0.1 µF'});s.vcc(540,365,{label:'Vs'});s.ground(540,415);
-    s.finalize();return s;
-};
 S.buckLedTemplate=function(host){
     const s=make(host,790,410);
     s.voltageSource(65,215,'vertical',{label:'Vin'});s.wire([[65,215],[65,65],[245,65],[245,100]]);s.ground(65,265);
@@ -46,16 +30,6 @@ S.inputProtectionTemplate=function(host){
     s.inductor(440,90,'horizontal',{label:'Lfilter'});s.wire([[490,90],[560,90],[650,90]]);s.junction(560,90);s.wire([[560,90],[560,180]]);s.capacitor(560,180,'vertical',{label:'Cin'});s.wire([[560,230],[560,270]]);s.ground(560,270);
     block(s,650,65,120,75,'Regulator',[[650,90],[710,140],[770,90]]);s.wire([[710,140],[710,270]]);s.ground(710,270);s.wire([[770,90],[800,90]]);
     s.finalize();return s;
-};
-S.inampTemplate=function(host,device="AD8421"){
-    const s=make(host,790,420);
-    block(s,310,100,230,180,device,[[310,130,'+IN',24,0],[310,245,'−IN',24,0],[310,175,'RG',22,0],[310,205,'RG',22,0],[430,100,'+VS',0,18],[430,280,'−VS',0,-12],[490,280,'REF',0,-12],[540,190,'OUT',-23,-15]]);
-    s.wire([[70,130],[145,130]]);s.resistor(145,130,'horizontal',{label:'Rin+'});s.wire([[195,130],[310,130]]);s.nodeLabel(70,130,'Vin+');
-    s.wire([[70,245],[145,245]]);s.resistor(145,245,'horizontal',{label:'Rin−'});s.wire([[195,245],[310,245]]);s.nodeLabel(70,245,'Vin−');
-    s.wire([[310,175],[260,175],[260,165],[215,165]]);s.resistor(215,165,'vertical');s.text(185,191,'Rg',{anchor:'end',size:11});s.wire([[215,215],[280,215],[280,205],[310,205]]);
-    s.wire([[430,100],[430,60]]);s.vcc(430,60,{label:'+Vs'});s.wire([[430,280],[430,325]]);s.nodeLabel(430,325,'−Vs',{dy:20});s.wire([[490,280],[490,365]]);s.ground(490,365);
-    s.wire([[540,190],[690,190],[690,245]]);s.nodeLabel(640,190,'Vout');s.resistor(690,245,'vertical',{label:'Load'});s.wire([[690,295],[690,365]]);s.ground(690,365);
-    [80,170].forEach((x,i)=>{s.capacitor(x,325,'vertical');s.nodeLabel(x,325,i?'−Vs':'+Vs');s.ground(x,375);});s.text(125,407,'Local supply bypass',{size:11});s.finalize();return s;
 };
 
 S.hallElementTemplate=function(host){
@@ -99,15 +73,15 @@ S.batteryProtectionTemplate=function(host){
         });
         s.rect(500,100,185,150,{fill:'none',stroke:'#6ee7ff'});
         s.text(592,82,'BQ2970',{bold:true});
-        [[500,130,'BAT',18],[500,225,'VSS',18],[685,130,'V−',-18],[685,170,'COUT',-28],[685,210,'DOUT',-28]].forEach(([x,y,t,dx])=>{
+        [[500,130,'BAT',18],[500,235,'VSS',18],[685,130,'V−',-18],[685,170,'COUT',-28],[685,210,'DOUT',-28]].forEach(([x,y,t,dx])=>{
             s.text(x+dx,y,t,{size:10});s.nodeRegistry.register(x,y,null,'pin');
         });
         s.wire([[340,60],[340,130],[380,130]]);s.junction(340,60);
         s.resistor(380,130,'horizontal',{label:'R1',value:'330 Ω'});s.wire([[430,130],[460,130],[500,130]]);
-        s.wire([[460,130],[460,170],[410,170],[410,185]]);s.junction(460,130);
-        s.capacitor(410,185,'vertical');s.text(390,200,'C1',{anchor:'end',bold:true});s.text(390,220,'0.1 µF',{anchor:'end',size:10});
-        s.wire([[410,235],[410,260],[460,260],[460,225],[500,225]]);
-        s.wire([[410,260],[150,260],[150,380]]);s.junction(150,380);s.junction(410,260);
+        s.wire([[460,130],[460,160]]);s.junction(460,130);
+        s.capacitor(460,160,'vertical');s.text(436,184,'C1',{anchor:'end',bold:true});s.text(436,202,'0.1 µF',{anchor:'end',size:10});
+        s.wire([[460,210],[460,235],[500,235]]);
+        s.wire([[460,235],[150,235],[150,380]]);s.junction(150,380);s.junction(460,235);
         s.wire([[685,170],[740,170]]);s.nodeLabel(740,170,'COUT',{dy:-18});
         s.wire([[685,210],[740,210]]);s.nodeLabel(740,210,'DOUT',{dy:-18});
         s.wire([[685,130],[810,130],[810,240]]);
@@ -173,16 +147,6 @@ S.fullBridgeTemplate=function(host){
  s.wire([[90,420],[640,420]]);s.ground(240,420);s.capacitor(90,210,'vertical',{label:'Cdc'});s.wire([[90,60],[90,210]]);s.wire([[90,260],[90,420]]);
  s.wire([[240,240],[330,240]]);s.capacitor(330,240,'horizontal',{label:'Cseries'});s.wire([[380,240],[455,240]]);s.inductor(455,240,'horizontal',{label:'Ltx'});s.wire([[505,240],[640,240]]);
  s.nodeLabel(240,240,'SW1',{dx:-30,dy:-17});s.nodeLabel(640,240,'SW2',{dx:30,dy:-17});s.finalize();return s;
-};
-S.rtdFourWireTemplate=function(host){
- const s=make(host,800,410);
- block(s,65,55,180,300,'ADC / IDAC',[[245,90,'Force +',-40,0],[245,150,'AIN+',-28,0],[245,280,'AIN−',-28,0],[245,340,'Force −',-40,0]]);
- s.resistor(620,190,'vertical',{label:'RTD'});s.wire([[620,190],[620,110]]);s.wire([[620,240],[620,325]]);
- s.wire([[245,90],[350,90]]);s.resistor(350,90,'horizontal',{label:'Rlead1'});s.wire([[400,90],[620,90],[620,110]]);
- s.wire([[245,150],[420,150]]);s.resistor(420,150,'horizontal',{label:'Rlead2'});s.wire([[470,150],[560,150],[560,170],[620,170]]);s.junction(620,170);
- s.wire([[245,280],[420,280]]);s.resistor(420,280,'horizontal',{label:'Rlead3'});s.wire([[470,280],[560,280],[560,260],[620,260]]);s.junction(620,260);
- s.wire([[245,340],[350,340]]);s.resistor(350,340,'horizontal',{label:'Rlead4'});s.wire([[400,340],[620,340],[620,325]]);
- s.nodeLabel(620,170,'Sense +',{dx:60,dy:0});s.nodeLabel(620,260,'Sense −',{dx:60,dy:0});s.finalize();return s;
 };
 S.mosCapTemplate=function(host){
  const s=make(host,740,430);
@@ -307,17 +271,17 @@ S.fdaAdcTemplate=function(host){
  [[190,75,'Rf1'],[310,425,'Rf2']].forEach(([y,fy,label])=>{s.wire([[300,y],[300,fy],[430,fy]]);s.resistor(430,fy,'horizontal',{label});s.wire([[480,fy],[660,fy],[660,y]]);s.junction(300,y);s.wire([[610,y],[660,y],[715,y]]);s.resistor(715,y,'horizontal',{label:y===190?'Rs1':'Rs2'});s.wire([[765,y],[845,y],[910,y]]);s.junction(660,y);s.junction(845,y);});
  s.capacitor(845,225,'vertical',{label:'Cdiff'});s.wire([[845,190],[845,225]]);s.wire([[845,275],[845,310]]);
  block(s,910,160,105,180,'ADC',[[910,190,'AIN−',35,22],[910,310,'AIN+',35,-15]]);
- s.wire([[515,340],[515,465]]);s.nodeLabel(515,465,'Vcm',{dy:22});s.finalize();return s;
+ s.wire([[515,340],[515,375]]);s.nodeLabel(515,375,'Vcm',{dx:14,dy:0,anchor:'start'});s.finalize();return s;
 };
 S.focFlowTemplate=function(host){
- const s=make(host,1020,530);
+ const s=make(host,1020,450);
  block(s,90,100,210,110,'Current PI d, q',[[90,140,'id*, iq*',35,-16],[195,210,'id, iq',0,-15],[300,155,'vd, vq',-35,-22]]);
  block(s,390,110,170,90,'Inverse Park',[[390,155,'',0,0],[475,200,'θe',0,-15],[560,155,'',0,0]]);
  block(s,680,110,160,90,'SVPWM',[[680,155,'',0,0],[840,155,'',0,0]]);
  s.nodeLabel(30,140,'References',{dy:-25});s.wire([[30,140],[90,140]]);s.wire([[300,155],[390,155]],{arrow:'end'});s.wire([[560,155],[680,155]],{arrow:'end'});s.text(620,133,'vα, vβ',{size:12});s.wire([[840,155],[950,155]],{arrow:'end'});s.nodeLabel(950,155,'To inverter',{dy:25});
- block(s,650,325,170,90,'Clarke + Park',[[820,370,'',0,0],[650,370,'',0,0],[735,415,'θe',0,-15]]);
+ block(s,650,325,170,90,'Clarke + Park',[[820,370,'',0,0],[650,370,'',0,0],[735,325,'θe',0,15]]);
  s.wire([[950,370],[820,370]],{arrow:'end'});s.nodeLabel(950,370,'ia, ib, ic',{dy:-22});s.wire([[650,370],[195,370],[195,210]],{arrow:'end'});s.text(315,350,'Measured id, iq (−)',{size:12});
- s.nodeLabel(475,475,'Electrical rotor angle θe',{dy:25});s.wire([[475,475],[475,200]],{arrow:'end'});s.wire([[475,455],[735,455],[735,415]],{arrow:'end'});s.junction(475,455);s.finalize();return s;
+ s.nodeLabel(330,262,'Electrical rotor angle θe',{dy:25});s.wire([[330,262],[735,262],[735,325]],{arrow:'end'});s.wire([[475,262],[475,200]],{arrow:'end'});s.junction(475,262);s.finalize();return s;
 };
 S.batteryDisconnectTemplate=function(host){
  const s=make(host,870,360);

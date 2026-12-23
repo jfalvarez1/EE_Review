@@ -53,7 +53,20 @@ for (const n of [3,15]) {
 }
 answer(6,'ideal midband gain',4700/17,0.1);
 answer(11,'interstage load',10/(1/10+1/47+1/4.7+1/100),0.05);
-assert.equal((lesson(11).match(/direction:\s*'down'/g)||[]).length,2);
+{
+    // A tail source has to draw current out of the joined emitters, in either drawing format.
+    const {netsOf,partsOf}=require('./drawn-circuit'), tails=[];
+    for (const [id,f] of require('./test-diagram-geometry').render('lessons/module-05/lesson-11.html',undefined,true).figures) {
+        const net=netsOf(f), all=partsOf(f), pair=all.filter(p=>p.type==='npn');
+        for (const s of all.filter(p=>p.type==='isource')) {
+            const on=pin=>pair.filter(q=>net(q.terminals.emitter)===net(s.terminals[pin])).length;
+            if (!on('in') && !on('out')) continue;
+            assert.equal(on('in'),2,id+': the tail source pushes current into the emitters');
+            tails.push(id);
+        }
+    }
+    assert.deepEqual(tails.sort(),['cs-steering-schematic','sch-diff-pair','sch-diff-pair-active','simlab-m1l3-2-schematic']);
+}
 assert(fs.readFileSync(path.join(__dirname,'../assets/schematic-svg.js'),'utf8').includes("tailTopY, 'vertical', { direction: 'down'"));
 const mirror=run(13), product=run(28);
 assert.equal(mirror.drawings[0].parts.find(p=>p.key==='isource').rotate,180);
@@ -358,6 +371,24 @@ run(17).exercise((v,t)=>{
         // The collector can rise only until RC carries no current.
         grade('M1L2-3',[3e-3*2.2e3],[15-3e-3*2.2e3]);
     }
+}
+
+// 05-32: Cboot has to hold the lower end of RB, and R1 and R2 must not sit on the base.
+{
+    const {paths}=require('./drawn-circuit');
+    const f=require('./test-diagram-geometry').render('lessons/module-05/lesson-32.html',undefined,true).figures.get('boot-diagram');
+    assert.equal(paths(f),'Cboot.a R1.b R2.a RB.b | Cboot.b OUT.a Q1.emitter RE.a | Cin.a IN.a | Cin.b Q1.base RB.a | Q1.collector VCC.vcc | R1.a VCC.vcc | R2.b ground.gnd | RE.b ground.gnd');
+}
+
+// 05-33: Rf runs from the output to Q1's emitter. It once went to ground, which left no feedback. Q2 has to
+// invert as well: with Q2 as a follower the same Rf makes positive feedback.
+// 05-13 and 05-39: one device of each mirror has its base tied to its own collector.
+{
+    const {paths}=require('./drawn-circuit'), {render}=require('./test-diagram-geometry');
+    const drawn=(n,id)=>paths(render('lessons/module-05/lesson-'+n+'.html',undefined,true).figures.get(id));
+    assert.equal(drawn(33,'fbamp-diagram'),'+VCC.vcc Q2.emitter RC1.a | IN.a Q1.base | OUT.a Q2.collector RC2.a Rf.b | Q1.collector Q2.base RC1.b | Q1.emitter RE1.a Rf.a | RC2.b ground.gnd | RE1.b ground.gnd');
+    assert.equal(drawn(13,'al-diagram'),'+10.vcc Q2.emitter Q3.emitter | In.a Q1.base | Iref.in Q2.base Q2.collector Q3.base | Iref.out ground.gnd | Out.a Q1.collector Q3.collector | Q1.emitter ground.gnd');
+    assert.equal(drawn(39,'mirror-diagram'),'+12.vcc Rset.a | IOUT.a Q2.collector | Q1.base Q1.collector Q2.base Rset.b | Q1.emitter RE1.a | Q2.emitter RE2.a | RE1.b ground.gnd | RE2.b ground.gnd');
 }
 
 // The load line has to follow the design sliders, and mark the Q-point they set.

@@ -188,22 +188,23 @@
         <p>NPN + PNP configuration gives β multiplication with only one VBE drop:</p>
 
         <div id="sziklai-schematic" style="display: flex; justify-content: center; margin: 20px 0;"></div>
+        <p class="fig-note">Q1 is an NPN and Q2 is a PNP. The collector current of Q1 is the base current of Q2. RBE keeps Q2 off when Q1 is off.</p>
 
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 15px;">
             <div>
                 <strong>Advantages over Darlington:</strong>
                 <ul style="font-size: 14px; margin: 5px 0;">
                     <li>Only 1 VBE drop (0.65V vs 1.3V)</li>
-                    <li>Lower VCE(sat)</li>
-                    <li>Faster switching</li>
+                    <li>Only the V<sub>BE</sub> of Q1 sets the offset, so heat in Q2 shifts the output less</li>
                 </ul>
             </div>
             <div>
                 <strong>Trade-offs:</strong>
                 <ul style="font-size: 14px; margin: 5px 0;">
                     <li>Requires complementary transistors</li>
-                    <li>Output is inverted from driver</li>
-                    <li>Base-emitter resistor needed for leakage</li>
+                    <li>Lowest V<sub>CE</sub> is about 0.9 V, the same as a Darlington: one V<sub>BE</sub> plus one V<sub>CE(sat)</sub></li>
+                    <li>Q1 and Q2 form a feedback loop that can oscillate</li>
+                    <li>Needs RBE, so that leakage does not turn Q2 on</li>
                 </ul>
             </div>
         </div>
@@ -216,13 +217,14 @@
         <div id="bootstrap-schematic" style="display: flex; justify-content: center; margin: 20px 0;"></div>
 
         <div class="formula">
-            <p>Without bootstrap: Zin = R1||R2||β(re'+RE)</p>
-            <p>With bootstrap: Zin ≈ β(re'+RE) (bias resistors "disappear")</p>
-            <p>Bootstrap factor: 1/(1-Av) → very large since Av ≈ 1</p>
+            <p>Without C2: Zin = (R3 + R1||R2) || β(re' + RE)</p>
+            <p>With C2: R3 looks like R3/(1 − Av), which is very large because Av ≈ 1</p>
+            <p>Then Zin ≈ β(re' + RE||R1||R2)</p>
+            <p>This holds when R3 is much larger than β·re' and the reactance of C2 is small.</p>
         </div>
 
         <div class="notice">
-            <strong>How it works:</strong> The capacitor couples the output to the junction of R1/R2. Since Vout follows Vin, there's almost no AC voltage across the lower bias resistor, making it appear as infinite impedance.
+            <strong>How it works:</strong> C2 couples the output back to node J, where R1, R2 and R3 meet. Vout follows Vin, so both ends of R3 move together. Almost no AC voltage is left across R3, so it draws almost no signal current from the source.
         </div>
     </div>
 
@@ -231,6 +233,7 @@
         <p>Complementary emitter followers for high-current, bidirectional drive:</p>
 
         <div id="pushpull-schematic" style="display: flex; justify-content: center; margin: 20px 0;"></div>
+        <p class="fig-note">This is the class AB version. D1 and D2 hold the two bases about two diode drops apart. Q1 pushes current into RL, and Q2 pulls it out.</p>
 
         <div class="kv">
             <div class="box">
@@ -286,7 +289,7 @@
             </div>
             <div style="background: rgba(96,165,250,0.1); padding: 15px; border-radius: 8px;">
                 <strong style="color: #60a5fa;">Cable Driver</strong>
-                <p style="font-size: 14px; margin: 5px 0 0 0;">Low output impedance drives 50Ω or 75Ω coax cables without reflections.</p>
+                <p style="font-size: 14px; margin: 5px 0 0 0;">Low output impedance drives 50Ω or 75Ω coax through a series resistor. That resistor brings the source up to the cable impedance and absorbs reflections.</p>
             </div>
             <div style="background: rgba(251,191,36,0.1); padding: 15px; border-radius: 8px;">
                 <strong style="color: #fbbf24;">Level Shifter</strong>
@@ -354,11 +357,24 @@
 
 <script>
 (function() {
-    // ===== Basic Emitter Follower Schematic - using factory function =====
-    const efContainer = document.getElementById('ef-schematic-container');
-    if (efContainer && typeof SchematicSVG !== 'undefined') {
-        SchematicSVG.emitterFollower(efContainer, { width: 300, height: 280, re: '1k', rl: null });
-    }
+    // ===== Basic Emitter Follower Schematic =====
+    document.getElementById('ef-schematic-container').innerHTML = ComponentModels.diagram({
+        width: 290, height: 270,
+        title: 'Emitter follower. The input drives the base, the collector goes straight to VCC, and the output is taken from the emitter across RE.',
+        parts: [
+            { key: 'vcc', x: 155, y: 20, label: 'VCC', labelPos: 'right' },
+            { key: 'port', x: 35, y: 105, rotate: 180, label: 'Vin', labelPos: 'top', labelDy: 10 },
+            { key: 'npn', x: 140, y: 105, label: 'Q1', labelPos: 'right' },
+            { key: 'resistor', x: 155, y: 205, rotate: 90, label: 'RE', value: '2.2 kΩ', labelPos: 'right' },
+            { key: 'port', x: 255, y: 160, label: 'Vout', labelPos: 'top', labelDy: 10 },
+            { key: 'ground', x: 155, y: 255 }
+        ],
+        wires: [
+            [[155,30],[155,70]], [[50,105],[115,105]], [[155,140],[155,180]], [[155,160],[240,160]],
+            [[155,230],[155,245]]
+        ],
+        dots: [[155,160]]
+    });
 
     // ===== Impedance Diagram =====
     const impContainer = document.getElementById('impedance-diagram');
@@ -393,29 +409,100 @@
         }]);
     }
 
-    // ===== Darlington Schematic - using factory function =====
-    const darContainer = document.getElementById('darlington-schematic');
-    if (darContainer && typeof SchematicSVG !== 'undefined') {
-        SchematicSVG.darlingtonPair(darContainer, { width: 250, height: 220 });
-    }
+    // ===== Darlington Schematic =====
+    document.getElementById('darlington-schematic').innerHTML = ComponentModels.diagram({
+        width: 300, height: 300,
+        title: 'Darlington pair used as a follower. The emitter of Q1 drives the base of Q2. Both collectors go to VCC. The output is the emitter of Q2, across RE.',
+        parts: [
+            { key: 'port', x: 30, y: 115, rotate: 180, label: 'Vin', labelPos: 'top', labelDy: 10 },
+            { key: 'npn', x: 110, y: 115, label: 'Q1', labelPos: 'top', labelDx: -30, labelDy: 6 },
+            { key: 'npn', x: 180, y: 150, label: 'Q2', labelPos: 'right' },
+            { key: 'vcc', x: 195, y: 20, label: 'VCC', labelPos: 'right' },
+            { key: 'resistor', x: 195, y: 235, rotate: 90, label: 'RE', labelPos: 'right' },
+            { key: 'port', x: 265, y: 200, label: 'Vout', labelPos: 'top', labelDy: 10 },
+            { key: 'ground', x: 195, y: 285 }
+        ],
+        wires: [
+            [[45,115],[85,115]], [[125,80],[125,45],[195,45]], [[195,30],[195,115]], [[125,150],[155,150]],
+            [[195,185],[195,210]], [[195,200],[250,200]], [[195,260],[195,275]]
+        ],
+        dots: [[195,45], [195,200]],
+        texts: [{ x: 20, y: 235, text: 'β ≈ β1 × β2', size: 13, anchor: 'start' }]
+    });
 
-    // ===== Sziklai (Complementary) Pair Schematic - using factory function =====
-    const sziklaiContainer = document.getElementById('sziklai-schematic');
-    if (sziklaiContainer && typeof SchematicSVG !== 'undefined') {
-        SchematicSVG.sziklaiPair(sziklaiContainer, { width: 250, height: 220 });
-    }
+    // ===== Sziklai (Complementary) Pair Schematic =====
+    document.getElementById('sziklai-schematic').innerHTML = ComponentModels.diagram({
+        width: 300, height: 310,
+        title: 'Sziklai pair used as a follower. Q1 is an NPN whose collector drives the base of the PNP Q2. The emitter of Q2 goes to VCC. The emitter of Q1 and the collector of Q2 join at the output, across RE. RBE holds Q2 off when Q1 is off.',
+        parts: [
+            { key: 'vcc', x: 200, y: 20, label: 'VCC', labelPos: 'right' },
+            { key: 'resistor', x: 125, y: 80, rotate: 90, label: 'RBE', labelPos: 'left' },
+            { key: 'pnp', x: 185, y: 125, rotate: 180, mirror: true, label: 'Q2', labelPos: 'right' },
+            { key: 'npn', x: 110, y: 170, label: 'Q1', labelPos: 'top', labelDx: -30, labelDy: 6 },
+            { key: 'port', x: 30, y: 170, rotate: 180, label: 'Vin', labelPos: 'top', labelDy: 10 },
+            { key: 'resistor', x: 200, y: 255, rotate: 90, label: 'RE', labelPos: 'right' },
+            { key: 'port', x: 265, y: 215, label: 'Vout', labelPos: 'top', labelDy: 10 },
+            { key: 'ground', x: 200, y: 300 }
+        ],
+        wires: [
+            [[200,30],[200,90]], [[125,55],[125,42],[200,42]], [[125,105],[125,135]], [[125,125],[160,125]],
+            [[45,170],[85,170]], [[125,205],[125,215],[250,215]], [[200,160],[200,230]], [[200,280],[200,290]]
+        ],
+        dots: [[200,42], [125,125], [200,215]]
+    });
 
-    // ===== Bootstrap Schematic - using factory function =====
-    const bootstrapContainer = document.getElementById('bootstrap-schematic');
-    if (bootstrapContainer && typeof SchematicSVG !== 'undefined') {
-        SchematicSVG.bootstrapBias(bootstrapContainer, { width: 360, height: 340 });
-    }
+    // ===== Bootstrap Schematic =====
+    document.getElementById('bootstrap-schematic').innerHTML = ComponentModels.diagram({
+        width: 344, height: 335,
+        title: 'Bootstrapped emitter follower. R1 and R2 make the bias voltage at node J. R3 carries it to the base. C2 couples the output back to node J, so both ends of R3 move together.',
+        parts: [
+            { key: 'vcc', x: 245, y: 20, label: 'VCC', labelPos: 'right' },
+            { key: 'resistor', x: 75, y: 85, rotate: 90, label: 'R1', labelPos: 'left' },
+            { key: 'resistor', x: 75, y: 260, rotate: 90, label: 'R2', labelPos: 'left' },
+            { key: 'resistor', x: 130, y: 150, label: 'R3', labelPos: 'top' },
+            { key: 'port', x: 180, y: 60, rotate: 270, label: 'Vin', labelPos: 'right' },
+            { key: 'capacitor', x: 180, y: 110, rotate: 90, label: 'C1', labelPos: 'left', labelDx: -8 },
+            { key: 'npn', x: 230, y: 150, label: 'Q1', labelPos: 'right' },
+            { key: 'capacitor', x: 155, y: 210, label: 'C2', labelPos: 'bottom' },
+            { key: 'resistor', x: 245, y: 260, rotate: 90, label: 'RE', labelPos: 'right' },
+            { key: 'port', x: 320, y: 210, label: 'Vout', labelPos: 'top', labelDy: 10 },
+            { key: 'ground', x: 75, y: 315 },
+            { key: 'ground', x: 245, y: 315 }
+        ],
+        wires: [
+            [[245,30],[245,115]], [[75,60],[75,40],[245,40]], [[75,110],[75,235]], [[75,150],[105,150]],
+            [[155,150],[205,150]], [[180,75],[180,85]], [[180,135],[180,150]], [[75,210],[130,210]],
+            [[180,210],[305,210]], [[245,185],[245,235]], [[75,285],[75,305]], [[245,285],[245,305]]
+        ],
+        dots: [[245,40], [75,150], [180,150], [75,210], [245,210]],
+        texts: [{ x: 64, y: 154, text: 'J', size: 13, anchor: 'end', weight: 'bold' }]
+    });
 
-    // ===== Push-Pull Schematic - using factory function =====
-    const pushpullContainer = document.getElementById('pushpull-schematic');
-    if (pushpullContainer && typeof SchematicSVG !== 'undefined') {
-        SchematicSVG.pushPullOutput(pushpullContainer, { width: 350, height: 350 });
-    }
+    // ===== Push-Pull Schematic =====
+    document.getElementById('pushpull-schematic').innerHTML = ComponentModels.diagram({
+        width: 365, height: 300,
+        title: 'Class AB push-pull output stage. Rb1, D1, D2 and Rb2 run from +VCC to −VEE. The two diodes hold the bases of Q1 and Q2 about two diode drops apart. The joined emitters drive RL.',
+        parts: [
+            { key: 'vcc', x: 185, y: 20, label: '+VCC', labelPos: 'right' },
+            { key: 'npn', x: 170, y: 95, label: 'Q1', labelPos: 'right', value: 'NPN' },
+            { key: 'pnp', x: 170, y: 195, rotate: 180, mirror: true, label: 'Q2', value: 'PNP', labelPos: 'right' },
+            { key: 'vee', x: 185, y: 275, label: '−VEE', labelPos: 'right' },
+            { key: 'resistor', x: 90, y: 70, rotate: 90, label: 'Rb1', labelPos: 'left' },
+            { key: 'diode', x: 90, y: 120, rotate: 90, label: 'D1', labelPos: 'left' },
+            { key: 'diode', x: 90, y: 170, rotate: 90, label: 'D2', labelPos: 'left' },
+            { key: 'resistor', x: 90, y: 220, rotate: 90, label: 'Rb2', labelPos: 'left' },
+            { key: 'port', x: 25, y: 145, rotate: 180, label: 'Vin', labelPos: 'top', labelDy: 10 },
+            { key: 'port', x: 335, y: 145, label: 'Vout', labelPos: 'top', labelDy: 10 },
+            { key: 'resistor', x: 285, y: 195, rotate: 90, label: 'RL', value: '8 Ω', labelPos: 'right' },
+            { key: 'ground', x: 285, y: 240 }
+        ],
+        wires: [
+            [[185,30],[185,60]], [[90,45],[90,35],[185,35]], [[90,95],[145,95]], [[40,145],[90,145]],
+            [[90,195],[145,195]], [[185,130],[185,160]], [[185,145],[320,145]], [[285,145],[285,170]],
+            [[285,220],[285,230]], [[90,245],[90,255],[185,255]], [[185,230],[185,265]]
+        ],
+        dots: [[185,35], [90,95], [90,145], [90,195], [185,145], [285,145], [185,255]]
+    });
 
     // ===== Emitter Follower Calculator =====
     function updateEFCalc() {

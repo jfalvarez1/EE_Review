@@ -46,7 +46,7 @@ lessonFiles().forEach(file => {
 
     const out = lines.map((line, idx) => {
         const m = line.match(
-            /<td class="mono">([A-Za-z][\w]*)<\/td>\s*<td>([^<]*)<\/td>\s*<td>(.*?)<\/td>/);
+            /<td class="mono">([A-Za-z][\w]*)(?: \((?:(?!<\/td>).)*\))?<\/td>\s*<td>([^<]*)<\/td>\s*<td>(.*?)<\/td>/);
         if (!m) return line;
 
         const [, refdes, what, value] = m;

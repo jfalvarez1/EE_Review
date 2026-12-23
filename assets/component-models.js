@@ -118,6 +118,13 @@ const ComponentModels = (() => {
         return pts.map(p => `${n(p[0])},${n(p[1])}`).join(' ');
     }
 
+    /** A filled arrowhead lying on the line from (x0, y0) toward (x1, y1), its tip `at` units along. */
+    function arrowOn(x0, y0, x1, y1, at, len = 9, half = 4.5) {
+        const L = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / L, uy = (y1 - y0) / L;
+        const bx = x0 + ux * (at - len), by = y0 + uy * (at - len);
+        return ['poly', [[x0 + ux * at, y0 + uy * at], [bx - uy * half, by + ux * half], [bx + uy * half, by - ux * half]], { fill: true }];
+    }
+
     function arcPath(cx, cy, r, a0, a1, sweep) {
         const rad = (d) => d * Math.PI / 180;
         const x0 = cx + r * Math.cos(rad(a0));
@@ -561,22 +568,22 @@ const ComponentModels = (() => {
         ],
         body: { x: -12, y: -24, w: 24, h: 48 },
         ops: [
-            // Primary winding (left), four humps down the vertical axis.
+            // Primary winding (left), four humps facing the core.
             ['line', -25, -20, -10, -20],
-            ['arc', -10, -15, 5, 270, 90, { sweep: 0 }],
-            ['arc', -10, -5, 5, 270, 90, { sweep: 0 }],
-            ['arc', -10, 5, 5, 270, 90, { sweep: 0 }],
-            ['arc', -10, 15, 5, 270, 90, { sweep: 0 }],
+            ['arc', -10, -15, 5, 270, 90],
+            ['arc', -10, -5, 5, 270, 90],
+            ['arc', -10, 5, 5, 270, 90],
+            ['arc', -10, 15, 5, 270, 90],
             ['line', -25, 20, -10, 20],
             // Core.
             ['line', -2, -24, -2, 24],
             ['line', 2, -24, 2, 24],
-            // Secondary winding (right).
+            // Secondary winding (right), facing the core from the other side.
             ['line', 25, -20, 10, -20],
-            ['arc', 10, -15, 5, 270, 90],
-            ['arc', 10, -5, 5, 270, 90],
-            ['arc', 10, 5, 5, 270, 90],
-            ['arc', 10, 15, 5, 270, 90],
+            ['arc', 10, -15, 5, 270, 90, { sweep: 0 }],
+            ['arc', 10, -5, 5, 270, 90, { sweep: 0 }],
+            ['arc', 10, 5, 5, 270, 90, { sweep: 0 }],
+            ['arc', 10, 15, 5, 270, 90, { sweep: 0 }],
             ['line', 25, 20, 10, 20],
             // Dot convention - the only thing that fixes relative polarity.
             ['dot', -16, -24],
@@ -731,14 +738,14 @@ const ComponentModels = (() => {
             { name: 'a', x: -25, y: 0, dir: 'W' },
             { name: 'b', x: 25, y: 0, dir: 'E' }
         ],
-        body: { x: -15, y: -10, w: 30, h: 20 },
+        body: { x: -20, y: -11, w: 35, h: 22 },
         ops: [
             ['line', -25, 0, -15, 0],
             ['rect', -15, -7, 30, 14],
             ['line', 15, 0, 25, 0],
-            // Diagonal slash with the "t" tail marks a temperature-dependent part.
-            ['line', -18, 10, 12, -10],
-            ['line', -18, 10, -18, 4]
+            // A slash with a foot along the body marks a part that follows temperature.
+            ['line', -20, 11, -13, 11],
+            ['line', -13, 11, 13, -11]
         ],
         params: [
             { key: 'R25', label: 'Resistance at 25 degC', unit: 'ohm', typ: '10k' },
@@ -1218,10 +1225,10 @@ const ComponentModels = (() => {
             ['line', 8, -10, 8, 10],
             ['line', 8, 0, 25, 0],
             // Two emission arrows, pointing away from the junction.
-            ['line', 0, -13, 7, -20],
-            ['poly', [[9, -22], [3, -20], [7, -16]], { fill: true }],
+            ['line', -2, -13, 5, -20],
+            arrowOn(-2, -13, 7, -22, 12.7, 6, 2.6),
             ['line', 6, -13, 13, -20],
-            ['poly', [[15, -22], [9, -20], [13, -16]], { fill: true }]
+            arrowOn(6, -13, 15, -22, 12.7, 6, 2.6)
         ],
         params: [
             { key: 'Vf', label: 'Forward voltage', unit: 'V', typ: '2.0', note: 'Red 1.8-2.2, blue/white 3.0-3.4' },
@@ -1262,10 +1269,10 @@ const ComponentModels = (() => {
             ['line', 8, -10, 8, 10],
             ['line', 8, 0, 25, 0],
             // Arrows pointing IN toward the junction - the inverse of the LED.
-            ['line', 9, -22, 2, -15],
-            ['poly', [[0, -13], [6, -15], [2, -19]], { fill: true }],
+            ['line', 7, -22, 0, -15],
+            arrowOn(7, -22, -2, -13, 12.7, 6, 2.6),
             ['line', 15, -22, 8, -15],
-            ['poly', [[6, -13], [12, -15], [8, -19]], { fill: true }]
+            arrowOn(15, -22, 6, -13, 12.7, 6, 2.6)
         ],
         params: [
             { key: 'R', label: 'Responsivity', unit: 'A/W', typ: '0.5' },
@@ -1409,10 +1416,10 @@ const ComponentModels = (() => {
     // from the base bar); false draws the PNP arrow (pointing into it).
     function bjtOps(emitterOut) {
         const arrow = emitterOut
-            // NPN: arrowhead partway along the emitter diagonal, pointing out.
-            ? ['poly', [[16, 17], [6, 12], [6, 22]], { fill: true }]
-            // PNP: arrowhead near the base bar, pointing in.
-            : ['poly', [[2, 9], [12, 14], [12, 4]], { fill: true }];
+            // NPN: arrowhead on the emitter diagonal, near its end, pointing out.
+            ? arrowOn(-10, 8, 15, 20, 23)
+            // PNP: arrowhead on the emitter diagonal, near the base bar, pointing in.
+            : arrowOn(15, 20, -10, 8, 25);
         return [
             ['circle', 0, 0, 25],
             ['line', -25, 0, -10, 0],          // base lead
@@ -1520,12 +1527,12 @@ const ComponentModels = (() => {
             ['line', 15, -20, 15, -35],
             ['line', -10, 8, 15, 20],
             ['line', 15, 20, 15, 35],
-            ['poly', [[16, 17], [6, 12], [6, 22]], { fill: true }],
+            arrowOn(-10, 8, 15, 20, 23),
             // Light arrows in, replacing the base lead.
-            ['line', -34, -12, -24, -6],
-            ['poly', [[-21, -4], [-27, -3], [-25, -8]], { fill: true }],
-            ['line', -34, 0, -24, 6],
-            ['poly', [[-21, 8], [-27, 9], [-25, 4]], { fill: true }]
+            ['line', -34, -14, -20, -6],
+            arrowOn(-34, -14, -13, -2, 20, 6, 2.6),
+            ['line', -34, -4, -20, 4],
+            arrowOn(-34, -4, -13, 8, 20, 6, 2.6)
         ],
         params: [
             { key: 'Ic_on', label: 'On-state current', unit: 'A', typ: '1m', note: 'At a stated illuminance' },
@@ -1765,14 +1772,14 @@ const ComponentModels = (() => {
         ops: [
             ['circle', 0, 0, 25],
             ['line', -25, 0, -14, 0],
-            ['line', -14, -14, -14, 14],
-            ['line', -8, -14, -8, 14],
-            ['line', -8, -10, 15, -10],
-            ['line', 15, -10, 15, -35],
-            ['line', -8, 10, 15, 10],
-            ['line', 15, 10, 15, 35],
-            // Bipolar-style arrow on the emitter rung.
-            ['poly', [[8, 10], [-2, 6], [-2, 14]], { fill: true }]
+            ['line', -14, -11, -14, 11],
+            ['line', -8, -15, -8, 15],
+            // A MOS gate on a bipolar collector and emitter.
+            ['line', -8, -8, 15, -20],
+            ['line', 15, -20, 15, -35],
+            ['line', -8, 8, 15, 20],
+            ['line', 15, 20, 15, 35],
+            arrowOn(-8, 8, 15, 20, 21)
         ],
         params: [
             { key: 'Vce_sat', label: 'Saturation voltage', unit: 'V', typ: '1.7' },
@@ -1855,16 +1862,18 @@ const ComponentModels = (() => {
             { name: 'mt2', x: 25, y: 0, dir: 'E' },
             { name: 'gate', x: -15, y: 25, dir: 'S' }
         ],
-        body: { x: -10, y: -12, w: 20, h: 24 },
+        body: { x: -10, y: -17, w: 20, h: 34 },
         ops: [
-            ['line', -25, 0, -10, 0],
-            ['poly', [[-10, -12], [-10, 12], [2, 0]], { fill: true }],
-            ['poly', [[10, -12], [10, 12], [-2, 0]], { fill: true }],
-            ['line', -10, -12, -10, 12],
-            ['line', 10, -12, 10, 12],
-            ['line', 10, 0, 25, 0],
-            ['line', -15, 25, -15, 8],
-            ['line', -15, 8, -10, 6]
+            ['line', -25, 0, -8, 0],
+            ['line', -8, -16, -8, 16],
+            ['line', 8, -16, 8, 16],
+            ['line', 8, 0, 25, 0],
+            // Two thyristors side by side, one for each direction.
+            ['poly', [[-8, -16], [-8, 0], [8, -8]], { fill: true }],
+            ['poly', [[8, 0], [8, 16], [-8, 8]], { fill: true }],
+            // The gate joins on the MT1 side.
+            ['line', -15, 25, -15, 15],
+            ['line', -15, 15, -8, 8]
         ],
         params: [
             { key: 'It', label: 'RMS on-state current', unit: 'A', typ: '8' },
@@ -2077,9 +2086,6 @@ const ComponentModels = (() => {
             ['line', -40, 15, -20, 15],
             ['poly', [[-24, -6], [-16, -6], [-20, 4]], { fill: true }],
             ['line', -26, 6, -14, 6],
-            // Emission arrows - without these the input reads as a plain diode.
-            ['line', -13, -4, -8, 1],
-            ['poly', [[-6, 3], [-11, 2], [-7, -2]], { fill: true }],
             // Isolation barrier.
             ['line', -6, -22, -6, 22],
             ['line', 0, -22, 0, 22],
@@ -2091,9 +2097,12 @@ const ComponentModels = (() => {
             ['line', 12, 6, 20, 12],
             ['line', 20, 12, 20, 15],
             ['line', 40, 15, 20, 15],
-            // Light arrows across the barrier.
-            ['line', -11, -4, 6, -4],
-            ['poly', [[9, -4], [4, -7], [4, -1]], { fill: true }]
+            // Light from the LED to the transistor, across the barrier.
+            ['line', -13, -5, 4, -5],
+            arrowOn(-13, -5, 9, -5, 22, 5, 2.5),
+            ['line', -13, 2, 4, 2],
+            arrowOn(-13, 2, 9, 2, 22, 5, 2.5),
+            arrowOn(12, 6, 20, 12, 9, 5, 2.5)
         ],
         params: [
             { key: 'CTR', label: 'Current transfer ratio', unit: '%', typ: '100', note: 'Ic/If; varies 50-600%' },
@@ -2241,19 +2250,23 @@ const ComponentModels = (() => {
         ],
         body: { x: -22, y: -24, w: 44, h: 48 },
         ops: [
-            // Coil.
-            ['line', -35, -20, -22, -20],
-            ['rect', -22, -20, 16, 40],
-            ['line', -35, 20, -22, 20],
-            // Mechanical link (dashed look via two short strokes).
+            // Coil, with a lead into each end.
+            ['line', -35, -20, -14, -20],
+            ['line', -14, -20, -14, -12],
+            ['rect', -22, -12, 16, 24],
+            ['line', -14, 12, -14, 20],
+            ['line', -35, 20, -14, 20],
+            // Dashed link from the coil to the moving contact.
             ['line', -4, 0, 2, 0],
             ['line', 6, 0, 12, 0],
+            ['line', 16, 0, 21, 0],
             // Contacts.
             ['dot', 16, 20],
             ['line', 16, 20, 35, 20],
             ['dot', 16, -20],
             ['line', 16, -20, 35, -20],
-            ['line', 16, 20, 30, 4]
+            // The arm swings toward the upper contact and stops short of it: open.
+            ['line', 16, 20, 26, -13]
         ],
         params: [
             { key: 'Vcoil', label: 'Coil voltage', unit: 'V', typ: '12' },
@@ -2402,8 +2415,10 @@ const ComponentModels = (() => {
     function defineGate(key, name, aliases, kind, inverted, xorBar, truth) {
         const ops = [gateBase(kind)];
         if (xorBar) ops.unshift(['path', 'M -28 -18 Q -14 0 -28 18']);
-        ops.push(['line', -35, -10, kind === 'and' ? -20 : -24, -10]);
-        ops.push(['line', -35, 10, kind === 'and' ? -20 : -24, 10]);
+        // The inputs end on the back of the gate, which is curved for the OR family.
+        const back = kind === 'and' ? -20 : xorBar ? -23.2 : -17.2;
+        ops.push(['line', -35, -10, back, -10]);
+        ops.push(['line', -35, 10, back, 10]);
         if (inverted) {
             ops.push(['circle', 22, 0, 4]);
             ops.push(['line', 26, 0, 35, 0]);
@@ -2487,9 +2502,9 @@ const ComponentModels = (() => {
             ['poly', [[-18, -16], [-18, 16], [16, 0]]],
             ['circle', 20, 0, 4],
             ['line', 24, 0, 35, 0],
-            // Hysteresis glyph inside the triangle.
-            ['poly', [[-13, 3], [-8, 3], [-8, -4], [-3, -4]], { close: false }],
-            ['poly', [[-12, 5], [-7, 5], [-7, -2], [-2, -2]], { close: false }]
+            // Hysteresis loop inside the triangle: one path up, another down.
+            ['poly', [[-14, 4], [-5, 4], [-5, -4], [-1, -4]], { close: false }],
+            ['poly', [[-10, 4], [-10, -4], [-5, -4]], { close: false }]
         ],
         params: [
             { key: 'Vtp', label: 'Positive threshold', unit: 'V', typ: '2.9', note: 'At Vcc = 5 V' },
@@ -2796,8 +2811,10 @@ const ComponentModels = (() => {
         body: { x: -6, y: -14, w: 36, h: 28 },
         ops: [
             ['line', 0, -25, 0, 25],
-            ['arc', 0, 0, 12, -80, 80],
-            ['line', 12, 0, 30, 0]
+            // The secondary winding, two humps beside the conductor.
+            ['arc', 3, -7, 7, -90, 90],
+            ['arc', 3, 7, 7, -90, 90],
+            ['line', 3, 0, 30, 0]
         ],
         params: [
             { key: 'ratio', label: 'Ratio', unit: '', typ: '600:5' },
@@ -2871,8 +2888,9 @@ const ComponentModels = (() => {
         ops: [
             ['line', 0, -25, 0, -16],
             ['rect', -10, -16, 20, 32],
-            ['line', 0, -16, 0, 16],
-            ['poly', [[-6, -8], [0, -14], [6, -8]], { close: false }],
+            // The arrow shows the surge going from the line toward ground.
+            ['line', 0, -16, 0, 8],
+            ['poly', [[-5, 1], [0, 8], [5, 1]], { close: false }],
             ['line', 0, 16, 0, 25]
         ],
         params: [

@@ -144,7 +144,7 @@ console.log('PASS - MOSFET pins, common gate, SOA panels, switch references and 
     const boot=circuit('3-1');
     assert(boot.parts.some(x=>x.key==='switch_spdt' && x.mirror));
     assert(boot.parts.some(x=>x.key==='diode' && !x.rotate));
-    has(boot,[[215,147],[215,215]]);
+    assert.equal(require('./drawn-circuit').paths({spec:boot}),'12.a Dboot.anode | 24.vcc QH.drain | Cboot.a Dboot.cathode switch_spdt.no | Cboot.b QH.source QL.drain SW.a switch_spdt.nc | Low.a QL.gate | QH.gate switch_spdt.common | QL.source ground.gnd');
     assert.equal(circuit('4-1').parts.find(x=>x.key==='diode').rotate,270);
     assert(!lesson(11).includes('svg.innerHTML = `'));
     const ui=require('./test-diagram-geometry').render('lessons/module-06/lesson-11.html',undefined,true);

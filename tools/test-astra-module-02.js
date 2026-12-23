@@ -41,5 +41,38 @@
         verify(Math.abs(Number(el('q').textContent)-2*Math.PI*1000*R*1e-7)<0.006);
         verify.match(el('response').innerHTML,/data-mark="trace-2"/);
     }
+    // The in-amp drawing has to be the circuit its build table describes. U3's two
+    // inputs once ran down one line, which every check that names pins let through.
+    const {netsOf,partsOf,paths}=require('./drawn-circuit');
+    const lesson=render(file('02'),undefined,true), inamp=lesson.figures.get('inamp-schematic');
+    const html=require('fs').readFileSync(file('02'),'utf8').replace(/&nbsp;/g,' '), rows=new Map();
+    for (const [,name,cell] of html.matchAll(/<tr><td class="mono">(\w+)(?: \((?:(?!<\/td>).)*\))?<\/td>(?:<td>(?:(?!<\/td>).)*<\/td>){2}<td>((?:(?!<\/td>).)*)<\/td><\/tr>/g))
+        rows.set(name,[...cell.matchAll(/class="mono">(\w+)</g)].map(m=>m[1]));
+    // The drawing's parts in the order they are listed, by their names in the table.
+    const order=['VIN_P','VIN_M','U1','U2','R2','R1','R3','R6','R4','R7','R5','VREF','U3',null];
+    const match=figure=>{
+        const net=netsOf(figure), seen=new Map(), shown=partsOf(figure);
+        verify.equal(shown.length,order.length);
+        shown.forEach((p,i)=>{
+            const t=p.terminals, pins=order[i]===null?[t.a]:/^U/.test(order[i])?[t.in_pos,t.in_neg,t.out]:p.type==='port'?[t.a]:[t.a,t.b];
+            const names=order[i]===null?['vout']:rows.get(order[i]);
+            const nets=pins.map(net), straight=names.every((n,k)=>!seen.has(n)||seen.get(n)===nets[k]);
+            (straight||p.type!=='resistor'?nets:nets.reverse()).forEach((n,k)=>{
+                verify(n!==null,order[i]+' is not wired');
+                if (seen.has(names[k])) verify.equal(seen.get(names[k]),n,order[i]+' is not on '+names[k]); else seen.set(names[k],n);
+            });
+        });
+        verify.equal(new Set(seen.values()).size,seen.size,'two nodes of the table are one net in the drawing');
+    };
+    match(inamp);
+    const u3=partsOf(inamp)[12].terminals;
+    verify.throws(()=>match({spec:{...inamp.spec,wires:[...inamp.spec.wires,[[u3.in_pos.x,u3.in_pos.y],[u3.in_neg.x,u3.in_neg.y]]]}}));
+    // One active arm, below V+, so a rise in that arm raises V+ by about Vexc·ΔR/(4R).
+    const bridge=lesson.figures.get('bridge-schematic'), arm=bridge.spec.parts.filter(p=>p.label==='R + ΔR');
+    verify.equal(arm.length,1);
+    const at=netsOf(bridge), part=partsOf(bridge).find(p=>p.label==='R + ΔR');
+    verify.equal(at(part.terminals.a),at({x:235,y:100}),'the active arm hangs from V+');
+    verify.equal(at(part.terminals.b),at(partsOf(bridge).find(p=>p.type==='ground').terminals.gnd));
+    verify.match(html,/V<sub>exc<\/sub> × \(ΔR\/R\) \/ 4/);
     console.log('Module 02 verified',panels.size,'rendered panels');
 }

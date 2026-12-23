@@ -80,11 +80,8 @@ for (const [index,id] of ['ldo','buck','boost','fly'].entries()){
     if(index===0){
         close(m.pout,0.66);close(m.pdiss,1.74);close(m.eff,27.5);
         assert(html.includes('source <span class="mono">vin') && html.includes('+ input <span class="mono">fb'));
-        const joined=points=>spec.wires.some(w=>JSON.stringify(w)===JSON.stringify(points));
-        assert(joined([[160,105],[160,119],[285,119]]),'pass drain to output');
-        assert(joined([[226,119],[226,160]]),'output capacitor top');
-        assert(joined([[226,210],[226,245]]),'output capacitor ground');
-        assert(joined([[62,164],[62,213],[160,213]]),'divider to noninverting input');
+        // Every pin: the pass drain and Co on the output, the divider on the + input, the reference on the − input.
+        assert.equal(require('./drawn-circuit').paths({spec}),'Co.a PMOS.drain R1.a RL.a Vout.a | Co.b ground.gnd | PMOS.gate opamp.out | PMOS.source Vin.a | R1.b R2.a opamp.in_pos | R2.b ground.gnd | RL.b ground.gnd | Vref.a opamp.in_neg | open opamp.vcc | open opamp.vee');
         el('ldo-vin').value='3';
         const drop=run();
         close(drop.actual,2.7);assert(drop.eff<=100 && drop.pdiss>=0 && !drop.regulated);

@@ -73,7 +73,8 @@ function verify(d, expected) {
         const [name, i] = t.split('.');
         const p = part(name), pin = cm.get(p.key).pins[+i || 0];
         const a = Math.PI * (p.rotate || 0)/180;
-        return [Math.round(p.x+pin.x*Math.cos(a)-pin.y*Math.sin(a)), Math.round(p.y+pin.x*Math.sin(a)+pin.y*Math.cos(a))].join(',');
+        const x = p.mirror ? -pin.x : pin.x;
+        return [Math.round(p.x+x*Math.cos(a)-pin.y*Math.sin(a)), Math.round(p.y+x*Math.sin(a)+pin.y*Math.cos(a))].join(',');
     };
     const nets = expected.map(net => net.map(terminal));
     for (const t of nets.flat()) vertices.add(t);

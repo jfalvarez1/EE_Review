@@ -245,6 +245,7 @@
         <h3>High-Side vs Low-Side Switching</h3>
 
         <div id="high-low-schematic" style="display: flex; justify-content: center; margin: 20px 0;"></div>
+        <p class="fig-note">RBE connects the base of Q2 to VCC, so Q2 stays off when nothing drives it.</p>
 
         <table style="width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 15px;">
             <tr style="background: rgba(52,211,153,0.1);">
@@ -253,9 +254,9 @@
                 <th style="padding: 10px; text-align: center; border-bottom: 1px solid #444;">High-Side (PNP)</th>
             </tr>
             <tr>
-                <td style="padding: 8px;">Load Ground</td>
-                <td style="padding: 8px; text-align: center; color: #34d399;">Always grounded</td>
-                <td style="padding: 8px; text-align: center; color: #fbbf24;">Floating when off</td>
+                <td style="padding: 8px;">Load connection</td>
+                <td style="padding: 8px; text-align: center; color: #fbbf24;">One end always on VCC</td>
+                <td style="padding: 8px; text-align: center; color: #34d399;">One end always grounded</td>
             </tr>
             <tr>
                 <td style="padding: 8px;">Drive Simplicity</td>
@@ -416,57 +417,25 @@
 
 <script>
 (function() {
-    // ===== Basic Switch Schematic - using AD.Schematic =====
-    (function() {
-        const container = document.getElementById('switch-schematic');
-        if (!container || typeof AD === 'undefined' || !AD.Schematic) return;
-
-        const S = AD.Schematic;
-        const sch = S.create(container, { width: 300, height: 260 });
-
-        const vccY = 25, gndY = 240;
-        const qX = 180, qY = 160;
-
-        // VCC
-        sch.vcc(180, vccY);
-
-        // Load resistor RC
-        sch.resistor(180, vccY + 40, 'vertical', { label: 'RC', value: 'Load' });
-        const rc = S.resistorTerminals(180, vccY + 40, 'vertical');
-        // Wire from VCC to RC top terminal
-        sch.wire([[180, vccY], [rc.start.x, rc.start.y]]);
-
-        // BJT
-        sch.npn(qX, qY, { label: 'Q1', circle: true });
-        const q = S.npnTerminals(qX, qY, false);
-
-        // Wire from RC to collector
-        sch.wire([[rc.end.x, rc.end.y], [q.collector.x, rc.end.y], [q.collector.x, q.collector.y]]);
-
-        // Base resistor RB
-        sch.resistor(80, qY, 'horizontal', { label: 'RB' });
-        const rb = S.resistorTerminals(80, qY, 'horizontal');
-
-        // Wire from RB to base
-        sch.wire([[rb.end.x, rb.end.y], [q.base.x, rb.end.y], [q.base.x, q.base.y]]);
-
-        // VIN node - wire from left to RB start, junction at RB start
-        const vinX = rb.start.x - 20;
-        sch.wire([[vinX, rb.start.y], [rb.start.x, rb.start.y]]);
-        sch.junction(rb.start.x, rb.start.y);
-        sch.nodeLabel(vinX, rb.start.y, 'VIN', { dx: -8, dy: 4, anchor: 'end' });
-
-        // Emitter to ground
-        sch.wire([[q.emitter.x, q.emitter.y], [q.emitter.x, gndY]]);
-        sch.ground(q.emitter.x, gndY);
-
-        // Current/voltage labels (annotations, not nodes)
-        sch.text(rc.start.x + 35, rc.start.y - 10, 'IC');
-        sch.text(rb.start.x + 30, rb.start.y + 35, 'IB');
-        sch.text(q.collector.x + 45, q.collector.y - 10, 'VCE');
-
-        sch.finalize();
-    })();
+    // ===== Basic Switch Schematic =====
+    document.getElementById('switch-schematic').innerHTML = ComponentModels.diagram({
+        width: 290, height: 265,
+        title: 'NPN transistor used as a low-side switch. The load RC sits between VCC and the collector. VIN drives the base through RB.',
+        parts: [
+            { key: 'vcc', x: 185, y: 18, label: 'VCC', labelPos: 'right' },
+            { key: 'resistor', x: 185, y: 80, rotate: 90, label: 'RC', value: 'Load', labelPos: 'right' },
+            { key: 'npn', x: 170, y: 165, label: 'Q1', labelPos: 'right' },
+            { key: 'resistor', x: 100, y: 165, label: 'RB', labelPos: 'top' },
+            { key: 'port', x: 30, y: 165, rotate: 180, label: 'VIN', labelPos: 'top', labelDy: 10 },
+            { key: 'ground', x: 185, y: 230 }
+        ],
+        wires: [
+            [[185,28],[185,55]], [[185,105],[185,130]], [[125,165],[145,165]], [[45,165],[75,165]],
+            [[185,200],[185,220]]
+        ],
+        arrows: [{ x: 185, y: 118, dir: 'S' }, { x: 60, y: 165, dir: 'E' }],
+        texts: [{ x: 175, y: 122, text: 'IC', size: 13, anchor: 'end' }, { x: 60, y: 186, text: 'IB', size: 13 }]
+    });
 
     // ===== Timing Diagram =====
     const timingContainer = document.getElementById('timing-diagram');
@@ -487,281 +456,95 @@
         }]);
     }
 
-    // ===== Baker Clamp Schematic - using AD.Schematic =====
-    (function() {
-        const container = document.getElementById('baker-schematic');
-        if (!container || typeof AD === 'undefined' || !AD.Schematic) return;
+    // ===== Baker Clamp Schematic =====
+    document.getElementById('baker-schematic').innerHTML = ComponentModels.diagram({
+        width: 290, height: 265,
+        title: 'Baker clamp. The Schottky diode D1 has its anode on the base and its cathode on the collector. It steers extra base current into the collector before Q1 saturates deeply.',
+        parts: [
+            { key: 'vcc', x: 205, y: 18, label: 'VCC', labelPos: 'right' },
+            { key: 'resistor', x: 205, y: 65, rotate: 90, label: 'RC', labelPos: 'right' },
+            { key: 'npn', x: 190, y: 165, label: 'Q1', labelPos: 'right' },
+            { key: 'schottky', x: 160, y: 110, label: 'D1', value: 'Schottky', labelPos: 'top' },
+            { key: 'resistor', x: 85, y: 165, label: 'RB', labelPos: 'top' },
+            { key: 'port', x: 25, y: 165, rotate: 180, label: 'VIN', labelPos: 'top', labelDy: 10 },
+            { key: 'ground', x: 205, y: 230 }
+        ],
+        wires: [
+            [[205,28],[205,40]], [[205,90],[205,130]], [[40,165],[60,165]], [[110,165],[165,165]],
+            [[125,165],[125,110],[135,110]], [[185,110],[205,110]], [[205,200],[205,220]]
+        ],
+        dots: [[125,165], [205,110]],
+        texts: [{ x: 216, y: 128, text: 'VCE ≈ 0.4 V', size: 12, anchor: 'start' }]
+    });
 
-        const S = AD.Schematic;
-        const sch = S.create(container, { width: 320, height: 220 });
+    // ===== Inductor Load Schematic =====
+    document.getElementById('inductor-schematic').innerHTML = ComponentModels.diagram({
+        width: 316, height: 290,
+        title: 'Relay driver with a flyback diode. D1 sits across the relay coil with its cathode on VCC. It blocks while Q1 is on. When Q1 turns off, the coil current keeps flowing through D1.',
+        parts: [
+            { key: 'vcc', x: 175, y: 18, label: 'VCC', labelPos: 'right' },
+            { key: 'inductor', x: 175, y: 90, rotate: 90, label: 'Relay', value: 'coil', labelPos: 'left' },
+            { key: 'diode', x: 235, y: 90, rotate: 270, label: 'D1', value: 'flyback', labelPos: 'right', labelDx: 5 },
+            { key: 'npn', x: 160, y: 190, label: 'Q1', labelPos: 'right' },
+            { key: 'resistor', x: 90, y: 190, label: 'RB', labelPos: 'top' },
+            { key: 'port', x: 25, y: 190, rotate: 180, label: 'MCU', labelPos: 'top', labelDy: 10 },
+            { key: 'ground', x: 175, y: 255 }
+        ],
+        wires: [
+            [[175,28],[175,65]], [[175,50],[235,50],[235,65]], [[175,115],[175,155]], [[235,115],[235,130],[175,130]],
+            [[40,190],[65,190]], [[115,190],[135,190]], [[175,225],[175,245]]
+        ],
+        dots: [[175,50], [175,130]]
+    });
 
-        const vccY = 25, gndY = 200;
-        const qX = 160, qY = 150;
-        const q = S.npnTerminals(qX, qY, false);
-        const rcX = q.collector.x;
+    // ===== High/Low Side Schematic =====
+    document.getElementById('high-low-schematic').innerHTML = ComponentModels.diagram({
+        width: 360, height: 285,
+        title: 'Two switches. On the left, an NPN low-side switch: the load runs from VCC to the collector and the emitter is grounded. On the right, a PNP high-side switch: the emitter is on VCC and the load runs from the collector to ground. RBE pulls the base of the PNP up to VCC to hold it off.',
+        parts: [
+            { key: 'vcc', x: 128, y: 18, label: 'VCC', labelPos: 'right' },
+            { key: 'resistor', x: 128, y: 75, rotate: 90, label: 'Load', labelPos: 'right' },
+            { key: 'npn', x: 113, y: 160, label: 'Q1', labelPos: 'right', value: 'NPN' },
+            { key: 'resistor', x: 60, y: 160, label: 'RB1', labelPos: 'top' },
+            { key: 'port', x: 14, y: 160, rotate: 180, label: 'MCU', labelPos: 'top', labelDy: 10 },
+            { key: 'ground', x: 128, y: 235 },
+            { key: 'vcc', x: 315, y: 18, label: 'VCC', labelPos: 'left' },
+            { key: 'resistor', x: 268, y: 75, rotate: 90, label: 'RBE', labelPos: 'left' },
+            { key: 'pnp', x: 300, y: 125, rotate: 180, mirror: true, label: 'Q2', value: 'PNP', labelPos: 'right', labelDx: -4 },
+            { key: 'resistor', x: 236, y: 125, label: 'RB2', labelPos: 'bottom' },
+            { key: 'port', x: 190, y: 125, rotate: 180, label: 'Drive', labelPos: 'top', labelDy: 10 },
+            { key: 'resistor', x: 315, y: 190, rotate: 90, label: 'Load', labelPos: 'left' },
+            { key: 'ground', x: 315, y: 235 }
+        ],
+        wires: [
+            [[128,28],[128,50]], [[128,100],[128,125]], [[29,160],[35,160]], [[85,160],[88,160]],
+            [[128,195],[128,225]], [[315,28],[315,90]], [[268,50],[268,40],[315,40]], [[268,100],[268,125]],
+            [[205,125],[211,125]], [[261,125],[275,125]], [[315,160],[315,165]], [[315,215],[315,225]]
+        ],
+        dots: [[315,40], [268,125]],
+        texts: [{ x: 100, y: 272, text: 'Low side', size: 13 }, { x: 280, y: 272, text: 'High side', size: 13 }]
+    });
 
-        // VCC
-        sch.vcc(rcX, vccY);
-
-        // Load resistor RC
-        sch.resistor(rcX, vccY + 35, 'vertical', { label: 'RC' });
-        const rc = S.resistorTerminals(rcX, vccY + 35, 'vertical');
-        // Wire from VCC to RC top terminal
-        sch.wire([[rcX, vccY], [rc.start.x, rc.start.y]]);
-
-        // BJT
-        sch.npn(qX, qY, { label: 'Q1', circle: true });
-        // Wire from RC to collector (vertical to avoid keepouts)
-        sch.wire([[rc.end.x, rc.end.y], [rc.end.x, q.collector.y]]);
-
-        // Base resistor RB
-        sch.resistor(60, qY, 'horizontal', { label: 'RB' });
-        const rb = S.resistorTerminals(60, qY, 'horizontal');
-
-        // Wire from RB to base
-        sch.wire([[rb.end.x, rb.end.y], [q.base.x, rb.end.y], [q.base.x, q.base.y]]);
-
-        // VIN node - wire from left, junction at RB start
-        const vinX = rb.start.x - 20;
-        sch.wire([[vinX, rb.start.y], [rb.start.x, rb.start.y]]);
-        sch.junction(rb.start.x, rb.start.y);
-        sch.nodeLabel(vinX, rb.start.y, 'VIN', { dx: -8, dy: 4, anchor: 'end' });
-
-        // Schottky diode (Baker clamp) - from base to collector
-        const baseTapX = rb.end.x + 10;
-        const diodeX = q.collector.x + 80, diodeY = qY - 65;
-        sch.diode(diodeX, diodeY, 'vertical', { label: 'Schottky' });
-        const d = S.diodeTerminals(diodeX, diodeY, 'vertical');
-
-        const baseRouteY = vccY + 20;
-        const baseViaX = diodeX - 25;
-        const collectorViaX = diodeX - 40;
-
-        // Wire from base to Schottky anode (bottom) - route above RC and Q1
-        sch.wire([
-            [baseTapX, qY],
-            [baseTapX, baseRouteY],
-            [baseViaX, baseRouteY],
-            [baseViaX, d.end.y],
-            [d.end.x, d.end.y]
-        ]);
-        // Wire from Schottky cathode (top) to collector node (approach from right)
-        sch.wire([
-            [d.start.x, d.start.y],
-            [collectorViaX, d.start.y],
-            [collectorViaX, q.collector.y],
-            [q.collector.x, q.collector.y]
-        ]);
-        sch.junction(baseTapX, qY);
-
-        // Emitter to ground
-        sch.wire([[q.emitter.x, q.emitter.y], [q.emitter.x, gndY]]);
-        sch.ground(q.emitter.x, gndY);
-
-        // Annotation (not an electrical node)
-        sch.text(q.collector.x + 110, q.collector.y + 50, 'VCE≈0.4V', { size: 10, color: '#9fb0c0' });
-
-        sch.finalize();
-    })();
-
-    // ===== Inductor Load Schematic - using AD.Schematic =====
-    (function() {
-        const container = document.getElementById('inductor-schematic');
-        if (!container || typeof AD === 'undefined' || !AD.Schematic) return;
-
-        const S = AD.Schematic;
-        const sch = S.create(container, { width: 340, height: 240 });
-
-        const vccY = 25, gndY = 220;
-        const qX = 180, qY = 155;
-        const q = S.npnTerminals(qX, qY, false);
-
-        // VCC
-        sch.vcc(q.collector.x, vccY);
-
-        // Inductor (relay coil)
-        sch.inductor(q.collector.x, vccY + 40, 'vertical', { label: 'Relay' });
-        const L = S.inductorTerminals(q.collector.x, vccY + 40, 'vertical');
-        // Wire from VCC to inductor top
-        sch.wire([[L.start.x, vccY], [L.start.x, L.start.y]]);
-
-        // BJT
-        sch.npn(qX, qY, { label: 'Q1', circle: true });
-
-        // Wire from inductor to collector (vertical)
-        sch.wire([[L.end.x, L.end.y], [q.collector.x, q.collector.y]]);
-
-        // Flyback diode (in parallel with inductor)
-        const diodeX = 270, diodeY = L.start.y;
-        sch.diode(diodeX, diodeY, 'vertical', { label: 'Flyback' });
-        const d = S.diodeTerminals(diodeX, diodeY, 'vertical');
-
-        // Wire diode in parallel
-        sch.wire([[L.start.x, L.start.y], [d.start.x, d.start.y]]);
-        sch.wire([[L.end.x, L.end.y], [d.end.x, d.end.y]]);
-
-        // Base resistor RB
-        sch.resistor(70, qY, 'horizontal', { label: 'RB' });
-        const rb = S.resistorTerminals(70, qY, 'horizontal');
-
-        // Wire from RB to base
-        sch.wire([[rb.end.x, rb.end.y], [q.base.x, rb.end.y], [q.base.x, q.base.y]]);
-
-        // MCU node - wire from left, junction at RB start
-        const mcuX = rb.start.x - 20;
-        sch.wire([[mcuX, rb.start.y], [rb.start.x, rb.start.y]]);
-        sch.junction(rb.start.x, rb.start.y);
-        sch.nodeLabel(mcuX, rb.start.y, 'MCU', { dx: -8, dy: 4, anchor: 'end' });
-
-        // Emitter to ground
-        sch.wire([[q.emitter.x, q.emitter.y], [q.emitter.x, gndY]]);
-        sch.ground(q.emitter.x, gndY);
-
-        sch.finalize();
-    })();
-
-    // ===== High/Low Side Schematic - using AD.Schematic =====
-    (function() {
-        const container = document.getElementById('high-low-schematic');
-        if (!container || typeof AD === 'undefined' || !AD.Schematic) return;
-
-        const S = AD.Schematic;
-        const sch = S.create(container, { width: 400, height: 200 });
-
-        // === LOW-SIDE (left) ===
-        const gndY = 185;
-        sch.text(60, 8, 'Low-Side (NPN)');
-
-        // VCC
-        const qLX = 100, qLY = 145;
-        const qL = S.npnTerminals(qLX, qLY, false);
-        const loadLX = qL.collector.x;
-        sch.vcc(loadLX, 30);
-
-        // Load resistor
-        sch.resistor(loadLX, 55, 'vertical', { label: 'Load' });
-        const rlL = S.resistorTerminals(loadLX, 55, 'vertical');
-        // Wire from VCC to load top
-        sch.wire([[loadLX, 30], [rlL.start.x, rlL.start.y]]);
-
-        // NPN
-        sch.npn(qLX, qLY, { label: '', circle: true });
-
-        // Wire from load to collector (orthogonal)
-        sch.wire([[rlL.end.x, rlL.end.y], [qL.collector.x, rlL.end.y], [qL.collector.x, qL.collector.y]]);
-
-        // MCU to base - extend wire
-        const mcuLX = qL.base.x - 30;
-        sch.wire([[mcuLX, qL.base.y], [qL.base.x, qL.base.y]]);
-        sch.nodeLabel(mcuLX, qL.base.y, 'MCU', { dx: -8, dy: 4, anchor: 'end' });
-
-        // Emitter to ground
-        sch.wire([[qL.emitter.x, qL.emitter.y], [qL.emitter.x, gndY]]);
-        sch.ground(qL.emitter.x, gndY);
-
-        // === HIGH-SIDE (right) ===
-        sch.text(210, 5, 'High-Side (PNP)');
-
-        // VCC
-        sch.vcc(300, 30);
-
-        // PNP
-        const qRX = 300, qRY = 70;
-        sch.pnp(qRX, qRY, { label: '', circle: true });
-        const qR = S.pnpTerminals(qRX, qRY, false);
-
-        // Wire from VCC to emitter (approach from outside keepout)
-        const emitRouteX = qR.emitter.x + 20;
-        sch.wire([[300, 30], [emitRouteX, 30], [emitRouteX, qR.emitter.y], [qR.emitter.x, qR.emitter.y]]);
-
-        // MCU to base (text labels for annotations)
-        const mcuRX = qR.base.x - 30;
-        sch.wire([[mcuRX, qR.base.y], [qR.base.x, qR.base.y]]);
-        sch.nodeLabel(mcuRX, qR.base.y, 'MCU', { dx: -8, dy: 4, anchor: 'end' });
-        sch.text(qR.base.x - 80, qR.base.y - 18, '(inverted)', { size: 9, color: '#9fb0c0', anchor: 'end' });
-
-        // Load resistor from collector
-        sch.resistor(qR.collector.x, 115, 'vertical', { label: 'Load' });
-        const rlR = S.resistorTerminals(qR.collector.x, 115, 'vertical');
-
-        // Wire from collector to load
-        sch.wire([[qR.collector.x, qR.collector.y], [qR.collector.x, rlR.start.y]]);
-
-        // Load to ground
-        sch.wire([[rlR.end.x, rlR.end.y], [rlR.end.x, gndY]]);
-        sch.ground(rlR.end.x, gndY);
-
-        sch.finalize();
-    })();
-
-    // ===== Darlington Switch Schematic - using AD.Schematic =====
-    (function() {
-        const container = document.getElementById('darlington-switch-schematic');
-        if (!container || typeof AD === 'undefined' || !AD.Schematic) return;
-
-        const S = AD.Schematic;
-        const sch = S.create(container, { width: 280, height: 220 });
-
-        const vccY = 25, gndY = 200;
-
-        // VCC
-        const q1X = 110, q1Y = 95;
-        const q2X = 190, q2Y = 145;
-        const q2 = S.npnTerminals(q2X, q2Y, false);
-        sch.vcc(q2.collector.x, vccY);
-
-        // Load resistor
-        sch.resistor(q2.collector.x, vccY + 30, 'vertical', { label: 'Load' });
-        const rl = S.resistorTerminals(q2.collector.x, vccY + 30, 'vertical');
-        // Wire from VCC to load top
-        sch.wire([[q2.collector.x, vccY], [rl.start.x, rl.start.y]]);
-
-        // Q1 (driver BJT)
-        sch.npn(q1X, q1Y, { label: 'Q1', circle: true });
-        const q1 = S.npnTerminals(q1X, q1Y, false);
-
-        // Q2 (power BJT)
-        sch.npn(q2X, q2Y, { label: 'Q2', circle: true });
-
-        // Wire from load to collectors (both collectors tied together)
-        const loadNodeX = rl.end.x;
-        const loadNodeY = rl.end.y;
-        const q1RouteX = q1.collector.x + 40;
-        sch.wire([[q1.collector.x, q1.collector.y], [q1RouteX, q1.collector.y]]);
-        sch.wire([[q1RouteX, q1.collector.y], [q1RouteX, loadNodeY]]);
-        sch.wire([[q1RouteX, loadNodeY], [loadNodeX, loadNodeY]]);
-        sch.wire([[q2.collector.x, q2.collector.y], [loadNodeX, q2.collector.y], [loadNodeX, loadNodeY]]);
-        sch.junction(loadNodeX, loadNodeY);
-
-        // Wire from Q1 emitter to Q2 base
-        const emitLinkX = q1.emitter.x + 20;
-        sch.wire([[q1.emitter.x, q1.emitter.y], [emitLinkX, q1.emitter.y]]);
-        sch.wire([[emitLinkX, q1.emitter.y], [emitLinkX, q2.base.y]]);
-        sch.wire([[emitLinkX, q2.base.y], [q2.base.x, q2.base.y]]);
-
-        // Base resistor RB
-        sch.resistor(20, q1Y, 'horizontal', { label: 'RB' });
-        const rb = S.resistorTerminals(20, q1Y, 'horizontal');
-
-        // Wire from RB to Q1 base
-        sch.wire([[rb.end.x, rb.end.y], [q1.base.x, q1.base.y]]);
-
-        // MCU node - wire from left
-        const mcuX = rb.start.x - 20;
-        sch.wire([[mcuX, rb.start.y], [rb.start.x, rb.start.y]]);
-        sch.junction(rb.start.x, rb.start.y);
-        sch.nodeLabel(mcuX, rb.start.y, 'MCU', { dx: -8, dy: 4, anchor: 'end' });
-
-        // Q2 emitter to ground
-        sch.wire([[q2.emitter.x, q2.emitter.y], [q2.emitter.x, gndY]]);
-        sch.ground(q2.emitter.x, gndY);
-
-        // Annotations (not electrical nodes)
-        sch.text(50, 170, 'β = β1 × β2');
-        sch.text(50, 185, 'VCE(sat) ≈ 1V');
-
-        sch.finalize();
-    })();
+    // ===== Darlington Switch Schematic =====
+    document.getElementById('darlington-switch-schematic').innerHTML = ComponentModels.diagram({
+        width: 330, height: 285,
+        title: 'Darlington switch. The emitter of Q1 drives the base of Q2. Both collectors join at the load, which returns to VCC. The MCU drives the base of Q1 through RB.',
+        parts: [
+            { key: 'vcc', x: 230, y: 18, label: 'VCC', labelPos: 'right' },
+            { key: 'resistor', x: 230, y: 70, rotate: 90, label: 'Load', labelPos: 'right' },
+            { key: 'npn', x: 145, y: 145, label: 'Q1', labelPos: 'top', labelDx: -30, labelDy: 6 },
+            { key: 'npn', x: 215, y: 180, label: 'Q2', labelPos: 'right' },
+            { key: 'resistor', x: 80, y: 145, label: 'RB', labelPos: 'top' },
+            { key: 'port', x: 22, y: 145, rotate: 180, label: 'MCU', labelPos: 'top', labelDy: 10 },
+            { key: 'ground', x: 230, y: 245 }
+        ],
+        wires: [
+            [[230,28],[230,45]], [[230,95],[230,145]], [[160,110],[230,110]], [[160,180],[190,180]],
+            [[37,145],[55,145]], [[105,145],[120,145]], [[230,215],[230,235]]
+        ],
+        dots: [[230,110]],
+        texts: [{ x: 20, y: 215, text: 'β ≈ β1 × β2', size: 13, anchor: 'start' }, { x: 20, y: 235, text: 'VCE(sat) ≈ 1 V', size: 13, anchor: 'start' }]
+    });
 
     // ===== Switch Calculator =====
     function updateSwitchCalc() {

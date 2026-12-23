@@ -23,7 +23,7 @@
 
     <div class="card">
         <h3>TIA Circuit Schematic</h3>
-        <p>The basic TIA with photodiode and compensation capacitor:</p>
+        <p>+Vbias holds the photodiode D1 in reverse bias. Light makes the current I<sub>pd</sub> flow out of its anode into the inverting input node. The op-amp input takes almost none of it, so it leaves through R<sub>f</sub> and pulls the output negative. C<sub>pd</sub> is the capacitance inside the diode, not a part you add. C<sub>f</sub> keeps the loop stable.</p>
 
         <div id="tia-schematic" style="display: flex; justify-content: center; margin: 1rem 0;"></div>
 
@@ -92,7 +92,7 @@
                 <div class="v mono" id="tia-ngpk">—</div>
             </div>
             <div class="box">
-                <div class="k">Stability</div>
+                <div class="k">Phase margin</div>
                 <div class="v mono" id="tia-stable">—</div>
             </div>
         </div>
@@ -114,7 +114,7 @@
         </div>
 
         <div class="warn">
-            <strong>Stability Rule:</strong> NG<sub>pk</sub> × BW must be well below the op-amp GBW (at least 3× margin) or oscillation will occur.
+            <strong>Stability Rule:</strong> Keep NG<sub>pk</sub> × BW no higher than about the op-amp GBW. At that limit the phase margin is about 50°. For a conservative design, keep it below GBW/3. With no C<sub>f</sub> the margin is only a few degrees, and the amplifier rings or oscillates.
         </div>
 
         <table class="table">
@@ -148,7 +148,8 @@
             <li>Determine C<sub>pd</sub> from photodiode datasheet</li>
             <li>Calculate C<sub>f</sub> for stability: C<sub>f</sub> ≈ √(C<sub>pd</sub>/(2π × R<sub>f</sub> × GBW))</li>
             <li>Verify: BW = 1/(2π × R<sub>f</sub> × C<sub>f</sub>)</li>
-            <li>Check: NG<sub>pk</sub> × BW < GBW/3</li>
+            <li>Check: NG<sub>pk</sub> × BW should be close to GBW or lower. Step 3 lands at this limit, with about 50° of phase margin.</li>
+            <li>For more margin, raise C<sub>f</sub> until NG<sub>pk</sub> × BW is about GBW/3. That gives about 70°, and less bandwidth.</li>
         </ol>
     </div>
 
@@ -215,6 +216,7 @@
         sharing a name is one wire.</p>
 
         <p><strong>TIA Frequency Response</strong></p>
+        <p>The table replaces D1 and +Vbias with the current source IPD and the capacitor CPD. A fixed supply counts as ground for signals, so CPD goes to ground.</p>
 
         <div class="table-wrap">
             <table>
@@ -256,112 +258,28 @@
     const Schematic = AD.Schematic;
 
     // ===== TIA Circuit Schematic =====
-    (function() {
-        const container = document.getElementById('tia-schematic');
-        if (!container) return;
-
-        const sch = Schematic.create(container, { width: 500, height: 280 });
-
-        // Op-amp
-        const opX = 280, opY = 140;
-        sch.opamp(opX, opY, { label: 'U1' });
-        const op = Schematic.opampTerminals(opX, opY);
-
-        // Photodiode (represented as diode symbol with light arrows)
-        // Position diode so its cathode (end terminal at x+50) connects directly to op-amp input
-        const pdX = op.invInput.x - 50, pdY = op.invInput.y;  // Align cathode with inv input
-        // Draw photodiode as diode
-        sch.diode(pdX, pdY, 'horizontal');
-        const pd = Schematic.diodeTerminals(pdX, pdY, 'horizontal');
-        sch.text(pdX - 10, pdY - 28, 'PD', { size: 11, bold: true, anchor: 'end' });
-        // pd.start = anode at (pdX, pdY), pd.end = cathode at (pdX+50, pdY)
-
-        // Light arrows pointing at photodiode (above the diode body)
-        sch.text(pdX - 40, pdY - 60, '→ λ', { size: 12, color: 'rgba(251, 146, 60, 0.9)', anchor: 'end' });
-
-        // Cpd (photodiode capacitance) - shown in parallel with PD
-        // Draw as annotation text since it's an intrinsic property, not a separate component
-        sch.text(pdX - 60, pdY - 10, 'Cpd', { size: 10, color: 'rgba(110, 231, 255, 0.7)', anchor: 'end' });
-        sch.text(pdX - 60, pdY - 24, '10pF', { size: 9, color: 'rgba(110, 231, 255, 0.5)', anchor: 'end' });
-
-        // Wire from PD cathode to inverting input - direct connection (same position)
-        // pd.end.x = pdX + 50 = op.invInput.x, so they align directly
-        sch.wire([[pd.end.x, pd.end.y], [op.invInput.x, op.invInput.y]]);
-        sch.junction(op.invInput.x, op.invInput.y);
-
-        // Feedback resistor Rf
-        const rfY = op.invInput.y - 60;
-        sch.resistor(opX - 5, rfY, 'horizontal');
-        sch.text(opX - 80, rfY - 20, 'Rf', { size: 11, bold: true, anchor: 'end' });
-        sch.text(opX - 80, rfY - 36, '1M', { size: 10, color: 'rgba(110, 231, 255, 0.8)', anchor: 'end' });
-        const rf = Schematic.resistorTerminals(opX - 5, rfY, 'horizontal');
-
-        // Wire up to Rf
-        sch.wire([[op.invInput.x, op.invInput.y], [op.invInput.x, rfY]]);
-        sch.wire([[op.invInput.x, rfY], [rf.start.x, rfY]]);
-
-        // Compensation capacitor Cf (in parallel with Rf)
-        const cfY = rfY - 40;
-        sch.capacitor(opX - 5, cfY, 'horizontal', { color: 'rgba(251, 146, 60, 0.9)' });
-        sch.text(opX + 70, cfY - 18, 'Cf', { size: 11, bold: true, color: 'rgba(251, 146, 60, 0.9)', anchor: 'start' });
-        sch.text(opX + 70, cfY - 32, '0.5pF', { size: 10, color: 'rgba(251, 146, 60, 0.9)', anchor: 'start' });
-        const cf = Schematic.capacitorTerminals(opX - 5, cfY, 'horizontal');
-
-        // Connect Cf
-        sch.wire([[op.invInput.x, rfY], [op.invInput.x, cfY]]);
-        sch.wire([[op.invInput.x, cfY], [cf.start.x, cfY]]);
-        sch.wire([[cf.end.x, cfY], [op.output.x + 40, cfY]]);
-        sch.wire([[op.output.x + 40, cfY], [op.output.x + 40, rfY]]);
-
-        // Junction where Rf and Cf share input node
-        sch.junction(op.invInput.x, rfY);
-
-        // Wire from Rf to output
-        sch.wire([[rf.end.x, rfY], [op.output.x + 40, rfY]]);
-        sch.wire([[op.output.x + 40, rfY], [op.output.x + 40, op.output.y]]);
-        sch.wire([[op.output.x, op.output.y], [op.output.x + 40, op.output.y]]);
-
-        // Junction where Rf and Cf share output node
-        sch.junction(op.output.x + 40, rfY);
-        // Junction at output
-        sch.junction(op.output.x + 40, op.output.y);
-
-        // Vout label - wire must reach label position
-        const voutX = op.output.x + 60;
-        sch.wire([[op.output.x + 40, op.output.y], [voutX, op.output.y]]);
-        sch.nodeLabel(voutX, op.output.y, 'Vout');
-
-        // Current arrow showing Ipd
-        sch.currentArrow(pdX + 40, pdY - 15, pdX + 80, pdY - 15, {
-            label: '', color: 'rgba(52, 211, 153, 0.9)'
-        });
-        sch.text(pdX + 80, pdY - 32, 'Ipd', { size: 11, bold: true, color: 'rgba(52, 211, 153, 0.9)', anchor: 'start' });
-
-        // Non-inverting input to ground
-        sch.wire([[op.nonInvInput.x, op.nonInvInput.y], [op.nonInvInput.x - 20, op.nonInvInput.y]]);
-        sch.wire([[op.nonInvInput.x - 20, op.nonInvInput.y], [op.nonInvInput.x - 20, op.nonInvInput.y + 38]]);
-        sch.ground(op.nonInvInput.x - 20, op.nonInvInput.y + 38);
-
-        // PD anode to Vbias (or ground for photovoltaic mode) - wire connects to label
-        // Anode is at pd.start (pdX, pdY)
-        const vbiasX = pd.start.x - 25;
-        const vbiasY = pdY + 55;
-        sch.wire([[pd.start.x, pd.start.y], [pd.start.x, vbiasY]]);
-        sch.wire([[pd.start.x, vbiasY], [vbiasX, vbiasY]]);
-        sch.nodeLabel(vbiasX, vbiasY, 'Vbias');
-
-        // Virtual ground annotation
-        sch.text(op.invInput.x - 35, op.invInput.y - 25, '≈ 0V', {
-            size: 10, color: 'rgba(110, 231, 255, 0.9)', anchor: 'end'
-        });
-
-        // Legend
-        sch.text(250, 265, 'Cf compensates for Cpd to ensure stability', {
-            fontSize: '11px', textAnchor: 'middle', color: 'rgba(251, 146, 60, 0.8)'
-        });
-
-        sch.finalize();
-    })();
+    document.getElementById('tia-schematic').innerHTML = ComponentModels.diagram({
+        width: 352, height: 240,
+        title: 'Transimpedance amplifier. The photodiode D1 has its cathode on a positive bias and its anode on the inverting input, so it is reverse biased. Light makes current Ipd flow out of the anode into that node and through Rf. The output goes negative. Cpd is the capacitance inside the diode. Cf sits across Rf.',
+        parts: [
+            { key: 'vcc', x: 60, y: 25, label: '+Vbias', labelPos: 'right' },
+            { key: 'photodiode', x: 60, y: 105, rotate: 270 },
+            { key: 'capacitor', x: 115, y: 105, rotate: 90, label: 'Cpd', value: '10 pF', labelPos: 'right', labelDx: 8 },
+            { key: 'opamp', x: 240, y: 170, label: 'U1', labelPos: 'bottom' },
+            { key: 'ground', x: 190, y: 220 },
+            { key: 'resistor', x: 235, y: 100, label: 'Rf', value: '1 MΩ', labelPos: 'bottom', labelDy: -4 },
+            { key: 'capacitor', x: 235, y: 45, label: 'Cf', value: '1 pF', labelPos: 'top', labelDy: 4 },
+            { key: 'port', x: 330, y: 170, label: 'Vout', labelPos: 'top', labelDy: 10 }
+        ],
+        wires: [
+            [[60,35],[60,80]], [[60,60],[115,60],[115,80]], [[60,130],[60,160],[205,160]], [[115,130],[115,160]],
+            [[180,160],[180,45],[210,45]], [[180,100],[210,100]], [[260,100],[300,100]], [[260,45],[300,45],[300,170]],
+            [[275,170],[315,170]], [[205,180],[190,180],[190,210]]
+        ],
+        dots: [[60,60], [115,160], [180,160], [180,100], [300,100], [300,170]],
+        arrows: [{ x: 60, y: 146, dir: 'S' }],
+        texts: [{ x: 26, y: 110, text: 'D1', size: 13, weight: 'bold' }, { x: 48, y: 150, text: 'Ipd', size: 13, anchor: 'end' }, { x: 172, y: 178, text: '0 V', size: 13, anchor: 'end' }]
+    });
 
     // ===== Optical Receiver Block Diagram =====
     (function() {
@@ -435,15 +353,21 @@
         const bw = 1 / (2 * Math.PI * rf * cf);
         const ngPeak = 1 + cpd / cf;
 
-        // Stability check
-        const stabilityMargin = gbw / (ngPeak * bw);
-        const isStable = stabilityMargin > 3;
+        // Phase margin where the loop gain crosses 1. The op-amp is an integrator, GBW/f.
+        const fNoise = 1 / (2 * Math.PI * rf * (cf + cpd));
+        const loop = f => gbw / f * Math.hypot(1, f / bw) / Math.hypot(1, f / fNoise);
+        let fLow = 1e-3, fHigh = 1e15;
+        for (let i = 0; i < 100; i++) {
+            const mid = Math.sqrt(fLow * fHigh);
+            if (loop(mid) > 1) fLow = mid; else fHigh = mid;
+        }
+        const margin = 90 + (Math.atan(fLow / bw) - Math.atan(fLow / fNoise)) * 180 / Math.PI;
+        const isStable = margin >= 50;
 
         document.getElementById('tia-vout').textContent = AD.fmtUnit(vout, 'V');
         document.getElementById('tia-bw').textContent = AD.fmtUnit(bw, 'Hz');
         document.getElementById('tia-ngpk').textContent = ngPeak.toFixed(1);
-        document.getElementById('tia-stable').textContent = isStable ?
-            `OK (${stabilityMargin.toFixed(1)}× margin)` : `UNSTABLE (${stabilityMargin.toFixed(1)}×)`;
+        document.getElementById('tia-stable').textContent = `About ${margin.toFixed(0)}°: ${isStable ? 'OK' : 'raise Cf'}`;
         document.getElementById('tia-stable').style.color = isStable ? 'var(--ok)' : 'var(--bad)';
 
         // Plot Bode diagram
@@ -592,7 +516,7 @@
             'Calculate Cf for compensation: Cf ≈ √(Cpd/(2π×Rf×GBW))',
             'Calculate noise gain peak: NG_pk = 1 + Cpd/Cf',
             'Know BW = 1/(2πRfCf)',
-            'Verify stability: NG_pk × BW < GBW/3',
+            'Verify stability: NG_pk × BW no higher than about GBW, or GBW/3 for extra margin',
             'Understand noise sources: Rf thermal, op-amp en×NG, in×Rf',
             'Select JFET op-amp for low current noise applications',
             'Verified stability in Bode plot (NG intersects AOL with margin)'
@@ -640,7 +564,7 @@
         {
             id: 'B2-1-4',
             type: 'numeric',
-            question: 'For stability, NG_peak × BW should be less than GBW/3. If GBW = 10MHz and NG_peak = 20, what is the maximum safe bandwidth?',
+            question: 'For a conservative design, keep NG_peak × BW below GBW/3. If GBW = 10MHz and NG_peak = 20, what is the largest bandwidth that rule allows?',
             hint: 'BW_max < GBW / (3 × NG_peak)',
             expected: 167,
             tolerance: 0.1,
@@ -664,13 +588,13 @@
         {
             id: 'B2-1-6',
             type: 'numeric',
-            question: 'Calculate Cf for critical damping: Cf ≈ √(Cpd/(2π×Rf×GBW)). Given Cpd=10pF, Rf=100kΩ, GBW=50MHz.',
+            question: 'Calculate Cf for about 50° of phase margin: Cf ≈ √(Cpd/(2π×Rf×GBW)). Given Cpd=10pF, Rf=100kΩ, GBW=50MHz.',
             hint: 'Plug values directly into the formula',
             expected: 0.56,
             tolerance: 0.1,
             unit: 'pF',
-            solution: 'Cf = √(10pF/(2π × 100kΩ × 50MHz)) = √(3.18e-28) = 0.56pF',
-            explanation: 'This formula balances bandwidth and stability for ~45° phase margin.'
+            solution: 'Cf = √(10pF/(2π × 100kΩ × 50MHz)) = √(3.18e-25) = 5.6e-13 F = 0.56pF',
+            explanation: 'This formula balances bandwidth and stability. It gives about 50° of phase margin.'
         }
     ];
 
@@ -765,8 +689,9 @@
                    'beam rather than the biggest one that fits.' },
             { action: 'Add dark current: give IPD a 100 nA DC component alongside ' +
                       'the 1 µA sine.',
-              expect: 'The whole waveform lifts by <strong>100 mV</strong> of DC ' +
-                      'and stays exactly the same shape.',
+              expect: 'The whole waveform shifts down by <strong>100 mV</strong> of DC ' +
+                      'and stays exactly the same shape. It goes down because the ' +
+                      'amplifier inverts.',
               why: '100&nbsp;nA &times; 1&nbsp;M&Omega;. A real photodiode leaks ' +
                    'this much or more at room temperature, and it roughly doubles ' +
                    'every 10&nbsp;&deg;C, so the DC output of a high-gain TIA is a ' +

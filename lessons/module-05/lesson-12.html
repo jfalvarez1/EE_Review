@@ -8,7 +8,7 @@
         <div class="kv">
             <div class="box">
                 <div class="k">Basic Principle</div>
-                <div class="v mono">I<sub>out</sub> = I<sub>ref</sub> × (W/L)<sub>out</sub>/(W/L)<sub>ref</sub></div>
+                <div class="v mono">I<sub>out</sub> = I<sub>ref</sub> × A<sub>E,out</sub>/A<sub>E,ref</sub> (emitter areas)</div>
             </div>
             <div class="box">
                 <div class="k">For Matched BJTs</div>
@@ -28,15 +28,15 @@
         <div class="schematic-row" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), auto)); gap: 1rem; margin: 1rem 0;">
             <div>
                 <div class="schematic-container" id="sch-simple-mirror"></div>
-                <p class="schematic-caption" style="text-align: center; font-size: 0.85rem;">Simple Mirror (2 BJTs)</p>
+                <p class="schematic-caption" style="text-align: center; font-size: 0.85rem;">Simple Mirror (2 BJTs). Q1 is diode-connected, which means its base is wired to its collector. The arrows show the currents.</p>
             </div>
             <div>
                 <div class="schematic-container" id="sch-wilson-mirror"></div>
-                <p class="schematic-caption" style="text-align: center; font-size: 0.85rem;">Wilson Mirror (3 BJTs)</p>
+                <p class="schematic-caption" style="text-align: center; font-size: 0.85rem;">Wilson Mirror (3 BJTs). Q1 is again diode-connected. Here it is on the right.</p>
             </div>
             <div>
                 <div class="schematic-container" id="sch-cascode-mirror"></div>
-                <p class="schematic-caption" style="text-align: center; font-size: 0.85rem;">Cascode Mirror (4 BJTs)</p>
+                <p class="schematic-caption" style="text-align: center; font-size: 0.85rem;">Cascode Mirror (4 BJTs). Q1 and Q3 are diode-connected.</p>
             </div>
         </div>
 
@@ -200,7 +200,7 @@
         <!-- Wilson Mirror Schematic with Feedback Annotation -->
         <div class="schematic-container" id="sch-wilson-detail" style="margin: 15px 0;"></div>
 
-        <p>Q3 senses the output current and adjusts Q1's VBE via feedback, keeping Iout = Iref even as Vout varies. The feedback loop provides β<sup>2</sup> improvement in base current error.</p>
+        <p>Q1 carries Q3's emitter current, which is nearly Iout. Q2 copies that current and draws it out of the node at the base of Q3. Iref flows into the same node. If Iout rises, Q2 draws out more than Iref brings in, so the node voltage falls. Q3 then conducts less, and Iout comes back down. This holds Iout steady when the voltage at the Iout terminal changes. It also cuts the base current error from about 2/β to about 2/β<sup>2</sup>.</p>
     </div>
 
     <div class="card">
@@ -218,11 +218,11 @@
 
         <h4>Wilson Mirror β Compensation</h4>
         <div class="notice" style="border-color: var(--success);">
-            Wilson's feedback loop forces Q3's collector current to equal Q1's, canceling base current errors:
+            Q1 and Q2 match, so I<sub>C1</sub> = I<sub>C2</sub>. The three base currents are nearly equal, so call each one I<sub>B</sub>:
             <ul style="margin: 0.5rem 0; padding-left: 1.5rem;">
-                <li>I<sub>C3</sub> = I<sub>out</sub> (both go to output)</li>
-                <li>I<sub>C3</sub> supplies I<sub>B1</sub> + I<sub>B2</sub>, so I<sub>C1</sub> = I<sub>ref</sub> - I<sub>B3</sub></li>
-                <li>Since I<sub>B3</sub> = I<sub>out</sub>/β, error reduces to 1/β² terms</li>
+                <li>Into the node at Q3's base: I<sub>ref</sub> = I<sub>C2</sub> + I<sub>B</sub></li>
+                <li>Into Q3's collector: I<sub>out</sub> = I<sub>C1</sub> + I<sub>B1</sub> + I<sub>B2</sub> − I<sub>B3</sub> = I<sub>C2</sub> + I<sub>B</sub></li>
+                <li>The two sums are equal, so the 2/β error cancels. What is left is about 2/β²</li>
             </ul>
             <div class="mono" style="margin-top: 0.5rem;">I<sub>out</sub> ≈ I<sub>ref</sub> × (1 - 2/β²)</div>
         </div>
@@ -393,7 +393,7 @@
         <p><strong>What you should see:</strong> the current rises from zero, snaps up as Q2
         leaves saturation at a couple of hundred millivolts, then climbs slowly and linearly for
         the rest of the sweep. That slope is 1/r<sub>o</sub>. Add the cascode device and the same
-        sweep goes visibly flat &mdash; at the cost of not turning on until about 1.4 V.</p>
+        sweep goes visibly flat &mdash; at the cost of not turning on until about 0.9 V.</p>
 
         <div class="notice">
             <strong>Then break it on purpose.</strong> Give the two transistors slightly
@@ -424,290 +424,88 @@
     if (!Schematic) return;
 
     // 1. Simple Current Mirror (2 BJTs)
-    const container1 = document.getElementById('sch-simple-mirror');
-    if (container1) {
-        const sch = Schematic.create(container1, { width: 200, height: 220 });
-
-        // Layout (thumbnail schematic): show Iref/Iout as top nodes
-        const topY = 30;
-        const qY = 120;
-        const leftX = 60;
-        const rightX = 140;
-        const gndY = 200;
-
-        // Terminals (terminal-first)
-        const q1 = Schematic.npnTerminals(leftX, qY, false);
-        const q2 = Schematic.npnTerminals(rightX, qY, false);
-
-        // Devices
-        sch.npn(leftX, qY, { label: 'Q1', circle: false });
-        sch.npn(rightX, qY, { label: 'Q2', circle: false });
-
-        // Iref (into Q1 collector / diode node)
-        sch.nodeLabel(q1.collector.x, topY, 'Iref');
-        sch.wire([[q1.collector.x, topY], [q1.collector.x, q1.collector.y]]);
-        sch.dot(q1.collector.x, q1.collector.y);
-
-        // Iout (from Q2 collector)
-        sch.nodeLabel(q2.collector.x, topY, 'Iout');
-        sch.wire([[q2.collector.x, topY], [q2.collector.x, q2.collector.y]]);
-        sch.dot(q2.collector.x, q2.collector.y);
-
-        // Q1 diode-connected (collector to base) - route on left side
-        const diodeX = q1.base.x - 15;
-        sch.wire([[q1.base.x, q1.base.y], [diodeX, q1.base.y]]);
-        sch.wire([[diodeX, q1.base.y], [diodeX, q1.collector.y]]);
-        sch.wire([[diodeX, q1.collector.y], [q1.collector.x, q1.collector.y]]);
-        sch.dot(diodeX, q1.base.y);
-
-        // Bases tied (mirror node) - route below BJT bodies to avoid keepouts
-        const baseBusY = q1.base.y + 40;
-        sch.wire([[q1.base.x, q1.base.y], [q1.base.x, baseBusY]]);
-        sch.wire([[q1.base.x, baseBusY], [q2.base.x, baseBusY]]);
-        sch.wire([[q2.base.x, baseBusY], [q2.base.x, q2.base.y]]);
-        sch.dot(q1.base.x, q1.base.y);
-
-        // Emitters to ground
-        sch.wire([[q1.emitter.x, q1.emitter.y], [q1.emitter.x, gndY]]);
-        sch.wire([[q2.emitter.x, q2.emitter.y], [q2.emitter.x, gndY]]);
-        sch.wire([[q1.emitter.x, gndY], [q2.emitter.x, gndY]]);
-        sch.ground((q1.emitter.x + q2.emitter.x) / 2, gndY);
-
-        sch.finalize();
-    }
+    document.getElementById('sch-simple-mirror').innerHTML = ComponentModels.diagram({
+        width: 240, height: 245,
+        title: 'Simple current mirror. Q1 has its base tied to its collector and carries Iref. Q2 shares its base and emitter nodes and carries Iout.',
+        parts: [
+            { key: 'npn', x: 85, y: 150, label: 'Q1', labelPos: 'left', mirror: true },
+            { key: 'npn', x: 155, y: 150, label: 'Q2', labelPos: 'right' },
+            { key: 'port', x: 70, y: 25, rotate: 270, label: 'Iref', labelPos: 'right' },
+            { key: 'port', x: 170, y: 25, rotate: 270, label: 'Iout', labelPos: 'right' },
+            { key: 'ground', x: 120, y: 225 }
+        ],
+        wires: [
+            [[70,40],[70,115]], [[170,40],[170,115]], [[110,150],[130,150]], [[120,150],[120,100],[70,100]],
+            [[70,185],[70,205],[170,205],[170,185]], [[120,205],[120,215]]
+        ],
+        dots: [[120,150], [70,100], [120,205]],
+        arrows: [{ x: 70, y: 70, dir: 'S' }, { x: 170, y: 70, dir: 'S' }]
+    });
 
     // 2. Wilson Current Mirror (3 BJTs)
-    const container2 = document.getElementById('sch-wilson-mirror');
-    if (container2) {
-        const sch = Schematic.create(container2, { width: 240, height: 230 });
-
-        // Wilson mirror (3 BJTs), consistent with the build table below:
-        // - Input node: Q2 collector + Q3 base (Iref injected here)
-        // - Base node: Q1 C=B + Q2 base + Q3 emitter
-        // - Output node: Q3 collector (Iout drawn here)
-        // Layout: two stacked transistors on the right (Q3 above Q2), one on the left (Q1).
-
-        const topY = 12;
-        const gndY = 220;
-
-        // Device positions (terminal-first)
-        const q1X = 60, q1Y = 170;       // Q1 reference (left)
-        const q2X = 170, q2Y = 170;      // Q2 mirror (right, bottom)
-        const q3X = q2X, q3Y = 80;       // Q3 feedback (right, top)
-
-        const q1 = Schematic.npnTerminals(q1X, q1Y, false);
-        const q2 = Schematic.npnTerminals(q2X, q2Y, false);
-        const q3 = Schematic.npnTerminals(q3X, q3Y, false);
-
-        // Devices
-        sch.npn(q1X, q1Y, { label: 'Q1', circle: false });
-        sch.npn(q2X, q2Y, { label: null, circle: false });
-        sch.text(q2.collector.x + 30, q2.collector.y + 10, 'Q2', { size: 11, bold: true, anchor: 'start' });
-        sch.npn(q3X, q3Y, { label: null, circle: false });
-        sch.text(q3.base.x - 40, q3.base.y - 20, 'Q3', { size: 11, bold: true, anchor: 'end' });
-
-        // Input node (Iref): Q2 collector + Q3 base (route to the right of Q3 body)
-        const inX = q2.collector.x + 15;
-        const routeY = q3.collector.y - 20;
-        const routeX = q3.base.x - 20;
-        sch.nodeLabel(inX, topY, 'Iref');
-        sch.wire([[inX, topY], [inX, routeY]]);
-        sch.dot(inX, routeY);
-        sch.wire([[q2.collector.x, q2.collector.y], [inX, q2.collector.y]]);
-        sch.wire([[inX, routeY], [inX, q2.collector.y]]);
-        sch.wire([[inX, routeY], [routeX, routeY], [routeX, q3.base.y], [q3.base.x, q3.base.y]]);
-        sch.dot(q2.collector.x, q2.collector.y);
-
-        // Output node (Iout): Q3 collector
-        const outX = q3.collector.x + 40;
-        sch.nodeLabel(outX, topY, 'Iout', { dx: 10, dy: -10, anchor: 'start' });
-        sch.wire([[q3.collector.x, q3.collector.y], [outX, q3.collector.y]]);
-        sch.wire([[outX, q3.collector.y], [outX, topY]]);
-        sch.dot(q3.collector.x, q3.collector.y);
-
-        // Base node: Q1 C=B + Q2 base + Q3 emitter
-        const baseRouteX = q2.base.x - 20;
-        sch.wire([[q1.collector.x, q1.collector.y], [baseRouteX, q1.collector.y]]);
-        sch.wire([[baseRouteX, q1.collector.y], [baseRouteX, q2.base.y]]);
-        sch.wire([[baseRouteX, q2.base.y], [q2.base.x, q2.base.y]]);
-        sch.dot(q1.collector.x, q1.collector.y);
-
-        // Q3's emitter runs left, above Q2's collector. At the collector's height
-        // it would lie on the input wire and short the mirror.
-        sch.wire([[q3.emitter.x, q3.emitter.y], [baseRouteX, q3.emitter.y], [baseRouteX, q1.collector.y]]);
-        sch.dot(baseRouteX, q1.collector.y);
-
-        // Q1 diode-connected (collector to base) - left-side routing
-        const diodeX = q1.base.x - 15;
-        sch.wire([[q1.base.x, q1.base.y], [diodeX, q1.base.y]]);
-        sch.wire([[diodeX, q1.base.y], [diodeX, q1.collector.y]]);
-        sch.wire([[diodeX, q1.collector.y], [q1.collector.x, q1.collector.y]]);
-        sch.dot(diodeX, q1.base.y);
-
-        // Emitters of Q1 and Q2 to ground
-        sch.wire([[q1.emitter.x, q1.emitter.y], [q1.emitter.x, gndY]]);
-        sch.wire([[q2.emitter.x, q2.emitter.y], [q2.emitter.x, gndY]]);
-        sch.wire([[q1.emitter.x, gndY], [q2.emitter.x, gndY]]);
-        sch.ground((q1.emitter.x + q2.emitter.x) / 2, gndY);
-
-        sch.finalize();
-    }
+    document.getElementById('sch-wilson-mirror').innerHTML = ComponentModels.diagram({
+        width: 260, height: 340,
+        title: 'Wilson current mirror. Iref enters the collector of Q2 and the base of Q3. Iout enters the collector of Q3. The emitter of Q3 feeds Q1, whose base is tied to its collector and to the base of Q2.',
+        parts: [
+            { key: 'npn', x: 175, y: 245, label: 'Q1', labelPos: 'right' },
+            { key: 'npn', x: 85, y: 245, label: 'Q2', labelPos: 'left', mirror: true },
+            { key: 'npn', x: 175, y: 140, label: 'Q3', labelPos: 'right' },
+            { key: 'port', x: 70, y: 25, rotate: 270, label: 'Iref', labelPos: 'right' },
+            { key: 'port', x: 190, y: 25, rotate: 270, label: 'Iout', labelPos: 'right' },
+            { key: 'ground', x: 130, y: 320 }
+        ],
+        wires: [
+            [[70,40],[70,210]], [[70,140],[150,140]], [[190,40],[190,105]], [[190,175],[190,210]],
+            [[110,245],[150,245]], [[130,245],[130,192],[190,192]], [[70,280],[70,300],[190,300],[190,280]],
+            [[130,300],[130,310]]
+        ],
+        dots: [[70,140], [130,245], [190,192], [130,300]],
+        arrows: [{ x: 70, y: 80, dir: 'S' }, { x: 190, y: 72, dir: 'S' }]
+    });
 
     // 3. Cascode Current Mirror (4 BJTs)
-    const container3 = document.getElementById('sch-cascode-mirror');
-    if (container3) {
-        const sch = Schematic.create(container3, { width: 200, height: 220 });
-
-        // Self-biased cascode mirror (4 BJTs), consistent with the build table below:
-        // - Q1/Q2: bottom mirror devices (Q1 diode-connected)
-        // - Q3/Q4: cascode devices (Q3 diode-connected sets Vcb for Q4 base)
-
-        const topY = 30;
-        const gndY = 205;
-        const botY = 160;
-        const casY = 80;
-        const leftX = 60;
-        const rightX = 140;
-
-        // Terminals
-        const q1 = Schematic.npnTerminals(leftX, botY, false);
-        const q2 = Schematic.npnTerminals(rightX, botY, false);
-        const q3 = Schematic.npnTerminals(leftX, casY, false);
-        const q4 = Schematic.npnTerminals(rightX, casY, false);
-
-        // Devices (top then bottom for readability)
-        sch.npn(leftX, casY, { label: 'Q3', circle: false });
-        sch.npn(rightX, casY, { label: 'Q4', circle: false });
-        sch.npn(leftX, botY, { label: 'Q1', circle: false });
-        sch.npn(rightX, botY, { label: 'Q2', circle: false });
-
-        // Iref node at top of Q3 collector (Vcb node)
-        sch.nodeLabel(q3.collector.x, topY, 'Iref');
-        sch.wire([[q3.collector.x, topY], [q3.collector.x, q3.collector.y]]);
-        sch.dot(q3.collector.x, q3.collector.y);
-
-        // Iout node at top of Q4 collector
-        sch.nodeLabel(q4.collector.x, topY, 'Iout');
-        sch.wire([[q4.collector.x, topY], [q4.collector.x, q4.collector.y]]);
-        sch.dot(q4.collector.x, q4.collector.y);
-
-        // Stack connections (explicit wires so validation doesn't flag unconnected pins)
-        sch.wire([[q3.emitter.x, q3.emitter.y], [q1.collector.x, q1.collector.y]]);
-        sch.wire([[q4.emitter.x, q4.emitter.y], [q2.collector.x, q2.collector.y]]);
-        sch.dot(q1.collector.x, q1.collector.y);
-        sch.dot(q2.collector.x, q2.collector.y);
-
-        // Mirror base bus (ref2): Q1 base to Q2 base (route above bodies)
-        const baseBusY = q1.base.y - 40;
-        sch.wire([[q1.base.x, q1.base.y], [q1.base.x, baseBusY]]);
-        sch.wire([[q1.base.x, baseBusY], [q2.base.x, baseBusY]]);
-        sch.wire([[q2.base.x, baseBusY], [q2.base.x, q2.base.y]]);
-        sch.dot(q1.base.x, q1.base.y);
-
-        // Q1 diode-connected (collector to base) - left routing
-        const diodeX = q1.base.x - 15;
-        sch.wire([[q1.base.x, q1.base.y], [diodeX, q1.base.y]]);
-        sch.wire([[diodeX, q1.base.y], [diodeX, q1.collector.y]]);
-        sch.wire([[diodeX, q1.collector.y], [q1.collector.x, q1.collector.y]]);
-        sch.dot(diodeX, q1.base.y);
-
-        // Q3 diode-connected (collector to base) -> generates Vcb bias
-        const casDiodeX = q3.base.x - 15;
-        sch.wire([[q3.base.x, q3.base.y], [casDiodeX, q3.base.y]]);
-        sch.wire([[casDiodeX, q3.base.y], [casDiodeX, q3.collector.y]]);
-        sch.wire([[casDiodeX, q3.collector.y], [q3.collector.x, q3.collector.y]]);
-        sch.dot(casDiodeX, q3.base.y);
-
-        // Cascode bias bus: Q3 base node to Q4 base node (clear keepouts)
-        const biasBusY = q3.base.y - 40;
-        sch.wire([[q3.base.x, q3.base.y], [q3.base.x, biasBusY]]);
-        sch.wire([[q3.base.x, biasBusY], [q4.base.x, biasBusY]]);
-        sch.wire([[q4.base.x, biasBusY], [q4.base.x, q4.base.y]]);
-        sch.dot(q4.base.x, q4.base.y);
-
-        // Emitters (Q1/Q2) to ground
-        sch.wire([[q1.emitter.x, q1.emitter.y], [q1.emitter.x, gndY]]);
-        sch.wire([[q2.emitter.x, q2.emitter.y], [q2.emitter.x, gndY]]);
-        sch.wire([[q1.emitter.x, gndY], [q2.emitter.x, gndY]]);
-        sch.ground((q1.emitter.x + q2.emitter.x) / 2, gndY);
-
-        sch.finalize();
-    }
+    document.getElementById('sch-cascode-mirror').innerHTML = ComponentModels.diagram({
+        width: 240, height: 340,
+        title: 'Cascode current mirror. Q1 and Q2 form a simple mirror. Q3 and Q4 are stacked on top. Q4 holds the collector of Q2 nearly constant.',
+        parts: [
+            { key: 'npn', x: 85, y: 140, label: 'Q3', labelPos: 'left', mirror: true },
+            { key: 'npn', x: 155, y: 140, label: 'Q4', labelPos: 'right' },
+            { key: 'npn', x: 85, y: 245, label: 'Q1', labelPos: 'left', mirror: true },
+            { key: 'npn', x: 155, y: 245, label: 'Q2', labelPos: 'right' },
+            { key: 'port', x: 70, y: 25, rotate: 270, label: 'Iref', labelPos: 'right' },
+            { key: 'port', x: 170, y: 25, rotate: 270, label: 'Iout', labelPos: 'right' },
+            { key: 'ground', x: 120, y: 320 }
+        ],
+        wires: [
+            [[70,40],[70,105]], [[170,40],[170,105]], [[70,175],[70,210]], [[170,175],[170,210]],
+            [[110,140],[130,140]], [[120,140],[120,90],[70,90]], [[110,245],[130,245]], [[120,245],[120,195],[70,195]],
+            [[70,280],[70,300],[170,300],[170,280]], [[120,300],[120,310]]
+        ],
+        dots: [[120,140], [70,90], [120,245], [70,195], [120,300]],
+        arrows: [{ x: 70, y: 65, dir: 'S' }, { x: 170, y: 65, dir: 'S' }]
+    });
 
     // 4. Wilson Mirror Detail (with feedback annotation)
-    const container4 = document.getElementById('sch-wilson-detail');
-    if (container4) {
-        const sch = Schematic.create(container4, { width: 320, height: 280 });
-
-        // Wilson mirror (same topology as above but larger with feedback annotation)
-        // Layout: two stacked transistors on the right (Q3 above Q2), one on the left (Q1).
-        const topY = 30;
-        const gndY = 240;
-
-        // Place devices (terminal-first)
-        const q1X = 90, q1Y = 190;   // Q1 diode-connected reference device (left)
-        const q2X = 210, q2Y = 190;  // Q2 mirror device (right, bottom)
-        const q3X = q2X, q3Y = 100;  // Q3 Wilson transistor (right, top)
-
-        const q1 = Schematic.npnTerminals(q1X, q1Y, false);
-        const q2 = Schematic.npnTerminals(q2X, q2Y, false);
-        const q3 = Schematic.npnTerminals(q3X, q3Y, false);
-
-        // Devices
-        sch.npn(q1X, q1Y, { label: 'Q1', circle: false });
-        sch.npn(q2X, q2Y, { label: 'Q2', circle: false });
-        sch.npn(q3X, q3Y, { label: null, circle: false });
-        sch.text(q3.base.x - 45, q3.base.y - 20, 'Q3', { size: 11, bold: true, anchor: 'end' });
-
-        // Input node (Iref): Q2 collector connects to Q3 base
-        const inX = q2.collector.x + 15;
-        const routeY = q3.collector.y - 20;
-        const routeX = q3.base.x - 20;
-        sch.nodeLabel(inX, topY, 'Iref', { dx: -12, dy: -12, anchor: 'end' });
-        sch.wire([[inX, topY], [inX, routeY]]);
-        sch.dot(inX, routeY);
-        sch.wire([[q2.collector.x, q2.collector.y], [inX, q2.collector.y]]);
-        sch.wire([[inX, routeY], [inX, q2.collector.y]]);
-        sch.wire([[inX, routeY], [routeX, routeY], [routeX, q3.base.y], [q3.base.x, q3.base.y]]);
-        sch.dot(q2.collector.x, q2.collector.y);
-
-        // Output node (Iout): Q3 collector (route right to avoid Iref crossing)
-        const outX = q2.collector.x + 40;
-        sch.nodeLabel(outX, topY, 'Iout', { dx: 12, dy: -12, anchor: 'start' });
-        sch.wire([[q3.collector.x, q3.collector.y], [outX, q3.collector.y]]);
-        sch.wire([[outX, q3.collector.y], [outX, topY]]);
-        sch.dot(q3.collector.x, q3.collector.y);
-
-        // Base node: Q1 C=B + Q2 base + Q3 emitter
-        const baseRouteX = q2.base.x - 20;
-        sch.wire([[q1.collector.x, q1.collector.y], [baseRouteX, q1.collector.y]]);
-        sch.wire([[baseRouteX, q1.collector.y], [baseRouteX, q2.base.y]]);
-        sch.wire([[baseRouteX, q2.base.y], [q2.base.x, q2.base.y]]);
-        sch.dot(q1.collector.x, q1.collector.y);
-
-        // Q3's emitter runs left, above Q2's collector. At the collector's height
-        // it would lie on the input wire and short the mirror.
-        sch.wire([[q3.emitter.x, q3.emitter.y], [baseRouteX, q3.emitter.y], [baseRouteX, q1.collector.y]]);
-        sch.dot(baseRouteX, q1.collector.y);
-
-        // Q1 diode-connected (collector to base) - left-side routing
-        const diodeX = q1.base.x - 15;
-        sch.wire([[q1.base.x, q1.base.y], [diodeX, q1.base.y]]);
-        sch.wire([[diodeX, q1.base.y], [diodeX, q1.collector.y]]);
-        sch.wire([[diodeX, q1.collector.y], [q1.collector.x, q1.collector.y]]);
-        sch.dot(diodeX, q1.base.y);
-
-        // Emitters of Q1 and Q2 to ground
-        sch.wire([[q1.emitter.x, q1.emitter.y], [q1.emitter.x, gndY]]);
-        sch.wire([[q2.emitter.x, q2.emitter.y], [q2.emitter.x, gndY]]);
-        sch.wire([[q1.emitter.x, gndY], [q2.emitter.x, gndY]]);
-        sch.ground((q1.emitter.x + q2.emitter.x) / 2, gndY);
-
-        // Feedback annotation (text label)
-        sch.text(baseRouteX - 8, q3.emitter.y + 4, 'Feedback', { anchor: 'end' });
-
-        sch.finalize();
-    }
+    document.getElementById('sch-wilson-detail').innerHTML = ComponentModels.diagram({
+        width: 260, height: 340,
+        title: 'Wilson current mirror with its feedback path. The current of Q3 passes through Q1. Q2 mirrors it and compares it with Iref at the base of Q3.',
+        parts: [
+            { key: 'npn', x: 175, y: 245, label: 'Q1', labelPos: 'right' },
+            { key: 'npn', x: 85, y: 245, label: 'Q2', labelPos: 'left', mirror: true },
+            { key: 'npn', x: 175, y: 140, label: 'Q3', labelPos: 'right' },
+            { key: 'port', x: 70, y: 25, rotate: 270, label: 'Iref', labelPos: 'right' },
+            { key: 'port', x: 190, y: 25, rotate: 270, label: 'Iout', labelPos: 'right' },
+            { key: 'ground', x: 130, y: 320 }
+        ],
+        wires: [
+            [[70,40],[70,210]], [[70,140],[150,140]], [[190,40],[190,105]], [[190,175],[190,210]],
+            [[110,245],[150,245]], [[130,245],[130,192],[190,192]], [[70,280],[70,300],[190,300],[190,280]],
+            [[130,300],[130,310]]
+        ],
+        dots: [[70,140], [130,245], [190,192], [130,300]],
+        arrows: [{ x: 70, y: 80, dir: 'S' }, { x: 190, y: 72, dir: 'S' }],
+        texts: [{ x: 160, y: 186, text: 'feedback', size: 11 }]
+    });
 })();
 
 // ============================================

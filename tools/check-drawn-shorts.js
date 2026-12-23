@@ -12,7 +12,7 @@
  * check passed.
  *
  * This renders each lesson, reads the nets back from the wires as drawn, and
- * checks four things, in both drawing formats:
+ * checks six things, in both drawing formats:
  *
  *   1. No bipolar transistor has its emitter wired to its base or collector.
  *      Either leaves it doing nothing, and it is what a short looks like.
@@ -23,6 +23,12 @@
  *   4. A circuit redrawn from the older format as component models is listed
  *      under "moved", with the exact connections of every panel that replaced
  *      it. That is the only way out of the older list.
+ *   5. No op amp or comparator has its two inputs joined, and no two-pin part
+ *      has both ends on one net. The instrumentation amplifier in 02-02 ran
+ *      both of U3's inputs down one line for as long as it was published. No
+ *      two contacts of a changeover switch are joined either.
+ *   6. No switch, when it closes, joins the two ends of a battery or voltage
+ *      source. The balancer in 15-02 was drawn with S2 across Cell 2.
  *
  * Wires join where one ends on another, where they overlap, or where a dot
  * marks a crossing. A crossing with no dot is not a connection.
@@ -39,42 +45,9 @@ const path = require('path');
 process.chdir(path.dirname(__dirname));
 const { render, targets } = require('./test-diagram-geometry');
 const { checkDrawings } = require('./check-diagram-nets');
+const { netsOf, partsOf, paths } = require('./drawn-circuit');
 
-const TOL = 1.5;
-
-/** Is point p on segment a-b, within a line width? */
-function on(p, a, b) {
-    const dx = b[0] - a[0], dy = b[1] - a[1], len2 = dx * dx + dy * dy || 1;
-    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2));
-    return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy) <= TOL;
-}
-
-/** The net at a point of a drawn figure, or null where nothing is drawn. */
-function netsOf(figure) {
-    const wires = figure.spec ? figure.spec.wires
-        : figure.wires.map(w => w.getAttribute('points').split(' ').map(p => p.split(',').map(Number)));
-    const dots = figure.spec ? figure.spec.dots || []
-        : [...figure.nodeRegistry.nodes.values()].filter(n => n.types.has('junction')).map(n => [n.x, n.y]);
-    const segs = wires.flatMap((w, k) => w.slice(1).map((p, i) => ({ k, a: w[i], b: p })));
-    const parent = wires.map((_, k) => k);
-    const root = k => parent[k] === k ? k : (parent[k] = root(parent[k]));
-    segs.forEach((s, i) => segs.slice(i + 1).forEach(t => {
-        // Overlapping wires always have an end of one lying on the other.
-        if ([s.a, s.b].some(p => on(p, t.a, t.b)) || [t.a, t.b].some(p => on(p, s.a, s.b)) ||
-            dots.some(d => on(d, s.a, s.b) && on(d, t.a, t.b))) parent[root(s.k)] = root(t.k);
-    }));
-    return ({ x, y }) => {
-        const s = segs.find(g => on([x, y], g.a, g.b));
-        return s ? root(s.k) : null;
-    };
-}
-
-/** A component model's parts, with the pin positions its own symbol reports. */
-const { ComponentModels } = render('lessons/module-12/lesson-01.html', undefined, true).context;
-const placed = spec => spec.parts.map(p => ({ ...p, type: p.key, terminals: ComponentModels.draw(p.key, p).pins }));
-
-const bipolar = figure => (figure.spec ? placed(figure.spec) : figure.components || [])
-    .filter(c => /^(npn|pnp)$/.test(c.type) && c.terminals);
+const bipolar = figure => partsOf(figure).filter(c => /^(npn|pnp)$/.test(c.type) && c.terminals);
 
 function shorted(figure) {
     const net = netsOf(figure);
@@ -82,6 +55,23 @@ function shorted(figure) {
         const e = net(q.terminals.emitter);
         return e !== null && (e === net(q.terminals.base) || e === net(q.terminals.collector));
     });
+}
+
+const pair = p => { const t = p.terminals || {}, k = Object.keys(t); return t.in_pos && t.in_neg ? [t.in_pos, t.in_neg] : k.length === 2 ? [t[k[0]], t[k[1]]] : null; };
+/** The pins of a part that must not share a net: a pair, or every two contacts of a changeover switch. */
+const apart = p => { const t = p.terminals || {}; return p.type === 'switch_spdt' ? [[t.common, t.no], [t.common, t.nc], [t.no, t.nc]] : pair(p) ? [pair(p)] : []; };
+/** Parts that a wire bypasses: op amps with joined inputs, two-pin parts with both ends on one net, joined contacts. */
+function bypassed(figure) {
+    const net = netsOf(figure);
+    return partsOf(figure).filter(p => apart(p).some(([a, b]) => { const n = net(a); return n !== null && n === net(b); }));
+}
+
+/** Switches that would short a battery or a voltage source as soon as they close. */
+function shorting(figure) {
+    const net = netsOf(figure), all = partsOf(figure);
+    const sources = all.filter(p => /^(battery|vsource|acsource)$/.test(p.type)).map(p => [net(p.terminals.plus), net(p.terminals.minus)]);
+    const closes = p => { const t = p.terminals; return p.type === 'switch_spdt' ? [[t.common, t.no], [t.common, t.nc]] : p.type === 'switch_spst' ? [[t.a, t.b]] : []; };
+    return all.filter(p => closes(p).some(([a, b]) => { const m = net(a), n = net(b); return m !== null && n !== null && sources.some(([u, v]) => (u === m && v === n) || (u === n && v === m)); }));
 }
 
 /** Pins grouped by net, e.g. "Q1.b Q1.c Q2.b Q3.e | Q1.e Q2.e | ...". */
@@ -92,17 +82,6 @@ function connections(figure, names) {
         assert.notEqual(n, null, `${names[i]} ${pin} is not wired`);
         groups.set(n, (groups.get(n) || []).concat(`${names[i]}.${pin[0]}`));
     }));
-    return [...groups.values()].map(g => g.sort().join(' ')).sort().join(' | ');
-}
-
-/** Every pin of a component model grouped by net, e.g. "RE.a npn.emitter | ...". */
-function paths(figure) {
-    const net = netsOf(figure), groups = new Map();
-    for (const p of placed(figure.spec)) for (const [pin, at] of Object.entries(p.terminals)) {
-        const n = net(at), name = `${(p.label || p.key).split(' ')[0]}.${pin}`;
-        const key = n === null ? 'open ' + name : n;
-        groups.set(key, (groups.get(key) || []).concat(n === null ? key : name));
-    }
     return [...groups.values()].map(g => g.sort().join(' ')).sort().join(' | ');
 }
 
@@ -158,7 +137,8 @@ function walk(dir, out = []) {
 
 const failures = [];
 const inspected = new Set(), found = new Map();
-let drawings = 0, transistors = 0, models = 0, modelBJTs = 0;
+let drawings = 0, transistors = 0, models = 0, modelBJTs = 0, pairs = 0, switches = 0;
+const amps = { older: 0, component: 0 };
 for (const file of walk('lessons')) {
     const { figures } = render(file, undefined, true);
     for (const [id, figure] of figures) {
@@ -175,6 +155,12 @@ for (const file of walk('lessons')) {
             drawings++;
             transistors += count;
         }
+        for (const p of partsOf(figure)) {
+            if (/^switch_/.test(p.type)) switches++;
+            if (apart(p).length) { pairs++; if (p.terminals.in_pos) amps[figure.spec ? 'component' : 'older']++; }
+        }
+        for (const p of shorting(figure)) failures.push(`${file} #${id}: closing the switch at ${p.x},${p.y}${p.label ? ` (${p.label})` : ''} shorts a source`);
+        for (const p of bypassed(figure)) failures.push(`${file} #${id}: ${p.terminals.in_pos ? 'the two inputs of the ' + p.type : p.type === 'switch_spdt' ? 'two contacts of the ' + p.type : 'both ends of the ' + p.type} at ${p.x},${p.y}${p.label ? ` (${p.label})` : ''} are one net`);
         for (const q of shorted(figure)) failures.push(`${file} #${id}: the transistor at ${q.x},${q.y}${q.label ? ` (${q.label})` : ''} has its emitter wired to its own base or collector`);
     }
     if (file === MIRRORS) for (const [id, [names, want]] of Object.entries(expected)) {
@@ -188,23 +174,47 @@ for (const [file, ids] of Object.entries(targets)) for (const id of ids) {
     assert(inspected.has(file+'#'+id), 'no short check for '+file+'#'+id);
 }
 failures.push(...census(found));
-assert(inspected.size >= 427 && transistors+modelBJTs >= 150,
+assert(inspected.size >= 428 && transistors+modelBJTs >= 153,
     `swept only ${inspected.size} drawings and ${transistors+modelBJTs} transistors`);
 // A transistor may leave the older format only through a named, traced move.
 const moved = Object.values(register.moved).reduce((sum, m) => sum + m.transistors, 0);
-assert(drawings > 0 && transistors + moved > 75 && models > 0 && modelBJTs >= 89,
+assert(drawings > 0 && transistors + moved > 75 && models > 0 && modelBJTs >= 147,
     'incomplete transistor coverage across schematic renderers');
+assert(pairs >= 1472 && switches >= 19 && amps.older >= 39 && amps.component >= 94,
+    `only ${pairs} parts, ${switches} switches, ${amps.older} older and ${amps.component} component op amps were checked for a bypass`);
 if (failures.length) {
     console.log(`FAIL - ${failures.length} faults in how drawings are joined:`);
     failures.forEach(f => console.log('  ' + f));
     process.exit(1);
 }
 
-// The check has to notice the defect it was written for: an overlap on Q2's collector.
-const figure = render(MIRRORS).figures.get('sch-wilson-mirror');
-const [, q2, q3] = bipolar(figure).map(q => q.terminals);
-figure.wire([[q2.base.x, q2.base.y], [q2.base.x, q2.collector.y], [q2.collector.x + 10, q2.collector.y], [q2.collector.x + 10, q3.emitter.y]]);
-assert.equal(shorted(figure).length > 0, true, 'the original short was not detected');
+// The check has to notice the defect it was written for: Q3's emitter drawn to
+// the base node along a line that crosses Q2's collector lead.
+const wilson = found.get(MIRRORS + '#sch-wilson-mirror').spec;
+const [, q2, q3] = bipolar({ spec: wilson }).map(q => q.terminals);
+const overlap = [[q3.emitter.x, q3.emitter.y], [q3.emitter.x, q2.collector.y - 10], [q2.collector.x, q2.collector.y - 10]];
+const original = { spec: { ...wilson, wires: [...wilson.wires, overlap] } };
+assert.equal(shorted(original).length > 0, true, 'the original short was not detected');
+
+// So does the op amp short it was extended for, and a wire across a resistor.
+const first = (type, format) => {
+    for (const file of ['lessons/module-02/lesson-02.html', 'lessons/module-01/lesson-02.html']) for (const [, f] of render(file, undefined, true).figures)
+        if (!!f.spec === format && !bypassed(f).length) { const p = partsOf(f).find(q => q.type === type); if (p) return [f, p]; }
+    assert.fail(`no ${type} to test with`);
+};
+for (const [type, format] of [['opamp', true], ['resistor', true], ['opamp', false], ['resistor', false]]) {
+    const [f, p] = first(type, format), [a, b] = pair(p), wire = [[a.x, a.y], [b.x, b.y]];
+    const bad = format ? { spec: { ...f.spec, wires: [...f.spec.wires, wire] } }
+        : { components: f.components, nodeRegistry: f.nodeRegistry, wires: [...f.wires, { getAttribute: () => wire.map(q => q.join(',')).join(' ') }] };
+    assert(bypassed(bad).some(q => q.x === p.x && q.y === p.y), `a wire across a ${type} was not detected`);
+}
+
+// The balancer: a switch across a cell, and a wire that joins two contacts.
+const balancer = render('lessons/module-15/lesson-02.html', undefined, true).figures.get('bal-active').spec;
+const cell = partsOf({ spec: balancer }).find(p => p.type === 'battery').terminals, s1 = partsOf({ spec: balancer }).find(p => p.type === 'switch_spdt').terminals;
+const across = { key: 'switch_spst', x: cell.plus.x - 60, y: (cell.plus.y + cell.minus.y) / 2, rotate: 90 };
+assert.equal(shorting({ spec: { ...balancer, parts: [...balancer.parts, across], wires: [...balancer.wires, [[across.x, cell.plus.y], [cell.plus.x, cell.plus.y]], [[across.x, cell.minus.y], [cell.minus.x, cell.minus.y]]] } }).length, 1, 'a switch across a cell was not detected');
+assert.equal(bypassed({ spec: { ...balancer, wires: [...balancer.wires, [[s1.no.x, s1.no.y], [s1.nc.x, s1.nc.y]]] } }).some(p => p.type === 'switch_spdt'), true, 'joined switch contacts were not detected');
 
 // It also has to notice a transistor that goes missing from any named drawing,
 // and a missing or shorted one in each panel that replaced an older drawing.
@@ -235,5 +245,6 @@ for (const move of Object.values(register.moved)) for (const panel of Object.key
 }
 
 console.log(`PASS - ${transistors+modelBJTs} transistors in ${drawings+models} drawings (${models} component models), none shorted by a wire; the mirrors are wired as they should be. ` +
+    `No wire bypasses any of ${pairs} two-pin parts, op amps and changeover switches (${amps.older + amps.component} op amps), and none of ${switches} switches shorts a source. ` +
     `All ${named.length} named transistor drawings matched, ${transistors} transistors in the older format and ${moved} moved. ` +
     `Self-test: ${named.length} missing drawings and ${shorts} shorts refused.`);

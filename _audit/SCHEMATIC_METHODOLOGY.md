@@ -129,7 +129,7 @@ This repo supports two ways to render schematics in lessons:
 
 1. **Factory circuits (recommended):** call a named circuit factory on `AD.Schematic`:
    ```js
-   AD.Schematic.wienBridgeOscillator(containerEl, { r: '10k', c: '10n' });
+   AD.Schematic.phaseShiftOscillator(containerEl, { r: '10k', c: '10n' });
    ```
 2. **Legacy builder API:** create an ad-hoc schematic and render it as SVG:
    ```js

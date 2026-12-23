@@ -28,8 +28,10 @@ has(0,[[127,244],[95,244],[95,187]]);
 has(0,[[187,113],[232,113],[232,70]]);
 has(0,[[187,211],[232,211],[232,254]]);
 assert.equal(d[1].parts.filter(p=>p.key==='resistor'&&p.label==='R').length,4);
-has(1,[[212,49],[250,49],[250,121]]);
-has(1,[[134,202],[134,217]]);
+// The difference stage, pin by pin: Y drives the minus input, X the plus input, each through its own R.
+let nth=0;
+const named=d[1].parts.map(p=>p.key==='resistor'?{...p,label:['Ry','Rx','Rf','Rg'][nth++]}:p);
+assert.equal(require('./drawn-circuit').paths({spec:{...d[1],parts:named}}),'OUT.a Rf.b opamp.out | Rf.a Ry.b opamp.in_neg | Rg.a Rx.b opamp.in_pos | Rg.b ground.gnd | Rx.a X.a | Ry.a Y.a | open opamp.vcc | open opamp.vee');
 for (const [,id,min,max,,start] of controls) {
     for (const v of [min,max,start]) {
         values[id]=+v;

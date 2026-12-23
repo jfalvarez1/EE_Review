@@ -77,6 +77,7 @@
         <p>For an inverting Schmitt trigger with positive feedback:</p>
 
         <div id="schmitt-schematic" style="display: flex; justify-content: center; margin: 1rem 0;"></div>
+        <p class="fig-note">The triangle marked C is the comparator. Its output can only pull down to ground, so R<sub>pull</sub> pulls V<sub>out</sub> up to V<sub>CC</sub>. This is called an open-collector output. R<sub>fb</sub> feeds part of the output back to the + input. This positive feedback makes the two thresholds.</p>
 
         <div class="kv">
             <div class="box">
@@ -87,6 +88,7 @@
             <div class="box">
                 <div class="k">Center Voltage</div>
                 <div class="v mono">V<sub>center</sub> = V<sub>ref</sub></div>
+                <div class="v" style="font-size:12px;color:var(--muted)">Exact when V<sub>ref</sub> is the middle of the output swing. R<sub>fb</sub> pulls the center slightly toward that middle.</div>
             </div>
         </div>
 
@@ -130,7 +132,7 @@
             </tr>
             <tr>
                 <td>Output</td>
-                <td>Analog (rail-to-rail)</td>
+                <td>Analog (stops a volt or more short of each supply)</td>
                 <td>Digital (open-collector/push-pull)</td>
             </tr>
             <tr>
@@ -164,14 +166,15 @@
         sharing a name is one wire.</p>
 
         <p><strong>Schmitt Trigger</strong></p>
+        <p>The build uses 1 kΩ and 49 kΩ instead of the 10 kΩ and 100 kΩ in the drawing. This makes the gap between the thresholds smaller, about 94 mV.</p>
 
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
                 <tbody>
                     <tr><td class="mono">XCOMP</td><td>Block (LM311)</td><td><span class="mono">LM311</span></td><td>pins <span class="mono">in</span>, <span class="mono">ref</span>, <span class="mono">out</span>, ground</td></tr>
-                    <tr><td class="mono">R1</td><td>Resistor</td><td>49&nbsp;k&Omega;</td><td>between <span class="mono">out</span> and <span class="mono">ref</span></td></tr>
-                    <tr><td class="mono">R2</td><td>Resistor</td><td>1&nbsp;k&Omega;</td><td>between <span class="mono">ref</span> and <span class="mono">vref</span></td></tr>
+                    <tr><td class="mono">R1 (R<sub>fb</sub>)</td><td>Resistor</td><td>49&nbsp;k&Omega;</td><td>between <span class="mono">out</span> and <span class="mono">ref</span></td></tr>
+                    <tr><td class="mono">R2 (R<sub>lower</sub>)</td><td>Resistor</td><td>1&nbsp;k&Omega;</td><td>between <span class="mono">ref</span> and <span class="mono">vref</span></td></tr>
                     <tr><td class="mono">RPULL</td><td>Resistor</td><td>4.70&nbsp;k&Omega;</td><td>between <span class="mono">out</span> and <span class="mono">vcc</span></td></tr>
                     <tr><td class="mono">VCC</td><td>Voltage source</td><td>5&nbsp;V DC</td><td>from <span class="mono">vcc</span> to ground</td></tr>
                     <tr><td class="mono">VREF</td><td>Voltage source</td><td>2.50&nbsp;V DC</td><td>from <span class="mono">vref</span> to ground</td></tr>
@@ -207,89 +210,25 @@
     const Schematic = AD.Schematic;
 
     // ===== Schmitt Trigger Schematic =====
-    (function() {
-        const container = document.getElementById('schmitt-schematic');
-        if (!container) return;
-
-        const sch = Schematic.create(container, { width: 450, height: 200 });
-
-        // Comparator (draw as triangle)
-        const cmpX = 250, cmpY = 100;
-
-        // Draw comparator triangle manually
-        const triSize = 50;
-        sch.opamp(cmpX, cmpY, { label: null });
-        sch.text(cmpX + 70, cmpY - 20, 'CMP', { size: 11, bold: true, anchor: 'start' });
-        const cmp = Schematic.opampTerminals(cmpX, cmpY);
-
-        // R1 input resistor
-        const r1X = 80, r1Y = cmp.invInput.y;
-        sch.resistor(r1X, r1Y, 'horizontal', { label: 'R1', value: '10k' });
-        const r1 = Schematic.resistorTerminals(r1X, r1Y, 'horizontal');
-
-        // Vin label - wire must reach label position
-        const cmpVinX = r1.start.x - 15;
-        sch.nodeLabel(cmpVinX, r1.start.y, 'Vin');
-        sch.wire([[cmpVinX, r1.start.y], [r1.start.x, r1.start.y]]);
-
-        // Wire from R1 to inverting input
-        // Junction point where feedback connects to input
-        const junctionX = r1.end.x + 20;
-        sch.wire([[r1.end.x, r1.end.y], [cmp.invInput.x, r1.end.y]]);
-        // Junction where R2 feedback taps off
-        sch.junction(junctionX, r1.end.y);
-
-        // Pull-up resistor (for open-collector output) - place it further right
-        // Position resistor so its END terminal aligns with output level
-        const rpullX = cmp.output.x + 55;  // Further right to avoid R2 feedback wire
-        const rpullY = cmp.output.y - 50;  // end will be at cmp.output.y
-        sch.resistor(rpullX, rpullY, 'vertical', { label: 'Rpull' });
-        sch.text(rpullX - 30, rpullY + 12, '4.7k', { size: 10, color: AD.TEK_COLORS ? AD.TEK_COLORS.ch2 : undefined, anchor: 'end' });
-        const rpull = Schematic.resistorTerminals(rpullX, rpullY, 'vertical');
-        // Vcc label - wire must reach label
-        const vccLabelY = rpull.start.y - 8;
-        sch.wire([[rpull.start.x, rpull.start.y], [rpull.start.x, vccLabelY]]);
-        sch.nodeLabel(rpull.start.x, vccLabelY, 'Vcc');
-
-        // Positive feedback: R2 from output to junction
-        const r2Y = r1.end.y - 50;
-        sch.resistor(cmpX - 10, r2Y, 'horizontal', { color: 'rgba(52, 211, 153, 0.9)' });
-        sch.text(cmpX - 35, r2Y - 20, 'R2', { size: 11, bold: true, anchor: 'end', color: 'rgba(52, 211, 153, 0.9)' });
-        sch.text(cmpX + 25, r2Y - 34, '100k', { size: 10, color: 'rgba(52, 211, 153, 0.9)' });
-        const r2 = Schematic.resistorTerminals(cmpX - 10, r2Y, 'horizontal');
-
-        sch.wire([[junctionX, r1.end.y], [junctionX, r2Y]]);
-        sch.wire([[junctionX, r2Y], [r2.start.x, r2Y]]);
-        // R2 output side - route to output junction at (cmp.output.x + 30)
-        const fbJunctionX = cmp.output.x + 30;
-        sch.wire([[r2.end.x, r2Y], [fbJunctionX, r2Y]]);
-        sch.wire([[fbJunctionX, r2Y], [fbJunctionX, cmp.output.y]]);
-        sch.wire([[cmp.output.x, cmp.output.y], [fbJunctionX, cmp.output.y]]);
-        // Junction at output node
-        sch.junction(fbJunctionX, cmp.output.y);
-
-        // Wire from output junction to Rpull (now at different X)
-        sch.wire([[fbJunctionX, cmp.output.y], [rpull.end.x, cmp.output.y]]);
-        sch.wire([[rpull.end.x, cmp.output.y], [rpull.end.x, rpull.end.y]]);
-
-        // Vout label - wire must reach label position
-        const cmpVoutX = rpull.end.x + 20;
-        sch.wire([[rpull.end.x, cmp.output.y], [cmpVoutX, cmp.output.y]]);
-        sch.nodeLabel(cmpVoutX, cmp.output.y, 'Vout', { dx: 12, dy: -12, anchor: 'start' });
-        sch.junction(rpull.end.x, cmp.output.y);
-
-        // Non-inverting input to Vref - wire must reach label
-        const vrefX = cmp.nonInvInput.x - 40;
-        sch.wire([[cmp.nonInvInput.x, cmp.nonInvInput.y], [vrefX, cmp.nonInvInput.y]]);
-        sch.nodeLabel(vrefX, cmp.nonInvInput.y, 'Vref');
-
-        // Annotations
-        sch.text(225, 185, 'Positive feedback creates hysteresis', {
-            fontSize: '10px', textAnchor: 'middle', color: 'rgba(52, 211, 153, 0.8)'
-        });
-
-        sch.finalize();
-    })();
+    document.getElementById('schmitt-schematic').innerHTML = ComponentModels.diagram({
+        width: 344, height: 260,
+        title: 'Inverting Schmitt trigger. Vin drives the inverting input. Rfb feeds the output back to the non-inverting input, and Rlower ties that input to Vref. Rpull pulls the open-collector output up to VCC.',
+        parts: [
+            { key: 'port', x: 30, y: 130, rotate: 180, label: 'Vin', labelPos: 'top', labelDy: 10 },
+            { key: 'comparator', x: 180, y: 140, label: 'U1', labelPos: 'none' },
+            { key: 'vcc', x: 265, y: 30, label: 'VCC', labelPos: 'right' },
+            { key: 'resistor', x: 265, y: 85, rotate: 90, label: 'Rpull', value: '4.7 kΩ', labelPos: 'left' },
+            { key: 'port', x: 30, y: 215, rotate: 180, label: 'Vref', labelPos: 'top', labelDy: 10 },
+            { key: 'resistor', x: 85, y: 215, label: 'Rlower', value: '10 kΩ', labelPos: 'bottom' },
+            { key: 'resistor', x: 195, y: 215, label: 'Rfb', value: '100 kΩ', labelPos: 'bottom' },
+            { key: 'port', x: 325, y: 140, label: 'Vout', labelPos: 'top', labelDy: 10 }
+        ],
+        wires: [
+            [[45,130],[145,130]], [[145,150],[130,150],[130,215]], [[45,215],[60,215]], [[110,215],[170,215]],
+            [[220,215],[265,215],[265,110]], [[265,40],[265,60]], [[215,140],[310,140]]
+        ],
+        dots: [[130,215], [265,140]]
+    });
 
     const canvas = document.getElementById('cmp-canvas');
     const ctx = canvas.getContext('2d');
@@ -453,7 +392,7 @@
         items: [
             'Know never to use op-amp as comparator (slow recovery)',
             'Understand hysteresis prevents noise glitches',
-            'Calculate Vhyst = Vswing × R1/(R1+R2)',
+            'Calculate Vhyst = Vswing × Rlower/(Rfb+Rlower)',
             'Calculate VTH = Vref + Vhyst/2, VTL = Vref - Vhyst/2',
             'Size hysteresis > noise peak-to-peak',
             'Recognize open-collector vs push-pull outputs',
@@ -528,8 +467,8 @@
         {
             id: 'C3-4-L3a',
             type: 'numeric',
-            question: '<span class="difficulty">Level 3</span> A Schmitt trigger has 5V output swing and uses R1=1kΩ, R2=100kΩ in the positive feedback. What is the hysteresis voltage?',
-            hint: 'Vhyst = Vswing × R1/(R1+R2)',
+            question: '<span class="difficulty">Level 3</span> A Schmitt trigger has 5V output swing and uses Rlower=1kΩ, Rfb=100kΩ in the positive feedback. What is the hysteresis voltage?',
+            hint: 'Vhyst = Vswing × Rlower/(Rlower+Rfb)',
             expected: 49.5,
             tolerance: 0.05,
             unit: 'mV',
@@ -539,13 +478,13 @@
         {
             id: 'C3-4-L3b',
             type: 'numeric',
-            question: '<span class="difficulty">Level 3</span> Design: You need 100mV hysteresis with 3.3V output swing. If R2 = 33kΩ, what R1 is needed?',
-            hint: 'Rearrange: R1 = (Vhyst × R2)/(Vswing - Vhyst)',
+            question: '<span class="difficulty">Level 3</span> Design: You need 100mV hysteresis with 3.3V output swing. If Rfb = 33kΩ, what Rlower is needed?',
+            hint: 'Rearrange: Rlower = (Vhyst × Rfb)/(Vswing - Vhyst)',
             expected: 1.03,
             tolerance: 0.05,
             unit: 'kΩ',
-            solution: 'R1 = (0.1V × 33kΩ)/(3.3V - 0.1V) = 3.3kΩ/3.2 = 1.03kΩ (use 1kΩ)',
-            explanation: 'For small hysteresis, R1 << R2, so the approximation R1 ≈ Vhyst × R2/Vswing works well.'
+            solution: 'Rlower = (0.1V × 33kΩ)/(3.3V - 0.1V) = 3.3kΩ/3.2 = 1.03kΩ (use 1kΩ)',
+            explanation: 'For small hysteresis, Rlower << Rfb, so the approximation Rlower ≈ Vhyst × Rfb/Vswing works well.'
         },
         // Level 3: Noise immunity
         {

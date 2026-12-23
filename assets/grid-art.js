@@ -389,7 +389,7 @@
     // The reader can start on any lesson. Use the very same symbols as its diagrams.
     const meanings = {
         port: ['Continuation', 'The hollow ring leads to the named circuit beyond this view.'],
-        breaker: ['Circuit breaker', 'The slashed square can interrupt a fault. The slash alone gives no switch position.'],
+        breaker: ['Circuit breaker', 'The square is a switch that can interrupt a fault. A slash across it means closed, so current can flow. An empty square means open.'],
         xfmr_2w: ['Power transformer', 'Two overlapping circles link AC circuits, usually at different voltages.'],
         busbar: ['Bus', 'The thick bar joins circuits at a common electrical node.'],
         fuse: ['Fuse', 'The link melts to break the circuit on sufficient overcurrent.'],

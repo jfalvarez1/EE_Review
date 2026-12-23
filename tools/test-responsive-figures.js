@@ -30,4 +30,8 @@ for (const [width,boxes] of [
     }
     if(boxes===letters)assert.equal(JSON.stringify(output),old,'do not shift readable labels');
 }
+// The page may recolor, resize and wrap a drawing, but it may not add shapes to
+// it. A rule that put a bar on every VCC label drew 31 stray lines.
+const made = [...fs.readFileSync('assets/schematic-normalize.js','utf8').matchAll(/createElementNS\(([^)]*)\)/g)].map(m=>m[1].replace(/\s/g,''));
+assert.deepEqual([...new Set(made)],["SVG_NS,'tspan'"],'the normalizer adds shapes to drawings');
 console.log('PASS - narrow panels, crowded captions, long labels and repeat layout.');

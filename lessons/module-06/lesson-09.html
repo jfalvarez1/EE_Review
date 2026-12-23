@@ -34,11 +34,11 @@
         <div class="schematic-compare">
             <div>
                 <div class="schematic-container" id="sch-m5l7-simple"></div>
-                <p class="muted" style="margin-top: 0.75rem;">Simple NMOS current mirror: M1 is diode-connected; M2 mirrors the current into the output node.</p>
+                <p class="muted" style="margin-top: 0.75rem;">Simple NMOS current mirror. M1 is diode-connected, so its gate is wired to its drain. M2 has the same gate voltage, so it draws nearly the same current. Both currents flow from the terminals at the top down to ground.</p>
             </div>
             <div>
                 <div class="schematic-container" id="sch-m5l7-cascode"></div>
-                <p class="muted" style="margin-top: 0.75rem;">Cascode mirror: adds two devices to boost output resistance, at the cost of higher required V<sub>out</sub>.</p>
+                <p class="muted" style="margin-top: 0.75rem;">Cascode mirror. M3 and M4 sit on top of M1 and M2. They raise the output resistance but need a higher V<sub>out</sub>. The gates of M1 and M2 connect to the drain of M3. Both points marked Vb connect to the same bias voltage.</p>
             </div>
         </div>
     </div>
@@ -115,7 +115,7 @@
                     <tr><td class="mono">M1</td><td>Transistor (MOSFET)</td><td><span class="mono">NMOS, &lambda; = 0.02</span></td><td>drain <span class="mono">nref1</span>, gate <span class="mono">nref1</span>, source ground</td></tr>
                     <tr><td class="mono">M2</td><td>Transistor (MOSFET)</td><td><span class="mono">NMOS, &lambda; = 0.02</span></td><td>drain <span class="mono">nout1</span>, gate <span class="mono">nref1</span>, source ground</td></tr>
                     <tr><td class="mono">RLOAD1</td><td>Resistor</td><td>20&nbsp;k&Omega;</td><td>between <span class="mono">vdd</span> and <span class="mono">nout1</span></td></tr>
-                    <tr><td colspan="4"><strong>Cascode mirror (external Vb)</strong></td></tr>
+                    <tr><td colspan="4"><strong>Cascode mirror (external Vb).</strong> M1C to M4C are M1 to M4 in the drawing.</td></tr>
                     <tr><td class="mono">IREF2</td><td>Current source</td><td>200&nbsp;&micro;A DC</td><td>from <span class="mono">vdd</span> to <span class="mono">nref2</span></td></tr>
                     <tr><td class="mono">VBIAS</td><td>Voltage source</td><td>1.30&nbsp;V &mdash; V<sub>GS</sub> + 2V<sub>OV</sub></td><td>from <span class="mono">vb</span> to ground</td></tr>
                     <tr><td class="mono">M1C</td><td>Transistor (MOSFET)</td><td><span class="mono">NMOS, W/L = 90, &lambda; = 0.02</span></td><td>drain <span class="mono">n1</span>, gate <span class="mono">nref2</span>, source ground</td></tr>
@@ -155,124 +155,43 @@
     const S = AD.Schematic;
 
     // ===== SCHEMATICS =====
-    function drawSimpleMirror() {
-        const container = document.getElementById('sch-m5l7-simple');
-        if (!container) return;
-
-        const sch = S.create(container, { width: 360, height: 240 });
-
-        const topY = 25;
-        const gndY = 215;
-        const mosY = 145;
-        const x1 = 120;
-        const x2 = 260;
-
-        const m1 = S.nmosTerminals(x1, mosY, false);
-        const m2 = S.nmosTerminals(x2, mosY, false);
-
-        sch.nmos(x1, mosY, { label: 'M1', showType: true });
-        sch.nmos(x2, mosY, { label: 'M2', showType: true });
-
-        // Sources to ground
-        sch.wire([[m1.source.x, m1.source.y], [m1.source.x, gndY]]);
-        sch.wire([[m2.source.x, m2.source.y], [m2.source.x, gndY]]);
-        sch.wire([[m1.source.x, gndY], [m2.source.x, gndY]]);
-        sch.ground((m1.source.x + m2.source.x) / 2, gndY);
-
-        // Shared gate node
-        sch.wire([[m1.gate.x, m1.gate.y], [m2.gate.x, m2.gate.y]]);
-        sch.dot(m1.gate.x, m1.gate.y);
-        sch.dot(m2.gate.x, m2.gate.y);
-
-        // Reference drain up to Iref, with a branch for diode-connection
-        const refBranchY = m1.drain.y - 15;
-        sch.wire([[m1.drain.x, m1.drain.y], [m1.drain.x, refBranchY], [m1.drain.x, topY]]);
-        sch.nodeLabel(m1.drain.x, topY, 'Iref');
-        sch.dot(m1.drain.x, refBranchY);
-
-        // Diode-connect M1 (drain-to-gate)
-        sch.wire([[m1.drain.x, refBranchY], [m1.gate.x, refBranchY], [m1.gate.x, m1.gate.y]]);
-        sch.dot(m1.gate.x, refBranchY);
-
-        // Output drain up to Iout
-        sch.wire([[m2.drain.x, m2.drain.y], [m2.drain.x, topY]]);
-        sch.nodeLabel(m2.drain.x, topY, 'Iout');
-
-        sch.finalize();
-    }
-
-    function drawCascodeMirror() {
-        const container = document.getElementById('sch-m5l7-cascode');
-        if (!container) return;
-
-        const sch = S.create(container, { width: 360, height: 240 });
-
-        const topY = 25;
-        const gndY = 215;
-        const topMosY = 90;
-        const botMosY = 180;
-        const x1 = 125;
-        const x2 = 265;
-
-        const m1 = S.nmosTerminals(x1, botMosY, false); // reference (bottom)
-        const m2 = S.nmosTerminals(x2, botMosY, false); // output (bottom)
-        const m3 = S.nmosTerminals(x1, topMosY, false); // reference cascode (top)
-        const m4 = S.nmosTerminals(x2, topMosY, false); // output cascode (top)
-
-        sch.nmos(x1, botMosY, { label: 'M1', showType: true });
-        sch.nmos(x2, botMosY, { label: 'M2', showType: true });
-        sch.nmos(x1, topMosY, { label: 'M3', showType: true });
-        sch.nmos(x2, topMosY, { label: 'M4', showType: true });
-
-        // Bottom sources to ground rail
-        sch.wire([[m1.source.x, m1.source.y], [m1.source.x, gndY]]);
-        sch.wire([[m2.source.x, m2.source.y], [m2.source.x, gndY]]);
-        sch.wire([[m1.source.x, gndY], [m2.source.x, gndY]]);
-        sch.ground((m1.source.x + m2.source.x) / 2, gndY);
-
-        // Stack connections (top source to bottom drain) - explicit wires to avoid "coincident pin" unconnected errors
-        sch.wire([[m3.source.x, m3.source.y], [m1.drain.x, m1.drain.y]]);
-        sch.wire([[m4.source.x, m4.source.y], [m2.drain.x, m2.drain.y]]);
-        sch.dot(m1.drain.x, m1.drain.y);
-        sch.dot(m2.drain.x, m2.drain.y);
-
-        // Shared mirror gate (M1/M2)
-        const gateBusY = m1.gate.y;
-        sch.wire([[m1.gate.x, gateBusY], [m2.gate.x, gateBusY]]);
-        sch.dot(m1.gate.x, gateBusY);
-        sch.dot(m2.gate.x, gateBusY);
-
-        // The reference is diode-connected THROUGH the cascode: the M1/M2 gate
-        // bus comes from M3's DRAIN, not M1's. Tying it to M1's drain instead
-        // leaves the top of the reference branch connected to nothing but an
-        // ideal current source, so no finite voltage there carries Iref and the
-        // node runs away - 149 V in both solvers before this was corrected.
-        const refTapY = topY + 20;
-        const refBusX = (x1 + x2) / 2;
-        sch.wire([[m3.drain.x, refTapY], [refBusX, refTapY], [refBusX, gateBusY]]);
-        sch.dot(m3.drain.x, refTapY);
-        sch.dot(refBusX, gateBusY);
-
-        // Cascode gate bias (Vb) to M3/M4 gates
-        const vbY = m3.gate.y;
-        const vbLeftX = 35;
-        sch.wire([[m3.gate.x, vbY], [m4.gate.x, vbY]]);
-        sch.wire([[vbLeftX, vbY], [m3.gate.x, vbY]]);
-        sch.nodeLabel(vbLeftX, vbY, 'Vb');
-        sch.dot(m3.gate.x, vbY);
-        sch.dot(m4.gate.x, vbY);
-
-        // Top drains to Iref / Iout
-        sch.wire([[m3.drain.x, m3.drain.y], [m3.drain.x, topY]]);
-        sch.nodeLabel(m3.drain.x, topY, 'Iref');
-        sch.wire([[m4.drain.x, m4.drain.y], [m4.drain.x, topY]]);
-        sch.nodeLabel(m4.drain.x, topY, 'Iout');
-
-        sch.finalize();
-    }
-
-    drawSimpleMirror();
-    drawCascodeMirror();
+    document.getElementById('sch-m5l7-simple').innerHTML = ComponentModels.diagram({
+        width: 320, height: 235,
+        title: 'Simple NMOS current mirror. M1 is diode-connected. M2 copies its gate voltage.',
+        parts: [
+            { key: 'port', x: 85, y: 22, rotate: 270, label: 'Iref', labelPos: 'right' },
+            { key: 'nmos', x: 100, y: 130, mirror: true, label: 'M1', labelPos: 'left' },
+            { key: 'port', x: 235, y: 22, rotate: 270, label: 'Iout', labelPos: 'right' },
+            { key: 'nmos', x: 220, y: 130, label: 'M2', labelPos: 'right' },
+            { key: 'ground', x: 160, y: 210 }
+        ],
+        wires: [
+            [[85,37],[85,95]], [[125,130],[195,130]], [[85,75],[160,75],[160,130]], [[235,37],[235,95]],
+            [[85,165],[85,185],[235,185],[235,165]], [[160,185],[160,200]]
+        ],
+        dots: [[85,75], [160,130], [160,185]]
+    });
+    document.getElementById('sch-m5l7-cascode').innerHTML = ComponentModels.diagram({
+        width: 360, height: 305,
+        title: 'NMOS cascode mirror. M3 and M4 sit on top of M1 and M2. Vb biases both upper gates.',
+        parts: [
+            { key: 'port', x: 125, y: 22, rotate: 270, label: 'Iref', labelPos: 'right' },
+            { key: 'port', x: 235, y: 22, rotate: 270, label: 'Iout', labelPos: 'right' },
+            { key: 'nmos', x: 110, y: 110, label: 'M3', labelPos: 'right' },
+            { key: 'nmos', x: 250, y: 110, mirror: true, label: 'M4', labelPos: 'left' },
+            { key: 'nmos', x: 140, y: 195, mirror: true, label: 'M1', labelPos: 'left' },
+            { key: 'nmos', x: 220, y: 195, label: 'M2', labelPos: 'right' },
+            { key: 'port', x: 28, y: 110, rotate: 180, label: 'Vb', labelPos: 'top', labelDy: 10 },
+            { key: 'port', x: 332, y: 110, label: 'Vb', labelPos: 'top', labelDy: 10 },
+            { key: 'ground', x: 180, y: 275 }
+        ],
+        wires: [
+            [[125,37],[125,75]], [[235,37],[235,75]], [[43,110],[85,110]], [[275,110],[317,110]],
+            [[125,145],[125,160]], [[235,145],[235,160]], [[125,55],[180,55],[180,195]], [[165,195],[195,195]],
+            [[125,230],[125,250],[235,250],[235,230]], [[180,250],[180,265]]
+        ],
+        dots: [[125,55], [180,195], [180,250]]
+    });
 
     // ===== CALCULATOR =====
     const idEl = document.getElementById('m5l7-id');

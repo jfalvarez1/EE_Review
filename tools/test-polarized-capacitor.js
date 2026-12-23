@@ -98,7 +98,7 @@ for (const file of lessons) {
 }
 assert.ok(checked >= 7, `only ${checked} polarized capacitors found`);
 // Lesson 14-12 sizes its bulk capacitor by electrolytic tolerance.
-const bulk = circuit(render('lessons/module-14/lesson-12.html', undefined, true), 'dis-diagram').part('C_bulk');
+const bulk = circuit(render('lessons/module-14/lesson-12.html', undefined, true), 'dis-diagram').part('Cbulk');
 assert.equal(bulk.key, 'capacitor_pol', '14-12 draws its electrolytic with the plain symbol');
 
 // It has to notice one that is turned round.

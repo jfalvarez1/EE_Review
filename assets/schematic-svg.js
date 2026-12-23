@@ -32,6 +32,13 @@ function enhancementFet(x, y, dir, pType, compact = false, separateBody = false)
     return {lines, arrow: `M ${tip} ${y} L ${base} ${y-4} L ${base} ${y+4} Z`};
 }
 
+/** Path of a filled arrowhead lying on the line from (x0, y0) toward (x1, y1), its tip `at` units along. */
+function arrowPathOn(x0, y0, x1, y1, at) {
+    const L = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / L, uy = (y1 - y0) / L;
+    const bx = x0 + ux * (at - 8), by = y0 + uy * (at - 8), r = v => Math.round(v * 100) / 100;
+    return `M ${r(x0 + ux * at)} ${r(y0 + uy * at)} L ${r(bx - uy * 4)} ${r(by + ux * 4)} L ${r(bx + uy * 4)} ${r(by - ux * 4)} Z`;
+}
+
 const SchematicLib = (() => {
     // ===== CONSTANTS =====
     const GRID = 5;           // Base grid unit (5px) - per methodology v2.2
@@ -853,6 +860,7 @@ const SchematicLib = (() => {
          */
         inductor(x, y, orient = 'horizontal', options = {}) {
             const { label, value, color = COLORS.component } = options;
+            this.recordTwoPin('inductor', x, y, orient, ['a', 'b'], label);
             const g = group({ stroke: color, strokeWidth: LINE_WIDTH, fill: 'none' });
 
             const terminals = (orient === 'vertical')
@@ -915,6 +923,7 @@ const SchematicLib = (() => {
          */
         crystal(x, y, orient = 'horizontal', options = {}) {
             const { label, value, color = COLORS.component } = options;
+            this.recordTwoPin('crystal', x, y, orient, ['a', 'b'], label);
             const g = group({ stroke: color, strokeWidth: LINE_WIDTH, fill: 'none' });
 
             const terminals = (orient === 'vertical')
@@ -1248,25 +1257,7 @@ const SchematicLib = (() => {
             g.appendChild(elem('line', { x1: x + 20 * dir, y1: y + 20, x2: x + 20 * dir, y2: y + 30 }));
 
             // Arrow on emitter (pointing AWAY from base for NPN - current flows OUT)
-            // LARGE clear triangular arrowhead - tip points OUTWARD toward emitter terminal
-            // Arrow is positioned on the emitter diagonal line
-            //
-            // For non-flipped: emitter goes from (x, y+8) to (x+20, y+20), arrow points RIGHT
-            // For flipped: emitter goes from (x, y+8) to (x-20, y+20), arrow points LEFT
-            //
-            // Triangle shape: tip at front, flat back edge
-            //     ___
-            //    |   \
-            //    |    > tip (points outward)
-            //    |___/
-            //
-            const tipX = x + 16 * dir;  // Tip position along emitter
-            const tipY = y + 17;
-            const backX = x + 6 * dir;  // Back of arrow (toward junction)
-            // Large triangle: 10px long, 10px tall
-            const arrowPath = flip
-                ? `M ${tipX} ${tipY} L ${backX} ${tipY - 5} L ${backX} ${tipY + 5} Z`  // tip LEFT
-                : `M ${tipX} ${tipY} L ${backX} ${tipY - 5} L ${backX} ${tipY + 5} Z`; // tip RIGHT
+            const arrowPath = arrowPathOn(x, y + 8, x + 20 * dir, y + 20, 20);
             g.appendChild(elem('path', { d: arrowPath, fill: color, stroke: 'none' }));
 
             // Optional circle
@@ -1345,12 +1336,7 @@ const SchematicLib = (() => {
             g.appendChild(elem('line', { x1: x + 20 * dir, y1: y - 20, x2: x + 20 * dir, y2: y - 30 }));
 
             // Arrow on emitter (pointing TOWARD base for PNP - current flows IN)
-            // 4-point kite shape with tip pointing toward junction
-            const ax = x + 6 * dir;
-            const ay = y - 10;
-            const arrowPath = flip
-                ? `M ${ax} ${ay} l 4 -4 l 0 6 l -6 -1 z`
-                : `M ${ax} ${ay} l -4 -4 l 0 6 l 6 -1 z`;
+            const arrowPath = arrowPathOn(x + 20 * dir, y - 20, x, y - 8, 21);
             g.appendChild(elem('path', { d: arrowPath, fill: color, stroke: 'none' }));
 
             if (circle) {
@@ -1440,6 +1426,7 @@ const SchematicLib = (() => {
             // Register terminal pins for connectivity validation
             {
                 const t = Schematic.nmosTerminals(x, y, flip);
+                this.components.push({ type: 'nmos', x, y, label, terminals: t });
                 this.nodeRegistry.register(t.gate.x, t.gate.y, null, 'pin');
                 this.nodeRegistry.register(t.drain.x, t.drain.y, null, 'pin');
                 this.nodeRegistry.register(t.source.x, t.source.y, null, 'pin');
@@ -1487,6 +1474,7 @@ const SchematicLib = (() => {
             // Register terminal pins for connectivity validation
             {
                 const t = Schematic.pmosTerminals(x, y, flip);
+                this.components.push({ type: 'pmos', x, y, label, terminals: t });
                 this.nodeRegistry.register(t.gate.x, t.gate.y, null, 'pin');
                 this.nodeRegistry.register(t.source.x, t.source.y, null, 'pin');
                 this.nodeRegistry.register(t.drain.x, t.drain.y, null, 'pin');
@@ -1496,11 +1484,19 @@ const SchematicLib = (() => {
             return this;
         }
 
+        /** Note where each end of a two-pin part is, so a check can read the circuit back. */
+        recordTwoPin(type, x, y, orient, names, label, flip = false) {
+            const ends = [{ x, y }, orient === 'vertical' ? { x, y: y + 50 } : { x: x + 50, y }];
+            if (flip) ends.reverse();
+            this.components.push({ type, x, y, orient, label, terminals: { [names[0]]: ends[0], [names[1]]: ends[1] } });
+        }
+
         /**
          * Draw a diode
          */
         diode(x, y, orient = 'horizontal', options = {}) {
             const { label, color = COLORS.component, flip = false } = options;
+            this.recordTwoPin('diode', x, y, orient, ['anode', 'cathode'], label, flip);
             const g = group({ stroke: color, strokeWidth: LINE_WIDTH, fill: 'none' });
             if (flip) g.setAttribute('transform', orient === 'vertical' ? `rotate(180 ${x} ${y+25})` : `rotate(180 ${x+25} ${y})`);
 
@@ -1566,6 +1562,7 @@ const SchematicLib = (() => {
          */
         zener(x, y, orient = 'horizontal', options = {}) {
             const { label, value, color = COLORS.component } = options;
+            this.recordTwoPin('zener', x, y, orient, ['anode', 'cathode'], label);
             const g = group({ stroke: color, strokeWidth: LINE_WIDTH, fill: 'none' });
 
             const terminals = (orient === 'vertical')
@@ -1574,7 +1571,7 @@ const SchematicLib = (() => {
 
             if (orient === 'horizontal') {
                 g.appendChild(elem('line', { x1: x, y1: y, x2: x + 15, y2: y }));
-                g.appendChild(elem('line', { x1: x + 35, y1: y, x2: x + 50, y2: y }));
+                g.appendChild(elem('line', { x1: x + 30, y1: y, x2: x + 50, y2: y }));
                 g.appendChild(elem('path', {
                     d: `M ${x + 15} ${y - 10} L ${x + 15} ${y + 10} L ${x + 30} ${y} Z`,
                     fill: 'none'
@@ -1591,7 +1588,7 @@ const SchematicLib = (() => {
                 // Lead from top
                 g.appendChild(elem('line', { x1: x, y1: y, x2: x, y2: y + 15 }));
                 // Lead to bottom
-                g.appendChild(elem('line', { x1: x, y1: y + 35, x2: x, y2: y + 50 }));
+                g.appendChild(elem('line', { x1: x, y1: y + 30, x2: x, y2: y + 50 }));
                 // Triangle (anode pointing down)
                 g.appendChild(elem('path', {
                     d: `M ${x - 10} ${y + 15} L ${x + 10} ${y + 15} L ${x} ${y + 30} Z`,
@@ -1636,6 +1633,7 @@ const SchematicLib = (() => {
          * Draw an LED
          */
         led(x, y, orient = 'horizontal', options = {}) {
+            if (orient !== 'horizontal') throw new Error('led is only drawn horizontal');
             const { label, color = COLORS.component } = options;
             // Draw diode first
             this.diode(x, y, orient, { color });
@@ -1643,12 +1641,10 @@ const SchematicLib = (() => {
             const g = group({ stroke: color, strokeWidth: 1, fill: 'none' });
 
             // Add arrows indicating light emission
-            if (orient === 'horizontal') {
-                g.appendChild(elem('line', { x1: x + 22, y1: y - 15, x2: x + 28, y2: y - 22 }));
-                g.appendChild(elem('path', { d: `M ${x + 28} ${y - 22} l -3 1 l 1 3 z`, fill: color }));
-                g.appendChild(elem('line', { x1: x + 28, y1: y - 13, x2: x + 34, y2: y - 20 }));
-                g.appendChild(elem('path', { d: `M ${x + 34} ${y - 20} l -3 1 l 1 3 z`, fill: color }));
-            }
+            g.appendChild(elem('line', { x1: x + 22, y1: y - 15, x2: x + 28, y2: y - 22 }));
+            g.appendChild(elem('path', { d: `M ${x + 28} ${y - 22} l -3 1 l 1 3 z`, fill: color }));
+            g.appendChild(elem('line', { x1: x + 28, y1: y - 13, x2: x + 34, y2: y - 20 }));
+            g.appendChild(elem('path', { d: `M ${x + 34} ${y - 20} l -3 1 l 1 3 z`, fill: color }));
 
             if (label) this.text(x + 25, y + 18, label, { size: 11, color: COLORS.value });
 
@@ -1692,6 +1688,7 @@ const SchematicLib = (() => {
                 this.nodeRegistry.register(t.invInput.x, t.invInput.y, null, 'pin');
                 this.nodeRegistry.register(t.nonInvInput.x, t.nonInvInput.y, null, 'pin');
                 this.nodeRegistry.register(t.output.x, t.output.y, null, 'pin');
+                this.components.push({ type: 'opamp', x, y, label, terminals: { in_neg: t.invInput, in_pos: t.nonInvInput, out: t.output } });
             }
 
             if (label) {
@@ -1712,6 +1709,7 @@ const SchematicLib = (() => {
          */
         ground(x, y, options = {}) {
             const { color = COLORS.ground, type = 'earth' } = options;
+            this.components.push({ type: 'ground', x, y, terminals: { gnd: { x, y } } });
             const g = group({ stroke: color, strokeWidth: LINE_WIDTH, fill: 'none' });
 
             // Treat ground symbols as connection nodes (often used like net labels).
@@ -1744,6 +1742,7 @@ const SchematicLib = (() => {
          */
         vcc(x, y, options = {}) {
             const { label = 'VCC', color = COLORS.vcc } = options;
+            this.components.push({ type: 'vcc', x, y, label, terminals: { vcc: { x, y } } });
             const g = group({ stroke: color, strokeWidth: LINE_WIDTH, fill: 'none' });
 
             // Treat supply rails as connection nodes (often used like net labels).
@@ -1790,6 +1789,7 @@ const SchematicLib = (() => {
          */
         voltageSource(x, y, orient = 'vertical', options = {}) {
             const { label, value, color = COLORS.component } = options;
+            this.recordTwoPin('vsource', x, y, orient, ['plus', 'minus'], label);
             const g = group({ stroke: color, strokeWidth: LINE_WIDTH, fill: 'none' });
 
             const terminals = (orient === 'vertical')
@@ -1846,7 +1846,9 @@ const SchematicLib = (() => {
          * Draw a current source
          */
         currentSource(x, y, orient = 'vertical', options = {}) {
+            if (orient !== 'vertical') throw new Error('currentSource is only drawn vertical');
             const { label, value, color = COLORS.component } = options;
+            this.recordTwoPin('isource', x, y, orient, ['out', 'in'], label, options.direction === 'down');
             const g = group({ stroke: color, strokeWidth: LINE_WIDTH, fill: 'none' });
 
             const terminals = (orient === 'vertical')
@@ -1891,6 +1893,7 @@ const SchematicLib = (() => {
          */
         acSource(x, y, orient = 'vertical', options = {}) {
             const { label, value, color = COLORS.component } = options;
+            this.recordTwoPin('acsource', x, y, orient, ['plus', 'minus'], label);
             const g = group({ stroke: color, strokeWidth: LINE_WIDTH, fill: 'none' });
 
             const terminals = (orient === 'vertical')
@@ -2795,113 +2798,6 @@ const SchematicLib = (() => {
     }
 
     /**
-     * Two-stage CE-CE Amplifier
-     */
-    function twoStageCE(container, options = {}) {
-        const {
-            width = 600, height = 400,
-            rc1 = '10k', re1 = '2.2k', rc2 = '10k', re2 = '2.2k'
-        } = options;
-
-        const sch = new Schematic(container, { width, height });
-
-        // Title
-        sch.text(300, 12, 'Two-Stage CE Amplifier',
-            { size: 14, bold: true });
-
-        // Layout constants
-        const vccY = 45;
-        const gndY = 320;
-        const q1X = 120;   // Stage 1 transistor position
-        const q2X = 380;   // Stage 2 transistor position
-        const qY = 170;    // Both transistors at same Y
-
-        // Get terminal positions
-        const q1 = Schematic.npnTerminals(q1X, qY, false);
-        const q2 = Schematic.npnTerminals(q2X, qY, false);
-
-        // VCC rail
-        sch.vcc(250, vccY, { label: 'VCC = 12V' });
-        sch.wire([[q1.collector.x, vccY], [q2.collector.x, vccY]]);
-
-        // Stage 1: RC1 (collector resistor)
-        const rc1Top = vccY + 10;
-        sch.resistor(q1.collector.x, rc1Top, 'vertical', { label: 'RC1', value: rc1 });
-        sch.wire([[q1.collector.x, vccY], [q1.collector.x, rc1Top]]);
-        sch.wire([[q1.collector.x, rc1Top + 50], [q1.collector.x, q1.collector.y]]);
-        const q1CollectorNode = rc1Top + 50;
-
-        // Stage 1: Q1 transistor
-        sch.npn(q1X, qY, { label: 'Q1', circle: false });
-
-        // Stage 1: RE1 (emitter resistor)
-        const re1Top = q1.emitter.y + 10;
-        sch.resistor(q1.emitter.x, re1Top, 'vertical', { label: 'RE1', value: re1 });
-        sch.wire([[q1.emitter.x, q1.emitter.y], [q1.emitter.x, re1Top]]);
-        sch.wire([[q1.emitter.x, re1Top + 50], [q1.emitter.x, gndY]]);
-
-        // Stage 2: RC2 (collector resistor)
-        sch.resistor(q2.collector.x, rc1Top, 'vertical', { label: 'RC2', value: rc2 });
-        sch.wire([[q2.collector.x, vccY], [q2.collector.x, rc1Top]]);
-        sch.wire([[q2.collector.x, rc1Top + 50], [q2.collector.x, q2.collector.y]]);
-        const q2CollectorNode = rc1Top + 50;
-
-        // Stage 2: Q2 transistor
-        sch.npn(q2X, qY, { label: 'Q2', circle: false });
-
-        // Stage 2: RE2 (emitter resistor)
-        sch.resistor(q2.emitter.x, re1Top, 'vertical', { label: 'RE2', value: re2 });
-        sch.wire([[q2.emitter.x, q2.emitter.y], [q2.emitter.x, re1Top]]);
-        sch.wire([[q2.emitter.x, re1Top + 50], [q2.emitter.x, gndY]]);
-
-        // Interstage coupling capacitor (Q1 collector to Q2 base)
-        const couplingY = q1CollectorNode;
-        sch.dot(q1.collector.x, couplingY);
-        sch.capacitor(q1.collector.x + 30, couplingY, 'horizontal', { label: 'C', value: '1µ' });
-        sch.wire([[q1.collector.x, couplingY], [q1.collector.x + 30, couplingY]]);
-
-        // Bias resistor RB for Q2 (from VCC)
-        const rbX = (q1.collector.x + q2.base.x) / 2 + 30;
-        sch.resistor(rbX, vccY + 15, 'vertical', { label: 'RB', value: '100k' });
-        sch.wire([[rbX, vccY], [rbX, vccY + 15]]);
-
-        // RB bottom connects to Q2 base node
-        const biasNodeY = vccY + 65;
-        sch.wire([[rbX, biasNodeY], [rbX, q2.base.y]]);
-        sch.wire([[rbX, q2.base.y], [q2.base.x, q2.base.y]]);
-        sch.dot(rbX, q2.base.y);
-
-        // Coupling capacitor output to Q2 base via the bias node
-        sch.wire([[q1.collector.x + 80, couplingY], [rbX, couplingY]]);
-        sch.wire([[rbX, couplingY], [rbX, q2.base.y]]);
-
-        // Input - wire connects from label (no gap!)
-        const vinX = q1.base.x - 50;
-        sch.nodeLabel(vinX, q1.base.y, 'Vin');
-        sch.wire([[vinX, q1.base.y], [q1.base.x, q1.base.y]]);
-
-        // Output capacitor
-        sch.dot(q2.collector.x, q2CollectorNode);
-        sch.capacitor(q2.collector.x + 30, q2CollectorNode, 'horizontal', { label: 'Cout', value: '10µ' });
-        sch.wire([[q2.collector.x, q2CollectorNode], [q2.collector.x + 30, q2CollectorNode]]);
-        // Wire from capacitor output (x+80) to Vout label
-        const coutEndX = q2.collector.x + 80;
-        const voutX = q2.collector.x + 95;
-        sch.wire([[coutEndX, q2CollectorNode], [voutX, q2CollectorNode]]);
-        sch.nodeLabel(voutX, q2CollectorNode, 'Vout');
-
-        // Ground rail
-        sch.wire([[q1.emitter.x, gndY], [q2.emitter.x, gndY]]);
-        sch.ground((q1.emitter.x + q2.emitter.x) / 2, gndY);
-
-        // Annotations
-        sch.text(250, gndY + 35, 'Gain ≈ (RC1/RE1) × (RC2/RE2)', { size: 11, color: COLORS.annotation });
-
-        sch.finalize();
-        return sch;
-    }
-
-    /**
      * Non-inverting Op-Amp Amplifier
      */
     function nonInvertingAmp(container, options = {}) {
@@ -3615,124 +3511,6 @@ const SchematicLib = (() => {
     }
 
     /**
-     * Voltage Regulator with pass transistor
-     */
-    function voltageRegulator(container, options = {}) {
-        const { width = 420, height = 340, vout = '5V' } = options;
-
-        const sch = new Schematic(container, { width, height });
-
-        // Layout - clear grid-based positioning
-        const vinRailY = 40;
-        const gndY = 300;
-        const opX = 120, opY = 180;
-        const passX = 260, passY = 100;
-
-        // Get terminal positions
-        const op = Schematic.opampTerminals(opX, opY);
-        const qPass = Schematic.npnTerminals(passX, passY, false);
-
-        // === INPUT RAIL ===
-        // Vin node and main rail - connect node directly to rail wire (no gap!)
-        sch.nodeLabel(30, vinRailY, 'Vin');
-        sch.wire([[30, vinRailY], [qPass.collector.x, vinRailY]]);
-
-        // === PASS TRANSISTOR ===
-        sch.npn(passX, passY, { label: 'Qpass', circle: false });
-        // Collector to Vin rail
-        sch.wire([[qPass.collector.x, qPass.collector.y], [qPass.collector.x, vinRailY]]);
-
-        // === OP-AMP (Error Amplifier) ===
-        sch.opamp(opX, opY);
-
-        // Op-amp output to pass transistor base
-        sch.wire([[op.output.x, op.output.y], [op.output.x + 15, op.output.y]]);
-        sch.wire([[op.output.x + 15, op.output.y], [op.output.x + 15, qPass.base.y]]);
-        sch.wire([[op.output.x + 15, qPass.base.y], [qPass.base.x, qPass.base.y]]);
-
-        // === OUTPUT RAIL (from emitter) ===
-        const outRailY = qPass.emitter.y + 15;
-        sch.wire([[qPass.emitter.x, qPass.emitter.y], [qPass.emitter.x, outRailY]]);
-        sch.dot(qPass.emitter.x, outRailY);
-
-        // Output label - wire must reach the label position
-        const regVoutX = qPass.emitter.x + 85;
-        sch.wire([[qPass.emitter.x, outRailY], [regVoutX, outRailY]]);
-        sch.nodeLabel(regVoutX, outRailY, 'Vout');
-
-        // === FEEDBACK DIVIDER ===
-        const fbX = qPass.emitter.x + 35;
-
-        // R1 (top resistor of divider) - starts at outRailY+10, ends at outRailY+60
-        const r1StartY = outRailY + 10;
-        sch.resistor(fbX, r1StartY, 'vertical', { label: 'R1', value: '10k' });
-        sch.wire([[fbX, outRailY], [fbX, r1StartY]]);  // Rail to R1 top
-
-        // Feedback node (between R1 and R2) - MUST be at R1 bottom = r1StartY + 50
-        const fbNodeY = r1StartY + 50;  // = outRailY + 60, matches R1 bottom exactly
-        sch.dot(fbX, fbNodeY);
-
-        // R2 (bottom resistor of divider) - starts at fbNodeY+10, ends at fbNodeY+60
-        const r2StartY = fbNodeY + 10;
-        sch.resistor(fbX, r2StartY, 'vertical', { label: 'R2', value: '10k' });
-        sch.wire([[fbX, fbNodeY], [fbX, r2StartY]]);  // fbNode to R2 top
-        sch.wire([[fbX, r2StartY + 50], [fbX, gndY]]);  // R2 bottom to ground
-
-        // Feedback wire to op-amp inverting input
-        // Route: horizontal from fbNode, then L-bend to inverting input
-        // Use offset X to avoid overlapping with non-inverting input wire
-        const invWireX = op.invInput.x - 10;  // Offset slightly left of actual input
-        sch.wire([[fbX, fbNodeY], [invWireX, fbNodeY]]);  // Horizontal from fb divider
-        sch.wire([[invWireX, fbNodeY], [invWireX, op.invInput.y]]);  // Down to input Y level
-        sch.wire([[invWireX, op.invInput.y], [op.invInput.x, op.invInput.y]]);  // Final horizontal to input
-        sch.dot(op.invInput.x, op.invInput.y);  // Mark the actual input connection
-
-        // === VOLTAGE REFERENCE ===
-        const refX = op.nonInvInput.x - 35;
-
-        // Reference resistor taps off the Vin rail
-        sch.dot(refX, vinRailY);  // Junction dot on rail
-        const rrefStartY = vinRailY + 10;
-        sch.resistor(refX, rrefStartY, 'vertical', { label: 'Rref', value: '1k' });
-        sch.wire([[refX, vinRailY], [refX, rrefStartY]]);  // Rail to Rref top
-
-        // Zener diode for voltage reference - starts at Rref bottom
-        const rrefEndY = rrefStartY + 50;  // Rref bottom
-        const zenerStartY = rrefEndY + 10;  // Small gap for clarity
-        sch.zener(refX, zenerStartY, 'vertical', { label: null, value: null });
-        sch.text(refX - 18, zenerStartY + 18, 'Vref', { size: 11, anchor: 'end', bold: true });
-        sch.text(refX - 18, zenerStartY + 32, '2.5V', { size: 10, anchor: 'end', color: COLORS.value });
-        sch.wire([[refX, rrefEndY], [refX, zenerStartY]]);  // Rref to zener
-        sch.dot(refX, zenerStartY);  // Reference node
-
-        // Connect reference node to non-inverting input
-        // Route: horizontal from reference, then L-bend to non-inverting input
-        // Use different offset than inverting input for visual clarity
-        const nonInvWireX = op.nonInvInput.x - 15;  // Keep clear of the zener body keepout
-        sch.wire([[refX, zenerStartY], [nonInvWireX, zenerStartY]]);  // Horizontal from reference
-        sch.wire([[nonInvWireX, zenerStartY], [nonInvWireX, op.nonInvInput.y]]);  // Down to input Y level
-        sch.wire([[nonInvWireX, op.nonInvInput.y], [op.nonInvInput.x, op.nonInvInput.y]]);  // Final horizontal to input
-        sch.dot(op.nonInvInput.x, op.nonInvInput.y);  // Mark the actual input connection
-
-        // Zener to ground - zener ends at zenerStartY + 50
-        const zenerEndY = zenerStartY + 50;
-        sch.wire([[refX, zenerEndY], [refX, gndY]]);
-        sch.dot(refX, gndY);  // Junction dot at ground
-
-        // === GROUND RAIL ===
-        sch.wire([[refX, gndY], [fbX, gndY]]);
-        sch.dot(fbX, gndY);  // Junction dot where R2 meets ground rail
-        sch.ground((refX + fbX) / 2, gndY);
-
-        // === ANNOTATIONS ===
-        sch.text(210, height - 15, 'Vout = Vref × (1 + R1/R2) = ' + vout,
-            { size: 10, color: COLORS.annotation });
-
-        sch.finalize();
-        return sch;
-    }
-
-    /**
      * PMOS LDO (Low Dropout Regulator) - used in Module 6
      * Typical configuration: Op-amp error amplifier driving PMOS pass transistor
      * with resistor divider feedback
@@ -4258,71 +4036,6 @@ const SchematicLib = (() => {
     }
 
     /**
-     * Schmitt Trigger (Inverting with Hysteresis)
-     * Uses terminal-first methodology per SCHEMATIC_METHODOLOGY.md v2.2
-     */
-    function schmittTrigger(container, options = {}) {
-        const { width = 380, height = 240, r1 = '10k', r2 = '10k' } = options;
-
-        const sch = new Schematic(container, { width, height });
-
-        const opX = 180, opY = 120;
-        const op = Schematic.opampTerminals(opX, opY);
-        sch.opamp(opX, opY);
-
-        // Inverting-input Schmitt trigger:
-        // - Vin drives the inverting input directly.
-        // - Non-inverting input sets thresholds via divider from Vout to ground (R1, R2).
-
-        // === INPUT (Vin to inverting input) ===
-        const vinX = 30;
-        sch.nodeLabel(vinX, op.invInput.y, 'Vin');
-        sch.wire([[vinX, op.invInput.y], [op.invInput.x, op.invInput.y]]);
-        sch.dot(op.invInput.x, op.invInput.y);
-
-        // === THRESHOLD NETWORK (non-inverting input) ===
-        const junctionX = op.nonInvInput.x - 25;
-        const junctionY = op.nonInvInput.y;
-        // Move junction left to avoid overlapping op-amp keepout.
-        sch.wire([[op.nonInvInput.x, op.nonInvInput.y], [junctionX, junctionY]]);
-        sch.dot(junctionX, junctionY);
-
-        // R2: junction to ground
-        const gndY = opY + 70;
-        const r2StartY = junctionY + 10;
-        sch.wire([[junctionX, junctionY], [junctionX, r2StartY]]);
-        sch.resistor(junctionX, r2StartY, 'vertical', { label: null, value: null });
-        sch.text(junctionX - 20, r2StartY + 70, 'R2', { size: 11, anchor: 'end', bold: true });
-        sch.text(junctionX - 20, r2StartY + 84, r2, { size: 10, anchor: 'end', color: COLORS.value, skipValidation: true });
-        sch.wire([[junctionX, r2StartY + 50], [junctionX, gndY]]);
-        sch.ground(junctionX, gndY);
-
-        // R1: Vout to junction (route above op-amp body)
-        const fbY = opY - 65;
-        sch.wire([[junctionX, junctionY], [junctionX, fbY]]);
-        sch.wire([[op.output.x, op.output.y], [op.output.x, fbY]]);
-        const r1StartX = op.output.x - 50;
-        sch.wire([[junctionX, fbY], [r1StartX, fbY]]);
-        sch.resistor(r1StartX, fbY, 'horizontal', { label: null, value: null });
-        sch.text(r1StartX + 25, fbY - 30, 'R1', { size: 11, anchor: 'middle', bold: true });
-        sch.text(r1StartX + 25, fbY - 16, r1, { size: 10, anchor: 'middle', color: COLORS.value, skipValidation: true });
-        sch.dot(junctionX, fbY);
-        sch.dot(op.output.x, fbY);
-
-        // === OUTPUT ===
-        const voutX = op.output.x + 60;
-        sch.wire([[op.output.x, op.output.y], [voutX, op.output.y]]);
-        sch.nodeLabel(voutX, op.output.y, 'Vout');
-
-        // Annotation
-        sch.text(width / 2, height - 10, 'VUT/VLT = Vref +/- Vsat * R2/(R1+R2)',
-            { size: 10, color: COLORS.annotation });
-
-        sch.finalize();
-        return sch;
-    }
-
-    /**
      * Peak Detector
      */
     function peakDetector(container, options = {}) {
@@ -4757,142 +4470,6 @@ const SchematicLib = (() => {
     }
 
     /**
-     * Sziklai (Complementary Feedback) Pair - NPN driver with PNP output
-     * Only 1 VBE drop, faster than Darlington
-     */
-    function sziklaiPair(container, options = {}) {
-        const { width = 280, height = 240 } = options;
-
-        const sch = new Schematic(container, { width, height });
-
-        const vccY = 30;
-        const q1X = 100, q1Y = 90;  // NPN driver
-        const q2X = 160, q2Y = 130; // PNP output
-
-        // Q1 terminals (NPN driver)
-        const q1 = Schematic.npnTerminals(q1X, q1Y, false);
-        // Q2 terminals (PNP output)
-        const q2 = Schematic.pnpTerminals(q2X, q2Y, false);
-
-        // VCC rail
-        sch.vcc(q2.emitter.x, vccY, { label: 'VCC' });
-
-        // Q2 emitter (PNP) connects to VCC
-        sch.wire([[q2.emitter.x, vccY], [q2.emitter.x, q2.emitter.y]]);
-
-        // Q1 (NPN driver)
-        sch.npn(q1X, q1Y, { label: null, circle: false });
-        sch.text(q1.base.x - 40, q1.base.y - 28, 'Q1', { size: 11, bold: true, anchor: 'end' });
-
-        // Q2 (PNP output)
-        sch.pnp(q2X, q2Y, { label: 'Q2', circle: false });
-
-        // Q1 collector to Q2 base (route around Q1 body)
-        const q1RouteX = q1.collector.x + 20;
-        sch.wire([[q1.collector.x, q1.collector.y], [q1RouteX, q1.collector.y]]);
-        sch.wire([[q1RouteX, q1.collector.y], [q1RouteX, q2.base.y]]);
-        sch.wire([[q1RouteX, q2.base.y], [q2.base.x, q2.base.y]]);
-
-        // Q1 emitter and Q2 collector join at output
-        const outY = 175;
-        sch.wire([[q1.emitter.x, q1.emitter.y], [q1.emitter.x, outY]]);
-        sch.wire([[q2.collector.x, q2.collector.y], [q2.collector.x, outY]]);
-        sch.wire([[q1.emitter.x, outY], [q2.collector.x, outY]]);
-        sch.dot((q1.emitter.x + q2.collector.x) / 2, outY);
-
-        // Output
-        const voutX = q2.collector.x + 50;
-        sch.wire([[(q1.emitter.x + q2.collector.x) / 2, outY], [voutX, outY]]);
-        sch.nodeLabel(voutX, outY, 'Vout');
-
-        // Input
-        const vinX = 30;
-        sch.nodeLabel(vinX, q1.base.y, 'Vin');
-        sch.wire([[vinX, q1.base.y], [q1.base.x, q1.base.y]]);
-
-        // Annotation
-        sch.text(width / 2, height - 15, 'Only 1 VBE drop!',
-            { size: 10, color: COLORS.annotation });
-
-        sch.finalize();
-        return sch;
-    }
-
-    /**
-     * Darlington Pair - High current gain configuration
-     * Rule: No wires through components - route around with 90° turns
-     */
-    function darlingtonPair(container, options = {}) {
-        const { width = 320, height = 300 } = options;
-
-        const sch = new Schematic(container, { width, height });
-
-        // Layout - offset Q2 horizontally to avoid wire-through-component issues
-        const vccY = 30;
-        const gndY = 270;
-        const q1X = 120;   // Q1 position
-        const q1Y = 90;
-        const q2X = 180;   // Q2 offset to the right
-        const q2Y = 170;
-
-        // Get terminal positions
-        const q1 = Schematic.npnTerminals(q1X, q1Y, false);
-        const q2 = Schematic.npnTerminals(q2X, q2Y, false);
-
-        // VCC rail - spans both collectors
-        const vccRailLeft = q1.collector.x;
-        const vccRailRight = q2.collector.x;
-        sch.vcc((vccRailLeft + vccRailRight) / 2, vccY, { label: 'VCC' });
-        sch.wire([[vccRailLeft, vccY], [vccRailRight, vccY]]);
-
-        // Q1 collector to VCC rail
-        sch.wire([[q1.collector.x, vccY], [q1.collector.x, q1.collector.y]]);
-
-        // Q2 collector to VCC rail
-        sch.wire([[q2.collector.x, vccY], [q2.collector.x, q2.collector.y]]);
-
-        // Draw transistors
-        sch.npn(q1X, q1Y, { label: 'Q1', circle: false });
-        sch.npn(q2X, q2Y, { label: 'Q2', circle: false });
-
-        // Q1 emitter to Q2 base - route AROUND Q2 (no wire through components)
-        // Go from Q1 emitter DOWN, then RIGHT to Q2 base
-        const connectionY = q1.emitter.y + 25;  // Below Q1 emitter, above Q2
-        sch.wire([[q1.emitter.x, q1.emitter.y], [q1.emitter.x, connectionY]]);
-        sch.wire([[q1.emitter.x, connectionY], [q2.base.x, connectionY]]);
-        sch.wire([[q2.base.x, connectionY], [q2.base.x, q2.base.y]]);
-        sch.dot(q1.emitter.x, connectionY);
-
-        // Input to Q1 base - wire connects from label
-        const vinX = 40;
-        sch.nodeLabel(vinX, q1.base.y, 'Vin');
-        sch.wire([[vinX, q1.base.y], [q1.base.x, q1.base.y]]);
-
-        // Q2 emitter through RE to ground
-        // Calculate RE position so it doesn't extend below ground
-        const reStartY = q2.emitter.y + 10;
-        const reEndY = reStartY + 50;
-        sch.resistor(q2.emitter.x, reStartY, 'vertical', { label: 'RE' });
-        sch.wire([[q2.emitter.x, q2.emitter.y], [q2.emitter.x, reStartY]]);
-        sch.wire([[q2.emitter.x, reEndY], [q2.emitter.x, gndY]]);
-        sch.ground(q2.emitter.x, gndY);
-
-        // Output from Q2 emitter (tap before RE)
-        const voutX = q2.emitter.x + 55;
-        const voutY = q2.emitter.y + 10;
-        sch.dot(q2.emitter.x, voutY);
-        sch.wire([[q2.emitter.x, voutY], [voutX, voutY]]);
-        sch.nodeLabel(voutX, voutY, 'Vout');
-
-        // Annotation
-        sch.text(width / 2, height - 10, 'β_total ≈ β1 × β2',
-            { size: 10, color: COLORS.annotation });
-
-        sch.finalize();
-        return sch;
-    }
-
-    /**
      * Wilson Current Mirror - Improved current mirror with better output impedance
      * Rule: No wires through resistors - connect only to terminals
      */
@@ -5176,317 +4753,6 @@ const SchematicLib = (() => {
     }
 
     /**
-     * Relaxation Oscillator (Op-amp based)
-     * Rule: No wires through resistors - connect to terminals only with 90° turns
-     */
-    function relaxationOscillator(container, options = {}) {
-        const { width = 400, height = 320, r = '10k', c = '100n' } = options;
-
-        const sch = new Schematic(container, { width, height });
-
-        // Layout - carefully planned to avoid wire-through-resistor issues
-        const opX = 200, opY = 130;
-        const vccY = 30;
-        const gndY = 290;
-
-        // Get terminal positions
-        const op = Schematic.opampTerminals(opX, opY);
-
-        // Op-amp
-        sch.opamp(opX, opY);
-
-        // VCC connection (op-amp power implied)
-        sch.vcc(opX, vccY, { label: 'VCC' });
-
-        // === TIMING CAPACITOR (C) ===
-        // Capacitor left of inverting input, connects to ground
-        const capX = 60;
-        sch.capacitor(capX, op.invInput.y, 'horizontal', { label: 'C', value: c });
-        // Wire from cap right terminal to inverting input
-        const capRightX = capX + 50;
-        sch.wire([[capRightX, op.invInput.y], [op.invInput.x, op.invInput.y]]);
-        sch.dot(op.invInput.x, op.invInput.y);
-        // Cap left terminal to ground
-        sch.wire([[capX, op.invInput.y], [capX, gndY]]);
-
-        // === FEEDBACK RESISTOR (R) - output to inverting input ===
-        // Route ABOVE the op-amp
-        const fbY = opY - 80;
-        // From inverting input up
-        sch.wire([[op.invInput.x, op.invInput.y], [op.invInput.x, fbY]]);
-        sch.dot(op.invInput.x, fbY);
-        // Horizontal resistor R
-        sch.resistor(op.invInput.x, fbY, 'horizontal', { label: 'R', value: r });
-        const rEndX = op.invInput.x + 50;
-        // From R right terminal to output vertical line
-        sch.wire([[rEndX, fbY], [op.output.x, fbY]]);
-        sch.dot(op.output.x, fbY);
-        // From feedback junction down to output
-        sch.wire([[op.output.x, fbY], [op.output.x, op.output.y]]);
-
-        // === POSITIVE FEEDBACK DIVIDER (R2, R3) ===
-        // Divider is to the LEFT of the non-inverting input
-        const divX = op.nonInvInput.x - 30;
-
-        // R2: from output (via routing) to divider node
-        // Route: output → right → down → left → divider node
-        const r2Y = opY + 70;
-        sch.wire([[op.output.x, op.output.y], [op.output.x + 40, op.output.y]]);
-        sch.dot(op.output.x + 40, op.output.y);
-        sch.wire([[op.output.x + 40, op.output.y], [op.output.x + 40, r2Y]]);
-        // R2 horizontal, going LEFT from output side to divider
-        sch.resistor(divX + 50, r2Y, 'horizontal', { label: 'R2' });
-        sch.wire([[op.output.x + 40, r2Y], [divX + 100, r2Y]]);
-        sch.wire([[divX + 50, r2Y], [divX, r2Y]]);  // Connect R2 left terminal to divider X
-        sch.dot(divX, r2Y);
-
-        // Connect divider node up to non-inverting input
-        sch.wire([[divX, r2Y], [divX, op.nonInvInput.y]]);
-        sch.wire([[divX, op.nonInvInput.y], [op.nonInvInput.x, op.nonInvInput.y]]);
-
-        // R3: from divider node down to ground
-        const r3StartY = r2Y + 15;
-        const r3EndY = r3StartY + 50;
-        sch.resistor(divX, r3StartY, 'vertical', { label: 'R3' });
-        sch.wire([[divX, r2Y], [divX, r3StartY]]);  // Divider node to R3 top
-        sch.wire([[divX, r3EndY], [divX, gndY]]);   // R3 bottom to ground
-
-        // === GROUND RAIL ===
-        sch.wire([[capX, gndY], [divX, gndY]]);
-        sch.ground((capX + divX) / 2, gndY);
-
-        // === OUTPUT ===
-        const voutX = op.output.x + 70;
-        sch.wire([[op.output.x + 40, op.output.y], [voutX, op.output.y]]);
-        sch.nodeLabel(voutX, op.output.y, 'Vout');
-
-        // Annotation
-        sch.text(width / 2, height - 10, 'f ≈ 1/(2RC × ln(1 + 2R3/R2))',
-            { size: 10, color: COLORS.annotation });
-
-        sch.finalize();
-        return sch;
-    }
-
-    /**
-     * Bootstrap Bias Circuit - BJT bias with capacitor bootstrap
-     * Rule: No wires through resistors - route around with 90° turns
-     */
-    function bootstrapBias(container, options = {}) {
-        const { width = 360, height = 340 } = options;
-
-        const sch = new Schematic(container, { width, height });
-
-        // Layout - carefully planned to fit all components
-        const vccY = 30;
-        const gndY = 310;
-        const qX = 200, qY = 130;
-
-        // Get terminal positions
-        const q1 = Schematic.npnTerminals(qX, qY, false);
-
-        // VCC rail
-        const rbX = 80;
-        sch.wire([[rbX, vccY], [q1.collector.x, vccY]]);
-        sch.vcc((rbX + q1.collector.x) / 2, vccY, { label: 'VCC' });
-
-        // RC (collector resistor) - from VCC to collector
-        const rcStartY = vccY + 10;
-        const rcEndY = rcStartY + 50;
-        sch.resistor(q1.collector.x, rcStartY, 'vertical', { label: 'RC' });
-        sch.wire([[q1.collector.x, vccY], [q1.collector.x, rcStartY]]);
-        sch.wire([[q1.collector.x, rcEndY], [q1.collector.x, q1.collector.y]]);
-
-        // Transistor
-        sch.npn(qX, qY, { label: 'Q1', circle: false });
-
-        // RE1 (first emitter resistor) - from emitter down
-        const re1StartY = q1.emitter.y + 10;
-        const re1EndY = re1StartY + 50;
-        sch.resistor(q1.emitter.x, re1StartY, 'vertical', { label: 'RE1' });
-        sch.wire([[q1.emitter.x, q1.emitter.y], [q1.emitter.x, re1StartY]]);
-
-        // Bootstrap tap node (at RE1 bottom)
-        const bootstrapNodeY = re1EndY;
-        sch.dot(q1.emitter.x, bootstrapNodeY);
-
-        // RE2 (second emitter resistor) - from bootstrap node to ground
-        const re2StartY = bootstrapNodeY + 10;
-        const re2EndY = re2StartY + 50;
-        sch.resistor(q1.emitter.x, re2StartY, 'vertical');
-        sch.text(q1.emitter.x + 70, re2StartY + 12, 'RE2', { size: 11, bold: true, anchor: 'start' });
-        sch.wire([[q1.emitter.x, bootstrapNodeY], [q1.emitter.x, re2StartY]]);
-        sch.wire([[q1.emitter.x, re2EndY], [q1.emitter.x, gndY]]);
-        sch.ground(q1.emitter.x, gndY);
-
-        // RB (bias resistor) - from VCC down
-        const rbStartY = vccY + 10;
-        const rbEndY = rbStartY + 50;
-        sch.resistor(rbX, rbStartY, 'vertical', { label: 'RB' });
-        sch.wire([[rbX, vccY], [rbX, rbStartY]]);
-
-        // RB bottom to base - straight horizontal at base level
-        sch.wire([[rbX, rbEndY], [rbX, q1.base.y]]);
-        sch.wire([[rbX, q1.base.y], [q1.base.x, q1.base.y]]);
-        sch.dot(rbX, q1.base.y);
-
-        // Bootstrap capacitor - connects RB node to RE1/RE2 junction
-        // Route: from RB at base level, go RIGHT via capacitor, then DOWN to bootstrap node
-        // But we need to go AROUND RE1, not through it!
-        const capX = rbX + 15;
-        const capEndX = capX + 50;
-        const capY = q1.base.y + 25;  // Below base level
-
-        // Wire from RB at base Y down to capacitor Y
-        sch.wire([[rbX, q1.base.y], [rbX, capY]]);
-        sch.dot(rbX, capY);
-
-        // Capacitor horizontal
-        sch.capacitor(capX, capY, 'horizontal');
-        sch.text(capX + 25, capY + 28, 'Cb', { size: 11, bold: true });
-        sch.wire([[rbX, capY], [capX, capY]]);
-
-        // From capacitor right, go RIGHT past RE1, then DOWN to bootstrap node
-        const bypassX = q1.emitter.x + 30;  // Right of RE1
-        const bypassY = re2EndY + 10;       // Drop below RE2 to avoid keepouts
-        sch.wire([[capEndX, capY], [capEndX, bypassY]]);
-        sch.wire([[capEndX, bypassY], [bypassX, bypassY]]);
-        sch.wire([[bypassX, bypassY], [bypassX, bootstrapNodeY]]);
-        sch.wire([[bypassX, bootstrapNodeY], [q1.emitter.x, bootstrapNodeY]]);
-
-        // Input - wire connects from label (no gap!)
-        const vinLabelX = 25;
-        sch.nodeLabel(vinLabelX, q1.base.y, 'Vin');
-        sch.wire([[vinLabelX, q1.base.y], [rbX, q1.base.y]]);
-
-        // Annotation
-        sch.text(width / 2, height + 2, 'Bootstrap increases input impedance',
-            { size: 10, color: COLORS.annotation });
-
-        sch.finalize();
-        return sch;
-    }
-
-    /**
-     * Wien Bridge Oscillator - Sine wave oscillator using op-amp
-     * Frequency: f = 1/(2πRC)
-     */
-    function wienBridgeOscillator(container, options = {}) {
-        const { width = 450, height = 320, r = '10k', c = '10n' } = options;
-
-        const sch = new Schematic(container, { width, height });
-
-        const opX = 200, opY = 130;
-        const gndY = 280;
-
-        const op = Schematic.opampTerminals(opX, opY);
-
-        // Op-amp
-        sch.opamp(opX, opY);
-
-        // === NEGATIVE FEEDBACK (gain setting: Av = 1 + Rf/Rg ≥ 3) ===
-        // Rf horizontal above op-amp, connecting inv input to output
-        const fbY = opY - 80;
-        sch.wire([[op.invInput.x, op.invInput.y], [op.invInput.x, fbY]]);
-        sch.dot(op.invInput.x, fbY);
-        sch.resistor(op.invInput.x, fbY, 'horizontal', { label: 'Rf' });
-        sch.wire([[op.invInput.x + 50, fbY], [op.output.x, fbY]]);
-        sch.wire([[op.output.x, fbY], [op.output.x, op.output.y]]);
-        sch.dot(op.output.x, op.output.y);
-
-        // Rg to ground (from inverting input junction, routes LEFT then DOWN)
-        // Keep Rg and its ground return clear of the Wien network (avoid clipping R2).
-        const rgX = op.invInput.x - 60;
-        sch.wire([[op.invInput.x, fbY], [rgX, fbY]]);
-        sch.wire([[rgX, fbY], [rgX, fbY + 15]]);
-        sch.resistor(rgX, fbY + 15, 'vertical', { label: 'Rg' });
-        sch.wire([[rgX, fbY + 65], [rgX, gndY]]);
-
-        // === WIEN BRIDGE NETWORK (positive feedback) ===
-        // Layout: Series R1-C1 on the RIGHT side, from output DOWN to bridge node
-        // then bridge node feeds non-inverting input
-        // Parallel R2||C2 from bridge node to ground
-
-        // Bridge node position (left of non-inverting input)
-        const bridgeX = op.nonInvInput.x - 40;
-        const bridgeNodeY = op.nonInvInput.y;
-
-        // Connect bridge node to non-inverting input
-        sch.wire([[bridgeX, bridgeNodeY], [op.nonInvInput.x, op.nonInvInput.y]]);
-        sch.dot(bridgeX, bridgeNodeY);
-
-        // === SERIES R1-C1 ARM (from output to bridge node) ===
-        // Route: output goes RIGHT, then DOWN through R1-C1, then LEFT to bridge
-        const seriesArmX = op.output.x + 50;
-
-        // Output to series arm
-        sch.wire([[op.output.x, op.output.y], [seriesArmX, op.output.y]]);
-        sch.dot(seriesArmX, op.output.y);
-
-        // R1 vertical from output level
-        const r1StartY = op.output.y + 10;
-        sch.wire([[seriesArmX, op.output.y], [seriesArmX, r1StartY]]);
-        sch.resistor(seriesArmX, r1StartY, 'vertical', { label: 'R1', value: r });
-        const r1EndY = r1StartY + 50;
-
-        // C1 below R1
-        const c1StartY = r1EndY + 10;
-        sch.wire([[seriesArmX, r1EndY], [seriesArmX, c1StartY]]);
-        sch.capacitor(seriesArmX, c1StartY, 'vertical', { label: 'C1', value: c });
-        const c1EndY = c1StartY + 50;
-
-        // === PARALLEL R2||C2 ARM (from bridge node to ground) ===
-        // R2 directly below bridge node
-        const r2StartY = bridgeNodeY + 15;
-        sch.wire([[bridgeX, bridgeNodeY], [bridgeX, r2StartY]]);
-        sch.resistor(bridgeX, r2StartY, 'vertical', { label: 'R2', value: r });
-        sch.wire([[bridgeX, r2StartY + 50], [bridgeX, gndY]]);
-
-        // C2 in parallel (offset to left)
-        const c2X = bridgeX - 45;
-        sch.wire([[bridgeX, bridgeNodeY], [c2X, bridgeNodeY]]);
-        sch.wire([[c2X, bridgeNodeY], [c2X, r2StartY]]);
-        sch.capacitor(c2X, r2StartY, 'vertical', { label: null, value: null });
-        sch.text(c2X - 40, r2StartY + 18, 'C2', { size: 11, anchor: 'end', bold: true });
-        sch.text(c2X - 40, r2StartY + 32, c, { size: 10, anchor: 'end', color: COLORS.value });
-        sch.wire([[c2X, r2StartY + 50], [c2X, gndY]]);
-
-        // === RETURN WIRE from C1 bottom to bridge node ===
-        // CRITICAL: Must route LEFT of C2 to avoid going through R2!
-        // Route: C1 bottom → down → far left (past C2) → up → right to bridge
-        const returnRouteX = c2X - 25;  // Route left of C2
-
-        // Down from C1 bottom
-        sch.wire([[seriesArmX, c1EndY], [seriesArmX, c1EndY + 15]]);
-
-        // Left past everything (C2 and R2)
-        sch.wire([[seriesArmX, c1EndY + 15], [returnRouteX, c1EndY + 15]]);
-
-        // Up on the far left side (NOT through R2!)
-        sch.wire([[returnRouteX, c1EndY + 15], [returnRouteX, bridgeNodeY]]);
-
-        // Right to meet C2 horizontal wire at bridge node level
-        sch.wire([[returnRouteX, bridgeNodeY], [c2X, bridgeNodeY]]);
-        sch.dot(c2X, bridgeNodeY);  // Junction with C2 top
-
-        // Ground rail connections
-        sch.wire([[c2X, gndY], [bridgeX, gndY]]);
-        sch.wire([[rgX, gndY], [c2X, gndY]]);
-        sch.ground((rgX + bridgeX) / 2, gndY);
-
-        // Output label
-        const voutX = seriesArmX + 40;
-        sch.wire([[seriesArmX, op.output.y], [voutX, op.output.y]]);
-        sch.nodeLabel(voutX, op.output.y, 'Vout');
-
-        sch.text(width / 2, gndY + 30, 'f = 1/(2πRC), Gain ≥ 3 for oscillation',
-            { size: 10, color: COLORS.annotation });
-
-        sch.finalize();
-        return sch;
-    }
-
-    /**
      * Phase Shift Oscillator - RC oscillator using BJT
      * Frequency: f = 1/(2π√6 RC)
      * Each RC stage provides 60° phase shift, 3 stages = 180°
@@ -5573,119 +4839,6 @@ const SchematicLib = (() => {
         sch.nodeLabel(voutX, rcBottomY, 'Vout');
 
         sch.text(width / 2, height - 10, 'f = 1/(2π√6 RC), 3 stages × 60° = 180°',
-            { size: 10, color: COLORS.annotation });
-
-        sch.finalize();
-        return sch;
-    }
-
-    /**
-     * Colpitts Oscillator - LC oscillator with capacitive divider
-     * Frequency: f = 1/(2π√(L×Ceq)) where Ceq = C1×C2/(C1+C2)
-     * RFC = Radio Frequency Choke (blocks AC, passes DC)
-     */
-    function colpittsOscillator(container, options = {}) {
-        const { width = 380, height = 320 } = options;
-
-        const sch = new Schematic(container, { width, height });
-
-        const vccY = 30;
-        const gndY = 280;
-        const qX = 150, qY = 140;
-
-        const q1 = Schematic.npnTerminals(qX, qY, false);
-
-        // Transistor
-        sch.npn(qX, qY, { label: 'Q1', circle: false });
-
-        // VCC rail
-        sch.vcc(q1.collector.x, vccY, { label: 'VCC' });
-
-        // RFC (RF Choke) - from VCC to collector
-        sch.wire([[q1.collector.x, vccY], [q1.collector.x, vccY + 15]]);
-        sch.inductor(q1.collector.x, vccY + 15, 'vertical', { label: 'RFC' });
-        const rfcBottomY = vccY + 15 + 50;
-        sch.wire([[q1.collector.x, rfcBottomY], [q1.collector.x, q1.collector.y]]);
-        sch.dot(q1.collector.x, rfcBottomY);
-
-        // Emitter resistor
-        sch.wire([[q1.emitter.x, q1.emitter.y], [q1.emitter.x, q1.emitter.y + 15]]);
-        sch.resistor(q1.emitter.x, q1.emitter.y + 15, 'vertical', { label: 'RE' });
-        sch.wire([[q1.emitter.x, q1.emitter.y + 65], [q1.emitter.x, gndY]]);
-        // Junction for feedback will be placed at emitter terminal
-        sch.dot(q1.emitter.x, q1.emitter.y);
-
-        // === TANK CIRCUIT (Colpitts: L || (C1 series C2)) ===
-        const tankX = q1.collector.x + 120;
-        const tankTopY = rfcBottomY;
-        const tankBotY = gndY;
-
-        // Two parallel legs to avoid "series-LC" topology mistakes:
-        // - Capacitor divider leg (C1, C2) at capX (junction feeds emitter)
-        // - Inductor leg (L) at indX
-        const capX = tankX - 40;
-        const indX = tankX + 40;
-
-        // Coupling capacitor Cc (collector -> tank top node)
-        const ccStartX = q1.collector.x + 25;
-        sch.wire([[q1.collector.x, rfcBottomY], [ccStartX, rfcBottomY]]);
-        sch.capacitor(ccStartX, rfcBottomY, 'horizontal', { label: 'Cc' });
-        const ccEndX = ccStartX + 50;
-        sch.wire([[ccEndX, rfcBottomY], [capX, tankTopY]]);
-        sch.dot(tankX, tankTopY);
-
-        // Tank rails
-        sch.wire([[capX, tankTopY], [indX, tankTopY]]);
-        sch.wire([[capX, tankBotY], [indX, tankBotY]]);
-
-        // Capacitor divider leg
-        const c1StartY = tankTopY + 15;
-        sch.wire([[capX, tankTopY], [capX, c1StartY]]);
-        sch.capacitor(capX, c1StartY, 'vertical', { label: 'C1' });
-        const c1EndY = c1StartY + 50; // C1 bottom (divider junction)
-        sch.dot(capX, c1EndY);
-
-        const c2StartY = c1EndY + 10;
-        sch.wire([[capX, c1EndY], [capX, c2StartY]]);
-        sch.capacitor(capX, c2StartY, 'vertical', { label: 'C2' });
-        const c2EndY = c2StartY + 50;
-        sch.wire([[capX, c2EndY], [capX, tankBotY]]);
-
-        // Inductor leg
-        const lStartY = tankTopY + 15;
-        sch.wire([[indX, tankTopY], [indX, lStartY]]);
-        sch.inductor(indX, lStartY, 'vertical', { label: 'L' });
-        const lEndY = lStartY + 50;
-        sch.wire([[indX, lEndY], [indX, tankBotY]]);
-
-        // Feedback from divider junction (C1/C2) to emitter
-        const fbX = capX - 25;
-        sch.wire([[capX, c1EndY], [fbX, c1EndY], [fbX, q1.emitter.y], [q1.emitter.x, q1.emitter.y]]);
-        sch.dot(fbX, q1.emitter.y);
-
-        // Bias resistor divider (R1, R2)
-        const biasX = q1.base.x - 50;
-        sch.wire([[q1.base.x, q1.base.y], [biasX, q1.base.y]]);
-        sch.dot(biasX, q1.base.y);
-
-        // R1 from VCC
-        sch.wire([[biasX, vccY], [biasX, vccY + 15]]);
-        sch.resistor(biasX, vccY + 15, 'vertical', { label: 'R1' });
-        sch.wire([[biasX, vccY + 65], [biasX, q1.base.y]]);
-
-        // R2 to ground
-        sch.wire([[biasX, q1.base.y], [biasX, q1.base.y + 15]]);
-        sch.resistor(biasX, q1.base.y + 15, 'vertical', { label: 'R2' });
-        sch.wire([[biasX, q1.base.y + 65], [biasX, gndY]]);
-
-        // VCC rail connections
-        sch.wire([[biasX, vccY], [q1.collector.x, vccY]]);
-
-        // Ground rail
-        sch.wire([[biasX, gndY], [tankX, gndY]]);
-        sch.ground((biasX + tankX) / 2, gndY);
-
-        sch.text(width / 2, gndY + 30, 'f = 1/(2π√(L×C1C2/(C1+C2)))',
             { size: 10, color: COLORS.annotation });
 
         sch.finalize();
@@ -6015,109 +5168,6 @@ const SchematicLib = (() => {
     }
 
     /**
-     * Colpitts Crystal Oscillator (conceptual)
-     * Replace the inductor leg of a Colpitts tank with a high-Q crystal resonator.
-     */
-    function colpittsCrystalOscillator(container, options = {}) {
-        const { width = 400, height = 340, c1 = '18p', c2 = '18p', xtal = 'XTAL' } = options;
-
-        const sch = new Schematic(container, { width, height });
-
-        const vccY = 30;
-        const gndY = 300;
-        const qX = 150, qY = 140;
-
-        const q1 = Schematic.npnTerminals(qX, qY, false);
-
-        sch.npn(qX, qY, { label: 'Q1', circle: false });
-        sch.vcc(q1.collector.x, vccY, { label: 'VCC' });
-
-        // RFC from VCC to collector
-        sch.wire([[q1.collector.x, vccY], [q1.collector.x, vccY + 15]]);
-        sch.inductor(q1.collector.x, vccY + 15, 'vertical', { label: 'RFC' });
-        const rfcBottomY = vccY + 15 + 50;
-        sch.wire([[q1.collector.x, rfcBottomY], [q1.collector.x, q1.collector.y]]);
-        sch.dot(q1.collector.x, rfcBottomY);
-
-        // Emitter resistor
-        sch.wire([[q1.emitter.x, q1.emitter.y], [q1.emitter.x, q1.emitter.y + 15]]);
-        sch.resistor(q1.emitter.x, q1.emitter.y + 15, 'vertical', { label: 'RE' });
-        sch.wire([[q1.emitter.x, q1.emitter.y + 65], [q1.emitter.x, gndY]]);
-        sch.dot(q1.emitter.x, q1.emitter.y);
-
-        // Tank rails
-        const tankX = q1.collector.x + 130;
-        const tankTopY = rfcBottomY;
-        const tankBotY = gndY;
-
-        const capX = tankX - 45;    // C1/C2 divider
-        const xtalX = tankX + 45;   // crystal leg
-
-        // Coupling capacitor from collector to tank top
-        const ccStartX = q1.collector.x + 25;
-        sch.wire([[q1.collector.x, rfcBottomY], [ccStartX, rfcBottomY]]);
-        sch.capacitor(ccStartX, rfcBottomY, 'horizontal', { label: 'Cc' });
-        const ccEndX = ccStartX + 50;
-        sch.wire([[ccEndX, rfcBottomY], [capX, tankTopY]]);
-        sch.dot(tankX, tankTopY);
-
-        sch.wire([[capX, tankTopY], [xtalX, tankTopY]]);
-        sch.wire([[capX, tankBotY], [xtalX, tankBotY]]);
-
-        // Capacitor divider leg
-        const c1StartY = tankTopY + 15;
-        sch.wire([[capX, tankTopY], [capX, c1StartY]]);
-        sch.capacitor(capX, c1StartY, 'vertical', { label: 'C1', value: c1 });
-        const c1EndY = c1StartY + 50;
-        sch.dot(capX, c1EndY);
-
-        const c2StartY = c1EndY + 10;
-        sch.wire([[capX, c1EndY], [capX, c2StartY]]);
-        sch.capacitor(capX, c2StartY, 'vertical', { label: 'C2', value: c2 });
-        const c2EndY = c2StartY + 50;
-        sch.wire([[capX, c2EndY], [capX, tankBotY]]);
-
-        // Crystal leg
-        const xStartY = tankTopY + 15;
-        sch.wire([[xtalX, tankTopY], [xtalX, xStartY]]);
-        sch.crystal(xtalX, xStartY, 'vertical', { label: null, value: null });
-        const xtalLabelX = xtalX + 20;
-        sch.text(xtalLabelX, xStartY + 18, 'X1', { size: 11, anchor: 'start', bold: true });
-        sch.text(xtalLabelX, xStartY + 32, xtal, { size: 10, anchor: 'start', color: COLORS.value });
-        const xEndY = xStartY + 50;
-        sch.wire([[xtalX, xEndY], [xtalX, tankBotY]]);
-
-        // Feedback from divider junction to emitter
-        const fbX = capX - 25;
-        sch.wire([[capX, c1EndY], [fbX, c1EndY], [fbX, q1.emitter.y], [q1.emitter.x, q1.emitter.y]]);
-        sch.dot(fbX, q1.emitter.y);
-
-        // Base bias divider
-        const biasX = q1.base.x - 50;
-        sch.wire([[q1.base.x, q1.base.y], [biasX, q1.base.y]]);
-        sch.dot(biasX, q1.base.y);
-
-        sch.wire([[biasX, vccY], [biasX, vccY + 15]]);
-        sch.resistor(biasX, vccY + 15, 'vertical', { label: 'R1' });
-        sch.wire([[biasX, vccY + 65], [biasX, q1.base.y]]);
-
-        sch.wire([[biasX, q1.base.y], [biasX, q1.base.y + 15]]);
-        sch.resistor(biasX, q1.base.y + 15, 'vertical', { label: 'R2' });
-        sch.wire([[biasX, q1.base.y + 65], [biasX, gndY]]);
-
-        // VCC + ground rails
-        sch.wire([[biasX, vccY], [q1.collector.x, vccY]]);
-        sch.wire([[biasX, gndY], [tankX, gndY]]);
-        sch.ground((biasX + tankX) / 2, gndY);
-
-        sch.text(width / 2, gndY + 25, 'Crystal-controlled Colpitts (conceptual)',
-            { size: 10, color: COLORS.annotation });
-
-        sch.finalize();
-        return sch;
-    }
-
-    /**
      * Butler Oscillator (conceptual block diagram)
      * Shown as two amplifier stages with crystal feedback for low phase noise.
      */
@@ -6298,463 +5348,6 @@ const SchematicLib = (() => {
         sch.nodeRegistry.register(ovenX + blockW, midY, null, 'pin');
 
         sch.text(width / 2, height - 10, 'OCXO: crystal kept at constant temperature (conceptual)',
-            { size: 10, color: COLORS.annotation });
-
-        sch.finalize();
-        return sch;
-    }
-
-    // ===== 555 TIMER (block-level schematics) =====
-    function draw555Block(sch, x, y) {
-        const w = 110;
-        const h = 150;
-        const g = group({ stroke: COLORS.component, strokeWidth: LINE_WIDTH, fill: 'none' });
-        g.appendChild(elem('rect', { x, y, width: w, height: h, rx: 8, ry: 8 }));
-        sch.componentGroup.appendChild(g);
-        sch.boundsAccumulator.addRect(x, y, w, h);
-
-        // Keepout inset so wires can touch the boundary without false violations
-        const m = 2;
-        sch.addKeepout({
-            type: 'rectangle',
-            bounds: { xMin: x + m, xMax: x + w - m, yMin: y + m, yMax: y + h - m },
-            meta: { type: 'ic', label: '555' }
-        });
-
-        sch.text(x + w / 2, y + h / 2, '555', { size: 12, bold: true, internal: true });
-
-        const pins = {
-            box: { x, y, w, h },
-            vcc: { x: x + w / 2, y },
-            gnd: { x: x + w / 2, y: y + h },
-            out: { x: x + w, y: y + h / 2 },
-            reset: { x, y: y + 25 },
-            ctrl: { x, y: y + 50 },
-            thresh: { x, y: y + 80 },
-            trig: { x, y: y + 105 },
-            disch: { x, y: y + 125 }
-        };
-
-        // Register pins so DRC doesn't flag the 555 block terminals as floating.
-        for (const key of ['vcc', 'gnd', 'out', 'reset', 'ctrl', 'thresh', 'trig', 'disch']) {
-            const p = pins[key];
-            sch.nodeRegistry.register(p.x, p.y, null, 'pin');
-        }
-
-        return pins;
-    }
-
-    /**
-     * 555 Astable Oscillator (block-level schematic)
-     */
-    function timer555Astable(container, options = {}) {
-        const { width = 520, height = 320, r1 = '10k', r2 = '10k', c = '100n', cctrl = '10n' } = options;
-
-        const sch = new Schematic(container, { width, height });
-
-        const vccY = 30;
-        const gndY = 280;
-
-        const icX = 260;
-        const icY = 80;
-        const pins = draw555Block(sch, icX, icY);
-
-        // VCC and GND pins
-        sch.vcc(pins.vcc.x, vccY, { label: 'VCC' });
-        sch.wire([[pins.vcc.x, vccY], [pins.vcc.x, pins.vcc.y]]);
-
-        sch.wire([[pins.gnd.x, pins.gnd.y], [pins.gnd.x, gndY]]);
-
-        // Reset tied to VCC (standard)
-        const resetBusY = icY - 20;
-        sch.wire([[pins.reset.x, pins.reset.y], [pins.reset.x - 20, pins.reset.y], [pins.reset.x - 20, resetBusY], [pins.vcc.x, resetBusY], [pins.vcc.x, pins.vcc.y]]);
-
-        // Control voltage bypass capacitor to ground (recommended)
-        const ctrlCapX = pins.ctrl.x - 30;
-        const ctrlCapY = pins.ctrl.y + 10;
-        sch.wire([[pins.ctrl.x, pins.ctrl.y], [ctrlCapX, pins.ctrl.y], [ctrlCapX, ctrlCapY]]);
-        sch.capacitor(ctrlCapX, ctrlCapY, 'vertical', { label: null, value: null });
-        sch.text(ctrlCapX - 120, ctrlCapY + 70, 'Cctrl', { size: 11, anchor: 'end', bold: true });
-        sch.text(ctrlCapX - 120, ctrlCapY + 84, cctrl, { size: 10, anchor: 'end', color: COLORS.value });
-        sch.wire([[ctrlCapX, ctrlCapY + 50], [ctrlCapX, gndY]]);
-
-        // Astable timing nodes:
-        // Node A: DISCH node (between R1 and R2)
-        // Node B: THRESH/TRIG node (capacitor node)
-        const nodeAY = pins.disch.y;
-        const nodeAX = icX - 50;
-        const nodeBX = icX - 100;
-        const nodeBY = nodeAY;
-
-        // DISCH pin to node A
-        sch.wire([[pins.disch.x, pins.disch.y], [nodeAX, nodeAY]]);
-        sch.dot(nodeAX, nodeAY);
-
-        // R2 from node B to node A (horizontal)
-        sch.resistor(nodeBX, nodeBY, 'horizontal', { label: null, value: null });
-        sch.text(nodeBX - 12, nodeBY - 12, 'R2', { size: 11, anchor: 'end', bold: true });
-        sch.text(nodeBX - 12, nodeBY + 12, r2, { size: 10, anchor: 'end', color: COLORS.value });
-        sch.dot(nodeBX, nodeBY);
-
-        // R1 from VCC to node A (vertical)
-        const r1StartY = vccY + 20;
-        sch.wire([[nodeAX, vccY], [nodeAX, r1StartY]]);
-        sch.resistor(nodeAX, r1StartY, 'vertical', { label: null, value: null });
-        sch.text(nodeAX - 14, r1StartY + 18, 'R1', { size: 11, anchor: 'end', bold: true });
-        sch.text(nodeAX - 14, r1StartY + 32, r1, { size: 10, anchor: 'end', color: COLORS.value });
-        sch.wire([[nodeAX, r1StartY + 50], [nodeAX, nodeAY]]);
-        sch.dot(nodeAX, vccY);
-
-        // VCC rail (ties R1 top to the supply label)
-        sch.wire([[nodeAX, vccY], [pins.vcc.x, vccY]]);
-
-        // Capacitor from node B to ground (drop below R2 for clearance)
-        const capY = nodeBY + 20;
-        sch.wire([[nodeBX, nodeBY], [nodeBX, capY]]);
-        sch.capacitor(nodeBX, capY, 'vertical', { label: null, value: null });
-        sch.text(nodeBX - 40, capY + 18, 'C', { size: 11, anchor: 'end', bold: true });
-        sch.text(nodeBX - 40, capY + 32, c, { size: 10, anchor: 'end', color: COLORS.value });
-        sch.wire([[nodeBX, capY + 50], [nodeBX, gndY]]);
-
-        // Ground rail (trimmed to actual connection points)
-        {
-            const gndXs = [pins.gnd.x, ctrlCapX, nodeBX];
-            const gndLeftX = Math.min(...gndXs);
-            const gndRightX = Math.max(...gndXs);
-            sch.wire([[gndLeftX, gndY], [gndRightX, gndY]]);
-            sch.ground(Math.round((gndLeftX + gndRightX) / 2), gndY);
-            sch.dot(pins.gnd.x, gndY);
-        }
-
-        // TRIG and THRESH both connect to node B (avoid routing through R2 body)
-        sch.wire([[pins.trig.x, pins.trig.y], [nodeBX, pins.trig.y], [nodeBX, nodeBY]]);
-        {
-            // Route THRESH around the CTRL capacitor (no wires through bodies).
-            // It joins the TRIG run at a junction rather than re-drawing it:
-            // repeating [busX..nodeBX] at trig.y and the drop to node B laid a
-            // second conductor exactly on top of the first, which the reader
-            // cannot distinguish from one wire and the DRC reports as a
-            // duplicate segment. Pins 2 and 6 are tied in an astable, and a
-            // dot is how a schematic says so.
-            const busX = pins.thresh.x - 10;
-            sch.wire([[pins.thresh.x, pins.thresh.y], [busX, pins.thresh.y], [busX, pins.trig.y]]);
-            sch.dot(busX, pins.trig.y);
-        }
-
-        // OUT pin
-        const outX = icX + pins.box.w + 110;
-        sch.wire([[pins.out.x, pins.out.y], [outX, pins.out.y]]);
-        sch.nodeLabel(outX, pins.out.y, 'OUT');
-
-        sch.text(width / 2, height - 10, 'Astable: f ~ 1.44/((R1+2R2)*C)',
-            { size: 10, color: COLORS.annotation });
-
-        sch.finalize();
-        return sch;
-    }
-
-    /**
-     * 555 Monostable (one-shot) (block-level schematic)
-     */
-    function timer555Monostable(container, options = {}) {
-        const { width = 520, height = 320, r = '10k', c = '100n', cctrl = '10n' } = options;
-
-        const sch = new Schematic(container, { width, height });
-
-        const vccY = 30;
-        const gndY = 280;
-
-        const icX = 260;
-        const icY = 80;
-        const pins = draw555Block(sch, icX, icY);
-
-        // VCC + GND
-        sch.vcc(pins.vcc.x, vccY, { label: 'VCC' });
-        sch.wire([[pins.vcc.x, vccY], [pins.vcc.x, pins.vcc.y]]);
-
-        sch.wire([[pins.gnd.x, pins.gnd.y], [pins.gnd.x, gndY]]);
-
-        // Reset tied high
-        const resetBusY = icY - 20;
-        sch.wire([[pins.reset.x, pins.reset.y], [pins.reset.x - 20, pins.reset.y], [pins.reset.x - 20, resetBusY], [pins.vcc.x, resetBusY], [pins.vcc.x, pins.vcc.y]]);
-
-        // Control cap to ground
-        const ctrlCapX = pins.ctrl.x - 30;
-        const ctrlCapY = pins.ctrl.y + 10;
-        sch.wire([[pins.ctrl.x, pins.ctrl.y], [ctrlCapX, pins.ctrl.y], [ctrlCapX, ctrlCapY]]);
-        sch.capacitor(ctrlCapX, ctrlCapY, 'vertical', { label: null, value: null });
-        sch.text(ctrlCapX - 120, ctrlCapY + 70, 'Cctrl', { size: 11, anchor: 'end', bold: true });
-        sch.text(ctrlCapX - 120, ctrlCapY + 84, cctrl, { size: 10, anchor: 'end', color: COLORS.value });
-        sch.wire([[ctrlCapX, ctrlCapY + 50], [ctrlCapX, gndY]]);
-
-        // RC node for timing capacitor (THRESH + DISCH)
-        const nodeX = icX - 70;
-        const nodeY = pins.disch.y;
-        sch.wire([[pins.disch.x, pins.disch.y], [nodeX, nodeY]]);
-        {
-            // Route THRESH around the CTRL capacitor (no wires through bodies).
-            const busX = pins.thresh.x - 10;
-            sch.wire([[pins.thresh.x, pins.thresh.y], [busX, pins.thresh.y], [busX, nodeY], [nodeX, nodeY]]);
-        }
-        sch.dot(nodeX, nodeY);
-
-        // Timing resistor from VCC to node
-        const rStartY = vccY + 20;
-        sch.wire([[nodeX, vccY], [nodeX, rStartY]]);
-        sch.resistor(nodeX, rStartY, 'vertical', { label: null, value: null });
-        sch.text(nodeX - 14, rStartY + 18, 'R', { size: 11, anchor: 'end', bold: true });
-        sch.text(nodeX - 14, rStartY + 32, r, { size: 10, anchor: 'end', color: COLORS.value });
-        sch.wire([[nodeX, rStartY + 50], [nodeX, nodeY]]);
-        sch.dot(nodeX, vccY);
-
-        // VCC rail (ties timing resistor top to the supply label)
-        sch.wire([[nodeX, vccY], [pins.vcc.x, vccY]]);
-
-        // Timing capacitor to ground
-        sch.capacitor(nodeX, nodeY, 'vertical', { label: null, value: null });
-        sch.text(nodeX - 40, nodeY + 18, 'C', { size: 11, anchor: 'end', bold: true });
-        sch.text(nodeX - 40, nodeY + 32, c, { size: 10, anchor: 'end', color: COLORS.value });
-        sch.wire([[nodeX, nodeY + 50], [nodeX, gndY]]);
-
-        // Ground rail (trimmed to actual connection points)
-        {
-            const gndXs = [pins.gnd.x, ctrlCapX, nodeX];
-            const gndLeftX = Math.min(...gndXs);
-            const gndRightX = Math.max(...gndXs);
-            sch.wire([[gndLeftX, gndY], [gndRightX, gndY]]);
-            sch.ground(Math.round((gndLeftX + gndRightX) / 2), gndY);
-            sch.dot(pins.gnd.x, gndY);
-        }
-
-        // Trigger input
-        const trigX = icX - 180;
-        sch.nodeLabel(trigX, pins.trig.y, 'TRIG');
-        sch.wire([[trigX, pins.trig.y], [pins.trig.x, pins.trig.y]]);
-
-        // OUT pin
-        const outX = icX + pins.box.w + 110;
-        sch.wire([[pins.out.x, pins.out.y], [outX, pins.out.y]]);
-        sch.nodeLabel(outX, pins.out.y, 'OUT');
-
-        sch.text(width / 2, height - 10, 'Monostable: t ~ 1.1*R*C',
-            { size: 10, color: COLORS.annotation });
-
-        sch.finalize();
-        return sch;
-    }
-
-    /**
-     * 555 Bistable (latch) (block-level schematic)
-     * Uses TRIG as SET (active-low) and THRESH as RESET (active-high).
-     */
-    function timer555Bistable(container, options = {}) {
-        const { width = 520, height = 320, rpull = '10k', cctrl = '10n' } = options;
-
-        const sch = new Schematic(container, { width, height });
-
-        const vccY = 30;
-        const gndY = 280;
-
-        const icX = 260;
-        const icY = 80;
-        const pins = draw555Block(sch, icX, icY);
-
-        // VCC + GND
-        sch.vcc(pins.vcc.x, vccY, { label: 'VCC' });
-        sch.wire([[pins.vcc.x, vccY], [pins.vcc.x, pins.vcc.y]]);
-
-        sch.wire([[pins.gnd.x, pins.gnd.y], [pins.gnd.x, gndY]]);
-
-        // Reset tied high (use RESET pin)
-        const resetBusY = icY - 20;
-        sch.wire([[pins.reset.x, pins.reset.y], [pins.reset.x - 20, pins.reset.y], [pins.reset.x - 20, resetBusY], [pins.vcc.x, resetBusY], [pins.vcc.x, pins.vcc.y]]);
-
-        // Control cap to ground
-        const ctrlCapX = pins.ctrl.x - 30;
-        const ctrlCapY = pins.ctrl.y + 10;
-        sch.wire([[pins.ctrl.x, pins.ctrl.y], [ctrlCapX, pins.ctrl.y], [ctrlCapX, ctrlCapY]]);
-        sch.capacitor(ctrlCapX, ctrlCapY, 'vertical', { label: null, value: null });
-        sch.text(ctrlCapX - 80, ctrlCapY + 70, 'Cctrl', { size: 11, anchor: 'end', bold: true });
-        sch.text(ctrlCapX - 80, ctrlCapY + 84, cctrl, { size: 10, anchor: 'end', color: COLORS.value });
-        sch.wire([[ctrlCapX, ctrlCapY + 50], [ctrlCapX, gndY]]);
-
-        // SET input at TRIG (active-low): pull-up (conceptual)
-        const setX = icX - 140;
-        sch.nodeLabel(setX, pins.trig.y, 'SET', { dx: -30, dy: -16, anchor: 'end' });
-        {
-            // Route SET around the pull-down resistor and CTRL capacitor.
-            const busX = pins.trig.x - 10;
-            const setDoglegX = setX + 20;
-            const setRouteY = pins.ctrl.y - 5;
-            sch.wire([
-                [setX, pins.trig.y],
-                [setDoglegX, pins.trig.y],
-                [setDoglegX, setRouteY],
-                [busX, setRouteY],
-                [busX, pins.trig.y],
-                [pins.trig.x, pins.trig.y]
-            ]);
-        }
-        sch.wire([[setX, vccY], [setX, vccY + 20]]);
-        sch.resistor(setX, vccY + 20, 'vertical', { label: null, value: null });
-        sch.text(setX - 30, vccY + 38, 'Rset', { size: 11, anchor: 'end', bold: true });
-        sch.text(setX - 30, vccY + 52, rpull, { size: 10, anchor: 'end', color: COLORS.value });
-        sch.wire([[setX, vccY + 70], [setX, pins.trig.y]]);
-        sch.dot(setX, pins.trig.y);
-
-        // VCC rail (ties pull-up to the supply label)
-        sch.wire([[setX, vccY], [pins.vcc.x, vccY]]);
-
-        // RESET input at THRESH (active-high): pull-down (conceptual)
-        const rstX = icX - 90;
-        sch.nodeLabel(rstX, pins.thresh.y, 'RST', { dx: -80, dy: -16, anchor: 'end' });
-        {
-            // Route RST around the CTRL capacitor (avoid pin-column verticals that pass other pins).
-            const busX = pins.thresh.x - 10;
-            const rstRouteY = pins.ctrl.y - 10;
-            sch.wire([
-                [rstX, pins.thresh.y],
-                [rstX, rstRouteY],
-                [busX, rstRouteY],
-                [busX, pins.thresh.y],
-                [pins.thresh.x, pins.thresh.y]
-            ]);
-        }
-        sch.wire([[rstX, pins.thresh.y], [rstX, pins.thresh.y + 10]]);
-        sch.resistor(rstX, pins.thresh.y + 10, 'vertical', { label: null, value: null });
-        sch.text(rstX - 80, pins.thresh.y + 28, 'Rrst', { size: 11, anchor: 'end', bold: true });
-        sch.text(rstX - 80, pins.thresh.y + 42, rpull, { size: 10, anchor: 'end', color: COLORS.value });
-        sch.wire([[rstX, pins.thresh.y + 60], [rstX, gndY]]);
-        sch.dot(rstX, pins.thresh.y);
-
-        // Ground rail (trimmed to actual connection points)
-        {
-            const gndXs = [pins.gnd.x, ctrlCapX, rstX];
-            const gndLeftX = Math.min(...gndXs);
-            const gndRightX = Math.max(...gndXs);
-            sch.wire([[gndLeftX, gndY], [gndRightX, gndY]]);
-            sch.ground(Math.round((gndLeftX + gndRightX) / 2), gndY);
-            sch.dot(pins.gnd.x, gndY);
-        }
-
-        // DISCH unused: show as labeled stub (prevents floating-node warnings)
-        const disX = icX - 50;
-        sch.nodeLabel(disX, pins.disch.y, 'DISCH', { dx: -80, dy: 18, anchor: 'end' });
-        sch.wire([[pins.disch.x, pins.disch.y], [disX, pins.disch.y]]);
-
-        // OUT pin
-        const outX = icX + pins.box.w + 110;
-        sch.wire([[pins.out.x, pins.out.y], [outX, pins.out.y]]);
-        sch.nodeLabel(outX, pins.out.y, 'OUT');
-
-        sch.text(width / 2, height - 10, 'Bistable: TRIG sets, THRESH resets (conceptual)',
-            { size: 10, color: COLORS.annotation });
-
-        sch.finalize();
-        return sch;
-    }
-
-    /**
-     * Op-amp Monostable (one-shot) - non-inverting Schmitt trigger + RC on inverting input.
-     * Based on the common diode-clamped monostable: the diode clamps the timing node to ~0.7V in the stable state.
-     * Approx pulse width: T ~ R*C*ln(1/(1-beta)) where beta = R2/(R1+R2).
-     */
-    function opampMonostable(container, options = {}) {
-        const { width = 420, height = 320, r1 = '10k', r2 = '10k', r = '15k', c = '100n' } = options;
-
-        const sch = new Schematic(container, { width, height });
-
-        const opX = 220, opY = 140;
-        const op = Schematic.opampTerminals(opX, opY);
-        sch.opamp(opX, opY);
-
-        const vccY = 30;
-        const gndY = 280;
-
-        // Key nodes (kept left of the op-amp so routing doesn't cross bodies)
-        const vb = { x: 150, y: op.nonInvInput.y }; // Schmitt node (+ input)
-        const va = { x: 150, y: op.invInput.y };    // Timing node (- input)
-
-        // === TRIGGER INPUT -> Vb -> (+) ===
-        const trigX = 30;
-        sch.nodeLabel(trigX, vb.y, 'TRIG');
-        sch.wire([[trigX, vb.y], [vb.x, vb.y]]);
-        sch.wire([[vb.x, vb.y], [op.nonInvInput.x, vb.y]]);
-        sch.dot(vb.x, vb.y);
-        sch.dot(op.nonInvInput.x, vb.y);
-
-        // === SCHMITT DIVIDER (R1, R2) ===
-        // R2: Vb -> GND
-        const r2TopY = vb.y + 35;
-        sch.wire([[vb.x, vb.y], [vb.x, r2TopY]]);
-        sch.resistor(vb.x, r2TopY, 'vertical', { label: null, value: null });
-        sch.text(20, 80, 'R2', { size: 11, anchor: 'start', bold: true });
-        sch.text(20, 94, r2, { size: 10, anchor: 'start', color: COLORS.value, skipValidation: true, internal: true });
-        sch.wire([[vb.x, r2TopY + 50], [vb.x, gndY]]);
-
-        // R1: Vout -> Vb (route above the op-amp)
-        const fbY = opY - 90;
-        sch.wire([[vb.x, vb.y], [vb.x, fbY]]);
-        sch.wire([[op.output.x, op.output.y], [op.output.x, fbY]]);
-        const r1StartX = va.x + 50;
-        sch.wire([[vb.x, fbY], [r1StartX, fbY]]);
-        sch.resistor(r1StartX, fbY, 'horizontal', { label: null, value: null });
-        sch.text(20, 20, 'R1', { size: 11, anchor: 'start', bold: true });
-        sch.text(20, 34, r1, { size: 10, anchor: 'start', color: COLORS.value, skipValidation: true, internal: true });
-        sch.wire([[r1StartX + 50, fbY], [op.output.x, fbY]]);
-        sch.dot(vb.x, fbY);
-        sch.dot(op.output.x, fbY);
-
-        // === (-) INPUT TIMING NODE Va ===
-        sch.wire([[va.x, va.y], [op.invInput.x, va.y]]);
-        sch.dot(va.x, va.y);
-        sch.dot(op.invInput.x, va.y);
-
-        // Timing resistor R: Vout -> Va (route above op-amp, below R1)
-        const rtY = fbY + 32;
-        const vaDoglegX = va.x + 30;
-        const rStartX = vaDoglegX + 20;
-        sch.wire([[va.x, va.y], [vaDoglegX, va.y], [vaDoglegX, rtY], [rStartX, rtY]]);
-        sch.resistor(rStartX, rtY, 'horizontal', { label: null, value: null });
-        sch.text(60, rtY - 24, 'R', { size: 11, anchor: 'end', bold: true });
-        sch.text(60, rtY - 10, r, { size: 10, anchor: 'end', color: COLORS.value });
-        sch.wire([[rStartX + 50, rtY], [op.output.x, rtY]]);
-        sch.dot(op.output.x, rtY);
-
-        // Timing capacitor + diode clamp to ground (placed low to avoid the Vb wiring)
-        const capX = 110;
-        const capTopY = 190;
-        const diodeX = capX - 40;
-
-        // Va to timing node (cap top)
-        sch.wire([[va.x, va.y], [capX, va.y], [capX, capTopY]]);
-        sch.dot(capX, capTopY);
-
-        // Capacitor: timing node -> ground
-        sch.capacitor(capX, capTopY, 'vertical', { label: null, value: null });
-        sch.text(20, capTopY + 18, 'C', { size: 11, anchor: 'end', bold: true });
-        sch.text(20, capTopY + 32, c, { size: 10, anchor: 'end', color: COLORS.value });
-        sch.wire([[capX, capTopY + 50], [capX, gndY]]);
-
-        // Diode clamp: timing node -> ground (anode at node)
-        sch.wire([[capX, capTopY], [diodeX, capTopY]]);
-        sch.diode(diodeX, capTopY, 'vertical', { label: null });
-        sch.text(50, capTopY + 18, 'D1', { size: 11, anchor: 'end', bold: true });
-        sch.wire([[diodeX, capTopY + 50], [diodeX, gndY]]);
-
-        // Ground rail
-        sch.wire([[diodeX, gndY], [vb.x, gndY]]);
-        sch.ground(Math.round((diodeX + vb.x) / 2), gndY);
-
-        // Output label
-        const outX = op.output.x + 70;
-        sch.wire([[op.output.x, op.output.y], [outX, op.output.y]]);
-        sch.nodeLabel(outX, op.output.y, 'Vout');
-
-        // Supply label (op-amp supply implied)
-        sch.vcc(Math.round(width / 2), vccY, { label: 'VCC' });
-
-        sch.text(width / 2, height - 10, 'T ~ R*C*ln(1/(1-beta)), beta = R2/(R1+R2); for R1=R2, T~0.69RC',
             { size: 10, color: COLORS.annotation });
 
         sch.finalize();
@@ -7178,118 +5771,6 @@ const SchematicLib = (() => {
         return sch;
     }
 
-    /**
-     * Fixed Bias - Simple BJT bias with single base resistor
-     * VCC -> RB -> Base, Collector through RC
-     */
-    function fixedBias(container, options = {}) {
-        const { width = 220, height = 200, rb = 'RB', rc = 'RC' } = options;
-
-        const sch = new Schematic(container, { width, height });
-
-        const vccY = 20;
-        const gndY = 170;
-        const qX = 90, qY = 115;
-
-        const q1 = Schematic.npnTerminals(qX, qY, false);
-
-        // VCC
-        sch.vcc(q1.collector.x, vccY, { label: 'VCC' });
-
-        // RC from VCC to collector (resistor is 50px tall)
-        const rcTopY = vccY + 5;
-        const rcBotY = rcTopY + 50;
-        sch.wire([[q1.collector.x, vccY], [q1.collector.x, rcTopY]]);
-        sch.resistor(q1.collector.x, rcTopY, 'vertical', { label: 'RC', value: rc });
-        sch.wire([[q1.collector.x, rcBotY], [q1.collector.x, q1.collector.y]]);
-
-        // Transistor
-        sch.npn(qX, qY, { label: 'Q1', circle: false });
-
-        // RB from VCC to base
-        const rbX = 40;
-        sch.wire([[rbX, vccY], [q1.collector.x, vccY]]);
-        sch.wire([[rbX, vccY], [rbX, vccY + 5]]);
-        sch.resistor(rbX, vccY + 5, 'vertical', { label: 'RB', value: rb });
-        sch.wire([[rbX, vccY + 55], [rbX, q1.base.y]]);
-        sch.wire([[rbX, q1.base.y], [q1.base.x, q1.base.y]]);
-
-        // Emitter to ground
-        sch.wire([[q1.emitter.x, q1.emitter.y], [q1.emitter.x, gndY]]);
-        sch.ground(q1.emitter.x, gndY);
-
-        // Labels
-        sch.text(q1.collector.x + 20, q1.collector.y - 10, 'C', { size: 10 });
-        sch.text(q1.base.x - 25, q1.base.y - 15, 'B', { size: 10, anchor: 'end' });
-        sch.text(q1.emitter.x + 20, q1.emitter.y + 10, 'E', { size: 10 });
-
-        sch.finalize();
-        return sch;
-    }
-
-    /**
-     * Voltage Divider Bias - BJT bias circuit with R1/R2 divider
-     * Shows the fundamental voltage divider biasing topology
-     */
-    function voltageDividerBias(container, options = {}) {
-        const { width = 280, height = 240, r1 = 'R1', r2 = 'R2', rc = 'RC', re = 'RE' } = options;
-
-        const sch = new Schematic(container, { width, height });
-
-        const vccY = 25;
-        const gndY = 215;
-        const qX = 150, qY = 120;
-        const biasX = 60;
-
-        const q1 = Schematic.npnTerminals(qX, qY, false);
-
-        // VCC rail
-        sch.vcc(q1.collector.x, vccY, { label: 'VCC' });
-        sch.wire([[biasX, vccY], [q1.collector.x, vccY]]);
-
-        // RC from VCC to collector (leave keepout clearance)
-        const rcTopY = vccY + 5;
-        const rcBotY = rcTopY + 50;
-        sch.wire([[q1.collector.x, vccY], [q1.collector.x, rcTopY]]);
-        sch.resistor(q1.collector.x, rcTopY, 'vertical', { label: 'RC', value: rc });
-        sch.wire([[q1.collector.x, rcBotY], [q1.collector.x, q1.collector.y]]);
-
-        // Transistor
-        sch.npn(qX, qY, { label: 'Q1', circle: false });
-
-        // RE from emitter to ground
-        sch.wire([[q1.emitter.x, q1.emitter.y], [q1.emitter.x, q1.emitter.y + 10]]);
-        sch.resistor(q1.emitter.x, q1.emitter.y + 10, 'vertical', { label: 'RE', value: re });
-        sch.wire([[q1.emitter.x, q1.emitter.y + 60], [q1.emitter.x, gndY]]);
-
-        // R1 from VCC to bias node
-        sch.wire([[biasX, vccY], [biasX, vccY + 10]]);
-        sch.resistor(biasX, vccY + 10, 'vertical', { label: 'R1', value: r1 });
-        const biasNodeY = vccY + 60;
-        sch.dot(biasX, biasNodeY);
-
-        // R2 from bias node to ground
-        sch.wire([[biasX, biasNodeY], [biasX, biasNodeY + 10]]);
-        sch.resistor(biasX, biasNodeY + 10, 'vertical', { label: 'R2', value: r2 });
-        sch.wire([[biasX, biasNodeY + 60], [biasX, gndY]]);
-
-        // Ground rail
-        sch.wire([[biasX, gndY], [q1.emitter.x, gndY]]);
-        sch.ground((biasX + q1.emitter.x) / 2, gndY);
-
-        // Base connection from bias node
-        sch.wire([[biasX, biasNodeY], [q1.base.x, biasNodeY]]);
-        sch.wire([[q1.base.x, biasNodeY], [q1.base.x, q1.base.y]]);
-
-        // Voltage labels
-        sch.text(q1.collector.x + 25, (vccY + 60 + q1.collector.y) / 2, 'VC', { size: 10 });
-        sch.text(q1.emitter.x + 25, (q1.emitter.y + q1.emitter.y + 10) / 2, 'VE', { size: 10 });
-        sch.text(biasX + 25, biasNodeY + 18, 'VB', { size: 10, anchor: 'start' });
-
-        sch.finalize();
-        return sch;
-    }
-
     // ===== FACTORY =====
     function create(container, options) {
         return new Schematic(container, options);
@@ -7301,18 +5782,12 @@ const SchematicLib = (() => {
         Schematic,
         // Amplifiers
         ceAmplifier,
-        fixedBias,
-        voltageDividerBias,
-        twoStageCE,
         emitterFollower,
         cascodeAmp,
         commonBaseAmp,
         diffPairActiveLoad,
         pushPullOutput,
         instrumentationAmp,
-        sziklaiPair,
-        darlingtonPair,
-        bootstrapBias,
         // Op-amp circuits
         nonInvertingAmp,
         invertingAmp,
@@ -7320,23 +5795,14 @@ const SchematicLib = (() => {
         summingAmp,
         headphoneAmp,
         comparator,
-        schmittTrigger,
-        opampMonostable,
         // Oscillators
-        relaxationOscillator,
-        wienBridgeOscillator,
         phaseShiftOscillator,
-        colpittsOscillator,
         hartleyOscillator,
         clappOscillator,
         pierceOscillator,
-        colpittsCrystalOscillator,
         butlerOscillator,
         tcxoOscillator,
         ocxoOscillator,
-        timer555Astable,
-        timer555Monostable,
-        timer555Bistable,
         // Filters
         sallenKeyLowpass,
         rcLowpass,
@@ -7348,7 +5814,6 @@ const SchematicLib = (() => {
         // Building blocks
         currentMirror,
         wilsonMirror,
-        voltageRegulator,
         pmosLdo,
         lcTank,
         lcTankWithQ,
@@ -8430,7 +6895,7 @@ ${this.elements.join('\n')}
 window.SchematicSVG = SchematicSVGBuilder;
 // Also expose circuit factories on the same global so both styles work:
 //  - new SchematicSVG(width, height)           (builder API used by older lessons)
-//  - SchematicSVG.colpittsOscillator(div, {})  (factory API used by newer lessons)
+//  - SchematicSVG.<circuit>(div, {})           (factory API, one per shared drawing)
 if (typeof AD !== 'undefined' && AD.Schematic) {
     Object.assign(window.SchematicSVG, AD.Schematic);
 }

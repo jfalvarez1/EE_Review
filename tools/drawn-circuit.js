@@ -11,9 +11,63 @@
  *
  * buildTable() reads a lab's build table, and matchTable() requires a drawing
  * to show the same parts, values and connections, and nothing else.
+ *
+ * wiresOf(), netsOf(), partsOf() and paths() do the same for a figure in either
+ * drawing format, for the checks that sweep every lesson.
  */
 const assert = require('node:assert/strict');
-const { issues } = require('./test-diagram-geometry');
+const { issues, render } = require('./test-diagram-geometry');
+
+const TOL = 1.5;
+
+/** Is point p on segment a-b, within a line width? */
+function on(p, a, b) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], len2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2));
+    return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy) <= TOL;
+}
+
+/** A drawn figure's wires and junction dots as coordinates, in either format. */
+const wiresOf = figure => figure.spec ? figure.spec.wires || []
+    : (figure.wires || []).map(w => w.getAttribute('points').split(' ').map(p => p.split(',').map(Number)));
+const dotsOf = figure => figure.spec ? figure.spec.dots || []
+    : [...figure.nodeRegistry.nodes.values()].filter(n => n.types.has('junction')).map(n => [n.x, n.y]);
+
+/** The net at a point of a drawn figure, or null where nothing is drawn. */
+function netsOf(figure) {
+    const wires = wiresOf(figure), dots = dotsOf(figure);
+    const segs = wires.flatMap((w, k) => w.slice(1).map((p, i) => ({ k, a: w[i], b: p })));
+    const parent = wires.map((_, k) => k);
+    const root = k => parent[k] === k ? k : (parent[k] = root(parent[k]));
+    segs.forEach((s, i) => segs.slice(i + 1).forEach(t => {
+        // Overlapping wires always have an end of one lying on the other.
+        if ([s.a, s.b].some(p => on(p, t.a, t.b)) || [t.a, t.b].some(p => on(p, s.a, s.b)) ||
+            dots.some(d => on(d, s.a, s.b) && on(d, t.a, t.b))) parent[root(s.k)] = root(t.k);
+    }));
+    return ({ x, y }) => {
+        const s = segs.find(g => on([x, y], g.a, g.b));
+        return s ? root(s.k) : null;
+    };
+}
+
+let models;
+/** A figure's parts, each with its type and the positions of its pins. */
+function partsOf(figure) {
+    if (!figure.spec) return figure.components || [];
+    models = models || render('lessons/module-12/lesson-01.html', undefined, true).context.ComponentModels;
+    return (figure.spec.parts || []).map(p => ({ ...p, type: p.key, terminals: models.draw(p.key, p).pins }));
+}
+
+/** Every pin of a component drawing grouped by net, e.g. "RE.a npn.emitter | ...". */
+function paths(figure) {
+    const net = netsOf(figure), groups = new Map();
+    for (const p of partsOf(figure)) for (const [pin, at] of Object.entries(p.terminals)) {
+        const n = net(at), name = `${(p.label || p.key).split(' ')[0]}.${pin}`;
+        const key = n === null ? 'open ' + name : n;
+        groups.set(key, (groups.get(key) || []).concat(n === null ? key : name));
+    }
+    return [...groups.values()].map(g => g.sort().join(' ')).sort().join(' | ');
+}
 
 function circuit(page, id) {
     const fig = page.figures.get(id);
@@ -79,4 +133,4 @@ function matchTable(c, rows, id) {
     assert.equal(c.parts.filter(p => !['ground', 'port'].includes(p.key)).length, rows.length, id + ' draws a part the table does not list');
 }
 
-module.exports = { circuit, buildTable, matchTable, plain };
+module.exports = { circuit, buildTable, matchTable, plain, wiresOf, dotsOf, netsOf, partsOf, paths };

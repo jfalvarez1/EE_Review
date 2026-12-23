@@ -46,6 +46,14 @@ const variants = 'const stage = (enabled) => ComponentModels.diagram({parts:'+
     JSON.stringify(correct.parts)+', wires:enabled ? '+JSON.stringify(correct.wires)+' : []}); stage(true); stage(false);';
 test(variants,'FLOATING PIN');
 assert.strictEqual(checkFile('variants',variants).specs,2);
+// A shared drawing is checked once for each call, with the values that call passes.
+const shared = body => 'const stage = (title, x) => ComponentModels.diagram({title, parts:'+JSON.stringify(correct.parts)+
+    ', wires:[[[30,40],[x,40]],'+JSON.stringify(correct.wires[1])+']}); '+body;
+test(shared("stage('One', 55); stage('Two', 55);"));
+assert.strictEqual(checkFile('shared',shared("stage('One', 55); stage('Two', 55);")).specs,2);
+test(shared("stage('One', 55); stage('Two', 51);"),'FLOATING PIN');
+test(shared("stage('One', 55); stage(name, 55);"),'UNPARSED');
+test(shared("stage(name, 55);"),'UNPARSED');
 const opamp = {
     parts: [
         {key:'opamp',x:125,y:140},
@@ -57,6 +65,30 @@ const opamp = {
 };
 test(opamp);
 test({...opamp,wires:[...opamp.wires, [[80,130],[80,150]]]},'SHORT');
+// A resistor between two pins of a chip is connected. One loose end is not.
+const chip = {
+    blocks: [{x:200,y:100,w:80,h:100,label:'U1'}],
+    parts: [{key:'resistor',x:100,y:100,rotate:90,label:'Rg'}],
+    wires: [[[160,75],[100,75]],[[160,125],[100,125]]]
+};
+test(chip);
+test({...chip,wires:chip.wires.slice(0,1)},'ISOLATED PART');
+test({...chip,wires:[[[150,75],[100,75]],chip.wires[1]]},'ISOLATED PART');
+test({...chip,blocks:[]},'ISOLATED PART');
+// A base on the right is only for the left half of a mirror with its bases facing.
+const mirror = {
+    parts: [
+        {key:'pnp',x:100,y:100,rotate:180},
+        {key:'pnp',x:180,y:100,rotate:180,mirror:true},
+        {key:'port',x:85,y:35,rotate:270},{key:'port',x:195,y:35,rotate:270},
+        {key:'port',x:85,y:165,rotate:90},{key:'port',x:195,y:165,rotate:90}
+    ],
+    wires: [[[125,100],[155,100]],[[85,50],[85,65]],[[195,50],[195,65]],[[85,135],[85,150]],[[195,135],[195,150]]]
+};
+test(mirror);
+test({...mirror,parts:mirror.parts.map((p,i)=>i===1?{...p,mirror:false}:p)},'ORIENTATION');
+test({...mirror,wires:[[[125,100],[125,40],[155,40],[155,100]],...mirror.wires.slice(1)]},'ORIENTATION');
+test({...mirror,parts:mirror.parts.filter((_,i)=>i!==1)},'ORIENTATION');
 test({...opamp,wires:[...opamp.wires.slice(0,2),[[163,140],[205,140]]]},'FLOATING PIN');
 for (const key of ['npn','pnp']) {
     const q = {

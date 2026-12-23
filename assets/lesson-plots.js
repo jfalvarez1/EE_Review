@@ -630,13 +630,14 @@
             keyRows(legend);
         }
 
-        function bars(items) {
+        function bars(items, limit) {
             for(const [i,[name,value,fraction,c]] of items.entries()) {
                 const h=measure(name)+measure(value)+14>inner?41:21;
                 text(name,pad,top+9,ink);
                 text(value,w-pad,top+h-12,c||palette[i%palette.length],13,650,'right');
                 box(pad,top+h,inner,9,grid,4);
                 if(fraction>0)box(pad,top+h,inner*clamp(fraction,0,1),9,c||palette[i%palette.length],4);
+                if(limit)box(pad+inner*limit-1,top+h-4,2,17,ink,1);
                 top+=h+22;
                 alt.push(name+' '+value);
             }
@@ -664,9 +665,9 @@
         const sample=(id)=>Number(document.getElementById(id).defaultValue);
         const value=v=>parseFloat(String(v).replace(/,/g,''));
         const si=v=>value(v)*({n:1e-9,'µ':1e-6,u:1e-6,m:1e-3,k:1e3,M:1e6}[String(v).match(/[\d.]\s*([nµumkM])/u)?.[1]]||1);
-        function compared(rows,minimum=0) {
+        function compared(rows,minimum=0,limit=0) {
             const max=Math.max(minimum,...rows.map(r=>r[2]),1e-15);
-            bars(rows.map(([label,reading,n])=>[label,reading,n/max]));
+            bars(rows.map(([label,reading,n])=>[label,reading,n/max]),limit/max);
         }
         function bus(nodes,signals,plane) {
             graph(plane?145:195,(ctx,width,h)=>{
@@ -954,8 +955,8 @@
             compared(Array.from({length:count},(_,i)=>{
                 const a=start+2*i;
                 return [t[a],t[a+1],si(t[a+1])];
-            }),budget?100:start===0&&key==='1-1-ia-canvas'?100:.01);
-            names(t.at(-1),budget?t[0]:null);
+            }),budget?6.5:key==='1-1-ia-canvas'?100:.01,budget?5:0);
+            names(t.at(-1),budget?'White line · '+t[0]:null);
             break;
         }
         case '1-7-ds-canvas': {

@@ -36,6 +36,7 @@
                 </table>
             </div>
         </div>
+        <p>R1 and R2 set the gate voltage of M1. Cin passes the signal and blocks DC. R<sub>S</sub> has no bypass capacitor, so the gain formula with R<sub>S</sub> applies to this drawing. The calculator below leaves R<sub>S</sub> out, so it shows a higher gain and a higher V<sub>DS</sub>.</p>
     </div>
 
     <div class="card">
@@ -141,7 +142,7 @@
                     <tr><td class="mono">VDD</td><td>Voltage source</td><td>12&nbsp;V DC</td><td>from <span class="mono">vdd</span> to ground</td></tr>
                     <tr><td class="mono">RD</td><td>Resistor</td><td>2&nbsp;k&Omega;</td><td>between <span class="mono">vdd</span> and <span class="mono">drain</span></td></tr>
                     <tr><td class="mono">RS</td><td>Resistor</td><td>500&nbsp;&Omega;</td><td>between <span class="mono">source</span> and ground</td></tr>
-                    <tr><td class="mono">R1</td><td>Resistor</td><td>1&nbsp;M&Omega;</td><td>between <span class="mono">vdd</span> and <span class="mono">gate</span></td></tr>
+                    <tr><td class="mono">R1</td><td>Resistor</td><td>3&nbsp;M&Omega;</td><td>between <span class="mono">vdd</span> and <span class="mono">gate</span></td></tr>
                     <tr><td class="mono">R2</td><td>Resistor</td><td>1&nbsp;M&Omega;</td><td>between <span class="mono">gate</span> and ground</td></tr>
                     <tr><td class="mono">CIN</td><td>Capacitor</td><td>1&nbsp;&micro;F</td><td>between <span class="mono">in</span> and <span class="mono">gate</span></td></tr>
                     <tr><td class="mono">VIN</td><td>Voltage source</td><td>sine 50&nbsp;mV amplitude at 1&nbsp;kHz</td><td>from <span class="mono">in</span> to ground</td></tr>
@@ -247,92 +248,29 @@
     // ========================================
     // Common Source Schematic SVG
     // ========================================
-    (function() {
-        const container = document.getElementById('cs-schematic-svg');
-        if (!container || !AD.Schematic) return;
-
-        const Schematic = AD.Schematic;
-        const sch = Schematic.create(container, { width: 310, height: 310 });
-
-        // VDD rail - wire must reach label position
-        const vddY = 25;
-        sch.wire([[190, vddY], [190, 50]]);
-        sch.nodeLabel(190, vddY, 'VDD');
-
-        // RD
-        const rdX = 190, rdY = 70;
-        sch.resistor(rdX, rdY, 'vertical', { label: 'RD', value: '2k' });
-        const rd = Schematic.resistorTerminals(rdX, rdY, 'vertical');
-        sch.wire([[190, 50], [rd.start.x, rd.start.y]]);
-
-        // MOSFET using standard nmos() function for proper terminal registration
-        const mosX = 190, mosY = 150;
-        sch.nmos(mosX, mosY, { label: 'M1', showType: true });
-        const mos = Schematic.nmosTerminals(mosX, mosY);
-        // mos.gate = (170, 150), mos.drain = (210, 120), mos.source = (210, 180)
-
-        // Wire from RD end to drain
-        sch.wire([[rd.end.x, rd.end.y], [rd.end.x, mos.drain.y]]);
-        sch.wire([[rd.end.x, mos.drain.y], [mos.drain.x, mos.drain.y]]);
-
-        // RS - position to connect to MOSFET source
-        const rsX = mos.source.x, rsY = mos.source.y + 10;
-        sch.resistor(rsX, rsY, 'vertical', { label: 'RS', value: '500' });
-        const rs = Schematic.resistorTerminals(rsX, rsY, 'vertical');
-        sch.wire([[mos.source.x, mos.source.y], [rs.start.x, rs.start.y]]);
-
-        // Ground
-        sch.wire([[rs.end.x, rs.end.y], [rs.end.x, rs.end.y + 10]]);
-        sch.ground(rs.end.x, rs.end.y + 10);
-
-        // Bias resistors (voltage divider)
-        const r1X = 80, r1Y = 70;
-        sch.resistor(r1X, r1Y, 'vertical', { label: 'R1', value: '1M' });
-        const r1 = Schematic.resistorTerminals(r1X, r1Y, 'vertical');
-
-        const r2X = 80, r2Y = 150;
-        sch.resistor(r2X, r2Y, 'vertical', { label: 'R2', value: '1M' });
-        const r2 = Schematic.resistorTerminals(r2X, r2Y, 'vertical');
-
-        // R1 to VDD
-        sch.wire([[r1.start.x, r1.start.y], [80, vddY], [190, vddY]]);
-        sch.junction(190, vddY);
-
-        // R1 to R2
-        sch.wire([[r1.end.x, r1.end.y], [r2.start.x, r2.start.y]]);
-        sch.junction(r1.end.x, r1.end.y);
-
-        // Gate to bias junction - connect to mos.gate
-        sch.wire([[r1.end.x, r1.end.y], [mos.gate.x, r1.end.y]]);
-        sch.wire([[mos.gate.x, r1.end.y], [mos.gate.x, mos.gate.y]]);
-
-        // R2 to ground - connect to same ground as RS
-        const gndY = rs.end.y + 10;
-        sch.wire([[r2.end.x, r2.end.y], [r2.end.x, gndY]]);
-        sch.wire([[r2.end.x, gndY], [rs.end.x, gndY]]);
-        sch.junction(rs.end.x, gndY);
-
-        // Input capacitor
-        const cinX = 20, cinY = r1.end.y + 25;
-        sch.capacitor(cinX, cinY, 'horizontal', { label: 'Cin' });
-        const cin = Schematic.capacitorTerminals(cinX, cinY, 'horizontal');
-        sch.wire([[cin.end.x, cin.end.y], [80, cinY]]);
-        sch.wire([[80, cinY], [80, r1.end.y]]);
-
-        // Vin label - wire connects from label to capacitor
-        const vinX = 10;
-        sch.wire([[vinX, cinY], [cin.start.x, cin.start.y]]);
-        sch.nodeLabel(vinX, cinY, 'Vin');
-
-        // Output - wire must reach label position
-        // Connect from drain node (where RD meets drain)
-        const voutX = mos.drain.x + 45;
-        sch.wire([[mos.drain.x, mos.drain.y], [voutX, mos.drain.y]]);
-        sch.junction(mos.drain.x, mos.drain.y);
-        sch.nodeLabel(voutX, mos.drain.y, 'Vout');
-
-        sch.finalize();
-    })();
+    document.getElementById('cs-schematic-svg').innerHTML = ComponentModels.diagram({
+        width: 320, height: 325,
+        title: 'NMOS common-source amplifier. R1 and R2 set the gate voltage. RS is not bypassed.',
+        parts: [
+            { key: 'vcc', x: 205, y: 18, label: 'VDD', labelPos: 'right' },
+            { key: 'resistor', x: 110, y: 90, rotate: 90, label: 'R1', value: '3 MΩ', labelPos: 'right' },
+            { key: 'resistor', x: 110, y: 235, rotate: 90, label: 'R2', value: '1 MΩ', labelPos: 'right' },
+            { key: 'port', x: 20, y: 170, rotate: 180, label: 'Vin', labelPos: 'top', labelDy: 10 },
+            { key: 'capacitor', x: 65, y: 170, label: 'Cin', labelPos: 'top' },
+            { key: 'resistor', x: 205, y: 75, rotate: 90, label: 'RD', value: '2 kΩ', labelPos: 'right' },
+            { key: 'nmos', x: 190, y: 170, label: 'M1', labelPos: 'right' },
+            { key: 'resistor', x: 205, y: 245, rotate: 90, label: 'RS', value: '500 Ω', labelPos: 'right' },
+            { key: 'port', x: 290, y: 120, label: 'Vout', labelPos: 'top', labelDy: 10 },
+            { key: 'ground', x: 110, y: 300 },
+            { key: 'ground', x: 205, y: 300 }
+        ],
+        wires: [
+            [[205,28],[205,50]], [[110,65],[110,38],[205,38]], [[110,115],[110,210]], [[35,170],[40,170]],
+            [[90,170],[165,170]], [[205,100],[205,135]], [[205,120],[275,120]], [[205,205],[205,220]],
+            [[205,270],[205,290]], [[110,260],[110,290]]
+        ],
+        dots: [[205,38], [110,170], [205,120]]
+    });
 
     
 
@@ -497,9 +435,9 @@
         probes: [
             { id: 'vs', label: 'Source, DC', node: 'V(source)', unit: 'V', record: true,
               why: 'Whatever it is, I<sub>D</sub> = V<sub>source</sub>/500&nbsp;&Omega;. ' +
-                   'The gate sits at exactly 6&nbsp;V &mdash; two 1&nbsp;M&Omega; ' +
-                   'resistors and a gate that draws picoamps &mdash; so ' +
-                   'V<sub>GS</sub> = 6 &minus; V<sub>source</sub>, and you now have ' +
+                   'The gate sits at 3&nbsp;V, because R1 and R2 divide 12&nbsp;V by four ' +
+                   'and the gate draws almost no current. So ' +
+                   'V<sub>GS</sub> = 3 &minus; V<sub>source</sub>, and you now have ' +
                    'both coordinates of the operating point without the data sheet ' +
                    'having been consulted once.' },
             { id: 'loadline', label: 'V(drain) + 4 × V(source)',
@@ -536,8 +474,8 @@
         ],
         experiments: [
             { action: 'Bypass the source: 100 µF from source to ground.',
-              expect: 'The gain rises to g<sub>m</sub> × 2 kΩ &mdash; typically ' +
-                      'two to four times what you measured. Now raise VIN from ' +
+              expect: 'The gain rises to g<sub>m</sub> × 2 kΩ. That is ' +
+                      '1 + g<sub>m</sub>R<sub>S</sub> times what you measured. Now raise VIN from ' +
                       '50 mV to 500 mV and look at the symmetry of the output.',
               why: 'You have removed the degeneration, so all the gain now rests on ' +
                    'g<sub>m</sub>, which is itself proportional to the square root ' +
@@ -568,15 +506,15 @@
                    'because the algebra behind it assumed the bottom of ' +
                    'R<sub>S</sub> was at zero. A check that moves in a predictable ' +
                    'way when you break its assumption is a check you understand.' },
-            { action: 'Change R1 and R2 from 1 MΩ to 10 MΩ each.',
-              expect: '<strong>Nothing at all changes.</strong> The gate still sits ' +
-                      'at 6.000 V and the operating point is identical.',
+            { action: 'Make R1 and R2 ten times larger: 30 MΩ and 10 MΩ.',
+              expect: '<strong>The DC does not change.</strong> The gate still sits ' +
+                      'at 3.000 V and the operating point is identical.',
               why: 'This is the property that separates a MOSFET from a bipolar more ' +
                    'than any curve does. The gate draws no DC current, so the bias ' +
                    'divider can be any impedance you like &mdash; there is no ' +
                    'equivalent of the &beta;-dependent droop that cost the bipolar ' +
                    'stages in module 5 eighty millivolts of base voltage. Try the ' +
-                   'same 10&nbsp;M&Omega; divider on the common-emitter amplifier ' +
+                   'same divider on the common-emitter amplifier ' +
                    'in lesson 5-6 and the transistor will not turn on at all. What ' +
                    'you give up is noise and, at these impedances, a genuine ' +
                    'sensitivity to board contamination and humidity.' }

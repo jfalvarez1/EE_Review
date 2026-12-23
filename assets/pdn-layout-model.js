@@ -47,17 +47,17 @@
     };
     api.buckDiagram = function(host) {
         const s=make(host,1020,510);
-        block(s,180,100,170,170,'Buck IC',[[180,145,'VIN',25,-15],[350,145,'SW',-20,-15],[350,230,'FB',-20,-15],[265,270,'PGND',0,-15]]);
+        block(s,180,100,170,225,'Buck IC',[[180,145,'VIN',25,-15],[350,145,'SW',-20,-15],[350,295,'FB',-20,-15],[265,325,'PGND',0,-15]]);
         s.nodeLabel(60,90,'VIN',{dy:-20});s.wire([[60,90],[130,90],[130,145],[180,145]]);s.junction(130,145);
-        s.capacitor(130,205,'vertical',{label:'Cin'});s.wire([[130,145],[130,205]]);s.wire([[130,255],[130,300],[265,300],[265,270]]);s.ground(130,300);
+        s.capacitor(130,205,'vertical',{label:'Cin'});s.wire([[130,145],[130,205]]);s.wire([[130,255],[130,350],[265,350],[265,325]]);s.ground(130,350);
         s.wire([[350,145],[410,145]]);s.inductor(410,145,'horizontal',{label:'L'});s.wire([[460,145],[800,145]]);
-        s.capacitor(540,205,'vertical',{label:'Cout'});s.wire([[540,145],[540,205]]);s.junction(540,145);s.wire([[540,255],[540,300]]);s.ground(540,300);
+        s.capacitor(540,205,'vertical',{label:'Cout'});s.wire([[540,145],[540,205]]);s.junction(540,145);s.wire([[540,255],[540,265]]);s.ground(540,265);
         s.resistor(800,145,'horizontal',{label:'Rpath'});s.wire([[850,145],[880,145]]);s.inductor(880,145,'horizontal',{label:'Lpath'});s.wire([[930,145],[980,145],[980,205]]);s.nodeLabel(980,145,'Load rail',{dy:-70,dx:-10,anchor:'end'});
-        s.capacitor(980,205,'vertical',{label:'Clocal',labelDx:-65});s.wire([[980,255],[980,300]]);s.ground(980,300);
+        s.capacitor(980,205,'vertical',{label:'Clocal',labelDx:-65});s.wire([[980,255],[980,265]]);s.ground(980,265);
         s.nodeLabel(640,145,'VOUT sense',{dy:-25});s.junction(640,145);s.wire([[640,145],[640,205]]);s.resistor(640,205,'vertical',{label:'Rtop'});
         s.wire([[640,255],[640,350]]);s.resistor(640,350,'vertical',{label:'Rbot'});s.wire([[640,400],[640,450]]);s.ground(640,450);
-        s.wire([[640,320],[400,320],[400,230],[350,230]]);s.junction(640,320);
-        s.capacitor(740,205,'vertical',{label:'Cff'});s.wire([[640,180],[740,180],[740,205]]);s.junction(640,180);s.wire([[740,255],[740,320],[640,320]]);
+        s.wire([[640,295],[350,295]]);s.junction(640,295);
+        s.capacitor(740,205,'vertical',{label:'Cff'});s.wire([[640,180],[740,180],[740,205]]);s.junction(640,180);s.wire([[740,255],[740,295],[640,295]]);
         s.finalize();return s;
     };
     api.mountDiagram = function(host) {

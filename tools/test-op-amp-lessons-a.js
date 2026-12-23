@@ -11,6 +11,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const { render } = require('./test-diagram-geometry');
+const { paths } = require('./drawn-circuit');
 
 const ROOT = path.dirname(__dirname);
 const read = f => fs.readFileSync(path.join(ROOT, 'lessons', f), 'utf8');
@@ -324,12 +325,14 @@ check(() => {
     const kit = fs.readFileSync(path.join(ROOT, 'assets/schematic-svg.js'), 'utf8');
     const keys = /function nonInvertingAmp\(container, options = \{\}\) \{\s*const \{([^}]*)\} = options;/.exec(kit)[1]
         .split(',').map(k => k.split('=')[0].trim());
+    const calls = [...read('module-01/lesson-02.html').matchAll(/nonInvertingAmp(?:\([^{)]*, |', opts: )\{([^}]*)\}/g)];
+    assert(calls.length > 1, '1-2: no non-inverting drawing found');
+    for (const [, call] of calls) for (const [, k] of call.matchAll(/(\w+):/g)) assert(keys.includes(k), `1-2: the kit has no option "${k}"`);
     const l12 = read('module-12/lesson-02.html');
-    const call = /AD\.Schematic\.nonInvertingAmp\(noninvContainer, \{([^}]*)\}\)/.exec(l12)[1];
-    const opts = Object.fromEntries([...call.matchAll(/(\w+): '(\d+)k'/g)].map(m => [m[1], +m[2]]));
-    for (const k of Object.keys(opts)) assert(keys.includes(k), `12-2: the kit has no option "${k}"`);
+    const parts = render('lessons/module-12/lesson-02.html', undefined, true).figures.get('noninv-amp-schematic').spec.parts;
+    const kilo = name => +/^(\d+) kΩ$/.exec(parts.find(p => p.label === name).value)[1];
     const expected = +/A non-inverting amplifier uses Rf = 47kΩ and Rg = 10kΩ[\s\S]*?expected: ([\d.]+)/.exec(l12)[1];
-    close(1 + opts.rf / opts.rin, expected, 1e-9, '12-2: gain of the drawing against the exercise');
+    close(1 + kilo('Rf') / kilo('Rg'), expected, 1e-9, '12-2: gain of the drawing against the exercise');
 });
 
 // ------------------------------------------------------- a 390 px phone
@@ -391,10 +394,18 @@ check(() => {
 check(() => {
     const l12 = read('module-12/lesson-02.html');
     assert.doesNotMatch(l12, /grid-template-columns: 1fr 1fr/, '12-2: two fixed columns push the second drawing off a phone screen');
-    assert.match(l12, /Non-Inverting: Av = 1 \+ Rf\/Rin</, '12-2: the caption says Rg, the drawing Rin');
-    const d = drawings('module-12/lesson-02.html');
-    fits(d.find(x => x.id === 'inv-amp-schematic'), 374, '12-2 inverting drawing');
-    fits(d.find(x => x.id === 'noninv-amp-schematic'), 374, '12-2 non-inverting drawing');
+    // The captions, the equations and the drawings have to use one name for each resistor.
+    assert.match(l12, /Inverting: Av = -Rf\/Rin</);
+    assert.match(l12, /Non-Inverting: Av = 1 \+ Rf\/Rg</);
+    const { figures } = render('lessons/module-12/lesson-02.html', undefined, true);
+    for (const [id, want] of [
+        ['inv-amp-schematic', 'Rf.a Rin.b opamp.in_neg | Rf.b Vout.a opamp.out | Rin.a Vin.a | ground.gnd opamp.in_pos | open opamp.vcc | open opamp.vee'],
+        ['noninv-amp-schematic', 'Rf.a Rg.a opamp.in_neg | Rf.b Vout.a opamp.out | Rg.b ground.gnd | Vin.a opamp.in_pos | open opamp.vcc | open opamp.vee']
+    ]) {
+        const f = figures.get(id);
+        assert.equal(paths(f), want, '12-2 ' + id);
+        assert(f.spec.width <= 374, `12-2 ${id} is ${f.spec.width} px wide on a phone`);
+    }
 });
 
 if (failed.length) {

@@ -568,7 +568,7 @@ const CURRICULUM = {
                     id: 39,
                     title: 'Design: A Current Mirror from a Datasheet',
                     description: 'An error budget against a real spec, and choosing the part that meets it',
-                    topics: ['VBE mismatch = dVBE/VT', 'Matched pairs: 2N3904 vs BC847BS vs MAT12', 'Emitter degeneration: money or headroom', 'Early effect and the cascode fix']
+                    topics: ['VBE mismatch = dVBE/VT', 'Matched pairs: 2N3904 vs BCM847BS vs MAT12', 'Emitter degeneration: money or headroom', 'Early effect and the cascode fix']
                 },
                 {
                     id: 40,

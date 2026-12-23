@@ -161,7 +161,7 @@ lessonFiles().forEach(file => {
     lines.forEach((line, i) => {
         // A build-table row: <td class="mono">REF</td><td>What</td><td>Value</td>...
         const m = line.match(
-            /<td class="mono">([A-Za-z][\w]*)<\/td>\s*<td>([^<]*)<\/td>\s*<td>(.*?)<\/td>/);
+            /<td class="mono">([A-Za-z][\w]*)(?: \((?:(?!<\/td>).)*\))?<\/td>\s*<td>([^<]*)<\/td>\s*<td>(.*?)<\/td>/);
         if (!m) return;
 
         const refdes = m[1];

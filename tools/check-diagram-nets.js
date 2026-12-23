@@ -15,7 +15,9 @@
  *   FLOATING PIN     a part pin that no wire and no other pin touches
  *   FLOATING WIRE    a wire endpoint landing on nothing
  *   ISOLATED PART    a part whose pins are all in one net with nothing else -
- *                    drawn, but not wired into anything
+ *                    drawn, but not wired into anything. A part with every
+ *                    pin wired to the outline of a block is not isolated: it
+ *                    sits between two pins of that chip
  *   SINGLETON NET    a net with exactly one member
  *
  *   SHORT            both ends of a passive or both op-amp inputs joined
@@ -151,6 +153,30 @@ function makeUF() {
 
 // ------------------------------------------------------- extract diagram specs
 
+/**
+ * Every call of the arrow function whose body starts at `at`, as the values its
+ * parameters take. Titles and pin names passed as literals are the usual case.
+ * Null when it is not such a function or no call passes only literals.
+ */
+function callsOf(html, at) {
+    const def = /(?:const|let|var)\s+(\w+)\s*=\s*(?:\(([\w\s,]*)\)|(\w+))\s*=>\s*$/.exec(html.slice(0, at));
+    if (!def) return null;
+    const names = (def[2] || def[3] || '').split(',').map(n => n.trim()).filter(Boolean);
+    if (!names.length) return null;
+    const literal = /\s*('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|-?\d+(?:\.\d+)?)\s*([,)])/y;
+    const calls = [...html.matchAll(new RegExp('(?<![\\w.$])' + def[1] + '\\s*\\(', 'g'))].map(m => {
+        const args = [];
+        literal.lastIndex = m.index + m[0].length;
+        for (let a; (a = literal.exec(html));) {
+            args.push(new Function('return ' + a[1])());
+            if (a[2] === ')') return args.length === names.length ? Object.fromEntries(names.map((n, k) => [n, args[k]])) : null;
+        }
+        return null;
+    });
+    if (!calls.some(Boolean)) return null;
+    return calls.map(c => c || { error: 'A call of ' + def[1] + '() passes something other than literal values' });
+}
+
 /** Find balanced-brace diagram({...}) literals and eval them for their data. */
 function extractSpecs(html) {
     const specs = [];
@@ -193,7 +219,11 @@ function extractSpecs(html) {
         const factory = /(?:const|let|var)\s+(\w+)\s*=\s*\(\s*(\w+)\s*\)\s*=>\s*$/.exec(html.slice(0, i));
         if (factory && [true, false].every(v => new RegExp('\\b' + factory[1] + '\\s*\\(\\s*' + v + '\\s*\\)').test(html))) {
             for (const v of [false, true]) specs.push({ body, at: i, binding: { [factory[2]]: v ? 1 : 0 } });
-        } else specs.push({ body, at: i });
+        } else {
+            const bindings = callsOf(html, i);
+            if (bindings) bindings.forEach(b => specs.push(b.error ? { ...b, at: i } : { body, at: i, binding: b }));
+            else specs.push({ body, at: i });
+        }
         marker.lastIndex = end;
     }
     return specs;
@@ -231,7 +261,7 @@ function evalSpec(html, spec) {
     // Multiple declarations of the same name across closures are the norm in
     // these files. Keep only numbers, which is all a coordinate can be.
     Object.assign(scope, spec.binding);
-    const names = Object.keys(scope).filter(n => typeof scope[n] === 'number');
+    const names = Object.keys(scope).filter(n => typeof scope[n] === 'number' || n in (spec.binding || {}));
     try {
         return new Function(...names, 'return (' + spec.body + ');')
                    (...names.map(n => scope[n]));
@@ -442,7 +472,13 @@ function checkDrawings(file, specs) {
                     (pinAt.get(k) || []).forEach(e => { if (e.pi !== pi) others.add(e.pi); });
                 });
             });
-            if (others.size === 0) {
+            const onOutline = (x, y) => blocks.some(b => {
+                const dx = Math.abs(x - b.x), dy = Math.abs(y - b.y), w = (b.w || 80) / 2, h = (b.h || 60) / 2;
+                return (dx === w && dy <= h) || (dy === h && dx <= w);
+            });
+            const chipEnds = new Set([...roots].filter(r => wires.some(w => [w[0], w[w.length - 1]].some(e =>
+                onOutline(e[0], e[1]) && uf.find(key(e[0], e[1])) === r))));
+            if (others.size === 0 && !(roots.size > 1 && chipEnds.size === roots.size)) {
                 findings.push({
                     tag, kind: 'ISOLATED PART',
                     msg: (p.label || p.key) + ' at (' + p.x + ',' + p.y +
@@ -466,10 +502,20 @@ function checkDrawings(file, specs) {
         //
         // rotate: 180 WITH mirror: true composes to a pure vertical flip:
         // emitter up, collector down, base still on the left.
+        //
+        // The one place for a base on the right is the left half of a mirror
+        // drawn with its bases facing. There a single straight wire joins the
+        // two bases, and nothing has to wrap around either device.
+        const turned = p => ((p.rotate || 0) % 360 + 360) % 360 === 180;
+        const facesTwin = p => parts.some(q => {
+            if (q.key !== 'pnp' || !turned(q) || !q.mirror || q.y !== p.y || q.x <= p.x) return false;
+            const from = p.x + 25 * (p.scale || 1), to = q.x - 25 * (q.scale || 1);
+            return wires.some(w => w.slice(1).some((b, i) => w[i][1] === p.y && b[1] === p.y &&
+                Math.min(w[i][0], b[0]) <= from && Math.max(w[i][0], b[0]) >= to));
+        });
         parts.forEach(p => {
             if (p.key !== 'pnp') return;
-            const r = ((p.rotate || 0) % 360 + 360) % 360;
-            if (r === 180 && !p.mirror) {
+            if (turned(p) && !p.mirror && !facesTwin(p)) {
                 findings.push({
                     tag, kind: 'ORIENTATION',
                     msg: (p.label || 'pnp') + ' at (' + p.x + ',' + p.y + ') uses rotate:180 ' +
