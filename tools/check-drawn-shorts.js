@@ -188,11 +188,11 @@ for (const [file, ids] of Object.entries(targets)) for (const id of ids) {
     assert(inspected.has(file+'#'+id), 'no short check for '+file+'#'+id);
 }
 failures.push(...census(found));
-assert(inspected.size >= 398 && transistors+modelBJTs >= 125,
+assert(inspected.size >= 427 && transistors+modelBJTs >= 150,
     `swept only ${inspected.size} drawings and ${transistors+modelBJTs} transistors`);
 // A transistor may leave the older format only through a named, traced move.
 const moved = Object.values(register.moved).reduce((sum, m) => sum + m.transistors, 0);
-assert(drawings > 0 && transistors + moved > 50 && models > 0 && modelBJTs >= 77,
+assert(drawings > 0 && transistors + moved > 75 && models > 0 && modelBJTs >= 89,
     'incomplete transistor coverage across schematic renderers');
 if (failures.length) {
     console.log(`FAIL - ${failures.length} faults in how drawings are joined:`);

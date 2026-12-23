@@ -292,3 +292,85 @@ run(17).exercise((v,t)=>{
     }
     console.log('BJT slider models and -3 dB crossings checked.');
 }
+
+// 05-01 and 05-06 simulator labs. The build table, the drawing and the stored
+// answer must describe one circuit. Solve it from the table's own values.
+{
+    const {render}=require('./test-diagram-geometry');
+    const {circuit,buildTable,matchTable}=require('./drawn-circuit');
+    const labs=n=>render('lessons/module-05/lesson-0'+n+'.html',s=>s.replaceAll('new ExerciseWidget(','capture(')
+        .replace('<script>','<script>\nwindow.bank={};function capture(id,row){window.bank[row.id]=row;}'),true);
+    const grader=({context:{bank,ExerciseWidget}})=>(id,right,wrong)=>{
+        const row=bank[id];
+        assert(row,'no '+id);
+        const takes=v=>Math.abs(v-row.expected)<=ExerciseWidget.toleranceFraction(row.expected,row.tolerance)*Math.abs(row.expected);
+        for(const v of right) assert(Number.isFinite(v) && takes(v),id+' refuses '+v);
+        for(const v of wrong) assert(Number.isFinite(v) && !takes(v),id+' accepts '+v);
+    };
+    const number=s=>{const [,n,p]=/([\d.]+) (k|m|µ)?[ΩFVA]/.exec(s);return n*({k:1e3,m:1e-3,'µ':1e-6}[p]||1);};
+    const values=rows=>name=>number(rows.find(r=>r.name===name).value);
+
+    // 05-01. Labs 2 and 3 change the source of Lab 1 and keep its wiring.
+    {
+        const page=labs(1), bank=page.context.bank, grade=grader(page);
+        const first=buildTable(bank['SIM-M1L1-1'].question), g=values(first);
+        matchTable(circuit(page,'simlab-0-schematic'),first,'05-01 Lab 1');
+        matchTable(circuit(page,'simlab-2-schematic'),first.map(r=>r.name==='VBE'?{...r,value:'swept'}:r),'05-01 Lab 3');
+        matchTable(circuit(page,'simlab-3-schematic'),buildTable(bank['SIM-M1L1-4'].question),'05-01 Lab 4');
+        assert.equal(page.figures.has('simlab-1-schematic'),false);
+        grade('SIM-M1L1-1',[(g('VCC')-4.95)/g('RC')*1000],[4.95/g('RC')*1000,g('VCC')/g('RC')*1000]);
+        grade('SIM-M1L1-2',[(g('VCC')-0.2)/g('RC')*1000],[15,1.5]);
+        // 25 to 125 °C with Circuit Toy's part before and after its refit, a library part, and the 2 mV rule.
+        grade('SIM-M1L1-4',[174.4,185.2,175.5,200,210],[100,250,2]);
+        grade('SIM-M1L1-3',[0.65+0.026*Math.log(1/1.5),0.65+0.02585*Math.log(1/1.5)],[g('VBE'),0.65-0.026*Math.log(1/1.5)]);
+        assert(!/&nbsp;(?: to|\.)/.test(bank['SIM-M1L1-4'].question),'the temperature sweep needs its units');
+    }
+
+    // 05-06. By hand: VBE = 0.6 V and no base current. Then a 2N3904 model.
+    // Lab 4 bottoms at 1.41 to 1.43 V in a transient run with three 2N3904 models.
+    {
+        const page=labs(6), bank=page.context.bank, grade=grader(page), id=n=>'SIM-M1L2-'+n;
+        const hand=g=>{const vb=g('VCC')*g('R2')/(g('R1')+g('R2')),ic=(vb-0.6)/g('RE');return {ic,ve:vb-0.6,vc:g('VCC')-ic*g('RC'),re:0.02585/ic};};
+        const model=g=>{
+            const vth=g('VCC')*g('R2')/(g('R1')+g('R2')), rth=g('R1')*g('R2')/(g('R1')+g('R2'));
+            let lo=0.3,hi=0.9,ic,ib,ve,vc;
+            for(let i=0;i<80;i++){
+                const vbe=(lo+hi)/2, forward=6.7e-15*Math.expm1(vbe/0.02585);
+                ib=forward/200; ic=forward;
+                for(let k=0;k<60;k++){ve=(ic+ib)*g('RE');vc=g('VCC')-ic*g('RC');ic=forward*(1+Math.max(vc-ve-vbe,0)/74);}
+                if(vth-ib*rth-vbe-ve>0) lo=vbe; else hi=vbe;
+            }
+            return {ic,ve,vc,re:0.02585/ic,ro:(74+vc-ve)/ic};
+        };
+        const rows=n=>buildTable(bank[id(n)].question);
+        for(let n=1;n<=5;n++) matchTable(circuit(page,'simlab-'+(n-1)+'-schematic'),rows(n),'05-06 Lab '+n);
+        const g=values(rows(1)), h=hand(g), m=model(g), rc=g('RC'), re=g('RE');
+        for(const n of [2,3,4]) for(const r of rows(1)) assert.equal(rows(n).find(x=>x.name===r.name).value,r.value,'Lab '+n+' changes '+r.name);
+        grade(id(1),[h.vc,m.vc],[h.ic*rc,g('VCC'),h.ve]);
+        grade(id(2),[rc/(re+h.re),rc/(re+m.re)],[rc/h.re,re/rc]);
+        grade(id(3),[rc/17],[rc/(re+17),rc/re]);
+        const bypassed=rc*m.ro/(rc+m.ro)/m.re;
+        assert(bypassed>225 && bypassed<235,'the simulator gain in Lab 3 is '+bypassed);
+        grade(id(4),[h.ve+0.2,1.406,1.434],[h.ve+0.6,m.ve-0.2,0.2,0]);
+        const five=values(rows(5)), h5=hand(five), m5=model(five);
+        grade(id(5),[h5.ve,m5.ve],[h5.ve+0.6,h5.vc,h.ve]);
+        for(const [n,v] of [[1,m.vc.toFixed(1)],[5,m5.ve.toFixed(2)]]) assert(bank[id(n)].solution.includes('simulator gives about '+v+'V'),'Lab '+n+' quotes another value than '+v);
+        // The collector can rise only until RC carries no current.
+        grade('M1L2-3',[3e-3*2.2e3],[15-3e-3*2.2e3]);
+    }
+}
+
+// The load line has to follow the design sliders, and mark the Q-point they set.
+{
+    const page=run(6), drawn=[], ctx=page.el('loadline-canvas').getContext('2d');
+    ctx.fillText=s=>drawn.push(s);
+    let states=0;
+    page.exercise(v=>{
+        const q=drawn.filter(s=>String(s).startsWith('Q: ')).pop();
+        const ic=v('ce-ic')/1000, rc=v('ce-vcc')/(2*ic), rx=Math.max(0,rc/v('ce-gain')-0.026/ic);
+        assert.equal(q,'Q: VCE='+(v('ce-vcc')-ic*(rc+rx)).toFixed(1)+'V, IC='+(ic*1000).toFixed(1)+'mA');
+        states++;
+    });
+    assert(states>=12);
+    console.log('05-01 and 05-06 labs match their tables, and the load line followed '+states+' slider settings.');
+}

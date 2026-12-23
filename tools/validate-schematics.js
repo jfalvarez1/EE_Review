@@ -274,6 +274,16 @@ function createSilentConsole() {
   };
 }
 
+// Load the symbol library as index.html does, before schematic-svg.js. The
+// wrapper keeps its top-level const out of the page, so a test may load it again.
+// It is compiled once for all pages.
+let componentModels = null;
+function loadComponentModels(context) {
+  const libPath = path.join(process.cwd(), 'assets', 'component-models.js');
+  componentModels = componentModels || new vm.Script(`(function(){${fs.readFileSync(libPath, 'utf8')}\n})()`, { filename: libPath });
+  componentModels.runInContext(context);
+}
+
 // ===== FACTORY VALIDATION =====
 
 function loadSchematicLibForFactories() {
@@ -282,6 +292,7 @@ function loadSchematicLibForFactories() {
   const window = { document, AD };
   const silentConsole = createSilentConsole();
   const context = vm.createContext({ console: silentConsole, document, AD, window });
+  loadComponentModels(context);
 
   const libPath = path.join(process.cwd(), 'assets', 'schematic-svg.js');
   const code = fs.readFileSync(libPath, 'utf8');
@@ -317,6 +328,7 @@ function validateFactories() {
     'COLORS',
     'resistorTerminals',
     'capacitorTerminals',
+    'inductorTerminals',
     'diodeTerminals',
     'npnTerminals',
     'pnpTerminals',
@@ -335,6 +347,8 @@ function validateFactories() {
     const container = document.registerElement(document.createElement('div'), `container-${key}`);
     try {
       AD.Schematic[key](container, {});
+      const finalized = results.some((r) => r.name === key);
+      if (!finalized && (!/<svg/.test(container.innerHTML) || /NaN|undefined|Infinity/.test(container.innerHTML))) throw new Error('drew nothing');
     } catch (err) {
       failures.push({ name: key, error: err });
     }
@@ -581,6 +595,7 @@ function createLessonContext(html) {
     new vm.Script(widgetsCode, { filename: widgetsPath }).runInContext(context);
   }
 
+  loadComponentModels(context);
   const schematicPath = path.join(process.cwd(), 'assets', 'schematic-svg.js');
   const schematicCode = fs.readFileSync(schematicPath, 'utf8');
   new vm.Script(schematicCode, { filename: schematicPath }).runInContext(context);
@@ -611,11 +626,31 @@ function createLessonContext(html) {
   return { context, document, runQueuedTasks };
 }
 
+// Supply the real input defaults that the lightweight harness does not parse.
+function applyControlDefaults(html, document) {
+  for (const tag of html.match(/<(?:input|select)\b[^>]*>/gi) || []) {
+    const id = /\bid="([^"]+)"/.exec(tag);
+    if (!id) continue;
+    const el = document.getElementById(id[1]);
+    for (const attr of ['value', 'min', 'max']) {
+      const m = new RegExp('\\b' + attr + '="([^"]+)"').exec(tag);
+      if (m) { el.setAttribute(attr, m[1]); if (attr === 'value') el.value = el.defaultValue = m[1]; }
+    }
+  }
+  for (const select of html.matchAll(/<select\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/select>/gi)) {
+    const options = [...select[2].matchAll(/<option\b([^>]*)>/gi)];
+    const option = options.find(o => /\bselected\b/.test(o[1])) || options[0];
+    const value = option && /\bvalue="([^"]*)"/.exec(option[1]);
+    if (value) document.getElementById(select[1]).value = value[1];
+  }
+}
+
 function validateLessonFile(lessonPath) {
   const html = fs.readFileSync(lessonPath, 'utf8');
   const scripts = extractScripts(html);
 
-  const { context, runQueuedTasks } = createLessonContext(html);
+  const { context, document, runQueuedTasks } = createLessonContext(html);
+  applyControlDefaults(html, document);
 
   const reports = [];
   const exceptions = [];
@@ -862,5 +897,5 @@ function main() {
 }
 
 // Reuse the actual renderer and its DOM harness in focused regression gates.
-module.exports = { createLessonContext, extractScripts };
+module.exports = { applyControlDefaults, createLessonContext, extractScripts };
 if (require.main === module) main();

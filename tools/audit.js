@@ -86,6 +86,8 @@ const GATING = [
     ['test-diagram-net-faults.js', 'inject opens, bypasses, dotted crossings and invalid data'],
     ['check-drawn-shorts.js',
      'one wire drawn over another, joining two nets that should be separate'],
+    ['test-polarized-capacitor.js',
+     'a curved plate bent the wrong way, or a capacitor drawn with + on the lower side'],
     ['check-svg-nets.js',
      'render circuit variants in the lesson harness, including switched topologies'],
     ['check-raw-svg.js',

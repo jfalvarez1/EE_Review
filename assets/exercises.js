@@ -1188,7 +1188,8 @@ const EXERCISES = {
                     id: 'L2-1',
                     type: 'circuit',
                     circuit: 'ceAmplifier',
-                    question: 'For this CE amplifier with RC = 4.7kΩ and IC = 1mA, calculate the voltage gain magnitude |Av|. Assume RE bypass gives gain ≈ -gm×RC.',
+                    circuitOptions: { rc: '4.7k', re: 'RE', r1: 'R1', r2: 'R2', cin: 'CIN', cout: 'COUT', ce: 'CE' },
+                    question: 'For this common-emitter amplifier, RC = 4.7kΩ and IC = 1mA. The capacitor CE bypasses RE, so the gain is about -gm × RC. Calculate the voltage gain magnitude |Av|.',
                     hint: 'gm = IC/VT = IC/26mV, then Av = -gm × RC',
                     expected: 181,
                     tolerance: 0.1,
@@ -1200,6 +1201,7 @@ const EXERCISES = {
                     id: 'L2-2',
                     type: 'circuit_waveform',
                     circuit: 'ceAmplifier',
+                    circuitOptions: { rc: 'RC', re: 'RE', r1: 'R1', r2: 'R2', cin: 'CIN', cout: 'COUT', ce: 'CE' },
                     question: 'A 10mV peak, 1kHz sine wave is applied to Vin of this CE amplifier (gain = -100). What does Vout look like?',
                     inputDescription: 'Vin = 10mV peak, 1kHz sine wave',
                     waveformChoices: [
@@ -1226,10 +1228,10 @@ const EXERCISES = {
                         },
                         {
                             id: 'd',
-                            label: 'Clipped/distorted waveform',
+                            label: 'Clipped sine (flat tops)',
                             waveform: { type: 'clipped_sine', freq: 1000, amp: 1 },
                             correct: false,
-                            explanation: '1V output is likely within the linear range (depends on supply voltage).'
+                            explanation: 'Flat tops appear when the output runs out of supply. A 1V swing fits easily in a normal supply.'
                         }
                     ]
                 },
@@ -1251,6 +1253,7 @@ const EXERCISES = {
                     id: 'L3-1',
                     type: 'circuit',
                     circuit: 'currentMirror',
+                    circuitOptions: { vcc: 'VCC = 10 V', rref: '10k' },
                     question: 'For this current mirror with Rref = 10kΩ and VCC = 10V, calculate Iref. Assume VBE = 0.7V.',
                     hint: 'Iref = (VCC - VBE) / Rref',
                     expected: 0.93,

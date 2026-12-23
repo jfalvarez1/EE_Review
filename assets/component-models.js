@@ -425,13 +425,14 @@ const ComponentModels = (() => {
             { name: 'plus', x: -25, y: 0, dir: 'W' },
             { name: 'minus', x: 25, y: 0, dir: 'E' }
         ],
-        body: { x: -3, y: -12, w: 8, h: 24 },
+        body: { x: -3, y: -12, w: 11, h: 24 },
         ops: [
             ['line', -25, 0, -3, 0],
             ['line', -3, -12, -3, 12],
-            // Curved negative plate - the unambiguous polarity cue.
-            ['arc', -13, 0, 18, -42, 42],
-            ['line', 5, 0, 25, 0],
+            // Curved negative plate. Its middle is nearest the straight plate and its
+            // ends bend away. tools/test-polarized-capacitor.js checks both.
+            ['arc', 21, 0, 18, 138, 222],
+            ['line', 3, 0, 25, 0],
             ['text', -12, -16, '+', { size: 12, weight: 'bold' }]
         ],
         params: [

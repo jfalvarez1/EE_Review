@@ -6,7 +6,7 @@
 const fs = require('fs');
 const vm = require('vm');
 const assert = require('assert');
-const { createLessonContext, extractScripts } = require('./validate-schematics');
+const { applyControlDefaults, createLessonContext, extractScripts } = require('./validate-schematics');
 
 const targets = require('./fixtures/circuit-targets.json');
 const geometryTypes = new Set(['text_overlap', 'text_overlap_wire', 'text_overlap_keepout', 'text_overlap_node', 'unconnected_pin']);
@@ -16,7 +16,20 @@ function render(file, mutate = s => s, includeModels = false) {
     const { context, document } = createLessonContext(html);
     const figures = new Map();
     const drawings = new Map();
-    if (includeModels && html.includes('ComponentModels')) {
+    // Some lessons build their labs as they run. Keep every host they make, so
+    // a drawing in one is checked like any other. A host with no id is named
+    // late-1, late-2 and so on. The practice card needs a parent, because the
+    // labs are added beside it.
+    const made = [], late = [];
+    const createElement = document.createElement.bind(document);
+    document.createElement = tag => { const el = createElement(tag); made.push(el); return el; };
+    document.getElementById('exercise-container').parentElement = document.body;
+    const nameOf = el => {
+        if (el.id) return el.id;
+        if (!late.includes(el)) late.push(el);
+        return 'late-' + (late.indexOf(el) + 1);
+    };
+    if (includeModels) {
         new vm.Script(fs.readFileSync('assets/component-models.js','utf8')).runInContext(context);
         const draw = context.ComponentModels.diagram;
         context.ComponentModels.diagram = spec => {
@@ -28,7 +41,9 @@ function render(file, mutate = s => s, includeModels = false) {
     const finish = context.AD.Schematic.Schematic.prototype.finalize;
     context.AD.Schematic.Schematic.prototype.finalize = function(opts) {
         const host = [...document._byId].find(([,el]) => el.children && el.children.includes(this.svg));
+        const own = !host && made.find(el => el.children && el.children.includes(this.svg));
         if (host) figures.set(host[0], this);
+        else if (own) figures.set(nameOf(own), this);
         return finish.call(this, opts);
     };
     const create = context.AD.Schematic.create;
@@ -37,26 +52,15 @@ function render(file, mutate = s => s, includeModels = false) {
         figures.set(host.id, s);
         return s;
     };
-    // Supply the real input defaults that the lightweight harness does not parse.
-    for (const tag of html.match(/<(?:input|select)\b[^>]*>/gi) || []) {
-        const id = /\bid="([^"]+)"/.exec(tag);
-        if (!id) continue;
-        const el = document.getElementById(id[1]);
-        for (const attr of ['value', 'min', 'max']) {
-            const m = new RegExp('\\b' + attr + '="([^"]+)"').exec(tag);
-            if (m) { el.setAttribute(attr, m[1]); if (attr === 'value') el.value = el.defaultValue = m[1]; }
-        }
-    }
-    for (const select of html.matchAll(/<select\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/select>/gi)) {
-        const options = [...select[2].matchAll(/<option\b([^>]*)>/gi)];
-        const option = options.find(o => /\bselected\b/.test(o[1])) || options[0];
-        const value = option && /\bvalue="([^"]*)"/.exec(option[1]);
-        if (value) document.getElementById(select[1]).value = value[1];
-    }
+    applyControlDefaults(html, document);
     for (const script of extractScripts(html)) new vm.Script(script, { filename: file }).runInContext(context);
     if (drawings.size) for (const [id,el] of document._byId) {
         const spec = drawings.get(el.innerHTML);
         if (spec) figures.set(id,{spec,svg:el.innerHTML});
+    }
+    for (const el of made) {
+        const spec = drawings.get(el.innerHTML);
+        if (spec) figures.set(nameOf(el),{spec,svg:el.innerHTML});
     }
     return { context, document, figures };
 }

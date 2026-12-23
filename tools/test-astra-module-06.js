@@ -190,7 +190,7 @@ console.log('PASS - MOSFET pins, common gate, SOA panels, switch references and 
 {
     const check=require('node:assert/strict');
     const {render}=require('./test-diagram-geometry');
-    const {circuit}=require('./drawn-circuit');
+    const {circuit,buildTable,matchTable,plain}=require('./drawn-circuit');
     const file=path.join(__dirname,'../lessons/module-06/lesson-01.html');
     const page=render(file,s=>s.replaceAll('new ExerciseWidget(','capture(')
         .replace('<script>','<script>\nwindow.bank={};function capture(id,row){window.bank[row.id]=row;}'),true);
@@ -198,38 +198,14 @@ console.log('PASS - MOSFET pins, common gate, SOA panels, switch references and 
     const windowOf=row=>ExerciseWidget.toleranceFraction(row.expected,row.tolerance);
     const accepts=(row,v)=>Math.abs(v-row.expected)<=windowOf(row)*Math.abs(row.expected);
     const Vth=2, K=2e-3;
-    const plain=s=>s.replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&Omega;/g,'Ω').replace(/&micro;/g,'µ').replace(/\s+/g,' ').replace(/ ,/g,',').trim();
     const labs=plain(lesson(1).match(/<h3>Simulator Labs<\/h3>[\s\S]*?<div id="sim-labs-container">/)[0]);
     check.ok(labs.includes('Vth = 2 V') && labs.includes('K = 2 mA/V²') && labs.includes('Kn to 4 mA/V²'),'state the MOSFET once, before the labs');
     check.ok(!/\.MODEL/i.test(lesson(1)),'the page has no .MODEL statement to point at');
 
-    // [part, value, {pin: node}] for each row of a build table.
-    const table=id=>[...bank[id].question.matchAll(/<tr><td class="mono">(\w+)<\/td><td>([\s\S]*?)<\/td><td>([\s\S]*?)<\/td><td>([\s\S]*?)<\/td><\/tr>/g)].map(([,name,what,value,joins])=>{
-        const text=plain(joins);
-        const two=/^(?:from|between) (\w+) (?:to|and) (\w+)$/.exec(text);
-        const three=/^drain (\w+), gate (\w+), source (\w+)$/.exec(text);
-        check.ok(two||three,id+' '+name+': '+text);
-        return {name,value:plain(value),source:/source/.test(what),joins:two?[two[1],two[2]]:[three[1],three[2],three[3]]};
-    });
+    const table=id=>buildTable(bank[id].question);
     const number=s=>{const [,n,p]=/([\d.]+) (k|m|µ)?[ΩFV]/.exec(s);return n*({k:1e3,m:1e-3,'µ':1e-6}[p]||1);};
     for(const [id,figure] of [['SIM-M5L1-1','lab-bias-schematic'],['SIM-M5L1-4','lab-cs-schematic'],['SIM-M5L1-5','lab-follower-schematic']]) {
-        const rows=table(id), c=circuit(page,figure), nodes=new Map();
-        const pins={vsource:['plus','minus'],acsource:['plus','minus'],resistor:['a','b'],capacitor:['a','b'],nmos:['drain','gate','source'],vcc:['vcc']};
-        nodes.set('ground',c.node('ground','gnd'));
-        for(const row of rows) {
-            const part=row.name==='VDD'?c.part('vcc'):c.part(row.name);
-            check.ok(part,figure+' does not draw '+row.name);
-            if(row.name==='VDD') check.ok(part.label.endsWith(row.value.replace(' DC','')),figure+' supply value');
-            else if(part.value) check.ok(row.value.includes(part.value),figure+' shows '+row.name+' as '+part.value+', the table says '+row.value);
-            else check.equal(row.name,'M1',figure+' gives no value for '+row.name);
-            pins[part.key].forEach((pin,i)=>{
-                const name=row.joins[i], net=c.node(part.key==='vcc'?'vcc':row.name,pin);
-                if(nodes.has(name)) check.equal(net,nodes.get(name),figure+': '+row.name+' '+pin+' is not on '+name);
-                else nodes.set(name,net);
-            });
-        }
-        check.equal(new Set(nodes.values()).size,nodes.size,figure+' joins two nodes the table keeps apart');
-        check.equal(c.parts.filter(p=>!['ground','port'].includes(p.key)).length,rows.length,figure+' draws a part the table does not list');
+        matchTable(circuit(page,figure),table(id),figure);
     }
 
     const get=(id,name)=>number(table(id).find(r=>r.name===name).value);
