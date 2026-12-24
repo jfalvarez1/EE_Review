@@ -278,9 +278,9 @@ function arrangeBench17(){
 // Link the exam blueprint to live lessons. Applications are intentionally
 // separate from the official weight ranges and the original check questions.
 const relatedFE=[
- ["31.1","31.5","31.7","27.0","3.3"],["31.9","11.15"],["10.15","11.15"],["13.2"],["4.1","4.2"],["31.10","27.0","1.2"],
- ["3.3","3.10"],["17.2","17.9","3.13"],["1.2","13.2"],["27.1","27.4","27.5","27.25"],
- ["31.11","21.6","21.11"],["3.1","3.9","3.10","3.13"],["21.13","21.14","21.4","21.10"],["32.11","25.9"],["32.1","32.5","32.7","19.1","20.2"],["32.14","32.13","19.4","20.1"],["32.13","32.16","19.9"]
+ ["31.1","31.5","31.7","31.12","27.0","3.3"],["31.9","11.15"],["10.15","11.15"],["13.2"],["4.1","4.4","4.2"],["31.10","27.0","1.2"],
+ ["3.3","3.10"],["31.13","31.14","17.2","17.9","3.13"],["1.2","13.2"],["27.1","27.4","27.5","27.25"],
+ ["31.11","31.15","21.6","21.11"],["3.1","3.9","3.10","3.13"],["21.13","21.14","21.4","21.10"],["32.11","25.9"],["32.1","32.5","32.7","19.1","20.2"],["32.14","32.13","19.4","20.1"],["32.13","32.16","19.9"]
 ];
 function chapter(key){
  const v=pickRow5(key);
@@ -452,7 +452,7 @@ const examTargets={
     ["Economic decisions","P","Test the converter premium against savings. Extend to mutually exclusive projects.",["f4","11.3"],""]
    ]],
    ["Electrical materials","4–6",[
-    ["Carrier motion and junctions","L","Work through doping and the junction model. Add transport and band diagram problems.",["4.1","6.1"],""],
+    ["Carrier motion and junctions","P","Find drift and diffusion currents, then read the barrier and the empty region from a band diagram. Add tunneling problems.",["4.4","4.1","6.1"],""],
     ["Electrical and magnetic properties","P","Scale conductor resistance. Add permeability and dielectric field applications.",["f5","29.2"],""],
     ["Thermal properties","P","Calculate a temperature rise. Extend to expansion mismatch and material selection.",["10.7","10.13"],""]
    ]],
@@ -468,13 +468,13 @@ const examTargets={
    ["Linear response","5–8",[
     ["Transient and frequency response","P","Connect a time constant to bandwidth and settling.",["f7","3.3","8.5"],""],
     ["Resonance","P","Compute LC resonance. Distinguish the loaded peak from natural frequency.",["9.1","25.16"],""],
-    ["Laplace methods","L","The PLL uses the s domain. Add initial conditions, partial fractions and inversion.",["8.1"],""],
+    ["Laplace methods","P","Solve a circuit with a start value by partial fractions. The PLL lesson uses the s domain in a loop.",["31.12","8.1"],""],
     ["Transfer functions","P","Find loop gain or pole locations. Derive a transfer function from a circuit next.",["3.1","3.10"],""]
    ]],
    ["Signal processing","5–8",[
     ["Sampling and folding","P","Predict the observed alias and check attenuation before sampling.",["f8","17.9"],""],
     ["Continuous-time filters","P","Calculate cutoff and compare filter order with rejection.",["2.3","17.9"],""],
-    ["Discrete filtering","P","Trace a recurrence and find where its poles make it unstable. Extend to a z-domain frequency response.",["3.13"],"filter"]
+    ["Discrete filtering","P","Trace a recurrence and find where its poles make it unstable. Then find its frequency response from z.",["3.13","31.14"],"filter"]
    ]],
    ["Electronics","7–11",[
     ["Discrete devices","P","Check operating point and small-signal gain. Add thyristor behavior.",["5.5","6.8","4.2"],""],
@@ -491,7 +491,7 @@ const examTargets={
    ]],
    ["Fields and waves","4–6",[
     ["Static electric and magnetic fields","P","Find the force between two currents, the field of simple charges and the voltage an air gap can hold.",["31.11"],""],
-    ["Time-varying fields","L","Connect propagation to antennas and return paths. Derive plane-wave relations from Maxwell equations.",["21.11","29.1"],""],
+    ["Time-varying fields","P","Go from two of Maxwell’s equations to a plane wave. Connect it to antennas and return paths.",["31.15","21.11","29.1"],""],
     ["Transmission lines","P","Compute a reflection and relate it to a mismatch.",["f11","21.6"],""]
    ]],
    ["Feedback and control","6–9",[
@@ -502,17 +502,17 @@ const examTargets={
    ]],
    ["Communications","5–8",[
     ["Modulation and detection","P","Find AM sidebands and relate them to multiplication. Add FM and PCM recovery.",["f13","2.13"],""],
-    ["Fourier analysis","L","Use measured spectra as a starting point. Derive series coefficients and transform pairs.",["22.5","22.6"],""],
+    ["Fourier analysis","P","Find the harmonics of a pulse train and use transform pairs. Compare with measured spectra.",["31.13","22.5","22.6"],""],
     ["Multiplexing","P","Compute the bit rate of a time-division frame. Compare separation by frequency, time and code.",["21.13"],""],
     ["Digital signaling","P","See how noise turns into symbol errors, then compare the bits per symbol with the Shannon limit.",["21.13"],"qam"]
    ]],
    ["Computer networks","4–6",[
     ["Ethernet switching and routing","P","Trace switch learning, then decide whether two addresses need a router. Add longest-prefix forwarding.",["f14","32.11"],""],
-    ["Network topology","L","Compare star, line, ring and mesh when one cable breaks. Add a scored case.",["32.11"],""],
-    ["Network scope","L","Distinguish a local network, a wide-area link and an internetwork. Add a scored case.",["32.11"],""],
+    ["Network topology","P","Compare star, line, ring and mesh when one cable breaks.",["32.11"],"ring"],
+    ["Network scope","P","Distinguish a local network, a wide-area link and an internetwork. Find the link that sets the pace.",["32.11"],"wan"],
     ["Protocol layers","P","Name the layer that makes a decision and count what each layer adds to a frame.",["32.11"],"layers"],
-    ["Detection and prevention","L","Separate traffic filtering from monitoring. Add endpoint alerts and a scored case.",["32.11"],""],
-    ["Security goals","L","Compare how an office and a plant rank confidentiality, integrity and availability. Add a scored case.",["32.11"],""]
+    ["Detection and prevention","P","Separate traffic filtering from monitoring and find the share of alerts that are real. Add endpoint alerts.",["32.11"],"alerts"],
+    ["Security goals","P","Name the goal that an event breaks. Compare how an office and a plant rank the three goals. Add port scanning and penetration testing.",["32.11"],"goals"]
    ]],
    ["Digital systems","8–12",[
     ["Radices and signed numbers","P","Decode a two’s complement register in binary and hexadecimal, then set its fractional precision.",["32.1"],"signed"],
@@ -552,14 +552,14 @@ const examTargets={
    ["Electrical safety","10–15",[
     ["Installation rules","P","Check a solar string and a feeder conductor, then find each rule by section. Add breaker sizing.",["27.27"],""],
     ["Classified areas","P","Check a fixture against the division and the ignition temperature. Add gas groups and dust.",["27.26"],""],
-    ["Special occupancies","L","Find the emergency system rules and keep that wiring separate. Add a scored case.",["27.27"],""],
+    ["Special occupancies","P","Find the emergency system rules, keep that wiring separate and size a battery. Add health care and pools.",["27.27"],"battery"],
     ["Shock and thermal hazards","L","Review exposure concepts. Add edition-specific questions about shock and arc hazards.",["27.14","27.19"],""]
    ]],
    ["Circuit calculations","10–15",[
     ["Three-phase networks","P","Solve a balanced load. Add phase imbalance and neutral current.",["f10","27.1"],""],
     ["Sequence networks","P","Calculate a ground fault. Compare line-to-line faults and grounding assumptions.",["27.4"],""],
     ["Per-unit quantities","P","Calculate base current, then move transformer impedance to a common base.",["27.1","27.3"],""],
-    ["Phasor diagrams","L","Study displacement angle and vector groups. Draw line-to-neutral and line-to-line vectors.",["27.0","27.3"],""],
+    ["Phasor diagrams","P","Go from line-to-neutral to line-to-line voltages, then read voltages as distances in a diagram.",["27.31","27.0","27.3"],""],
     ["Single-phase AC","P","Resolve apparent power into real and reactive parts.",["27.0"],""],
     ["DC network analysis","P","Solve node voltages and check them with loop currents. Add a dependent source.",["31.10"],"nodes"]
    ]],
@@ -584,7 +584,7 @@ const examTargets={
     ["Power factor","P","Calculate the compensation required for a specified displacement factor.",["27.10"],"kvar"],
     ["Power quality","L","Distinguish displacement and distortion. Add harmonic spectra, sags and unbalance.",["27.0","13.8"],""],
     ["Short-circuit current","P","Compare three-phase duty with sequence-network faults.",["27.3","27.4"],""],
-    ["Winding connections","L","Trace the phase shift and zero-sequence path. Add an independent vector-group problem.",["27.3"],""],
+    ["Winding connections","P","Find the clock number of an unknown transformer. Trace the phase shift and the zero-sequence path.",["27.31","27.3"],""],
     ["Load flow","P","Compute a lossless transfer and screen contingencies. Add a full AC iteration with reactive limits.",["27.5","27.22"],""],
     ["Stability","P","Check the initial frequency slope. Add a clearing-time stability case.",["27.6","27.22"],""]
    ]],
@@ -617,7 +617,7 @@ const examTargets={
    ]],
    ["Signal processing","5–8",[
     ["Sampling","P","Locate folded frequency and calculate prefilter rejection.",["f8","17.9"],""],
-    ["Transforms","L","Connect poles to frequency response. Add Fourier, Laplace and z-domain conversions.",["3.3","22.6"],""],
+    ["Transforms","P","Convert between Fourier, Laplace and z, then turn an analog filter into code. Add the discrete Fourier transform.",["31.14","31.13","31.12","3.3"],""],
     ["Conversion","P","Calculate converter resolution and quantization limits.",["17.1","17.2"],""],
     ["Digital and analog filtering","P","Step through a recursive filter, then compare it with an analog design.",["3.13","2.3"],"filter"],
     ["Signal chain design","P","Budget bandwidth and acquisition. Add a multirate design case.",["17.9","26.6"],""]
@@ -629,7 +629,7 @@ const examTargets={
     ["Programmable controllers","P","Trace PLC input sampling, command memory and the output update. Compare an FPGA implementation and a timer.",["32.9","32.6","timer","18.5"],""]
    ]],
    ["Fields and optical links","5–8",[
-    ["Material parameters","L","Relate dielectric and magnetic properties to propagation. Add a material-boundary calculation.",["29.2","27.17"],""],
+    ["Material parameters","P","Find the speed, the wave impedance and the reflection at a boundary from the material data.",["31.15","29.2","27.17"],""],
     ["Wave propagation","P","Calculate wavelength and compare line loss. Add polarization and reflection at a boundary.",["21.11","30.1"],""],
     ["Compatibility","P","Test shielding, return paths and surge assumptions.",["22.4","22.6","14.3"],""],
     ["Lines and waveguides","P","Check mismatch and shielding apertures. Add guided modes and cutoff.",["21.6","22.1"],""],
@@ -677,7 +677,7 @@ const examTargets={
   "groups":[
    ["Data formats","7–11",[
     ["Binary values","P","Decode an eight-bit signed fixed-point register. Extend to floating-point error.",["32.1"],"signed"],
-    ["Character sets","L","Compare byte counts in ASCII and UTF-8 and recognize a wrong decoding. Add a scored case.",["32.12"],""],
+    ["Character sets","P","Compare byte counts in ASCII and UTF-8 and recognize a wrong decoding.",["32.12"],"utf8"],
     ["Data encoding","L","Compare pulse-amplitude symbol mappings. Add reversible code conversions.",["30.2"],""],
     ["Detecting and correcting errors","P","Build a Hamming codeword, locate a flipped bit and divide a message by a CRC pattern.",["32.12"],"code"],
     ["Compression","P","Find the average length of a prefix code and compare it with the entropy.",["32.12"],""]
@@ -721,7 +721,7 @@ const examTargets={
    ]],
    ["Networked systems","11–17",[
     ["Network engineering","P","Trace switching, read a prefix and find the payload rate. Add architecture, redundancy and test planning.",["32.11","f14","27.24"],""],
-    ["Defensive system design","L","Separate a plant network, limit access, watch it and plan recovery. Add a scored design review.",["32.11"],""]
+    ["Defensive system design","P","Separate a plant network, limit access, watch it and plan recovery. Find how long a guessing attack takes.",["32.11"],"lockout"]
    ]],
    ["Quality processes","7–11",[
     ["Requirements","P","Turn requirements into acceptance criteria and rank design options.",["11.16"],""],
@@ -750,7 +750,14 @@ const examProblems={
  "code":["Guarantee error correction","The minimum Hamming distance of a binary block code is 5. Hamming distance counts the bit positions where two codewords differ. How many arbitrary bit errors in one word can a nearest-codeword decoder always correct?","errors",2,0,"Two error neighborhoods of radius t must remain disjoint, so 2t must be less than the minimum distance.","The largest integer with 2t below 5 is 2. A received word within two flips of the transmitted word is at least three away from any other codeword. For detection alone, as many as four flipped bits are guaranteed detectable.","Computation Structures · Error control","https://computationstructures.org/lectures/index.html"],
  "cache":["Budget a cache miss","A memory lookup always costs 2 ns. A miss adds 60 ns after that lookup. The cache hit rate is 95%. What is the average access time?","ns",5,0.001,"Only misses pay the additional penalty. The hit time applies to every access.","The miss fraction is 0.05. Average latency is 2 + 0.05 × 60 = 5 ns. Equivalently, weight 2 ns hits and 62 ns misses. A miss time quoted as a total would require different arithmetic.","Computation Structures · Memory hierarchy","https://computationstructures.org/lectures/caches/caches.html"],
  "cpi":["Estimate execution time","A processor executes 12 million instructions at 600 MHz. Three quarters take one cycle each and the rest take five cycles each. Assume no overlap or additional stalls. How long does the run take?","ms",40,0.001,"Weight cycles per instruction by how often each class runs, then divide total cycles by cycles per second.","Average cycles per instruction are 0.75 × 1 + 0.25 × 5 = 2. The run takes 24 million cycles at 600 million cycles per second, or 0.04 s = 40 ms. A clock frequency alone cannot determine execution time.","Computation Structures · Processor performance","https://computationstructures.org/lectures/lectures.pdf#page=351"],
- "schedule":["Check a preempted task","One processor runs the highest-priority ready job. A low-priority job released at t = 0 needs 7 ms of CPU time. Higher-priority jobs arrive at 2 ms and 7 ms and each needs 2 ms. Ignore switching overhead and blocking. When does the first job finish?","ms",11,0.001,"Track time actually spent executing the first job. A release at 7 ms still preempts it.","The first job runs from 0 to 2 ms and from 4 to 7 ms, completing 5 ms of work. The second interruption occupies 7 to 9 ms. Two more milliseconds finish the job at 11 ms, one millisecond late for a 10 ms deadline.","FreeRTOS · Scheduling","https://www.freertos.org/Documentation/02-Kernel/02-Kernel-features/01-Tasks-and-co-routines/04-Task-scheduling/"]
+ "schedule":["Check a preempted task","One processor runs the highest-priority ready job. A low-priority job released at t = 0 needs 7 ms of CPU time. Higher-priority jobs arrive at 2 ms and 7 ms and each needs 2 ms. Ignore switching overhead and blocking. When does the first job finish?","ms",11,0.001,"Track time actually spent executing the first job. A release at 7 ms still preempts it.","The first job runs from 0 to 2 ms and from 4 to 7 ms, completing 5 ms of work. The second interruption occupies 7 to 9 ms. Two more milliseconds finish the job at 11 ms, one millisecond late for a 10 ms deadline.","FreeRTOS · Scheduling","https://www.freertos.org/Documentation/02-Kernel/02-Kernel-features/01-Tasks-and-co-routines/04-Task-scheduling/"],
+ "ring":["Find what a broken cable cuts off","Ten machines are wired in a line, each to the next. The cable between machine 4 and machine 5 breaks. How many machines can no longer reach machine 1?","machines",6,0,"Draw the line and mark the break. Count the machines on the far side.","Machines 5 to 10 are cut off, which is 6. One more cable from machine 10 back to machine 1 makes a ring. After the same break every machine still has a path, if the devices support ring recovery. In a star the same break would cut off one machine.","NIST SP 800-82 · Series and star links between stations","https://csrc.nist.gov/pubs/sp/800/82/r3/final"],
+ "wan":["Send a file to another site","Two sites each have a local network that runs at 1,000 Mbit/s. A rented line of 50 Mbit/s joins them through a router at each end. How long does a file of 600 megabytes take from one site to the other? Ignore headers.","s",96,0.05,"Which part of the path is the slowest? Convert bytes to bits.","The rented line is the wide area link, and it sets the pace. The file has 600 × 8 = 4,800 megabits. At 50 Mbit/s that takes 96 s. Inside one site the same file needs 4.8 s. Real transfers take longer, because headers and waiting for replies use part of the time.","NIST glossary · Wide area network","https://csrc.nist.gov/glossary/term/wide_area_network"],
+ "alerts":["How many alerts are real?","A monitor checks 200,000 events per day. Twenty of them are attacks. It flags 95% of the attacks and 0.1% of the harmless events. What percentage of its alerts are real attacks? Round to one decimal place.","%",8.7,0.051,"Count the real alerts and the false alerts apart. Then divide the real ones by all of them.","Real alerts are 20 × 0.95 = 19. False alerts are 199,980 × 0.001 = 200. So 19 of 219 alerts are real, which is 8.7%. Harmless events are so common that even a small error rate gives most of the alerts. A firewall blocks traffic. A monitor only reports it, so plan the time to read about 219 alerts a day.","NIST SP 800-94 · Intrusion detection","https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-94.pdf"],
+ "goals":["Which security goal was broken?","Four things happen at a plant. A copy of the customer list appears on a public site. A flood of traffic keeps operators off the control screen. Someone changes a temperature limit without permission. A former employee reads secret recipes. How many of the four break confidentiality?","events",2,0,"Confidentiality means that only the right people can read the data. Ask of each event whether the wrong person could read something.","The customer list and the recipes were read by the wrong people. That breaks confidentiality, so the answer is 2. The changed limit breaks integrity. The flood breaks availability. In a plant the last two are often the more dangerous ones.","NIST glossary · Confidentiality","https://csrc.nist.gov/glossary/term/confidentiality"],
+ "lockout":["Slow down a guessing attack","A login needs a code of 4 digits. After every 5 wrong tries it locks for 15 minutes. An attacker never stops and tries every code once. How many days does it take to try all of them? Count one lock for each group of 5 and ignore the time for typing. Round to one decimal place.","days",20.8,0.051,"How many groups of 5 tries are there? Each group costs 15 minutes.","There are 10⁴ = 10,000 codes, so 2,000 groups. 2,000 × 15 minutes = 30,000 minutes, or 20.8 days. On average the code is found in half that time. So the lock helps, but it is not enough alone. Limit the total number of failures, use longer codes and let someone read the alerts. A lock can also shut out the real user, so plan a safe way back in.","NIST SP 800-63B · Limits on failed logins","https://pages.nist.gov/800-63-4/sp800-63b/authenticators/#throttle"],
+ "battery":["Size a battery for exit lights","A stairway has 12 emergency lights of 8 W each. The fire code asks for 90 minutes of light after the power fails. The battery may give only 80% of its rated energy. What rated energy does it need?","Wh",180,0.05,"Find the energy for the lights first. Then allow for the part of the battery that you may not use.","The lights take 12 × 8 = 96 W. In 1.5 hours they use 144 Wh. Divide by 0.80 to get 180 Wh. Keep this wiring apart from the normal wiring. The 90 minutes come from the fire code that a city adopts. Article 700 of the National Electrical Code also has rules for these systems. Check the editions that apply. Batteries lose capacity with age and in the cold, so a real design adds a margin.","Colorado Springs Fire Department · Emergency lighting","https://coloradosprings.gov/node/66281"],
+ "utf8":["Size a text buffer","A C program stores the text “R = 4.7 kΩ ±5%” in UTF-8. The text has 14 characters, counting the spaces. How many bytes does it need, with the zero byte at the end?","bytes",17,0,"Which characters are not in ASCII? In UTF-8 the codes from 128 to 2,047 take two bytes.","Twelve characters are in ASCII and take one byte each. The signs Ω and ± take two bytes each. That is 12 + 4 = 16 bytes, and the zero byte makes 17. If you count 14 characters and the zero byte, you reserve only 15 bytes. The program then writes past the end of the buffer. Unicode also has a separate ohm sign that looks the same and takes three bytes.","RFC 3629 · UTF-8","https://www.rfc-editor.org/rfc/rfc3629.html"]
 };
 const evidenceLabels={P:"Course practice",D:"Starter only",L:"Related material",G:"Gap"};
 const examText=s=>String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
@@ -813,7 +820,7 @@ function examList(){
  '<p>'+examText(spec.advice)+'</p><div class="counts24">'+counts+'</div>'+
  '<details class="sources24"><summary>How to read the '+all.length+' objectives</summary>'+
  '<p>Each number and letter follows the linked specification. The question range applies to the whole numbered area. These are our study notes. The counts describe coverage, never a pass probability.</p>'+
- '<p><b>Course practice</b> links to a problem, prediction or quick check with feedback on at least one part of the objective. <b>Starter only</b> offers an introductory problem here. <b>Related material</b> gives context where we found no matching practice. <b>Gap</b> means we found no focused lesson or exercise.</p>'+
+ '<p><b>Course practice</b> has a problem, prediction or quick check with feedback on at least one part of the objective. It is in the linked lesson or below the links. <b>Starter only</b> offers an introductory problem here. <b>Related material</b> gives context where we found no matching practice. <b>Gap</b> means we found no focused lesson or exercise.</p>'+
  '<p>One exercise can serve multiple objectives and a check can cover only part of a topic. The problem filter shows each exercise here once. Try each problem before opening its solution. These optional drills are unscored and reset when you leave.</p>'+
  '<p>Reviewed '+examChecked+'. '+(Date.now()-Date.parse(examChecked)>90*864e5?"This review is over 90 days old. ":"")+'Confirm your exam date and edition on the '+examExternal(key==="fe"?"https://ncees.org/exams/fe-exam/":"https://ncees.org/exams/pe-exam/electrical-and-computer/","official exam page")+'.</p></details>'+codes+
  '<div class="view24"><label><span>Show</span><select id="coverage24"><option value="all">All objectives</option><option value="G">Gaps only</option><option value="L">Related material only</option><option value="D">Starter only</option><option value="P">Course practice</option><option value="drill">Try a problem</option></select></label>'+

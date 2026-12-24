@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 32 Modules, 469 Lessons, in teaching order.
+ * 32 Modules, 475 Lessons, in teaching order.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -333,6 +333,12 @@ const CURRICULUM = {
                     title: 'Interview Prep — Semiconductors and Diodes',
                     description: 'The whole module as it gets asked on a whiteboard',
                     topics: ['60 mV per decade', 'Why -2 mV/degC, and the bandgap', 'Average vs RMS vs peak', 'Schottky reverse runaway']
+                },
+                {
+                    id: 4,
+                    title: 'How carriers move: drift, diffusion and the band diagram',
+                    description: 'Watch the barrier, the empty region and the capacitance of a junction change with voltage',
+                    topics: ['Drift and mobility', 'Diffusion', 'Fermi level', 'Depletion width']
                 }
             ]
         },
@@ -2712,6 +2718,12 @@ const CURRICULUM = {
                     title: 'Why did the power bill jump?',
                     description: 'Follow a demand charge through the power factor rule and the ratchet',
                     topics: ['Demand interval', 'Ratchet', 'Power factor charge', 'Load factor']
+                },
+                {
+                    id: 31,
+                    title: 'Phasor diagrams: which transformer is this?',
+                    description: 'Find the clock number of a transformer from voltmeter readings',
+                    topics: ['Line-to-line phasors', 'Delta and wye windings', 'Vector group', 'Parallel transformers']
                 }
             ]
         },
@@ -2877,7 +2889,7 @@ const CURRICULUM = {
         {
             id: 31,
             title: 'Engineering Mathematics',
-            description: 'From signal phase and test statistics to circuit equations, calibration, differential equations and fields',
+            description: 'From signal phase and test statistics to circuit equations, calibration, fields, waves and transforms',
             lessons: [
                 {
                     id: 1,
@@ -2944,6 +2956,30 @@ const CURRICULUM = {
                     title: 'Fields from charges and currents',
                     description: 'Find the force between two bus bars and the voltage that an air gap can hold',
                     topics: ['Ampère’s law', 'Gauss’s law', 'Faraday’s law', 'Capacitance']
+                },
+                {
+                    id: 12,
+                    title: 'Laplace transforms with a start value',
+                    description: 'Find the peak voltage after a live cable is plugged in',
+                    topics: ['Transform of a derivative', 'Partial fractions', 'Inverse transform', 'Final value']
+                },
+                {
+                    id: 13,
+                    title: 'Fourier series: what is inside a pulse train?',
+                    description: 'Find the harmonic that a radio hears and the duty cycle that removes it',
+                    topics: ['Series coefficients', 'Parseval’s relation', 'Fourier transform pairs', 'Gibbs effect']
+                },
+                {
+                    id: 14,
+                    title: 'Fourier, Laplace and z: three views of one filter',
+                    description: 'Turn an analog filter into code and find where its frequencies land',
+                    topics: ['z-transform', 'Bilinear rule', 'Prewarping', 'Impulse invariance']
+                },
+                {
+                    id: 15,
+                    title: 'Plane waves: what does a wall do to a radar beam?',
+                    description: 'Go from two laws to a wave, then choose the thickness of a lid',
+                    topics: ['Maxwell’s equations', 'Wave impedance', 'Reflection coefficient', 'Dielectric constant']
                 }
             ]
         },

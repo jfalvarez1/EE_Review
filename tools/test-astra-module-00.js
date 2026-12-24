@@ -133,8 +133,13 @@ const expected = {
     signed:0xec-256, logic:1, states:Math.ceil(Math.log2(9)), light:9600/24,
     demand:600/3+150*2/3, kvar:375-Math.sqrt((500/.95)**2-500**2),
     fiber:-3-12*.35-2*.5-4*.1-3+18, code:Math.floor((5-1)/2),
-    cache:2*.95+62*.05, cpi:(9+3*5)/600*1000, schedule:7+2+2
+    cache:2*.95+62*.05, cpi:(9+3*5)/600*1000, schedule:7+2+2,
+    ring:Array.from({length:10},(_,i)=>i+1).filter(n=>n>4).length, wan:600e6*8/50e6,
+    alerts:100/(1+(200000-20)*0.001/(20*0.95)),
+    goals:['read','blocked','changed','read'].filter(harm=>harm==='read').length,
+    lockout:10**4/5*15/60/24, battery:12*8*1.5/(4/5), utf8:Buffer.byteLength('R = 4.7 kΩ ±5%\0')
 };
+assert.equal([...'R = 4.7 kΩ ±5%'].length,14);
 assert.deepEqual(Object.keys(drills).sort(),Object.keys(expected).sort());
 for (const [k,answer] of Object.entries(expected)) {
     const [title,question,unit,,tol,hint,solution,sourceName,url] = drills[k];
@@ -147,7 +152,7 @@ for (const [k,answer] of Object.entries(expected)) {
     assert.equal(model.starterResult(k,String(answer))[0],'pass',k);
 }
 assert.equal(model.starterResult('signed','−20')[0],'pass');
-console.log('Verified the four exam maps, 202 objective entries, course targets and 19 practice answers.');
+console.log('Verified the four exam maps, 202 objective entries, course targets and 26 practice answers.');
 
 // Optional end-to-end check in isolated browser contexts. Run with --browser,
 // or --live to verify the deployment. Never touches the reader's profile.

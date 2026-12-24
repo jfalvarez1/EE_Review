@@ -17,4 +17,9 @@ exports.answers=(file,...wanted)=>{
     assert.equal(stored.length,wanted.length,file);
     stored.forEach((got,i)=>assert(Math.abs(got/wanted[i]-1)<0.0025,file+' stores '+got+' instead of '+wanted[i]));
 };
+// Sentences that a lesson has to contain, with its tags removed. The caller works the numbers out.
+exports.says=(file,...lines)=>{
+    const text=require('node:fs').readFileSync(file,'utf8').replace(/<script>[\s\S]*/,'').replace(/<[^>]+>/g,'').replace(/\s+/g,' ');
+    for(const line of lines)assert(text.includes(line),file+' does not say: '+line);
+};
 exports.one=(list,test,what)=>{const hit=list.filter(test);assert.equal(hit.length,1,what);return hit[0]};
