@@ -256,6 +256,7 @@ const AD = (() => {
         if (a >= 1e-6) return (x * 1e6).toFixed(digits) + 'µ';
         if (a >= 1e-9) return (x * 1e9).toFixed(digits) + 'n';
         if (a >= 1e-12) return (x * 1e12).toFixed(digits) + 'p';
+        if (a >= 1e-15) return (x * 1e15).toFixed(digits) + 'f';
         return x.toExponential(digits);
     }
 

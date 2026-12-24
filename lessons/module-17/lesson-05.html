@@ -2,32 +2,25 @@
 <div class="lesson-content" data-module="17" data-lesson="5">
     <div class="card">
         <h2>SAR ADC Architecture</h2>
-        <p>The Successive Approximation Register (SAR) ADC is the workhorse of medium-speed, medium-resolution conversion. It uses a binary search algorithm to find the digital code that best represents the analog input, making it efficient in both power and silicon area.</p>
+        <p>A successive approximation (SAR) converter finds the code by searching. It compares the input with the middle of the range, keeps the correct half and repeats this once for each bit. Before each search the input must charge a small capacitor. The worked example shows how much of one microsecond that takes.</p>
+        <details><summary>Recall first: a 12-bit converter has 4,096 codes. Each question halves the range. How many questions find one code?</summary><p>12, because 2<sup>12</sup> = 4,096. <a href="#module-17/lesson-2">Lesson 17-2</a> explains codes and steps.</p></details>
 
         <div class="kv">
             <div class="box">
                 <h4>SAR Characteristics</h4>
                 <ul>
-                    <li><strong>Resolution:</strong> 8-20 bits typical</li>
-                    <li><strong>Speed:</strong> 10 kSPS - 10 MSPS</li>
-                    <li><strong>Power:</strong> Very low (μW to mW)</li>
-                    <li><strong>Latency:</strong> 1 conversion cycle</li>
-                </ul>
-            </div>
-            <div class="box">
-                <h4>Applications</h4>
-                <ul>
-                    <li><strong>Data acquisition:</strong> Precision measurement</li>
-                    <li><strong>Sensors:</strong> Temperature, pressure, etc.</li>
-                    <li><strong>Medical:</strong> ECG, patient monitoring</li>
-                    <li><strong>Industrial:</strong> Process control</li>
+                    <li><strong>Hardware:</strong> One comparator and one DAC, used again for each bit</li>
+                    <li><strong>Speed:</strong> Each extra bit costs one more decision</li>
+                    <li><strong>Latency:</strong> The result belongs to the sample just taken</li>
+                    <li><strong>Input:</strong> Must charge a small capacitor before each search</li>
                 </ul>
             </div>
         </div>
+        <p>Used in data acquisition, temperature and pressure sensors, ECG and patient monitors, and process control.</p>
     </div>
 
     <div class="card">
-        <h3>SAR ADC Block Diagram</h3>
+        <h3>The search, bit by bit</h3>
 
         <div data-study="17-5-1">
             <p>A successive approximation register (SAR) tries one bit at a time. Its internal digital-to-analog converter (DAC) generates each trial voltage. The comparator tests the held input against it.</p>
@@ -38,6 +31,8 @@
                 </figure>
             </div>
         </div>
+        <p><strong>Try it.</strong> The reference is 5 V and the input is 3.30 V. A 4-bit converter first tries 1000, which stands for 2.5 V, and keeps it. The next bits stand for 1.25 V, 0.625 V and 0.3125 V. Which code does it end with?</p>
+        <details><summary>Check your prediction</summary><p>1010. The trials are 1000 (2.5 V, keep), 1100 (3.75 V, clear), 1010 (3.125 V, keep) and 1011 (3.4375 V, clear). The code 1010 stands for every input from 3.125 V up to 3.4375 V. A 12-bit converter goes on and gets 1010 1000 1111, which is 2,703.</p></details>
         <script>
             (function () {
                 if (!window.GridArt) return;
@@ -80,60 +75,139 @@
     </div>
 
     <div class="card">
+        <h3>One set of capacitors holds the input and makes the trial voltages</h3>
+        <p>The ADS8860 in the example below works this way, which is called charge redistribution. All capacitors together are C<sub>S</sub>. For 4 bits they have parts of 1/2, 1/4, 1/8, 1/16 and one more 1/16 of C<sub>S</sub>. Here is the search for 3.30 V again, now seen from the capacitors.</p>
+
+        <div data-study="17-5-3">
+            <p>V<sub>C</sub> is the voltage of the side that all parts share. The comparator only has to say whether V<sub>C</sub> is above or below 0 V.</p>
+            <div class="ga-panels" style="--ga-min:325px;--ga-cols:2">
+                <figure class="ga-panel">
+                    <div id="study-17-5-3-1"></div>
+                    <figcaption><strong>Sample</strong>All parts charge to the input voltage. Their lower side is the shared side, and it is connected to ground now. R stands for the source and the switch.</figcaption>
+                </figure>
+                <figure class="ga-panel">
+                    <div id="study-17-5-3-2"></div>
+                    <figcaption><strong>First trial</strong>The parts still hold the charge of the input, so V<sub>C</sub> starts at −Vin. Switching the largest part to Vref lifts it by Vref/2. The bit is 1 when V<sub>C</sub> is still below 0 V.</figcaption>
+                </figure>
+            </div>
+        </div>
+        <script>
+            (function () {
+                if (!window.ComponentModels) return;
+                document.getElementById('study-17-5-3-1').innerHTML = ComponentModels.diagram({
+                    width: 320,
+                    height: 236,
+                    title: "Sample. The input charges the whole sampling capacitor CS through R, the resistance of the source and the switch.",
+                    parts: [
+                        {key:"port",x:40,y:70,rotate:180,label:"Vin",labelPos:"top",labelDy:10},
+                        {key:"resistor",x:120,y:70,label:"R",labelPos:"top",labelDy:10},
+                        {key:"capacitor",x:210,y:120,rotate:90,label:"CS",labelPos:"right"},
+                        {key:"ground",x:210,y:190}
+                    ],
+                    wires: [[[55,70],[95,70]],[[145,70],[210,70],[210,95]],[[210,145],[210,180]]]
+                });
+                document.getElementById('study-17-5-3-2').innerHTML = ComponentModels.diagram({
+                    width: 320,
+                    height: 236,
+                    title: "First trial. The part CS/2 connects Vref to the shared side VC. The other parts, together CS/2, connect VC to ground. The comparator has VC at its minus input and ground at its plus input. Its output is 1 when VC is below 0 V.",
+                    parts: [
+                        {key:"port",x:90,y:24,rotate:270,label:"Vref",labelPos:"right"},
+                        {key:"capacitor",x:90,y:74,rotate:90,label:"CS/2",labelPos:"left"},
+                        {key:"capacitor",x:90,y:152,rotate:90,label:"Rest, CS/2",labelPos:"left"},
+                        {key:"ground",x:90,y:206},
+                        {key:"comparator",x:206,y:123},
+                        {key:"ground",x:156,y:206},
+                        {key:"port",x:274,y:123,label:"Bit",labelPos:"top",labelDy:10}
+                    ],
+                    wires: [[[90,39],[90,49]],[[90,99],[90,127]],[[90,113],[171,113]],[[90,177],[90,196]],[[171,133],[156,133],[156,196]],[[241,123],[259,123]]],
+                    dots: [[90,113]],
+                    texts: [{x:122,y:105,text:"VC"}]
+                });
+            })();
+        </script>
+
+        <ol>
+            <li><strong>Sample.</strong> One side of every part is connected to the input and the shared side to ground. The parts charge to 3.30 V.</li>
+            <li><strong>Hold.</strong> The shared side is cut loose. Then the other side of every part goes from the input to ground. The charge cannot leave, so V<sub>C</sub> jumps to −3.30 V.</li>
+            <li><strong>First trial.</strong> The largest part goes to Vref = 5 V. It is half of C<sub>S</sub>, so V<sub>C</sub> rises by 5 / 2 = 2.50 V to −0.80 V. That is below 0 V, so the bit is 1 and the part keeps its connection to Vref.</li>
+            <li><strong>Second trial.</strong> The next part is 1/4 of C<sub>S</sub>. −0.80 + 1.25 = +0.45 V. That is above 0 V, so the bit is 0 and the part goes back to ground. V<sub>C</sub> is −0.80 V again.</li>
+            <li><strong>Third trial.</strong> −0.80 + 0.625 = −0.175 V. The bit is 1.</li>
+            <li><strong>Fourth trial.</strong> −0.175 + 0.3125 = +0.1375 V. The bit is 0. The code is 1010, as before.</li>
+        </ol>
+    </div>
+
+    <div class="card">
         <h3>SAR ADC Calculator</h3>
+        <p>Before the search the input charges the sampling capacitor C<sub>S</sub>. This part is called acquisition. The source, the switch and the capacitor are in series, as in the drawing called Sample above. The time constant is R × C<sub>S</sub>.</p>
+        <p>The capacitor must come within half a step (half an LSB) of the input. The error halves every ln 2 = 0.69 time constants. After a jump over the full range it must halve N + 1 times for N bits. So this takes (N + 1) × ln 2 time constants.</p>
         <div class="controls">
             <label>Resolution: <input type="text" id="sar-bits" value="12" style="width:50px;"> bits</label>
             <label>Sample Rate: <input type="text" id="sar-rate" value="1M" style="width:60px;"> SPS</label>
             <label>Reference: <input type="text" id="sar-vref" value="5" style="width:50px;"> V</label>
+            <label>Sampling capacitor: <input type="text" id="sar-cs" value="55p" style="width:60px;"> F</label>
+            <label>Switch and source resistance: <input type="text" id="sar-rs" value="96" style="width:60px;"> Ω</label>
             <button onclick="calculateSAR()">Calculate</button>
         </div>
         <div id="sar-results" class="results"></div>
 
-        <h4>SAR ADC Selection Guide</h4>
+        <h4>Two parts from their data sheets</h4>
         <table class="data-table">
-            <tr>
-                <th>Resolution</th>
-                <th>Typical Speed</th>
-                <th>ENOB</th>
-                <th>Applications</th>
-            </tr>
-            <tr>
-                <td>8-bit</td>
-                <td>1-10 MSPS</td>
-                <td>7.5-8</td>
-                <td>Motor control, basic sensing</td>
-            </tr>
-            <tr>
-                <td>12-bit</td>
-                <td>100 kSPS - 5 MSPS</td>
-                <td>10-11.5</td>
-                <td>Data acquisition, general purpose</td>
-            </tr>
-            <tr>
-                <td>16-bit</td>
-                <td>10 kSPS - 2 MSPS</td>
-                <td>13-15</td>
-                <td>Precision measurement, audio</td>
-            </tr>
-            <tr>
-                <td>18-20 bit</td>
-                <td>1 kSPS - 1 MSPS</td>
-                <td>16-18</td>
-                <td>Scientific instruments, weigh scales</td>
-            </tr>
+            <tr><th>Part</th><th>ADS7042</th><th>ADS8860</th></tr>
+            <tr><td>Bits</td><td>12</td><td>16</td></tr>
+            <tr><td>Fastest rate</td><td>1 MSPS</td><td>1 MSPS</td></tr>
+            <tr><td>SINAD, typical</td><td>69.5 dB at 2 kHz</td><td>92.9 dB at 1 kHz</td></tr>
+            <tr><td>Effective bits</td><td>11.3</td><td>15.1</td></tr>
+            <tr><td>Acquisition, at least</td><td>200 ns</td><td>290 ns</td></tr>
         </table>
+        <p>SINAD compares the signal with noise and distortion together. <a href="#module-17/lesson-10">Lesson 17-10</a> turns it into effective bits.</p>
+    </div>
+
+    <div class="card">
+        <h3>Worked example: where does one microsecond go?</h3>
+        <p>The ADS8860 has 16 bits and takes one sample each microsecond (1 MSPS). Its data sheet gives a sampling capacitor of 55 pF and a switch of 96 Ω.</p>
+        <ol>
+            <li><strong>Split the time.</strong> The conversion takes up to 710 ns and the acquisition needs at least 290 ns. 710 + 290 = 1,000 ns.</li>
+            <li><strong>Look at the search.</strong> 16 decisions share 710 ns. If they share it evenly, each has 44.4 ns. In that time the internal DAC must settle and the comparator must decide. The even split is an assumption, because the part uses its own internal clock.</li>
+            <li><strong>Look at the input.</strong> The time constant of the switch and the capacitor is 96 Ω × 55 pF = 5.28 ns.</li>
+            <li><strong>Set the target.</strong> Half a step of 16 bits is 1/2<sup>17</sup> of full scale. The error shrinks to that in 17 × ln 2 = 11.78 time constants.</li>
+            <li><strong>Time with a source of 0 Ω.</strong> 11.78 × 5.28 ns = 62 ns. That is far less than 290 ns.</li>
+            <li><strong>Turn it around.</strong> The largest total resistance is 290 ns / (11.78 × 55 pF) = 447 Ω. The switch takes 96 Ω, so 351 Ω are left for the source. This is the limit from settling alone. The data sheet draws at most 22 Ω in series with the pin and a capacitor of at least 590 pF, because more resistance adds distortion.</li>
+        </ol>
+        <p>A sensor with an output resistance of 10 kΩ would need 11.78 × 10,096 Ω × 55 pF = 6.5 µs. It needs an amplifier in front of the converter, or a slower sample rate with a longer acquisition.</p>
+    </div>
+
+    <div class="card">
+        <h3>When do these rules not hold?</h3>
+        <p><strong>A capacitor at the pin.</strong> With an RC filter at the input pin there are two time constants, and the simple formula no longer holds. The note SBAA173A below works that case out.</p>
+        <p><strong>The full-scale jump.</strong> It is the worst case. It happens when a multiplexer switches from one channel to another. If the capacitor still holds the last sample, a slow signal on one channel needs a much smaller change.</p>
+        <p><strong>Half a step.</strong> It is not the only target. <a href="#module-17/lesson-11">Lesson 17-11</a> asks for a quarter of a step, which needs (N + 2) × ln 2 time constants.</p>
+        <p><strong>One clock for each bit.</strong> The ADS8860 does not work this way. It has its own internal clock, and its data sheet states a conversion time and an acquisition time.</p>
+        <p><strong>The reference.</strong> Every trial switches capacitors to the reference pin, so the pin draws short pulses of current. If the reference sags, the comparator decides wrongly. So the pin needs the capacitor that the data sheet asks for. For the ADS8860 that is 10 µF or more.</p>
     </div>
 
     <div class="card">
         <div id="exercise-container"></div>
     </div>
 
+    <div class="card">
+        <h3>Interview practice</h3>
+        <details><summary>Why does a SAR converter work well behind a multiplexer?</summary><p>Each conversion stands alone. The converter has no digital filter that remembers the last channel, as a delta-sigma converter has. After a channel change only the input must settle, and it has to do that within the acquisition time. I check the source resistance against the sampling capacitor for that.</p></details>
+        <details><summary>The input pin of a SAR converter shows a small spike at every sample. Is that a fault?</summary><p>Not by itself. When acquisition starts, the empty or wrongly charged sampling capacitor is connected and takes charge from the source. The amplifier or sensor in front has to bring the pin back to within half a step before acquisition ends. I judge the settled value at that moment and not the height of the spike.</p></details>
+        <h3>Further study</h3>
+        <p><a href="https://www.ti.com/lit/gpn/ads8860" target="_blank" rel="noopener noreferrer">TI, ADS8860 data sheet (SBAS569B)</a>. Section 7.5 gives the times. Section 9.3.1 gives the 55 pF and the 96 Ω. Section 10.1.2.2 shows the input filter.</p>
+        <p><a href="https://www.ti.com/lit/gpn/ads7042" target="_blank" rel="noopener noreferrer">TI, ADS7042 data sheet (SBAS608C)</a>. It gives the figures of the 12-bit part in the table.</p>
+        <p><a href="https://www.ti.com/lit/an/sbaa173a/sbaa173a.pdf" target="_blank" rel="noopener noreferrer">TI, Determining Minimum Acquisition Times for SAR ADCs (SBAA173A)</a>. It treats the input with an RC filter at the pin.</p>
+        <p><a href="https://www.ti.com/lit/an/slyt176/slyt176.pdf" target="_blank" rel="noopener noreferrer">TI, The Operation of the SAR-ADC Based on Charge Redistribution (SLYT176)</a>. It draws every step of the capacitor search. It calls the largest part C, so the whole set is 2C.</p>
+    </div>
+
     <script>
     (function() {
         function calculateSAR() {
-            const bits = parseInt(document.getElementById('sar-bits').value) || 12;
-            const sampleRate = AD.num('sar-rate') || 1e6;
-            const vref = AD.num('sar-vref') || 5;
+            const [bits, sampleRate, vref, cs, rs] = ['bits', 'rate', 'vref', 'cs', 'rs'].map(id => AD.num('sar-' + id));
+            if (![bits, sampleRate, vref, cs, rs].every(v => v > 0) || !Number.isInteger(bits)) {
+                document.getElementById('sar-results').textContent = 'Enter positive values. The resolution must be a whole number of bits.';
+                return;
+            }
 
             // Calculate LSB
             const levels = Math.pow(2, bits);
@@ -142,41 +216,35 @@
             // Clock frequency (need N+1 clocks per conversion minimum)
             const minClockFreq = sampleRate * (bits + 1);
 
-            // Conversion time
-            const conversionTime = 1 / sampleRate;
+            // One sample covers acquisition and conversion
+            const samplePeriod = 1 / sampleRate;
+
+            // Acquisition to within half an LSB after a full-scale step
+            const tau = rs * cs;
+            const tausNeeded = (bits + 1) * Math.LN2;
+            const acquisition = tausNeeded * tau;
+            const left = samplePeriod - acquisition;
 
             // Input bandwidth (Nyquist)
             const inputBW = sampleRate / 2;
 
-            // DNL and INL budgets (typical targets)
-            const typicalDnl = 0.5; // ±0.5 LSB typical
-            const typicalInl = 1; // ±1 LSB typical
-
-            // S/H aperture time requirement (1/2 LSB settling)
-            const settlingTime = 1/minClockFreq;
-
-            let html = '<h4>SAR ADC Specifications</h4>';
+            let html = '<h4>Steps and rate</h4>';
             html += '<table class="data-table">';
             html += '<tr><td>Resolution</td><td>' + bits + ' bits (' + levels + ' levels)</td></tr>';
             html += '<tr><td>LSB size</td><td>' + AD.fmtUnit(lsb, 'V') + '</td></tr>';
             html += '<tr><td>Sample rate</td><td>' + AD.fmtUnit(sampleRate, 'SPS') + '</td></tr>';
-            html += '<tr><td>Conversion time</td><td>' + AD.fmtUnit(conversionTime, 's') + '</td></tr>';
-            html += '<tr><td>Minimum clock</td><td>' + AD.fmtUnit(minClockFreq, 'Hz') + '</td></tr>';
-            html += '<tr><td>Input bandwidth (Nyquist)</td><td>' + AD.fmtUnit(inputBW, 'Hz') + '</td></tr>';
+            html += '<tr><td>Sample period (acquisition plus conversion)</td><td>' + AD.fmtUnit(samplePeriod, 's') + '</td></tr>';
+            html += '<tr><td>Clock, if acquisition and each bit take one cycle</td><td>' + AD.fmtUnit(minClockFreq, 'Hz') + '</td></tr>';
+            html += '<tr><td>Nyquist frequency (half the sample rate)</td><td>' + AD.fmtUnit(inputBW, 'Hz') + '</td></tr>';
             html += '</table>';
 
-            html += '<h4>Typical Performance Targets</h4>';
-            html += '<ul>';
-            html += '<li>DNL: ±' + typicalDnl + ' LSB (no missing codes)</li>';
-            html += '<li>INL: ±' + typicalInl + ' LSB (good linearity)</li>';
-            html += '<li>One acquisition cycle: ' + AD.fmtUnit(settlingTime, 's') + '</li>';
-            html += '</ul>';
-
-            // ENOB estimate
-            const snrIdeal = 6.02 * bits + 1.76;
-            html += '<h4>Ideal Performance</h4>';
-            html += '<p>Theoretical SNR: ' + snrIdeal.toFixed(1) + ' dB</p>';
-            html += '<p>Ideal ENOB: ' + bits + ' bits</p>';
+            html += '<h4>Acquisition</h4>';
+            html += '<table class="data-table">';
+            html += '<tr><td>Time constant</td><td>' + AD.fmtUnit(tau, 's') + '</td></tr>';
+            html += '<tr><td>Time constants needed</td><td>' + tausNeeded.toFixed(2) + '</td></tr>';
+            html += '<tr><td>Shortest acquisition time</td><td><strong>' + AD.fmtUnit(acquisition, 's') + '</strong></td></tr>';
+            html += '<tr><td>Left for ' + bits + ' decisions</td><td>' + (left > 0 ? AD.fmtUnit(left, 's') : 'Nothing. Lower the sample rate or the resistance.') + '</td></tr>';
+            html += '</table>';
 
             document.getElementById('sar-results').innerHTML = html;
         }
@@ -209,6 +277,16 @@
                 options: ['Higher resolution', 'Lower latency', 'Higher oversampling', 'Better noise shaping'],
                 correct: 1,
                 hint: 'SAR provides result in 1 conversion cycle'
+            },
+            {
+                id: 'sar4',
+                type: 'numeric',
+                question: 'A 12-bit SAR converter samples on 15 pF. Switch and source together have 1 kΩ. After a full-scale jump, how many nanoseconds must it acquire to come within half an LSB?',
+                expected: 135,
+                tolerance: 0.02,
+                unit: 'ns',
+                hint: 'The error must shrink to 1/2^13 of full scale.',
+                solution: 'The time constant is 1 kΩ × 15 pF = 15 ns. It takes 13 × ln 2 = 9.01 time constants, so 135 ns. If you got 125, you used 12 in place of 13. If you got 195, you left out ln 2. If you got 15, you took only one time constant.'
             }
         ];
 

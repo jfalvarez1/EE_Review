@@ -3,12 +3,12 @@
 
     <div class="card">
         <h2>Sample and Hold Circuits</h2>
-        <p>Sample-and-hold (S/H) circuits capture an analog voltage at a precise moment and hold it stable during ADC conversion. Critical for accurate sampling of dynamic signals.</p>
+        <p>A sample-and-hold (S/H) circuit takes the input voltage at one moment and holds it while the converter works. Without it the input would move during the conversion. A full-scale sine of 1 MHz moves by one 12-bit step in less than 80 ps at its steepest point.</p>
 
         <div class="kv">
             <div class="box">
                 <div class="k">Acquisition Time</div>
-                <div class="v mono">t<sub>acq</sub> = N × τ (to settle within 1 LSB)</div>
+                <div class="v mono">t<sub>acq</sub> = (N + 1) × ln 2 × τ (to settle within half an LSB)</div>
             </div>
             <div class="box">
                 <div class="k">Aperture Jitter</div>
@@ -17,7 +17,7 @@
         </div>
 
         <div class="notice">
-            <strong>Key Insight:</strong> The hold capacitor and switch resistance form an RC time constant. For N-bit accuracy, you need to wait for settling to &lt;0.5 LSB, typically 7-10× the RC time constant.
+            <strong>Key Insight:</strong> The acquisition time is how long the switch must stay closed until the capacitor has reached the input voltage. The hold capacitor and the switch resistance form the RC time constant τ. After a full-scale jump the error must shrink to half an LSB. For N bits that is 1/2<sup>N+1</sup> of full scale. The error halves every 0.69 time constants, so it has to halve N + 1 times. That takes 6.2 time constants for 8 bits, 9.0 for 12 bits and 11.8 for 16 bits.
         </div>
     </div>
 
@@ -39,6 +39,16 @@
                 <label for="sh-bits">ADC Bits</label>
                 <input type="range" id="sh-bits" min="8" max="16" step="1" value="12">
                 <span id="sh-bits-val" class="mono">12</span>
+            </div>
+            <div class="c3">
+                <label for="sh-tconv">Conversion time (µs)</label>
+                <input type="range" id="sh-tconv" min="0.1" max="10" step="0.1" value="1">
+                <span id="sh-tconv-val" class="mono">1 µs</span>
+            </div>
+            <div class="c3">
+                <label for="sh-leak">Leakage current (pA)</label>
+                <input type="range" id="sh-leak" min="1" max="1000" step="1" value="1">
+                <span id="sh-leak-val" class="mono">1 pA</span>
             </div>
         </div>
 
@@ -64,6 +74,7 @@
                 <div class="v mono" id="sh-droop">—</div>
             </div>
         </div>
+        <p>The maximum sample rate is 1 / (acquisition time + conversion time). The conversion time is how long the ADC works while the capacitor holds the voltage. During that time the leakage current drains the capacitor. The droop rate is the leakage current divided by C<sub>hold</sub>. With 1 pA and 100 pF it is 10 mV/s, so a hold of 1 µs costs only 10 nV. These two sliders do not change the plot.</p>
     </div>
 
     <div class="card">
@@ -77,8 +88,8 @@
             </tr>
             <tr>
                 <td>Acquisition Error</td>
-                <td>Insufficient settling time</td>
-                <td>Wait for full RC settling</td>
+                <td>The switch opens before the capacitor has settled</td>
+                <td>Wait at least (N + 1) × ln 2 time constants</td>
             </tr>
             <tr>
                 <td>Charge Injection</td>
@@ -88,12 +99,12 @@
             <tr>
                 <td>Droop</td>
                 <td>Leakage discharges Chold</td>
-                <td>Low leakage switch, larger C</td>
+                <td>A switch with less leakage, or a larger Chold, which then needs a longer acquisition</td>
             </tr>
             <tr>
                 <td>Aperture Jitter</td>
-                <td>Clock timing uncertainty</td>
-                <td>Low-jitter clock source</td>
+                <td>The sampling moment varies from sample to sample</td>
+                <td>A clock with less jitter. The next card gives the limit</td>
             </tr>
         </table>
     </div>
@@ -107,13 +118,14 @@
                 <div class="v mono">V<sub>err</sub> = 2πf × V<sub>pk</sub> × t<sub>jitter</sub></div>
             </div>
             <div class="box">
-                <div class="k">For 12-bit @ 1MHz</div>
-                <div class="v mono">Need t<sub>jitter</sub> < 77ps!</div>
+                <div class="k">12 bits, full-scale sine at 1 MHz</div>
+                <div class="v">t<sub>jitter</sub> below 77 ps keeps the error under 1 LSB at the steepest point.</div>
             </div>
         </div>
+        <p>These 77 ps are a peak value. Data sheets give jitter in RMS, and there 12 ps already cost 0.1 bit.</p>
 
         <div class="warn">
-            <strong>High Frequency Limitation:</strong> As signal frequency increases, even picoseconds of jitter cause significant errors. This often limits ENOB more than quantization noise at high frequencies.
+            <strong>Higher frequencies:</strong> The error grows in step with the signal frequency. At 100 MHz the same 12 bits need a timing error below 0.77 ps. <a href="#module-17/lesson-13">Lesson 17-13</a> compares jitter with the rounding noise.
         </div>
     </div>
 
@@ -125,7 +137,8 @@
         from the table below. Node names are just labels &mdash; anything
         sharing a name is one wire.</p>
 
-        <p><strong>Sample-and-Hold with Charge Injection</strong></p>
+        <p><strong>Sample-and-hold with charge injection</strong></p>
+        <p>M1 is the switch. A real switch has a small capacitance between its gate and the hold capacitor. The ideal transistor model leaves it out, so CGS stands for it here. It is chosen large, so that the step is easy to see. U1 buffers V(hold) with a gain of 2.</p>
 
         <div class="table-wrap">
             <table>
@@ -134,22 +147,21 @@
                     <tr><td class="mono">VIN</td><td>Voltage source</td><td>1.50&nbsp;V DC</td><td>from <span class="mono">in</span> to ground</td></tr>
                     <tr><td class="mono">M1</td><td>Transistor (MOSFET)</td><td><span class="mono">NMOS</span></td><td>drain <span class="mono">in</span>, gate <span class="mono">ctrl</span>, source <span class="mono">hold</span></td></tr>
                     <tr><td class="mono">CHOLD</td><td>Capacitor</td><td>100&nbsp;pF</td><td>between <span class="mono">hold</span> and ground</td></tr>
-                    <tr><td class="mono">VCTRL</td><td>Voltage source</td><td>pulse 5&nbsp;V to 0&nbsp;V, period 9&nbsp;&micro;s</td><td>from <span class="mono">ctrl</span> to ground</td></tr>
+                    <tr><td class="mono">CGS</td><td>Capacitor</td><td>1&nbsp;pF</td><td>between <span class="mono">ctrl</span> and <span class="mono">hold</span></td></tr>
+                    <tr><td class="mono">VCTRL</td><td>Voltage source</td><td>pulse 0&nbsp;V to 5&nbsp;V, width 5&nbsp;&micro;s, period 10&nbsp;&micro;s</td><td>from <span class="mono">ctrl</span> to ground</td></tr>
                     <tr><td class="mono">U1</td><td>Op-amp</td><td><span class="mono">Op-Amp</span></td><td>+ input <span class="mono">hold</span>, &minus; input <span class="mono">fb</span>, output <span class="mono">out</span></td></tr>
                     <tr><td class="mono">R1</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between <span class="mono">out</span> and <span class="mono">fb</span></td></tr>
                     <tr><td class="mono">R2</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between <span class="mono">fb</span> and ground</td></tr>
-                    <tr><td class="mono">VCC</td><td>Voltage source</td><td>5&nbsp;V DC</td><td>from <span class="mono">vcc</span> to ground</td></tr>
-                    <tr><td class="mono">VEE</td><td>Voltage source</td><td>0&nbsp;V DC</td><td>from <span class="mono">vee</span> to ground</td></tr>
                 </tbody>
             </table>
         </div>
 
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 50&nbsp;&micro;s in steps of 100&nbsp;ps.</p>
+        <p><strong>What to run:</strong> a <strong>transient run</strong> of 20&nbsp;&micro;s in steps of 1&nbsp;ns.</p>
         <p><strong>What to watch:</strong> <span class="mono">V(hold)</span>, <span class="mono">V(ctrl)</span>, <span class="mono">V(out)</span>.</p>
 
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
+        <p><strong>What you should see:</strong> V(hold) is 1.50&nbsp;V while <span class="mono">ctrl</span> is at 5&nbsp;V. When <span class="mono">ctrl</span> falls to 0&nbsp;V, V(hold) drops to about 1.45&nbsp;V and stays there. The 5&nbsp;V edge reaches CHOLD through CGS. The two capacitors divide it, so the step is 5&nbsp;V × 1 / (1 + 100) = 50&nbsp;mV. This is charge injection. In a real switch the charge of its channel adds to the step. V(out) is twice V(hold).</p>
+        <details><summary>How large is the step when CHOLD is 1&nbsp;nF, and what does that cost?</summary>
+        <p>5&nbsp;V × 1 / (1 + 1,000) = 5&nbsp;mV. In return the capacitor needs ten times longer to charge.</p></details>
     </div>
 
     <div class="card">
@@ -175,8 +187,10 @@
         const bits = parseInt(document.getElementById('sh-bits').value);
 
         document.getElementById('sh-ron-val').textContent = ron + 'Ω';
-        document.getElementById('sh-chold-val').textContent = (chold * 1e12) + 'pF';
+        document.getElementById('sh-chold-val').textContent = AD.num('sh-chold') + 'pF';
         document.getElementById('sh-bits-val').textContent = bits;
+        document.getElementById('sh-tconv-val').textContent = AD.num('sh-tconv') + ' µs';
+        document.getElementById('sh-leak-val').textContent = AD.num('sh-leak') + ' pA';
 
         const tau = ron * chold;
 
@@ -185,11 +199,11 @@
         const tacq = tau * settlingTCs;
 
         // Max sample rate (need acquisition + conversion time)
-        const tconv = 1e-6; // Assume 1µs conversion
+        const tconv = AD.num('sh-tconv') * 1e-6;
         const fsmax = 1 / (tacq + tconv);
 
-        // Droop rate (assuming 1pA leakage)
-        const ileakage = 1e-12;
+        // Droop rate
+        const ileakage = AD.num('sh-leak') * 1e-12;
         const droop = ileakage / chold; // V/s
 
         document.getElementById('sh-tau').textContent = AD.fmtUnit(tau, 's');
@@ -282,7 +296,7 @@
         ctx.restore();
     }
 
-    ['sh-ron', 'sh-chold', 'sh-bits'].forEach(id => {
+    ['sh-ron', 'sh-chold', 'sh-bits', 'sh-tconv', 'sh-leak'].forEach(id => {
         document.getElementById(id).addEventListener('input', update);
     });
 
@@ -293,11 +307,11 @@
     new ChecklistWidget('checklist-container', {
         lessonKey: 'm17l3',
         items: [
-            'Calculate RC time constant',
-            'Know settling time for N-bit accuracy',
-            'Understand charge injection',
-            'Know aperture jitter effects',
-            'Calculate droop rate from leakage'
+            'Work out the RC time constant',
+            'Work out how many time constants 12 bits need',
+            'Say where the charge comes from that shifts the held voltage',
+            'Work out the jitter limit for 12 bits at 1 MHz',
+            'Work out the droop rate from the leakage current'
         ]
     });
 

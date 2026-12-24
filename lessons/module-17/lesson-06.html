@@ -2,28 +2,20 @@
 <div class="lesson-content" data-module="17" data-lesson="6">
     <div class="card">
         <h2>Pipeline ADC Architecture</h2>
-        <p>Pipeline ADCs achieve high speed and high resolution by breaking the conversion into stages. Each stage resolves a few bits and passes a residue to the next stage. This parallelism allows throughput rates of 10-500+ MSPS at 10-16 bit resolution.</p>
+        <p>A pipeline converter splits the work among stages, like an assembly line. Each stage finds a few bits and hands what is left over to the next stage. All stages work at the same time on different samples, so a new result leaves at every clock.</p>
+        <details><summary>Recall first: a 12-bit SAR converter makes 12 decisions one after the other. Can it start on the next sample before the twelfth?</summary><p>No. Its one comparator and its one DAC are busy until the last bit. A pipeline removes this limit. <a href="#module-17/lesson-5">Lesson 17-5</a> shows the SAR search.</p></details>
 
         <div class="kv">
             <div class="box">
                 <h4>Pipeline Characteristics</h4>
                 <ul>
-                    <li><strong>Resolution:</strong> 10-16 bits typical</li>
-                    <li><strong>Speed:</strong> 10-500+ MSPS</li>
-                    <li><strong>Latency:</strong> N stages (pipeline delay)</li>
-                    <li><strong>Power:</strong> Moderate to high</li>
-                </ul>
-            </div>
-            <div class="box">
-                <h4>Applications</h4>
-                <ul>
-                    <li><strong>Communications:</strong> IF sampling, SDR</li>
-                    <li><strong>Video:</strong> Image sensors, displays</li>
-                    <li><strong>Medical:</strong> Ultrasound, CT imaging</li>
-                    <li><strong>Radar:</strong> Signal processing</li>
+                    <li><strong>Latency:</strong> Each result is several clocks old</li>
+                    <li><strong>Hardware:</strong> Every stage has its own comparators, DAC and amplifier</li>
+                    <li><strong>Residue:</strong> What a stage could not resolve, amplified for the next one</li>
                 </ul>
             </div>
         </div>
+        <p>Used in radio receivers that sample the intermediate frequency (IF), in software-defined radio, image sensors, displays, ultrasound, CT scanners and radar.</p>
     </div>
 
     <div class="card">
@@ -34,7 +26,7 @@
             <div class="ga-panels" style="--ga-min:325px;--ga-cols:1">
                 <figure class="ga-panel">
                     <div id="study-17-6-1-1"></div>
-                    <figcaption><strong>Throughput differs from latency</strong>A three-stage example can deliver one word per clock after filling. Each sample still passes through all three stages. Extra digital correction adds delay.</figcaption>
+                    <figcaption><strong>Throughput differs from latency</strong>Follow one sample. At the first clock it is in stage 1, at the second in stage 2 and at the third in the final quantizer. Meanwhile stage 1 already works on the next samples. So one word leaves at every clock, and each word is three clocks old. The logic that adds up the bits adds delay of its own.</figcaption>
                 </figure>
             </div>
         </div>
@@ -42,7 +34,7 @@
             (function () {
                 if (!window.GridArt) return;
                 const {INK:c,svg,rect,text,line,poly,circle,path,profile,sequence} = GridArt;
-                document.getElementById('study-17-6-1-1').innerHTML = sequence("Throughput differs from latency. A three-stage example can deliver one word per clock after filling. Each sample still passes through all three stages. Extra digital correction adds delay.", [["Stage 1","Coarse code and residue"],["Stage 2","Refine the residue"],["Final quantizer","Resolve the remaining error"],["Align and combine","One word per sampled input"]]);
+                document.getElementById('study-17-6-1-1').innerHTML = sequence("Throughput differs from latency. Follow one sample. At the first clock it is in stage 1, at the second in stage 2 and at the third in the final quantizer. Meanwhile stage 1 already works on the next samples. So one word leaves at every clock, and each word is three clocks old. The logic that adds up the bits adds delay of its own.", [["Stage 1","Coarse code and residue"],["Stage 2","Refine the residue"],["Final quantizer","Resolve the remaining error"],["Align and combine","One word per sampled input"]]);
             })();
         </script>
     </div>
@@ -51,7 +43,7 @@
         <h3>Single Pipeline Stage Detail</h3>
 
         <div data-study="17-6-2">
-            <p>Normalize input and residue to a range of −Vref to +Vref. A 1.5-bit stage chooses one of three signed decisions, leaving overlap for digital correction.</p>
+            <p>Normalize input and residue to a range of −Vref to +Vref. A 1.5-bit stage chooses one of three signed decisions, which leaves spare range for wrong comparator decisions.</p>
             <div class="ga-panels" style="--ga-min:325px;--ga-cols:2">
                 <figure class="ga-panel">
                     <div id="study-17-6-2-1"></div>
@@ -79,9 +71,12 @@
 
     <div class="card">
         <h3>Pipeline ADC Calculator</h3>
+        <p>A 1.5-bit stage makes one of three decisions but adds only one bit to the result. The rest is spare range, also called overlap or redundancy. It absorbs comparator errors, as the worked example below shows. The bits that count are the effective bits R. A 1.5-bit stage has R = 1 and a 2.5-bit stage has R = 2. A stage needs 2<sup>R+1</sup> − 2 comparators, so these two need 2 and 6.</p>
+        <p><strong>Try it.</strong> A pipeline has 10 stages and a clock of 100 MHz. How many results leave it each second, and how old is each one? Write both down, then set 10 bits and 1.5 bits per stage.</p>
+        <details><summary>Check your prediction</summary><p>100 million results leave each second. If every stage takes one clock, each result is 10 clocks old, which is 100 ns. In many designs a stage takes only half a clock. Then it is 5 clocks, plus the logic that lines the bits up.</p></details>
         <div class="controls">
             <label>Resolution: <input type="text" id="pipe-bits" value="12" style="width:50px;"> bits</label>
-            <label>Bits/Stage: <input type="text" id="pipe-bps" value="2.5" style="width:50px;"></label>
+            <label>Bits per stage: <select id="pipe-bps"><option value="1.5">1.5</option><option value="2.5" selected>2.5</option><option value="3.5">3.5</option></select></label>
             <label>Sample Rate: <input type="text" id="pipe-rate" value="100M" style="width:60px;"> SPS</label>
             <button onclick="calculatePipeline()">Calculate</button>
         </div>
@@ -95,43 +90,103 @@
                 <th>Mitigation</th>
             </tr>
             <tr>
-                <td>Stage gain error</td>
-                <td>DNL/INL degradation</td>
+                <td>Stage gain is not exact</td>
+                <td>Goes straight into the result, most of all in the first stage</td>
                 <td>Digital calibration</td>
             </tr>
             <tr>
                 <td>Comparator offset</td>
-                <td>Recovered by redundancy</td>
-                <td>1.5-bit/stage design</td>
+                <td>None while the residue stays in range</td>
+                <td>Spare range in every stage</td>
             </tr>
             <tr>
                 <td>Capacitor mismatch</td>
-                <td>Gain and linearity errors</td>
-                <td>Trimming, calibration</td>
+                <td>Shifts the stage gain and the DAC levels, because capacitor ratios set both</td>
+                <td>Larger capacitors, digital calibration</td>
             </tr>
             <tr>
                 <td>Op-amp settling</td>
-                <td>Limits sample rate</td>
-                <td>Faster op-amps, lower resolution/stage</td>
+                <td>Has half a clock period to finish, so it limits the sample rate</td>
+                <td>Faster op-amps, or fewer bits per stage</td>
             </tr>
             <tr>
                 <td>Thermal noise</td>
-                <td>Limits SNR</td>
-                <td>Larger capacitors (kT/C)</td>
+                <td>Limits the SNR</td>
+                <td>Larger capacitors, because the noise power kT/C falls as C rises</td>
             </tr>
         </table>
+    </div>
+
+    <div class="card">
+        <h3>Worked example: one input through four stages</h3>
+        <p>Each stage has 1.5 bits. It compares its input with +Vref/4 and −Vref/4 and decides d = +1, 0 or −1. Then it passes on the residue 2 × Vin − d × Vref. Take Vref = 1 V and an input of 0.30 V.</p>
+        <table class="data-table">
+            <tr><th>Stage</th><th>Input (V)</th><th>Decision d</th><th>Residue (V)</th></tr>
+            <tr><td>1</td><td>+0.30</td><td>+1</td><td>0.60 − 1 = −0.40</td></tr>
+            <tr><td>2</td><td>−0.40</td><td>−1</td><td>−0.80 + 1 = +0.20</td></tr>
+            <tr><td>3</td><td>+0.20</td><td>0</td><td>+0.40</td></tr>
+            <tr><td>4</td><td>+0.40</td><td>+1</td><td>0.80 − 1 = −0.20</td></tr>
+        </table>
+        <ol>
+            <li><strong>Add the decisions with their weights.</strong> A decision in stage 1 stands for Vref/2. Every stage doubles what it passes on, so each later decision stands for half as much as the one before. 1/2 − 1/4 + 0/8 + 1/16 = 0.3125. Times Vref that is 0.3125 V.</li>
+            <li><strong>Check what is left.</strong> The last residue was doubled four times. Divided by 2<sup>4</sup> it is −0.20 / 16 = −0.0125 V. 0.3125 − 0.0125 = 0.3000 V. The stages lost nothing.</li>
+            <li><strong>Now spoil a comparator.</strong> The upper comparator of stage 1 switches 0.10 V too late, at 0.35 V. So 0.30 V now gives d = 0.</li>
+        </ol>
+        <table class="data-table">
+            <tr><th>Stage</th><th>Input (V)</th><th>Decision d</th><th>Residue (V)</th></tr>
+            <tr><td>1</td><td>+0.30</td><td>0</td><td>+0.60</td></tr>
+            <tr><td>2</td><td>+0.60</td><td>+1</td><td>1.20 − 1 = +0.20</td></tr>
+            <tr><td>3</td><td>+0.20</td><td>0</td><td>+0.40</td></tr>
+            <tr><td>4</td><td>+0.40</td><td>+1</td><td>0.80 − 1 = −0.20</td></tr>
+        </table>
+        <ol start="4">
+            <li><strong>Add again.</strong> 0/2 + 1/4 + 0/8 + 1/16 = 0.3125. The result is the same. Stage 2 made up for the wrong decision of stage 1.</li>
+            <li><strong>Find the limit.</strong> Let the comparator switch at 0.60 V, which is 0.35 V too late. An input of 0.55 V then gives d = 0 and a residue of 1.10 V. The next stage can hold only ±1 V, so the result is wrong. With d = 0 the residue reaches 1 V at an input of 0.50 V. That is 0.25 V above the threshold, so a comparator may be off by Vref/4 = 0.25 V at most.</li>
+        </ol>
+        <h4>How the logic adds the decisions</h4>
+        <p>The converter works with bits, not with fractions. Each decision becomes a two-bit code: 00 for −1, 01 for 0 and 10 for +1. The code of each stage counts half as much as the one before, so the codes overlap by one bit. The table compares the good comparator with the late one.</p>
+        <table class="data-table">
+            <tr><th>Stage</th><th>Weight</th><th>Good</th><th>Late</th></tr>
+            <tr><td>1</td><td>8</td><td>+1 is code 2, so 16</td><td>0 is code 1, so 8</td></tr>
+            <tr><td>2</td><td>4</td><td>−1 is code 0, so 0</td><td>+1 is code 2, so 8</td></tr>
+            <tr><td>3</td><td>2</td><td>0 is code 1, so 2</td><td>0 is code 1, so 2</td></tr>
+            <tr><td>4</td><td>1</td><td>+1 is code 2, so 2</td><td>+1 is code 2, so 2</td></tr>
+            <tr><td>Sum</td><td></td><td>20, or 10100</td><td>20, or 10100</td></tr>
+        </table>
+        <p>If all four stages decide d = 0, each code is 1 and the sum is 8 + 4 + 2 + 1 = 15. So 15 stands for 0 V. (20 − 15) / 16 = 0.3125, as before.</p>
+    </div>
+
+    <div class="card">
+        <h3>When do these rules not hold?</h3>
+        <p><strong>Only the comparators are forgiven.</strong> A gain of 2.02 in place of 2 goes straight into the result, and so does a wrong DAC level. With 2.02 in the first stage, 0.300 V reads 0.298 V. That is 4 steps of a 12-bit converter with a range of ±1 V. The first stage must be the most exact, because all later stages see only its residue.</p>
+        <p><strong>The spare range shrinks.</strong> A 2.5-bit stage multiplies by 4 and not by 2. So it forgives a comparator offset of only Vref/8.</p>
+        <p><strong>Latency.</strong> The calculator gives each stage one clock. Other designs give it half a clock. Read the number of clocks in the data sheet, above all when the converter sits inside a control loop or behind a multiplexer.</p>
+        <p><strong>Number of stages.</strong> Bits divided by effective bits per stage is an estimate. Real designs may mix stages and end with a small flash converter, which finds the last bits in one step with a row of comparators.</p>
     </div>
 
     <div class="card">
         <div id="exercise-container"></div>
     </div>
 
+    <div class="card">
+        <h3>Interview practice</h3>
+        <details><summary>A pipeline converter gives 100 million samples a second with 7 clocks of latency. What do the two numbers mean, and where does the latency hurt?</summary><p>One new result leaves at every clock, so the rate is 100 MSPS. Each result describes the input of 7 clocks ago, which is 70 ns. In a recorded signal this is only a shift. In a feedback loop it is dead time and costs phase margin. After a channel change the first results still belong to the old channel.</p></details>
+        <details><summary>Why does a stage use 1.5 bits and not 1?</summary><p>Two comparators at ±Vref/4 give three decisions. The third one leaves spare range. A comparator that is off by up to Vref/4 decides differently, but the residue stays in range and the later stages make up for it. With one comparator at zero, any offset pushes the residue out of range for inputs close to zero. The comparators may be small and fast, but the gain of 2 must be exact.</p></details>
+        <h3>Further study</h3>
+        <p><a href="https://www.eecis.udel.edu/~vsaxena/courses/ece614/Handouts/Pipelined%20ADC%20Slides.pdf" target="_blank" rel="noopener noreferrer">V. Saxena, Pipelined Analog-to-Digital Converters (lecture slides)</a>. Slide 50 shows the 1.5-bit stage and its residue. Slide 61 shows the 2.5-bit stage. Slide 43 counts half a clock for each stage.</p>
+        <p><a href="https://www.engineering.upenn.edu/~ese5680/fall2017/handouts/lec17_6up.pdf" target="_blank" rel="noopener noreferrer">University of Pennsylvania, ESE 568, Lecture 17</a>. It explains how the residue has to stay within its box.</p>
+        <p><a href="https://www.ti.com/lit/an/sbaa147b/sbaa147b.pdf" target="_blank" rel="noopener noreferrer">TI, A Glossary of Analog-to-Digital Specifications (SBAA147B)</a>. It defines latency for pipeline converters in clock cycles.</p>
+    </div>
+
     <script>
     (function() {
         function calculatePipeline() {
-            const bits = parseInt(document.getElementById('pipe-bits').value) || 12;
-            const bitsPerStage = AD.num('pipe-bps') || 2.5;
-            const sampleRate = AD.num('pipe-rate') || 100e6;
+            const bits = AD.num('pipe-bits'), sampleRate = AD.num('pipe-rate');
+            const bitsPerStage = Number(document.getElementById('pipe-bps').value);
+            if (![bits, sampleRate].every(v => v > 0) || !Number.isInteger(bits)) {
+                document.getElementById('pipe-results').textContent = 'Enter positive values. The resolution must be a whole number of bits.';
+                return;
+            }
 
             // Calculate number of stages
             const effectiveBits = bitsPerStage - 0.5; // Account for redundancy
@@ -141,36 +196,32 @@
             const latency = numStages;
             const latencyTime = latency / sampleRate;
 
-            // Throughput (samples per second)
-            const throughput = sampleRate; // Pipeline maintains throughput
-
             // Stage settling time requirement
             const settlingTime = 1 / (sampleRate * 2); // Half period for settling
 
-            // Op-amp GBW requirement (estimate: 5× for 0.1% settling)
-            const gbwRequired = 5 * Math.log(1000) / (2 * Math.PI * settlingTime);
-
-            // SNR and ENOB (ideal)
-            const snrIdeal = 6.02 * bits + 1.76;
+            // Stage 1 must be right to half an LSB of the bits that are still to come
+            const bitsLeft = Math.max(0, bits - effectiveBits);
+            const tausNeeded = (bitsLeft + 1) * Math.LN2;
+            const bandwidth = tausNeeded / (2 * Math.PI * settlingTime);
+            const comparators = Math.pow(2, effectiveBits + 1) - 2;
 
             let html = '<h4>Pipeline ADC Architecture</h4>';
             html += '<table class="data-table">';
             html += '<tr><td>Target resolution</td><td>' + bits + ' bits</td></tr>';
-            html += '<tr><td>Bits per stage</td><td>' + bitsPerStage + ' (with 0.5-bit redundancy)</td></tr>';
-            html += '<tr><td>Number of stages</td><td>' + numStages + '</td></tr>';
-            html += '<tr><td>Pipeline latency</td><td>' + latency + ' clocks (' + AD.fmtUnit(latencyTime, 's') + ')</td></tr>';
+            html += '<tr><td>Bits per stage</td><td>' + bitsPerStage + ' (' + effectiveBits + ' effective, the rest is spare range)</td></tr>';
+            html += '<tr><td>Number of stages (estimate)</td><td>' + numStages + '</td></tr>';
+            html += '<tr><td>Comparators per stage</td><td>' + comparators + '</td></tr>';
+            html += '<tr><td>Latency, if each stage takes one clock</td><td>' + latency + ' clocks (' + AD.fmtUnit(latencyTime, 's') + ')</td></tr>';
             html += '<tr><td>Throughput</td><td>' + AD.fmtUnit(sampleRate, 'SPS') + '</td></tr>';
             html += '</table>';
 
-            html += '<h4>Stage Requirements</h4>';
+            html += '<h4>The first stage</h4>';
             html += '<table class="data-table">';
-            html += '<tr><td>Stage settling time</td><td>' + AD.fmtUnit(settlingTime, 's') + '</td></tr>';
-            html += '<tr><td>Est. op-amp GBW</td><td>' + AD.fmtUnit(gbwRequired, 'Hz') + '</td></tr>';
+            html += '<tr><td>Time to settle (half a clock period)</td><td>' + AD.fmtUnit(settlingTime, 's') + '</td></tr>';
+            html += '<tr><td>Time constants to settle within half an LSB of the remaining ' + bitsLeft + ' bits</td><td>' + tausNeeded.toFixed(2) + '</td></tr>';
+            html += '<tr><td>Closed-loop bandwidth for that, for an amplifier with one pole</td><td>' + AD.fmtUnit(bandwidth, 'Hz') + '</td></tr>';
             html += '<tr><td>Stage gain</td><td>2^' + (bitsPerStage - 0.5).toFixed(1) + ' = ' + Math.pow(2, bitsPerStage - 0.5).toFixed(1) + '</td></tr>';
             html += '</table>';
-
-            html += '<h4>Ideal Performance</h4>';
-            html += '<p>Theoretical SNR: ' + snrIdeal.toFixed(1) + ' dB</p>';
 
             document.getElementById('pipe-results').innerHTML = html;
         }
@@ -181,7 +232,7 @@
             {
                 id: 'pipe1',
                 type: 'numeric',
-                question: 'With 2.5 bits per stage including a half-bit overlap, how many equal stages does the 14-bit estimate use?',
+                question: 'With 2.5 bits per stage, including half a bit of spare range, how many equal stages does the 14-bit estimate use?',
                 expected: 7,
                 tolerance: 0,
                 unit: 'stages',
@@ -190,10 +241,10 @@
             {
                 id: 'pipe2',
                 type: 'choice',
-                question: 'Why do pipeline stages use "1.5-bit" resolution with redundancy?',
-                options: ['Lower power', 'Corrects for comparator offset errors', 'Higher speed', 'Simpler DAC'],
+                question: 'Why does a pipeline stage use 1.5 bits, with spare range, and not 1 bit?',
+                options: ['It uses less power', 'It tolerates comparator offsets', 'It runs at a higher clock', 'It needs no DAC'],
                 correct: 1,
-                hint: 'Redundancy allows digital error correction'
+                hint: 'What happens to the residue when a comparator switches too late?'
             },
             {
                 id: 'pipe3',
@@ -201,7 +252,17 @@
                 question: 'What is the main disadvantage of pipeline ADCs vs SAR?',
                 options: ['Lower throughput', 'Higher latency', 'Lower resolution', 'More noise'],
                 correct: 1,
-                hint: 'Pipeline has delay equal to number of stages'
+                hint: 'Each result passes through every stage'
+            },
+            {
+                id: 'pipe4',
+                type: 'numeric',
+                question: 'A 1.5-bit stage has Vref = 1 V and thresholds at +0.25 V and −0.25 V. Its input is −0.55 V. Which residue in volts does it pass on?',
+                expected: -0.1,
+                tolerance: 0.02,
+                unit: 'V',
+                hint: 'Find the decision d first. Then residue = 2 × Vin − d × Vref.',
+                solution: '−0.55 V is below −0.25 V, so d = −1. The residue is −1.10 + 1 = −0.10 V. If you got −1.10, you forgot the DAC level. If you got −0.05, you added Vref/2 but did not double. If you got −2.10, you used d = +1.'
             }
         ];
 

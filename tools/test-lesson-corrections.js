@@ -1046,6 +1046,327 @@ assert(/<td>250 nA<\/td><td>85 typ \/ 65 min dB<\/td>/.test(sheet), '01-07: tabl
             assert(fs.existsSync(path.join(ROOT, 'lessons', to + '.html')));
         }
     }
+
+    // Data converters, 17-05 to 17-10.
+    // The text of a page with a space where a tag stood, so that table cells stay apart.
+    const spaced = file => read(file).replace(/<script>[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    const m17 = l => 'module-17/lesson-' + l + '.html', enobOf = db => (db - 1.76) / 6.02, idealSnr = n => 6.02 * n + 1.76;
+    const settle = (n, extra = 1) => (n + extra) * Math.LN2;
+    const says = (l, value, digits, before, after) => holds(m17(l), before + value.toFixed(digits) + after);
+
+    // The five converter lessons that the others lean on. Sliders act through their listeners.
+    const slide = (page, values) => { set(page, values); for (const id of Object.keys(values)) page.document.getElementById(id)._listeners.get('input').forEach(fn => fn()); };
+    {
+        const page = render('lessons/module-17/lesson-02.html');
+        for (const bits of [4, 8, 12, 16]) for (const loss of [0, 3, 12.5]) {
+            slide(page, { 'adc-bits': bits, 'adc-loss': loss });
+            assert.equal(shown(page, 'adc-enob') || page.document.getElementById('adc-enob').textContent, enobOf(idealSnr(bits) - loss).toFixed(1) + ' bits', '17-02 effective bits ' + [bits, loss]);
+        }
+        holds(m17('02'), 'Faster sampling alone does not add resolution.', 'Each factor of 4 in sample rate then adds one bit.', 'ENOB = (SINAD − 1.76) / 6.02, so every 6 dB of loss costs one bit.');
+        near(10 * Math.log10(4) / 6.02, 1, '17-02 averaging four samples');
+        assert.doesNotMatch(read(m17('02')), /bits - 0\.5|10-1000 SPS/);
+        // Codes, steps and the rounding error. 17-05, 17-08 and 17-10 send the reader here for them.
+        holds(m17('02'), 'divides the range from 0 V to Vref into 2N equal steps. One step is called one LSB. The code counts the whole steps in the input. It is Vin / Vref × 2N without the fraction. For 12 bits and a reference of 3.3 V one step is 0.81 mV.', 'the input can lie up to half a step away from the middle of its step. This error acts like noise of LSB/√12 RMS.');
+        close(3300 / 4096, 0.81, 0.005, '17-02 one step');
+        holds(m17('02'), 'The ideal value is for a sine that fills the whole range. A sine of half that size has 6 dB less.');
+        const sineSnr = share => { let p = 0, e = 0; const n = 50021; for (let i = 0; i < n; i++) { const v = share * 2048 * Math.sin(2 * Math.PI * 1009 * i / n), q = Math.floor(v) + 0.5; p += v * v; e += (q - v) ** 2; } return 10 * Math.log10(p / e); };
+        close(sineSnr(1), idealSnr(12), 0.2, '17-02 full sine'); close(sineSnr(1) - sineSnr(0.5), 6, 0.3, '17-02 half a sine');
+    }
+    {
+        const page = render('lessons/module-17/lesson-03.html'), get = id => page.document.getElementById(id).textContent;
+        const amount = s => { const [, n, p] = /^([\d.]+) ?([pnµumkM]?)/.exec(s); return n * { p: 1e-12, n: 1e-9, 'µ': 1e-6, u: 1e-6, m: 1e-3, '': 1, k: 1e3, M: 1e6 }[p]; };
+        for (const [tconv, leak] of [[1, 1], [0.1, 50], [10, 1000]]) {
+            slide(page, { 'sh-ron': 100, 'sh-chold': 100, 'sh-bits': 12, 'sh-tconv': tconv, 'sh-leak': leak });
+            near(amount(get('sh-fsmax')), 1 / (1e-8 * settle(12) + tconv * 1e-6), '17-03 highest rate ' + tconv);
+            near(amount(get('sh-droop')), leak * 1e-12 / 1e-10, '17-03 droop ' + leak);
+        }
+        holds(m17('03'), 'That takes 6.2 time constants for 8 bits, 9.0 for 12 bits and 11.8 for 16 bits.', 'below 77 ps keeps the error under 1 LSB at the steepest point');
+        assert.deepEqual([8, 12, 16].map(n => settle(n).toFixed(1)), ['6.2', '9.0', '11.8']);
+        assert(77e-12 < 1 / (Math.PI * 1e6 * 4096) && 78e-12 > 1 / (Math.PI * 1e6 * 4096), '17-03 jitter for one step');
+        holds(m17('03'), 'These 77 ps are a peak value. Data sheets give jitter in RMS, and there 12 ps already cost 0.1 bit.', 'need a timing error below 0.77 ps');
+        close(Math.log2(1 + (12e-12 * 2 * Math.PI * 1e6 * 10 ** (idealSnr(12) / 20)) ** 2) / 2, 0.1, 0.006, '17-03 cost of 12 ps RMS');
+        holds(m17('03'), 'The droop rate is the leakage current divided by Chold. With 1 pA and 100 pF it is 10 mV/s, so a hold of 1 µs costs only 10 nV.', 'For N bits that is 1/2N+1 of full scale.');
+        for (let c = 10; c <= 1000; c += 10) { slide(page, { 'sh-chold': c }); assert.equal(get('sh-chold-val'), c + 'pF', '17-03 value beside the capacitor'); }
+    }
+    {
+        const page = render('lessons/module-17/lesson-04.html'), get = id => page.document.getElementById(id).textContent;
+        // Add the shaped noise up over the signal band and compare it with a plain converter of the same step.
+        const lost = L => { let sum = 0; const osr = 256, n = 20000; for (let i = 0; i < n; i++) sum += (2 * Math.sin(Math.PI * (i + 0.5) / n / 2 / osr)) ** (2 * L) / n / osr; return (L + 0.5) * Math.log2(osr) + Math.log2(sum) / 2; };
+        for (const order of [1, 2, 3, 4]) for (const osr of [32, 64, 256]) {
+            slide(page, { 'sd-order': order, 'sd-osr': osr });
+            const gain = (order + 0.5) * Math.log2(osr) - lost(order);
+            close(parseFloat(get('sd-resgain')), gain, 0.06, '17-04 bits gained ' + [order, osr]);
+            close(parseFloat(get('sd-enob')), 1 + gain, 0.06, '17-04 effective bits ' + [order, osr]);
+        }
+        assert.deepEqual([1, 2, 3, 4].map(L => lost(L).toFixed(1)), ['0.9', '2.1', '3.6', '5.0']);
+        // A one-bit loop of order 2, run step by step. The tone and the noise in the signal band are read from its bits.
+        const oneBit = (amp, k) => { const N = 16384, y = []; let e1 = 0, e2 = 0; for (let i = -2048; i < N; i++) { const v = amp * Math.sin(2 * Math.PI * k * i / N + k) - 2 * e1 + e2, o = v >= 0 ? 1 : -1; e2 = e1; e1 = o - v; if (i >= 0) y.push(o * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / N))); }
+            let s = 0, n = 0; for (let b = 3; b <= N / 128; b++) { let re = 0, im = 0; y.forEach((x, i) => { const a = 2 * Math.PI * ((b * i) % N) / N; re += x * Math.cos(a); im += x * Math.sin(a); }); if (Math.abs(b - k) < 3) s += re * re + im * im; else n += re * re + im * im; } return 10 * Math.log10(s / n); };
+        const reached = [19, 23, 29, 31, 37].map(k => oneBit(0.7, k)).sort((a, b) => a - b)[2];
+        close(reached, 70, 2.5, '17-04 simulated loop of order 2'); slide(page, { 'sd-order': 2, 'sd-osr': 64 }); assert.match(get('sd-snr'), /^85\.\d dB$/);
+        holds(m17('04'), 'A simulated one-bit modulator reaches about 70 dB at an OSR of 64, and this page shows 85 dB.', 'An integrator adds up the difference between the input and the output. A comparator turns that sum into the next output bit.', 'The order L is the number of integrators in the loop.');
+        assert.deepEqual([...read(m17('04')).split('<th>Stability</th>')[1].split('</table>')[0].matchAll(/dB<\/td>\s*<td>(.*?)<\/td>/g)].map(m => m[1]), ['Stable up to full scale', 'Stable a little below full scale', 'Only for a smaller input', 'Only for a smaller input']);
+        { const inside = u => { let a = 0.1, m = 0; for (let i = 0; i < 1e5; i++) { a += u - (a >= 0 ? 1 : -1); m = Math.max(m, Math.abs(a)); } return m; }; assert(inside(1) < 2.2 && inside(1.02) > 1000, '17-04 order 1 up to full scale'); }
+        holds(m17('04'), 'costs a fixed 0.9, 2.1, 3.6 or 5.0 bits for orders 1 to 4', 'gains L + 0.5 bits for each doubling of the OSR');
+        assert.match(read(m17('04')), /from 16 to 128\. How many bits[\s\S]{0,160}expected: 7\.5,/); near(2.5 * Math.log2(128 / 16), 7.5, '17-04 stored answer');
+    }
+    {
+        const page = render('lessons/module-17/lesson-11.html');
+        assert.match(shown(page, 'drv-results'), /Acquisition time 500(\.0+)? ?ns/, '17-11 default');
+        for (const [fs, tacq] of [['1M', '290n'], ['100k', '290n'], ['100k', '2u']]) {
+            set(page, { 'drv-fs': fs, 'drv-tacq': tacq });
+            near(page.context.calculateDriver().bw, settle(16, 2) / (2 * Math.PI * { '290n': 290e-9, '2u': 2e-6 }[tacq]), '17-11 bandwidth ' + [fs, tacq]);
+            assert.doesNotMatch(shown(page, 'drv-results'), /does not fit/);
+        }
+        set(page, { 'drv-fs': '1M', 'drv-tacq': '1u' }); page.context.calculateDriver();
+        assert.match(shown(page, 'drv-results'), /The acquisition time does not fit into the sample period\./, '17-11 no time left to convert');
+        assert.doesNotMatch(read(m17('11')), /< 1 nV|3-5× signal/);
+        for (const [id, bad] of [['drv-tacq', '0'], ['drv-tacq', '-500n'], ['drv-csamp', '0'], ['drv-bits', '12.5']]) { const fresh = render('lessons/module-17/lesson-11.html'); set(fresh, { [id]: bad }); fresh.context.calculateDriver(); assert.equal(fresh.document.getElementById('drv-results').textContent, 'Enter positive values. The resolution must be a whole number of bits.', '17-11 accepts ' + id + ' = ' + bad); }
+        { const sheet = render('lessons/module-17/lesson-11.html'); set(sheet, { 'drv-bits': 16, 'drv-csamp': '55p', 'drv-ron': '96', 'drv-tacq': '290n' }); close(sheet.context.calculateDriver().rsMax, 327, 0.5, '17-11 resistor for the ADS8860'); }
+        assert(read(m17('11')).includes('For the ADS8860 this page gives 327 Ω, and its data sheet shows at most 22 Ω with a capacitor of at least 590 pF at the pin.'));
+        // Every answer of the two choice questions that is marked wrong has to be wrong.
+        assert.doesNotMatch(read(m17('11')), /Reduce bandwidth|Charge injection from sampling switch|RC filter with the sample cap/);
+        holds(m17('11'), 'so the error must halve N + 2 times', 'At most a fifth of the noise of the converter itself, both in RMS', 'After a full-scale step that takes 18 × ln 2 = 12.48 time constants τ.', 'needs at least 290 ns'); close(18 * Math.LN2, 12.48, 0.005, '17-11 time constants');
+        near(typed(m17('11'), 'drv1'), settle(14, 2), '17-11 question'); asks(m17('11'), 'drv1', 'a quarter of an LSB of a 14-bit converter', 'If you got 10.4, you stopped at half an LSB.', 'If you got 9.7, you stopped at a whole LSB.'); close(settle(14), 10.4, 0.05, '17-11 wrong answer'); close(settle(14, 0), 9.7, 0.05, '17-11 wrong answer');
+    }
+    {
+        const page = render('lessons/module-17/lesson-13.html'), lossAt = x => Math.log2(1 + x * x) / 2;
+        assert.match(shown(page, 'hs-results'), /Quantization is the larger noise\. Jitter still costs 0\.33 bits\. At 264\.\d+ ?fs the jitter is as large as the rounding noise and costs half a bit\. Below 101\.\d+ ?fs the loss stays under 0\.1 bit\. This budget counts only rounding and jitter\. The thermal noise of the converter comes on top and is often the largest part\./, '17-13 defaults');
+        assert.match(shown(page, 'hs-results'), /Total jitter 200(\.0+)? ?fs rms/); assert.match(shown(page, 'hs-results'), /ENOB from these two noises 13\.67 bits/);
+        holds(m17('13'), 'Total jitter (RMS):', 'Square both values, add them and take the root. 100 fs and 120 fs give 156 fs.'); close(Math.hypot(100, 120), 156, 0.5, '17-13 two jitters');
+        for (const bad of ['0', '-1p']) { set(page, { 'hs-jitter': bad }); page.context.calculateHighSpeed(); assert.equal(page.document.getElementById('hs-results').textContent, 'Enter positive values. The resolution must be a whole number of bits.', '17-13 accepts a jitter of ' + bad); }
+        { const q = read(m17('13')).match(/question: '([^']*for a 40 MHz input with 200 fs of RMS jitter\?)',\s*expected: ([\d.]+),/); assert(q, '17-13 jitter question'); close(+q[2], -20 * Math.log10(2 * Math.PI * 40e6 * 200e-15), 0.01, '17-13 stored answer'); assert(read(m17('13')).includes('If you got 101.9, you left out the factor 2π.')); close(-20 * Math.log10(40e6 * 200e-15), 101.9, 0.05, '17-13 wrong answer'); }
+        close(lossAt(1), 0.5, 1e-9, '17-13 equal noises'); assert(lossAt(0.385) < 0.1 && lossAt(0.39) > 0.1, '17-13 a tenth of a bit');
+        set(page, { 'hs-jitter': '1p' }); page.context.calculateHighSpeed();
+        assert.match(shown(page, 'hs-results'), /Jitter is the larger noise\. Even a perfect quantizer would reach only 12\.1 bits with this jitter\./, '17-13 a poor clock');
+        close(enobOf(-20 * Math.log10(2 * Math.PI * 30e6 * 1e-12)), 12.1, 0.05, '17-13 bits with 1 ps');
+        assert.doesNotMatch(read(m17('13')), /jitter is adequate/);
+    }
+
+    // The two labs. A buffer feeds its output back, and an integrator has its capacitor from output to minus input.
+    {
+        const parts = l => new Map([...read(m17(l)).matchAll(/<tr><td class="mono">(\w+)<\/td><td>[^<]*<\/td><td>(.*?)<\/td><td>(.*?)<\/td><\/tr>/g)].map(m => [m[1], [m[2], m[3]].map(s => s.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&minus;/g, '−'))]));
+        assert.equal(parts('02').get('U1')[1], '+ input hold, − input out, output out', '17-02 the op-amp is a buffer');
+        assert(['02', '03', '04'].every(l => !parts(l).has('VCC') && !parts(l).has('VEE')), 'the op-amp of Circuit Toy has no supply pins');
+        // A pulse source of Circuit Toy starts with a width of 500 µs. A table that names only the period leaves the switch closed.
+        assert.equal(parts('02').get('VS')[0].replace(/&micro;/g, 'µ'), 'pulse 0 V to 5 V, width 5 µs, period 10 µs', '17-02 pulse');
+        assert.equal(parts('03').get('VCTRL')[0].replace(/&micro;/g, 'µ'), 'pulse 0 V to 5 V, width 5 µs, period 10 µs', '17-03 pulse');
+        assert.deepEqual(parts('03').get('CGS'), ['1 pF', 'between ctrl and hold']); assert.equal(parts('03').get('CHOLD')[0], '100 pF');
+        close(5 * 1 / 101 * 1e3, 50, 1, '17-03 step'); close(5 * 1 / 1001 * 1e3, 5, 0.01, '17-03 step with 1 nF');
+        { const input = t => 1.65 + 1.5 * Math.sin(2 * Math.PI * 1e3 * t); close((input(505e-6) - input(510e-6)) * 1e3, 47, 0.5, '17-02 fall during one hold');
+          const ron = 1 / (110e-6 * 10 * (5 - 1.65 - 0.7)); close(ron, 340, 5, '17-02 switch'); close(ron * 1e-8 * 1e6, 3.4, 0.05, '17-02 time constant with 10 nF'); }
+        const lab = parts('04'), where = id => lab.get(id)[1];
+        assert.equal(where('U1'), '+ input ground, − input sum, output int'); assert.equal(where('CINT'), 'between sum and int', '17-04 the integrator'); assert.equal(where('RIN'), 'between in and sum'); assert.equal(where('RFB'), 'between comp and sum');
+        assert.equal(where('U2'), '+ input plus, − input ground, output comp'); assert.equal(where('R1'), 'between int and plus'); assert.equal(where('R2'), 'between comp and plus');
+        assert.deepEqual(['VIN', 'RIN', 'RFB', 'CINT', 'R1', 'R2'].map(id => lab.get(id)[0].replace('&Omega;', 'Ω')), ['500 mV DC', '10 kΩ', '10 kΩ', '1 nF', '10 kΩ', '50 kΩ']);
+        const cycle = v => { const rc = 1e4 * 1e-9, high = 2 * 0.5 * rc / (2.5 + v), low = 2 * 0.5 * rc / (2.5 - v); return { share: high / (high + low), f: 1 / (high + low) }; };
+        close(2.5 * 10 / 50, 0.5, 1e-9, '17-04 switching level'); close(cycle(0.5).share, 0.4, 1e-9, '17-04 share for 0.5 V'); close(cycle(0.5).f, 120e3, 1, '17-04 frequency'); close(cycle(1).share, 0.3, 1e-9, '17-04 share for 1 V');
+        const told = (l, ...lines) => { const t = words(m17(l)).replace(/&nbsp;/g, ' ').replace(/&minus;/g, '−').replace(/&micro;/g, 'µ').replace(/&Omega;/g, 'Ω').replace(/&times;/g, '×'); for (const s of lines) assert(t.includes(s), '17-' + l + ' does not say: ' + s); };
+        told('04', 'at about 120 kHz and is high for 40% of the time. Its average is 0.4 × 2.5 − 0.6 × 2.5 = −0.5 V.', '30%. The average must be −1 V, and 0.3 × 2.5 − 0.7 × 2.5 = −1 V.', 'enter 2.5 V for V+ and −2.5 V for V−');
+        told('02', 'While sample is at 5 V, V(hold) follows the input. While it is at 0 V, V(hold) stays where it was.', 'There V(hold) is flat for 5 µs while the input falls by about 47 mV.', 'With 10 nF that gives a time constant of 3.4 µs, and the switch is closed for only 5 µs.', 'Near 0.5 ms it is still about 48 mV above the input when the switch opens.');
+        told('03', 'When ctrl falls to 0 V, V(hold) drops to about 1.45 V and stays there.', 'so the step is 5 V × 1 / (1 + 100) = 50 mV. This is charge injection.', '5 V × 1 / (1 + 1,000) = 5 mV.');
+        for (const L of [1, 2, 3, 4]) assert(spaced(m17('04')).includes((L + 0.5) + ' ' + Math.round((L + 0.5) * 6.02) + ' dB '), '17-04 row of order ' + L);
+        const rows = [...read(m17('02')).split('<h3>ADC Architectures</h3>')[1].split('</table>')[0].matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map(m => [...m[1].matchAll(/<t[hd]>(.*?)<\/t[hd]>/g)].map(c => c[1]));
+        assert.deepEqual(rows, [['Architecture', 'Speed and bits', 'Used for'], ['Flash', 'Above 1 GSPS, 6 to 8 bits', 'Oscilloscopes, video'], ['SAR', 'Mostly up to 10 MSPS, 10 to 20 bits', 'Data acquisition, sensors, patient monitors'], ['Pipeline', '10 MSPS to about 1 GSPS, 10 to 16 bits', 'Radio receivers, image sensors, ultrasound'],
+            ['Sigma-delta (ΣΔ)', 'From about 10 SPS for scales to 192 kSPS for audio, 16 to 24 bits', 'Audio, precision sensors'], ['Dual-slope', '1 to 100 SPS, 12 to 22 bits', 'Digital multimeters']], '17-02 table of converters');
+        assert(spaced(m17('04')).includes('Order Bits for 2 × OSR SNR for 2 × OSR Stability'), '17-04 head of the table');
+        told('04', '+1.5 bits for each doubling of the OSR (1st order)', 'Effective bits, upper limit', 'The decimation filter delays every result.', 'A real modulator checks its comparator once per clock. Here U1 and CINT are the integrator and U2 is the comparator. R1 and R2 give U2 hysteresis instead of a clock. U2 switches when V(int) reaches +0.5 V or −0.5 V.');
+        assert(read(m17('04')).includes('128 / 16 = 8, which is three doublings. 3 × 2.5 = 7.5 bits.'), '17-04 solution');
+        told('11', 'To a quarter of an LSB, so the error must halve N + 2 times.', 'Acquisition time, from the data sheet:');
+        told('06', 'The table compares the good comparator with the late one.');
+        // New sentences with a number or a fact, each next to its own calculation.
+        const jitterDb = (f, s) => -20 * Math.log10(2 * Math.PI * f * s), source = (l, ...lines) => { for (const s of lines) assert(read(m17(l)).includes(s), '17-' + l + ' source does not say: ' + s); };
+        told('02', 'The slider sets how far it lies below the ideal SNR.', 'MSPS is a million and GSPS is a billion samples per second.', 'A signal above half the sample rate, the Nyquist frequency, shows up at a lower frequency. 1 kHz sampled at 800 SPS appears at 200 Hz', 'M1 is the switch. Leave the settings of U1 as they are.', 'Noise shaping in a sigma-delta converter adds 3 bits or more for each factor of 4.', 'Quantization step, one LSB');
+        assert.equal(Math.abs(1000 - 800), 200); close(1.5 * Math.log2(4), 3, 1e-9, '17-02 noise shaping of order 1'); source('02', 'The 12-bit ADS7042 in lesson 17-5 has a SINAD of 69.5 dB.'); assert(spaced(m17('05')).includes('69.5 dB at 2 kHz'));
+        told('03', 'A full-scale sine of 1 MHz moves by one 12-bit step in less than 80 ps at its steepest point.', 'a transient run of 20 µs in steps of 1 ns.', 'The ideal transistor model leaves it out, so CGS stands for it here.', 'In a real switch the charge of its channel adds to the step.', 'Wait at least (N + 1) × ln 2 time constants'); assert(1e12 / (Math.PI * 1e6 * 4096) < 80);
+        told('04', 'The green line in the plot marks the end of the signal band. The digital filter removes the noise to the right of it.', 'Then only one of many results is kept, which is called decimation.', 'In its simplest form it gets only one bit from each sample.');
+        source('04', 'If you got 17.5, you counted all seven doublings from 1 to 128. If you got 4.5, you used the 1.5 bits of a 1st-order modulator.'); assert.equal(7 * 2.5, 17.5); assert.equal(3 * 1.5, 4.5);
+        told('05', 'as in the drawing called Sample above'); assert(read(m17('05')).includes('<strong>Sample</strong>'));
+        told('08', 'gives an initial error of 5% to 10%', 'Thermal hysteresis is 30 ppm, long-term drift is 25 ppm and noise is 5 ppm.', 'For the REF34 family that is 0.1 µF to 10 µF.');
+        told('11', 'For 12 bits and an error of a quarter of an LSB that takes 9.7 time constants.', '10 pF and a 5 V step need 50 pC for each sample', 'A capacitor at the ADC input can leave the amplifier too little phase margin', 'The converter draws a short current pulse when it samples', 'Amplifier noise above half the sample rate folds down below it', 'Input offset voltage, and the noise from 0.1 Hz to 10 Hz'); close(settle(12, 2), 9.7, 0.05, '17-11 opening'); close(10 * 5, 50, 1e-9, '17-11 charge');
+        { const page = render('lessons/module-17/lesson-11.html'); assert.match(page.document.getElementById('drv-results').innerHTML, /Required settling<\/td><td>1\/2<sup>18<\/sup> of full scale/); assert.match(shown(page, 'drv-results'), /Mean ramp rate for a 5 V step: 10\.0 V\/µs/);
+          set(page, { 'drv-csamp': '10n' }); page.context.calculateDriver(); assert.match(shown(page, 'drv-results'), /Less than 10 Ω is left for the series resistor\. Allow a longer acquisition time or choose a converter with a smaller sampling capacitor\./); }
+        told('13', 'With 1 ps RMS of clock jitter, a 20 MHz sine cannot do better than 78.0 dB of SNR, or 12.7 bits.', 'Jitter this small is given in femtoseconds. 1,000 fs are 1 ps.', 'Here f is the input frequency and σt is the RMS jitter. At 50 MHz with 500 fs RMS jitter the ceiling is about 76.1 dB. At 100 MHz with 1 ps it is about 64.0 dB.', 'The shaded band is a timing offset of 0.5 ps. It gives a voltage error of about 0.157 mV.', 'The bypass capacitors are not drawn. Each one belongs close to its supply pin, between the pin and the ground plane.', 'For 14 bits and a 30 MHz input, 102 fs costs 0.1 bit and 265 fs costs half a bit', '50 Ω, or the value that the data sheet names');
+        close(jitterDb(20e6, 1e-12), 78, 0.05, '17-13 opening'); close(enobOf(jitterDb(20e6, 1e-12)), 12.7, 0.05, '17-13 opening in bits'); close(jitterDb(50e6, 5e-13), 76.1, 0.05, '17-13 ceiling'); close(jitterDb(100e6, 1e-12), 64, 0.05, '17-13 second ceiling'); close(2 * Math.PI * 50e6 * 5e-13 * 1e3, 0.157, 0.0005, '17-13 late sample');
+        { const equal = 1 / (2 * Math.PI * 30e6 * 10 ** (idealSnr(14) / 20)) * 1e15; close(equal, 265, 0.5, '17-13 equal noises in the table'); close(0.385 * equal, 102, 0.5, '17-13 a tenth of a bit in the table'); }
+        assert.match(read(m17('13')), /options: \['100 fs', '1 ps', '3 ps', '10 ps'\],\s*correct: 1,/); assert.match(read(m17('13')), /options: \['The signal moves further[^\]]*\],\s*correct: 0,/); assert.match(read(m17('11')), /'Jitter of the sampling clock', 'A short current pulse at the input when the converter samples', 'Drift of the reference'\],\s*correct: 2,/);
+        source('13', '1 ps gives 64.0 dB, which is 10.3 bits. 3 ps gives only 54.5 dB, or 8.8 bits.', "options: ['The signal moves further during the same time error',"); close(enobOf(jitterDb(100e6, 1e-12)), 10.3, 0.05, '17-13 with 1 ps'); close(enobOf(jitterDb(100e6, 3e-12)), 8.8, 0.05, '17-13 with 3 ps');
+        // The caption of a drawing and the text for a screen reader say the same.
+        for (const [l, name] of [['11', 'Settle within acquisition'], ['13', 'A late sample'], ['13', 'Jitter ceiling']]) { const text = read(m17(l)), caption = text.match(new RegExp('<strong>' + name + '</strong>([^<]*)<')); assert(caption && text.includes('"' + name + '. ' + caption[1] + '"'), '17-' + l + ' caption and description differ: ' + name); }
+        // The value beside each new slider has to follow the slider.
+        for (const [l, id, unit] of [['02', 'adc-loss', ' dB'], ['03', 'sh-tconv', ' µs']]) {
+            assert.match(read(m17(l)), new RegExp('<input type="range" id="' + id + '"'), '17-' + l + ' has no slider ' + id);
+            const page = render('lessons/' + m17(l)); slide(page, { [id]: 7 });
+            assert.equal(page.document.getElementById(id + '-val').textContent, '7' + unit, '17-' + l + ' value beside ' + id);
+        }
+        const { AD } = render('lessons/module-17/lesson-13.html').context;
+        assert.equal(AD.fmtUnit(2e-13, 's'), '200.000fs'); assert.equal(AD.fmtUnit(1e-12, 's'), '1.000ps'); assert.match(AD.fmtUnit(5e-16, 's'), /e-16s$/);
+    }
+
+    // 17-10. One data sheet, read line by line (ADS8860, SBAS569B, section 7.5).
+    {
+        const file = m17('10'), lsb = 5 / 65536;
+        says('10', lsb * 1e6, 1, '5 V / 65,536 = ', ' µV. That is 15.26 ppm of full scale.');
+        near(1e6 / 65536, 15.26, '17-10 ppm of one step');
+        holds(file, 'DNL: −0.99 to +1 LSB. The narrowest code is 0.01 LSB wide and the widest is 2 LSB wide.', 'no code is missing');
+        holds(file, '2 × 76.3 µV = 152.6 µV, or 30.5 ppm of full scale'); near(2 * lsb * 1e6, 152.6, '17-10 INL'); near(2e6 / 65536, 30.5, '17-10 INL in ppm');
+        holds(file, '4 mV / 76.3 µV = 52 LSB'); close(4e-3 / lsb, 52, 0.5, '17-10 offset in steps');
+        holds(file, '0.01% of 5 V is 0.5 mV, or 6.6 LSB'); close(0.5e-3 / lsb, 6.6, 0.05, '17-10 gain error in steps');
+        holds(file, '4 + 0.5 + 0.153 = 4.65 mV, which is 0.093% of 5 V.', 'The INL is still there: 0.153 mV, or 0.003%.', 'Drift with temperature comes on top, and so does noise. So does the error of the reference', 'gets 895 ppm, or 0.09%. That is as much as this whole sum.', 'This step is called one LSB. Below, each static error'); close(895 / 1e4, 0.09, 0.0006, '17-10 the reference of 17-08'); close(4.65 / 50, 895 / 1e4, 0.004, '17-10 as much as the reference');
+        close(4 + 0.5 + 2 * lsb * 1e3, 4.65, 0.005, '17-10 sum of the static errors'); close(4.65 / 50, 0.093, 0.0005, '17-10 the sum in percent'); close(2 * lsb / 5 * 100, 0.003, 0.0001, '17-10 the INL in percent');
+        holds(file, '92.9 dB typical and 90.5 dB at least. That is 15.1 effective bits typical and (90.5 − 1.76) / 6.02 = 14.7 bits guaranteed.');
+        close(enobOf(92.9), 15.1, 0.05, '17-10 typical bits'); close(enobOf(90.5), 14.7, 0.05, '17-10 guaranteed bits');
+        holds(file, 'The harmonics lie 15 dB below the noise, so noise sets the limit.', '−10 × log(10−9.3 + 10−10.8) = 92.9 dB, the printed SINAD.');
+        close(-10 * Math.log10(10 ** -9.3 + 10 ** -10.8), 92.9, 0.05, '17-10 noise and harmonics together'); assert.equal(108 - 93, 15);
+        holds(file, 'the sheet prints only a typical SINAD, 88.2 dB or 14.4 bits. So it does not guarantee 14 bits there.', '15.1 bits at 1 kHz and 14.4 bits at 100 kHz', '14.7 guaranteed bits are more than 14, so the part fits. This holds for a signal that uses the full range.', 'A sine of half that size has about 6 dB less, which is one bit.'); close(20 * Math.log10(2) / 6.02, 1, 0.001, '17-10 half the size costs one bit'); close(enobOf(88.2), 14.4, 0.05, '17-10 bits at 100 kHz');
+        holds(file, 'ENOB = (92.9 − 1.76) / 6.02 = 15.14 bits.', 'The ideal SNR of 16 bits is 98.1 dB, so this converter is 5.2 dB below it and loses 0.86 bits.');
+        close(enobOf(92.9), 15.14, 0.005, '17-10 guess'); close(idealSnr(16), 98.1, 0.05, '17-10 ideal'); close(idealSnr(16) - 92.9, 5.2, 0.05, '17-10 below ideal'); close(16 - enobOf(92.9), 0.86, 0.005, '17-10 lost bits');
+        holds(file, 'It also treats the rounding error as random.', 'That figure is smaller for the same part.', 'It can still skip a code');
+        holds(file, '4.096 V / 4,096 = 1.000 mV.');
+        near(typed(file, 'spec4'), 1.5 * 4.096e6 / 16384, '17-10 question'); close(4.096e6 / 16384, 250, 1e-6, '17-10 one step'); close(1.5 * 4.096e6 / 4096, 1500, 1e-6, '17-10 with 12 bits');
+        asks(file, 'spec4', 'A 14-bit converter has a 4.096 V reference. Its INL is ±1.5 LSB at most.', 'If you got 250, you took only one step.', 'If you got 750, you counted ±1.5 as three steps.', 'If you got 1,500, you used 12 bits.'); holds(file, 'It runs from the moment the DAC takes the new code until the output remains within a small band around the final value. The band is usually ±1 LSB.', 'A 4-bit R-2R DAC that goes from 1000 to 0111 changes all four switches for a step of only one LSB.', 'Choose both inputs inside the range, not at 0 V and not at full scale.'); assert.equal((0b1000 ^ 0b0111).toString(2), '1111'); near(5 / 4096 * 2e6, 2441, '17-10 wrong answer'); near(4 * lsb * 1e6, 305, '17-10 wrong answer');
+        const page = render('lessons/' + file), res = () => shown(page, 'spec-results');
+        near(printed(page, 'spec-results', 'One step (LSB)'), 4.096 / 4096, '17-10 step at the start'); assert.match(res(), /1\.000mV, 244\.1 ppm of full scale/);
+        assert.match(res(), /ENOB 11\.34 bits/); assert.match(res(), /Below the ideal SNR 4\.0 dB/);
+        set(page, { 'spec-bits': 16, 'spec-sinad': 92.9, 'spec-vref': 5 }); page.context.calculateSpecs();
+        assert.match(res(), /ENOB 15\.14 bits/); assert.match(res(), /0\.86 bits/); assert.match(res(), /5\.2 dB/); near(printed(page, 'spec-results', 'One step (LSB)'), lsb, '17-10 step of the part');
+        assert(!/Excellent|Good|Fair|Poor/.test(res()), '17-10 gives no verdict without a source');
+        set(page, { 'spec-bits': 8 }); page.context.calculateSpecs(); assert.match(res(), /above the ideal value for 8 bits/);
+        set(page, { 'spec-bits': 0 }); page.context.calculateSpecs(); assert.match(text(page, 'spec-results'), /Enter positive values/);
+        assert(!read(file).includes('spec-fin'), '17-10: the box that changed nothing is gone');
+    }
+
+    // 17-05. The search, and the time that the input needs.
+    {
+        const file = m17('05'), search = (v, vref, n) => { let code = 0; for (let b = n - 1; b >= 0; b--) if ((code + 2 ** b) * vref / 2 ** n <= v) code += 2 ** b; return code; };
+        assert.equal(search(3.3, 5, 4).toString(2), '1010'); assert.equal(search(3.3, 5, 12), 2703); assert.equal((2703).toString(2), '101010001111');
+        holds(file, 'The trials are 1000 (2.5 V, keep), 1100 (3.75 V, clear), 1010 (3.125 V, keep) and 1011 (3.4375 V, clear).', 'from 3.125 V up to 3.4375 V', '1010 1000 1111, which is 2,703');
+        [[8, 2.5], [12, 3.75], [10, 3.125], [11, 3.4375]].forEach(([c, v]) => assert.equal(c * 5 / 16, v));
+        // The same search on the capacitors: hold −Vin, then add Vref/2, Vref/4 and so on. A trial stays when VC is below 0 V.
+        const vc = [], kept = []; let held = -3.3; for (let i = 1; i <= 4; i++) { const v = held + 5 / 2 ** i; vc.push(v); if (v < 0) { held = v; kept.push(1); } else kept.push(0); }
+        assert.equal(kept.join(''), '1010'); [-0.8, 0.45, -0.175, 0.1375].forEach((v, i) => close(vc[i], v, 1e-9, '17-05 capacitor trial ' + (i + 1)));
+        holds(file, 'parts of 1/2, 1/4, 1/8, 1/16 and one more 1/16 of CS', 'so VC jumps to −3.30 V.', 'so VC rises by 5 / 2 = 2.50 V to −0.80 V. That is below 0 V, so the bit is 1', '−0.80 + 1.25 = +0.45 V. That is above 0 V, so the bit is 0', '−0.80 + 0.625 = −0.175 V. The bit is 1.', '−0.175 + 0.3125 = +0.1375 V. The bit is 0. The code is 1010, as before.'); close(1 / 2 + 1 / 4 + 1 / 8 + 1 / 16 + 1 / 16, 1, 1e-12, '17-05 the parts add up to CS');
+        holds(file, 'at most 22 Ω in series with the pin and a capacitor of at least 590 pF', 'For the ADS8860 that is 10 µF or more.', 'Their lower side is the shared side, and it is connected to ground now. R stands for the source and the switch.', 'so VC starts at −Vin. Switching the largest part to Vref lifts it by Vref/2. The bit is 1 when VC is still below 0 V.');
+        holds(m17('03'), '(N + 1) × ln 2 × τ (to settle within half an LSB)');
+        holds(file, '710 + 290 = 1,000 ns', 'each has 44.4 ns', 'The even split is an assumption'); close(710 / 16, 44.4, 0.05, '17-05 one decision');
+        holds(file, '96 Ω × 55 pF = 5.28 ns', '17 × ln 2 = 11.78 time constants', '11.78 × 5.28 ns = 62 ns'); close(96 * 0.055, 5.28, 1e-9, '17-05 time constant'); close(settle(16), 11.78, 0.005, '17-05 time constants'); close(settle(16) * 5.28, 62, 0.5, '17-05 shortest time');
+        holds(file, '290 ns / (11.78 × 55 pF) = 447 Ω. The switch takes 96 Ω, so 351 Ω are left for the source.'); close(290e-9 / (settle(16) * 55e-12), 447, 0.6, '17-05 largest resistance'); assert.equal(447 - 96, 351);
+        holds(file, '11.78 × 10,096 Ω × 55 pF = 6.5 µs'); close(settle(16) * 10096 * 55e-12 * 1e6, 6.5, 0.05, '17-05 a sensor with 10 kΩ');
+        holds(file, 'asks for a quarter of a step, which needs (N + 2) × ln 2 time constants');
+        assert(spaced(file).includes('Part ADS7042 ADS8860 Bits 12 16 Fastest rate 1 MSPS 1 MSPS SINAD, typical 69.5 dB at 2 kHz 92.9 dB at 1 kHz Effective bits 11.3 15.1 Acquisition, at least 200 ns 290 ns'), '17-05 table of two parts'); close(enobOf(69.5), 11.3, 0.06, '17-05 bits of the ADS7042');
+        near(typed(file, 'sar4'), settle(12) * 15, '17-05 question'); asks(file, 'sar4', 'If you got 125, you used 12 in place of 13.', 'If you got 195, you left out ln 2.', 'If you got 15, you took only one time constant.'); close(12 * Math.LN2 * 15, 125, 0.5, '17-05 wrong answer'); assert.equal(13 * 15, 195);
+        const page = render('lessons/' + file), res = () => shown(page, 'sar-results');
+        near(printed(page, 'sar-results', 'Time constant'), 5.28e-9, '17-05 calculator time constant');
+        near(printed(page, 'sar-results', 'Shortest acquisition time'), settle(12) * 5.28e-9, '17-05 calculator acquisition');
+        near(printed(page, 'sar-results', 'Left for 12 decisions'), 1e-6 - settle(12) * 5.28e-9, '17-05 calculator rest');
+        assert.match(res(), /Time constants needed 9\.01/); assert(!/DNL|INL|Conversion time/.test(res()), '17-05 prints no constant as a result');
+        set(page, { 'sar-bits': 16, 'sar-rs': 447 }); page.context.calculateSAR(); near(printed(page, 'sar-results', 'Shortest acquisition time'), 290e-9, '17-05 the example fills 290 ns');
+        set(page, { 'sar-rs': '10k' }); page.context.calculateSAR(); assert.match(res(), /Nothing\. Lower the sample rate or the resistance\./);
+    }
+
+    // 17-06. One input through four 1.5-bit stages, with a good and a spoiled comparator.
+    {
+        const file = m17('06'), run = (v, upper) => { const d = [], r = []; for (let i = 0; i < 4; i++) { const k = v > (i ? 0.25 : upper) ? 1 : v < -0.25 ? -1 : 0; d.push(k); v = 2 * v - k; r.push(v); } return { d, r, sum: d.reduce((s, k, i) => s + k / 2 ** (i + 1), 0) }; };
+        const good = run(0.3, 0.25), late = run(0.3, 0.35);
+        assert.deepEqual(good.d, [1, -1, 0, 1]); assert.deepEqual(late.d, [0, 1, 0, 1]);
+        [-0.4, 0.2, 0.4, -0.2].forEach((v, i) => close(good.r[i], v, 1e-9, '17-06 residue ' + (i + 1))); [0.6, 0.2, 0.4, -0.2].forEach((v, i) => close(late.r[i], v, 1e-9, '17-06 residue with a late comparator ' + (i + 1)));
+        for (const s of [good, late]) { close(s.sum, 0.3125, 1e-9, '17-06 sum'); close(s.sum + s.r[3] / 16, 0.3, 1e-9, '17-06 nothing is lost'); }
+        const cell = 'Input (V) Decision d Residue (V) 1 +0.30 +1 0.60 − 1 = −0.40 2 −0.40 −1 −0.80 + 1 = +0.20 3 +0.20 0 +0.40 4 +0.40 +1 0.80 − 1 = −0.20';
+        const rows = spaced(file);
+        assert(rows.includes(cell), '17-06 first table'); assert(rows.includes('Input (V) Decision d Residue (V) 1 +0.30 0 +0.60 2 +0.60 +1 1.20 − 1 = +0.20 3 +0.20 0 +0.40 4 +0.40 +1 0.80 − 1 = −0.20'), '17-06 second table');
+        holds(file, '1/2 − 1/4 + 0/8 + 1/16 = 0.3125', '0/2 + 1/4 + 0/8 + 1/16 = 0.3125', '−0.20 / 16 = −0.0125 V. 0.3125 − 0.0125 = 0.3000 V.');
+        holds(file, 'at 0.60 V, which is 0.35 V too late', 'a residue of 1.10 V', 'With d = 0 the residue reaches 1 V at an input of 0.50 V. That is 0.25 V above the threshold, so a comparator may be off by Vref/4 = 0.25 V at most.'); assert.equal(2 * 0.5, 1); assert.equal(0.5 - 0.25, 0.25);
+        // The logic: codes 00, 01 and 10 with the weights 8, 4, 2 and 1.
+        const code = s => s.d.map((d, i) => (d + 1) * 2 ** (3 - i)), total = s => code(s).reduce((a, b) => a + b, 0);
+        assert.deepEqual(code(good), [16, 0, 2, 2]); assert.deepEqual(code(late), [8, 8, 2, 2]); assert.equal(total(good), 20); assert.equal(total(late), 20); assert.equal((20).toString(2), '10100'); assert.equal(8 + 4 + 2 + 1, 15); close((20 - 15) / 16, 0.3125, 1e-12, '17-06 code to fraction');
+        assert(rows.includes('Stage Weight Good Late 1 8 +1 is code 2, so 16 0 is code 1, so 8 2 4 −1 is code 0, so 0 +1 is code 2, so 8 3 2 0 is code 1, so 2 0 is code 1, so 2 4 1 +1 is code 2, so 2 +1 is code 2, so 2 Sum 20, or 10100 20, or 10100'), '17-06 table of the codes');
+        holds(file, '00 for −1, 01 for 0 and 10 for +1', 'If all four stages decide d = 0, each code is 1 and the sum is 8 + 4 + 2 + 1 = 15. So 15 stands for 0 V. (20 − 15) / 16 = 0.3125, as before.');
+        // A gain of 2.02 in stage 1 only. The level is subtracted before the multiplication, as in the drawing.
+        const tilted = 0.5 + 2.02 * (0.3 - 0.5) / 2; close(tilted, 0.298, 1e-9, '17-06 reading with a gain of 2.02'); close((0.3 - tilted) / (2 / 4096), 4, 0.15, '17-06 error in steps of 12 bits'); holds(file, 'With 2.02 in the first stage, 0.300 V reads 0.298 V. That is 4 steps of a 12-bit converter with a range of ±1 V.', 'A stage needs 2R+1 − 2 comparators, so these two need 2 and 6.'); close(2 * 0.55, 1.1, 1e-9, '17-06 out of range');
+        holds(file, 'A gain of 2.02 in place of 2 goes straight into the result', 'forgives a comparator offset of only Vref/8', 'Other designs give it half a clock.');
+        near(typed(file, 'pipe4'), 2 * -0.55 + 1, '17-06 question'); asks(file, 'pipe4', 'Its input is −0.55 V.', 'If you got −1.10, you forgot the DAC level.', 'If you got −0.05, you added Vref/2 but did not double.', 'If you got −2.10, you used d = +1.'); close(-0.55 + 0.5, -0.05, 1e-9, '17-06 wrong answer'); close(2 * -0.55 - 1, -2.1, 1e-9, '17-06 wrong answer');
+        const page = render('lessons/' + file), res = () => shown(page, 'pipe-results');
+        assert.match(res(), /Number of stages \(estimate\) 6 /); assert.match(res(), /Comparators per stage 6 /); assert.match(res(), /if each stage takes one clock 6 clocks/);
+        near(printed(page, 'pipe-results', 'for an amplifier with one pole'), settle(10) / (2 * Math.PI * 5e-9), '17-06 bandwidth of the first stage'); assert.match(res(), /within half an LSB of the remaining 10 bits 7\.62/);
+        set(page, { 'pipe-bits': 10, 'pipe-bps': '1.5' }); page.context.calculatePipeline(); assert.match(res(), /Number of stages \(estimate\) 10 /); assert.match(res(), /Comparators per stage 2 /); near(printed(page, 'pipe-results', '10 clocks ('), 100e-9, '17-06 age of a result');
+        set(page, { 'pipe-bps': '3.5' }); page.context.calculatePipeline(); assert.match(res(), /Comparators per stage 14 /);
+        assert(!/GBW/.test(res()), '17-06 prints no amplifier figure without a source');
+    }
+
+    // 17-07. Random unit errors in three DACs.
+    {
+        const file = m17('07'), step = units => Math.sqrt(units) * 0.01;
+        const tail = z => { let s = 0; const h = 1e-4; for (let x = z; x < 8; x += h) s += Math.exp(-((x + h / 2) ** 2) / 2) * h; return s / Math.sqrt(2 * Math.PI); };
+        holds(file, '2,047 units switch off and 2,048 other units switch on. 4,095 units change', '√4,095 × 1% = 0.64 LSB', 'so n units together give √n times the error of one', 'act like a source with half of the voltage at B0 behind one resistor R', '1 / 0.64 = 1.56 standard deviations', 'in about 6% of all parts');
+        assert.equal(2047 + 2048, 4095); close(step(4095), 0.64, 0.001, '17-07 middle step'); close(1 / step(4095), 1.56, 0.005, '17-07 distance to a backward step'); close(tail(1 / step(4095)) * 100, 6, 0.2, '17-07 share of parts');
+        holds(file, 'One segment of 16 units switches on and 15 binary units switch off. 31 units change: √31 × 1% = 0.056 LSB.', 'Binary needs 12 switches, one for each group. 8 + 4 bits need 255 + 4 = 259. Thermometer needs 4,095.', 'So the middle is off by half the difference between the errors of the lower and the upper half of the units. That is ½ × √4,096 × 1% = 0.32 LSB for all three.'); close(step(31), 0.056, 0.0005, '17-07 segment border'); close(0.5 * step(4096), 0.32, 1e-9, '17-07 INL'); assert.equal(2 ** 8 - 1 + 4, 259);
+        holds(file, 'Thermometer code. Each step only adds one unit.', 'It does not straighten the curve.', '(2^M − 1) + (N − M) elements', '2^N − 1 equal ones', '6 bits need 26 − 1 = 63 equal segments, and 63 + 10 = 73.', 'A DAC with only equal elements needs 65,535.', 'It needs 256 resistors for 8 bits and 65,536 for 16 bits.', 'About two thirds of all elements lie within it.', 'Each bit further left is halved once more at every node on its way to the output.'); assert.equal(2 ** 6 - 1 + 10, 73); close(1 - 2 * tail(1), 0.6827, 0.0005, '17-07 share within one standard deviation');
+        // The ladder of four bits, node by node from the left: each node takes the average of what comes from the left and its own bit.
+        const ladder = c => { let v = 0; for (let b = 0; b < 4; b++) v = (v + (c >> b & 1)) / 2; return v; }; for (let c = 0; c < 16; c++) assert.equal(ladder(c), c / 16);
+        near(typed(file, 'dac4'), Math.sqrt(1023) * 0.005, '17-07 question'); asks(file, 'dac4', '511 units switch off and 512 switch on', 'If you got 5.1, you added the errors without squares.', 'If you got 0.08, you took the INL at mid-scale.', 'If you got 0.005, you took the error of one unit.'); close(1023 * 0.005, 5.1, 0.05, '17-07 wrong answer'); close(0.5 * 32 * 0.005, 0.08, 1e-9, '17-07 wrong answer');
+        const page = render('lessons/' + file), res = () => shown(page, 'dac-results');
+        assert.equal(2 ** 8 - 1 + 8, 263); assert.match(res(), /Segmented 263 elements/); set(page, { 'dac-therm': 6 }); page.context.calculateDACArch(); assert.match(res(), /Segmented 73 elements/); assert.match(res(), /Middle step of a binary DAC 2\.56 LSB Worst step of the segmented DAC 0\.452 LSB Any step of a thermometer DAC 0\.01 LSB INL at mid-scale, all three 1\.28 LSB/);
+        close(step(2 ** 11 - 1), 0.452, 0.0005, '17-07 calculator'); close(step(65535), 2.56, 0.001, '17-07 calculator');
+        set(page, { 'dac-bits': 12, 'dac-therm': 8 }); page.context.calculateDACArch(); assert.match(res(), /Segmented 259 elements/); assert.match(res(), /segmented DAC 0\.0557 LSB/);
+        set(page, { 'dac-bits': 8, 'dac-therm': 10 }); page.context.calculateDACArch(); assert.match(text(page, 'dac-results'), /Choose at most 8 thermometer bits/);
+        set(page, { 'dac-therm': 0 }); page.context.calculateDACArch(); assert.match(text(page, 'dac-results'), /Enter positive values/);
+    }
+
+    // 17-08. The error budget of one reference (REF3425 figures from SLPY003A).
+    {
+        const file = m17('08'), sum = 500 + 6 * 50 + 40 * 0.5 + 15 * 1, all = sum + 30 + 25 + 5, step = n => 1e6 / 2 ** n;
+        assert.equal(sum, 835); assert.equal(all, 895); holds(file, '500 + 300 + 20 + 15 = 835 ppm', 'The total is 895 ppm, or 2.24 mV of 2.5 V.', '6 ppm/°C at most × 50 °C = 300 ppm');
+        close(all * 2.5e-3, 2.24, 0.005, '17-08 in millivolts'); holds(file, 'One step is 244 ppm for 12 bits and 15.26 ppm for 16 bits. So 895 ppm are 3.7 steps of 12 bits or 59 steps of 16 bits, at full scale.');
+        close(step(12), 244, 0.5, '17-08 12 bits'); close(all / step(12), 3.7, 0.05, '17-08 steps of 12 bits'); close(all / step(16), 59, 0.5, '17-08 steps of 16 bits');
+        holds(file, 'removes the 500 ppm. 395 ppm are left, and 300 of them come from temperature.', '895 ppm is 5.9 steps of 16 bits and not 59'); assert.equal(all - 500, 395); close(all / step(16) / 10, 5.9, 0.05, '17-08 at a tenth');
+        holds(file, 'the root of the sum of their squares is a better guess for a typical part: 585 ppm'); close(Math.hypot(500, 300, 20, 15, 30, 25, 5), 585, 0.5, '17-08 root of the squares');
+        holds(file, '10 × 25 = 250 ppm, and 250 / 15.26 = 16.4 steps', '1 / 2.5 × 4,096 = 1,638.4, so the code is 1,638. With 2.5025 V it is 1,636.8, so the code is 1,636.'); close(4096 / 2.5, 1638.4, 1e-9, '17-08 exact'); close(4096 / 2.5025, 1636.8, 0.05, '17-08 with the wrong reference');
+        holds(file, 'With four times the typical hysteresis and long-term drift it is 835 + 4 × 55 + 5 = 1,060 ppm.', '40 ppm/mA × 0.5 mA = 20 ppm', '15 ppm/V × 1 V = 15 ppm'); assert.equal(sum + 4 * (30 + 25) + 5, 1060);
+        holds(file, 'Below 10 Hz the noise is 5 µV peak to peak for each volt of output. From 10 Hz to 10 kHz it is 24 µV RMS. At 2.5 V the slow noise is about 1.9 µV RMS, so the fast noise is more than ten times larger.'); close(5 * 2.5 / 6.6, 1.9, 0.05, '17-08 slow noise in RMS'); assert(24 / (5 * 2.5 / 6.6) > 10);
+        holds(file, '99.9% of all values lie within a span of 6.6 times the RMS value'); { let inside = 0; for (let x = -3.3; x < 3.3; x += 1e-3) inside += Math.exp(-((x + 5e-4) ** 2) / 2) * 1e-3; close(inside / Math.sqrt(2 * Math.PI) * 100, 99.9, 0.05, '17-08 span of 6.6'); }
+        holds(file, 'at most 30 ppm/mA when the part delivers current and 70 ppm/mA when the REF3425 takes current', 'a buffer amplifier and a capacitor of 10 µF or more at that pin', 'its result of 300 ppm belongs to 50 °C'); close(250 / step(16), 16.4, 0.05, '17-08 guess'); assert.equal(Math.floor(4096 / 2.5), 1638); assert.equal(Math.floor(4096 / 2.5025), 1636);
+        near(typed(file, 'ref1'), 2.5e6 / 4096, '17-08 first question'); asks(file, 'ref1', 'If you got 38.1, you used 16 bits.'); close(2.5e6 / 65536, 38.1, 0.05, '17-08 first wrong answer');
+        near(typed(file, 'ref4'), 320 / step(14), '17-08 question'); asks(file, 'ref4', 'One step is 61.04 ppm', 'If you got 1.31, you used 12 bits.', 'If you got 20.97, you used 16 bits.'); close(320 / step(12), 1.31, 0.005, '17-08 wrong answer'); close(320 / step(16), 20.97, 0.005, '17-08 wrong answer');
+        const page = render('lessons/' + file), res = () => shown(page, 'ref-results');
+        assert.match(res(), /Change at full scale for 25 °C 125 ppm = 8\.2 LSB/); set(page, { 'ref-drift': 10 }); page.context.calculateReference(); assert.match(res(), /Change at full scale for 25 °C 250 ppm = 16\.4 LSB/);
+        set(page, { 'ref-dt': 40, 'ref-drift': 8, 'ref-bits': 14 }); page.context.calculateReference(); assert.match(res(), /for 40 °C 320 ppm = 5\.2 LSB/);
+        assert(!/0\.1μF/.test(res()), '17-08 prescribes no capacitor'); assert(!/XFET|LTZ1000|TL431/.test(read(file)), '17-08 has no part row without a source');
+    }
+
+    // 17-09. The filter order, at half the sample rate and where the first alias starts.
+    {
+        const file = m17('09'), loss = (ratio, n) => 10 * Math.log10(1 + ratio ** (2 * n)), order = (ratio, db) => { let n = 1; while (loss(ratio, n) < db) n++; return n; };
+        holds(file, '6.02 × 12 + 1.76 = 74 dB', 'Order 3 gives 60 dB and order 4 gives 80 dB. Take order 4.', 'Order 2 gives 51 dB there and order 3 gives 77 dB. Take order 3.');
+        close(idealSnr(12), 74, 0.05, '17-09 target'); close(loss(10, 3), 60, 0.05, '17-09 order 3'); close(loss(10, 4), 80, 0.05, '17-09 order 4'); close(loss(19, 2), 51, 0.5, '17-09 at 19 kHz'); close(loss(19, 3), 77, 0.5, '17-09 at 19 kHz');
+        const need = [1, 2, 4, 8, 16, 32].map(osr => { const f = 2 * osr - 1; return [osr, f, ...[12, 16].map(bits => f === 1 ? 'None' : order(f, idealSnr(bits)))].join(' '); });
+        assert(spaced(file).includes('fs / (2 × BW) (fs − BW) / BW Order for 74 dB (12 bits) Order for 98 dB (16 bits) ' + need.join(' ') + ' With an oversampling ratio of 1'), '17-09 table of orders');
+        holds(file, '19.5 kHz shows up at 0.5 kHz, inside the band. 12 kHz shows up at 8 kHz, outside the band', '|7 − 10| = 3');
+        const corner = n => (10 ** 0.01 - 1) ** (-1 / (2 * n));
+        holds(file, 'For order 4 the corner of the filter moves up to 1.60 kHz. Then only 64 dB are left at 10 kHz. Order 5 with its corner at 1.46 kHz gives 84 dB. The relaxed choice then needs order 4 instead of order 3. It gives 86 dB at 19 kHz.'); close(loss(19 / corner(4), 4), 86, 0.5, '17-09 relaxed with a flat band'); assert(loss(19 / corner(3), 3) < 74);
+        holds(file, 'For this task it therefore asks for order 5 and order 4. In return an order 4 filter loses only 0.9 dB at 1 kHz and not 3 dB.'); assert.deepEqual([10 / 1.2, 19 / 1.2].map(x => order(x, idealSnr(12))), [5, 4]);
+        holds(file, 'Together they cost 3 dB, or half a bit. An alias 10 dB lower costs only 0.4 dB.'); close(10 * Math.log10(2), 3, 0.02, '17-09 two equal noises'); close(3.01 / 6.02, 0.5, 0.001, '17-09 half a bit'); close(10 * Math.log10(1.1), 0.4, 0.02, '17-09 a weaker alias');
+        // The held output of a DAC: sin(x)/x.
+        const hold = f => -20 * Math.log10(Math.sin(Math.PI * f / 20) / (Math.PI * f / 20)), under = f => 20 * Math.log10((f / 1) * Math.abs(Math.sin(Math.PI / 20) / Math.sin(Math.PI * f / 20)));
+        holds(file, 'The first two lie at 20 − 1 = 19 kHz and 20 + 1 = 21 kHz.', 'The image at 19 kHz is 25.6 dB below the tone and the one at 21 kHz is 26.4 dB below it.', '74 − 25.6 = 48.4 dB at 19 kHz. An order 2 filter with its corner at 1 kHz takes 51 dB off there.', 'by only 0.04 dB at 1 kHz but by 3.9 dB at half the sample rate', 'With its corner at 1 kHz it takes 3 dB off the tone.', 'Order 3 with its corner at 1.87 kHz takes 60 dB off the image at 19 kHz.', 'Each multiple of the sample rate has one image below it and one above it.', 'with the angle in radians'); { const drop = (n, f, fc) => 10 * Math.log10(1 + (f / fc) ** (2 * n)); close(drop(3, 1, 1.87), 0.1, 0.002, '17-09 tone after order 3'); close(drop(3, 19, 1.87), 60, 0.5, '17-09 image after order 3'); assert(drop(2, 19, 2.56) < 48.4 && drop(3, 19, 1.87) > 48.4); close(drop(2, 1, 1), 3, 0.02, '17-09 tone at the corner'); } close(under(19), 25.6, 0.05, '17-09 image at 19 kHz'); close(under(21), 26.4, 0.05, '17-09 image at 21 kHz'); close(hold(1), 0.04, 0.005, '17-09 droop at 1 kHz'); close(hold(10), 3.9, 0.05, '17-09 droop at half the rate'); assert(loss(19, 2) > 74 - under(19) && loss(19, 1) < 74 - under(19));
+        holds(file, 'A band from 410 to 490 MHz sampled at 200 MS/s folds to 10 to 90 MHz.', 'With 1% resistors and 5% capacitors the corner of one RC can move by about 6%.', 'The right value is 47 kHz, because the result must lie below fs/2.'); assert.deepEqual([410, 490].map(f => f - 400), [10, 90]); assert(200 > 2 * (490 - 410)); close((1 / (0.99 * 0.95) - 1) * 100, 6, 0.4, '17-09 spread of one corner'); close(corner(4), 1.6, 0.005, '17-09 corner of order 4'); close(loss(10 / corner(4), 4), 64, 0.5, '17-09 what is left'); close(corner(5), 1.46, 0.005, '17-09 corner of order 5'); close(loss(10 / corner(5), 5), 84, 0.5, '17-09 order 5');
+        holds(file, 'needs order 8 at 4 kS/s, order 5 at 8 kS/s and order 3 at 20 kS/s'); assert.deepEqual([3, 7, 19].map(r => order(r, 74)), [8, 5, 3]);
+        holds(file, 'give the same samples, apart from the sign');
+        for (let n = 0; n < 40; n++) close(Math.sin(2 * Math.PI * 19.5 * n / 20), -Math.sin(2 * Math.PI * 0.5 * n / 20), 1e-9, '17-09 the two tones');
+        near(typed(file, 'aaf4'), loss(9, 3), '17-09 question'); asks(file, 'aaf4', 'If you got 41.9, you took the loss at 100 kHz, half the sample rate.', 'If you got 60.0, you took the loss at 200 kHz.', 'If you got 38.2, you used order 2.'); close(loss(5, 3), 41.9, 0.05, '17-09 wrong answer'); close(loss(10, 3), 60, 0.05, '17-09 wrong answer'); close(loss(9, 2), 38.2, 0.05, '17-09 wrong answer');
+        const page = render('lessons/' + file), res = () => shown(page, 'aaf-results');
+        assert.match(res(), /Loss at the end of the signal band 0\.9 dB/); assert.match(res(), /Target loss 98\.1 dB/); assert.match(res(), /Loss at fs\/2, 50\.000kHz 25\.5 dB/); assert.match(res(), /Loss at fs − BW, 80\.000kHz 41\.8 dB/);
+        assert.match(res(), /Order needed at fs\/2 16 Order needed at fs − BW 10 /); assert.equal(order(50 / 24, idealSnr(16)), 16); assert.equal(order(80 / 24, idealSnr(16)), 10); close(loss(80 / 24, 4), 41.8, 0.05, '17-09 calculator'); close(loss(1 / 1.2, 4), 0.9, 0.05, '17-09 loss in the band');
+        assert.match(res(), /would fold into the band above the target/);
+        set(page, { 'aaf-order': 10 }); page.context.calculateAAF(); assert.match(res(), /Aliases in the signal band are at or below the ideal noise of 16 bits\. The range between BW and fs\/2 can still hold stronger ones/);
+        set(page, { 'aaf-order': 16 }); page.context.calculateAAF(); assert.match(res(), /Everything up to fs\/2 folds back at or below the ideal noise of 16 bits/);
+        set(page, { 'aaf-fs': '45k' }); page.context.calculateAAF(); assert.match(text(page, 'aaf-results'), /more than 2\.4 times the signal bandwidth/);
+    }
+
+    // The form that every upgraded lesson has.
+    for (const l of ['05', '06', '07', '08', '09', '10']) {
+        holds(m17(l), 'Recall first', 'Try it.', 'Check your prediction', 'Worked example', 'When do these rules not hold?', 'Interview practice', 'Further study');
+        assert(/target="_blank" rel="noopener noreferrer"/.test(read(m17(l))), l + ' links no source');
+    }
 }
 
 // The header comment in curriculum.js must match the catalogue below it.

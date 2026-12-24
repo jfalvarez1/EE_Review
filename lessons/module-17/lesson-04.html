@@ -3,7 +3,7 @@
 
     <div class="card">
         <h2>Delta-Sigma (ΣΔ) Conversion</h2>
-        <p>Delta-Sigma converters trade speed for resolution through oversampling and noise shaping. They achieve 16-24 bit resolution with simple analog circuitry, dominating audio and precision measurement.</p>
+        <p>A delta-sigma converter samples many times faster than the signal needs. In its simplest form it gets only one bit from each sample. A digital filter turns this stream into results with 16 to 24 bits. Audio and precision sensors use it.</p>
 
         <div class="kv">
             <div class="box">
@@ -12,12 +12,12 @@
             </div>
             <div class="box">
                 <div class="k">Resolution Improvement</div>
-                <div class="v mono">+1.5 bits per octave OSR (1st order)</div>
+                <div class="v mono">+1.5 bits for each doubling of the OSR (1st order)</div>
             </div>
         </div>
 
         <div class="notice">
-            <strong>Key Insight:</strong> The magic is noise shaping—the modulator pushes quantization noise to high frequencies where it's filtered out. Higher order modulators push more noise out-of-band for more bits.
+            <strong>Key Insight:</strong> The modulator is a loop. An integrator adds up the difference between the input and the output. A comparator turns that sum into the next output bit. This happens many times faster than the signal needs, so the average of the bits follows the input. The loop pushes quantization noise to high frequencies, where a digital filter removes it. This is noise shaping. The order L is the number of integrators in the loop. A modulator of order L gains L + 0.5 bits for each doubling of the OSR, because less noise stays in the signal band.
         </div>
     </div>
 
@@ -56,7 +56,7 @@
                 <div class="v mono" id="sd-resgain">—</div>
             </div>
             <div class="box">
-                <div class="k">Effective Bits</div>
+                <div class="k">Effective bits, upper limit</div>
                 <div class="v mono" id="sd-enob">—</div>
             </div>
             <div class="box">
@@ -64,62 +64,63 @@
                 <div class="v mono" id="sd-snr">—</div>
             </div>
         </div>
+        <p>The green line in the plot marks the end of the signal band. The digital filter removes the noise to the right of it. The results count only quantization noise. The modulator has a one-bit quantizer and an ideal filter behind it. Shaping raises the total noise, and that costs a fixed 0.9, 2.1, 3.6 or 5.0 bits for orders 1 to 4. The calculator subtracts this loss. Thermal noise and the limited input range of a stable modulator lower the result further. For order 2 the gap is large. A simulated one-bit modulator reaches about 70 dB at an OSR of 64, and this page shows 85 dB.</p>
     </div>
 
     <div class="card">
-        <h3>ΣΔ Modulator Operation</h3>
+        <h3>What a higher order gains and costs</h3>
 
         <table class="table">
             <tr>
                 <th>Order</th>
-                <th>Bits Gained per OSR×2</th>
+                <th>Bits for 2 × OSR</th>
+                <th>SNR for 2 × OSR</th>
                 <th>Stability</th>
-                <th>SNR Improvement</th>
             </tr>
             <tr>
-                <td>1st Order</td>
-                <td>1.5 bits</td>
-                <td>Always stable</td>
-                <td>9 dB/octave</td>
+                <td>1st</td>
+                <td>1.5</td>
+                <td>9 dB</td>
+                <td>Stable up to full scale</td>
             </tr>
             <tr>
-                <td>2nd Order</td>
-                <td>2.5 bits</td>
-                <td>Stable</td>
-                <td>15 dB/octave</td>
+                <td>2nd</td>
+                <td>2.5</td>
+                <td>15 dB</td>
+                <td>Stable a little below full scale</td>
             </tr>
             <tr>
-                <td>3rd Order</td>
-                <td>3.5 bits</td>
-                <td>Conditional</td>
-                <td>21 dB/octave</td>
+                <td>3rd</td>
+                <td>3.5</td>
+                <td>21 dB</td>
+                <td>Only for a smaller input</td>
             </tr>
             <tr>
-                <td>4th+ Order</td>
-                <td>4.5+ bits</td>
-                <td>Requires care</td>
-                <td>27+ dB/octave</td>
+                <td>4th</td>
+                <td>4.5</td>
+                <td>27 dB</td>
+                <td>Only for a smaller input</td>
             </tr>
         </table>
     </div>
 
     <div class="card">
         <h3>Digital Decimation Filter</h3>
-        <p>The modulator output is a high-rate 1-bit stream that must be filtered and decimated. <a href="#module-31/lesson-17">Lesson 31-17</a> explains the moving average. These filters do the work:</p>
+        <p>The modulator gives one bit at a high rate. A digital filter averages these bits. Then only one of many results is kept, which is called decimation. <a href="#module-31/lesson-17">Lesson 31-17</a> explains the moving average.</p>
 
         <div class="kv">
             <div class="box">
                 <div class="k">Sinc Filter</div>
-                <div class="v">Simple moving average, multiple stages</div>
+                <div class="v">Several moving averages, one after the other</div>
             </div>
             <div class="box">
                 <div class="k">FIR Filter</div>
-                <div class="v">Better stopband, more complex</div>
+                <div class="v">Stops more of the noise above the signal band, but needs more arithmetic</div>
             </div>
         </div>
 
         <div class="warn">
-            <strong>Latency:</strong> ΣΔ converters have significant latency due to the decimation filter. This matters for closed-loop control—consider SAR ADCs when latency is critical.
+            <strong>Latency:</strong> The decimation filter delays every result. In a fast control loop this delay costs phase margin, so a SAR converter is often the better choice there.
         </div>
     </div>
 
@@ -131,32 +132,32 @@
         from the table below. Node names are just labels &mdash; anything
         sharing a name is one wire.</p>
 
-        <p><strong>1st Order Delta-Sigma Modulator</strong></p>
+        <p><strong>First-order modulator without a clock</strong></p>
+        <p>A real modulator checks its comparator once per clock. Here U1 and CINT are the integrator and U2 is the comparator. R1 and R2 give U2 hysteresis instead of a clock. U2 switches when V(int) reaches +0.5&nbsp;V or &minus;0.5&nbsp;V.</p>
 
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
                 <tbody>
                     <tr><td class="mono">VIN</td><td>Voltage source</td><td>500&nbsp;mV DC</td><td>from <span class="mono">in</span> to ground</td></tr>
-                    <tr><td class="mono">U1</td><td>Op-amp</td><td><span class="mono">Op-Amp</span></td><td>+ input <span class="mono">sum</span>, &minus; input <span class="mono">fb</span>, output <span class="mono">int</span></td></tr>
-                    <tr><td class="mono">RINT</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between <span class="mono">sum</span> and <span class="mono">int</span></td></tr>
-                    <tr><td class="mono">CINT</td><td>Capacitor</td><td>1&nbsp;nF</td><td>between <span class="mono">int</span> and ground</td></tr>
-                    <tr><td class="mono">U2</td><td>Op-amp</td><td><span class="mono">Op-Amp</span></td><td>+ input <span class="mono">int</span>, &minus; input ground, output <span class="mono">comp</span></td></tr>
-                    <tr><td class="mono">EDAC</td><td>Controlled source</td><td>0.5</td><td>output <span class="mono">fb</span> to ground, sensing <span class="mono">comp</span> to ground</td></tr>
-                    <tr><td class="mono">RSUM1</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between <span class="mono">in</span> and <span class="mono">sum</span></td></tr>
-                    <tr><td class="mono">RSUM2</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between <span class="mono">fb</span> and <span class="mono">sum</span></td></tr>
-                    <tr><td class="mono">VCC</td><td>Voltage source</td><td>2.50&nbsp;V DC</td><td>from <span class="mono">vcc</span> to ground</td></tr>
-                    <tr><td class="mono">VEE</td><td>Voltage source</td><td>-2.50&nbsp;V DC</td><td>from <span class="mono">vee</span> to ground</td></tr>
+                    <tr><td class="mono">RIN</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between <span class="mono">in</span> and <span class="mono">sum</span></td></tr>
+                    <tr><td class="mono">RFB</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between <span class="mono">comp</span> and <span class="mono">sum</span></td></tr>
+                    <tr><td class="mono">CINT</td><td>Capacitor</td><td>1&nbsp;nF</td><td>between <span class="mono">sum</span> and <span class="mono">int</span></td></tr>
+                    <tr><td class="mono">U1</td><td>Op-amp</td><td><span class="mono">Op-Amp</span></td><td>+ input ground, &minus; input <span class="mono">sum</span>, output <span class="mono">int</span></td></tr>
+                    <tr><td class="mono">R1</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between <span class="mono">int</span> and <span class="mono">plus</span></td></tr>
+                    <tr><td class="mono">R2</td><td>Resistor</td><td>50&nbsp;k&Omega;</td><td>between <span class="mono">comp</span> and <span class="mono">plus</span></td></tr>
+                    <tr><td class="mono">U2</td><td>Op-amp</td><td><span class="mono">Op-Amp</span></td><td>+ input <span class="mono">plus</span>, &minus; input ground, output <span class="mono">comp</span></td></tr>
                 </tbody>
             </table>
         </div>
 
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 1&nbsp;ms in steps of 100&nbsp;ns.</p>
+        <p><strong>Set the op-amps first.</strong> In the settings of U1 and U2, enter 2.5&nbsp;V for V+ and &minus;2.5&nbsp;V for V&minus;. These settings limit the output.</p>
+        <p><strong>What to run:</strong> a <strong>transient run</strong> of 1&nbsp;ms in steps of 20&nbsp;ns. Look at the last few cycles.</p>
         <p><strong>What to watch:</strong> <span class="mono">V(in)</span>, <span class="mono">V(int)</span>, <span class="mono">V(comp)</span>.</p>
 
-        <p>Then change one thing at a time and predict the result before you run
-        it. A simulator is only worth the time if you are checking an answer you
-        already have &mdash; otherwise it is a very slow way of being surprised.</p>
+        <p><strong>What you should see:</strong> V(int) is a triangle between &minus;0.5&nbsp;V and +0.5&nbsp;V. V(comp) switches between +2.5&nbsp;V and &minus;2.5&nbsp;V at about 120&nbsp;kHz and is high for 40% of the time. Its average is 0.4 × 2.5 − 0.6 × 2.5 = −0.5&nbsp;V. That is the input with its sign reversed. The decimation filter of a real converter finds this average.</p>
+        <details><summary>For what share of the time is V(comp) high when VIN is 1&nbsp;V?</summary>
+        <p>30%. The average must be &minus;1&nbsp;V, and 0.3 × 2.5 − 0.7 × 2.5 = −1&nbsp;V. The loop keeps the average current into CINT at zero, so the feedback has to cancel the input.</p></details>
     </div>
 
     <div class="card">
@@ -187,11 +188,12 @@
 
         const fs = 2 * bw * osr;
 
-        // Resolution gain formula: (order + 0.5) × log2(OSR) bits
-        const resGain = (order + 0.5) * Math.log2(osr);
+        // In-band noise of an order L modulator: e² × π^(2L) / ((2L + 1) × OSR^(2L + 1))
+        const fixedLoss = Math.log2(Math.pow(Math.PI, 2 * order) / (2 * order + 1)) / 2;
+        const resGain = (order + 0.5) * Math.log2(osr) - fixedLoss;
 
-        // Effective bits (assuming 1-bit quantizer baseline)
-        const enob = 1 + resGain - 2; // Subtract overhead
+        // Effective bits with a one-bit quantizer
+        const enob = 1 + resGain;
 
         // SNR
         const snr = 6.02 * enob + 1.76;
@@ -275,24 +277,23 @@
     new ChecklistWidget('checklist-container', {
         lessonKey: 'm17l4',
         items: [
-            'Understand oversampling ratio',
-            'Know noise shaping concept',
-            'Calculate resolution gain vs OSR',
-            'Understand modulator order trade-offs',
-            'Know decimation filter purpose'
+            'Work out the OSR from sample rate and bandwidth',
+            'Say where noise shaping puts the quantization noise',
+            'Work out the bits gained when the OSR doubles',
+            'Say what a higher order gains and what it costs',
+            'Say what the decimation filter does to the bit stream'
         ]
     });
 
     new ExerciseWidget('exercise-container', {
         id: 'G1-4',
         type: 'numeric',
-        question: 'A 2nd-order ΣΔ modulator uses OSR = 128. How many bits of resolution are gained over Nyquist sampling?',
-        hint: 'Bits gained = (order + 0.5) × log2(OSR)',
-        expected: 17.5,
+        question: 'A 2nd-order ΣΔ modulator raises its OSR from 16 to 128. How many bits of resolution does that add?',
+        hint: 'Each doubling of the OSR adds (order + 0.5) bits.',
+        expected: 7.5,
         tolerance: 0.05,
         unit: 'bits',
-        solution: 'Bits = (2 + 0.5) × log2(128) = 2.5 × 7 = 17.5 bits',
-        explanation: 'Higher order modulators gain more bits per octave of oversampling because they push more noise to high frequencies.'
+        solution: '128 / 16 = 8, which is three doublings. 3 × 2.5 = 7.5 bits. The fixed loss of noise shaping is the same at both rates, so it cancels. If you got 17.5, you counted all seven doublings from 1 to 128. If you got 4.5, you used the 1.5 bits of a 1st-order modulator.'
     });
 })();
 </script>
