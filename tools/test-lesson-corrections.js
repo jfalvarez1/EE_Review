@@ -316,7 +316,7 @@ assert(/<td>250 nA<\/td><td>85 typ \/ 65 min dB<\/td>/.test(sheet), '01-07: tabl
     const typed = (file, id) => {
         const block = read(file).split("id: '" + id + "'")[1];
         assert(block, file + ' has no question ' + id);
-        return Number(/(?:expected|correctAnswer): ([\d.]+),/.exec(block.split('explanation:')[0])[1]);
+        return Number(/(?:expected|correctAnswer): (-?[\d.]+),/.exec(block.split('explanation:')[0])[1]);
     };
     const set = (page, values) => { for (const [id, v] of Object.entries(values)) page.document.getElementById(id).value = String(v); };
     const shown = (page, id) => page.document.getElementById(id).innerHTML.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
@@ -533,6 +533,517 @@ assert(/<td>250 nA<\/td><td>85 typ \/ 65 min dB<\/td>/.test(sheet), '01-07: tabl
             set(other, bad);
             other.context.calculateDelay();
             assert.match(text(other, 'dly-results'), /^Enter positive values/, '09-09 with ' + JSON.stringify(bad));
+        }
+    }
+
+    // Corrections from the review of the thin lessons. Each value is worked out again here.
+    const question = (file, id) => {
+        const block = read(file).split("id: '" + id + "'")[1];
+        assert(block, file + ' has no question ' + id);
+        return block.split(/\n\s*\},?\n/)[0];
+    };
+    const asks = (file, id, ...parts) => { for (const p of parts) assert(question(file, id).includes(p), file + ' ' + id + ' does not say: ' + p); };
+
+    // Three questions that refused the right answer.
+    {
+        near(typed('module-02/lesson-08.html', 'M3L8-1'), 50 * 100e-12 * 12 * Math.LN2 * 1e9, '02-08 acquisition time in ns');
+        near(typed('module-02/lesson-08.html', 'M3L8-2'), 10e-9 / 100e-12, '02-08 droop in V/s');
+        asks('module-02/lesson-08.html', 'M3L8-2', "unit: 'V/s'", 'That is 0.1 mV in each µs.');
+        // I2C Fast-mode: 300 ns from 30% to 70% of the supply.
+        near(typed('module-07/lesson-08.html', 'ls1'), 300e-9 / (Math.log(0.7 / 0.3) * 50e-12) / 1e3, '07-08 pull-up in kΩ');
+        asks('module-07/lesson-08.html', 'ls1', '30% to 70%', '300 ns', 'tr = 0.8473 × R × C');
+    }
+
+    // 07-08. The standard value must not exceed the largest resistor that is fast enough.
+    {
+        const page = render('lessons/module-07/lesson-08.html');
+        const E24 = [10, 11, 12, 13, 15, 16, 18, 20, 22, 24, 27, 30, 33, 36, 39, 43, 47, 51, 56, 62, 68, 75, 82, 91];
+        for (const [f, c] of [['400k', '50p'], ['1M', '100p'], ['100k', '400p'], ['10M', '15p'], ['159.0909091k', '100p']]) {
+            set(page, { 'ls-freq': f, 'ls-cload': c });
+            page.context.calculateLevelShift();
+            const max = printed(page, 'ls-results', 'Largest pull-up'), std = printed(page, 'ls-results', 'Standard value (E24)');
+            const num = s => parseFloat(s) * ({ p: 1e-12, k: 1e3, M: 1e6 })[s.slice(-1)];
+            near(max, 0.35 / num(f) / (2.2 * num(c)), '07-08 largest pull-up');
+            assert(std <= max * 1.001 && std > max / 1.12, '07-08 ' + std + ' Ω is not the next E24 value below ' + max + ' Ω');
+            const lead = std / Math.pow(10, Math.floor(Math.log10(std) + 1e-9) - 1);
+            assert(E24.some(v => Math.abs(v - lead) < 0.01), '07-08 ' + std + ' Ω is not an E24 value');
+            near(printed(page, 'ls-results', 'Highest frequency with the standard value'), 0.35 / (2.2 * std * num(c)), '07-08 frequency with the standard value');
+        }
+        holds('module-07/lesson-08.html', 'An I2C bus is stricter. At 400 kHz the edge may take 300 ns from 30% to 70%, and that time is 0.8473 × R × C.');
+    }
+
+    // 09-13. The timer must reach the resolution that was asked for whenever the clock allows it.
+    {
+        const page = render('lessons/module-09/lesson-13.html');
+        assert.match(shown(page, 'pwm-results'), /Prescaler \(divides the timer clock\) 3 .*10\.2 bits \( ?1200 steps\)/, '09-13 defaults');
+        for (const mode of ['edge', 'center']) for (const bits of [8, 10, 12, 16]) for (const f of [20, 333, 1e3, 20e3, 70e3]) {
+            set(page, { 'pwm-fclk': '72M', 'pwm-fpwm': String(f), 'pwm-bits': String(bits), 'pwm-mode': mode });
+            page.context.calculatePWM();
+            const out = shown(page, 'pwm-results'), steps = +/\( ?(\d+) steps/.exec(out)[1], pre = +/Prescaler \(divides the timer clock\) (\d+)/.exec(out)[1];
+            const ticks = 72e6 / f / (mode === 'center' ? 2 : 1), what = '09-13 ' + [mode, bits, f].join(' ');
+            assert(steps <= 65536, what + ': a 16-bit counter cannot hold ' + steps);
+            assert(+/Max bits at [\d.]+ ?k?Hz ([\d.]+) bits/.exec(out)[1] <= 16, what + ': promises more than 16 bits');
+            if (ticks >= 2 ** bits && bits < 16) assert(steps >= 2 ** bits, what + ': only ' + steps + ' steps');
+            assert(Math.abs(steps * pre / ticks - 1) < 0.02, what + ': wrong frequency');
+        }
+    }
+
+    {
+        const page = render('lessons/module-09/lesson-13.html');
+        set(page, { 'pwm-fclk': '72M', 'pwm-fpwm': '100', 'pwm-bits': '18', 'pwm-mode': 'edge' });
+        page.context.calculatePWM();
+        assert.match(shown(page, 'pwm-results'), /Max frequency at 18-bit Not possible with a 16-bit counter Max bits at 100\.000 ?Hz 16\.0 bits/, '09-13 beyond the counter');
+        holds('module-09/lesson-13.html', 'The calculator assumes a timer with a 16-bit counter. It counts 65,536 steps at most.');
+    }
+
+    // 16-08. The 2 V that the transistors keep costs efficiency too.
+    {
+        const page = render('lessons/module-16/lesson-08.html');
+        assert.match(shown(page, 'pa-results'), new RegExp('Efficiency at full output, leaving out the quiescent current ' + (Math.PI / 4 * 33 / 35 * 100).toFixed(1) + '%'));
+        set(page, { 'pa-vcc': '20' });
+        page.context.calculatePowerAmp();
+        assert(shown(page, 'pa-results').includes((Math.PI / 4 * 18 / 20 * 100).toFixed(1) + '%'), '16-08 efficiency at ±20 V');
+    }
+
+    // 09-14. One box, two meanings, so the label and the result name both.
+    {
+        const page = render('lessons/module-09/lesson-14.html');
+        holds('module-09/lesson-14.html', 'Periods to average, or gate time in ms (how long direct counting runs):');
+        set(page, { 'icap-method': 'direct', 'icap-gate': '250' });
+        page.context.calculateCapture();
+        assert.match(shown(page, 'icap-results'), /Input edges counted 250 .*8\.0 bits/, '09-14 250 ms of 1 kHz');
+        set(page, { 'icap-method': 'average' });
+        page.context.calculateCapture();
+        assert.match(shown(page, 'icap-results'), /Timer counts per measurement/, '09-14 the other methods count the timer');
+        set(page, { 'icap-method': 'direct' });
+        set(page, { 'icap-fin': '1' });
+        page.context.calculateCapture();
+        assert.match(shown(page, 'icap-results'), /Less than half an input period fits into this gate time, so the count rounds to zero\. Use a longer gate\./, '09-14 no edge');
+        assert.doesNotMatch(shown(page, 'icap-results'), /Infinity|NaN/);
+    }
+
+    // 16-09. One RC after a DAC: 1 dB at 20 kHz, and almost nothing at the first image.
+    {
+        const page = render('lessons/module-16/lesson-09.html'), loss = (f, fc) => 10 * Math.log10(1 + (f / fc) ** 2);
+        const db = label => +new RegExp(label + ' ([\\d.]+) dB').exec(shown(page, 'dac-results'))[1];
+        for (const [fs, hz] of [['44.1k', 44.1e3], ['192k', 192e3]]) {
+            set(page, { 'dac-fs': fs });
+            page.context.calculateDacInterface();
+            const fc = printed(page, 'dac-results', 'Cutoff of one RC, chosen for about 1 dB of loss at 20 kHz');
+            assert(fc > 20e3, '16-09 the cutoff lies inside the audio band');
+            close(db('Loss at 20 kHz'), loss(20e3, fc), 0.006, '16-09 loss at 20 kHz');
+            assert(db('Loss at 20 kHz') <= 1 && db('Loss at 20 kHz') > 0.9, '16-09 the label says about 1 dB');
+            assert.equal(/One RC removes too little/.test(shown(page, 'dac-results')), hz < 96e3, '16-09 advice at ' + fs);
+            assert.equal(/far above 20 kHz here, so a simple analog filter can be enough/.test(shown(page, 'dac-results')), hz > 96e3, '16-09 advice at ' + fs);
+            near(printed(page, 'dac-results', 'First image starts at'), hz - 20e3, '16-09 image');
+            close(db('Loss at the first image'), loss(hz - 20e3, fc), 0.06, '16-09 loss at the image');
+            near(printed(page, 'dac-results', 'C ='), 1 / (2 * Math.PI * fc * 1e3), '16-09 capacitor');
+        }
+        set(page, { 'dac-fs': '32k' });
+        page.context.calculateDacInterface();
+        assert.equal(text(page, 'dac-results'), 'This sample rate cannot carry 20 kHz. Enter more than 40 kHz.');
+        holds('module-16/lesson-09.html', 'DAC Output Current (RMS):');
+    }
+
+    // 11-14. The temperature is compared with a junction limit, and only for an IC.
+    {
+        holds('module-11/lesson-14.html', 'Junction temperature (used for an IC only):');
+        const page = render('lessons/module-11/lesson-14.html');
+        set(page, { 'dr-comp': 'ic', 'dr-rated': '150', 'dr-temp': '0' });
+        page.context.calculateDerating();
+        assert.match(shown(page, 'dr-results'), /Junction temperature \(0°C\) is within limits/, '11-14 zero degrees is a temperature');
+        const limit = +/Max operating value ([\d.]+) °C/.exec(shown(page, 'dr-results'))[1];
+        assert(limit < 150, '11-14 the margin lowers the limit');
+        set(page, { 'dr-temp': String(limit + 1) });
+        page.context.calculateDerating();
+        assert.match(shown(page, 'dr-results'), /exceeds derated limit/, '11-14 between the derated limit and the rating');
+    }
+
+    // 02-10. With hysteresis the output depends on where the input came from.
+    {
+        const page = render('lessons/module-02/lesson-10.html');
+        const at = v => { change(page, 'win-vin', v); return text(page, 'win-status') + ' ' + text(page, 'win-out'); };
+        const walk = [[3, 'IN WINDOW HIGH'], [1.96, 'IN WINDOW HIGH'], [1.94, 'BELOW LOW'], [2.04, 'BELOW LOW'], [2.05, 'IN WINDOW HIGH'], [4.04, 'IN WINDOW HIGH'], [4.06, 'ABOVE LOW'], [3.96, 'ABOVE LOW'], [3.95, 'IN WINDOW HIGH']];
+        for (const [v, want] of walk) assert.equal(at(v), want, '02-10 at ' + v + ' V');
+        change(page, 'win-hyst', 0);
+        for (const [v, want] of [[1.99, 'BELOW LOW'], [2.01, 'IN WINDOW HIGH'], [4.01, 'ABOVE LOW'], [3.99, 'IN WINDOW HIGH']]) assert.equal(at(v), want, '02-10 without hysteresis at ' + v + ' V');
+        holds('module-02/lesson-10.html', 'The output goes high at 2.05 V. Now move back down. It goes low at 1.95 V.');
+    }
+
+    // 06-15. The body diode carries the current in both dead times of each period.
+    {
+        const page = render('lessons/module-06/lesson-15.html');
+        const sync = (i, r, d, td, vsd, f) => i * i * r * (d - 2 * td * f) + vsd * i * 2 * td * f;
+        close(number(text(page, 'sr-psync')), sync(10, 0.01, 0.5, 50e-9, 0.9, 300e3), 0.006, '06-15 defaults');
+        change(page, 'sr-dt', 0);
+        close(number(text(page, 'sr-psync')), 0.5, 0.006, '06-15 without dead time');
+        change(page, 'sr-dt', 100);
+        change(page, 'sr-fsw', 500);
+        close(number(text(page, 'sr-psync')), sync(10, 0.01, 0.5, 100e-9, 0.9, 500e3), 0.006, '06-15 long dead time');
+        change(page, 'sr-vsd', 0.7);
+        close(number(text(page, 'sr-psync')), sync(10, 0.01, 0.5, 100e-9, 0.7, 500e3), 0.006, '06-15 body diode drop');
+        close(number(text(page, 'sr-saved')), 2 - sync(10, 0.01, 0.5, 100e-9, 0.7, 500e3), 0.011, '06-15 saved');
+    }
+
+    // 05-19, 05-33, 05-38: what the numbers belong to.
+    {
+        holds('module-05/lesson-19.html', 'Gain of each stage', 'A low collector current lowers the noise only when the source resistance is high');
+        assert(!words('module-05/lesson-19.html').includes('Stage 1 Gain'), '05-19: the slider sets every stage');
+        holds('module-05/lesson-33.html', 'BWf = BW(1+A&beta;) for an amplifier with one pole', 'If the loop gain crosses 1 only once, any positive margin is stable. Aim for 60&deg; and do not go below 45&deg;.', 'Aim for 10 dB or more where the phase shift reaches 180&deg;');
+        assert(!/Need > 45/.test(words('module-05/lesson-33.html')));
+        const beta = 100;
+        close(100 / (beta + 1), 1, 0.02, '05-38 one transistor loses 1%');
+        close(100 / (beta * beta + 2 * beta + 1), 0.01, 0.0005, '05-38 a Darlington loses 0.01%');
+        holds('module-05/lesson-38.html', 'With one BJT of &beta; = 100 the load gets 1% less than the resistor current, because the base takes that part. This is ten times the limit');
+        close(20 - 0.9 - 1.024, 18, 0.1, '05-38 compliance');
+        const slider = /<input[^>]*id="cs-vref"[^>]*>/.exec(read('module-05/lesson-38.html'))[0], at = name => Number(new RegExp(' ' + name + '="([^"]+)"').exec(slider)[1]);
+        const steps = (at('value') - at('min')) / at('step');
+        close(steps, Math.round(steps), 1e-6, '05-38 the slider can stand on its own start value');
+        const page = render('lessons/module-05/lesson-38.html');
+        close(number(text(page, 'cs-rsense')), 102.4, 0.01, '05-38 sense resistor');
+        close(number(text(page, 'cs-compliance')), 20 - 0.9 - 1.024, 0.06, '05-38 calculator compliance');
+        close(number(text(page, 'cs-pbjt')), (20 - 1.024) * 10, 0.01, '05-38 a shorted load heats the transistor most');
+    }
+
+    // 02-06. One formula on the whole page, and a temperature that does something.
+    {
+        const file = 'module-02/lesson-06.html', page = render('lessons/' + file);
+        holds(file, 'Vout = k × log10(Vin/Vref)', 'Here k is the scale factor in volts per decade.');
+        assert(!/k × ln\(/.test(words(file)), '02-06: the card and the quiz use different logarithms');
+        assert(!read(file).includes('log-dr'), '02-06: a constant shown as a result');
+        close(number(text(page, 'log-out10')), 1, 0.001, '02-06 at 25 °C');
+        change(page, 'log-temp', 125);
+        close(number(text(page, 'log-keff')), 398.15 / 298.15, 0.006, '02-06 scale factor at 125 °C');
+        close(number(text(page, 'log-out10')), 398.15 / 298.15, 0.006, '02-06 output at 125 °C');
+    }
+
+    // 11-08. A fourth-order Butterworth low-pass delays slow signals by 1/(ωc sin(π/8)), whatever the sample rate.
+    {
+        const file = 'module-11/lesson-08.html', page = render('lessons/' + file), analog = (n, fc) => 1 / (2 * Math.PI * fc * Math.sin(Math.PI / 2 / n));
+        const row = () => { const m = /Delay of slow signals ([\d.]+) ?([mµn]?)s ([\d.]+) ?([mµn]?)s ([\d.]+) ?([mµn]?)s/.exec(shown(page, 'fi-results')); assert(m, '11-08 no delay row'); return [1, 3, 5].map(i => m[i] * (scale[m[i + 1]] || 1)); };
+        close(analog(4, 1) * 2 * Math.PI, 2.613, 0.001, '11-08 factor for order 4');
+        for (const [n, fc, fs] of [[4, 100, 48e3], [8, 20, 48e3], [4, 10e3, 100e3], [4, 10e3, 1e6], [2, 1e3, 48e3], [1, 5e3, 50e3]]) {
+            set(page, { 'fi-order': n, 'fi-fc': fc, 'fi-fs': fs });
+            page.context.compareImplementations();
+            const [a, iir, fir] = row();
+            near(a, analog(n, fc), '11-08 analog delay');
+            // Bilinear transform with the cutoff kept at fc.
+            near(iir, 1 / (2 * fs * Math.tan(Math.PI * fc / fs) * Math.sin(Math.PI / 2 / n)), '11-08 IIR delay');
+            const taps = Math.max(2, Math.round(0.7 * n * fs / fc));
+            near(fir, (taps - 1) / 2 / fs, '11-08 FIR delay');
+            assert(shown(page, 'fi-results').includes('(R+C) ' + 5 * Math.ceil(n / 2) + ' ' + taps + ' '), '11-08 coefficients for order ' + n);
+        }
+        set(page, { 'fi-order': 4, 'fi-fc': '60k', 'fi-fs': '100k' });
+        page.context.compareImplementations();
+        assert.match(shown(page, 'fi-results'), /A digital filter needs a cutoff below half the sample rate\./);
+        near(typed(file, 'ad3'), analog(4, 1e3) * 1e6, '11-08 typed answer');
+        asks(file, 'ad3', 'fourth-order Butterworth low-pass', 'cutoff at 1 kHz');
+        holds(file, 'as long as the cutoff lies far below half the sample rate. Then the cutoff sets this delay, not the sample rate.', 'the delay is 2.613/(2π × fc)', '(taps − 1)/2 samples', 'takes 0.7 × order × fs/fc taps');
+        asks(file, 'ad3', 'Delay = 2.613 / (2π × fc)');
+        for (const [n, perRatio] of [[2, 1.6], [3, 1.95], [4, 2.8], [5, 3.2], [6, 4.05], [7, 4.87], [8, 5.25]]) assert(Math.abs(0.7 * n / perRatio - 1) < 0.14, '11-08: the rule for the taps misses the trial fit of order ' + n);
+        assert(!/N\/fs seconds|Perfect \(stored\)|5N coefficients/.test(words(file)), '11-08 old table cells');
+    }
+
+    // 17-14, 07-10, 12-04, 02-11, 02-13.
+    {
+        assert(read('module-17/lesson-14.html').includes("'Low INL and DNL'"), '17-14: INL and DNL are errors');
+        const page = render('lessons/module-07/lesson-10.html');
+        near(printed(page, 'cd-results', 'Input resistance'), 2 * 100 * 100 * 0.026 / 0.1, '07-10 both transistors count');
+        asks('module-07/lesson-10.html', 'cd3', 'The voltage across Q2 cannot fall below the VBE of Q2 plus the saturation voltage of Q1');
+        holds('module-07/lesson-10.html', 'The input resistance is 2 × β1 × β2 × VT / IC, half of it from each transistor.');
+        near(typed('module-12/lesson-04.html', 'P4-1'), 0.8473 * 705, '12-04 rise time');
+        asks('module-12/lesson-04.html', 'P4-1', '705ns = 597ns');
+        close(2 * Math.log(1.5 / 0.5), 2.2, 0.005, '02-11 factor for R1 = R2');
+        holds('module-02/lesson-11.html', 'With R1 = R2, k is 0.5 and the formula becomes f ≈ 1/(2.2RC). Both formulas need a high output that is as far above this middle voltage as the low output is below it. The duty cycle is then 50%.', 'f = 1 / (2RC × ln((1+k)/(1-k))) where k = R2/(R1+R2)');
+        asks('module-02/lesson-13.html', 'M3L13-2', 'What is the difference frequency?', "unit: 'kHz'");
+    }
+
+    // 05-32. Size of the boost at 20 Hz with Av = 0.99, R1 ∥ R2 = 20 kΩ and RB = 100 kΩ.
+    {
+        const boost = c => { // node between RB, Cboot and R1 ∥ R2
+            const y = 2 * Math.PI * 20 * c, g = 1 / 100e3 + 1 / 20e3, nr = 1 / 100e3, ni = 0.99 * y, d = g * g + y * y;
+            return 1 / Math.hypot(1 - (nr * g + ni * y) / d, -(ni * g - nr * y) / d);
+        };
+        const m = /the right side of the rule is 200 &Omega;\. 100 &mu;F has XC = 80 &Omega; and makes RB look about (\d+) times larger\. 10 &mu;F has XC = 800 &Omega; and makes it look only about (\d+) times larger\. The limit is 100 times\./.exec(words('module-05/lesson-32.html'));
+        assert(m, '05-32 does not size the capacitor');
+        close((1 - 0.99) * 20e3, 200, 1e-6, '05-32 right side of the rule'); close(1 / (2 * Math.PI * 20 * 100e-6), 80, 0.5, '05-32 reactance');
+        close(+m[1], boost(100e-6), 0.6, '05-32 with 100 µF');
+        close(+m[2], boost(10e-6), 0.6, '05-32 with 10 µF');
+    }
+
+    // 02-12, 02-14, 10-10: questions that need their condition.
+    {
+        asks('module-02/lesson-12.html', 'M3L12-4', 'What does a lower loop bandwidth improve', 'It also corrects less of the noise of the VCO and locks more slowly.');
+        asks('module-02/lesson-14.html', 'M3L14-3', 'The compliance voltage is the largest voltage that the transmitter can put across the loop. 20mA through 500Ω needs 10V, so the compliance voltage here is about 10V.');
+        assert(!question('module-02/lesson-14.html', 'M3L14-3').includes('~20V'));
+        asks('module-10/lesson-10.html', 'M4L10-2', '50mVpp', 'linear regulator', 'The table on this page expects less than 10mVpp.');
+    }
+
+    // 05-18. The straight line gives −1.85 mV/°C. The term it leaves out brings it to −2.1.
+    {
+        const vt = 1.380649e-23 * 298.15 / 1.602176634e-19;
+        close((1.2 - 0.65) / 298.15 * 1e3, 1.85, 0.006, '05-18 slope of the line');
+        close((1.2 - 0.65 + 3 * vt) / 298.15 * 1e3, 2.1, 0.01, '05-18 slope with the extra term');
+        holds('module-05/lesson-18.html', 'the bracket is 0.55 V, so the line falls by 0.55 V / 298 K = 1.85 mV/°C.', 'about 3 × 26 mV = 78 mV', 'Then 0.628 V / 298 K gives the fall of 2.1 mV/°C used on this page.');
+    }
+
+    // 06-14. Turn-on and turn-off pull different currents at the plateau.
+    {
+        const page = render('lessons/module-06/lesson-14.html');
+        close(number(text(page, 'gd-trise')), 10 * 50 / (12 - 5), 0.06, '06-14 turn-on');
+        close(number(text(page, 'gd-tfall')), 10 * 50 / 5, 0.06, '06-14 turn-off');
+        holds('module-06/lesson-14.html', 'Time to charge the gate', 'Time to discharge the gate', 'The drain voltage moves only during the Miller charge Qgd, so it changes in less time.');
+        change(page, 'gd-vdrv', 4);
+        assert.equal(text(page, 'gd-trise'), 'Driver voltage too low', '06-14 a driver below the plateau');
+    }
+
+    // 06-21, 28-03, 12-01.
+    {
+        const hall = /<td>Hall Effect<\/td>([\s\S]*?)<\/tr>/.exec(read('module-06/lesson-21.html'))[1];
+        assert.match(hall, /Low \(conductor resistance\)/, '06-21: the conductor still dissipates heat');
+        const rms = 13.5 / Math.SQRT2, dbu = 20 * Math.log10(rms / Math.sqrt(0.6));
+        const m = /For a sine wave that is Vclip = ([\d.]+) V RMS, or \+([\d.]+) dBu\. With a working level Vnominal of \+4 dBu this leaves ([\d.]+) dB of headroom, just short of the usual 18 dB\./.exec(words('module-28/lesson-03.html'));
+        assert(m, '28-03 has no worked headroom');
+        close(+m[1], rms, 0.006, '28-03 RMS'); close(+m[2], dbu, 0.06, '28-03 dBu'); close(+m[3], dbu - 4, 0.06, '28-03 headroom');
+        // The network of 12-01 as drawn: Cin 10 µF, R1 56 kΩ, R2 10 kΩ, RE 1 kΩ, CE 100 µF, RC 4.7 kΩ, β = 100, re = 26 Ω.
+        const gain = (f, cin = 10e-6) => {
+            const w = 2 * Math.PI * f, y = [1 / 1000, w * 100e-6], d = y[0] ** 2 + y[1] ** 2;
+            const ze = [26 + y[0] / d, -y[1] / d], zb = ze.map(v => 101 * v), q = zb[0] ** 2 + zb[1] ** 2;
+            const yin = [zb[0] / q + 1 / 56e3 + 1 / 10e3, -zb[1] / q], p = yin[0] ** 2 + yin[1] ** 2, zin = [yin[0] / p, -yin[1] / p];
+            return 4700 * 100 / 101 / Math.hypot(...ze) * Math.hypot(...zin) / Math.hypot(zin[0], zin[1] - 1 / (w * cin));
+        };
+        const corner = cin => { let lo = 20, hi = 1000; for (let i = 0; i < 60; i++) { const f = (lo + hi) / 2; if (gain(f, cin) < gain(1e5, cin) / Math.SQRT2) lo = f; else hi = f; } return lo; };
+        close(corner(10e-6), 70, 2, '12-01 corner'); close(gain(20), 50, 0.5, '12-01 gain at 20 Hz');
+        assert(corner(1) < corner(10e-6) && corner(1) > 0.85 * corner(10e-6), '12-01: CE sets most of the corner, Cin adds a little');
+        holds('module-12/lesson-01.html', 'that means well above 70 Hz. At 70 Hz the gain is still 3 dB below its full value, mostly because CE is not yet a short. Cin takes away a little more. At 20 Hz the size of the gain is only about 50.');
+    }
+
+    // 05-25. Gain at low current. Measured parts lose about three times from peak to 1 µA, not a hundred.
+    {
+        const file = 'module-05/lesson-25.html', page = render('lessons/' + file), beta = ua => { set(page, { 'lc-ic': ua, 'lc-beta-peak': 200, 'lc-temp': 25 }); change(page, 'lc-ic', ua); return number(text(page, 'lc-beta')); };
+        const model = ua => 200 / (1 + (8 / ua) ** 0.38) / (1 + ua / 50000);
+        for (const ua of [0.01, 0.1, 1, 10, 100]) close(beta(ua), model(ua), 0.06, '05-25 gain at ' + ua + ' µA');
+        const loss = 200 / beta(1); assert(loss > 2.5 && loss < 4, '05-25: a 2N3906 loses about three times at 1 µA, the page says ' + loss.toFixed(1));
+        assert.equal(text(page, 'lc-status'), 'OK', '05-25 status at 1 µA');
+        close(200 / beta(0.1), 6, 0.35, '05-25 loss at 100 nA'); holds(file, 'about 6× at 100 nA in this model', 'At 1 µA it keeps about a third of its peak β.', 'stay flat down to 1 µA');
+        const src = read(file); assert.equal(src.split('Math.pow(0.008 / icMa, 0.38)').length, 3, '05-25: curve and calculator must share one model'); assert(!src.includes('0.1 / icMa)'), '05-25 still has the old curve');
+        const slider = /id="lc-ic" min="([\d.]+)" max="100" step="([\d.]+)" value="1"/.exec(src); close((1 - slider[1]) / slider[2] % 1, 0, 1e-6, '05-25 slider reaches its start value');
+    }
+
+    // 11-05. An RMS noise needs an RMS signal.
+    {
+        const page = render('lessons/module-11/lesson-05.html'), noise = 10e-9 * Math.sqrt(10e3 * Math.PI / 2), out = 'nb-results';
+        assert.match(shown(page, out), /Signal \(RMS\)/); assert.match(read('module-11/lesson-05.html'), /<label>Signal \(RMS\): <input/); assert(!/Signal [Aa]mplitude/.test(read('module-11/lesson-05.html')), '11-05 calls an RMS value an amplitude');
+        const snr = /SNR (-?[\d.]+) dB/.exec(shown(page, out)); close(+snr[1], 20 * Math.log10(10e-3 / noise), 0.06, '11-05 SNR');
+    }
+
+    // Class A, converters, watchdogs, clocks: rows that disagreed with the data sheet of the part they name.
+    {
+        const row = (file, part) => { const m = new RegExp('<td>' + part + '</td>([\\s\\S]*?)</tr>').exec(read(file)); assert(m, file + ' has no row ' + part); return m[1].replace(/<[^>]+>/g, '|').replace(/\s+/g, ' ').split('|').map(s => s.trim()).filter(Boolean); };
+        const rows = (file, table) => { for (const [part, ...cells] of table) assert.deepEqual(row(file, part).slice(0, cells.length), cells, file + ' ' + part); };
+        const gone = (file, ...parts) => { for (const p of parts) assert(!read(file).includes(p), file + ' still names ' + p); };
+        holds('module-16/lesson-08.html', '25% max efficiency with a directly connected load, 50% with a transformer');
+        rows('module-16/lesson-09.html', [['ES9038Q2M', '32-bit', '-120 dB', 'Current, 3.9 mA peak to peak per pin'], ['AK4490', '32-bit', '-112 dB', 'Voltage, 2.0 Vrms between two pins'], ['WM8741', '24-bit', '-100 dB (THD)', 'Voltage, 2.0 Vrms between two pins']]);
+        close(0.906 * 3.3 / 774 * 1e3, 3.9, 0.05, '16-09 ES9038Q2M current'); close(2 * 2.8 / (2 * Math.SQRT2), 2, 0.05, '16-09 AK4490 output');
+        gone('module-17/lesson-14.html', 'ADC3244', 'AK5397 (24-bit)');
+        rows('module-09/lesson-12.html', [['MAX6369', '1 ms to 60 s', 'No', '2.5-5.5V'], ['ADM6316', '6.3 ms, 102 ms, 1.6 s or 25.6 s', 'No'], ['TPS3813', '0.25 s, 2.5 s or set by a capacitor', 'Yes'], ['STWD100', '3.4 ms, 6.3 ms, 102 ms or 1.6 s', 'No']]);
+        gone('module-09/lesson-15.html', 'ICS307', 'CY2308', 'SiT9102', 'PI6C49X0204');
+        rows('module-09/lesson-15.html', [['SiT9002', 'MEMS oscillator', '±0.25 to ±2% center, or -0.5 to -4% down'], ['CDCE913', 'Programmable PLL', '±0.25 to ±2% center, or -0.25 to -2% down', '3 outputs']]);
+        rows('module-09/lesson-11.html', [['PCF8523', 'Set by the external crystal'], ['MCP7940N', 'Set by the external crystal, can be trimmed'], ['RV-3028', '±1 ppm at 25 °C only'], ['DS1307', 'Set by the external crystal']]);
+        assert(!/RV-3028\)|TCXO, nano/.test(read('module-09/lesson-11.html')), '09-11: the RV-3028 has no temperature compensation');
+        // 09-11. One column, one kind of figure: every current is the typical one.
+        assert(read('module-09/lesson-11.html').includes('<th>Current (VBAT), typical</th>') && read('module-09/lesson-11.html').includes('45 nA to about 0.9 µA in the table below'));
+        for (const [part, current] of [['DS3231', '0.84 µA'], ['PCF8523', '150 nA'], ['MCP7940N', '0.9 µA'], ['RV-3028', '45 nA'], ['DS1307', '300 nA']]) assert(new RegExp('<td>' + part + '</td>\\s*<td>[^<]*</td>\\s*<td>' + current + '</td>').test(read('module-09/lesson-11.html')), '09-11 current of the ' + part);
+        // Closing edits. Each sentence stays as reviewed, and each number in it is computed again.
+        const page = f => read('module-' + f + '.html').replace(/\r\n/g, '\n'), keeps = (f, ...parts) => parts.forEach(p => assert(page(f).includes(p), f + ' lost: ' + p));
+        keeps('07/lesson-12', '<h4>Five IGBTs Compared</h4>', '<th>Uses in the data sheet</th>', '<td>Not stated. It has the lowest Vce(sat) of the five</td>', '<td>Solar inverter, uninterruptible power supply (UPS), welder</td>', 'The 400 in SKM400GB125D is its current with the case at 25 °C. Its rated current is 300 A.');
+        {
+            const volts = [...page('07/lesson-12').matchAll(/<td>([A-Z0-9-]+)<\/td>\s*<td>\d+V<\/td>\s*<td>\d+A<\/td>\s*<td>([\d.]+)V<\/td>/g)].map(m => [m[1], +m[2]]).sort((a, b) => a[1] - b[1]);
+            assert.equal(volts.length, 5, '07-12 has five parts'); assert.equal(volts[0][0], 'IRGP4066D', '07-12 lowest voltage'); assert.deepEqual(volts.slice(3).map(v => v[0]), ['SKM400GB125D', 'CM600DU-24NFH'], '07-12 highest voltages'); assert(volts.some(v => v[0] === 'IKW40N120H3' && v[1] === 2.05));
+        }
+        // 06-25 sel5: the cold value, 10 + 1.5, 10 × 1.5 and 10 ÷ 1.5.
+        assert(new RegExp("id: 'sel5'[\\s\\S]*?options: \\[\\s*" + [10, 10 + 1.5, 10 * 1.5, +(10 / 1.5).toFixed(1)].map(v => "'" + v + "mΩ'").join(',\\s*') + "\\s*\\],\\s*correct: 2,").test(page('06/lesson-25')), '06-25 sel5 options');
+        keeps('10/lesson-11', "question: 'Which reference designator prefix do most schematics use for integrated circuits?'");
+        keeps('02/lesson-06', '<p>The output of a log amplifier shifts with temperature. For two matched transistors, <a href="#module-8/lesson-4">Lesson 8-4</a> finds 59.2 mV per decade at 25 °C and 71.1 mV at 85 °C.');
+        for (const [celsius, want] of [[25, 59.2], [85, 71.1]]) assert(Math.abs(1.380649e-23 * (celsius + 273.15) / 1.602177e-19 * Math.LN10 * 1e3 - want) < 0.05, '02-06 millivolts per decade at ' + celsius);
+        keeps('07/lesson-10', 'calculates a cascode. The input capacitance falls from 742 pF to 18 pF, and the output resistance rises from 80 kΩ to 11.5 MΩ. The price is about 300 mV of output swing.'); keeps('05/lesson-10', '300 mV of output swing');
+        keeps('02/lesson-05', '<p><a href="#module-8/lesson-7">Lesson 8-7</a> adds a second diode that keeps the op-amp out of deep saturation between peaks. It also checks whether the charging current can follow the signal.</p>');
+        keeps('02/lesson-12', "{ text: 'The lock time', correct: false }", "{ text: 'The power consumption', correct: false }", "{ text: 'The output frequency range', correct: false }");
+        keeps('02/lesson-08', 'compares two errors of the hold mode. With a hold capacitor of 100 pF, a charge of 0.1 pC from the switch makes a step of 1 mV. A leakage of 10 pA loses only 2 µV in 20 µs.'); assert(Math.abs(0.1e-12 / 100e-12 * 1e3 - 1) < 1e-9 && Math.abs(10e-12 * 20e-6 / 100e-12 * 1e6 - 2) < 1e-9, '02-08 step and droop');
+        keeps('06/lesson-21', '<p>The figure below uses a round 0.5 %/°C, which is 0.005 per °C. Then Rds at 125°C is 1.5 × Rds(25°C). With 0.011 per °C it is 2.1 × Rds(25°C).</p>'); assert(Math.abs(1 + 0.005 * 100 - 1.5) < 1e-9 && Math.abs(1 + 0.011 * 100 - 2.1) < 1e-9, '06-21 hot resistance');
+        keeps('16/lesson-09', '<td>2.8 V peak to peak on each pin. No I/V stage needed</td>'); assert(Math.abs(2 * 2.8 / (2 * Math.SQRT2) - 2) < 0.03, '16-09: 2.8 V on each of two pins is 2.0 V RMS between them');
+        keeps('10/lesson-09', '<td>Strips of adhesive copper foil serve as traces. Easy to modify</td>', 'a capacitor of about 2 to 5 pF. At 10 MHz, 5 pF has a reactance of only 3.2 kΩ. The long contacts and jumper wires add inductance.'); assert(Math.abs(1 / (2 * Math.PI * 10e6 * 5e-12) / 1e3 - 3.2) < 0.05, '10-09 reactance');
+        keeps('09/lesson-11', '<td>Small memory (SRAM) kept alive by the battery. It also records when the power failed</td>'); assert(!page('09/lesson-11').includes('Use temperature-compensated crystal if environment varies'), '09-11 says the same thing twice');
+        keeps('06/lesson-14', '<td>Active Miller clamp (a switch in the driver that holds the gate low), lower Rg_off,'); keeps('09/lesson-15', '<td>Boards that need up to three clocks from one chip</td>');
+        // The pages have light text on a dark ground, so a light fill hides it. Only two bars without text in their light part have one.
+        {
+            const bright = hex => { const h = hex.length === 4 ? [...hex.slice(1)].map(c => c + c).join('') : hex.slice(1); return [0, 2, 4].reduce((sum, i, k) => sum + [0.2126, 0.7152, 0.0722][k] * (parseInt(h.slice(i, i + 2), 16) / 255) ** 2.2, 0); };
+            const light = (text, name) => [...text.matchAll(/style=["']([^"']*background(?:-color)?:\s*(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3})\b[^"']*)/g)].filter(m => bright(m[2]) > 0.5).map(m => name + ' ' + m[2]);
+            assert.deepEqual(light('<tr style="font-weight:bold; background:#e8f6e8;">', 'self-test'), ['self-test #e8f6e8']);
+            const found = fs.readdirSync(path.join(ROOT, 'lessons')).filter(d => /^module-\d+$/.test(d)).flatMap(d => fs.readdirSync(path.join(ROOT, 'lessons', d)).filter(f => f.endsWith('.html')).flatMap(f => light(read(d + '/' + f), d + '/' + f)));
+            assert.deepEqual(found.sort(), ['module-07/lesson-14.html #eee', 'module-16/lesson-13.html #ddd'], 'a light fill hides the light text');
+        }
+        // 06-19 and 06-22 say the same about GaN devices in parallel.
+        assert(/<td>Paralleling GaN HEMTs without a symmetrical layout<\/td>\s*<td>Poor current sharing<\/td>\s*<td>Give each device the same small loop inductance, or use a single larger device or separate phases<\/td>/.test(read('module-06/lesson-19.html')), '06-19 GaN in parallel');
+        assert(read('module-06/lesson-22.html').includes('Each device needs the same small loop inductance'), '06-22 GaN in parallel');
+        // 07-12. The page names a fast type with a low voltage, so it may not say that speed always costs voltage.
+        assert(/have the highest Vce\(sat\)\. Fast switching does not always cost that much\. The IKW40N120H3 is also a high-speed type, at 2\.05V\./.test(read('module-07/lesson-12.html')) && read('module-07/lesson-12.html').includes('about 2V in many types, 3V to 5V in some fast ones'), '07-12 speed and saturation voltage');
+        assert(read('module-05/lesson-25.html').includes('From 1 µA to 50 mA this curve follows measured values of a 2N3906, which loses gain early. Outside that range it only extends the fit.') && read('module-05/lesson-25.html').includes('Some parts lose gain below 1 mA, others stay flat down to 1 µA'), '05-25 range of the measured curve');
+        // 11-08. The tap rule, tried with a plain least-squares fit of the whole Butterworth curve.
+        const firWorst = (order, ratio, taps, edge = ratio / 2) => {
+            const half = taps % 2 ? 0 : 0.5, n = Math.ceil(taps / 2), grid = Math.max(600, taps * 8), A = Array.from({ length: n }, () => new Array(n + 1).fill(0)), mag = x => 1 / Math.sqrt(1 + x ** (2 * order));
+            for (let g = 0; g <= grid; g++) { const x = g / grid * edge, row = Array.from({ length: n }, (_, k) => Math.cos((k + half) * 2 * Math.PI * x / ratio)); for (let i = 0; i < n; i++) { for (let j = 0; j < n; j++) A[i][j] += row[i] * row[j]; A[i][n] += row[i] * mag(x); } }
+            for (let i = 0; i < n; i++) { let p = i; for (let r = i + 1; r < n; r++) if (Math.abs(A[r][i]) > Math.abs(A[p][i])) p = r; [A[i], A[p]] = [A[p], A[i]]; for (let r = 0; r < n; r++) if (r !== i) { const k = A[r][i] / A[i][i]; for (let c = i; c <= n; c++) A[r][c] -= k * A[i][c]; } }
+            let top = 0; for (let g = 0; g <= 100; g++) { const x = g / 100; top = Math.max(top, Math.abs(20 * Math.log10(Math.abs(A.reduce((s, r, k) => s + r[n] / r[k] * Math.cos((k + half) * 2 * Math.PI * x / ratio), 0)) / mag(x)))); } return top;
+        };
+        for (const ratio of [5, 10, 20]) for (let order = 2; order <= 8; order++) assert(firWorst(order, ratio, Math.round(0.7 * order * ratio)) < 0.3, '11-08 tap rule at order ' + order + ', fs/fc ' + ratio);
+        assert(firWorst(4, 10, 5, 1) < 0.3 && firWorst(4, 10, 14) > 0.3, '11-08: fewer taps are enough only when the rest of the curve is free');
+        assert(!/better TCR/.test(read('module-11/lesson-06.html')), '11-06: a larger part has no better TCR by itself');
+        // Order by voltage drop: the modules for fast switching come last.
+        rows('module-07/lesson-12.html', [['IRGP4066D', '600V', '75A', '1.7V'], ['FGH60N60SMD', '600V', '60A', '1.9V'], ['IKW40N120H3', '1200V', '40A', '2.05V'], ['SKM400GB125D', '1200V', '300A', '3.3V'], ['CM600DU-24NFH', '1200V', '600A', '5.0V']]);
+        gone('module-07/lesson-12.html', 'Max freq', 'Traction');
+        const igbt = render('lessons/module-07/lesson-12.html');
+        assert.match(shown(igbt, 'igbt-results'), /Frequency where switching loss equals conduction loss 6\.875 ?kHz/); near(2.2 * 50 * 0.5 / 8e-3, 6875, '07-12 equal losses');
+        const size = render('lessons/module-11/lesson-06.html'); set(size, { 'sz-pkg1': '0603', 'sz-pkg2': '0603' }); size.context.calculateSizeTrade(); assert(!/Going/.test(shown(size, 'sz-results')), '11-06: the same size is neither larger nor smaller');
+    }
+
+    // More rows checked against the data sheet or document they rest on, and claims that had no source.
+    {
+        const has = (file, ...parts) => { const t = read(file).replace(/\r\n/g, '\n'); for (const p of parts) assert(t.includes(p), file + ' lacks: ' + p); };
+        const gone = (file, ...parts) => { const t = read(file); for (const p of parts) assert(!t.includes(p), file + ' still says: ' + p); };
+        const cells = (file, first) => { const m = [...read(file).matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map(r => [...r[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(c => c[1].replace(/<[^>]+>/g, '').trim())).find(r => r[0] === first); assert(m, file + ' has no row ' + first); return m.slice(1); };
+
+        // 05-38. The first case needs 20 V and 400 mA. The bias multiplier spans two junctions. A pair adds its noise.
+        const cases = 'module-05/lesson-38.html';
+        holds(cases, 'The BFR92A reaches 5 GHz but stops at 15 V and 25 mA.', 'The 2N5109 reaches 1.2 GHz and stops at 20 V and 400 mA, which leaves no margin here.', 'Check the voltage and current limits too.', 'amplifier noise below 1.5nV');
+        assert.match(cells(cases, 'Bias (VBE multiplier)')[0], /2 &times; 0\.65 V = 1\.3 V/); assert.equal(cells(cases, 'Bias (VBE multiplier)')[1], 'R1/R2 = 1, then trim for the idle current'); close(0.65 * (1 + 1), 1.3, 1e-9, '05-38 bias');
+        has(cases, 'Two transistors add their noise: 0.85 &times; &radic;2 = 1.2nV/&radic;Hz', '600&Omega; microphone: 3.2nV/&radic;Hz', 'SSM2212 matched pair', '0.85nV/&radic;Hz per transistor @ 1mA', 'LM4140A, 1.024 V. Its initial error is up to 0.1%, so trim the output current. TI does not recommend this part for new designs', '<td>3ppm/&deg;C</td>', 'A 0.1% part would use up the whole limit', 'with about 0.9 V across the Darlington', '</sub>, load shorted</div>');
+        close(0.85 * Math.SQRT2, 1.2, 0.005, '05-38 pair noise'); assert(1.2 < 1.5); close(Math.sqrt(4 * 1.38e-23 * 300 * 600) * 1e9, 3.2, 0.06, '05-38 source noise');
+
+        // 19-01. Output and input limits of one interface belong to one supply voltage.
+        const levels = 'module-19/lesson-01.html', [vdd, voh, vih, vil, vol] = cells(levels, '1.8V LVCMOS (JESD8-7)').map(number);
+        close(voh, vdd - 0.45, 1e-9, '19-01 VOH'); close(vih, 0.65 * vdd, 1e-9, '19-01 VIH'); close(vil, 0.35 * vdd, 1e-9, '19-01 VIL'); close(vol, 0.45, 1e-9, '19-01 VOL');
+        holds(levels, 'The high margin is ' + voh.toFixed(2) + ' − ' + vih.toFixed(2) + ' = ' + (voh - vih).toFixed(2) + ' V. The low margin is ' + vil.toFixed(2) + ' − ' + vol.toFixed(2) + ' = ' + (vil - vol).toFixed(2) + ' V.'); has(levels, '"≥ ' + voh.toFixed(2) + ' V"');
+
+        // Parts that did not do what the table said.
+        gone('module-02/lesson-10.html', 'ADM1184', 'with window detection', 'window comparator with hysteresis'); assert.equal(cells('module-02/lesson-10.html', 'MAX6381-MAX6390')[1], 'Reset IC. It detects only a supply that is too low');
+        assert.equal(cells('module-02/lesson-10.html', 'LTC1042')[1], 'Dedicated window comparator. It checks the input at intervals, not all the time'); assert.equal(cells('module-02/lesson-10.html', 'ADM1185')[1], 'Watches four supplies and starts them in order');
+        gone('module-02/lesson-14.html', 'MAX6816', 'LTC6244'); assert(!/\$\d/.test(read('module-02/lesson-14.html')), '02-14 prints prices without a date or a source'); has('module-02/lesson-14.html', 'LTC5507, for RF only (100 kHz to 1 GHz)', 'AD633, AD835, AD834 (500MHz)', 'two voltages set the center and the width', 'Discrete for audio. The capacitor sets the hold time'); gone('module-02/lesson-14.html', 'Simple and Specialized Options');
+        assert.deepEqual(cells('module-10/lesson-05.html', 'Examples'), ['UNI-T UT33D+', 'UNI-T UT61E, Fluke 87V, Keysight U1282A', 'Keysight DM34461A']);
+        assert.deepEqual(cells('module-10/lesson-05.html', 'Input Impedance, DC volts'), ['10MΩ', '10MΩ', '10MΩ. Up to the 10V range you can select >10GΩ']); assert.deepEqual(cells('module-10/lesson-05.html', 'Resolution'), ['3½ digits. The display counts up to 1,999', 'The display counts up to about 20,000 to 60,000', '6½ digits. The display counts past 1,000,000']); assert.equal(cells('module-10/lesson-05.html', 'DC Accuracy (of reading)')[2], '±0.004%');
+        gone('module-02/lesson-05.html', 'VU Meter', 'soft-knee'); assert.equal(cells('module-02/lesson-05.html', 'Audio level meter (peak program meter)')[1], 'Rises in 4 to 10 ms, then takes more than 1.5 s to fall by 20 dB');
+        assert.equal(cells('module-10/lesson-04.html', 'Portable/USB')[0], '17-88W, set by the supply voltage'); gone('module-10/lesson-04.html', 'medical (exempt)'); has('module-10/lesson-04.html', 'Military and space equipment, where the European lead ban (RoHS) does not apply');
+        // Extra gate-to-drain capacitance raises the unwanted current Cgd × dV/dt.
+        gone('module-06/lesson-14.html', 'Cgd snubber'); assert.match(cells('module-06/lesson-14.html', 'Miller turn-on').join(' '), /small capacitor from gate to source, negative off voltage/);
+        gone('module-10/lesson-09.html', '25nH', 'DC - 500MHz', 'DC - 1GHz', 'DC - 100MHz', 'Frequency Range'); has('module-10/lesson-09.html', 'about 2 to 5 pF');
+        gone('module-06/lesson-21.html', '0.4-0.5%/°C', 'INA180, INA293'); assert.deepEqual(cells('module-06/lesson-21.html', 'High-Side Sense Amp').slice(0, 2), ['INA180 (common-mode voltage to 26V), INA293 (to 110V)', 'Measure one current direction. The INA181 measures both']);
+        holds('module-06/lesson-21.html', 'about 0.6 %/°C for a 30 V MOSFET, 0.7 %/°C for a 100 V MOSFET and 1.1 %/°C for a 600 V MOSFET', 'Rds at 125°C is 1.5 × Rds(25°C). With 0.011 per °C it is 2.1 × Rds(25°C).'); close(1 + 0.011 * 100, 2.1, 1e-9, '06-21'); close(1 + 0.005 * 100, 1.5, 1e-9, '06-21');
+        gone('module-05/lesson-17.html', '10kHz for BJTs', 'fc < 100Hz'); holds('module-05/lesson-17.html', 'fc about 200Hz to 2kHz at 1mA, lower at small currents', 'fc about 25Hz for the low-noise SSM2212'); close(10 * ((1.6 / 0.85) ** 2 - 1), 25, 0.5, '05-17 corner of the voltage noise');
+        gone('module-06/lesson-22.html', 'Avoid parallel GaN', 'Typical Rds(on)', 'Typical device parameters'); has('module-06/lesson-22.html', 'Each device needs the same small loop inductance', 'Example Rds(on)', 'Switching Energy (example)', 'The switching energy does not follow the voltage or the current that you enter.', 'Example values, not from one named part');
+        // 06-25 sel5. The reading of the curve is in the question, so exactly one option follows from it.
+        assert.match(question('module-06/lesson-25.html', 'sel5'), /10mΩ at Tj=25°C[^']*curve reads 1\.5 at Tj=100°C/); has('module-06/lesson-25.html', '10mΩ × 1.5 = 15mΩ'); gone('module-06/lesson-25.html', '0.4-0.5%/°C');
+        gone('module-10/lesson-11.html', 'IEEE/ANSI'); has('module-10/lesson-11.html', 'Some companies use "IC", so follow the list of your own company.', '<td>S or SW</td>');
+
+        // Wording of this round that a calculation does not reach.
+        has('module-09/lesson-13.html', "mode === 'center' ? 'Counts in each direction' : 'Counts per period'");
+        has('module-16/lesson-09.html', 'One RC removes too little of the first image.', 'raises the sample rate inside the chip with a digital filter', 'The THD figure is for the DAC with an I/V stage behind it'); gone('module-16/lesson-09.html', 'image rejection requirements are relaxed');
+        has('module-11/lesson-14.html', "Junction temperature (' + temp"); gone('module-11/lesson-14.html', 'Operating temp');
+        has('module-02/lesson-10.html', 'Hysteresis, total (V)', "path(vlo - half, vhi - half, 'rgba(52, 211, 153, 0.9)', []);", "if (half > 0) path(vlo + half, vhi + half, 'rgba(251, 191, 36, 0.95)', [9, 7]);", "'Solid: input falling'", "'Dashed: input rising'", 'const markerOut = high ? 1 : 0;', 'let aboveLo = null, belowHi = null;');
+        has('module-06/lesson-15.html', 'Switching Frequency (kHz)', 'Body Diode Drop (V)', 'The second comes just before the high side turns on again.');
+        has('module-02/lesson-06.html', 'Set k for 25 °C.', 'The drift of the saturation current is left out.', 'Scale Factor k at 25 °C (V/decade)', 'plotResponse(vref, kT);', 'function plotResponse(vref, k) {');
+        has('module-11/lesson-08.html', 'One coefficient per tap. The comparison above takes 0.7 × order × fs/fc taps'); assert.match(read('module-12/lesson-04.html'), /expected: 597,/);
+        has('module-02/lesson-13.html', 'The mixer also gives the sum, 20.7MHz.', 'intermediate-frequency (IF) signal with a 10MHz local oscillator (LO)'); has('module-05/lesson-33.html', 'Aim for 10 dB or more where the phase shift reaches 180&deg;');
+        has('module-02/lesson-12.html', "{ text: 'The suppression of reference spurs', correct: true }", 'passes less noise and weaker spurs (unwanted lines) from the reference and the phase detector'); has('module-10/lesson-10.html', 'A missing or unsuitable capacitor, or regulator oscillation');
+        has('module-11/lesson-06.html', 'In this example series: less power, more current noise</li>', 'In this example series: more power, less current noise</li>', 'Real series differ, so read the TCR in the data sheet.'); gone('module-11/lesson-06.html', 'tighter TCR', 'wider TCR', 'The size does not set the TCR'); has('module-07/lesson-12.html', 'Eon at 400 V, 50 A:', 'Eoff at 400 V, 50 A:');
+    }
+
+    // Wording after the anti-slop audit. A page may not contradict its own correction.
+    {
+        const has = (file, ...parts) => { const t = read(file); for (const p of parts) assert(t.includes(p), file + ' lacks: ' + p); };
+        const gone = (file, ...parts) => { const t = read(file); for (const p of parts) assert(!t.includes(p), file + ' still says: ' + p); };
+        // A Hall sensor still has the resistance of its conductor.
+        has('module-06/lesson-21.html', 'Galvanic isolation, low loss (conductor resistance only)', 'Low (conductor resistance)'); gone('module-06/lesson-21.html', 'no insertion loss');
+        has('module-07/lesson-09.html', '<td>Low (conductor resistance)</td>', 'gives isolation and needs no sense resistor?'); gone('module-07/lesson-09.html', 'isolation without power loss');
+        has('module-11/lesson-08.html', 'No drift. The number of bits sets the accuracy', 'Set by the number of bits that store it', 'Take a slow signal, one far below the cutoff. The copy delays it by almost the same time as the analog filter', 'With a cutoff closer to half the sample rate, the copy has a shorter delay than the analog filter.',  'Each stored input with its coefficient is one tap.', 'The converters and the processor add their own delay', 'const firTaps = Math.max(2, Math.round(0.7 * order * fs / fc));'); gone('module-11/lesson-08.html', 'exact coefficients');
+        has('module-02/lesson-11.html', 'R2 goes from that input to a middle voltage, often ground.', 'as far above this middle voltage as the low output is below it.');
+        has('module-02/lesson-10.html', 'With 0.1 V of hysteresis, a rising input switches 0.05 V above the threshold. A falling input switches 0.05 V below it.', 'Window Comparator and Supply Supervisor ICs');
+        has('module-02/lesson-06.html', 'the output goes more negative as the input rises', 'the k is a different number, the Boltzmann constant'); has('module-02/lesson-12.html', 'at which the noise of the reference and phase detector equals the noise of the VCO.', "'The lock time', correct: false");
+        has('module-07/lesson-08.html', 'that time is 0.8473 × R × C. The 7.5 kΩ found for the starting values is too large for that.'); assert(7.5e3 > 300e-9 / (Math.log(7 / 3) * 50e-12), '07-08 I2C limit'); close(Math.log(7 / 3), 0.8473, 5e-5, '07-08 factor');
+        has('module-07/lesson-10.html', 'The voltage across Q2 cannot fall below the VBE of Q2 plus the saturation voltage of Q1'); has('module-05/lesson-33.html', 'each harmonic falls by (1+A&beta;). Take A&beta; at the frequency of that harmonic', 'Aim for 60&deg; and do not go below 45&deg;.');
+        has('module-05/lesson-38.html', 'Darlington: base current error about 0.01%', 'Design precision current source using op-amp + Darlington'); has('module-06/lesson-15.html', 'This time starts and ends with a dead time, in which the body diode conducts. In between, the channel does.');
+         has('module-28/lesson-03.html', 'just short of the usual 18 dB.'); gone('module-12/lesson-01.html', '63 Hz'); gone('module-11/lesson-14.html', 'Ensure adequate heatsinking');
+        // The links say what the target adds. Their numbers must still stand in the target.
+        for (const [from, said, to, there] of [
+            ['module-02/lesson-06', '59.2 mV per decade at 25 °C and 71.1 mV at 85 °C', 'module-08/lesson-04', ['59.16 mV', '71.1 mV']],
+            ['module-02/lesson-08', 'a charge of 0.1 pC from the switch makes a step of 1 mV. A leakage of 10 pA loses only 2 µV in 20 µs.', 'module-08/lesson-05', ['0.1 pC produces a 1 mV step', 'At 10 pA, 100 pF and 20 µs', '2 µV']],
+            ['module-07/lesson-05', '11 mV across each 0.22 Ω emitter resistor, so 50 mA', 'module-28/lesson-05', ['11\\,\\mathrm{mV}', '0.22\\,\\Omega', '50\\,\\mathrm{mA}']],
+            ['module-07/lesson-10', 'from 742 pF to 18 pF, and the output resistance rises from 80 kΩ to 11.5 MΩ', 'module-05/lesson-10', ['18\\,\\mathrm{pF}', '742\\,\\mathrm{pF}', '11.5\\,\\mathrm{M}\\Omega', '80\\,\\mathrm{k}\\Omega']],
+            ['module-11/lesson-10', '25% for class A and 78.5% for class B', 'module-28/lesson-02', ['25\\%', '78.5\\%']],
+        ]) { has(from + '.html', said); has(to + '.html', ...there); }
+    }
+
+    // Answers, signs and numbers that the older checks did not tie to a calculation.
+    {
+        near(typed('module-02/lesson-13.html', 'M3L13-2'), (10.7e6 - 10e6) / 1e3, '02-13 difference in kHz');
+        asks('module-02/lesson-13.html', 'M3L13-2', '10.7MHz - 10MHz = 0.7MHz = 700kHz.');
+        assert.equal(typed('module-02/lesson-06.html', 'M3L6-1'), Math.log10(0.1), '02-06 answer in V');
+        const has = (file, ...parts) => { const t = read(file).replace(/\r\n/g, '\n'); for (const p of parts) assert(t.includes(p), file + ' lacks: ' + p); };
+        has('module-02/lesson-06.html', 'V<sub>ref</sub> × 10<sup>(V<sub>in</sub>/k)</sup>', 'recreates the original signal. The sign depends on the two circuits.', 'k can be negative.');
+        close(50 * 100e-12 * 12 * Math.LN2 * 1e9, 41.6, 0.05, '02-08 acquisition'); close(10e-9 / 100e-12, 100, 1e-9, '02-08 droop');
+        has('module-02/lesson-08.html', '5ns × 12 × 0.693 = 41.6ns', '10nA / 100pF = 100 V/s. That is 0.1 mV in each µs.');
+        close(300e-9 / (Math.log(7 / 3) * 50e-12) / 1e3, 7.08, 0.005, '07-08 limit'); has('module-07/lesson-08.html', '300 ns / (0.8473 × 50 pF) = 7.08 kΩ. A 6.8 kΩ resistor fits.');
+        const shifter = render('lessons/module-07/lesson-08.html'), rows = shown(shifter, 'ls-results');
+        const std = +/Standard value \(E24\) ([\d.]+) ?kΩ/.exec(rows)[1] * 1e3, vh = shifter.context.AD.num('ls-vh'), vl = shifter.context.AD.num('ls-vl');
+        near(+/Power per side ([\d.]+) ?mW/.exec(rows)[1] / 1e3, Math.max(vh, vl) ** 2 / std / 2, '07-08 power in the standard value');
+        // 02-10: the solid curve is the falling input, which switches half the hysteresis lower.
+        has('module-02/lesson-10.html', "path(vlo - half, vhi - half, 'rgba(52, 211, 153, 0.9)', []);", "path(vlo + half, vhi + half, 'rgba(251, 191, 36, 0.95)', [9, 7]);", "'Solid: input falling'", "'Dashed: input rising'");
+        assert.equal(read('module-05/lesson-18.html').split(/-2\.1(?:e-3)?[ ;*]/).length > 4, true); has('module-05/lesson-18.html', 'const tempcoMv = -2.1;', 'const dvbe = -2.1e-3 * dt;', "'Slope: -2.1 mV/°C'");
+        has('module-05/lesson-38.html', '0.01% part, or trimmed. A 0.1% part would use up the whole limit');
+        has('module-06/lesson-14.html', '(V<sub>drv</sub> − V<sub>plateau</sub>)/Rg for turn-on and V<sub>plateau</sub>/Rg for turn-off to 0 V. A negative off voltage makes the turn-off current larger.');
+        // 06-15: the dead times cannot take more than the duty cycle.
+        const rect = render('lessons/module-06/lesson-15.html'); set(rect, { 'sr-duty': 5, 'sr-dt': 1000 }); change(rect, 'sr-fsw', 500);
+        close(number(text(rect, 'sr-psync')), 0.9 * 10 * 0.05, 0.006, '06-15 the diode conducts for the whole duty cycle at most');
+        has('module-10/lesson-10.html', '<td>< 10mVpp typical</td>'); assert(!/< ?100mVpp/.test(words('module-10/lesson-10.html')), '10-10: the table asks for less than 10 mVpp');
+    }
+
+    // The new wording of these pages, sentence by sentence, so that an old sentence cannot come back unseen.
+    for (const [file, ...parts] of [
+            ['module-02/lesson-10.html', 'Hysteresis splits each threshold into two levels.', '        ctx.fillText(\'Red: VLO left, VHI right\', 400, 20);\n'],
+            ['module-02/lesson-12.html', '<p><a href="#module-8/lesson-1">Lesson 8-1</a> checks whether the VCO can reach the wanted frequency at all, and shows the mean voltage of an XOR phase detector for each phase.</p>', 'The total noise is lowest when the bandwidth lies near the offset at which'],
+            ['module-05/lesson-18.html', 'Many circuits have to work from −40 °C to +85 °C or beyond.'],
+            ['module-05/lesson-33.html', '<p><a href="#module-3/lesson-2">Lesson 3-2</a> shows how to tell the topology of a circuit from its connections, and works out the impedances of a non-inverting amplifier.</p>'],
+            ['module-05/lesson-38.html', '<p><a href="#module-5/lesson-36">Lesson 5-36</a> chooses a transistor from its datasheet step by step.</p>'],
+            ['module-06/lesson-14.html', 'Switch-mode power supplies and motor drives need such drivers.', '<p><a href="#module-7/lesson-7">Lesson 7-7</a> sizes the bootstrap capacitor from the gate charge, the leakage, the driver current and the allowed droop.</p>', 'This current is (V<sub>drv</sub> − V<sub>plateau</sub>)/Rg for turn-on'],
+            ['module-06/lesson-15.html', 'It matters in synchronous rectification, where MOSFETs replace Schottky diodes for higher efficiency in power converters.'],
+            ['module-07/lesson-08.html', '<p><a href="#module-19/lesson-11">Lesson 19-11</a> compares six ways to drive a higher voltage from a lower one and designs one of them.</p>', 'BSS138: Vds = 50 V'],
+            ['module-07/lesson-09.html', '<p><a href="#module-14/lesson-9">Lesson 14-9</a> gives the equation of the foldback curve and the average power in hiccup mode.</p>'],
+            ['module-09/lesson-06.html', '<p><a href="#module-8/lesson-1">Lesson 8-1</a> shows how the time constant of the filter sets the damping, and why a control voltage within range does not yet guarantee lock.</p>'],
+            ['module-10/lesson-08.html', '<p><a href="#module-22/lesson-1">Lesson 22-1</a> starts Module 22, which covers shielding, layout, chokes, surge protection and emissions.</p>'],
+            ['module-11/lesson-06.html', '<p><a href="#module-10/lesson-2">Lesson 10-2</a> plots how much capacitance a ceramic capacitor keeps under DC voltage, and how much power a resistor may take when it is hot.</p>'],
+            ['module-10/lesson-10.html', '<p><a href="#module-24/lesson-10">Lesson 24-10</a> gives a method with a test plan and a debug log.</p>'],
+            ['module-11/lesson-08.html', '5 coefficients for each second-order section', 'The FIR column holds for symmetric coefficients. An FIR filter needs more taps when the cutoff is low compared with the sample rate. The calculator takes 0.7 × order × fs/fc taps, which is a rough rule. With that many taps, a plain least-squares fit of the whole curve stays within 0.3 dB of the Butterworth curve up to the cutoff. This holds for orders 2 to 8 and a sample rate of at least 5 times the cutoff. A filter that only has to match up to the cutoff needs far fewer taps.'],
+            ['module-11/lesson-13.html', '<p>This page sizes a heatsink for steady heat. <a href="#module-25/lesson-20">Lesson 25-20</a> adds short heat pulses and finds the loss of a converter from its efficiency.</p>'],
+            ['module-16/lesson-08.html', '<p><a href="#module-28/lesson-5">Lesson 28-5</a> designs a whole 50 W amplifier for 8 Ω, from the ±35 V rails and the heatsink to the bias and the protection circuit.</p>'],
+            ['module-16/lesson-09.html', '<p><a href="#module-17/lesson-12">Lesson 17-12</a> works out the resistor and the capacitor of the current-to-voltage stage.</p>'],
+            ['module-02/lesson-06.html', 'kT.toPrecision(3) + \' V/decade\''],
+        ]) { const t = read(file).replace(/\r\n/g, '\n'); for (const p of parts) assert(t.includes(p), file + ' lacks: ' + p); }
+
+    // Older pages whose topic has a fuller lesson. Each names it under its title.
+    {
+        const fuller = {
+            'module-02/lesson-05': 'module-08/lesson-07', 'module-02/lesson-06': 'module-08/lesson-04', 'module-02/lesson-08': 'module-08/lesson-05',
+            'module-02/lesson-12': 'module-08/lesson-01', 'module-05/lesson-33': 'module-03/lesson-02', 'module-05/lesson-38': 'module-05/lesson-36',
+            'module-06/lesson-14': 'module-07/lesson-07', 'module-07/lesson-05': 'module-28/lesson-05', 'module-07/lesson-08': 'module-19/lesson-11',
+            'module-07/lesson-09': 'module-14/lesson-09', 'module-07/lesson-10': 'module-05/lesson-10', 'module-09/lesson-06': 'module-08/lesson-01',
+            'module-10/lesson-08': 'module-22/lesson-01', 'module-10/lesson-10': 'module-24/lesson-10', 'module-11/lesson-06': 'module-10/lesson-02',
+            'module-11/lesson-10': 'module-28/lesson-02', 'module-11/lesson-13': 'module-25/lesson-20', 'module-16/lesson-08': 'module-28/lesson-05',
+            'module-16/lesson-09': 'module-17/lesson-12',
+        };
+        assert.equal(Object.keys(fuller).length, 19);
+        for (const [from, to] of Object.entries(fuller)) {
+            const top = read(from + '.html').split('</h2>')[1].split('</div>')[0].split('<div')[0];
+            assert(top.includes('href="#' + to.replace(/-0/g, '-') + '"'), from + ' does not link ' + to + ' under its title');
+            assert(fs.existsSync(path.join(ROOT, 'lessons', to + '.html')));
         }
     }
 }

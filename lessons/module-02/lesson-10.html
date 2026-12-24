@@ -59,7 +59,8 @@
 
     <div class="card">
         <h3>Interactive: Window Comparator Designer</h3>
-        <p>Set the window thresholds and observe the output:</p>
+        <p>Hysteresis splits each threshold into two levels. The distance between them is the hysteresis voltage. With 0.1 V of hysteresis, a rising input switches 0.05 V above the threshold. A falling input switches 0.05 V below it.</p>
+        <p><strong>Try it.</strong> Set the input to 1.90 V and move it up slowly. The output goes high at 2.05 V. Now move back down. It goes low at 1.95 V.</p>
 
         <div class="controls">
             <div class="c3">
@@ -71,7 +72,7 @@
                 <input type="text" id="win-vhi" value="4">
             </div>
             <div class="c3">
-                <label for="win-hyst">Hysteresis (V)</label>
+                <label for="win-hyst">Hysteresis, total (V)</label>
                 <input type="text" id="win-hyst" value="0.1">
             </div>
         </div>
@@ -135,7 +136,7 @@
     </div>
 
     <div class="card">
-        <h3>Dedicated Window Comparator ICs</h3>
+        <h3>Window Comparator and Supply Supervisor ICs</h3>
 
         <table class="table">
             <tr>
@@ -155,18 +156,18 @@
             </tr>
             <tr>
                 <td>MAX6381-MAX6390</td>
-                <td>Fixed ±5%</td>
-                <td>Supervisory IC with window detection</td>
+                <td>Fixed, 1.58V to 4.63V by part number</td>
+                <td>Reset IC. It detects only a supply that is too low</td>
             </tr>
             <tr>
                 <td>LTC1042</td>
-                <td>Adjustable</td>
-                <td>Dedicated window comparator with hysteresis</td>
+                <td>Adjustable center and width</td>
+                <td>Dedicated window comparator. It checks the input at intervals, not all the time</td>
             </tr>
             <tr>
-                <td>ADM1184</td>
-                <td>Adjustable</td>
-                <td>Quad supervisor with sequencing</td>
+                <td>ADM1185</td>
+                <td>Adjustable with resistors</td>
+                <td>Watches four supplies and starts them in order</td>
             </tr>
         </table>
     </div>
@@ -268,10 +269,13 @@
     const canvas = document.getElementById('win-canvas');
     const ctx = canvas.getContext('2d');
 
+    // Each comparator remembers its last state while the input is inside its band.
+    let aboveLo = null, belowHi = null;
+
     function update() {
         const vlo = AD.num('win-vlo');
         const vhi = AD.num('win-vhi');
-        const hyst = AD.num('win-hyst');
+        const hyst = Math.max(0, AD.num('win-hyst') || 0);
         const vin = AD.num('win-vin');
 
         document.getElementById('win-vin-val').textContent = vin.toFixed(2) + 'V';
@@ -284,11 +288,19 @@
         document.getElementById('win-center').textContent = center.toFixed(2) + 'V';
 
         // Determine status
+        const half = hyst / 2, eps = 1e-9;
+        if (vin >= vlo + half - eps) aboveLo = true;
+        else if (vin <= vlo - half + eps) aboveLo = false;
+        else if (aboveLo === null) aboveLo = vin >= vlo;
+        if (vin >= vhi + half - eps) belowHi = false;
+        else if (vin <= vhi - half + eps) belowHi = true;
+        else if (belowHi === null) belowHi = vin <= vhi;
+
         let status, output;
-        if (vin < vlo) {
+        if (!aboveLo) {
             status = 'BELOW';
             output = 'LOW';
-        } else if (vin > vhi) {
+        } else if (!belowHi) {
             status = 'ABOVE';
             output = 'LOW';
         } else {
@@ -301,10 +313,10 @@
         document.getElementById('win-out').textContent = output;
         document.getElementById('win-out').style.color = output === 'HIGH' ? 'var(--ok)' : 'var(--bad)';
 
-        plotWindow(vlo, vhi, hyst, vin);
+        plotWindow(vlo, vhi, half, vin, output === 'HIGH');
     }
 
-    function plotWindow(vlo, vhi, hyst, vin) {
+    function plotWindow(vlo, vhi, half, vin, high) {
         const w = canvas.width;
         const h = canvas.height;
 
@@ -334,44 +346,33 @@
         ctx.setLineDash([]);
 
         // Hysteresis bands
-        if (hyst > 0) {
+        if (half > 0) {
             ctx.strokeStyle = 'rgba(251, 146, 60, 0.4)';
             ctx.lineWidth = 1;
-            const xLoMinus = ((vlo - hyst) / vMax) * w;
-            const xLoPlus = ((vlo + hyst) / vMax) * w;
-            const xHiMinus = ((vhi - hyst) / vMax) * w;
-            const xHiPlus = ((vhi + hyst) / vMax) * w;
+            const xLoMinus = ((vlo - half) / vMax) * w;
+            const xLoPlus = ((vlo + half) / vMax) * w;
+            const xHiMinus = ((vhi - half) / vMax) * w;
+            const xHiPlus = ((vhi + half) / vMax) * w;
 
             ctx.fillStyle = 'rgba(251, 146, 60, 0.1)';
             ctx.fillRect(xLoMinus, 30, xLoPlus - xLoMinus, plotH);
             ctx.fillRect(xHiMinus, 30, xHiPlus - xHiMinus, plotH);
         }
 
-        // Transfer function
-        ctx.strokeStyle = 'rgba(52, 211, 153, 0.9)';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-
-        for (let i = 0; i < w; i++) {
-            const v = (i / w) * vMax;
-            let out;
-            if (v < vlo - hyst) out = 0;
-            else if (v < vlo + hyst) out = 0; // Rising - would need state
-            else if (v < vhi - hyst) out = 1;
-            else if (v < vhi + hyst) out = 1; // Falling - would need state
-            else out = 0;
-
-            // Simplified (no state tracking)
-            if (v < vlo) out = 0;
-            else if (v > vhi) out = 0;
-            else out = 1;
-
-            const y = 30 + plotH - out * (plotH - 40);
-
-            if (i === 0) ctx.moveTo(i, y);
-            else ctx.lineTo(i, y);
-        }
-        ctx.stroke();
+        // Output for a falling input (solid) and for a rising input (dashed), as in the figure below
+        const path = (on, off, color, dash) => {
+            const low = 30 + plotH, top = low - (plotH - 40), x1 = (on / vMax) * w, x2 = (off / vMax) * w;
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 3;
+            ctx.setLineDash(dash);
+            ctx.beginPath();
+            ctx.moveTo(0, low);
+            [[x1, low], [x1, top], [x2, top], [x2, low], [w, low]].forEach(p => ctx.lineTo(p[0], p[1]));
+            ctx.stroke();
+            ctx.setLineDash([]);
+        };
+        path(vlo - half, vhi - half, 'rgba(52, 211, 153, 0.9)', []);
+        if (half > 0) path(vlo + half, vhi + half, 'rgba(251, 191, 36, 0.95)', [9, 7]);
 
         // Input marker
         const xVin = (vin / vMax) * w;
@@ -383,7 +384,7 @@
         ctx.stroke();
 
         // Marker dot
-        let markerOut = (vin >= vlo && vin <= vhi) ? 1 : 0;
+        const markerOut = high ? 1 : 0;
         const markerY = 30 + plotH - markerOut * (plotH - 40);
         ctx.fillStyle = 'rgba(110, 231, 255, 0.9)';
         ctx.beginPath();
@@ -395,9 +396,14 @@
         ctx.font = '12px ui-sans-serif, system-ui, sans-serif';
         ctx.fillText('Vin: 0-5V', 10, 20);
         ctx.fillText('Vout: HIGH when in window', 10, h - 10);
+        ctx.fillStyle = 'rgba(52, 211, 153, 0.9)';
+        ctx.fillText(half > 0 ? 'Solid: input falling' : 'Output', 110, 20);
+        if (half > 0) {
+            ctx.fillStyle = 'rgba(251, 191, 36, 0.95)';
+            ctx.fillText('Dashed: input rising', 250, 20);
+        }
         ctx.fillStyle = 'rgba(251, 113, 133, 0.9)';
-        ctx.fillText('VLO', xLo - 15, h - 25);
-        ctx.fillText('VHI', xHi - 15, h - 25);
+        ctx.fillText('Red: VLO left, VHI right', 400, 20);
         ctx.fillStyle = 'rgba(110, 231, 255, 0.9)';
         ctx.fillText('Vin=' + vin.toFixed(2), xVin + 10, 50);
 

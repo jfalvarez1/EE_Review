@@ -98,6 +98,7 @@ const GATING = [
     ['test-wiring-style.js',
      'zigzag, slanted, crossing or winding wires, and wires drawn over a part'],
     ['test-lab-labels.js', 'no line or curve runs through a label in the interactive labs'],
+    ['test-all-canvases.js', 'a canvas that stays empty or unlabeled, or a lesson script that stops with an error'],
     ['test-drawing-labels.js',
      'cut, overlapping or tiny labels in any drawing, and drawings in the older format'],
     ['check-svg-nets.js',

@@ -3,6 +3,7 @@
     <div class="card">
         <h2>Level Shifters for Output Stages</h2>
         <p>When control signals operate at logic levels (3.3V or 5V) but output stages run at higher voltages (12V, 24V, or higher), level shifting is required. This lesson covers bidirectional and unidirectional level shifting techniques for driving power stages.</p>
+        <p><a href="#module-19/lesson-11">Lesson 19-11</a> compares six ways to drive a higher voltage from a lower one and designs one of them.</p>
 
         <div class="kv">
             <div class="box">
@@ -64,6 +65,7 @@
 
     <div class="card">
         <h3>Level Shifter Calculator</h3>
+        <p>The calculator uses a general rule. An edge may take 0.35/f from 10% to 90%, where f is the maximum frequency. An I2C bus is stricter. At 400 kHz the edge may take 300 ns from 30% to 70%, and that time is 0.8473 × R × C. The 7.5 kΩ found for the starting values is too large for that. <a href="#module-19/lesson-3">Lesson 19-3</a> works that case out.</p>
         <div class="controls">
             <label>Low Voltage: <input type="text" id="ls-vl" value="3.3" style="width:50px;"> V</label>
             <label>High Voltage: <input type="text" id="ls-vh" value="5" style="width:50px;"> V</label>
@@ -171,12 +173,17 @@
             // Pull-up resistor for given rise time: tr = 2.2 × R × C
             const rPullup = tRise / (2.2 * cload);
 
-            // Power dissipation (assuming 50% duty cycle, mostly during transition)
-            const pLow = vh * vh / rPullup * 0.5;
-            const pHigh = vl * vl / rPullup * 0.5;
+            // Largest E24 value that is not above the limit. A larger resistor would be too slow.
+            const E24 = [1, 1.1, 1.2, 1.3, 1.5, 1.6, 1.8, 2, 2.2, 2.4, 2.7, 3, 3.3, 3.6, 3.9, 4.3, 4.7, 5.1, 5.6, 6.2, 6.8, 7.5, 8.2, 9.1];
+            const decade = Math.pow(10, Math.floor(Math.log10(rPullup) + 1e-9));
+            const rStd = decade * E24.filter(v => v * decade <= rPullup * (1 + 1e-6)).pop();
 
-            // Maximum frequency with this R
-            const fMax = 0.35 / (2.2 * rPullup * cload);
+            // Power in each pull-up while the line is low half of the time
+            const pLow = vh * vh / rStd * 0.5;
+            const pHigh = vl * vl / rStd * 0.5;
+
+            // Highest frequency with the standard value
+            const fMax = 0.35 / (2.2 * rStd * cload);
 
             // Resistor divider values for VH to VL
             const ratio = vl / (vh - vl);
@@ -186,9 +193,9 @@
             let html = '<h4>MOSFET Level Shifter (Bidirectional)</h4>';
             html += '<table class="data-table">';
             html += '<tr><td>Required rise time</td><td>' + AD.fmtUnit(tRise, 's') + '</td></tr>';
-            html += '<tr><td>Max pull-up resistor</td><td><strong>' + AD.fmtUnit(rPullup, 'Ω') + '</strong></td></tr>';
-            html += '<tr><td>Use standard value</td><td>' + AD.fmtUnit(Math.round(rPullup / 1000) * 1000, 'Ω') + '</td></tr>';
-            html += '<tr><td>Max frequency (actual R)</td><td>' + AD.fmtUnit(fMax, 'Hz') + '</td></tr>';
+            html += '<tr><td>Largest pull-up</td><td><strong>' + AD.fmtUnit(rPullup, 'Ω') + '</strong></td></tr>';
+            html += '<tr><td>Standard value (E24)</td><td>' + AD.fmtUnit(rStd, 'Ω') + '</td></tr>';
+            html += '<tr><td>Highest frequency with the standard value</td><td>' + AD.fmtUnit(fMax, 'Hz') + '</td></tr>';
             html += '<tr><td>Power per side</td><td>' + AD.fmtUnit(Math.max(pLow, pHigh), 'W') + '</td></tr>';
             html += '</table>';
 
@@ -207,7 +214,7 @@
             if (vh > 12) {
                 html += '<li>For VH > 12V, ensure MOSFET Vds rating is adequate</li>';
             }
-            html += '<li>BSS138: Vds = 50V, suitable for most applications</li>';
+            html += '<li>BSS138: Vds = 50 V</li>';
             html += '<li>Add 100Ω series resistor for ESD protection</li>';
             html += '</ul>';
 
@@ -220,11 +227,12 @@
             {
                 id: 'ls1',
                 type: 'numeric',
-                question: 'For I2C at 400kHz with 50pF load, what is the maximum pull-up resistor value in kΩ?',
-                expected: 4,
-                tolerance: 1,
+                question: 'An I2C bus runs at 400 kHz with 50 pF of load. Its edges may take 300 ns from 30% to 70% of the supply. What is the largest pull-up resistor in kΩ?',
+                expected: 7.08,
+                tolerance: 0.03,
                 unit: 'kΩ',
-                hint: 'tr = 2.2 × R × C, and tr ≈ 0.35/f for reasonable rise time'
+                hint: 'From 30% to 70%, tr = 0.8473 × R × C.',
+                solution: 'R = 300 ns / (0.8473 × 50 pF) = 7.08 kΩ. A 6.8 kΩ resistor fits.'
             },
             {
                 id: 'ls2',

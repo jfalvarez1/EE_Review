@@ -203,22 +203,20 @@ if (!canvas) {
 node tools/test-lesson-canvases.js lessons/module-02/lesson-04.html
 ```
 
-Output interpretation:
+A lesson passes when no script throws, and when every canvas has an id, a line or shape, and a text:
 ```
-Canvas States:
-  int-canvas: OK (1295 operations)      ← PASS: Drawing occurred
-  diff-canvas: EMPTY (0 operations)     ← FAIL: No drawing
+PASS - lesson canvases: 1 canvases in 1 lessons are drawn and have a text, 0 problems.
 ```
+Each problem gets its own line above the result, for example `diff-canvas has no line or shape`.
 
 ### Test All Lessons
 ```bash
 node tools/test-all-canvases.js
 ```
 
-This will test all 181 lessons with canvases and report:
-- **PASS**: All canvases have drawing operations
-- **FAIL**: Some canvases are empty
-- **ERROR**: Script execution failed
+This runs the same check on every lesson with a canvas. It also plants seven faults and must refuse each of them. The full audit runs it too.
+
+It cannot tell whether a curve is right. A plot with axes and labels but no curve passes.
 
 ### Schematic Validation
 ```bash

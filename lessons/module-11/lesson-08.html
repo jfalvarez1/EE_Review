@@ -2,7 +2,7 @@
 <div class="lesson-content" data-module="11" data-lesson="8">
     <div class="card">
         <h2>Analog vs Digital Implementation Trade-offs</h2>
-        <p>Many signal processing functions can be implemented in either the analog or digital domain. Each approach has distinct advantages. Understanding when to use each—or a hybrid approach—is essential for optimal system design.</p>
+        <p>Many signal processing functions can be implemented in either the analog or digital domain. Each approach has distinct advantages.</p>
 
         <div class="kv">
             <div class="box">
@@ -17,7 +17,7 @@
             <div class="box">
                 <h4>Digital Advantages</h4>
                 <ul>
-                    <li><strong>Precision:</strong> No drift, exact coefficients</li>
+                    <li><strong>Precision:</strong> No drift. The number of bits sets the accuracy</li>
                     <li><strong>Flexibility:</strong> Software-configurable</li>
                     <li><strong>Noise immunity:</strong> Regenerative</li>
                     <li><strong>Complexity:</strong> Enables sophisticated algorithms</li>
@@ -57,7 +57,7 @@
         </div>
         <div id="fi-results" class="results"></div>
 
-        <p>A digital filter comes in two families. A finite impulse response (FIR) filter uses only its last inputs. An infinite impulse response (IIR) filter also feeds its own output back. <a href="#module-31/lesson-17">Lesson 31-17</a> explains both names.</p>
+        <p>A digital filter comes in two families. A finite impulse response (FIR) filter uses only its last inputs. Each stored input with its coefficient is one tap. An infinite impulse response (IIR) filter also feeds its own output back. <a href="#module-31/lesson-17">Lesson 31-17</a> explains both names.</p>
         <h4>Detailed Comparison</h4>
         <table class="data-table">
             <tr>
@@ -69,14 +69,14 @@
             <tr>
                 <td>Component count</td>
                 <td>2N (R+C per section)</td>
-                <td>~5N coefficients</td>
-                <td>10-100× taps</td>
+                <td>5 coefficients for each second-order section</td>
+                <td>One coefficient per tap. The comparison above takes 0.7 × order × fs/fc taps</td>
             </tr>
             <tr>
                 <td>Coefficient accuracy</td>
                 <td>1-5% (component tolerance)</td>
-                <td>Perfect (stored)</td>
-                <td>Perfect (stored)</td>
+                <td>Set by the number of bits that store it</td>
+                <td>Set by the number of bits that store it</td>
             </tr>
             <tr>
                 <td>Temperature drift</td>
@@ -86,9 +86,9 @@
             </tr>
             <tr>
                 <td>Latency</td>
-                <td>~0 (continuous)</td>
-                <td>N/fs seconds</td>
-                <td>(N/2)/fs seconds</td>
+                <td>Set by the cutoff</td>
+                <td>Set by the cutoff, close to the analog filter</td>
+                <td>(taps − 1)/2 samples</td>
             </tr>
             <tr>
                 <td>Power (at fc)</td>
@@ -103,6 +103,9 @@
                 <td>90-140 dB</td>
             </tr>
         </table>
+        <p><strong>IIR.</strong> An IIR filter can copy an analog filter. Take a slow signal, one far below the cutoff. The copy delays it by almost the same time as the analog filter, as long as the cutoff lies far below half the sample rate. Then the cutoff sets this delay, not the sample rate. For a fourth-order Butterworth low-pass the delay is 2.613/(2π × fc). With a cutoff closer to half the sample rate, the copy has a shorter delay than the analog filter.</p>
+        <p><strong>FIR.</strong> The FIR column holds for symmetric coefficients. An FIR filter needs more taps when the cutoff is low compared with the sample rate. The calculator takes 0.7 × order × fs/fc taps, which is a rough rule. With that many taps, a plain least-squares fit of the whole curve stays within 0.3 dB of the Butterworth curve up to the cutoff. This holds for orders 2 to 8 and a sample rate of at least 5 times the cutoff. A filter that only has to match up to the cutoff needs far fewer taps.</p>
+        <p><strong>Converters.</strong> They add their own delay. The calculator leaves it out.</p>
     </div>
 
     <div class="card">
@@ -153,17 +156,20 @@
             // Analog implementation
             const analogComponents = order * 2; // R + C per section
             const analogPower = 0.1e-3 * order; // ~100μW per section
-            const analogLatency = 1 / (2 * Math.PI * fc); // Group delay approximation
+            const shape = Math.sin(Math.PI / (2 * order)); // Butterworth low-pass
+            const analogLatency = 1 / (2 * Math.PI * fc * shape); // Delay of slow signals
 
             // Digital IIR
-            const iirCoeffs = order * 5; // 5 coefficients per biquad section
-            const iirLatency = order / fs;
-            const iirMIPS = order * fs * 10 / 1e6; // ~10 ops per sample per section
+            const sections = Math.ceil(order / 2);
+            const iirCoeffs = sections * 5; // 5 coefficients per second-order section
+            const possible = fc < fs / 2;
+            const iirLatency = possible ? 1 / (2 * fs * Math.tan(Math.PI * fc / fs) * shape) : NaN; // Bilinear transform
+            const iirMIPS = sections * fs * 10 / 1e6; // ~10 ops per sample per section
             const iirPower = iirMIPS * 0.5e-3; // ~0.5mW per MIPS
 
             // Digital FIR (equivalent steepness)
-            const firTaps = order * 20; // Rough approximation
-            const firLatency = (firTaps / 2) / fs;
+            const firTaps = Math.max(2, Math.round(0.7 * order * fs / fc)); // Copies the Butterworth curve within about 0.3 dB up to fc
+            const firLatency = (firTaps - 1) / 2 / fs;
             const firMIPS = firTaps * fs * 2 / 1e6;
             const firPower = firMIPS * 0.5e-3;
 
@@ -175,10 +181,14 @@
             html += '<table class="data-table">';
             html += '<tr><th>Parameter</th><th>Analog</th><th>Digital IIR</th><th>Digital FIR</th></tr>';
             html += '<tr><td>Components/Coefficients</td><td>' + analogComponents + ' (R+C)</td><td>' + iirCoeffs + '</td><td>' + firTaps + '</td></tr>';
-            html += '<tr><td>Latency</td><td>' + AD.fmtUnit(analogLatency, 's') + '</td><td>' + AD.fmtUnit(iirLatency, 's') + '</td><td>' + AD.fmtUnit(firLatency, 's') + '</td></tr>';
+            html += '<tr><td>Delay of slow signals</td><td>' + AD.fmtUnit(analogLatency, 's') + '</td><td>' + (possible ? AD.fmtUnit(iirLatency, 's') : 'Not possible') + '</td><td>' + (possible ? AD.fmtUnit(firLatency, 's') : 'Not possible') + '</td></tr>';
             html += '<tr><td>Power (est.)</td><td>' + AD.fmtUnit(analogPower, 'W') + '</td><td>' + AD.fmtUnit(iirPower, 'W') + '</td><td>' + AD.fmtUnit(firPower, 'W') + '</td></tr>';
             html += '<tr><td>Processing load</td><td>N/A</td><td>' + iirMIPS.toFixed(1) + ' MIPS</td><td>' + firMIPS.toFixed(1) + ' MIPS</td></tr>';
             html += '</table>';
+
+            if (!possible) {
+                html += '<p style="color:#e74c3c;">A digital filter needs a cutoff below half the sample rate. Raise the sample rate or lower the cutoff.</p>';
+            }
 
             html += '<h4>Digital Implementation Notes</h4>';
             html += '<ul>';
@@ -221,16 +231,17 @@
                 question: 'Which advantage does digital signal processing NOT have over analog?',
                 options: ['Lower latency', 'Better coefficient accuracy', 'Noise immunity', 'Reconfigurability'],
                 correct: 0,
-                hint: 'Digital processing adds latency from sampling and computation'
+                hint: 'The converters and the processor add their own delay'
             },
             {
                 id: 'ad3',
                 type: 'numeric',
-                question: 'A 4th-order IIR filter at 48kHz sample rate adds approximately how much latency (in microseconds)?',
-                expected: 83,
-                tolerance: 20,
+                question: 'A fourth-order Butterworth low-pass has its cutoff at 1 kHz. By how many microseconds does it delay a slow signal?',
+                expected: 416,
+                tolerance: 0.03,
                 unit: 'μs',
-                hint: 'Latency ≈ order / sample_rate'
+                hint: 'Delay = 2.613 / (2π × fc). The sample rate does not appear.',
+                solution: '2.613 / (2π × 1000 Hz) = 416 μs. An analog filter and an IIR copy of it give almost the same delay.'
             }
         ];
 

@@ -56,6 +56,7 @@
 
     <div class="card">
         <h3>PWM Calculator</h3>
+        <p>The calculator assumes a timer with a 16-bit counter. It counts 65,536 steps at most.</p>
         <div class="controls">
             <label>Timer clock: <input type="text" id="pwm-fclk" value="72M" style="width:70px;" min="1k" max="1G"> Hz</label>
             <label>PWM frequency: <input type="text" id="pwm-fpwm" value="20k" style="width:70px;"> Hz</label>
@@ -159,7 +160,9 @@
             // For given frequency and resolution
             const periodRequired = fclk / (fpwm * modeDiv);
             const prescalerIdeal = periodRequired / steps;
-            const prescaler = Math.max(1, Math.ceil(prescalerIdeal));
+            // Round down, so the timer keeps at least the steps that were asked for.
+            // A 16-bit counter holds 65,536 counts at most.
+            const prescaler = Math.max(1, Math.floor(prescalerIdeal), Math.ceil(periodRequired / 65536));
             // A timer needs at least one count per PWM period. Ask for a PWM
             // frequency at or above the timer clock and this rounds to zero,
             // which took the resolution to log2(0) = -Infinity and the achieved
@@ -182,14 +185,14 @@
             // Maximum resolution at given frequency
             // Floored at zero: a negative bit count is not a resolution, it is
             // the statement that this clock cannot make this frequency at all.
-            const maxBits = Math.max(0, Math.log2(fclk / (fpwm * modeDiv)));
+            const maxBits = Math.min(16, Math.max(0, Math.log2(fclk / (fpwm * modeDiv)))); // 16-bit counter
 
             let html = '<h4>Timer Configuration</h4>';
             html += '<table class="data-table">';
             html += '<tr><td>Timer clock</td><td>' + AD.fmtUnit(fclk, 'Hz') + '</td></tr>';
             html += '<tr><td>Mode</td><td>' + (mode === 'center' ? 'Center-aligned' : 'Edge-aligned') + '</td></tr>';
-            html += '<tr><td>Prescaler</td><td>' + prescaler + '</td></tr>';
-            html += '<tr><td>Period (ARR)</td><td>' + period + ' counts</td></tr>';
+            html += '<tr><td>Prescaler (divides the timer clock)</td><td>' + prescaler + '</td></tr>';
+            html += '<tr><td>' + (mode === 'center' ? 'Counts in each direction' : 'Counts per period') + '</td><td>' + period + ' counts</td></tr>';
             html += '</table>';
 
             html += '<h4>Achieved Performance</h4>';
@@ -201,7 +204,7 @@
 
             html += '<h4>Trade-off Limits</h4>';
             html += '<table class="data-table">';
-            html += '<tr><td>Max frequency at ' + bits + '-bit</td><td>' + AD.fmtUnit(maxFpwm, 'Hz') + '</td></tr>';
+            html += '<tr><td>Max frequency at ' + bits + '-bit</td><td>' + (bits > 16 ? 'Not possible with a 16-bit counter' : AD.fmtUnit(maxFpwm, 'Hz')) + '</td></tr>';
             html += '<tr><td>Max bits at ' + AD.fmtUnit(fpwm, 'Hz') + '</td><td>' + maxBits.toFixed(1) + ' bits</td></tr>';
             html += '</table>';
 

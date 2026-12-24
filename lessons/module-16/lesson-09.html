@@ -2,7 +2,8 @@
 <div class="lesson-content" data-module="16" data-lesson="9">
     <div class="card">
         <h2>Audio DAC Interface and Filtering</h2>
-        <p>Converting digital audio to analog requires proper DAC interfacing, anti-imaging filters, and I/V conversion. Understanding these elements is crucial for achieving high-fidelity audio reproduction.</p>
+        <p>Converting digital audio to analog requires proper DAC interfacing, anti-imaging filters, and I/V conversion.</p>
+        <p><a href="#module-17/lesson-12">Lesson 17-12</a> works out the resistor and the capacitor of the current-to-voltage stage.</p>
 
         <div class="kv">
             <div class="box">
@@ -99,7 +100,7 @@
         <h3>Audio DAC Calculator</h3>
         <div class="controls">
             <label>Sample Rate: <input type="text" id="dac-fs" value="44.1k" style="width:80px;"> Hz</label>
-            <label>DAC Output Current: <input type="text" id="dac-iout" value="2m" style="width:80px;"> A</label>
+            <label>DAC Output Current (RMS): <input type="text" id="dac-iout" value="2m" style="width:80px;"> A</label>
             <label>Desired Output Voltage: <input type="text" id="dac-vout" value="2" style="width:80px;"> Vrms</label>
             <button onclick="calculateDacInterface()">Calculate</button>
         </div>
@@ -127,22 +128,22 @@
                 <td>ES9038Q2M</td>
                 <td>32-bit</td>
                 <td>-120 dB</td>
-                <td>Current (4 mA)</td>
-                <td>High-end, differential</td>
+                <td>Current, 3.9 mA peak to peak per pin</td>
+                <td>Two pins per channel. The THD figure is for the DAC with an I/V stage behind it</td>
             </tr>
             <tr>
                 <td>AK4490</td>
                 <td>32-bit</td>
                 <td>-112 dB</td>
-                <td>Voltage (2.8 Vrms)</td>
-                <td>Velvet sound technology</td>
+                <td>Voltage, 2.0 Vrms between two pins</td>
+                <td>2.8 V peak to peak on each pin. No I/V stage needed</td>
             </tr>
             <tr>
                 <td>WM8741</td>
                 <td>24-bit</td>
-                <td>-102 dB</td>
-                <td>Current (2.4 mA)</td>
-                <td>Classic audiophile DAC</td>
+                <td>-100 dB (THD)</td>
+                <td>Voltage, 2.0 Vrms between two pins</td>
+                <td>No I/V stage needed</td>
             </tr>
         </table>
     </div>
@@ -155,6 +156,10 @@
     (function() {
         function calculateDacInterface() {
             const fs = AD.num('dac-fs');
+            if (fs <= 40e3) {
+                document.getElementById('dac-results').textContent = 'This sample rate cannot carry 20 kHz. Enter more than 40 kHz.';
+                return;
+            }
             const iout = AD.num('dac-iout');
             const voutDesired = AD.num('dac-vout');
 
@@ -164,10 +169,11 @@
             // Nyquist frequency
             const fnyquist = fs / 2;
 
-            // Suggested filter cutoff (above 20 kHz but below images)
-            const fcFilter = Math.min(fnyquist * 0.9, 50e3);
+            // One RC with its cutoff at 40 kHz costs 1 dB at 20 kHz. A lower cutoff would cost more.
+            const fcFilter = 40e3;
+            const image = fs - 20e3;
+            const lossDb = f => 10 * Math.log10(1 + (f / fcFilter) ** 2);
 
-            // For 2nd order filter, suggest RC values
             const rFilter = 1e3; // 1k suggested
             const cFilter = 1 / (2 * Math.PI * fcFilter * rFilter);
 
@@ -180,17 +186,17 @@
             html += '<h4>Reconstruction Filter</h4>';
             html += '<table class="data-table">';
             html += '<tr><td>Nyquist frequency</td><td>' + AD.fmtUnit(fnyquist, 'Hz') + '</td></tr>';
-            html += '<tr><td>Suggested filter cutoff</td><td>' + AD.fmtUnit(fcFilter, 'Hz') + '</td></tr>';
-            html += '<tr><td>First image starts at</td><td>' + AD.fmtUnit(fs - 20e3, 'Hz') + '</td></tr>';
+            html += '<tr><td>Cutoff of one RC, chosen for about 1 dB of loss at 20 kHz</td><td>' + AD.fmtUnit(fcFilter, 'Hz') + '</td></tr>';
+            html += '<tr><td>Loss at 20 kHz</td><td>' + lossDb(20e3).toFixed(2) + ' dB</td></tr>';
+            html += '<tr><td>First image starts at</td><td>' + AD.fmtUnit(image, 'Hz') + '</td></tr>';
+            html += '<tr><td>Loss at the first image</td><td>' + lossDb(image).toFixed(1) + ' dB</td></tr>';
             html += '</table>';
 
             html += '<h4>Simple RC Filter Components</h4>';
             html += '<p>R = ' + AD.fmtUnit(rFilter, 'Ω') + ', C = ' + AD.fmtUnit(cFilter, 'F') + '</p>';
-            html += '<p style="color:#e67e22;">Note: For better attenuation, use active 2nd or 4th order filter.</p>';
-
-            if (fs > 96e3) {
-                html += '<p style="color:#27ae60;">High sample rate - image rejection requirements are relaxed.</p>';
-            }
+            html += fs > 96e3
+                ? '<p>The first image lies far above 20 kHz here, so a simple analog filter can be enough.</p>'
+                : '<p style="color:#e67e22;">One RC removes too little of the first image. An audio DAC therefore raises the sample rate inside the chip with a digital filter. The images then lie far above 20 kHz, and a simple analog filter can be enough.</p>';
 
             document.getElementById('dac-results').innerHTML = html;
         }
