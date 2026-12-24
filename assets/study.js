@@ -419,9 +419,9 @@ function studyLinks(i){
  return workedCase(i)+more+extraFE(i)+(relatedFE[i]?.length?'<section class="apply17"><h3>Related course lessons</h3>'+relatedFE[i].map(chapter).join("")+'</section>':"");
 }
 // Mapped to the numbered areas and lettered objectives in the linked NCEES PDFs.
-// Each row is [skill, evidence type, scope or next step, course links, starter ID].
+// Each row is [skill, evidence type, scope or next step, course links, starter IDs].
 // One exercise can support several objectives. Never convert counts into a readiness score.
-const examChecked="2026-12-22";
+const examChecked="2026-12-23";
 const examTargets={
  "fe":{"name":"FE Electrical and Computer","short":"FE","effective":"July 2020","questions":110,"url":"https://ncees.org/wp-content/uploads/2022/09/FE-Electrical-and-Computer-CBT-specs.pdf","advice":"Start with math and circuit methods. Then work through logic design, networks and the computer topics. The FE quick checks sample each area once.",
   "groups":[
@@ -443,27 +443,27 @@ const examTargets={
    ["Professional decisions","4–6",[
     ["Ethics and disclosure","P","Decide what to do with an unverified test report. Review model rules separately.",["f3"],""],
     ["Intellectual property","P","Tell patents, copyright, trademarks and trade secrets apart and check filing dates after a public demo.",["10.15"],""],
-    ["Safe practice","P","Find a working distance from a radiation limit and the touch voltage of a faulted machine. Study electrical hazards. Add safety data sheets and the choice of protective equipment.",["27.34","27.14","27.19"],"dose"]
+    ["Safe practice","P","Find a working distance from a radiation limit and the touch voltage of a faulted machine. Study electrical hazards. Find the section of a safety data sheet that names the exposure limits and the protective equipment.",["27.34","27.14","27.19"],"dose","sds"]
    ]],
    ["Cost and risk","5–8",[
-    ["Discounting cash flows","P","Check present value and discounted recurring savings. Add unequal periods.",["f4"],""],
-    ["Cost estimates","P","Find the hours for the fourth unit of a product, then price labor and overhead. Compare lifetime volumes and cost drivers. Add cost ranges.",["11.3"],"learn"],
-    ["Project risk","P","Find the expected cost of a list of risks. Use failure and trade studies to build the list. Add a risk register with an owner for each risk.",["11.12","11.16"],"risk"],
+    ["Discounting cash flows","P","Check present value and discounted recurring savings. Discount savings that arrive at uneven times.",["f4"],"cash"],
+    ["Cost estimates","P","Find the hours for the fourth unit of a product, then price labor and overhead. Compare lifetime volumes and cost drivers. Give an estimate as a range.",["11.3"],"learn","range"],
+    ["Project risk","P","Find the expected cost of a list of risks. Use failure and trade studies to build the list. Check that each risk has a plan and one person who watches it.",["11.12","11.16"],"risk","register"],
     ["Economic decisions","P","Test the converter premium against savings. Extend to mutually exclusive projects.",["f4","11.3"],""]
    ]],
    ["Electrical materials","4–6",[
-    ["Carrier motion and junctions","P","Find drift and diffusion currents, then read the barrier and the empty region from a band diagram. Add tunneling problems.",["4.4","4.1","6.1"],""],
-    ["Electrical and magnetic properties","P","Scale conductor resistance. Add permeability and dielectric field applications.",["f5","29.2"],""],
+    ["Carrier motion and junctions","P","Find drift and diffusion currents, then read the barrier and the empty region from a band diagram. Find how fast tunneling falls with the thickness of a barrier.",["4.4","4.1","6.1"],"tunnel"],
+    ["Electrical and magnetic properties","P","Scale conductor resistance. Find the current that saturates a ring core (22.3, exercise 4), the field that an air gap can hold (31.11) and the field just inside glass (31.15).",["f5","29.2","22.3","31.11","31.15"],""],
     ["Thermal properties","P","Calculate a temperature rise. Extend to expansion mismatch and material selection.",["10.7","10.13"],""]
    ]],
    ["DC and sinusoidal networks","11–17",[
     ["Kirchhoff laws","P","Balance the currents at a shared node, then check the loop voltages.",["31.10"],"nodes"],
     ["Series and parallel equivalents","P","Check a voltage divider. Repeat with a finite parallel load.",["f6","5.5"],""],
     ["Equivalent sources","P","Replace two supplies with one source, then check the short-circuit current.",["31.10"],"source"],
-    ["Node and mesh methods","P","Solve one circuit with a node equation and with loop currents. Add dependent sources.",["31.10"],"nodes"],
+    ["Node and mesh methods","P","Solve one circuit with a node equation and with loop currents. Solve a node with a dependent source.",["31.10"],"nodes","depend"],
     ["Waveform quantities","P","Use RMS and phase. Integrate a piecewise waveform next.",["27.0","10.1"],""],
     ["Phasors","P","Compare current angle and real power. Construct the complex sum of two currents.",["27.0","27.1"],""],
-    ["Impedance","P","Predict reflections and matching. Add arbitrary series-parallel loads.",["21.1","21.6"],""]
+    ["Impedance","P","Predict reflections and matching. Reduce a load of series and parallel parts to one impedance.",["21.1","21.6"],"zmix"]
    ]],
    ["Linear response","5–8",[
     ["Transient and frequency response","P","Connect a time constant to bandwidth and settling.",["f7","3.3","8.5"],""],
@@ -477,17 +477,17 @@ const examTargets={
     ["Discrete filtering","P","Trace a recurrence and find where its poles make it unstable. Then find its frequency response from z.",["3.13","31.14"],"filter"]
    ]],
    ["Electronics","7–11",[
-    ["Discrete devices","P","Check operating point and small-signal gain. Add thyristor behavior.",["5.5","6.8","4.2"],""],
+    ["Discrete devices","P","Check operating point and small-signal gain. Turn a thyristor on with a pulse and see what turns it off.",["5.5","6.8","4.2","13.16"],""],
     ["Amplifier stages","P","Work common-emitter and differential gain problems.",["5.6","5.11"],""],
     ["Operational amplifiers","P","Calculate ideal gain and account for input errors.",["f9","1.2","1.5"],""],
     ["Instrumentation","P","Follow a sensor through conditioning and conversion.",["18.7","25.15"],""],
-    ["Power conversion","P","Test ripple and converter balances. Add controlled rectifier waveforms.",["13.2","12.6"],""]
+    ["Power conversion","P","Test ripple and converter balances. Find the average voltage of a thyristor bridge from its firing angle.",["13.2","12.6","13.16"],""]
    ]],
    ["Electrical power","8–12",[
     ["Real and reactive power","P","Convert line quantities to balanced three-phase power.",["f10","27.0","27.1"],""],
-    ["Distribution and transmission","P","Estimate feeder drop and explain voltage support. Add unbalanced losses.",["27.10","27.5"],""],
+    ["Distribution and transmission","P","Estimate feeder drop and explain voltage support. Find the extra loss of unequal phase currents.",["27.10","27.5","27.36"],""],
     ["Transformer behavior","P","Check impedance and winding connections. Extend to reflected load impedance.",["27.3"],""],
-    ["Motors and generators","P","Calculate induction motor slip and starting torque, then study generator dynamics. Add DC machine equations.",["27.25","27.6"],"slip"]
+    ["Motors and generators","P","Calculate induction motor slip and starting torque, then study generator dynamics. Find the current and the speed of a DC machine from its back voltage (back EMF).",["27.25","27.6","27.37"],"slip"]
    ]],
    ["Fields and waves","4–6",[
     ["Static electric and magnetic fields","P","Find the force between two currents, the field of simple charges and the voltage an air gap can hold.",["31.11"],""],
@@ -495,24 +495,24 @@ const examTargets={
     ["Transmission lines","P","Compute a reflection and relate it to a mismatch.",["f11","21.6"],""]
    ]],
    ["Feedback and control","6–9",[
-    ["Block reduction","P","Work a feedback loop. Add feedforward paths and nested diagrams.",["3.1","3.2"],""],
+    ["Block reduction","P","Work a feedback loop. Put a feedforward path beside it and reduce a diagram with several loops.",["3.1","3.2","3.14"],""],
     ["Bode response","P","Place poles and zeros and read crossover.",["3.3","3.4"],""],
     ["Stability","P","Check encirclements and pole motion with changing gain.",["3.9","3.10"],""],
-    ["Controller performance","P","Estimate error and overshoot. Add settling constraints and controller tuning.",["f12","3.4"],""]
+    ["Controller performance","P","Estimate error and overshoot. Find the natural frequency that a settling time demands.",["f12","3.4"],"settle"]
    ]],
    ["Communications","5–8",[
-    ["Modulation and detection","P","Find AM sidebands and relate them to multiplication. Add FM and PCM recovery.",["f13","2.13"],""],
+    ["Modulation and detection","P","Find AM sidebands and relate them to multiplication. Find the bandwidth of an FM signal and see how a receiver gets the sound back. Find the bit rate of voices sent as numbers (PCM).",["f13","2.13","21.16"],"pcm"],
     ["Fourier analysis","P","Find the harmonics of a pulse train and use transform pairs. Compare with measured spectra.",["31.13","22.5","22.6"],""],
     ["Multiplexing","P","Compute the bit rate of a time-division frame. Compare separation by frequency, time and code.",["21.13"],""],
     ["Digital signaling","P","See how noise turns into symbol errors, then compare the bits per symbol with the Shannon limit.",["21.13"],"qam"]
    ]],
    ["Computer networks","4–6",[
-    ["Ethernet switching and routing","P","Trace switch learning, then decide whether two addresses need a router. Add longest-prefix forwarding.",["f14","32.11"],""],
+    ["Ethernet switching and routing","P","Trace switch learning, then decide whether two addresses need a router. Forward a packet by the longest matching prefix.",["f14","32.11"],"prefix"],
     ["Network topology","P","Compare star, line, ring and mesh when one cable breaks.",["32.11"],"ring"],
     ["Network scope","P","Distinguish a local network, a wide-area link and an internetwork. Find the link that sets the pace.",["32.11"],"wan"],
     ["Protocol layers","P","Name the layer that makes a decision and count what each layer adds to a frame.",["32.11"],"layers"],
-    ["Detection and prevention","P","Separate traffic filtering from monitoring and find the share of alerts that are real. Add endpoint alerts.",["32.11"],"alerts"],
-    ["Security goals","P","Name the goal that an event breaks. Compare how an office and a plant rank the three goals. Add port scanning and penetration testing.",["32.11"],"goals"]
+    ["Detection and prevention","P","Separate traffic filtering from monitoring and find the share of alerts that are real. Find the traces of an attack that never show on the network.",["32.11"],"alerts","sensor"],
+    ["Security goals","P","Name the goal that an event breaks. Compare how an office and a plant rank the three goals. Keep a scan and a penetration test inside the written permission. Add vulnerability scans and tests of web sites from another source.",["32.11"],"goals","scope"]
    ]],
    ["Digital systems","8–12",[
     ["Radices and signed numbers","P","Decode a two’s complement register in binary and hexadecimal, then set its fractional precision.",["32.1"],"signed"],
@@ -525,9 +525,9 @@ const examTargets={
     ["Timing and hazards","P","Compute setup and hold margins with clock skew. Test a static hazard separately.",["32.8","f15","9.10","20.2"],""]
    ]],
    ["Computer systems","5–8",[
-    ["Processor operation","P","Follow a load instruction through the processor, split a constant across two instructions and set a peripheral timer. Add more addressing modes.",["32.21","32.22","timer"],""],
-    ["Memory and addressing","P","Count byte locations, then average the hit and miss times of a cache. Add storage devices.",["f16","32.13"],""],
-    ["Interfacing","P","Calculate GPIO load and bus timing. Add a memory-mapped register transaction.",["20.1","19.4"],""]
+    ["Processor operation","P","Follow a load instruction through the processor, split a constant across two instructions and set a peripheral timer. Compare three ways to find a number in memory: its full address, a register plus an offset and a distance from the program counter.",["32.21","32.22","timer"],"pcrel"],
+    ["Memory and addressing","P","Count byte locations, then average the hit and miss times of a cache. Find the time of a random read from a hard disk.",["f16","32.13"],"disk"],
+    ["Interfacing","P","Calculate GPIO load and bus timing. Change two bits of a device register.",["20.1","19.4","timer","32.19"],"mmio"]
    ]],
    ["Software for EE","4–6",[
     ["Algorithm cost","P","Count doubling-loop iterations, then scale a run time to ten times the data. Compare sorting costs next.",["f17","32.13"],""],
@@ -547,21 +547,21 @@ const examTargets={
     ["Surge protection","P","Compute arrester margin. Separate station insulation coordination from board surge tests.",["27.9","22.4"],""],
     ["Lighting","P","Find the mean light on a work plane, then count lights with the utilization and light loss factors.",["27.29"],"light"],
     ["Demand and energy","P","Tell interval demand from energy, then apply a ratchet, a power factor charge and the load, demand and diversity factors.",["27.30"],"demand"],
-    ["Grounding and bonding","P","Find the touch voltage and the body current of a faulted machine, and see why a ground rod alone is not enough. Study station ground grids. Add conductor sizes from the code.",["27.34","27.9","27.28"],""]
+    ["Grounding and bonding","P","Find the touch voltage and the body current of a faulted machine, and see why a ground rod alone is not enough. Study station ground grids. Find the breaker that sets the size of a shared grounding wire. The size tables of the code are not copied here.",["27.34","27.9","27.28"],"shared"]
    ]],
    ["Electrical safety","10–15",[
-    ["Installation rules","P","Check a solar string and a feeder conductor, then find each rule by section. Add breaker sizing.",["27.27"],""],
-    ["Classified areas","P","Check a fixture against the division and the ignition temperature. Add gas groups and dust.",["27.26"],""],
-    ["Special occupancies","P","Find the emergency system rules, keep that wiring separate and size a battery. Add health care and pools.",["27.27"],"battery"],
-    ["Shock and thermal hazards","P","Find the body current from a touch voltage and see why the time limit is not a safe time. Scale the heat of an arc with the clearing time. Add edition-specific questions.",["27.34","27.14","27.19"],"arc"]
+    ["Installation rules","P","Check a solar string and a feeder conductor, size a breaker for a load that stays on, then find each rule by section.",["27.27"],"breaker"],
+    ["Classified areas","P","Check a fixture against the division, the gas or dust group and the ignition temperature.",["27.26"],"gas"],
+    ["Special occupancies","P","Find the emergency system rules, keep that wiring separate and size a battery. Check the start of a hospital generator and measure the way to a pool. Then find both topics in the 2020 code.",["27.27"],"battery","start","cord"],
+    ["Shock and thermal hazards","P","Find the body current from a touch voltage and see why the time limit is not a safe time. Scale the heat of an arc with the clearing time. Find the distance to an overhead line. The exam supplies the 2021 edition of NFPA 70E, the US standard for electrical safety at work. Take the values for the exam from there.",["27.34","27.14","27.19"],"arc","line"]
    ]],
    ["Circuit calculations","10–15",[
-    ["Three-phase networks","P","Solve a balanced load. Find a voltage unbalance and the neutral current of harmonics. Add unequal loads.",["f10","27.1","27.32"],"unbal"],
+    ["Three-phase networks","P","Solve a balanced load. Find a voltage unbalance and the neutral current of harmonics. Find the neutral current of three unequal loads.",["f10","27.1","27.32","27.36"],"unbal"],
     ["Sequence networks","P","Calculate a ground fault. Compare line-to-line faults and grounding assumptions.",["27.4"],""],
     ["Per-unit quantities","P","Calculate base current, then move transformer impedance to a common base.",["27.1","27.3"],""],
     ["Phasor diagrams","P","Go from line-to-neutral to line-to-line voltages, then read voltages as distances in a diagram.",["27.31","27.0","27.3"],""],
     ["Single-phase AC","P","Resolve apparent power into real and reactive parts.",["27.0"],""],
-    ["DC network analysis","P","Solve node voltages and check them with loop currents. Add a dependent source.",["31.10"],"nodes"]
+    ["DC network analysis","P","Solve node voltages and check them with loop currents. Solve a node with a dependent source.",["31.10"],"nodes","depend"]
    ]],
    ["Conversion and control hardware","5–8",[
     ["Conversion and drives","P","Work DC conversion and inverter loss examples. Extend to grid inverter behavior and AC drives.",["13.2","26.1","27.22"],""],
@@ -612,12 +612,12 @@ const examTargets={
    ["Safety and reliability","5–8",[
     ["Failure limits","P","Check a transient against device ratings and protection limits.",["6.16","24.2"],""],
     ["Field exposure","P","Calculate the power density near an antenna and add the shares of several transmitters. EMC limits answer a different question.",["21.15"],""],
-    ["Electrical protection","P","Find the creepage that decides an isolation barrier. Study insulation and measurement categories. Add a review of clearance and surge.",["29.4","27.19"],"creep"],
+    ["Electrical protection","P","Find the creepage that decides an isolation barrier. Study insulation and measurement categories. Find a clearance from the surge voltage and follow a surge to its return path.",["29.4","27.19","22.4"],"creep"],
     ["Reliability","P","Use failure rates and tolerances. Find what three voting units gain. Add repairable systems.",["11.12","11.15"],"tmr"]
    ]],
    ["Signal processing","5–8",[
     ["Sampling","P","Locate folded frequency and calculate prefilter rejection.",["f8","17.9"],""],
-    ["Transforms","P","Convert between Fourier, Laplace and z, then turn an analog filter into code. Add the discrete Fourier transform.",["31.14","31.13","31.12","3.3"],""],
+    ["Transforms","P","Convert between Fourier, Laplace and z, then turn an analog filter into code. Find the frequency spacing of a discrete Fourier transform and see what happens to a tone between two of its frequencies.",["31.14","31.13","31.12","3.3","31.16"],""],
     ["Conversion","P","Calculate converter resolution and quantization limits.",["17.1","17.2"],""],
     ["Digital and analog filtering","P","Step through a recursive filter, then compare it with an analog design.",["3.13","2.3"],"filter"],
     ["Signal chain design","P","Budget bandwidth and acquisition. Add a multirate design case.",["17.9","26.6"],""]
@@ -650,15 +650,15 @@ const examTargets={
     ["Dissipation","P","Translate loss into a temperature rise and test assumptions.",["10.7","6.17"],""]
    ]],
    ["Feedback systems","8–12",[
-    ["Signal paths","P","Reduce feedback and check signs. Add a multi-loop signal-flow graph.",["3.1","3.2"],""],
+    ["Signal paths","P","Reduce feedback and check signs. Reduce a signal-flow graph with three loops.",["3.1","3.2","3.14"],""],
     ["Characteristic roots","P","Relate the closed-loop equation to the locus of poles.",["3.10"],""],
     ["Frequency-domain control","P","Check margins and crossover for a loop.",["3.3","3.4"],""],
     ["Time response","P","Estimate overshoot from damping and compare settling.",["3.4","11.7"],""],
     ["Stability tests","P","Practice Nyquist and root locus. Add transport delay and polynomial tests.",["3.9","3.10"],""],
-    ["Digital control","P","Turn sampling delay into lost phase margin and find when a loop leaves the unit circle. Add discrete compensation.",["3.13","13.14","26.8"],""]
+    ["Digital control","P","Turn sampling delay into lost phase margin and find when a loop leaves the unit circle. Write a controller as a difference equation and stop its integrator from winding up.",["3.13","13.14","26.8","31.14"],""]
    ]],
    ["Modulation","4–6",[
-    ["Analog modulation","P","Calculate AM sidebands. Add FM deviation and phase modulation.",["f13","2.13"],""],
+    ["Analog modulation","P","Calculate AM sidebands. Find the bandwidth of an FM signal and of a phase-modulated one.",["f13","2.13","21.16"],""],
     ["Digital modulation","P","Count bits per symbol and relate noise to symbol errors. Add phase decisions.",["21.13"],"qam"]
    ]],
    ["Noise and interference","4–6",[
@@ -667,7 +667,7 @@ const examTargets={
     ["Error control","P","Repair one flipped bit, then use the distance to separate detection from correction.",["32.12"],"code"]
    ]],
    ["Communication systems","4–6",[
-    ["Wired channels","P","Work line and channel budgets. Add end-to-end throughput.",["20.5","30.5"],""],
+    ["Wired channels","P","Work line and channel budgets. Find how long a file takes over the slowest link of a path.",["20.5","30.5","32.11"],"wan"],
     ["Wireless channels","P","Check receiver architecture and antenna length. Add fading statistics.",["21.10","21.11"],""],
     ["Channel access","P","Size a time-slot frame and compare it with frequency and code sharing. Add contention and wavelength sharing.",["21.13"],""],
     ["Traffic capacity","P","Turn call arrivals into offered load and a blocking probability. Add queue delay.",["21.13"],"erlang"]
@@ -683,9 +683,9 @@ const examTargets={
     ["Compression","P","Find the average length of a prefix code and compare it with the entropy.",["32.12"],""]
    ]],
    ["Computer architecture","12–18",[
-    ["Processor organization","P","Follow a load instruction through registers, adder and memory, and split a constant across two instructions. Trace a register write. Add buses and power states.",["32.21","32.22","timer","19.4"],""],
-    ["Embedded interfaces","P","Program a peripheral and budget interface timing. Add recovery from faults.",["timer","20.1"],""],
-    ["System architecture","P","Find the yearly downtime of a service with one doubled part. Start with platform power and reliability. Add distributed processing.",["25.5","11.12"],"avail"],
+    ["Processor organization","P","Follow a load instruction through registers, adder and memory, and split a constant across two instructions. Trace a register write. Follow who drives a shared bus and budget the current of a sleep state.",["32.21","32.22","timer","19.4","20.11","18.1"],""],
+    ["Embedded interfaces","P","Program a peripheral and budget interface timing. Recover from a hung program, a sagging supply and a stuck bus.",["timer","20.1","9.12","23.3","20.13"],""],
+    ["System architecture","P","Find the yearly downtime of a service with one doubled part. Start with platform power and reliability. Find how far extra processors can speed up one job. Add distributed systems, such as cloud services.",["25.5","11.12","32.17"],"avail"],
     ["Memory hierarchy","P","Average the hit and miss times and see why loop order matters. Add mapping, translation and redundant storage.",["32.13"],"cache"],
     ["Execution performance","P","Compute a run time from an instruction mix, then find the limit of extra cores.",["32.17"],"cpi"]
    ]],
@@ -697,9 +697,9 @@ const examTargets={
     ["Firmware","P","Read the reset vector, divide the RAM and hand over from a bootloader. Configure a peripheral and study watchdogs. Add how a PC starts with BIOS or UEFI.",["32.22","timer","9.12"],""]
    ]],
    ["Software development","8–12",[
-    ["Design methods","P","Find how likely it is that a design with three voting channels works. Relate a requirement to state behavior. Add software architecture.",["11.16","15.6"],"tmr"],
+    ["Design methods","P","Find how likely it is that a design with three voting channels works. Relate a requirement to state behavior. Add software architecture.",["11.16","15.6","32.7"],"tmr"],
     ["Software quality","P","Choose the tests to repeat after a change and see what a coverage score can miss. Use fault isolation and acceptance evidence. Add software reviews.",["32.24","24.10","27.24"],"regress"],
-    ["Algorithms and synchronization","P","Trace a loop and share a ring buffer with an interrupt. Add protocols and synchronization invariants.",["f17","32.16"],""],
+    ["Algorithms and synchronization","P","Trace a loop and share a ring buffer with an interrupt. Hand data across two clocks and keep the order of steps that makes a shared buffer safe.",["f17","32.16","9.10"],""],
     ["Development tools","P","Read a size report, walk down a call stack and judge a static analysis warning.",["32.18"],""],
     ["Machine learning","P","Read a confusion matrix, choose a threshold and split the data. Find the memory, time and power of a network on a small chip.",["32.15","32.20"],""]
    ]],
@@ -720,7 +720,7 @@ const examTargets={
     ["Timing and synchronization","P","Compute setup and hold with skew, then choose a clock crossing method. Extend to handshake latency.",["32.8","9.10","f15","20.2"],""]
    ]],
    ["Networked systems","11–17",[
-    ["Network engineering","P","Trace switching, read a prefix and find the payload rate. Add architecture, redundancy and test planning.",["32.11","f14","27.24"],""],
+    ["Network engineering","P","Trace switching, read a prefix and find the payload rate. Find what one broken cable cuts off and how long a file takes over the slowest link. Add a design and a test plan for a complete network.",["32.11","f14","27.24"],"ring","wan"],
     ["Defensive system design","P","Separate a plant network, limit access, watch it and plan recovery. Find how long a guessing attack takes.",["32.11"],"lockout"]
    ]],
    ["Quality processes","7–11",[
@@ -732,6 +732,12 @@ const examTargets={
 };
 // Each original problem is [title, question, unit, answer, absolute tolerance, hint, solution, source, URL].
 const examProblems={
+ "shared":["Size a shared grounding wire","Three circuits run in one metal pipe. Their breakers are rated 20 A, 60 A and 100 A. One equipment grounding conductor serves all three. This is the wire that connects the metal cases back to the source. The electrical code has a table that gives its size for each breaker rating. Which rating do you look up?","A",100,0,"Suppose that a fault happens on the circuit that needs the most current to open its breaker.","100 A, the largest of the three. A fault can happen on any of the circuits, so the shared wire must carry enough current to open the largest breaker. Do not add the ratings to 180 A. If the live wires are made thicker because of voltage drop, this wire must grow with them. The wire to the ground rods follows another rule. Its size comes from the supply conductors and not from a breaker. The handbook linked below uses the 2008 National Electrical Code. The PE Power exam supplies the 2020 edition, so take the table from there.","US Department of Energy · Electrical safety handbook, section 5.10","https://www.energy.gov/sites/default/files/2026-04/DOE-HDBK-1092-2013.pdf#page=52"],
+ "breaker":["Choose a breaker for a load that stays on","A cable feeds a panel with 40 A of lighting that stays on all day and 20 A of tools that run for a few minutes at a time. You can buy breakers of 50, 60, 70 and 80 A. They are ordinary breakers. None is listed to carry 100% of its rating for hours. What is the smallest breaker that fits this load?","A",70,0,"A load that runs for 3 hours or more counts with an extra 25%.","1.25 × 40 + 20 = 70 A, so the 70 A breaker just fits. The plain sum is 60 A, but a 60 A breaker is too small. An ordinary breaker may carry a load for hours only up to 80% of its rating. So each ampere of lighting takes up 1 / 0.80 = 1.25 A of the rating. The tools count as they are. Adding 25% to them as well gives 75 A and a larger breaker than you need. If the breaker and its enclosure are listed together for 100%, you may use the plain sum. The breaker must also protect the wire, which is a separate check. The paper linked below uses the 2014 National Electrical Code and prints section 240.20(A). Other papers number this rule differently, so find the section in the 2020 edition.","ABB · Breakers rated 80% and 100%","https://library.e.abb.com/public/dfd81f0d5f1f4f09b89a42b4b67d1fc4/61914333_circuit_breaker_ratings3-5.pdf"],
+ "gas":["Match the gas group","A room is Class I, Division 1. This means that enough flammable gas or vapor to ignite can be there during normal operation. Here it is acetaldehyde vapor. It belongs to Group C and ignites at 175 °C. Five fixtures are in stock, all approved for Division 1. Each mark gives the class, the groups and the hottest temperature that the fixture can reach. P: Class I, Group D, 135 °C. Q: Class I, Groups C and D, 180 °C. R: Class I, Groups C and D, 165 °C. S: Class I, Groups B, C and D, 135 °C. T: Class II, Groups E, F and G, 120 °C. How many of the five may be used here?","fixtures",2,0,"Check three things for each fixture: the class, the group letter and the marked temperature.","Two, R and S. P is cool enough but not approved for Group C. Q can reach 180 °C, which is hotter than the ignition temperature. T is made for dust and not for gas. Each letter stands for materials that explode in a similar way. Typical gases are acetylene for A, hydrogen for B, ethylene for C and propane for D. For dust, E is metal, F is coal and G is grain. The marked temperature holds for a room of up to 40 °C. The temperature rule comes from OSHA 1910.307. The UL guide is from 2013 and names no edition of the code.","UL · Hazardous locations, groups and temperature codes","https://code-authorities.ul.com/wp-content/uploads/sites/2/2015/01/UL-Hazloc-binder-insert-2013-online.pdf"],
+ "start":["Power back in ten seconds","In a hospital, the backup generator must be able to supply the most important circuits within 10 seconds. After the power fails, the controller waits 3.0 s, in case the power comes right back. The generator then needs 4.5 s to start and reach its voltage. The transfer switch, which moves the circuits over to it, takes another 1.8 s. How many of the 10 seconds are left?","s",0.7,0.005,"The three steps happen one after the other.","3.0 + 4.5 + 1.8 = 9.3 s, and 10 − 9.3 = 0.7 s is left. That is not much. A cold engine or a weak starter battery can use it up. So the generator is tested under load about once a month. If you leave out the wait of the controller, you get 3.7 s, which is wrong. The most important circuits are the life safety branch, such as exit signs and alarms, and the critical branch, such as light and outlets for patient care. The 10 seconds come from a 2012 standard for health care buildings, as a US government inspection form quotes it. The PE Power exam does not supply that standard. It supplies the 2020 National Electrical Code, so look there for hospitals.","CMS · Fire safety survey form, item K918","https://www.cms.gov/Medicare/CMS-Forms/CMS-Forms/downloads/cms2786R.pdf#page=42"],
+ "cord":["Measure the way to the pool","A US workplace rule sets the smallest distance between an outlet and a swimming pool. An outlet is 15 ft from a pool in a straight line, but a solid wall stands between them. The cord of a lamp would have to run 12 ft to the end of the wall and then 9 ft to the pool. Which distance do you compare with the rule?","ft",21,0.05,"Think of the way that a cord could really take.","21 ft. The rule counts the shortest path of a cord that does not go through a wall, a floor or a ceiling: 12 + 9 = 21 ft. The straight 15 ft does not count, because no lamp can reach the water that way. Under this rule, an ordinary outlet must be at least 10 ft from the pool. Outlets near the pool also need a GFCI, a device that switches off when a small current leaks away. The PE Power exam supplies the 2020 National Electrical Code and not this rule. A 2019 checklist for pool inspections already gives a shorter distance for some outlets. So look the distance up in the code, and do not learn the 10 ft for the exam.","OSHA 1910.306 · Swimming pools, paragraph (j)","https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.306"],
+ "line":["How far from the overhead line?","An overhead line has 138 kV between any two of its three wires. A painter without electrical training works nearby on a ladder. The US workplace rule asks for 10 ft at up to 50 kV to ground. It adds 4 inches for every 10 kV above that. The distance counts from the painter and from the longest thing that the painter can touch, such as a pole or the ladder. What is the smallest distance that the rule allows? Round to one decimal place.","ft",11,0.051,"The rule uses the voltage to ground. For three phases, divide the voltage between two wires by √3.","138 / √3 = 79.7 kV to ground. That is 29.7 kV above 50, so the rule adds 2.97 × 4 = 11.9 in. The distance is 10 ft 11.9 in, or 11.0 ft. With 138 kV instead of 79.7 kV you would get 12.9 ft. This is arithmetic practice and not permission to work near a line. The same rule first asks for the line to be switched off and grounded, or for other protection, before any work starts. A pole without an insulating rating counts as part of the painter, even if it is made of wood. The rule for cranes asks for more distance. The PE Power exam supplies NFPA 70E, edition 2021, and not this rule. That standard has its own tables.","OSHA 1910.333 · Overhead lines, paragraph (c)(3)","https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.333"],
  "count":["Pairwise validation","A test rack has eight distinct boards. A test compares two different boards at a time. How many runs cover every unordered pair once?","runs",28,0,"Count the ordered pairs, then ask how many times you counted the same comparison.","There are 8 choices for the first board and 7 for the second. Swapping the boards gives the same comparison, so 8 × 7 / 2 = 28 runs. If each board could play a different role, such as sender and receiver, there would be 56 ordered tests.","MIT · Counting","https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/d9b5409a84567a002ebecf3b188dd2c7_MITRES_6_012S18_L04.pdf#page=5"],
  "retry":["Retest a failing device","Each measurement has a 5% chance of a false failure. A good unit is rejected only if two independent measurements both fail. What percentage of good units are rejected?","%",0.25,0.0001,"Convert percentages to fractions before multiplying. Check that the second error is independent.","The probability is 0.05 × 0.05 = 0.0025. Multiplying by 100 gives 0.25%. A persistent fixture offset can affect both readings, so independence needs evidence before applying this model to test data.","MIT · Independence","https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/b252f66a64dfdfeba5387696f78c1039_MITRES_6_012S18_L03AS.pdf#page=7"],
  "nodes":["Solve two coupled nodes","A 14 V source feeds A through 1 kΩ. A also connects to ground through 1 kΩ and to B through 1 kΩ. B connects to ground through 2 kΩ. All voltages use that same ground. What is the voltage at B?","V",4,0.001,"Sum currents leaving each node. In volts and kilohms the equations give milliamps.","At A, (A − 14) + A + (A − B) = 0. At B, (B − A) + B/2 = 0. The second equation gives A = 1.5B. Substituting into 3A − B = 14 gives B = 4 V and A = 6 V. The source supplies 8 mA, split into 6 mA and 2 mA.","MIT · Node and mesh methods","https://ocw.mit.edu/courses/6-071j-introduction-to-electronics-signals-and-measurement-spring-2006/9d19116cbabeada1c98004a4367a0ee0_nodal_mesh_methd.pdf#page=1"],
@@ -772,7 +778,22 @@ const examProblems={
  "tmr":["Let three channels vote","A controller has three equal channels that do the same work, and a voter that takes the majority. It works as long as at least two channels work. Each channel lasts the whole mission with a probability of 0.90. They fail independently, and the voter never fails. How likely is it that the controller works, in percent? Round to one decimal place.","%",97.2,0.051,"Add the chance that all three work and the chance that exactly two work.","All three work: 0.9³ = 0.729. Exactly two work: any of the three can be the one that fails, so 3 × 0.9² × 0.1 = 0.243. The sum is 0.972, or 97.2%. Voting helps only if one channel is better than 0.5. With 0.4 for each channel the result would be 35.2%, worse than one channel alone. Voting does not help when all three have the same fault, such as the same software error.","University of Illinois ECE 313 · Lecture 8","https://courses.grainger.illinois.edu/ece313/fa1999MW/Lectures/lec8.pdf"],
  "regress":["Which tests must run again?","A change touches three modules, which are parts of a program. 18 tests reach module A, 12 reach B and 9 reach C. Of these, 5 reach both A and B, 3 reach both A and C, and 2 reach both B and C. One test reaches all three and is part of all these numbers. You run each test that reaches a changed module, and no test runs twice. How many tests is that?","tests",30,0,"Add the three numbers. Which tests did you count twice?","18 + 12 + 9 = 39 counts some tests twice. Subtract the pairs: 39 − (5 + 3 + 2) = 29. The test that reaches all three was added three times and taken away three times, so add it once: 30 tests. Such a repeat after a change is called regression testing. The list of which test reaches which module can be wrong. So run all tests before a release if you can. Tests of safety functions run again after every change.","NASA Software Engineering Handbook · Regression testing","https://swehb.nasa.gov/spaces/SWEHBVD/pages/102695526/SWE-191+-+Software+Regression+Testing"],
  "budget":["Does the data arrive in time?","A sensor and a logic chip share a clock of 100 MHz. The sensor sends new data at most 5.5 ns after a clock edge. The trace on the board takes 1.2 ns. The logic chip needs the data 2.0 ns before the next clock edge. The clock may reach the logic chip up to 0.3 ns earlier than the sensor. How much time is left over?","ns",1,0.006,"Start with one clock period. Subtract everything that uses up time.","One period is 10 ns. 10 − 5.5 − 1.2 − 2.0 − 0.3 = 1.0 ns is left over. This rest is called slack. At 125 MHz the period is only 8 ns, and the slack would be −1.0 ns, so the data would come too late. The numbers come from three people: the maker of the sensor, the designer of the board and the designer of the chip. Write them in one shared budget. The data must also stay for a short time after the edge. This hold time needs its own check with the shortest delays.","MathWorks · Synchronous interface timing","https://www.mathworks.com/help/signal-integrity/ug/synchronous-interface-timing.html"],
- "matrix":["Make a test plan smaller","A test plan for a relay has five factors with two settings each: supply voltage, temperature, load, firmware version and cable length. It tries every combination, and each run takes 20 minutes. A review shows that the cable length cannot change the result, so it stays fixed. How many hours does that save? Round to two decimal places.","hours",5.33,0.006,"Each factor with two settings doubles the number of runs.","Five factors need 2⁵ = 32 runs, and four need 2⁴ = 16. The review saves 16 runs of 20 minutes. That is 320 minutes, or 5.33 hours. For five or more factors, the US standards institute NIST advises a plan that tries only a chosen part of the combinations. Such a plan can miss a fault that needs one special combination. Hold the review before you book the lab, and write down why the cable length does not matter.","NIST Engineering Statistics Handbook · Full factorial designs","https://www.itl.nist.gov/div898/handbook/pri/section3/pri333.htm"]
+ "matrix":["Make a test plan smaller","A test plan for a relay has five factors with two settings each: supply voltage, temperature, load, firmware version and cable length. It tries every combination, and each run takes 20 minutes. A review shows that the cable length cannot change the result, so it stays fixed. How many hours does that save? Round to two decimal places.","hours",5.33,0.006,"Each factor with two settings doubles the number of runs.","Five factors need 2⁵ = 32 runs, and four need 2⁴ = 16. The review saves 16 runs of 20 minutes. That is 320 minutes, or 5.33 hours. For five or more factors, the US standards institute NIST advises a plan that tries only a chosen part of the combinations. Such a plan can miss a fault that needs one special combination. Hold the review before you book the lab, and write down why the cable length does not matter.","NIST Engineering Statistics Handbook · Full factorial designs","https://www.itl.nist.gov/div898/handbook/pri/section3/pri333.htm"],
+ "sds":["Find it on the safety data sheet","A safety data sheet describes one chemical in 16 numbered sections, always in the same order. You will clean circuit boards with a solvent. You want to know the exposure limits and which protective equipment the maker names. Which section holds both? Give its number.","section",8,0,"Section 4 is first aid, section 5 is fire and section 6 is spills. Handling and storage comes next. Exposure controls follow right after that.","Section 8, exposure controls and personal protection. It lists the exposure limits, then controls such as ventilation, then the protective equipment. The equipment comes last for a reason. The US safety institute NIOSH ranks five kinds of control: remove the hazard, replace it, use engineering controls such as ventilation, set rules for the work, and last protective equipment. Gloves and goggles only help when they are worn correctly every time. So first ask whether a safer product or better ventilation solves the problem.","OSHA · Safety data sheets, 29 CFR 1910.1200 Appendix D","https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.1200AppD"],
+ "cash":["Savings that come at uneven times","A new drive saves $4,000 at the end of year 1 and $6,000 at the end of year 2. In year 3 it is rebuilt and saves nothing. At the end of year 4 it saves $5,000. The interest rate is 8% per year. What are these savings worth today, in thousands of dollars? Round to two decimal places.","thousand $",12.52,0.006,"Discount each amount by itself. The exponent is the year in which it arrives.","4,000/1.08 = 3,704. 6,000/1.08² = 5,144. 5,000/1.08⁴ = 3,675. Year 3 adds nothing, but the last amount still waits four years. With the exponent 3 you would get 12.82 thousand. The sum is $12,523, or 12.52 thousand. The formula for equal yearly amounts does not fit here, because the amounts differ and one year is empty.","OpenStax · Principles of Finance, 9.1 Timing of cash flows","https://openstax.org/books/principles-finance/pages/9-1-timing-of-cash-flows"],
+ "range":["Give the estimate as a range","An estimate for a control panel has $22,000 of material and 400 hours of labor at $95 per hour. The labor hours are the uncertain part. They may be as low as 340 or as high as 520. What is the high end of the estimate, in thousands of dollars?","thousand $",71.4,0.05,"Keep the material fixed. Put the largest number of hours into the same sum.","The base estimate is 22,000 + 400 × 95 = $60,000. With 340 hours it is $54,300 and with 520 hours it is $71,400. So the estimate is 60 thousand, with a range from 54.3 to 71.4 thousand. If you scale the whole sum by 520/400, you get 78 thousand. That is wrong, because the material does not grow with the hours. The range is not even: 5.7 thousand below and 11.4 thousand above. An estimate without its range hides that.","US Department of Energy · Cost Estimate Development Handbook, sensitivity analysis","https://www.energy.gov/sites/default/files/2024-08/Cost%20Estimating%20Handbook_Rev2_Sept_2023.pdf"],
+ "register":["Find the holes in a risk list","A project keeps a list of its risks. Each entry needs four things: a chance, a cost, a plan and the name of one person who watches it. (1) The transformer arrives late: 30%, $80,000, order early, Kim. (2) The customer test fails: 10%, $250,000, test at our own site first, the whole team. (3) Cable trays are in the way: 50%, $24,000, no plan yet, Ana. (4) Copper gets more expensive: 40%, $30,000, agree on the price now, Omar. (5) The permit comes late: 20%, cost unknown, ask the city in May, Lee. How many entries are incomplete?","entries",3,0,"Check all four things in each entry. Who exactly watches the risk?","Three. Entry 2 names the whole team. When everybody watches a risk, often nobody does. Entry 3 has no plan. Entry 5 has no cost, so nobody can add it to the expected cost of the project. Such a list is called a risk register. The guide below puts the chance, the effect and the action into it. This exercise adds one name for each risk, so that somebody acts when the risk becomes real.","US Government Accountability Office · Cost estimating guide, page 142","https://www.gao.gov/assets/d20195G.pdf"],
+ "pcrel":["Find the number after the move","A program holds a number at address 148, close to its own code. Three load instructions read it. The first holds the full address 148. The second adds 8 to a register that the program sets to 140. The third sits at address 100 and adds 48 to its own address. Now the whole program, with the number, is copied to a place 500 addresses higher. Nothing in it is changed. From which address does the third load read now?","address",648,0,"The third load has moved too. Where does it sit now?","The third load now sits at address 600 and reads 600 + 48 = 648. That is the copy of the number. The first two still read address 148, the old place, because the numbers in them did not change. So code that counts from its own address can run anywhere in memory. The processor keeps the address of the instruction in the program counter (PC), so this is called PC-relative addressing. A RISC-V processor uses two instructions for it. The first adds the large part of the distance to the value of the PC and puts the sum into a register. The second adds the small rest and loads from there.","RISC-V · Unprivileged specification, base integer instructions (AUIPC)","https://docs.riscv.org/reference/isa/v20260120/unpriv/rv32.html"],
+ "tunnel":["A thicker barrier lets less through","An electron meets an oxide layer. It does not have enough energy to climb over it, but it can still tunnel through. For a barrier that lets very little through, the chance falls with the thickness L as e to the power −2βL. For this layer β is 5.12 per nanometer. The layer is made 0.1 nm thicker. By what factor is the chance multiplied? You do not need the old thickness. Round to two decimal places.","times",0.36,0.006,"Divide the new chance by the old one. Which part of the exponent is left?","Divide the new chance by the old one. The old thickness cancels, and only the extra 0.1 nm stays in the exponent: e^(−2 × 5.12 × 0.1) = e^(−1.024) = 0.36. If you forget the 2, you get 0.60. One tenth of a nanometer is less than the width of a silicon atom, and it removes almost two thirds of the current. β grows with the square root of the energy that the electron lacks. For 1 eV it is 5.12 per nanometer.","OpenStax · University Physics volume 3, 7.6 Quantum tunneling","https://openstax.org/books/university-physics-volume-3/pages/7-6-the-quantum-tunneling-of-particles-through-potential-barriers"],
+ "depend":["A source that follows a current","A 3 V source feeds node A through 2 kΩ. Call the current through this resistor i. It flows toward A. A second source pushes a current of 3 × i into node A. It is a dependent source: its current follows i. From A a resistor of 1 kΩ leads to ground. What is the voltage at A?","V",2,0.005,"Write the node equation as usual. Then express i by the voltage at A.","Let v be the voltage at A. The currents into A are i and 3i, so 4i flows through the 1 kΩ: v = 4i × 1 kΩ. The 2 kΩ resistor gives i = (3 − v) / 2 kΩ. Put this into the first equation: v = 2 × (3 − v) = 6 − 2v. So 3v = 6 and v = 2 V. Check: i = 0.5 mA, the dependent source adds 1.5 mA, and 2 mA through 1 kΩ gives 2 V. If you count only 3i and forget i itself, you get 1.8 V. Without the dependent source the divider would give 1 V. A dependent source needs no new rule. It adds one more equation, the one that says what it follows.","MIT OpenCourseWare 6.071 · Dependent sources","https://ocw.mit.edu/courses/6-071j-introduction-to-electronics-signals-and-measurement-spring-2006/6368191df1e351ef3d3677ee0312fefc_06_dep_source1.pdf"],
+ "zmix":["A load in series and in parallel","A load is a 30 Ω resistor in series with a pair in parallel. The pair is a 40 Ω resistor and a coil with a reactance of 40 Ω. What is the magnitude of the impedance of the whole load, in ohms? Round to one decimal place.","Ω",53.9,0.06,"Reduce the pair first, as a complex number. Then add the 30 Ω and find the magnitude.","The pair: 40 × j40 / (40 + j40). Multiply top and bottom by 40 − j40. This gives (64,000 + j64,000) / 3,200 = 20 + j20 Ω. Add the series resistor: 50 + j20 Ω. Its magnitude is √(50² + 20²) = 53.9 Ω at an angle of 21.8°. The pair alone has a magnitude of 28.3 Ω. If you add the magnitudes, you get 30 + 28.3 = 58.3 Ω. That is wrong, because the two parts have different angles.","LibreTexts · Fiore, AC Electrical Circuit Analysis, chapter 4","https://eng.libretexts.org/Bookshelves/Electrical_Engineering/Electronics/AC_Electrical_Circuit_Analysis:_A_Practical_Approach_(Fiore)/04:_Series-Parallel_RLC_Circuits"],
+ "settle":["Fast enough to settle","A position loop behaves like a second-order system with a damping ratio of 0.6. After a step it must stay within 2% of its final value from 0.5 s on. Use the estimate that the settling time is 4 divided by (damping ratio × natural frequency). Which natural frequency gives a settling time of 0.5 s, in rad/s? Round to one decimal place.","rad/s",13.3,0.06,"Solve the estimate for the natural frequency.","4 / (0.6 × 0.5 s) = 13.3 rad/s. By this estimate the loop needs at least this much. If you leave out the damping ratio, you get 8 rad/s, which is too slow. The damping ratio alone sets the overshoot, here 9.5%. Damping ratio times natural frequency sets how fast the loop settles. Here the estimate is on the safe side. The exact response settles in 0.45 s. At a damping ratio of 0.7 the estimate is about 4% too short, so check the real curve.","University of Washington · Second-order step response","https://faculty.washington.edu/chx/teaching/fbintro/lec07-second-order-step-response/"],
+ "pcm":["Voices as numbers","A telephone link turns each voice into numbers: 8,000 samples per second with 8 bits each. This is pulse code modulation (PCM). The link carries 12 voices at once. What bit rate does it need, in kbit/s?","kbit/s",768,0,"Find the rate of one voice first.","One voice: 8,000 × 8 = 64,000 bit/s, or 64 kbit/s. Twelve voices: 12 × 64 = 768 kbit/s. In a bit rate, k means 1,000 and not 1,024. A real link needs a few more bits to mark the start of each group of samples. The receiver turns each number back into a voltage, and a filter smooths the steps. This can rebuild tones below half the sampling rate, here 4 kHz. Anything higher must be filtered out before the samples are taken. Otherwise it comes back as a false tone.","RFC 3551 · RTP profile for audio, sections 4.5.4 and 4.5.14","https://www.rfc-editor.org/rfc/rfc3551.txt"],
+ "prefix":["The longest match wins","A router knows four routes. 10.0.0.0/8 leaves through port 1. 10.32.0.0/13 leaves through port 2. 10.32.0.0/20 leaves through port 3. Everything else, 0.0.0.0/0, leaves through port 4. A packet for 10.32.17.5 arrives. Through which port does it leave?","port",2,0,"A /20 fixes the first 20 bits. Which values of the third number does 10.32.0.0/20 cover?","Three routes match: /0, /8 and /13. The /13 covers 10.32.0.0 to 10.39.255.255. The /20 does not match. It fixes the first two numbers, which are 16 bits, and 4 bits of the third. The 4 free bits count from 0 to 15. So it covers only 10.32.0.0 to 10.32.15.255, and 17 lies outside. Among the routes that match, the longest prefix wins, because it is the most exact. That is the /13, port 2. The order of the list plays no role.","RFC 4632 · Classless Inter-domain Routing, section 5.1","https://www.rfc-editor.org/rfc/rfc4632.txt"],
+ "sensor":["What only the laptop can see","An attack leaves four traces. A program that nobody installed starts on a laptop. A settings file on the laptop changes. The laptop opens an encrypted connection to an unknown server. A log entry on the laptop is deleted. A sensor on the network sees the traffic between machines but cannot read encrypted content. How many of the four traces does the network sensor miss completely?","traces",3,0,"Which of the four ever travel over the network?","Three. The new program, the changed file and the deleted log entry happen inside the laptop. The connection is the only trace on the network. There the sensor sees both addresses, the time and the amount of data, but not the content. So use both: a sensor on the network, and a sensor on each laptop and server. Such a machine is called an endpoint. Both sensors raise false alarms and both miss things, so someone must tune them and read the alerts.","NIST SP 800-94 · Guide to intrusion detection and prevention systems","https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-94.pdf"],
+ "scope":["Stay inside the permission","A company plans a penetration test. In such a test, testers from inside or outside the company try to break in, to find weak points before an attacker does. The signed plan allows a scan of the whole office network. It allows an attempt to break in only on 3 web servers and 2 mail servers. The scan shows 9 machines that answer: the 5 named ones, 3 printers and 1 server that nobody recognizes. On how many machines may the testers try to break in?","machines",5,0,"What gives the testers the right to test at all?","Five, the ones that the plan names for this step. A scan only lists which services answer. It finds no weak point by itself, and it gives no permission for the next step. The printers belong to the company but are not named, so the testers ask first. Nobody knows who owns the last server, so they report it and leave it alone. Without written permission, the scan and the attempt would both be attacks. The defender learns something from the list alone: one server is running that nobody knew about.","NIST SP 800-115 · Technical guide to information security testing and assessment","https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-115.pdf"],
+ "disk":["Wait for the disk to turn","A hard disk turns 7,200 times per minute. Its arm needs 9 ms on average to reach the right track. Then the disk must turn until the data passes the head, on average half a turn. Reading 4 kB at 105 MB/s takes almost no time. How long does one read at a random place take on average, in milliseconds? Round to one decimal place.","ms",13.2,0.06,"How long does one turn take? Add half of it to the time of the arm.","One minute is 60,000 ms, so one turn takes 60,000 / 7,200 = 8.33 ms and half a turn 4.17 ms. The transfer takes 4 kB / 105 MB/s = 0.04 ms. The sum is 9 + 4.17 + 0.04 = 13.2 ms. With a whole turn you would get 17.4 ms. With one request at a time, this disk manages about 75 random reads per second, however fast its interface is. With many requests waiting, it can sort them and do more. A solid-state drive has no arm and no turning disk, so it does not wait in this way.","Arpaci-Dusseau · Operating Systems: Three Easy Pieces, Hard disk drives","https://pages.cs.wisc.edu/~remzi/OSTEP/file-disks.pdf"],
+ "mmio":["Change two bits of a register","A device has a control register at a fixed memory address. A program reads the value 1010 0101 from it. It must set bit 3 to start the device and clear bit 5, and leave the other bits as they are. Bit 0 is the rightmost bit. Which value does the program write back, as a decimal number?","decimal",141,0,"Write the eight bits down. Change bit 3 to 1 and bit 5 to 0. Then add the weights.","1010 0101 is 165. Bit 3 is 0 and has the weight 8, so setting it adds 8. Bit 5 is 1 and has the weight 32, so clearing it takes away 32. The result is 1000 1101, or 141. If you count the rightmost bit as bit 1, nothing changes and you get 165. In code: OR with 0000 1000, then AND with 1101 1111. The processor uses its normal load and store instructions, because the registers of the device have memory addresses. Take care with interrupts. If an interrupt changes the same register between the read and the write, its change is lost.","Arpaci-Dusseau · Operating Systems: Three Easy Pieces, I/O devices","https://pages.cs.wisc.edu/~remzi/OSTEP/file-devices.pdf"]
 };
 const evidenceLabels={P:"Course practice",D:"Starter only",L:"Related material",G:"Gap"};
 const examText=s=>String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
@@ -803,7 +824,7 @@ host.addEventListener("submit",event=>{
  output.textContent=message;
 });
 function extraFE(i){
- const ids=new Set(examTargets.fe.groups[i][2].map(row=>row[4]).filter(Boolean));
+ const ids=new Set(examTargets.fe.groups[i][2].flatMap(row=>row.slice(4)).filter(Boolean));
  return ids.size?'<section class="extra24"><h3>More practice</h3>'+Array.from(ids,starterProblem).join("")+'</section>':"";
 }
 function examEvidence(key){
@@ -812,10 +833,10 @@ function examEvidence(key){
  return chapter(key);
 }
 function examRow(group,row,index){
- const [skill,kind,next,links,drill]=row;
+ const [skill,kind,next,links,...drills]=row;
  const code=(group+1)+String.fromCharCode(65+index);
  return '<li data-kind="'+kind+'" data-code="'+code+'"><div class="status24"><span>'+code+'</span>'+evidenceLabels[kind]+'</div>'+
- '<div><h3>'+examText(skill)+'</h3><p>'+examText(next)+'</p>'+links.map(examEvidence).join("")+(drill?starterProblem(drill):"")+'</div></li>';
+ '<div><h3>'+examText(skill)+'</h3><p>'+examText(next)+'</p>'+links.map(examEvidence).join("")+drills.filter(Boolean).map(starterProblem).join("")+'</div></li>';
 }
 function examList(){
  const key=state.exam,spec=examTargets[key],all=spec.groups.flatMap(g=>g[2]);
@@ -850,15 +871,15 @@ function filterExam(value){
  const rows=Array.from(group.querySelectorAll("li[data-kind]"));
  let present=false;
  for(const row of rows){
- const id=row.querySelector("[data-exercise]")?.dataset.exercise;
- row.hidden=value==="drill"?(!id||drills.has(id)):value!=="all"&&row.dataset.kind!==value;
- if(id)drills.add(id);
+ const ids=Array.from(row.querySelectorAll("[data-exercise]"),form=>form.dataset.exercise);
+ row.hidden=value==="drill"?ids.every(id=>drills.has(id)):value!=="all"&&row.dataset.kind!==value;
+ ids.forEach(id=>drills.add(id));
  if(!row.hidden){count++;present=true}
  }
  group.hidden=!present;
  group.open=present&&(value!=="all"||count===rows.length);
  }
- q("#count24").textContent=count+(value==="drill"?" distinct problems":count===1?" objective":" objectives");
+ q("#count24").textContent=(value==="drill"?drills.size:count)+(value==="drill"?" distinct problems":count===1?" objective":" objectives");
 }
 
 function handbookLinks(){

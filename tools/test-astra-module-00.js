@@ -107,14 +107,17 @@ for (const [key, [date,total,lengths,limits]] of Object.entries(dimensions)) {
     assert.deepEqual(exam.groups.map(a=>a[1]), limits);
     assert.equal(exam.groups.map(a=>a[2].length).join(''), lengths);
     for (const [,,rows] of exam.groups) {
-        for (const [name,kind,scope,keys,drill] of rows) {
+        for (const [name,kind,scope,keys,...practice] of rows) {
+            // The first entry is an empty text when a row has no short problem.
+            const used = practice.filter(Boolean), drill = used[0];
+            assert.equal(new Set(used).size, used.length, name + ' lists a problem twice');
             assert(name && scope && ['P','D','L','G'].includes(kind));
             assert.equal(keys.length > 0, ['P','L'].includes(kind), name);
             assert(kind !== 'D' || drill, name);
             assert(kind !== 'G' || !drill, name);
-            if (drill) {
-                assert(Object.hasOwn(drills,drill), drill);
-                seen.add(drill);
+            for (const id of used) {
+                assert(Object.hasOwn(drills,id), id);
+                seen.add(id);
             }
             for (const k of keys) {
                 if (/^f\d+$/.test(k)) assert(topics[Number(k.slice(1))-1]);
@@ -125,6 +128,29 @@ for (const [key, [date,total,lengths,limits]] of Object.entries(dimensions)) {
     }
 }
 assert.deepEqual([...seen].sort(), Object.keys(drills).sort());
+// A row shows every one of its short problems, and none when it has none.
+const page = {examText:t=>t,evidenceLabels:{P:'Course practice'},examEvidence:k=>k,starterProblem:id=>'<form data-exercise="'+id+'"></form>'};
+vm.runInNewContext(source.match(/function examRow\(group,row,index\)\{[\s\S]*?\n\}/)[0],page);
+const shown = (...ids) => [...page.examRow(0,['Topic','P','Text',['1.1'],...ids],0).matchAll(/data-exercise="(\w+)"/g)].map(m=>m[1]);
+assert.deepEqual(shown(''),[]);
+assert.deepEqual(shown('dose'),['dose']);
+assert.deepEqual(shown('dose','learn','risk'),['dose','learn','risk']);
+// The FE guide lists them all as well, each one once.
+const guide = {examTargets:{fe:{groups:[['Area','1–2',[['A','P','t',['1.1'],'dose','learn'],['B','P','t',['1.1'],'learn','risk'],['C','P','t',['1.1'],'']]]]}},starterProblem:id=>id+' '};
+vm.runInNewContext(source.match(/function extraFE\(i\)\{[\s\S]*?\n\}/)[0],guide);
+assert.match(guide.extraFE(0),/>dose learn risk </);
+// "Try a problem" shows the rows with a problem that no row above them has, and counts problems.
+const list = [['dose','learn'],['learn'],[],['learn','risk']].map(ids=>({hidden:null,dataset:{kind:'P'},querySelector:()=>ids.length?{dataset:{exercise:ids[0]}}:null,
+    querySelectorAll:()=>ids.map(id=>({dataset:{exercise:id}}))}));
+const label = {}, box = {querySelectorAll:()=>list};
+const filter = {host:{querySelectorAll:()=>[box]},q:()=>label};
+vm.runInNewContext(source.match(/function filterExam\(value\)\{[\s\S]*?\n\}/)[0],filter);
+filter.filterExam('drill');
+assert.deepEqual(list.map(row=>row.hidden),[false,true,true,false]);
+assert.equal(label.textContent,'3 distinct problems');
+filter.filterExam('all');
+assert.deepEqual(list.map(row=>row.hidden),[false,false,false,false]);
+assert.equal(label.textContent,'4 objectives');
 const model = {examProblems:drills};
 vm.runInNewContext(source.match(/function starterResult\(id,entry\)\{[\s\S]*?\n\}/)[0],model);
 const states=n=>Array.from({length:2**n},(_,i)=>Array.from({length:n},(_,bit)=>i>>bit&1));
@@ -153,8 +179,36 @@ const expected = {
     chain:(()=>{let cycles=12,waiting=3;while(waiting){cycles+=40;waiting--;cycles+=waiting?6:12}return cycles})(),
     // Tests that reach A only, B only, C only, two modules, or all three.
     regress:[11,6,5,5-1,3-1,2-1,1].reduce((a,b)=>a+b),
-    budget:1000/100-5.5-1.2-2-.3, matrix:(2**5-2**4)*20/60
+    budget:1000/100-5.5-1.2-2-.3, matrix:(2**5-2**4)*20/60,
+    // The order that the rule prescribes for the 16 sections.
+    sds:1+['identification','hazards','composition','first aid','fire','release','handling and storage','exposure controls','properties','stability','toxicity','ecology','disposal','transport','regulation','other'].indexOf('exposure controls'),
+    // Take the value back one year at a time, from the last year to today.
+    cash:[4,6,0,5].reduceRight((later,now)=>(later+now)/1.08,0), range:22+.095*520, tunnel:1/Math.exp(2*5.12*.1),
+    depend:(()=>{let v=0;for(let k=0;k<400;k++)v+=.1*(4*(3-v)/2-v);return v})(),
+    // Add the admittances of the pair, then turn the sum back into an impedance.
+    zmix:(()=>{const g=1/40,b=-1/40,d=g*g+b*b;return Math.hypot(30+g/d,-b/d)})(),
+    settle:4/.5/.6, pcm:12*8*8000/1000,
+    prefix:(()=>{
+        const value=a=>a.split('.').reduce((n,x)=>n*256+Number(x),0),to=value('10.32.17.5');
+        const fits=[['10.0.0.0',8,1],['10.32.0.0',13,2],['10.32.0.0',20,3],['0.0.0.0',0,4]].filter(([net,bits])=>Math.floor(to/2**(32-bits))===value(net)/2**(32-bits));
+        assert.equal(fits.length,3);
+        return fits.sort((a,b)=>b[1]-a[1])[0][2];
+    })(),
+    sensor:['laptop','laptop','network','laptop'].filter(place=>place==='laptop').length,
+    scope:[...Array(5).fill('plan'),...Array(3).fill('printer'),'unknown'].filter(machine=>machine==='plan').length,
+    disk:9+60000/7200/2+4/105, mmio:parseInt('10001101',2),
+    shared:Math.max(20,60,100), breaker:[50,60,70,80].find(size=>.8*size>=40+.8*20),
+    gas:[['I','D',135],['I','CD',180],['I','CD',165],['I','BCD',135],['II','EFG',120]].filter(([kind,groups,hot])=>kind==='I'&&groups.includes('C')&&hot<=175).length,
+    start:[3,4.5,1.8].reduce((left,step)=>left-step,10), cord:12+9, line:10+(138/Math.sqrt(3)-50)/10*4/12,
+    // Chance, cost, plan and one person for each risk.
+    register:[[30,80,1,1],[10,250,1,0],[50,24,0,1],[40,30,1,1],[20,0,1,1]].filter(entry=>entry.some(part=>!part)).length,
+    pcrel:500+100+48
 };
+// Wrong ways that the solutions warn about must not pass.
+for(const [id,...wrong] of [['sds',2,4,7,11],['cash',15,12.82],['range',60,54.3,17.1],['tunnel',.6,2.78],['depend',1,3],['zmix',110,58.3,50],['settle',6.7,8],['pcm',96,64,1536],
+    ['prefix',3,1,4],['sensor',4,1],['scope',9,8,6],['disk',17.4,9.04],['mmio',173,133],
+    ['shared',180,60],['breaker',60,75,80],['gas',3,4,1],['start',2.5,9.3],['cord',15],['line',10,12.9,14.6],['register',1,2,4],['pcrel',148,548,600]])
+    for(const value of wrong)assert.equal(model.starterResult(id,String(value))[0],'retry',id+' accepts '+value);
 {
     const codes=Array.from({length:16},(_,i)=>i^(i>>1));
     assert.equal(new Set(codes).size,16);
@@ -178,7 +232,7 @@ assert.equal(model.starterResult('signed','−20')[0],'pass');
 for(const typed of ['35640','35,640','$35,640','$ 35640'])assert.equal(model.starterResult('learn',typed)[0],'pass',typed);
 for(const typed of ['35,64','3,5640','356,40','35,,640',',640','35,640,'])assert.equal(model.starterResult('learn',typed)[0],'empty',typed);
 assert.equal(model.starterResult('learn','35,641')[0],'retry');
-console.log('Verified the four exam maps, 202 objective entries, course targets and 41 practice answers.');
+console.log('Verified the four exam maps, 202 objective entries, course targets and 62 practice answers.');
 
 // Optional end-to-end check in isolated browser contexts. Run with --browser,
 // or --live to verify the deployment. Never touches the reader's profile.
@@ -279,8 +333,13 @@ async function checkHome(live) {
                 await select.selectOption('G');
                 assert.equal(await visible.count(), rows.filter(row=>row[1]==='G').length);
                 await select.selectOption('drill');
-                assert.equal(await visible.count(), new Set(rows.map(row=>row[4]).filter(Boolean)).size);
-                const exercise=visible.first().locator('.starter24');
+                const met=new Set();
+                assert.equal(await visible.count(), rows.filter(row=>{
+                    const fresh=row.slice(4).filter(id=>id&&!met.has(id));
+                    fresh.forEach(id=>met.add(id));
+                    return fresh.length>0;
+                }).length);
+                const exercise=visible.first().locator('.starter24').first();
                 await exercise.locator('summary').first().click();
                 const form=exercise.locator('form');
                 const id=await form.getAttribute('data-exercise');

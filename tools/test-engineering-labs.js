@@ -4,6 +4,16 @@
 const {verify}=require('./test-astra-module-31');
 const assert=require('node:assert/strict');
 const {picture,close,one,colors,answers,says}=require('./lab-picture');
+// Linear equations by elimination. Each row holds the coefficients and then the right side.
+const nodes=rows=>{
+    const m=rows.map(r=>[...r]),n=m.length;
+    for(let i=0;i<n;i++){
+        const best=m.slice(i).reduce((p,r,k)=>Math.abs(r[i])>Math.abs(m[p][i])?k+i:p,i);
+        [m[i],m[best]]=[m[best],m[i]];
+        for(let k=0;k<n;k++)if(k!==i){const f=m[k][i]/m[i][i];for(let j=i;j<=n;j++)m[k][j]-=f*m[i][j]}
+    }
+    return m.map((r,i)=>r[n]/r[i]);
+};
 answers('lessons/module-10/lesson-15.html',Math.min(2030+95,2026+120),12*20-30);
 answers('lessons/module-21/lesson-14.html',17*25*0.2,Math.min(1000/17,(1+21-2*0.5-3)/0.25));
 answers('lessons/module-21/lesson-15.html',20*10/(4*Math.PI*10**2),100*(0.08/0.2+0.15/(900/1500)));
@@ -29,6 +39,20 @@ verify(3,[
         let low=0;
         for(let k=0;k<=400;k++)low=Math.min(low,r**k*(Math.cos(k*angle)+b*Math.sin(k*angle)));
         return [a,-100*low];
+    },
+    // 3-14. Solve y = 4u + 1 and u = -K y - F as two equations, for a disturbance of 1.
+    (K,percent,svg,result)=>{
+        const solve=share=>nodes([[1,-4,1],[K,1,-share/4]])[0];
+        const y=solve(percent/100),alone=solve(0),p=picture(svg),Y=v=>169-1.52*v;
+        const dot=one(p.dots,d=>d.r===5,'setting');
+        close(dot.cx,46+294*percent/150,'setting');close(dot.cy,Y(100*Math.abs(y)),'setting');
+        const [pale,blue]=[colors.ink,colors.blue].map(c=>one(p.curves,q=>q.stroke===c,'curve').points);
+        for(const x of [0,80,100,150]){
+            close(blue[2*x][1],Y(100*Math.abs(solve(x/100))),'blue at '+x);
+            close(pale[2*x][1],Y(Math.abs(100-x)),'pale at '+x);
+        }
+        assert.equal(result.includes('opposite sign'),y<-1e-12);
+        return [100*Math.abs(y),1/alone,y/alone];
     }
 ],13);
 
@@ -88,6 +112,27 @@ verify(21,[
         assert.deepEqual(zones.map(r=>r.stroke),[colors.red,colors.gold,colors.green]);
         close(p.dots[0].cx,X(metres),'person');
         return [density,far];
+    },
+    // 21-16. Bessel functions from their recurrence, started far outside and scaled so that J0 + 2(J2 + J4 + …) = 1.
+    (deviation,audio,svg,result)=>{
+        const beta=deviation/audio,top=2*Math.ceil(beta/2)+40,J=Array(top+2).fill(0);
+        J[top]=1e-60;
+        for(let n=top;n>0;n--)J[n-1]=2*n/beta*J[n]-J[n+1];
+        const scale=J.reduce((sum,v,n)=>sum+(n===0?v:n%2?0:2*v),0),size=n=>n>top?0:Math.abs(J[n]/scale);
+        const p=picture(svg),X=f=>46+294*(f+150)/300,edges=c=>p.lines.filter(l=>l.stroke===c).map(l=>l.x1).sort((a,b)=>a-b);
+        const want=[];
+        for(let n=-150;n<=150;n++)if(Math.abs(n)*audio<=150&&size(Math.abs(n))>=0.01)want.push([X(n*audio),169-152*size(Math.abs(n))]);
+        const stems=p.lines.filter(l=>l.stroke===colors.blue).sort((a,b)=>a.x1-b.x1);
+        assert.equal(stems.length,want.length);
+        stems.forEach((l,i)=>{close(l.x1,want[i][0],'line');close(l.y2,want[i][1],'line height')});
+        const width=2*deviation+2*audio;
+        edges(colors.gold).forEach((x,i)=>close(x,X((i?1:-1)*width/2),'rule'));
+        edges(colors.green).forEach((x,i)=>close(x,X(i?100:-100),'channel'));
+        assert.equal(result.includes('Fits'),width<=200);
+        // All the power is 1. Take away what lies outside.
+        let outside=0;
+        for(let n=1;n<=top;n++)if(n*audio>width/2)outside+=2*size(n)**2;
+        return [beta,width,100-100*outside];
     }
 ],13);
 assert(['000','100','010','001'].every(k=>fiber.has(k)),'The fiber lab needs a setting that works and one for each single fault');
@@ -239,8 +284,110 @@ verify(27,[
         assert.equal(cones.length,2);
         for(const l of cones)assert(Math.abs(Math.abs(l.x2-l.x1)-Math.abs(l.y2-l.y1))<1e-6,'the cone is as wide as it is high');
         return [center,reach,mast-roof];
+    },
+    // 27-36. Three sine waves, sampled. The neutral is their sum.
+    (a,b,svg)=>{
+        const c=300-a-b,steps=720,wave=(amps,late)=>Array.from({length:steps},(_,k)=>Math.SQRT2*amps*Math.cos(2*Math.PI*(k/steps-late/360)));
+        const phases=[wave(a,0),wave(b,120),wave(c,240)],neutral=phases[0].map((_,k)=>phases.reduce((sum,w)=>sum+w[k],0));
+        const square=w=>w.reduce((sum,i)=>sum+i*i,0)/steps,loss=0.05*[...phases,neutral].reduce((sum,w)=>sum+square(w),0);
+        const p=picture(svg),amps=Math.sqrt(square(neutral)),chain=p.lines.filter(l=>[colors.blue,colors.green,colors.ink].includes(l.stroke));
+        const long=l=>Math.hypot(l.x2-l.x1,l.y2-l.y1)/0.6;
+        [a,b,c].filter(i=>i>=2).forEach((i,k)=>close(long(chain[k]),i,'arrow '+k));
+        chain.slice(1).forEach((l,k)=>{close(l.x1,chain[k].x2,'head to tail');close(l.y1,chain[k].y2,'head to tail')});
+        const gold=p.lines.filter(l=>l.stroke===colors.gold);
+        assert.equal(gold.length,amps>=2?1:0);
+        if(gold.length){close(long(gold[0]),amps,'neutral');close(gold[0].x1,chain[0].x1,'start');close(gold[0].x2,chain.at(-1).x2,'end');close(gold[0].y2,chain.at(-1).y2,'end')}
+        const bars=p.rects;
+        close(bars[0].height,60,'equal loads');close(bars[1].height,loss*0.04,'now');
+        return [c,amps,loss,loss/15];
+    },
+    // 27-37. Search the speed at which the motor just carries the load. Then check the power.
+    (supply,load,svg)=>{
+        const torque=w=>0.5*(supply-0.5*w)/0.4;
+        let low=0,high=1000;
+        for(let k=0;k<100;k++){const w=(low+high)/2;if(torque(w)>load)low=w;else high=w}
+        const amps=load/0.5,volts=0.5*low;
+        assert(Math.abs(supply*amps-amps*amps*0.4-load*low)<1e-6,'power');
+        const p=picture(svg),X=rpm=>46+294*rpm/5000,Y=t=>169-152*t/300,rpm=low*60/(2*Math.PI);
+        const motor=one(p.lines,l=>l.stroke===colors.blue,'motor'),need=one(p.lines,l=>l.stroke===colors.gold,'load');
+        close(motor.x1,X(0),'standstill');close(motor.y1,Y(torque(0)),'standstill');close(motor.y2,Y(0),'no load');
+        assert(Math.abs(torque((motor.x2-46)/294*5000*Math.PI/30))<1e-6,'no load speed');
+        close(need.y1,Y(load),'load');close(p.dots[0].cx,X(rpm),'speed');close(p.dots[0].cy,Y(load),'speed');
+        return [rpm,amps,volts,torque(0)/0.5];
     }
 ],25);
+// 13-16. Integrate the output voltage over half a cycle.
+verify(13,[
+    (angle,volts,svg,result)=>{
+        const rad=Math.PI/180,steps=7200,half=(from,to)=>{
+            let sum=0;for(let k=0;k<steps;k++)sum+=Math.sin((from+(to-from)*(k+0.5)/steps)*rad);
+            return Math.SQRT2*volts*sum/steps*(to-from)/180;
+        };
+        const steady=half(angle,angle+180),resistor=half(angle,180);
+        const p=picture(svg),X=d=>46+294*d/360,Y=v=>169-152*(v+400)/800,wave=one(p.curves,q=>q.stroke===colors.blue,'output').points;
+        // Before the pulse the old pair still conducts, so the output is the supply turned over.
+        for(const d of [7,52,133,218,301,358]){
+            const at=wave.filter(q=>Math.abs(q[0]-X(d))<1e-9);
+            assert.equal(at.length,1);
+            close(at[0][1],Y((d>angle&&d<angle+180?1:-1)*Math.SQRT2*volts*Math.sin(d*rad)),'output at '+d);
+        }
+        assert(Math.abs(one(p.lines,l=>l.stroke===colors.gold,'average').y1-Y(steady))<1e-4);
+        assert.deepEqual(p.lines.filter(l=>l.stroke===colors.green).map(l=>l.x1),[angle,angle+180].map(X));
+        assert.equal(result.includes('back')||result.includes('from the motor to the supply'),steady<-1e-6);
+        return [steady,resistor];
+    }
+],16);
+// Numbers in the text of 3-14, 13-16, 21-16, 27-36 and 27-37.
+{
+    const c=x=>Math.round(x).toLocaleString('en-US');
+    // A graph as a list of [from, to, gain]. Returns the signal at the last dot for 1 at the first.
+    const graph=(size,edges)=>nodes(Array.from({length:size},(_,i)=>[...Array.from({length:size},(_,j)=>(i===j?1:0)-edges.filter(e=>e[0]===j&&e[1]===i).reduce((s,e)=>s+e[2],0)),i===0?1:0])).at(-1);
+    const left=(K,share)=>100*nodes([[1,-4,1],[K,1,-share/4]])[0],one=graph(5,[[0,1,1],[1,2,2],[2,3,5],[3,4,3],[3,1,-1],[4,2,-1]]);
+    close(left(1,0.8),left(6,0),'same result');
+    says('lessons/module-03/lesson-14.html',left(1,0.8).toFixed(0)+'% is left. Without feedforward you need K = 6 for the same '+left(6,0).toFixed(0)+'%','but only '+left(10,0.9).toFixed(1)+'% of the disturbance is left','So y/d = '+(left(1,0.8)/100).toFixed(2),
+        'D = 1 + 10 + 15 = '+(30/one).toFixed(0),'The gain is 30/26 = '+one.toFixed(3),'Together that is 1/'+Math.round(1/graph(4,[[0,1,1],[1,1,-2],[1,2,1],[2,2,-4],[2,3,1]])));
+    answers('lessons/module-03/lesson-14.html',100*nodes([[1,-4,1],[2,1,-0.2]])[0],graph(6,[[0,1,1],[1,2,2],[2,3,3],[3,4,4],[4,5,1],[2,1,-1],[3,2,-1],[4,3,-1]]));
+    const mean=(volts,from,to)=>{let sum=0;for(let k=0;k<20000;k++)sum+=Math.sin((from+(to-from)*(k+0.5)/20000)*Math.PI/180);return Math.SQRT2*volts*sum/20000*(to-from)/180};
+    const angle=(volts,want)=>{let low=0,high=90;for(let k=0;k<50;k++){const a=(low+high)/2;if(mean(volts,a,a+180)>want)low=a;else high=a}return low};
+    says('lessons/module-13/lesson-16.html','At 30° the average is '+c(mean(230,30,210))+' V','average = '+mean(1,0,180).toFixed(3)+' × V × cos α','0.900 × 230 × 0.866 = '+c(mean(230,30,210))+' V','cos α = 100/'+c(mean(230,0,180))+' = '+(100/mean(230,0,180)).toFixed(3)+', so α = '+angle(230,100).toFixed(1)+'°',
+        'average = '+(mean(1,0,180)/2).toFixed(3)+' × V × (1 + cos α)','At 230 V and 30° that is '+c(mean(230,30,180))+' V','the peak of the supply, here '+c(230*Math.SQRT2)+' V',
+        'With the harmonics it is '+(1/(mean(1,0,180)*0.5)).toFixed(1)+' times','0.900 × cos α, here '+(mean(1,0,180)*0.5).toFixed(2));
+    // A motor whose current stops: 1 ohm, 20 mH and 250 V of its own, fired at 30 degrees. The average lies above both formulas.
+    {
+        let amps=0,on=false,sum=0,count=0;
+        for(let t=0;t<0.1;t+=2e-6){
+            const at=(18000*t)%180,supply=230*Math.SQRT2*Math.sin(at*Math.PI/180);
+            if(!on&&at>=30&&at<170&&supply>250)on=true;
+            const out=on?supply:250;
+            if(on){amps+=2e-6*(out-250-amps)/0.02;if(amps<=0){amps=0;on=false}}
+            if(t>=0.05){sum+=out;count++}
+        }
+        assert(sum/count>mean(230,30,180)+50&&sum/count<230*Math.SQRT2,'light load '+sum/count);
+    }
+    answers('lessons/module-13/lesson-16.html',mean(120,60,240),angle(480,250));
+    says('lessons/module-21/lesson-16.html','To '+(200/2-15)+' kHz','leaves '+(100-75-15)+' kHz free','It is still '+2*(75+1)+' kHz wide','2 × (75 + 15) = '+(2*75+2*15)+' kHz','here 75/15 = '+75/15,'2 × (75 + 53) = '+2*(75+53)+' kHz, more than its channel','2 × 15 = '+2*15+' kHz for the same sound');
+    // The signal itself: 1 minus the share of the lines 7 and up, for an index of 5.
+    const height=n=>{let re=0;for(let k=0;k<4096;k++){const t=2*Math.PI*k/4096;re+=Math.cos(5*Math.sin(t)-n*t)}return re/4096};
+    says('lessons/module-21/lesson-16.html','In the lab '+(100*[-6,-5,-4,-3,-2,-1,0,1,2,3,4,5,6].reduce((s,n)=>s+height(n)**2,0)).toFixed(1)+'% of the power');
+    answers('lessons/module-21/lesson-16.html',2*5+2*3,2*4*2.5+2*4);
+    // Currents as [amperes, degrees], added sideways and upright.
+    const sum=list=>Math.hypot(...[Math.cos,Math.sin].map(f=>list.reduce((s,[i,d])=>s+i*f(d*Math.PI/180),0))),three=(a,b,d)=>sum([[a,0],[b,-120],[d,120]]);
+    const heat=(R,a,b,d)=>R*(a*a+b*b+d*d+three(a,b,d)**2);
+    says('lessons/module-27/lesson-36.html',c(heat(0.05,150,100,50)/15-100)+'% more, '+c(heat(0.05,150,100,50))+' W instead of '+c(heat(0.05,100,100,100))+' W','The neutral carries '+c(three(150,100,50))+' A','only '+c(heat(0.05,120,90,90)/15-100)+'% higher','the neutral carries '+c(three(120,90,90))+' A',
+        '√4,800 = '+three(120,80,40).toFixed(1)+' A','the power is always '+300*120/1000+' kW');
+    // The neutral breaks. The star point moves until the three currents add up to zero.
+    {
+        const loads=[[150,0],[100,-120],[50,120]].map(([i,d])=>[i/120,120*Math.cos(d*Math.PI/180),120*Math.sin(d*Math.PI/180)]);
+        let x=0,y=0;for(let k=0;k<2000;k++){x+=0.1*loads.reduce((s,[g,a])=>s+g*(a-x),0);y+=0.1*loads.reduce((s,[g,,b])=>s+g*(b-y),0)}
+        says('lessons/module-27/lesson-36.html','the lightest one gets '+c(Math.hypot(loads[2][1]-x,loads[2][2]-y))+' V instead of 120 V');
+    }
+    answers('lessons/module-27/lesson-36.html',heat(0.1,90,60,30),sum([[100,0],[100,-120-Math.acos(0.8)*180/Math.PI],[100,120]]));
+    for(let a=0;a<=200;a+=10)for(let b=0;b<=200;b+=10)for(let d=0;d<=200;d+=10)assert(three(a,b,d)<=Math.max(a,b,d)-Math.min(a,b,d)+1e-9,'neutral above the difference');
+    const speed=(volts,load)=>(volts-load/0.5*0.4)/0.5*30/Math.PI;
+    says('lessons/module-27/lesson-37.html','which falls from '+c(speed(240,40))+' to '+c(speed(60,40))+' rpm','falls from '+240/0.4+' to '+60/0.4+' A','turns at '+c(speed(240,0))+' rpm','240 − 80 × 0.4 = '+(240-80*0.4)+' V','208 / 0.5 = '+208/0.5+' rad/s','416 × 60 / (2π) = '+c(speed(240,40))+' rpm',
+        'which is '+(600/80).toFixed(1)+' times the running current','Here both are '+(40*416/1000).toFixed(1)+' kW','240 × 80 = '+(240*80/1000).toFixed(1)+' kW','the other '+(80*80*0.4/1000).toFixed(1)+' kW','240/150 − 0.4 = '+(240/150-0.4).toFixed(1)+' Ω');
+    answers('lessons/module-27/lesson-37.html',(120-110)/0.25,1500*(240-2*50*0.4)/(240-50*0.4));
+}
 // Numbers in the text of 27-32 to 27-35.
 {
     const file=n=>'lessons/module-27/lesson-'+n+'.html',c=x=>Math.round(x).toLocaleString('en-US');

@@ -182,6 +182,24 @@ if(require.main===module)verify(31,[
         const [pale,blue]=p.curves;
         for(const k of [40,131,280]){close(pale.points[k][1],169-152*share(8*k/300,3)/50,'pale');close(blue.points[k][1],169-152*share(8*k/300,eps)/50,'blue')}
         return [back,10*Math.log10(100/(100-back))];
+    },
+    // 31-16. Each half of the cosine is a turning arrow. A sum of N such arrows has a closed form.
+    (tone,N,svg,result,values)=>{
+        const half=f=>{
+            const turn=pi*f/8000,size=Math.abs(Math.sin(turn))<1e-12?N*Math.cos(turn*N)/Math.cos(turn):Math.sin(N*turn)/Math.sin(turn);
+            return [size/2*Math.cos((N-1)*turn),size/2*Math.sin((N-1)*turn)];
+        };
+        const bins=Array.from({length:N/4+1},(_,k)=>{
+            const f=k*8000/N,[a,b]=[half(tone-f),half(-tone-f)];
+            return [f,(k?2:1)/N*Math.hypot(a[0]+b[0],a[1]+b[1])];
+        });
+        const p=picture(svg),stems=p.lines.filter(l=>l.stroke===colors.blue);
+        assert.equal(stems.length,bins.length);assert.equal(p.dots.length,bins.length);
+        bins.forEach(([f,h],k)=>{close(stems[k].x1,46+294*f/2000,'bin');close(stems[k].y2,169-152*h/1.2,'height');close(p.dots[k].cy,169-152*h/1.2,'dot')});
+        close(one(p.lines,l=>l.stroke===colors.gold,'tone').x1,46+294*tone/2000,'tone');
+        const first=bins.reduce((p,q)=>q[1]>p[1]?q:p);
+        assert(first[1]>=0.635&&first[1]<=1.01,'reading '+first[1]);
+        return [8000/N,N/8,first[0],100*first[1]];
     }
 ]);
 if(require.main===module){
@@ -197,6 +215,27 @@ if(require.main===module){
     let y=0;for(let k=0;k<100;k++)y=0.6*y+2*3;
     answers(file(14),y,240/pi);
     answers(file(15),299792458/2.45e9/2*1000,12*(1-(2.5-1)/(2.5+1)));
+    answers(file(16),1/(400/8000),[1024,2048,4096,8192].find(n=>2*48000/n<=30));
+    {
+        // Correlate the samples with every frequency on a fine grid and keep the bins.
+        const read=(tone,N)=>{
+            let best=[0,-1];
+            for(let k=1;k<=N/4;k++){let a=0,b=0;for(let n=0;n<N;n++){const s=Math.sin(2*pi*tone*n/8000+pi/2);a+=s*Math.sin(2*pi*k*n/N);b+=s*Math.cos(2*pi*k*n/N)}const h=2*Math.sqrt(a*a+b*b)/N;if(h>best[1])best=[k*8000/N,h]}
+            return best;
+        };
+        // A tone between bins 8 and 9 of 64, seen through a Hann window that is corrected for its own height.
+        const hann=cycles=>{let a=0,b=0;for(let n=0;n<64;n++){const s=(1-Math.cos(2*pi*n/64))*Math.cos(2*pi*cycles*n/64);a+=s*Math.cos(2*pi*8*n/64);b+=s*Math.sin(2*pi*8*n/64)}return Math.round(100*2*Math.hypot(a,b)/64)/100};
+        const [short,long,between]=[read(1060,64),read(1060,256),read(1030,128)],pct=h=>(100*h).toFixed(0);
+        says(file(16),'the highest line reads only about '+pct(short[1])+'% of the true height','64/8,000 = '+64/8+' ms','here every '+8000/64+' Hz','the highest bin is at '+short[0].toLocaleString('en-US')+' Hz, '+(1060-short[0])+' Hz too low','it is at '+long[0].toLocaleString('en-US')+' Hz, only '+(long[0]-1060)+' Hz off',
+            256/8+' ms instead of '+64/8,'The highest bin still reads only '+pct(between[1])+'%','8,000/10 = '+8000/10+' samples','2/π = '+pct(2/pi)+'% of the height','That is '+(-20*Math.log10(2/pi)).toFixed(1)+' dB too low',
+            'the common Hann window reads up to '+(100-100*hann(8.5))+'% too low');
+    }
+    {
+        // 31-10. Let the node settle: the current that is left over charges it a little further.
+        const settle=(source,push)=>{let v=0;for(let k=0;k<2000;k++)v+=0.1*((source-v)/1-v/4-v+push);return v};
+        const open=settle(5,0),ohms=1000*settle(0,1);
+        says(file(10),'v = 5/2.25 = '+open.toFixed(2)+' V','1 V / 2.25 mA = '+ohms.toFixed(0)+' Ω',open.toFixed(2)+' V / '+(1000*open/ohms).toFixed(0)+' mA is again '+ohms.toFixed(0)+' Ω');
+    }
     // Numbers in the text.
     const ring=(ohm,start)=>24+(24-start)*Math.exp(-pi*(ohm/2)/Math.sqrt(0.1-ohm*ohm/4));
     const swing=Math.sqrt(0.1-0.025**2),part=(pole,others)=>Math.round(2.4/others.reduce((x,p)=>x*(pole-p),1));

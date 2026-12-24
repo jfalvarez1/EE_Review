@@ -32,7 +32,7 @@ const { wiresOf, dotsOf, partsOf } = require('./drawn-circuit');
 
 const ROOT = path.resolve(__dirname, '..');
 const LIST = 'tools/fixtures/wiring-style.json';
-const DRAWINGS = 684;   // read when last reviewed. Raise it when lessons gain circuits.
+const DRAWINGS = 687;   // read when last reviewed. Raise it when lessons gain circuits.
 const STEP = 26;        // a sideways step shorter than this is a jog, not a route
 const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1.6;
 const level = (a, b) => Math.abs(a[1] - b[1]) < 1, upright = (a, b) => Math.abs(a[0] - b[0]) < 1;

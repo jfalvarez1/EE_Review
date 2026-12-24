@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 32 Modules, 483 Lessons, in teaching order.
+ * 32 Modules, 489 Lessons, in teaching order.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -202,7 +202,7 @@ const CURRICULUM = {
                     id: 13,
                     title: 'Analog Multipliers and Modulators',
                     description: 'Gilbert cell and translinear circuits',
-                    topics: ['Four-quadrant multiplication', 'AM modulation', 'Frequency mixing', 'Power measurement']
+                    topics: ['Four-quadrant multiplication', 'Gilbert cell', 'Frequency mixing', 'Power measurement']
                 },
                 {
                     id: 14,
@@ -307,6 +307,12 @@ const CURRICULUM = {
                     title: 'Digital control: when the loop only looks now and then',
                     description: 'Find the slowest sampling a loop survives, and what the delay costs in phase margin',
                     topics: ['Sampling delay', 'Difference equations', 'Unit circle', 'Integrator windup']
+                },
+                {
+                    id: 14,
+                    title: 'How do you cancel a disturbance before the loop sees it?',
+                    description: 'Put a second path beside a feedback loop and find the gain of any diagram from its paths and loops',
+                    topics: ['Feedforward', 'Signal-flow graph', 'Mason’s rule', 'Loops that touch']
                 }
             ]
         },
@@ -1413,6 +1419,12 @@ const CURRICULUM = {
                     title: 'Multiphase and Coupled-Inductor Voltage Regulators',
                     description: 'Coupled-inductor regulator design, winding polarity, ripple models, implementation and bench validation',
                     topics: ['Interleaving versus coupling', 'Two-winding current model', 'Magnetics and current sensing', 'TLVR secondary loop', 'Simulation and bench validation']
+                },
+                {
+                    id: 16,
+                    title: 'How can a switch control a motor if it cannot turn off?',
+                    description: 'Delay the pulses of a thyristor bridge and find the average voltage',
+                    topics: ['Thyristor', 'Firing angle', 'Controlled rectifier', 'Displacement factor']
                 }
             ]
         },
@@ -2089,6 +2101,12 @@ const CURRICULUM = {
                     title: 'How close is too close to an antenna?',
                     description: 'Compare the power density near an antenna with the public and worker limits',
                     topics: ['Power density', 'Exposure limits', 'Several antennas', 'SAR']
+                },
+                {
+                    id: 16,
+                    title: 'Why does a 15 kHz song need a 200 kHz channel?',
+                    description: 'Find the bandwidth of an FM signal from its deviation and check that it fits the channel',
+                    topics: ['Frequency modulation', 'Peak deviation', 'Carson’s rule', 'Phase modulation']
                 }
             ]
         },
@@ -2748,6 +2766,18 @@ const CURRICULUM = {
                     title: 'How far does one lightning mast protect?',
                     description: 'Roll a ball with a radius of 150 ft over a mast and compare the result with the older cone rule',
                     topics: ['Rolling sphere', 'Cone of protection', 'Mast height', 'Lightning rods']
+                },
+                {
+                    id: 36,
+                    title: 'What does the neutral carry when the three phases are not equal?',
+                    description: 'Add three unequal phase currents as arrows and find the extra loss in the wires',
+                    topics: ['Unequal loads', 'Neutral current', 'Wire loss', 'Power factor']
+                },
+                {
+                    id: 37,
+                    title: 'Why does a DC motor draw the most current when it stands still?',
+                    description: 'Find the speed and the current of a DC motor from two equations',
+                    topics: ['Back voltage', 'Starting current', 'Torque', 'Series motor']
                 }
             ]
         },
@@ -3004,6 +3034,12 @@ const CURRICULUM = {
                     title: 'Plane waves: what does a wall do to a radar beam?',
                     description: 'Go from two laws to a wave, then choose the thickness of a lid',
                     topics: ['Maxwell’s equations', 'Wave impedance', 'Reflection coefficient', 'Dielectric constant']
+                },
+                {
+                    id: 16,
+                    title: 'How long must you listen to tell two tones apart?',
+                    description: 'Find the spacing of the frequencies in a discrete Fourier transform and see why a tone between two of them smears',
+                    topics: ['Discrete Fourier transform', 'Bins', 'Leakage', 'Record length']
                 }
             ]
         },
