@@ -51,25 +51,28 @@ const AD = (() => {
         return progress.lessons[key];
     }
 
+    // Progress is stored under lesson and question, such as 'm29l1:ex1'. Older visits stored
+    // the plain name 'ex1', so that record is still read when there is no newer one.
+    function exerciseRecord(progress, exerciseId) {
+        const saved = progress.exercises[exerciseId] ||
+            progress.exercises[String(exerciseId).replace(/^m\d+l\d+:/, '')];
+        return saved ? { solved: saved.solved, attempts: saved.attempts } : { solved: false, attempts: 0 };
+    }
+
     function getExerciseState(exerciseId) {
-        const progress = getProgress();
-        return progress.exercises[exerciseId] || { solved: false, attempts: 0 };
+        return exerciseRecord(getProgress(), exerciseId);
     }
 
     function setExerciseSolved(exerciseId) {
         const progress = getProgress();
-        if (!progress.exercises[exerciseId]) {
-            progress.exercises[exerciseId] = { solved: false, attempts: 0 };
-        }
+        progress.exercises[exerciseId] = exerciseRecord(progress, exerciseId);
         progress.exercises[exerciseId].solved = true;
         saveProgress(progress);
     }
 
     function incrementExerciseAttempts(exerciseId) {
         const progress = getProgress();
-        if (!progress.exercises[exerciseId]) {
-            progress.exercises[exerciseId] = { solved: false, attempts: 0 };
-        }
+        progress.exercises[exerciseId] = exerciseRecord(progress, exerciseId);
         progress.exercises[exerciseId].attempts++;
         saveProgress(progress);
         return progress.exercises[exerciseId].attempts;

@@ -21,6 +21,15 @@ class BaseWidget {
         // Override in subclasses
     }
 
+    // The same question name can occur in several lessons, so progress needs the lesson too.
+    progressKey() {
+        const lesson = this.container && this.container.closest &&
+            this.container.closest('[data-module][data-lesson]');
+        return lesson
+            ? `m${lesson.getAttribute('data-module')}l${lesson.getAttribute('data-lesson')}:${this.exerciseId}`
+            : this.exerciseId;
+    }
+
     destroy() {
         this.destroyed = true;
         if (this.container) {
@@ -380,7 +389,7 @@ class ExerciseWidget extends BaseWidget {
     }
 
     init() {
-        const state = AD.getExerciseState(this.exerciseId);
+        const state = AD.getExerciseState(this.progressKey());
 
         let inputHtml;
         if (this.type === 'worked') {
@@ -480,7 +489,7 @@ class ExerciseWidget extends BaseWidget {
             if (correct) {
                 feedback.innerHTML = `<span style="color:var(--ok)">✓ Correct! ${this.explanation || ''}</span>`;
             } else {
-                const attempts = AD.incrementExerciseAttempts(this.exerciseId);
+                const attempts = AD.incrementExerciseAttempts(this.progressKey());
                 feedback.innerHTML = `<span style="color:var(--bad)">✗ ${result.msg}</span>`;
 
                 // Show hint after 2 attempts
@@ -505,7 +514,7 @@ class ExerciseWidget extends BaseWidget {
             if (correct) {
                 feedback.innerHTML = `<span style="color:var(--ok)">✓ Correct! ${this.choices[choiceIdx].explanation || this.explanation || ''}</span>`;
             } else {
-                const attempts = AD.incrementExerciseAttempts(this.exerciseId);
+                const attempts = AD.incrementExerciseAttempts(this.progressKey());
                 const wrongExpl = this.choices[choiceIdx].explanation || 'Try again.';
                 feedback.innerHTML = `<span style="color:var(--bad)">✗ ${wrongExpl}</span>`;
 
@@ -516,7 +525,7 @@ class ExerciseWidget extends BaseWidget {
         }
 
         if (correct) {
-            AD.setExerciseSolved(this.exerciseId);
+            AD.setExerciseSolved(this.progressKey());
             this.showSolvedState();
         }
     }
@@ -869,7 +878,7 @@ class CircuitExerciseWidget extends BaseWidget {
     }
 
     init() {
-        const state = AD.getExerciseState ? AD.getExerciseState(this.exerciseId) : { solved: false };
+        const state = AD.getExerciseState ? AD.getExerciseState(this.progressKey()) : { solved: false };
 
         // Build the circuit schematic section
         let schematicHtml = '';
@@ -1157,7 +1166,7 @@ class CircuitExerciseWidget extends BaseWidget {
                 feedback.innerHTML = `<span style="color:var(--ok)">✓ Correct! ${choice.explanation || ''}</span>`;
             } else {
                 feedback.innerHTML = `<span style="color:var(--bad)">✗ ${choice.explanation || 'Not quite. Try again.'}</span>`;
-                if (AD.incrementExerciseAttempts) AD.incrementExerciseAttempts(this.exerciseId);
+                if (AD.incrementExerciseAttempts) AD.incrementExerciseAttempts(this.progressKey());
             }
         } else if (this.type === 'choice' || this.choices.length > 0) {
             // Standard multiple choice
@@ -1175,7 +1184,7 @@ class CircuitExerciseWidget extends BaseWidget {
                 feedback.innerHTML = `<span style="color:var(--ok)">✓ Correct! ${choice.explanation || ''}</span>`;
             } else {
                 feedback.innerHTML = `<span style="color:var(--bad)">✗ ${choice.explanation || 'Try again.'}</span>`;
-                if (AD.incrementExerciseAttempts) AD.incrementExerciseAttempts(this.exerciseId);
+                if (AD.incrementExerciseAttempts) AD.incrementExerciseAttempts(this.progressKey());
             }
         } else {
             // Numeric
@@ -1189,12 +1198,12 @@ class CircuitExerciseWidget extends BaseWidget {
                 feedback.innerHTML = `<span style="color:var(--ok)">✓ Correct! ${this.explanation || ''}</span>`;
             } else {
                 feedback.innerHTML = `<span style="color:var(--bad)">✗ Not quite. Expected: ${this.expected}${this.unit}</span>`;
-                if (AD.incrementExerciseAttempts) AD.incrementExerciseAttempts(this.exerciseId);
+                if (AD.incrementExerciseAttempts) AD.incrementExerciseAttempts(this.progressKey());
             }
         }
 
         if (correct) {
-            if (AD.setExerciseSolved) AD.setExerciseSolved(this.exerciseId);
+            if (AD.setExerciseSolved) AD.setExerciseSolved(this.progressKey());
             this.showSolvedState();
         } else {
             // Show hint after wrong answer

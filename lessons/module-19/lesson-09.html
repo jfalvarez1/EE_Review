@@ -2,26 +2,17 @@
 <div class="lesson-content" data-module="19" data-lesson="9">
     <div class="card">
         <h2>Debouncing Techniques</h2>
-        <p>Mechanical switches and buttons create multiple electrical transitions (bounce) when actuated. Without debouncing, a single button press can register as dozens of events, causing erratic behavior in digital systems.</p>
+        <p>When the contacts of a switch meet, they jump apart a few times before they rest. The signal goes up and down with them, which is called bounce. A fast input counts every one of these edges, so one press can look like many. This lesson sizes a filter and a software rule that let through only one change.</p>
+        <details><summary>Recall first: what does a Schmitt trigger input have that a plain input lacks?</summary><p>Two thresholds. It switches at VT+ on the way up and at VT− on the way down. The gap between them is the hysteresis. <a href="#module-19/lesson-6">Lesson 19-6</a> explains it.</p></details>
 
         <h3>Switch Bounce Characteristics</h3>
-        <table class="data-table">
-            <thead>
-                <tr><th>Switch Type</th><th>Bounce Time</th><th>Bounce Count</th></tr>
-            </thead>
-            <tbody>
-                <tr><td>Tactile pushbutton</td><td>1-20 ms</td><td>5-50 transitions</td></tr>
-                <tr><td>Toggle switch</td><td>5-50 ms</td><td>10-100 transitions</td></tr>
-                <tr><td>Reed switch</td><td>0.1-1 ms</td><td>1-10 transitions</td></tr>
-                <tr><td>Rotary encoder</td><td>1-5 ms</td><td>5-20 per detent</td></tr>
-            </tbody>
-        </table>
+        <p>Jack Ganssle measured 18 different switches. 16 of them bounced for 1.6 ms on average and for 6.2 ms at most. The other two were worse. One once took 11.3 ms, and the other took 157 ms when it opened. This is one study with a few switches. Measure the switch that you use.</p>
     </div>
 
     <div class="card">
         <h3>Switch Bounce Waveform</h3>
         <div data-study="19-9-1">
-            <p>The button shorts the input to ground when pressed. The shaded interval starts after the last bounce. Time runs to the right.</p>
+            <p>The button shorts the input to ground when pressed. The shaded interval starts after the last bounce. The lower trace is the level that the software accepts. Time runs to the right.</p>
             <div class="ga-panels" style="--ga-min:325px;--ga-cols:1">
                 <figure class="ga-panel">
                     <div id="study-19-9-1-1"></div>
@@ -35,10 +26,11 @@
                 const {INK:c,svg,rect,text,line,poly,circle,path,profile,sequence} = GridArt;
                 document.getElementById('study-19-9-1-1').innerHTML = svg(320, 170, "A bouncing contact settles low before the accepted pin state changes",
                     rect(104, 8, 100, 154, {"fill":c.earth,"color":c.faint,"r":2}),
-                    text(160, 23, "Contact • low means pressed", {"size":14,"color":c.warn,"plain":true,"bold":true}),
+                    text(56, 23, "Contact", {"size":14,"color":c.warn,"plain":true,"bold":true}),
+                    text(262, 23, "low = pressed", {"size":13,"color":c.text,"plain":true}),
                     line(18, 66, 302, 66, {"color":c.faint,"arrow":"","width":1}),
                     poly([[18,66],[18,66],[18,35],[48,35],[48,66],[60,66],[60,35],[71,35],[71,66],[90,66],[90,35],[104,35],[104,66],[302,66]], {"color":c.warn,"width":2.5}),
-                    text(160, 100, "Accepted pin level", {"size":14,"color":c.wire,"plain":true,"bold":true}),
+                    text(56, 100, "Accepted", {"size":14,"color":c.wire,"plain":true,"bold":true}),
                     line(18, 143, 302, 143, {"color":c.faint,"arrow":"","width":1}),
                     poly([[18,143],[18,143],[18,112],[204,112],[204,143],[302,143]], {"color":c.wire,"width":2.5})
                 );
@@ -48,6 +40,7 @@
 
     <div class="card">
         <h3>Hardware Debouncing: RC Filter</h3>
+        <p>The capacitor levels out the short jumps. With the values under the drawing and a 74HC14 gate, the output follows after 0.6 ms to 2.4 ms. That is too short for many switches. Ganssle advises 20 ms, and 17 of his 18 switches stayed below that. So the worked example below sizes the parts for 20 ms.</p>
         <div data-study="19-9-2">
             <p>The open switch closes on a press. Rp pulls the contact high when released. R limits capacitor current. The Schmitt inverter turns a low pin into a high output.</p>
             <div class="ga-panels" style="--ga-min:325px;--ga-cols:1">
@@ -104,13 +97,43 @@
 
     <div class="card">
         <h3>Debounce Time Calculator</h3>
+        <p>The capacitor voltage must not reach the threshold before the bounce is over. How soon it can get there depends on the gate, because the thresholds differ from chip to chip. The values below are those of a 74HC14 at 4.5 V. On a press, the chip with the highest VT− switches first. On a release it is the chip with the lowest VT+.</p>
+        <p><strong>Try it.</strong> A switch bounces for 2 ms. Its filter has R = 10 kΩ and C = 100 nF, and the capacitor empties through R when the switch closes. Is the filter slow enough?</p>
+        <details><summary>Check your prediction</summary><p>No. RC is 1 ms. Take the strict case, a contact that stays closed from the first touch. At 4.5 V a 74HC14 then switches after 1 ms × ln(4.5 / 2.45) = 0.61 ms at the earliest and 1 ms × ln(4.5 / 0.9) = 1.61 ms at the latest. The bounce lasts 2 ms, so the filter fails the rule for every chip. To check, enter 2ms, 0% and 100nF. The calculator asks for at least 32.9 kΩ, and this filter has only 10 kΩ.</p></details>
         <div class="controls">
-            <label>Bounce time: <input type="text" id="tbounce" value="20ms" style="width:80px"></label>
-            <label>Safety margin: <input type="text" id="margin" value="50" style="width:60px"> %</label>
-            <label>Polling interval: <input type="text" id="tpoll" value="1ms" style="width:80px"></label>
+            <label>Bounce time: <input type="text" id="db-tbounce" value="20ms" style="width:80px"></label>
+            <label>Safety margin: <input type="text" id="db-margin" value="50" style="width:60px" min="0"> %</label>
+            <label>Polling interval: <input type="text" id="db-tpoll" value="1ms" style="width:80px"></label>
+            <label>Supply: <input type="text" id="db-vcc" value="4.5" style="width:60px"> V</label>
+            <label>Highest VT−: <input type="text" id="db-vtn" value="2.45" style="width:60px"> V</label>
+            <label>Lowest VT+: <input type="text" id="db-vtp" value="1.55" style="width:60px"> V</label>
+            <label>Capacitor: <input type="text" id="db-c" value="1uF" style="width:80px"></label>
             <button onclick="calculateDebounce()">Calculate</button>
         </div>
-        <div id="results" class="results"></div>
+        <div id="db-results" class="results"></div>
+    </div>
+
+    <div class="card">
+        <h3>Worked example: an RC filter for 20 ms with a 74HC14</h3>
+        <p>The circuit is the one in the drawing above. Set the safety margin in the calculator to 0% to follow along.</p>
+        <ol>
+            <li><strong>Read the thresholds at 4.5 V.</strong> VT− lies between 0.9 V and 2.45 V, with 1.6 V typical. VT+ lies between 1.55 V and 3.13 V, with 2.5 V typical.</li>
+            <li><strong>Press.</strong> The switch closes and C empties from 4.5 V through R. The gate with the highest VT− switches first, after t = RC × ln(4.5 / 2.45) = 0.608 × RC. For 20 ms RC must be at least 32.9 ms. Choose 33 kΩ and 1 µF.</li>
+            <li><strong>The spread on a press.</strong> 20.1 ms at the earliest, 34.1 ms typical and 53.1 ms at the latest.</li>
+            <li><strong>Release.</strong> The switch opens and C fills through Rp + R toward 4.5 V. The gate with the lowest VT+ switches first, after t = (Rp + R) × C × ln(4.5 / (4.5 − 1.55)) = 0.422 × (Rp + R) × C. For 20 ms the product must be at least 47.4 ms. With R = 33 kΩ, Rp is at least 14.4 kΩ. The calculator shows 14.5 kΩ, because it takes off the smallest R of 32.9 kΩ. Choose 15 kΩ.</li>
+            <li><strong>The spread on a release.</strong> 20.3 ms at the earliest, 38.9 ms typical and 57.1 ms at the latest.</li>
+            <li><strong>Check the currents.</strong> While the button is pressed, 4.5 V / 15 kΩ = 0.3 mA flow through Rp. The input leaks at most 1 µA, which shifts the level across 33 kΩ by 33 mV. The threshold itself can lie anywhere in a range of 1.55 V, so 33 mV do not matter.</li>
+            <li><strong>Do it in software.</strong> Read the pin every 5 ms. Accept a new level when five readings in a row agree, because five readings span 20 ms.</li>
+        </ol>
+    </div>
+
+    <div class="card">
+        <h3>When do these rules not hold?</h3>
+        <p><strong>Another supply.</strong> The data sheet gives the thresholds at 2 V, 4.5 V and 6 V. At another voltage they are different, so work out both resistors again.</p>
+        <p><strong>The capacitor has a tolerance.</strong> One that is 20% low brings the earliest delay down to 16 ms. The safety margin in the calculator is there for this.</p>
+        <p><strong>The rule is strict.</strong> It lets no threshold be reached before the bounce ends. In a real press the contact opens again and again and charges C a little each time. That only makes the filter slower, so the rule stays on the safe side.</p>
+        <p><strong>A plain logic input.</strong> An RC filter gives a slow edge. A plain input can switch several times on it. Its supply current also rises meanwhile, by up to several milliamperes. The Schmitt trigger input is made for slow edges.</p>
+        <p><strong>People notice a long delay.</strong> In Ganssle’s test 50 ms felt instant, and 100 ms was noticed. The slowest release of the example, 57.1 ms, lies between them.</p>
     </div>
 
     <div class="card">
@@ -118,34 +141,43 @@
         <div id="exercise-container"></div>
     </div>
 
+    <div class="card">
+        <h3>Interview practice</h3>
+        <details><summary>Your RC debouncer works on the bench and fails on some boards. What do you suspect first?</summary><p>The threshold. For a 74HC14 at 4.5 V the lower one can be 0.9 V on one chip and 2.45 V on the next. That alone changes the delay by a factor of 2.6. The tolerance of the capacitor and a different switch add to it. I size the filter for the earliest case and not for the typical one.</p></details>
+        <details><summary>Hardware or software debouncing: how do you choose?</summary><p>Software needs no parts, only a regular timer tick, so it is my first choice for a button on a microcontroller. It does not help when the raw signal clocks a counter or wakes a sleeping processor. Then I use the RC filter with a Schmitt trigger gate. Both add a delay, and I keep it near 50 ms or less.</p></details>
+        <h3>Further study</h3>
+        <p><a href="https://my.eng.utah.edu/~cs5780/debouncing.pdf" target="_blank" rel="noopener noreferrer">J. Ganssle, A Guide to Debouncing</a>, a copy at the University of Utah. It holds the measurements, the filter calculation and three software methods.</p>
+        <p><a href="https://www.ti.com/lit/ds/symlink/sn74hc14.pdf" target="_blank" rel="noopener noreferrer">TI, SN74HC14 data sheet (SCLS085)</a>. Section 5.5 gives the thresholds with their spread.</p>
+        <p><a href="https://www.ti.com/lit/an/scba004e/scba004e.pdf" target="_blank" rel="noopener noreferrer">TI, Implications of Slow or Floating CMOS Inputs (SCBA004E)</a>. It shows what a slow edge does to a plain input.</p>
+    </div>
+
     <script>
     (function() {
         function calculateDebounce() {
-            const tbounce = AD.num('tbounce');
-            const margin = AD.num('margin');
-            const tpoll = AD.num('tpoll');
+            const [tbounce, margin, tpoll, vcc, vtn, vtp, c] = ['tbounce', 'margin', 'tpoll', 'vcc', 'vtn', 'vtp', 'c'].map(id => AD.num('db-' + id));
 
-            if ([tbounce, tpoll].some(v => isNaN(v) || v <= 0) || isNaN(margin) || margin < 0) {
-                document.getElementById('results').innerHTML = '<p class="error">Please enter valid values</p>';
+            if (![tbounce, tpoll, vcc, vtn, vtp, c].every(v => v > 0) || !(margin >= 0) || vtn >= vcc || vtp >= vcc) {
+                document.getElementById('db-results').innerHTML = '<p class="error">Enter positive values. Both thresholds must be below the supply.</p>';
                 return;
             }
 
             const tDebounce = tbounce * (1 + margin / 100);
             const samples = 1 + Math.ceil(tDebounce / tpoll - 1e-10);
 
-            // RC filter values (for tau = debounce time)
-            const rTypical = 10000;
-            const cNeeded = tDebounce / rTypical;
+            // Press: C empties through R down to VT−. Release: C fills through Rp + R up to VT+.
+            const rMin = tDebounce / (c * Math.log(vcc / vtn));
+            const sumMin = tDebounce / (c * Math.log(vcc / (vcc - vtp)));
 
-            document.getElementById('results').innerHTML = `
+            document.getElementById('db-results').innerHTML = `
                 <p><strong>Minimum debounce time:</strong> ${AD.fmtUnit(tDebounce, 's')}</p>
                 <p><strong>Consecutive samples including the first:</strong> ${samples} samples at ${AD.fmtUnit(tpoll, 's')} interval</p>
-                <h4>RC Filter Design:</h4>
-                <p><strong>For a single 10 kΩ path and RC equal to this time:</strong> ${AD.fmtUnit(cNeeded, 'F')}</p>
-                <p class="info">Use Schmitt trigger input to convert slow RC edge to clean digital signal.</p>
+                <h4>RC filter with a Schmitt trigger gate</h4>
+                <p><strong>R, for the press:</strong> at least ${AD.fmtUnit(rMin, 'Ω')}</p>
+                <p><strong>Rp + R, for the release:</strong> at least ${AD.fmtUnit(sumMin, 'Ω')}. With the smallest R, Rp is ${sumMin > rMin ? 'at least ' + AD.fmtUnit(sumMin - rMin, 'Ω') : 'free to choose'}.</p>
             `;
         }
         window.calculateDebounce = calculateDebounce;
+        calculateDebounce();
 
         const exercises = [
             {
@@ -155,8 +187,8 @@
                 correctAnswer: 2,
                 tolerance: 0.02,
                 unit: 'µF',
-                hint: 'C = τ / R where τ = debounce time',
-                explanation: 'C = 20ms / 10kΩ = 0.02s / 10000Ω = 2µF'
+                hint: 'C = τ / R. Here τ is the time constant RC. It is not the delay of the gate, which also depends on the thresholds.',
+                explanation: 'C = 20 ms / 10 kΩ = 2 µF. If you got 2,000, you used 10 Ω and not 10 kΩ. If you got 0.000002, you gave the answer in farads.'
             },
             {
                 id: 'sw-debounce',
@@ -171,6 +203,16 @@
                 correctIndex: 1,
                 hint: 'The RC filter creates a slow voltage transition, not a sharp edge.',
                 explanation: 'The Schmitt trigger hysteresis ensures the slow RC charge/discharge creates a single clean digital transition, even if the input lingers near the threshold voltage.'
+            },
+            {
+                id: 'rc-threshold',
+                type: 'numeric',
+                question: 'A 10 kΩ resistor empties 1 µF from 5 V. The input switches at 1.7 V. After how many milliseconds?',
+                correctAnswer: 10.8,
+                tolerance: 0.02,
+                unit: 'ms',
+                hint: 'The voltage falls as 5 V × e^(−t/RC). Solve for t.',
+                explanation: 't = RC × ln(5 / 1.7) = 10 ms × 1.079 = 10.8 ms. If you got 10, you stopped at one time constant. If you got 4.2, you used the formula for charging. If you got 6.6, you drew a straight line.'
             }
         ];
 

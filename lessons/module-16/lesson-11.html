@@ -8,8 +8,8 @@
             <div class="box">
                 <h4>Noise Sources</h4>
                 <ul>
-                    <li><strong>50/60 Hz hum:</strong> Magnetic coupling from mains</li>
-                    <li><strong>120 Hz buzz:</strong> Ground loops, rectifier ripple</li>
+                    <li><strong>50/60 Hz hum:</strong> Mains current in a ground loop, magnetic coupling from mains</li>
+                    <li><strong>100/120 Hz buzz:</strong> Rectifier ripple</li>
                     <li><strong>RF interference:</strong> Radio, cell phones, WiFi</li>
                     <li><strong>Electrostatic:</strong> Capacitive coupling</li>
                 </ul>
@@ -101,16 +101,20 @@
     </div>
 
     <div class="card">
-        <h3>Cable Shielding Effectiveness</h3>
+        <h3>Hum from current in the shield</h3>
+        <p>In an unbalanced cable the shield is also the signal return. A ground loop drives a mains current through it. The voltage drop along the shield adds to the signal.</p>
         <div class="controls">
-            <label>Frequency: <input type="text" id="sh-freq" value="60" style="width:60px;"> Hz</label>
-            <label>Shield Coverage: <input type="text" id="sh-coverage" value="95" style="width:60px;"> %</label>
-            <label>Cable Length: <input type="text" id="sh-length" value="3" style="width:60px;"> m</label>
+            <label>Shield current: <input type="text" id="sh-current" value="1m" style="width:60px;"> A</label>
+            <label>Shield resistance: <input type="text" id="sh-res" value="30m" style="width:60px;"> Ω/m</label>
+            <label>Cable length: <input type="text" id="sh-length" value="3" style="width:60px;"> m</label>
+            <label>Signal: <input type="text" id="sh-signal" value="316m" style="width:60px;"> V</label>
             <button onclick="calculateShielding()">Calculate</button>
         </div>
+        <p>The signal of 316 mV is the consumer line level of −10 dBV from <a href="#module-16/lesson-2">Lesson 16-2</a>. The 1 mA and the 30 mΩ per meter are assumed. The cable data sheet gives the real shield resistance.</p>
         <div id="sh-results" class="results"></div>
 
         <h4>Shield Types Comparison</h4>
+        <p>Coverage is the share of the cable surface that the shield closes. The gaps let electric fields and radio signals through.</p>
         <table class="data-table">
             <tr>
                 <th>Shield Type</th>
@@ -184,60 +188,25 @@
     <script>
     (function() {
         function calculateShielding() {
-            const freq = AD.num('sh-freq') || 60;
-            const coverage = AD.num('sh-coverage') || 95;
-            const length = AD.num('sh-length') || 3;
+            const current = AD.num('sh-current'), resistance = AD.num('sh-res') * AD.num('sh-length'), signal = AD.num('sh-signal');
+            const out = document.getElementById('sh-results');
+            if (!(current > 0 && resistance > 0 && signal > 0)) { out.innerHTML = '<p class="error">Enter values above zero.</p>'; return; }
+            const hum = current * resistance;
 
-            // Approximate shielding effectiveness (simplified model)
-            // SE decreases with gaps (coverage) and increases with frequency (skin effect)
-            const gapFactor = (100 - coverage) / 100;
-            const skinDepth = 503 * Math.sqrt(1 / (freq * 1e-6)); // copper, very simplified
-
-            // For low frequencies (like 60 Hz), shield effectiveness is limited
-            let seDb;
-            if (freq < 1000) {
-                // At low frequencies, magnetic shielding is poor for copper
-                seDb = 20 - 20 * Math.log10(1 + gapFactor * 10);
-            } else {
-                // At higher frequencies, better shielding
-                seDb = 40 - 20 * Math.log10(1 + gapFactor * 5);
-            }
-
-            // Length effect (more length = more pickup area)
-            const lengthFactor = 10 * Math.log10(length / 1); // relative to 1m
-
-            const effectiveSe = Math.max(0, seDb - lengthFactor);
-
-            // Transfer impedance estimate (simplified)
-            // Lower is better, typical values 10-100 mΩ/m
-            const zt = 50 * (100 - coverage) / 5; // mΩ/m estimate
-
-            let html = '<h4>Shielding Analysis</h4>';
-            html += '<table class="data-table">';
-            html += '<tr><td>Frequency</td><td>' + freq + ' Hz</td></tr>';
-            html += '<tr><td>Shield coverage</td><td>' + coverage + '%</td></tr>';
-            html += '<tr><td>Cable length</td><td>' + length + ' m</td></tr>';
-            html += '<tr><td>Est. shielding effectiveness</td><td><strong>' + effectiveSe.toFixed(1) + ' dB</strong></td></tr>';
-            html += '<tr><td>Est. transfer impedance</td><td>' + zt.toFixed(1) + ' mΩ/m</td></tr>';
+            let html = '<table class="data-table">';
+            html += '<tr><td>Resistance of the whole shield</td><td>' + AD.fmtUnit(resistance, 'Ω') + '</td></tr>';
+            html += '<tr><td>Hum voltage, I × R</td><td><strong>' + AD.fmtUnit(hum, 'V') + '</strong></td></tr>';
+            html += '<tr><td>Hum relative to the signal</td><td>' + (20 * Math.log10(hum / signal)).toFixed(1) + ' dB</td></tr>';
+            html += '<tr><td>Hum left after a balanced input with 60 dB CMRR</td><td>' + AD.fmtUnit(hum / 1000, 'V') + '</td></tr>';
             html += '</table>';
 
-            html += '<h4>Recommendations</h4>';
             html += '<ul>';
-            if (freq <= 60) {
-                html += '<li>Low frequency (50/60 Hz) shielding is challenging</li>';
-                html += '<li>Consider balanced connections for hum rejection</li>';
-                html += '<li>Keep cables away from power transformers</li>';
-            }
-            if (coverage < 90) {
-                html += '<li style="color:#e74c3c;">Increase shield coverage for better protection</li>';
-            }
-            if (length > 5) {
-                html += '<li>Long cables: use balanced or low-impedance drive</li>';
-            }
+            html += '<li>Half the cable length or half the shield resistance halves the voltage. A balanced input with 60 dB CMRR leaves a thousandth of it.</li>';
+            html += '<li>A copper or foil shield does little against the magnetic field of a mains transformer. At 60 Hz the skin depth of copper is about 8.5 mm, far more than the thickness of a cable shield. Distance and twisted pairs help there.</li>';
             html += '<li>Follow the equipment shield termination scheme. For balanced links prefer chassis bonds at entry. Never disconnect protective earth.</li>';
             html += '</ul>';
 
-            document.getElementById('sh-results').innerHTML = html;
+            out.innerHTML = html;
         }
         window.calculateShielding = calculateShielding;
         calculateShielding();

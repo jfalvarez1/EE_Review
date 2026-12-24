@@ -719,7 +719,7 @@ AD.parallelPair = function () {
             const r=a/b,mag=(high?r:1)/Math.hypot(1,r),phase=(high?Math.PI/2:0)-Math.atan(r);
             return timed(t=>[sine(t),mag*Math.sin(4*Math.PI*t+phase)],'0 to '+Number((2/a).toPrecision(3))+' ms');
         });
-    register('edge',"6-13 6-14 7-7 7-12 9-8 10-1 10-6 11-11 12-12 19-4 19-7 19-9 20-2 20-3 20-8 20-10 24-11 24-13 25-23",'lp','Edge speed under load','Double the load capacitance and compare the rising edges.',
+    register('edge',"6-13 6-14 7-7 7-12 9-8 10-1 10-6 11-11 12-12 19-4 19-7 20-2 20-3 20-8 20-10 24-11 24-13 25-23",'lp','Edge speed under load','Double the load capacitance and compare the rising edges.',
         'A 3.3 V step drives a lumped RC load. One time constant is R × C and the 10–90% interval is about 2.20 time constants. Distributed lines need a reflection model.',
         [['Driver R (Ω)',10,200,5,50],['Load C (pF)',10,500,10,100]],voltage,
         (a,b)=>timed(t=>[3.3*step(t),3.3*(1-Math.exp(-Math.max(t-0.1,0)*100000/(a*b)))],'0 to 100 ns'));
@@ -727,7 +727,7 @@ AD.parallelPair = function () {
         'The switch opens once and stays open. Rp charges a lumped bus capacitance toward 3.3 V. A stronger pull-up also demands more sink current in the low state.',
         [['Pull-up (kΩ)',1,10,0.5,4.5],['Bus C (pF)',20,400,10,100]],['Released','0 or 1','Bus','V'],
         (a,b)=>timed(t=>[step(t),3.3*(1-Math.exp(-Math.max(t-0.1,0)*4000/(a*b)))],'0 to 4 µs'));
-    register('rise',"9-4 13-12 14-8 14-10 18-8 23-1 24-3 25-18 26-3",'lp','Charging toward a threshold','Find when the output first reaches 63% of its final value.',
+    register('rise',"9-4 13-12 14-8 14-10 18-8 19-9 23-1 24-3 25-18 26-3",'lp','Charging toward a threshold','Find when the output first reaches 63% of its final value.',
         'A 1 V step charges an initially empty capacitor through R. This is the unloaded RC timing element. An active current limiter gives a different ramp.',
         [resistor,cap],voltage,(a,b)=>timed(t=>[step(t),1-Math.exp(-Math.max(t-0.1,0)*100/(a*b))],'0 to 100 µs'));
     register('decay',"14-12 23-2",'decay','Rail discharge','Watch how a larger R extends the discharge time.',

@@ -1118,7 +1118,8 @@
         case '7-4-prot-canvas': {
             const vs=number('prot-vsupply'),lim=number('prot-ilim'),xmax=Math.max(15,vs),ymax=Math.max(1,lim);
             names('Constant','Foldback','Hiccup average');
-            series(207,[()=>1,x=>.3+.7*Math.min(1,2*x),()=>.1].map((fn,i)=>{
+            const fold=number('prot-fold')/100,duty=number('prot-duty')/100;
+            series(207,[()=>1,x=>fold+(1-fold)*Math.min(1,2*x),()=>duty].map((fn,i)=>{
                 const line=curve(palette[i],x=>.95-.86*lim*fn(x)/ymax,i===2);
                 line.points.forEach(p=>p[0]*=vs/xmax);return line;
             }));

@@ -88,4 +88,41 @@ const faultHost = host();
 new widgets.window.FaultFindWidget(faultHost, { id: 'test' });
 assert(!faultHost.innerHTML.includes('<img'));
 assert(faultHost.innerHTML.includes('Diagnosed in 0 probes'));
+// One question name in several lessons. Each lesson keeps its own answer, and an old record still counts.
+{
+    const old = backend({ 'AD_course_v1.progress': '{"exercises":{"q7":{"attempts":2,"solved":true}}}' });
+    const mine = framework(create(() => old));
+    assert.equal(mine.getExerciseState('m29l1:q7').solved, true);
+    assert.equal(mine.incrementExerciseAttempts('m29l1:q7'), 3);
+    assert.equal(mine.getExerciseState('m29l1:q7').solved, true);
+    mine.setExerciseSolved('m29l1:ex1');
+    assert.equal(mine.getExerciseState('m29l1:ex1').solved, true);
+    assert.equal(mine.getExerciseState('m29l2:ex1').solved, false);
+    assert.equal(mine.getExerciseState('ex1').solved, false);
+
+    // The widgets have to ask with the lesson in the name, for every kind of question and for both answers.
+    const calls = [], box = { value: '5', style: {}, innerHTML: '' };
+    const page = vm.createContext({ window: {}, console, document: { getElementById: () => box }, AD: {
+        checkAnswerText: typed => ({ ok: typed === '5', msg: 'no' }), getExerciseState: id => { calls.push(id); return { solved: false, attempts: 0 }; },
+        setExerciseSolved: id => calls.push(id), incrementExerciseAttempts: id => { calls.push(id); return 1; } } });
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets/widgets.js'), 'utf8'), page);
+    for (const name of ['ExerciseWidget', 'CircuitExerciseWidget']) for (const lesson of [1, 2]) {
+        const attributes = { 'data-module': '29', 'data-lesson': String(lesson) };
+        const inside = { closest: s => s === '[data-module][data-lesson]' ? { getAttribute: a => attributes[a] } : null,
+            querySelector: s => /:checked/.test(s) ? { value: box.pick } : box };
+        const Widget = page.window[name], w = Object.assign(Object.create(Widget.prototype), { container: inside, exerciseId: 'ex1', explanation: '', hint: '',
+            solution: '', unit: '', expected: 5, tolerance: 0.05, waveformChoices: [{ correct: true }, { correct: false }], choices: [], showSolvedState() {} });
+        const press = (type, value, pick) => { calls.length = 0; Object.assign(box, { value, pick }); w.type = type; w.choices = type === 'choice' ? [{ correct: true }, { correct: false }] : []; w.checkAnswer(); return [...calls]; };
+        const want = ['m29l' + lesson + ':ex1'];
+        const kinds = [['numeric', '5', '0'], ['numeric', '6', '1'], ['choice', '', '0'], ['choice', '', '1'], ...(name === 'CircuitExerciseWidget' ? [['waveform', '', '0'], ['waveform', '', '1']] : [])];
+        for (const [type, value, pick] of kinds) assert.deepEqual(press(type, value, pick), want, name + ' ' + type + ' ' + value + pick);
+    }
+    assert.equal((fs.readFileSync(path.join(__dirname, '../assets/widgets.js'), 'utf8').match(/getExerciseState\(this\.progressKey\(\)\)/g) || []).length, 2);
+    // Every lesson says which one it is. Without that the questions fall back to the shared name.
+    const lessons = path.join(__dirname, '../lessons');
+    for (const module of fs.readdirSync(lessons)) for (const file of fs.readdirSync(path.join(lessons, module))) {
+        const head = /class="lesson-content" data-module="(\d+)" data-lesson="(\d+)"/.exec(fs.readFileSync(path.join(lessons, module, file), 'utf8'));
+        assert(head && +head[1] === +module.slice(7) && +head[2] === +file.slice(7, -5), module + '/' + file + ' does not name itself');
+    }
+}
 console.log('PASS - legacy/malformed records, blocked storage, scoped deletion and stored-markup injection regressions.');

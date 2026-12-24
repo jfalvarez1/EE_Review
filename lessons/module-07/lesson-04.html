@@ -17,12 +17,13 @@
         </div>
 
         <div class="notice">
-            <strong>Key Insight:</strong> Simple current limiting still allows high power dissipation (Isupply × Vdrop). Foldback reduces current as output shorts, limiting power in the output device.
+            <strong>Key Insight:</strong> Simple current limiting still allows high power dissipation (Isupply × Vdrop). With the starting values below, 15 V and a limit of 1 A, a full short puts 15 W into the output device. Foldback to 30% of the limit cuts that to 4.5 W. The worst case is then an output of 5.9 V, with 7.7 W.
         </div>
     </div>
 
     <div class="card">
         <h3>Interactive: Current Limit Comparison</h3>
+        <p>In this model foldback lowers the limit once the output falls below half the supply. A limiter that starts earlier heats the transistor less. Hiccup mode switches off after an overload, waits and tries again. The foldback slider and the hiccup slider change only their own mode.</p>
 
         <div class="controls">
             <div class="c3">
@@ -43,6 +44,21 @@
                     <option value="hiccup">Hiccup Mode</option>
                 </select>
             </div>
+            <div class="c3">
+                <label for="prot-fold">Foldback, short-circuit current (% of I<sub>limit</sub>)</label>
+                <input type="range" id="prot-fold" min="10" max="100" step="5" value="30">
+                <span id="prot-fold-val" class="mono">30%</span>
+            </div>
+            <div class="c3">
+                <label for="prot-duty">Hiccup, share of time on (%)</label>
+                <input type="range" id="prot-duty" min="1" max="50" step="1" value="10">
+                <span id="prot-duty-val" class="mono">10%</span>
+            </div>
+            <div class="c3">
+                <label for="prot-pmax">Allowed dissipation (W)</label>
+                <input type="range" id="prot-pmax" min="1" max="50" step="1" value="5">
+                <span id="prot-pmax-val" class="mono">5 W</span>
+            </div>
         </div>
 
         <div class="canvas-wrap">
@@ -55,14 +71,15 @@
                 <div class="v mono" id="prot-isc">—</div>
             </div>
             <div class="box">
-                <div class="k">Max Dissipation</div>
+                <div class="k">Largest dissipation</div>
                 <div class="v mono" id="prot-pdiss">—</div>
             </div>
             <div class="box">
-                <div class="k">Safe Operating Area</div>
+                <div class="k">Against the allowed dissipation</div>
                 <div class="v mono" id="prot-soa">—</div>
             </div>
         </div>
+        <p id="prot-note"></p>
     </div>
 
     <div class="card">
@@ -82,7 +99,7 @@
             <tr>
                 <td>Foldback</td>
                 <td>Reduces Ilim as Vout drops</td>
-                <td>Low SOA stress, can latch</td>
+                <td>Low stress in the safe operating area (SOA), can latch</td>
             </tr>
             <tr>
                 <td>Hiccup/Restart</td>
@@ -184,31 +201,36 @@
         document.getElementById('prot-vsupply-val').textContent = vsupply + 'V';
         document.getElementById('prot-ilim-val').textContent = ilim.toFixed(1) + 'A';
 
-        let isc, pdiss;
+        const fold = AD.num('prot-fold') / 100, duty = AD.num('prot-duty') / 100, pmax = AD.num('prot-pmax');
+        document.getElementById('prot-fold-val').textContent = (fold * 100).toFixed(0) + '%';
+        document.getElementById('prot-duty-val').textContent = (duty * 100).toFixed(0) + '%';
+        document.getElementById('prot-pmax-val').textContent = pmax + ' W';
 
-        switch (mode) {
-            case 'constant':
-                isc = ilim;
-                pdiss = vsupply * ilim;
-                break;
-            case 'foldback':
-                isc = ilim * 0.3; // Folds back to 30%
-                pdiss = vsupply * isc;
-                break;
-            case 'hiccup':
-                isc = ilim * 0.1; // Average is ~10% of peak
-                pdiss = vsupply * isc;
-                break;
+        // The pass transistor carries the output current and drops what the output does not get.
+        const isc = limitAt(mode, 0, ilim, fold, duty);
+        let pdiss = 0, worst = 0;
+        for (let i = 0; i <= 1000; i++) {
+            const share = i / 1000, p = vsupply * (1 - share) * limitAt(mode, share, ilim, fold, duty);
+            if (p > pdiss + 1e-12) { pdiss = p; worst = share; }
         }
 
         document.getElementById('prot-isc').textContent = isc.toFixed(2) + 'A';
         document.getElementById('prot-pdiss').textContent = AD.fmtUnit(pdiss, 'W');
 
-        const soaOk = pdiss < 5; // Assume 5W limit
-        document.getElementById('prot-soa').textContent = soaOk ? 'OK' : 'EXCEEDED';
+        const soaOk = pdiss <= pmax;
+        document.getElementById('prot-soa').textContent = soaOk ? 'Within ' + pmax + ' W' : 'Above ' + pmax + ' W';
+        document.getElementById('prot-note').textContent = worst > 0
+            ? 'The transistor is hottest at an output of ' + (worst * vsupply).toFixed(1) + ' V. There it carries ' + limitAt(mode, worst, ilim, fold, duty).toFixed(2) + ' A and drops ' + (vsupply * (1 - worst)).toFixed(1) + ' V. In the full short it drops ' + vsupply + ' V but carries only ' + isc.toFixed(2) + ' A.'
+            : 'The transistor is hottest at the full short, where it drops the whole supply voltage.' + (mode === 'hiccup' ? ' The current and the power shown are averages over many on and off periods. During each on period the full ' + ilim.toFixed(1) + ' A flow, and the transistor takes ' + (vsupply * ilim).toFixed(1) + ' W. Compare that pulse with the SOA curve in the data sheet.' : '');
         document.getElementById('prot-soa').style.color = soaOk ? 'var(--ok)' : 'var(--bad)';
 
         plotProtection(vsupply, ilim, mode);
+    }
+
+    // Output current at the limit, for an output voltage given as a share of the supply.
+    function limitAt(mode, share, ilim, fold, duty) {
+        if (mode === 'foldback') return ilim * (fold + (1 - fold) * Math.min(1, 2 * share));
+        return mode === 'hiccup' ? ilim * duty : ilim;
     }
 
     function plotProtection(vsupply, ilim, mode) {
@@ -225,22 +247,7 @@
             const curve = [];
             for (let i = 0; i <= N; i++) {
                 const vout = (i / N) * vsupply;
-                let iout;
-
-                if (m === 'constant') {
-                    iout = ilim;
-                } else if (m === 'foldback') {
-                    // Foldback: decreases as Vout decreases
-                    const foldbackStart = vsupply * 0.5;
-                    if (vout > foldbackStart) {
-                        iout = ilim;
-                    } else {
-                        iout = ilim * 0.3 + (ilim * 0.7) * (vout / foldbackStart);
-                    }
-                } else {
-                    // Hiccup: averages low
-                    iout = ilim * 0.1;
-                }
+                const iout = limitAt(m, i / N, ilim, AD.num('prot-fold') / 100, AD.num('prot-duty') / 100);
                 curve.push({ v: vout, i: iout });
             }
             curves.push({ mode: m, data: curve });
@@ -293,7 +300,7 @@
         ctx.restore();
     }
 
-    ['prot-vsupply', 'prot-ilim'].forEach(id => {
+    ['prot-vsupply', 'prot-ilim', 'prot-fold', 'prot-duty', 'prot-pmax'].forEach(id => {
         document.getElementById(id).addEventListener('input', update);
     });
     document.getElementById('prot-mode').addEventListener('change', update);

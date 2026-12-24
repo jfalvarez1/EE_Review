@@ -2,25 +2,26 @@
 <div class="lesson-content" data-module="9" data-lesson="12">
     <div class="card">
         <h2>Watchdog Timers</h2>
-        <p>Watchdog timers (WDT) are critical safety components that detect software hangs and trigger system recovery. This lesson covers watchdog architectures, windowed operation, and proper implementation.</p>
+        <p>A watchdog is a timer that resets the processor when it runs out. Healthy software restarts it again and again, which is called a kick or a service. Software that hangs stops kicking, so the timer runs out and the system starts again. This lesson shows how far a real timeout can lie from the number on the first page of the data sheet.</p>
+        <details><summary>Recall first: a 555 one-shot uses 100 kΩ and 10 µF. How long is its pulse?</summary><p>t = 1.1 × R × C = 1.1 s. A watchdog is a timer of this kind that the software must restart before it ends. <a href="#module-9/lesson-4">Lesson 9-4</a> explains the 555.</p></details>
 
         <div class="kv">
             <div class="box">
                 <h4>Watchdog Functions</h4>
                 <ul>
-                    <li><strong>Timeout detection:</strong> Software hasn't kicked</li>
-                    <li><strong>System reset:</strong> Force restart</li>
-                    <li><strong>Interrupt:</strong> Warning before reset</li>
-                    <li><strong>Window mode:</strong> Detect too-fast kicks</li>
+                    <li><strong>Timeout:</strong> The longest time allowed between two kicks</li>
+                    <li><strong>Reset pulse:</strong> How long the watchdog holds the processor in reset</li>
+                    <li><strong>Interrupt:</strong> Some watchdogs warn the software before the reset</li>
+                    <li><strong>Window mode:</strong> A kick that comes too early also causes a reset</li>
                 </ul>
             </div>
             <div class="box">
                 <h4>Implementation Types</h4>
                 <ul>
-                    <li><strong>Internal:</strong> MCU peripheral</li>
-                    <li><strong>External:</strong> Dedicated IC</li>
-                    <li><strong>Windowed:</strong> Min and max time</li>
-                    <li><strong>Independent:</strong> Separate oscillator</li>
+                    <li><strong>Internal:</strong> A block inside the microcontroller (MCU)</li>
+                    <li><strong>External:</strong> A chip of its own</li>
+                    <li><strong>Windowed:</strong> With an early limit and a late limit</li>
+                    <li><strong>Independent:</strong> With its own oscillator, so it runs on when the processor clock stops</li>
                 </ul>
             </div>
         </div>
@@ -30,7 +31,7 @@
         <h3>Watchdog Operation</h3>
 
         <div data-study="9-12-1">
-            <p>Service pulses restart the timer. The lower trace is an active-low reset, asserted when it falls. Time increases to the right.</p>
+            <p>Service pulses restart the timer. The lower trace is the reset pin. It is active-low, which means that a low level resets the processor. Time increases to the right.</p>
             <div class="ga-panels" style="--ga-min:325px;--ga-cols:1">
                 <figure class="ga-panel">
                     <div id="study-9-12-1-1"></div>
@@ -46,7 +47,9 @@
                     text(160, 23, "Service", {"size":14,"color":c.wire,"plain":true,"bold":true}),
                     line(18, 66, 302, 66, {"color":c.faint,"arrow":"","width":1}),
                     poly([[18,66],[53,66],[53,35],[60,35],[60,66],[124,66],[124,35],[131,35],[131,66],[302,66]], {"color":c.wire,"width":2.5}),
-                    text(160, 100, "Timer fraction", {"size":14,"color":c.warn,"plain":true,"bold":true}),
+                    text(160, 100, "Time since the last service", {"size":14,"color":c.warn,"plain":true,"bold":true}),
+                    line(18, 112, 302, 112, {"color":c.warn,"arrow":"","width":1,"dash":"4 4"}),
+                    text(41, 107, "timeout", {"size":13,"color":c.text,"plain":true}),
                     line(18, 143, 302, 143, {"color":c.faint,"arrow":"","width":1}),
                     poly([[18,143],[53,132.15],[53,143],[124,120.99000000000001],[124,143],[224,112],[224,143],[258,143],[302,129.36]], {"color":c.warn,"width":2.5}),
                     text(160, 177, "Reset pin", {"size":14,"color":c.ok,"plain":true,"bold":true}),
@@ -92,10 +95,15 @@
 
     <div class="card">
         <h3>Watchdog Calculator</h3>
+        <p><strong>Try it.</strong> A watchdog chip lists a timeout of 1.6 s typical. The main loop is the part of your program that repeats all the time. Its slowest pass takes 1.2 s. Is that safe?</p>
+        <details><summary>Check your prediction</summary><p>No. This is the TPS3823, and its data sheet allows a timeout as short as 0.9 s. Such a part resets a healthy system again and again.</p></details>
+        <p>The timeout of a real part has a spread. Its shortest value must still be longer than the slowest healthy pass of the main loop. Its longest value tells when a reset is certain. The two percentages below come from the TPS3823. Its timeout is 1.6 s typical, 0.9 s at least and 2.5 s at most.</p>
         <div class="controls">
             <label>Main loop time: <input type="text" id="wdt-loop" value="10" style="width:50px;"> ms</label>
             <label>Worst-case variation: <input type="text" id="wdt-var" value="50" style="width:50px;"> %</label>
             <label>Safety margin: <input type="text" id="wdt-margin" value="2" style="width:50px;"> ×</label>
+            <label>Shortest timeout: <input type="text" id="wdt-tmin" value="56" style="width:50px;"> % of typical</label>
+            <label>Longest timeout: <input type="text" id="wdt-tmax" value="156" style="width:50px;"> % of typical</label>
             <label>Window mode: <select id="wdt-window">
                 <option value="no">No (standard)</option>
                 <option value="yes">Yes (windowed)</option>
@@ -147,10 +155,10 @@
             </tr>
             <tr>
                 <td>TPS3823</td>
-                <td>1.6s fixed</td>
+                <td>1.6 s typical (0.9 s to 2.5 s)</td>
                 <td>No</td>
                 <td>1.1-5.5V</td>
-                <td>Voltage supervisor + WDT</td>
+                <td>Also watches the supply. An open WDI pin turns the watchdog off</td>
             </tr>
             <tr>
                 <td>MAX6369</td>
@@ -175,10 +183,10 @@
             </tr>
             <tr>
                 <td>TPL5010</td>
-                <td>100ms-2hr</td>
+                <td>100 ms to 2 h, set by a resistor</td>
                 <td>No</td>
                 <td>1.8-5.5V</td>
-                <td>Nano-power (35nA)</td>
+                <td>Draws only 35 nA, typical at 2.5 V</td>
             </tr>
             <tr>
                 <td>STWD100</td>
@@ -191,70 +199,83 @@
     </div>
 
     <div class="card">
+        <h3>Worked example: a TPS3823 guards a control loop</h3>
+        <p>The slowest healthy pass of the main loop takes 400 ms (assumed). The software kicks once in each pass. Enter 400 ms, 0% and a margin of 2.25 to follow along.</p>
+        <ol>
+            <li><strong>Read the timeout.</strong> The data sheet gives 0.9 s at least, 1.6 s typical and 2.5 s at most. These limits hold at 25 °C. The table gives none for other temperatures.</li>
+            <li><strong>Check the shortest value first.</strong> 0.9 s / 0.4 s = 2.25. Even the fastest part waits more than twice as long as the slowest pass.</li>
+            <li><strong>Let the software hang right after a kick.</strong> The reset comes 0.9 s to 2.5 s later. At 25 °C you can promise 2.5 s. A device that gets hot or cold needs more margin on both sides.</li>
+            <li><strong>Add the reset pulse.</strong> It lasts 120 ms to 300 ms. So the processor starts again 2.8 s after the hang at the latest.</li>
+            <li><strong>Compare an internal watchdog.</strong> The one in the ATmega328P, a small microcontroller, counts 131,072 cycles of its own oscillator. At 128 kHz that is 1.02 s. The data sheet allows 76 kHz to 180 kHz, so the timeout lies between 0.728 s and 1.725 s.</li>
+            <li><strong>Look at a window.</strong> The TPS3813 with its pins WDT and WDR at 0 V accepts a kick between 9.46 ms and 200 ms after the last one, with the spread of the part included. A loop of 20 ms to 60 ms fits. A loop that needs only 5 ms kicks too early.</li>
+        </ol>
+    </div>
+
+    <div class="card">
+        <h3>When does a watchdog not help?</h3>
+        <p><strong>It proves only one thing.</strong> The code that kicks it still runs. A timer interrupt is a short piece of code that the hardware starts at fixed times, even while the main loop hangs. When it does the kick, nobody notices the hang.</p>
+        <p><strong>Slow start-up.</strong> Some watchdogs run from the moment the reset ends. If the start-up code then needs longer than the shortest timeout before its first kick, the system resets again and again. A TPS3823 with an open input waits until the software drives the pin. With 1 kΩ from WDI to ground it does not wait.</p>
+        <p><strong>A broken connection.</strong> The TPS3823 turns its watchdog off when its input WDI is open. A cracked solder joint then removes the protection, and no signal shows it.</p>
+        <p><strong>The first window.</strong> The TPS3813 ignores the early limit in the first window after a reset.</p>
+        <p><strong>A shared failure.</strong> An internal watchdog sits on the same chip and the same supply as the processor. A fault there can stop both. An external part has its own oscillator and its own silicon.</p>
+        <p><strong>A safe state.</strong> A reset only starts the software again. An output that the hung software left on stays on until the reset, here for up to 2.5 s. During the reset pulse of up to 0.3 s, and until the software sets them up again, the pins of an ATmega328P float, so a load needs a resistor that holds it off. If 2.5 s are too long, a circuit outside the processor must switch the load off.</p>
+    </div>
+
+    <div class="card">
         <div id="exercise-container"></div>
+    </div>
+
+    <div class="card">
+        <h3>Interview practice</h3>
+        <details><summary>The watchdog inside an ATmega328P counts 131,072 cycles, nominally 1.02 s. How often must the software kick, and when can you promise a reset after a hang?</summary><p>I use the limits. The oscillator runs between 76 kHz and 180 kHz, so the timeout lies between 0.728 s and 1.725 s. I would kick at least every 0.36 s, which leaves a factor of 2. I can promise a reset 1.725 s after the last kick.</p></details>
+        <details><summary>Which fault does a window watchdog catch that a plain one misses?</summary><p>Code that kicks too often. A fault can trap the software in a short loop that contains the kick. A plain watchdog stays quiet then. A window watchdog sees a kick before its early limit and resets the processor.</p></details>
+        <h3>Further study</h3>
+        <p><a href="https://www.ti.com/lit/ds/symlink/tps3823.pdf" target="_blank" rel="noopener noreferrer">TI, TPS382x data sheet (SLVS165)</a>. Section 6.8 gives the spread of the timeout and of the reset pulse at 25 °C. Section 7.3.4 describes the open input.</p>
+        <p><a href="https://www.ti.com/lit/ds/symlink/tps3813.pdf" target="_blank" rel="noopener noreferrer">TI, TPS3813 data sheet (SLVS331)</a>. Table 7-2 lists the windows with their limits.</p>
+        <p><a href="https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-7810-Automotive-Microcontrollers-ATmega328P_Datasheet.pdf" target="_blank" rel="noopener noreferrer">Atmel, ATmega328P data sheet, automotive version (7810D)</a>. Section 10.8 describes the internal watchdog. Table 28-2 gives the range of its oscillator.</p>
     </div>
 
     <script>
     (function() {
         function calculateWDT() {
-            const loopTime = AD.num('wdt-loop') || 10; // ms
-            const variation = AD.num('wdt-var') || 50; // %
-            const margin = AD.num('wdt-margin') || 2;
+            // Loop time in ms, the others in % or as a factor
+            const [loopTime, variation, margin, tMin, tMax] = ['loop', 'var', 'margin', 'tmin', 'tmax'].map(id => AD.num('wdt-' + id));
+            if (!(loopTime > 0 && variation >= 0 && variation <= 100 && margin >= 1 && tMin > 0 && tMin <= 100 && tMax >= 100)) {
+                document.getElementById('wdt-results').textContent = 'Enter a positive loop time, a variation of 0% to 100% and a margin of 1 or more. The shortest timeout is at most 100% of typical and the longest at least 100%.';
+                return;
+            }
             const windowed = document.getElementById('wdt-window').value === 'yes';
 
             // Calculate timing bounds
             const loopMin = loopTime * (1 - variation / 100);
             const loopMax = loopTime * (1 + variation / 100);
 
-            // Standard watchdog timeout
-            const wdtTimeout = loopMax * margin;
-
-            // Windowed settings
-            const windowOpen = loopMin * 0.8; // Slightly before min expected
-            const windowClose = wdtTimeout;
-
-            // Recommended kick point
-            const kickPoint = (windowOpen + windowClose) / 2;
+            // The shortest timeout must cover the slowest pass with its margin
+            const shortest = loopMax * margin;
+            const typical = shortest / (tMin / 100);
+            const longest = typical * tMax / 100;
+            const ms = v => Number(v.toPrecision(3)) + ' ms';
 
             let html = '<h4>Loop Timing Analysis</h4>';
             html += '<table class="data-table">';
-            html += '<tr><td>Nominal loop time</td><td>' + loopTime.toFixed(1) + ' ms</td></tr>';
-            html += '<tr><td>Minimum loop time</td><td>' + loopMin.toFixed(1) + ' ms</td></tr>';
-            html += '<tr><td>Maximum loop time</td><td>' + loopMax.toFixed(1) + ' ms</td></tr>';
+            html += '<tr><td>Fastest pass of the loop</td><td>' + ms(loopMin) + '</td></tr>';
+            html += '<tr><td>Slowest pass of the loop</td><td>' + ms(loopMax) + '</td></tr>';
             html += '</table>';
 
             html += '<h4>Watchdog Settings</h4>';
             html += '<table class="data-table">';
-            html += '<tr><td>Timeout period</td><td><strong>' + wdtTimeout.toFixed(1) + ' ms</strong></td></tr>';
-            if (windowed) {
-                html += '<tr><td>Window opens at</td><td>' + windowOpen.toFixed(1) + ' ms</td></tr>';
-                html += '<tr><td>Window closes at</td><td>' + windowClose.toFixed(1) + ' ms</td></tr>';
-                html += '<tr><td>Recommended kick time</td><td>' + kickPoint.toFixed(1) + ' ms</td></tr>';
-            }
+            html += '<tr><td>Shortest timeout needed</td><td>' + ms(shortest) + '</td></tr>';
+            html += '<tr><td>Typical timeout to look for</td><td><strong>at least ' + ms(typical) + '</strong></td></tr>';
+            if (windowed) html += '<tr><td>Early limit of the window</td><td>below ' + ms(loopMin) + ', its spread included</td></tr>';
             html += '</table>';
 
-            // Reset detection time
-            const detectionTime = wdtTimeout - loopTime;
-
-            html += '<h4>Recovery Analysis</h4>';
+            // From the hang to the reset. A hang just before a kick is found soonest.
+            html += '<h4>From Hang to Reset, for that timeout</h4>';
             html += '<table class="data-table">';
-            html += '<tr><td>Max time to detect hang</td><td>' + wdtTimeout.toFixed(1) + ' ms</td></tr>';
-            html += '<tr><td>Typical detection delay</td><td>' + detectionTime.toFixed(1) + ' ms</td></tr>';
+            html += '<tr><td>Soonest, when it hangs just before a kick</td><td>' + ms(shortest - loopMax) + '</td></tr>';
+            html += '<tr><td>Latest, when it hangs right after a kick</td><td>' + ms(longest) + '</td></tr>';
             html += '</table>';
-
-            // Implementation guidance
-            html += '<h4>Implementation Tips</h4>';
-            html += '<ul>';
-            html += '<li>Kick watchdog in main loop, not in ISR</li>';
-            if (windowed) {
-                html += '<li>Use timer to ensure kick is within window</li>';
-            }
-            html += '<li>Test watchdog during development (let it timeout)</li>';
-            if (wdtTimeout > 1000) {
-                html += '<li style="color:#f39c12;">Long timeout (' + (wdtTimeout / 1000).toFixed(1) + 's) - consider shorter for faster recovery</li>';
-            }
-            html += '<li>Consider external WDT for safety-critical applications</li>';
-            html += '</ul>';
+            html += '<p>The reset pulse and the start-up time of the software come on top.</p>';
 
             document.getElementById('wdt-results').innerHTML = html;
         }
@@ -266,7 +287,7 @@
                 id: 'wdt1',
                 type: 'choice',
                 question: 'Where should the watchdog be kicked in properly structured code?',
-                options: ['In the timer ISR', 'In the main loop after tasks complete', 'As fast as possible anywhere', 'Only during initialization'],
+                options: ['In a timer interrupt', 'In the main loop after tasks complete', 'As fast as possible anywhere', 'Only during initialization'],
                 correct: 1,
                 hint: 'The goal is to verify the main task completes normally'
             },
@@ -281,10 +302,20 @@
             {
                 id: 'wdt3',
                 type: 'choice',
-                question: 'Why use an external watchdog IC instead of the MCU\'s internal WDT?',
-                options: ['Lower cost', 'Independence from MCU failure modes', 'Longer timeout', 'Less current'],
+                question: 'A fault stops the whole microcontroller. Which advantage of an external watchdog chip counts now?',
+                options: ['Lower cost', 'It does not depend on the microcontroller', 'Longer timeout', 'Less current'],
                 correct: 1,
-                hint: 'If the MCU fails completely, internal WDT may also fail'
+                hint: 'If the whole microcontroller fails, the watchdog inside it may fail too.'
+            },
+            {
+                id: 'wdt4',
+                type: 'numeric',
+                question: 'A watchdog counts 32,768 cycles of an oscillator that runs between 76 kHz and 180 kHz. What is its shortest timeout in milliseconds?',
+                expected: 182,
+                tolerance: 0.02,
+                unit: 'ms',
+                hint: 'Which end of the range reaches the count sooner?',
+                solution: '32,768 / 180 kHz = 182 ms. If you got 256, you used the nominal 128 kHz. If you got 431, you used the slowest oscillator, which gives the longest timeout.'
             }
         ];
 

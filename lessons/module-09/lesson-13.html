@@ -2,25 +2,26 @@
 <div class="lesson-content" data-module="9" data-lesson="13">
     <div class="card">
         <h2>PWM Generation and Timing</h2>
-        <p>Pulse Width Modulation (PWM) is fundamental for motor control, LED dimming, power conversion, and DAC emulation. This lesson covers PWM timer architectures, resolution trade-offs, and practical implementations.</p>
+        <p>In pulse width modulation (PWM) an output switches between low and high at a fixed frequency. Only the share of time spent high changes. This share is called the duty cycle. This lesson works out how finely a timer can set it, and how much ripple is left when a filter turns the pulses into a steady voltage.</p>
+        <details><summary>Recall first: a 555 oscillator has R1 = R2. What is its duty cycle?</summary><p>Duty = (R1 + R2) / (R1 + 2 × R2) = 2/3, about 67%. The output is high for two thirds of each period. <a href="#module-9/lesson-4">Lesson 9-4</a> derives it.</p></details>
 
         <div class="kv">
             <div class="box">
                 <h4>PWM Applications</h4>
                 <ul>
-                    <li><strong>Motor control:</strong> Speed and torque</li>
-                    <li><strong>LED dimming:</strong> Brightness control</li>
-                    <li><strong>Power conversion:</strong> DC-DC, inverters</li>
-                    <li><strong>DAC emulation:</strong> Low-pass filtered</li>
+                    <li><strong>Motors:</strong> The duty cycle sets the speed or the torque</li>
+                    <li><strong>LEDs:</strong> It sets the brightness</li>
+                    <li><strong>Power converters:</strong> It sets the output voltage</li>
+                    <li><strong>In place of a DAC:</strong> A low-pass filter turns the pulses into a steady voltage</li>
                 </ul>
             </div>
             <div class="box">
                 <h4>Key Parameters</h4>
                 <ul>
-                    <li><strong>Frequency:</strong> Switching rate</li>
-                    <li><strong>Resolution:</strong> Duty cycle steps</li>
-                    <li><strong>Dead time:</strong> For H-bridge</li>
-                    <li><strong>Alignment:</strong> Edge or center</li>
+                    <li><strong>Frequency:</strong> Pulses per second</li>
+                    <li><strong>Resolution:</strong> How many different duty cycles the timer can make</li>
+                    <li><strong>Dead time:</strong> A short gap in which both switches of a bridge are off</li>
+                    <li><strong>Alignment:</strong> Where the pulse sits in its period, at the start or in the middle</li>
                 </ul>
             </div>
         </div>
@@ -34,7 +35,7 @@
             <div class="ga-panels" style="--ga-min:325px;--ga-cols:1">
                 <figure class="ga-panel">
                     <div id="study-9-13-1-1"></div>
-                    <figcaption><strong>A 50% duty example</strong>The edge-aligned pulse starts each period. The center-aligned pulse straddles its midpoint. With the same counter peak, counting up and down changes the period.</figcaption>
+                    <figcaption><strong>A 50% duty example</strong>The edge-aligned pulse starts each period. The center-aligned pulse sits in the middle of it. Both have the same frequency here.</figcaption>
                 </figure>
             </div>
         </div>
@@ -56,7 +57,10 @@
 
     <div class="card">
         <h3>PWM Calculator</h3>
-        <p>The calculator assumes a timer with a 16-bit counter. It counts 65,536 steps at most.</p>
+        <p>A timer counts clock pulses and starts over at a set count, called TOP. The output goes low when the counter passes a second number, so that number sets the duty cycle. A prescaler divides the clock before it reaches the counter. More counts in a period give finer steps of the duty cycle.</p>
+        <p>The calculator assumes a timer with a 16-bit counter. It counts 65,536 steps at most. The last three boxes belong to the filter that turns the pulses into a voltage. It is drawn two cards below.</p>
+        <p><strong>Try it.</strong> A 16 MHz timer makes 20 kHz PWM. You switch from edge-aligned to center-aligned and keep the frequency. Does the resolution go up, go down or stay the same? To check, enter 16M, 20k and 10 bits, and change the mode.</p>
+        <details><summary>Check your prediction</summary><p>It goes down by about one bit. Edge-aligned has 16 MHz / 20 kHz = 800 counts in a period. Center-aligned counts up and then down again in the same time, so only 400 counts fit in each direction.</p></details>
         <div class="controls">
             <label>Timer clock: <input type="text" id="pwm-fclk" value="72M" style="width:70px;" min="1k" max="1G"> Hz</label>
             <label>PWM frequency: <input type="text" id="pwm-fpwm" value="20k" style="width:70px;"> Hz</label>
@@ -65,6 +69,13 @@
                 <option value="edge">Edge-aligned</option>
                 <option value="center">Center-aligned</option>
             </select></label>
+            <label>Prescaler choices: <select id="pwm-presc">
+                <option value="any">Any whole number</option>
+                <option value="list">1, 8, 64, 256, 1024</option>
+            </select></label>
+            <label>High level: <input type="text" id="pwm-v" value="5" style="width:50px;"> V</label>
+            <label>Filter R: <input type="text" id="pwm-r" value="10k" style="width:60px;"> Ω</label>
+            <label>Filter C: <input type="text" id="pwm-c" value="1u" style="width:60px;"> F</label>
             <button onclick="calculatePWM()">Calculate</button>
         </div>
         <div id="pwm-results" class="results"></div>
@@ -72,6 +83,7 @@
 
     <div class="card">
         <h3>Dead Time for H-Bridge</h3>
+        <p>Two switches in series form one leg of the bridge. If both conduct at once, they short the supply. This is called shoot-through. So the timer keeps both off for a short dead time at each change. The gap is drawn wide here. An assumed 500 ns is 1% of a 50 µs period, and there are two gaps in each period.</p>
 
         <div data-study="9-13-2">
             <p>These are active-high gate requests for the two switches in one bridge leg. The shaded gap is one dead-time interval.</p>
@@ -88,10 +100,10 @@
                 const {INK:c,svg,rect,text,line,poly,circle,path,profile,sequence} = GridArt;
                 document.getElementById('study-9-13-2-1').innerHTML = svg(320, 170, "Complementary commands with two gaps",
                     rect(108, 8, 20, 154, {"fill":c.earth,"color":c.faint,"r":2}),
-                    text(160, 23, "Upper switch", {"size":14,"color":c.wire,"plain":true,"bold":true}),
+                    text(190, 23, "Upper switch", {"size":14,"color":c.wire,"plain":true,"bold":true}),
                     line(18, 66, 302, 66, {"color":c.faint,"arrow":"","width":1}),
                     poly([[18,66],[18,66],[18,35],[108,35],[108,66],[238,66],[238,35],[302,35]], {"color":c.wire,"width":2.5}),
-                    text(160, 100, "Lower switch", {"size":14,"color":c.warn,"plain":true,"bold":true}),
+                    text(190, 100, "Lower switch", {"size":14,"color":c.warn,"plain":true,"bold":true}),
                     line(18, 143, 302, 143, {"color":c.faint,"arrow":"","width":1}),
                     poly([[18,143],[128,143],[128,112],[218,112],[218,143],[302,143]], {"color":c.warn,"width":2.5})
                 );
@@ -142,16 +154,55 @@
     </div>
 
     <div class="card">
+        <h3>Worked example: 20 kHz PWM from a 16 MHz timer</h3>
+        <p>The timer is Timer1 of the ATmega328P, a small microcontroller. Its counter has 16 bits, and its prescaler offers only 1, 8, 64, 256 and 1024. Choose this list in the calculator and enter 16M, 20k and 10 bits to follow along.</p>
+        <ol>
+            <li><strong>Counts in one period.</strong> 16 MHz / 20 kHz = 800. That fits into 16 bits, so the prescaler stays at 1.</li>
+            <li><strong>Edge-aligned.</strong> The counter runs from 0 to TOP and starts over, which takes TOP + 1 counts. So TOP = 799. The data sheet calls this mode fast PWM.</li>
+            <li><strong>Resolution.</strong> 800 steps are log₂(800) = 9.64 bits. One step is 1/800, or 0.125% of duty.</li>
+            <li><strong>Center-aligned.</strong> The counter runs up to TOP and back down, which takes 2 × TOP counts. So TOP = 400. The number that sets the duty cycle can be anything from 0 to 400. That makes 401 duty cycles, or log₂(401) = 8.65 bits, and one step is 0.25%. The calculator counts the 400 steps between them and shows 8.6 bits. The data sheet calls this mode phase correct PWM.</li>
+            <li><strong>A larger prescaler costs resolution.</strong> With 8 only 100 counts are left in a period, or 6.64 bits. So use the smallest prescaler that fits. Switch back to edge-aligned and ask for 6 bits to see this setting.</li>
+            <li><strong>A slow signal needs one.</strong> A model servo expects a pulse 50 times each second. 16 MHz / 50 Hz = 320,000 counts are too many for 16 bits. The prescaler 8 leaves 40,000 counts, and one count takes 0.5 µs. The pulse is 1 ms to 2 ms long, so it spans 2,000 to 4,000 counts. That gives 2,000 steps from one end to the other. Enter 50 Hz and 15 bits to see this setting.</li>
+            <li><strong>Turn the 20 kHz pulses into a voltage.</strong> Take 5 V pulses, R = 10 kΩ and C = 1 µF, so RC = 10 ms. RC is much longer than one period, so the capacitor voltage rises and falls in nearly straight lines. The ripple is the distance from the lowest to the highest point. It is V × D × (1 − D) / (f × RC), where D is the duty cycle. At 50% it is largest, because 0.5 × 0.5 = 1/4. That gives 5 V / (4 × 20 kHz × 10 ms) = 6.25 mV peak to peak.</li>
+            <li><strong>Compare it with one step.</strong> 5 V / 800 = 6.25 mV. The ripple is as large as one step, so it hides the smallest change of the duty cycle. The two are equal only for this RC of 10 ms.</li>
+            <li><strong>How fast the voltage follows.</strong> Call the output settled when it is within half a step of its final value. After a jump over the whole range that is 1/1,600 of the range. That takes ln(1,600) = 7.38 time constants, or 74 ms.</li>
+            <li><strong>Try ten times the RC.</strong> The ripple falls to 0.625 mV, and the settling time grows to 738 ms. With one RC filter you always trade one for the other.</li>
+        </ol>
+    </div>
+
+    <div class="card">
+        <h3>When do these rules not hold?</h3>
+        <p><strong>Other prescalers.</strong> By default the calculator allows any whole number. Its list is the one of Timer1. Another timer can offer other values, so look for the prescaler table in its data sheet.</p>
+        <p><strong>Timers with a fixed TOP.</strong> An 8-bit timer that always counts to 255 makes only a few frequencies. From 16 MHz the edge-aligned ones are 62.5 kHz, 7.81 kHz, 977 Hz, 244 Hz and 61 Hz.</p>
+        <p><strong>A fine step is not an exact voltage.</strong> The output follows every change of the 5 V supply, because that is the height of the pulses. A supply 1% high makes the output 1% high. Near full scale that is 8 steps. The ripple comes on top.</p>
+        <p><strong>The ripple formula.</strong> It needs an RC much longer than the period. The calculator uses the full exponential curve, so it also holds for a short RC. It always takes 50% duty, the worst case. At 25% the formula gives 4.69 mV here.</p>
+        <p><strong>A load on the filter.</strong> A load resistor forms a divider with R and lowers the voltage. With R = 10 kΩ a load of 100 kΩ lowers it by 9%. A buffer behind the filter avoids that.</p>
+    </div>
+
+    <div class="card">
         <div id="exercise-container"></div>
+    </div>
+
+    <div class="card">
+        <h3>Interview practice</h3>
+        <details><summary>You need 12 bits of duty resolution at 100 kHz, edge-aligned. Which timer clock does that take?</summary><p>4,096 counts in each period, 100,000 periods each second: 409.6 MHz. Most small microcontrollers do not have that. With 16 MHz I can keep the 12 bits only up to 16 MHz / 4,096 = 3.9 kHz. So I ask which of the two the job really needs.</p></details>
+        <details><summary>What does center-aligned PWM cost, and what does a motor drive gain from it?</summary><p>It costs half the counts. The counter runs up and down in one period, so at 16 MHz and 20 kHz I get 400 counts in each direction and not 800. In return each pulse sits in the middle of its period. The motor current rises and falls with the pulses. A sample taken in the middle of the period gives its average, not a peak or a valley.</p></details>
+        <h3>Further study</h3>
+        <p><a href="https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-7810-Automotive-Microcontrollers-ATmega328P_Datasheet.pdf" target="_blank" rel="noopener noreferrer">Atmel, ATmega328P data sheet, automotive version (7810D)</a>. Sections 15.9.3 and 15.9.4 give the frequency and the resolution of both modes. Section 14.7 covers the 8-bit timer.</p>
+        <p><a href="https://www.nxp.com/docs/en/application-note/AN14164.pdf" target="_blank" rel="noopener noreferrer">NXP, Current Sensing Techniques in Motor Control Applications (AN14164)</a>. Section 4.1 measures the average motor current in the middle of a center-aligned period.</p>
+        <p><a href="https://www.ti.com/lit/an/spraa88a/spraa88a.pdf" target="_blank" rel="noopener noreferrer">TI, Using PWM Output as a Digital-to-Analog Converter (SPRAA88A)</a>. Section 3 weighs ripple against step size. It also shows filters of higher order.</p>
     </div>
 
     <script>
     (function() {
         function calculatePWM() {
-            const fclk = AD.num('pwm-fclk') || 72e6;
-            const fpwm = AD.num('pwm-fpwm') || 20e3;
-            const bits = parseInt(document.getElementById('pwm-bits').value) || 10;
+            const [fclk, fpwm, bits, vHigh, r, c] = ['fclk', 'fpwm', 'bits', 'v', 'r', 'c'].map(id => AD.num('pwm-' + id));
+            if (![fclk, fpwm, bits, vHigh, r, c].every(v => v > 0) || !Number.isInteger(bits)) {
+                document.getElementById('pwm-results').textContent = 'Enter positive values. The resolution must be a whole number of bits.';
+                return;
+            }
             const mode = document.getElementById('pwm-mode').value;
+            const choices = document.getElementById('pwm-presc').value === 'list' ? [1, 8, 64, 256, 1024] : null;
 
             // Calculate prescaler and period
             const steps = Math.pow(2, bits);
@@ -162,7 +213,17 @@
             const prescalerIdeal = periodRequired / steps;
             // Round down, so the timer keeps at least the steps that were asked for.
             // A 16-bit counter holds 65,536 counts at most.
-            const prescaler = Math.max(1, Math.floor(prescalerIdeal), Math.ceil(periodRequired / 65536));
+            const smallest = Math.max(1, Math.ceil(periodRequired / 65536));
+            let prescaler = Math.max(smallest, Math.floor(prescalerIdeal));
+            if (choices) {
+                const fits = choices.filter(p => p >= smallest);
+                if (!fits.length) {
+                    document.getElementById('pwm-results').textContent = 'No prescaler in this list is large enough for this frequency. Use a slower timer clock.';
+                    return;
+                }
+                // The largest choice that still keeps the steps that were asked for, or the smallest one that fits.
+                prescaler = fits.filter(p => p <= prescalerIdeal).pop() || fits[0];
+            }
             // A timer needs at least one count per PWM period. Ask for a PWM
             // frequency at or above the timer clock and this rounds to zero,
             // which took the resolution to log2(0) = -Infinity and the achieved
@@ -208,8 +269,18 @@
             html += '<tr><td>Max bits at ' + AD.fmtUnit(fpwm, 'Hz') + '</td><td>' + maxBits.toFixed(1) + ' bits</td></tr>';
             html += '</table>';
 
+            // RC filter behind the output, at 50% duty where the ripple is largest
+            const rc = r * c;
+            html += '<h4>After an RC Filter</h4>';
+            html += '<table class="data-table">';
+            html += '<tr><td>One step of the average voltage</td><td>' + AD.fmtUnit(vHigh / period, 'V') + '</td></tr>';
+            html += '<tr><td>Ripple at 50% duty, peak to peak</td><td>' + AD.fmtUnit(vHigh * Math.tanh(1 / (4 * actualFpwm * rc)), 'V') + '</td></tr>';
+            html += '<tr><td>Time to settle within half a step</td><td>' + AD.fmtUnit(rc * Math.log(2 * period), 's') + '</td></tr>';
+            html += '</table>';
+
             // Recommendations
-            html += '<h4>Application Notes</h4>';
+            const notes = html;
+            html = '<h4>Application Notes</h4>';
             html += '<ul>';
             if (clockTooSlow) {
                 html += '<li style="color:#e74c3c;">The timer clock is too slow for this PWM frequency: ' +
@@ -217,18 +288,18 @@
                         AD.fmtUnit(fpwm, 'Hz') + '. Raise the clock or lower the PWM frequency.</li>';
             }
             if (fpwm < 20e3) {
-                html += '<li style="color:#f39c12;">PWM below 20kHz may be audible</li>';
+                html += '<li style="color:#f39c12;">People hear up to about 20 kHz. A motor or a coil can hum at this frequency.</li>';
             }
             if (actualBits < 8) {
-                html += '<li style="color:#f39c12;">Low resolution (' + actualBits.toFixed(1) + ' bits) - may see stepping</li>';
+                html += '<li style="color:#f39c12;">Only ' + period + ' steps. Each one changes the duty cycle by ' + dutyCycleStep.toPrecision(2) + '%.</li>';
             }
             if (mode === 'center') {
-                html += '<li>Center-aligned good for motor control (symmetric switching)</li>';
+                html += '<li>Each pulse is symmetric about the middle of its period. Motor drives often use this mode.</li>';
             }
-            html += '<li>For DAC use: filter cutoff << ' + AD.fmtUnit(actualFpwm / 10, 'Hz') + '</li>';
             html += '</ul>';
 
-            document.getElementById('pwm-results').innerHTML = html;
+            // Show the notes only when there is one.
+            document.getElementById('pwm-results').innerHTML = notes + (html.includes('<li') ? html : '');
         }
         window.calculatePWM = calculatePWM;
         calculatePWM();
@@ -259,6 +330,16 @@
                 tolerance: 10,
                 unit: 'steps',
                 hint: '2^10 = ?'
+            },
+            {
+                id: 'pwm4',
+                type: 'numeric',
+                question: 'A timer runs from 8 MHz with prescaler 1. It makes edge-aligned PWM at 25 kHz. How many bits of duty resolution does it have?',
+                expected: 8.32,
+                tolerance: 0.02,
+                unit: 'bits',
+                hint: 'Find the counts in one period first. Then take log₂.',
+                solution: '8 MHz / 25 kHz = 320 counts, and log₂(320) = 8.32 bits. If you got 9, you gave the size of a register that can hold 320. If you got 7.32, you used the center-aligned count of 160.'
             }
         ];
 

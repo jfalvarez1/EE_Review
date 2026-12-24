@@ -2,25 +2,26 @@
 <div class="lesson-content" data-module="9" data-lesson="11">
     <div class="card">
         <h2>Real-Time Clocks and Timekeeping</h2>
-        <p>Real-Time Clocks (RTCs) maintain calendar and time information even when the main system is powered off. This lesson covers RTC architectures, crystal selection, and backup power considerations.</p>
+        <p>A real-time clock (RTC) counts seconds, days and years, even while the main system is off. It runs from a small quartz crystal and a coin cell. This lesson works out how many seconds such a clock gains or loses in a month, and how long the cell lasts.</p>
+        <details><summary>Recall first: a clock runs 1 ppm fast. How much does it gain in a day?</summary><p>ppm means parts per million. A day has 86,400 s, so 1 ppm is 0.0864 s a day. <a href="#module-9/lesson-3">Lesson 9-3</a> compares the accuracy of oscillators.</p></details>
 
         <div class="kv">
             <div class="box">
                 <h4>RTC Features</h4>
                 <ul>
-                    <li><strong>Calendar:</strong> Year/month/day/hour/min/sec</li>
-                    <li><strong>Alarms:</strong> Wake-up triggers</li>
-                    <li><strong>Battery backup:</strong> Coin cell power</li>
-                    <li><strong>Oscillator:</strong> 32.768 kHz crystal</li>
+                    <li><strong>Calendar:</strong> Counts from seconds up to years</li>
+                    <li><strong>Alarms:</strong> Can wake the rest of the system at a set time</li>
+                    <li><strong>Battery backup:</strong> A coin cell takes over when the main supply is off</li>
+                    <li><strong>Oscillator:</strong> A 32,768 Hz crystal. Halved 15 times, that is one pulse a second</li>
                 </ul>
             </div>
             <div class="box">
                 <h4>Key Specifications</h4>
                 <ul>
-                    <li><strong>Accuracy:</strong> ±2-20 ppm typical</li>
+                    <li><strong>Accuracy:</strong> ±2 ppm from 0 °C to 40 °C with temperature compensation. A plain crystal is within 5 to 30 ppm at 25 °C</li>
                     <li><strong>Current:</strong> 45 nA to about 0.9 µA in the table below</li>
                     <li><strong>Interface:</strong> I2C or SPI</li>
-                    <li><strong>Backup:</strong> Years on coin cell</li>
+                    <li><strong>Backup:</strong> Years on a coin cell. The worked example finds how many</li>
                 </ul>
             </div>
         </div>
@@ -30,7 +31,7 @@
         <h3>RTC Block Diagram</h3>
 
         <div data-study="9-11-1">
-            <p>RTC stands for real-time clock. Each divide-by-two stage halves the crystal frequency.</p>
+            <p>Each divide-by-two stage halves the crystal frequency.</p>
             <div class="ga-panels" style="--ga-min:325px;--ga-cols:1">
                 <figure class="ga-panel">
                     <div id="study-9-11-1-1"></div>
@@ -84,11 +85,14 @@
 
     <div class="card">
         <h3>Accuracy Calculator</h3>
+        <p><strong>Try it.</strong> A watch crystal is exact at 25 °C. Is the clock fast or slow at 5 °C? And at 45 °C?</p>
+        <details><summary>Check your prediction</summary><p>It is slow both times, and by the same amount: 0.035 × 20² = 14 ppm, about 1.2 s a day. The next paragraph explains the formula. To check, enter a crystal accuracy of 0, an aging of 0 and 1 day.</p></details>
+        <p>A watch crystal has its highest frequency near 25 °C, the turnover temperature. On both sides it gets slower, with the square of the distance: 0.035 ppm × (T − 25)², with T in °C. So temperature never makes this clock fast. The tolerance of the crystal can go either way.</p>
         <div class="controls">
             <label>Crystal accuracy: <input type="text" id="rtc-xtal" value="20" style="width:50px;"> ppm</label>
-            <label>Temperature range: <input type="text" id="rtc-temp" value="40" style="width:50px;"> °C</label>
-            <label>Temp coefficient: <input type="text" id="rtc-tc" value="0.04" style="width:60px;"> ppm/°C²</label>
-            <label>Aging rate: <input type="text" id="rtc-age" value="3" style="width:50px;"> ppm/year</label>
+            <label>Largest distance from 25 °C: <input type="text" id="rtc-temp" value="20" style="width:50px;"> °C</label>
+            <label>Temperature coefficient: <input type="text" id="rtc-tc" value="0.035" style="width:60px;"> ppm/°C²</label>
+            <label>Aging so far, assumed: <input type="text" id="rtc-age" value="3" style="width:50px;"> ppm</label>
             <label>Time period: <input type="text" id="rtc-time" value="30" style="width:50px;"> days</label>
             <button onclick="calculateRTC()">Calculate</button>
         </div>
@@ -105,17 +109,17 @@
             </tr>
             <tr>
                 <td>DS3231</td>
-                <td>±2 ppm</td>
+                <td>±2 ppm from 0 °C to 40 °C</td>
                 <td>0.84 µA</td>
                 <td>I2C</td>
-                <td>TCXO, alarms, temp</td>
+                <td>Temperature-compensated oscillator (TCXO), alarms, thermometer</td>
             </tr>
             <tr>
                 <td>PCF8523</td>
                 <td>Set by the external crystal</td>
                 <td>150 nA</td>
                 <td>I2C</td>
-                <td>Ultra-low power</td>
+                <td>Can be trimmed. Load capacitors for the crystal are built in</td>
             </tr>
             <tr>
                 <td>MCP7940N</td>
@@ -136,7 +140,7 @@
                 <td>Set by the external crystal</td>
                 <td>300 nA</td>
                 <td>I2C</td>
-                <td>Basic, legacy</td>
+                <td>An older part that needs 5 V</td>
             </tr>
         </table>
     </div>
@@ -145,7 +149,7 @@
         <h3>Battery Backup Design</h3>
 
         <div data-study="9-11-3">
-            <p>Separate supply and backup pins are shown. The power selector is inside this example RTC. A primary coin cell must not be charged.</p>
+            <p>The upper pin, VCC, takes the main supply. The lower pin, VBAT, takes the coin cell. The chip changes over by itself. A primary cell, such as the CR2032, must not be charged.</p>
             <div class="ga-panels" style="--ga-min:325px;--ga-cols:1">
                 <figure class="ga-panel">
                     <div id="study-9-11-3-1"></div>
@@ -177,63 +181,95 @@
     </div>
 
     <div class="card">
+        <h3>Worked example: how far does a crystal clock drift in 30 days?</h3>
+        <p>The device lives between 5 °C and 45 °C. Its crystal has a tolerance of ±20 ppm at 25 °C. Enter 20 ppm, a distance of 20 °C, 0.035, an aging of 0 and 30 days to follow along.</p>
+        <ol>
+            <li><strong>Find the temperature error.</strong> Both ends are 20 °C away from 25 °C. 0.035 × 20² = 14 ppm, always slow.</li>
+            <li><strong>Find the fastest case.</strong> The crystal is 20 ppm fast and the device sits at 25 °C: +20 ppm.</li>
+            <li><strong>Find the slowest case.</strong> The crystal is 20 ppm slow and the device sits at one end: −20 − 14 = −34 ppm.</li>
+            <li><strong>Turn both into time.</strong> +20 ppm is 1.73 s a day, or 51.8 s in 30 days. −34 ppm is 2.94 s a day, or 88.1 s in 30 days.</li>
+            <li><strong>Go outdoors.</strong> At −40 °C the distance is 65 °C. The temperature alone costs 0.035 × 65² = 148 ppm, or 12.8 s a day.</li>
+            <li><strong>Trim the clock.</strong> Suppose a test shows that another clock loses 17 s in 10 days. That is 17 / 864,000 = 19.68 ppm. The RTC MCP7940N can add or remove 2 crystal cycles per minute for each trim step. 2 / (32,768 × 60) = 1.017 ppm. So 19 steps correct 19.33 ppm. The other 0.35 ppm cost 0.9 s in 30 days, if the temperature stays the same.</li>
+            <li><strong>Check the cell.</strong> The MCP7940N draws at most 1.2 µA from a 3 V cell. The coin cell CR2032 used here holds at least 225 mAh. 225 mAh / 1.2 µA = 187,500 h, or 21 years.</li>
+            <li><strong>Add the loss of the cell itself.</strong> A cell also loses charge with nothing connected, which is called self-discharge. Its data sheet gives 2% a year at 20 °C. That is 4.5 mAh a year, next to 10.5 mAh for the chip, so the sum falls to 15 years. The sheet promises only 5 years of shelf life, and that in storage near 20 °C. Nobody promises you 15 years, so plan to change the cell earlier.</li>
+        </ol>
+    </div>
+
+    <div class="card">
+        <h3>When do these rules not hold?</h3>
+        <p><strong>The curve has a spread too.</strong> The coefficient varies by ±10% and the turnover lies between 20 °C and 30 °C. At 0 °C that means a loss between 13 ppm and 35 ppm.</p>
+        <p><strong>A trim fits one temperature.</strong> It moves the whole curve up or down and does not make it flat. A TCXO measures the temperature and corrects the clock as it changes.</p>
+        <p><strong>The load capacitance.</strong> The crystal has its rated frequency only with the capacitance that its data sheet names. A wrong value shifts the frequency before temperature plays any part.</p>
+        <p><strong>Aging.</strong> The frequency also drifts slowly over the years, in either direction. Take the figure from the data sheet of your crystal. The 3 ppm in the calculator are an assumption.</p>
+        <p><strong>The capacity of the cell.</strong> The 225 mAh hold at 22 °C with a load of 15 kΩ, down to 2.0 V. Cold or a higher current gives less.</p>
+    </div>
+
+    <div class="card">
         <div id="exercise-container"></div>
+    </div>
+
+    <div class="card">
+        <h3>Interview practice</h3>
+        <details><summary>A data logger must stay within one minute a month between 0 °C and 50 °C. It has a plain crystal of ±20 ppm. Is that enough?</summary><p>No. One minute in 30 days is 23 ppm. Temperature alone costs 0.035 × 25² = 21.9 ppm at both ends. With the tolerance it is 41.9 ppm, or 109 s. I can trim the tolerance away and also set the clock 11 ppm fast at 25 °C. Then the error stays within about ±11 ppm, or 28 s. But the curve has a spread. With the turnover at 20 °C and a coefficient 10% high, the clock still loses 59 s in 30 days at 50 °C. So nothing is left over, and I would take an RTC with a temperature-compensated oscillator.</p></details>
+        <details><summary>The temperature error of a watch crystal has only one sign. Why does that matter?</summary><p>Errors with both signs can cancel over a year. These cannot. The clock loses time in winter and in summer, and the losses add up. A budget that writes ± hides this. The fixed sign also gives a remedy. Once the tolerance is trimmed away, trim the clock so that it runs fast at 25 °C by half of its largest loss. That halves the worst case.</p></details>
+        <h3>Further study</h3>
+        <p><a href="https://www.ti.com/lit/an/slaa322d/slaa322d.pdf" target="_blank" rel="noopener noreferrer">TI, MSP430 32-kHz Crystal Oscillators (SLAA322D)</a>. Section 2.3 draws the temperature curve. Section 2.1 explains the load capacitance.</p>
+        <p><a href="https://ww1.microchip.com/downloads/aemDocuments/documents/MPD/ProductDocuments/DataSheets/MCP7940N-Battery-Backed-I2C-RTCC-with-SRAM-20005010J.pdf" target="_blank" rel="noopener noreferrer">Microchip, MCP7940N data sheet (DS20005010J)</a>. Section 5.6 explains the trim.</p>
+        <p><a href="https://docs.rs-online.com/34df/A700000016242140.pdf" target="_blank" rel="noopener noreferrer">ANSMANN, specification of a CR2032 cell</a>. It gives the capacity with its test conditions, the self-discharge and the shelf life.</p>
     </div>
 
     <script>
     (function() {
         function calculateRTC() {
-            const xtalPpm = AD.num('rtc-xtal') || 20;
-            const tempRange = AD.num('rtc-temp') || 40;
-            const tempCoeff = AD.num('rtc-tc') || 0.04;
-            const agePpm = AD.num('rtc-age') || 3;
-            const days = AD.num('rtc-time') || 30;
+            const [xtalPpm, distance, tempCoeff, agePpm, days] = ['xtal', 'temp', 'tc', 'age', 'time'].map(id => AD.num('rtc-' + id));
+            if (!(xtalPpm >= 0 && distance >= 0 && tempCoeff >= 0 && agePpm >= 0 && days > 0 && xtalPpm + agePpm + tempCoeff * distance > 0)) {
+                document.getElementById('rtc-results').textContent = 'Enter a positive number of days. The other values may be zero, but not all of them.';
+                return;
+            }
 
-            // Temperature-induced error (parabolic with temperature)
-            const tempError = tempCoeff * tempRange * tempRange;
+            // Slower on both sides of 25 °C, with the square of the distance
+            const tempError = tempCoeff * distance * distance;
 
-            // Total worst-case error
-            const totalPpm = xtalPpm + tempError + agePpm;
+            // Tolerance and aging go both ways, temperature only one way
+            const fastest = xtalPpm + agePpm;
+            const slowest = xtalPpm + agePpm + tempError;
+            const perDay = ppm => ppm * 0.0864; // seconds in a day
 
-            // Convert to time drift
-            const secondsPerDay = 86400;
-            const driftPerDay = (totalPpm / 1e6) * secondsPerDay;
-            const totalDrift = driftPerDay * days;
-
-            // Required sync interval for different accuracy targets
-            const syncFor1s = 1e6 / totalPpm / secondsPerDay;
-            const syncFor1min = 60e6 / totalPpm / secondsPerDay;
+            // How often to set the clock again, from the slow side
+            const syncFor1s = 1 / perDay(slowest);
+            const syncFor1min = 60 / perDay(slowest);
+            // Two digits, rounded down, so the clock is never set too late
+            const down = x => { const step = 10 ** (Math.floor(Math.log10(x)) - 1); return Number((Math.floor(x / step + 1e-9) * step).toPrecision(2)); };
+            const interval = d => d >= 1 ? down(d) + ' days' : down(24 * d) + ' hours';
 
             let html = '<h4>Error Sources</h4>';
             html += '<table class="data-table">';
-            html += '<tr><td>Crystal initial accuracy</td><td>±' + xtalPpm.toFixed(1) + ' ppm</td></tr>';
-            html += '<tr><td>Temperature-induced error</td><td>±' + tempError.toFixed(1) + ' ppm</td></tr>';
-            html += '<tr><td>Aging (first year)</td><td>±' + agePpm.toFixed(1) + ' ppm</td></tr>';
-            html += '<tr><td>Total worst-case</td><td><strong>±' + totalPpm.toFixed(1) + ' ppm</strong></td></tr>';
+            html += '<tr><td>Tolerance of the crystal</td><td>±' + xtalPpm.toFixed(1) + ' ppm</td></tr>';
+            html += '<tr><td>Temperature</td><td>0 to −' + tempError.toFixed(1) + ' ppm</td></tr>';
+            html += '<tr><td>Aging</td><td>±' + agePpm.toFixed(1) + ' ppm</td></tr>';
             html += '</table>';
 
             html += '<h4>Time Drift</h4>';
             html += '<table class="data-table">';
-            html += '<tr><td>Drift per day</td><td>±' + driftPerDay.toFixed(2) + ' seconds</td></tr>';
-            html += '<tr><td>Drift over ' + days + ' days</td><td><strong>±' + totalDrift.toFixed(1) + ' seconds</strong></td></tr>';
-            html += '<tr><td>Drift per month</td><td>±' + (driftPerDay * 30).toFixed(1) + ' seconds</td></tr>';
-            html += '<tr><td>Drift per year</td><td>±' + (driftPerDay * 365).toFixed(0) + ' seconds</td></tr>';
+            html += '<tr><th></th><th>Fastest clock</th><th>Slowest clock</th></tr>';
+            html += '<tr><td>Error</td><td>+' + fastest.toFixed(1) + ' ppm</td><td>−' + slowest.toFixed(1) + ' ppm</td></tr>';
+            html += '<tr><td>In a day</td><td>+' + perDay(fastest).toFixed(2) + ' s</td><td>−' + perDay(slowest).toFixed(2) + ' s</td></tr>';
+            html += '<tr><td>In ' + days + (days === 1 ? ' day' : ' days') + '</td><td><strong>+' + (perDay(fastest) * days).toFixed(1) + ' s</strong></td><td><strong>−' + (perDay(slowest) * days).toFixed(1) + ' s</strong></td></tr>';
             html += '</table>';
 
-            html += '<h4>Sync Recommendations</h4>';
+            html += '<h4>How often to set the clock again</h4>';
             html += '<table class="data-table">';
-            html += '<tr><td>Sync interval for ±1s accuracy</td><td>Every ' + syncFor1s.toFixed(1) + ' days</td></tr>';
-            html += '<tr><td>Sync interval for ±1min accuracy</td><td>Every ' + syncFor1min.toFixed(0) + ' days</td></tr>';
+            html += '<tr><td>To stay within 1 s</td><td>Every ' + interval(syncFor1s) + '</td></tr>';
+            html += '<tr><td>To stay within 1 min</td><td>Every ' + interval(syncFor1min) + '</td></tr>';
             html += '</table>';
 
             // Guidance
             html += '<h4>Improvement Options</h4>';
             html += '<ul>';
-            if (totalPpm > 10) {
+            if (slowest > 10) {
                 html += '<li>Use an RTC with a temperature-compensated oscillator (TCXO), such as the DS3231. It holds ±2 ppm from 0 °C to 40 °C</li>';
             }
-            html += '<li>Implement software calibration using NTP sync</li>';
-            html += '<li>For critical applications, use GPS-disciplined oscillator</li>';
+            html += '<li>Compare the clock with a time server or a GPS receiver at the intervals above. Set it again and trim the rest</li>';
             html += '</ul>';
 
             document.getElementById('rtc-results').innerHTML = html;
@@ -245,11 +281,11 @@
             {
                 id: 'rtc1',
                 type: 'numeric',
-                question: 'A 20ppm RTC drifts how many seconds per day?',
-                expected: 1.73,
+                question: 'A clock runs 50 ppm fast. How many seconds does it gain in a day?',
+                expected: 4.32,
                 tolerance: 0.1,
                 unit: 'seconds',
-                hint: '20ppm × 86400 seconds/day'
+                hint: 'A day has 86,400 s. Take 50 millionths of it.'
             },
             {
                 id: 'rtc2',
@@ -267,6 +303,16 @@
                 correct: 2,
                 hint: 'There is no external path for current.',
                 solution: 'Internal reactions cause self-discharge. Once connected, compare that loss with the RTC load and board leakage before deciding which dominates.'
+            },
+            {
+                id: 'rtc4',
+                type: 'numeric',
+                question: 'A crystal has a coefficient of 0.035 ppm/°C² and its turnover at 25 °C. How many ppm slow is it at −15 °C?',
+                expected: 56,
+                tolerance: 0.02,
+                unit: 'ppm',
+                hint: 'Find the distance from the turnover temperature first.',
+                solution: 'The distance is 40 °C, and 0.035 × 40² = 56 ppm. If you got 1.4, you forgot the square. If you got 7.9, you used 15 °C as the distance. If you got 3.5, you subtracted 15 from 25.'
             }
         ];
 
