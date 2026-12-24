@@ -263,6 +263,8 @@ const expected = {
     surge:1/(2*Math.PI*Math.sqrt(12470**2/(2*Math.PI*60*200e6)*2e6/(2*Math.PI*60*12470**2))),
     // Peak voltage of one phase over the impedance of the ringing circuit, √(L/C).
     inrush:12470*Math.sqrt(2/3)*Math.sqrt(2e6/(2*Math.PI*60*12470**2)/(12470**2/(2*Math.PI*60*200e6)))/1000,
+    // Halve the range until the oil is 30% full.
+    wetoil:(()=>{let low=-20,high=80;for(let k=0;k<60;k++){const t=(low+high)/2;if(20/10**(7.09-1567/(t+273.15))>.3)low=t;else high=t}return low})(),
     // Take the charge out in small steps and add up the work.
     ultracap:(()=>{let work=0;const n=1000,dv=62.5/n;for(let k=0;k<n;k++)work+=64*dv*(125-(k+.5)*dv);return work/1000})(),
     duration:(()=>{let low=0,high=1000;for(let k=0;k<60;k++){const put=(low+high)/2;if(put*.82<200)low=put;else high=put}return low})(),
@@ -290,7 +292,7 @@ for(const [id,...wrong] of [['sds',2,4,7,11],['cash',15,12.82],['range',60,54.3,
     ['waves',40,4000,410],['queue',1,7.33,0.01],['bcd',71,74],['quorum',4,2],['tagbits',10,22,26],['block',2,3,10],['mask',12,150,162,110],['mbr',2,4.3,1.1],['modules',132,48,16],
     ['inspect',4,4.5,9],['access',55,70,140],['race',0,1,3,4],['assert',4,1],['steer',800,1600],['uplink',2,2.4,4],['bench',8,7],
     ['lagrange',40,50,1200,24],['gradient',0,6,12],['exclusive',1.19,2.83,6.10,0.44],['expand',54,20.1,74.1,0.0339,16.9],['reflect',24,0.375,1.5,6],['recurse',8,5,6,14,32],['bounds',165,164,85],
-    ['surge',6000,60,10,6],['inrush',0.93,0.13,13.1,9.26],['ultracap',500,125,250],['duration',164,236,4,43.9],['gases',105,27.1,22.1],['xsync',8.73,15.12,2.91],['taps',5,7,8,4],['tdd',15.6,14,30],
+    ['surge',6000,60,10,6],['inrush',0.93,0.13,13.1,9.26],['ultracap',500,125,250],['duration',164,236,4,43.9],['gases',105,27.1,22.1],['wetoil',297.6,-24.8,-2.5,60],['xsync',8.73,15.12,2.91],['taps',5,7,8,4],['tdd',15.6,14,30],
     ['tiers',0.38,0.06,1.46,0.3],['uncert',0.27,0.1,0.33,0.16,0.14,0.18],['modes',1,2,5,4],['stacked',6,28,20,32],['encode',5,7,0,3],['flags',8,1,11,3,10],['fmax',125,132.5,2222.2],['derate',13,20,23],['shake',70,35,100]])
     for(const value of wrong)assert.equal(model.starterResult(id,String(value))[0],'retry',id+' accepts '+value);
 {
@@ -318,6 +320,14 @@ assert.equal([...'R = 4.7 kΩ ±5%'].length,14);
     holds('ultracap','is '+(375/3600).toFixed(3)+' kWh','about '+Math.round(200000/(375/3600)/1e6)+' million times');
     holds('duration','= '+(200/.82).toFixed(1)+' MWh','The other '+(200/.82-200).toFixed(1)+' MWh','you get '+200*.82+' MWh');
     holds('gases','= '+(150+130+2+60+70+400)+' ppm','you would get '+(812+3000-662)/30+' ppm per day','these three are '+(150+400+130)+' of the 812 ppm');assert(812>=721&&812<=1920);
+    {
+        const kelvin=1567/(7.09-Math.log10(20/.3));
+        holds('wetoil','= '+(20/.3).toFixed(1)+' ppm, and log10 66.7 = '+Math.log10(20/.3).toFixed(3),'= '+(1567/kelvin).toFixed(3)+', and T = '+(1567/5.266).toFixed(2)+' K. That is 297.57 − 273.15 = '+(1567/5.266-273.15).toFixed(1)+' °C','can hold '+Math.round(10**(7.09-1567/333.15))+' ppm, and the same 20 ppm fill it to '+Math.round(2000/10**(7.09-1567/333.15))+'%','you get −'+Math.round(273.15-1567/(7.09-Math.log10(6)))+' °C');
+        assert(Math.abs(kelvin-273.15-24.4)<.05);
+        const other=(a,b)=>(b/(a-Math.log10(20/.3))-273.15).toFixed(1);
+        holds('wetoil','give '+other(6.96,1527)+' °C and '+other(7.37,1662.7)+' °C');
+        for(const line of ['log10 S = 7.09 − 1,567 / T','holds 20 ppm','the water in the oil should stay below 30% of S'])assert(drills.wetoil[1].includes(line),line);
+    }
     holds('xsync','= '+(480/Math.sqrt(3)).toFixed(1)+' V','get '+(480/55).toFixed(2)+' Ω');
     holds('taps','= '+(4/.75).toFixed(2),'give '+(117+5*.75)+' V','gives '+(117+6*.75).toFixed(1)+' V',(10/16).toFixed(3)+'% each');assert.equal(Math.ceil((122-117)/.75),7);
     holds('tdd','= '+(24**2+16**2+10**2+6**2)+'.','root is '+Math.sqrt(968).toFixed(1)+' A','is '+12000/400+' times','values of '+[24,16,10,6].map(a=>(a/4).toFixed(1)+'%').join(', ').replace(/, ([^,]*)$/,' and $1'),'distortion of '+(100*Math.sqrt(968)/200).toFixed(1)+'%');
@@ -375,7 +385,7 @@ assert.equal(model.starterResult('signed','−20')[0],'pass');
 for(const typed of ['35640','35,640','$35,640','$ 35640'])assert.equal(model.starterResult('learn',typed)[0],'pass',typed);
 for(const typed of ['35,64','3,5640','356,40','35,,640',',640','35,640,'])assert.equal(model.starterResult('learn',typed)[0],'empty',typed);
 assert.equal(model.starterResult('learn','35,641')[0],'retry');
-console.log('Verified the four exam maps, 202 objective entries, course targets and 127 practice answers.');
+console.log('Verified the four exam maps, 202 objective entries, course targets and 128 practice answers.');
 
 // Optional end-to-end check in isolated browser contexts. Run with --browser,
 // or --live to verify the deployment. Never touches the reader's profile.

@@ -19,6 +19,9 @@
  *   past-pin   a wire that runs on past the pin of a ground, supply, port or test
  *              point into the symbol itself, so a ground sits on its bus
  *              instead of hanging from it
+ *   bare joins three or more lines that meet with no dot, a part's own lead
+ *              being one of them. Without the dot a reader cannot tell a join
+ *              from two wires that only pass
  *
  * tools/fixtures/wiring-style.json names every drawing that still has any, with
  * its exact counts. A drawing that is not on the list must have none. A count
@@ -32,7 +35,7 @@ const { wiresOf, dotsOf, partsOf } = require('./drawn-circuit');
 
 const ROOT = path.resolve(__dirname, '..');
 const LIST = 'tools/fixtures/wiring-style.json';
-const DRAWINGS = 690;   // read when last reviewed. Raise it when lessons gain circuits.
+const DRAWINGS = 691;   // read when last reviewed. Raise it when lessons gain circuits.
 const STEP = 26;        // a sideways step shorter than this is a jog, not a route
 const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1.6;
 const level = (a, b) => Math.abs(a[1] - b[1]) < 1, upright = (a, b) => Math.abs(a[0] - b[0]) < 1;
@@ -86,12 +89,39 @@ function endBox(p) {
     return [0, 1].map(k => [Math.min(m[k], n[k]), Math.max(m[k], n[k])]);
 }
 
+/** Points where three or more lines meet without a dot. A lead leaves its pin towards the part. A busbar is itself the join. */
+function bareJoins(figure) {
+    const dots = dotsOf(figure), parts = partsOf(figure), bars = parts.filter(p => p.type === 'busbar').map(p => Object.values(p.terminals).map(t => [t.x, t.y]));
+    const leads = parts.filter(p => p.type !== 'busbar').flatMap(p => Object.values(p.terminals || {}).map(t => {
+        const dx = p.x - t.x, dy = p.y - t.y;
+        return { at: [t.x, t.y], way: Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)] };
+    }));
+    const segs = wiresOf(figure).flatMap(w => w.slice(1).map((b, i) => [w[i], b])).filter(([a, b]) => !near(a, b)), seen = [];
+    const onBar = p => bars.some(([a, b]) => clips(p, p, [0, 1].map(k => [Math.min(a[k], b[k]) - 1.6, Math.max(a[k], b[k]) + 1.6])));
+    let count = 0;
+    for (const p of [...segs.flat(), ...leads.map(l => l.at)]) {
+        if (seen.some(q => near(p, q)) || dots.some(d => near(p, d)) || onBar(p)) continue;
+        seen.push(p);
+        const ways = [], add = ([x, y]) => { if (!ways.some(([u, v]) => u * x + v * y > 0.98)) ways.push([x, y]); };
+        for (const [a, b] of segs) {
+            const len = Math.hypot(b[0] - a[0], b[1] - a[1]), way = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+            const along = (p[0] - a[0]) * way[0] + (p[1] - a[1]) * way[1], off = Math.abs((p[1] - a[1]) * way[0] - (p[0] - a[0]) * way[1]);
+            if (off > 1.6 || along < -1.6 || along > len + 1.6) continue;
+            if (along > 1.6) add([-way[0], -way[1]]);
+            if (along < len - 1.6) add(way);
+        }
+        leads.filter(l => near(l.at, p)).forEach(l => add(l.way));
+        if (ways.length > 2) count++;
+    }
+    return count;
+}
+
 /** Count the marks in one figure. */
 function measure(figure) {
     const dots = dotsOf(figure);
     const pins = partsOf(figure).flatMap(p => Object.values(p.terminals || {}).map(t => [t.x, t.y]));
     const list = runs(wiresOf(figure), [...pins, ...dots]);
-    const marks = { jogs: 0, 'S-bends': 0, slants: 0, crossings: 0, winding: 0, through: 0, 'past-pin': 0 };
+    const marks = { jogs: 0, 'S-bends': 0, slants: 0, crossings: 0, winding: 0, through: 0, 'past-pin': 0, 'bare joins': bareJoins(figure) };
     for (const p of (figure.spec && figure.spec.parts) || []) if (ENDS[p.key]) {
         const box = endBox(p);
         if (wiresOf(figure).some(w => w.slice(1).some((b, i) => clips(w[i], b, box)))) marks['past-pin']++;
@@ -172,15 +202,21 @@ function selfTest() {
     // A wire over the resistor itself, as 05-32 once had.
     is(swap([clean.wires[1], [[70, 40], [120, 40]]]), '1 through');
     // A ground whose pin is on the wire hangs from it. Centred on the wire, it is drawn over it.
-    const ground = y => ({ spec: { ...clean, parts: [...clean.parts, part('ground', 150, y)] } });
+    const ground = (y, dots = [[150, 40]]) => ({ spec: { ...clean, parts: [...clean.parts, part('ground', 150, y)], dots } });
     is(ground(50), 'none');
+    // The same ground without its dot, and a branch without its dot. On a busbar the feeders need none.
+    is(ground(50, []), '1 bare joins');
+    is(swap([clean.wires[1], [[150, 40], [150, 90]]]), '1 bare joins');
+    const bar = key => ({ spec: { parts: [part(key, 95, 40)], wires: [[[70, 40], [120, 40]], [[95, 40], [95, 90]]] } });
+    assert.equal(measure(bar('busbar'))['bare joins'], 0);
+    assert.equal(measure(bar('resistor'))['bare joins'], 1);
     is(ground(40), '1 past-pin');
     // The same for a wire that runs through a port to its far side.
     is(swap([[[120, 40], [215, 40]]]), '1 past-pin');
     // One corner, or a plain U around a part, is an ordinary route.
     is(swap([[[120, 40], [120, 100], [190, 100]]]), 'none');
     is(swap([[[120, 40], [120, 100], [190, 100], [190, 40]]]), 'none');
-    return 14;
+    return 18;
 }
 
 if (require.main === module) {
@@ -202,7 +238,7 @@ if (require.main === module) {
             '\nStraighten the wire by moving or turning a part. Edit ' + LIST + ' only for a route that has to stay.');
         process.exit(1);
     }
-    console.log(`PASS - ${seen} circuit drawings (${older} in the older format). ${seen - Object.keys(found).length} have no zigzag, S-bend, slant, crossing, winding wire or wire through a part or symbol, ` +
+    console.log(`PASS - ${seen} circuit drawings (${older} in the older format). ${seen - Object.keys(found).length} have no zigzag, S-bend, slant, crossing, winding wire, wire through a part or symbol, or join without a dot, ` +
         `and ${Object.keys(found).length} listed ones have not changed. Self-test: ${cases} routes measured.`);
 }
 module.exports = { measure };

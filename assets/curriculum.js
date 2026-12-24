@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 32 Modules, 494 Lessons, in teaching order.
+ * 32 Modules, 498 Lessons, in teaching order.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -313,6 +313,12 @@ const CURRICULUM = {
                     title: 'How do you cancel a disturbance before the loop sees it?',
                     description: 'Put a second path beside a feedback loop and find the gain of any diagram from its paths and loops',
                     topics: ['Feedforward', 'Signal-flow graph', 'Mason’s rule', 'Loops that touch']
+                },
+                {
+                    id: 15,
+                    title: 'Why does the loop stop short of the target?',
+                    description: 'Find the error that a proportional loop leaves, remove it with an integral part and see what a derivative part costs',
+                    topics: ['PID control', 'Steady-state error', 'Integral time', 'Derivative and noise']
                 }
             ]
         },
@@ -2790,6 +2796,18 @@ const CURRICULUM = {
                     title: 'How does a drive change the speed of an AC motor?',
                     description: 'Change the frequency and the load of a motor on a drive and see the voltage, the speed and the slip',
                     topics: ['Variable-frequency drive', 'Volts per hertz', 'Slip speed', 'Fan and pump savings']
+                },
+                {
+                    id: 40,
+                    title: 'What does an oil sample tell about a transformer?',
+                    description: 'Cool the oil and see it fill up with the same water, then read two oil reports and find the wet and the old transformer',
+                    topics: ['Relative saturation', 'Water in oil and paper', 'Acid number and interfacial tension', 'Furans and paper life']
+                },
+                {
+                    id: 41,
+                    title: 'Where does the power go between the terminals and the shaft?',
+                    description: 'Follow the power of an induction motor across the air gap and find the heat that slip costs',
+                    topics: ['Air-gap power', 'Rotor heat from slip', 'Torque from field speed', 'Efficiency']
                 }
             ]
         },
@@ -3052,6 +3070,12 @@ const CURRICULUM = {
                     title: 'How long must you listen to tell two tones apart?',
                     description: 'Find the spacing of the frequencies in a discrete Fourier transform and see why a tone between two of them smears',
                     topics: ['Discrete Fourier transform', 'Bins', 'Leakage', 'Record length']
+                },
+                {
+                    id: 17,
+                    title: 'What does a filter do to one single sample?',
+                    description: 'Predict the output of a filter from its answer to one sample, then choose the length of a moving average',
+                    topics: ['Impulse response', 'Convolution', 'Moving average', 'FIR and IIR filters']
                 }
             ]
         },

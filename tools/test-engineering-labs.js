@@ -26,6 +26,17 @@ answers('lessons/module-27/lesson-33.html',3*Math.sin(Math.acos(480/(60*20))),(1
 answers('lessons/module-27/lesson-34.html',120-0.3*(120/0.8),(116/(1000*(277-0.08*277/0.2)/1000))**2);
 answers('lessons/module-27/lesson-35.html',Math.sqrt(150**2-90**2),150-Math.sqrt(150**2-(50+Math.sqrt(150**2-120**2))**2));
 
+// A PI controller on a motor with one time constant, in small steps.
+function piLoop(kp,ki,tau,end=6,h=5e-4){
+    const f=(y,z)=>[(-y+kp*(1-y)+ki*z)/tau,1-y],seen=[0];
+    let y=0,z=0,peak=0,last=0;
+    for(let i=1;i*h<=end+h/2;i++){
+        const a=f(y,z),b=f(y+h/2*a[0],z+h/2*a[1]),c=f(y+h/2*b[0],z+h/2*b[1]),d=f(y+h*c[0],z+h*c[1]);
+        y+=h/6*(a[0]+2*b[0]+2*c[0]+d[0]);z+=h/6*(a[1]+2*b[1]+2*c[1]+d[1]);
+        seen.push(y);peak=Math.max(peak,y);if(Math.abs(y-1)>0.02)last=i*h;
+    }
+    return {ends:ki?1:y,peak,last,trace:t=>seen[Math.round(t/h)]};
+}
 // 3-13. The lesson steps the loop. Here the closed form comes from the roots of z² − z + a.
 verify(3,[
     (gain,period,svg,result)=>{
@@ -53,6 +64,29 @@ verify(3,[
         }
         assert.equal(result.includes('opposite sign'),y<-1e-12);
         return [100*Math.abs(y),1/alone,y/alone];
+    },
+    // 3-15. The lesson uses the closed form. Here the motor and the sum of the error are stepped in time.
+    (kp,ki,svg,result)=>{
+        const {ends,peak,last,trace}=piLoop(kp,ki,0.2),past=ki>kp/0.2+1e-9,p=picture(svg),X=t=>46+294*t,Y=v=>169-109*v/1.6;
+        assert.equal(peak>1+1e-8,past,'overshoot at '+kp+', '+ki);
+        const curve=one(p.curves,()=>true,'curve').points;assert.equal(curve.length,251);
+        for(const k of [0,5,25,100,250]){close(curve[k][0],X(k/250),'time');assert(Math.abs(curve[k][1]-Y(trace(k/250)))<1e-3,'speed at '+k/250)}
+        close(one(p.lines,l=>l.stroke===colors.green,'target').y1,Y(1),'target');
+        const dashed=p.lines.filter(l=>'stroke-dasharray' in l),band=p.rects;
+        assert.equal(dashed.length,ki?0:1);assert.equal(band.length,ki?0:1);
+        if(!ki){
+            close(dashed[0].y1,Y(ends),'end');close(dashed[0].y2,Y(ends),'end');close(band[0].y,Y(1),'band');close(band[0].height,Y(ends)-Y(1),'band');
+            assert(result.includes('ends at '+(100*ends).toFixed(1)+'% of the target. An error of '+(100-100*ends).toFixed(1)+'% stays.'));
+            assert(p.texts.some(t=>t.text==='Error that stays: '+(100-100*ends).toFixed(1)+'%'));
+        }else{
+            assert(Math.abs(Number(result.match(/After ([\d.]+) s it stays within 2%/)[1])-last)<0.0056,'settling at '+kp+', '+ki);
+            assert(p.texts.some(t=>t.text==='Error that stays: 0%'));
+            const over=100*(peak-1),told=result.match(/shoots ([\d.]+)% past/);
+            if(!past)assert(result.includes('does not shoot past it'));
+            else if(told)assert(Math.abs(told[1]-over)<0.051,'overshoot at '+kp+', '+ki);
+            else assert(result.includes('less than 0.1% past')&&over<0.051);
+        }
+        return [ends,100-100*ends,past?1:0];
     }
 ],13);
 
@@ -364,6 +398,36 @@ verify(27,[
         assert(p.texts.some(t=>t.text===volts.toFixed(0)+' V of 460 V')&&p.texts.some(t=>t.text==='The rotor is '+Math.round(30*f-shaft)+' rpm behind the field'));
         assert(result.includes('puts out '+volts.toFixed(0)+' V')&&(load===0?result.includes('keeps up with the field'):result.includes('the shaft turns at '+Math.round(shaft).toLocaleString('en-US')+' rpm. The slip is '+(100*slipHz/f).toFixed(1)+'%')));
         return [volts,30*f,shaft,100*slipHz/f];
+    },
+    // 27-40. The same formula with natural logarithms.
+    (temp,water,svg,result)=>{
+        const room=t=>Math.exp(Math.LN10*7.09-1567*Math.LN10/(273.15+t)),now=100*water/room(temp),shown=Math.min(100,now),spill=water-room(temp);
+        const p=picture(svg),X=t=>46+294*t/80,Y=share=>169-109*share/100;
+        close(one(p.rects,r=>r.fill===colors.blue,'bar').width/one(p.rects,r=>r.fill==='none','full bar').width,shown/100,'bar');
+        const curve=one(p.curves,()=>true,'curve').points;assert.equal(curve.length,161);
+        curve.forEach(([x,y],i)=>{assert(Math.abs(x-X(i/2))<.11&&Math.abs(y-Y(Math.min(100,100*water/room(i/2))))<.11,'27-40 curve '+i)});
+        const at=one(p.dots,()=>true,'dot'),limit=one(p.lines,l=>'stroke-dasharray' in l,'limit');
+        close(at.cx,X(temp),'dot');close(at.cy,Y(shown),'dot');close(limit.y1,Y(30),'limit');close(limit.y2,Y(30),'limit');
+        close(one(p.texts,t=>t.text==='30%','name of the limit').y,Y(30)-6,'name of the limit');
+        assert(p.texts.some(t=>t.text==='Oil: '+Math.round(shown)+'% full')&&p.texts.some(t=>t.text==='It can hold '+Math.round(room(temp))+' ppm of water'+(spill>0?'. The rest forms drops':'')));
+        assert(result.includes('can hold '+Math.round(room(temp))+' ppm of water'));
+        assert.equal(result.includes('small drops'),now>100);
+        if(now<=100){assert(result.includes('is '+Math.round(now)+'% full'));assert.equal(result.includes('below the 30%'),Math.round(now)<30);assert.equal(result.includes('above the 30%'),Math.round(now)>30)}
+        else assert(result.includes(spill<.5?'So it is full, and less than 1 ppm leaves it':'That is too much, and about '+Math.round(spill)+' ppm leave it'),'27-40 surplus '+spill);
+        return [room(temp),now,shown,spill];
+    },
+    // 27-41. The lesson splits the power by the slip. Here the motion comes from the torque and the speed of the shaft, and the heat is what is missing.
+    (load,rotor,svg,result)=>{
+        const turn=rpm=>2*Math.PI*rpm/60,torque=30000/turn(1800)*load/100,rpm=1800-54*load/100*rotor/100,gap=torque*turn(1800),motion=torque*turn(rpm),heat=gap-motion,p=picture(svg);
+        const [blue,green,gold]=[colors.blue,colors.green,colors.gold].map(c=>one(p.rects,r=>r.fill===c,'band'));
+        close(blue.height,gap/500,'air gap');close(green.height,motion/500,'motion');close(green.y,blue.y,'top');close(gold.x,blue.x+blue.width,'branch');close(green.x,blue.x+blue.width,'motion starts');close(gold.y,green.y+green.height,'branch starts');
+        assert(Math.abs(gold.width-Math.max(2,heat/500))<1e-6,'branch '+gold.width);
+        const said=result.match(/^The slip is ([\d.]+)%, and the rotor turns at ([\d,]+) rpm\. ([\d,]+) W cross the air gap\. ([\d,]+) W heat the rotor, and ([\d,]+) W turn it\.$/).slice(1).map(v=>Number(v.replace(/,/g,'')));
+        [[100*(1-rpm/1800),.0051],[rpm,.51],[gap,.01],[heat,.51],[motion,.51]].forEach(([want,off],i)=>assert(Math.abs(said[i]-want)<off,'27-41 words '+i+': '+said[i]));
+        assert.equal(said[3]+said[4],said[2]);
+        const c=v=>v.toLocaleString('en-US');
+        for(const t of ['Field: 1,800 rpm','Rotor: '+c(said[1])+' rpm, slip '+said[0]+'%','Across the gap: '+c(said[2])+' W','Motion: '+c(said[4])+' W','Heat: '+c(said[3])+' W'])assert(p.texts.some(x=>x.text===t),t);
+        return [100*(1800-rpm)/1800,rpm,gap,heat,motion];
     }
 ],25);
 // 13-16. Integrate the output voltage over half a cycle.
@@ -437,6 +501,138 @@ verify(13,[
     says('lessons/module-27/lesson-37.html','which falls from '+c(speed(240,40))+' to '+c(speed(60,40))+' rpm','falls from '+240/0.4+' to '+60/0.4+' A','turns at '+c(speed(240,0))+' rpm','240 − 80 × 0.4 = '+(240-80*0.4)+' V','208 / 0.5 = '+208/0.5+' rad/s','416 × 60 / (2π) = '+c(speed(240,40))+' rpm',
         'which is '+(600/80).toFixed(1)+' times the running current','Here both are '+(40*416/1000).toFixed(1)+' kW','240 × 80 = '+(240*80/1000).toFixed(1)+' kW','the other '+(80*80*0.4/1000).toFixed(1)+' kW','240/150 − 0.4 = '+(240/150-0.4).toFixed(1)+' Ω');
     answers('lessons/module-27/lesson-37.html',(120-110)/0.25,1500*(240-2*50*0.4)/(240-50*0.4));
+}
+// Numbers in the text of 3-15.
+{
+    const file='lessons/module-03/lesson-15.html',end=kp=>piLoop(kp,0,0.2).ends,pct=x=>(100*x).toFixed(1)+'%',text=require('node:fs').readFileSync(file,'utf8');
+    // The heater holds 2 units for each unit of command. The damping of the motor loop comes from how much each swing shrinks.
+    let heat=0;for(let k=0;k<4000;k++)heat+=0.01*(2*12*(1-heat)-heat);
+    const {peak}=piLoop(3,32,0.5),swing=t=>piLoop(3,32,0.5).trace(t);
+    const zeta=(1+3)/0.5/2/Math.sqrt(32/0.5);
+    answers(file,100*(1-heat),zeta);
+    // The poles −4 ± j6.93 of s² + 8s + 64: the free part of the answer shrinks by e^(−4t) from one half swing to the next.
+    const half=Math.PI/Math.sqrt(48),free=t=>1-swing(t),step=Math.round(half/5e-4)*5e-4;
+    assert(Math.abs(-free(0.1+step)/free(0.1)-Math.exp(-4*step))<0.004&&peak>1.1);
+    for(const line of ['a gain of 12 drives a heater','the heater holds 2 units of temperature','Kp = 3 and Ki = 32 per second','a time constant of 0.5 s','12 × 2 = 24','1/25 = 4%','1/13 = '+(100/13).toFixed(1)+'%','3 / 32 = '+(3/32).toFixed(3)+' s','you get '+3/0.5/16+'.'])assert(text.includes(line),line);
+    const slow=piLoop(4,5,0.2),wild=piLoop(4,100,0.2),good=piLoop(4,20,0.2),example=piLoop(8,40,0.2);
+    says(file,'settles at '+(100*end(4)).toFixed(0)+'% of the speed','With a gain of 10 the speed ends at '+pct(end(10))+' of the target. An error of '+pct(1-end(10))+' stays','close to the target after '+good.last.toFixed(2)+' s','shoots '+pct(wild.peak-1)+' past the target, and it needs '+wild.last.toFixed(2)+' s','The speed needs '+slow.last.toFixed(2)+' s, longer than the picture',
+        'With Kp = 4 the error is 1/5 = 20%','For an error of 2% you need Kp = '+(1/0.02-1),'0.2 s / 50 = '+200/50+' ms','covers '+(100*(1-Math.exp(-1))).toFixed(0)+'% of the way in 0.2 s','after '+Math.log(50).toFixed(2)+' time constants, because e−3.91 = '+Math.exp(-3.91).toFixed(2),
+        'This gives Kp = '+(3.91*0.2/0.1).toFixed(2)+' or more. Take 8','8 / 0.2 s = '+8/0.2+' per second','3.91 × 0.2 s / 8 = '+(3.91*0.2/8).toFixed(3)+' s','It shows '+example.last.toFixed(2)+' s',
+        '√(100 / 1) = '+Math.sqrt(100)+' rad/s','2 × 0.7 × √(100 × 1) = '+(1.4*Math.sqrt(100)).toFixed(0)+' N·m per rad/s','14 × 2π × 1,000 / 100 = '+(Math.round(14*2*Math.PI*10/10)*10)+' times','error that stays = 1 / (1 + Kp)','Ti = Kp / Ki','ζ = Kd / (2 √(Kp J))');
+    assert(slow.last>1&&good.peak<=1+1e-9&&example.peak<=1+1e-9&&example.last<=0.1&&piLoop(7.5,37.5,0.2).last>0.1);
+    // Hold a position with torque Kp × error − Kd × speed, J = 1: at 14 the first swing goes past by what a damping ratio of 0.7 gives, and at 0 the swing never shrinks.
+    const hold=kd=>{let x=0,v=0,most=0,late=0;const h=1e-4;for(let k=0;k<50000;k++){v+=h*(100*(1-x)-kd*v);x+=h*v;most=Math.max(most,x);if(k>30000)late=Math.max(late,x)}return [most,late]};
+    assert(Math.abs(hold(14)[0]-1-Math.exp(-0.7*Math.PI/Math.sqrt(1-0.49)))<0.001&&Math.abs(hold(0)[1]-2)<0.01&&hold(20)[0]<=1+1e-6);
+    // The same speed loop with a load, a limit, a wrong sensor or a target that rises. Returns the speed at the end and at any time before.
+    const drive=(kp,ki,{load=()=>0,limit=1e9,sensor=1,target=()=>1,end=4,start=0}={})=>{
+        const h=1e-5,seen=[];let y=start,z=start&&start/ki;
+        for(let k=0;k<end/h;k++){const e=target(k*h)-sensor*y,u=Math.min(limit,kp*e+ki*z);z+=h*e;y+=h*(u-load(k*h)-y)/0.2;if(k%100===0)seen.push(y)}
+        return {y,at:t=>seen[Math.round(t*1000)]};
+    };
+    const loaded=1-drive(4,0,{load:()=>.3}).y,rest=drive(8,40,{limit:.9}).y,off=drive(8,40,{sensor:1.02}).y,behind=4*.5-drive(8,40,{target:t=>.5*t}).y;
+    assert(Math.abs(drive(4,20,{load:()=>.3}).y-1)<1e-6&&Math.abs(rest-.9)<1e-6&&Math.abs(off-1/1.02)<1e-6&&Math.abs(behind-.5/40)<1e-5);
+    // After a jump of the load the error shrinks by 1/e in one time constant of the motor, not in 25 ms. A larger integral gain is faster there.
+    const dip=ki=>{const run=drive(8,ki,{load:()=>1,start:1});return t=>1-run.at(t)};
+    assert(Math.abs(dip(40)(.8)/dip(40)(.6)-Math.exp(-1))<.002&&Math.abs(dip(160)(.6))<dip(40)(.6)/10&&piLoop(8,160,.2).peak>1.1);
+    // A derivative of the error kicks: the same position loop goes further past the target.
+    const kick=()=>{let x=0,v=14,most=0;const h=1e-4;for(let k=0;k<50000;k++){v+=h*(100*(1-x)-14*v);x+=h*v;most=Math.max(most,x)}return most};
+    assert(kick()>1.15);
+    says(file,'the error is (1 + 0.3) / (1 + 4) = '+(100*loaded).toFixed(0)+'%, not 20%','a steady load needs 0.3 more command','As long as the command can still change, the loop can only settle where the measured error is zero. This also removes the error of a steady load','a good start is Ti = τ. After a jump of the target the loop then acts like a simple motor with the time constant τ / Kp. In this lab a larger Ki shoots past the target, and a smaller one creeps up to it',
+        'With Ti = τ the last part of that error goes away slowly, with the time constant τ of the motor. A larger Ki is faster there. But then a jump of the target shoots past','At 0 the loop swings forever. At 1 or more it no longer swings. For a motor','At ζ = 0.7 it goes only '+(100*(hold(14)[0]-1)).toFixed(1)+'% past the target','for a loop without friction and without an integral part',
+        'If the sensor reads 2% too high, the motor settles about '+(100*(1-off)).toFixed(0)+'% too slow','the error is then the rise per second divided by Ki. With Ki = 40 and a rise of 0.5 per second it is '+behind.toFixed(4)+', or '+(100*behind).toFixed(2)+'% of the full target of 1','While it is at the limit, the error stays and the sum in the integral part keeps growing. This is windup',
+        'Nothing. The error is zero, so the output is zero','A controller that only multiplies the error can push only while some error is left','More gain makes the error smaller, but never zero','It does not shoot past it, and it is close to the target','Now set the integral gain to 5. Nothing shoots past','Keep the proportional gain at 4 and set the integral gain to 100','put Kp × G in the place of Kp',
+        'It leaves no error after a jump of the target. But if a steady load pushes against it, an error comes back','the integral part has added as much as the proportional part gives at once','It must come within 2% of the target in at most 0.1 s, and stay there','Ti = 0.2 s. After a jump of the target the loop then has the time constant 0.2 s / Kp','Set 8 and 40 in the lab','With a proportional part alone, and no friction, this loop swings back and forth forever','J = 1 kg·m² and Kp = 100 N·m per radian',
+        'Its gain grows with the frequency. In this example','Its gain grows with the frequency, so it makes fast noise much larger','So it always needs a low-pass filter','Some controllers take the derivative of the error. When the target jumps, the error jumps too','take the derivative of the measured value, as in this example','A delay makes every loop here less calm','Without a load, a proportional controller leaves an error of 1 / (1 + K) when the part it controls needs a steady push. A load makes the error larger','If it is too strong, the loop shoots past the target. If it is too weak, the loop creeps','if the output is at its limit and if the sensor reads right','so its derivative has no spike');
+    for(const line of ['0.5 s² + (1 + Kp) s + Ki = 0. Compare it with s² + 2ζω s + ω² = 0','s² + 8 s + 64 = 0. So ω = √64 = 8 rad/s, and 2ζω = 8','error that stays is 1 / (1 + 24)','aria-label="Change the proportional and the integral gain'])assert(text.includes(line),line);
+    // The damping ratio of the PI loop, read from the swing itself: the time between two crossings of the target and how much the error shrinks in it.
+    const swings=(kp,ki)=>{
+        const h=5e-4,e=t=>1-piLoop(kp,ki,0.2).trace(t),cross=[];
+        const run=Array.from({length:1200},(_,k)=>k*h).map(t=>[t,e(t)]);
+        for(let k=1;k<run.length&&cross.length<2;k++)if(run[k-1][1]*run[k][1]<0)cross.push(run[k-1][0]+h*run[k-1][1]/(run[k-1][1]-run[k][1]));
+        const half=Math.round((cross[1]-cross[0])/h)*h,at=.05,fade=-Math.log(-e(at+half)/e(at))/half,turn=Math.PI/(cross[1]-cross[0]);
+        return fade/Math.hypot(fade,turn);
+    };
+    const ratio=(kp,ki,tau)=>(1+kp)/(2*Math.sqrt(tau*ki));
+    assert(Math.abs(swings(4,100)-ratio(4,100,.2))<.01&&ratio(10,100,.2)>1&&piLoop(10,100,.2).peak>1.04&&Math.abs(zeta-ratio(3,32,.5))<1e-9);
+    says(file,'It sends the result to the motor. This is the command','Such a circle is called a loop','a speed of 1 is the full target, and the motor needs a steady command of 1 to hold it','For this motor, the speed and the command that holds it are the same number. With a target of 1 the error is 1 − speed','speed = Kp / (1 + Kp)',
+        'Books call it the steady-state error. The dashed line and the gold band appear only while the integral gain is 0','Books call these two numbers the overshoot and the settling time. Settled means here that the speed stays within 2% of the target','Without an error the command would be zero too, and friction would slow the motor down',
+        'Then 4 × error must be the speed plus 0.3, and the speed is 1 − error','Such a loop is 1 + Kp times as fast as the motor alone, here '+(1+49)+' times','A motor without friction never settles at a steady command. The motor in lesson 3-13 is such an example, so it gets faster and faster. The motor itself adds up the command over time',
+        'ζ = (1 + Kp) / (2 √(τ Ki))','With Kp = 4 and Ki = 100 in the lab this is 5 / (2 × √(0.2 × 100)) = '+ratio(4,100,.2).toFixed(2)+', and you see the swing','Even at 1 or more the speed can shoot past the target once, if Ti is shorter than τ. Set 10 and 100 to see it',
+        'The error then shrinks with time t as e−t / time constant','The margin says how far the loop is from swinging forever','The inertia J says how hard it is to speed the shaft up');
+    assert.deepEqual([...text.matchAll(/"tolerance":([\d.]+)/g)].map(m=>Number(m[1])),[.005,.005]);
+}
+// Numbers in the text of 27-41.
+{
+    const file='lessons/module-27/lesson-41.html',c=x=>Math.round(x).toLocaleString('en-US'),turn=rpm=>2*Math.PI*rpm/60,text=require('node:fs').readFileSync(file,'utf8');
+    const into=Math.sqrt(3)*460*25*.85,gap=into-1500,made=gap/turn(1800),motion=made*turn(1755),shaft=motion-400;
+    answers(file,50-50*(1-.04),76.5/(1164/1200)-76.5);
+    // One phase of the circuit, solved with complex numbers: the heat in R2 is the slip share of what R2 and the other resistor take together, at any slip.
+    for(const s of [.03,.3,1]){
+        const [r1,x1,xm,r2,x2]=[.5,1,30,.4,1],times=([a,b],[p,q])=>[a*p-b*q,a*q+b*p],over=([a,b],[p,q])=>[(a*p+b*q)/(p*p+q*q),(b*p-a*q)/(p*p+q*q)];
+        const rotor=[r2+r2*(1-s)/s,x2],both=over(times([0,xm],rotor),[rotor[0],x2+xm]),i1=over([265.6,0],[r1+both[0],x1+both[1]]),i2=over(times(i1,both),rotor),square=i2[0]**2+i2[1]**2;
+        const crosses=times(i1,both)[0]*i1[0]+times(i1,both)[1]*i1[1];
+        assert(Math.abs(square*r2/crosses-s)<1e-9);
+    }
+    says(file,'takes '+(into/1000).toFixed(1)+' kW from the supply and gives '+(shaft/1000).toFixed(1)+' kW','the other '+((into-shaft)/1000).toFixed(1)+' kW','120 × 60 / 4 = '+c(120*60/4)+' revolutions per minute (rpm)',
+        '√3 × 460 × 25 × 0.85 = '+c(into)+' W',c(into)+' − 1,000 − 500 = '+c(gap)+' W','(1,800 − 1,755) / 1,800 = '+45/1800,'0.025 × '+c(gap)+' = '+c(gap-motion)+' W',c(gap)+' − '+c(gap-motion)+' = '+c(motion)+' W',c(motion)+' − 400 = '+c(shaft)+' W',
+        c(shaft)+' / '+c(into)+' = '+(100*shaft/into).toFixed(1)+'%',c(gap)+' / '+turn(1800).toFixed(1)+' = '+made.toFixed(1)+' N·m',c(shaft)+' / '+turn(1755).toFixed(1)+' = '+(shaft/turn(1755)).toFixed(1)+' N·m',
+        'It stays at 30,000 W','the slip doubles from 3% to 6%','doubles from '+c(30000*.03)+' W to '+c(30000*.06)+' W','slows from '+c(1800*.97)+' to '+c(1800*.94)+' rpm, and only '+c(30000*.94)+' W are left',
+        'It draws 25 A at a power factor of 0.85 and turns at 1,755 rpm','makes 1,000 W of heat. The core loses 500 W. Friction and the fan take 400 W','The slip rose from 3% to '+(70/18).toFixed(1)+'%','makes '+(70/54).toFixed(1)+' times as much heat','ran at 1,746 rpm at full load just after a cold start. Now it runs at 1,730 rpm','From 25 °C to 100 °C the resistance of an aluminum rotor grows by '+(100*(325/250-1)).toFixed(0)+'%','At about '+(100*Math.sqrt(54/70)).toFixed(0)+'% of the voltage, the slip would rise just as much',
+        'In a cage motor it is slip × Pgap','The rest, (1 − slip) × Pgap, turns the rotor','The efficiency of a cage motor is always lower than 1 − slip. A cage motor that runs with 5% slip cannot reach 95%','At the first moment of a start the slip is 1. All the power that crosses the gap then becomes heat in the rotor','At 50% slip half of this power heats the rotor',
+        'At its rated torque 30,000 W cross the gap, and the slip is 3%','V is the voltage from line to line, and I is the current in one line','Take off the heat in the stator winding and the loss in the iron core','So it hands over torque × field speed. The rotor passes the same torque on, but at its lower speed: torque × rotor speed. The difference is torque × (field speed − rotor speed)','In a cage motor, where the bars of the rotor are joined at the ends, it becomes heat in the rotor',
+        'The torque that the motor makes is Pgap divided by the field speed in radians per second','The air-gap power is then a little higher, and so are the rotor heat and the torque','the resistance of the stator winding and of the rotor','the reactance of the field that both sides share','the reactance of the field that misses the other side','the rotor looks like X2 in series with one resistor of R2 / s. The drawing splits this resistor into two',
+        'The power in R2 is the heat in the rotor. The power in R2 × (1 − s) / s is the power that turns it','The heat is the share s, and the motion is the share 1 − s','So the torque grows in step with s / R2. Twice the resistance needs twice the slip for the same torque','the rings can lead the slip power out of the motor','Some of these motors do this only during the start. At full speed the rings are joined, and the slip power is heat in the rotor again','A drive lowers the frequency, so the field itself turns slower','The drive does not help the fan','Near the largest torque that a motor can make, the real curve bends over','Together they are R2 / s','falls with the square of the voltage','Multiply rpm by 2π / 60');
+    for(const line of ['50 kW cross the air gap. The slip is 4%','0.04 × 50 kW = 2.0 kW. The other 48 kW','six-pole cage motor on 60 Hz delivers 75 kW at its shaft and turns at 1,164 rpm. Friction and the fan take 1.5 kW','120 × 60 / 6 = 1,200 rpm','(1,200 − 1,164) / 1,200 = '+36/1200,'76.5 / 0.97 = '+(76.5/.97).toFixed(2)+' kW','0.03 × 78.87 = '+(.03*78.87).toFixed(2)+' kW','you get '+(.03*76.5+1e-9).toFixed(2)+' kW','The air gap lies between Xm and X2.','For 460 V from line to line it is 460 V / √3 = '+(460/Math.sqrt(3)).toFixed(0)+' V. For the power of the whole motor, multiply by three.',"{x:110,y:18,text:'Stator'},{x:255,y:18,text:'Rotor'}",'R1 and X1 of the stator in series, Xm across, then X2 and R2 of the rotor in series with the resistor R2 × (1 − s) / s'])assert(text.includes(line),line);
+    const lost=[1000,500,Math.round(.025*gap),400];
+    assert.equal(lost.reduce((a,b)=>a+b),Math.round(into)-Math.round(shaft));assert.equal((lost.reduce((a,b)=>a+b)/1000).toFixed(1),'2.3');
+    says(file,'field speed = 120 × frequency / number of poles','slip = (field speed − rotor speed) / field speed','Books call it the synchronous speed. Under load the rotor turns a little slower. The difference, as a share of the field speed, is the slip','the field turns at 120 × 60 / 4 = '+c(120*60/4)+' rpm. So the slip is (1,800 − 1,755) / 1,800 = '+(45/1800).toFixed(3),
+        'Its missing 2.3 kW are '+c(lost[0])+' W in the stator winding, '+lost[1]+' W in the core, '+lost[2]+' W in the rotor and '+lost[3]+' W for friction and the fan. The '+lost[2]+' W are the part that you find from the speed and the power across the air gap','Here '+turn(1800).toFixed(1)+' is the field speed and '+turn(1755).toFixed(1)+' is the rotor speed, both in radians per second',
+        'It is the torque times the field speed','The rated torque is the load that the motor is made for','But for the same torque the rotor needs the same current. With twice the resistance this takes twice the voltage in its bars, so the field must sweep past them twice as fast','Left of it is the stator, right of it is the rotor','This is the common kind. Its rotor has metal bars that are joined at both ends',
+        'the resistance of the stator winding and of the rotor. Their power is heat','no real resistor. Its power is the motion','Books call it the magnetizing reactance','This field passes only through the stator or only through the rotor. Books call it the leakage reactance',
+        'The power across the gap is this current squared, times R2 / s. That is close to the voltage squared, times s / R2','Slip power is another name for slip × Pgap');
+    for(const line of ['"question":"In a cage motor 50 kW cross','"question":"A six-pole cage motor on 60 Hz'])assert(text.includes(line),line);
+    assert(text.includes('is not a real part and makes no heat. It stands for the power that turns the rotor. The air gap lies between Xm and X2.'));
+    assert.deepEqual([...text.matchAll(/"tolerance":([\d.]+)/g)].map(m=>Number(m[1])),[.005,.02]);
+}
+// Numbers in the text of 27-40.
+{
+    const file='lessons/module-27/lesson-40.html',room=t=>10**(7.09-1567/(t+273.15)),old=t=>10**(8.42-1921/(t+273.15)),c=x=>Math.round(x).toLocaleString('en-US');
+    answers(file,100*20/room(20),100*20000*15e-6/(20000*15e-6+2000*.03));
+    says(file,'At 60 °C the oil with 25 ppm is '+c(2500/room(60))+'% full','It is '+c(2500/room(30))+'% full, right at the limit','can hold only '+c(room(30))+' ppm. That is only about a third of the '+c(room(60))+' ppm at 60 °C, not half','At 0 °C it can hold '+c(room(0))+' ppm','about '+c(25-room(0))+' ppm leave the oil',
+        '1,567 / 313.15 = '+(1567/313.15).toFixed(3),'7.09 − 5.004 = '+(7.09-1567/313.15).toFixed(3)+', and S = 10'+(7.09-1567/313.15).toFixed(3)+' = '+c(10**2.086)+' ppm','30 / 122 = '+c(3000/room(40))+'% full','the same article gives '+c(old(60))+' ppm at 60 °C instead of '+c(room(60)),'log₁₀ S = 7.09 − 1,567 / T',
+        '1.2 / 98.8 = '+(120/98.8).toFixed(1)+'% of all the water','28 / 243 = '+c(2800/room(60))+'% full','28 / '+room(20).toFixed(1)+' = '+c(2800/room(20))+'% full');
+    assert(Math.abs(room(30)/room(60)-1/3)<.01);
+    // The table of the GE paper: thick board, thin board and the paper of the windings.
+    const parts=[[2250,54],[900,21.6],[1350,22]],mass=parts.reduce((s,p)=>s+p[0],0),wet=parts.reduce((s,p)=>s+p[1],0);
+    says(file,'Oil45,000 kg26 ppm'+(45000*26e-6).toFixed(1)+' kg','Paper and board'+c(mass)+' kg'+(100*wet/mass).toFixed(1)+'%'+wet.toFixed(1)+' kg');assert.equal((wet+1.2).toFixed(1),'98.8');
+    // Three readings that the guides print next to their curves: 30 ppm at 40 °C, 10 ppm at 45 °C and 10 ppm at 20 °C.
+    for(const [ppm,t,read] of [[30,40,25],[10,45,6.5],[10,20,18.5]])assert(Math.abs(100*ppm/room(t)-read)<.6);
+    // The limits of the guide of 2003, each with its condition, and the sentences that keep the page from being a work order.
+    says(file,'30% full, and 20 ppm at 60 °C for 69 to 230 kV','At 60 °C it is 35 ppm for transformers below 69 kV and 12 ppm for those above 230 kV','12 ppm at 50 °C, 20 ppm at 60 °C and 30 ppm at 70 °C','Breakdown voltagewater and dirtat least 20 kV','ASTM D1816, with a gap of 1 mm','288 kV and more the limit is 25 kV',
+        'Acid numberthe age of the oil0.20 at most','Interfacial tensionthe age of the oilat least 25 dyn/cm','Furansthe age of the paper250 ppb at most','Good oil has 40 to 50 dyn/cm','less than 100 ppb','Near 22 dyn/cm sludge','From 2% of water in the paper','never wants more than 2.5%','Twice the water cuts the life of the paper in half',
+        'Dashed line: 30%. A guide of the U.S. Bureau of Reclamation wants the oil to stay below it','makes old oil look fuller than it is','from 26 ppm to 1.3 ppm','about 4 days at 60 °C and 93 days at 20 °C','about '+(100*(1-Math.exp(-1))).toFixed(0)+'% of the change','A is wet. 28 ppm is more than the 20 ppm','B is old. It is dry.','at least 28 kV at a gap of 1 mm, not 20 kV',
+        'The next step is a second sample','One sample is no decision','two to six months','It is no instruction for taking a sample or for work at a transformer');
+    // Life left from the two ends of each furan column: 58 to 7,337 ppb and 51 to 2,843 ppb while the length of the paper molecules falls from 800 to 200.
+    const life=(ppb,first,last)=>Math.round(100*Math.log((800-600*Math.log(ppb/first)/Math.log(last/first))/200)/Math.log(4));
+    says(file,'1,464 ppb of one furan, called 2FAL, mean that '+life(1464,58,7337)+'% of the life is left. In the newer kind, 745 ppb of all furans together mean the same');assert.equal(life(745,51,2843),life(1464,58,7337));
+    // The two reports: bold means outside the limit for 115 kV. The breakdown voltage alone would pass both, also with the newer 28 kV.
+    const text=require('node:fs').readFileSync(file,'utf8'),bad={'Water (ppm)':v=>v>20,'Breakdown voltage (kV)':v=>v<28,'Acid number':v=>v>.2,'Interfacial tension (dyn/cm)':v=>v<25,'Furans (ppb)':v=>v>250};
+    for(const line of ['can hold 243 ppm of water at 60 °C and 55.5 ppm at 20 °C. A warm sample at 60 °C holds 20 ppm','20,000 kg of oil with 15 ppm of water, and 2,000 kg of paper with 3.0% of water'])assert(text.includes(line),line);
+    const seen=Object.entries(bad).map(([name,out])=>{
+        const cells=text.split('<th>A</th><th>B</th>')[1].split('<td>'+name+'</td>')[1].split('</tr>')[0].match(/<td>.*?<\/td>/g);assert.equal(cells.length,2,name);
+        return cells.map(cell=>{const v=Number(cell.replace(/<[^>]+>/g,''));assert(v>0,name);assert.equal(cell.includes('<strong>'),out(v),name+' '+v);return out(v)});
+    });
+    assert.deepEqual(seen,[[true,false],[false,false],[false,true],[false,true],[false,true]]);
+    says(file,'25 mg of water in each kilogram of oil','warm oil can hold much more water than cold oil','Up to about 20% full, dissolved water hardly weakens the oil. Above that, a spark jumps through it at a lower and lower voltage','This voltage is called the breakdown voltage. In one set of measurements, oil that was 60% full had lost about 70% of it, and all its water was still dissolved',
+        'That is the temperature in °C plus 273.15','The guide says that they are not very accurate below 30 °C','When oil ages, acid and other substances form in it. They let the oil hold more water','It depends on the temperature, and also on the voltage of the transformer','So the oil is a window and not the store. Dry the oil alone, and the paper wets it again','Breakdown voltage: the voltage rises until a spark jumps through the oil','how many mg of potassium hydroxide it takes to neutralize the acid in 1 g of oil. New oil has almost none',
+        'The products of aging make the border weaker','substances that form when paper breaks down','which share of the current through it makes heat','A badly taken sample picks up water from the air','the paper takes water back when the oil cools, and gives it off when the oil warms up','Thicker board needs much longer',
+        'Cleaning or changing the oil takes out acid and furans. The paper stays as old as it was','For 69 to 230 kV it asks for at least 28 kV at a gap of 1 mm, not 20 kV. This course has not read the standard itself','It does not see acid or sludge, and it says nothing about the age of the paper','almost all the water sits in the paper. A small part of it moves into the new oil, and the rest stays');
+    // Every limit in ppm is stricter than 30% full at its own temperature.
+    for(const [ppm,t] of [[35,60],[20,60],[12,60],[12,50],[30,70]])assert(100*ppm/room(t)<15,ppm+' ppm at '+t);
+    says(file,'this page calls the oil wet if it is over one of them. The first is 30% full. The second is in ppm, and for warm oil it is the stricter one. At 60 °C, 20 ppm fill the oil to only '+c(2000/room(60))+'%','It stops at 100%. There the oil is full, and the extra water forms drops','So the 20 kV is the voltage across 1 mm of oil, not the voltage of the transformer',
+        'The limits here are at most 20 ppm, at least 20 kV, at most 0.20, at least 25 dyn/cm and at most 250 ppb','So the oil is over the limit in ppm, although at 60 °C it is only 28 / 243','By the formula above, it can hold only '+room(20).toFixed(1)+' ppm at 20 °C','Assume that all the water stays in the oil','the temperature of the oil when the sample was taken');
+    assert.deepEqual([...text.matchAll(/"tolerance":([\d.]+)/g)].map(m=>Number(m[1])),[.01,.02]);
+    for(const line of ['20 / 243 = '+(2000/room(60)).toFixed(1)+'% full','= 0.30 kg of water','0.30 / 60.3 = '+(30/60.3).toFixed(2)+'%'])assert(text.includes(line),line);
 }
 // Numbers in the text of 27-39.
 {

@@ -200,6 +200,21 @@ if(require.main===module)verify(31,[
         const first=bins.reduce((p,q)=>q[1]>p[1]?q:p);
         assert(first[1]>=0.635&&first[1]<=1.01,'reading '+first[1]);
         return [8000/N,N/8,first[0],100*first[1]];
+    },
+    // 31-17. The lesson adds shifted copies. Here each output counts the samples of the pulse that the average can see.
+    (n,m,svg,result)=>{
+        const seen=Array.from({length:n+m-1},(_,i)=>Math.min(i,n-1)-Math.max(i-m+1,0)+1),peak=Math.min(n,m)/m,top=Math.abs(n-m)+1;
+        assert.equal(seen.filter(v=>v/m===peak).length,top);
+        const p=picture(svg),of=c=>p.rects.filter(r=>r.fill===c),at=(r,i,base,h,what)=>{close(r.x,30+14*i,what+' place');close(r.y+r.height,base,what+' foot');close(r.height,38*h,what+' height')};
+        const [input,blue,output]=[of(colors.gold),of(colors.blue),of(colors.green)];
+        assert.deepEqual([input.length,blue.length,output.length],[n,2*m,n+m-1]);
+        input.forEach((r,i)=>at(r,i,58,1,'input'));
+        blue.forEach((r,i)=>at(r,i%m,i<m?118:178,1/m,'one copy'));
+        output.forEach((r,i)=>at(r,i,178,seen[i]/m,'output'));
+        const many=(k,one)=>k+' '+one+(k===1?'':'s'),high=Number(peak.toFixed(2));
+        for(const t of ['Input: '+many(n,'sample'),'Impulse response: average of '+many(m,'point'),'Output: '+many(n+m-1,'sample')])assert(p.texts.some(x=>x.text===t),t);
+        assert(result.includes('The output is '+many(n+m-1,'sample')+' long. It gets '+high+' high and stays there for '+many(top,'sample')+'.'),result);
+        return [n+m-1,peak,top,n];
     }
 ]);
 if(require.main===module){
@@ -216,6 +231,53 @@ if(require.main===module){
     answers(file(14),y,240/pi);
     answers(file(15),299792458/2.45e9/2*1000,12*(1-(2.5-1)/(2.5+1)));
     answers(file(16),1/(400/8000),[1024,2048,4096,8192].find(n=>2*48000/n<=30));
+    {
+        // The output of any input: run the impulse response backward along the input.
+        const run=(x,h)=>Array.from({length:x.length+h.length-1},(_,n)=>h.reduce((s,v,k)=>s+v*(x[n-k]??0),0)),name=file(17),html=fs.readFileSync(name,'utf8');
+        let points=1;while(12/Math.sqrt(points)>1.5+1e-12)points++;
+        answers(name,run([2,-1,3],[1,2])[2],1000*points/2000);
+        assert(html.includes('h = 1, 2. Its input is x = 2, −1, 3.')&&html.includes('The columns are '+run([2,-1,3],[1,2]).join(', ').replace('2, 3, 1, 6','2, then 4 − 1 = 3, then −2 + 3 = 1, then 6.')));
+        assert(html.includes('−1 × 1 + 3 × 2')&&-1*1+3*2===5&&html.includes('If you get 5'));
+        for(const line of ['sampled 2,000 times per second. Its noise is 12 mV RMS','down to 1.5 mV RMS','get 8 points and '+8/2000*1000+' ms, but then the noise is still '+(12/Math.sqrt(8)).toFixed(1)+' mV'])assert(html.includes(line),line);
+        // The table of the worked example, row by row.
+        const rows=html.split('<th>Sample</th>')[1].split('</table>')[0].split('<tr>').slice(1).map(r=>[...r.matchAll(/<td>(.*?)<\/td>/g)].slice(1).map(c=>c[1].replace(/<[^>]+>/g,'')));
+        const h=[0.5,0.3,0.2],want=[1,2,3].map((v,i)=>[0,1,2,3,4].map(n=>h[n-i]===undefined?'':(v*h[n-i]).toFixed(1)));
+        assert.deepEqual(rows,[...want,run([1,2,3],h).map(v=>v.toFixed(1))]);
+        const sum=run([1,2,3],h).reduce((a,b)=>a+b),first=[0,1,2].map(k=>Number((0.2*0.8**k).toFixed(3)));
+        // What an average of M points does to random noise, to a slow ramp and to a tone.
+        const noise=m=>1/Math.sqrt(run([1],Array(m).fill(1/m)).reduce((s,v)=>s+v*v,0)),late=m=>200-run(Array.from({length:300},(_,k)=>k),Array(m).fill(1/m))[200];
+        const tone=(f,rate,m)=>{let most=0;for(let shift=0;shift<360;shift++){let s=0;for(let k=0;k<m;k++)s+=Math.sin(2*pi*f*k/rate+shift*pi/180)/m;most=Math.max(most,s)}return most};
+        near(noise(16),4);near(late(16),7.5);assert(tone(60,1200,20)<1e-12&&tone(120,1200,20)<1e-12);
+        says(name,'First '+first[0]+', then '+first[1]+', then '+first[2],'It is only '+Math.min(4,8)/8+' high, and it is '+run(Array(4).fill(1),Array(8).fill(1)).length+' samples long','comes 3 steps later. It stays in the average for 8 outputs. That makes 3 + 8 = '+(3+8)+' samples, the same as 4 + 8 − 1','The output adds up to '+sum.toFixed(1),'the sum of the input, 6, times the sum of h, 1.0','It holds 1 × 0.2, 2 × 0.3 and 3 × 0.5',
+            'M = 4² = 16 points','a jump now takes up to '+16/1000*1000+' ms to arrive','is 15 / 2 = '+late(16)+' samples late, and that is '+late(16)+' ms','makes it √M times smaller','(M − 1) / 2 samples late','20 / 1,200 = '+(20/1.2).toFixed(1)+' ms',
+            'a tone of 30 Hz still passes with '+(100*tone(30,1200,20)).toFixed(0)+'% of its height. A tone of 90 Hz passes with '+(100*tone(90,1200,20)).toFixed(0)+'%','Random noise is '+noise(16).toFixed(0)+' times smaller','a slow change is '+late(16)+' samples late',
+            'y[n] = x[0] h[n] + x[1] h[n − 1] + x[2] h[n − 2]','twice the input gives twice the output');
+        // Tones at the sample rate pass, whatever the length. The 90 Hz tone comes out upside down against a pure delay of 9.5 samples. 24 points take out 50 Hz.
+        const against=(f,rate,m)=>{let sum=0;for(let k=0;k<m;k++)sum+=Math.cos(2*pi*f*(k-(m-1)/2)/rate)/m;return sum};
+        near(against(1200,1200,20)**2,1);assert(Math.abs(against(30,1200,20)-tone(30,1200,20))<1e-4);assert(against(90,1200,20)<-0.2&&Math.abs(against(1140,1200,20))<1e-9&&tone(50,1200,24)<1e-12&&tone(50,1200,20)>0.15);
+        // A running sum in single precision keeps the rounding error of one large sample. The same sum in integers does not.
+        const f32=Math.fround,feed=[...Array(20).fill(1),1e8,...Array(40).fill(1)];let float=0,whole=0;
+        feed.forEach((v,k)=>{const old=k>=20?feed[k-20]:0;float=f32(f32(float+v)-old);whole+=v-old});
+        assert(whole===20&&Math.abs(float-20)>0.5);
+        // The motor of 3-13 without friction at 100 per second and 4 ms. One point in the feedback settles, 16 points do not.
+        const loop=m=>{const y=[0];for(let k=0;k<600;k++){let mean=0;for(let i=0;i<m;i++)mean+=(y[k-i]??0)/m;y.push(y[k]+100*0.004*(1-mean))}return Math.max(...y.slice(-50).map(v=>Math.abs(v-1)))};
+        assert(loop(1)<1e-6&&loop(16)>10);
+        for(let k=1;k<16;k++)assert(Math.abs(against(k*1000/16,1000,16))<1e-9);
+        // A jump between two samples: the wait for M samples that have all seen it is longest just after a sample.
+        const wait=(at,m)=>Math.ceil(at+1e-12)+m-1-at;assert(Math.abs(wait(5.0001,16)-15.9999)<1e-6&&Math.abs(wait(5.9999,16)-15.0001)<1e-6);
+        says(name,'Each reading is called a sample','A filter takes in a row of samples and gives back a new row. One single sample of height 1, with only zeros before and after it, is called an impulse. What the filter gives back for it is its impulse response','so y[k − 1] is the output one step earlier','The number of inputs in the average is called its points',
+            'A value that does not exist, such as h[−1] or h[3] here, counts as 0. For output 2 this gives 1 × 0.2 + 2 × 0.3 + 3 × 0.5 = '+(1*.2+2*.3+3*.5).toFixed(1)+', as in the table','The average stands for the middle of its M samples, and the middle is that far back','A tone is a sine wave of one frequency');
+        assert(html.includes('The average of the last 16 samples is a simple <strong>digital filter</strong>'));
+        // Noise much smaller than one step of the converter leaves 16 equal samples.
+        assert.equal(new Set(Array.from({length:16},(_,k)=>Math.round(0.3+0.02*Math.sin(5*k)))).size,1);
+        says(name,'Each output is 0.8 times the last one, and it never quite ends','With 4 points, one sample of 1 gives four outputs of 1/4','At most 4 of them belong to the pulse, so the highest output is 4/8','Each new sample starts its own copy, one step later. The copies add up','A sample of 3 starts a copy that is 3 times as high','N input samples and M samples of h give N + M − 1 output samples, here 3 + 3 − 1 = 5',
+            'The input runs forward and h runs backward','the outputs of two inputs add up. It is time-invariant: the same input one second later gives the same output one second later. An amplifier that cuts off high values fails the first test','If the noise is random from sample to sample','the output needs up to M sample periods to get all the way there. A sample period is the time from one sample to the next. The wait is longest when the jump comes just after a sample','A reading has 8 mV RMS of noise. You want 2 mV','At 1,000 samples per second a jump','At 1,200 samples per second, 20 points last',
+            'If exactly one cycle of it fits into the average, or two, or three, its high and low values cancel. The output is then zero. This holds for tones below the sample rate','This is one cycle of 60 Hz','Where the power line has 50 Hz, take 24 points','ends after M samples. This is a finite impulse response (FIR) filter','feeds its own output back, so its answer never quite ends. This is an infinite impulse response (IIR) filter','An IIR filter often needs far fewer calculations to pass one tone and block another tone close to it',
+            'If the impulse response of an FIR filter is symmetric, all tones that it passes are late by the same time. A tone that it weakens can also come out upside down. The 90 Hz tone above does','An FIR filter that only uses its inputs cannot become unstable, because nothing feeds back','Use integers for this. With floating-point numbers the rounding errors add up','Inside a control loop the delay of the average can make the loop unstable','noise that was filtered before do not shrink by √M','The first M − 1 outputs use samples from before the start','so N + M − 1 does not work there',
+            'A jump now needs up to 16 samples to arrive','Tones at 1/16, 2/16, 3/16 and so on up to 15/16 of the sample rate are removed','If the noise is much smaller than one step of the converter, all 16 samples are usually the same, and I gain nothing');
+        for(const line of ['M = 8² = 64 points. At 2,000 samples per second, 64 samples last 32 ms','12 / 1.5 = 8 times smaller','How long can a jump at the input then take, at most, to arrive fully','The noise shrinks with the square root of the number of points'])assert(html.includes(line),line);
+        assert.deepEqual([...html.matchAll(/"tolerance":([\d.]+)/g)].map(m=>Number(m[1])),[0.005,0.02]);
+    }
     {
         // Correlate the samples with every frequency on a fine grid and keep the bins.
         const read=(tone,N)=>{

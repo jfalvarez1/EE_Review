@@ -1,0 +1,151 @@
+<div class="lesson-content" data-module="3" data-lesson="15">
+    <div class="card">
+        <h2>Why does the loop stop short of the target?</h2>
+        <p>A controller should keep a small motor at a target speed. It measures the speed and multiplies the error, target minus speed, by 4. It sends the result to the motor. This is the <strong>command</strong>. The speed changes, the controller measures again, and so on. Such a circle is called a <strong>loop</strong>. The motor speeds up, settles at 80% of the speed you asked for, and stays there. Nothing is broken. So why does the loop stop short?</p>
+        <details><summary>Recall first: in lesson 3-13 the controller also multiplied the error by a gain. What does it send to the motor when the speed is equal to the target?</summary><p>Nothing. The error is zero, so the output is zero. In that lesson this was fine. Its motor had no friction and kept its speed without a push. <a href="#module-3/lesson-13">Lesson 3-13</a> shows this loop.</p></details>
+        <p>A real motor has friction. It needs a push all the time, just to hold its speed. A controller that only multiplies the error can push only while some error is left. This page shows how to remove the rest of the error, and what each cure costs.</p>
+        <section class="response-lab" data-clear-navigation aria-label="Change the proportional and the integral gain and see where the speed settles">
+            <div class="lab-header">Calculated example · A motor loop with friction<button type="button" id="study-3-15-reset">Reset</button></div>
+            <ul>
+                <li><strong>Across:</strong> time in seconds. At time 0 the target jumps from 0 to 1.</li>
+                <li><strong>Up:</strong> the speed, as a share of the target. <strong>Green line:</strong> the target.</li>
+                <li><strong>Blue curve:</strong> the speed of the motor.</li>
+                <li><strong>Dashed line:</strong> where the speed ends. <strong>Gold band:</strong> the error that stays. Books call it the steady-state error. The dashed line and the gold band appear only while the integral gain is 0.</li>
+                <li><strong>Proportional gain K<sub>p</sub>:</strong> how strongly the controller reacts to the error now.</li>
+                <li><strong>Integral gain K<sub>i</sub>:</strong> how strongly it reacts to the sum of the error over time. At 0 this part is off.</li>
+            </ul>
+            <div class="lab-drawing" id="study-3-15-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-3-15-a">Proportional gain</label><output class="range-value" id="study-3-15-a-val" for="study-3-15-a">4</output>
+                    <input type="range" id="study-3-15-a" min="0.5" max="10" step="0.5" value="4"></div>
+                <div><label for="study-3-15-b">Integral gain (per second)</label><output class="range-value" id="study-3-15-b-val" for="study-3-15-b">0</output>
+                    <input type="range" id="study-3-15-b" min="0" max="100" step="5" value="0"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-3-15-result"></p>
+            <p><strong>Try it.</strong> The integral gain is 0. You raise the proportional gain from 4 to 10. Does the error go away? Make a guess, then try it. After that, go back to 4 and set the integral gain to 20.</p>
+            <details><summary>Check your prediction</summary><p>No. With a gain of 10 the speed ends at 90.9% of the target. An error of 9.1% stays. More gain makes the error smaller, but never zero. Without an error the command would be zero too, and friction would slow the motor down. With a proportional gain of 4 and an integral gain of 20 the speed reaches the target. It does not shoot past it, and it is close to the target after 0.20 s, within 2%.</p></details>
+            <details><summary>Is more integral gain always better?</summary><p>No. Keep the proportional gain at 4 and set the integral gain to 100. The speed shoots 20.8% past the target, and it needs 0.32 s to settle. Books call these two numbers the overshoot and the settling time. Settled means here that the speed stays within 2% of the target. Now set the integral gain to 5. Nothing shoots past, but the last part of the error goes away very slowly. The speed needs 2.07 s, longer than the picture shows.</p></details>
+        </section>
+        <p><strong>In this example</strong> a speed of 1 is the full target, and the motor needs a steady command of 1 to hold it. After a jump of the command, its speed covers 63% of the way in 0.2 s. This time is its time constant τ.</p>
+    </div>
+    <div class="card">
+        <h3>Proportional: fast, but it stops short</h3>
+        <p>The speed settles where two things are true at once. The command is K<sub>p</sub> times the error. And the speed is what this command can hold. For this motor, the speed and the command that holds it are the same number. With a target of 1 the error is 1 − speed:</p>
+        <p class="mono">speed = K<sub>p</sub> × (1 − speed)</p>
+        <p>Solve this for the speed. The error is what is missing to reach 1:</p>
+        <p class="mono">speed = K<sub>p</sub> / (1 + K<sub>p</sub>)</p>
+        <p class="mono">error that stays = 1 / (1 + K<sub>p</sub>)</p>
+        <p>With K<sub>p</sub> = 4 the error is 1/5 = 20%. If the motor holds a speed of G for a command of 1, put K<sub>p</sub> × G in the place of K<sub>p</sub>.</p>
+        <p><strong>With a load the error is larger.</strong> Assume that a steady load needs 0.3 more command. Then 4 × error must be the speed plus 0.3, and the speed is 1 − error. So the error is (1 + 0.3) / (1 + 4) = 26%, not 20%.</p>
+        <p>Could you just use a huge gain? For an error of 2% you need K<sub>p</sub> = 49. Such a loop is 1 + K<sub>p</sub> times as fast as the motor alone, here 50 times. Its time constant would be 0.2 s / 50 = 4 ms. In practice delay, noise and the limits of the supply stop you long before.</p>
+        <p><strong>When does this not hold?</strong> A motor without friction never settles at a steady command. The motor in lesson 3-13 is such an example, so it gets faster and faster. The motor itself adds up the command over time. It leaves no error after a jump of the target. But if a steady load pushes against it, an error comes back.</p>
+    </div>
+    <div class="card">
+        <h3>Integral: it removes the error that stays</h3>
+        <p>The integral part adds up the error over time and multiplies the sum by K<sub>i</sub>. While any error is left, the sum keeps changing, so the command keeps changing. As long as the command can still change, the loop can only settle where the measured error is zero. This also removes the error of a steady load. A controller with these two parts is called a <strong>PI controller</strong>.</p>
+        <p>How large should K<sub>i</sub> be? Compare it with K<sub>p</sub>. The <strong>integral time</strong> is</p>
+        <p class="mono">T<sub>i</sub> = K<sub>p</sub> / K<sub>i</sub></p>
+        <p>Assume that the error stays constant. After the time T<sub>i</sub> the integral part has added as much as the proportional part gives at once.</p>
+        <p>For a motor with one time constant τ, a good start is T<sub>i</sub> = τ. After a jump of the target the loop then acts like a simple motor with the time constant τ / K<sub>p</sub>. In this lab a larger K<sub>i</sub> shoots past the target, and a smaller one creeps up to it.</p>
+        <p><strong>A jump of the load is different.</strong> With T<sub>i</sub> = τ the last part of that error goes away slowly, with the time constant τ of the motor. A larger K<sub>i</sub> is faster there. But then a jump of the target shoots past.</p>
+        <p><strong>Worked example.</strong> The motor of the lab has τ = 0.2 s. The speed must not shoot past the target. It must come within 2% of the target in at most 0.1 s, and stay there.</p>
+        <ol>
+            <li>This motor needs a steady command. So a proportional part alone leaves an error. Add an integral part.</li>
+            <li>Set the integral time to the time constant of the motor: T<sub>i</sub> = 0.2 s. After a jump of the target the loop then has the time constant 0.2 s / K<sub>p</sub>.</li>
+            <li>The error then shrinks with time t as e<sup>−t / time constant</sup>. It is down to 2% after 3.91 time constants, because e<sup>−3.91</sup> = 0.02.</li>
+            <li>So 3.91 × 0.2 s / K<sub>p</sub> must be at most 0.1 s. This gives K<sub>p</sub> = 7.82 or more. Take 8.</li>
+            <li>K<sub>i</sub> = K<sub>p</sub> / T<sub>i</sub> = 8 / 0.2 s = 40 per second.</li>
+        </ol>
+        <p>Check: 3.91 × 0.2 s / 8 = 0.098 s. Set 8 and 40 in the lab. It shows 0.10 s, and nothing shoots past the target.</p>
+        <p><strong>How calm is a PI loop?</strong> One number tells it, the <strong>damping ratio</strong> ζ. At 0 the loop swings forever. At 1 or more it no longer swings. For a motor with the time constant τ that holds a speed of 1 for a command of 1:</p>
+        <p class="mono">ζ = (1 + K<sub>p</sub>) / (2 √(τ K<sub>i</sub>))</p>
+        <p>With K<sub>p</sub> = 4 and K<sub>i</sub> = 100 in the lab this is 5 / (2 × √(0.2 × 100)) = 0.56, and you see the swing. Even at 1 or more the speed can shoot past the target once, if T<sub>i</sub> is shorter than τ. Set 10 and 100 to see it.</p>
+    </div>
+    <div class="card">
+        <h3>Derivative: it calms a loop that swings</h3>
+        <p>Some loops swing even with a small gain. Take a motor that must hold a position. The command sets the turning force, the torque. Torque changes the speed, and speed changes the position. With a proportional part alone, and no friction, this loop swings back and forth forever.</p>
+        <p>The <strong>derivative</strong> part looks at how fast the position changes, and it pushes against this. K<sub>d</sub> is the gain of this part. The inertia J says how hard it is to speed the shaft up. For this loop the damping ratio ζ is</p>
+        <p class="mono">ζ = K<sub>d</sub> / (2 √(K<sub>p</sub> J))</p>
+        <p>This is for a loop without friction and without an integral part. At ζ = 0.7 it goes only 4.6% past the target.</p>
+        <p><strong>Example.</strong> J = 1 kg·m² and K<sub>p</sub> = 100 N·m per radian. Without a derivative part the loop swings at √(100 / 1) = 10 rad/s. For ζ = 0.7 you need K<sub>d</sub> = 2 × 0.7 × √(100 × 1) = 14 N·m per rad/s.</p>
+        <p>A controller with all three parts is a <strong>PID controller</strong>: proportional, integral, derivative. The derivative part has its price:</p>
+        <ul>
+            <li><strong>It makes noise larger.</strong> Its gain grows with the frequency. In this example, for noise at 1 kHz, the derivative part is 14 × 2π × 1,000 / 100 = 880 times as strong as the proportional part. So it always needs a low-pass filter.</li>
+            <li><strong>It can kick.</strong> Some controllers take the derivative of the error. When the target jumps, the error jumps too, and its rate of change is huge for a moment. So many controllers take the derivative of the measured value, as in this example.</li>
+        </ul>
+    </div>
+    <div class="card">
+        <h3>When do these rules not hold?</h3>
+        <p><strong>Delay.</strong> All numbers here are for a controller that acts at once. A delay makes every loop here less calm. <a href="#module-3/lesson-13">Lesson 3-13</a> shows this.</p>
+        <p><strong>Limits.</strong> A real command cannot exceed its supply. While it is at the limit, the error stays and the sum in the integral part keeps growing. This is windup. Lesson 3-13 shows code against it.</p>
+        <p><strong>The sensor.</strong> The loop only sees the measured speed. If the sensor reads 2% too high, the motor settles about 2% too slow. No integral part can remove this.</p>
+        <p><strong>A target that moves.</strong> The errors on this page are for a target that jumps and then stays. If the target rises all the time, this PI loop stays behind it. For the motor of the lab the error is then the rise per second divided by K<sub>i</sub>. With K<sub>i</sub> = 40 and a rise of 0.5 per second it is 0.0125, or 1.25% of the full target of 1.</p>
+        <p><strong>The motor changes.</strong> The rule T<sub>i</sub> = τ needs the true time constant. With another load τ moves, and the loop creeps or shoots past a little.</p>
+        <p><strong>Friction that sticks.</strong> A shaft that sticks and then breaks loose can make a loop with an integral part move back and forth around the target.</p>
+        <p><strong>More than one time constant.</strong> Most real motors and heaters have several. Then these rules only give a first guess, and you must check the margin of the loop. The margin says how far the loop is from swinging forever.</p>
+    </div>
+    <div class="card">
+        <h3>FE practice</h3>
+        <div id="study-3-15-fe"></div>
+        <h3>PE practice · Electronics, Controls and Communications</h3>
+        <div id="study-3-15-pe"></div>
+        <p>Original practice for the Fundamentals of Engineering (FE) and Principles and Practice of Engineering (PE) exams.</p>
+    </div>
+    <div class="card">
+        <h3>Interview practice</h3>
+        <details><summary>Your loop settles 5% below the target. What do you change, and what can it cost?</summary><p>The controller probably has no integral part. Without a load, a proportional controller leaves an error of 1 / (1 + K) when the part it controls needs a steady push. A load makes the error larger. More gain makes the error smaller but costs margin. An integral part removes it. If it is too strong, the loop shoots past the target. If it is too weak, the loop creeps. It also needs protection against windup. If there already is an integral part, I check if the output is at its limit and if the sensor reads right.</p></details>
+        <details><summary>Why does the derivative part need a filter, and why do many controllers take it from the measurement?</summary><p>Its gain grows with the frequency, so it makes fast noise much larger. A low-pass filter limits this. When the target jumps, the derivative of the error is a huge spike. The measured value cannot jump like this, so its derivative has no spike.</p></details>
+        <h3>Further study</h3>
+        <p>See the PI controller as code in <a href="#module-3/lesson-13">Module 3, lesson 13</a>, the speed loop of a motor drive in <a href="#module-26/lesson-8">Module 26, lesson 8</a>, and how to find the margin of a loop in <a href="#module-3/lesson-4">Module 3, lesson 4</a>.</p>
+        <p>K. J. Åström and R. M. Murray, Feedback Systems: <a href="https://www.cds.caltech.edu/~murray/books/AM08/pdf/fbs-pid_24Jul2020.pdf" target="_blank" rel="noopener noreferrer">Chapter 11, PID control</a></p>
+    </div>
+</div>
+
+<script>
+(function(){
+    const tau=0.2;
+    // Speed at time t as a share of the target. The motor is tau dy/dt = u - y, and u = Kp e + Ki × (sum of e over time).
+    const speed=(kp,ki,t)=>{
+        if(ki===0)return kp/(1+kp)*(1-Math.exp(-(1+kp)*t/tau));
+        const half=(1+kp)/tau/2,left=ki/tau-half*half,slope=1/tau-half;
+        if(Math.abs(left)<1e-9)return 1-Math.exp(-half*t)*(1+slope*t);
+        if(left>0){const w=Math.sqrt(left);return 1-Math.exp(-half*t)*(Math.cos(w*t)+slope/w*Math.sin(w*t))}
+        const q=Math.sqrt(-left);
+        return 1-((slope+q)*Math.exp((q-half)*t)-(slope-q)*Math.exp(-(q+half)*t))/(2*q);
+    };
+    EngineeringLab("study-3-15",(kp,ki,g)=>{
+        const ends=ki?1:kp/(1+kp),error=100*(1-ends);
+        let peak=0,last=0;
+        for(let k=1;k<=12000;k++){const y=speed(kp,ki,k/2000);peak=Math.max(peak,y);if(Math.abs(y-1)>0.02)last=k/2000}
+        const over=Math.max(0,100*(peak-1)),past=over>1e-6,pct=over<0.05?'less than 0.1%':over.toFixed(1)+'%';
+        const X=t=>46+294*t,Y=v=>169-109*v/1.6;
+        let svg=g.text(4,15,'Error that stays: '+error.toFixed(ki?0:1)+'%',g.gold,'start',14)+g.text(4,33,past?'It shoots '+pct+' past the target':'It does not shoot past the target',g.ink,'start',14)+g.text(4,51,'Speed',g.ink,'start',14);
+        for(const t of [0,0.2,0.4,0.6,0.8,1])svg+=g.line(X(t),Y(1.6),X(t),Y(0),g.grid,1)+g.text(X(t),185,t,g.ink,'middle',14);
+        for(const v of [0,0.5,1,1.5])svg+=g.line(46,Y(v),340,Y(v),v?g.grid:'#6485a4',1)+g.text(39,Y(v)+5,v,g.ink,'end',14);
+        if(!ki)svg+=g.rect(46,Y(1),294,Y(ends)-Y(1),'rgba(255,208,108,0.28)','none')+g.line(46,Y(ends),340,Y(ends),g.ink,2,true);
+        svg+=g.line(46,Y(1),340,Y(1),g.green,2)+g.path(Array.from({length:251},(_,k)=>[X(k/250),Y(speed(kp,ki,k/250))]),g.blue)+g.text(340,202,'Time (s) →',g.ink,'end',14);
+        const words=ki?(past?'The speed shoots '+pct+' past the target and then settles on it.':'The speed reaches the target and does not shoot past it.')+' After '+last.toFixed(2)+' s it stays within 2% of the target.'
+            :'The speed ends at '+(100*ends).toFixed(1)+'% of the target. An error of '+error.toFixed(1)+'% stays.';
+        return [svg,words,[ends,error,past?1:0]];
+    },'A motor loop with friction');
+
+    new ExerciseWidget("study-3-15-fe",{
+        "id":"study-3-15-fe",
+        "question":"A proportional controller with a gain of 12 drives a heater. Without a steady command the heater cools down. For each unit of command, the heater holds 2 units of temperature. The target jumps up. Which share of this jump is left as an error, in percent?",
+        "expected":4,
+        "unit":"%",
+        "hint":"Multiply the two gains first. This is the gain around the loop.",
+        "solution":"The gain around the loop is 12 × 2 = 24. The error that stays is 1 / (1 + 24) = 1/25 = 4%. If you forget the gain of the heater, you get 1/13 = 7.7%.",
+        "tolerance":0.005
+    });
+    new ExerciseWidget("study-3-15-pe",{
+        "id":"study-3-15-pe",
+        "question":"A speed loop has a PI controller with Kp = 3 and Ki = 32 per second. The motor has a time constant of 0.5 s and holds a speed of 1 for a command of 1. What is the damping ratio ζ of the closed loop? It is a number without a unit.",
+        "expected":0.5,
+        "unit":"",
+        "hint":"The lesson has a formula for ζ. It comes from the equation of the closed loop, 0.5 s² + (1 + Kp) s + Ki = 0. Compare it with s² + 2ζω s + ω² = 0. Here s is the letter of the Laplace transform and not a second. ω is how fast the loop would swing without damping.",
+        "solution":"Divide by 0.5: s² + 8 s + 64 = 0. So ω = √64 = 8 rad/s, and 2ζω = 8. This gives ζ = 8 / (2 × 8) = 0.5. The integral time is 3 / 32 = 0.094 s, much shorter than the 0.5 s of the motor. So this loop shoots past the target. If you forget the 1 in 1 + Kp, you get 0.375.",
+        "tolerance":0.005
+    });
+})();
+</script>
