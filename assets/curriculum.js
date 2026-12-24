@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 32 Modules, 489 Lessons, in teaching order.
+ * 32 Modules, 491 Lessons, in teaching order.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -2778,6 +2778,12 @@ const CURRICULUM = {
                     title: 'Why does a DC motor draw the most current when it stands still?',
                     description: 'Find the speed and the current of a DC motor from two equations',
                     topics: ['Back voltage', 'Starting current', 'Torque', 'Series motor']
+                },
+                {
+                    id: 38,
+                    title: 'How long may a fault last?',
+                    description: 'Find the longest fault after which a generator stays in step with the grid',
+                    topics: ['Equal-area criterion', 'Critical clearing angle', 'Critical clearing time', 'Inertia constant']
                 }
             ]
         },
@@ -3192,6 +3198,12 @@ const CURRICULUM = {
                     title: 'How many tests are enough?',
                     description: 'Compare the tests for every combination with the smallest set that shows each condition matters',
                     topics: ['Statement coverage', 'Decision coverage', 'MC/DC', 'Verification and validation']
+                },
+                {
+                    id: 25,
+                    title: 'How many disks may fail?',
+                    description: 'Compare four ways to arrange disks by what they store and how many failures they survive',
+                    topics: ['RAID levels', 'Parity', 'Mirrored disks', 'NAS and SAN']
                 }
             ]
         }

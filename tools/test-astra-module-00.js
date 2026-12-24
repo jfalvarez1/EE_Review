@@ -202,12 +202,66 @@ const expected = {
     start:[3,4.5,1.8].reduce((left,step)=>left-step,10), cord:12+9, line:10+(138/Math.sqrt(3)-50)/10*4/12,
     // Chance, cost, plan and one person for each risk.
     register:[[30,80,1,1],[10,250,1,0],[50,24,0,1],[40,30,1,1],[20,0,1,1]].filter(entry=>entry.some(part=>!part)).length,
-    pcrel:500+100+48
+    pcrel:500+100+48,
+    // Go through the findings one by one and collect the fixes.
+    vscan:new Set(Array.from({length:20},(_,i)=>i<5?null:i<14?'shared update':'fix '+i).filter(Boolean)).size,
+    webform:(()=>{const server=new Set([1,2,3,4]);return [1,2,3,4,5,6].filter(field=>!server.has(field)).length})(),
+    burden:[.4,.5,.4].reduce((volts,ohms)=>volts+12000/600*5*ohms,0), meter:350*(400/5)*(7200/120)/1000,
+    // Lower the ball until it touches a tip, above the middle of the square.
+    masts:(()=>{const tips=[[60,60],[60,-60],[-60,60],[-60,-60]];let low=0,high=300;for(let k=0;k<80;k++){const h=(low+high)/2;if(tips.some(([x,y])=>Math.hypot(x,y,h-80)<150))low=h;else high=h}return low-150})(),
+    reson:Math.sqrt(40000*120000/160000/600), vrise:300/(1500/.0575)*100,
+    wind:2400/(12**3/6**3), invq:100*Math.sin(Math.acos(.8)), ttr:(30.24/(7200/240)-1)*100, windres:412*309.5/254.5,
+    // The full circuit with phasors, repeated until the voltages at the loads no longer move.
+    mixdrop:(()=>{
+        const mul=([a,b],[c,d])=>[a*c-b*d,a*d+b*c],sub=([a,b],[c,d])=>[a-c,b-d],add=([a,b],[c,d])=>[a+c,b+d],turn=(i,v,late)=>{const at=Math.atan2(v[1],v[0])-late;return [i*Math.cos(at),i*Math.sin(at)]};
+        let A=[277,0],B=[277,0];
+        for(let k=0;k<50;k++){const a=turn(100,A,0),b=turn(60,B,Math.acos(.8));A=sub([277,0],mul(add(a,b),[.02,.015]));B=sub(A,mul(b,[.03,.02]))}
+        return 277-Math.hypot(...B);
+    })(),
+    // One Newton step with slopes found by small changes instead of formulas.
+    flow:(()=>{
+        const miss=(angle,v)=>[-v*Math.sin(angle)/.25-.48,(v*Math.cos(angle)-v*v)/.25-.2],h=1e-6,[p,q]=miss(0,1);
+        const [pa,qa]=miss(h,1).map((x,i)=>(x-[p,q][i])/h),[pv,qv]=miss(0,1+h).map((x,i)=>(x-[p,q][i])/h);
+        return 100*(1-(pa*q-qa*p)/(pa*qv-pv*qa));
+    })(),
+    // The power that comes out of the line at the load, from its current.
+    qlim:(()=>{const d=-Math.asin(.12),v=[Math.cos(d),Math.sin(d)],i=[-v[1]/.25,-(1-v[0])/.25];return 100*(.2-(v[1]*i[0]-v[0]*i[1]))})(),
+    fuse:[[250,60,200],[600,60,10],[600,30,200],[600,60,200],[600,100,200]].filter(([volts,amps,kA])=>volts>=480&&amps>=42&&amps<=60&&kA>=31.4).length,
+    grade:(()=>{let set=0;while(set*.93<.4*1.07+5/60+.1)set+=.01;return set})(),
+    // Both node equations, solved as four real ones: a and b are the real parts, c and d the imaginary parts.
+    acnode:(()=>{const G=[[1,-.5,-.5,0,5],[-.5,.5,0,.5,0],[.5,0,1,-.5,0],[0,-.5,-.5,.5,0]];
+        for(let i=0;i<4;i++){const at=G.findIndex((r,k)=>k>=i&&Math.abs(r[i])>1e-9);[G[i],G[at]]=[G[at],G[i]];for(let k=0;k<4;k++)if(k!==i){const f=G[k][i]/G[i][i];G[k]=G[k].map((x,j)=>x-f*G[i][j])}}
+        return Math.hypot(G[1][4]/G[1][1],G[3][4]/G[3][3])})(),
+    repair:8760*(1-1500/1506), decim:Array.from({length:4801},(_,i)=>i/100).filter(f=>{const folded=Math.abs(f-8*Math.round(f/8));return Math.abs(folded-f)<1e-9}).at(-1),
+    polar:-20*Math.log10(Math.cos(Math.PI/6)), guide:299792458/(2*.04)/1e9,
+    // Raise the gain until a root of the cubic reaches the right half.
+    routh:(()=>{
+        const worst=K=>{let r=-6;for(let k=0;k<200;k++)r-=(r**3+6*r*r+8*r+K)/(3*r*r+12*r+8);const b=6+r;return -b/2};
+        let low=20,high=100;for(let k=0;k<60;k++){const K=(low+high)/2;if(worst(K)<0)low=K;else high=K}return low;
+    })(),
+    psk:(()=>{let turn=0;const nearest=a=>Math.round(a/45)%8;while(nearest(9+turn+1e-7)===0)turn+=.001;return turn})(),
+    fade:(()=>{let sum=0;const n=1000;for(let k=0;k<n;k++)sum+=Math.exp(-.1*(k+.5)/n)*.1/n;return 100*sum})(),
+    // A large number of stations: exactly one of them sends.
+    aloha:(()=>{const n=1e6,p=.5/n;return 100*n*p*Math.exp((n-1)*Math.log1p(-p))})(),
+    waves:Array.from({length:4000/100},()=>10).reduce((a,b)=>a+b), queue:.88/(1-.88)/880*1000,
+    bcd:Number((0b01000111).toString(16)), quorum:[0,1,2,3,4,5,6,7].filter(down=>7-down>7/2).at(-1), tagbits:32-Math.log2(64*1024),
+    block:[['L with the lock',3],['H',2]].reduce((t,[,ms])=>t+ms,0),
+    mask:(()=>{let t=40;while(t<150)t++;return t+12-40})(), mbr:Number(2n**32n*512n)/1e12,
+    modules:(()=>{let n=0;for(let a=0;a<12;a++)for(let b=0;b<12;b++)if(Math.floor(b/4)===Math.floor(a/4)+1)n++;return n})(),
+    inspect:(()=>{let left=90,n=0;while(left>0){left-=20;n++}return n})(), access:[[0,55],[15,55],[45,30]].map(([start,delay])=>start+delay).sort((a,b)=>a-b).at(-1),
+    race:[0b00,0b01,0b10,0b11].filter((code,i,all)=>{const change=code^all[(i+1)%4];return change===3}).length,
+    assert:[1,3,2,4,3,5].filter(cycles=>cycles<1||cycles>3).length, steer:.016/(1/50+1/50)*1000,
+    uplink:(()=>{let n=1;while(6*48/(10*n)>12)n++;return n})(), bench:[64,128,256,512,1024,1280,1518].length*8*60/60
 };
 // Wrong ways that the solutions warn about must not pass.
 for(const [id,...wrong] of [['sds',2,4,7,11],['cash',15,12.82],['range',60,54.3,17.1],['tunnel',.6,2.78],['depend',1,3],['zmix',110,58.3,50],['settle',6.7,8],['pcm',96,64,1536],
     ['prefix',3,1,4],['sensor',4,1],['scope',9,8,6],['disk',17.4,9.04],['mmio',173,133],
-    ['shared',180,60],['breaker',60,75,80],['gas',3,4,1],['start',2.5,9.3],['cord',15],['line',10,12.9,14.6],['register',1,2,4],['pcrel',148,548,600]])
+    ['shared',180,60],['breaker',60,75,80],['gas',3,4,1],['start',2.5,9.3],['cord',15],['line',10,12.9,14.6],['register',1,2,4],['pcrel',148,548,600],
+    ['vscan',15,6,20,8],['webform',0,6,4],['burden',90,6.5,200],['meter',28,21,0.35],['masts',67.5,26.3,80,123.7],['reson',8.2,50,14.1],['vrise',20,0.2,5.75],['wind',1200,600,2400],
+    ['invq',20,128.1,80],['ttr',0.24,0.5,8],['windres',1545,504.5,412],['mixdrop',6.2,2.2,3.5],['flow',88,93.9,100],['qlim',20,2.9,17.1],['fuse',2,3,5],['grade',0.59,0.65,0.61],
+    ['acnode',3.33,6.32,2],['repair',35,35.04,5.8],['decim',8,48],['polar',0.62,6.02,0.75],['guide',7.5,1.88],['routh',14,8,6],['psk',36,22.5,31.5],['fade',10,90.5],['aloha',60.7,18.4,36.8],
+    ['waves',40,4000,410],['queue',1,7.33,0.01],['bcd',71,74],['quorum',4,2],['tagbits',10,22,26],['block',2,3,10],['mask',12,150,162,110],['mbr',2,4.3,1.1],['modules',132,48,16],
+    ['inspect',4,4.5,9],['access',55,70,140],['race',0,1,3,4],['assert',4,1],['steer',800,1600],['uplink',2,2.4,4],['bench',8,7]])
     for(const value of wrong)assert.equal(model.starterResult(id,String(value))[0],'retry',id+' accepts '+value);
 {
     const codes=Array.from({length:16},(_,i)=>i^(i>>1));
@@ -232,7 +286,7 @@ assert.equal(model.starterResult('signed','−20')[0],'pass');
 for(const typed of ['35640','35,640','$35,640','$ 35640'])assert.equal(model.starterResult('learn',typed)[0],'pass',typed);
 for(const typed of ['35,64','3,5640','356,40','35,,640',',640','35,640,'])assert.equal(model.starterResult('learn',typed)[0],'empty',typed);
 assert.equal(model.starterResult('learn','35,641')[0],'retry');
-console.log('Verified the four exam maps, 202 objective entries, course targets and 62 practice answers.');
+console.log('Verified the four exam maps, 202 objective entries, course targets and 103 practice answers.');
 
 // Optional end-to-end check in isolated browser contexts. Run with --browser,
 // or --live to verify the deployment. Never touches the reader's profile.

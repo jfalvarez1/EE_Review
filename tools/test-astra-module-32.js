@@ -83,7 +83,8 @@ for(const [n,fe,pe] of [
     [16,Math.floor(Math.log2(4000))+1,2**Math.ceil(Math.log2(2000*0.06+1))],[17,30/500*2*1000,1/(0.1+0.9/8)],[18,120000+4000,32768-4000-16000-5000],
     [19,1000*64/(115200/10),100*(80000*3e-6+8000*5e-6)],[20,75000*32/8192-75000*8/8192,0.15*120+0.85*2],
     [21,1000+(0xe0c<<20>>20),(0x12ffc-(0xffc<<20>>20))/4096],[22,8192-600-1400,(64-16)*1024-9000-1200],
-    [23,0xf0&0x3c,400e6*8*8/(8+12)/1e9],[24,2**10-(10+1),25*(2+1)+10*(4+1)+5*(8+1)]
+    [23,0xf0&0x3c,400e6*8*8/(8+12)/1e9],[24,2**10-(10+1),25*(2+1)+10*(4+1)+5*(8+1)],
+    [25,0x5a^0x3c^0xf0,Math.ceil(60/8)+2]
 ]){
     answers('lessons/module-32/lesson-'+n+'.html',fe,pe);
     // A whole number is a count, a size or an address. One too many is wrong, so it has no tolerance.
@@ -398,6 +399,42 @@ verify(32,[
             assert(amount>0&&Math.abs(amount*size-seconds)<=size*({ms:0.5,s:0.005,days:0.5}[unit]||0.05)+1e-6*size,shown);
         }
         return [all,tests.length,all/speed,tests.length/speed];
+    },
+    // 32-25. Lay out every block, then try each set of failed disks.
+    (disks,failed,svg,result)=>{
+        const stripes=disks*(disks-1),room=[0,0,0,0];
+        for(let s=0;s<stripes;s++)for(let d=0;d<disks;d++){
+            const p=s%disks,q=(s+1)%disks;
+            room[0]++;if(d%2===0)room[1]++;if(d!==p)room[2]++;if(d!==p&&d!==q)room[3]++;
+        }
+        const sets=[];
+        for(let bits=0;bits<2**disks;bits++){const set=Array.from({length:disks},(_,i)=>i).filter(i=>bits>>i&1);if(set.length===failed)sets.push(set)}
+        const pair=set=>set.some(i=>i%2===0&&set.includes(i+1));
+        const alive=[set=>set.length===0,set=>!pair(set),set=>set.length<2,set=>set.length<3].map(test=>sets.filter(test).length);
+        const always=alive.map(n=>n===sets.length),space=room.map(n=>n*4/stripes),p=picture(svg);
+        // Four rows of equal disks inside the picture. Gold marks what is not space for data.
+        const ys=[...new Set(p.rects.map(r=>r.y))].sort((a,b)=>a-b);
+        assert.equal(ys.length,4);
+        ys.forEach((y,r)=>{
+            const row=p.rects.filter(d=>d.y===y).sort((a,b)=>a.x-b.x);
+            assert.equal(row.length,disks);
+            assert.equal(row.filter(d=>d.fill===colors.blue).length*4,space[r],'blue disks in row '+r);
+            assert.equal(row.filter(d=>d.fill===colors.gold).length*4,disks*4-space[r],'gold disks in row '+r);
+            row.forEach((d,i)=>{assert(d.x>=60&&d.x+d.width<=262);if(i)assert(d.x>=row[i-1].x+row[i-1].width+0.4)});
+            // The partners of a mirror stand closer together than two strangers.
+            const gap=i=>row[i].x-row[i-1].x-row[i-1].width;
+            if(r===1)for(let i=2;i<disks;i+=2)assert(gap(i)>gap(i-1)*2,'pairs');
+            // Each failed disk has a red cross over its middle.
+            const cross=p.lines.filter(l=>l.stroke===colors.red&&Math.abs((l.y1+l.y2)/2-y-row[0].height/2)<1e-6);
+            assert.equal(cross.length,2*failed,'crosses in row '+r);
+            row.forEach((d,i)=>assert.equal(cross.filter(l=>Math.abs((l.x1+l.x2)/2-d.x-d.width/2)<1e-6).length,i<failed?2:0));
+            const says=p.texts.filter(t=>t.x===356&&Math.abs(t.y-y-row[0].height/2)<20).map(t=>t.text);
+            assert.deepEqual(says,[space[r]+' TB',always[r]?'all there':'data lost']);
+        });
+        const luck=100*alive[1]/sets.length;
+        assert.equal(result,disks+' disks of 4 TB, '+failed+' failed. '+['Stripe','Mirror','1 parity','2 parity'].map((name,r)=>
+            name+': '+space[r]+' TB, '+(always[r]?'all there':r===1?'data lost in the worst case, safe in '+luck.toFixed(0)+'% of all cases':'data lost')).join('. ')+'.');
+        return [disks*4,...space,...always.map(Number),luck];
     }
 ]);
 // The smallest MC/DC set has one test more than there are conditions. Try every smaller set for 2 to 4 conditions.
@@ -426,6 +463,16 @@ verify(32,[
         const all=T<0?T+2**32:T,low=all%4096,rest=low>=2048?low-4096:low,part=(all-rest)/4096,upper=part===2**20?0:part;
         assert(upper>=0&&upper<2**20&&((upper*4096+rest)%2**32+2**32)%2**32===all,'lui for '+T);
     }
+}
+// Numbers in the text of 32-25.
+{
+    const file='lessons/module-32/lesson-25.html',xor=(...bytes)=>bytes.reduce((a,b)=>a^b),bits=x=>x.toString(2).padStart(8,'0').replace(/(.{4})/,'$1 '),name=x=>'0x'+x.toString(16).toUpperCase().padStart(2,'0');
+    const data=[0x5a,0x3c,0xf0],parity=xor(...data);
+    data.forEach((x,i)=>says(file,'Data '+(i+1)+name(x)+bits(x)));
+    says(file,'Parity'+name(parity)+bits(parity),'0x5A, 0xF0 and 0x96 give '+name(xor(0x5a,0xf0,0x96)));
+    const pairs=[];for(let a=0;a<6;a++)for(let b=a+1;b<6;b++)pairs.push([a,b]);
+    const hit=pairs.filter(([a,b])=>a%2===0&&b===a+1).length;
+    says(file,'can fail in '+pairs.length+' ways, and '+hit+' of them hit a pair','survives in '+(pairs.length-hit)+' of '+pairs.length+' cases, or '+100*(pairs.length-hit)/pairs.length+'%','Six disks of 4 TB give '+6*4+', '+3*4+', '+5*4+' and '+4*4+' TB');
 }
 // Numbers in the text of 32-21 to 32-24, each from its own calculation.
 {

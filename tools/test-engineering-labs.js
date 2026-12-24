@@ -314,6 +314,40 @@ verify(27,[
         assert(Math.abs(torque((motor.x2-46)/294*5000*Math.PI/30))<1e-6,'no load speed');
         close(need.y1,Y(load),'load');close(p.dots[0].cx,X(rpm),'speed');close(p.dots[0].cy,Y(load),'speed');
         return [rpm,amps,volts,torque(0)/0.5];
+    },
+    // 27-38. Step the rotor through the fault, add up both areas and search the critical angle.
+    (load,ms,svg,result)=>{
+        const H=4,ws=2*Math.PI*60,pm=load/100,deg=x=>x*180/Math.PI;
+        const bisect=(test,low,high)=>{for(let k=0;k<100;k++){const x=(low+high)/2;if(test(x))low=x;else high=x}return low};
+        const area=(f,from,to)=>{const n=2000,h=(to-from)/n;let sum=0;for(let i=0;i<=n;i++)sum+=f(from+i*h)*(i===0||i===n?1:i%2?4:2);return sum*h/3};
+        const start=bisect(x=>Math.sin(x)<pm,0,Math.PI/2),last=bisect(x=>Math.sin(x)>pm,Math.PI/2,Math.PI);
+        // 2H/ws times the acceleration is the power of the turbine. Nothing leaves during the fault.
+        const push=pm*ws/(2*H),n=1000,h=ms/1000/n;let angle=start,speed=0;
+        for(let i=0;i<n;i++){angle+=speed*h+push*h*h/2;speed+=push*h}
+        const gained=area(()=>pm,start,angle),braking=angle<last?area(x=>Math.sin(x)-pm,angle,last):0;
+        assert(Math.abs(H/ws*speed*speed-gained)<1e-9,'the gained area is the energy of the rotor');
+        const critical=bisect(x=>pm*(x-start)<area(y=>Math.sin(y)-pm,x,last),start,last),limit=1000*Math.sqrt(2*(critical-start)/push);
+        const p=picture(svg),X=d=>46+294*d/180,Y=v=>169-152*v/1.2,end=Math.min(deg(angle),180);
+        const line=one(p.curves,c=>c.stroke===colors.blue,'curve').points;
+        for(const [x,y] of line)close(y,Y(Math.sin((x-46)/294*Math.PI)),'curve');
+        close(line[0][0],X(0),'curve starts');close(line.at(-1)[0],X(180),'curve ends');
+        const shapes=[...svg.matchAll(/<polygon fill="([^"]+)"[^>]*points="([^"]+)"/g)].map(m=>[m[1],m[2].split(' ').map(q=>q.split(',').map(Number))]);
+        const size=q=>Math.abs(q.reduce((sum,[x,y],i)=>{const [u,v]=q[(i+1)%q.length];return sum+x*v-u*y},0)/2)/(294/Math.PI*152/1.2);
+        const [gold,green]=[colors.gold,colors.green].map(c=>shapes.filter(s=>s[0]===c));
+        assert.equal(gold.length,1);assert.equal(green.length,angle<last?1:0);
+        assert(Math.abs(size(gold[0][1])-pm*(end*Math.PI/180-start))<1e-6,'gold area');
+        if(green.length)assert(Math.abs(size(green[0][1])-braking)<1e-3,'green area');
+        const pale=p.dots.filter(d=>d.fill===colors.ink);
+        assert.deepEqual(pale.map(d=>d.cx.toFixed(4)),[start,last].map(x=>X(deg(x)).toFixed(4)));
+        const open=p.dots.filter(d=>d.fill===colors.gold);
+        assert.equal(open.length,angle<=Math.PI?1:0);assert.equal(svg.includes('Cleared past 180°'),angle>Math.PI);
+        if(open.length){close(open[0].cx,X(deg(angle)),'opens');close(open[0].cy,Y(Math.sin(angle)),'opens')}
+        // Let the rotor swing on after the breaker opens. In step means that it turns back before the last angle.
+        let d=angle,w=speed,back=w<=0;const dt=5e-4;
+        for(let i=0;i<20000&&!back&&d<last;i++){const pull=x=>(pm-Math.sin(x))*ws/(2*H);const mid=w+pull(d)*dt/2;d+=mid*dt;w=mid+pull(d)*dt/2;back=w<=0}
+        assert.equal(result.includes('In step.'),back,'swing at '+load+', '+ms);
+        assert.equal(result.includes('Out of step.'),!back);
+        return [deg(start),deg(angle),gained,braking,deg(critical),limit,limit-ms];
     }
 ],25);
 // 13-16. Integrate the output voltage over half a cycle.
@@ -387,6 +421,25 @@ verify(13,[
     says('lessons/module-27/lesson-37.html','which falls from '+c(speed(240,40))+' to '+c(speed(60,40))+' rpm','falls from '+240/0.4+' to '+60/0.4+' A','turns at '+c(speed(240,0))+' rpm','240 − 80 × 0.4 = '+(240-80*0.4)+' V','208 / 0.5 = '+208/0.5+' rad/s','416 × 60 / (2π) = '+c(speed(240,40))+' rpm',
         'which is '+(600/80).toFixed(1)+' times the running current','Here both are '+(40*416/1000).toFixed(1)+' kW','240 × 80 = '+(240*80/1000).toFixed(1)+' kW','the other '+(80*80*0.4/1000).toFixed(1)+' kW','240/150 − 0.4 = '+(240/150-0.4).toFixed(1)+' Ω');
     answers('lessons/module-27/lesson-37.html',(120-110)/0.25,1500*(240-2*50*0.4)/(240-50*0.4));
+}
+// Numbers in the text of 27-38.
+{
+    const file='lessons/module-27/lesson-38.html',rad=Math.PI/180;
+    // [critical angle in degrees, critical time in ms] from both areas, for a load, a peak and an inertia.
+    const critical=(pm,peak,H)=>{
+        const start=Math.asin(pm/peak),last=Math.PI-start,left=x=>{let sum=0;for(let k=0;k<4000;k++)sum+=(peak*Math.sin(x+(last-x)*(k+0.5)/4000)-pm)*(last-x)/4000;return sum};
+        let low=start,high=last;for(let k=0;k<60;k++){const x=(low+high)/2;if(pm*(x-start)<left(x))low=x;else high=x}
+        return [low/rad,1000*Math.sqrt((low-start)*4*H/(2*Math.PI*60*pm)),pm*(low-start)];
+    };
+    const [angle,time]=critical(0.5,1,4),areas=ms=>{const x=30*rad+2*Math.PI*60*0.5*(ms/1000)**2/16;return [0.5*(x-30*rad),Math.cos(x)+Math.cos(30*rad)-0.5*(150*rad-x)].map(a=>a.toFixed(3))};
+    const [early,late]=[areas(260),areas(280)];
+    says(file,'At 260 ms the gold area is '+early[0]+' and the green one is '+early[1],'At 280 ms they are '+late[0]+' and '+late[1],'The exact limit is '+time.toFixed(0)+' ms. That is about '+(time*0.06).toFixed(0)+' cycles',
+        'At 80% the limit falls to '+critical(0.8,1,4)[1].toFixed(0)+' ms, about '+(critical(0.8,1,4)[1]*0.06).toFixed(0)+' cycles. At 20% it is '+critical(0.2,1,4)[1].toFixed(0)+' ms',
+        '× 0.5 − 0.8660 = '+Math.cos(angle*rad).toFixed(4),'= '+angle.toFixed(1)+'°','30° = '+(30*rad).toFixed(4)+' rad',angle.toFixed(1)+'° − 30° = '+(angle-30).toFixed(1)+'° = '+((angle-30)*rad).toFixed(3)+' rad',
+        '2π × 60 = '+(120*Math.PI).toFixed(0)+' rad/s','(377 × 0.5)) = '+(time/1000).toFixed(3)+' s');
+    // Four times the inertia gives twice the time.
+    close(critical(0.5,1,8)[1]/critical(0.5,1,2)[1],2,'inertia');
+    answers(file,377*0.5*0.1**2/16/rad,critical(0.9,1.8,5)[1]);
 }
 // Numbers in the text of 27-32 to 27-35.
 {

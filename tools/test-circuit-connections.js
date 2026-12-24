@@ -66,9 +66,15 @@ function blockPins(figure) {
     return out;
 }
 
+/** The figure with each busbar added as a wire between its two ends. A feeder may land anywhere on the bar. */
+function withBars(figure) {
+    const bars = partsOf(figure).filter(p => p.type === 'busbar').map(({ terminals: { a, b } }) => [[a.x, a.y], [b.x, b.y]]);
+    return bars.length ? { ...figure, spec: { ...figure.spec, wires: [...figure.spec.wires, ...bars] } } : figure;
+}
+
 /** What a drawing connects, as two lines of text, and any pin name that two nets share. */
 function record(figure) {
-    const net = netsOf(figure), groups = new Map(), parts = partsOf(figure).filter(p => p.terminals), called = nameParts(parts), clash = [];
+    const net = netsOf(withBars(figure)), groups = new Map(), parts = partsOf(figure).filter(p => p.terminals), called = nameParts(parts), clash = [];
     const put = (n, name) => groups.set(n, (groups.get(n) || []).concat(name));
     for (const p of parts) for (const [pin, at] of Object.entries(p.terminals)) {
         const n = net(at), name = `${called.get(p)}.${pin}`;
@@ -133,12 +139,19 @@ if (failures.length) {
 
 // The record has to notice each kind of fault, in every drawing where it can happen.
 const same = (name, spec) => { const r = record({ ...figures.get(name), spec }); return r.parts === on[name].parts && r.nets === on[name].nets && !r.clash.length; };
-const tried = { 'one-way parts turned round': 0, 'transistors of the other type': 0, 'amplifier inputs swapped': 0, 'chip pin names exchanged': 0 };
+const tried = { 'one-way parts turned round': 0, 'transistors of the other type': 0, 'amplifier inputs swapped': 0, 'chip pin names exchanged': 0, 'feeders taken off a busbar': 0 };
 const OTHER = { nmos: 'pmos', pmos: 'nmos', npn: 'pnp', pnp: 'npn' };
 for (const [name, figure] of figures) {
     const spec = figure.spec;
     if (!spec) continue;
     const change = (kind, next) => { tried[kind]++; assert(!same(name, next), `${name}: ${kind}, and the record did not notice`); };
+    // Pull one wire end at a time off its busbar, 12 px back along the wire.
+    for (const { type, terminals: t } of partsOf(figure)) if (type === 'busbar') spec.wires.forEach((w, k) => [w[0], w.at(-1)].forEach((p, last) => {
+        const between = (v, a, b) => v >= Math.min(a, b) - 0.6 && v <= Math.max(a, b) + 0.6;
+        if (!between(p[0], t.a.x, t.b.x) || !between(p[1], t.a.y, t.b.y)) return;
+        const q = last ? w.at(-2) : w[1], far = Math.hypot(q[0] - p[0], q[1] - p[1]), back = p.map((v, i) => v + (q[i] - v) * Math.min(12, far / 2) / far);
+        change('feeders taken off a busbar', { ...spec, wires: spec.wires.map((o, i) => i !== k ? o : last ? [...o.slice(0, -1), back] : [back, ...o.slice(1)]) });
+    }));
     spec.parts.forEach((p, i) => {
         const swap = q => ({ ...spec, parts: spec.parts.map((o, k) => k === i ? { ...o, ...q } : o) });
         if (/^(diode|schottky|led|zener|photodiode)$/.test(p.key)) change('one-way parts turned round', swap({ rotate: ((p.rotate || 0) + 180) % 360 }));
