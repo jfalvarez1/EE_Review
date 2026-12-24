@@ -158,9 +158,9 @@ const AD = (() => {
 
     // A trailing unit symbol, stripped before the engineering suffix is read.
     // Longest alternatives first so "ohm" wins over "m"-as-a-letter and "Hz"
-    // over a bare "z". Deliberately excludes K, C and J: in this course "4K7"
-    // means kilo far more often than kelvin.
-    const UNIT_SUFFIX = /(ohms?|Ohms?|OHMS?|Hz|HZ|hz|dB|dBm|VA|var|[VAFHWSs\u03A9\u2126%\u00B0])$/;
+    // over a bare "z". Deliberately excludes K: in this course "4K7" means kilo
+    // far more often than kelvin. C and J are read, so "50nC" and "5mJ" work.
+    const UNIT_SUFFIX = /(ohms?|Ohms?|OHMS?|Hz|HZ|hz|dB|dBm|VA|var|\u00B0C|[VAFHWSsCJ\u03A9\u2126%\u00B0])$/;
 
     function parseNumValue(raw) {
         raw = (raw ?? '').toString().trim();
@@ -169,6 +169,9 @@ const AD = (() => {
         // Handle scientific notation directly
         const sciMatch = raw.match(/^[-+]?(\d+(\.\d*)?|\.\d+)(e[-+]?\d+)?$/i);
         if (sciMatch) return Number(raw);
+
+        // Base 16, before the C or F at its end is taken for a unit.
+        if (/^0x[0-9a-f]+$/i.test(raw)) return Number(raw);
 
         // Strip one trailing unit so "3.3V", "50pF", "1us", "4mA" and "10kohm"
         // all parse. Lessons routinely ship defaults written that way, and
@@ -211,12 +214,18 @@ const AD = (() => {
      * Both are deliberate: this is a study guide, so a plausible in-range
      * number teaches more than an error string. Callers that genuinely need
      * to detect an empty field should read `.value` themselves.
+     *
+     * A unit printed beside the box may be typed too. In a box marked "ps",
+     * "50 ps" is 50, and in one marked "bits", "12 bits" is 12.
      */
     function num(id) {
         const el = document.getElementById(id);
         if (!el) return NaN;
 
-        let v = parseNumValue(el.value);
+        const typed = String(el.value ?? '').trim(), beside = el.nextSibling;
+        const unit = beside && beside.nodeType === 3 ? beside.textContent.trim() : '';
+        const bare = unit && typed.endsWith(unit) ? parseNumValue(typed.slice(0, -unit.length)) : NaN;
+        let v = isFinite(bare) ? bare : parseNumValue(el.value);
         if (!isFinite(v)) v = parseNumValue(el.defaultValue);
         if (!isFinite(v)) v = parseNumValue(el.getAttribute('min'));
         if (!isFinite(v)) return NaN;

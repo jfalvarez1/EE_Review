@@ -253,6 +253,10 @@ const expected = {
     assert:[1,3,2,4,3,5].filter(cycles=>cycles<1||cycles>3).length, steer:.016/(1/50+1/50)*1000,
     uplink:(()=>{let n=1;while(6*48/(10*n)>12)n++;return n})(), bench:[64,128,256,512,1024,1280,1518].length*8*60/60,
     // Two cables in parallel: the current divider. Then the slope of the potential from small steps in three directions.
+    // One interrupt somewhere in a pass of 50 ms, in steps of a quarter of a microsecond. The count is short when it falls between the read and the write.
+    lost:(()=>{for(let open=1;open<200;open++){let short=0,runs=0;for(let at=.125;at<50000;at+=.25){let memory=0;const copy=memory;if(at<open)memory++;memory=copy+1;if(at>open)memory++;short+=2-memory;runs++}if(Math.abs(3600*250*short/runs-108)<1e-6)return open}})(),
+    // Widen the curve until three standard deviations reach a limit.
+    cpk:(()=>{let mean=5.06;while(Math.min(5.25-mean,mean-4.75)/(3*.04)>=4/3-1e-9)mean+=1e-6;return mean-5.06})(),
     lagrange:100*(1/.2)/(1/.2+1/.3), gradient:(()=>{const V=(x,y,z)=>3*x*x-2*y*z,h=1e-5,at=[1,2,1];return Math.hypot(...[0,1,2].map(i=>{const [up,down]=[h,-h].map(d=>V(...at.map((v,k)=>k===i?v+d:v)));return (up-down)/(2*h)}))})(),
     // Machine A plus the extra step to machine B, paid back year by year.
     exclusive:[[-10000,4500],[-10000,4200]].reduce((sum,[price,saving])=>sum+price+[1,2,3].reduce((s,year)=>s+saving/1.1**year,0),0)/1000,
@@ -292,7 +296,7 @@ for(const [id,...wrong] of [['sds',2,4,7,11],['cash',15,12.82],['range',60,54.3,
     ['waves',40,4000,410],['queue',1,7.33,0.01],['bcd',71,74],['quorum',4,2],['tagbits',10,22,26],['block',2,3,10],['mask',12,150,162,110],['mbr',2,4.3,1.1],['modules',132,48,16],
     ['inspect',4,4.5,9],['access',55,70,140],['race',0,1,3,4],['assert',4,1],['steer',800,1600],['uplink',2,2.4,4],['bench',8,7],
     ['lagrange',40,50,1200,24],['gradient',0,6,12],['exclusive',1.19,2.83,6.10,0.44],['expand',54,20.1,74.1,0.0339,16.9],['reflect',24,0.375,1.5,6],['recurse',8,5,6,14,32],['bounds',165,164,85],
-    ['surge',6000,60,10,6],['inrush',0.93,0.13,13.1,9.26],['ultracap',500,125,250],['duration',164,236,4,43.9],['gases',105,27.1,22.1],['wetoil',297.6,-24.8,-2.5,60],['xsync',8.73,15.12,2.91],['taps',5,7,8,4],['tdd',15.6,14,30],
+    ['surge',6000,60,10,6],['inrush',0.93,0.13,13.1,9.26],['ultracap',500,125,250],['duration',164,236,4,43.9],['gases',105,27.1,22.1],['wetoil',297.6,-24.8,-2.5,60],['lost',120,108,0.3,0.12],['cpk',0.19,0.07,0.31,0.15],['xsync',8.73,15.12,2.91],['taps',5,7,8,4],['tdd',15.6,14,30],
     ['tiers',0.38,0.06,1.46,0.3],['uncert',0.27,0.1,0.33,0.16,0.14,0.18],['modes',1,2,5,4],['stacked',6,28,20,32],['encode',5,7,0,3],['flags',8,1,11,3,10],['fmax',125,132.5,2222.2],['derate',13,20,23],['shake',70,35,100]])
     for(const value of wrong)assert.equal(model.starterResult(id,String(value))[0],'retry',id+' accepts '+value);
 {
@@ -319,6 +323,11 @@ assert.equal([...'R = 4.7 kΩ ±5%'].length,14);
     }
     holds('ultracap','is '+(375/3600).toFixed(3)+' kWh','about '+Math.round(200000/(375/3600)/1e6)+' million times');
     holds('duration','= '+(200/.82).toFixed(1)+' MWh','The other '+(200/.82-200).toFixed(1)+' MWh','you get '+200*.82+' MWh');
+    holds('lost','250 × 3,600 = '+c(250*3600),'108 / 900,000 = '+108/9e5,'for '+Number((100*108/9e5).toFixed(6))+'% of the time, or '+Math.round(1e6*108/9e5)+' µs in each second','120 / 20 = '+120/20+' µs','If you get 120, you left out the 20 updates per second');
+    for(const line of ['The interrupt does not run in step with the main loop','the counter loses 108 counts per hour on average'])assert(drills.lost[1].includes(line),line);
+    // Someone who works with 1.33 and not with 4/3 gets 0.0304 V. That must pass too.
+    assert.notEqual(model.starterResult('cpk',String(5.25-1.33*3*.04-5.06))[0],'retry');
+    holds('cpk','4 × 0.04 = '+4*0.04+' V','5.25 − 0.16 = '+(5.25-0.16).toFixed(2)+' V','That is '+(5.09-5.06).toFixed(2)+' V above 5.06 V.','If you get '+(5.25-5.06).toFixed(2)+', you found the whole distance','If you get '+(5.25-3*0.04-5.06).toFixed(2)+', you left room for only 3 standard deviations');
     holds('gases','= '+(150+130+2+60+70+400)+' ppm','you would get '+(812+3000-662)/30+' ppm per day','these three are '+(150+400+130)+' of the 812 ppm');assert(812>=721&&812<=1920);
     {
         const kelvin=1567/(7.09-Math.log10(20/.3));
@@ -385,7 +394,7 @@ assert.equal(model.starterResult('signed','−20')[0],'pass');
 for(const typed of ['35640','35,640','$35,640','$ 35640'])assert.equal(model.starterResult('learn',typed)[0],'pass',typed);
 for(const typed of ['35,64','3,5640','356,40','35,,640',',640','35,640,'])assert.equal(model.starterResult('learn',typed)[0],'empty',typed);
 assert.equal(model.starterResult('learn','35,641')[0],'retry');
-console.log('Verified the four exam maps, 202 objective entries, course targets and 128 practice answers.');
+console.log('Verified the four exam maps, 202 objective entries, course targets and 130 practice answers.');
 
 // Optional end-to-end check in isolated browser contexts. Run with --browser,
 // or --live to verify the deployment. Never touches the reader's profile.

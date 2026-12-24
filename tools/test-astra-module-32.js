@@ -78,6 +78,22 @@ for(const [skill,n] of [['Relay and ladder logic',9],['Programmable controllers'
     assert(row && row.includes('"32.'+n+'"'),skill);
 }
 const near=(x,y)=>assert(Math.abs(x-y)<1e-6,x+' vs '+y);
+// The main loop reads, adds one and writes. One interrupt adds one somewhere in the same pass. How often is the sum one short?
+const seenShares=new Map();
+function lostShare(passes,open){
+    const key=passes+'/'+open;if(seenShares.has(key))return seenShares.get(key);
+    const pass=1e6/passes,step=0.25;let lost=0,runs=0;
+    for(let at=step/2;at<pass;at+=step){
+        let memory=5,copy;
+        for(const [,what] of [[0,'read'],[open,'write'],[at,'interrupt']].sort((a,b)=>a[0]-b[0])){
+            if(what==='read')copy=memory;else if(what==='write')memory=copy+1;else memory++;
+        }
+        lost+=7-memory;runs++;
+    }
+    seenShares.set(key,lost/runs);return lost/runs;
+}
+// Read the two bytes of a counter, lower one first, while an interrupt adds one in between. How many of all values come out wrong?
+const torn=(()=>{let wrong=0;for(let v=0;v<65536;v++){const got=256*(((v+1)&65535)>>8)+(v&255);if(got!==v&&got!==((v+1)&65535))wrong++}return wrong/65536})();
 for(const [n,fe,pe] of [
     [14,9*4096+10000-2*4096,80+0.02*2*80],[15,100*40/(40+10),100*0.05*0.9/(0.05*0.9+0.95*0.1)],
     [16,Math.floor(Math.log2(4000))+1,2**Math.ceil(Math.log2(2000*0.06+1))],[17,30/500*2*1000,1/(0.1+0.9/8)],[18,120000+4000,32768-4000-16000-5000],
@@ -87,6 +103,7 @@ for(const [n,fe,pe] of [
     [25,0x5a^0x3c^0xf0,Math.ceil(60/8)+2],
     // The gap from 4 to 8, counted from the numbers themselves, and the count that stops, by running every addition.
     [26,(()=>{const kept=[];for(let k=0;k<=4096;k++){const x=4+k/1024;if(Number.isInteger(x*2**(7-2)))kept.push(x)}return 1/(kept[1]-kept[0])})(),(()=>{const step=Math.fround(.01);let t=0;for(;;){const next=Math.fround(t+step);if(next===t)return t;t=next}})()],
+    [28,3600*800*lostShare(50,4),1/(500*lostShare(100,0.5)*torn)/3600],
     [27,[[0,1],[1,3],[3,1],[3,0]].filter(([from,to])=>(from^to)===3).length,(()=>{const x=0,y2=0,y1=1,or=(...terms)=>terms.some(Boolean)?1:0;return 2*or(!x&&y1,x&&y2,y2&&y1)+or(x&&!y2,!x&&y1,!y2&&y1)})()]
 ]){
     answers('lessons/module-32/lesson-'+n+'.html',fe,pe);
@@ -515,6 +532,21 @@ verify(32,[
         assert(result.endsWith('Good code: only y2 changes, and the circuit is in C after '+d2+' ns.'));
         assert.equal(last,code===0?d1:Math.max(d1,d2));
         return [code===0?0:2,path.length-1,d1,d2,dark];
+    },
+    // 32-28. Let one interrupt come at every place of a pass and run the three steps.
+    (rate,open,svg,result)=>{
+        const chance=lostShare(100,open),lost=3600*rate*chance,gap=1/(rate*chance),p=picture(svg),T=t=>46+12.25*t,G=s=>46+98*Math.log10(10*s);
+        const bar=one(p.rects,r=>r.fill===colors.gold,'window');
+        close(bar.x,T(2),'read');close(bar.x+bar.width,T(2+open),'write');
+        const hit=one(p.lines,l=>l.stroke===colors.blue,'interrupt');
+        assert(hit.x1===hit.x2&&hit.x1>bar.x&&hit.x1<bar.x+bar.width&&hit.y1<bar.y&&hit.y2>=bar.y+bar.height,'the interrupt has to cross the window');
+        close(one(p.dots,d=>d.fill===colors.gold,'setting').cx,G(gap),'time between two');
+        const test=one(p.lines,l=>'stroke-dasharray' in l,'test');close(test.x1,G(10),'10 s');close(test.x2,G(10),'10 s');
+        for(const [s,name] of [[.1,'0.1 s'],[1,'1 s'],[10,'10 s'],[100,'100 s']])close(one(p.texts,t=>t.text===name,name).x,G(s),name);
+        assert(p.texts.some(t=>t.text==='window '+open+' µs'));
+        const shown=result.match(/^The window is open ([\d.]+)% of the time\. In one hour ([\d,]+) interrupts come\. On average ([\d,.]+) counts are lost, one every ([\d.]+) s\.$/).slice(1).map(v=>Number(v.replaceAll(',','')));
+        [100*chance,3600*rate,lost,gap].forEach((want,i)=>assert(Math.abs(shown[i]-want)<=0.005+1e-9,'text '+i+': '+shown[i]+' instead of '+want));
+        return [chance,lost,gap];
     }
 ]);
 // Numbers in the text of 32-26. Both clocks are run addition by addition.
@@ -667,6 +699,32 @@ verify(32,[
         '0.099 × 300 + 0.901 × 1 = '+(0.099*300+0.901).toFixed(1)+' mW','3.7 / 0.0306 = '+whole(Math.round(3.7/0.0306))+' hours, or about '+whole(Math.round(3.7/0.0306/24))+' days','The network needs '+ram(48,32)+' KiB of RAM and you have 64');
     // Copied from the sources that the lesson links: CMSIS-NN and MLPerf Tiny.
     says(20,'right for 80.3% of the pictures before the rounding and for 79.9% after it','took 456 ms on the same chip','Recognize a spoken word52.5 KB90% right','Name the object in a small picture96 KB85% right','Is there a person in the picture?325 KB80% right','Does this machine sound broken?270 KBAUC of 0.85');
+}
+// Numbers and key statements in the text of 32-28.
+{
+    const file='lessons/module-32/lesson-28.html',whole=x=>{assert(Math.abs(x-Math.round(x))<1e-6,String(x));return Math.round(x).toLocaleString('en-US')};
+    const lost=(rate,passes,open)=>whole(3600*rate*lostShare(passes,open)),percent=(passes,open)=>Number((100*lostShare(passes,open)).toPrecision(6))+'%';
+    const quiet=Math.exp(-10*100*lostShare(100,1));assert(quiet>0.895&&quiet<0.915);
+    assert.equal(torn,1/256);
+    says(file,'after one hour the counter is '+lost(500,100,2)+' short','The window is open for only '+percent(100,1)+' of the time, but '+whole(3600*100)+' interrupts come in one hour. So '+lost(100,100,1)+' counts are lost per hour, one every '+whole(3600/36)+' s on average','about nine of ten such tests see nothing',
+        'the window is open for '+100*2+' µs in each second. This is '+percent(100,2)+' of the time. At 500 interrupts per second, '+whole(3600*500)+' come in one hour. So 1,800,000 × 0.0002 = '+lost(500,100,2)+' counts are lost',
+        '50 × 3 µs = '+50*3+' µs in each second. This is '+percent(50,3),'400 × 3,600 = '+whole(400*3600),'1,440,000 × 0.00015 = '+lost(400,50,3),'the next one is '+whole(1e6/400)+' µs away. The interrupts are off for a far shorter time. So two pulses never wait together, and none is missed. The more urgent interrupts must also be done before the next pulse comes. If they take longer than '+whole(1e6/400)+' µs, a pulse can get lost',
+        '256 × 1 + 255 = '+(256*1+255)+'. The counter never had this value','Two messages passed, but the counter went up by one. This is called a lost update','The window is open for a share of the time, and the same share of the interrupts falls into it','The result depends on who comes first. Such a fault is called a race',
+        'Even the shortest one loses some. Half the window loses half the counts. No count is lost if the other side cannot write inside the window, or if only one side writes at all','In a small program without an operating system you need it here. But it does not turn three steps into one','There you do not need volatile','Code that uses shared data, and that only one side may run at a time, is called a critical section','Bring back the saved state','Why not simply turn the interrupts on at the end? The code that called yours may have turned them off for its own critical section',
+        'An interrupt cannot sleep, so it cannot wait for a mutex','Task 1 holds lock A and waits for B. Task 2 holds B and waits for A. Both wait forever','This kind cannot happen if every task takes the locks in the same order',
+        'The mark says that an edge came, but not how many. If two come in this time, one is lost','They may leave no mark, so a request that ends in this time is gone','If only one interrupt writes the counter, turn off only this one','is remembered and counted soon after the interrupts are on again. If other interrupts wait too, the more urgent ones go first','The rule gives an average','It does not run in step with the interrupt. So an interrupt can come at any moment of an update',
+        'A request is the signal that asks for an interrupt','Some requests are an edge at a pin, a change from low to high or from high to low','The pin then stays low, for example, for as long as the device wants something','Most interrupts come outside the window, and their counts are safe','Your code would turn them on again while the other code still needs them off',
+        'Each byte holds a number from 0 to '+(2**8-1)+'. After 255 the lower byte goes back to 0 and the upper one goes up by one. So the value of the counter is '+2**8+' × upper + lower','share of time open = updates per second × window in seconds','Each side writes only its own counter, so no count is lost','If another task wants the lock, it must sleep until the lock is free',
+        'Say the last value was 65,530 and the new one is 4. The difference is 4 − 65,530 = −'+whole(65530-4)+'. A number of 16 bits without a sign cannot be negative, so the processor gets '+whole(2**16)+' more, which is '+((4-65530)&0xffff)+'. That is right, because '+(65536-65530+4)+' pulses came','You lose none, or one each time','Turning off the interrupts of one core does not stop another core','But C does not promise that the compiler uses it',
+        'The interrupt counts up and nobody sets the counter to zero. The main loop remembers the last value and takes the difference','The read must still happen in one step. A counter of 16 bits starts again at 0 after '+whole(2**16)+' pulses, here after '+(2**16/400).toFixed(0)+' s. The difference is still right if you also calculate it with 16 bits and without a sign, and if fewer than 65,536 pulses come between two looks','An interrupt that comes in this time must wait, and a request can get lost','I turn the interrupt off for this read');
+    // The difference of a counter that starts again at 0: right up to 65,535 pulses, wrong with one more.
+    for(const last of [0,1,40000,65530,65535])for(const pulses of [0,8,65535,65536]){const now=(last+pulses)%65536;assert.equal(((now-last)%65536+65536)%65536===pulses,pulses<65536)}
+    const raw=lesson(28);
+    assert.equal((raw.match(/does not run in step with the interrupt/g)||[]).length,2);
+    assert(raw.includes('between two clocks in <a href="#module-9/lesson-10">'));
+    for(const line of ['If you get 11.52, you left out the 50 updates per second','If you get 0.16, you found the counts per second','That is one every '+whole(1/(500*lostShare(100,0.5)*torn))+' s, or 2.84 h','you get 0.011 h, which is '+whole(1/(500*lostShare(100,0.5)))+' s','So 500 × 0.00005 = 0.025 interrupts per second'])assert(raw.includes(line),line);
+    near(3600*800*4e-6,11.52);near(800*lostShare(50,4),0.16);
+    assert.deepEqual([...raw.matchAll(/"tolerance":([\d.]+)/g)].map(m=>Number(m[1])),[0.005,0.01]);
 }
 // The published table in 32-20: its rows have to add up, and the sizes have to follow from the layers.
 {

@@ -6,6 +6,21 @@
     const verify = require('assert');
     const read=l=>require('./test-diagram-geometry').render(require('path').join(__dirname,'../lessons/module-09/lesson-'+String(l).padStart(2,'0')+'.html'),undefined,true);
     // Compare samples used by the plot to the poles of the parallel RLC circuit.
+    // 09-09. The loop picture: which signal ends at which box.
+    {
+        const art=read(9).document.getElementById('study-9-9-2-1').innerHTML;
+        const at=t=>name=>Number(t.match(new RegExp(' '+name+'="([-\\d.]+)"'))[1]);
+        const boxes=[...art.matchAll(/<rect [^>]*>/g)].map(m=>at(m[0])).map(g=>[g('x'),g('y'),g('width'),g('height')]);
+        const names=[...art.matchAll(/<text ([^>]*font-weight[^>]*)>([^<]*)</g)].map(m=>[m[2],at(' '+m[1])]);
+        const boxOf=(x,y,d)=>{const i=boxes.findIndex(([a,b,w,h])=>x>=a-d&&x<=a+w+d&&y>=b-d&&y<=b+h+d);return names.find(([,g])=>i>=0&&g('x')>boxes[i][0]&&g('x')<boxes[i][0]+boxes[i][2]&&g('y')>boxes[i][1]&&g('y')<boxes[i][1]+boxes[i][3])?.[0]};
+        const arrows={};
+        for(const m of art.matchAll(/<polygon points="([-\d.]+),([-\d.]+) [^"]*" fill="([^"]+)"/g))(arrows[m[3]]??=[]).push(boxOf(Number(m[1]),Number(m[2]),3)??'out');
+        const color=label=>art.match(new RegExp('fill="(#\\w+)"[^>]*>'+label+'<'))[1];
+        verify.equal(boxes.length,3);
+        verify.deepEqual(arrows[color('Input clock')].sort(),['Controlled delay line','Phase detector'],'the input clock goes to both');
+        verify.deepEqual(arrows[color('Delayed clock out')].sort(),['Phase detector','out'],'the delayed edge goes back to the detector and out');
+        verify.deepEqual(arrows[color('Loop controller')],['Loop controller','Controlled delay line'],'the correction goes down');
+    }
     const tank=read(1);
     const {issues}=require('./test-diagram-geometry');
     for(const name of ['colpitts-build', ...[1,2,3,4,5].map(i=>'lc-lab-diagram-'+i)]){

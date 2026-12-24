@@ -2,25 +2,26 @@
 <div class="lesson-content" data-module="17" data-lesson="12">
     <div class="card">
         <h2>DAC Output Circuits</h2>
-        <p>Most precision DACs have current outputs that require external I-to-V conversion. The output circuit design affects settling time, noise, and overall system accuracy.</p>
+        <p>Many precision DACs give a current. An amplifier with a feedback resistor turns it into a voltage. The capacitor Cf across that resistor can be too large or too small, and the calculator below finds both limits.</p>
+        <details><summary>Recall first: a 16-bit DAC has a full scale of 10 V. How large is one step?</summary><p>10 V / 65,536 = 152.6 µV. This step is called one LSB. <a href="#module-17/lesson-1">Lesson 17-1</a> explains it. On this page the output has to come this close to its final value before the next code arrives.</p></details>
 
         <div class="kv">
             <div class="box">
                 <h4>Output Types</h4>
                 <ul>
-                    <li><strong>Current output:</strong> Need I-V converter</li>
+                    <li><strong>Current output:</strong> Needs an amplifier that turns it into a voltage (I-V converter)</li>
                     <li><strong>Voltage output:</strong> Internal buffer</li>
                     <li><strong>Unbuffered:</strong> Resistor network output</li>
-                    <li><strong>Multiplying:</strong> Output = Vref × code</li>
+                    <li><strong>Multiplying:</strong> Output = Vref × code / 2<sup>N</sup>, for N bits</li>
                 </ul>
             </div>
             <div class="box">
-                <h4>Key Considerations</h4>
+                <h4>What limits the output</h4>
                 <ul>
-                    <li><strong>Settling:</strong> Critical for waveform gen</li>
-                    <li><strong>Glitches:</strong> Code-transition spikes</li>
-                    <li><strong>Compliance:</strong> Output voltage range</li>
-                    <li><strong>Load:</strong> Drive capability</li>
+                    <li><strong>Settling:</strong> Time until the output is close to its final value. It limits the update rate</li>
+                    <li><strong>Glitches:</strong> Spikes at a code change. Their area in nV·s is called glitch energy</li>
+                    <li><strong>Compliance:</strong> The range of voltages that the output pin may have</li>
+                    <li><strong>Load:</strong> The output can supply only a limited current</li>
                 </ul>
             </div>
         </div>
@@ -30,11 +31,11 @@
         <h3>Current Output DAC with I-V Converter</h3>
 
         <div data-study="17-12-1">
-            <p>The port injects positive DAC current into the minus input. Rf and Cf connect back from Out. The plus pin sets the virtual ground reference.</p>
+            <p>The DAC is not drawn. Its positive current comes in at Iin and goes to the minus input. Rf and Cf connect back from Out. The plus pin sets the virtual ground reference.</p>
             <div class="ga-panels" style="--ga-min:325px;--ga-cols:1">
                 <figure class="ga-panel">
                     <div id="study-17-12-1-1"></div>
-                    <figcaption><strong>Current-to-voltage conversion</strong>At DC, positive current produces a negative output, Vout = −Iin × Rf. The ideal feedback impedance has a pole at 1/(2πRfCf). Amplifier bandwidth and DAC capacitance also matter.</figcaption>
+                    <figcaption><strong>Current-to-voltage conversion</strong>At DC, positive current produces a negative output, Vout = −Iin × Rf. The ideal feedback impedance has a pole at 1/(2πRfCf). The DAC capacitance and the amplifier bandwidth set how small Cf may be.</figcaption>
                 </figure>
             </div>
         </div>
@@ -44,7 +45,7 @@
                 document.getElementById('study-17-12-1-1').innerHTML = ComponentModels.diagram({
                     width: 320,
                     height: 249,
-                    title: "Current-to-voltage conversion. At DC, positive current produces a negative output, Vout = −Iin × Rf. The ideal feedback impedance has a pole at 1/(2πRfCf). Amplifier bandwidth and DAC capacitance also matter.",
+                    title: "Current-to-voltage conversion. At DC, positive current produces a negative output, Vout = −Iin × Rf. The ideal feedback impedance has a pole at 1/(2πRfCf). The DAC capacitance and the amplifier bandwidth set how small Cf may be.",
                     parts: [
                         {key:"port",x:34,y:150,rotate:180,label:"Iin",labelDy:10,labelPos:"top"},
                         {key:"opamp",x:166,y:160,label:"A1",labelPos:"bottom"},
@@ -94,56 +95,63 @@
 
     <div class="card">
         <h3>DAC Output Calculator</h3>
+        <p>After a new code, the output runs toward its final value like a charging capacitor. The time constant is Rf × Cf. A large Cf is slow. A Cf that is too small lets the amplifier ring, because there is capacitance at the minus input, for example from the DAC. It is called Cs, and the drawing does not show it.</p>
+        <p><strong>Try it.</strong> How many time constants pass until a full-scale step is within one LSB at 16 bits: about 5, about 11 or about 16? Make a guess.</p>
+        <details><summary>Check your prediction</summary><p>About 11. In each time constant the error shrinks to 37%. It has to shrink to 1/65,536, and ln(65,536) = 11.09. The logarithm works because 37% is 1/e.</p></details>
         <div class="controls">
             <label>Full-Scale Current: <input type="text" id="dout-ifs" value="2m" style="width:60px;"> A</label>
             <label>Feedback R: <input type="text" id="dout-rfb" value="5k" style="width:60px;"> Ω</label>
             <label>Resolution: <input type="text" id="dout-bits" value="16" style="width:50px;"> bits</label>
             <label>Update Rate: <input type="text" id="dout-rate" value="100k" style="width:60px;"> SPS</label>
+            <label>Cs at the minus input: <input type="text" id="dout-cs" value="100p" style="width:60px;"> F</label>
+            <label>Gain-bandwidth of the amplifier (GBP): <input type="text" id="dout-gbp" value="50M" style="width:60px;"> Hz</label>
             <button onclick="calculateDACOutput()">Calculate</button>
         </div>
         <div id="dout-results" class="results"></div>
 
-        <h4>DAC Output Specifications</h4>
-        <table class="data-table">
-            <tr>
-                <th>Parameter</th>
-                <th>Definition</th>
-                <th>Impact</th>
-            </tr>
-            <tr>
-                <td>Settling Time</td>
-                <td>Time to reach final value</td>
-                <td>Max update rate</td>
-            </tr>
-            <tr>
-                <td>Glitch Energy</td>
-                <td>nV-s during code change</td>
-                <td>Waveform quality</td>
-            </tr>
-            <tr>
-                <td>Output Compliance</td>
-                <td>Valid output voltage range</td>
-                <td>System headroom</td>
-            </tr>
-            <tr>
-                <td>Short Circuit Current</td>
-                <td>Max output drive</td>
-                <td>Load capability</td>
-            </tr>
-        </table>
+    </div>
+
+    <div class="card">
+        <h3>Worked example: two limits for Cf</h3>
+        <p>A 16-bit DAC gives 2 mA at full scale into Rf = 5 kΩ. That is 10 V. It gets 100,000 new codes each second, so one every 10 µs. We allow 8 µs for settling. Assume Cs = 100 pF at the minus input, from the DAC, the amplifier and the board. The amplifier has a gain-bandwidth (GBP) of 50 MHz.</p>
+        <ol>
+            <li><strong>Largest Cf, from speed.</strong> The output needs 11.09 time constants. 8 µs / 11.09 = 721 ns. Then Cf = 721 ns / 5 kΩ = 144 pF.</li>
+            <li><strong>Smallest Cf, from stability.</strong> A flat response has no peak in its gain, so the output hardly rings. For that, Cf = √(Cs / (π × Rf × GBP)) = √(100 pF / (π × 5 kΩ × 50 MHz)) = 11.3 pF.</li>
+            <li><strong>Choose 22 pF.</strong> It lies between the limits. The time constant is 5 kΩ × 22 pF = 110 ns, and 11.09 × 110 ns = 1.2 µs. That is far below 8 µs.</li>
+            <li><strong>Check the slew rate.</strong> This is the fastest that the amplifier output can move. In a large step the output first moves at this speed, and only then does it settle like a charging capacitor. So add both times. Settling takes 1.2 µs of the 8 µs, so 6.8 µs are left. The output must cross 10 V in this time, so it needs at least 10 V / 6.8 µs = 1.5 V/µs. Take several times more. At 1.5 V/µs almost nothing is left over. The calculator shows only 1.25 V/µs, because it gives all 8 µs to the slewing.</li>
+        </ol>
+        <p>A larger Cf lets less noise through, but it leaves less time for slewing.</p>
+    </div>
+
+    <div class="card">
+        <h3>When do these rules not hold?</h3>
+        <p><strong>Large Cf.</strong> The formula for the flat response needs Cs much larger than Cf. Here it is about nine times larger. Also use an amplifier that is stable at a gain of 1, because a large Cf brings the amplifier close to this gain.</p>
+        <p><strong>Slow tails.</strong> The last few LSBs can take much longer than the formula says. Heat in the amplifier and in Rf is one cause. Check to which error the amplifier data sheet gives the settling time. One LSB at 16 bits is 0.0015% of full scale. If the data sheet stops at a larger error, measure.</p>
+        <p><strong>Glitches.</strong> The switches in the DAC do not all change at the same moment, so for a moment the output belongs to a wrong code. This glitch comes on top of the settling. Cf makes it lower and wider, but does not remove it.</p>
+        <p><strong>Offset.</strong> The output resistance of many current DACs changes with the code. Then the offset voltage of the amplifier makes a different error at each code. The input current counts too: 100 nA × 5 kΩ = 0.5 mV, more than three steps. Choose an amplifier with low values of both.</p>
     </div>
 
     <div class="card">
         <div id="exercise-container"></div>
     </div>
 
+    <div class="card">
+        <h3>Interview practice</h3>
+        <details><summary>The output of a current DAC rings after each new code. What do you check first?</summary><p>The capacitor across the feedback resistor. The capacitance of the DAC output sits at the minus input and delays the feedback. A small Cf makes up for that. I estimate it from Rf, the capacitance and the gain-bandwidth of the amplifier. Then I look at a step with the real load.</p></details>
+        <details><summary>The data sheet says that the DAC settles in 1 µs. Why can the finished circuit need longer?</summary><p>That number may cover only the current of the DAC. The amplifier follows. It first moves at its slew rate and then settles with Rf × Cf. At 16 bits that takes about 11 time constants. A load with capacitance can add more.</p></details>
+        <h3>Further study</h3>
+        <p><a href="https://www.ti.com/lit/an/sboa122/sboa122.pdf" target="_blank" rel="noopener noreferrer">TI, Transimpedance Considerations for High-Speed Amplifiers (SBOA122)</a>. It treats a photodiode. The formula for Cf is the same for a current DAC and follows from its equations 8, 10 and 11. The capacitance of many DACs changes with the code, so use the largest value.</p>
+        <p><a href="https://www.ti.com/lit/ds/symlink/dac8811.pdf" target="_blank" rel="noopener noreferrer">TI, DAC8811 data sheet</a>. This 16-bit DAC has a current output. Section 8.3 explains the error from the offset voltage.</p>
+    </div>
+
     <script>
     (function() {
         function calculateDACOutput() {
-            const ifs = AD.num('dout-ifs') || 2e-3;
-            const rfb = AD.num('dout-rfb') || 5e3;
-            const bits = parseInt(document.getElementById('dout-bits').value) || 16;
-            const rate = AD.num('dout-rate') || 100e3;
+            const [ifs, rfb, bits, rate, cs, gbp] = ['ifs', 'rfb', 'bits', 'rate', 'cs', 'gbp'].map(id => AD.num('dout-' + id));
+            if (![ifs, rfb, bits, rate, cs, gbp].every(v => v > 0) || !Number.isInteger(bits)) {
+                document.getElementById('dout-results').textContent = 'Enter positive values. The resolution must be a whole number of bits.';
+                return;
+            }
 
             // Full-scale voltage
             const vfs = ifs * rfb;
@@ -163,12 +171,16 @@
             // For settling to N bits in time T: BW ≈ N × ln(2) / (2π × T)
             const bwRequired = bits * Math.log(2) / (2 * Math.PI * settlingRequired);
 
-            // Cfb for pole placement (simple estimate)
+            // Largest Cf: one pole that just settles to 1 LSB in time
             const cfb = 1 / (2 * Math.PI * rfb * bwRequired);
 
-            // Noise (op-amp thermal noise through Rfb)
+            // Cf for a flat response with Cs at the minus input (TI SBOA122: Q = P1 / F0 = 0.707)
+            const cfFlat = Math.sqrt(cs / (Math.PI * rfb * gbp));
+            const f0 = Math.sqrt(gbp / (2 * Math.PI * rfb * cs));
+
+            // Noise of Rf itself. One pole passes pi/2 times its bandwidth.
             const kT = 1.38e-23 * 300;
-            const thermalNoise = Math.sqrt(4 * kT * rfb * bwRequired);
+            const thermalNoise = Math.sqrt(4 * kT * rfb * bwRequired * Math.PI / 2);
 
             let html = '<h4>Output Stage Analysis</h4>';
             html += '<table class="data-table">';
@@ -182,16 +194,21 @@
             html += '<table class="data-table">';
             html += '<tr><td>Update rate</td><td>' + AD.fmtUnit(rate, 'SPS') + '</td></tr>';
             html += '<tr><td>Update period</td><td>' + AD.fmtUnit(tUpdate, 's') + '</td></tr>';
-            html += '<tr><td>Max settling time</td><td>' + AD.fmtUnit(settlingRequired, 's') + '</td></tr>';
-            html += '<tr><td>Min bandwidth</td><td>' + AD.fmtUnit(bwRequired, 'Hz') + '</td></tr>';
+            html += '<tr><td>Time for settling, 80% of the period</td><td>' + AD.fmtUnit(settlingRequired, 's') + '</td></tr>';
+            html += '<tr><td>Smallest bandwidth that settles in this time</td><td>' + AD.fmtUnit(bwRequired, 'Hz') + '</td></tr>';
             html += '</table>';
 
             html += '<h4>I-V Converter Design</h4>';
             html += '<ul>';
             html += '<li>Feedback resistor: ' + AD.fmtUnit(rfb, 'Ω') + '</li>';
-            html += '<li>Suggested Cfb: ' + AD.fmtUnit(cfb, 'F') + '</li>';
-            html += '<li>Thermal noise (est.): ' + AD.fmtUnit(thermalNoise, 'V') + ' rms</li>';
+            html += '<li>Largest Cf that still settles in time: ' + AD.fmtUnit(cfb, 'F') + '</li>';
+            html += '<li>Cf for a flat response: ' + AD.fmtUnit(cfFlat, 'F') + ', with a bandwidth of ' + AD.fmtUnit(f0, 'Hz') + '</li>';
+            html += '<li>Slew rate of the amplifier: more than ' + (vfs / settlingRequired / 1e6).toPrecision(3) + ' V/µs. This is the bare minimum. Add the time for slewing to the time for settling</li>';
+            html += '<li>Noise of Rf alone, with the largest Cf: ' + AD.fmtUnit(thermalNoise, 'V') + ' rms</li>';
             html += '</ul>';
+            html += cfFlat < cfb
+                ? '<p>Choose a value between the two capacitors.</p>'
+                : '<p style="color:#f39c12;">No capacitor fits. Use a faster amplifier, a smaller Rf or a lower update rate.</p>';
 
             document.getElementById('dout-results').innerHTML = html;
         }
@@ -206,7 +223,7 @@
                 expected: 10,
                 tolerance: 0.1,
                 unit: 'V',
-                hint: 'The output is inverted. Use |Vout| = |Iout| × Rfb'
+                hint: 'The output is inverted. Use |Vout| = |Iin| × Rf'
             },
             {
                 id: 'dout2',
@@ -219,10 +236,20 @@
             {
                 id: 'dout3',
                 type: 'choice',
-                question: 'Why add Cfb across the I-V converter feedback resistor?',
-                options: ['Increase gain', 'Improve DC accuracy', 'Limit bandwidth and ensure stability', 'Reduce noise'],
+                question: 'Why is there a capacitor Cf across the feedback resistor?',
+                options: ['To raise the gain', 'To make the DC value more accurate', 'To limit the bandwidth and stop the ringing', 'To raise the output current of the DAC'],
                 correct: 2,
                 hint: 'The DAC output has parasitic capacitance that can cause instability'
+            },
+            {
+                id: 'dout4',
+                type: 'numeric',
+                question: 'A 12-bit DAC works into Rf = 2.5 kΩ with Cf across it. The output settles like a charging capacitor, with the time constant Rf × Cf. In the 2 µs after a full-scale step it must come within half an LSB of its final value. What is the largest Cf?',
+                expected: 88.8,
+                tolerance: 0.02,
+                unit: 'pF',
+                hint: 'Half an LSB at 12 bits is 1/8,192 of full scale. How many time constants is that?',
+                explanation: 'ln(8,192) = 9.01 time constants. 2 µs / 9.01 = 222 ns, and 222 ns / 2.5 kΩ = 88.8 pF. If you get 96.2 pF, you settled to one full LSB. If you get 800 pF, you allowed only one time constant.'
             }
         ];
 

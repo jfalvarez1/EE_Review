@@ -694,11 +694,11 @@ AD.parallelPair = function () {
     register('gain',"2-2 3-1 3-2 3-11 5-33 11-10 12-2 12-15 16-1 16-2 16-3 18-6 18-9 23-4 23-6 23-8 25-8 25-15 26-6 26-9 28-1 28-4 28-7 7-3 11-1 8-3",'gain','Gain and headroom','Raise the input until one of the peaks flattens.',
         'Ideal noninverting gain is 1 + Rf/Rg. A hard limit at ±5 V represents the available swing. Real limits depend on load, supply and frequency.',
         [['Gain (V/V)',1.5,10,0.5,3],amp],voltage,(a,b)=>sinusoid(a,b,5));
-    register('invert',"8-10 17-12 18-4 25-1 28-3",'invert','Inverting gain','Track the polarity of the first peak as you change the resistor ratio.',
+    register('invert',"8-10 18-4 25-1 28-3",'invert','Inverting gain','Track the polarity of the first peak as you change the resistor ratio.',
         'The output is −Rf/Rin times the input with an illustrative ±5 V swing limit. Assume negligible input current and adequate bandwidth.',
         [op,amp],voltage,(a,b)=>sinusoid(-a,b,5));
-    register('tia',"2-1 17-7",'tia','Current to voltage','Increase Rf while keeping the current fixed. Which way does the output move?',
-        'Positive current enters the summing node. Vo = −I × Rf for an ideal amplifier with a virtual ground. Detector capacitance and swing limits are omitted.',
+    register('tia',"2-1 17-7 17-12",'tia','Current to voltage','Increase Rf while keeping the current fixed. Which way does the output move?',
+        'Positive current enters the summing node. Vo = −I × Rf for an ideal amplifier with a virtual ground. Capacitance at the input and swing limits are omitted.',
         [['Rf (kΩ)',1,50,1,10],['Peak current (µA)',1,60,1,20]],['Current','µA','Output','mV'],(a,b)=>sinusoid(-a,b,1e6));
     register('diode',"4-1 4-2",'diode','Half-wave conduction','Lower the input peak toward the assumed forward drop.',
         'Constant-drop illustration into a resistive load. The actual forward voltage depends on temperature and current.',

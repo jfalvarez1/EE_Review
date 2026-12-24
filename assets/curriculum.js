@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 32 Modules, 498 Lessons, in teaching order.
+ * 32 Modules, 501 Lessons, in teaching order.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -3076,6 +3076,18 @@ const CURRICULUM = {
                     title: 'What does a filter do to one single sample?',
                     description: 'Predict the output of a filter from its answer to one sample, then choose the length of a moving average',
                     topics: ['Impulse response', 'Convolution', 'Moving average', 'FIR and IIR filters']
+                },
+                {
+                    id: 18,
+                    title: 'Will the process stay within its limits?',
+                    description: 'Compare the spread and the average of a process with its limits, and take the meter out of the result',
+                    topics: ['Process capability', 'Cp and Cpk', 'Normal distribution', 'Gauge study']
+                },
+                {
+                    id: 19,
+                    title: 'What does 20 dB mean?',
+                    description: 'Turn decibels into ratios and back, add the stages of a chain, and tell a ratio from a level',
+                    topics: ['Decibel', 'Voltage and power ratios', 'Adding gains', 'dBm, dBV and dBu']
                 }
             ]
         },
@@ -3246,6 +3258,12 @@ const CURRICULUM = {
                     title: 'How do you build a toggle without a clock?',
                     description: 'Follow one complete design of a circuit without a clock and see what a poor choice of state codes does',
                     topics: ['Asynchronous design', 'Flow table', 'State codes and races', 'Hazard cover']
+                },
+                {
+                    id: 28,
+                    title: 'Why does a counter lose counts when an interrupt writes to it too?',
+                    description: 'Find how often a shared counter loses a count, and close the gap with a short critical section',
+                    topics: ['Lost update', 'Torn read', 'volatile', 'Critical section', 'Mutex and deadlock']
                 }
             ]
         }

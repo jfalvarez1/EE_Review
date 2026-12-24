@@ -2,7 +2,8 @@
 <div class="lesson-content" data-module="19" data-lesson="7">
     <div class="card">
         <h2>Bus Buffers and Drivers</h2>
-        <p>Bus buffers and drivers increase the current drive capability, voltage translation, and fan-out of digital signals. They're essential for driving long traces, multiple loads, or crossing voltage domains in parallel buses.</p>
+        <p>The output of a microcontroller (MCU) gets slow when many inputs or a long trace hang on it. A bus buffer sits in between and has a stronger output. Some buffers also translate between two supply voltages.</p>
+        <details><summary>Recall first: which output can pull a line high by itself, push-pull or open-drain?</summary><p>Push-pull. It has one switch to the supply and one to ground. An open-drain output needs a pull-up resistor. See <a href="#module-19/lesson-3">lesson 19-3</a>. The buffers on this page have push-pull outputs. Many of them can also let go of the line.</p></details>
 
         <h3>When to Use Bus Buffers</h3>
         <table class="data-table">
@@ -10,11 +11,10 @@
                 <tr><th>Situation</th><th>Problem</th><th>Buffer Solution</th></tr>
             </thead>
             <tbody>
-                <tr><td>High fan-out</td><td>MCU can't drive >4 loads</td><td>Buffer provides 24mA+ drive</td></tr>
-                <tr><td>Long traces</td><td>Slow edges, reflections</td><td>Low-impedance driver</td></tr>
+                <tr><td>High fan-out</td><td>Many inputs hang on one output and slow it down</td><td>A stronger output, or several outputs that share the inputs</td></tr>
+                <tr><td>Long traces</td><td>Slow edges, reflections</td><td>Strong driver with a series resistor in it or next to it, see <a href="#module-19/lesson-8">lesson 19-8</a>. Against reflections slower edges also help</td></tr>
                 <tr><td>Voltage translation</td><td>3.3V MCU to 5V peripherals</td><td>Dual-supply buffer</td></tr>
-                <tr><td>Isolation</td><td>Protect MCU from shorts</td><td>Check short-circuit ratings</td></tr>
-                <tr><td>Impedance matching</td><td>Transmission line effects</td><td>Controlled slew rate</td></tr>
+                <tr><td>Faults on the bus</td><td>A short would hit the pin of the MCU</td><td>The short then hits the buffer and not the MCU. It can still destroy the buffer, so check the largest output current in its data sheet</td></tr>
             </tbody>
         </table>
     </div>
@@ -26,7 +26,7 @@
             <div class="ga-panels" style="--ga-min:325px;--ga-cols:1">
                 <figure class="ga-panel">
                     <div id="study-19-7-1-1"></div>
-                    <figcaption><strong>Read the logic function first</strong>Inversion changes polarity. A third state releases the line. A transceiver can reverse direction between two buses.</figcaption>
+                    <figcaption><strong>Four kinds of buffer</strong>Hi-Z means that the output lets go of the line. A transceiver connects two buses and drives in one direction at a time.</figcaption>
                 </figure>
             </div>
         </div>
@@ -53,13 +53,13 @@
     </div>
 
     <div class="card">
-        <h3>74HC245 Bidirectional Bus Transceiver</h3>
+        <h3>SN74HC245 Bidirectional Bus Transceiver</h3>
         <div data-study="19-7-2">
             <p>/OE is the active-low output enable. DIR selects the direction for all eight bits. X means either logic value.</p>
             <div class="ga-panels" style="--ga-min:325px;--ga-cols:1">
                 <figure class="ga-panel">
                     <div id="study-19-7-2-1"></div>
-                    <figcaption><strong>One control pair for eight channels</strong>Disable both drivers while handing the bus over. The 74HC245 has one supply. Use a suitable translator for different voltage domains.</figcaption>
+                    <figcaption><strong>One control pair for eight channels</strong>Disable both drivers while handing the bus over. The SN74HC245 has one supply. Between two supply voltages use a buffer with two supplies.</figcaption>
                 </figure>
             </div>
         </div>
@@ -67,7 +67,7 @@
             (function () {
                 if (!window.GridArt) return;
                 const {INK:c,svg,rect,text,line,poly,circle,path,profile,sequence} = GridArt;
-                document.getElementById('study-19-7-2-1').innerHTML = svg(320, 205, "74HC245 function table",
+                document.getElementById('study-19-7-2-1').innerHTML = svg(320, 205, "SN74HC245 function table",
                     rect(10, 10, 300, 55, {"fill":c.fill,"color":c.faint,"r":2}),
                     text(160, 32, "/OE low  •  DIR high", {"size":15,"color":c.wire,"plain":true,"bold":true}),
                     text(160, 53, "A1–A8  →  B1–B8", {"size":14,"color":c.text,"plain":true,"bold":true}),
@@ -83,16 +83,42 @@
     </div>
 
     <div class="card">
-        <p>Check enable polarity and bus timing in the <a href="https://www.ti.com/lit/ds/symlink/sn74hc245.pdf">74HC245 function table</a>. DC fan-out ignores capacitance. Check the edge time at the actual load.</p>
         <h3>Fan-Out Calculator</h3>
+        <p><strong>Fan-out</strong> is the number of inputs that one output can drive.</p>
+        <p><strong>Try it.</strong> By current alone, one output of 6 mA can feed 6,000 inputs of 1 µA. The output of a buffer always changes a little later than its input. The data sheet of an SN74HC245 gives this delay for a load of 50 pF. How many inputs of 5 pF make up this load: 10, 600 or 6,000? Make a guess.</p>
+        <details><summary>Check your prediction</summary><p>10, because 10 × 5 pF = 50 pF. So the capacitance counts long before the current does. Every input and every trace has to be charged at each edge. More inputs make the edge later. Change the number of inputs below and watch the delay.</p></details>
         <div class="controls">
-            <label>Driver IOH (source): <input type="text" id="ioh" value="4mA" style="width:80px"></label>
-            <label>Driver IOL (sink): <input type="text" id="iol" value="4mA" style="width:80px"></label>
-            <label>Load IIH per input: <input type="text" id="iih" value="1uA" style="width:80px"></label>
-            <label>Load IIL per input: <input type="text" id="iil" value="1uA" style="width:80px"></label>
+            <label>Output current when high (IOH): <input type="text" id="fo-ioh" value="6mA" style="width:80px"></label>
+            <label>Output current when low (IOL): <input type="text" id="fo-iol" value="6mA" style="width:80px"></label>
+            <label>Current of one input when high (IIH): <input type="text" id="fo-iih" value="1uA" style="width:80px"></label>
+            <label>Current of one input when low (IIL): <input type="text" id="fo-iil" value="1uA" style="width:80px"></label>
+            <label>Number of inputs: <input type="text" id="fo-n" value="20" style="width:80px"></label>
+            <label>Capacitance per input: <input type="text" id="fo-cin" value="5pF" style="width:80px"></label>
+            <label>Capacitance of the trace: <input type="text" id="fo-ctrace" value="20pF" style="width:80px"></label>
             <button onclick="calculateFanOut()">Calculate</button>
         </div>
-        <div id="results" class="results"></div>
+        <div id="fo-results" class="results"></div>
+    </div>
+
+    <div class="card">
+        <h3>Worked example: one SN74HC245 output and twenty inputs</h3>
+        <p>The supply is 4.5 V. The data sheet gives the longest delay at 25 °C for two loads: 21 ns at 50 pF and 27 ns at 150 pF. Assume 5 pF for each input and 20 pF for the trace.</p>
+        <ol>
+            <li><strong>Current.</strong> The output is specified at 6 mA. A CMOS input such as /OE draws at most 1 µA. So 6 mA / 1 µA = 6,000 inputs. A bus pin such as A1 may draw 5 µA. That still allows 1,200. Current is no limit here.</li>
+            <li><strong>Capacitance.</strong> 20 × 5 pF + 20 pF = 120 pF.</li>
+            <li><strong>Slope.</strong> Between the two points the delay grows by 6 ns in 100 pF, or 0.06 ns for each pF.</li>
+            <li><strong>Delay.</strong> 120 pF is 70 pF more than 50 pF. 21 ns + 70 × 0.06 ns = 25.2 ns.</li>
+        </ol>
+        <p>The edge also gets slower: at most 12 ns at 50 pF and 42 ns at 150 pF.</p>
+        <p>For a real design use the columns of the data sheet for the full temperature range. The SN74HC245 then has 26 ns and 34 ns, and the same steps give 31.6 ns.</p>
+    </div>
+
+    <div class="card">
+        <h3>When do these rules not hold?</h3>
+        <p><strong>Outside the two loads.</strong> The straight line is an estimate between two points of the data sheet. Far outside them it is only a rough guess.</p>
+        <p><strong>Long traces.</strong> A trace counts as long when the edge takes less time than the signal needs there and back. Then the edge travels to the end and comes back. The capacitance alone does not describe that. It already shows on a somewhat shorter trace, so <a href="#module-10/lesson-6">lesson 10-6</a> starts to check at two thirds of this length. See <a href="#module-19/lesson-8">lesson 19-8</a> on termination.</p>
+        <p><strong>Loads that draw current.</strong> An LED or a resistor to ground needs current all the time. Then the 6 mA do count.</p>
+        <p><strong>Many outputs at once.</strong> When eight outputs switch together, their currents add up in the supply and ground pins. Place a capacitor close to the chip, so that the current for the supply pin comes from there.</p>
     </div>
 
     <div class="card">
@@ -100,16 +126,22 @@
         <div id="exercise-container"></div>
     </div>
 
+    <div class="card">
+        <h3>Interview practice</h3>
+        <details><summary>When do you put a buffer between a microcontroller and a bus?</summary><p>When the load makes the edges too late, when the bus leaves the board, or when several chips share the bus and have to let go of it. A buffer also keeps some faults away from the microcontroller. It adds a delay of its own, so I check the timing again.</p></details>
+        <details><summary>Two transceivers hand a bus over to each other. What can go wrong?</summary><p>For a moment both may drive. If one drives high and the other low, a large current flows between them. I switch the first one off, wait for its longest disable time, and only then switch the second one on. For an SN74HC245 at 4.5 V the data sheet gives at most 50 ns, with a load of 50 pF.</p></details>
+        <h3>Further study</h3>
+        <p><a href="https://www.ti.com/lit/ds/symlink/sn74hc245.pdf" target="_blank" rel="noopener noreferrer">TI, SN74HC245 data sheet</a>, sections 6.5 to 6.7, for the currents and delays of this page.</p>
+    </div>
+
     <script>
     (function() {
         function calculateFanOut() {
-            const ioh = AD.num('ioh');
-            const iol = AD.num('iol');
-            const iih = AD.num('iih');
-            const iil = AD.num('iil');
+            const [ioh, iol, iih, iil, n, cin, ctrace] = ['ioh', 'iol', 'iih', 'iil', 'n', 'cin', 'ctrace'].map(id => AD.num('fo-' + id));
+            const box = document.getElementById('fo-results');
 
-            if ([ioh, iol, iih, iil].some(v => isNaN(v) || v <= 0)) {
-                document.getElementById('results').innerHTML = '<p class="error">Please enter valid positive values</p>';
+            if ([ioh, iol, iih, iil, n, cin].some(v => isNaN(v) || v <= 0) || !(ctrace >= 0)) {
+                box.innerHTML = '<p class="error">Please enter valid positive values</p>';
                 return;
             }
 
@@ -119,39 +151,57 @@
 
             let limiting = '';
             if (fanOutHigh < fanOutLow) {
-                limiting = 'HIGH state (source current)';
+                limiting = 'limited by the HIGH state, source current';
             } else if (fanOutLow < fanOutHigh) {
-                limiting = 'LOW state (sink current)';
+                limiting = 'limited by the LOW state, sink current';
             } else {
-                limiting = 'Both states equal';
+                limiting = 'the same in both states';
             }
 
-            document.getElementById('results').innerHTML = `
+            // SN74HC245, 4.5 V, 25 °C: longest delay 21 ns at 50 pF and 27 ns at 150 pF
+            const load = Math.round((n * cin + ctrace) * 1e15) / 1e3;
+            const delay = 21 + (load - 50) * 0.06;
+            const outside = load < 50 || load > 150 ? ' This load lies outside the two points of the data sheet, so this is a rough guess.' : '';
+
+            box.innerHTML = `
                 <p><strong>Fan-out (HIGH state):</strong> ${fanOutHigh} loads</p>
                 <p><strong>Fan-out (LOW state):</strong> ${fanOutLow} loads</p>
-                <p><strong>Actual fan-out:</strong> ${actualFanOut} loads (limited by ${limiting})</p>
-                <p class="info">CMOS loads have very low input current (~1µA), allowing high fan-out. TTL loads draw more current (~40µA for IIL), limiting fan-out.</p>
+                <p><strong>Fan-out by current alone:</strong> ${actualFanOut} loads (${limiting})</p>
+                <p><strong>Load of ${n} inputs:</strong> ${load.toFixed(0)} pF</p>
+                <p><strong>Longest delay of an SN74HC245 at 4.5 V and 25 °C (estimate):</strong> ${delay.toFixed(1)} ns.${outside}</p>
+                <p class="info">The first three lines count DC current only. The last two show what the capacitance does.</p>
             `;
         }
         window.calculateFanOut = calculateFanOut;
+        calculateFanOut();
 
         const exercises = [
             {
                 id: 'fanout-calc',
                 type: 'numeric',
-                question: 'Considering DC current alone, a buffer has IOL=8mA. Each CMOS load draws IIL=10µA. What is the maximum fan-out?',
+                question: 'A buffer can sink 8 mA. Each CMOS input draws 10 µA. How many inputs can it drive by DC current alone?',
                 correctAnswer: 800,
                 tolerance: 10,
                 unit: 'loads',
-                hint: 'Fan-out = IOL / IIL',
+                hint: 'Divide the current of the buffer by the current of one input',
                 explanation: 'Fan-out = 8mA / 10µA = 8000µA / 10µA = 800 loads'
+            },
+            {
+                id: 'fanout-delay',
+                type: 'numeric',
+                question: 'One SN74HC245 output drives 12 inputs of 6 pF each and 28 pF of trace. The longest delay is 21 ns at 50 pF and 27 ns at 150 pF. Estimate the longest delay for this load.',
+                correctAnswer: 24,
+                tolerance: 0.02,
+                unit: 'ns',
+                hint: 'Add up the capacitance. Then go along the straight line between the two points.',
+                explanation: '12 × 6 pF + 28 pF = 100 pF. That is halfway between 50 pF and 150 pF, so the delay is 24 ns. If you get 22.3 ns, you left out the trace.'
             },
             {
                 id: 'buffer-selection',
                 type: 'choice',
                 question: 'You need to connect a 3.3V MCU to a 5V parallel bus with 8 data lines. Which IC is most appropriate?',
                 options: [
-                    '74HC245 (single supply)',
+                    'SN74HC245 (single supply)',
                     '74LVC8T245 (dual supply)',
                     '74HC04 (inverters)',
                     '74HC244 (unidirectional)'

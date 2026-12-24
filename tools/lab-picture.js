@@ -5,8 +5,9 @@ const value=s=>s!==''&&!isNaN(s)?Number(s):s;
 const read=(svg,tag)=>[...svg.matchAll(new RegExp('<'+tag+' ([^>]*?)/?>','g'))]
     .map(m=>Object.fromEntries([...m[1].matchAll(/([\w-]+)="([^"]*)"/g)].map(a=>[a[1],value(a[2])])));
 exports.colors={blue:'#80dbff',gold:'#ffd06c',green:'#7be5b0',ink:'#cbe1fa',grid:'#2a4662',red:'#ff8a8a'};
+const round=dots=>{for(const d of dots)assert([d.cx,d.cy,d.r].every(Number.isFinite)&&d.r>0,'a dot without a place or a size: '+JSON.stringify(d));return dots;};
 exports.picture=svg=>({
-    rects:read(svg,'rect'),dots:read(svg,'circle'),lines:read(svg,'line'),
+    rects:read(svg,'rect'),dots:round(read(svg,'circle')),lines:read(svg,'line'),
     curves:read(svg,'polyline').map(p=>({...p,points:p.points.split(' ').map(q=>q.split(',').map(Number))})),
     texts:[...svg.matchAll(/<text x="([^"]+)" y="([^"]+)"[^>]*>([^<]*)</g)].map(m=>({x:Number(m[1]),y:Number(m[2]),text:m[3]}))
 });

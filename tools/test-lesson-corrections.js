@@ -307,6 +307,236 @@ assert(/<td>250 nA<\/td><td>85 typ \/ 65 min dB<\/td>/.test(sheet), '01-07: tabl
     }
 }
 
+// Six older lessons with a calculator, a worked example and a typed question each. Every number is
+// worked out again here from the values in the text, and each calculator runs with its own defaults
+// and with the changed values that the page asks for.
+{
+    const words = file => read(file).replace(/<script>[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+    const holds = (file, ...lines) => { const t = words(file); for (const l of lines) assert(t.includes(l), file + ' does not say: ' + l); };
+    const typed = (file, id) => {
+        const block = read(file).split("id: '" + id + "'")[1];
+        assert(block, file + ' has no question ' + id);
+        return Number(/(?:expected|correctAnswer): ([\d.]+),/.exec(block.split('explanation:')[0])[1]);
+    };
+    const set = (page, values) => { for (const [id, v] of Object.entries(values)) page.document.getElementById(id).value = String(v); };
+    const shown = (page, id) => page.document.getElementById(id).innerHTML.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    const near = (got, want, what) => close(got, want, Math.abs(want) * 0.005, what);
+    // The number that the page prints after a label, in base units.
+    const scale = { p: 1e-12, n: 1e-9, 'µ': 1e-6, m: 1e-3, k: 1e3, M: 1e6, G: 1e9 };
+    const printed = (page, id, label) => {
+        const rest = shown(page, id).split(label)[1];
+        assert(rest !== undefined, id + ' does not print: ' + label);
+        const m = /^[^\d−-]*([\d.]+) ?([pnµmkMG]?)(?=[A-Za-zΩ°%])/.exec(rest);
+        assert(m, id + ' prints no number after: ' + label);
+        return Number(m[1]) * (scale[m[2]] || 1);
+    };
+
+    // 19-03. The time from 30% to 70% of an RC edge is ln(0.7/0.3) RC, from 10% to 90% it is ln(9) RC.
+    {
+        const file = 'module-19/lesson-03.html', page = render('lessons/' + file);
+        const max = (t, c, a = 0.3) => t / (Math.log((1 - a) / a) * c);
+        near(max(300e-9, 120e-12), 2950, '19-03 largest pull-up');
+        near((3.3 - 0.4) / 3e-3, 967, '19-03 smallest pull-up');
+        near(0.8473 * 2200 * 120e-12, 224e-9, '19-03 edge with 2.2 kΩ');
+        near(0.8473 * 1e4 * 120e-12, 1017e-9, '19-03 edge with 10 kΩ');
+        near(2.9 / 2200, 1.32e-3, '19-03 current when low');
+        near(max(300e-9, 400e-12), 885, '19-03 largest pull-up at 400 pF');
+        near(typed(file, 'pullup-max'), max(1e-6, 250e-12), '19-03 typed answer');
+        near(printed(page, 'od-results', 'Smallest Rp (sink current):'), 2.9 / 3e-3, '19-03 printed minimum');
+        near(printed(page, 'od-results', 'Largest Rp (rise time):'), max(300e-9, 120e-12), '19-03 printed maximum');
+        near(printed(page, 'od-results', 'Middle of the range:'), Math.sqrt(2.9 / 3e-3 * max(300e-9, 120e-12)), '19-03 printed middle');
+        assert.match(shown(page, 'od-results'), /Any value between/, '19-03 defaults');
+        set(page, { 'od-span': '10' });
+        page.context.calculatePullUp();
+        near(printed(page, 'od-results', 'Largest Rp (rise time):'), max(300e-9, 120e-12, 0.1), '19-03 with 10% to 90%');
+        set(page, { 'od-span': '30', 'od-cbus': '400pF' });
+        page.context.calculatePullUp();
+        near(printed(page, 'od-results', 'Largest Rp (rise time):'), max(300e-9, 400e-12), '19-03 printed at 400 pF');
+        assert.match(shown(page, 'od-results'), /Middle of the range: none.*No resistor fits/, '19-03 at 400 pF');
+        holds(file, '0.7 × 3.3 = 2.31 V', '(3.3 − 0.4) / 3 mA = 967 Ω', '300 ns / (0.8473 × 120 pF) = 2.95 kΩ', '0.8473 × 2.2 kΩ × 120 pF = 224 ns', 'At 400 pF the largest resistor would be 885 Ω.', 'two boards each bring a pull-up of 1.5 kΩ, they act as one of 750 Ω',
+            'Stay away from both limits, because the supply and the resistor have tolerances.', 'At 100 kHz and 400 kHz the I²C rules allow at most 400 pF on one bus.',
+            'NXP wants a high line to stay above 0.9 × the supply.', '0.33 V / 80 µA = 4.1 kΩ', 'I also measure the low level, because every board may bring its own pull-up.', 'If the low level is too high, I remove some of the pull-ups.');
+        // NXP UM10204, table 10: 10 µA for each pin, a high from 0.7 of the supply, and a margin of 0.2 on top.
+        near((1 - 0.7 - 0.2) * 3.3 / (8 * 10e-6), 4125, '19-03 pull-up for eight chips');
+        assert(max(1e-6, 50e-12) > 4125 && max(1e-6, 100e-12) > 4125, '19-03 the leakage limit comes first on a short, slow bus');
+        assert.doesNotMatch(read(file), /Any value between the (two )?limits works/, '19-03 has a third limit');
+    }
+
+    // 07-07. Charge that leaves the bootstrap capacitor in one period, and ten times the gate capacitance.
+    {
+        const file = 'module-07/lesson-07.html', page = render('lessons/' + file);
+        const charge = (qg, leak, iq, f, d) => qg + leak * d / f + iq / f;
+        const q = charge(80e-9, 20e-6, 100e-6, 20e3, 0.9);
+        near(q, 85.9e-9, '07-07 charge');
+        near(q / 0.5, 172e-9, '07-07 capacitor for the droop');
+        near(10 * 80e-9 / 11.4, 70.2e-9, '07-07 rule of ten');
+        near(q / 220e-9, 0.39, '07-07 droop with 220 nF');
+        near(3 * 2.2 * 220e-9, 1.45e-6, '07-07 charging time');
+        near(220e-9 * 0.5 / 120e-6, 0.92e-3, '07-07 one long pulse');
+        near(typed(file, 'bs-size'), charge(45e-9, 10e-6, 200e-6, 10e3, 0.8) / 0.3 * 1e9, '07-07 typed answer');
+        for (const [label, want] of [['Leakage while the switch is on', 0.9e-9], ['Charge for the driver', 5e-9], ['Total charge per period', q], ['Smallest Cboot for this droop', q / 0.5], ['Ten times the gate capacitance', 800e-9 / 11.4],
+            ['Highest charging current, first charge', 11.4 / 2.2], ['Three time constants to charge', 3 * 2.2 * q / 0.5], ['Shortest time that the lower switch is on', 5e-6]]) near(printed(page, 'bs-results', label), want, '07-07 ' + label);
+        assert.match(shown(page, 'bs-results'), /11\.4 V and 10\.9 V/, '07-07 voltages');
+        assert.doesNotMatch(shown(page, 'bs-results'), /too short a time/, '07-07 defaults need no warning');
+        set(page, { 'bs-qg': '50nC' });
+        page.context.calculateBootstrap();
+        near(printed(page, 'bs-results', 'Charge for the gate'), 50e-9, '07-07 with 50nC typed');
+        near(printed(page, 'bs-results', 'Smallest Cboot for this droop'), charge(50e-9, 20e-6, 100e-6, 20e3, 0.9) / 0.5, '07-07 capacitor with 50nC typed');
+        set(page, { 'bs-qg': '80n', 'bs-duty': '0.99' });
+        page.context.calculateBootstrap();
+        assert.match(shown(page, 'bs-results'), /too short a time/, '07-07 at 99% duty');
+        set(page, { 'bs-duty': '1' });
+        page.context.calculateBootstrap();
+        assert.match(text(page, 'bs-results'), /duty cycle must lie between 0 and 1/, '07-07 at 100% duty');
+        assert.doesNotMatch(read(file), /Voltage rating: > Vbus/, '07-07 the capacitor does not see the bus');
+        holds(file, 'the gate needs 59 V', '220 nF × 0.5 V / 120 µA = 0.92 ms', 'Together 85.9 nC.', 'C = Q / V = 85.9 nC / 0.5 V = 172 nF', 'The lower switch must come on first', 'The diode has to block the bus while the upper switch is on',
+            'After three time constants 95% of the missing charge is back.', 'For the TI driver UCC27710 this limit is 8.3 V at most.', 'a droop of 3.1 V would already reach it', 'Silicon Schottky diodes end at about 200 V.',
+            'check in the data sheet that the part still has 172 nF at 11.4 V', 'The capacitor charges only while VS is low.', '5.2 A in the example below, for about a microsecond. The average is less than 2 mA');
+        near(1 - Math.exp(-3), 0.95, '07-07 three time constants');
+        near(12 - 0.6 - 8.3, 3.1, '07-07 droop that reaches the lockout');
+        assert(q * 20e3 < 2e-3, '07-07 average current of the diode');
+        assert.match(shown(page, 'bs-results') + read(file), /is above the undervoltage limit of your driver/, '07-07 names the lockout');
+        assert.doesNotMatch(read(file), /< 0\.5V|1-10A typical|10-1000nC|Schottky preferred/, '07-07 figures without a source');
+    }
+
+    // 17-12. Speed gives the largest Cf. The flat response of a second-order loop, Q = 0.707, gives the other one.
+    {
+        const file = 'module-17/lesson-12.html', page = render('lessons/' + file);
+        const flat = Math.sqrt(100e-12 / (Math.PI * 5e3 * 50e6));
+        const largest = 8e-6 / Math.log(65536) / 5e3;
+        near(10 / 65536, 152.6e-6, '17-12 one step');
+        near(Math.log(65536), 11.09, '17-12 time constants');
+        near(largest, 144e-12, '17-12 largest Cf');
+        near(flat, 11.3e-12, '17-12 Cf for a flat response');
+        // Q from the loop itself: P1 = 1/(2π Rf Cf) and F0 = √(GBP/(2π Rf Cs)).
+        near((1 / (2 * Math.PI * 5e3 * flat)) / Math.sqrt(50e6 / (2 * Math.PI * 5e3 * 100e-12)), Math.SQRT1_2, '17-12 Q');
+        near(Math.log(65536) * 5e3 * 22e-12, 1.22e-6, '17-12 settling with 22 pF');
+        near(typed(file, 'dout4'), 2e-6 / Math.log(2 * 4096) / 2500 * 1e12, '17-12 typed answer');
+        assert(read(file).includes('A 12-bit DAC works into Rf = 2.5 kΩ with Cf across it. The output settles like a charging capacitor, with the time constant Rf × Cf. In the 2 µs after a full-scale step it must come within half an LSB of its final value.'), '17-12 the question gives the model and all numbers');
+        const out = shown(page, 'dout-results');
+        near(printed(page, 'dout-results', 'Largest Cf that still settles in time:'), largest, '17-12 printed largest Cf');
+        near(printed(page, 'dout-results', 'Cf for a flat response:'), flat, '17-12 printed Cf for a flat response');
+        near(printed(page, 'dout-results', 'with a bandwidth of'), Math.sqrt(50e6 / (2 * Math.PI * 5e3 * 100e-12)), '17-12 printed bandwidth');
+        assert.match(out, /more than 1\.25 V\/µs\. This is the bare minimum\. Add the time for slewing to the time for settling/, '17-12 slew rate');
+        close(10 / (8e-6 - Math.log(65536) * 5e3 * 22e-12) / 1e6, 1.5, 0.05, '17-12 slew rate with 22 pF');
+        near(100e-9 * 5e3 / (10 / 65536), 3.28, '17-12 steps of error from the input current');
+        // The noise of a resistor behind one pole is √(kT/C).
+        near(number(/Noise of Rf alone, with the largest Cf: ([\d.]+)/.exec(out)[1]), Math.sqrt(1.38e-23 * 300 / largest) * 1e6, '17-12 noise');
+        assert.match(out, /Choose a value between/, '17-12 has a range');
+        set(page, { 'dout-rate': '5M' });
+        page.context.calculateDACOutput();
+        assert.match(shown(page, 'dout-results'), /No capacitor fits/, '17-12 at 5 MSPS');
+        holds(file, '10 V / 65,536 = 152.6 µV', '8 µs / 11.09 = 721 ns', '√(100 pF / (π × 5 kΩ × 50 MHz)) = 11.3 pF', '11.09 × 110 ns = 1.2 µs', 'use an amplifier that is stable at a gain of 1',
+            '10 V / 6.8 µs = 1.5 V/µs. Take several times more.', '100 nA × 5 kΩ = 0.5 mV, more than three steps', 'The capacitance of many DACs changes with the code', 'Output = Vref × code / 2N, for N bits');
+        for (const bad of [{ 'dout-cs': '0' }, { 'dout-rate': '0' }, { 'dout-bits': '0' }]) {
+            const other = render('lessons/' + file);
+            set(other, bad);
+            other.context.calculateDACOutput();
+            assert.match(text(other, 'dout-results'), /^Enter positive values/, '17-12 with ' + JSON.stringify(bad));
+        }
+    }
+
+    // 19-07. A straight line through the two loads of the SN74HC245 data sheet (4.5 V, 25 °C, longest delay).
+    {
+        const file = 'module-19/lesson-07.html', page = render('lessons/' + file);
+        const delay = (c, a = 21, b = 27) => a + (c - 50) * (b - a) / 100;
+        near(delay(20 * 5 + 20), 25.2, '19-07 delay');
+        near(delay(120, 26, 34), 31.6, '19-07 delay over temperature');
+        near(typed(file, 'fanout-delay'), delay(12 * 6 + 28), '19-07 typed answer');
+        assert.match(shown(page, 'fo-results'), /Fan-out by current alone: 6000 loads.*Load of 20 inputs: 120 pF.*25\.2 ns\. /, '19-07 defaults');
+        assert.doesNotMatch(shown(page, 'fo-results'), /rough guess/, '19-07 defaults lie between the two loads');
+        // 50 pF and 150 pF are the two loads of the data sheet, so neither is outside.
+        for (const [n, trace, load, ns] of [['10', '0', '50', '21\\.0'], ['6', '20pF', '50', '21\\.0'], ['26', '20pF', '150', '27\\.0'], ['30', '0', '150', '27\\.0']]) {
+            const two = render('lessons/' + file);
+            set(two, { 'fo-n': n, 'fo-ctrace': trace });
+            two.context.calculateFanOut();
+            assert.match(shown(two, 'fo-results'), new RegExp('Load of ' + n + ' inputs: ' + load + ' pF.*' + ns + ' ns\\. '), '19-07 with ' + n + ' inputs');
+            assert.doesNotMatch(shown(two, 'fo-results'), /rough guess/, '19-07: ' + load + ' pF is a load of the data sheet');
+        }
+        set(page, { 'fo-n': '60' });
+        page.context.calculateFanOut();
+        assert.match(shown(page, 'fo-results'), /Load of 60 inputs: 320 pF.*37\.2 ns.*rough guess/, '19-07 with 60 inputs');
+        assert.doesNotMatch(read(file), /40µA for IIL|>4 loads|24mA\+/, '19-07 figures without a source');
+        holds(file, '20 × 5 pF + 20 pF = 120 pF', '21 ns + 70 × 0.06 ns = 25.2 ns', '26 ns and 34 ns, and the same steps give 31.6 ns', 'the data sheet gives at most 50 ns, with a load of 50 pF', 'A bus pin such as A1 may draw 5 µA. That still allows 1,200.', 'at most 12 ns at 50 pF and 42 ns at 150 pF', 'Strong driver with a series resistor');
+        assert.equal(6e-3 / 5e-6, 1200, '19-07 bus pins');
+        assert.doesNotMatch(read(file).replace(/SN74HC245/g, ''), /74HC245/, '19-07 the numbers belong to the TI part');
+    }
+
+    // Key statements of the six pages, word for word. A changed meaning has to change the test too.
+    for (const [file, ...lines] of [
+        ['module-07/lesson-06.html', 'The two switches of one leg must never be on together, because they would short the supply to ground.', 'With all gates off, the motor current still flows for a moment, through two diodes and back into the supply.', 'Q1 and Q4 apply positive voltage from left to right. Q3 and Q2 reverse it.',
+            'the switching loss at ' + (12 * 8 * 50e-9 * 20e3 * 1e3).toFixed(0) + ' mW for 12 V, 8 A and 20 kHz', 'The gap must cover the real turn-off time and the difference between the delays of the two switches.', 'At standstill only the resistance of the winding is left.', 'The switching loss and the share of the dead time both grow with the frequency.', 'because a half-open MOSFET has a high resistance', 'The supply needs a capacitor that can take this energy.', 'One leg then turns its upper and its lower switch on in turn, ' + (20e3).toLocaleString('en-US') + ' times per second at 20 kHz. The other leg stays as it is.', 'The share of each period in which the motor gets the supply voltage is the duty cycle.', 'Each MOSFET also has a diode inside that conducts from source to drain.', 'That is 12 V × 8 A × 50 ns × 20 kHz.', 'Hot, each switch has 1.5 × 15 = ' + 1.5 * 15 + ' mΩ.'],
+        ['module-07/lesson-07.html', 'The more current the gate driver gives, the faster that goes. An upper N-channel MOSFET also needs a gate voltage above the supply of the bridge', 'With a bus of 48 V and a gate drive of 11 V, the gate needs ' + (48 + 11) + ' V.', 'About 1 ms at most. The time is C × V / I = 220 nF × 0.5 V / 120 µA = ' + (220e-9 * 0.5 / 120e-6 * 1e3).toFixed(2) + ' ms. This leaves out the charge for the gate. With the 80 nC of the box below, only ' + ((220e-9 * 0.5 - 80e-9) / 120e-6 * 1e3).toFixed(2) + ' ms are left.', 'works only while the bridge keeps switching',
+            'With a duty cycle of 100% it is never refilled. Then you need a charge pump or an isolated supply.', 'It turns the upper switch off when VB − VS gets too low, even if the input says on.', 'Many ceramic capacitors lose capacitance when a DC voltage is across them', 'nothing refills it while the upper switch is on', 'The capacitor sits between VB and VS and moves up and down with them. It sees about 12 V in normal operation.',
+            'Silicon Schottky diodes end at about 200 V. Above that use an ultrafast diode', 'To turn QH on, it connects HO to VB. To turn QH off, it connects HO to VS. LO drives QL, the lower switch.', 'Cboot keeps its voltage, so VB rises with VS.', 'A charge pump has its own oscillator, so it supplies VB even when the bridge does not switch.', 'The diode leaves 12 − 0.6 = ' + (12 - 0.6).toFixed(1) + ' V for the capacitor.', 'The nearly flat section is the Miller plateau. The drain voltage changes during this time.', 'Turns the switch off when its gate drive gets too low', 'usually gives less than that on the plateau, so the real edge takes longer'],
+        ['module-09/lesson-09.html', 'The later edge runs through the faster chain and catches up by ' + (30 - 20) + ' ps in each cell.', 'takes two edges that overlap in time and mixes them', 'Then the line takes exactly one period.', 'The input clock goes to the phase detector and into the delay line. The two arrows between the boxes carry only the correction.', 'Count the cells until it has caught up. Each one stands for ' + (30 - 20) + ' ps.', 'so the shift is 416 / 1,250 × 360° = ' + (416 / 1250 * 360).toFixed(1) + '°', 'An output edge always comes after the input edge that caused it.', 'Many PLLs use a ring of such cells as their oscillator.', 'It is not a delay line, because it does not delay every frequency by the same time.', 'The phase detector compares the edge that comes out with the edge that goes in.', 'If it also includes ' + 2 * 1e9 / 100e6 + ' ns, the loop may settle there. That is a false lock.', 'steers only a delay, so its output has the same frequency as its input', 'the jitter of the input clock passes through',
+            'No chip may ever reach two periods, or 2,500 / 64 = 39 ps per cell. Otherwise the line could settle there.', 'The edges line up again, but every step is twice as large as planned.', 'it makes the line ever shorter, down to its limit', 'The loop only sets the sum of all cells. If single cells differ, the 90° output is off even in lock.', 'It does not clean it.', 'so the noise of its cells does not build up from period to period', 'A simple DLL cannot make a new frequency'],
+        ['module-17/lesson-12.html', 'The time constant is Rf × Cf. A large Cf is slow. A Cf that is too small lets the amplifier ring', 'In each time constant the error shrinks to ' + (100 / Math.E).toFixed(0) + '%. It has to shrink to 1/65,536, and ln(65,536) = ' + Math.log(65536).toFixed(2) + '.', 'only then does it settle like a charging capacitor. So add both times.', 'A larger Cf lets less noise through, but it leaves less time for slewing.', 'The formula for the flat response needs Cs much larger than Cf.',
+            'One LSB at 16 bits is ' + (100 / 65536).toFixed(4) + '% of full scale. If the data sheet stops at a larger error, measure.', 'Cf makes it lower and wider, but does not remove it.', 'Then the offset voltage of the amplifier makes a different error at each code.', 'The calculator shows only ' + (10 / 8).toFixed(2) + ' V/µs, because it gives all 8 µs to the slewing.', 'The switches in the DAC do not all change at the same moment, so for a moment the output belongs to a wrong code.', 'The logarithm works because 37% is 1/e.', 'It is called Cs, and the drawing does not show it.', 'The time constant is 5 kΩ × 22 pF = ' + 5 * 22 + ' ns', 'At 1.5 V/µs almost nothing is left over.', 'The DAC capacitance and the amplifier bandwidth set how small Cf may be.', 'Their area in nV·s is called glitch energy', 'The output can supply only a limited current'],
+        ['module-19/lesson-03.html', 'can only pull the line low, and a resistor pulls it up again. That is slower, but several outputs can share one line.', 'If the resistor is too small, the driver cannot pull the line low enough. If it is too large, the line rises too slowly', 'The edge takes 0.8473 × 10 kΩ × 120 pF = ' + Math.round(Math.log(7 / 3) * 1200).toLocaleString('en-US') + ' ns', 'needs ' + Math.log(0.7 / 0.3).toFixed(4) + ' × R × C to go from 30% to 70%. The number is ln(0.7 / 0.3).',
+            'From 10% to 90% the same edge takes ' + Math.log(9).toFixed(1) + ' × R × C.', 'A smaller resistor gives faster edges. A larger one saves power.', 'The line goes high only when all four let go.', 'The bus is high only if all three let go. This is called a wired AND. If a low bus means a request, any one of them can make it. This is called a wired OR.', 'The part that is still missing shrinks from 70% to 30%.', 'An input needs only 0.7 × the supply, and the rest is a margin against noise.', 'The rising edge. Each device and its wiring add capacitance, so the same pull-up needs longer.', 'I lower the resistor, but not below the value that the weakest driver can pull low.', 'No (one can drive high while another drives low)'],
+        ['module-19/lesson-07.html', 'An open-drain output needs a pull-up resistor.', '10, because 10 × 5 pF = ' + 10 * 5 + ' pF. So the capacitance counts long before the current does.', 'More inputs make the edge later.', 'Far outside them it is only a rough guess.', 'A trace counts as long when the edge takes less time than the signal needs there and back.', 'It already shows on a somewhat shorter trace, so lesson 10-6 starts to check at two thirds of this length.', 'It can still destroy the buffer, so check the largest output current in its data sheet', 'An LED or a resistor to ground needs current all the time.', 'I switch the first one off, wait for its longest disable time, and only then switch the second one on.',
+            'Hi-Z means that the output lets go of the line. A transceiver connects two buses and drives in one direction at a time.', 'Fan-out is the number of inputs that one output can drive.', 'Between two supply voltages use a buffer with two supplies.', 'The output of a buffer always changes a little later than its input.', 'Output current when high (IOH)', 'Current of one input when low (IIL)', 'Against reflections slower edges also help']
+    ]) holds(file, ...lines);
+
+    // 07-06. Losses of the bridge, and the time in which the diodes conduct.
+    {
+        const file = 'module-07/lesson-06.html', page = render('lessons/' + file);
+        const diode = (v, i, t, f) => 2 * v * i * t * f;
+        near(2 * 64 * 0.015, 1.92, '07-06 cold'); near(1.92 * 1.5, 2.88, '07-06 hot');
+        near(2 * 8 * 0.0225, 0.36, '07-06 drop'); near(12 - 0.36, 11.64, '07-06 motor voltage');
+        close(diode(0.8, 8, 200e-9, 20e3), 0.051, 0.0005, '07-06 diode loss');
+        near(2 * 200e-9 * 20e3, 0.008, '07-06 dead time'); near(2 * 200e-9 * 200e3, 0.08, '07-06 dead time at 200 kHz');
+        near((12 / 0.5) ** 2 / 8 ** 2, 9, '07-06 heat at standstill');
+        near(typed(file, 'hb4'), diode(0.7, 10, 150e-9, 25e3) * 1e3, '07-06 typed answer');
+        const loss = 2 * 25 * 0.01 + 24 * 5 * 20e3 * 50e-9;
+        assert(shown(page, 'hb-results').includes('Efficiency (at 50% duty) ' + (60 / (60 + loss) * 100).toFixed(1) + '%'), '07-06 efficiency counts every loss it shows');
+        assert.doesNotMatch(read(file), /regenerative braking|Turn both high-side switches on/, '07-06 brake question');
+        holds(file, '12 V / 30 mΩ = 400 A', '2 × 0.8 V × 8 A × 200 ns × 20 kHz = 51 mW', 'With 12 V and 0.5 Ω that is 24 A', 'back into the supply until the winding has given up its energy',
+            'Only one leg switches, and the other one stays as it is. In each period there are two pauses.', 'With both lower switches on, the current only circulates.', 'or when the duty cycle suddenly drops. Then the motor feeds energy back into the supply.',
+            'current at standstill, or the current limit of the driver', 'because the other causes grow with the motor current, and here it is small', 'Use this value and the switching loss for the heat sink.');
+        assert.match(read(file), /question: 'Only one leg of a bridge switches, at 25 kHz/, '07-06 the question says which legs switch');
+        assert.doesNotMatch(read(file), /2 × Im|idRating|stack complementary|Rail-to-rail swing/, '07-06 a rating below its own standstill current');
+        // Running at 8 A the motor makes 11.64 V - 8 A × 0.5 Ω. Shorted, it drives more than 8 A. At 6 V it drives current back.
+        const emf = 11.64 - 8 * 0.5;
+        assert(emf / (0.5 + 2 * 0.0225) > 8 && (6 - emf) / 0.5 < 0, '07-06 braking');
+        for (const bad of [{ 'hb-im': '0' }, { 'hb-rds': '0' }]) {
+            const other = render('lessons/' + file);
+            set(other, bad);
+            other.context.calculateHBridge();
+            assert.match(text(other, 'hb-results'), /^Enter positive values/, '07-06 with ' + JSON.stringify(bad));
+        }
+    }
+
+    // 09-09. Delay as a part of the period, and the range of a line that must span exactly one period.
+    {
+        const file = 'module-09/lesson-09.html', page = render('lessons/' + file);
+        const shift = (ps, f) => ps * 1e-12 * f * 360;
+        near(shift(16 * 20, 800e6), 92.2, '09-09 nominal'); near(shift(16 * 14, 800e6), 64.5, '09-09 fast');
+        near(shift(16 * 26, 800e6), 119.8, '09-09 slow'); near(shift(20, 800e6), 5.76, '09-09 one cell');
+        near(shift(16 * 1250 / 64, 800e6), 90, '09-09 quarter tap');
+        const cell = 1250 / 64;
+        close(cell / 14 - 1, 0.40, 0.006, '09-09 the fast chip needs longer cells'); close(1 - cell / 26, 0.25, 0.006, '09-09 the slow chip needs shorter cells');
+        close(2500 / 64, 39, 0.1, '09-09 two periods'); assert(26 * 1.4 < 2500 / 64, '09-09 the slow chip with the same 40% stays below two periods');
+        near(typed(file, 'dly4'), shift(40 * 35, 250e6), '09-09 typed answer');
+        near(printed(page, 'dly-results', 'Longest delay, all stages'), 1600e-12, '09-09 longest delay');
+        near(printed(page, 'dly-results', 'Lowest clock that the line can delay by one full period'), 1 / 1600e-12, '09-09 lowest clock');
+        set(page, { 'dly-base': '26', 'dly-stages': '16', 'dly-target': '416', 'dly-freq': '800M' });
+        page.context.calculateDelay();
+        assert.match(shown(page, 'dly-results'), /Actual delay 416\.0 ps.*Phase shift 119\.8°/, '09-09 the guess');
+        assert.match(read(file), /A smaller step can come closer to the target\./, '09-09: the error can already be zero with a coarse step');
+        assert.doesNotMatch(read(file), /Max supported frequency/, '09-09 a longer line does not limit the clock');
+        holds(file, '312.5 / 20 = 15.6. Take 16 cells. They give 320 ps, or 92.2°.', 'so its delay must grow by 40%', 'so its delay must shrink by 25%', '2,500 / 64 = 39 ps per cell', 'One cure is to ignore the first input edge.', 'start the loop from the shortest delay and ignore the first input edge', 'Vernier delay line has two chains', 'or VCDL');
+        assert.doesNotMatch(read(file), /896 ps/, '09-09 the spread between chips is not the range of one chip');
+        for (const bad of [{ 'dly-base': '0' }, { 'dly-stages': '0' }, { 'dly-freq': '0' }]) {
+            const other = render('lessons/' + file);
+            set(other, bad);
+            other.context.calculateDelay();
+            assert.match(text(other, 'dly-results'), /^Enter positive values/, '09-09 with ' + JSON.stringify(bad));
+        }
+    }
+}
+
 // The header comment in curriculum.js must match the catalogue below it.
 const catalogue = fs.readFileSync(path.join(ROOT, 'assets/curriculum.js'), 'utf8');
 const CURRICULUM = new Function('window', 'document', 'localStorage',

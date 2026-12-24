@@ -1,0 +1,140 @@
+<div class="lesson-content" data-module="32" data-lesson="28">
+    <div class="card">
+        <h2>Why does a counter lose counts when an interrupt writes to it too?</h2>
+        <p>A device counts its messages. An interrupt adds one for each message that comes in. The main loop adds one for each message that it sends. Each line of code looks right on its own, and a quick test with a few messages passed. But after one hour the counter is 360 short. Where did the counts go?</p>
+        <details><summary>Recall first: in lesson 32-16 an interrupt and a main loop share a buffer, and they need no lock. Why does that work?</summary><p>Only one side writes each number. The interrupt changes only head, the place for the next byte. The main loop changes only tail, the next byte to read. So they need no <strong>lock</strong>, which keeps one side out while the other one works. <a href="#module-32/lesson-16">Lesson 32-16</a> explains this buffer. On this page both sides write the same number. Then this no longer works.</p></details>
+        <p>The <strong>main loop</strong> is the part of a program that repeats without end. An <strong>interrupt</strong> stops it for a moment, runs a short piece of code and lets it go on. An interrupt can come between any two steps of the main loop.</p>
+        <section class="response-lab" data-clear-navigation aria-label="Change how often an interrupt comes and how long an update takes, and see how many counts are lost">
+            <div class="lab-header">Calculated example · Lost counts in one hour<button type="button" id="study-32-28-reset">Reset</button></div>
+            <ul>
+                <li><strong>Top:</strong> one update by the main loop, drawn large. It reads the counter, adds one and writes the result back. <strong>Gold bar:</strong> the time from the read to the write. This page calls it the <strong>window</strong>. One microsecond (µs) is a millionth of a second.</li>
+                <li><strong>Blue line:</strong> an interrupt that comes inside the window. Its count is lost. Most interrupts come outside the window, and their counts are safe.</li>
+                <li><strong>Bottom:</strong> the average time between two lost counts. Each mark is ten times the mark before it. <strong>Gold dot:</strong> your setting. <strong>Dashed line:</strong> a test that runs for 10 seconds.</li>
+                <li><strong>In this example</strong> the main loop sends 100 messages per second, so it makes 100 updates per second. It does not run in step with the interrupt. So an interrupt can come at any moment of an update.</li>
+            </ul>
+            <div class="lab-drawing" id="study-32-28-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-32-28-a">Interrupts per second</label><output class="range-value" id="study-32-28-a-val" for="study-32-28-a">500</output>
+                    <input type="range" id="study-32-28-a" min="100" max="2000" step="100" value="500"></div>
+                <div><label for="study-32-28-b">Window (µs)</label><output class="range-value" id="study-32-28-b-val" for="study-32-28-b">2</output>
+                    <input type="range" id="study-32-28-b" min="1" max="20" step="1" value="2"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-32-28-result"></p>
+            <p><strong>Try it.</strong> Make the code faster, so that the window is only 1 µs. Let only 100 interrupts come per second. Is the fault gone? And would a test of 10 seconds find it? Make a guess, then move both sliders.</p>
+            <details><summary>Check your prediction</summary><p>The fault is still there. The window is open for only 0.01% of the time, but 360,000 interrupts come in one hour. So 36 counts are lost per hour, one every 100 s on average. A test of 10 s will probably not find it. If the interrupts come at random, about nine of ten such tests see nothing.</p></details>
+            <details><summary>How short must the window be so that no count is lost?</summary><p>Even the shortest one loses some. Half the window loses half the counts. No count is lost if the other side cannot write inside the window, or if only one side writes at all.</p></details>
+        </section>
+    </div>
+    <div class="card">
+        <h3>Adding one takes three steps</h3>
+        <p>In the code you see one short line. But many processors read the counter from memory, add one, and write it back. Follow one bad moment:</p>
+        <table class="data-table"><thead><tr><th>What happens</th><th>Counter in memory</th></tr></thead>
+            <tbody><tr><td>The main loop reads 5</td><td>5</td></tr>
+            <tr><td>The interrupt reads 5, adds one and writes 6</td><td>6</td></tr>
+            <tr><td>The main loop goes on. It adds one to its old 5 and writes 6</td><td>6</td></tr></tbody></table>
+        <p>Two messages passed, but the counter went up by one. This is called a <strong>lost update</strong>. The result depends on who comes first. Such a fault is called a <strong>race</strong>.</p>
+        <p>How often does it happen? The window is open for a share of the time, and the same share of the interrupts falls into it:</p>
+        <p class="mono">share of time open = updates per second × window in seconds</p>
+        <p class="mono">lost per hour = interrupts per hour × share of time open</p>
+        <p>With 100 updates per second and 2 µs, the window is open for 200 µs in each second. This is 0.02% of the time. At 500 interrupts per second, 1,800,000 come in one hour. So 1,800,000 × 0.0002 = 360 counts are lost. These are the 360 counts from the start of the page.</p>
+        <p>The rule gives an average.</p>
+    </div>
+    <div class="card">
+        <h3>A read can go wrong too</h3>
+        <p>Many small processors handle 8 bits at a time. A counter of 16 bits then sits in two bytes, an upper and a lower one. Each byte holds a number from 0 to 255. After 255 the lower byte goes back to 0 and the upper one goes up by one. So the value of the counter is 256 × upper + lower. The processor needs two steps to read it.</p>
+        <table class="data-table"><thead><tr><th>What happens</th><th>Upper</th><th>Lower</th><th>True value</th></tr></thead>
+            <tbody><tr><td>The main loop reads the lower byte: 255</td><td>0</td><td>255</td><td>255</td></tr>
+            <tr><td>The interrupt adds one</td><td>1</td><td>0</td><td>256</td></tr>
+            <tr><td>The main loop reads the upper byte: 1</td><td>1</td><td>0</td><td>256</td></tr></tbody></table>
+        <p>The main loop puts the two bytes together: 256 × 1 + 255 = 511. The counter never had this value. Such a <strong>torn read</strong> can only happen when the interrupt changes the upper byte, so it is rare and hard to find.</p>
+    </div>
+    <div class="card">
+        <h3>How do you stop it?</h3>
+        <p><strong>volatile is not enough.</strong> In C, this word tells the <strong>compiler</strong>, the tool that turns C into instructions, to read and write the variable each time the code says so. In a small program without an operating system you need it here. But it does not turn three steps into one.</p>
+        <p><strong>Turn the interrupts off for the few steps:</strong></p>
+        <ol>
+            <li>Save the present state: are interrupts on or off?</li>
+            <li>Turn the interrupts off.</li>
+            <li>Read, add one, write.</li>
+            <li>Bring back the saved state.</li>
+        </ol>
+        <p>Code that uses shared data, and that only one side may run at a time, is called a <strong>critical section</strong>. Here the interrupts are off, so nothing comes in between. From the outside the three steps look like a single one, and that is what <strong>atomic</strong> means.</p>
+        <p>Why not simply turn the interrupts on at the end? The code that called yours may have turned them off for its own critical section. Your code would turn them on again while the other code still needs them off.</p>
+        <p><strong>Keep the section short.</strong> A <strong>request</strong> is the signal that asks for an interrupt. An interrupt that comes in this time must wait, and a request can get lost. Some requests are an edge at a pin, a change from low to high or from high to low. The ATmega328P, a common small processor, keeps one mark for this pin. The mark says that an edge came, but not how many. If two come in this time, one is lost. Other requests are a level. The pin then stays low, for example, for as long as the device wants something. They may leave no mark, so a request that ends in this time is gone.</p>
+        <p><strong>Turn off only what you must.</strong> If only one interrupt writes the counter, turn off only this one. Then the others need not wait. <a href="#module-32/lesson-13">Lesson 32-13</a> shows what waiting does to a deadline.</p>
+        <p><strong>Or let each side count for itself.</strong> In the device at the start, the interrupt counts the messages that come in, and the main loop counts the ones that it sends. Each side writes only its own counter, so no count is lost. The main loop adds the two when it needs the sum. If the processor needs two steps to read the counter of the interrupt, turn the interrupt off for this read.</p>
+        <p><strong>Between two tasks.</strong> A larger program is split into tasks, jobs that take turns on the processor. Two tasks that share data can use a <strong>mutex</strong>. This is a lock that only one task can hold. If another task wants the lock, it must sleep until the lock is free. An interrupt cannot sleep, so it cannot wait for a mutex. The locks of a larger system, such as the Linux kernel, already make the compiler read the memory again. There you do not need volatile.</p>
+        <p><strong>Two locks can stop everything.</strong> Task 1 holds lock A and waits for B. Task 2 holds B and waits for A. Both wait forever. This is a <strong>deadlock</strong>. This kind cannot happen if every task takes the locks in the same order.</p>
+    </div>
+    <div class="card">
+        <h3>Worked example: a flow meter</h3>
+        <p>A flow meter gives 400 pulses per second. An interrupt adds one for each pulse. The main loop looks 50 times per second. It copies the counter to see how many pulses came since the last look, and then sets it to zero. 3 µs pass between the copy and the zero.</p>
+        <ol>
+            <li>A pulse in these 3 µs is not in the copy, and the zero wipes it out. So this is a window too.</li>
+            <li>Share of time open: 50 × 3 µs = 150 µs in each second. This is 0.015%.</li>
+            <li>Pulses per hour: 400 × 3,600 = 1,440,000.</li>
+            <li>Lost per hour: 1,440,000 × 0.00015 = 216.</li>
+        </ol>
+        <p>First cure: turn the interrupts off, copy, set to zero, and bring back the old state. A pulse that comes in this time is remembered and counted soon after the interrupts are on again. If other interrupts wait too, the more urgent ones go first. If the pulses come evenly, the next one is 2,500 µs away. The interrupts are off for a far shorter time. So two pulses never wait together, and none is missed. The more urgent interrupts must also be done before the next pulse comes. If they take longer than 2,500 µs, a pulse can get lost.</p>
+        <p>Second cure: let only one side write. The interrupt counts up and nobody sets the counter to zero. The main loop remembers the last value and takes the difference. This is the idea of lesson 32-16. The read must still happen in one step. A counter of 16 bits starts again at 0 after 65,536 pulses, here after 164 s. The difference is still right if you also calculate it with 16 bits and without a sign, and if fewer than 65,536 pulses come between two looks. Say the last value was 65,530 and the new one is 4. The difference is 4 − 65,530 = −65,526. A number of 16 bits without a sign cannot be negative, so the processor gets 65,536 more, which is 10. That is right, because 10 pulses came.</p>
+    </div>
+    <div class="card">
+        <h3>When do these rules not hold?</h3>
+        <p><strong>In step.</strong> Sometimes one timer starts both the interrupt and the main loop. Then the interrupt always comes at the same place. You lose none, or one each time. A small change of the code can turn the first case into the second.</p>
+        <p><strong>Longer windows.</strong> Another interrupt inside the window makes it longer by its whole run time.</p>
+        <p><strong>One instruction.</strong> Some processors can add one to memory in a single instruction. No interrupt can split it. But C does not promise that the compiler uses it.</p>
+        <p><strong>Several cores.</strong> Turning off the interrupts of one core does not stop another core. Then you need a lock that works for all cores, or a special atomic instruction.</p>
+    </div>
+    <div class="card">
+        <h3>FE practice</h3>
+        <div id="study-32-28-fe"></div>
+        <h3>PE practice · Computer Engineering</h3>
+        <div id="study-32-28-pe"></div>
+        <p>Original practice for the Fundamentals of Engineering (FE) and Principles and Practice of Engineering (PE) exams.</p>
+    </div>
+    <div class="card">
+        <h3>Interview practice</h3>
+        <details><summary>You mark the shared counter volatile, and counts still disappear. Why?</summary><p>volatile makes the compiler really read and write the counter each time. The update is still read, add, write, and an interrupt can come in between. I would put the three steps into a critical section and bring back the old interrupt state after it. Or I would give each side its own counter and add the two when I read them. If the processor needs two steps to read the counter of the interrupt, I turn the interrupt off for this read.</p></details>
+        <details><summary>Two tasks both use the lock of a bus and the lock of a log file. Sometimes the device freezes. What do you look for?</summary><p>A deadlock. One task may take the bus first and the other one the log first. Then each can hold what the other needs. I would fix one order for all tasks. I would also hold each lock only for the few lines that touch the shared data.</p></details>
+        <h3>Further study</h3>
+        <p>See the buffer that needs no lock in <a href="#module-32/lesson-16">Module 32, lesson 16</a>, how long a lock can hold up an urgent task in <a href="#module-32/lesson-13">Module 32, lesson 13</a>, and the same trouble between two clocks in <a href="#module-9/lesson-10">Module 9, lesson 10</a>.</p>
+        <p>Microchip: <a href="https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-7810-Automotive-Microcontrollers-ATmega328P_Datasheet.pdf" target="_blank" rel="noopener noreferrer">ATmega328P data sheet</a>, page 15, on waiting requests · avr-libc: <a href="https://www.nongnu.org/avr-libc/user-manual/group__util__atomic.html" target="_blank" rel="noopener noreferrer">Atomic and non-atomic code blocks</a> · Linux kernel: <a href="https://docs.kernel.org/kernel-hacking/locking.html" target="_blank" rel="noopener noreferrer">Unreliable guide to locking</a> and <a href="https://docs.kernel.org/process/volatile-considered-harmful.html" target="_blank" rel="noopener noreferrer">Why the “volatile” type class should not be used</a></p>
+    </div>
+</div>
+
+<script>
+(function(){
+    EngineeringLab("study-32-28",(r,w,g)=>{
+        const share=100*w*1e-6,hourly=3600*r,lost=hourly*share,gap=3600/lost;
+        const T=t=>46+12.25*t,G=s=>46+294*(Math.log10(s)+1)/3,c=v=>v.toLocaleString('en-US',{maximumFractionDigits:2});
+        const mid=2+w/2;
+        let svg=g.text(4,15,'One update by the main loop',g.ink,'start',14)+g.line(46,72,340,72,'#6485a4',1);
+        svg+=g.rect(T(2),58,12.25*w,28,g.gold,g.gold)+g.text(T(2)-4,54,'read',g.ink,'end',14)+g.text(T(2+w)+4,54,'write',g.ink,'start',14);
+        svg+=g.line(T(mid),30,T(mid),86,g.blue,3)+g.text(T(mid)+8,34,'interrupt',g.blue,'start',14)+g.text(340,104,'window '+w+' µs',g.gold,'end',14);
+        svg+=g.text(4,132,'Average time between two lost counts',g.ink,'start',14)+g.line(46,166,340,166,'#6485a4',1);
+        for(const [s,name] of [[.1,'0.1 s'],[1,'1 s'],[10,'10 s'],[100,'100 s']])svg+=g.line(G(s),160,G(s),172,'#6485a4',1)+g.text(G(s),190,name,g.ink,'middle',14);
+        svg+=g.line(G(10),142,G(10),172,g.ink,2,true)+g.dot(G(gap),166,5,g.gold);
+        const words='The window is open '+c(100*share)+'% of the time. In one hour '+c(hourly)+' interrupts come. On average '+c(lost)+' counts are lost, one every '+c(gap)+' s.';
+        return [svg,words,[share,lost,gap]];
+    },'Lost counts in one hour');
+
+    new ExerciseWidget("study-32-28-fe",{
+        "id":"study-32-28-fe",
+        "question":"An interrupt adds one to a counter 800 times per second. The main loop also adds one, 50 times per second. In the main loop 4 µs pass between the read and the write. The interrupt does not run in step with the main loop. How many counts are lost in one hour, on average?",
+        "expected":576,
+        "unit":"",
+        "hint":"First find the share of the time that the window is open.",
+        "solution":"The window is open for 50 × 4 µs = 200 µs in each second. This is 0.02% of the time. In one hour 800 × 3,600 = 2,880,000 interrupts come. So 2,880,000 × 0.0002 = 576 counts are lost. If you get 11.52, you left out the 50 updates per second. If you get 0.16, you found the counts per second.",
+        "tolerance":0.005
+    });
+    new ExerciseWidget("study-32-28-pe",{
+        "id":"study-32-28-pe",
+        "question":"A counter of 16 bits sits in the memory of an 8-bit processor. An interrupt adds one 500 times per second. The main loop reads the counter 100 times per second, lower byte first, without protection. It does not run in step with the interrupt. 0.5 µs pass between the two reads. A read is torn only if the interrupt changes the upper byte in this time. This is one count in 256. How many hours pass between two torn reads, on average?",
+        "expected":2.844,
+        "unit":"h",
+        "hint":"First find how often any interrupt comes between the two reads. Then take one of 256.",
+        "solution":"The gap between the two reads is open for 100 × 0.5 µs = 50 µs in each second, or 0.005% of the time. So 500 × 0.00005 = 0.025 interrupts per second come between the two reads. One in 256 tears the read: 0.025 / 256 = 0.0000977 per second. That is one every 10,240 s, or 2.84 h. If you leave out the 256, you get 0.011 h, which is 40 s.",
+        "tolerance":0.01
+    });
+})();
+</script>

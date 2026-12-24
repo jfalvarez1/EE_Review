@@ -73,9 +73,23 @@ check('a miss on a zero answer is not a percentage', !/Infinity|NaN/.test(AD.che
 check('a miss reports the nearer reading', AD.checkAnswerText('1.2k', 'mA', 1000, 0.05).msg === 'Off by 20.0%');
 
 // The calculators read 4k7 too. A part number is not a value.
-for (const [text, want] of [['4k7', 4700], ['49k9', 49900], ['2u2', 2.2e-6], ['1M5', 1.5e6], ['2G4', 2.4e9], ['4k7Ω', 4700], ['4.7k', 4700], ['8 mA', 0.008]])
+for (const [text, want] of [['4k7', 4700], ['49k9', 49900], ['2u2', 2.2e-6], ['1M5', 1.5e6], ['2G4', 2.4e9], ['4k7Ω', 4700], ['4.7k', 4700], ['8 mA', 0.008],
+    ['50nC', 50e-9], ['50 nC', 50e-9], ['5mJ', 5e-3], ['2 J', 2], ['25 °C', 25], ['25C', 25], ['0x3C', 60], ['0xC', 12], ['0xFF', 255], ['0x1F', 31]])
     check(`a calculator reads "${text}" as ${want}`, near([AD.parseNumValue(text)], want));
 for (const text of ['2N3904', '1N4148', 'k7']) check(`a calculator does not read "${text}" as a value`, Number.isNaN(AD.parseNumValue(text)));
+
+// A calculator box with a unit printed beside it takes a number typed with that unit. "12 bits" used to
+// be thrown away without a word, and "50 ps" was read as 50 trillionths of a picosecond.
+const boxReads = (typed, unit, start) => {
+    const el = page.document.getElementById('typed-answer-box');
+    Object.assign(el, { value: typed, defaultValue: start, nextSibling: unit ? { nodeType: 3, textContent: ' ' + unit } : null, getAttribute: () => null });
+    return AD.num('typed-answer-box');
+};
+for (const [typed, unit, want] of [['12 bits', 'bits', 12], ['50 ps', 'ps', 50], ['30m', 'm', 30], ['100kSPS', 'SPS', 1e5], ['0.6 °C/W', '°C/W', 0.6], ['8 mA', 'mA', 8],
+    // Without the printed unit, and with a prefix in front of it, nothing changes.
+    ['12', 'bits', 12], ['100k', 'SPS', 1e5], ['20mA', 'A', 0.02], ['4k7', 'Ω', 4700], ['5 V', 'V', 5], ['5 V', '', 5]])
+    check(`a calculator box marked ${unit} reads "${typed}" as ${want}`, near([boxReads(typed, unit, '777')], want));
+check('text that is only a unit falls back to the start value', boxReads('bits', 'bits', '16') === 16);
 
 // Every numeric box and every checked table row in the course takes its own answer, with and without the unit.
 const lessons = fs.readdirSync('lessons').filter(d => fs.statSync('lessons/' + d).isDirectory())
@@ -83,9 +97,15 @@ const lessons = fs.readdirSync('lessons').filter(d => fs.statSync('lessons/' + d
 const designBrief = fs.readFileSync('assets/design-brief.js', 'utf8');
 const CAPTURE = '<script>\nwindow.boxes=[];window.tables=[];function captureBox(id,row){window.boxes.push(row);}' +
     'function captureTable(id,row){window.tables.push(row);}\n';
-let boxes = 0, rows = 0, picks = 0;
+let boxes = 0, rows = 0, picks = 0, marked = 0;
 for (const file of lessons) {
     const html = fs.readFileSync(file, 'utf8');
+    for (const [, tag, unit] of html.matchAll(/(<input\b[^>]*type="text"[^>]*>)\s*([^<\s][^<]{0,14}?)\s*<\/label>/g)) {
+        const start = /value="([^"]*)"/.exec(tag)?.[1], want = AD.parseNumValue(start);
+        if (!Number.isFinite(want)) continue;
+        marked++;
+        for (const typed of [start + unit, start + ' ' + unit]) check(`${file}: a box marked ${unit} reads "${typed}"`, near([boxReads(typed, unit, '777')], want));
+    }
     if (!/new (ExerciseWidget|SimCheckWidget)\(/.test(html)) continue;
     const view = render(file, s => s.replaceAll('new ExerciseWidget(', 'captureBox(').replaceAll('new SimCheckWidget(', 'captureTable(')
         .replaceAll("typeof SimCheckWidget === 'undefined'", 'false').replace('<script>', CAPTURE), true);
@@ -125,6 +145,7 @@ for (const file of lessons) {
 check('found the numeric boxes: ' + boxes, boxes >= 900);
 check('found the choice questions: ' + picks, picks >= 300);
 check('found the checked table rows: ' + rows, rows >= 100);
+check('found the calculator boxes with a unit: ' + marked, marked >= 170);
 
 // The widgets themselves. Press Check or Compare on stand-in boxes and read what the reader sees.
 function press(Widget, setup, typed) {
