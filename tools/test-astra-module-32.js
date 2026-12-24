@@ -84,7 +84,10 @@ for(const [n,fe,pe] of [
     [19,1000*64/(115200/10),100*(80000*3e-6+8000*5e-6)],[20,75000*32/8192-75000*8/8192,0.15*120+0.85*2],
     [21,1000+(0xe0c<<20>>20),(0x12ffc-(0xffc<<20>>20))/4096],[22,8192-600-1400,(64-16)*1024-9000-1200],
     [23,0xf0&0x3c,400e6*8*8/(8+12)/1e9],[24,2**10-(10+1),25*(2+1)+10*(4+1)+5*(8+1)],
-    [25,0x5a^0x3c^0xf0,Math.ceil(60/8)+2]
+    [25,0x5a^0x3c^0xf0,Math.ceil(60/8)+2],
+    // The gap from 4 to 8, counted from the numbers themselves, and the count that stops, by running every addition.
+    [26,(()=>{const kept=[];for(let k=0;k<=4096;k++){const x=4+k/1024;if(Number.isInteger(x*2**(7-2)))kept.push(x)}return 1/(kept[1]-kept[0])})(),(()=>{const step=Math.fround(.01);let t=0;for(;;){const next=Math.fround(t+step);if(next===t)return t;t=next}})()],
+    [27,[[0,1],[1,3],[3,1],[3,0]].filter(([from,to])=>(from^to)===3).length,(()=>{const x=0,y2=0,y1=1,or=(...terms)=>terms.some(Boolean)?1:0;return 2*or(!x&&y1,x&&y2,y2&&y1)+or(x&&!y2,!x&&y1,!y2&&y1)})()]
 ]){
     answers('lessons/module-32/lesson-'+n+'.html',fe,pe);
     // A whole number is a count, a size or an address. One too many is wrong, so it has no tolerance.
@@ -435,8 +438,168 @@ verify(32,[
         assert.equal(result,disks+' disks of 4 TB, '+failed+' failed. '+['Stripe','Mirror','1 parity','2 parity'].map((name,r)=>
             name+': '+space[r]+' TB, '+(always[r]?'all there':r===1?'data lost in the worst case, safe in '+luck.toFixed(0)+'% of all cases':'data lost')).join('. ')+'.');
         return [disks*4,...space,...always.map(Number),luck];
+    },
+    // 32-26. The value is k/10. Scale it by a power of two and round the fraction with whole numbers only.
+    (p,raw,svg,result)=>{
+        const k=BigInt(Math.round(raw*10)),two=n=>1n<<BigInt(n),atLeast=e=>e>=0?k>=10n*two(e):k*two(-e)>=10n;
+        let e=0;while(atLeast(e+1))e++;while(!atLeast(e))e--;
+        const s=p-1-e,top=s>=0?k*two(s):k,bottom=s>=0?10n:10n*two(-s);
+        let n=top/bottom;const rest=top-n*bottom,half=2n*rest===bottom;
+        if(2n*rest>bottom||(half&&n%2n===1n))n+=1n;
+        const x=Number(k)/10,gap=2**(e-p+1),stored=Number(n)*gap,off=Number(n*bottom-top)/Number(bottom),error=100*Math.abs(off)*gap/x;
+        if(p===24)assert.equal(stored,Math.fround(x),'float32 of '+x);
+        const pic=picture(svg),blue=one(pic.dots,d=>d.fill===colors.blue,'stored'),gold=one(pic.dots,d=>d.fill===colors.gold,'wanted');
+        const ticks=pic.lines.filter(l=>l.y1===64&&l.y2===80).map(l=>l.x1),small=pic.lines.filter(l=>l.y1===152&&l.y2===160).map(l=>l.x1);
+        assert.equal(ticks.length,7);assert.equal(small.length,29);
+        // The blue dot sits on a tick, the gold one between ticks at the right share of the gap.
+        assert(ticks.includes(blue.cx));
+        const step=ticks[1]-ticks[0];
+        assert(ticks.every((t,i)=>!i||Math.abs(t-ticks[i-1]-step)<1e-9));
+        assert(Math.abs((blue.cx-gold.cx)/step-off)<1e-6,'32-26 gold dot at '+p+', '+x);
+        assert(Math.abs(gold.cx-blue.cx)<=step/2+1e-9);
+        const bracket=one(pic.curves,c=>c.stroke===colors.green,'one gap').points.map(q=>q[0]);
+        assert(ticks.includes(Math.min(...bracket))&&Math.abs(Math.max(...bracket)-Math.min(...bracket)-step)<1e-9);
+        // The green mark sits on the small tick that belongs to the size of the gap: 2^-27 is the first one.
+        const mark=one(pic.lines,l=>l.y1===142,'mark');
+        assert.equal(mark.stroke,colors.green);close(mark.x1,small[e-p+1+27],'mark at '+p+', '+x);
+        const same=(got,want,part)=>assert(Math.abs(Number(got)/want-1)<part,got+' instead of '+want);
+        const shown=t=>one(pic.texts,q=>q.text.startsWith(t),t).text.slice(t.length);
+        assert.equal(Number(shown('wanted: ')),x);same(shown('stored: '),stored,1e-11);same(shown('gap = '),gap,gap<1e-4?0.005:1e-11);
+        assert(!/e/.test(shown('gap = ')+shown('stored: ')));
+        // The names under the line belong to the ticks on both sides of the gold dot.
+        const names=pic.texts.filter(t=>t.y===100).map(t=>Number(t.text));
+        if(off===0)assert.deepEqual(names,[x]);
+        else{assert.equal(names.length,2);assert(names[0]<x&&x<names[1]);assert(Math.abs(names[1]-names[0]-gap)<1e-11*x+1e-15);assert(names.some(v=>Math.abs(v/stored-1)<1e-11))}
+        assert.equal(result.includes('Nothing is lost.'),off===0);assert.equal(result.includes('exactly halfway'),half);
+        if(off!==0){const say=result.match(/off by ([\d.]+) of a gap, which is ([\d.]+)% of the value\.$/);assert(say,result);same(say[1],Math.abs(off),0.005);same(say[2],error,0.05)}
+        return [stored,gap,off,error];
+    },
+    // 32-27. Step the poor code through time. A bit moves when it has been asked to change for its whole delay.
+    (d1,d2,svg,result)=>{
+        const next={0:0,1:2,2:2,3:0};
+        let code=1,wait1=0,wait2=0,last=0,dark=0;const path=[1],moves=[];
+        for(let t=.5;t<200;t+=.5){
+            const want=next[code],ask1=(want&1)!==(code&1),ask2=(want>>1)!==(code>>1);
+            if(!ask1&&!ask2)break;
+            if(code===3)dark+=.5;
+            wait1=ask1?wait1+.5:0;wait2=ask2?wait2+.5:0;
+            let now=code;
+            if(ask1&&wait1>=d1){now^=1;wait1=0;moves.push(['y1',t])}
+            if(ask2&&wait2>=d2){now^=2;wait2=0;moves.push(['y2',t])}
+            if(now!==code){code=now;path.push(now);last=t}
+        }
+        const pic=picture(svg),names=['A','B','C','D'],codes={poor:[0,1,2,3],good:[0,1,3,2]};
+        const cells=side=>names.map((name,i)=>{
+            const text=name+' '+codes[side][i].toString(2).padStart(2,'0'),list=pic.texts.filter(t=>t.text===text&&(side==='poor'?t.x<180:t.x>180));
+            assert.equal(list.length,1,side+' '+text);
+            return one(pic.rects,r=>r.stroke==='#6485a4'&&list[0].x>r.x&&list[0].x<r.x+r.width&&list[0].y>r.y&&list[0].y<r.y+r.height,text);
+        });
+        const inside=(r,x,y)=>x>r.x&&x<r.x+r.width&&y>r.y&&y<r.y+r.height,arrows=pic.lines.filter(l=>l['stroke-width']===2.5);
+        for(const [side,left] of [['poor',true],['good',false]]){
+            const boxes=cells(side),mine=arrows.filter(l=>(l.x1<180)===left),walk=side==='poor'?path.map(c=>codes.poor.indexOf(c)):[1,2];
+            // A bit that differs moves the state one cell sideways (y1) or one cell down (y2).
+            boxes.forEach((r,i)=>{assert.equal(r.x>boxes[0].x,(codes[side][i]&1)===1);assert.equal(r.y>boxes[0].y,codes[side][i]>1)});
+            assert.equal(mine.length,walk.length-1);
+            mine.forEach((l,i)=>assert(inside(boxes[walk[i]],l.x1,l.y1)&&inside(boxes[walk[i+1]],l.x2,l.y2),side+' arrow '+i+' at '+d1+', '+d2));
+            const end=walk.at(-1);
+            assert.deepEqual(boxes.map(r=>r.fill),names.map((_,i)=>i!==end?'none':end===2?'#1f5c4a':'#6b5420'));
+            // The blue frame marks state B.
+            assert.equal(pic.rects.filter(r=>r.stroke===colors.blue&&inside(boxes[1],r.x+1,r.y+1)).length,1);
+            const from=boxes[0].x,at=t=>from+2*boxes[0].width*t/4,marks=pic.dots.filter(d=>(d.cx<180)===left).map(d=>d.cx).sort((a,b)=>a-b);
+            const want=(side==='poor'?moves:[['y2',d2]]);
+            assert.deepEqual(marks,want.map(([,t])=>at(t)).sort((a,b)=>a-b));
+            for(const [name,t] of want)assert.equal(pic.texts.filter(q=>q.text===name&&q.x===at(t)).length,1,name);
+        }
+        assert.equal(result.includes('goes off by mistake'),code===0);
+        assert(result.includes(code===0?'y1 falls first, after '+d1+' ns':path.length===3?'state D, for '+dark+' ns':'both bits change at the same moment, after '+d1+' ns'));
+        assert(result.endsWith('Good code: only y2 changes, and the circuit is in C after '+d2+' ns.'));
+        assert.equal(last,code===0?d1:Math.max(d1,d2));
+        return [code===0?0:2,path.length-1,d1,d2,dark];
     }
 ]);
+// Numbers in the text of 32-26. Both clocks are run addition by addition.
+{
+    const file='lessons/module-32/lesson-26.html',f=Math.fround,c=x=>Math.round(x).toLocaleString('en-US');
+    const step=f(.001);let t=0,n=0,hour=0;
+    for(;;){const next=f(t+step);if(next===t)break;t=next;n++;if(n===3.6e6)hour=t}
+    says(file,'The sum prints as '+(.1+.2)+'.','the gap is 2⁻²³ = '+(2**-23).toFixed(9),'about '+Math.round(2**-24*1e8)+' parts in 100 million','stores 0.1 as '+f(.1).toFixed(15),'At 2²⁴ = '+c(2**24)+' the gap',c(2**24)+' + 1 gives '+c(f(2**24+1))+' again',
+        'already '+Math.round(3600-hour)+' s slow','the gap is 2⁻⁹ = '+(2**-9).toFixed(5)+' s','the gap doubles to '+(2**-8).toFixed(4)+' s','At '+c(t)+' s the gap','It shows '+(t/3600).toFixed(1)+' hours, after '+(n/3.6e6).toFixed(1)+' hours of real time','running all '+c(n)+' additions',
+        'stores 1.000001 as '+f(1.000001).toFixed(11),'an error of '+(100*(1e-6-(f(1.000001)-1))/1e-6).toFixed(1)+'%','from '+2**-7+' to '+2**-6,'2^(16 − 23) = '+(2**-7).toFixed(4),'off by up to '+(2**-8).toFixed(3));
+    assert.equal((.1+.2-.3)/2**-54,1);
+    // In float32 the same comparison passes. A step of 1 is a tie at 2^24. An integer lasts longer, but not forever.
+    assert(.1+.2!==.3&&f(f(.1)+f(.2))===f(.3));assert.equal(1+8+23,32);
+    says(file,'after 2³² ms, which is '+(2**32/864e5).toFixed(1)+' days');assert(2**64/864e5/365.25>2e6);
+    {
+        const slow=f(.01);let shown=0,k=0;for(;;){const next=f(shown+slow);if(next===shown)break;shown=next;k++}
+        assert(lesson(26).includes('= '+c(shown)+' s. It then shows '+(shown/3600).toFixed(1)+' hours, but only '+(k/3.6e5).toFixed(1)+' hours have passed'));
+    }assert.equal(2**-7,.0078125);assert(.001/2**-9>.5&&.001/2**-8<.5);
+    assert(Math.abs(1.000001-f(1.000001))>4.5e-8&&Math.abs(1.000001-f(1.000001))<5.5e-8,'5 parts in 100 million');
+    // Six decimal digits survive in float32. Nine are enough to write any stored value, and eight are not.
+    let eight=0;
+    for(let i=0;i<20000;i++){
+        const six=Number((1+i*8.999/20000).toPrecision(6))*10**(i%30-15),kept=f(Number(six.toPrecision(6)));
+        assert.equal(Number(kept.toPrecision(6)),Number(six.toPrecision(6)));
+        assert.equal(f(Number(kept.toPrecision(9))),kept);
+        const near=f(1000+i*2**-13);if(f(Number(near.toPrecision(8)))!==near)eight++;
+    }
+    assert(eight>0,'eight digits are not enough');
+    const error=p=>{const q=.1*2**(p+3),up=Math.round(q);return Math.round((up-q)*10)/10};
+    assert.deepEqual([8,9,10,11,12,13,14,15].map(error),[.2,.4,-.2,-.4,.2,.4,-.2,-.4]);
+    assert((.1).toString(2).startsWith('0.000110011001100'));
+}
+// The tables and equations of 32-27: every cell of the flow table, both codes and two presses.
+{
+    const file='lessons/module-32/lesson-27.html',goes={A:'AB',B:'CB',C:'CD',D:'AD'},lamp={A:0,B:1,C:1,D:0},poor={A:'00',B:'01',C:'10',D:'11'},good={A:'00',B:'01',C:'11',D:'10'};
+    const or=(...terms)=>terms.some(Boolean)?1:0,Y=(x,y2,y1,cover=true)=>[or(!x&&y1,x&&y2,cover&&y2&&y1),or(x&&!y2,!x&&y1,cover&&!y2&&y1)];
+    const differ=(a,b)=>[...a].filter((bit,i)=>bit!==b[i]).length;
+    for(const s of 'ABCD'){
+        says(file,s+goes[s]+lamp[s]);
+        for(const x of [0,1])for(const cover of [true,false])assert.equal(Y(x,...[...good[s]].map(Number),cover).join(''),good[goes[s][x]],s+x);
+        assert.equal(Number(good[s][1]),lamp[s],'z = y1');
+        assert([0,1].some(x=>goes[s][x]===s),'no stable cell');
+    }
+    for(const [a,b] of ['AB','BC','CD','DA']){const bits=(from,to)=>{const n=differ(from,to);return from+' to '+to+', '+n+(n>1?' bits':' bit')};says(file,a+' to '+b+bits(poor[a],poor[b])+bits(good[a],good[b]))}
+    assert.equal(['AB','BC','CD','DA'].filter(([a,b])=>differ(poor[a],poor[b])>1).length,2);says(file,'It has two races');
+    // With the button released, two states are stable, one with the lamp off and one with it on.
+    assert.deepEqual([...'ABCD'].filter(s=>goes[s][0]===s).map(s=>s+lamp[s]),['A0','C1']);
+    says(file,'With the button released, both A and C are stable');
+    // One change of x and three changes end in different states, so the table holds an essential hazard whatever the code is.
+    for(const s of 'ABCD')for(const x of [0,1])if(goes[s][x]===s){const walk=n=>{let at=s,v=x;for(let k=0;k<n;k++)at=goes[at][v^=1];return at};assert.notEqual(walk(1),walk(3))}
+    // The drawn gates compute the same: follow each picture from its named inputs to its output, for all 8 inputs.
+    {
+        const {render}=require('./test-diagram-geometry'),{netsOf,partsOf}=require('./drawn-circuit'),page=render(file,undefined,true);
+        const drawn=(id,name,known)=>{
+            const figure=page.figures.get(id),net=netsOf(figure),level=new Map(),parts=partsOf(figure).map(p=>({...p,on:Object.fromEntries(Object.entries(p.terminals).map(([pin,at])=>[pin,net(at)]))}));
+            assert(parts.every(p=>Object.values(p.on).every(n=>n!==null)),id+' has an open pin');
+            const gates=parts.filter(p=>p.key!=='port'),driven=new Set(gates.map(p=>p.on.y)),ends=parts.filter(p=>p.key==='port');
+            for(const p of ends){const [n]=Object.values(p.on);if(!driven.has(n)){assert(p.label in known,id+' '+p.label);assert(!level.has(n),id+' joins two inputs');level.set(n,known[p.label])}}
+            for(let k=0;k<gates.length;k++)for(const p of gates){
+                const a=level.get(p.on.a),b=level.get(p.on.b);
+                if(p.key==='not_gate'){if(a!==undefined)level.set(p.on.y,1-a)}
+                else if(a!==undefined&&b!==undefined)level.set(p.on.y,p.key==='and_gate'?a&b:a|b);
+            }
+            // Each AND gate carries the name of its two inputs.
+            for(const p of gates.filter(p=>p.key==='and_gate'))assert.equal(p.label.replace('cover ',''),['a','b'].map(pin=>ends.find(e=>Object.values(e.on)[0]===p.on[pin]).label).join('·'));
+            const out=ends.find(p=>p.label===name&&driven.has(Object.values(p.on)[0]));assert(out,id+' '+name);return level.get(Object.values(out.on)[0]);
+        };
+        for(const x of [0,1])for(const y2 of [0,1])for(const y1 of [0,1]){
+            const known={x,y2,y1,'x′':1-x,'y2′':1-y2},[Y2,Y1]=Y(x,y2,y1);
+            assert.deepEqual([drawn('study-32-27-gates2','Y2',known),drawn('study-32-27-gates1','Y1',known)],[Y2,Y1],[x,y2,y1].join());
+            assert.deepEqual([drawn('study-32-27-gates2','x′',known),drawn('study-32-27-gates1','y2′',known)],[1-x,1-y2]);
+        }
+        // The table with the codes in it.
+        for(const s of 'ABCD')says(file,s+', '+good[s]+good[goes[s][0]]+good[goes[s][1]]);
+    }
+    // Two latches that take turns, once the cover terms are gone.
+    for(const y2 of [0,1])for(const y1 of [0,1]){assert.deepEqual(Y(1,y2,y1,false),[y2,1-y2]);assert.deepEqual(Y(0,y2,y1,false),[y1,y1])}
+    let state='A';const seen=[1,0,1,0].map(x=>state=goes[state][x]);
+    says(file,'goes to '+seen.join(', ').replace(/, (\w)$/,' and $1')+', and the lamp shows '+seen.map(s=>lamp[s]).join(', ').replace(/, (\w)$/,' and $1'),'Y2 = (0 and 1) or (1 and 1) or (1 and 1) = '+Y(1,1,1)[0],'Y1 = (1 and 0) or (0 and 1) or (0 and 1) = '+Y(1,1,1)[1],'The other '+(4*2-1)+' cells agree too');
+    // An essential hazard: x rises in state A, and the part that makes x′ is slow. The circuit runs past B.
+    let y=[0,0];for(let k=0;k<4;k++){const slow=1;y=[or(slow&&y[1],y[0],y[0]&&y[1]),or(!y[0],slow&&y[1],!y[0]&&y[1])]}
+    assert.notEqual(y.join(''),good.B);
+    const source=lesson(27);
+    for(const code of ['A = 00, B = 01, C = 11 and D = 10','P = 00, Q = 01 and R = 11'])assert(source.includes(code));
+}
 // The smallest MC/DC set has one test more than there are conditions. Try every smaller set for 2 to 4 conditions.
 {
     const every=n=>Array.from({length:2**n},(_,i)=>Array.from({length:n},(_,b)=>Boolean(i>>b&1)));

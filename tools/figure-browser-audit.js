@@ -165,6 +165,30 @@ function inspect() {
     return {checked, problems, canvasLabels, title:root.querySelector('h1,h2,h3')?.textContent.slice(0,46)};
 }
 
+/** Bring each row of step buttons to the lower edge of the window. The round next-lesson button must make room, and come back later. */
+async function coveredSteps() {
+    const pane = document.getElementById('content'), fab = document.getElementById('next-lesson-fab'), problems = [];
+    const bars = [...document.querySelectorAll('.lesson-content .ga-step-bar')];
+    const shown = () => !fab.hidden && getComputedStyle(fab).visibility !== 'hidden';
+    const settle = () => new Promise(done => setTimeout(() => requestAnimationFrame(() => setTimeout(done, 30)), 60));
+    const inView = e => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };
+    for (const bar of bars) {
+        const name = bar.closest('[id]').id;
+        pane.scrollBy({top:bar.getBoundingClientRect().bottom - innerHeight + 24,behavior:'instant'});
+        await settle();
+        if (!inView(bar)) problems.push([name,'steps out of reach']);
+        const f = fab.getBoundingClientRect();
+        for (const b of bar.querySelectorAll('button')) {
+            const r = b.getBoundingClientRect();
+            if (shown() && f.left < r.right && f.right > r.left && f.top < r.bottom && f.bottom > r.top) problems.push([name,'covered button',b.textContent]);
+        }
+        pane.scrollTo({top:0,behavior:'instant'});
+        await settle();
+        if (!fab.hidden && !shown() && ![...document.querySelectorAll('[data-clear-navigation]')].some(inView)) problems.push([name,'next lesson gone']);
+    }
+    return problems;
+}
+
 async function run(browser, results) {
     const page = await browser.newPage({viewport:{width:1043,height:844}, serviceWorkers:'block'});
     await page.addInitScript(watchCanvasLabels);
@@ -200,7 +224,9 @@ async function run(browser, results) {
             for (const w of [1280,1043,390]) {
                 await page.setViewportSize({width:w,height:844});
                 await page.waitForTimeout(300);
-                results.push({m,l,w,...await page.evaluate(inspect),errors:errors.slice()});
+                const view = await page.evaluate(inspect);
+                view.problems.push(...await page.evaluate(coveredSteps));
+                results.push({m,l,w,...view,errors:errors.slice()});
             }
         } catch(e) {
             results.push({m,l,error:e.message.slice(0,160)});

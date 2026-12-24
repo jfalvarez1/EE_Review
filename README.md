@@ -11,7 +11,7 @@ browser's saved course records.
 
 ---
 
-A browser-based study guide for electrical engineering. **32 modules, 491 lessons**, each one
+A browser-based study guide for electrical engineering. **32 modules, 494 lessons**, each one
 short enough to read in a sitting: the concept, the equations that matter, a worked example
 with real numbers, an interactive calculator, and the gotchas that only show up on a bench or
 in the field.
@@ -68,7 +68,7 @@ Three ways, in order of how little you want to install.
 | **Offline, one file** | Download `EE_Review.html` from [Releases](https://github.com/jfalvarez1/EE_Review/releases) and double-click it | a browser |
 | **From a clone** | `launch.bat` / `./launch.sh` | Python |
 
-The **one-file offline edition** is the whole course — all 491 lessons, every interactive,
+The **one-file offline edition** is the whole course — all 494 lessons, every interactive,
 all the maths and the published PDN plots/data — inside a single HTML file. No server, no Python, no internet, no
 install. It runs from a USB stick, and it will keep working for as long as browsers do.
 That is deliberate: a reference you cannot open when the network is down is not much of a

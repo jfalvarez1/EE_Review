@@ -348,6 +348,22 @@ verify(27,[
         assert.equal(result.includes('In step.'),back,'swing at '+load+', '+ms);
         assert.equal(result.includes('Out of step.'),!back);
         return [deg(start),deg(angle),gained,braking,deg(critical),limit,limit-ms];
+    },
+    // 27-39. The currents in the rotor alternate at the slip frequency. Full torque needs 50 rpm, which is 50 × 4 / 120 Hz.
+    (f,load,svg,result)=>{
+        const slipHz=50*4/120*load/100,shaft=120*(f-slipHz)/4,volts=460/60*f;
+        const p=picture(svg),X=rpm=>46+294*rpm/1900,Y=torque=>169-109*torque/100;
+        close(one(p.rects,r=>r.fill===colors.blue,'voltage bar').width/one(p.rects,r=>r.fill==='none','full bar').width,volts/460,'bar');
+        const motor=one(p.lines,l=>l.stroke===colors.blue,'motor'),load1=one(p.lines,l=>'stroke-dasharray' in l,'load'),at=one(p.dots,()=>true,'dot');
+        [[motor.x1,X(30*f)],[motor.y1,Y(0)],[motor.x2,X(30*f-50)],[motor.y2,Y(100)],[load1.y1,Y(load)],[load1.y2,Y(load)],[at.cx,X(shaft)],[at.cy,Y(load)]].forEach(([got,want],i)=>close(got,want,'27-39 shape '+i));
+        // The dot has to lie on the line of the motor.
+        close((at.cx-motor.x1)/(motor.x2-motor.x1),load/100,'dot on the line');
+        const pale=p.lines.filter(l=>l.x1!==l.x2&&l.y1!==l.y2&&l.stroke!==colors.blue);
+        assert.deepEqual(pale.map(l=>Math.round((l.x1-46)*1900/294)/30),[15,30,45,60]);
+        pale.forEach((l,i)=>close(one(p.texts,t=>t.text===[15,30,45,60][i]+' Hz','name').x,l.x2,'name of a pale line'));
+        assert(p.texts.some(t=>t.text===volts.toFixed(0)+' V of 460 V')&&p.texts.some(t=>t.text==='The rotor is '+Math.round(30*f-shaft)+' rpm behind the field'));
+        assert(result.includes('puts out '+volts.toFixed(0)+' V')&&(load===0?result.includes('keeps up with the field'):result.includes('the shaft turns at '+Math.round(shaft).toLocaleString('en-US')+' rpm. The slip is '+(100*slipHz/f).toFixed(1)+'%')));
+        return [volts,30*f,shaft,100*slipHz/f];
     }
 ],25);
 // 13-16. Integrate the output voltage over half a cycle.
@@ -421,6 +437,16 @@ verify(13,[
     says('lessons/module-27/lesson-37.html','which falls from '+c(speed(240,40))+' to '+c(speed(60,40))+' rpm','falls from '+240/0.4+' to '+60/0.4+' A','turns at '+c(speed(240,0))+' rpm','240 − 80 × 0.4 = '+(240-80*0.4)+' V','208 / 0.5 = '+208/0.5+' rad/s','416 × 60 / (2π) = '+c(speed(240,40))+' rpm',
         'which is '+(600/80).toFixed(1)+' times the running current','Here both are '+(40*416/1000).toFixed(1)+' kW','240 × 80 = '+(240*80/1000).toFixed(1)+' kW','the other '+(80*80*0.4/1000).toFixed(1)+' kW','240/150 − 0.4 = '+(240/150-0.4).toFixed(1)+' Ω');
     answers('lessons/module-27/lesson-37.html',(120-110)/0.25,1500*(240-2*50*0.4)/(240-50*0.4));
+}
+// Numbers in the text of 27-39.
+{
+    const file='lessons/module-27/lesson-39.html',ratio=(460/60).toFixed(2),behind=1800-1750,c=x=>Math.round(x).toLocaleString('en-US'),field=f=>120*f/4;
+    answers(file,460*45/60,field(25)-behind);
+    says(file,'460 / 60 = '+ratio+' V per hertz',ratio+' × 45 = '+c(460*45/60)+' V','The field turns at '+c(field(30))+' rpm and the shaft at '+c(field(30)-behind)+' rpm','has doubled to '+(100*behind/field(30)).toFixed(1)+'%','a slip of '+(100*behind/1800).toFixed(1)+'%',
+        'At 10 Hz the lab shows '+c(field(10)-behind)+' rpm and a slip of '+(100*behind/field(10)).toFixed(1)+'%','At 10 Hz it shows the '+c(460*10/60)+' V of the plain rule, but the '+behind+' rpm hold','120 × 45 / 4 = '+c(field(45))+' rpm',c(field(45))+' − 50 = '+c(field(45)-behind)+' rpm','turns at '+c(field(45)-behind/2)+' rpm','At '+c(460*30/60)+' V the field is as strong',
+        '0.8³ = '+(100*.8**3).toFixed(0)+'% of the power, about '+(40*.8**3).toFixed(1)+' kW','one eighth of the power, '+100*.5**3+'%','At 90 Hz it is down to '+(100*60/90).toFixed(0)+'%','here '+(field(30)-860)+' rpm');
+    const text=require('node:fs').readFileSync(file,'utf8');
+    for(const line of ['you get '+c(field(25)*(1-behind/1800))+' rpm','is now 50 / 750 = '+(100*behind/field(25)).toFixed(1)+'%','you get '+c(460/.75)+' V','keep the slip of '+(100*behind/1800).toFixed(2)+'%'])assert(text.includes(line),line);
 }
 // Numbers in the text of 27-38.
 {

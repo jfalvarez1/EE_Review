@@ -195,6 +195,7 @@
         const frame = make('div', 'ga-steps'), pic = make('div', 'ga-step-picture'), bar = make('div', 'ga-step-bar'), say = make('div', 'ga-step-text');
         const back = make('button', 'ga-step-button', 'Back'), next = make('button', 'ga-step-button ga-step-next', 'Next'), where = make('span', 'ga-step-count');
         back.type = next.type = 'button';
+        bar.setAttribute('data-clear-navigation', '');   // the round next-lesson button makes room for this row
         say.setAttribute('aria-live', 'polite');
         let at = 0;
         function show(i) {

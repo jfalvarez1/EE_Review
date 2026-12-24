@@ -12,7 +12,8 @@
  *
  * fixtures/circuit-connections.json holds the parts of every drawn circuit, with
  * their types, and which pins share a wire. A wire that ends on a chip block is
- * recorded with the pin name printed nearest to it. The record says what was
+ * recorded with the pin name printed nearest to it. Two parts whose pins touch are
+ * connected, also where no wire is drawn between them. The record says what was
  * drawn when somebody last looked. It does not say that the circuit is right.
  *
  *   node tools/test-circuit-connections.js
@@ -66,10 +67,16 @@ function blockPins(figure) {
     return out;
 }
 
-/** The figure with each busbar added as a wire between its two ends. A feeder may land anywhere on the bar. */
+/** Pins of two different parts that touch, as pairs of { i, at }, where i is the number of the part. */
+function touching(figure) {
+    const pins = partsOf(figure).flatMap((p, i) => Object.values(p.terminals || {}).map(at => ({ i, at })));
+    return pins.flatMap((a, k) => pins.slice(k + 1).filter(b => a.i !== b.i && Math.hypot(a.at.x - b.at.x, a.at.y - b.at.y) <= 1.5).map(b => [a, b]));
+}
+/** The figure with each busbar added as a wire between its two ends, and a short wire where two parts touch. A feeder may land anywhere on the bar. */
 function withBars(figure) {
     const bars = partsOf(figure).filter(p => p.type === 'busbar').map(({ terminals: { a, b } }) => [[a.x, a.y], [b.x, b.y]]);
-    return bars.length ? { ...figure, spec: { ...figure.spec, wires: [...figure.spec.wires, ...bars] } } : figure;
+    const joints = touching(figure).map(pair => pair.map(({ at }) => [at.x, at.y]));
+    return bars.length + joints.length ? { ...figure, spec: { ...figure.spec, wires: [...figure.spec.wires, ...bars, ...joints] } } : figure;
 }
 
 /** What a drawing connects, as two lines of text, and any pin name that two nets share. */
@@ -139,7 +146,7 @@ if (failures.length) {
 
 // The record has to notice each kind of fault, in every drawing where it can happen.
 const same = (name, spec) => { const r = record({ ...figures.get(name), spec }); return r.parts === on[name].parts && r.nets === on[name].nets && !r.clash.length; };
-const tried = { 'one-way parts turned round': 0, 'transistors of the other type': 0, 'amplifier inputs swapped': 0, 'chip pin names exchanged': 0, 'feeders taken off a busbar': 0 };
+const tried = { 'one-way parts turned round': 0, 'transistors of the other type': 0, 'amplifier inputs swapped': 0, 'chip pin names exchanged': 0, 'feeders taken off a busbar': 0, 'touching parts pulled apart': 0 };
 const OTHER = { nmos: 'pmos', pmos: 'nmos', npn: 'pnp', pnp: 'npn' };
 for (const [name, figure] of figures) {
     const spec = figure.spec;
@@ -152,6 +159,8 @@ for (const [name, figure] of figures) {
         const q = last ? w.at(-2) : w[1], far = Math.hypot(q[0] - p[0], q[1] - p[1]), back = p.map((v, i) => v + (q[i] - v) * Math.min(12, far / 2) / far);
         change('feeders taken off a busbar', { ...spec, wires: spec.wires.map((o, i) => i !== k ? o : last ? [...o.slice(0, -1), back] : [back, ...o.slice(1)]) });
     }));
+    // Move one of two touching parts away. Where a wire also runs to that point, the wire end tells the same story.
+    for (const [, { i }] of touching(figure)) change('touching parts pulled apart', { ...spec, parts: spec.parts.map((o, k) => k === i ? { ...o, x: o.x + 9, y: o.y + 9 } : o) });
     spec.parts.forEach((p, i) => {
         const swap = q => ({ ...spec, parts: spec.parts.map((o, k) => k === i ? { ...o, ...q } : o) });
         if (/^(diode|schottky|led|zener|photodiode)$/.test(p.key)) change('one-way parts turned round', swap({ rotate: ((p.rotate || 0) + 180) % 360 }));

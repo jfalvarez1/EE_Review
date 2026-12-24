@@ -251,7 +251,34 @@ const expected = {
     inspect:(()=>{let left=90,n=0;while(left>0){left-=20;n++}return n})(), access:[[0,55],[15,55],[45,30]].map(([start,delay])=>start+delay).sort((a,b)=>a-b).at(-1),
     race:[0b00,0b01,0b10,0b11].filter((code,i,all)=>{const change=code^all[(i+1)%4];return change===3}).length,
     assert:[1,3,2,4,3,5].filter(cycles=>cycles<1||cycles>3).length, steer:.016/(1/50+1/50)*1000,
-    uplink:(()=>{let n=1;while(6*48/(10*n)>12)n++;return n})(), bench:[64,128,256,512,1024,1280,1518].length*8*60/60
+    uplink:(()=>{let n=1;while(6*48/(10*n)>12)n++;return n})(), bench:[64,128,256,512,1024,1280,1518].length*8*60/60,
+    // Two cables in parallel: the current divider. Then the slope of the potential from small steps in three directions.
+    lagrange:100*(1/.2)/(1/.2+1/.3), gradient:(()=>{const V=(x,y,z)=>3*x*x-2*y*z,h=1e-5,at=[1,2,1];return Math.hypot(...[0,1,2].map(i=>{const [up,down]=[h,-h].map(d=>V(...at.map((v,k)=>k===i?v+d:v)));return (up-down)/(2*h)}))})(),
+    // Machine A plus the extra step to machine B, paid back year by year.
+    exclusive:[[-10000,4500],[-10000,4200]].reduce((sum,[price,saving])=>sum+price+[1,2,3].reduce((s,year)=>s+saving/1.1**year,0),0)/1000,
+    expand:18e-6*30e-3*100*1e6-6.7e-6*30e-3*100*1e6, reflect:480/((120/6)/(480/120)),
+    recurse:(()=>{let calls=0;const f=n=>{calls++;return n<=1?1:f(n-1)+f(n-2)};assert.equal(f(5),8);return calls})(),
+    bounds:Array.from({length:301},(_,i)=>i-100).filter(t=>t>=-40&&t<=125).length,
+    // L of the source and C of the bank, at 12.47 kV.
+    surge:1/(2*Math.PI*Math.sqrt(12470**2/(2*Math.PI*60*200e6)*2e6/(2*Math.PI*60*12470**2))),
+    // Peak voltage of one phase over the impedance of the ringing circuit, √(L/C).
+    inrush:12470*Math.sqrt(2/3)*Math.sqrt(2e6/(2*Math.PI*60*12470**2)/(12470**2/(2*Math.PI*60*200e6)))/1000,
+    // Take the charge out in small steps and add up the work.
+    ultracap:(()=>{let work=0;const n=1000,dv=62.5/n;for(let k=0;k<n;k++)work+=64*dv*(125-(k+.5)*dv);return work/1000})(),
+    duration:(()=>{let low=0,high=1000;for(let k=0;k<60;k++){const put=(low+high)/2;if(put*.82<200)low=put;else high=put}return low})(),
+    gases:([150,130,2,60,70,400,3000].reduce((a,b)=>a+b)-3000-662)/30, xsync:480/(Math.sqrt(3)*55),
+    taps:(()=>{let volts=117,steps=0;while(volts<122-2/2){volts+=120*.10/16;steps++}return steps})(),
+    tdd:Math.hypot(...[24,16,10,6].map(amps=>100*amps/400)),
+    tiers:(()=>{const trip=(amps,pickup,dial)=>dial*(19.61/((amps/pickup)**2-1)+.491);return Math.min(trip(3000,400,1.1)-trip(3000,200,1),trip(6000,800,1.2)-trip(6000,400,1.1))})(),
+    uncert:2*Math.hypot(.10/2,.12/Math.sqrt(3),.05),
+    // Every pattern of both families with its own cutoff frequency.
+    modes:[0,1,2,3,4].flatMap(m=>[0,1,2,3,4].flatMap(n=>[m+n>0,m>0&&n>0].filter(Boolean).map(()=>1.5e8*Math.hypot(m/.02286,n/.01016)))).filter(f=>f<15e9).length,
+    stacked:['r0','r1','r2','r3','r12','LR','PC','xPSR'].indexOf('PC')*4,
+    // The rows of the function table for the highest active input.
+    encode:parseInt({7:'000',6:'001',5:'010',4:'011',3:'100',2:'101',1:'110',0:'111'}[Math.max(2,5)],2),
+    // V from the two carries around the top bit.
+    flags:(()=>{const sum=0x70+0x50,low=sum&255,carry=sum>>8,into=(0x70&127)+(0x50&127)>>7;return (low>>7)*8+(low===0?4:0)+carry*2+(into^carry)})(),
+    fmax:1/8.45e-9/1e6, derate:4*5-(85-4*18), shake:4*1e3/100+4*1e3/40
 };
 // Wrong ways that the solutions warn about must not pass.
 for(const [id,...wrong] of [['sds',2,4,7,11],['cash',15,12.82],['range',60,54.3,17.1],['tunnel',.6,2.78],['depend',1,3],['zmix',110,58.3,50],['settle',6.7,8],['pcm',96,64,1536],
@@ -261,7 +288,10 @@ for(const [id,...wrong] of [['sds',2,4,7,11],['cash',15,12.82],['range',60,54.3,
     ['invq',20,128.1,80],['ttr',0.24,0.5,8],['windres',1545,504.5,412],['mixdrop',6.2,2.2,3.5],['flow',88,93.9,100],['qlim',20,2.9,17.1],['fuse',2,3,5],['grade',0.59,0.65,0.61],
     ['acnode',3.33,6.32,2],['repair',35,35.04,5.8],['decim',8,48],['polar',0.62,6.02,0.75],['guide',7.5,1.88],['routh',14,8,6],['psk',36,22.5,31.5],['fade',10,90.5],['aloha',60.7,18.4,36.8],
     ['waves',40,4000,410],['queue',1,7.33,0.01],['bcd',71,74],['quorum',4,2],['tagbits',10,22,26],['block',2,3,10],['mask',12,150,162,110],['mbr',2,4.3,1.1],['modules',132,48,16],
-    ['inspect',4,4.5,9],['access',55,70,140],['race',0,1,3,4],['assert',4,1],['steer',800,1600],['uplink',2,2.4,4],['bench',8,7]])
+    ['inspect',4,4.5,9],['access',55,70,140],['race',0,1,3,4],['assert',4,1],['steer',800,1600],['uplink',2,2.4,4],['bench',8,7],
+    ['lagrange',40,50,1200,24],['gradient',0,6,12],['exclusive',1.19,2.83,6.10,0.44],['expand',54,20.1,74.1,0.0339,16.9],['reflect',24,0.375,1.5,6],['recurse',8,5,6,14,32],['bounds',165,164,85],
+    ['surge',6000,60,10,6],['inrush',0.93,0.13,13.1,9.26],['ultracap',500,125,250],['duration',164,236,4,43.9],['gases',105,27.1,22.1],['xsync',8.73,15.12,2.91],['taps',5,7,8,4],['tdd',15.6,14,30],
+    ['tiers',0.38,0.06,1.46,0.3],['uncert',0.27,0.1,0.33,0.16,0.14,0.18],['modes',1,2,5,4],['stacked',6,28,20,32],['encode',5,7,0,3],['flags',8,1,11,3,10],['fmax',125,132.5,2222.2],['derate',13,20,23],['shake',70,35,100]])
     for(const value of wrong)assert.equal(model.starterResult(id,String(value))[0],'retry',id+' accepts '+value);
 {
     const codes=Array.from({length:16},(_,i)=>i^(i>>1));
@@ -270,6 +300,65 @@ for(const [id,...wrong] of [['sds',2,4,7,11],['cash',15,12.82],['range',60,54.3,
     assert.deepEqual([11+4+2+1,6+4+1+1,5+2+1+1],[18,12,9]);
 }
 assert.equal([...'R = 4.7 kΩ ±5%'].length,14);
+// Side numbers in the solutions of the problems from lagrange to shake.
+{
+    const holds=(id,...lines)=>{for(const line of lines)assert(drills[id][6].includes(line),id+' does not say: '+line)},c=x=>Math.round(x).toLocaleString('en-US');
+    const loss=i=>c(.2*i*i+.3*(100-i)**2),worth=(price,saving)=>-price+[1,2,3].reduce((s,y)=>s+saving/1.1**y,0);
+    holds('lagrange','= '+loss(60)+' W','would lose '+loss(50)+' W','it is '+loss(40)+' W','It is '+(.4*60).toFixed(0)+' W per ampere','their voltage of '+(.2*60).toFixed(0)+' V');
+    const rate=(price,saving)=>{let low=0,high=1;for(let k=0;k<60;k++){const r=(low+high)/2;if([1,2,3].reduce((s,y)=>s+saving/(1+r)**y,0)>price)low=r;else high=r}return (100*low).toFixed(1)};
+    holds('exclusive','= '+worth(0,1).toFixed(4)+' dollars','= $'+c(worth(10000,4500)),'= $'+c(worth(20000,8700)),'It is '+rate(10000,4500)+'% for A and '+rate(20000,8700)+'% for B','= $'+c(worth(10000,4200)));
+    holds('expand','grows by '+(18*3).toFixed(1)+' µm and the part by '+(6.7*3).toFixed(1)+' µm','would leave '+((12-6.7)*3).toFixed(1)+' µm','half of this, about '+(11.3*3/2).toFixed(0)+' µm');
+    const amps=kVA=>kVA/(Math.sqrt(3)*12.47);
+    holds('inrush','= '+amps(2000).toFixed(1)+' A','= '+c(Math.round(amps(200000)/10)*10)+' A','= '+c(Math.sqrt(amps(2000)*amps(200000)))+' A','= '+c(Math.SQRT2*amps(2000))+' A','is '+Math.sqrt(100)+' times the normal one','Here the peak is '+(Math.SQRT2*Math.sqrt(amps(2000)*amps(200000))/amps(2000)).toFixed(0)+' times the rated current');
+    // The circuit of one phase, stepped in time: an empty bank gives the formula, the opposite charge gives twice as much.
+    {
+        const w=2*Math.PI*60,L=12470**2/(w*200e6),C=2e6/(w*12470**2),top=12470*Math.sqrt(2/3),first=start=>{let v=start*top,i=0,most=0;const dt=1e-7;for(let t=0;t<1e-3;t+=dt){i+=dt*(top*Math.cos(w*t)-v)/L;v+=dt*i/C;most=Math.max(most,i)}return most};
+        assert(Math.abs(first(0)/1310-1)<.02&&Math.abs(first(-1)/first(0)-2)<.02);holds('inrush','can be up to twice as high');assert(drills.inrush[1].includes('The bank is empty.'));
+    }
+    holds('ultracap','is '+(375/3600).toFixed(3)+' kWh','about '+Math.round(200000/(375/3600)/1e6)+' million times');
+    holds('duration','= '+(200/.82).toFixed(1)+' MWh','The other '+(200/.82-200).toFixed(1)+' MWh','you get '+200*.82+' MWh');
+    holds('gases','= '+(150+130+2+60+70+400)+' ppm','you would get '+(812+3000-662)/30+' ppm per day','these three are '+(150+400+130)+' of the 812 ppm');assert(812>=721&&812<=1920);
+    holds('xsync','= '+(480/Math.sqrt(3)).toFixed(1)+' V','get '+(480/55).toFixed(2)+' Ω');
+    holds('taps','= '+(4/.75).toFixed(2),'give '+(117+5*.75)+' V','gives '+(117+6*.75).toFixed(1)+' V',(10/16).toFixed(3)+'% each');assert.equal(Math.ceil((122-117)/.75),7);
+    holds('tdd','= '+(24**2+16**2+10**2+6**2)+'.','root is '+Math.sqrt(968).toFixed(1)+' A','is '+12000/400+' times','values of '+[24,16,10,6].map(a=>(a/4).toFixed(1)+'%').join(', ').replace(/, ([^,]*)$/,' and $1'),'distortion of '+(100*Math.sqrt(968)/200).toFixed(1)+'%');
+    assert([[24,7],[16,7],[10,3.5],[6,3.5]].every(([amps,most])=>amps/4<=most));
+    const curve=(M,dial)=>dial*(19.61/(M*M-1)+.491);
+    holds('tiers','so M² − 1 = '+(15**2-1)+'.','so M² − 1 = '+(7.5**2-1)+'.','= '+3000/800+', so M² − 1 = '+((3000/800)**2-1).toFixed(2)+'.','× '+curve(7.5,1).toFixed(3)+' = ','= '+curve(15,1).toFixed(3)+' s','= '+curve(7.5,1.1).toFixed(3)+' s','= '+curve(15,1.1).toFixed(3)+' s','= '+curve(7.5,1.2).toFixed(3)+' s','The gap is '+(curve(7.5,1.2)-curve(15,1.1)).toFixed(2)+' s','and get '+(curve(15,1.1)-curve(15,1)).toFixed(2)+' s','= '+curve(3000/800,1.2).toFixed(2)+' s','about 0.25 to 0.40 s');
+    // Both gaps lie inside the range of lesson 27-7, and each is smallest at the largest current.
+    {
+        const gap=(amps,down,up)=>curve(amps/up[0],up[1])-curve(amps/down[0],down[1]),A=[200,1],B=[400,1.1],C=[800,1.2];
+        for(const [most,down,up] of [[3000,A,B],[6000,B,C]]){const least=gap(most,down,up);assert(least>.25&&least<.4);for(let amps=1.05*up[0];amps<most;amps+=10)assert(gap(amps,down,up)>least)}
+        assert(/0\.25&ndash;0\.40 s/.test(read('lessons/module-27/lesson-07.html')));
+    }
+    holds('uncert','= '+(.12/Math.sqrt(3)).toFixed(3)+' mV','= '+Math.hypot(.05,.12/Math.sqrt(3),.05).toFixed(3)+' mV','Half the drift would give '+(2*Math.hypot(.05,.06/Math.sqrt(3),.05)).toFixed(2)+' mV','Half the scatter would give '+(2*Math.hypot(.05,.12/Math.sqrt(3),.025)).toFixed(2)+' mV');
+    const cutoff=(m,n)=>(1.5e8*Math.hypot(m/.02286,n/.01016)/1e9).toFixed(2);
+    // No pattern beyond the four in the solution starts below 15 GHz.
+    for(let m=0;m<9;m++)for(let n=0;n<9;n++)if(m+n>0&&![[1,0],[2,0],[0,1]].some(([a,b])=>a===m&&b===n))assert(cutoff(m,n)>15);
+    // The handshake is over when A sees the low acknowledge. Without that crossing it would be 120 ns.
+    {
+        const crossings=[25,10,25,10].map(period=>2*period);
+        assert.equal(crossings.reduce((a,b)=>a+b),140);assert(drills.shake[1].includes('complete when A sees that the acknowledge is low again'));assert.equal(model.starterResult('shake',String(140-crossings[3]))[0],'retry');
+        // The heater draws another current than the source, and 480 V over that one would be 24 Ω.
+        assert.equal(480/(120/6),24);assert(drills.reflect[1].includes('so a current flows from the source')&&drills.reflect[1].includes('would draw this same current'));
+        assert(drills.encode[1].endsWith('Which decimal number is that?')&&drills.inrush[1].includes('three-phase')&&drills.recurse[1].includes('does not remember'));
+    }
+    holds('modes','= '+cutoff(1,0)+' GHz','that, '+cutoff(2,0)+' GHz','= '+cutoff(0,1)+' GHz','= '+cutoff(1,1)+' GHz');
+    holds('flags','is '+(0xc0-256+'').replace('-','−'),'is 0x'+(0x70+0x50).toString(16).toUpperCase());
+    holds('fmax','you get '+(1000/(8-.45)).toFixed(1)+' MHz');
+    holds('derate','= '+(23/18).toFixed(2)+', or '+(100*23/18-100).toFixed(0)+'%',90/18===5&&'five times');
+    holds('shake','about '+Math.round(1000/140)+' million words');
+}
+// A solution can have several paragraphs. None is empty, and the page shows each one by itself.
+{
+    const page={examProblems:drills};
+    vm.runInNewContext(source.match(/const examText=[^\r\n]*/)[0].replace('const ','var ')+'\n'+source.match(/const examExternal=[^\r\n]*/)[0].replace('const ','var ')+'\n'+source.match(/function starterProblem\(id\)\{[\s\S]*?\n\}/)[0],page);
+    for(const [id,entry] of Object.entries(drills)){
+        const parts=entry[6].split('\n');
+        assert(parts.every(part=>part===part.trim()&&part.length>20),id);
+        assert.equal((page.starterProblem(id).split('Worked solution</summary>')[1].match(/<p>/g)||[]).length,parts.length,id);
+    }
+    assert(drills.tdd[6].split('\n').length>2);
+}
 assert.deepEqual(Object.keys(drills).sort(),Object.keys(expected).sort());
 for (const [k,answer] of Object.entries(expected)) {
     const [title,question,unit,,tol,hint,solution,sourceName,url] = drills[k];
@@ -286,7 +375,7 @@ assert.equal(model.starterResult('signed','−20')[0],'pass');
 for(const typed of ['35640','35,640','$35,640','$ 35640'])assert.equal(model.starterResult('learn',typed)[0],'pass',typed);
 for(const typed of ['35,64','3,5640','356,40','35,,640',',640','35,640,'])assert.equal(model.starterResult('learn',typed)[0],'empty',typed);
 assert.equal(model.starterResult('learn','35,641')[0],'retry');
-console.log('Verified the four exam maps, 202 objective entries, course targets and 103 practice answers.');
+console.log('Verified the four exam maps, 202 objective entries, course targets and 127 practice answers.');
 
 // Optional end-to-end check in isolated browser contexts. Run with --browser,
 // or --live to verify the deployment. Never touches the reader's profile.

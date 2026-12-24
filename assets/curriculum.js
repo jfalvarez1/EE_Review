@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 32 Modules, 491 Lessons, in teaching order.
+ * 32 Modules, 494 Lessons, in teaching order.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -2784,6 +2784,12 @@ const CURRICULUM = {
                     title: 'How long may a fault last?',
                     description: 'Find the longest fault after which a generator stays in step with the grid',
                     topics: ['Equal-area criterion', 'Critical clearing angle', 'Critical clearing time', 'Inertia constant']
+                },
+                {
+                    id: 39,
+                    title: 'How does a drive change the speed of an AC motor?',
+                    description: 'Change the frequency and the load of a motor on a drive and see the voltage, the speed and the slip',
+                    topics: ['Variable-frequency drive', 'Volts per hertz', 'Slip speed', 'Fan and pump savings']
                 }
             ]
         },
@@ -3204,6 +3210,18 @@ const CURRICULUM = {
                     title: 'How many disks may fail?',
                     description: 'Compare four ways to arrange disks by what they store and how many failures they survive',
                     topics: ['RAID levels', 'Parity', 'Mirrored disks', 'NAS and SAN']
+                },
+                {
+                    id: 26,
+                    title: 'Why is 0.1 + 0.2 not 0.3?',
+                    description: 'Store a number with a few bits and see the nearest value, the gap to its neighbors and the error',
+                    topics: ['Floating point', 'Rounding error', 'Gap between neighbors', 'Lost additions']
+                },
+                {
+                    id: 27,
+                    title: 'How do you build a toggle without a clock?',
+                    description: 'Follow one complete design of a circuit without a clock and see what a poor choice of state codes does',
+                    topics: ['Asynchronous design', 'Flow table', 'State codes and races', 'Hazard cover']
                 }
             ]
         }
@@ -3846,7 +3864,6 @@ const Router = {
                 lessonHtml += this.renderLessonNav(module, lesson);
 
                 content.innerHTML = lessonHtml;
-                this.clearLessonFigures(content);
                 this.scrollToTop();
 
                 // Execute any scripts in the loaded content.
@@ -3945,6 +3962,9 @@ const Router = {
                 if (Number(module.id) === 27 && window.GridArt && window.ComponentModels) GridArt.installSymbolGuide(content);
                 if (window.Checkpoints) window.Checkpoints.scan(content);
                 if (window.ResponseLabs) window.ResponseLabs.mount(content, module.id, lesson.id);
+
+                // After the scripts, because they build the step figures.
+                this.clearLessonFigures(content);
 
                 // Normalize manual SVG schematics (supply rails, etc.)
                 if (window.SchematicNormalizer) {
