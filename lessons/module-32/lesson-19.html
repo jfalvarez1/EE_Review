@@ -1,0 +1,121 @@
+<div class="lesson-content" data-module="32" data-lesson="19">
+    <div class="card">
+        <h2>How does a program talk to a device?</h2>
+        <p>Your program wants the next message from the network. It never touches the network chip. It asks the <strong>operating system</strong>, the program that runs all the others and owns the hardware. Inside the operating system, a <strong>driver</strong> knows this one kind of chip. A driver turns a general request, such as read, into the exact steps that the chip needs.</p>
+        <p>The network brings data in small blocks, called <strong>packets</strong>. When one arrives, the chip sends an <strong>interrupt</strong>. This is a signal that makes the processor stop its work and run a short piece of the driver. Stopping and going back takes time. With many packets, that time can fill a whole processor core. A core is the part of a processor that runs a program. So good drivers handle several packets for each interrupt.</p>
+        <section class="response-lab" data-clear-navigation aria-label="Change the number of packets per second and the packets handled per interrupt, and read how busy the processor core is">
+            <div class="lab-header">Calculated example · The cost of interrupts<button type="button" id="study-32-19-reset">Reset</button></div>
+            <ul>
+                <li><strong>Gray dashed line:</strong> one interrupt for every packet.</li>
+                <li><strong>Blue line:</strong> your number of packets for each interrupt. At 1 it covers the gray line.</li>
+                <li><strong>Gold dashed line:</strong> 100%. Above it, one core cannot keep up and packets are lost.</li>
+                <li><strong>Green dot:</strong> your packet rate and the core time that it takes. Core time is the share of each second in which the packets keep the core busy.</li>
+            </ul>
+            <div class="lab-drawing" id="study-32-19-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-32-19-a">Packets per second (thousands)</label><output class="range-value" id="study-32-19-a-val" for="study-32-19-a">100</output>
+                    <input type="range" id="study-32-19-a" min="10" max="200" step="10" value="100"></div>
+                <div><label for="study-32-19-b">Packets handled per interrupt</label><output class="range-value" id="study-32-19-b-val" for="study-32-19-b">8</output>
+                    <input type="range" id="study-32-19-b" min="1" max="32" step="1" value="8"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-32-19-result"></p>
+            <p>In this example, each interrupt costs 4 µs (millionths of a second) and each packet needs 2 µs of work. The interrupt comes when the group is full, so the first packet of a group waits for the others.</p>
+            <p><strong>Try it.</strong> Set 1 packet per interrupt. How busy is the core now? Then raise the rate to 200 thousand packets per second.</p>
+            <details><summary>Check your prediction</summary><p>At 100 thousand packets per second, the core goes from 25% busy to 60%. At 200 thousand it would need 120% of its time, which does not exist. Packets are lost although each one needs only 2 µs of work. With 8 packets per interrupt, the same 200 thousand take 50%.</p></details>
+            <details><summary>What does the grouping cost?</summary><p>Time. At only 10 thousand packets per second, a packet comes every 0.1 ms. With 32 packets per interrupt, the first one waits for 31 others, so it waits 31 × 0.1 = 3.1 ms. Real chips therefore also send the interrupt when a short time limit has passed, even if the group is not full.</p></details>
+        </section>
+    </div>
+    <div class="card">
+        <h3>Calculate how busy the core is</h3>
+        <p>Let r be the packets per second, t<sub>p</sub> the time for one packet, t<sub>i</sub> the time for one interrupt and N the packets handled per interrupt.</p>
+        <p class="mono">core time = r × (t<sub>p</sub> + t<sub>i</sub> / N)</p>
+        <p>For 100,000 packets per second and N = 8: 100,000 × (2 + 4 / 8) µs = 0.25 s in every second, or <strong>25%</strong>. The first packet of a group waits for N − 1 others:</p>
+        <p class="mono">wait = (N − 1) / r = 7 / 100,000 = 70 µs</p>
+        <p><strong>Holds when</strong> packets arrive evenly and the two times are measured on your own system. Real packets come in bursts, so test with a burst as well.</p>
+        <p>Network drivers in Linux, a widely used operating system, go one step further. The first packet causes an interrupt. The driver then turns the interrupt of the chip off and collects packets until none is left. Only then does it turn the interrupt on again. Checking again and again in this way is called <strong>polling</strong>. At a low rate, you get a quick answer. At a high rate, there are almost no interrupts.</p>
+    </div>
+    <div class="card">
+        <h3>What happens during one read</h3>
+        <p>A program on Linux opens most devices like a file and reads from them. This is the usual path when it asks for data, for example from a disk:</p>
+        <table><thead><tr><th>Step</th><th>Who</th><th>What</th></tr></thead>
+            <tbody><tr><td>1</td><td>Program</td><td>Calls read, a function of the operating system, and waits. Such a request is a <strong>call</strong>.</td></tr>
+            <tr><td>2</td><td>Operating system</td><td>Finds the driver that belongs to this device.</td></tr>
+            <tr><td>3</td><td>Driver</td><td>Tells the device what to do. Lets other programs run in the meantime.</td></tr>
+            <tr><td>4</td><td>Device</td><td>Puts the data into memory and sends an interrupt.</td></tr>
+            <tr><td>5</td><td>Interrupt handler</td><td>Checks that the interrupt came from its device, tells the device that the interrupt was seen, and asks for the rest of the work to be done.</td></tr>
+            <tr><td>6</td><td>Operating system</td><td>Wakes the waiting call. The call copies the data to the program and returns.</td></tr></tbody></table>
+        <p>Some devices send data without being asked. A serial port and a network chip do this. The driver then stores the data until a program reads it. A program reaches the network through a <strong>socket</strong>, a connection that the operating system gives it, and not by opening a file.</p>
+        <p>The <strong>interrupt handler</strong> in step 5 is the short piece of the driver that runs first. It must not wait for anything. Telling the device that the interrupt was seen is called <strong>clearing</strong> the interrupt. Longer work goes to a <strong>thread</strong>, a part of the driver that the operating system can pause like any program.</p>
+        <p>In step 4, the device writes to memory without the processor. This is called <strong>direct memory access</strong> (DMA). The processor is free during the copy.</p>
+    </div>
+    <div class="card">
+        <h3>Where drivers go wrong</h3>
+        <p>A driver controls a device through its <strong>registers</strong>, small memory cells inside the device. On most chips each has an address, so the driver writes to it like to memory. But a register is not normal memory, and that causes many faults:</p>
+        <table><thead><tr><th>What you see</th><th>Likely cause</th><th>What helps</th></tr></thead>
+            <tbody><tr><td>The computer freezes, or the device goes silent after one interrupt</td><td>The handler does not clear the interrupt in the device. Some devices then interrupt forever. Others wait and send nothing more.</td><td>Clear the interrupt in the device before the handler ends</td></tr>
+            <tr><td>The program sees old data after a DMA copy</td><td>The processor cache, a small and fast memory with copies of recent data, still holds the old bytes. This happens on chips that do not update the cache during DMA.</td><td>Use the DMA functions of the operating system. They tell the cache.</td></tr>
+            <tr><td>The device starts late, although the write was done</td><td>The write is still on its way over the bus, the connection between processor and device</td><td>Read a register of the same device. The read waits for the write.</td></tr>
+            <tr><td>A loop that waits for a register never ends</td><td>The compiler, the tool that turns code into instructions, made the program read the register once and keep the value</td><td>Use the register functions of the system, or mark the register as volatile in small firmware. The program then reads it every time.</td></tr></tbody></table>
+    </div>
+    <div class="card">
+        <h3>How long may a call wait?</h3>
+        <p>A read that waits until data is there is <strong>blocking</strong>. That is simple, but a broken cable then stops the program forever. A <strong>non-blocking</strong> read returns at once, with data or with the message "nothing yet".</p>
+        <p>Many systems offer a third way. The call poll waits for several devices at once, up to a time limit that you choose in milliseconds. Despite its name, it does not check again and again. It sleeps until something happens. After it, look at what came back: data, a fault or nothing. Two rules avoid most surprises:</p>
+        <ul>
+            <li>Set a time limit for every device that can be unplugged.</li>
+            <li>A read can return fewer bytes than you asked for. Read again until the message is complete. Stop if a read returns 0 bytes or an error, because then nothing more will come.</li>
+        </ul>
+        <p>Often one program should talk to the device for all the others. Such a program is a <strong>service</strong>. It shows nothing on the screen, it starts with the computer, and the system can start it again after a crash.</p>
+    </div>
+    <div class="card">
+        <h3>FE practice</h3>
+        <div id="study-32-19-fe"></div>
+        <h3>PE practice · Computer Engineering</h3>
+        <div id="study-32-19-pe"></div>
+        <p>Original practice for the Fundamentals of Engineering (FE) and Principles and Practice of Engineering (PE) exams.</p>
+    </div>
+    <div class="card">
+        <h3>Interview practice</h3>
+        <details><summary>A program waits in a read and never continues. What do you check?</summary><p>First, whether the interrupts of the device are counted. Linux shows the counts in the file /proc/interrupts. If the count does not change, the device sends nothing, its interrupt is off, or the handler never cleared the last one. If it grows very fast, the handler does not clear the interrupt. If it looks normal, the driver gets the data but does not wake the program. In every case I would add a time limit, so that the program can report the fault.</p></details>
+        <details><summary>Why should an interrupt handler be short?</summary><p>While it runs, the core does nothing else, and other interrupts on that core often have to wait. A long handler can make another device lose data. I do only what cannot wait: find the cause, clear the interrupt and hand over the work. The rest runs in a thread. The operating system can pause a thread when something more urgent comes.</p></details>
+        <h3>Further study</h3>
+        <p>See how the system shares memory and time between programs in <a href="#module-32/lesson-14">How do programs share one computer?</a></p>
+        <p>Linux kernel documentation: <a href="https://docs.kernel.org/core-api/genericirq.html" target="_blank" rel="noopener noreferrer">Interrupt handling</a> · <a href="https://docs.kernel.org/networking/napi.html" target="_blank" rel="noopener noreferrer">Polling in network drivers (NAPI)</a> · <a href="https://docs.kernel.org/core-api/dma-api-howto.html" target="_blank" rel="noopener noreferrer">DMA guide</a> · <a href="https://docs.kernel.org/driver-api/device-io.html" target="_blank" rel="noopener noreferrer">Device registers</a>. Linux manual: <a href="https://man7.org/linux/man-pages/man2/poll.2.html" target="_blank" rel="noopener noreferrer">poll</a></p>
+    </div>
+</div>
+
+<script>
+(function(){
+    EngineeringLab("study-32-19",(rate,group,g)=>{
+        // Microseconds of core time in every second, as a percentage.
+        const perInterrupt=4,perPacket=2,load=(thousands,n)=>thousands*1000*(perPacket+perInterrupt/n)/1e4;
+        const plot=g.axes(0,200,0,120,[0,50,100,150,200],[0,50,100],['Core time (%)','Thousand packets/s']),gray='#8aa3bd';
+        const busy=load(rate,group),wait=1000*(group-1)/rate;
+        const svg=plot.gridLines+g.line(plot.X(0),plot.Y(100),plot.X(200),plot.Y(100),g.gold,2,true)
+            +g.path([[plot.X(0),plot.Y(0)],[plot.X(200),plot.Y(load(200,1))]],gray,true)
+            +g.path([[plot.X(0),plot.Y(0)],[plot.X(200),plot.Y(load(200,group))]],g.blue)
+            +g.dot(plot.X(rate),plot.Y(busy),5,g.green);
+        const state=busy>100?'Too much: needs '+busy.toFixed(0)+'% of the core':'Core '+busy.toFixed(0)+'% busy';
+        return [svg,state+(busy>100?' · packets pile up and get lost':' · the first packet waits '+(wait<1000?wait.toFixed(0)+' µs':(wait/1000).toFixed(1)+' ms')),[busy,wait]];
+    },'The cost of interrupts');
+
+    new ExerciseWidget("study-32-19-fe",{
+        "id":"study-32-19-fe",
+        "question":"A serial port receives 115,200 bits per second. Each byte takes 10 bits on the wire. The port can store 64 bytes and starts empty. How long does it take until it is full?",
+        "expected":5.56,
+        "unit":"ms",
+        "hint":"Find the number of bits in 64 bytes on the wire. Divide by the bits per second.",
+        "solution":"64 × 10 = 640 bits. 640 / 115,200 = 0.00556 s = 5.56 ms. The driver must empty the port sooner than that.",
+        "tolerance":0.005
+    });
+    new ExerciseWidget("study-32-19-pe",{
+        "id":"study-32-19-pe",
+        "question":"A network chip receives 80,000 packets per second. Each interrupt costs 5 µs and each packet needs 3 µs of work. The driver handles 10 packets per interrupt. How much of one processor core does this take?",
+        "expected":28,
+        "unit":"%",
+        "hint":"Share the cost of one interrupt between its 10 packets. Multiply the time per packet by the packets per second.",
+        "solution":"Each packet takes 3 + 5 / 10 = 3.5 µs. 80,000 × 3.5 µs = 0.28 s in every second, or 28%.",
+        "tolerance":0.005
+    });
+})();
+</script>

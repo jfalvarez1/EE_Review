@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 32 Modules, 467 Lessons, in teaching order.
+ * 32 Modules, 469 Lessons, in teaching order.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -3060,6 +3060,18 @@ const CURRICULUM = {
                     title: 'What do the tools tell you?',
                     description: 'Read a size report, a call stack and a static analysis warning',
                     topics: ['Flash and RAM', 'Call stack', 'Watchpoint', 'Static analysis']
+                },
+                {
+                    id: 19,
+                    title: 'How does a program talk to a device?',
+                    description: 'Find the cost of interrupts and follow one read through the driver and back',
+                    topics: ['Device driver', 'Interrupt handler', 'Polling', 'Direct memory access']
+                },
+                {
+                    id: 20,
+                    title: 'Will the model fit on the chip?',
+                    description: 'Count the memory, time and energy that a neural network needs on a small chip',
+                    topics: ['Neural network layers', 'Quantization', 'RAM per layer', 'Average power']
                 }
             ]
         }

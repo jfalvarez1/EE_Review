@@ -241,7 +241,7 @@
         });
         if (missing.length) {
             box.innerHTML = '<div class="db-verdict db-incomplete">Fill in ' +
-                missing.map(function (f) { return '<strong>' + esc(f.label) + '</strong>'; })
+                missing.map(function (f) { return '<strong>' + f.label + '</strong>'; })
                        .join(', ') +
                 ' and check again. Values like <span class="mono">4k7</span>, ' +
                 '<span class="mono">4.7k</span> or <span class="mono">4700</span> all work.</div>';

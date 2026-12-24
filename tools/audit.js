@@ -169,6 +169,8 @@ const GATING = [
      'an op-amp fed back to the wrong input: every DC solve passes it, and on the bench it latches to a rail'],
     ['check-toy-parts.js',
      'a build table naming a part Circuit Toy does not have, which sends readers to the wrong one'],
+    ['test-lab-switches.js',
+     'a build table with a transistor too weak for its load, or one whose size and drive the page does not state'],
     ['check-arithmetic.js',
      'a worked number that does not evaluate as written - the reader trusts it and blames themselves'],
     ['check-constants.js',

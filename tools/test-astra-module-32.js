@@ -78,7 +78,8 @@ for(const [skill,n] of [['Relay and ladder logic',9],['Programmable controllers'
 const near=(x,y)=>assert(Math.abs(x-y)<1e-6,x+' vs '+y);
 for(const [n,fe,pe] of [
     [14,9*4096+10000-2*4096,80+0.02*2*80],[15,100*40/(40+10),100*0.05*0.9/(0.05*0.9+0.95*0.1)],
-    [16,Math.floor(Math.log2(4000))+1,2**Math.ceil(Math.log2(2000*0.06+1))],[17,30/500*2*1000,1/(0.1+0.9/8)],[18,120000+4000,32768-4000-16000-5000]
+    [16,Math.floor(Math.log2(4000))+1,2**Math.ceil(Math.log2(2000*0.06+1))],[17,30/500*2*1000,1/(0.1+0.9/8)],[18,120000+4000,32768-4000-16000-5000],
+    [19,1000*64/(115200/10),100*(80000*3e-6+8000*5e-6)],[20,75000*32/8192-75000*8/8192,0.15*120+0.85*2]
 ])answers('lessons/module-32/lesson-'+n+'.html',fe,pe);
 verify(32,[
     (s,f)=>{
@@ -269,5 +270,79 @@ verify(32,[
             assert(result.includes(name+' '+need+' of '+size+' KiB'));
         }
         return [flash/1024,ram/1024];
+    },
+    // 32-19. Add up one second of work in microseconds, interrupts and packets apart.
+    (rate,group,svg,result)=>{
+        const packets=1000*rate,interrupts=packets/group,busy=(2*packets+4*interrupts)/10000,wait=(group-1)*1e6/packets;
+        const p=picture(svg),X=r=>46+1.47*r,Y=share=>169-152*share/120;
+        const dot=one(p.dots,d=>d.fill===colors.green,'load');
+        close(dot.cx,X(rate),'rate');close(dot.cy,Y(busy),'load');
+        const [single,grouped]=p.curves;
+        assert(single['stroke-dasharray']&&!grouped['stroke-dasharray']&&grouped.stroke===colors.blue);
+        for(const [curve,each] of [[single,6],[grouped,2+4/group]]){
+            assert.deepEqual(curve.points[0],[46,169]);
+            close(curve.points[1][0],340,'end');close(curve.points[1][1],Y(20*each),'end of the line');
+        }
+        const limit=one(p.lines,l=>l.stroke===colors.gold,'limit');
+        close(limit.y1,Y(100),'limit');close(limit.y2,Y(100),'limit');
+        assert.equal(result.startsWith('Too much'),busy>100);
+        assert(Math.abs(result.match(/ (\d+)% /)[1]-busy)<=0.5+1e-9);
+        if(busy>100)assert(result.endsWith(' · packets pile up and get lost')&&!result.includes('waits'));
+        else{
+            const shown=result.match(/waits ([\d.]+) (µs|ms)$/);
+            assert(Math.abs(shown[1]*(shown[2]==='ms'?1000:1)-wait)<=(shown[2]==='ms'?50:0.5)+1e-9);
+        }
+        return [busy,wait];
+    },
+    // 32-20. Walk through the network block by block, as width, height and channels.
+    (side,channels,svg,result)=>{
+        const bytes=([w,h,c])=>w*h*c;
+        let block=[side,side,3],operations=0;
+        const need=[];
+        for(const out of [channels,0,32,0,64,0]){
+            const next=out?[block[0],block[1],out]:[block[0]/2,block[1]/2,block[2]];
+            if(out)operations+=2*bytes(next)*5*5*block[2]; // one product and one sum for each weight in the window
+            need.push((bytes(block)+bytes(next))/1024);
+            block=next;
+        }
+        operations+=2*bytes(block)*10;
+        const most=need.reduce((a,b)=>a>b?a:b),p=picture(svg);
+        assert.equal(p.rects.length,6);
+        need.forEach((amount,i)=>{
+            const r=p.rects[i];
+            close(r.x,54+49*i,'bar');close(r.y,169-1.52*amount,'top');close(r.y+r.height,169,'foot');
+            assert.equal(r.stroke,amount===most?(most<=64?colors.green:colors.red):colors.blue);
+        });
+        const limit=one(p.lines,l=>l.stroke===colors.gold,'limit');
+        close(limit.y1,169-1.52*64,'limit');close(limit.y2,169-1.52*64,'limit');
+        const name=['C1','P1','C2','P2','C3','P3'][need.indexOf(most)];
+        assert(result.startsWith('Largest need '+most.toFixed(1)+' KiB in '+name+' ·'));
+        assert.equal(result.includes('It fits'),most<=64);
+        assert(result.endsWith('about '+Math.round(operations/249000)+' ms per picture'));
+        return [most,operations/249000];
     }
 ]);
+// Numbers in the text of 32-19 and 32-20, each from its own calculation.
+{
+    const says=(n,...lines)=>{const text=lesson(n).replace(/<[^>]+>/g,'').replace(/\s+/g,' ');for(const line of lines)assert(text.includes(line),'32-'+n+' does not say: '+line)};
+    const whole=x=>{assert(Math.abs(x-Math.round(x))<1e-9,String(x));return String(Math.round(x))};
+    const share=(thousands,group)=>whole((thousands*1000/group*4+thousands*1000*2)/1e4);
+    says(19,'each interrupt costs 4 µs','each packet needs 2 µs of work','from '+share(100,8)+'% busy to '+share(100,1)+'%','it would need '+share(200,1)+'% of its time','the same 200 thousand take '+share(200,8)+'%',
+        'it waits 31 × 0.1 = '+(31*0.1).toFixed(1)+' ms','100,000 × (2 + 4 / 8) µs = '+(100000*2.5e-6).toFixed(2)+' s in every second, or '+share(100,8)+'%','7 / 100,000 = '+whole(7e6/100000)+' µs');
+    // Largest layer and time for a square picture: P1 holds its input and a quarter of it.
+    const ram=(side,c)=>whole(side*side*c*1.25/1024),ms=(side,c)=>whole(Math.round(2*side*side*(75*c+200*c+3200+10)/249000));
+    says(20,'The largest need goes from '+ram(32,32)+' to '+ram(48,32)+' KiB','2.25 times, from '+ms(32,32)+' to '+ms(48,32)+' ms','falls from '+ram(48,32)+' to '+ram(48,16)+' KiB, which fits, and the time falls to '+ms(48,16)+' ms',
+        'would then be '+whole(87*4)+' KiB','give '+whole(32*4)+' KiB of output','/ 255 = '+(4/255).toFixed(4),'about '+(4/255/2).toFixed(3),'5 × 5 × 32 × 32 = 25,600 bytes = '+whole(25600/1024)+' KiB','25,600 × 256 × 2 = '+(25600*512/1e6).toFixed(1)+' million',
+        '0.099 × 300 + 0.901 × 1 = '+(0.099*300+0.901).toFixed(1)+' mW','3.7 / 0.0306 = '+whole(Math.round(3.7/0.0306))+' hours, or about '+whole(Math.round(3.7/0.0306/24))+' days','The network needs '+ram(48,32)+' KiB of RAM and you have 64');
+    // Copied from the sources that the lesson links: CMSIS-NN and MLPerf Tiny.
+    says(20,'right for 80.3% of the pictures before the rounding and for 79.9% after it','took 456 ms on the same chip','Recognize a spoken word52.5 KB90% right','Name the object in a small picture96 KB85% right','Is there a person in the picture?325 KB80% right','Does this machine sound broken?270 KBAUC of 0.85');
+}
+// The published table in 32-20: its rows have to add up, and the sizes have to follow from the layers.
+{
+    const rows=[...lesson(20).match(/<th>Weights<[\s\S]*?<\/table>/)[0].matchAll(/<tr>((?:<td>[^<]*<\/td>)+)<\/tr>/g)].map(r=>[...r[1].matchAll(/<td>([^<]*)</g)].map(c=>c[1]));
+    assert.equal(rows.length,8);
+    const total=rows.pop(),column=i=>rows.reduce((sum,r)=>sum+Number(r[i]),0);
+    assert(Math.abs(column(1)-total[1])<0.5&&Math.abs(column(3)-total[3])<0.06&&Math.abs(column(4)-total[4])<0.06);
+    [[2.3,75*32],[25,25*32*32],[50,25*32*64],[10,16*64*10]].forEach(([shown,bytes],i)=>{assert.equal(Number(rows[[0,2,4,6][i]][1]),shown);assert(Math.abs(shown-bytes/1024)<0.06)});
+    [32,8,8,2,4,1].forEach((size,i)=>assert.equal(Number(rows[i][2]),size));
+}

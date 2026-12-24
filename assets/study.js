@@ -690,10 +690,10 @@ const examTargets={
     ["Execution performance","P","Compute a run time from an instruction mix, then find the limit of extra cores.",["32.17"],"cpi"]
    ]],
    ["System software","9–14",[
-    ["Operating systems","P","Translate a program address to real memory and find the cost of a page fault. Add device services.",["32.14","32.13"],""],
+    ["Operating systems","P","Translate a program address to real memory, find the cost of a page fault and follow one read through a device driver.",["32.14","32.19","32.13"],""],
     ["Real-time tasks","P","Find the worst finish time of a preempted task and set priorities by period. Add blocking.",["32.13"],"schedule"],
     ["Virtual machines and containers","P","Compare what containers and virtual machines share, and what happens at a memory limit.",["32.14"],""],
-    ["Interrupts and exceptions","L","Bound one interrupt. Add context save, masking, exceptions and nesting.",["f17","timer"],""],
+    ["Interrupts and exceptions","L","Bound one interrupt and find the load of many. Add context save, masking, exceptions and nesting.",["f17","timer","32.19"],""],
     ["Firmware","L","Configure a peripheral and study watchdogs. Add reset vectors, startup and boot handoff.",["timer","9.12"],""]
    ]],
    ["Software development","8–12",[
@@ -701,7 +701,7 @@ const examTargets={
     ["Software quality","L","Use fault isolation and acceptance evidence. Add software reviews and regression strategy.",["24.10","27.24"],""],
     ["Algorithms and synchronization","P","Trace a loop and share a ring buffer with an interrupt. Add protocols and synchronization invariants.",["f17","32.16"],""],
     ["Development tools","P","Read a size report, walk down a call stack and judge a static analysis warning.",["32.18"],""],
-    ["Machine learning","P","Read a confusion matrix, choose a threshold and split the data. Add inference limits.",["32.15"],""]
+    ["Machine learning","P","Read a confusion matrix, choose a threshold and split the data. Find the memory, time and power of a network on a small chip.",["32.15","32.20"],""]
    ]],
    ["Digital design","8–12",[
     ["Memory devices","L","Count addresses. Add SRAM, DRAM and nonvolatile device timing.",["f16"],""],

@@ -117,7 +117,8 @@ const MODELS = {
     // biased the textbook way and compared the wrong device to Circuit Toy's.
     // A Value cell may state "W/L = 90"; modelFor scales K accordingly.
     'NMOS':   { type: 'nmos', Vth: 0.7, Kp: 110e-6, WL: 10, K: 1.1e-3, lambda: 0.04 },
-    'PMOS':   { type: 'pmos', Vth: 0.7, Kp: 110e-6, WL: 10, K: 1.1e-3, lambda: 0.04 }
+    // Its PMOS starts at Kp 50 uA/V^2, so K = 0.5 mA/V^2.
+    'PMOS':   { type: 'pmos', Vth: 0.7, Kp: 50e-6, WL: 10, K: 0.5e-3, lambda: 0.04 }
 };
 
 /**

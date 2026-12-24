@@ -532,18 +532,25 @@ assert.match(plain(read(4)), /unbalanced single-phase load/i);
 // The drawings of 27-03.
 /* The phase shift of a drawn winding connection. The netlist says which terminals each
    coil lies between, the polarity marks say which end is which, and the two coils on
-   one leg (one above the other) have voltages in phase. Returns LV against HV, in degrees. */
+   one leg (the same number) have voltages in phase. Returns LV against HV, in degrees. */
 const LINES = { A: C.at(1, 90), B: C.at(1, -30), C: C.at(1, 210) };
-function shiftOf(spec, svg) {
-    const nets = netlist(spec), dots = marked(svg, 'dot').map(t => [Number(attribute(t, 'cx')), Number(attribute(t, 'cy'))]), node = {};
-    [...spec.parts].forEach(p => { if (p.key === 'port') node[Object.values(nets.of(p))[0]] = p.label; if (p.key === 'ground') node[Object.values(nets.of(p))[0]] = 'N'; });
-    const coils = [...spec.parts].filter(p => p.key === 'inductor').map(p => {
-        const pins = Object.entries(CM.draw(p.key, p).pins), far = ([, q]) => Math.min(...dots.map(d => Math.hypot(d[0] - q.x, d[1] - q.y))), order = [...pins].sort((a, b) => far(a) - far(b));
+/* The two ends of every coil, the dotted end first, as [pin name, point]. */
+function endsOf(spec, svg) {
+    const dots = marked(svg, 'dot').map(t => [Number(attribute(t, 'cx')), Number(attribute(t, 'cy'))]), coils = [...spec.parts].filter(p => p.key === 'inductor');
+    assert.strictEqual(dots.length, coils.length, 'one polarity mark for each coil');
+    return new Map(coils.map(p => {
+        const far = ([, q]) => Math.min(...dots.map(d => Math.hypot(d[0] - q.x, d[1] - q.y))), order = Object.entries(CM.draw(p.key, p).pins).sort((a, b) => far(a) - far(b));
         assert(far(order[0]) < 16 && far(order[1]) > 30, 'each coil needs one clear polarity mark');
-        return { x: p.x, high: p.y < 160, from: node[nets.of(p)[order[0][0]]], to: node[nets.of(p)[order[1][0]]] };
-    });
+        return [p, order];
+    }));
+}
+function shiftOf(spec, svg) {
+    const nets = netlist(spec), node = {};
+    [...spec.parts].forEach(p => { if (p.key === 'port') node[Object.values(nets.of(p))[0]] = p.label; if (p.key === 'ground') node[Object.values(nets.of(p))[0]] = 'N'; });
+    const coils = [...endsOf(spec, svg)].map(([p, order]) => ({ leg: p.label, high: p.y < 160, from: node[nets.of(p)[order[0][0]]], to: node[nets.of(p)[order[1][0]]] }));
     assert.strictEqual(coils.length, 6); coils.forEach(c => assert(c.from && c.to, 'a coil end is joined to nothing'));
-    const volts = {}, at = n => n === 'N' ? [0, 0] : LINES[n], drop = low => { const c = coils.find(q => q.high && q.x === low.x); return C.sub(at(c.from), at(c.to)); };
+    for (const high of [true, false]) assert.deepStrictEqual(coils.filter(c => c.high === high).map(c => c.leg).sort(), ['leg 1', 'leg 2', 'leg 3'], 'one coil of each side on each leg');
+    const volts = {}, at = n => n === 'N' ? [0, 0] : LINES[n], drop = low => { const c = coils.find(q => q.high && q.leg === low.leg); return C.sub(at(c.from), at(c.to)); };
     const low = coils.filter(c => !c.high), share = (v, k) => [v[0] * k, v[1] * k];
     for (const c of low) if (c.to === 'N') volts[c.from] = drop(c);
         else { volts[c.from] = C.add(volts[c.from] || [0, 0], share(drop(c), 1 / 3)); volts[c.to] = C.sub(volts[c.to] || [0, 0], share(drop(c), 1 / 3)); }
@@ -573,16 +580,26 @@ function shiftOf(spec, svg) {
     const hour = svg => ((90 - angle(svg, 'lv')) / 30 + 12) % 12; close(angle(steps[3].svg, 'hv'), 90, 0.1, 'HV at 12'); close(hour(steps[3].svg), 1, 0.01, 'LV at 1'); close(hour(page.panel('vg-gsu', 1).svg), 11, 0.01, 'the opposite case: LV at 11');
 
     // Zero sequence: in at the LV neutral, out of the dots to the fault; into the dots of the delta, where it only goes round.
-    const trap = page.panel('zs-trap', 0).svg, arrows = name => marked(trap, name).map(t => Number(attribute(t, 'y2')) - Number(attribute(t, 'y1')));
-    assert.strictEqual(arrows('i-hv').length, 3); assert.strictEqual(arrows('i-lv').length, 3); assert([...arrows('i-hv'), ...arrows('i-lv')].every(d => d > 0), 'HV into the dot at the top, LV out of the dot at the bottom'); assert(arrows('i-n')[0] < 0, 'up the neutral');
+    const trap = page.panel('zs-trap', 0).svg, ends = endsOf(dyn, trap), arrows = name => marked(trap, name).map(t => ['x1', 'y1', 'x2', 'y2'].map(k => Number(attribute(t, k))));
+    assert.strictEqual(arrows('i-hv').length, 3); assert.strictEqual(arrows('i-lv').length, 3); assert(arrows('i-n')[0][3] < arrows('i-n')[0][1], 'up the neutral');
     {
-        const nets = netlist(dyn), flow = {}; // one unit down through every coil: from its upper end to its lower end
-        for (const p of dyn.parts) if (p.key === 'inductor') for (const [k, q] of Object.entries(CM.draw(p.key, p).pins)) { const n = nets.of(p)[k]; flow[n] = (flow[n] || 0) + (q.y < p.y ? -1 : 1); }
+        const used = new Set();
+        for (const [name, high] of [['i-hv', true], ['i-lv', false]]) for (const [x1, y1, x2, y2] of arrows(name)) {
+            const off = p => Math.hypot(p.x - (x1 + x2) / 2, p.y - (y1 + y2) / 2), coil = [...ends.keys()].filter(p => p.y < 160 === high).sort((a, b) => off(a) - off(b))[0];
+            const [[, d], [, o]] = ends.get(coil), along = ((o.x - d.x) * (x2 - x1) + (o.y - d.y) * (y2 - y1)) / (Math.hypot(o.x - d.x, o.y - d.y) * Math.hypot(x2 - x1, y2 - y1));
+            assert(off(coil) < 22 && !used.has(coil), 'one arrow beside each coil'); used.add(coil);
+            close(along, high ? 1 : -1, 1e-9, high ? 'HV into the dot' : 'LV out of the dot');
+        }
+    }
+    {
+        const nets = netlist(dyn), flow = {}; // one unit through every coil: into the dot on the high side, out of the dot on the low side
+        for (const [p, order] of ends) order.forEach(([k], i) => { const n = nets.of(p)[k]; flow[n] = (flow[n] || 0) + ((i === 0) === p.y < 160 ? -1 : 1); });
         for (const p of dyn.parts) if (p.key === 'port') close(flow[Object.values(nets.of(p))[0]], /[ABC]/.test(p.label) ? 0 : 1, 0, `zero sequence at ${p.label}`);
         close(flow[Object.values(nets.of(partOf(dyn, 'ground')))[0]], -3, 0, 'three times I0 from the neutral');
         assert(/The zero-sequence part of an LV ground fault/.test(caption(page.panel('zs-trap', 0))) && /the HV lines carry none of it/.test(caption(page.panel('zs-trap', 0))), 'only the zero-sequence part stays away'); checked++;
         // The whole fault: one per unit in LV phase a, so in the delta coil on the same leg and in no other. A line carries √3 coil currents at rating.
-        const coil = [...dyn.parts].find(p => p.key === 'inductor' && p.y < 160 && p.x === [...dyn.parts].find(q => q.label === 'a').x), line = {}; for (const [k, q] of Object.entries(CM.draw('inductor', coil).pins)) line[nets.of(coil)[k]] = (q.y < coil.y ? 1 : -1) / ROOT3;
+        const phaseA = Object.values(nets.of([...dyn.parts].find(q => q.label === 'a')))[0], low = [...ends.keys()].find(p => Object.values(nets.of(p)).includes(phaseA)), coil = [...ends.keys()].find(p => p.y < 160 && p.label === low.label), line = {};
+        ends.get(coil).forEach(([k], i) => { line[nets.of(coil)[k]] = (i === 0 ? 1 : -1) / ROOT3; });
         const carries = Object.fromEntries([...dyn.parts].filter(p => /^[ABC]$/.test(p.label)).map(p => [p.label, line[Object.values(nets.of(p))[0]] || 0]));
         figures(plain(read(3)), /HV lines A and C each carry ([\d.]+) of the fault current/, carries.A); close(carries.C, -carries.A, 1e-12, 'out on A and back on C'); close(carries.B, 0, 0, 'nothing in line B');
         close(C.abs(C.add(C.at(1 / 3, 30), C.at(1 / 3, -30))), carries.A, 1e-12, 'the same from positive and negative sequence, each shifted by 30 degrees');
@@ -918,7 +935,7 @@ function faults(x1, x2, x0, r) {
         named(one.svg, 'substation parts', /^breaker \(52-H\)$/, /^disconnect \(89\)$/, /^current transformer$/, /^\(CT\) 600:5$/); told(caption(one), /the breaker opens first and stops the current/, /5 A for every 600 A/, /both buses are live/); told(t, /52 and 89 are the standard device numbers of a breaker and a disconnect/); gone(t, [/\(51N\)/], '27-03, before lesson 4 explains it,');
         told(t, /AI-made illustration/, /oil conservator is a tank that gives the oil room to expand as it warms\. The neutral bushing is not shown\./, /Zero-sequence current is three equal currents in phase/);
         told(p.panel('tx-curve', 0).title, /^Too low: more fault current, bigger breakers$/); told(p.panel('tx-curve', 1).title, /^Too high: the voltage sags under load$/); named(p.panel('tx-curve', 0).svg, 'both axes', /^fault current$/, /^impedance %Z$/); named(p.panel('tx-curve', 1).svg, 'both axes', /^voltage at the load$/, /^impedance %Z$/);
-        told(caption(p.steps('vg-steps')[0]), /high-voltage \(HV\) coils are in delta, the low-voltage \(LV\) coils in wye/, /share a leg of the core/); named(p.steps('vg-steps')[0].svg, 'the two sides', /^delta$/, /^wye$/); told(caption(p.panel('vg-gsu', 0)), /triplen harmonics \(the 3rd, 9th, 15th and so on\)/);
+        told(caption(p.steps('vg-steps')[0]), /high-voltage \(HV\) coils are in delta, the low-voltage \(LV\) coils in wye/, /Coils with the same number sit on the same leg of the core/); named(p.steps('vg-steps')[0].svg, 'the two sides', /^delta$/, /^wye$/); told(caption(p.panel('vg-gsu', 0)), /triplen harmonics \(the 3rd, 9th, 15th and so on\)/);
         figures(caption(p.panel('fd-asym', 0)), /symmetrical fault current, ([\d.]+) kA RMS in the example above/, 100 / (ROOT3 * 12.47) / 0.45);
         for (const src of [100, 2000, 20000]) { set(p, { 'tx-src': src }); named(p.draws('tx-duty'), 'percent of what', /^shares of the impedance to the fault$/, /^source \d+%$/, /^transformer \d+%$/); }
         const life = p.draws('tx-life'); named(life, 'axis', /^hottest spot above its rated temperature$/); assert.strictEqual(new Set([0, 7, 14, 21].map(d => attribute(marked(life, 'age' + d)[0], 'fill'))).size, 1, 'one kind of bar, one colour'); checked++;

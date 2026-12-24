@@ -25,6 +25,8 @@
  * --------------
  *   1. ChecklistWidget items are strings, not object literals.
  *   2. ExerciseWidget exercises carry the fields the widget actually reads.
+ *   3. Text that a widget escapes holds no tags. Three simulator steps showed the
+ *      reader "V<sub>IN</sub>", and so did the "Fill in" message of a design form.
  *
  * Run: node tools/check-widget-args.js [--fix-report]
  */
@@ -185,15 +187,36 @@ files.forEach(file => {
     }
 });
 
+// 3. These fields go through esc(), so a tag or an entity in them reaches the reader as written.
+const briefSrc = fs.readFileSync(path.join(ROOT, 'assets', 'design-brief.js'), 'utf8');
+const ESCAPED = { SimCheckWidget: ['action', 'node', 'unit', 'title'], DesignBriefWidget: ['step', 'hint', 'unit', 'placeholder', 'title'], FaultFindWidget: ['title'] };
+const STRING = '(?:\'(?:[^\'\\\\]|\\\\.)*\'|"(?:[^"\\\\]|\\\\.)*")';
+function rawTags(src) {
+    const out = [];
+    for (const m of src.matchAll(/new\s+(SimCheckWidget|DesignBriefWidget|FaultFindWidget)\s*\(/g)) {
+        const rest = src.slice(m.index + m[0].length), end = rest.search(/new\s+\w+Widget\s*\(|<\/script>/), body = end < 0 ? rest : rest.slice(0, end);
+        const field = new RegExp('\\b(' + ESCAPED[m[1]].join('|') + ')\\s*:\\s*(' + STRING + '(?:\\s*\\+\\s*' + STRING + ')*)', 'g');
+        for (const f of body.matchAll(field)) if (/<\/?[a-z][^>]*>|&(?:[a-zA-Z]+|#\d+);/.test(f[2])) out.push({ widget: m[1], field: f[1] });
+    }
+    return out;
+}
+// The list above has to follow the widgets, and the finder has to find.
+for (const field of new Set(Object.values(ESCAPED).flat())) if (!new RegExp('esc\\(\\w+\\.' + field + '\\b').test(briefSrc)) findings.push({ file: 'assets/design-brief.js', widget: 'widget', count: 0, problem: 'no longer escapes ' + field + '; update ESCAPED in this check' });
+if (/esc\(\w+\.label\)/.test(briefSrc)) findings.push({ file: 'assets/design-brief.js', widget: 'widget', count: 0, problem: 'escapes a label, and lessons write labels with <sub>' });
+if (rawTags("new SimCheckWidget('h', { experiments: [{ action: 'Set ' + 'V<sub>IN</sub>' }] })").length !== 1 || rawTags("new SimCheckWidget('h', { probes: [{ label: 'V<sub>IN</sub>' }], experiments: [{ action: 'Set VIN' }] })").length !== 0) findings.push({ file: 'tools/check-widget-args.js', widget: 'self-test', count: 0, problem: 'the tag finder is broken' });
+files.forEach(file => rawTags(fs.readFileSync(file, 'utf8')).forEach(f => findings.push({
+    file: path.relative(ROOT, file).replace(/\\/g, '/'), widget: f.widget, count: 1, problem: f.field + ' holds a tag, and the widget prints this text as written'
+})));
+
 if (!findings.length) {
-    console.log('PASS - every widget is given the argument shape it renders.');
+    console.log('PASS - every widget is given the argument shape it renders, and no plain text holds a tag.');
     process.exit(0);
 }
 
 const total = findings.reduce((a, f) => a + f.count, 0);
 console.log('check-widget-args: ' + findings.length + ' widget call(s) in ' +
-            new Set(findings.map(f => f.file)).size + ' file(s) render as [object Object] (' +
-            total + ' checklist lines).\n');
+            new Set(findings.map(f => f.file)).size + ' file(s) get text or items they cannot show (' +
+            total + ' lines).\n');
 
 findings.slice(0, 40).forEach(f => {
     console.log(f.file + '  ' + f.widget + ': ' + f.count + ' items — ' + f.problem);
