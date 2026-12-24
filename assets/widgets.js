@@ -318,7 +318,38 @@ class ExerciseWidget extends BaseWidget {
         const checkable = this.expected !== undefined || this.choices.length > 0;
         this.type = options.type || (checkable ? 'numeric' : 'worked');
 
+        // "Show Solution" has to show the result. Some questions come with an
+        // explanation only, which hid the button, and some solutions describe
+        // the way and leave out the number at its end.
+        if (this.type === 'numeric' && this.expected !== undefined) {
+            if (!this.solution) this.solution = this.resultText() + '.';
+            else if (!this.namesResult()) this.solution = `${this.resultText()}. ${this.solution}`;
+        } else if (!this.solution) {
+            const right = this.choices.find(c => c.correct === true);
+            if (right) this.solution = right.text;
+        }
+
         this.init();
+    }
+
+    // Does the text give a number that the answer box would accept?
+    namesResult() {
+        const text = `${this.solution} ${this.explanation}`.replace(/<[^>]+>/g, ' ').replace(/(\d),(?=\d{3}\b)/g, '$1');
+        const fraction = ExerciseWidget.toleranceFraction(this.expected, this.tolerance);
+        return (text.match(/[−-]?\d+(?:\.\d+)?(?:e[−-]?\d+)?(?:\s*[a-zA-ZµμΩ%°][^\s,;:()=]*)?/g) || []).some(found =>
+            [found.replace(/\.$/, ''), String(parseFloat(found.replace('−', '-')))].some(typed =>
+                AD.checkAnswerText(typed, this.unit, this.expected, fraction).ok));
+    }
+
+    // The stored answer with as few digits as the tolerance allows, at least three.
+    resultText() {
+        const want = Number(this.expected), slack = Math.abs(want) * ExerciseWidget.toleranceFraction(want, this.tolerance) / 10;
+        let short = want;
+        for (let digits = 3; digits < 10; digits++) {
+            short = Number(want.toPrecision(digits));
+            if (Math.abs(short - want) <= slack) break;
+        }
+        return String(short).replace(/^-/, '−') + (this.unit ? (/^[%°×]$/.test(this.unit) ? '' : ' ') + this.unit : '');
     }
 
     // A third shape: fourteen lessons build exercises through a small wrapper
@@ -442,10 +473,7 @@ class ExerciseWidget extends BaseWidget {
                 <div class="exercise-hint-text" id="${this.exerciseId}-hint" style="display:none">
                     ${hintList}
                 </div>
-                <div class="exercise-solution-text" id="${this.exerciseId}-solution" style="display:none">
-                    <strong>${this.type === 'worked' ? 'Answer' : 'Solution'}:</strong> ${this.solution}
-                    ${this.explanation ? `<br><em>${this.explanation}</em>` : ''}
-                </div>
+                <div class="exercise-solution-text" id="${this.exerciseId}-solution" style="display:none"><strong>${this.type === 'worked' ? 'Answer' : 'Solution'}:</strong> ${this.solution}${this.explanation ? `<br><br><em>${this.explanation}</em>` : ''}</div>
             </div>
         `;
 
@@ -941,10 +969,7 @@ class CircuitExerciseWidget extends BaseWidget {
                 <div class="exercise-hint-text" id="${this.exerciseId}-hint" style="display:none; background: rgba(251,191,36,0.1); padding: 10px; border-radius: 4px; margin-top: 8px;">
                     <strong>Hint:</strong> ${this.hint}
                 </div>
-                <div class="exercise-solution-text" id="${this.exerciseId}-solution" style="display:none; background: rgba(52,211,153,0.1); padding: 10px; border-radius: 4px; margin-top: 8px;">
-                    <strong>Solution:</strong> ${this.solution}
-                    ${this.explanation ? `<br><em style="color: var(--muted);">${this.explanation}</em>` : ''}
-                </div>
+                <div class="exercise-solution-text" id="${this.exerciseId}-solution" style="display:none; background: rgba(52,211,153,0.1); padding: 10px; border-radius: 4px; margin-top: 8px;"><strong>Solution:</strong> ${this.solution}${this.explanation ? `<br><br><em style="color: var(--muted);">${this.explanation}</em>` : ''}</div>
             </div>
         `;
 

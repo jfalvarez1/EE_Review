@@ -165,6 +165,25 @@ for (const mod of fs.readdirSync(lessonsDir).sort()) {
         }
     }
 }
+// The solution box keeps line breaks, so indentation in the code would push "Solution:" to the right.
+sandbox.AD = { getExerciseState: () => ({ solved: false }), checkAnswerText: () => ({ ok: true }) };
+for (const name of ['ExerciseWidget', 'CircuitExerciseWidget']) {
+    const Widget = sandbox.window[name];
+    check(name + ' is exposed', typeof Widget === 'function');
+    if (typeof Widget !== 'function') continue;
+    for (const explanation of ['', 'Because.']) {
+        const container = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] };
+        new Widget(container, { id: 'x', type: 'numeric', question: 'Q', expected: 1, unit: 'V', solution: 'line 1\nline 2', explanation });
+        const html = container.innerHTML;
+        const box = /class="exercise-solution-text"[^>]*>([\s\S]*?)<\/div>/.exec(html);
+        check(name + ' draws a solution box', !!box, html.slice(0, 160));
+        if (!box) continue;
+        check(name + ': no indentation in the solution box', !/^\s|\n[ \t]+|\s$/.test(box[1]), JSON.stringify(box[1].slice(0, 80)));
+        check(name + ': the line break of the solution stays', box[1].includes('line 1\nline 2'));
+        check(name + ': one empty line before the explanation', (box[1].match(/<br>/g) || []).length === (explanation ? 2 : 0));
+    }
+}
+
 check('found the lessons that use the wrapper', wrapperLessons >= 10, String(wrapperLessons));
 check('found their exercises', items >= 30, String(items));
 

@@ -169,6 +169,27 @@ if (/sidebar-backdrop/.test(CSS) && /sidebar-backdrop/.test(INDEX)) {
 }
 
 // ---------------------------------------------------------------------------
+// 5. A style must not turn a unit into another unit.
+//    Table headings and result labels were shown in capitals. "A (mΩ)" became
+//    "A (MΩ)", so milliohms read as megohms, and mA read as MA. Capitals are
+//    only for labels with a fixed wording that never holds a unit.
+// ---------------------------------------------------------------------------
+const FIXED_LABELS = ['.checklist-category', '.circuit-panel .panel-header, .spice-panel .panel-header', '.welcome-cta-kicker', '.path-cta-kicker',
+    '.drv-result .drv-label', '.problem-level', '.ac-tag', '.analogy-label', '.iq-tag', '.next-fab .fab-kicker', '.thread-where', '.thread-label',
+    '.cp-kind', '.db-tag, .sc-tag', '.db-given-k', '.sources > h4', '.ff-tag', '.ff-sub'];
+const SHEET = fs.readFileSync(path.join(path.dirname(__dirname), 'assets', 'styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const capitals = [...SHEET.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m => /text-transform:\s*uppercase/.test(m[2])).map(m => m[1].trim().replace(/\s+/g, ' '));
+const extra = capitals.filter(s => !FIXED_LABELS.includes(s));
+if (!extra.length && capitals.length) {
+    ok.push('capitals only on ' + capitals.length + ' labels with a fixed wording');
+} else {
+    findings.push({
+        id: 'UNITS IN CAPITALS',
+        detail: (capitals.length ? extra.join(' | ') : 'No rule found, so this check no longer reads the stylesheet.') + ' shows text of the lessons in capitals. mΩ would read as MΩ.'
+    });
+}
+
+// ---------------------------------------------------------------------------
 
 console.log(ok.length + ' layout invariants hold');
 ok.forEach(o => console.log('    ' + o));

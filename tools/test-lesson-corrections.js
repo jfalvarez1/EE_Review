@@ -1666,4 +1666,145 @@ assert.deepEqual([+stated[1], +stated[2]],
     assert.ok(fs.readFileSync(path.join(__dirname, '..', 'lessons/module-09/lesson-11.html'), 'utf8').includes('A primary cell, such as the CR2032, must not be charged.'), '9-11: which cell must not be charged');
 }
 
+// A typed 0 either counts, or the page says which number it uses instead. AD.num(...) || 12 did neither.
+{
+    const root = path.join(__dirname, '..', 'lessons'), plain = s => String(s).replace(/<svg[\s\S]*?<\/svg>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    // These boxes take a 0: no loss, no idle current, 0 °C, an ideal part.
+    const COUNTS = { '06/18': ['th-power', 'th-rcs', 'th-rsa', 'th-tamb', 'hs-tamb', 'hs-rjc', 'hs-rcs'], '06/25': ['sel-iout', 'sel-rds', 'sel-qg', 'sel-tr', 'sel-tf'], '07/09': ['cl-iop'],
+        '07/12': ['igbt-vce', 'igbt-eon', 'igbt-eoff'], '07/14': ['th-power', 'th-cs', 'th-sa', 'th-ta'], '11/12': ['rc-bom', 'rc-repair'], '16/08': ['pa-iq'], '16/14': ['meas-v2', 'meas-v3'] };
+    let replaced = 0, counted = 0;
+    for (const d of fs.readdirSync(root)) for (const f of fs.readdirSync(path.join(root, d))) {
+        const file = path.join(root, d, f), key = d.slice(7) + '/' + f.slice(7, 9), html = fs.readFileSync(file, 'utf8');
+        assert(!/AD\.num\((?:[^()]|\([^()]*\))*\)(?: *[*\/] *[\d.e+-]+)? *\|\|/.test(html), key + ' replaces a typed 0 without a word. Write AD.num(id, number).');
+        for (const [lesson, wrong] of [['01/12', 'never opens it'], ['07/06', 'which does no harm'], ['01/12', 'would rail negative'], ['07/13', 'not in the linear region'], ['17/12', 'needs a supply beyond 10 V to get there'], ['01/06', 'which is in radians per second. Divide it']])
+            assert(lesson !== key || !html.includes(wrong), key + ' says again: ' + wrong);
+        // Each of these corrects a statement that was wrong or lacked its condition.
+        for (const [lesson, right] of [
+            ['01/12', 'The op-amp output then runs to the positive rail'], ['01/13', 'Over a small part of that range the drift can be steeper.'],
+            ['03/02', 'The 100 Ω is seen at the minus input.'], ['05/35', 'so its VBE is 20mV lower'], ['05/35', 'when the two VBE differ by 20mV'],
+            ['06/08', 'Give its sign too.'], ['07/06', 'so the switches must be able to carry it'], ['07/12', 'capacitance between collector and gate'],
+            ['07/14', 'Phase change material without an insulating film'], ['09/12', 'An internal watchdog can have its own clock too'],
+            ['11/08', 'An analog filter has only the delay of the filter itself.'], ['11/08', 'To keep everything up to 100 MHz'], ['13/12', 'Another chip can ask for another order.'],
+            ['13/14', 'With a counter alone it changes in steps of one clock period.'], ['16/07', 'In an LR2 they are 180° apart'],
+            ['16/12', 'because 0 dBu is 0.775 V and 0 dBV is 1 V'], ['16/13', 'After its attack time, an ideal limiter'],
+            ['17/05', 'Some settle within one result'], ['17/08', 'for an input near full scale'], ['17/14', '24-bit SAR converters exist too'],
+            ['05/05', '8.25k << 150k'], ['05/35', 'This difference must be at most 10% of the drop.'], ['06/08', 'if the capacitance at the gate sets the limit'],
+            ['10/13', 'That is why high-temperature life tests'], ['10/13', 'Acceleration Factor at 0.7eV'], ['20/03', 'when the receiver subtracts them'],
+            ['20/07', 'has its own 2.2 kΩ pullup'], ['20/13', '√(100 nH × 100 pF) = 3.162 ns'], ['24/08', 'so it is the third harmonic']
+        ]) assert(lesson !== key || html.includes(right), key + ' no longer says: ' + right);
+        const glued = html.match(/(?:explanation|solution|hint): *(?:"[^"\n]*?|'[^'\n]*?)[a-z]{3}\.[A-Z][a-z]{2}/);
+        assert(!glued, key + ' has no space between two sentences: ' + (glued || [''])[0].slice(-40));
+        for (const [, id] of html.matchAll(/(?:parseInt|parseFloat|Number)\(document\.getElementById\('([^']+)'\)\.value[^)]*\) *\|\|/g)) {
+            const box = (html.match(new RegExp('<(?:input|select)[^>]*id="' + id + '"[^>]*>')) || [''])[0];
+            assert(/type="range"|^<select/.test(box), key + ' ' + id + ' replaces a typed 0 without a word. Read it with AD.num(id, number).');
+        }
+        const boxes = [...html.matchAll(/AD\.num\('([^']+)', ([\d.e+-]+)\)/g)].map(m => [m[1], m[2], m.index]);
+        const zeros = (COUNTS[key] || []).map(id => [id, null, html.indexOf("AD.num('" + id + "')")]);
+        for (const [id, instead, at] of [...boxes, ...zeros]) {
+            assert(at > 0, key + ' does not read ' + id);
+            // The calculator is the nearest named function above the place. Labs that hide theirs are covered by the unit test of AD.num.
+            const page = render(file), names = [...html.slice(0, at).matchAll(/function +(\w+) *\(/g)].map(m => m[1]).reverse(), fn = names.find(n => typeof page.context[n] === 'function');
+            if (!fn) { assert(instead !== null, key + ' ' + id + ': no calculator found'); continue; }
+            const run = typed => { page.document.getElementById(id).value = typed; page.context[fn](); return [...page.document._byId.values()].map(el => plain(el.innerHTML || el.textContent || '')).join('|'); };
+            const start = run(page.document.getElementById(id).value), zero = run('0');
+            assert(!/NaN|Infinity|undefined/.test(zero), key + ' ' + id + ': a typed 0 gives ' + (/.{0,60}(?:NaN|Infinity|undefined)/.exec(zero) || [''])[0]);
+            if (instead === null) { assert.notEqual(zero, start, key + ' ' + id + ': a typed 0 has to count'); counted++; }
+            else { assert.equal(zero, run(instead), key + ' ' + id + ': a typed 0 has to give the result for ' + instead); replaced++; }
+        }
+    }
+    assert(replaced >= 65 && counted === Object.values(COUNTS).flat().length, 'typed zeros: ' + replaced + ' replaced, ' + counted + ' counted');
+    // A sensible rounding of the result is a right answer too.
+    for (const [file, id, typed] of [['module-05/lesson-17', 'M1L13-3', 4], ['module-11/lesson-12', 'rc1', 0.9]]) {
+        const html = fs.readFileSync(path.join(root, file + '.html'), 'utf8'), [, want, slack] = new RegExp("id: '" + id + "'[\\s\\S]*?expected: ([\\d.]+),\\s*tolerance: ([\\d.]+)").exec(html).map(Number);
+        const part = render('lessons/' + file + '.html').context.window.ExerciseWidget.toleranceFraction(want, slack);
+        assert(Math.abs(typed - want) <= part * want, file + ' ' + id + ' refuses ' + typed);
+    }
+    // A negative number gave NaN in these boxes.
+    for (const [key, ids] of Object.entries({ '07/08': ['ls-freq', 'ls-cload'], '10/06': ['si-er', 'si-w', 'si-h'], '11/05': ['nb-en', 'nb-bw', 'nb-sig'], '11/09': ['rs-fsig'], '16/10': ['vc-vin'], '16/14': ['meas-v1', 'meas-noise'] }))
+        for (const id of ids) assert(new RegExp('<input[^>]*id="' + id + '"[^>]* min="0"').test(fs.readFileSync(path.join(root, 'module-' + key.slice(0, 2) + '/lesson-' + key.slice(3) + '.html'), 'utf8')), key + ' ' + id + ' has no lower limit');
+    // 10-13: the Arrhenius factors for 0.7 eV, from the equation above the table.
+    {
+        const html = fs.readFileSync(path.join(root, 'module-10/lesson-13.html'), 'utf8'), factor = (use, test) => Math.exp(0.7 / 8.617e-5 * (1 / (use + 273.15) - 1 / (test + 273.15)));
+        const rows = [...html.matchAll(/<td>(\d+)°C<\/td>\s*<td>(\d+)°C<\/td>\s*<td>~(\d+)×<\/td>/g)]; assert.equal(rows.length, 3, '10-13: three rows');
+        for (const [, test, use, says] of rows) assert(Math.abs(says / factor(+use, +test) - 1) < 0.02, '10-13: ' + test + ' °C against ' + use + ' °C is ' + factor(+use, +test).toFixed(0) + ', the table says ' + says);
+        assert(html.includes('about 29 years at 40°C') && Math.abs(1000 * factor(40, 125) / 8760 - 29) < 0.5, '10-13: 1000 hours in years');
+    }
+    // 5-35: the ballast drop that keeps two currents within 10% when the junctions differ by 10 °C.
+    {
+        const html = fs.readFileSync(path.join(root, 'module-05/lesson-35.html'), 'utf8'); let x = 0.05;
+        for (let i = 0; i < 60; i++) x = (20 - 26 * Math.log((1 + x / 2) / (1 - x / 2))) / 200;
+        assert(x > 0.085 && x < 0.092 && html.includes('With that the difference is about 9%.') && html.includes('One junction may be 10°C hotter'), '5-35: 200 mV leave ' + (100 * x).toFixed(1) + '%');
+    }
+    // The delay slider goes down to 0 ms, and 0 ms has to mean 0 ms.
+    assert(/id="seq-delay"[^>]* min="0"/.test(fs.readFileSync(path.join(root, 'module-14/lesson-10.html'), 'utf8')) && fs.readFileSync(path.join(root, 'module-14/lesson-10.html'), 'utf8').includes("const delay = AD.num('seq-delay');"), '14-10: the delay of 0 ms');
+}
+
+// The question box shows the result and the button that leads to it, and it accepts the result of its own solution.
+{
+    const AD = render('lessons/module-20/lesson-13.html').context.AD, vm = require('vm'), box = vm.createContext({ window: {}, console, document: { getElementById: () => null },
+        AD: Object.assign({}, AD, { getExerciseState: () => ({ solved: false, attempts: 0 }) }) });
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets/widgets.js'), 'utf8'), box);
+    const EW = box.window.ExerciseWidget, make = q => { const host = { id: 'host', innerHTML: '', querySelector: () => null }; const w = new EW(host, Object.assign({ id: 'q' }, q)); return [w.solution, host.innerHTML, w]; };
+    for (const [q, want] of [
+        [{ expected: 11.5, unit: 'kHz', tolerance: 0.01, solution: 'Add 1.5 kHz.' }, '11.5 kHz. Add 1.5 kHz.'], [{ expected: 11.5, unit: 'kHz', tolerance: 0.01, solution: 'It is 11.5 kHz.' }, 'It is 11.5 kHz.'],
+        [{ expected: 5, unit: 'V', explanation: 'Only 5 V are left.' }, '5 V.'], [{ expected: -173.975, unit: 'dBm/Hz', tolerance: 0.05, solution: 'Convert to milliwatts.' }, '−174 dBm/Hz. Convert to milliwatts.'],
+        [{ expected: 86.603, unit: 'Ω', tolerance: 0.05, solution: 'Take the square root of 7500.' }, '86.6 Ω. Take the square root of 7500.'], [{ expected: 60, unit: '%', tolerance: 0.1, solution: 'Only 0.4 V is left.' }, '60%. Only 0.4 V is left.'],
+        [{ expected: 5.4e-10, unit: 'J', tolerance: 1.5e-10, solution: 'It is 5.45e-10 J.' }, 'It is 5.45e-10 J.'], [{ expected: 2048, unit: '', solution: 'It is 2,048.' }, 'It is 2,048.'],
+        [{ choices: [{ text: 'a' }, { text: 'b', correct: true }], explanation: 'Because.' }, 'b'], [{ choices: [{ text: 'a' }, { text: 'b', correct: true }], solution: 'Take b.' }, 'Take b.'], [{ problem: 'Think.', answer: 'Done.' }, 'Done.']
+    ]) assert.equal(make(Object.assign({ question: 'Q' }, q))[0], want, 'the solution shown for ' + JSON.stringify(q));
+    assert(/<button class="exercise-solution" style="">Show Solution<\/button>/.test(make({ question: 'Q', expected: 5, unit: 'V', explanation: 'Because.' })[1]), 'the button of a question with only an explanation');
+
+    // These solutions describe the way and give no number that the box accepts. Each stored answer was calculated a second time by hand.
+    const METHOD_ONLY = new Set(('M5L10-1 m8l1-q2 m8l1-q4 m8l2-q1 m8l2-q2 m8l2-q3 m8l3-q3 m8l4-q1 m8l4-q3 m8l4-q4 m8l5-q2 m8l5-q4 m8l6-q1 m8l6-q3 m8l6-q4 m8l7-q3 m8l7-q4 m8l8-q1 m8l8-q4 m8l9-q1 m8l10-q2 m8l10-q3 m8l10-q4 vrm3 SC9-3 ' +
+        'm21l1-q1 m21l1-q2 m21l1-q3 m21l1-q4 m21l2-q1 m21l2-q3 m21l3-q1 m21l3-q2 m21l3-q3 m21l3-q4 m21l4-q3 m21l5-q1 m21l5-q2 m21l6-q1 m21l6-q2 m21l6-q4 m21l7-q1 m21l7-q2 m21l7-q4 m21l8-q2 m21l8-q4 m21l9-q3 m21l10-q3 m21l10-q4 m21l11-q1 m21l11-q2 m21l11-q3 m21l11-q4 m21l12-q3 m21l12-q4 ' +
+        'm23l1-q1 m23l1-q3 m23l2-q3 m23l4-q1 m23l4-q3 m23l5-q1 m23l5-q3 m23l6-q2 m23l7-q1 m23l10-q1 m24l3-q2 m24l7-q2 m24l8-q1 m24l10-q3 m24l11-q3 m24l14-q1 m26l1-q1 m26l3-q1 m26l3-q4 m26l4-q2 m26l5-q1 m26l5-q3 m26l7-q1 ' +
+        'study-27-26-pe study-31-2-fe study-31-7-pe study-32-1-pe study-32-2-fe study-32-2-pe study-32-4-fe study-32-5-fe study-32-7-fe study-32-7-pe study-32-8-pe').split(' '));
+    // Wide on purpose: the text gives a hand value and a simulator value, or a shortcut that the lesson teaches.
+    const WIDE = { 'SIM-M1L1-4': 0.163, 'SIM-M1L2-1': 0.121, 'SIM-M1L2-4': 0.121, 'SIM-M1L2-5': 0.121, st1: 0.121 };
+    // The near number is also a fair answer (25 mV / 5 mA, RC / RE, about 10 cycles) or a part value with another unit.
+    const COPIED = { 'SIM-M1L2-1': 1, 'SIM-M1L2-2': 1, 'SIM-M1L2-5': 1, 'M1L1-2': 1, 'SIM-M11L1-3': 1 };
+    const root = path.join(__dirname, '..', 'lessons'); let numbers = 0, named = 0;
+    for (const d of fs.readdirSync(root)) for (const f of fs.readdirSync(path.join(root, d))) {
+        const file = path.join(root, d, f), key = d.slice(7) + '/' + f.slice(7, 9);
+        if (!/new ExerciseWidget\(/.test(fs.readFileSync(file, 'utf8'))) continue;
+        const page = render(file, s => s.replaceAll('new ExerciseWidget(', 'keepQuestion(').replace('<script>', '<script>\nwindow.kept=[];function keepQuestion(host,q){(q.exercises||[q]).forEach(e=>window.kept.push(e));}\n'));
+        for (const raw of page.context.window.kept || []) {
+            const q = EW.normalise(raw); if (q.expected === undefined || (q.choices || []).length) continue;
+            const w = make(q)[2]; numbers++;
+            w.solution = q.solution || ''; w.explanation = q.explanation || '';
+            // The box must refuse a wrong result: no window above 10%, no number copied from the question, no mistake that the text names.
+            const want = Number(q.expected), part = EW.toleranceFraction(want, q.tolerance), words = s => String(s || '').replace(/<[^>]+>/g, ' ').replace(/&[a-z]+;/g, ' ').replace(/(\d),(?=\d{3}\b)/g, '$1');
+            assert(part <= 0.101 || part <= WIDE[q.id], key + ' ' + q.id + ': the box accepts ' + (part * 100).toFixed(1) + '% off');
+            const copied = (words(q.question || q.problem).match(/[−-]?\d+(?:\.\d+)?/g) || []).map(s => Number(s.replace('−', '-'))).find(x => Math.abs(x - want) > Math.abs(want) * 0.0051 && Math.abs(x - want) <= Math.abs(want) * part);
+            assert(copied === undefined || COPIED[q.id], key + ' ' + q.id + ': the answer is ' + want + ', but the box also takes ' + copied + ' from the question');
+            for (const [, wrong] of words(q.solution + ' ' + q.explanation).matchAll(/If you got ([−-]?\d+(?:\.\d+)?(?: ?[a-zA-ZµΩ%°][^\s,.]*)?)/g)) { named++;
+                assert(!AD.checkAnswerText(wrong, q.unit, want, part).ok && !AD.checkAnswerText(String(parseFloat(wrong.replace('−', '-'))), q.unit, want, part).ok, key + ' ' + q.id + ' calls ' + wrong + ' a mistake and accepts it'); }
+            assert(w.namesResult() || METHOD_ONLY.has(q.id), key + ' ' + q.id + ': the box wants ' + q.expected + ' ' + (q.unit || '') + ', but its own text says: ' + (w.solution + ' ' + w.explanation).slice(0, 160));
+        }
+    }
+    assert(named >= 45, 'named mistakes: ' + named);
+    assert(numbers >= 1062, 'numeric questions: ' + numbers);
+    const stored = (file, id) => { const page = render('lessons/' + file, s => s.replaceAll('new ExerciseWidget(', 'keepQuestion(').replace('<script>', '<script>\nwindow.kept=[];function keepQuestion(host,q){(q.exercises||[q]).forEach(e=>window.kept.push(e));}\n')); return page.context.window.kept.find(q => q.id === id); };
+    close(stored('module-20/lesson-13.html', 'm20l13-q1').expected, 1 / (2 * Math.PI * Math.sqrt(100e-9 * 100e-12)) / 1e6, 1e-3, '20-13: the natural frequency');
+    close(stored('module-06/lesson-08.html', 'D1-3-L3a').expected, -10e-3 * 2000 / (1 + 10e-3 * 200), 5e-3, '6-8: the gain with its sign');
+}
+
+// Every practice question has a name of its own, so its solved mark is kept, and a text that explains the answer.
+{
+    const root = path.join(__dirname, '..', 'lessons'); let questions = 0;
+    for (const d of fs.readdirSync(root)) for (const f of fs.readdirSync(path.join(root, d))) {
+        const file = path.join(root, d, f), key = d.slice(7) + '/' + f.slice(7, 9), html = fs.readFileSync(file, 'utf8');
+        if (!/new ExerciseWidget\(/.test(html)) continue;
+        const page = render(file, s => s.replaceAll('new ExerciseWidget(', 'keepQuestion(').replace('<script>', '<script>\nwindow.kept=[];function keepQuestion(host,q){(q.exercises||[q]).forEach((e,i)=>window.kept.push(q.exercises&&!e.id?Object.assign({},e,{id:(q.id||(host&&host.id)||host)+String.fromCharCode(45)+i}):e));}\n')), names = new Set();
+        for (const q of page.context.window.kept || []) {
+            const type = q.type || (q.expected !== undefined || q.choices ? 'numeric' : 'worked'), name = key + ' ' + (q.id || String(q.question || q.problem).slice(0, 60));
+            questions++;
+            assert(q.id, name + ': without a fixed name its solved mark is lost'); assert(!names.has(q.id), name + ': the name is used twice in this lesson'); names.add(q.id);
+            const own = (q.choices || q.options || []).some(o => o && o.explanation);
+            assert(String(q.explanation || q.solution || (type === 'worked' ? q.answer : '') || '').length > 15 || own, name + ': nothing explains the answer');
+        }
+    }
+    assert(questions >= 1583, 'practice questions: ' + questions);
+}
+
 console.log('PASS - loop compensation, CMRR, bias current, knee frequency, SRF, jitter, LM358 figures and corrected sources.');

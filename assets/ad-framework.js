@@ -165,9 +165,15 @@ const AD = (() => {
     // far more often than kelvin. C and J are read, so "50nC" and "5mJ" work.
     const UNIT_SUFFIX = /(ohms?|Ohms?|OHMS?|Hz|HZ|hz|dB|dBm|VA|var|\u00B0C|[VAFHWSsCJ\u03A9\u2126%\u00B0])$/;
 
+    const withoutCommas = s => s.replace(/^([-+]?)([1-9]\d{0,2}(?:,\d{3})+)(?![\d,])/, (all, sign, digits) => sign + digits.replace(/,/g, ''));
+
     function parseNumValue(raw) {
-        raw = (raw ?? '').toString().trim();
+        // The long minus and the Greek mu, as the lessons print them.
+        raw = (raw ?? '').toString().trim().replace(/\u2212/g, '-').replace(/\u03bc/g, '\u00b5');
         if (!raw) return NaN;
+
+        // 1,000 and 22,500 as the solutions print them. 1,5 stays unreadable.
+        raw = withoutCommas(raw);
 
         // Handle scientific notation directly
         const sciMatch = raw.match(/^[-+]?(\d+(\.\d*)?|\.\d+)(e[-+]?\d+)?$/i);
@@ -219,25 +225,62 @@ const AD = (() => {
      * to detect an empty field should read `.value` themselves.
      *
      * A unit printed beside the box may be typed too. In a box marked "ps",
-     * "50 ps" is 50, and in one marked "bits", "12 bits" is 12.
+     * "50 ps" is 50, and in one marked "bits", "12 bits" is 12. The unit can
+     * also stand in brackets at the end of the label above the box.
+     *
+     * Some calculators divide by the value, so 0 cannot work there. They name
+     * the number to use instead of 0. Write AD.num('x', 12) and not
+     * AD.num('x') || 12, because then the page says which number it uses.
      */
-    function num(id) {
+    function num(id, insteadOfZero) {
         const el = document.getElementById(id);
         if (!el) return NaN;
 
-        const typed = String(el.value ?? '').trim(), beside = el.nextSibling;
-        const unit = beside && beside.nodeType === 3 ? beside.textContent.trim() : '';
+        const typed = withoutCommas(String(el.value ?? '').trim().replace(/\u2212/g, '-')), beside = el.nextSibling, label = el.previousElementSibling;
+        const unit = beside && beside.nodeType === 3 && beside.textContent.trim() ||
+            (label && label.tagName === 'LABEL' && /\(([^()\s]+)\)\s*$/.exec(label.textContent) || [])[1] || '';
         const bare = unit && typed.endsWith(unit) ? parseNumValue(typed.slice(0, -unit.length)) : NaN;
-        let v = isFinite(bare) ? bare : parseNumValue(el.value);
+        // "1.5 A" in a box marked mA is 1500.
+        const other = /^([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)\s*([^\d\s.].*)$/i.exec(typed), got = other && unitParts(tidyUnit(other[2])), box = unit && unitParts(tidyUnit(unit));
+        const scaled = got && box && box[0] !== 1 && got[1] === box[1] ? Number(other[1]) * got[0] / box[0] : NaN;
+        const asked = isFinite(bare) ? bare : isFinite(scaled) ? scaled : parseNumValue(el.value);
+        let v = asked;
         if (!isFinite(v)) v = parseNumValue(el.defaultValue);
         if (!isFinite(v)) v = parseNumValue(el.getAttribute('min'));
         if (!isFinite(v)) return NaN;
+        const swapZero = () => { if (v === 0 && insteadOfZero !== undefined) v = insteadOfZero; };
+        swapZero();
 
         const lo = parseNumValue(el.getAttribute('min'));
         const hi = parseNumValue(el.getAttribute('max'));
         if (isFinite(lo) && v < lo) v = lo;
         if (isFinite(hi) && v > hi) v = hi;
+        swapZero();
+        if (el.type !== 'range') sayUsed(el, v === asked ? '' : (el.validity?.badInput || typed && !isFinite(asked) ? 'Could not read this' : !typed ? 'Empty' :
+            asked === 0 && insteadOfZero !== undefined ? '0 does not work here' : 'Out of range') + '. The result uses ' + usedText(el, v) + '.');
         return v;
+    }
+
+    // The number as the lesson writes it, or in engineering notation.
+    function usedText(el, v) {
+        const written = [el.defaultValue, el.getAttribute('min'), el.getAttribute('max')].find(s => s && parseNumValue(s) === v);
+        return written || fmt(v).replace(/\.?0+(?=\D*$)/, '');
+    }
+
+    // A short note behind the box and its unit. It goes away when the box is right again.
+    const usedNotes = new WeakMap();
+    function sayUsed(el, text) {
+        let note = usedNotes.get(el);
+        if (!note) {
+            const beside = el.nextSibling, last = beside && beside.nodeType === 3 ? beside : el;
+            if (!text || !last.parentNode) return;
+            note = document.createElement('span');
+            note.className = 'used-note';
+            note.setAttribute('role', 'status');
+            last.parentNode.insertBefore(note, last.nextSibling);
+            usedNotes.set(el, note);
+        }
+        if (note.textContent !== text) note.textContent = text;
     }
 
     function clamp(x, a, b) {
@@ -303,6 +346,7 @@ const AD = (() => {
             return { ok: true, msg: 'Correct!' };
         }
         if (!expected) return { ok: false, msg: 'Not quite' };
+        if (Math.abs(value + expected) <= margin) return { ok: false, msg: 'Right number, wrong sign' };
         const pctOff = ((value - expected) / expected * 100).toFixed(1);
         return { ok: false, msg: `Off by ${pctOff}%` };
     }

@@ -70,13 +70,15 @@ for (const text of ['8 bananas', '8 V', '1,5', '1/2'])
 check('no unit, no "Unit:"', !/Unit/.test(AD.checkAnswerText('8 bananas', '', 8, 0.05).msg));
 check('an empty box is told to enter a number', AD.checkAnswerText('', 'mA', 8, 0.05).msg === 'Enter a number');
 check('a miss on a zero answer is not a percentage', !/Infinity|NaN/.test(AD.checkAnswerText('5', 'W', 0, 0.01).msg));
+check('a wrong sign is named', AD.checkAnswerText('6.67', '', -6.67, 0.01).msg === 'Right number, wrong sign' && AD.checkAnswerText('-5 V', 'V', 5, 0.01).msg === 'Right number, wrong sign' && !AD.checkAnswerText('6.67', '', -6.67, 0.01).ok);
 check('a miss reports the nearer reading', AD.checkAnswerText('1.2k', 'mA', 1000, 0.05).msg === 'Off by 20.0%');
 
 // The calculators read 4k7 too. A part number is not a value.
 for (const [text, want] of [['4k7', 4700], ['49k9', 49900], ['2u2', 2.2e-6], ['1M5', 1.5e6], ['2G4', 2.4e9], ['4k7Ω', 4700], ['4.7k', 4700], ['8 mA', 0.008],
-    ['50nC', 50e-9], ['50 nC', 50e-9], ['5mJ', 5e-3], ['2 J', 2], ['25 °C', 25], ['25C', 25], ['0x3C', 60], ['0xC', 12], ['0xFF', 255], ['0x1F', 31]])
+    ['50nC', 50e-9], ['50 nC', 50e-9], ['5mJ', 5e-3], ['2 J', 2], ['25 °C', 25], ['25C', 25], ['0x3C', 60], ['0xC', 12], ['0xFF', 255], ['0x1F', 31],
+    ['1,000', 1000], ['22,500', 22500], ['-1,000', -1000], ['1,000,000', 1e6], ['1,000 Ω', 1000], ['1,500.5', 1500.5], ['−5', -5], ['−1,000', -1000], ['2.2 μF', 2.2e-6]])
     check(`a calculator reads "${text}" as ${want}`, near([AD.parseNumValue(text)], want));
-for (const text of ['2N3904', '1N4148', 'k7']) check(`a calculator does not read "${text}" as a value`, Number.isNaN(AD.parseNumValue(text)));
+for (const text of ['2N3904', '1N4148', 'k7', '1,5', '1,00', '0,500', '1,0000', '1,000,5']) check(`a calculator does not read "${text}" as a value`, Number.isNaN(AD.parseNumValue(text)));
 
 // A calculator box with a unit printed beside it takes a number typed with that unit. "12 bits" used to
 // be thrown away without a word, and "50 ps" was read as 50 trillionths of a picosecond.
@@ -87,9 +89,57 @@ const boxReads = (typed, unit, start) => {
 };
 for (const [typed, unit, want] of [['12 bits', 'bits', 12], ['50 ps', 'ps', 50], ['30m', 'm', 30], ['100kSPS', 'SPS', 1e5], ['0.6 °C/W', '°C/W', 0.6], ['8 mA', 'mA', 8],
     // Without the printed unit, and with a prefix in front of it, nothing changes.
+    ['1.5 A', 'mA', 1500], ['500 µA', 'mA', 0.5], ['1,500 µA', 'mA', 1.5], ['1e-3 A', 'mA', 1], ['−1.5 A', 'mA', -1500], ['1.5', 'mA', 1.5], ['2 V', 'mA', 2],
     ['12', 'bits', 12], ['100k', 'SPS', 1e5], ['20mA', 'A', 0.02], ['4k7', 'Ω', 4700], ['5 V', 'V', 5], ['5 V', '', 5]])
     check(`a calculator box marked ${unit} reads "${typed}" as ${want}`, near([boxReads(typed, unit, '777')], want));
+// Some boxes have their unit in the label above, as in "Switching Frequency (kHz)". "100 kHz" was read as 100000 there.
+{
+    const el = page.document.getElementById('typed-answer-box');
+    const labelReads = (typed, label, start) => {
+        Object.assign(el, { value: typed, defaultValue: start, nextSibling: { nodeType: 3, textContent: '\n   ' }, previousElementSibling: { tagName: 'LABEL', textContent: label }, getAttribute: () => null });
+        return AD.num('typed-answer-box');
+    };
+    for (const [typed, label, want] of [['100 kHz', 'Switching Frequency (kHz)', 100], ['1 MHz', 'Switching Frequency (kHz)', 1000], ['100', 'Switching Frequency (kHz)', 100],
+        ['5 V', 'Diode drop (typical)', 5], ['10mΩ', 'Rdson (mΩ) ', 10], ['5 V', 'Supply', 5]])
+        check(`a calculator box under "${label}" reads "${typed}" as ${want}`, near([labelReads(typed, label, '777')], want));
+    let labelled = 0;
+    for (const d of fs.readdirSync('lessons').filter(d => /^module-/.test(d))) for (const f of fs.readdirSync('lessons/' + d)) {
+        const html = fs.readFileSync(`lessons/${d}/${f}`, 'utf8');
+        for (const [, label, tag] of html.matchAll(/<label[^>]*>((?:(?!<\/label>)[\s\S])*)<\/label>\s*(<input[^>]*>)/g)) {
+            const text = label.replace(/<[^>]+>/g, ''), unit = /\(([^()\s]+)\)\s*$/.exec(text), start = /value="([^"]*)"/.exec(tag);
+            if (!unit || !start || !/type="text"/.test(tag)) continue;
+            labelled++;
+            check(`${d}/${f}: "${start[1]} ${unit[1]}" under "${text.trim()}"`, near([labelReads(start[1] + ' ' + unit[1], text, '777')], labelReads(start[1], text, '777')));
+        }
+    }
+    check('boxes with a unit in their label: ' + labelled, labelled >= 5);
+    delete el.previousElementSibling;
+}
 check('text that is only a unit falls back to the start value', boxReads('bits', 'bits', '16') === 16);
+
+// When a calculator works with another number than the one in the box, a note behind the box says so.
+{
+    const box = page.document.getElementById('typed-answer-box'), notes = [];
+    const read = (typed, instead, { unit = '', start = '12', min = null, max = null, type = 'text', badInput = false } = {}) => {
+        const parentNode = { insertBefore: (note, before) => notes.push([note, before]) };
+        Object.assign(box, { value: typed, defaultValue: start, type, parentNode, validity: { badInput }, nextSibling: unit ? { nodeType: 3, textContent: ' ' + unit, parentNode, nextSibling: 'after the unit' } : 'after the box',
+            getAttribute: name => ({ min, max })[name] ?? null });
+        const value = page.context.AD.num('typed-answer-box', instead);
+        return [value, notes.length ? notes[0][0].textContent : ''];
+    };
+    const same = (got, want, name) => check(name + ': ' + JSON.stringify(got), JSON.stringify(got) === JSON.stringify(want));
+    same(read('5', 12), [5, ''], 'a number that works needs no note'); check('no empty note is made', notes.length === 0);
+    same(read('0', 12, { unit: 'V' }), [12, '0 does not work here. The result uses 12.'], 'a zero that cannot work');
+    check('one note, behind the unit, read out by a screen reader', notes.length === 1 && notes[0][1] === 'after the unit' && notes[0][0].className === 'used-note' && notes[0][0].getAttribute('role') === 'status');
+    same(read('7', 12), [7, ''], 'the note goes away'); check('the same note is used again', notes.length === 1);
+    same(read('0'), [0, ''], 'a zero that counts'); same(read('-3', 12, { min: '1' }), [1, 'Out of range. The result uses 1.'], 'below the limit');
+    same(read('-3', 12, { min: '0' }), [12, 'Out of range. The result uses 12.'], 'a negative number where 0 does not work');
+    same(read('99', 12, { max: '24' }), [24, 'Out of range. The result uses 24.'], 'above the limit'); same(read('0', 12, { min: '0.5' }), [12, '0 does not work here. The result uses 12.'], 'a zero below the limit');
+    same(read('abc', 12), [12, 'Could not read this. The result uses 12.'], 'text'); same(read('1,5', 12), [12, 'Could not read this. The result uses 12.'], 'a decimal comma');
+    same(read('1,000', 12), [1000, ''], 'a comma between thousands'); same(read('', 12, { type: 'number', badInput: true }), [12, 'Could not read this. The result uses 12.'], 'text that a number box hides from the page'); same(read('', 12), [12, 'Empty. The result uses 12.'], 'an empty box');
+    same(read('0', 5e5, { start: '500k' }), [500000, '0 does not work here. The result uses 500k.'], 'as the lesson writes it'); same(read('0', 5e5, { start: '3' }), [500000, '0 does not work here. The result uses 500k.'], 'engineering notation');
+    same(read('99', undefined, { max: '24', type: 'range', start: '1' })[0], 24, 'a slider');
+}
 
 // Every numeric box and every checked table row in the course takes its own answer, with and without the unit.
 const lessons = fs.readdirSync('lessons').filter(d => fs.statSync('lessons/' + d).isDirectory())

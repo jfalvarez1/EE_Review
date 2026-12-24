@@ -104,10 +104,10 @@
     <div class="card">
         <h3>Audio Measurement Calculator</h3>
         <div class="controls">
-            <label>Fundamental (V₁): <input type="text" id="meas-v1" value="1" style="width:60px;"> V</label>
+            <label>Fundamental (V₁): <input type="text" id="meas-v1" value="1" min="0" style="width:60px;"> V</label>
             <label>2nd Harmonic: <input type="text" id="meas-v2" value="1m" style="width:60px;"> V</label>
             <label>3rd Harmonic: <input type="text" id="meas-v3" value="0.5m" style="width:60px;"> V</label>
-            <label>Noise Floor: <input type="text" id="meas-noise" value="100u" style="width:60px;"> V</label>
+            <label>Noise Floor: <input type="text" id="meas-noise" value="100u" min="0" style="width:60px;"> V</label>
             <button onclick="calculateAudioMeas()">Calculate</button>
         </div>
         <div id="meas-results" class="results"></div>
@@ -190,15 +190,14 @@
     <script>
     (function() {
         function calculateAudioMeas() {
-            const v1 = AD.num('meas-v1') || 1;
-            const v2 = AD.num('meas-v2') || 0.001;
-            const v3 = AD.num('meas-v3') || 0.0005;
-            const vNoise = AD.num('meas-noise') || 0.0001;
+            const v1 = AD.num('meas-v1', 1);
+            const v2 = AD.num('meas-v2');
+            const v3 = AD.num('meas-v3');
+            const vNoise = AD.num('meas-noise', 0.0001);
 
             // Calculate THD
             const harmonicSum = Math.sqrt(v2*v2 + v3*v3);
             const thd = (harmonicSum / v1) * 100;
-            const thdDb = 20 * Math.log10(harmonicSum / v1);
 
             // Calculate THD+N
             const thdnSum = Math.sqrt(v2*v2 + v3*v3 + vNoise*vNoise);
@@ -209,8 +208,8 @@
             const snr = 20 * Math.log10(v1 / vNoise);
 
             // Calculate individual harmonic levels
-            const h2Db = 20 * Math.log10(v2 / v1);
-            const h3Db = 20 * Math.log10(v3 / v1);
+            // A harmonic of 0 V has no level in dB.
+            const inDb = ratio => ratio > 0 ? (20 * Math.log10(ratio)).toFixed(1) + ' dB' : '−∞ dB';
 
             // Dynamic range estimate
             const dynamicRange = snr; // Simplified - actual DR measurement is more complex
@@ -218,9 +217,9 @@
             let html = '<h4>Distortion Analysis</h4>';
             html += '<table class="data-table">';
             html += '<tr><td>Fundamental (V₁)</td><td>' + AD.fmtUnit(v1, 'V') + '</td></tr>';
-            html += '<tr><td>2nd harmonic level</td><td>' + h2Db.toFixed(1) + ' dB (' + AD.fmtUnit(v2, 'V') + ')</td></tr>';
-            html += '<tr><td>3rd harmonic level</td><td>' + h3Db.toFixed(1) + ' dB (' + AD.fmtUnit(v3, 'V') + ')</td></tr>';
-            html += '<tr><td>THD</td><td><strong>' + thd.toFixed(4) + '% (' + thdDb.toFixed(1) + ' dB)</strong></td></tr>';
+            html += '<tr><td>2nd harmonic level</td><td>' + inDb(v2 / v1) + ' (' + AD.fmtUnit(v2, 'V') + ')</td></tr>';
+            html += '<tr><td>3rd harmonic level</td><td>' + inDb(v3 / v1) + ' (' + AD.fmtUnit(v3, 'V') + ')</td></tr>';
+            html += '<tr><td>THD</td><td><strong>' + thd.toFixed(4) + '% (' + inDb(harmonicSum / v1) + ')</strong></td></tr>';
             html += '<tr><td>THD+N</td><td><strong>' + thdn.toFixed(4) + '% (' + thdnDb.toFixed(1) + ' dB)</strong></td></tr>';
             html += '</table>';
 
@@ -260,7 +259,8 @@
                 expected: 1,
                 tolerance: 0.05,
                 unit: '%',
-                hint: 'THD = (Vharmonics / Vfundamental) × 100'
+                hint: 'THD = (Vharmonics / Vfundamental) × 100',
+                explanation: "10 mV / 1 V = 0.01, which is 1%, or −40 dB."
             },
             {
                 id: 'meas2',
@@ -269,7 +269,8 @@
                 expected: 100,
                 tolerance: 1,
                 unit: 'dB',
-                hint: 'SNR = 20 × log10(Vsignal / Vnoise)'
+                hint: 'SNR = 20 × log10(Vsignal / Vnoise)',
+                explanation: "20 log(1 V / 10 µV) = 100 dB. If you got 50 dB, you used 10 log for a voltage ratio."
             },
             {
                 id: 'meas3',
@@ -277,7 +278,8 @@
                 question: 'Which weighting filter approximates human hearing sensitivity?',
                 options: ['C-weighting', 'A-weighting', 'Z-weighting', 'K-weighting'],
                 correct: 1,
-                hint: 'Most common for audio noise measurements'
+                hint: 'Most common for audio noise measurements',
+                explanation: "The A curve lowers the bass and the highest treble, about as the ear does for quiet sounds. The C curve is almost flat and fits loud sounds. Z means no weighting at all. K-weighting is used to measure the loudness of broadcast programs."
             }
         ];
 

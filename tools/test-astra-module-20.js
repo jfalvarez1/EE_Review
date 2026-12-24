@@ -107,7 +107,7 @@ const answers=[[],
     [2*80,1000/400,82/2,Math.log(7/3)*220],
     [18-12,1e3/20,2.2*100,3.3*(1-Math.exp(-1))],
     [3.3/2,3300/44,3.3*66/88,100*100/1000],
-    [1000/(2*Math.PI*Math.sqrt(100*1000*.1)),2*Math.sqrt(1000),20/(2*Math.sqrt(1000)),0-1]
+    [1000/(2*Math.PI*Math.sqrt(100*100*.001)),2*Math.sqrt(1000),20/(2*Math.sqrt(1000)),0-1]
 ];
 const counts=[0,3,5,5,7,4,5,5,5,6,4,5,4,5];
 const evidence=[null,/ninth clock/i,/CPHA/,/20&nbsp;ms|20 ms/,/Sallen.Key/,/lineA_tx.*lineA_rx/,/arbitration/i,/PCA9515A/,/first word/i,/dp_tx.*dp_rx/,/nine clock/i,/TPS6594/,/protocol-balanced.csv/,/protocol-damped.csv/];
