@@ -433,8 +433,11 @@
             (expHtml
                 ? '<h5 class="sc-exp-head">Then perturb it</h5>' +
                   '<p class="sc-exp-lead">A circuit you have only seen at one ' +
-                  'operating point is a circuit you do not yet understand. Each of ' +
-                  'these changes one thing and tells you what should happen.</p>' +
+                  'operating point is a circuit you do not yet understand. Each ' +
+                  'step changes something and tells you what should happen. ' +
+                  'After a step, put everything back as it was. A few steps build ' +
+                  'on the one before, and they say so. So read the next step ' +
+                  'before you put things back.</p>' +
                   '<ol class="sc-exps">' + expHtml + '</ol>'
                 : '');
 

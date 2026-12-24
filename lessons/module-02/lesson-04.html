@@ -166,13 +166,15 @@
         sharing a name is one wire.</p>
 
         <p><strong>Schmitt Trigger</strong></p>
-        <p>The build uses 1 kΩ and 49 kΩ instead of the 10 kΩ and 100 kΩ in the drawing. This makes the gap between the thresholds smaller, about 94 mV.</p>
+        <p>The build uses 1 kΩ and 49 kΩ instead of the 10 kΩ and 100 kΩ in the drawing. This makes the gap between the thresholds smaller, about 94 mV. VIN goes to the + input and the feedback to the &minus; input, the opposite of the drawing. M1 inverts the signal, so the feedback is still positive.</p>
+        <p>Circuit Toy has no LM311 in its parts list, so two parts stand in for it. U1 compares the two voltages. M1 works as a switch. A high voltage on its gate connects the drain to the source and pulls the output down, as the transistor inside an LM311 does. Leave the settings of U1 and M1 at their start values. On a real board use a comparator. A real op-amp is slow to leave its output limit.</p>
 
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
                 <tbody>
-                    <tr><td class="mono">XCOMP</td><td>Block (LM311)</td><td><span class="mono">LM311</span></td><td>pins <span class="mono">in</span>, <span class="mono">ref</span>, <span class="mono">out</span>, ground</td></tr>
+                    <tr><td class="mono">U1</td><td>Op-Amp</td><td>open loop &mdash; a comparator</td><td>+ input <span class="mono">in</span>, &minus; input <span class="mono">ref</span>, output <span class="mono">gate</span></td></tr>
+                    <tr><td class="mono">M1</td><td>Transistor (MOSFET)</td><td><span class="mono">NMOS</span></td><td>drain <span class="mono">out</span>, gate <span class="mono">gate</span>, source ground</td></tr>
                     <tr><td class="mono">R1 (R<sub>fb</sub>)</td><td>Resistor</td><td>49&nbsp;k&Omega;</td><td>between <span class="mono">out</span> and <span class="mono">ref</span></td></tr>
                     <tr><td class="mono">R2 (R<sub>lower</sub>)</td><td>Resistor</td><td>1&nbsp;k&Omega;</td><td>between <span class="mono">ref</span> and <span class="mono">vref</span></td></tr>
                     <tr><td class="mono">RPULL</td><td>Resistor</td><td>4.70&nbsp;k&Omega;</td><td>between <span class="mono">out</span> and <span class="mono">vcc</span></td></tr>
@@ -184,7 +186,7 @@
         </div>
 
         <p><strong>What to run:</strong> a <strong>transient run</strong> of 50&nbsp;ms in steps of 100&nbsp;&micro;s.</p>
-        <p><strong>What to watch:</strong> <span class="mono">V(in)</span>, <span class="mono">V(out)</span>.</p>
+        <p><strong>What to watch:</strong> <span class="mono">V(in)</span>, <span class="mono">V(out)</span>, <span class="mono">V(ref)</span>.</p>
 
         <p>Then change one thing at a time and predict the result before you run
         it. A simulator is only worth the time if you are checking an answer you
@@ -288,7 +290,7 @@
         for (let i = 0; i < N; i++) {
             const t = i * dt;
             const sine = vref + 1.5 * Math.sin(2 * Math.PI * freq * t);
-            const noiseVal = (Math.random() - 0.5) * noise * 2;
+            const noiseVal = (Math.random() - 0.5) * noise;
             vin.push(sine + noiseVal);
         }
 
@@ -578,7 +580,7 @@
         probes: [
             { id: 'vth', label: 'V(ref) while the output is high', node: 'V(ref)',
               expect: '2.546', unit: 'V', tol: 0.03,
-              why: 'With the LM311&rsquo;s open-collector output off, current runs ' +
+              why: 'With M1 off, current runs ' +
                    'from the 5&nbsp;V rail through R<sub>PULL</sub> + R<sub>1</sub> ' +
                    '+ R<sub>2</sub> = 54.7&nbsp;k&Omega; down to the 2.5&nbsp;V ' +
                    'reference: 45.7&nbsp;&micro;A, which lifts V(ref) by ' +
@@ -587,10 +589,10 @@
                    'past</em> before anything happens.' },
             { id: 'vtl', label: 'V(ref) while the output is low', node: 'V(ref)',
               expect: '2.452', unit: 'V', tol: 0.03,
-              why: 'Output transistor on, so R<sub>1</sub> now pulls V(ref) toward ' +
-                   'roughly 0.1&nbsp;V instead of toward the rail: ' +
-                   '(2.5 &minus; 0.1)/50&nbsp;k = 48&nbsp;&micro;A out of the ' +
-                   'reference, dropping V(ref) by 48&nbsp;mV. The threshold moved ' +
+              why: 'With M1 on, R<sub>1</sub> pulls V(ref) toward ' +
+                   'about 0.07&nbsp;V instead of toward the rail: ' +
+                   '(2.5 &minus; 0.07)/50&nbsp;k = 49&nbsp;&micro;A out of the ' +
+                   'reference, dropping V(ref) by 49&nbsp;mV. The threshold moved ' +
                    '<em>away</em> from the input the moment the output switched, ' +
                    'which is the whole trick &mdash; the circuit commits to its ' +
                    'decision.' },
@@ -609,23 +611,20 @@
                    '0.21&nbsp;V doing it. Small here, but the general point is not: ' +
                    'an open-collector output has no pull-up of its own, so its high ' +
                    'level is whatever the external resistor and everything hanging ' +
-                   'off it agree on. If you read zero volts, you have forgotten ' +
+                   'off it agree on. If you read 2.5&nbsp;V, you have forgotten ' +
                    'R<sub>PULL</sub> &mdash; which is the next experiment.' }
         ],
         experiments: [
             { action: 'Delete RPULL.',
-              expect: 'The output <strong>never goes high</strong>. It sits near ' +
-                      'ground for the whole run and the circuit appears completely ' +
-                      'dead.',
-              why: 'The LM311&rsquo;s output is a bare NPN with its collector on the ' +
-                   'pin. It can pull down and it cannot pull up, so without an ' +
-                   'external resistor to a rail there is nothing to make a high ' +
-                   'level out of. This is worth doing once because the symptom is ' +
-                   'so unhelpful: a stuck-low output looks like a dead part, a ' +
-                   'missing supply or a wiring error, and it is none of those. It is ' +
-                   'also why open-collector outputs are useful &mdash; tie several ' +
-                   'together to one pull-up and you have a wired-OR, which a ' +
-                   'push-pull output cannot give you without a fight.' },
+              expect: 'The output never reaches 5&nbsp;V. It switches between about 0&nbsp;V and <strong>2.5&nbsp;V</strong>.',
+              why: 'M1 can pull the output down, but it cannot pull it up. The transistor ' +
+                   'inside an LM311 has the same limit. With RPULL gone, only R<sub>1</sub> and ' +
+                   'R<sub>2</sub> are left, and they lift the output to V<sub>REF</sub>. ' +
+                   'A 5&nbsp;V logic input may read 2.5&nbsp;V as high or as low. An output that can ' +
+                   'only pull down is still useful. You can connect several of them to one pull-up ' +
+                   'resistor. Any one of them can then pull the line low. This is called a wired-OR. ' +
+                   'Outputs that also drive high cannot share a line, because they would ' +
+                   'drive against each other.' },
             { action: 'Widen the hysteresis: change R1 from 49 kΩ to 4.9 kΩ.',
               expect: 'The gap grows about seven times, to roughly ' +
                       '<strong>0.64 V</strong> — and the output high level drops to ' +
@@ -638,12 +637,12 @@
                    'not independent, and the usual rule &mdash; keep R<sub>1</sub> ' +
                    'at least ten times R<sub>PULL</sub> &mdash; exists precisely so ' +
                    'that you can pretend they are.' },
-            { action: 'Add noise, then take the hysteresis away. Superimpose a ' +
-                      '30 mV Noise Source on VIN and run it; then change R1 to ' +
-                      '470 kΩ and run it again.',
+            { action: 'Add a disturbance, then take the hysteresis away. Put a 30 mV sine at 1 kHz in series with VIN ' +
+                      'and set VIN to 1 Hz. The small sine stands in for noise. Run 2 s in steps of ' +
+                      '20 µs. Then change R1 to 470 kΩ and run it again.',
               expect: 'With 94 mV of hysteresis: <strong>two clean transitions per ' +
                       'cycle</strong>. With R1 at 470 kΩ the hysteresis collapses to ' +
-                      'about 10 mV, and each crossing becomes a <strong>burst of ' +
+                      'about 10 mV, and each crossing becomes a <strong>burst of about ten ' +
                       'transitions</strong>.',
               why: 'This is what the circuit is <em>for</em>, and it is the only ' +
                    'experiment in the lesson that shows it. A plain comparator ' +
@@ -652,18 +651,22 @@
                    'Downstream, those extra edges get counted, clock something, or ' +
                    'trigger an interrupt storm. Hysteresis makes the threshold run ' +
                    'away from the input after each decision, so the noise has to be ' +
-                   'bigger than the gap to catch up. Ten millivolts against ' +
-                   '30&nbsp;mV of noise is not enough; 94 against 30 is.' },
+                   'bigger than the gap to catch up. Ten millivolts against about ' +
+                   '60&nbsp;mV of peak-to-peak noise is not enough. Here 94&nbsp;mV is. The rule above, ' +
+                   'twice the peak-to-peak noise, would ask for 120&nbsp;mV and leaves a margin. The slow input ' +
+                   'matters too. At 100&nbsp;Hz the input passes the threshold faster than ' +
+                   'this noise can turn it back.' },
             { action: 'Move the reference: change VREF from 2.5 V to 3.5 V.',
               expect: 'Both thresholds shift up by a volt, and the output duty cycle ' +
-                      'changes from 50% to about <strong>27%</strong>.',
+                      'changes from 50% to about <strong>73%</strong>.',
               why: 'Straightforward arithmetic worth confirming, because it shows ' +
                    'the two controls are independent: V<sub>REF</sub> sets where the ' +
                    'pair of thresholds sits, and R<sub>1</sub>/R<sub>2</sub> sets ' +
                    'how far apart they are. The duty cycle follows because the input ' +
                    'is a 1.5&nbsp;V sine on a 2.5&nbsp;V offset, so a 3.5&nbsp;V ' +
                    'threshold is at sin&nbsp;&theta; = 0.667 and the signal only ' +
-                   'spends 96&deg; of each 360&deg; above it. That is how a ' +
+                   'spends 96&deg; of each 360&deg; above it. The trigger inverts, so the ' +
+                   'output is high for the other 264&deg;, which is 73%. That is how a ' +
                    'comparator plus a triangle wave becomes a PWM generator, and ' +
                    'it is exactly the circuit in the switching-supply module.' }
         ]

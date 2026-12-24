@@ -140,8 +140,9 @@
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
                 <tbody>
                     <tr><td class="mono">M1</td><td>Transistor (MOSFET, switching — low Rds(on))</td><td><span class="mono">NMOS</span>, W/L = 10000</td><td>drain <span class="mono">drain</span>, gate <span class="mono">gate</span>, source ground</td></tr>
-                    <tr><td class="mono">VGATE</td><td>Voltage source</td><td>pulse 0&nbsp;V to 10&nbsp;V, period 5&nbsp;&micro;s</td><td>from <span class="mono">gate_drv</span> to ground</td></tr>
+                    <tr><td class="mono">VGATE</td><td>Voltage source</td><td>pulse 0&nbsp;V to 10&nbsp;V, width 2.5&nbsp;&micro;s, period 5&nbsp;&micro;s</td><td>from <span class="mono">gate_drv</span> to ground</td></tr>
                     <tr><td class="mono">RGATE</td><td>Resistor</td><td>10&nbsp;&Omega;</td><td>between <span class="mono">gate_drv</span> and <span class="mono">gate</span> <em>(in series between the driver and the gate, which is the only place it does anything)</em></td></tr>
+                    <tr><td class="mono">CG</td><td>Capacitor</td><td>1&nbsp;nF</td><td>between <span class="mono">gate</span> and ground</td></tr>
                     <tr><td class="mono">VDD</td><td>Voltage source</td><td>12&nbsp;V DC</td><td>from <span class="mono">vdd</span> to ground</td></tr>
                     <tr><td class="mono">RLOAD</td><td>Resistor</td><td>10&nbsp;&Omega;</td><td>between <span class="mono">vdd</span> and <span class="mono">drain</span></td></tr>
                 </tbody>
@@ -149,12 +150,15 @@
         </div>
 
         <p><strong>Set the transistor first:</strong> Select it to see its properties. Give the NMOS V<sub>th</sub> = 0.7&nbsp;V, µC<sub>ox</sub> = 110&nbsp;µA/V² and W/L = 10000. With 10&nbsp;V between gate and source, it is then about 0.1&nbsp;&Omega; when on. W/L is the channel width divided by its length. µC<sub>ox</sub> is set by the chip process. Circuit Toy writes it as u*Cox, and SPICE calls it KP. At W/L = 10 the NMOS would be about 98&nbsp;&Omega;, far too much for this job. Circuit Toy starts a new transistor at W/L = 10. This is a simple square-law model, not a real part.</p>
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 30&nbsp;&micro;s in steps of 100&nbsp;ps.</p>
-        <p><strong>What to watch:</strong> <span class="mono">V(gate)</span>, <span class="mono">V(drain)</span>, <span class="mono">I(RLOAD)</span>.</p>
+        <p>CG stands for the gate capacitance of a power MOSFET. Circuit Toy's transistor has very little of its own, so without CG the gate resistor would hardly matter. CG does not model the capacitance from gate to drain, so you will not see the flat part of the gate charge curve.</p>
+        <p><strong>What to run:</strong> a <strong>transient run</strong> of 6&nbsp;&micro;s in steps of 0.5&nbsp;ns.</p>
+        <p><strong>What to watch:</strong> <span class="mono">V(gate_drv)</span>, <span class="mono">V(gate)</span>, <span class="mono">V(drain)</span>, <span class="mono">I(RLOAD)</span>.</p>
 
         <p>Then change one thing at a time and predict the result before you run
         it. A simulator is only worth the time if you are checking an answer you
         already have &mdash; otherwise it is a very slow way of being surprised.</p>
+
+        <div id="sim-check-m06l12"></div>
     </div>
 
     <div class="card">
@@ -573,6 +577,38 @@
         div.style.marginBottom = '15px';
         container.appendChild(div);
         new ExerciseWidget(`exercise-m5l2-${i}`, ex);
+    });
+})();
+</script>
+
+<script>
+/* What a correct build reads, and what to do to it next. */
+(function () {
+    if (typeof SimCheckWidget === 'undefined') return;
+    new SimCheckWidget('sim-check-m06l12', {
+        id: 'm06l12-lab',
+        title: 'Time both edges',
+        intro: 'Zoom in on one edge at a time. These are simulated values.',
+        probes: [
+            { id: 'on', label: 'V(drain) while the transistor is on',
+              node: 'V(drain)', expect: '116', unit: 'mV', tol: 5,
+              why: 'The transistor is about 0.1&nbsp;&Omega;, and 1.19&nbsp;A flows through it.' },
+            { id: 'ton', label: 'V(drain) falls through 6&nbsp;V, counted from the start of the rise of V(gate_drv)',
+              expect: '2.4', unit: 'ns', tol: 0.7,
+              why: 'At 6&nbsp;V the load carries 0.6&nbsp;A, and V(gate) needs only about ' +
+                   '1.7&nbsp;V for that. The time constant is RGATE &times; CG = 10&nbsp;ns, ' +
+                   'and 1.7&nbsp;V takes only 0.2 of it.' },
+            { id: 'toff', label: 'V(drain) rises through 6&nbsp;V, counted from the start of the fall of V(gate_drv)',
+              expect: '19', unit: 'ns', tol: 2,
+              why: 'V(gate) must now fall from 10&nbsp;V to the same 1.7&nbsp;V. That takes 1.8 time constants, so this circuit turns off more slowly than it turns on.' }
+        ],
+        experiments: [
+            { action: 'Change RGATE from 10 Ω to 100 Ω.',
+              expect: 'The two times become about <strong>19&nbsp;ns and 190&nbsp;ns</strong>.',
+              why: 'The time constant is ten times as long, and so is the wait for V(gate). ' +
+                   'V(gate_drv) itself takes 1&nbsp;ns to rise. That adds about 0.5&nbsp;ns to both ' +
+                   'turn-on times and does not grow. So turn-on takes only about eight times as long.' }
+        ]
     });
 })();
 </script>

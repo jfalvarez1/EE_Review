@@ -123,7 +123,7 @@ Input Power:
         <div class="schematic-container" id="boost-schematic" role="img" aria-label="Boost converter: Vin feeds L1 then the switch node. Q1 connects the switch node to ground. D1 conducts from the switch node to the output; Cout and Rload connect from output to ground. PWM drives Q1's gate relative to its grounded source."></div>
         <p class="fig-note">Power-stage template: the <span class="mono">in</span>, <span class="mono">sw</span>,
         <span class="mono">out</span>, and <span class="mono">pwm</span> labels match the build table below.
-        Q1 is the physical switch; the table's Xsw is its ideal controlled-switch model. Vpwm represents the gate drive,
+        Q1 is the physical switch. S1 in the table is a simple model of it. Vpwm represents the gate drive,
         not a complete regulator. Hardware also needs the controller's specified input bypassing, feedback, protection,
         and gate-drive circuit. <a href="https://www.ti.com/lit/an/slva372d/slva372d.pdf" target="_blank" rel="noopener">TI SLVA372D, Fig. 1-1 and §6</a>.</p>
         <div class="bench-cards">
@@ -157,8 +157,8 @@ Input Power:
                 <tbody>
                     <tr><td class="mono">Vin</td><td>Voltage source</td><td>3.70&nbsp;V DC</td><td>from <span class="mono">in</span> to ground</td></tr>
                     <tr><td class="mono">L1</td><td>Inductor</td><td>22&nbsp;&micro;H</td><td>between <span class="mono">in</span> and <span class="mono">sw</span></td></tr>
-                    <tr><td class="mono">Xsw</td><td>Block (ideal switch)</td><td><span class="mono">Sub-Circuit</span></td><td>pins <span class="mono">sw</span>, ground, <span class="mono">pwm</span>, ground</td></tr>
-                    <tr><td class="mono">Vpwm</td><td>Voltage source</td><td>pulse 0&nbsp;V to 5&nbsp;V, period 1.40&nbsp;&micro;s</td><td>from <span class="mono">pwm</span> to ground</td></tr>
+                    <tr><td class="mono">S1</td><td>Analog Switch</td><td>Analog Switch, R_on = 0.05&nbsp;&Omega;</td><td>pins <span class="mono">sw</span>, ground, <span class="mono">pwm</span></td></tr>
+                    <tr><td class="mono">Vpwm</td><td>Voltage source</td><td>pulse 0&nbsp;V to 5&nbsp;V, width 980&nbsp;ns, period 1.40&nbsp;&micro;s</td><td>from <span class="mono">pwm</span> to ground</td></tr>
                     <tr><td class="mono">D1</td><td>Diode</td><td><span class="mono">Schottky Diode</span></td><td>anode <span class="mono">sw</span>, cathode <span class="mono">out</span></td></tr>
                     <tr><td class="mono">Cout</td><td>Capacitor</td><td>47&nbsp;&micro;F</td><td>between <span class="mono">out</span> and ground</td></tr>
                     <tr><td class="mono">Rload</td><td>Resistor</td><td>24&nbsp;&Omega;</td><td>between <span class="mono">out</span> and ground</td></tr>
@@ -166,12 +166,15 @@ Input Power:
             </table>
         </div>
 
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 500&nbsp;&micro;s in steps of 100&nbsp;ns.</p>
+        <p><strong>Set the switch first:</strong> Select S1 and enter 0.05&nbsp;&Omega; for R_on. Circuit Toy starts an analog switch at 100&nbsp;&Omega;. That would let only 37&nbsp;mA through. The last name in a switch row is the control pin, CTL. The switch closes while it is HIGH.</p>
+        <p><strong>What to run:</strong> a <strong>transient run</strong> of 6&nbsp;ms in steps of 20&nbsp;ns. The output starts at zero and has settled after 5&nbsp;ms.</p>
         <p><strong>What to watch:</strong> <span class="mono">V(in)</span>, <span class="mono">V(out)</span>, <span class="mono">I(L1)</span>, <span class="mono">V(sw)</span>.</p>
 
         <p>Then change one thing at a time and predict the result before you run
         it. A simulator is only worth the time if you are checking an answer you
         already have &mdash; otherwise it is a very slow way of being surprised.</p>
+
+        <div id="sim-check-m14l04"></div>
     </div>
 
     <div class="card">
@@ -422,5 +425,32 @@ Input Power:
     drawSchematic();
     initChecklist();
     initExercises();
+})();
+</script>
+
+<script>
+/* What a correct build reads, and what to do to it next. */
+(function () {
+    if (typeof SimCheckWidget === 'undefined') return;
+    new SimCheckWidget('sim-check-m14l04', {
+        id: 'm14l04-lab',
+        title: 'Read the output after it has settled',
+        intro: 'Read everything after 5&nbsp;ms. The output overshoots first, because ' +
+                   'nothing limits the current during the start. These are simulated values.',
+        probes: [
+            { id: 'out', label: 'Average V(out)',
+              node: 'V(out)', expect: '11.7', unit: 'V', tol: 0.15,
+              why: 'The ideal formula gives 3.7/(1 &minus; 0.70) = 12.3&nbsp;V. D1 takes about 0.5&nbsp;V of that. The switch resistance takes about 0.2&nbsp;V.' },
+            { id: 'sw', label: 'Highest V(sw)',
+              node: 'V(sw)', expect: '12.2', unit: 'V', tol: 0.3,
+              why: 'With S1 open, the coil current flows through D1. V(sw) sits one diode drop ' +
+                   'above V(out). S1 must block this voltage.' }
+        ],
+        experiments: [
+            { action: 'Shorten the pulse width from 980 ns to 700 ns.',
+              expect: 'V(out) settles at <strong>6.9&nbsp;V</strong>.',
+              why: 'The duty cycle is now 0.50. The ideal formula gives 7.4&nbsp;V. D1 and S1 take 0.5&nbsp;V of it.' }
+        ]
+    });
 })();
 </script>

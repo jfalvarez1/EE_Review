@@ -156,6 +156,8 @@
         from the table below. Node names are just labels &mdash; anything
         sharing a name is one wire.</p>
 
+        <p>VCVS means voltage-controlled voltage source. It reads the voltage between its pins C+ and C&minus;. It puts that voltage, times the gain, between its pins + and &minus;. In the table, &ldquo;output A to B&rdquo; means + to A and &minus; to B. And &ldquo;sensing A to B&rdquo; means C+ to A and C&minus; to B.</p>
+
         <p><strong>Op-Amp Schmitt Trigger</strong></p>
         <p>This build uses the first drawing with other values. R1 is 40&nbsp;k&Omega;. R2 goes to a 2.5&nbsp;V reference instead of ground. The supply is 0 to 5&nbsp;V. Both thresholds are then positive.</p>
 
@@ -163,26 +165,28 @@
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
                 <tbody>
-                    <tr><td class="mono">U1</td><td>Op-amp</td><td><span class="mono">Op-Amp</span></td><td>+ input <span class="mono">fb</span>, &minus; input <span class="mono">in2</span>, output <span class="mono">out</span> <em>(the feedback goes to the + input &mdash; positive feedback is what a Schmitt trigger IS)</em></td></tr>
+                    <tr><td class="mono">U1</td><td>Op-amp</td><td><span class="mono">Op-Amp</span>, V+ = 5&nbsp;V, V&minus; = 0&nbsp;V</td><td>+ input <span class="mono">fb</span>, &minus; input <span class="mono">in2</span>, output <span class="mono">out</span> <em>(the feedback goes to the + input &mdash; positive feedback is what a Schmitt trigger IS)</em></td></tr>
                     <tr><td class="mono">R1</td><td>Resistor</td><td>40&nbsp;k&Omega;</td><td>between <span class="mono">out</span> and <span class="mono">fb</span></td></tr>
                     <tr><td class="mono">R2</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between <span class="mono">fb</span> and <span class="mono">vref</span></td></tr>
                     <tr><td class="mono">VREF</td><td>Voltage source</td><td>2.50&nbsp;V DC &mdash; the centre of the input swing</td><td>from <span class="mono">vref</span> to ground</td></tr>
                     <tr><td class="mono">VIN</td><td>Voltage source</td><td>sine 1.50&nbsp;V amplitude at 1&nbsp;kHz, offset 2.50&nbsp;V</td><td>from <span class="mono">in</span> to ground</td></tr>
                     <tr><td class="mono">VNOISE</td><td>Voltage source</td><td>sine 100&nbsp;mV amplitude at 50&nbsp;kHz</td><td>from <span class="mono">noise</span> to ground</td></tr>
-                    <tr><td class="mono">E1</td><td>Controlled source</td><td>1</td><td>output <span class="mono">in2</span> to <span class="mono">in</span>, sensing <span class="mono">noise</span> to ground</td></tr>
-                    <tr><td class="mono">VCC</td><td>Voltage source</td><td>5&nbsp;V DC</td><td>from <span class="mono">vcc</span> to ground</td></tr>
-                    <tr><td class="mono">VEE</td><td>Voltage source</td><td>0&nbsp;V DC</td><td>from <span class="mono">vee</span> to ground</td></tr>
+                    <tr><td class="mono">E1</td><td>VCVS</td><td>gain 1</td><td>output <span class="mono">in2</span> to <span class="mono">in</span>, sensing <span class="mono">noise</span> to ground</td></tr>
                 </tbody>
             </table>
         </div>
 
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 10&nbsp;ms in steps of 10&nbsp;&micro;s.</p>
+        <p><strong>Set the op-amp first:</strong> Select U1 to see its settings. Enter 5&nbsp;V for V+ and 0&nbsp;V for V&minus;. Circuit Toy starts an op-amp at &plusmn;15&nbsp;V. The thresholds would then be 5.0&nbsp;V and &minus;1.0&nbsp;V. The input never gets that far, so the output would never switch.</p>
+        <p>E1 is a voltage-controlled voltage source (VCVS). It adds the noise to the input.</p>
+        <p><strong>What to run:</strong> a <strong>transient run</strong> of 10&nbsp;ms in steps of 0.5&nbsp;&micro;s. The noise repeats every 20&nbsp;&micro;s, so it needs small steps.</p>
         <p><strong>What to watch:</strong> <span class="mono">V(in)</span>, <span class="mono">V(in2)</span>, <span class="mono">V(fb)</span>, <span class="mono">V(out)</span>.</p>
         <p>The thresholds are 2.5&nbsp;&plusmn;&nbsp;2.5&nbsp;&times;&nbsp;R2/(R1+R2) = <strong>2.00&nbsp;V and 3.00&nbsp;V</strong>, so 1.00&nbsp;V of hysteresis against 100&nbsp;mV of noise. Watch V(fb): it is not a fixed level, it <em>moves</em> the instant the output flips, and that movement is the whole mechanism. A plain comparator crossing a fixed threshold with 100&nbsp;mV of noise on the signal produces a burst of transitions at every crossing; this one produces exactly two per cycle, because after the first flip the threshold has run away from the noise.</p>
 
         <p>Then change one thing at a time and predict the result before you run
         it. A simulator is only worth the time if you are checking an answer you
         already have &mdash; otherwise it is a very slow way of being surprised.</p>
+
+        <div id="sim-check-m09l05"></div>
     </div>
 
     <div class="card">
@@ -449,6 +453,44 @@
         unit: 'V',
         solution: 'Hysteresis = 2.7V - 1.4V = 1.3V',
         explanation: 'Input noise up to about 0.6V (half the hysteresis) can be tolerated without false switching.'
+    });
+})();
+</script>
+
+<script>
+/* What a correct build reads, and what to do to it next. */
+(function () {
+    if (typeof SimCheckWidget === 'undefined') return;
+    new SimCheckWidget('sim-check-m09l05', {
+        id: 'm09l05-lab',
+        title: 'Find both thresholds',
+        intro: 'Read V(in2) at the moment V(out) changes. That is the input the op-amp ' +
+                   'sees, noise included. These are simulated values.',
+        probes: [
+            { id: 'up', label: 'V(in2) when V(out) falls',
+              node: 'V(in2)', expect: '3.00', unit: 'V', tol: 0.05,
+              why: 'V(out) is 5&nbsp;V just before it falls. R1 and R2 then hold V(fb) at 2.5 + ' +
+                   '2.5 &times; 10/50 = 3.00&nbsp;V.' },
+            { id: 'down', label: 'V(in2) when V(out) rises',
+              node: 'V(in2)', expect: '2.00', unit: 'V', tol: 0.05,
+              why: 'V(out) is 0&nbsp;V just before it rises. V(fb) is then 2.5 &minus; 2.5 ' +
+                   '&times; 10/50 = 2.00&nbsp;V.' },
+            { id: 'count', label: 'Changes of V(out) in one 1&nbsp;ms cycle',
+              node: 'V(out)', expect: '2', unit: '', tol: 0.1,
+              why: 'It falls once and rises once. After each change the threshold moves ' +
+                   '1.00&nbsp;V away. The noise is only 0.1&nbsp;V, so it cannot bring V(in2) ' +
+                   'back.' }
+        ],
+        experiments: [
+            { action: 'Change R2 from 10 kΩ to 20 kΩ.',
+              expect: 'The thresholds move to <strong>3.33&nbsp;V and 1.67&nbsp;V</strong>.',
+              why: 'V(fb) now takes 20/60 of the way from the reference to the output. That is ' +
+                   '2.5 &plusmn; 0.83&nbsp;V.' },
+            { action: 'Set R2 back to 10 kΩ. Change R1 from 40 kΩ to 40 MΩ.',
+              expect: 'V(out) changes <strong>more than twice</strong> in a cycle. The simulated output changes four times.',
+              why: 'Almost no feedback is left, so both thresholds are within 1&nbsp;mV of ' +
+                   '2.5&nbsp;V. The noise carries the input back over the threshold.' }
+        ]
     });
 })();
 </script>

@@ -34,12 +34,12 @@ const MAP = {
     PNP: 'PNP BJT',
 
     // Op-amps. The ideal one is "Op-Amp"; anything whose point is a real
-    // limitation - bandwidth, DC error, PSRR, supply current - is "Real Op-Amp",
-    // because an ideal model cannot demonstrate the effect being taught.
+    // limitation - bandwidth, DC error, PSRR, supply current - needs its Model row
+    // set to Real. The palette entry "Real Op-Amp" has none of those settings.
     OPAMP_IDEAL: 'Op-Amp',
-    OPAMP_BW: 'Real Op-Amp', OPAMP_DC: 'Real Op-Amp', OPAMP_LP: 'Real Op-Amp',
-    OPAMP_STD: 'Real Op-Amp', OPA_PSRR: 'Real Op-Amp', DEBUG_OPAMP: 'Real Op-Amp',
-    AUDIO_OPA: 'Real Op-Amp',
+    OPAMP_BW: 'Op-Amp', OPAMP_DC: 'Op-Amp', OPAMP_LP: 'Op-Amp',
+    OPAMP_STD: 'Op-Amp', OPA_PSRR: 'Op-Amp', DEBUG_OPAMP: 'Op-Amp',
+    AUDIO_OPA: 'Op-Amp',
 
     // Diodes. Circuit Toy separates plain, Schottky and Zener.
     DSCHOTTKY: 'Schottky Diode', SCHOTTKY: 'Schottky Diode',

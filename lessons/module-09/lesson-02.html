@@ -89,24 +89,25 @@
             <tr>
                 <td>Lamp AGC (Classic)</td>
                 <td>Incandescent lamp resistance increases with current</td>
-                <td>0.003%</td>
+                <td>less than 0.1%</td>
             </tr>
             <tr>
                 <td>FET as Variable R</td>
                 <td>JFET in triode acts as voltage-controlled resistor</td>
-                <td>0.01%</td>
+                <td>less than 0.2%</td>
             </tr>
             <tr>
                 <td>Diode Limiting</td>
                 <td>Soft clipping at diode knee</td>
-                <td>0.5%</td>
+                <td>0.8% with a gain of 3.02, 3.4% with a gain of 3.1</td>
             </tr>
             <tr>
-                <td>Zener Clipping</td>
-                <td>Hard limiting at Zener voltage</td>
-                <td>2-5%</td>
+                <td>No limiter</td>
+                <td>The op-amp clips at its supply limits</td>
+                <td>2.8%, more with more gain</td>
             </tr>
         </table>
+        <p class="muted">THD means total harmonic distortion. The lamp, FET and no-limiter values are single circuits near 1.6 kHz from <a href="https://www.ti.com/lit/an/sloa060/sloa060.pdf" target="_blank" rel="noopener noreferrer">TI report SLOA060</a>. The diode values are simulations of the lab below. A different gain, frequency or part gives a different number.</p>
     </div>
 
     <div class="card">
@@ -153,14 +154,13 @@
                     <tr><td class="mono">C2</td><td>Capacitor</td><td>10&nbsp;nF</td><td>between <span class="mono">inp</span> and ground</td></tr>
                     <tr><td class="mono">RF</td><td>Resistor</td><td>20&nbsp;k&Omega;</td><td>between <span class="mono">out</span> and <span class="mono">inn</span></td></tr>
                     <tr><td class="mono">RG</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between <span class="mono">inn</span> and ground</td></tr>
-                    <tr><td class="mono">VCC</td><td>Voltage source</td><td>15&nbsp;V DC</td><td>from <span class="mono">vcc</span> to ground</td></tr>
-                    <tr><td class="mono">VEE</td><td>Voltage source</td><td>-15&nbsp;V DC</td><td>from <span class="mono">vee</span> to ground</td></tr>
-                    <tr><td class="mono">IIC</td><td>Current source</td><td>pulse 0&nbsp;A to 1&nbsp;&micro;A for 1&nbsp;&micro;s at t&nbsp;=&nbsp;0 &mdash; a kick to start oscillation</td><td>from ground to <span class="mono">inp</span> <em>(a current source, in parallel: an ideal voltage source here would pin the Wien network&rsquo;s own node and stop it oscillating)</em></td></tr>
+                    <tr><td class="mono">IIC</td><td>Current source</td><td>pulse 0&nbsp;A to 1&nbsp;mA, width 1&nbsp;&micro;s, period 1&nbsp;s &mdash; one kick to start oscillation</td><td>from ground to <span class="mono">inp</span> <em>(a current source, in parallel: an ideal voltage source here would pin the Wien network&rsquo;s own node and stop it oscillating)</em></td></tr>
                 </tbody>
             </table>
         </div>
 
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 10&nbsp;ms in steps of 100&nbsp;ns.</p>
+        <p><strong>What to run:</strong> a <strong>transient run</strong> of 10&nbsp;ms in steps of 100&nbsp;ns. The kick starts a sine of about 0.42&nbsp;V at V(out).</p>
+        <p>U1 needs no supply parts. It starts with V+ = 15&nbsp;V and V&minus; = &minus;15&nbsp;V. Leave them so.</p>
         <p><strong>What to watch:</strong> <span class="mono">V(out)</span>, <span class="mono">V(inp)</span>.</p>
 
         <p>Then change one thing at a time and predict the result before you run
@@ -209,7 +209,7 @@
             thd = 'N/A';
         } else if (effectiveLoop === 1 || agc === 'on') {
             status = 'Stable oscillation';
-            thd = agc === 'on' ? '< 0.01%' : '< 0.1%';
+            thd = agc === 'on' ? '< 0.2% (JFET example from TI)' : 'None in an ideal circuit';
         } else {
             status = 'Clipping (saturated)';
             thd = '> 1%';
@@ -399,12 +399,13 @@
                    'has to supply one.' }
         ],
         experiments: [
-            { action: 'Add 5% of loop gain: change RF from 20 kΩ to 21 kΩ.',
-              expect: 'The amplitude <strong>grows exponentially</strong> until the ' +
-                      'output slams into the supply rails and turns into a square ' +
-                      'wave with rounded corners.',
-              why: 'Loop gain 1.033, so every cycle is 3.3% bigger than the last, ' +
-                   'and exponential growth reaches the rails quickly. The frequency ' +
+            { action: 'Add loop gain: change RF from 20 kΩ to 21 kΩ.',
+              expect: 'Each cycle is about <strong>37%</strong> higher than the one ' +
+                      'before. After about 7&nbsp;ms the output reaches &plusmn;15&nbsp;V, and ' +
+                      'the tops of the sine go flat.',
+              why: 'The amplifier gain is now 3.1, so the loop gain is 3.1/3 = 1.033. The ' +
+                   'amplitude grows as e<sup>t/&tau;</sup> with &tau; = 2RC/(3.1 &minus; 3) = ' +
+                   '2&nbsp;ms. One cycle lasts 0.63&nbsp;ms, and e<sup>0.314</sup> = 1.37. The frequency ' +
                    'stays put &mdash; the network decides that, and the network did ' +
                    'not change &mdash; but the waveform is now hard-limited and full ' +
                    'of harmonics. Every practical Wien bridge is deliberately built ' +
@@ -413,7 +414,7 @@
                    'HP200A that something was a light bulb, whose filament ' +
                    'resistance climbs as it heats: elegant, and the product that ' +
                    'started the company.' },
-            { action: 'Take 5% away: change RF to 19 kΩ.',
+            { action: 'Take loop gain away: change RF to 19 kΩ.',
               expect: 'The oscillation <strong>decays to nothing</strong>. Whatever ' +
                       'the initial condition put in leaks away and the output ' +
                       'settles at zero.',
@@ -424,25 +425,23 @@
                    'one it dies, and at exactly one it is indeterminate. Nothing ' +
                    'about the schematic distinguishes the three cases &mdash; only ' +
                    'the arithmetic does.' },
-            { action: 'Stabilise it properly: put two anti-parallel diodes across ' +
-                      'RF, and set RF to 21 kΩ.',
-              expect: 'The amplitude grows as before, then <strong>settles at about ' +
-                      '1 V</strong> and stays there — a clean sine, not a clipped ' +
-                      'one.',
-              why: 'The diodes do nothing until the voltage across R<sub>F</sub> ' +
-                   'reaches about 0.6&nbsp;V, at which point they start to conduct ' +
+            { action: 'Stabilize it properly: set RF to 21 kΩ. Connect two Diode parts ' +
+                      'between out and inn, one in each direction. Leave their Part rows at [generic].',
+              expect: 'The amplitude grows for about 2&nbsp;ms, then settles at about ' +
+                      '<strong>0.57&nbsp;V</strong> and stays there. It looks like a sine and is not ' +
+                      'clipped. Its distortion is about 3.4%, as in the table above. Most of it is the third harmonic.',
+              why: 'As the voltage across R<sub>F</sub> grows, the diodes conduct more ' +
                    'and shunt R<sub>F</sub>, dropping the gain back toward three. ' +
                    'The loop finds the amplitude at which the average gain is ' +
-                   'exactly three and sits there. Note where the voltage is sensed: ' +
-                   'V<sub>RF</sub> = V<sub>out</sub> &times; ' +
-                   'R<sub>F</sub>/(R<sub>F</sub>+R<sub>G</sub>) = ' +
-                   '2V<sub>out</sub>/3, so conduction starts near ' +
-                   'V<sub>out</sub> = 0.9&nbsp;V. That is the design equation for ' +
-                   'the output level, and it is why this stabilisation scheme is ' +
-                   'cheap but sets the amplitude at a diode drop rather than at a ' +
-                   'number you chose. The distortion it leaves &mdash; the diodes ' +
-                   'conduct near the peaks &mdash; is why laboratory oscillators ' +
-                   'use a thermistor or a JFET instead.' },
+                   'exactly three and sits there. The diodes need very little current for ' +
+                   'that. To turn 21&nbsp;k&Omega; into 20&nbsp;k&Omega;, they only have to ' +
+                   'act like 420&nbsp;k&Omega; in parallel. Circuit Toy&rsquo;s diode does that ' +
+                   'at a peak of about 0.38&nbsp;V, well below the usual 0.6&nbsp;V. ' +
+                   'V<sub>RF</sub> is 2V<sub>out</sub>/3, so V<sub>out</sub> is 0.57&nbsp;V. ' +
+                   'This scheme is cheap, but the diode sets the amplitude, not you. ' +
+                   'The diodes conduct near the peaks, and that bends the sine. An R<sub>F</sub> ' +
+                   'closer to 20&nbsp;k&Omega; bends it less. Laboratory oscillators ' +
+                   'use a lamp, a thermistor or a JFET instead.' },
             { action: 'Retune it: change R1 and R2 from 10 kΩ to 1 kΩ.',
               expect: 'The frequency goes up ten times, to about ' +
                       '<strong>15.9 kHz</strong>. The gain condition is completely ' +

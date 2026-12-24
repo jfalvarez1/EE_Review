@@ -263,7 +263,11 @@ files.forEach(file => {
         // output with nothing hung on it is a perfectly good thing to measure.
         // A node with one connection that nobody looks at is a lead going
         // nowhere.
-        const after = src.slice(tm.index + tm[0].length, tm.index + tm[0].length + 900);
+        // The first 900 characters, and this table's "What to watch" line wherever it
+        // is. A node that only the text in between names is not one to watch.
+        const end = tm.index + tm[0].length, next = src.indexOf('<table', end);
+        const rest = src.slice(end, next < 0 ? src.length : next), w = rest.indexOf('What to watch');
+        const after = rest.slice(0, 900) + ' ' + (w < 0 ? '' : rest.slice(w, rest.indexOf('</p>', w)));
         const watched = new Set([...after.matchAll(/\bV\(([A-Za-z0-9_+\-]{1,20})\)/g)]
             .map(w => w[1])
             .filter(n => !isGround(n)));

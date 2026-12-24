@@ -22,7 +22,7 @@ const text = html => html
     .replace(/<(em|small|i)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')   // asides are prose
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;|&thinsp;/g, ' ')
-    .replace(/&minus;|&#8722;|&ndash;/g, '-')
+    .replace(/&minus;|&#8722;|&ndash;|[\u2212\u2013]/g, '-')
     .replace(/&Omega;/g, 'ohm')
     // The entity AND the characters: a literal micro sign (U+00B5) or Greek mu
     // (U+03BC) in a Value cell otherwise falls through magnitude()'s prefix
@@ -34,6 +34,7 @@ const text = html => html
     // "&lambda; = 0.02". Left as an entity the trailing semicolon separates
     // the name from its value and modelFor never sees the number.
     .replace(/&lambda;/g, 'lambda')
+    .replace(/&beta;/g, 'beta')
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -95,30 +96,33 @@ function terminals(cell) {
  * a rail - are the ones worth putting in a SimCheck.
  */
 const MODELS = {
-    '2N3904': { type: 'npn', Is: 6.734e-15, BF: 416.4, BR: 0.7371, NF: 1 },
-    '2N3906': { type: 'pnp', Is: 1.41e-15, BF: 180.7, BR: 4.977, NF: 1 },
+    // The two transistors as Circuit Toy's Part row sets them (component.c, part_2n3904 and part_2n3906).
+    '2N3904': { type: 'npn', Is: 4.67e-15, BF: 219, BR: 4.8, NF: 1 },
+    '2N3906': { type: 'pnp', Is: 5.02e-15, BF: 150, BR: 6.5, NF: 1 },
     '2N2222': { type: 'npn', Is: 1.4e-14, BF: 200, BR: 3, NF: 1 },
     'Q2N2222':{ type: 'npn', Is: 1.4e-14, BF: 200, BR: 3, NF: 1 },
     'NPN':    { type: 'npn', Is: 1e-14, BF: 100, BR: 1, NF: 1 },
     'PNP':    { type: 'pnp', Is: 1e-14, BF: 100, BR: 1, NF: 1 },
     '1N4148': { type: 'diode', Is: 2.52e-9, N: 1.752 },
     'D1N4148':{ type: 'diode', Is: 2.52e-9, N: 1.752 },
-    'DIODE':  { type: 'diode', Is: 1e-14, N: 1 },
-    'SCHOTTKY': { type: 'diode', Is: 3.17e-5, N: 1.37 },
+    // Plain parts carry the start values of the parts a reader places in Circuit
+    // Toy's window. Its netlist reader starts the same words at other values, and
+    // readings taken from those rejected builds that were correct.
+    'DIODE':  { type: 'diode', Is: 1e-12, N: 1 },
+    'SCHOTTKY': { type: 'diode', Is: 1e-8, N: 1.05 },
     'MBR1060':  { type: 'diode', Is: 3.17e-5, N: 1.37 },
-    // RZ is Circuit Toy's own 7 ohm of dynamic resistance on COMP_ZENER. A
-    // zener without it clamps at exactly BV at every current, which overstates
-    // how good a reference it is - the whole point of a regulation lesson is
-    // that the clamp voltage moves with load.
-    'ZENER':  { type: 'diode', Is: 1e-14, N: 1, BV: 5.1, RZ: 7 },
+    // A placed Zener is almost a fixed voltage. Its Rz field only softens the
+    // knee and is no series resistance, so a lab that needs one adds a resistor.
+    'ZENER':  { type: 'diode', Is: 1e-12, N: 1, BV: 5.1, RZ: 0.001 },
     // The generic MOSFET is Circuit Toy's small-signal device: Vth 0.7 V,
     // Kp 110 uA/V^2, W/L 10, so K = Kp * W/L = 1.1 mA/V^2. An earlier draft
     // used a 2 V / 1 A/V^2 power-FET generic, which never turned on a cascode
     // biased the textbook way and compared the wrong device to Circuit Toy's.
     // A Value cell may state "W/L = 90"; modelFor scales K accordingly.
-    'NMOS':   { type: 'nmos', Vth: 0.7, Kp: 110e-6, WL: 10, K: 1.1e-3, lambda: 0.04 },
+    // It is placed with Model on Ideal, and that model has no lambda.
+    'NMOS':   { type: 'nmos', Vth: 0.7, Kp: 110e-6, WL: 10, K: 1.1e-3, lambda: 0 },
     // Its PMOS starts at Kp 50 uA/V^2, so K = 0.5 mA/V^2.
-    'PMOS':   { type: 'pmos', Vth: 0.7, Kp: 50e-6, WL: 10, K: 0.5e-3, lambda: 0.04 }
+    'PMOS':   { type: 'pmos', Vth: 0.7, Kp: 50e-6, WL: 10, K: 0.5e-3, lambda: 0 }
 };
 
 /**
@@ -163,20 +167,17 @@ function modelFor(value, what) {
             out = Object.assign({}, out, { lambda: parseFloat(lam[1]) });
             name += ' lambda=' + parseFloat(lam[1]);
         }
+        // "NPN BJT, β = 400": the gain a reader types into Beta (BF).
+        const beta = /(?:\bBF|\bbeta|β)\s*=\s*(\d+(?:\.\d+)?)/i.exec(value);
+        if (beta && out.BF !== undefined) {
+            out = Object.assign({}, out, { BF: parseFloat(beta[1]) });
+            name += ' BF=' + out.BF;
+        }
         // A protection threshold is an authored value, not a library default.
         const bv = /\b(?:BV\s*=?\s*)?(\d+(?:\.\d+)?)\s*V\b/i.exec(value);
         if (k === 'ZENER' && bv) {
             out = Object.assign({}, out, { BV: parseFloat(bv[1]) });
             name += ' BV=' + out.BV;
-        }
-        // So is its dynamic resistance, which Circuit Toy exposes as rz beside
-        // vz. A TVS clamping tens of amps is a fraction of an ohm; the generic
-        // 7 ohm put most of m24l02's 60 V surge across the "clamp" and read
-        // 34.6 V where the SMBJ15A's own datasheet points give 18.2 V.
-        const rz = /\brz\s*=?\s*(\d+(?:\.\d+)?)\s*(m)?\s*ohm/i.exec(value);
-        if (k === 'ZENER' && rz) {
-            out = Object.assign({}, out, { RZ: parseFloat(rz[1]) * (rz[2] ? 1e-3 : 1) });
-            name += ' RZ=' + out.RZ;
         }
         return { name, m: out };
     }
@@ -234,7 +235,7 @@ function sourceAC(value) {
     let m = /\bAC\s+(\d+(?:\.\d+)?)\s*([TGMkKmunpf])?\s*[VA]?/i.exec(value);
     if (m) return { v: parseFloat(m[1]) * (m[2] ? SI[m[2]] : 1) };
     m = /\bsine\s+(-?\d+(?:\.\d+)?)\s*([TGMkKmunpf])?\s*[VA]?\s*amplitude/i.exec(value);
-    if (m) return { v: Math.abs(parseFloat(m[1])) * (m[2] ? SI[m[2]] : 1) };
+    if (m) return { v: parseFloat(m[1]) * (m[2] ? SI[m[2]] : 1) }; // the sign is the phase
     if (/\bpulse\b|\bsawtooth\b|\btriangle\b|\bpwm\b|\bpwl\b|\bclock\b|\barb\b/i.test(value)) {
         return { skip: 'time-varying source: an AC sweep needs a sinusoidal stimulus' };
     }

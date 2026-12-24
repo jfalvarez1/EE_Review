@@ -278,7 +278,7 @@
                     <tr><td class="mono">RIN</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between <span class="mono">in1</span> and <span class="mono">int_m</span></td></tr>
                     <tr><td class="mono">CINT</td><td>Capacitor</td><td>100&nbsp;nF</td><td>between <span class="mono">int_m</span> and <span class="mono">int_out</span></td></tr>
                     <tr><td class="mono">RF_DC</td><td>Resistor</td><td>1&nbsp;M&Omega;</td><td>between <span class="mono">int_m</span> and <span class="mono">int_out</span></td></tr>
-                    <tr><td class="mono">VIN1</td><td>Voltage source</td><td>pulse -1&nbsp;V to 1&nbsp;V, period 500&nbsp;&micro;s</td><td>from <span class="mono">in1</span> to ground</td></tr>
+                    <tr><td class="mono">VIN1</td><td>Voltage source</td><td>pulse -1&nbsp;V to 1&nbsp;V, width 250&nbsp;&micro;s, period 500&nbsp;&micro;s</td><td>from <span class="mono">in1</span> to ground</td></tr>
                     <tr><td colspan="4"><strong>DIFFERENTIATOR</strong></td></tr>
                     <tr><td class="mono">U2</td><td>Op-amp</td><td><span class="mono">Op-Amp</span></td><td>+ input ground, &minus; input <span class="mono">diff_m</span>, output <span class="mono">diff_out</span></td></tr>
                     <tr><td class="mono">CDIFF</td><td>Capacitor</td><td>100&nbsp;nF</td><td>between <span class="mono">in2</span> and <span class="mono">n1</span></td></tr>
@@ -290,7 +290,7 @@
             </table>
         </div>
 
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 5&nbsp;ms in steps of 10&nbsp;&micro;s.</p>
+        <p><strong>What to run:</strong> a <strong>transient run</strong> of 600&nbsp;ms in steps of 10&nbsp;&micro;s. Read the integrator in the last two periods. At the start VIN1 is at &minus;1&nbsp;V, and the DC gain is &minus;100. So V(int_out) begins at the upper limit of the op-amp, near 15&nbsp;V. RF_DC then brings it back to zero with a time constant of 0.1&nbsp;s. The differentiator is ready after the first millisecond.</p>
         <p><strong>What to watch:</strong> <span class="mono">V(in1)</span>, <span class="mono">V(int_out)</span>, <span class="mono">V(in2)</span>, <span class="mono">V(diff_out)</span>.</p>
 
         <p>Then change one thing at a time and predict the result before you run
@@ -1041,21 +1041,16 @@
         ],
         experiments: [
             { action: 'Delete RF_DC, the 1 MΩ across CINT.',
-              expect: 'With the ideal <span class="mono">Op-Amp</span>: nothing ' +
-                      'changes, because an ideal op-amp has no offset to integrate. ' +
-                      'Swap U1 to <span class="mono">Real Op-Amp</span> and the ' +
-                      'output <strong>walks steadily off to a rail</strong> and ' +
-                      'stays there.',
-              why: 'This is the classic. An integrator integrates <em>everything</em> ' +
-                   'at its input, including the op-amp&rsquo;s own offset voltage ' +
-                   'and bias current, neither of which ever changes sign. A ' +
-                   '1&nbsp;mV offset ramps the output at 1&nbsp;mV/1&nbsp;ms = ' +
-                   '1&nbsp;V/s, so it hits the rail in about fifteen seconds and ' +
-                   'the circuit is then useless. Doing it with the ideal part ' +
-                   'first and the real part second is worth the extra minute: it ' +
-                   'separates &ldquo;the maths says this works&rdquo; from ' +
-                   '&ldquo;the component will let you&rdquo;.' },
-            { action: 'Change VIN1’s period from 500 µs to 5 ms.',
+              expect: '<span class="mono">V(int_out)</span> <strong>stays near its upper ' +
+                   'limit</strong>, close to 15&nbsp;V, however long you run.',
+              why: 'The start put an extra charge on CINT. The square wave has an average of ' +
+                   'zero, so it never removes that charge. Only RF_DC did. A real op-amp makes ' +
+                   'this worse. An integrator integrates <em>everything</em> at its input, and ' +
+                   'that includes the op-amp&rsquo;s own offset voltage and bias current. They ' +
+                   'never change sign. A 1&nbsp;mV offset ramps the output at ' +
+                   '1&nbsp;mV/1&nbsp;ms = 1&nbsp;V/s, so even an output that starts at zero ' +
+                   'reaches a limit after about fifteen seconds.' },
+            { action: 'Put RF_DC back. Then change VIN1’s period from 500 µs to 5 ms and its width from 250 µs to 2.5 ms.',
               expect: 'The triangle grows ten times, to <strong>2.5 V ' +
                       'peak-to-peak</strong>. Nothing about the slope changes.',
               why: 'Ten times as long at each level, ten times the excursion. This ' +
@@ -1063,10 +1058,10 @@
                    'time domain, and it is why an integrator&rsquo;s output ' +
                    'amplitude tells you the input frequency as surely as its ' +
                    'slope tells you the input amplitude.' },
-            { action: 'Inject an offset: put a 10 mV DC source in series with VIN1.',
+            { action: 'Set VIN1 back to a period of 500 µs and a width of 250 µs. Then inject an offset: put a 10 mV DC source in series with VIN1.',
               expect: 'The centre of the triangle settles at <strong>−1.0 V</strong> of DC, its ' +
-                      'shape and size untouched. It gets there with R<sub>F_DC</sub>C<sub>INT</sub> = 0.1 s, ' +
-                      'so lengthen the run to 500 ms; from a zero start the 5 ms run shows only about &minus;49&nbsp;mV.',
+                      'shape and size untouched. It gets there with the same time constant, R<sub>F_DC</sub>C<sub>INT</sub> ' +
+                   '= 0.1 s, so read the end of the 600 ms run.',
               why: 'The 1&nbsp;M&Omega; sets the DC gain at ' +
                    '&minus;R<sub>F_DC</sub>/R<sub>IN</sub> = &minus;100, so ' +
                    '10&nbsp;mV becomes a whole volt. That is the price of the ' +
@@ -1075,20 +1070,21 @@
                    'hundred times whatever DC arrives at the input. Halve it by ' +
                    'halving R<sub>F_DC</sub> to 500 k&Omega;, and watch the low-frequency corner ' +
                    'in row 4 move up to 3.2 Hz.' },
-            { action: 'Delete CF from the differentiator and add a 5 mV Noise Source ' +
-                      'at in2 alongside the triangle.',
-              expect: 'The clean square wave is <strong>buried</strong> — the ' +
-                      'output turns into hash, or rings, or oscillates outright.',
-              why: 'A differentiator&rsquo;s gain rises at 20&nbsp;dB/decade ' +
-                   'forever, and noise has more energy at high frequency than your ' +
-                   'signal does. C<sub>F</sub> caps that rise at ' +
+            { action: 'Put a 5 mV sine at 100 kHz in series with VIN2. Run 5 ms in steps ' +
+                      'of 0.5 µs. Then delete CF and run it again.',
+              expect: 'With CF the square wave carries a ripple with an amplitude of about <strong>0.08&nbsp;V</strong>. ' +
+                      'Without CF the amplitude grows to about <strong>0.5&nbsp;V</strong>, 100 times the ' +
+                      '5&nbsp;mV you added.',
+              why: 'A differentiator&rsquo;s gain rises at 20&nbsp;dB/decade, so fast noise ' +
+                   'grows more than your signal. The sine stands in for that noise. ' +
+                   'C<sub>F</sub> caps the rise at ' +
                    '1/(2&pi;R<sub>DIFF</sub>C<sub>F</sub>) = 15.9&nbsp;kHz, and ' +
                    'R<sub>S</sub> caps it again at ' +
                    '1/(2&pi;R<sub>S</sub>C<sub>DIFF</sub>), which is deliberately ' +
-                   'the same 15.9&nbsp;kHz. Neither is optional. Any real ' +
-                   'differentiator you meet will have both, and if you find one ' +
-                   'that does not, you have found a circuit that is one noisy ' +
-                   'source away from ringing.' }
+                   'the same 15.9&nbsp;kHz. R<sub>S</sub> alone stops the gain at ' +
+                   'R<sub>DIFF</sub>/R<sub>S</sub> = 100. With C<sub>F</sub> as well, the gain falls ' +
+                   'again above 15.9&nbsp;kHz. A practical differentiator needs both parts. ' +
+                   'Without them it amplifies every fast disturbance, and a real op-amp may ring.' }
         ]
     });
 })();

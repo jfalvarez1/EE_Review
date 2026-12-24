@@ -49,14 +49,14 @@ function eng(x) {
     if (x === 0) return '0';
     if (!isFinite(x)) return String(x);
     const sign = x < 0 ? '-' : '';
-    const a = Math.abs(x);
+    const a = Number(Math.abs(x).toPrecision(12));       // 1 us / 1000 is 1n, not 1000p
     const units = [
         [1e12, 'T'], [1e9, 'G'], [1e6, 'MEG'], [1e3, 'k'],
         [1, ''], [1e-3, 'm'], [1e-6, 'u'], [1e-9, 'n'], [1e-12, 'p'], [1e-15, 'f'],
     ];
     for (const [scale, suf] of units) {
         if (a >= scale) {
-            const v = a / scale;
+            const v = Number((a / scale).toPrecision(12));
             return sign + trim(v) + suf;
         }
     }
@@ -131,35 +131,46 @@ function sourceSpec(raw) {
     }
 
     // "pulse 0 V to 5 V, period 900 ns, high 450-850 ns" and its variants.
-    m = /\bpulse\s+(-?[\d.]+)\s*([TGMkKmunpf])?\s*[VA]?\s*to\s+(-?[\d.]+)\s*([TGMkKmunpf])?/i.exec(s);
+    m = /\bpulse\s+(-?[\d.]+)\s*([TGMkKmunpf])?\s*[VA]?\s*to\s+\+?(-?[\d.]+)\s*([TGMkKmunpf])?/i.exec(s);
     if (m) {
         const v1 = parseFloat(m[1]) * (m[2] ? N.SI[m[2]] : 1);
         const v2 = parseFloat(m[3]) * (m[4] ? N.SI[m[4]] : 1);
         let per = timeAfter(s, /\bperiod\s+([\d.]+)\s*([TGMkKmunpf])?\s*s\b/i);
+        // "443 ns per 940 ns period" and "2.5 ms low every 5 ms".
+        if (per === null) per = timeAfter(s, /\b(?:per|every)\s+([\d.]+)\s*([TGMkKmunpf])?\s*s\b/i);
         if (per === null) {
             const f = timeAfter(s, /\b([\d.]+)\s*([TGMkKmunpf])?Hz\b/i);
             if (f) per = 1 / f;
         }
-        if (per === null) per = 1e-3;                      // no period stated
 
-        // On-time, in the four ways the tables say it.
-        let pw = null;
+        // On-time, in the ways the tables say it. "Low" counts too: v2 is then the low level.
+        let pw = timeAfter(s, /\b(?:on for|high for|low for|width|duration)\s+(?:about\s+)?([\d.]+)\s*([TGMkKmunpf])?\s*s\b/i);
+        if (pw === null) pw = timeAfter(s, /\b([\d.]+)\s*([TGMkKmunpf])?\s*s\s+(?:low|high)\b/i);
+        if (pw === null) pw = timeAfter(s, /\b([\d.]+)\s*([TGMkKmunpf])?\s*s\s+at\s+[+-]?[\d.]+\s*[mk]?[VA]\b/i);
+        if (pw === null) pw = timeAfter(s, /[VA]\s+for\s+([\d.]+)\s*([TGMkKmunpf])?\s*s\b/i);
+        if (per === null) per = pw === null ? 1e-3 : 1;    // no period stated: a single pulse if it has a width
         const duty = /([\d.]+)\s*%\s*duty/i.exec(s);
-        if (duty) pw = per * parseFloat(duty[1]) / 100;
-        if (pw === null) pw = timeAfter(s, /\b([\d.]+)\s*([TGMkKmunpf])?s\s+on\b/i);
+        if (pw === null && duty) pw = per * parseFloat(duty[1]) / 100;
+        if (pw === null) pw = timeAfter(s, /\b([\d.]+)\s*([TGMkKmunpf])?\s*s\s+(?:on|plateau)\b/i);
+        let from = null;
         if (pw === null) {
             const hi = /\bhigh\s+(?:from\s+)?([\d.]+)\s*([TGMkKmunpf])?s?\s*(?:-|to)\s*([\d.]+)\s*([TGMkKmunpf])?s?/i.exec(s);
             if (hi) {
-                const a = parseFloat(hi[1]) * (hi[2] ? N.SI[hi[2]] : 1);
-                const b = parseFloat(hi[3]) * (hi[4] ? N.SI[hi[4]] : 1);
-                pw = b - a;
+                // "450-850 ns": the unit after the second number belongs to both.
+                const unit = suf => (suf ? N.SI[suf] : 1);
+                from = parseFloat(hi[1]) * unit(hi[2] || hi[4]);
+                pw = parseFloat(hi[3]) * unit(hi[4]) - from;
             }
         }
         if (pw === null) pw = per / 2;                     // "period P" alone is a square wave
 
-        let rise = timeAfter(s, /\b([\d.]+)\s*([TGMkKmunpf])?s\s+rise\b/i);
+        let rise = timeAfter(s, /\b([\d.]+)\s*([TGMkKmunpf])?\s*s\s+rise\b/i);
+        if (rise === null) rise = timeAfter(s, /\brise(?:\s+and\s+fall)?\s+([\d.]+)\s*([TGMkKmunpf])?\s*s\b/i);
         if (rise === null) rise = Math.min(per / 1000, 1e-9);
-        parts.push(`PULSE(${eng(v1)} ${eng(v2)} 0 ${eng(rise)} ${eng(rise)} ${eng(pw)} ${eng(per)})`);
+        let fall = timeAfter(s, /\b([\d.]+)\s*([TGMkKmunpf])?\s*s\s+fall\b/i);
+        if (fall === null) fall = timeAfter(s, /\bfall\s+([\d.]+)\s*([TGMkKmunpf])?\s*s\b/i);
+        const wait = timeAfter(s, /\bdelay\s+([\d.]+)\s*([TGMkKmunpf])?\s*s\b/i);
+        parts.push(`PULSE(${eng(v1)} ${eng(v2)} ${eng(wait || from || 0)} ${eng(rise)} ${eng(fall === null ? rise : fall)} ${eng(pw)} ${eng(per)})`);
     }
 
     // "sine 1.50 V amplitude at 100 Hz, offset 2.50 V"
@@ -170,6 +181,12 @@ function sourceSpec(raw) {
         const off = /\boffset\s+(-?[\d.]+)\s*([TGMkKmunpf])?/i.exec(s);
         const o = off ? parseFloat(off[1]) * (off[2] ? N.SI[off[2]] : 1) : 0;
         parts.push(`SIN(${eng(o)} ${eng(amp)} ${eng(f)})`);
+    }
+
+    // "170 V peak, 60 Hz" and "sine, 100 mV peak at 1 kHz"
+    if (!parts.length) {
+        m = /([\d.]+)\s*([TGMkKmunpf])?\s*[VA]\s+peak(?:,|\s+at)\s+([\d.]+)\s*([TGMkKmunpf])?\s*Hz/i.exec(s);
+        if (m) parts.push(`SIN(0 ${eng(parseFloat(m[1]) * (m[2] ? N.SI[m[2]] : 1))} ${eng(parseFloat(m[3]) * (m[4] ? N.SI[m[4]] : 1))})`);
     }
 
     // "AC 100 mV for a frequency sweep" - an AC term, orthogonal to the above.
@@ -188,8 +205,10 @@ function sourceSpec(raw) {
         parts.push(`DC ${eng(dc.skip ? 0 : dc.v)}`);
     } else if (!/^DC\b/.test(parts[0])) {
         // A pulse or sine still needs a DC term for the operating point.
-        const off = /\boffset\s+(-?[\d.]+)\s*([TGMkKmunpf])?/i.exec(s);
-        if (off) parts.unshift(`DC ${eng(parseFloat(off[1]) * (off[2] ? N.SI[off[2]] : 1))}`);
+        // "3.30 V DC, AC 100 mV" keeps its bias too.
+        const off = /\boffset\s+(-?[\d.]+)\s*([TGMkKmunpf])?/i.exec(s) ||
+            /^\s*(-?[\d.]+)\s*([TGMkKmunpf])?\s*[VA]\s+DC\b/i.exec(s) || /^\s*DC\s+(-?[\d.]+)\s*([TGMkKmunpf])?\s*[VA]\b/i.exec(s);
+        if (off && parseFloat(off[1])) parts.unshift(`DC ${eng(parseFloat(off[1]) * (off[2] ? N.SI[off[2]] : 1))}`);
     }
 
     return { spec: parts.join(' '), note };
@@ -197,21 +216,19 @@ function sourceSpec(raw) {
 
 /** Pin names out of a Connect cell that `nodes` did not resolve. */
 function pinsFrom(connect) {
-    const s = text(connect).replace(/^\s*(?:pins|input|output|couples)\s*/i, '');
-    return s.split(/\s*(?:,|\band\b|\boutput\b|\binput\b)\s*/)
-        .map(t => t.trim()).filter(Boolean).map(node);
+    // "input" is a role in "input q, output out" and a node in "pins input, ground".
+    // A role word is dropped only when a node name follows it.
+    const s = text(connect).replace(/^\s*(?:pins|couples)\s+/i, '');
+    return s.split(/\s*(?:,|\band\b)\s*/)
+        .map(t => t.trim().replace(/^(?:[SR]\s+input|set|reset|inputs?|outputs?|control)\s+(?=\S)/i, ''))
+        .filter(Boolean).map(node);
 }
 
 /**
  * A MOSFET's model line, carrying everything the reader can set from text.
  *
- * LAMBDA is emitted ALWAYS, even at its default. Circuit Toy read an earlier
- * export, saw a bare `NMOS`, and got no operating point at all for m06l09 -
- * because a MOSFET with no stated LAMBDA falls back to an ideal stamp with
- * infinite output resistance, and a cascode of ideal devices has nothing to
- * fix the upper pair's drain voltage. The value was in the export's `params`
- * all along; it just was not on the netlist line. A parameter this load-bearing
- * does not get to be implicit.
+ * LAMBDA goes on the line only when the table states it. A MOSFET is placed with
+ * Model on Ideal, which has none, and stating it here would test another part.
  *
  * W/L likewise: the tables state a ratio, not two lengths, so L is pinned at
  * 1 um and W scaled to match. Same ratio, and expressible from text.
@@ -249,6 +266,23 @@ function modelName(value, what) {
     return null;
 }
 
+/**
+ * The plain diodes as Circuit Toy's window places them. Its netlist reader gives
+ * the words DIODE, SCHOTTKY and ZENER other start values.
+ */
+function placedDiode(model, m) {
+    if (model === 'DIODE') return `DIODE IS=${m.Is}`;
+    if (model === 'SCHOTTKY') return `DIODE IS=${m.Is} N=${m.N} CJO=5p`;
+    if (model === 'ZENER') return `ZENER BV=${trim(m.BV)} RZ=${eng(m.RZ)}`;
+    return model;
+}
+
+/** A number stated after the part's name, or the start value of the real op-amp. */
+function realAmp(value, re, start) {
+    const m = re.exec(value);
+    return m ? parseFloat(m[1]) * (m[2] ? N.SI[m[2]] : 1) : start;
+}
+
 /** One row as netlist lines. Returns { lines, unsupported }. */
 function emit(row) {
     const ref = safe(row.ref);
@@ -267,7 +301,8 @@ function emit(row) {
     } else if (/^Capacitor$/i.test(what)) {
         const v = mag(value);
         if (v === null) { unsupported.push(`${ref}: no capacitance in "${value}"`); return { lines, unsupported }; }
-        lines.push(`${named('C')} ${nodes[0]} ${nodes[1]} ${eng(v)}`);
+        const start = /\binitial\s+(?:condition|voltage)\s+(-?[\d.]+)\s*([TGMkKmunpf])?\s*V/i.exec(value);
+        lines.push(`${named('C')} ${nodes[0]} ${nodes[1]} ${eng(v)}${start ? ' IC=' + eng(parseFloat(start[1]) * (start[2] ? N.SI[start[2]] : 1)) : ''}`);
     } else if (/^Inductor$/i.test(what)) {
         const v = mag(value);
         if (v === null) { unsupported.push(`${ref}: no inductance in "${value}"`); return { lines, unsupported }; }
@@ -287,7 +322,11 @@ function emit(row) {
         lines.push(`${named('E')} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${nodes[3]} ${gain === null ? 1 : trim(gain)}`);
     } else if (row.kind === 'bjt') {
         const m = modelName(value, what) || (/pnp/i.test(value) ? 'PNP' : 'NPN');
-        lines.push(`${named('Q')} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${m}`);
+        const beta = /(?:\bBF|\bbeta|β)\s*=\s*(\d+(?:\.\d+)?)/i.exec(value);
+        // The other two values are the ones Circuit Toy places. Inline values would be read as a fourth terminal.
+        const own = beta && `${m}_${row.ref}`;
+        lines.push(`${named('Q')} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${own || m}`);
+        if (own) lines.push(`.model ${own} ${m}(IS=1e-14 BF=${beta[1]}${/\bIdeal\b/i.test(value) ? '' : ' VAF=100'})`);
     } else if (row.kind === 'fet') {
         let m = modelName(value, what);
         if (!m) m = /pmos|p-channel/i.test(value + what) ? 'PMOS' : 'NMOS';
@@ -296,18 +335,7 @@ function emit(row) {
     } else if (row.kind === 'diode') {
         const m = modelName(value, what) || 'DIODE';
         const declared = N.modelFor(value, what);
-        if (m === 'ZENER' && declared &&
-            (declared.m.BV !== N.MODELS.ZENER.BV || declared.m.RZ !== N.MODELS.ZENER.RZ)) {
-            // The companion dialect has no verified per-instance BV or RZ
-            // syntax. Do not emit a default 5.1 V / 7 ohm diode for an
-            // authored 8.2 V clamp or a 0.31 ohm TVS. rows/netlists.json
-            // retains the explicit parameters for importers.
-            const reason = `${ref}: explicit zener BV=${declared.m.BV} V, RZ=${declared.m.RZ} ohm requires a configured model; default ZENER is ${N.MODELS.ZENER.BV} V, ${N.MODELS.ZENER.RZ} ohm`;
-            unsupported.push(reason);
-            lines.push(`* UNSUPPORTED: ${reason}; anode ${nodes[0]}, cathode ${nodes[1]}`);
-            return { lines, unsupported };
-        }
-        lines.push(`${named('D')} ${nodes[0]} ${nodes[1]} ${m}`);
+        lines.push(`${named('D')} ${nodes[0]} ${nodes[1]} ${placedDiode(m, declared ? declared.m : N.MODELS.DIODE)}`);
         if (m === 'ZENER' && !/\d\s*(?:\.\d+)?\s*V/i.test(value)) {
             // "Zener Diode" with no voltage is not a part, it is a category.
             // The answer depends entirely on which one the reader places, and
@@ -325,11 +353,21 @@ function emit(row) {
         // primitive for it and the reader has no X line yet, so this is one of
         // the 91 the gap list is about. The E fallback beside it is what our
         // own solvers use: a finite-gain VCVS, no supply rails, no slew.
-        lines.push(`X${named('X').replace(/^X/, '')} ${nodes[0]} ${nodes[1]} ${nodes[2]} OPAMP`);
+        // A stated speed goes on the line. An Op-Amp with its Model row on Real
+        // starts at 1 MHz, 0.5 V/us and 75 ohm. The part called "Real Op-Amp" has
+        // none of these settings, so a table must not name it.
+        const real = /\bModel set to Real\b/i.test(value), named5 = /V\+\s*=\s*5\s*V,\s*V-\s*=\s*0\s*V/.test(value);
+        const maker = /\bpart\s+([A-Z]{2,3}\d{3,4})\b/.exec(value);
+        const model = maker ? maker[1] : real
+            ? `REAL_OPAMP ${eng(realAmp(value, /([\d.]+)\s*([kM])?Hz\b/, 1e6))} ${trim(realAmp(value, /([\d.]+)\s*()V\/[uµμ]s/, 0.5))} ROUT=75`
+            : named5 ? 'OPAMP_5V' : 'OPAMP';
+        if (/V[+-]\s*=/.test(value) && (maker || real || !named5)) unsupported.push(`${ref}: the supply in "${value}" is not on the line, the part runs at its start values`);
+        if (/^\s*Real Op-?Amp\b/i.test(value)) unsupported.push(`${ref}: "Real Op-Amp" has no bandwidth, slew or supply setting`);
+        lines.push(`X${named('X').replace(/^X/, '')} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${model}`);
         lines.push(`* fallback if X is unavailable: E${ref} ${nodes[2]} 0 ${nodes[0]} ${nodes[1]} 100k`);
-    } else if (/^Transmission Line$/i.test(what)) {
+    } else if (/^(?:Transmission|Delay) Line$/i.test(what)) {
         const z = mag(value);
-        const d = timeAfter(value, /([\d.]+)\s*([TGMkKmunpf])?s\s+delay/i);
+        const d = timeAfter(value, /([\d.]+)\s*([TGMkKmunpf])?\s*s\b/i);
         lines.push(`${named('T')} ${nodes[0]} ${nodes[1]} ${z === null ? 50 : trim(z)} ${d === null ? '1n' : eng(d)}`);
     } else if (/^Magnetic coupling$/i.test(what)) {
         const c = /couples\s+(\w+)\s+and\s+(\w+)/i.exec(text(row.connect));
@@ -357,8 +395,20 @@ function emit(row) {
         const fromValue = /^\s*Sub-?Circuit\b/i.test(value) ? '' : clean(value);
         const name = (fromWhat && !/^SUB_?CIRCUIT$/.test(fromWhat) ? fromWhat : fromValue)
             || 'BLOCK';
-        lines.push(`${named('X')} ${pins.join(' ')} ${name}`);
+        // Circuit Toy starts an analog switch at 100 ohm. A row that needs less says so.
+        const ron = name === 'ANALOG_SWITCH' && /\bR_?on\s*=?\s*([\d.]+)\s*([mk])?\s*(?:ohm|Ω)/i.exec(value);
+        const set = ron ? ` VON=2.5 VOFF=0.8 RON=${eng(parseFloat(ron[1]) * (ron[2] ? N.SI[ron[2]] : 1))} ROFF=1G` : '';
+        const q = re => { const m = re.exec(value); return m ? parseFloat(m[1]) * (m[2] ? N.SI[m[2]] : 1) : null; };
+        // An XOR gate starts at 5 V logic, and an oscillator starts at 1 kHz with 1 kHz for each volt.
+        const high = name === 'XOR_GATE' ? q(/\bV high\s*=?\s*([\d.]+)\s*([mk])?\s*V\b/i) : null;
+        const f0 = name === 'VCO' ? q(/([\d.]+)\s*([kMG])?Hz\s+at\s+0\s*V/) : null;
+        const slope = name === 'VCO' ? q(/([\d.]+)\s*([kMG])?Hz\/V/) : null;
+        // A transformer row states secondary turns over primary turns.
+        const turns = name === 'TRANSFORMER' ? q(/\bN2\/N1\s*=\s*([\d.]+)()/) : null;
+        const more = high !== null ? ` ${eng(high)}` : f0 !== null && slope !== null ? ` ${eng(f0)} ${eng(slope)}` : turns !== null ? ` ${trim(turns)}` : '';
+        lines.push(`${named('X')} ${pins.join(' ')} ${name}${set}${more}`);
         unsupported.push(`${ref}: subcircuit instance (${what})`);
+        if (!set && /\bR_?on\b/i.test(value)) unsupported.push(`${ref}: R_on in "${value}" is not on the line, the reader uses the ideal switch`);
     }
     return { lines, unsupported };
 }

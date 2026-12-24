@@ -65,23 +65,25 @@
 
     <div class="card">
         <h3>Build it in Circuit Toy</h3>
-        <p>Use <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> for this simulation. Repeated node names share one wire. This separate fixture uses direct feedback with N = 1. Use half-duty logic signals with 0 and 1 V levels. Configure the oscillator for 15 MHz at 0 V and 10 MHz/V tuning. If the VCO model lacks those settings, test the detector with a second pulse source delayed by 12.5 ns.</p>
+        <p>Use <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> for this simulation. Repeated node names share one wire. This loop runs near 1.5 kHz and not near 100 MHz, because Circuit Toy’s VCO makes 1 kHz with 0 V at its input and adds 1 kHz for each volt. Its output switches between 0 and 5 V. Its pins in the table are VIN, OUT and GND, in that order. There is no divider, so N = 1. Select XOR1 and set V high to 1 V and the threshold to 0.5 V.</p>
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
                 <tbody>
-                    <tr><td>VREF</td><td>Voltage source</td><td>pulse 0 V to 1 V, period 50 ns</td><td>from ref to ground</td></tr>
-                    <tr><td>XOR1</td><td>XOR Gate</td><td>XOR Gate</td><td>inputs ref and vco, output pd_out</td></tr>
-                    <tr><td>R1</td><td>Resistor</td><td>1 kΩ</td><td>between pd_out and lf</td></tr>
-                    <tr><td>C1</td><td>Capacitor</td><td>1 nF</td><td>between lf and ground</td></tr>
-                    <tr><td>R2</td><td>Resistor</td><td>100 Ω</td><td>between lf and lf2</td></tr>
-                    <tr><td>C2</td><td>Capacitor</td><td>100 pF</td><td>between lf2 and ground</td></tr>
-                    <tr><td>VCO1</td><td>VCO</td><td>15 MHz at 0 V, 10 MHz/V</td><td>control lf2, output vco</td></tr>
+                    <tr><td>VREF</td><td>Voltage source</td><td>pulse 0 V to 1 V, width 333.5&nbsp;µs, period 667 µs</td><td>from ref to ground</td></tr>
+                    <tr><td>XOR1</td><td>XOR Gate</td><td>XOR Gate, V high = 1 V, threshold = 0.5 V</td><td>inputs ref and vco, output pd_out</td></tr>
+                    <tr><td>R1</td><td>Resistor</td><td>100 kΩ</td><td>between pd_out and lf</td></tr>
+                    <tr><td>C1</td><td>Capacitor</td><td>10 nF</td><td>between lf and ground</td></tr>
+                    <tr><td>R2</td><td>Resistor</td><td>10 kΩ</td><td>between lf and lf2</td></tr>
+                    <tr><td>C2</td><td>Capacitor</td><td>1 nF</td><td>between lf2 and ground</td></tr>
+                    <tr><td>VCO1</td><td>VCO</td><td>1 kHz at 0 V, 1 kHz/V</td><td>pins lf2, vco, ground</td></tr>
                 </tbody>
             </table>
         </div>
-        <p>Run 20 µs with a maximum 0.5 ns step. Compare ref and vco edge spacing. A 50 ns period requires 20 MHz. A candidate locked state needs 0.5 V at lf2 and approximately 90° lag on the positive-slope XOR branch.</p>
-        <p>Plot pd_out, lf and lf2. The extra filter section changes the dynamics from the one-pole example. A correct average alone does not establish lock. Check for phase slips after a perturbation.</p>
+        <p>Run 40 ms in steps of 2 µs. Plot V(ref), V(vco) and V(lf2). A period of 667 µs is 1.5 kHz, so the oscillator needs 0.5 V at its input. The XOR gate must then be HIGH for half of the time. V(vco) could then be 90° ahead or 90° behind. Only 90° behind is stable here. If V(vco) falls further behind, the XOR gate is HIGH for longer, the voltage rises and the oscillator speeds up.</p>
+        <p>R2 and C2 are a second filter. Its time constant is 10 µs against 1 ms for R1 and C1, so it hardly changes this loop. V(lf2) still moves by 35 mV each way, because the filter does not remove all of the XOR pulses. A correct average does not prove that the loop is locked. Compare the edges of V(ref) and V(vco) over many periods.</p>
+
+        <div id="sim-check-m08l01"></div>
     </div>
 
     <div class="card">
@@ -235,6 +237,42 @@
             { id: 'm8l1-q4', type: 'numeric', question: "For identical half-duty clocks, what separation gives 50% XOR duty on the rising branch?",
               expected: 90, tolerance: 0.1, unit: '°',
               hint: "Half of 180°.", solution: "The inputs differ for half the period." }
+        ]
+    });
+})();
+</script>
+
+<script>
+/* What a correct build reads, and what to do to it next. */
+(function () {
+    if (typeof SimCheckWidget === 'undefined') return;
+    new SimCheckWidget('sim-check-m08l01', {
+        id: 'm08l01-lab',
+        title: 'Check that the loop has locked',
+        intro: 'Read everything after 24&nbsp;ms. These are simulated values.',
+        probes: [
+            { id: 'v', label: 'Average V(lf2)',
+              node: 'V(lf2)', expect: '0.50', unit: 'V', tol: 0.02,
+              why: 'The oscillator needs 0.5&nbsp;V to run at 1.5&nbsp;kHz. The filter passes the ' +
+                   'average of the XOR output, and that is 0.5&nbsp;V when the output is HIGH for ' +
+                   'half of the time.' },
+            { id: 'lag', label: 'Rising edge of V(vco) after the rising edge of V(ref)',
+              expect: '167', unit: 'µs', tol: 5,
+              why: 'That is a quarter of the 667&nbsp;&micro;s period, or 90°. Check a few edges. ' +
+                   'The lag must stay the same.' }
+        ],
+        experiments: [
+            { action: 'Change the period of VREF from 667 µs to 769 µs and its width to 384.5 µs.',
+              expect: 'The average of V(lf2) falls to <strong>0.30&nbsp;V</strong> and the lag to ' +
+                      '<strong>115&nbsp;&micro;s</strong>.',
+              why: 'The input is now 1.3&nbsp;kHz, so the oscillator needs only 0.3&nbsp;V. The ' +
+                   'XOR output must be HIGH for 30% of the time. That takes a lag of 54°.' },
+            { action: 'Change the period to 400 µs and the width to 200 µs.',
+              expect: 'The average of V(lf2) is <strong>0.50&nbsp;V again, but the loop is not ' +
+                      'locked</strong>. The lag changes from edge to edge.',
+              why: 'The input is now 2.5&nbsp;kHz. The filter can give at most 1&nbsp;V, so the ' +
+                   'oscillator can reach only 2&nbsp;kHz. The two signals drift past each other, ' +
+                   'and the XOR output is HIGH for half of the time on average.' }
         ]
     });
 })();

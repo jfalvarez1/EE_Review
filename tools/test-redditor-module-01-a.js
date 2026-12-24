@@ -200,12 +200,13 @@ check(() => {
 check(() => {
     // [12] The offset arrives with R_F_DC C_INT = 1 MΩ × 100 nF = 0.1 s.
     const p = plain(l3src), tau = 1e6 * 100e-9;
-    const at5 = /about −(\d+) mV/.exec(p);
-    assert(at5, '1-3 [12]: say what a 5 ms run shows');
-    close(+at5[1], 1000 * (1 - Math.exp(-5e-3 / tau)), 0.6, '1-3 [12]: shift after 5 ms');
-    const run = /(\d+) ms run|run (?:of |to )?(\d+) ms/.exec(p.slice(p.indexOf('Inject an offset')));
-    assert(run, '1-3 [12]: lengthen the run');
-    assert(+(run[1] || run[2]) * 1e-3 >= 4.6 * tau, '1-3 [12]: the run must reach the settled value');
+    // Circuit Toy starts from the operating point: VIN1 = −1 V and a DC gain of −100 ask for 100 V, so the output starts at its limit.
+    const lab = /transient run of (\d+) ms/.exec(p), end = /read the end of the (\d+) ms run/.exec(p.slice(p.search(/inject an offset/i)));
+    assert(lab, '1-3 [12]: say how long to run'); assert(end, '1-3 [12]: say when to read the offset');
+    assert.strictEqual(end[1], lab[1], '1-3 [12]: one run length');
+    assert(+lab[1] * 1e-3 >= 5.9 * tau, '1-3 [12]: the start value must have died away');
+    assert(p.includes('At the start VIN1 is at −1 V, and the DC gain is −100. So V(int_out) begins at the upper limit of the op-amp, near 15 V.'), '1-3 [12]: say where the output starts');
+    assert(/RF_DC then brings it back to zero with a time constant of ([\d.]+) s\./.test(p) && Math.abs(RegExp.$1 - tau) < 1e-9, '1-3 [12]: time constant');
 });
 check(() => {
     // [28] 1/(2πRC) is the unity-gain frequency; "corner" is 1/(2π Rf C).

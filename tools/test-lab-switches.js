@@ -45,8 +45,10 @@ const SWITCHES = {
     '06-17#1': { vgs: 10, limit: 5 / 20 },
     '06-23#1': { vgs: 5, limit: 0.021 },                    // the page works with a 20 milliohm switch
     '07-03#1': { vgs: 3.3, limit: 1000 / 20 },              // the page expects 3.0 to 3.25 V from 3.3 V
+    '09-04#1': { vgs: 5, limit: 100 / 20 },                 // discharges C1 through R2, 10 kilohm and 100 ohm in an experiment
     '12-12#1': { vgs: 10, limit: 10 / 20 },
-    '13-01#1': { vgs: 5, limit: 100 / 20, short: true },    // pass transistor inside a question, 9 V to 5 V
+    '13-01#1': { vgs: 9, limit: 4 / 0.5 / 20, short: true }, // pass transistor, 9 V to 5 V, load steps to 500 mA
+    '13-01#2': { vgs: 5, limit: 100 / 20, short: true },    // pass transistor inside a question, 9 V to 5 V
     '13-03#1': { vgs: 10, limit: 5 / 1.2 / 20 },            // 5 V in, over 1.2 A in the inductor
     '13-04#1': { vgs: 12, limit: 170 / 0.42 / 20 },         // 170 V in, 0.42 A at the end of the pulse
     '14-05#1': { vgs: 5, limit: 3.7 / 0.95 / 20 },          // 3.7 V in, about 0.95 A in both inductors
@@ -58,6 +60,7 @@ const SWITCHES = {
     '26-02#1': { vgs: 10, limit: 12 / 2.5 / 20 },           // 12 V in, 2.5 A mean
     '15-02#1': { vgs: 5, limit: 10 / 20, quiet: true },     // these three already had a size and their own words
     '15-06#1': { vgs: 12, limit: 0.02, quiet: true },
+    '20-10#1': { vgs: 3.3, limit: 2200 / 20, quiet: true }, // pulls a 2.2 kilohm bus line low
     '24-01#1': { vgs: 5, limit: 1, short: true },
     '24-03#1': { vgs: 5, limit: 1, quiet: true }
 };
@@ -69,12 +72,14 @@ const ROWS = {
     '06-17#1': ['VDRV | Voltage source | pulse 0 V to 10 V', 'RL | Resistor | 5 Ω'],
     '06-23#1': ['VDD | Voltage source | 12 V DC', 'VGATE | Voltage source | pulse 12 V to 7 V', 'RLOAD | Resistor | 5.98 Ω'],
     '07-03#1': ['VDD | Voltage source | 3.30 V DC', 'RLOAD | Resistor | 1 kΩ'],
+    '09-04#1': ['VCC | Voltage source | 5 V DC', 'R1 | Resistor | 10 kΩ', 'R2 | Resistor | 10 kΩ'],
     '12-12#1': ['VDRV | Voltage source | pulse 0 V to 10 V', 'RLOAD | Resistor | 10 Ω'],
-    '13-01#1': ['VIN | Voltage source | 9 V DC', 'R1 | Resistor | 30 kΩ', 'R2 | Resistor | 10 kΩ', 'RLOAD | Resistor | 100 Ω'],
+    '13-01#1': ['VIN | Voltage source | 9 V DC', 'R1 | Resistor | 30 kΩ', 'R2 | Resistor | 10 kΩ', 'ILOAD | Current source | pulse 100 mA to 500 mA'],
+    '13-01#2': ['VIN | Voltage source | 9 V DC', 'R1 | Resistor | 30 kΩ', 'R2 | Resistor | 10 kΩ', 'RLOAD | Resistor | 100 Ω'],
     '13-03#1': ['VIN | Voltage source | 5 V DC', 'VGATE | Voltage source | pulse 0 V to 10 V', 'RLOAD | Resistor | 24 Ω'],
-    '13-04#1': ['VIN | Voltage source | 170 V DC', 'VGATE | Voltage source | pulse 0 V to 12 V', 'L1 | Inductor | 500 µH'],
+    '13-04#1': ['VIN | Voltage source | 170 V DC', 'VGATE | Voltage source | pulse 0 V to 12 V', 'LK | Inductor | 20 µH', 'LM | Inductor | 480 µH'],
     '14-05#1': ['Vin | Voltage source | 3.70 V DC', 'Vpwm | Voltage source | pulse 0 V to 5 V', 'Rload | Resistor | 6.60 Ω'],
-    '14-12#1': ['C1 | Capacitor | 2200 µF, initial condition 1.2 V', 'R1 | Resistor | 12 Ω', 'VGATE | Voltage source | pulse: 0 V until 10 ms, then 3.3 V'],
+    '14-12#1': ['C1 | Capacitor | 2200 µF, initial condition 1.2 V', 'R1 | Resistor | 12 Ω', 'VGATE | Voltage source | pulse 0 V to 3.3 V, delay 10 ms, width 1 s'],
     '15-03#1': ['Vcell | Voltage source | 3.70 V DC', 'Rsense | Resistor | 20 mΩ', 'Rload | Resistor | 1 Ω'],
     '16-04#1': ['VDD | Voltage source | 12 V DC', 'VSS | Voltage source | -12 V DC', 'VGATE_H | Voltage source | pulse 0 V to -12 V', 'VWINDOW | Voltage source | pulse 0 V to 12 V', 'RSPK | Resistor | 8 Ω'],
     '20-07#1': ['VCC1 | Voltage source | 3.30 V DC', 'RP1 | Resistor | 2.20 kΩ', 'VGATE | Voltage source | pulse 3.30 V to 0 V'],
@@ -82,13 +87,15 @@ const ROWS = {
     '26-02#1': ['VIN | Voltage source | 12 V DC', 'Vpwm | Voltage source | pulse 0 V to 10 V', 'Rload | Resistor | 30 Ω'],
     '15-02#1': ['Ven1 | Voltage source | 5 V DC', 'Rbal1 | Resistor | 10 Ω'],
     '15-06#1': ['V_dsg | Voltage source | 12 V DC', 'V_chg | Voltage source | 12 V DC', 'R_load | Resistor | 2 Ω'],
+    '20-10#1': ['RP_SDA | Resistor | 2.20 kΩ', 'RP_SCL | Resistor | 2.20 kΩ', 'VSCL_DRV | Voltage source | pulse 3.30 V to 0 V', 'VSDA_DRV | Voltage source | pulse 3.30 V to 0 V'],
     '24-01#1': ['VIN | Voltage source | 12 V DC', 'D1 | Diode | Zener Diode, 5.1 V', 'RLOAD | Resistor | 12 Ω'],
     '24-03#1': ['VDRIVE | Voltage source | 10 V DC', 'RLOAD | Resistor | 24 Ω']
 };
 const DEFAULT_IS_FINE = {
+    '02-04#1': { vgs: 5, load: 4700 },                      // pulls the output of the Schmitt trigger down
     '06-01#1': 'the curves of the starting part are the subject', '06-01#2': 'same', '06-01#3': 'same', '06-01#4': 'same', '06-01#5': 'same', '06-01#6': 'same',
     '06-07#1': 'body effect at a fixed size', '06-08#1': 'small-signal amplifier at a fixed size', '06-09#1': 'current mirrors at a fixed size', '06-10#1': 'inverter with no load current',
-    '08-08#1': { vgs: 5, load: 100e3 }, '09-03#1': 'inverter biased by its own 1 megohm feedback', '09-04#1': { vgs: 5, load: 10e3 },
+    '08-08#1': { vgs: 5, load: 100e3 }, '09-03#1': 'inverter biased by its own 1 megohm feedback',
     '17-02#1': 'charges a capacitor, no steady current', '17-03#1': 'charges a capacitor, no steady current',
     '20-01#1': { vgs: 3.3, load: 4700 }
 };
@@ -126,7 +133,9 @@ function wrong(name, { fets, table }, text) {
     if (rule.quiet) return null;
     if (rule.short) {
         const [f] = fets, want = `Give the ${f.kind} Vth = ${f.kind === 'PMOS' ? '−' : ''}${VTH} V, µCox = ${Math.round(KP[f.kind] * 1e6)} µA/V² and W/L = ${f.size}.`;
-        return text.includes(want) ? null : `the text does not say "${want}"`;
+        // Two labs on one page each need the sentence, so it has to be there twice.
+        const labs = Object.keys(SWITCHES).filter(n => SWITCHES[n].short && n.split('#')[0] === name.split('#')[0]).length;
+        return text.split(want).length > labs ? null : `the text does not say "${want}" once for each lab`;
     }
     const told = [...text.matchAll(/Give (?:the|both) ([NP]MOS)(?: transistors)? Vth = (−?)([\d.]+) V, µCox = (\d+) µA\/V² and W\/L = (\d+)\. With ([\d.]+) V between gate and source, (?:it|each one) is then about ([\d.]+) (m?)Ω when on/g)]
         .map(m => ({ kind: m[1], down: m[2] === '−', vth: +m[3], kp: +m[4], size: +m[5], vgs: +m[6], r: m[7] * (m[8] ? 1e-3 : 1) }));

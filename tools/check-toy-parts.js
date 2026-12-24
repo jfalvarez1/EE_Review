@@ -40,6 +40,7 @@ const CATALOGUE = {
     'Op-Amp': 'U', 'OpAmp(flipped)': 'U', 'Square Wave': 'SQ',
     'Triangle Wave': 'TRI', 'Sawtooth Wave': 'SAW', 'Noise Source': 'N',
     'Text': 'T', 'SPST Switch': 'SW', 'SPDT Switch': 'SW', 'Push Button': 'PB',
+    'SPDT (driven)': 'SW', 'DPDT (driven)': 'SW', '8-bit Serial Shift Register': 'SR',
     'Transformer': 'T', 'Transformer CT': 'T', 'Potentiometer': 'POT',
     'Photoresistor': 'LDR', 'Thermistor': 'TH', 'Memristor': 'MR', 'Fuse': 'F',
     'Crystal': 'Y', 'Spark Gap': 'SG', 'Delay Line': 'TD',
@@ -173,7 +174,6 @@ lessonFiles().forEach(file => {
         // Value may be:
         //   - a real catalogue part, when one exists (Block (XTAL) -> Crystal),
         //     which is strictly better than a placeholder;
-        //   - a manufacturer part number, which tells the reader what it models;
         //   - Sub-Circuit, the placeholder for everything else.
         // What it must NOT be is the block's own invented name repeated, which
         // gives the reader a second thing to fail to find in the palette.
@@ -182,7 +182,6 @@ lessonFiles().forEach(file => {
             if (!v) return;
             const tok = v.trim();
             if (BY_NORM.has(norm(tok))) return;          // a real part
-            if (isPartNumber(tok)) return;               // LM311, INA128
             unknownParts.push({ rel, line: i + 1, refdes, what, tok });
             return;
         }

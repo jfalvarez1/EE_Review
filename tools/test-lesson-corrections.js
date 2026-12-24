@@ -264,7 +264,207 @@ const ce = read('module-05/lesson-02.html'), kohm = name => +new RegExp(`label: 
     assert(said, '05-11: offset voltage'); close(+said[1], lo, 0.02, '05-11: offset voltage in mV');
 }
 // 14-06 is a flyback, so the secondary starts at ground. 14-12: the gate supply is not the rail that M1 discharges.
-assert.match(read('module-14/lesson-06.html'), /<td class="mono">L2<\/td>.*between ground and <span class="mono">sec_a/, '14-06 secondary polarity');
+// T1 lists P1, P2, S1, S2. S1 at ground turns the secondary round. LK and LM are the coupled primary, in series.
+{
+    const page = read('module-14/lesson-06.html'), mono = s => '<span class="mono">' + s + '</span>';
+    for (const [name, connect] of [['T1', `pins ${mono('pri')}, ${mono('sw')}, ground, ${mono('sec_a')}`], ['LK', `between ${mono('in')} and ${mono('pri')}`], ['LM', `between ${mono('pri')} and ${mono('sw')}`]]) {
+        const row = page.split('\n').find(l => l.includes('<td class="mono">' + name + '</td>'));
+        assert(row && row.includes('<td>' + connect + '</td>'), '14-06 secondary polarity: ' + name);
+    }
+}
+// Circuit Toy's Real Op-Amp has no bandwidth, slew rate or offset. A page may only warn about it.
+for (const f of fs.readdirSync(path.join(ROOT, 'lessons'), { recursive: true }).map(String).filter(f => f.endsWith('.html')))
+    for (const m of read(f).matchAll(/[^.>']*Real Op-Amp[^.<']*/g)) assert.match(m[0], /The part called Real Op-Amp has no (?:bandwidth setting|speed settings), so do not use it here/, f + ': Real Op-Amp');
+// 05-16: emitter resistance divides HD2 by the square of 1 + gm RE when the input stays the same. Checked against the exponential itself.
+{
+    const VT = 0.02585, file = 'module-05/lesson-16.html', html = read(file), page = render('lessons/' + file);
+    const exact = (peak, ic, re) => { // harmonics of ic exp(u/VT) with u + (i - ic) re = v and the mean current held at ic
+        const N = 2048, i = []; let I0 = ic;
+        for (let pass = 0; pass < 60; pass++) {
+            let sum = 0;
+            for (let k = 0; k < N; k++) { const v = peak * Math.sin(2 * Math.PI * k / N); let lo = -1, hi = 1; for (let n = 0; n < 60; n++) { const u = (lo + hi) / 2; if (u + (I0 * Math.exp(u / VT) - ic) * re > v) hi = u; else lo = u; } i[k] = I0 * Math.exp((lo + hi) / 2 / VT); sum += i[k]; }
+            if (Math.abs(sum / N / ic - 1) < 1e-12) break; I0 *= ic * N / sum;
+        }
+        const h = n => { let c = 0, s = 0; for (let k = 0; k < N; k++) { c += i[k] * Math.cos(2 * Math.PI * n * k / N); s += i[k] * Math.sin(2 * Math.PI * n * k / N); } return Math.hypot(c, s); };
+        return [h(2) / h(1), h(3) / h(1)];
+    };
+    const box = id => parseFloat(page.document.getElementById(id).textContent);
+    for (const [ma, mv, re] of [[1, 5, 0], [1, 5, 10], [1, 10, 100], [2, 20, 50], [0.5, 10, 500]]) {
+        for (const [id, value] of [['dist-ic', ma], ['dist-vin', mv], ['dist-re', re]]) page.document.getElementById(id).value = String(value);
+        page.document.getElementById('dist-re')._listeners.get('input').forEach(fn => fn());
+        const [hd2, hd3] = exact(mv / 1e3, ma / 1e3, re), what = '05-16 at ' + ma + ' mA, ' + mv + ' mV, ' + re + ' ohm: ';
+        close(box('dist-hd2-re'), 100 * hd2, Math.max(0.0006, 2 * hd2), what + 'HD2'); close(box('dist-hd3-re'), 100 * hd3, Math.max(0.00006, 4 * hd3), what + 'HD3');
+    }
+    const bessel = (n, x) => { let sum = 0; for (let k = 0; k < 30; k++) { let term = 1; for (let j = 1; j <= k; j++) term *= x / 2 / j; for (let j = 1; j <= n + k; j++) term *= x / 2 / j; sum += term; } return sum; };
+    for (const [mv, estimate, real] of [[26, 25, 24], [52, 50, 43]]) { const x = mv / 26; close(x / 4 * 100, estimate, 0.5, '05-16: the estimate at ' + mv + ' mV'); close(100 * bessel(2, x) / bessel(1, x), real, 0.5, '05-16: the exact HD2 at ' + mv + ' mV'); }
+    assert(html.includes('the estimate gives HD2 = 25% at V<sub>in</sub> = 26&nbsp;mV, where the exact value is 24%. At 52&nbsp;mV it gives 50%, where the exact value is 43%.'), '05-16 does not compare the estimate with the exact value');
+    assert.doesNotMatch(html, /THD &darr; by factor|by what factor does THD reduce|&minus;34&nbsp;dBc|−14 dBc/, '05-16 still divides by 1 + gm RE once');
+    assert.match(html, /HD2 &divide; \(1 \+ g<sub>m<\/sub>R<sub>E<\/sub>\)&sup2; at the same input/, '05-16: the rule and its condition');
+    const lab = html.slice(html.indexOf('new SimCheckWidget'));
+    for (const said of ['&minus;48&nbsp;dBc', '&minus;27&nbsp;dBc (4.5%)', '&minus;21&nbsp;dBc', '&minus;84&nbsp;dBc', 'decibels relative to the carrier']) assert(lab.includes(said), '05-16 lab does not say ' + said);
+    close(20 * Math.log10(exact(0.01, 1.05e-3, 100)[0]), -48, 0.6, '05-16: 10 mV'); close(20 * Math.log10(exact(0.1, 1.05e-3, 100)[0]), -27, 0.7, '05-16: 100 mV');
+    close(20 * Math.log10(exact(0.01, 1.05e-3, 1e-3)[0]), -21, 0.9, '05-16: RE1 shorted'); assert(20 * Math.log10(exact(0.01, 1.05e-3, 920)[0]) < -80, '05-16: CE removed');
+}
+// Promised results of older labs, measured with the parts as Circuit Toy places them (experiments, so check-sim-values does not reach them).
+for (const [file, says, never] of [
+    ['module-02/lesson-04.html', ['It switches between about 0&nbsp;V and <strong>2.5&nbsp;V</strong>', 'from 50% to about <strong>73%</strong>', 'set VIN to 1 Hz', 'Put a 30 mV sine at 1 kHz in series with VIN', 'burst of about ten transitions'], /Noise Source ' \+|XCOMP|sits near ' \+\s*'ground for the whole run|about <strong>27%/],
+    ['module-05/lesson-05.html', ['about <strong>0.90&nbsp;mA</strong>', 'about <strong>7.8&nbsp;V</strong>', '<strong>4.8&nbsp;V</strong>', '<strong>2.0&nbsp;mA</strong> with the 2N3904', '<strong>1.0&nbsp;mA</strong> with the plain NPN', 'it would ask for 2.6&nbsp;mA'], /roughly 1\.5 mA\. Now|37% bias error|having watched it/],
+    ['module-05/lesson-07.html', ['about &minus;0.24&nbsp;V', 'about 0.6&nbsp;V', '&minus;0.84&nbsp;V to +0.94&nbsp;V', '<strong>33&nbsp;&Omega;</strong>', 'about 3%'], /The clipping goes away|and now yours by measurement|nearly ' \+\s*'\+0\.9 V/],
+    ['module-05/lesson-08.html', ['41&nbsp;MHz', '7&nbsp;MHz', 'its gain falls from 94 ', 'about 9&nbsp;&Omega; of resistance inside the 2N3904'], /often ten times or more/],
+    ['module-05/lesson-15.html', ['481&nbsp;kHz to about 350&nbsp;kHz'], /models that give it 416/],
+    ['module-05/lesson-24.html', ['the bandwidth grows only about 1.6 times, not 1.7 times'], /models that give it 416/],
+    ['module-01/lesson-03.html', ['Put RF_DC back. Then change VIN1'], /action: 'Change VIN1/],
+    ['module-05/lesson-09.html', ['The model has no breakdown', 'In a real ' ], /four cents|the only path left ' \+\s*'is avalanche/],
+    ['module-07/lesson-02.html', ['Circuit Toy gives about 3.7&nbsp;mA', 'idle at only 0.14&nbsp;mA'], /Whatever it is, it is/],
+    ['module-06/lesson-07.html', ['W/L = 100', 'from <strong>0.88</strong> at 1&nbsp;V to <strong>0.96</strong> at 3.3&nbsp;V', 'Delete RS1 and RD2.', 'reads about <strong>1.16&nbsp;V</strong>', 'about <strong>1.10&nbsp;V</strong>', 'from 0.94 to about 0.80', 'Its plus side goes to in', 'For the 0.21&nbsp;V from the table above', 'about <strong>0.20&nbsp;V</strong>', 'falls by 0.27&nbsp;V'], /around 0\.85 to 0\.95|ten times heavier|between 0\.91 and 0\.96|they stay matched|falls to about 0\.69/],
+    ['module-06/lesson-09.html', ['until it reads SPICE', '(5 − Vout)/24.5 kΩ', 'V(nout1) reads about 0.19&nbsp;V and V(nout2) about 0.22&nbsp;V', '196.5&nbsp;&micro;A', '195.1&nbsp;&micro;A', 'to about <strong>0.17&nbsp;V</strong>'], /simple mirror keeps working|something like 5–15%|Set Model to Real/],
+    ['module-06/lesson-10.html', ['94&nbsp;ps to about 460&nbsp;ps', 'Run 2 ns in steps of 10 ps', 'I(VDD)', '20&nbsp;pJ', '2&nbsp;pJ'], /roughly <strong>fifty times|13&nbsp;ps|crowbar current for ten times/],
+    ['module-09/lesson-02.html', ['<strong>0.57&nbsp;V</strong>', '420&nbsp;k&Omega;', 'pulse 0&nbsp;A to 1&nbsp;mA, width 1&nbsp;&micro;s', 'about <strong>37%</strong> higher', 'After about 7&nbsp;ms', 'between out and inn, one in each direction'], /settles at about ' \+\s*'1 V|3\.3% bigger|rounded corners|anti-parallel/],
+    ['module-05/lesson-07.html', ['Keep RL at 100 Ω and change RE from 2.2 kΩ to 470 Ω', 'measure the output impedance again, as in step 3'], /action: 'Raise the bias to fix it: change/],
+    ['module-07/lesson-04.html', ['Change RSENSE from 1 Ω to 100 mΩ'], /Put RSENSE back/],
+    ['module-07/lesson-02.html', ['the efficiency is about 33%', 'I(Q1:C)', 'it is only about 12%'], /label: 'Efficiency, P<sub>out/],
+    ['module-01/lesson-03.html', ['Put a 5 mV sine at 100 kHz in series with VIN2', 'about <strong>0.08&nbsp;V</strong>', 'about <strong>0.5&nbsp;V</strong>'], /square wave is <strong>buried|5 mV Noise Source/],
+    ['module-05/lesson-09.html', ['Connect the anode of the diode to 3, join the two cathodes, and connect the anode of the Zener to 1', 'While Q1 is on, the coil'], /diode, cathode to cathode/],
+    ['module-05/lesson-08.html', ['Keep the name 5 at VIN', 'take the place of R<sub>B</sub> in the drawing'], /between VIN and CIN\.',/],
+    ['module-02/lesson-02.html', ['Set VIN_P and VIN_M both to 0 V', 'from 2.5125 to 2.5075&nbsp;V', 'about 48&nbsp;mV'], /sweep the common mode|common-mode sweep/],
+    ['module-02/lesson-04.html', ['M1 works as a switch', '<span class="mono">V(ref)</span>.</p>'], /M1 pulls the output down, as/],
+    ['module-02/lesson-01.html', ['above the flat part'], /grows a peak of about/],
+    ['module-09/lesson-04.html', ['Circuit&nbsp;Toy has a ready-made part called 555', 'about 20 points in a cycle', 'The high time halves', '&frac23;V<sub>CC</sub>/100&nbsp;&Omega; = 33&nbsp;mA', 'at 100&nbsp;kHz or below'], /There is no 555 part|The old 100|barely moves, from|50&nbsp;mA|sub-100/],
+    ['module-05/lesson-05.html', ['Now click the Part row of Q1 until it reads [generic]', 'divider version by only 3%.'], /Then change Q1 from the 2N3904/],
+    ['module-05/lesson-16.html', ['THD of V(col), from the FFT view', 'Open the Analysis tab and press FFT', 'V_B = 1.62', 'I_C = 1.03', 'V_C = 7.15', 'so the same output needs a smaller input', 'it gives 3.9%, and the simulation gives 4.5%', '<strong>about 22&nbsp;dB</strong>'], /Green: Ideal linear|Record what the FFT gives|V_C = 7\.(?:14|06)|smaller signal swing relative|bias barely moves/],
+    ['module-07/lesson-02.html', ['33% against 2%', 'on each V<sub>BE</sub>', 'The two diodes set the voltage between the two bases', 'over whole cycles', 'The NPN must read 2N3904, the PNP 2N3906 and each Diode 1N4148.'], /twenty-five times the efficiency|a 25&nbsp;mV error changes it|D1 and ' \+\s*'Q1 work like a current mirror|two halves mirror each other/],
+    ['module-05/lesson-08.html', ['about twice the collector load, 3.75&nbsp;k&Omega; against 1.80&nbsp;k&Omega;', 'Only the 9&nbsp;&Omega; inside the base is left for C<sub>&mu;</sub> to work against', 'the source does not have to charge C<sub>&mu;</sub> through its own resistance', '32&nbsp;MHz with an ideal source and 11&nbsp;MHz with 50&nbsp;&Omega;'], /hides most of the effect|The rest is the missing Miller|hides the Miller effect completely|has no voltage gain across it/],
+    ['module-01/lesson-04.html', ['a triangle of only about <strong>1.2&nbsp;V</strong>', 'the output hardly changes', '0.5&nbsp;V/&micro;s &times; 2.5&nbsp;&micro;s = 1.25&nbsp;V'], /Halve the amplitude and the triangle turns back|keeps the amplitude roughly/],
+    ['module-05/lesson-15.html', ['moves up about twenty times, to about <strong>10&nbsp;MHz</strong>', 'from about 400&nbsp;pF to 11&nbsp;pF', 'the upper corner frequency moves up to about 23&nbsp;MHz', 'leave its Part row at [generic]'], /general part called NPN BJT|seen from the other end|disappears from the sweep|never rolls off|sixty times smaller: /],
+    ['module-06/lesson-09.html', ['more than 100&nbsp;M&Omega;', 'about five hundred times', 'Below about 0.25&nbsp;V M2C leaves saturation too', 'V<sub>BIAS</sub> = 1.1&nbsp;V'], /tens of megohms|two-order-of-|loses its lead|wide-swing cascode biasing instead/],
+    ['module-09/lesson-02.html', ['less than 0.2%', '3.4%', 'Its distortion is about 3.4%, as in the table above', 'SLOA060'], /The FFT still shows|two plain Diode|<td>0\.003%|<td>0\.01%|It is a clean sine|'< 0\.01%'/],
+    ['module-02/lesson-04.html', ['the opposite of the drawing', '60&nbsp;mV of peak-to-peak noise'], /94 against 30 is/],
+    ['module-02/lesson-02.html', ['If all four resistors are 1% off in the worst directions, it is only 34&nbsp;dB', 'about &plusmn;9.9&nbsp;V'], /1% parts cap you/],
+    ['module-02/lesson-16.html', ['does not simulate the thermal noise of resistors', '11 mV', '100 mV', 'AC current source', 'All readings below are amplitudes', 'Take out the sine and connect the + input to ground', 'Take out the current source.', 'Run 5 ms in steps of 5 µs', 'With 10 kΩ, the resistors and the current noise add even more', 'it gives 22 nV/√Hz'], /has 6 dB more noise|differ by 6 dB in output noise|buffer is 6 dB worse|sum of three sine waves|The calculator above adds all three|Inject a noise source|the checkpoint above, measured/],
+    ['module-14/lesson-06.html', ['adds almost 200&nbsp;V'], /adds about 190/],
+    ['module-05/lesson-09.html', ['rises to about <strong>37 V</strong>', 'with a period of 10 ms and a width of 5 ms'], /about <strong>36 V|Keep the 10 ms period/],
+    ['module-01/lesson-04.html', ['Run 3 ms in steps of 1 µs.', 'It is not 1&nbsp;V, because 100&nbsp;kHz is also'], /Go down to 0\.1/],
+    ['module-06/lesson-07.html', ['Inject the back gate by hand. Set VIN to 2 V.'], /by hand\. Since/],
+    ['module-06/lesson-10.html', ['Replace VIN with a Pulse part', 'Run 120 ns in steps of 0.1 ns', '3.3&nbsp;V times the area under the current curve'], /Set VIN to a pulse/],
+    ['module-05/lesson-16.html', ['Place the probe on <span class="mono">col</span> first', 'THD in the corner means total harmonic distortion', 'itself at about &minus;20&nbsp;dB on this screen'], /is too small to see in the first run/],
+    ['module-05/lesson-24.html', ['leave its Part row at [generic]'], /general part called NPN BJT/],
+    ['module-08/lesson-03.html', ['The third goes to both 1NO and 2NC. The fourth goes to both 1NC and 2NO.'], /1NO joined to 2NC/],
+    ['module-17/lesson-15.html', ['The third name in the table goes to the common pin C.'], /^$/],
+    ['module-17/lesson-17.html', ['The third name in the table goes to the common pin C.'], /^$/],
+    ['module-02/lesson-04.html', ['This is called a wired-OR.', 'const noiseVal = (Math.random() - 0.5) * noise;'], /Tie several of them|0\.5\) \* noise \* 2/],
+    ['module-06/lesson-07.html', ['near 0.82'], /near 0\.81\b/],
+    ['module-24/lesson-02.html', ['Circuit Toy reads 18.0 V with the Zener Diode at [Ideal], as it starts. At [Real] it reads 18.2 V.'], /rises about 0\.1 V above/],
+    ['module-18/lesson-02.html', ['V(prot) reads about 30.3 V, as the straight-line calculator does. With the Zener Diode set to [Real] it reads 30.5 V.'], /reads 30\.4 V where/],
+    ['module-09/lesson-04.html', ['TI gives a typical maximum of <strong>2.1&nbsp;MHz</strong> for the TLC555 and guarantees 1.2&nbsp;MHz'], /specifies the TLC555 to/],
+    ['module-07/lesson-02.html', ['Part of that is the larger swing, 10&nbsp;V peak here and 3&nbsp;V there.'], /^$/],
+    ['module-05/lesson-15.html', ['481&nbsp;kHz to about 350&nbsp;kHz'], /about 360&nbsp;kHz/],
+    ['module-01/lesson-03.html', ['a ripple with an amplitude of about <strong>0.08&nbsp;V</strong>'], /carries a ripple of about|Noise Source in Circuit Toy has/],
+    ['module-12/lesson-11.html', ['NPN BJT, &beta; = 200', 'until it reads Ideal', "expect: '3.4207'", "expect: '0.0637'"], /Q2N2222|0\.03956|Is = 1\.4e-14/]
+]) { const html = read(file), joined = html.replace(/'\s*\+\s*'/g, ''); for (const s of says) assert(html.includes(s) || joined.includes(s), file + ' does not say: ' + s); assert.doesNotMatch(html, never, file + ' keeps an old result'); assert.doesNotMatch(joined, never, file + ' keeps an old result'); }
+// The heading of a lab experiment is printed as plain text: a code such as &nbsp; or a tag would show on the page.
+{
+    const HEADING = /\{\s*action:\s*((?:(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")(?:\s*\+\s*)?)+)/g;
+    const coded = html => [...html.matchAll(HEADING)].map(m => m[1]).filter(s => /&#?[a-z0-9]+;|<\/?[a-z]/i.test(s));
+    let headings = 0;
+    for (const folder of fs.readdirSync(path.join(ROOT, 'lessons'))) for (const f of fs.readdirSync(path.join(ROOT, 'lessons', folder)).filter(n => n.endsWith('.html'))) {
+        const html = read(folder + '/' + f), found = [...html.matchAll(HEADING)].length, bad = coded(html);
+        assert.equal(found, (html.match(/\baction:/g) || []).length, folder + '/' + f + ': an experiment heading this check cannot read');
+        assert(!bad.length, folder + '/' + f + ' shows codes in the heading: ' + (bad[0] || '').slice(0, 160)); headings += found;
+    }
+    assert(headings >= 233, 'experiment headings read: ' + headings);
+    assert(coded("{ action: 'Set VIN to 1&nbsp;Hz.' + 'x',").length === 1 && coded('{ action: "Set R to 1 k" + "&Omega;",').length === 1 && !coded("{ action: 'Set VIN to 1 Hz.',").length, 'the search for codes in a heading');
+}
+// A new MOSFET in Circuit Toy is ideal and ignores lambda, so a table that gives lambda has to say how to switch the model.
+for (const folder of fs.readdirSync(path.join(ROOT, 'lessons'))) for (const f of fs.readdirSync(path.join(ROOT, 'lessons', folder)).filter(n => n.endsWith('.html'))) { const html = read(folder + '/' + f); if (/<td[^>]*>[^<]*MOSFET[^<]*<\/td><td>(?:(?!<\/td>).)*(?:&lambda;|λ) = /.test(html)) assert(/click its Model row until it reads SPICE/i.test(html), folder + '/' + f + ' gives a MOSFET lambda and leaves its model ideal'); }
+// Rules for every lab. A reader follows the page literally, so each part and setting has to exist under the name the page gives it.
+{
+    // The presets in Circuit Toy's Part row that a table may name (src/component.c, g_parts). A plain NPN, PNP or Diode reads [generic].
+    const PRESET = /<td>[^<]*(?:BJT|diode|Diode|MOSFET|Zener|[Oo]p-[Aa]mp)[^<]*<\/td><td>(?:<span class="mono">)?(2N3904|BC547B|2N3906|1N4148|1N4001|1N4733A|2N7000|IRF540N|IRF9540N|IRLZ44N|LM358|LM741|TL072|MCP6001|OPA197)\b/, BIPOLAR = /<td>[^<]*(?:BJT|bipolar)[^<]*<\/td><td>(?:<span class="mono">)?((?:Q?2N|BC|MPSA?|PN|TIP|BD)\d+[A-Z]*)/g;
+    const smallest = t => [...t.matchAll(/(?:steps? of|with|in)\s+([\d.]+)(?:&nbsp;|\s)*([pfn])s(?:\s+(?:or smaller\s+)?steps)?/g)].filter(m => /step/.test(m[0]) && Number(m[1]) * { f: 1e-15, p: 1e-12, n: 1e-9 }[m[2]] < 0.999e-11).map(m => m[0]);
+    let named = 0, controlled = 0;
+    for (const folder of fs.readdirSync(path.join(ROOT, 'lessons'))) for (const f of fs.readdirSync(path.join(ROOT, 'lessons', folder)).filter(n => n.endsWith('.html'))) {
+        const html = read(folder + '/' + f), at = folder + '/' + f;
+        if (PRESET.test(html)) { named++; assert.match(html, /\bPart row\b|\brow called Part\b/, at + ' names a part preset and never says how to pick it'); }
+        for (const m of html.matchAll(BIPOLAR)) assert(['2N3904', '2N3906', 'BC547B'].includes(m[1]), at + ' asks for a transistor Circuit Toy does not have: ' + m[1]);
+        if (/<td>VCVS<\/td>/.test(html)) { controlled++; assert(html.includes('VCVS means voltage-controlled voltage source. It reads the voltage between its pins C+ and C&minus;.') && html.indexOf('VCVS means') < html.indexOf('<td>VCVS</td>'), at + ' uses VCVS and does not explain its pins before the table'); }
+        assert.doesNotMatch(html, /<td>Controlled source<\/td>/, at + ' names a source without its kind');
+        assert.doesNotMatch(html, /(?:NMOS|PMOS|MOSFET|NPN|PNP|BJT)[^.<]{0,80}Model[^.<]{0,30}\bReal\b/, at + ': the Model row of a transistor reads Ideal or SPICE, never Real');
+        assert.deepEqual(smallest(html), [], at + ' asks for a time step below 10 ps, the smallest in Circuit Toy');
+    }
+    // A list of steps asks the reader to put things back, so a step that starts from the one before has to say so at its start.
+    for (const n of ['01', '03', '05', '06', '07', '08', '16', '23']) assert(read('module-05/lesson-' + n + '.html').includes('Q1 is the part called NPN. Place it and select it. The Properties panel then has a row called Part, which reads [generic]. Click that word until it reads 2N3904.'), '05-' + n + ' does not say where the Part row is');
+    assert(named >= 13 && controlled >= 25, 'labs read for presets and controlled sources: ' + named + ', ' + controlled);
+    assert.deepEqual([smallest('Run 10 ns with 5 ps steps.').length, smallest('in steps of 5&nbsp;ps').length, smallest('in steps of 10 ps').length, smallest('with 1 ns steps').length], [1, 1, 0, 0], 'the search for small steps');
+    assert(PRESET.test('<td>Transistor (BJT)</td><td><span class="mono">2N3904</span></td>') && PRESET.test('<td>Op-amp</td><td>LM358</td>') && !PRESET.test('<td>General purpose</td><td>LM741</td>'), 'the search for part presets');
+    const brief = fs.readFileSync(path.join(ROOT, 'assets/design-brief.js'), 'utf8').replace(/'\s*\+\s*'/g, '');
+    assert(brief.includes('Each step changes something and tells you what should happen. After a step, put everything back as it was. A few steps build on the one before, and they say so. So read the next step before you put things back.'), 'the lab box does not say to undo a step');
+}
+// The numbers behind the second beginner audit, worked out here and not copied from the pages.
+{
+    const VT = 0.025852, solve = (f, lo, hi) => { for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2; if (f(m) > 0) hi = m; else lo = m; } return (lo + hi) / 2; };
+    // 09-02: a gain of 3.1 around a network that divides by 3. The amplitude grows as exp(t/tau).
+    const RC = 1e4 * 1e-8, tau = 2 * RC / (1 + 21 / 10 - 3), start = 0.4245;
+    close(tau, 2e-3, 1e-9, '09-02 growth time constant'); close(Math.exp(2 * Math.PI * RC / tau), 1.37, 0.005, '09-02 growth in one cycle'); close(tau * Math.log(15 / start), 7.13e-3, 0.1e-3, '09-02 time to the limit');
+    // Its diodes stand in for 420 kOhm. Averaged over a sine of peak v, an exponential diode carries 2 IS I1(v/VT) at the fundamental.
+    const I1 = x => { let s = 0, n = 400; for (let k = 0; k < n; k++) { const a = Math.PI * (k + 0.5) / n; s += Math.exp(x * Math.cos(a)) * Math.cos(a) / n; } return s; }, peak = solve(v => 4 * 1e-12 * I1(v / VT) / v - 1 / 420e3, 0.1, 0.7);
+    close(peak * 1.5, 0.57, 0.01, '09-02 amplitude with the diodes');
+    // 06-07: square law, 110 uA/V2 and W/L 100, Vth 0.7 V.
+    const K = 110e-6 * 100, follow = (vin, R) => solve(s => s / R - K / 2 * Math.max(0, vin - s - 0.7) ** 2, 0, vin), slope = (a, b, R) => (follow(b, R) - follow(a, R)) / (b - a), loaded = 1 / (1 / 1e4 + 1 / 1e3);
+    close(slope(0.995, 1.005, 1e4), 0.88, 0.005, '06-07 slope at 1 V'); close(slope(3.29, 3.3, 1e4), 0.96, 0.005, '06-07 slope at 3.3 V'); close(slope(1.9, 2, 1e4), 0.94, 0.005, '06-07 slope near 2 V'); close(slope(1.9, 2, loaded), 0.8, 0.008, '06-07 slope with the load');
+    close(follow(2, 1e4), 1.16, 0.006, '06-07 V(s1)'); close(follow(2, loaded), 0.88, 0.006, '06-07 V(s1) with the load'); assert(3.3 - 2e3 * follow(2, loaded) / loaded > 2 - 0.7 && 3.3 - 2e3 * follow(2.1, loaded) / loaded < 2.1 - 0.7, '06-07: M1 leaves saturation between 2.0 and 2.1 V');
+    const top = low => 1.3 - Math.sqrt(2 * low / 1e4 / K), lower = solve(low => low / 1e4 - K * ((1.3 - low) * (top(low) - low) - (top(low) - low) ** 2 / 2), 0.5, 1.15);
+    close(lower, 1.10, 0.005, '06-07 stacked V(s2)'); close(top(lower), 1.16, 0.005, '06-07 stacked V(s1)');
+    // 06-10: the NMOS (1.1 mA/V2) discharges CL from 3.3 V to 1.65 V, first in saturation, then in the triode region.
+    const kn = 1.1e-3, ohm = 0.7 / (kn / 2 * 2.6 ** 2) + Math.log((5.2 - 1.65) / 1.65) / (kn * 2.6); close(ohm * 1e-12, 460e-12, 8e-12, '06-10 delay with 1 pF'); close(ohm * 0.2e-12, 94e-12, 4e-12, '06-10 delay with 0.2 pF');
+    // 01-03: the differentiator at 100 kHz, 5 mV in.
+    const f = 1e5, corner = 1 / (2 * Math.PI * 1e4 * 1e-9), gain = n => 2 * Math.PI * f * 1e4 * 1e-7 / Math.hypot(1, f / corner) ** n; close(5e-3 * gain(2), 0.08, 0.004, '01-03 ripple with CF'); close(5e-3 * gain(1), 0.5, 0.02, '01-03 ripple without CF');
+    // 02-02: the difference stage with one resistor 1% high, and with 1 kOhm in the reference lead.
+    const stage = (cm, r5, r7) => { const plus = cm + (2.5 - cm) * 1e4 / (1e4 + r7); return plus * (1 + r5 / 1e4) - cm * r5 / 1e4; }; close(stage(0, 10100, 1e4), 2.5125, 1e-6, '02-02 at 0 V'); close(stage(1, 10100, 1e4), 2.5075, 1e-6, '02-02 at 1 V'); close(stage(0, 1e4, 11e3), 2.381, 0.001, '02-02 with 1k, 0 V'); close(stage(1, 1e4, 11e3) - stage(0, 1e4, 11e3), 0.048, 0.0005, '02-02 with 1k, change');
+    // 05-08: with ideal sources only the collector load sets the corner. The runs give 32 MHz here and 16 MHz in lesson 6.
+    const load = (a, b) => a * b / (a + b); close(load(2200, 1e4), 1.80e3, 5, '05-08 load'); close(load(6e3, 1e4), 3.75e3, 1, '05-06 load'); close(load(6e3, 1e4) / load(2200, 1e4), 32 / 16, 0.1, '05-08 the loads explain the corners');
+    // 01-04: the largest triangle a slew rate allows, and the full-power bandwidth at 10 V.
+    close(0.5e6 / 1e5 / 4, 1.25, 1e-9, '01-04 triangle'); close(0.5e6 / (2 * Math.PI * 10), 8e3, 50, '01-04 full-power bandwidth');
+    // 05-15: the Miller capacitance with and without CE.
+    close(4 * (1 + 98), 396, 1e-9, '05-15 with CE'); close(4 * (1 + 1800 / 1018), 11, 0.1, '05-15 without CE');
+    // 06-09: output resistances at 200 uA with lambda 0.02 and an overdrive of 0.2 V. 09-04: the capacitor starts at two thirds of 5 V.
+    const ro = 1 / (0.02 * 200e-6), gmm = 2 * 200e-6 / 0.2; close(ro, 250e3, 1, '06-09 simple'); close(gmm * ro * ro, 125e6, 1e3, '06-09 cascode'); close(gmm * ro, 500, 1e-6, '06-09 improvement'); close(5 * 2 / 3 / 100, 33e-3, 0.5e-3, '09-04 discharge current');
+    // 02-02: a difference stage with gain 1. Every resistor at its worst end of 1%.
+    const four = (a, b, c, d) => d / (c + d) * (1 + b / a) - b / a; let worst = 0; for (let i = 0; i < 16; i++) worst = Math.max(worst, Math.abs(four(...[1, 2, 4, 8].map(k => i & k ? 1.01 : 0.99)))); close(-20 * Math.log10(worst), 33.9, 0.05, '02-02 four resistors'); close(-20 * Math.log10(Math.abs(four(1, 1.01, 1, 1))), 46, 0.1, '02-02 one resistor');
+    // 05-16: the bias point with the 2N3904 that Circuit Toy places (IS 4.67e-15, BF 219, VAF 74), and the estimate of the second harmonic.
+    { const Vth = 12 * 7.5 / 54.5, Rth = 47e3 * 7.5e3 / 54.5e3, icq = solve(i => { const ve = i * 920 * (1 + 1 / 219), vc = 12 - 4700 * i, vb = Vth - Rth * i / 219 / (1 + (vc - ve - 0.67) / 74); return i - 4.67e-15 * Math.exp((vb - ve) / VT) * (1 + (vc - vb) / 74); }, 1e-4, 2.4e-3);
+        close(icq, 1.03e-3, 0.01e-3, '05-16 collector current'); close(12 - 4700 * icq, 7.15, 0.05, '05-16 V(col)'); close(icq * 920 * (1 + 1 / 230), 0.95, 0.01, '05-16 V(emitter)');
+        const gm = 1.03e-3 / 0.02585, h2 = v => v / (4 * 0.02585); close(4700 / (100 + 1 / gm), 37.6, 0.1, '05-16 gain'); close(100 * h2(0.01) / (1 + 100 * gm) ** 2, 0.39, 0.005, '05-16 HD2 at 10 mV'); close(100 * h2(0.1) / (1 + 100 * gm) ** 2, 3.9, 0.05, '05-16 HD2 at 100 mV'); close(20 * Math.log10(h2(0.01) / (1 + 920 * gm) ** 2), -83.2, 0.3, '05-16 HD2 without CE'); }
+    // 05-16: Circuit Toy's FFT divides by the number of points and uses a Hann window, so a sine of amplitude A reads A/4.
+    close(20 * Math.log10(0.376 / 4), -20.5, 0.1, '05-16 the 1 kHz line on the screen'); assert(-20.5 - 48 < -60, '05-16: the 2 kHz line would be on the screen');
+    // 24-02 and 18-02: the Zener laws of Circuit Toy's window, 1 mA times exp((V - VZ)/VS) with VS 2 mV at [Ideal] and 25 mV at [Real].
+    const clamp = (supply, series, RZ, VZ, VS) => solve(v => (1e-3 * Math.exp(Math.min(60, (v - (supply - v) / series * RZ - VZ) / VS)) - (supply - v) / series), VZ, supply);
+    close(clamp(60, 10, 0.31, 16.7, 0.002), 18.0, 0.05, '24-02 at [Ideal]'); close(clamp(60, 10, 0.31, 16.7, 0.025), 18.2, 0.02, '24-02 at [Real]');
+    // 02-16: 10 kOhm twice, 4 nV and 1 pA per root hertz, 300 K. 07-02: a class A follower at the swing of the class AB lab. 05-08: C_mu against the load alone and against the load and 9.2 Ohm in the base.
+    const hot = 4 * 1.380649e-23 * 300 * 1e4, buffer = Math.sqrt((2 * 4e-9) ** 2 + 2 * hot + (1e-12 * 1e4) ** 2); close(buffer * 1e9, 22.3, 0.05, '02-16 inverting buffer'); close(20 * Math.log10(buffer / 4e-9), 14.9, 0.05, '02-16 against the follower');
+    close(100 * (10 * 10 / 240) / (30 * 10 / 120), 16.7, 0.05, '07-02 class A at 10 V'); close(1 / (2 * Math.PI * 1.88e-12 * (1800 + 9.2 * 98)) / 1e6, 32, 1.5, '05-08 corner with an ideal source');
+    // 02-16: one source at a time in an inverting stage. The voltage noise sees 1 + Rf/R1, the current noise sees Rf.
+    for (const [r1, rf, en, inn] of [[1e3, 1e4, 11, 10], [1e4, 1e5, 11, 100], [1e4, 1e4, 2, 10]]) { close(1e-3 * (1 + rf / r1) * 1e3, en, 1e-9, '02-16 voltage'); close(1e-6 * rf * 1e3, inn, 1e-9, '02-16 current'); }
+    // 07-02: R1 and R2 each carry about 14 mA from a 15 V supply. The output power and the current of the pair come from a run in Circuit Toy's solver.
+    close((15 - 0.72) / 1e3, 14e-3, 0.4e-3, '07-02 resistor current'); close(0.4033 / (0.7873 + 0.4292) * 100, 33, 0.3, '07-02 efficiency with the resistors'); close(0.4102 / (1.399 + 2.135) * 100, 12, 0.5, '07-02 efficiency at 200 ohm with the resistors');
+    // 12-11: an ideal NPN with beta 200, IS 1e-14 A and a reverse gain of 1, which is what Circuit Toy places.
+    const vbe = solve(v => 1e-14 * Math.exp(v / VT) - 200 * (5 - v) / 1e5, 0.5, 0.8), ib = (5 - 0.724) / 3300, ic = (12 - 0.064) / 1e3; close(12 - 1e3 * 200 * (5 - vbe) / 1e5, 3.4207, 0.002, '12-11 collector'); close(VT * Math.log((2 + ic / ib) / (1 - ic / ib / 200)), 0.0637, 0.001, '12-11 saturated collector');
+}
+// Circuit Toy's transistors have no breakdown, and its ideal op-amps and gates no delay.
+assert.match(read('module-05/lesson-09.html'), /V\(3\) jumps to <strong>thousands of volts<\/strong> each time Q1/, '05-09 without D1');
+assert.match(read('module-09/lesson-04.html'), /thousand times, to <strong>481&nbsp;kHz<\/strong>\. A real 555 falls short of that\./, '09-04 with 100 pF');
+// 07-02: a 2N3904 may carry 200 mA (onsemi 2N3903/D, Rev. 9, August 2021), and the output swings to 10 V.
+{
+    const page = read('module-07/lesson-02.html'), load = Number(/<td class="mono">RLOAD<\/td><td>Resistor<\/td><td>([\d.]+)&nbsp;&Omega;/.exec(page)[1]);
+    assert(10 / load <= 0.2, '07-02: the load takes more than a 2N3904 may carry'); assert.match(page, /2N3904/, '07-02 part');
+    const power = Number(/id: 'pout'[\s\S]*?expect: '([\d.]+)'/.exec(page)[1]); close(power, 9.9 ** 2 / 2 / load, 0.005, '07-02 output power');
+}
+// Circuit Toy's ideal Op-Amp stops at V+ and V-, and they start at 15 V.
+assert.doesNotMatch(read('module-01/lesson-02.html') + read('module-02/lesson-02.html'), /20&nbsp;V amplitude sine|ideal op-amp supplies it|model contains no supply/, 'the ideal op-amp has a supply');
+// 01-03: the run starts with V(int_out) at its limit, so it must last several times RF_DC x CINT = 0.1 s.
+{
+    const run = /transient run<\/strong> of (\d+)&nbsp;ms in steps of 10&nbsp;&micro;s\. Read the integrator in the last two periods/.exec(read('module-01/lesson-03.html'));
+    assert(run && +run[1] >= 6 * 100, '01-03: the run is too short for the integrator to settle');
+}
 assert.doesNotMatch(read('module-14/lesson-12.html'), /pulls the gate of M1 up to V_RAIL/, '14-12 gate supply');
 // A high-side N-channel FET with a low gate is a follower. It is not hard off.
 for (const f of ['module-06/lesson-26.html', 'module-19/lesson-11.html']) assert.doesNotMatch(read(f), /hard off|Hard off/, f + ': high-side N-channel');
@@ -1690,7 +1890,11 @@ assert.deepEqual([+stated[1], +stated[2]],
             ['17/05', 'Some settle within one result'], ['17/08', 'for an input near full scale'], ['17/14', '24-bit SAR converters exist too'],
             ['05/05', '8.25k << 150k'], ['05/35', 'This difference must be at most 10% of the drop.'], ['06/08', 'if the capacitance at the gate sets the limit'],
             ['10/13', 'That is why high-temperature life tests'], ['10/13', 'Acceleration Factor at 0.7eV'], ['20/03', 'when the receiver subtracts them'],
-            ['20/07', 'has its own 2.2 kΩ pullup'], ['20/13', '√(100 nH × 100 pF) = 3.162 ns'], ['24/08', 'so it is the third harmonic']
+            ['20/07', 'has its own 2.2 kΩ pullup'], ['20/13', '√(100 nH × 100 pF) = 3.162 ns'], ['24/08', 'so it is the third harmonic'],
+            ['02/08', 'to settle to within 1 LSB of 12 bits'], ['05/35', 'and its junction may reach 150°C'],
+            ['07/07', 'Count the driver current for the whole period.'], ['20/04', 'two buffered RC stages, each with 1.59 kΩ and 10 nF'],
+            ['20/08', 'and are read one full period later'], ['23/02', 'How long until the voltage has fallen to 10% of its start value?'],
+            ['26/08', 'What is the smallest dead time that keeps the two from conducting together, before you add margin?']
         ]) assert(lesson !== key || html.includes(right), key + ' no longer says: ' + right);
         const glued = html.match(/(?:explanation|solution|hint): *(?:"[^"\n]*?|'[^'\n]*?)[a-z]{3}\.[A-Z][a-z]{2}/);
         assert(!glued, key + ' has no space between two sentences: ' + (glued || [''])[0].slice(-40));
@@ -1760,9 +1964,9 @@ assert.deepEqual([+stated[1], +stated[2]],
         'm23l1-q1 m23l1-q3 m23l2-q3 m23l4-q1 m23l4-q3 m23l5-q1 m23l5-q3 m23l6-q2 m23l7-q1 m23l10-q1 m24l3-q2 m24l7-q2 m24l8-q1 m24l10-q3 m24l11-q3 m24l14-q1 m26l1-q1 m26l3-q1 m26l3-q4 m26l4-q2 m26l5-q1 m26l5-q3 m26l7-q1 ' +
         'study-27-26-pe study-31-2-fe study-31-7-pe study-32-1-pe study-32-2-fe study-32-2-pe study-32-4-fe study-32-5-fe study-32-7-fe study-32-7-pe study-32-8-pe').split(' '));
     // Wide on purpose: the text gives a hand value and a simulator value, or a shortcut that the lesson teaches.
-    const WIDE = { 'SIM-M1L1-4': 0.163, 'SIM-M1L2-1': 0.121, 'SIM-M1L2-4': 0.121, 'SIM-M1L2-5': 0.121, st1: 0.121 };
+    const WIDE = { 'SIM-M1L1-4': 0.163, 'SIM-M1L2-4': 0.121, st1: 0.121 };
     // The near number is also a fair answer (25 mV / 5 mA, RC / RE, about 10 cycles) or a part value with another unit.
-    const COPIED = { 'SIM-M1L2-1': 1, 'SIM-M1L2-2': 1, 'SIM-M1L2-5': 1, 'M1L1-2': 1, 'SIM-M11L1-3': 1 };
+    const COPIED = { 'SIM-M1L2-2': 1, 'SIM-M1L2-5': 1, 'M1L1-2': 1, 'SIM-M11L1-3': 1 };
     const root = path.join(__dirname, '..', 'lessons'); let numbers = 0, named = 0;
     for (const d of fs.readdirSync(root)) for (const f of fs.readdirSync(path.join(root, d))) {
         const file = path.join(root, d, f), key = d.slice(7) + '/' + f.slice(7, 9);
@@ -1787,6 +1991,14 @@ assert.deepEqual([+stated[1], +stated[2]],
     const stored = (file, id) => { const page = render('lessons/' + file, s => s.replaceAll('new ExerciseWidget(', 'keepQuestion(').replace('<script>', '<script>\nwindow.kept=[];function keepQuestion(host,q){(q.exercises||[q]).forEach(e=>window.kept.push(e));}\n')); return page.context.window.kept.find(q => q.id === id); };
     close(stored('module-20/lesson-13.html', 'm20l13-q1').expected, 1 / (2 * Math.PI * Math.sqrt(100e-9 * 100e-12)) / 1e6, 1e-3, '20-13: the natural frequency');
     close(stored('module-06/lesson-08.html', 'D1-3-L3a').expected, -10e-3 * 2000 / (1 + 10e-3 * 200), 5e-3, '6-8: the gain with its sign');
+    // Two labs of 5-6: the hand value without base current, the simulated value, and the hand value with β = 100 and VBE = 0.65 V.
+    for (const [id, V, R1, R2, RC, RE, simulated, wrong] of [['SIM-M1L2-1', 12, 47e3, 10e3, 4.7e3, 1e3, 5.5, [4.7, 6, 12]], ['SIM-M1L2-5', 15, 56e3, 12e3, 3.3e3, 680, 1.83, [2.65, 1.5, 3]]]) {
+        const q = stored('module-05/lesson-06.html', id), part = EW.toleranceFraction(q.expected, q.tolerance), VB = V * R2 / (R1 + R2);
+        const IB = (VB - 0.65) / (R1 * R2 / (R1 + R2) + 101 * RE), collector = id === 'SIM-M1L2-1';
+        const simple = collector ? V - (VB - 0.6) / RE * RC : VB - 0.6, loaded = collector ? V - 100 * IB * RC : 101 * IB * RE;
+        for (const good of [simple, simulated, loaded]) assert(AD.checkAnswerText(good.toFixed(2), 'V', q.expected, part).ok, '5-6 ' + id + ' refuses ' + good.toFixed(2) + ' V');
+        for (const bad of wrong) assert(!AD.checkAnswerText(String(bad), 'V', q.expected, part).ok, '5-6 ' + id + ' accepts ' + bad + ' V');
+    }
 }
 
 // Every practice question has a name of its own, so its solved mark is kept, and a text that explains the answer.

@@ -160,7 +160,8 @@ for(let n=1;n<=10;n++) {
                 cm_driven:1000*value('Vcm')*r/(r+1000*value('Rcouple')*(1-value('Erld1')-value('Erld2'))),
                 sig:signal, hp:f, out:signal*value('Egain')/Math.hypot(1,f)/Math.hypot(1,1/lp)
             };
-            assert.match(part('X1'),/gain 1$/);
+            assert.match(part('E_INA'),/^gain 1(?![\d.])/);
+            assert.match(rows.find(r=>r[0]==='E_INA')[3],/output out1 to ground, sensing inap to inan/);
             assert.match(part('Vecg+'),/at 1 Hz$/);
             for (const [id,want] of Object.entries(target)) {
                 const probe=html.split("id: '"+id+"', label:")[1].split('\n')[0];

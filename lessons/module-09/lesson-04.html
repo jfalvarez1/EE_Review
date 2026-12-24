@@ -164,7 +164,7 @@
                     <tr><td class="mono">U1</td><td>Op-Amp</td><td>open loop &mdash; a comparator</td><td>+ input <span class="mono">thr</span>, &minus; input <span class="mono">ct</span>, output <span class="mono">setq</span></td></tr>
                     <tr><td class="mono">U2</td><td>Op-Amp</td><td>open loop &mdash; a comparator</td><td>+ input <span class="mono">cb</span>, &minus; input <span class="mono">thr</span>, output <span class="mono">rstq</span></td></tr>
                     <tr><td class="mono">FF1</td><td>SR Latch</td><td>SR Latch</td><td>S input <span class="mono">setq</span>, reset <span class="mono">rstq</span>, output <span class="mono">q</span></td></tr>
-                    <tr><td class="mono">M1</td><td>NMOS</td><td>NMOS</td><td>drain <span class="mono">dis</span>, gate <span class="mono">q</span>, source ground</td></tr>
+                    <tr><td class="mono">M1</td><td>NMOS</td><td>NMOS, W/L = 1000</td><td>drain <span class="mono">dis</span>, gate <span class="mono">q</span>, source ground</td></tr>
                     <tr><td class="mono">U3</td><td>NOT Gate</td><td>NOT Gate</td><td>input <span class="mono">q</span>, output <span class="mono">out</span></td></tr>
                     <tr><td class="mono">R1</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between <span class="mono">vcc</span> and <span class="mono">dis</span></td></tr>
                     <tr><td class="mono">R2</td><td>Resistor</td><td>10&nbsp;k&Omega;</td><td>between <span class="mono">dis</span> and <span class="mono">thr</span></td></tr>
@@ -174,9 +174,10 @@
             </table>
         </div>
 
-        <p><strong>What to run:</strong> a <strong>transient run</strong> of 10&nbsp;ms in steps of 2&nbsp;&micro;s. The old 100&nbsp;&micro;s step gave a hundred samples across five cycles, which draws the exponential as a triangle.</p>
+        <p><strong>Set the transistor first:</strong> Select it to see its properties. Give the NMOS V<sub>th</sub> = 0.7&nbsp;V, µC<sub>ox</sub> = 110&nbsp;µA/V² and W/L = 1000. With 5&nbsp;V between gate and source, it is then about 2.1&nbsp;&Omega; when on. W/L is the channel width divided by its length. µC<sub>ox</sub> is set by the chip process. Circuit Toy writes it as u*Cox, and SPICE calls it KP. At W/L = 10 the NMOS would be about 211&nbsp;&Omega;. That resistance would make the low time 7% longer. Circuit Toy starts a new transistor at W/L = 10. This is a simple square-law model, not a real part.</p>
+        <p><strong>What to run:</strong> a <strong>transient run</strong> of 10&nbsp;ms in steps of 2&nbsp;&micro;s. With steps of 100&nbsp;&micro;s you would get only about 20 points in a cycle, and the curves would look like straight lines.</p>
         <p><strong>What to watch:</strong> <span class="mono">V(out)</span>, <span class="mono">V(thr)</span>, <span class="mono">V(ct)</span>, <span class="mono">V(cb)</span>, <span class="mono">V(q)</span>.</p>
-        <p>There is no 555 part in Circuit&nbsp;Toy, so the table builds one out of its own insides: two comparators watching the capacitor against the &frac23; and &frac13; taps of a three-resistor divider, an SR latch remembering which one fired last, an NMOS to dump the charge, and an inverter on the output. That is the whole chip. Seeing the thresholds as real nodes you can probe is worth more than a black box would have been.</p>
+        <p>Circuit&nbsp;Toy has a ready-made part called 555. This lab does not use it, because you cannot look inside it. The table builds a 555 out of its own insides: two comparators watching the capacitor against the &frac23; and &frac13; taps of a three-resistor divider, an SR latch remembering which one fired last, an NMOS to dump the charge, and an inverter on the output. That is the whole chip. Seeing the thresholds as real nodes you can probe is worth more than a black box would have been.</p>
 
         <p>Then change one thing at a time and predict the result before you run
         it. A simulator is only worth the time if you are checking an answer you
@@ -543,15 +544,13 @@
               expect: 'The duty cycle heads toward <strong>99%</strong> and the ' +
                       'frequency rises only to about 1.41 kHz.',
               why: 'The discharge is now through 100&nbsp;&Omega;, so the low time ' +
-                   'collapses to 6.9&nbsp;&micro;s while the high time barely moves, from ' +
-                   '1.386&nbsp;ms to 0.700&nbsp;ms &mdash; halving because R2 dropped out ' +
-                   'of the charge path too, not because the discharge got faster. You have ' +
-                   'built a ' +
+                   'collapses to 6.9&nbsp;&micro;s. The high time halves, from 1.386&nbsp;ms to ' +
+                   '0.700&nbsp;ms, because R2 has left the charge path too. You have built a ' +
                    'narrow negative-going pulse generator. In hardware this is where the ' +
                    'circuit stops working: the discharge transistor now has to sink ' +
-                   'V<sub>CC</sub>/100&nbsp;&Omega; = 50&nbsp;mA, and a real 555\'s pin 7 ' +
-                   'is rated for about 200&nbsp;mA but its saturation voltage climbs ' +
-                   'enough at that current to start shifting the lower threshold.' },
+                   '&frac23;V<sub>CC</sub>/100&nbsp;&Omega; = 33&nbsp;mA. The voltage across a real ' +
+                   'discharge transistor rises with that current, so the capacitor takes ' +
+                   'longer to reach the lower threshold.' },
             { action: 'Watch V(setq) and V(rstq) together on the same axes.',
               expect: 'Two narrow pulses that <strong>never overlap</strong>, one at each ' +
                       'end of every ramp.',
@@ -561,23 +560,20 @@
                    'would go undefined in the middle of every ramp. If you ever do see ' +
                    'the two overlap, the divider taps are in the wrong order and the ' +
                    'circuit will latch up instead of oscillating.' },
-            { action: 'Replace C1 with 100 pF, a thousand times smaller.',
-              expect: 'The frequency does <strong>not</strong> rise by a thousand times. ' +
-                      'It falls short, and the waveform stops looking exponential.',
-              why: 'At 481&nbsp;kHz the period is 2&nbsp;&micro;s and the comparators no ' +
-                   'longer have time to decide. Every real comparator has a propagation ' +
+            { action: 'Replace C1 with 100 pF, a thousand times smaller. Run 20 µs in steps of 2 ns.',
+              expect: 'The frequency rises a ' +
+                      'thousand times, to <strong>481&nbsp;kHz</strong>. A real 555 falls short of that.',
+              why: 'The ideal op-amps and gates of Circuit Toy have no delay, so only R and C ' +
+                   'count. At 481&nbsp;kHz the period is about 2&nbsp;&micro;s, and in a real chip ' +
+                   'that is too short to ignore. Every real comparator has a propagation ' +
                    'delay, and that delay adds to both intervals, so the capacitor ' +
                    'overshoots each threshold before anything responds. The frequency ' +
                    'comes out low and the error grows with frequency, because the delay is ' +
-                   'a fixed number of nanoseconds against a shrinking period.</p><p>How far ' +
+                   'a fixed number of nanoseconds against a shrinking period.<br><br>How far ' +
                    'you can push it is a property of the <em>part</em> and not of the ' +
                    'architecture, which is the distinction worth keeping. The original ' +
-                   'bipolar NE555 has comparators measured in hundreds of nanoseconds and ' +
-                   'is a sub-100&nbsp;kHz device in practice; the CMOS parts that followed ' +
-                   'are far quicker, and TI specifies the TLC555 to <strong>2.1&nbsp;MHz</strong>. ' +
-                   'Same topology, twenty times the ceiling. In this simulation the effect ' +
-                   'is smaller than in any of them, because the ideal op-amps have no ' +
-                   'propagation delay at all.' }
+                   'bipolar NE555 is slow, and TI tells you to use it at 100&nbsp;kHz or below. The ' +
+                   'CMOS parts that followed are far quicker. TI gives a typical maximum of <strong>2.1&nbsp;MHz</strong> for the TLC555 and guarantees 1.2&nbsp;MHz.' }
         ]
     });
 })();

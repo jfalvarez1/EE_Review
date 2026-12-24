@@ -52,17 +52,19 @@
 
     <div class="card">
         <h3>Build it in Circuit Toy</h3>
-        <p>Use <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> for this separate simulation. A repeated node name means the same wire. Use the pulse as a simulation only. The gain-one controlled source adds 73.5 V to the battery for an 87 V test. RPFET models conduction only. It cannot demonstrate reverse blocking.</p>
+        <p>Use <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> for this separate simulation. A repeated node name means the same wire. Use the pulse as a simulation only. The gain-one controlled source adds 73.5 V to the battery for an 87 V test. RPFET models conduction only. It cannot demonstrate reverse blocking. D_TVS and R_TVS together stand for the TVS. The Zener Diode sets the voltage where it turns on. In Circuit Toy that voltage hardly rises with current, so R_TVS adds the rise.</p>
+        <p>VCVS means voltage-controlled voltage source. It reads the voltage between its pins C+ and C&minus;. It puts that voltage, times the gain, between its pins + and &minus;. In the table, &ldquo;output A to B&rdquo; means + to A and &minus; to B. And &ldquo;sensing A to B&rdquo; means C+ to A and C&minus; to B.</p>
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
                 <tbody>
                     <tr><td>VBATT</td><td>Voltage source</td><td>13.5&nbsp;V DC <em>(U<sub>A</sub>, the level the test pulse is added to)</em></td><td>from batt to ground</td></tr>
-                    <tr><td>VDUMP</td><td>Voltage source</td><td>pulse 0&nbsp;V to 73.5&nbsp;V, rise 10&nbsp;ms, duration 200&nbsp;ms</td><td>from dump to ground</td></tr>
+                    <tr><td>VDUMP</td><td>Voltage source</td><td>pulse 0&nbsp;V to 73.5&nbsp;V, rise and fall 10&nbsp;ms, width 200&nbsp;ms, period 1&nbsp;s</td><td>from dump to ground</td></tr>
                     <tr><td>EDUMP</td><td>VCVS</td><td>gain 1</td><td>output vsrc to batt, sensing dump to ground <em>(puts the pulse in series with U<sub>A</sub>: 87&nbsp;V peak)</em></td></tr>
                     <tr><td>RI</td><td>Resistor</td><td>1&nbsp;&Omega; &mdash; the test generator&rsquo;s R<sub>i</sub></td><td>between vsrc and vin</td></tr>
                     <tr><td>RPFET</td><td>Resistor</td><td>50&nbsp;m&Omega; &mdash; the reverse-polarity FET, fully on</td><td>between vin and prot</td></tr>
-                    <tr><td>D_TVS</td><td>Diode</td><td>Zener Diode, 26.7&nbsp;V, rz = 70&nbsp;m&Omega; <em>(illustrative diode model)</em></td><td>anode ground, cathode prot</td></tr>
+                    <tr><td>D_TVS</td><td>Diode</td><td>Zener Diode, 26.7&nbsp;V</td><td>anode ground, cathode tvs_k</td></tr>
+                    <tr><td>R_TVS</td><td>Resistor</td><td>70&nbsp;m&Omega;</td><td>between prot and tvs_k</td></tr>
                     <tr><td>L_FILT</td><td>Inductor</td><td>10&nbsp;&micro;H</td><td>between prot and filt</td></tr>
                     <tr><td>R_DCR</td><td>Resistor</td><td>20&nbsp;m&Omega;</td><td>between filt and filt2</td></tr>
                     <tr><td>C_IN</td><td>Capacitor</td><td>100&nbsp;&micro;F</td><td>between filt2 and ground</td></tr>
@@ -70,7 +72,7 @@
                 </tbody>
             </table>
         </div>
-        <p>Hold the pulse at each level for the DC checks. At the high level expect roughly 30 V at prot. Probe V(filt2) at the regulator input. The diode model includes a junction as well as series resistance, so the probe values differ from the straight-line calculator. Neither predicts survival.</p>
+        <p>Hold the pulse at each level for the DC checks. At the high level expect roughly 30 V at prot. Probe V(filt2) at the regulator input. V(prot) reads about 30.3 V, as the straight-line calculator does. With the Zener Diode set to [Real] it reads 30.5 V. Neither predicts survival.</p>
         <div id="m18l02-verified-practice"></div>
     </div>
 
@@ -249,9 +251,9 @@
                 label: 'VDUMP = 73.5 V DC: clamp voltage, V(prot)',
                 node: 'prot',
                 dc: true,
-                expect: '30.531',
+                expect: '30.4',
                 unit: 'V',
-                tol: 0.02,
+                tol: 0.25,
                 why: "The diode conducts most of the surge. The inductor feeds about 3.05 A to the load.",
                 dcValues: { VDUMP: '73.5 V DC' }
             },
@@ -259,9 +261,9 @@
                 label: 'VDUMP = 73.5 V DC: drop across RI, V(vsrc) - V(vin)',
                 node: 'vsrc,vin',
                 dc: true,
-                expect: '53.780',
+                expect: '53.9',
                 unit: 'V',
-                tol: 0.05,
+                tol: 0.25,
                 why: "The voltage across 1 Ω in volts equals source current in amperes. Check that it also accounts for the 50 mΩ FET.",
                 dcValues: { VDUMP: '73.5 V DC' }
             },
@@ -269,15 +271,15 @@
                 label: 'VDUMP = 73.5 V DC, RI = 0.5 ohm: clamp voltage, V(prot)',
                 node: 'prot',
                 dc: true,
-                expect: '33.563',
+                expect: '33.5',
                 unit: 'V',
-                tol: 0.02,
-                why: "Reducing generator resistance increases current and the voltage across the diode series resistance.",
+                tol: 0.25,
+                why: "A smaller generator resistance lets more current flow, and R_TVS then drops more voltage.",
                 dcValues: { VDUMP: '73.5 V DC', RI: '0.5 ohm' }
             }
         ],
         experiments: [
-            { action: "Set VDUMP to zero and reverse D_TVS.", expect: "The positive bus collapses.", why: "The diode is now forward biased." },
+            { action: "Set VDUMP to zero and reverse D_TVS.", expect: "The positive bus collapses to about 1.6 V.", why: "The diode is now forward biased, and only the resistors limit the current." },
             { action: "Hold VDUMP at 73.5 V and increase RI to 4 Ω.", expect: "The clamp voltage falls.", why: "The generator can deliver less current." },
             { action: "Hold VBATT at 24 V with VDUMP zero. Lower breakdown to 17.8 V.", expect: "The clamp conducts continuously.", why: "Check sustained heating separately." }
         ]
