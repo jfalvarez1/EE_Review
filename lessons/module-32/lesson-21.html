@@ -1,0 +1,123 @@
+<div class="lesson-content" data-module="32" data-lesson="21">
+    <div class="card">
+        <h2>How far can one instruction reach?</h2>
+        <p>A student writes a small assembler, a program that turns instructions into bits. To put 6,144 into a register, a small store inside the processor, it makes two instructions. The first one sets the register to 1 × 4,096. The second one adds the rest, 2,048, which is 0x800 in hexadecimal (base 16). The register ends up with 2,048 and not with 6,144. The processor works as it should. What went wrong?</p>
+        <p>The processor is a RISC-V, a type whose rules are open to everyone. Each of its basic instructions has 32 bits. These bits hold the kind of instruction, the registers and a constant. An instruction that adds a constant has only 12 bits left for it. The processor reads them as a <strong>signed</strong> number, from −2,048 to 2,047. So 0x800 does not mean 2,048. It means −2,048, and the register gets 4,096 − 2,048 = 2,048.</p>
+        <p>The first instruction is called <strong>lui</strong> (load upper immediate). An immediate is a constant inside the instruction. The instruction puts it into the upper 20 bits of a register and sets the lower 12 to zero. That multiplies it by 2¹² = 4,096. The second is <strong>addi</strong> (add immediate). It adds the signed 12-bit constant.</p>
+        <section class="response-lab" data-clear-navigation aria-label="Split a number into the two parts that two instructions can carry">
+            <div class="lab-header">Calculated example · Two parts of one number<button type="button" id="study-32-21-reset">Reset</button></div>
+            <ul>
+                <li><strong>The number you want</strong> is 4,096 × the first slider plus the second slider.</li>
+                <li><strong>Gold dot:</strong> that number on a line from 0 to 16,384.</li>
+                <li><strong>Blue bar:</strong> what lui gives. It can stop only at the marks, which are 4,096 apart.</li>
+                <li><strong>Green bar:</strong> what addi adds. It starts at the end of the blue bar and goes at most 2,047 to the right or 2,048 to the left.</li>
+                <li><strong>Text in the picture:</strong> the two instructions. x5 is a register. The second line means: put x5 plus the constant into x5.</li>
+            </ul>
+            <div class="lab-drawing" id="study-32-21-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-32-21-a">Upper part (times 4,096)</label><output class="range-value" id="study-32-21-a-val" for="study-32-21-a">1</output>
+                    <input type="range" id="study-32-21-a" min="0" max="3" step="1" value="1"></div>
+                <div><label for="study-32-21-b">Low 12 bits</label><output class="range-value" id="study-32-21-b-val" for="study-32-21-b">1024</output>
+                    <input type="range" id="study-32-21-b" min="0" max="4032" step="64" value="1024"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-32-21-result"></p>
+            <p><strong>Try it.</strong> Keep the upper part at 1. Move the low bits from 1,984 to 2,048, one step. What happens to the two bars?</p>
+            <details><summary>Check your prediction</summary><p>The blue bar jumps to the next mark, and the green bar turns around. At 1,984 the two instructions add 4,096 and 1,984. At 2,048 the constant is read as −2,048. So lui must carry 2 and not 1, and 8,192 − 2,048 = 6,144. That is the step that the student forgot.</p></details>
+            <details><summary>For which low parts must lui carry one more?</summary><p>All from 2,048 to 4,095. That is half of all numbers. A program that forgets the rule is right half of the time, so a quick test can miss the fault.</p></details>
+        </section>
+    </div>
+    <div class="card">
+        <h3>Read one instruction</h3>
+        <p>A <strong>load</strong> copies a word (4 bytes here) from memory into a register. Each byte in memory has a number, its address. Its 32 bits are split like this:</p>
+        <table><thead><tr><th>Bits</th><th>What they hold</th><th>Note</th></tr></thead>
+            <tbody><tr><td>7</td><td>The group of the instruction, here load</td><td>Called the opcode</td></tr>
+            <tr><td>5</td><td>The register that gets the word</td><td>2⁵ = 32 registers</td></tr>
+            <tr><td>3</td><td>The size (byte, half word or word) and whether a short value has a sign</td><td>Up to 2³ = 8 kinds</td></tr>
+            <tr><td>5</td><td>The register with the start address</td><td>2⁵ = 32 registers</td></tr>
+            <tr><td>12</td><td>The distance from there, signed</td><td>What is left of the 32</td></tr></tbody></table>
+        <p><strong>How to read the 12 bits.</strong> If the number is 2,048 or more, subtract 4,096. Take a load with 8,000 in the start register and the bits 0xFFC. F is 15 and C is 12, so as a plain number this is 15 × 256 + 15 × 16 + 12 = 4,092. Subtract 4,096 to get −4. So the load reads address 8,000 − 4 = 7,996.</p>
+        <p>The processor does the same by copying the top bit of the 12 into all the bits above it. This is called <strong>sign extension</strong>.</p>
+    </div>
+    <div class="card">
+        <h3>Follow a load through the processor</h3>
+        <ol>
+            <li><strong>Fetch.</strong> The program counter holds the address of the instruction. The processor reads 32 bits there.</li>
+            <li><strong>Decode.</strong> It splits the bits into the fields above.</li>
+            <li><strong>Read the register.</strong> It takes the start address from the register file, the block that holds all 32 registers.</li>
+            <li><strong>Add.</strong> The adder puts the start address and the extended distance together.</li>
+            <li><strong>Read memory.</strong> The sum goes to the memory as an address.</li>
+            <li><strong>Write back.</strong> The word goes into the target register. The program counter moves on by 4 bytes.</li>
+        </ol>
+        <p>A store uses steps 1 to 4 and then writes to memory. An add of two registers skips step 5. The same adder does the work each time. Only its inputs change.</p>
+    </div>
+    <div class="card">
+        <h3>Build any 32-bit number</h3>
+        <p>Call the number T. If it is negative, add 2³² = 4,294,967,296 first. Its low 12 bits are what remains when you divide T by 4,096. Find the part for addi and the part for lui:</p>
+        <p class="mono">rest = low 12 bits of T, minus 4,096 if they are 2,048 or more</p>
+        <p class="mono">upper = (T − rest) / 4,096</p>
+        <p>If the upper part comes out as 1,048,576, use 0. That number needs one bit more than lui has.</p>
+        <p><strong>Example.</strong> T = 7,000. One times 4,096 leaves 2,904. That is more than 2,047, so the rest is 2,904 − 4,096 = −1,192. The upper part is (7,000 + 1,192)/4,096 = <strong>2</strong>. Check it: 2 × 4,096 − 1,192 = 7,000.</p>
+        <p>For a small number, from −2,048 to 2,047, one addi is enough. It starts from register x0, which always holds zero.</p>
+    </div>
+    <div class="card">
+        <h3>How far can a program jump?</h3>
+        <p>A <strong>branch</strong> is a jump that depends on a comparison, as in an if or a loop. Its distance is counted from the branch itself, in steps of 2 bytes. That doubles the reach of the 12 bits. 1 KiB is 1,024 bytes, and 1 MiB is 1,024 KiB.</p>
+        <table><thead><tr><th>Instruction</th><th>Bits for the distance</th><th>Reach</th></tr></thead>
+            <tbody><tr><td>Load, store, addi</td><td>12, steps of 1</td><td>−2,048 to 2,047</td></tr>
+            <tr><td>Branch</td><td>12, steps of 2 bytes</td><td>About 4 KiB each way</td></tr>
+            <tr><td>Jump (jal)</td><td>20, steps of 2 bytes</td><td>About 1 MiB each way</td></tr></tbody></table>
+        <p><strong>Decide.</strong> Suppose that "if equal, go to the target" cannot reach that far. Write "if not equal, skip the next instruction", and then a jump to the target. The jump reaches much farther. For data that lies close together, keep one start address in a register and reach each item with its 12-bit distance. That saves a lui for each access.</p>
+        <p><strong>Limits.</strong> These numbers are for the basic instructions of a RISC-V with 32-bit registers. With 64-bit registers, some large numbers need another kind of add. Some chips also have 16-bit instructions with a shorter reach, and other processors split their bits in other ways. An assembler can split the number for you. Write li (load immediate) with the constant, and it chooses the instructions. You need the rule when you read machine code, write a tool or look for a wrong address.</p>
+    </div>
+    <div class="card">
+        <h3>FE practice</h3>
+        <div id="study-32-21-fe"></div>
+        <h3>PE practice · Computer Engineering</h3>
+        <div id="study-32-21-pe"></div>
+        <p>Original practice for the Fundamentals of Engineering (FE) and Principles and Practice of Engineering (PE) exams.</p>
+    </div>
+    <div class="card">
+        <h3>Interview practice</h3>
+        <details><summary>Why does RISC-V keep one register that is always zero?</summary><p>It gives useful operations for free. Add a constant to zero, and you have loaded a small number. Add zero to a register, and you have copied it. Compare with zero, and you need no constant. Write a result to it, and the result is thrown away. So the processor needs fewer kinds of instructions.</p></details>
+        <details><summary>The tool reports that a branch is out of range. The code worked yesterday. What happened?</summary><p>Somebody added code between the branch and its target. The distance is now more than about 4 KiB, and this tool does not repair long branches by itself. I would let the branch skip over a jump, or move the target closer. I would also ask why one function is so long.</p></details>
+        <h3>Further study</h3>
+        <p>See signed numbers in <a href="#module-32/lesson-1">binary numbers</a>, and what happens before the first instruction of your program in <a href="#module-32/lesson-22">What runs before main?</a></p>
+        <p><a href="https://docs.riscv.org/reference/isa/v20260120/unpriv/rv32.html" target="_blank" rel="noopener noreferrer">RISC-V International · The base instructions, RV32I</a></p>
+    </div>
+</div>
+
+<script>
+(function(){
+    EngineeringLab("study-32-21",(upper,low,g)=>{
+        const target=4096*upper+low,lui=Math.floor((target+2048)/4096),addi=target-4096*lui;
+        const show=v=>(v<0?'−':'')+Math.abs(v).toLocaleString('en-US');
+        const X=n=>30+300*n/16384;
+        const marks=[0,1,2,3,4].map(i=>g.line(X(4096*i),142,X(4096*i),160,g.ink,2)+g.text(X(4096*i),182,show(4096*i),g.ink,'middle',13)).join('');
+        const svg=g.text(30,30,'lui x5, '+lui,g.blue,'start',17)+g.text(30,54,'addi x5, x5, '+(addi<0?'−'+-addi:addi),g.green,'start',17)
+            +g.line(30,151,330,151,g.ink,2)+marks
+            +g.line(X(0),118,X(4096*lui),118,g.blue,8)+g.line(X(4096*lui),96,X(target),96,g.green,8)
+            +g.line(X(4096*lui),90,X(4096*lui),142,g.grid,1,true)+g.line(X(target),90,X(target),151,g.gold,1,true)
+            +g.dot(X(target),151,6,g.gold);
+        return [svg,'You want '+show(target)+' · lui carries '+lui+', which gives '+show(4096*lui)+' · addi adds '+show(addi),[target,lui,addi]];
+    },'Two parts of one number');
+
+    new ExerciseWidget("study-32-21-fe",{
+        "id":"study-32-21-fe",
+        "question":"Register x6 holds 1,000. A load uses x6 as its start address. Its 12-bit distance field holds 0xE0C. Which address does it read? Give a decimal number.",
+        "expected":500,
+        "unit":"",
+        "hint":"Is the top bit of the 12 bits set? Then subtract 4,096.",
+        "solution":"0xE0C is 14 × 256 + 12 = 3,596. That is more than 2,047, so the distance is 3,596 − 4,096 = −500. The address is 1,000 − 500 = 500.",
+        "tolerance":0.0005
+    });
+    new ExerciseWidget("study-32-21-pe",{
+        "id":"study-32-21-pe",
+        "question":"You want 0x00012FFC in a register, built with lui and then addi. Which number must lui carry? Give a decimal number.",
+        "expected":19,
+        "unit":"",
+        "hint":"The low 12 bits are the last three hexadecimal digits. Does addi add or subtract here?",
+        "solution":"The low 12 bits are 0xFFC. Read as a signed number they are −4. So lui has to give 0x13000, which is 4 more than the target. The upper part is 0x13 = 19. With 0x12 = 18 the result would be 4,096 too small.",
+        "tolerance":0.005
+    });
+})();
+</script>

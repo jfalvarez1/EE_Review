@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 32 Modules, 475 Lessons, in teaching order.
+ * 32 Modules, 483 Lessons, in teaching order.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -2724,6 +2724,30 @@ const CURRICULUM = {
                     title: 'Phasor diagrams: which transformer is this?',
                     description: 'Find the clock number of a transformer from voltmeter readings',
                     topics: ['Line-to-line phasors', 'Delta and wye windings', 'Vector group', 'Parallel transformers']
+                },
+                {
+                    id: 32,
+                    title: 'Why does the neutral carry the most current?',
+                    description: 'Add up a distorted current and find what the third harmonic does in the neutral',
+                    topics: ['Harmonics', 'Total harmonic distortion', 'Neutral current', 'Power quality']
+                },
+                {
+                    id: 33,
+                    title: 'How do you test a transformer at full load without a load?',
+                    description: 'Read two transformer tests to find the losses, the impedance and the best load',
+                    topics: ['Open-circuit test', 'Short-circuit test', 'Core and copper loss', 'Efficiency']
+                },
+                {
+                    id: 34,
+                    title: 'Why does the bonding wire go back to the source?',
+                    description: 'Find the touch voltage and the body current during a fault to a metal case',
+                    topics: ['Bonding wire', 'Touch voltage', 'Body current', 'Ground rod']
+                },
+                {
+                    id: 35,
+                    title: 'How far does one lightning mast protect?',
+                    description: 'Roll a ball with a radius of 150 ft over a mast and compare the result with the older cone rule',
+                    topics: ['Rolling sphere', 'Cone of protection', 'Mast height', 'Lightning rods']
                 }
             ]
         },
@@ -3108,6 +3132,30 @@ const CURRICULUM = {
                     title: 'Will the model fit on the chip?',
                     description: 'Count the memory, time and energy that a neural network needs on a small chip',
                     topics: ['Neural network layers', 'Quantization', 'RAM per layer', 'Average power']
+                },
+                {
+                    id: 21,
+                    title: 'How far can one instruction reach?',
+                    description: 'Split a number into the parts that two instructions can carry and find the limits of loads and jumps',
+                    topics: ['Instruction fields', 'Sign extension', 'Address calculation', 'Branch reach']
+                },
+                {
+                    id: 22,
+                    title: 'What runs before main?',
+                    description: 'Divide the RAM of a small chip and follow it from reset to the first line of the program',
+                    topics: ['Reset vector', 'Startup code', 'Stack room', 'Bootloader']
+                },
+                {
+                    id: 23,
+                    title: 'Why does memory make the processor wait?',
+                    description: 'Find the real data rate of a memory and what a flash write can change',
+                    topics: ['DRAM rows', 'Refresh', 'SRAM', 'Flash erase']
+                },
+                {
+                    id: 24,
+                    title: 'How many tests are enough?',
+                    description: 'Compare the tests for every combination with the smallest set that shows each condition matters',
+                    topics: ['Statement coverage', 'Decision coverage', 'MC/DC', 'Verification and validation']
                 }
             ]
         }

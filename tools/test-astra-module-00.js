@@ -127,6 +127,8 @@ for (const [key, [date,total,lengths,limits]] of Object.entries(dimensions)) {
 assert.deepEqual([...seen].sort(), Object.keys(drills).sort());
 const model = {examProblems:drills};
 vm.runInNewContext(source.match(/function starterResult\(id,entry\)\{[\s\S]*?\n\}/)[0],model);
+const states=n=>Array.from({length:2**n},(_,i)=>Array.from({length:n},(_,bit)=>i>>bit&1));
+const chance=(parts,works)=>parts.reduce((p,on)=>p*(on?works:1-works),1);
 const expected = {
     count:8*7/2, retry:100*(1/20)**2, nodes:14*(.75/(1+.75))*(2/3), source:12/3,
     filter:1-.75**3, slip:100*(1-1746/1800), qam:Math.log2(16)*2*.75, layers:2,
@@ -137,8 +139,28 @@ const expected = {
     ring:Array.from({length:10},(_,i)=>i+1).filter(n=>n>4).length, wan:600e6*8/50e6,
     alerts:100/(1+(200000-20)*0.001/(20*0.95)),
     goals:['read','blocked','changed','read'].filter(harm=>harm==='read').length,
-    lockout:10**4/5*15/60/24, battery:12*8*1.5/(4/5), utf8:Buffer.byteLength('R = 4.7 kΩ ±5%\0')
+    lockout:10**4/5*15/60/24, battery:12*8*1.5/(4/5), utf8:Buffer.byteLength('R = 4.7 kΩ ±5%\0'),
+    // The shortest distance in whole centimeters that keeps to the plan.
+    dose:Array.from({length:1000},(_,cm)=>cm/100).find(d=>40*6/d**2<=20), learn:400*4**Math.log2(.9)*50*(1+1.2), risk:.3*80+.1*250+.5*24,
+    unbal:(v=>{const mean=(v[0]+v[1]+v[2])/3;return 100*Math.max(...v.map(x=>Math.abs(x-mean)))/mean})([480,468,462]),
+    duty:1500/(Math.sqrt(3)*.48)/.0575/1000, arc:5.4*.05/.3, creep:2*{I:4,II:5.6,III:8}.III,
+    // Add one line at a time (the recursive form of Erlang B).
+    erlang:100*[1,2,3,4].reduce((lost,lines)=>2*lost/(lines+2*lost),1),
+    gray:Array.from({length:16},(_,i)=>i^(i>>1)).indexOf(0b1101),
+    // Every combination of working and failed parts.
+    avail:8760*(1-states(3).filter(([gate,a,b])=>gate&&(a||b)).reduce((sum,s)=>sum+chance(s,.999),0)),
+    tmr:100*states(3).filter(s=>s[0]+s[1]+s[2]>=2).reduce((sum,s)=>sum+chance(s,.9),0),
+    chain:(()=>{let cycles=12,waiting=3;while(waiting){cycles+=40;waiting--;cycles+=waiting?6:12}return cycles})(),
+    // Tests that reach A only, B only, C only, two modules, or all three.
+    regress:[11,6,5,5-1,3-1,2-1,1].reduce((a,b)=>a+b),
+    budget:1000/100-5.5-1.2-2-.3, matrix:(2**5-2**4)*20/60
 };
+{
+    const codes=Array.from({length:16},(_,i)=>i^(i>>1));
+    assert.equal(new Set(codes).size,16);
+    for(let i=1;i<16;i++)assert([1,2,4,8].includes(codes[i]^codes[i-1]));
+    assert.deepEqual([11+4+2+1,6+4+1+1,5+2+1+1],[18,12,9]);
+}
 assert.equal([...'R = 4.7 kΩ ±5%'].length,14);
 assert.deepEqual(Object.keys(drills).sort(),Object.keys(expected).sort());
 for (const [k,answer] of Object.entries(expected)) {
@@ -152,7 +174,11 @@ for (const [k,answer] of Object.entries(expected)) {
     assert.equal(model.starterResult(k,String(answer))[0],'pass',k);
 }
 assert.equal(model.starterResult('signed','−20')[0],'pass');
-console.log('Verified the four exam maps, 202 objective entries, course targets and 26 practice answers.');
+// Commas between groups of three digits, as the solutions write them. A comma in another place is not a number.
+for(const typed of ['35640','35,640','$35,640','$ 35640'])assert.equal(model.starterResult('learn',typed)[0],'pass',typed);
+for(const typed of ['35,64','3,5640','356,40','35,,640',',640','35,640,'])assert.equal(model.starterResult('learn',typed)[0],'empty',typed);
+assert.equal(model.starterResult('learn','35,641')[0],'retry');
+console.log('Verified the four exam maps, 202 objective entries, course targets and 41 practice answers.');
 
 // Optional end-to-end check in isolated browser contexts. Run with --browser,
 // or --live to verify the deployment. Never touches the reader's profile.

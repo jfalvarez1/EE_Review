@@ -1,8 +1,10 @@
 'use strict';
 const {verify}=require('./test-astra-module-31');
-const {picture,close,one,colors,answers}=require('./lab-picture');
+const {picture,close,one,colors,answers,says}=require('./lab-picture');
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const lesson=n=>fs.readFileSync('lessons/module-32/lesson-'+String(n).padStart(2,'0')+'.html','utf8');
+// MC/DC: for each condition, two tests differ only there and give different results.
+const shows=(tests,rule,n)=>Array.from({length:n},(_,i)=>i).every(i=>tests.some(a=>tests.some(b=>rule(a)!==rule(b)&&a.every((v,k)=>(v!==b[k])===(k===i)))));
 // When two panels overlap the viewport, keep the floating link clear of
 // both. A queued delivery from a previous lesson must not hide navigation.
 {
@@ -79,8 +81,15 @@ const near=(x,y)=>assert(Math.abs(x-y)<1e-6,x+' vs '+y);
 for(const [n,fe,pe] of [
     [14,9*4096+10000-2*4096,80+0.02*2*80],[15,100*40/(40+10),100*0.05*0.9/(0.05*0.9+0.95*0.1)],
     [16,Math.floor(Math.log2(4000))+1,2**Math.ceil(Math.log2(2000*0.06+1))],[17,30/500*2*1000,1/(0.1+0.9/8)],[18,120000+4000,32768-4000-16000-5000],
-    [19,1000*64/(115200/10),100*(80000*3e-6+8000*5e-6)],[20,75000*32/8192-75000*8/8192,0.15*120+0.85*2]
-])answers('lessons/module-32/lesson-'+n+'.html',fe,pe);
+    [19,1000*64/(115200/10),100*(80000*3e-6+8000*5e-6)],[20,75000*32/8192-75000*8/8192,0.15*120+0.85*2],
+    [21,1000+(0xe0c<<20>>20),(0x12ffc-(0xffc<<20>>20))/4096],[22,8192-600-1400,(64-16)*1024-9000-1200],
+    [23,0xf0&0x3c,400e6*8*8/(8+12)/1e9],[24,2**10-(10+1),25*(2+1)+10*(4+1)+5*(8+1)]
+]){
+    answers('lessons/module-32/lesson-'+n+'.html',fe,pe);
+    // A whole number is a count, a size or an address. One too many is wrong, so it has no tolerance.
+    const stored=[...lesson(n).matchAll(/"expected":([\d.]+)/g)].map(m=>Number(m[1]));
+    [fe,pe].forEach((want,i)=>{if(Number.isInteger(want))assert.equal(stored[i],want,'32-'+n)});
+}
 verify(32,[
     (s,f)=>{
         const unsigned=s<0?s+256:s;
@@ -320,8 +329,120 @@ verify(32,[
         assert.equal(result.includes('It fits'),most<=64);
         assert(result.endsWith('about '+Math.round(operations/249000)+' ms per picture'));
         return [most,operations/249000];
+    },
+    // 32-21. Try every number that lui can carry and keep the one that addi can complete.
+    (upper,low,svg,result)=>{
+        const target=upper*4096+low,signed=n=>n<0?'−'+-n:String(n),comma=n=>signed(n).replace(/(\d)(\d{3})$/,'$1,$2');
+        assert(target<=16384);
+        const fits=Array.from({length:18},(_,lui)=>[lui,target-lui*4096]).filter(([,rest])=>rest>=-2048&&rest<=2047);
+        assert.equal(fits.length,1);
+        const [lui,addi]=fits[0],p=picture(svg),X=n=>30+300*n/16384,bar=color=>one(p.lines,l=>l.stroke===color&&l['stroke-width']===8,'bar');
+        close(one(p.dots,()=>true,'one dot').cx,X(target),'dot');
+        close(bar(colors.blue).x1,X(0),'lui start');close(bar(colors.blue).x2,X(4096*lui),'lui end');
+        close(bar(colors.green).x1,X(4096*lui),'addi start');close(bar(colors.green).x2-bar(colors.green).x1,300*addi/16384,'addi length');
+        one(p.texts,t=>t.text==='lui x5, '+lui,'lui text');one(p.texts,t=>t.text==='addi x5, x5, '+signed(addi),'addi text');
+        assert.deepEqual(p.texts.filter(t=>t.y===182).map(t=>[t.x,t.text]),[0,4096,8192,12288,16384].map(n=>[X(n),n<1000?'0':comma(n)]));
+        assert.equal(result,'You want '+comma(target)+' · lui carries '+lui+', which gives '+comma(lui*4096)+' · addi adds '+comma(addi));
+        return [target,lui,addi];
+    },
+    // 32-22. Fill the RAM word by word.
+    (data,bss,svg,result)=>{
+        const ram=new Array(2048).fill('free');
+        let at=0,written=0;
+        for(let i=0;i<data;i+=4){ram[at++]='data';written++}
+        for(let i=0;i<bss;i+=4){ram[at++]='bss';written++}
+        assert.equal(ram.length,2048);
+        const bytes=kind=>4*ram.filter(word=>word===kind).length,room=bytes('free'),comma=n=>String(n).replace(/(\d)(\d{3})$/,'$1,$2');
+        const p=picture(svg),bars=(y,edge)=>p.rects.filter(r=>r.y===y&&r.stroke===edge);
+        const wanted=[[42,colors.blue,0,data],[42,colors.gold,data,bss],[42,colors.green,data+bss,room],[144,colors.blue,0,data]];
+        for(const [y,edge,from,size] of wanted){
+            const found=bars(y,edge);
+            assert.equal(found.length,size?1:0);
+            if(size){close(found[0].x,30+300*from/8192,'bar start');close(found[0].width,300*size/8192,'bar width')}
+        }
+        assert.equal(p.rects.length,1+wanted.filter(w=>w[3]).length);
+        assert.equal(result,'Flash '+comma(data)+' bytes · RAM '+comma(data+bss)+' bytes · '+(room?'Stack room '+comma(room)+' bytes':'No room for the stack')+' · Startup writes '+comma(written)+' words');
+        return [data,bytes('data')+bytes('bss'),room,written];
+    },
+    // 32-23. Step through 1,000 visits, one time slot after the other.
+    (full,empty,svg,result)=>{
+        // The clock runs at 200 MHz, and a full slot moves 4 × 8 bytes.
+        let slots=0,moved=0;
+        for(let visit=0;visit<1000;visit++){for(let i=0;i<empty;i++)slots++;for(let i=0;i<full;i++){slots++;moved++}}
+        const seconds=slots/200e6,rate=moved*32/seconds/1e9,p=picture(svg),strip=p.rects.filter(r=>r.y===42);
+        assert.equal(strip.length,36);
+        strip.forEach((r,i)=>{close(r.x,30+300*i/36,'slot '+i);close(r.width,300/36,'slot width');assert.equal(r.stroke,i%(full+empty)<empty?colors.grid:colors.blue)});
+        close(one(p.rects,r=>r.y===150&&r.stroke===colors.blue,'rate bar').width,300*rate/6.4,'rate bar');
+        const visit=one(p.lines,()=>true,'visit line');
+        close(visit.x1,30,'visit start');close(visit.x2,30+300*(full+empty)/36,'visit end');
+        one(p.texts,t=>t.text==='One visit: '+(full+empty)+' slots','visit text');
+        assert.equal(result,'Data lines busy '+(100*moved/slots).toFixed(0)+'% of the time · '+(6.4*full/(full+empty)).toFixed(2)+' GB per second · '+(1.25*(full+empty)/full).toFixed(2)+' ns for each word');
+        return [100*moved/slots,rate,seconds*1e9/(4*moved)];
+    },
+    // 32-24. Double the tests for each condition. For MC/DC build the tests for an "and" and check them.
+    (conditions,speed,svg,result)=>{
+        let all=1;
+        for(let i=0;i<conditions;i++)all+=all;
+        const and=t=>t.every(Boolean),row=off=>Array.from({length:conditions},(_,i)=>i!==off),tests=[-1,...row(-1).keys()].map(row);
+        assert(shows(tests,and,conditions));
+        const p=picture(svg),dots=color=>one(p.dots,d=>d.fill===color,'dot'),up=n=>169-152*Math.log10(n)/12;
+        for(const [color,n] of [[colors.blue,all],[colors.gold,tests.length]]){close(dots(color).cx,46+294*conditions/36,'dot across');close(dots(color).cy,up(n),'dot up')}
+        close(one(p.lines,l=>l.stroke===colors.green,'day line').y1,up(24*60*60*speed),'day line');
+        const ends=color=>one(p.curves,c=>c.stroke===color,'curve').points.filter((_,i,list)=>i===0||i===list.length-1).map(q=>q[1]);
+        ends(colors.blue).forEach((y,i)=>close(y,up([4,2**36][i]),'blue end'));ends(colors.gold).forEach((y,i)=>close(y,up([3,37][i]),'gold end'));
+        const [,shownAll,longTime,shownFew,shortTime]=result.match(/^Every combination: ([\d,]+) tests, (.+) · MC\/DC: at least (\d+) tests, (.+)$/);
+        assert.equal(Number(shownAll.replaceAll(',','')),all);assert.equal(Number(shownFew),tests.length);
+        // Each time is right to its last digit and never shown as zero.
+        for(const [shown,seconds] of [[longTime,all/speed],[shortTime,tests.length/speed]]){
+            const [,amount,unit]=shown.match(/^([\d.]+) (ms|s|min|hours|days|years)$/),size={ms:0.001,s:1,min:60,hours:3600,days:86400,years:365*86400}[unit];
+            assert(amount>0&&Math.abs(amount*size-seconds)<=size*({ms:0.5,s:0.005,days:0.5}[unit]||0.05)+1e-6*size,shown);
+        }
+        return [all,tests.length,all/speed,tests.length/speed];
     }
 ]);
+// The smallest MC/DC set has one test more than there are conditions. Try every smaller set for 2 to 4 conditions.
+{
+    const every=n=>Array.from({length:2**n},(_,i)=>Array.from({length:n},(_,b)=>Boolean(i>>b&1)));
+    const sets=(list,size)=>size===0?[[]]:list.flatMap((t,i)=>sets(list.slice(i+1),size-1).map(rest=>[t,...rest]));
+    for(const n of [2,3,4])for(const rule of [t=>t.every(Boolean),t=>t.some(Boolean)]){
+        assert(!sets(every(n),n).some(tests=>shows(tests,rule,n)));
+        assert(sets(every(n),n+1).some(tests=>shows(tests,rule,n)));
+    }
+    // The table of 32-24, and the pump in its story.
+    const T=true,F=false,or=t=>t[0]||t[1],and=t=>t[0]&&t[1],xor=t=>t[0]!==t[1],same=(tests,p,r)=>tests.every(t=>p(t)===r(t));
+    assert(same([[T,T]],or,and));
+    assert(same([[T,F],[F,F]],or,t=>t[0])&&!shows([[T,F],[F,F]],or,2));
+    assert(shows([[T,F],[F,T],[F,F]],or,2)&&same([[T,F],[F,T],[F,F]],or,xor));
+    assert(shows([[T,T],[T,F],[F,T]],and,2)&&!same([[T,F]],or,and));
+    // The masking form lets other conditions change, so four tests do for (A or B) and (C or D). The strict form needs five.
+    const flip=(t,i)=>t.map((v,k)=>k===i?!v:v),both=t=>(t[0]||t[1])&&(t[2]||t[3]);
+    const masks=tests=>[0,1,2,3].every(i=>tests.some(a=>tests.some(b=>a[i]!==b[i]&&both(a)!==both(b)&&both(flip(a,i))!==both(a)&&both(flip(b,i))!==both(b))));
+    assert(sets(every(4),4).some(masks)&&!sets(every(4),4).some(tests=>shows(tests,both,4))&&sets(every(4),5).some(tests=>shows(tests,both,4)));
+    // A full score for each part is not one for the whole: (B or C) and D, with the three tests of the NASA tutorial.
+    const tutorial=[[T,F,T],[F,T,F],[F,F,T]];
+    assert(shows(tutorial.map(t=>[t[0],t[1]]),or,2)&&shows(tutorial.map(t=>[t[0]||t[1],t[2]]),and,2)&&!shows(tutorial,t=>(t[0]||t[1])&&t[2],3));
+    // lui and addi rebuild every kind of 32-bit number, also at the end of the range.
+    for(const T of [-5000,-1,0x7ffff800,0xfffff7ff,0xfffff800,0xffffffff,7000]){
+        const all=T<0?T+2**32:T,low=all%4096,rest=low>=2048?low-4096:low,part=(all-rest)/4096,upper=part===2**20?0:part;
+        assert(upper>=0&&upper<2**20&&((upper*4096+rest)%2**32+2**32)%2**32===all,'lui for '+T);
+    }
+}
+// Numbers in the text of 32-21 to 32-24, each from its own calculation.
+{
+    const file=n=>'lessons/module-32/lesson-'+n+'.html',c=x=>{assert(Number.isInteger(x),String(x));return (x<0?'−':'')+Math.abs(x).toLocaleString('en-US')},signed=x=>x<<20>>20;
+    says(file(21),'the rest, '+c(6144-4096)+', which is 0x'+(6144-4096).toString(16),'ends up with '+c(4096+signed(0x800))+' and not with 6,144','from '+c(signed(0x800))+' to '+c(signed(0x7ff)),
+        c(2*4096)+' − 2,048 = '+c(2*4096-2048),'15 × 256 + 15 × 16 + 12 = '+c(0xffc)+'. Subtract 4,096 to get '+c(signed(0xffc)),'8,000 − 4 = '+c(8000+signed(0xffc)),'One times 4,096 leaves '+c(7000-4096),'2,904 − 4,096 = '+c(signed(7000)),
+        '(7,000 + 1,192)/4,096 = '+c((7000-signed(7000))/4096),'2 × 4,096 − 1,192 = '+c(2*4096-1192),'About '+c(2**11*2/1024)+' KiB each way','About '+c(2**19*2/2**20)+' MiB each way');
+    says(file(22),'You save '+c(1536-512)+' bytes of flash','It holds '+c(1536+1024)+' bytes of variables both times','0x2000 = '+c(0x20002000-0x20000000)+' bytes above it','0x4000 = '+c(0x4000)+' bytes, or '+c(0x4000/1024)+' KiB',
+        '0x3C000 = '+c(0x3c000)+' bytes, or '+c(0x3c000/1024)+' KiB','a chip with '+c((0x4000+0x3c000)/1024)+' KiB of flash','That is '+(16+28)+' × 4 = '+c(4*(16+28))+' bytes','the next power of two, '+c(2**Math.ceil(Math.log2(176))));
+    assert.equal(512+2048,1536+1024);
+    const rate=(w,e)=>(6.4*w/(w+e)).toFixed(2);
+    says(file(23),'800 million times per second. That is '+800e6*8/1e9+' GB per second','gets only '+(6.4*2/7).toFixed(1)+' GB','from '+rate(2,5)+' to '+rate(8,5)+' GB per second','falls to '+rate(1,5)+' GB per second, one sixth','a change of row takes 5 × 5 = '+5/200e6*1e9+' ns','6.4 × 2 / 7 = '+rate(2,5),
+        '64 ms / 8,192 = '+(64000/8192).toFixed(1)+' µs','In flash'+'1010 1100'+'0x'+(0b10101100).toString(16).toUpperCase(),'You write'+'0110 0110'+'0x'+(0b01100110).toString(16),'Now in flash'+'0010 0100'+'0x'+(0xac&0x66).toString(16));
+    const wait=(n,speed)=>2**n/speed/3600;
+    says(file(24),'20 conditions take '+wait(20,100).toFixed(1)+' hours and 30 take '+(wait(30,100)/24).toFixed(0)+' days','30 conditions still take '+(wait(30,1000)/24).toFixed(0)+' days','finishes '+Math.floor(Math.log2(86400*100))+' conditions and the fast one '+Math.floor(Math.log2(86400*1000)),'would take '+(wait(36,100)/24/365).toFixed(1)+' years',
+        'at least '+(36+1)+' tests, which take '+37/100+' s','2⁵ = '+2**5+' combinations, but '+(5+1)+' tests');
+}
 // Numbers in the text of 32-19 and 32-20, each from its own calculation.
 {
     const says=(n,...lines)=>{const text=lesson(n).replace(/<[^>]+>/g,'').replace(/\s+/g,' ');for(const line of lines)assert(text.includes(line),'32-'+n+' does not say: '+line)};

@@ -11,6 +11,10 @@ answers('lessons/module-27/lesson-29.html',1800/3**2,Math.ceil(350*12*10/(5000*0
 answers('lessons/module-04/lesson-04.html',0.02/(1.602e-19*1e16*1200*1e-5),120*Math.sqrt(0.8/(0.8+5)));
 answers('lessons/module-27/lesson-31.html',120+30,Math.hypot(240-104*Math.cos(Math.PI/6),104*Math.sin(Math.PI/6)));
 answers('lessons/module-27/lesson-30.html',100*151200/(350*30*24),12*Math.max(420*0.9/0.8,0.8*640));
+answers('lessons/module-27/lesson-32.html',100*Math.hypot(28,12,6)/80,90*0.6*3);
+answers('lessons/module-27/lesson-33.html',3*Math.sin(Math.acos(480/(60*20))),(1.1*8760+4.4*8760*0.16)/1000);
+answers('lessons/module-27/lesson-34.html',120-0.3*(120/0.8),(116/(1000*(277-0.08*277/0.2)/1000))**2);
+answers('lessons/module-27/lesson-35.html',Math.sqrt(150**2-90**2),150-Math.sqrt(150**2-(50+Math.sqrt(150**2-120**2))**2));
 
 // 3-13. The lesson steps the loop. Here the closed form comes from the roots of z² − z + a.
 verify(3,[
@@ -177,8 +181,102 @@ verify(27,[
         assert(others.every(r=>r.some((v,k)=>Math.abs(v-readings[k])>1)),'each clock number has its own readings');
         clocks.set(percent,[...others,readings]);
         return readings;
+    },
+    // 27-32. Take the RMS from samples. The neutral is the sum of three phases, each a third of a cycle later.
+    (third,fifth,svg,result)=>{
+        const i=(n,late=0)=>{const x=2*Math.PI*(n/720-late/3);return Math.SQRT2*(100*Math.sin(x)-third*Math.sin(3*x)+fifth*Math.sin(5*x))};
+        const all=Array.from({length:720},(_,n)=>n),rms=f=>Math.sqrt(all.reduce((s,n)=>s+f(n)**2,0)/720);
+        const phase=rms(n=>i(n)),neutral=rms(n=>i(n)+i(n,1)+i(n,2));
+        const rest=rms(n=>i(n)-Math.SQRT2*100*Math.sin(2*Math.PI*n/720));
+        // In the drawing, three points of the blue curve that lie 120 degrees apart add up to the gold curve.
+        const p=picture(svg),amps=c=>one(p.curves,l=>l.stroke===c,'curve').points.map(q=>(169-q[1])*700/152-350);
+        const [blue,gold]=[amps(colors.blue),amps(colors.gold)];
+        for(const n of [0,17,33,50,71,99])close(blue[n]+blue[n+100]+blue[n+200],gold[n],'neutral at '+n);
+        close(blue[10],i(24),'phase');
+        assert(blue.concat(gold).every(v=>Math.abs(v)<=350),'the curves stay in the picture');
+        assert(result.includes((neutral/phase).toFixed(2)+' times the phase'));
+        return [phase,neutral<1e-6?0:neutral,rest];
+    },
+    // 27-33. Find the load by bisection where both losses are equal, then try every other load.
+    (core,copper,svg)=>{
+        let low=0,high=3;
+        for(let k=0;k<100;k++){const x=(low+high)/2;if(copper*x*x<core)low=x;else high=x}
+        const share=x=>100*(1-(core+copper*x*x)/(1e5*x+core+copper*x*x)),best=100/(1+2*Math.sqrt(core*copper)/1e5);
+        for(let x=0.01;x<1.5;x+=0.001)assert(share(x)<=best+1e-9,'a better load at '+x);
+        const p=picture(svg),dot=one(p.dots,d=>d.fill===colors.green,'crossing');
+        close(dot.cx,46+294*low/1.5,'best load');close(dot.cy,169-152*core/4000,'loss');
+        const blue=one(p.curves,c=>c.stroke===colors.blue,'copper').points;
+        close(blue[200][1],169-152*copper/4000,'copper loss at full load');close(blue[100][1],169-152*copper/4/4000,'copper loss at half load');
+        assert(one(p.curves,c=>c.stroke===colors.gold,'core').points.every(q=>Math.abs(q[1]-dot.cy)<1e-6),'the core loss is level');
+        return [low,best,share(1),core+copper];
+    },
+    // 27-34. Replace source and wires by one source with one resistance.
+    (bond,body,svg)=>{
+        const back=bond/1000,open=277*back/(0.1+back),inside=0.1*back/(0.1+back);
+        const current=open/(inside+body),touch=current*body,time=Math.exp(2*Math.log(0.116/current));
+        assert(time>0.0083&&time<3,'the formula holds here');
+        const p=picture(svg),dot=one(p.dots,d=>d.fill===colors.gold,'moment'),blue=one(p.curves,c=>c.stroke===colors.blue,'limit').points;
+        close(dot.cx,46+294*time/2,'time');close(dot.cy,169-152*current*1000/600,'body current');
+        close(one(p.lines,l=>l.stroke===colors.gold,'body').y1,dot.cy,'body line');
+        for(const [x,y] of [blue[0],blue[60],blue[196]])close((169-y)*600/152*Math.sqrt((x-46)*2/294),116,'limit curve');
+        return [(277-touch)/0.1,touch,1000*current,time];
+    },
+    // 27-35. Push the ball along the ground until it touches the tip. Then look for the farthest roof that it does not touch.
+    (mast,roof,svg)=>{
+        const bisect=(test,low,high)=>{for(let k=0;k<100;k++){const x=(low+high)/2;if(test(x))low=x;else high=x}return low};
+        const center=bisect(x=>Math.hypot(x,150-mast)<150,0,300);
+        // Compare squares: at a roof height of 0 the ball only just touches the ground.
+        const reach=bisect(x=>(center-x)**2>150**2-(150-roof)**2,-1,center);
+        const p=picture(svg),px=0.98,at=(x,y)=>[(x-46)/px-150,(169-y)/px];
+        for(const side of [1,-1]){
+            const arc=one(p.curves,c=>c.points.at(-1)[0]>193===side>0,'arc').points.map(q=>at(...q));
+            arc.forEach(([x,y])=>assert(Math.abs(Math.hypot(x-side*center,y-150)-150)<1e-6,'the arc belongs to the ball'));
+            close(arc[0][0],0,'tip');assert(Math.abs(arc[0][1]-mast)<1e-6,'tip');assert(Math.abs(arc.at(-1)[1])<1e-6,'ground');
+        }
+        const box=one(p.rects,r=>r.stroke===colors.green,'building');
+        assert(Math.abs(box.width/px-2*reach)<1e-6&&Math.abs(box.height/px-roof)<1e-6,'building');
+        const cones=p.lines.filter(l=>l.stroke===colors.gold);
+        assert.equal(cones.length,2);
+        for(const l of cones)assert(Math.abs(Math.abs(l.x2-l.x1)-Math.abs(l.y2-l.y1))<1e-6,'the cone is as wide as it is high');
+        return [center,reach,mast-roof];
     }
 ],25);
+// Numbers in the text of 27-32 to 27-35.
+{
+    const file=n=>'lessons/module-27/lesson-'+n+'.html',c=x=>Math.round(x).toLocaleString('en-US');
+    const phase=(a,b=0)=>Math.hypot(100,a,b),beats=[0,35,40,70].map(a=>3*a>phase(a));
+    assert.deepEqual(beats,[false,false,true,true]);
+    says(file(32),'Each phase carries '+c(phase(40,20))+' A','the neutral carries '+3*40+' A and gets hot','At 35% the neutral carries '+3*35+' A and a phase '+c(phase(35))+' A. At 40% it is '+3*40+' A against '+c(phase(40))+' A',
+        'carries '+3*70+' A, which is '+(210/phase(70)).toFixed(2)+' times','√12,000 = '+c(Math.sqrt(12000))+' A','√2,000 / 100 = '+c(Math.sqrt(2000))+'%','√3 = '+Math.sqrt(3).toFixed(2)+' times the phase current');
+    // Short pulses at each peak: the neutral carries √3 times the phase current as long as the pulses of the phases do not overlap.
+    for(const width of [30,45,60,90]){
+        const pulse=d=>{d=(d%360+360)%360;const at=(middle,sign)=>Math.abs(d-middle)<width/2?sign*Math.cos(Math.PI*(d-middle)/width):0;return at(90,1)+at(270,-1)};
+        let one=0,all=0;
+        for(let k=0;k<7200;k++){const d=k/20,sum=pulse(d)+pulse(d-120)+pulse(d+120);one+=pulse(d)**2;all+=sum**2}
+        const ratio=Math.sqrt(all/one);
+        assert(width<=60?Math.abs(ratio-Math.sqrt(3))<1e-3:ratio<1.6,'pulses of '+width+' degrees: '+ratio);
+    }
+    const lost=(core,copper,x)=>core+copper*x*x;
+    says(file(33),'300 + 0.09 × 1,200 = '+c(lost(300,1200,0.3))+' W','800 + 0.09 × 700 = '+c(lost(800,700,0.3))+' W','The best load of the first is '+c(100*Math.sqrt(300/1200))+'%, and that of the second is '+c(100*Math.sqrt(800/700))+'%',
+        '96 V × 41.67 A = '+c(96*1e5/2400)+' VA','= '+(1e7/101500).toFixed(1)+'%','= '+(5e6/50600).toFixed(1)+'%','96 / 41.67 = '+(96/(1e5/2400)).toFixed(2)+' Ω','= '+(1200/(1e5/2400)**2).toFixed(3)+' Ω',
+        '= '+Math.sqrt((96*24e2/1e5)**2-(1200*(2400/1e5)**2)**2).toFixed(2)+' Ω','96 V is '+100*96/2400+'% of 2,400 V','240² / 300 = '+240**2/300+' Ω','240 / 192 = '+300/240+' A',
+        // The magnetizing part carries the reactive power of the test.
+        '= '+(Math.sqrt((240*9)**2-300**2)/240).toFixed(1)+' A','= '+(240**2/Math.sqrt((240*9)**2-300**2)).toFixed(0)+' Ω');
+    // Voltage drop at full load from the full phasor sum, not from the short formula in the text.
+    const r=0.012,x=Math.sqrt(0.04**2-r**2),drop=100*(Math.hypot(0.8+r,0.6+x)-1);
+    assert(Math.abs(drop-3.25)<0.05,'drop '+drop);
+    says(file(33),'= '+(100*r).toFixed(2)+'%','= '+(100*x).toFixed(2)+'%','1.20 × 0.8 + 3.82 × 0.6 = '+(100*(r*0.8+x*0.6)).toFixed(2)+'%');
+    const fault=(bond,body=1000)=>{const back=bond*body/(bond+body),u=277*back/(0.1+back);return {amps:277/(0.1+back),volts:u,time:(116*body/1000/u)**2}};
+    const [good,bad,thin]=[fault(0.1),fault(0.2),fault(0.05)],rod=fault(25);
+    says(file(34),'It rises from '+c(good.volts)+' to '+c(bad.volts)+' V','falls from '+good.time.toFixed(2)+' to '+bad.time.toFixed(2)+' s','falls from '+c(good.amps)+' to '+c(bad.amps)+' A','the case has '+c(thin.volts)+' V during the fault, and that drives '+c(thin.volts)+' mA',
+        '277 / 0.2 = '+c(good.amps)+' A','277 / 2 = '+277/2+' V','(116 / 138.5)² = '+good.time.toFixed(2)+' s','277 / 25.1 = '+c(rod.amps)+' A',c(rod.volts)+' V until someone finds it','That is '+15/0.1+' times as much','for 95.5% of adults of 50 kg or more','Body of 1,000 Ω'+c(good.volts)+' mA for a short timeUp to '+c(rod.volts)+' mA without end','the limit then comes after only '+fault(0.1,500).time.toFixed(2)+' s');
+    const page=require('node:fs').readFileSync(file(34),'utf8');
+    assert(page.includes('not a safe time')&&!/in danger/.test(page),'27-34 must not name a safe time');
+    const side=y=>Math.sqrt(y*(300-y)),reach=(h,y)=>side(h)-side(y);
+    assert(reach(70,20)>50&&reach(80,20)<60);
+    says(file(35),'covered up to '+(100-30)+' ft away','A newer rule gives only '+c(reach(100,30))+' ft','That adds only '+c(reach(150,30)-reach(100,30))+' ft','At 50 ft the sphere gives '+c(reach(50,20))+' ft and the cone only '+(50-20)+' ft',
+        'At 150 ft the sphere gives '+c(reach(150,20))+' ft, but the cone promises '+(150-20)+' ft','√(100 × 200) = '+c(side(100))+' ft','√(30 × 270) = '+side(30)+' ft',c(side(100))+' − 90 = '+c(reach(100,30))+' ft','twice the height200 ft','the common model today'+c(side(100))+' ft','the 51 ft in the example become '+c(100-Math.sqrt(100**2-70**2))+' ft');
+}
 // Numbers in the text of 4-4 and 27-31.
 {
     const e=1.602e-19,eps=11.7*8.854e-14,kT=0.02585;

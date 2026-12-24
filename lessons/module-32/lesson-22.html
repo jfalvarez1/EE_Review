@@ -1,0 +1,116 @@
+<div class="lesson-content" data-module="32" data-lesson="22">
+    <div class="card">
+        <h2>What runs before main?</h2>
+        <p>A program for a small chip has the line <span class="mono">int limit = 100;</span> outside of all functions. The first line of main, the function where a C program begins, reads limit and finds a random number. The line is correct, and the same program works on another board. What is missing?</p>
+        <p>The variable lives in RAM, and RAM forgets everything when the power goes off. So the 100 must be stored in flash, the memory that keeps its content. Somebody has to copy it to RAM before main starts. That is the job of the <strong>startup code</strong>. On this board the startup code does not do it, or copies to the wrong place.</p>
+        <p>A variable outside of all functions is called <strong>global</strong>. Global variables with a start value are called <strong>.data</strong>, and those without one <strong>.bss</strong>. In C the second kind starts at zero, so the startup code only has to write zeros. The rest of the RAM is for the <strong>stack</strong>, where functions keep their local variables and the way back to their caller. Some programs also use a <strong>heap</strong>, memory that they ask for while they run. This page assumes that there is none.</p>
+        <section class="response-lab" data-clear-navigation aria-label="Divide a small RAM between two kinds of variables and the stack">
+            <div class="lab-header">Calculated example · RAM and flash of a small chip<button type="button" id="study-32-22-reset">Reset</button></div>
+            <ul>
+                <li><strong>Upper bar:</strong> 8,192 bytes of RAM. Its left end is the lowest address.</li>
+                <li><strong>Blue:</strong> variables with a start value (.data). <strong>Gold:</strong> variables that start at zero (.bss).</li>
+                <li><strong>Green:</strong> room for the stack. The stack starts at the right end and grows to the left.</li>
+                <li><strong>Lower bar:</strong> the part of the flash that holds the start values, at the same scale.</li>
+                <li><strong>Startup writes:</strong> the words of 4 bytes that the startup code copies or sets to zero.</li>
+            </ul>
+            <div class="lab-drawing" id="study-32-22-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-32-22-a">.data, with a start value (bytes)</label><output class="range-value" id="study-32-22-a-val" for="study-32-22-a">512</output>
+                    <input type="range" id="study-32-22-a" min="0" max="4096" step="256" value="512"></div>
+                <div><label for="study-32-22-b">.bss, starts at zero (bytes)</label><output class="range-value" id="study-32-22-b-val" for="study-32-22-b">1024</output>
+                    <input type="range" id="study-32-22-b" min="0" max="4096" step="256" value="1024"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-32-22-result"></p>
+            <p><strong>Try it.</strong> A table of 1,024 bytes has the start value 0 for every entry, and the compiler put it into .data. Set .data to 1,536. Then move the table to .bss: set .data to 512 and .bss to 2,048. What do you save?</p>
+            <details><summary>Check your prediction</summary><p>You save 1,024 bytes of flash. The RAM does not change. It holds 2,560 bytes of variables both times. Zeros do not have to be stored, because the startup code can write them. Many compilers make this move on their own. Look at the size report of the build to be sure.</p></details>
+            <details><summary>What happens with both sliders at 4,096?</summary><p>No room is left for the stack. The first function that stores something writes over a variable. Most small chips do not report this. The variable just has a strange value later.</p></details>
+        </section>
+    </div>
+    <div class="card">
+        <h3>The first two numbers</h3>
+        <p>Many small chips use a core, the part that runs the program, from the Arm Cortex-M family. After power-up such a core does not run an instruction first. It reads two numbers from the start of a table. On this chip the table is at address 0. The prefix 0x marks a number in base 16:</p>
+        <table><thead><tr><th>Address</th><th>Value in a real program</th><th>What the core does with it</th></tr></thead>
+            <tbody><tr><td>0</td><td>0x20002000</td><td>Puts it into the <strong>stack pointer</strong>, the register (a small store in the core) that shows how far the stack has grown</td></tr>
+            <tr><td>4</td><td>0x000000C1</td><td>Jumps there. This entry, the <strong>reset vector</strong>, is the address of the <strong>reset handler</strong>, the first function that runs</td></tr></tbody></table>
+        <p>The RAM of this chip starts at 0x20000000. The stack pointer is 0x2000 = 8,192 bytes above it, so that is the size of the bar in the lab. The second value is odd, but the code starts at the even address 0xC0. The lowest bit is a mark that tells the core which kind of instructions to expect. It is not part of the address.</p>
+        <p>More addresses follow, one for each interrupt and each fault. An interrupt is a signal, for example from a timer, that makes the core stop and run a function. A fault is an error, such as a jump to a bad address. The whole list is called the <strong>vector table</strong>.</p>
+    </div>
+    <div class="card">
+        <h3>From reset to main</h3>
+        <ol>
+            <li>The core loads the stack pointer from the first entry.</li>
+            <li>It jumps to the reset handler from the second entry.</li>
+            <li>The reset handler copies the start values from flash to RAM.</li>
+            <li>It writes zeros over .bss.</li>
+            <li>It calls main.</li>
+        </ol>
+        <p>Many programs also set the clock or start the watchdog, a timer that resets a stuck chip, before main. Code that runs before step 5 must not use global variables. Their values are not there yet, and steps 3 and 4 write over them.</p>
+        <table><thead><tr><th>You write</th><th>It takes flash</th><th>It takes RAM</th></tr></thead>
+            <tbody><tr><td>int limit = 100;</td><td>Yes, the 100</td><td>Yes</td></tr>
+            <tr><td>int count;</td><td>No</td><td>Yes</td></tr>
+            <tr><td>const int table[64] = {…};</td><td>Yes</td><td>Usually not</td></tr>
+            <tr><td>A variable inside a function</td><td>No</td><td>Stack, while the function runs</td></tr></tbody></table>
+        <p>The first two rows are global variables. The code that sets a variable also takes some flash.</p>
+        <p><strong>Decide.</strong> If a table never changes, declare it const, so it can stay in flash. If the room for the stack gets small, measure how much stack the program uses before you add variables. A common way is to fill the stack with a known pattern at the start and look later how much of it is gone. Then reserve that much in the <strong>linker script</strong>, the file that says where each part of the program goes. If the variables leave too little room, the build stops with an error.</p>
+    </div>
+    <div class="card">
+        <h3>Two programs in one flash</h3>
+        <p>A <strong>bootloader</strong> is a small program that runs first. It can put a new version of the main program, the application, into flash. Take a chip with 256 KiB of flash (1 KiB is 1,024 bytes):</p>
+        <table><thead><tr><th>Program</th><th>Starts at</th><th>Size</th></tr></thead>
+            <tbody><tr><td>Bootloader</td><td>0</td><td>0x4000 = 16,384 bytes, or 16 KiB</td></tr>
+            <tr><td>Application</td><td>0x4000</td><td>0x3C000 = 245,760 bytes, or 240 KiB</td></tr></tbody></table>
+        <p>The application has its own vector table at 0x4000. To hand over, the bootloader does what the core does after reset. It reads the word at 0x4000 and puts it into the stack pointer. Then it reads the word at 0x4004 and jumps there.</p>
+        <p>One thing is easy to forget. The core still looks for interrupts in the old table at address 0. A register tells it where the table is (the vector table offset register, VTOR). Set it to 0x4000 before you allow interrupts. The bootloader or the application can do this.</p>
+        <p>The table cannot start just anywhere. This chip has 16 entries for the core and 28 for its other parts, such as timers. Each entry takes 4 bytes. That is 44 × 4 = 176 bytes. The table must start at a multiple of the next power of two, 256.</p>
+        <p><strong>Limits.</strong> This describes Cortex-M chips that have the VTOR register. The Cortex-M0 has none, and its table always stays at address 0, so its bootloader needs another way. On some newer cores, the chip maker chooses where the first table is. A PC starts in another way again. Before a bootloader jumps, it must also check that the application is complete, and stop every timer and interrupt that it used. This page does not cover how to check who made the new version.</p>
+    </div>
+    <div class="card">
+        <h3>FE practice</h3>
+        <div id="study-32-22-fe"></div>
+        <h3>PE practice · Computer Engineering</h3>
+        <div id="study-32-22-pe"></div>
+        <p>Original practice for the Fundamentals of Engineering (FE) and Principles and Practice of Engineering (PE) exams.</p>
+    </div>
+    <div class="card">
+        <h3>Interview practice</h3>
+        <details><summary>A global variable has a wrong value in the first line of main. How do you find out why?</summary><p>I stop the program in the reset handler, before the copy. Then I step through it. I check that the source address points to the start values in flash and the target address to the variable in RAM. These addresses come from the linker script. If both are right, I check that the loop runs to the end. If the value is right at the start of main and wrong later, something writes over it, and I look at the stack.</p></details>
+        <details><summary>The application works alone. Started by the bootloader, it crashes at the first interrupt. Why?</summary><p>The core probably still uses the table of the bootloader. So the interrupt runs a function of the wrong program. I check that the vector table register points to the table of the application, and that the table starts at an allowed address. I also check that the bootloader turned off its own interrupts before the jump.</p></details>
+        <h3>Further study</h3>
+        <p>See what an interrupt costs in <a href="#module-32/lesson-19">How does a program talk to a device?</a> and how a watchdog helps after a crash in <a href="#module-9/lesson-12">Module 9</a>.</p>
+        <p>Interrupt, a blog on firmware: <a href="https://interrupt.nordicsemi.com/blog/zero-to-main-1" target="_blank" rel="noopener noreferrer">From zero to main</a> · <a href="https://interrupt.nordicsemi.com/blog/how-to-write-a-bootloader-from-scratch" target="_blank" rel="noopener noreferrer">How to write a bootloader</a> · <a href="https://interrupt.nordicsemi.com/blog/arm-cortex-m-exceptions-and-nvic" target="_blank" rel="noopener noreferrer">Exceptions on Cortex-M</a></p>
+    </div>
+</div>
+
+<script>
+(function(){
+    EngineeringLab("study-32-22",(data,bss,g)=>{
+        const room=8192-data-bss,X=bytes=>30+300*bytes/8192,show=v=>v.toLocaleString('en-US');
+        const bar=(from,size,y,fill,edge)=>size?g.rect(X(from),y,300*size/8192,38,fill,edge):'';
+        const svg=g.text(30,32,'RAM, 8,192 bytes',g.ink,'start',15)
+            +bar(0,data,42,'#17405c',g.blue)+bar(data,bss,42,'#5c4a17',g.gold)+bar(data+bss,room,42,'#1d4a3a',g.green)
+            +g.text(30,98,'Lowest address',g.ink,'start',13)+g.text(330,98,'Stack starts here',g.ink,'end',13)
+            +g.text(30,134,'Flash for the start values',g.ink,'start',15)
+            +g.rect(30,144,300,38,'none',g.grid)+bar(0,data,144,'#17405c',g.blue);
+        return [svg,'Flash '+show(data)+' bytes · RAM '+show(data+bss)+' bytes · '+(room?'Stack room '+show(room)+' bytes':'No room for the stack')+' · Startup writes '+show((data+bss)/4)+' words',[data,data+bss,room,(data+bss)/4]];
+    },'RAM and flash of a small chip');
+
+    new ExerciseWidget("study-32-22-fe",{
+        "id":"study-32-22-fe",
+        "question":"A chip has 8,192 bytes of RAM. A program has 600 bytes of variables with a start value and 1,400 bytes of variables that start at zero. How many bytes are left for the stack?",
+        "expected":6192,
+        "unit":"bytes",
+        "hint":"Both kinds of variables take RAM.",
+        "solution":"The variables take 600 + 1,400 = 2,000 bytes. So 8,192 − 2,000 = 6,192 bytes are left.",
+        "tolerance":0.00005
+    });
+    new ExerciseWidget("study-32-22-pe",{
+        "id":"study-32-22-pe",
+        "question":"A chip has 64 KiB of flash. The bootloader has 16 KiB. The application has 9,000 bytes of code, 1,200 bytes of .data and 2,800 bytes of .bss. How many bytes of flash are still free? (1 KiB = 1,024 bytes)",
+        "expected":38952,
+        "unit":"bytes",
+        "hint":"Which kind of variable is not stored in flash?",
+        "solution":"The flash has 64 × 1,024 = 65,536 bytes, and the bootloader takes 16,384. The application needs its code and the start values: 9,000 + 1,200 = 10,200 bytes. The .bss takes no flash. 65,536 − 16,384 − 10,200 = 38,952 bytes.",
+        "tolerance":0.00001
+    });
+})();
+</script>
