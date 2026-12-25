@@ -458,12 +458,12 @@
         var ml = 62, mr = 20, mt = 26, mb = 40;
         var pw = w - ml - mr, ph = h - mt - mb;
 
-        AD.drawGrid(ctx, w, h, 10, 8);
-
         var fLo = 100, fHi = 2e6;
         var X = function (f) { return ml + (Math.log10(f) - Math.log10(fLo)) /
                                        (Math.log10(fHi) - Math.log10(fLo)) * pw; };
         var dbMin = -60, dbMax = 12;
+        AD.drawAxes(ctx, w, h, { xMin: fLo, xMax: fHi, xLog: true, xLabel: 'Frequency', xUnit: 'Hz', yMin: dbMin, yMax: dbMax, yLabel: 'Gain', yUnit: 'dB',
+            margin: { left: ml, right: mr, top: mt, bottom: mb } });
         var Y = function (db) { return mt + ph - (db - dbMin) / (dbMax - dbMin) * ph; };
 
         // |H| for the series-L shunt-C loaded by R.
@@ -478,13 +478,15 @@
          { R: RL * 2, c: 'rgba(251,113,133,0.8)', n: (RL * 2) + ' Ω' }].forEach(function (ld, i) {
             ctx.strokeStyle = ld.c;
             ctx.lineWidth = i === 1 ? 2.6 : 1.6;
+            AD.clipTo(ctx, ml, mt, pw, ph);
             ctx.beginPath();
             for (var k = 0; k <= 300; k++) {
                 var f = Math.pow(10, Math.log10(fLo) + (k / 300) * (Math.log10(fHi) - Math.log10(fLo)));
-                var y = Math.max(dbMin, mag(f, ld.R));
+                var y = mag(f, ld.R);
                 if (k === 0) ctx.moveTo(X(f), Y(y)); else ctx.lineTo(X(f), Y(y));
             }
             ctx.stroke();
+            ctx.restore();
             // Legend low on the left, where every trace is still flat at 0 dB
             // and there is nothing to sit on top of. Putting it at the top
             // collides with both the 0 dB axis label and the traces themselves.
@@ -497,24 +499,19 @@
 
         // Audio band, the corner, and the carrier.
         ctx.fillStyle = 'rgba(52,211,153,0.07)';
-        ctx.fillRect(X(20), mt, X(20000) - X(20), ph);
+        ctx.fillRect(X(fLo), mt, X(20000) - X(fLo), ph);
         [[fc, 'rgba(251,191,36,0.8)', 'fc'], [fsw, 'rgba(167,139,250,0.9)', 'carrier']]
             .forEach(function (m) {
                 ctx.strokeStyle = m[1]; ctx.setLineDash([4, 4]); ctx.lineWidth = 1.2;
                 ctx.beginPath(); ctx.moveTo(X(m[0]), mt); ctx.lineTo(X(m[0]), mt + ph); ctx.stroke();
                 ctx.setLineDash([]);
                 ctx.fillStyle = m[1]; ctx.textAlign = 'center';
-                ctx.fillText(m[2], X(m[0]), mt + ph + 16);
+                ctx.fillText(m[2], X(m[0]), mt - 8);
             });
 
         ctx.textAlign = 'center';
         ctx.fillStyle = 'rgba(52,211,153,0.7)';
-        ctx.fillText('audio', X(1500), mt + ph + 16);
-        ctx.fillStyle = 'rgba(255,255,255,0.5)';
-        ctx.fillText('frequency →', ml + pw / 2, h - 8);
-        ctx.textAlign = 'right';
-        ctx.fillText('0 dB', ml - 6, Y(0) + 4);
-        ctx.fillText(dbMin + ' dB', ml - 6, Y(dbMin) + 4);
+        ctx.fillText('audio', X(1500), mt - 8);
 
         var verdict;
         if (att < 30) {

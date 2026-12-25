@@ -17,7 +17,7 @@
         </div>
 
         <div class="notice">
-            Series resonance (fs) occurs where the motional L and C resonate. Parallel resonance (fp) is slightly higher, where the crystal looks inductive. Most oscillators use parallel mode with external load capacitors.
+            The vibrating quartz behaves like a coil in series with a very small capacitor. They are called the motional L and C. They resonate at the series resonance (fs). The parallel resonance (fp) is slightly higher. Between the two the crystal looks inductive. Most oscillators run there, with external load capacitors.
         </div>
     </div>
 
@@ -64,10 +64,13 @@
                 <div class="v mono" id="xtal-fop">—</div>
             </div>
             <div class="box">
-                <div class="k">Pulling Range</div>
+                <div class="k">Operating frequency above f<sub>s</sub></div>
                 <div class="v mono" id="xtal-pull">—</div>
             </div>
         </div>
+        <p class="fig-note">Where the reactance is above zero, between f<sub>s</sub> and f<sub>p</sub>, the crystal acts as an inductor. Everywhere else it acts as a capacitor.</p>
+        <p class="fig-note">This model has no losses and takes 20&nbsp;fF for the motional C. The frequency you enter is the series resonance.</p>
+        <p class="fig-note">The frequency printed on a crystal for parallel resonance holds for the load capacitance in its data sheet. With more capacitance in your circuit the oscillator runs slower than printed, and with less it runs faster.</p>
     </div>
 
     <div class="card">
@@ -221,105 +224,64 @@
         const fp = fs * Math.sqrt(1 + Cm / C0);
 
         // Operating frequency with load capacitance (parallel mode)
-        const Ctotal = (CL * C0) / (CL + C0);
         const fop = mode === 'parallel'
             ? fs * (1 + Cm / (2 * (C0 + CL)))
             : fs;
 
-        // Pulling range
-        const pullPpm = (Cm / (2 * (C0 + CL))) * 1e6;
-
         document.getElementById('xtal-fs').textContent = AD.fmtUnit(fs, 'Hz');
         document.getElementById('xtal-fp').textContent = AD.fmtUnit(fp, 'Hz');
         document.getElementById('xtal-fop').textContent = AD.fmtUnit(fop, 'Hz');
-        document.getElementById('xtal-pull').textContent = '±' + pullPpm.toFixed(0) + ' ppm';
+        document.getElementById('xtal-pull').textContent = (mode === 'parallel' ? '+' : '') + ((fop / fs - 1) * 1e6).toFixed(0) + ' ppm';
 
-        plotCrystalImpedance(fs, fp, C0, mode);
+        plotReactance(fs, fp, fop, C0, Cm);
     }
 
-    function plotCrystalImpedance(fs, fp, C0, mode) {
-        const w = canvas.width;
-        const h = canvas.height;
+    function plotReactance(fs, fp, fop, C0, Cm) {
+        // A lossless crystal: the motional L and C in series, with C0 across both.
+        const reactance = f => {
+            const arm = ((f / fs) ** 2 - 1) / (2 * Math.PI * f * Cm), shunt = -1 / (2 * Math.PI * f * C0);
+            return arm * shunt / (arm + shunt);
+        };
+        const span = fp - fs, top = Math.max(3 / (2 * Math.PI * fs * C0), 1.2 * reactance(fop));
+        const area = AD.drawAxes(ctx, canvas.width, canvas.height, { xMin: -span / 2, xMax: 2 * span, xLabel: 'Frequency above series resonance', xUnit: 'Hz', yMin: -top, yMax: top, yLabel: 'Reactance', yUnit: 'Ω' });
 
-        AD.drawGrid(ctx, w, h, 10, 8);
-
-        // Plot impedance vs frequency
-        const N = 300;
-        const fMin = fs * 0.99;
-        const fMax = fp * 1.01;
-
-        ctx.save();
+        AD.clipTo(ctx, area.left, area.top, area.width, area.height);
         ctx.strokeStyle = 'rgba(110, 231, 255, 0.9)';
         ctx.lineWidth = 2;
-        ctx.beginPath();
-
-        const midY = h / 2;
-        const scale = (h - 80) / 2;
-
-        for (let i = 0; i < N; i++) {
-            const f = fMin + (i / N) * (fMax - fMin);
-            // Simplified impedance model
-            let Z;
-            if (f < fs) {
-                Z = -1 / (f / fs - 1); // Capacitive
-            } else if (f < fp) {
-                Z = 1 / (1 - fs / f); // Inductive
-            } else {
-                Z = -1 / (f / fp - 1); // Capacitive again
+        // One branch below the parallel resonance and one above it. The reactance jumps there.
+        for (const [from, to] of [[-span / 2, span * (1 - 1e-6)], [span * (1 + 1e-6), 2 * span]]) {
+            ctx.beginPath();
+            for (let i = 0; i <= 600; i++) {
+                const df = from + (to - from) * i / 600, at = area.toCanvas(df, reactance(fs + df));
+                if (i === 0) ctx.moveTo(at.x, at.y);
+                else ctx.lineTo(at.x, at.y);
             }
-
-            // Clamp for display
-            Z = Math.max(-5, Math.min(5, Z / 10));
-
-            const x = 50 + (i / N) * (w - 100);
-            const y = midY - Z * scale;
-
-            if (i === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
+            ctx.stroke();
         }
-        ctx.stroke();
-
-        // Draw zero line and resonance markers
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
         ctx.setLineDash([5, 5]);
-        ctx.beginPath();
-        ctx.moveTo(50, midY);
-        ctx.lineTo(w - 50, midY);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        // Resonance markers
-        const fsX = 50 + ((fs - fMin) / (fMax - fMin)) * (w - 100);
-        const fpX = 50 + ((fp - fMin) / (fMax - fMin)) * (w - 100);
-
-        ctx.strokeStyle = 'rgba(52, 211, 153, 0.8)';
-        ctx.beginPath();
-        ctx.moveTo(fsX, 30);
-        ctx.lineTo(fsX, h - 30);
-        ctx.stroke();
-
-        ctx.strokeStyle = 'rgba(251, 191, 36, 0.8)';
-        ctx.beginPath();
-        ctx.moveTo(fpX, 30);
-        ctx.lineTo(fpX, h - 30);
-        ctx.stroke();
-
+        ctx.lineWidth = 1.5;
+        for (const [df, color] of [[0, 'rgba(52, 211, 153, 0.8)'], [span, 'rgba(251, 191, 36, 0.8)']]) {
+            const x = area.toCanvas(df, 0).x;
+            ctx.strokeStyle = color;
+            ctx.beginPath();
+            ctx.moveTo(x, area.top);
+            ctx.lineTo(x, area.top + area.height);
+            ctx.stroke();
+        }
         ctx.restore();
 
-        // Labels
-        ctx.fillStyle = 'white';
+        const point = area.toCanvas(fop - fs, reactance(fop));
+        ctx.fillStyle = '#fb7185';
+        ctx.beginPath();
+        ctx.arc(point.x, point.y, 5, 0, 2 * Math.PI);
+        ctx.fill();
+
         ctx.font = '12px ui-sans-serif';
-        ctx.fillText('Frequency →', w - 100, h - 10);
-        ctx.fillText('Inductive', 10, 40);
-        ctx.fillText('Capacitive', 10, h - 40);
-
-        ctx.fillStyle = 'rgba(52, 211, 153, 0.9)';
-        ctx.fillText('fs', fsX - 10, 20);
-        ctx.fillStyle = 'rgba(251, 191, 36, 0.9)';
-        ctx.fillText('fp', fpX - 10, 20);
-
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
-        ctx.fillText('Operating mode: ' + mode + ' resonance', w - 220, 25);
+        ctx.textAlign = 'left';
+        [['Reactance of the crystal', 'rgba(110, 231, 255, 0.9)'], ['Series resonance fs', 'rgba(52, 211, 153, 0.9)'], ['Parallel resonance fp', 'rgba(251, 191, 36, 0.9)'], ['Operating point', '#fb7185']].forEach(([name, color], i) => {
+            ctx.fillStyle = color;
+            ctx.fillText(name, area.left + 12, area.top + 18 + 16 * i);
+        });
     }
 
     ['xtal-freq', 'xtal-cl', 'xtal-co'].forEach(id => {

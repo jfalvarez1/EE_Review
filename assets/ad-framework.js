@@ -823,6 +823,50 @@ const AD = (() => {
         ctx.restore();
     }
 
+    // Round values from lo to hi for ticks and grid lines, at most `most` steps apart: 1, 2, 2.5 or 5 times a power of ten.
+    // A log axis gets one tick for each decade, or 1, 2 and 5 where it covers less than two decades.
+    function axisTicks(lo, hi, most, log = false) {
+        const out = [], near = 1e-9;
+        // Zero has no place on a log axis, and an axis without a width has no ticks.
+        if (!(hi > lo) || log && !(lo > 0)) return out;
+        if (log) {
+            const steps = Math.log10(hi / lo) < 2 ? [1, 2, 5] : [1];
+            for (let k = Math.floor(Math.log10(lo) + near); k <= Math.log10(hi) + near; k++) {
+                for (const m of steps) {
+                    const v = Number((m * 10 ** k).toPrecision(12));
+                    if (v >= lo * (1 - near) && v <= hi * (1 + near)) out.push(v);
+                }
+            }
+            return out.length > 1 ? out : axisTicks(lo, hi, most);
+        }
+        const raw = (hi - lo) / most, p = 10 ** Math.floor(Math.log10(raw) + near);
+        const step = p * [1, 2, 2.5, 5, 10].find(m => m * p >= raw * (1 - near));
+        for (let k = Math.ceil(lo / step - near); k * step <= hi + step * near; k++) out.push(Number((k * step).toPrecision(12)));
+        return out;
+    }
+
+    const AXIS_PREFIXES = [[1e9, 'G'], [1e6, 'M'], [1e3, 'k'], [1, ''], [1e-3, 'm'], [1e-6, 'µ'], [1e-9, 'n'], [1e-12, 'p']];
+    const axisNumber = v => String(Number(v.toPrecision(4))).replace('-', '−');
+
+    // The ticks of a linear axis share one prefix and the title carries it: "IC (mA)" with 0, 5 and 10.
+    // On a log axis each tick has its own: 1k, 10k, 100k.
+    function axisScale(lo, hi, unit, log = false) {
+        if (log) {
+            return { unit, label: v => { const [f, p] = AXIS_PREFIXES.find(([f]) => v >= f * 0.9999) || [1, '']; return axisNumber(v / f) + p; } };
+        }
+        const top = Math.max(Math.abs(lo), Math.abs(hi)), plain = /^(?:V|A|W|s|Hz|Ω|F|H)$/.test(unit);
+        const [f, p] = plain && AXIS_PREFIXES.find(([f]) => top >= f * (f === 1 && unit === 'V' ? 0.1 : 1)) || [1, ''];
+        return { unit: p + unit, label: v => axisNumber(v / f) };
+    }
+
+    // Everything drawn until the next restore() stays inside this rectangle. A curve that leaves it is cut off there.
+    function clipTo(ctx, x, y, w, h) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x, y, w, h);
+        ctx.clip();
+    }
+
     /**
      * Draw labeled axes with timing marks and units
      * @param {CanvasRenderingContext2D} ctx - Canvas context
@@ -842,8 +886,17 @@ const AD = (() => {
             yUnit = 'V',
             xDivs = 10,
             yDivs = 8,
+            xLog = false,
+            yLog = false,
             margin = { left: 60, right: 20, top: 20, bottom: 35 }
         } = options;
+        // The values of the grid lines and numbers. A lesson can name its own.
+        const xAt = options.xTicks || axisTicks(xMin, xMax, Math.max(4, Math.round(xDivs * 0.75)), xLog);
+        const yAt = options.yTicks || axisTicks(yMin, yMax, Math.max(4, Math.round(yDivs * 0.75)), yLog);
+        const xScale = axisScale(xMin, xMax, xUnit, xLog), yScale = axisScale(yMin, yMax, yUnit, yLog);
+        const share = (v, lo, hi, log) => log ? Math.log10(v / lo) / Math.log10(hi / lo) : (v - lo) / (hi - lo);
+        const toX = v => margin.left + share(v, xMin, xMax, xLog) * plotW;
+        const toY = v => margin.top + (1 - share(v, yMin, yMax, yLog)) * plotH;
 
         const plotW = w - margin.left - margin.right;
         const plotH = h - margin.top - margin.bottom;
@@ -860,8 +913,8 @@ const AD = (() => {
         ctx.lineWidth = 1;
 
         // Vertical grid lines
-        for (let i = 0; i <= xDivs; i++) {
-            const x = margin.left + (i / xDivs) * plotW;
+        for (const v of xAt) {
+            const x = toX(v);
             ctx.beginPath();
             ctx.moveTo(x, margin.top);
             ctx.lineTo(x, h - margin.bottom);
@@ -869,8 +922,8 @@ const AD = (() => {
         }
 
         // Horizontal grid lines
-        for (let j = 0; j <= yDivs; j++) {
-            const y = margin.top + (j / yDivs) * plotH;
+        for (const v of yAt) {
+            const y = toY(v);
             ctx.beginPath();
             ctx.moveTo(margin.left, y);
             ctx.lineTo(w - margin.right, y);
@@ -895,7 +948,7 @@ const AD = (() => {
 
         // Zero line if in range
         if (yMin < 0 && yMax > 0) {
-            const y0 = margin.top + ((yMax - 0) / (yMax - yMin)) * plotH;
+            const y0 = toY(0);
             ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
             ctx.beginPath();
             ctx.moveTo(margin.left, y0);
@@ -908,13 +961,10 @@ const AD = (() => {
         ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
 
         // X-axis ticks and labels
-        for (let i = 0; i <= xDivs; i += 2) {
-            const x = margin.left + (i / xDivs) * plotW;
-            const val = xMin + (i / xDivs) * (xMax - xMin);
-            const label = fmtUnit(val, xUnit, 2);
-
+        for (const v of xAt) {
+            const x = toX(v);
             ctx.textAlign = 'center';
-            ctx.fillText(label, x, h - margin.bottom + 15);
+            ctx.fillText(xScale.label(v), x, h - margin.bottom + 15);
 
             // Tick mark
             ctx.beginPath();
@@ -924,13 +974,10 @@ const AD = (() => {
         }
 
         // Y-axis ticks and labels
-        for (let j = 0; j <= yDivs; j += 2) {
-            const y = margin.top + (j / yDivs) * plotH;
-            const val = yMax - (j / yDivs) * (yMax - yMin);
-            const label = fmtUnit(val, yUnit, 2);
-
+        for (const v of yAt) {
+            const y = toY(v);
             ctx.textAlign = 'right';
-            ctx.fillText(label, margin.left - 8, y + 4);
+            ctx.fillText(yScale.label(v), margin.left - 8, y + 4);
 
             // Tick mark
             ctx.beginPath();
@@ -945,14 +992,15 @@ const AD = (() => {
 
         // X-axis title
         ctx.textAlign = 'center';
-        ctx.fillText(xLabel + ' (' + xUnit + ')', margin.left + plotW / 2, h - 5);
+        const named = (label, unit) => unit ? label + ' (' + unit + ')' : label;
+        ctx.fillText(named(xLabel, xScale.unit), margin.left + plotW / 2, h - 5);
 
         // Y-axis title (rotated)
         ctx.save();
         ctx.translate(15, margin.top + plotH / 2);
         ctx.rotate(-Math.PI / 2);
         ctx.textAlign = 'center';
-        ctx.fillText(yLabel + ' (' + yUnit + ')', 0, 0);
+        ctx.fillText(named(yLabel, yScale.unit), 0, 0);
         ctx.restore();
 
         ctx.restore();
@@ -965,10 +1013,7 @@ const AD = (() => {
             height: plotH,
             xMin, xMax, yMin, yMax,
             // Helper to convert data coordinates to canvas coordinates
-            toCanvas: (x, y) => ({
-                x: margin.left + ((x - xMin) / (xMax - xMin)) * plotW,
-                y: margin.top + ((yMax - y) / (yMax - yMin)) * plotH
-            })
+            toCanvas: (x, y) => ({ x: toX(x), y: toY(y) })
         };
     }
 
@@ -1679,6 +1724,9 @@ const AD = (() => {
         // Plotting
         drawGrid,
         drawAxes,
+        axisTicks,
+        axisScale,
+        clipTo,
         plotData,
         drawLegend,
         drawLegendBox,

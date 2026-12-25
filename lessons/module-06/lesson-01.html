@@ -140,7 +140,7 @@
                 <div class="v mono" id="iv-region">—</div>
             </div>
         </div>
-        <p class="caption">Left to right is VDS, from 0 to 10 V. Bottom to top is ID. The dot marks VGS = 5 V at the VDS you set. The dashed line is the boundary VDS = VGS − Vth. Triode is to its left and saturation is to its right. The saturation lines are flat because this model leaves out the small rise with VDS that a real MOSFET shows.</p>
+        <p class="caption">The dot marks VGS = 5 V at the VDS you set. Triode is to the left of the dashed line and saturation is to its right. The saturation lines are flat because this model leaves out the small rise with VDS that a real MOSFET shows.</p>
     </div>
 
     <div class="card">
@@ -482,37 +482,29 @@
             document.getElementById('iv-vds-val').textContent = vds.toFixed(1) + 'V';
 
             const w = canvas.width, h = canvas.height;
-            const margin = 50;
-
-            AD.drawGrid(ctx, w, h, { divisions: 10 });
-            ctx.save();
-            ctx.globalCompositeOperation = 'destination-over';
-            ctx.fillStyle = '#0d1117';
-            ctx.fillRect(0, 0, w, h);
-            ctx.restore();
-
             const vdsMax = 10;
             const vgsValues = [3, 4, 5, 6, 7];
             const idMax = k * Math.pow(vgsValues[vgsValues.length - 1] - vth, 2) * 1.2;
-
-            const plotW = w - 2 * margin;
-            const plotH = h - 2 * margin;
+            const axes = AD.drawAxes(ctx, w, h, {
+                xMin: 0, xMax: vdsMax, yMin: 0, yMax: idMax,
+                xLabel: 'VDS', yLabel: 'ID', xUnit: 'V', yUnit: 'A', xDivs: 5, yDivs: 6
+            });
 
             // Draw saturation boundary (VDS = VGS - Vth)
             ctx.strokeStyle = 'rgba(255, 200, 0, 0.5)';
             ctx.setLineDash([5, 5]);
             ctx.lineWidth = 1;
             ctx.beginPath();
-            for (let vgsB = vth; vgsB <= vgsValues[vgsValues.length - 1]; vgsB += 0.1) {
-                const vov = vgsB - vth;
-                const idSat = k * vov * vov;
-                const x = margin + (vov / vdsMax) * plotW;
-                const y = h - margin - (idSat / idMax) * plotH;
-                if (vgsB === vth) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
+            for (let vov = 0; vov <= vgsValues[vgsValues.length - 1] - vth + 1e-9; vov += 0.05) {
+                const p = axes.toCanvas(vov, k * vov * vov);
+                if (vov === 0) ctx.moveTo(p.x, p.y);
+                else ctx.lineTo(p.x, p.y);
             }
             ctx.stroke();
             ctx.setLineDash([]);
+            ctx.fillStyle = 'rgba(255, 200, 0, 0.8)';
+            ctx.font = '11px monospace';
+            ctx.fillText('Dashed: saturation starts at VDS = VGS − Vth', axes.left + 10, axes.top + 15);
 
             // Draw I-V curves for each VGS
             const colors = [
@@ -541,17 +533,16 @@
                         id = k * vov * vov;
                     }
 
-                    const x = margin + (v / vdsMax) * plotW;
-                    const y = h - margin - (id / idMax) * plotH;
-                    if (v === 0) ctx.moveTo(x, y);
-                    else ctx.lineTo(x, y);
+                    const p = axes.toCanvas(v, id);
+                    if (v === 0) ctx.moveTo(p.x, p.y);
+                    else ctx.lineTo(p.x, p.y);
                 }
                 ctx.stroke();
 
                 // Label
                 ctx.fillStyle = colors[idx];
                 ctx.font = '11px monospace';
-                ctx.fillText('VGS=' + vgs + 'V', w - margin - 60, margin + 15 + idx * 15);
+                ctx.fillText('VGS=' + vgs + 'V', w - 110, axes.top + 15 + idx * 15);
             });
 
             // Operating point for VGS = 5V
@@ -567,26 +558,16 @@
                 regionText = 'Saturation';
             }
 
-            const opX = margin + (vds / vdsMax) * plotW;
-            const opY = h - margin - (idOp / idMax) * plotH;
-
+            const op = axes.toCanvas(vds, idOp);
             ctx.fillStyle = 'rgba(251, 113, 133, 0.95)';
             ctx.beginPath();
-            ctx.arc(opX, opY, 8, 0, 2 * Math.PI);
+            ctx.arc(op.x, op.y, 6, 0, 2 * Math.PI);
             ctx.fill();
 
             // Update displays
             document.getElementById('iv-op').textContent = 'VGS=5V, VDS=' + vds.toFixed(1) + 'V, ID=' + AD.fmtUnit(idOp, 'A');
             document.getElementById('iv-region').textContent = regionText;
             document.getElementById('iv-region').style.color = regionText === 'Saturation' ? 'var(--ok)' : 'rgba(251, 146, 60, 0.9)';
-
-            // Axis labels
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
-            ctx.font = '11px monospace';
-            ctx.fillText('VDS (V)', w / 2 - 20, h - 10);
-            ctx.fillText('ID, top line at ' + AD.fmtUnit(idMax / 1.2, 'A', 1), margin - 40, margin - 10);
-            ctx.fillText('0', margin - 10, h - margin + 15);
-            ctx.fillText(vdsMax + 'V', w - margin - 15, h - margin + 15);
         }
 
         document.getElementById('iv-vds').addEventListener('input', updateIV);

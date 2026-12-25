@@ -54,7 +54,7 @@
         <div class="canvas-wrap">
             <canvas id="filt-canvas" width="980" height="320"></canvas>
         </div>
-        <p class="fig-note">One box is half a decade wide and 10&nbsp;dB high. The white dashed line is at −3&nbsp;dB, and the orange one is at the cutoff frequency.</p>
+        <p class="fig-note">The white dashed line is at −3&nbsp;dB, and the orange one is at the cutoff frequency.</p>
 
         <div class="kv">
             <div class="box">
@@ -308,14 +308,14 @@
         const ctx = canvas.getContext('2d');
         const w = canvas.width, h = canvas.height;
 
-        AD.drawGrid(ctx, w, h, 10, 5);
-
         const leftMargin = 60, rightMargin = 120, topMargin = 20, bottomMargin = 30;
         const plotW = w - leftMargin - rightMargin;
         const plotH = h - topMargin - bottomMargin;
 
         // Time axis: 0 to 8, in units of 1/(2 pi fc)
         const N = 200, tEnd = 8, top = 1.5;
+        AD.drawAxes(ctx, w, h, { xMin: 0, xMax: tEnd, xLabel: 'Time in units of 1/(2πfc)', xUnit: '', yMin: 0, yMax: top, yLabel: 'Output ÷ final value', yUnit: '', yDivs: 5,
+            margin: { left: leftMargin, right: rightMargin, top: topMargin, bottom: bottomMargin } });
 
         // Step responses for 2nd order filters
         const responses = [
@@ -372,15 +372,13 @@
             ctx.restore();
         });
 
-        // Input step (dashed)
+        // The input is at its final value from the start of the plot.
         ctx.save();
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
         ctx.setLineDash([4, 4]);
         ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.moveTo(leftMargin, topMargin + plotH);
-        ctx.lineTo(leftMargin + 5, topMargin + plotH);
-        ctx.lineTo(leftMargin + 5, topMargin + plotH * (1 - 1 / top));
+        ctx.moveTo(leftMargin, topMargin + plotH * (1 - 1 / top));
         ctx.lineTo(leftMargin + plotW, topMargin + plotH * (1 - 1 / top));
         ctx.stroke();
         ctx.restore();
@@ -397,15 +395,7 @@
             ctx.textAlign = 'left';
             ctx.fillText(resp.name, lx + 20, ly);
         });
-        ctx.restore();
-
-        // Axis labels
-        ctx.save();
-        ctx.fillStyle = 'rgba(255,255,255,0.6)';
-        ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('Time × 2πfc', leftMargin + plotW / 2, h - 5);
-        ctx.fillText('Step Response: Overshoot comparison', leftMargin + plotW / 2, 15);
+        ctx.fillText('Dashed: input step', w - rightMargin + 30, topMargin + 25 + responses.length * 20);
         ctx.restore();
     })();
 
@@ -415,7 +405,7 @@
     function update() {
         const type = document.getElementById('filt-type').value;
         const order = parseInt(document.getElementById('filt-order').value);
-        const fc = AD.num('filt-fc');
+        const fc = AD.num('filt-fc', 1000);
         const mode = document.getElementById('filt-mode').value;
 
         const rolloff = order * 6;
@@ -442,13 +432,12 @@
     }
 
     function plotFilter(type, order, fc, mode) {
-        const w = canvas.width;
-        const h = canvas.height;
-
-        AD.drawGrid(ctx, w, h, 8, 7, undefined, false); // half a decade and 10 dB per box
-
         const fMin = fc / 100;
         const fMax = fc * 100;
+        const area = AD.drawAxes(ctx, canvas.width, canvas.height, { xMin: fMin, xMax: fMax, xLog: true, xLabel: 'Frequency', xUnit: 'Hz', yMin: -60, yMax: 10, yLabel: 'Gain', yUnit: 'dB' });
+        const w = area.width, h = area.height; // from here on (0, 0) is the corner of the plot
+        AD.clipTo(ctx, area.left, area.top, w, h);
+        ctx.translate(area.left, area.top);
         const logMin = Math.log10(fMin);
         const logMax = Math.log10(fMax);
         const dbMin = -60;
@@ -483,9 +472,8 @@
             const x = (logF - logMin) / (logMax - logMin) * w;
             const y = h - (db - dbMin) / (dbMax - dbMin) * h;
 
-            if (db < dbMin) { drawing = false; continue; } // below the plot
-            if (drawing) ctx.lineTo(x, Math.max(0, y));
-            else ctx.moveTo(x, Math.max(0, y));
+            if (drawing) ctx.lineTo(x, y);
+            else ctx.moveTo(x, y);
             drawing = true;
         }
         ctx.stroke();
@@ -520,7 +508,6 @@
         ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
         ctx.font = '12px ui-sans-serif, system-ui, sans-serif';
         ctx.fillText(`fc = ${AD.fmtUnit(fc, 'Hz')}  |  Order: ${order}  |  Rolloff: ${order * 20}dB/dec`, 10, 18);
-        ctx.fillText('Frequency (log scale)  |  -60dB to +10dB', 10, 36);
         ctx.restore();
     }
 

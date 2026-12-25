@@ -470,30 +470,29 @@
         var ml = 68, mr = 150, mt = 34, mb = 46;
         var pw = w - ml - mr, ph = hgt - mt - mb;
 
-        AD.drawGrid(ctx, w, hgt, 10, 8);
-
         var fLo = 1e5, fHi = 1e10;
         var zLo = 1e-3, zHi = 1e2;
+        AD.drawAxes(ctx, w, hgt, { xMin: fLo, xMax: fHi, xLog: true, xLabel: 'Frequency', xUnit: 'Hz', yMin: zLo, yMax: zHi, yLog: true, yLabel: 'Impedance |Z|', yUnit: 'Ω',
+            margin: { left: ml, right: mr, top: mt, bottom: mb } });
         var X = function (f) {
             return ml + (Math.log10(f) - Math.log10(fLo)) /
                         (Math.log10(fHi) - Math.log10(fLo)) * pw;
         };
         var Y = function (z) {
-            var zc = Math.max(zLo, Math.min(zHi, z));
-            return mt + ph - (Math.log10(zc) - Math.log10(zLo)) /
+            return mt + ph - (Math.log10(z) - Math.log10(zLo)) /
                              (Math.log10(zHi) - Math.log10(zLo)) * ph;
         };
 
         function plotZ(L, colour, width) {
-            ctx.save();
+            AD.clipTo(ctx, ml, mt, pw, ph);
             ctx.strokeStyle = colour;
             ctx.lineWidth = width;
             ctx.beginPath();
             for (var i = 0; i <= 400; i++) {
                 var f = Math.pow(10, Math.log10(fLo) +
                         (Math.log10(fHi) - Math.log10(fLo)) * i / 400);
-                var z = Math.abs(2 * Math.PI * f * L - 1 / (2 * Math.PI * f * C));
-                z = Math.max(z, 0.003);        // a little ESR so the notch is finite
+                // 3 mΩ of ESR gives the notch a bottom.
+                var z = Math.hypot(0.003, 2 * Math.PI * f * L - 1 / (2 * Math.PI * f * C));
                 if (i === 0) ctx.moveTo(X(f), Y(z)); else ctx.lineTo(X(f), Y(z));
             }
             ctx.stroke();
@@ -513,24 +512,14 @@
         });
 
         ctx.save();
-        ctx.fillStyle = TEK.text;
         ctx.font = '11px monospace';
-        ctx.textAlign = 'right';
-        [1e-3, 1e-2, 1e-1, 1, 10, 100].forEach(function (z) {
-            ctx.fillText(AD.fmtUnit(z, 'Ω'), ml - 6, Y(z) + 4);
-        });
-        ctx.textAlign = 'center';
-        [1e5, 1e6, 1e7, 1e8, 1e9, 1e10].forEach(function (f) {
-            ctx.fillText(AD.fmtUnit(f, 'Hz'), X(f), mt + ph + 18);
-        });
-        ctx.fillText('frequency', ml + pw / 2, hgt - 10);
         ctx.textAlign = 'left';
-        ctx.fillText('|Z|', ml - 60, mt - 12);
         ctx.fillStyle = TEK.ch1; ctx.fillText('your decoupling', ml + pw + 8, mt + 14);
         ctx.fillStyle = TEK.ideal; ctx.fillText('best achievable', ml + pw + 8, mt + 30);
         ctx.fillStyle = TEK.text;
-        ctx.fillText('capacitive ←', ml + pw + 8, mt + 56);
-        ctx.fillText('→ inductive', ml + pw + 8, mt + 70);
+        ctx.fillText('Left of the dip: capacitive', ml + pw + 8, mt + 56);
+        ctx.fillText('Right of the dip: inductive', ml + pw + 8, mt + 70);
+        ctx.fillStyle = TEK.ch3; ctx.fillText('Dashed: 100 MHz and 500 MHz', ml + pw + 8, mt + 86);
         ctx.restore();
 
         // ---- verdict ------------------------------------------------------

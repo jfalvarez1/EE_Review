@@ -37,7 +37,7 @@
 
     <div class="card">
         <h3>Interactive: Voltage Transfer Characteristic (VTC)</h3>
-        <p>This uses a simplified conductance-divider model (good for intuition, not for sign-off).</p>
+        <p>Both transistors follow the square law of <a href="#module-6/lesson-2">Lesson 6-2</a>. Their current also grows by 5% for each volt of V<sub>DS</sub>.</p>
 
         <div class="controls">
             <div class="c3">
@@ -81,13 +81,14 @@
                 <div class="v mono" id="m5l10-state">-</div>
             </div>
             <div class="box">
-                <div class="k">Vm (rough)</div>
+                <div class="k">V<sub>m</sub></div>
                 <div class="v mono" id="m5l10-vm">-</div>
             </div>
         </div>
-        <p>Vm is the switching point. In this sketch it is the input at which both transistors conduct equally well, so the output is half of V<sub>DD</sub>.</p>
-        <p>The sketch lets the current grow in proportion to the overdrive voltage, the gate voltage above the threshold. A long-channel MOSFET follows the square law of <a href="#module-6/lesson-2">Lesson 6-2</a>. Then the square root of K<sub>n</sub>/K<sub>p</sub> counts, not K<sub>n</sub>/K<sub>p</sub> itself.</p>
-        <p>Set V<sub>DD</sub> to 3.3 V, both thresholds to 0.7 V and K<sub>n</sub>/K<sub>p</sub> to 4. The sketch gives 1.08 V. The square law gives 1.33 V.</p>
+        <p>V<sub>m</sub> is the switching point, where the output voltage equals the input voltage. K is the strength of a transistor, K<sub>n</sub> for the NMOS and K<sub>p</sub> for the PMOS. With equal thresholds and K<sub>n</sub> = K<sub>p</sub>, V<sub>m</sub> is half of V<sub>DD</sub>.</p>
+        <p>Move V<sub>in</sub> from 1.6&nbsp;V to 1.7&nbsp;V. The output falls from 2.64&nbsp;V to 0.66&nbsp;V. Far from V<sub>m</sub> the curve is flat. An input of 1.0&nbsp;V still gives 3.27&nbsp;V at the output.</p>
+        <p>Set K<sub>n</sub>/K<sub>p</sub> to 4. The stronger NMOS moves V<sub>m</sub> from 1.65&nbsp;V down to 1.34&nbsp;V. At V<sub>m</sub> both transistors carry the same current, and it grows with the square of the gate voltage above the threshold. So the PMOS needs about √4&nbsp;=&nbsp;2 times as much voltage above its threshold as the NMOS, 1.26&nbsp;V against 0.64&nbsp;V.</p>
+        <p>If the two thresholds add up to more than V<sub>DD</sub>, there is a range of inputs where both transistors are off. The curve has a gap there, because nothing holds the output.</p>
     </div>
 
         <div class="card">
@@ -164,22 +165,29 @@
     const ctx = canvas.getContext('2d');
     const TEK = AD.TEK_COLORS || { ch1: '#FFFF00', ch2: '#00FFFF' };
 
-    // Simple conductance model:
-    //  Gn ~ Kn*(Vin-Vthn) for Vin>Vthn
-    //  Gp ~ Kp*(VDD-Vin-|Vthp|) for Vin<VDD-|Vthp|
+    // Square law. In saturation and below it the current also grows by 5% per volt of VDS.
+    const current = (k, vov, vds) => vov <= 0 ? 0 : k * (vds < vov ? vov * vds - vds * vds / 2 : vov * vov / 2) * (1 + 0.05 * vds);
+
+    // The output settles where both transistors carry the same current. NaN if both are off.
     function voutForVin(vin, vdd, vthn, vthpAbs, knOverKp) {
-        const gn = Math.max(vin - vthn, 0) * knOverKp;
-        const gp = Math.max((vdd - vin) - vthpAbs, 0);
-        const denom = gn + gp;
-        if (denom <= 1e-12) return (vin < vdd / 2) ? vdd : 0;
-        return vdd * (gp / denom);
+        if (vin <= vthn && vdd - vin <= vthpAbs) return NaN;
+        let lo = 0, hi = vdd;
+        for (let i = 0; i < 50; i++) {
+            const v = (lo + hi) / 2;
+            if (current(knOverKp, vin - vthn, v) < current(1, vdd - vin - vthpAbs, vdd - v)) lo = v; else hi = v;
+        }
+        return (lo + hi) / 2;
     }
 
-    function estimateVm(vdd, vthn, vthpAbs, knOverKp) {
-        // Solve Kn(Vm-Vthn) = Kp(VDD-Vm-Vthp) in this simplified linear-overdrive model.
-        const num = knOverKp * vthn + (vdd - vthpAbs);
-        const den = knOverKp + 1;
-        return num / Math.max(den, 1e-9);
+    // The input that gives an equal output. NaN if both transistors are off there.
+    function findVm(vdd, vthn, vthpAbs, knOverKp) {
+        if (vthn + vthpAbs >= vdd) return NaN;
+        let lo = vthn, hi = vdd - vthpAbs;
+        for (let i = 0; i < 50; i++) {
+            const v = (lo + hi) / 2;
+            if (voutForVin(v, vdd, vthn, vthpAbs, knOverKp) > v) lo = v; else hi = v;
+        }
+        return (lo + hi) / 2;
     }
 
     function draw() {
@@ -197,15 +205,18 @@
         document.getElementById('m5l10-ratio-val').textContent = knOverKp.toFixed(1);
         document.getElementById('m5l10-vin-val').textContent = vin.toFixed(2) + ' V';
 
-        const vm = estimateVm(vdd, vthn, vthpAbs, knOverKp);
+        const vm = findVm(vdd, vthn, vthpAbs, knOverKp);
 
-        const n = 200;
-        const xData = [];
-        const yData = [];
+        // One list of points for each unbroken piece of the curve
+        const n = 800, pieces = [];
+        let open = false;
         for (let i = 0; i <= n; i++) {
-            const x = (i / n) * vdd;
-            xData.push(x);
-            yData.push(voutForVin(x, vdd, vthn, vthpAbs, knOverKp));
+            const x = (i / n) * vdd, y = voutForVin(x, vdd, vthn, vthpAbs, knOverKp);
+            if (Number.isNaN(y)) { open = false; continue; }
+            if (!open) pieces.push([[], []]);
+            open = true;
+            pieces[pieces.length - 1][0].push(x);
+            pieces[pieces.length - 1][1].push(y);
         }
 
         AD.drawGrid(ctx, canvas.width, canvas.height, 10, 8);
@@ -216,31 +227,38 @@
             yLabel: 'Vout', yUnit: 'V'
         });
 
-        AD.plotData(ctx, axes, xData, yData, { color: TEK.ch1, lineWidth: 2 });
+        pieces.forEach(([xs, ys]) => AD.plotData(ctx, axes, xs, ys, { color: TEK.ch1, lineWidth: 2 }));
 
         const vout = voutForVin(vin, vdd, vthn, vthpAbs, knOverKp);
 
         // Marker at selected Vin
-        const p = axes.toCanvas(vin, vout);
-        ctx.fillStyle = TEK.ch2;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 5, 0, 2 * Math.PI);
-        ctx.fill();
+        const off = Number.isNaN(vout);
+        if (!off) {
+            const p = axes.toCanvas(vin, vout);
+            ctx.fillStyle = TEK.ch2;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 5, 0, 2 * Math.PI);
+            ctx.fill();
+        }
 
-        // Vm vertical line (rough)
-        const pm = axes.toCanvas(vm, 0);
-        const pmTop = axes.toCanvas(vm, vdd);
+        // Dashed line where the output equals the input. It crosses the curve at Vm.
+        const from = axes.toCanvas(0, 0), to = axes.toCanvas(vdd, vdd);
         ctx.strokeStyle = 'rgba(159,176,192,0.6)';
         ctx.lineWidth = 1;
+        ctx.setLineDash([5, 5]);
         ctx.beginPath();
-        ctx.moveTo(pm.x, pmTop.y);
-        ctx.lineTo(pm.x, pm.y);
+        ctx.moveTo(from.x, from.y);
+        ctx.lineTo(to.x, to.y);
         ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.font = '11px monospace';
+        ctx.fillStyle = '#9fb0c0';
+        ctx.fillText(isFinite(vm) ? 'Dashed: Vout = Vin. It crosses the curve at Vm' : 'Dashed: Vout = Vin. It passes through the gap, so there is no Vm', axes.left + 12, axes.top + 16);
 
-        document.getElementById('m5l10-vout').textContent = vout.toFixed(3) + ' V';
-        document.getElementById('m5l10-vm').textContent = vm.toFixed(3) + ' V';
+        document.getElementById('m5l10-vout').textContent = off ? 'not held' : vout.toFixed(3) + ' V';
+        document.getElementById('m5l10-vm').textContent = Number.isNaN(vm) ? 'none' : vm.toFixed(3) + ' V';
 
-        const state = (vout > 0.7 * vdd) ? 'HIGH' : (vout < 0.3 * vdd) ? 'LOW' : 'TRANSITION';
+        const state = off ? 'BOTH OFF' : (vout > 0.7 * vdd) ? 'HIGH' : (vout < 0.3 * vdd) ? 'LOW' : 'TRANSITION';
         document.getElementById('m5l10-state').textContent = state;
     }
 

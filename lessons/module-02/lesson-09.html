@@ -134,6 +134,7 @@
         <div class="canvas-wrap">
             <canvas id="v2i-canvas" width="980" height="280"></canvas>
         </div>
+        <p class="fig-note">The transmitter works while the blue line stays to the right of the red one, up to the largest current. With the starting values it needs 7&nbsp;V at 20&nbsp;mA. R<sub>set</sub> takes 5&nbsp;V of that, 250&nbsp;Ω × 20&nbsp;mA, and the amplifier needs the other 2&nbsp;V. So 17&nbsp;V of the 24&nbsp;V is left for the loop resistance. That is the compliance voltage. Raise the loop resistance above 850&nbsp;Ω and the blue line crosses the red one before 20&nbsp;mA.</p>
 
         <div class="kv">
             <div class="box">
@@ -306,92 +307,53 @@
 
         // Check if loop resistance is within compliance
         const vLoad = imax * rl;
-        const isOk = vLoad < vComp;
+        const isOk = vLoad <= vComp + 1e-9;
         document.getElementById('v2i-status').textContent = isOk ? 'OK' : 'OVERLOAD';
         document.getElementById('v2i-status').style.color = isOk ? 'var(--ok)' : 'var(--bad)';
 
-        plotTransfer(vmin, vmax, imin, imax, rl, vComp, vloop);
+        plotTransfer(vmin, vmax, rset, rl, vloop - vComp, vloop);
     }
 
-    function plotTransfer(vmin, vmax, imin, imax, rl, vComp, vloop) {
-        const w = canvas.width;
-        const h = canvas.height;
+    // Left: the output current for each input voltage. Right: the voltage that the loop resistance leaves
+    // for the transmitter at each current, and the voltage that the transmitter needs.
+    function plotTransfer(vmin, vmax, rset, rl, vNeeds, vloop) {
+        const w = canvas.width, h = canvas.height, half = w / 2;
+        const top = Math.max(0.025, 1.25 * vmax / rset), current = { yMin: 0, yMax: top, yDivs: 5, yLabel: 'Output current', yUnit: 'A' };
+        const margin = { left: 55, right: 15, top: 30, bottom: 40 };
+        const line = (axes, from, to, color, dash = []) => {
+            const a = axes.toCanvas(...from), b = axes.toCanvas(...to);
+            AD.clipTo(ctx, axes.left, axes.top, axes.width, axes.height);
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2;
+            ctx.setLineDash(dash);
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.stroke();
+            ctx.restore();
+        };
+        const name = (text, color, axes, row) => {
+            ctx.fillStyle = color;
+            ctx.font = '12px ui-sans-serif, system-ui, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText(text, axes.left + 10, axes.top + 14 + 16 * row);
+        };
+        const GREEN = 'rgba(52, 211, 153, 0.9)', BLUE = 'rgba(110, 231, 255, 0.9)', ORANGE = 'rgba(251, 146, 60, 0.9)', RED = 'rgba(251, 113, 133, 0.9)';
 
-        AD.drawGrid(ctx, w, h, 10, 8);
-
-        // Left plot: Vin vs Iout
-        const plotW = w / 2 - 50;
+        ctx.clearRect(0, 0, w, h);
+        const input = AD.drawAxes(ctx, half, h, { xMin: Math.min(0, vmin), xMax: vmax, xDivs: 5, xLabel: 'Input voltage', xUnit: 'V', ...current, margin });
+        for (const mA of [4, 20]) line(input, [input.xMin, mA / 1000], [vmax, mA / 1000], ORANGE, [5, 5]);
+        line(input, [vmin, vmin / rset], [vmax, vmax / rset], GREEN);
+        name('Output current', GREEN, input, 0);
+        name('Dashed: 4 mA and 20 mA', ORANGE, input, 1);
 
         ctx.save();
-        ctx.strokeStyle = 'rgba(52, 211, 153, 0.9)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-
-        for (let i = 0; i < plotW; i++) {
-            const vin = vmin + (i / plotW) * (vmax - vmin);
-            const iout = vin / 250; // Using Rset
-
-            const x = 50 + i;
-            const y = h - 30 - (iout / 0.025) * (h - 60); // Scale to 25mA max
-
-            if (i === 0) ctx.moveTo(x, Math.max(30, Math.min(h - 30, y)));
-            else ctx.lineTo(x, Math.max(30, Math.min(h - 30, y)));
-        }
-        ctx.stroke();
-
-        // 4-20mA reference lines
-        ctx.strokeStyle = 'rgba(251, 146, 60, 0.5)';
-        ctx.setLineDash([5, 5]);
-        ctx.beginPath();
-        const y4mA = h - 30 - (0.004 / 0.025) * (h - 60);
-        const y20mA = h - 30 - (0.020 / 0.025) * (h - 60);
-        ctx.moveTo(50, y4mA);
-        ctx.lineTo(50 + plotW, y4mA);
-        ctx.moveTo(50, y20mA);
-        ctx.lineTo(50 + plotW, y20mA);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        // Right plot: Load line
-        const x2 = w / 2 + 50;
-        ctx.strokeStyle = 'rgba(110, 231, 255, 0.8)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-
-        // Load line: V = Vloop - I*RL
-        for (let i = 0; i < plotW; i++) {
-            const iout = (i / plotW) * 0.025; // 0 to 25mA
-            const vout = vloop - iout * rl;
-
-            const x = x2 + (vout / vloop) * plotW;
-            const y = h - 30 - (iout / 0.025) * (h - 60);
-
-            if (i === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-
-        // Compliance limit
-        ctx.strokeStyle = 'rgba(251, 113, 133, 0.6)';
-        ctx.setLineDash([3, 3]);
-        ctx.beginPath();
-        const xComp = x2 + (vComp / vloop) * plotW;
-        ctx.moveTo(xComp, 30);
-        ctx.lineTo(xComp, h - 30);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        // Labels
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
-        ctx.font = '12px ui-sans-serif, system-ui, sans-serif';
-        ctx.fillText('Vin vs Iout', 100, 25);
-        ctx.fillText('Load Line', x2 + 80, 25);
-        ctx.fillStyle = 'rgba(251, 146, 60, 0.9)';
-        ctx.fillText('4mA', 20, y4mA + 4);
-        ctx.fillText('20mA', 15, y20mA + 4);
-        ctx.fillStyle = 'rgba(251, 113, 133, 0.9)';
-        ctx.fillText('Compliance', xComp - 40, 45);
-
+        ctx.translate(half, 0);
+        const loop = AD.drawAxes(ctx, half, h, { xMin: 0, xMax: vloop, xDivs: 6, xLabel: 'Voltage across the transmitter', xUnit: 'V', ...current, margin });
+        line(loop, [vloop, 0], [vloop - top * rl, top], BLUE);
+        line(loop, [vNeeds, 0], [vNeeds, top], RED, [3, 3]);
+        name('Voltage left for the transmitter', BLUE, loop, 0);
+        name('Dashed: the transmitter needs ' + vNeeds.toFixed(1) + ' V at the largest current', RED, loop, 1);
         ctx.restore();
     }
 

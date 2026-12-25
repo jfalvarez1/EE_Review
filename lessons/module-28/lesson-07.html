@@ -430,14 +430,11 @@
         var ml = 62, mr = 60, mt = 26, mb = 40;
         var pw = w - ml - mr, ph = h - mt - mb;
 
-        AD.drawGrid(ctx, w, h, 10, 8);
-
         var zLo = 8, zHi = 800;
         var X = function (z) { return ml + (Math.log10(z) - Math.log10(zLo)) /
                                        (Math.log10(zHi) - Math.log10(zLo)) * pw; };
 
-        // Voltage and current needed against impedance, each on its own scale
-        // so both are visible - the point is the crossing, not the magnitudes.
+        // Voltage and current needed against impedance: volts on the left scale, milliamperes on the right one.
         var vAt = function (z) {
             var pm = z < 100;
             var o = spl - sens;
@@ -445,13 +442,20 @@
         };
         var iAt = function (z) { return vAt(z) / z; };
 
-        var vMax = 8, iMax = 0.05;
-        var Yv = function (v) { return mt + ph - Math.min(v, vMax) / vMax * ph; };
-        var Yi = function (i) { return mt + ph - Math.min(i, iMax) / iMax * ph; };
+        var vMax = 8, iMax = 0.04;
+        var Yv = function (v) { return mt + ph - v / vMax * ph; };
+        var Yi = function (i) { return mt + ph - i / iMax * ph; };
+        AD.drawAxes(ctx, w, h, { xMin: zLo, xMax: zHi, xLog: true, xTicks: [16, 32, 64, 150, 300, 600], xLabel: 'Headphone impedance', xUnit: 'Ω', yMin: 0, yMax: vMax, yTicks: [0, 2, 4, 6, 8], yLabel: 'Voltage', yUnit: 'V',
+            margin: { left: ml, right: mr, top: mt, bottom: mb } });
+        ctx.font = '11px ui-monospace, monospace';
+        ctx.fillStyle = 'rgba(251,191,36,0.95)';
+        ctx.textAlign = 'left';
+        [0, 10, 20, 30, 40].forEach(function (mA) { ctx.fillText(String(mA), ml + pw + 8, Yi(mA / 1000) + 4); });
 
-        [{ f: vAt, Y: Yv, c: 'rgba(110,231,255,0.95)', n: 'volts needed' },
-         { f: iAt, Y: Yi, c: 'rgba(251,191,36,0.95)',  n: 'amps needed' }].forEach(function (cu, k) {
+        [{ f: vAt, Y: Yv, c: 'rgba(110,231,255,0.95)', n: 'voltage needed (RMS), left scale' },
+         { f: iAt, Y: Yi, c: 'rgba(251,191,36,0.95)',  n: 'current needed (mA RMS), right scale' }].forEach(function (cu, k) {
             ctx.strokeStyle = cu.c; ctx.lineWidth = 2.4;
+            AD.clipTo(ctx, ml, mt, pw, ph);
             ctx.beginPath();
             for (var i = 0; i <= 200; i++) {
                 var z = Math.pow(10, Math.log10(zLo) + (i / 200) * (Math.log10(zHi) - Math.log10(zLo)));
@@ -459,6 +463,7 @@
                 if (i === 0) ctx.moveTo(X(z), y); else ctx.lineTo(X(z), y);
             }
             ctx.stroke();
+            ctx.restore();
             ctx.font = '11px ui-monospace, monospace';
             ctx.fillStyle = cu.c; ctx.textAlign = 'left';
             ctx.fillText(cu.n, ml + 8, mt + 14 + k * 15);
@@ -479,22 +484,20 @@
         ctx.beginPath(); ctx.moveTo(X(Z), mt); ctx.lineTo(X(Z), mt + ph); ctx.stroke();
 
         ctx.font = '10px ui-monospace, monospace';
-        ctx.textAlign = 'center';
-        ctx.fillStyle = 'rgba(255,255,255,0.55)';
-        [16, 32, 64, 150, 300, 600].forEach(function (z) {
-            ctx.fillText(z + 'Ω', X(z), h - 10);
-        });
         ctx.fillStyle = 'rgba(110,231,255,0.5)';
         ctx.textAlign = 'right';
-        ctx.fillText('rail limit', ml + pw - 4, Yv(headroom / Math.SQRT2) - 5);
+        ctx.fillText('Dashed: rail limit, RMS', ml + pw - 4, Yv(headroom / Math.SQRT2) - 5);
         ctx.fillStyle = 'rgba(251,191,36,0.5)';
-        ctx.fillText('35 mA limit', ml + pw - 4, Yi(0.035 / Math.SQRT2) - 5);
+        ctx.fillText('Dashed: 35 mA peak limit, 25 mA RMS', ml + pw - 4, Yi(0.035 / Math.SQRT2) - 5);
+        ctx.fillStyle = 'rgba(255,255,255,0.7)';
+        ctx.fillText('Light upright line: your headphone', ml + pw - 4, mt + ph - 6);
 
         AD.setText('hp-note',
             'A ' + Z.toFixed(0) + ' Ω headphone at ' + sens + ' dB' + (perMW ? '/mW' : '/V') +
             ' needs ' + V.toFixed(2) + ' V and ' + (I * 1000).toFixed(1) + ' mA for ' + spl +
             ' dB — ' + (P * 1000).toFixed(1) + ' mW. ' +
-            'Note the two curves cross: volts rise with impedance and amps fall, so the ' +
+            'Below 100 Ω the voltage rises with impedance and the current falls. From 100 Ω up ' +
+            'the sensitivity is in dB per volt, so the voltage stays the same and the current falls. The ' +
             'high-impedance end is voltage-limited and the low-impedance end is ' +
             'current-limited, and no single number describes what the amplifier must do. ' +
             (err > 1

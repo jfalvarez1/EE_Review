@@ -46,7 +46,7 @@
                     <tr><td>Fields</td><td>Split between laminate and air</td><td>Entirely in laminate</td></tr>
                     <tr><td>\(\varepsilon_{r,\text{eff}}\)</td><td>~3.0 on FR4 (between 1 and 4.3)</td><td>4.3 — the full bulk value</td></tr>
                     <tr><td>Propagation</td><td>5.8 ps/mm — <strong>faster</strong></td><td>6.9 ps/mm</td></tr>
-                    <tr><td>Width for 50 &Omega;</td><td>\(w \approx 2h\)</td><td>\(w \approx 0.5b\) (\(b\) = plane separation)</td></tr>
+                    <tr><td>Width for 50 &Omega; on FR4</td><td>\(w \approx 2h\)</td><td>\(w \approx 0.7h\) with 1 oz copper and laminate of height \(h\) above and below the trace</td></tr>
                     <tr><td>Radiation</td><td>Radiates from the exposed side</td><td class="t-ok">Shielded by the planes</td></tr>
                     <tr><td>Loss</td><td>Lower — some field is in air</td><td>Higher — all field in lossy laminate</td></tr>
                     <tr><td>Manufacturing</td><td>Etch tolerance affects it directly</td><td>Also affected by lamination registration</td></tr>
@@ -76,7 +76,7 @@
                     <tr><td>Signal speed on FR4</td><td><strong>6 in/ns</strong>, or 15 cm/ns, or 170 ps/inch</td><td>Convert length to delay instantly</td></tr>
                     <tr><td>Bandwidth of an edge</td><td>\(BW = 0.35/t_r\)</td><td>Decide whether any of this applies at all</td></tr>
                     <tr><td>50 &Omega; microstrip aspect ratio</td><td>\(w/h \approx 2\)</td><td>Check a calculator in one step</td></tr>
-                    <tr><td>50 &Omega; stripline aspect ratio</td><td>\(w/b \approx 0.5\)</td><td>Same, for inner layers</td></tr>
+                    <tr><td>50 &Omega; stripline aspect ratio</td><td>\(w/h \approx 0.7\), with \(h\) on both sides</td><td>Same, for inner layers</td></tr>
                     <tr><td>Capacitance of 50 &Omega; line</td><td><strong>3.3 pF/inch</strong> (0.13 pF/mm)</td><td>Estimate loading on a driver</td></tr>
                     <tr><td>Inductance of 50 &Omega; line</td><td><strong>8.3 nH/inch</strong> (0.33 nH/mm)</td><td>Estimate ground bounce and via effects</td></tr>
                     <tr><td>1 oz copper sheet resistance</td><td>0.5 m&Omega;/&square;</td><td>Estimate DC loss without a tool</td></tr>
@@ -154,8 +154,10 @@
     <div class="card">
         <h3>Interactive: microstrip and stripline</h3>
 
-        <p>Both the rule of thumb and the Hammerstad equations, side by side, so
-        you can see how well the rule of thumb holds and where it drifts.</p>
+        <p>The calculator shows the rule of thumb beside the result of a formula. The
+        microstrip uses the equations above. They leave out the copper thickness, so the
+        copper weight changes only the stripline. The stripline uses a different formula, also
+        by Wheeler. Its trace has laminate of height h above and below.</p>
 
         <div class="controls">
             <div class="c4">
@@ -200,7 +202,7 @@
         </div>
 
         <div class="kv">
-            <div class="box"><div class="k">Z₀ (Hammerstad)</div><div class="v mono" id="im-z">&mdash;</div></div>
+            <div class="box"><div class="k">Z₀ by the formula</div><div class="v mono" id="im-z">&mdash;</div></div>
             <div class="box"><div class="k">Rule of thumb says</div><div class="v mono" id="im-rot">&mdash;</div></div>
             <div class="box"><div class="k">ε<sub>r,eff</sub> / velocity</div><div class="v mono" id="im-eff">&mdash;</div></div>
             <div class="box"><div class="k">Propagation delay</div><div class="v mono" id="im-tpd">&mdash;</div></div>
@@ -413,16 +415,9 @@
         return { Z: Z, eeff: eeff };
     }
 
-    // Symmetric stripline (Wheeler / IPC form). b is the plane separation.
-    function stripline(w, b, er, t) {
-        // Effective width correction for finite conductor thickness.
-        var we = w;
-        if (t > 0) {
-            var x = t / b;
-            we = w + (t / Math.PI) * (1 + Math.log(2 * b / t));
-        }
-        var Z = 60 / Math.sqrt(er) * Math.log(4 * b / (0.67 * Math.PI * (0.8 * we + t)));
-        return { Z: Math.max(1, Z), eeff: er };
+    // Stripline by Wheeler's formula, from the model that Module 30 uses. The trace has laminate of height h on both sides.
+    function stripline(w, h, er, t) {
+        return { Z: LinkPower.striplineZ0(w / 1000, t / 1000, (2 * h + t) / 1000, er), eeff: er };
     }
 
     function val(id, d) { var e = document.getElementById(id); return e ? e.value : d; }
@@ -461,34 +456,38 @@
             if (zz > 50) lo = mid; else hi = mid;
             w50 = mid;
         }
+        // Thick copper in thin laminate stays below 50 ohm at any width.
+        var thinnest = (micro ? microstrip : stripline)(0.01, h, er, t).Z;
+        var reached = thinnest >= 50;
+        var width50 = reached ? w50.toFixed(3) + ' mm' : 'none, even 0.01 mm has only ' + thinnest.toFixed(0) + ' Ω';
 
-        var rot = micro ? (2 * h) : (0.5 * h);
+        var rot = micro ? (2 * h) : (0.7 * h), byFormula = '  (formula: ' + (reached ? width50 : 'none') + ')';
 
         AD.setText('im-z', Z.toFixed(1) + ' Ω   (w/h = ' + (w / h).toFixed(2) + ')');
         AD.setText('im-rot', micro
-            ? 'w ≈ 2h → ' + rot.toFixed(3) + ' mm for 50 Ω  (solver: ' + w50.toFixed(3) + ' mm)'
-            : 'w ≈ 0.5b → ' + rot.toFixed(3) + ' mm for 50 Ω  (solver: ' + w50.toFixed(3) + ' mm)');
+            ? 'w ≈ 2h → ' + rot.toFixed(3) + ' mm' + byFormula
+            : 'w ≈ 0.7h → ' + rot.toFixed(3) + ' mm' + byFormula);
         AD.setText('im-eff', eeff.toFixed(2) + '   /   ' + (v / 1e6).toFixed(1) + ' × 10⁶ m/s');
         AD.setText('im-tpd', tpd_ps_per_mm.toFixed(2) + ' ps/mm  →  ' +
                              delay_ps.toFixed(0) + ' ps over ' + len + ' mm');
         AD.setText('im-lc', (Lp * 1e9 / 1000).toFixed(3) + ' nH/mm,  ' +
                             (Cp * 1e12 / 1000).toFixed(3) + ' pF/mm');
-        AD.setText('im-w50', w50.toFixed(3) + ' mm');
+        AD.setText('im-w50', width50);
 
         // ---- plot: Z0 vs width, both geometries ---------------------------
         var W = canvas.width, H = canvas.height;
         var ml = 66, mr = 150, mt = 34, mb = 46;
         var pw = W - ml - mr, ph = H - mt - mb;
 
-        AD.drawGrid(ctx, W, H, 10, 8);
-
         var wMax = Math.max(0.6, h * 6);
-        var zMax = 140;
+        var zMax = 150;
+        AD.drawAxes(ctx, W, H, { xMin: 0, xMax: wMax, xLabel: 'Trace width', xUnit: 'mm', yMin: 0, yMax: zMax, yTicks: [0, 25, 50, 75, 100, 125, 150], yLabel: 'Z₀', yUnit: 'Ω',
+            margin: { left: ml, right: mr, top: mt, bottom: mb } });
         var X = function (ww) { return ml + ww / wMax * pw; };
-        var Y = function (zz) { return mt + ph - Math.min(1, zz / zMax) * ph; };
+        var Y = function (zz) { return mt + ph - zz / zMax * ph; };
 
         function curve(fn, colour) {
-            ctx.save();
+            AD.clipTo(ctx, ml, mt, pw, ph);
             ctx.strokeStyle = colour;
             ctx.lineWidth = 2;
             ctx.beginPath();
@@ -515,38 +514,31 @@
         ctx.save();
         ctx.fillStyle = TEK.ch3;
         ctx.beginPath();
-        ctx.arc(X(w), Y(Z), 5, 0, Math.PI * 2);
+        if (Z <= zMax) ctx.arc(X(w), Y(Z), 5, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
 
         ctx.save();
-        ctx.fillStyle = TEK.text;
         ctx.font = '11px monospace';
-        ctx.textAlign = 'right';
-        for (var g = 0; g <= 4; g++) {
-            var zv = zMax * g / 4;
-            ctx.fillText(zv.toFixed(0) + ' Ω', ml - 6, Y(zv) + 4);
-        }
-        ctx.textAlign = 'center';
-        for (var d = 0; d <= 4; d++) {
-            var wv = wMax * d / 4;
-            ctx.fillText(wv.toFixed(2), X(wv), mt + ph + 18);
-        }
-        ctx.fillText('trace width (mm),  h = ' + h.toFixed(3) + ' mm', ml + pw / 2, H - 10);
         ctx.textAlign = 'left';
         ctx.fillStyle = TEK.ch1; ctx.fillText('microstrip', ml + pw + 8, mt + 14);
         ctx.fillStyle = TEK.ch2; ctx.fillText('stripline', ml + pw + 8, mt + 30);
-        ctx.fillStyle = TEK.ideal; ctx.fillText('50 Ω', ml + pw + 8, mt + 46);
-        ctx.fillStyle = TEK.ch3; ctx.fillText('your trace', ml + pw + 8, mt + 64);
+        ctx.fillStyle = TEK.ideal; ctx.fillText('Dashed: 50 Ω', ml + pw + 8, mt + 46);
+        ctx.fillStyle = TEK.ch3; ctx.fillText(Z <= zMax ? 'your trace' : 'your trace is above this scale', ml + pw + 8, mt + 64);
         ctx.restore();
 
         // ---- verdict ------------------------------------------------------
         var err = Math.abs(rot - w50) / w50 * 100;
         var verdict;
         if (Math.abs(Z - 50) < 2) {
-            verdict = 'This is a 50 Ω line. Note the rule of thumb (' + rot.toFixed(3) +
-                      ' mm) lands within ' + err.toFixed(0) + '% of the solver — close ' +
-                      'enough to catch a bad input, not close enough to build from.';
+            verdict = 'This is a 50 Ω line. ' + (!reached ? '' : err < 30
+                ? 'The rule of thumb gives ' + rot.toFixed(3) + ' mm, ' + err.toFixed(0) + '% away from the formula. ' +
+                  'That is close enough to catch a wrong input, but not to build from.'
+                : 'The rule of thumb is ' + err.toFixed(0) + '% off here. ' +
+                  (micro ? 'It only fits FR4.' : 'It fits FR4 when the laminate on each side is at least 4 times as thick as the copper.'));
+        } else if (!reached) {
+            verdict = 'At ' + Z.toFixed(0) + ' Ω the copper is too thick for this laminate, and no width reaches 50 Ω. ' +
+                      'Choose a larger h or thinner copper.';
         } else if (Z > 70) {
             verdict = 'At ' + Z.toFixed(0) + ' Ω this trace is too narrow for its dielectric ' +
                       'height. Either widen it to ' + w50.toFixed(3) + ' mm, or — usually ' +
@@ -560,7 +552,7 @@
                       eeff.toFixed(2) + ').';
         } else {
             verdict = 'Z₀ = ' + Z.toFixed(1) + ' Ω. Compare the two curves: for the same ' +
-                      'width and the same h, stripline is always lower impedance and slower, ' +
+                      'width and the same h, the stripline always has the lower impedance and is slower, ' +
                       'because all of its field is in laminate rather than partly in air.';
         }
 
@@ -589,7 +581,7 @@
                 {id: 'theirs', text: 'Trace widths and pair spacings supplied by the fabricator from their solver', category: 'Setup'},
                 {id: 'note', text: 'Controlled-impedance note on the fab drawing: target, tolerance, layers', category: 'Setup'},
                 {id: 'tol', text: 'Tolerance chosen for what the interface needs, not reflexively +/-5%', category: 'Setup'},
-                {id: 'sanity', text: 'Fabricator width sanity-checked against w = 2h (microstrip) or 0.5b (stripline)', category: 'Analysis'},
+                {id: 'sanity', text: 'Fabricator width sanity-checked against w = 2h (microstrip) or 0.7h (stripline, h on both sides)', category: 'Analysis'},
                 {id: 'delay', text: 'Length-matched groups matched by DELAY, or kept on one layer type', category: 'Analysis'},
                 {id: 'diffpair', text: 'Differential width and spacing solved together, never separately', category: 'Analysis'},
                 {id: 'mask', text: 'Soldermask accounted for on microstrip, or its absence specified', category: 'Analysis'},

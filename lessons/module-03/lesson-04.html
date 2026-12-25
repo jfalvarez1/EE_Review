@@ -89,6 +89,7 @@
         <h3>Phase Margin and Gain Margin</h3>
 
         <canvas id="margins-canvas" width="500" height="400"></canvas>
+        <p>The example loop has a gain of 80 dB at DC and poles at 10 Hz, 100 kHz and 1 MHz. Its gain falls to 0 dB at 78 kHz. The phase there is &minus;133&deg;, so it can fall by another 47&deg; before it reaches &minus;180&deg;. That is the phase margin, the thick green bar. The phase reaches &minus;180&deg; at 316 kHz. The gain there is &minus;21 dB, so it can rise by 21 dB before it reaches 0 dB. That is the gain margin, the thick red bar.</p>
 
         <h4>Definitions</h4>
         <ul>
@@ -373,8 +374,6 @@
                 ctx.fillStyle = '#b0b0b0';
                 ctx.font = '10px monospace';
                 ctx.textAlign = 'center';
-                ctx.fillText('Frequency (Hz)', w/2, mb + 12);
-
                 ctx.textAlign = 'right';
                 ['100', '80', '60', '40', '20', '0', '-20'].forEach((label, i) => {
                     const y = mt + i * plotH / 6;
@@ -419,6 +418,8 @@
                 ctx.font = '11px monospace';
                 ctx.textAlign = 'left';
                 ctx.fillText('|A(f)| dB', ml + 10, mt + 15);
+                ctx.fillStyle = '#ff9800';
+                ctx.fillText('Dashed: straight-line approximation', ml + 90, mt + 15);
             }
 
             // Draw phase plot
@@ -472,6 +473,9 @@
                 ctx.fillStyle = '#4caf50';
                 ctx.textAlign = 'left';
                 ctx.fillText('\u2220A(f)', ml + 10, mt + 15);
+                ctx.fillStyle = '#b0b0b0';
+                ctx.textAlign = 'center';
+                ctx.fillText('Frequency (Hz)', w / 2, h - 5);
             }
 
             drawMagPlot();
@@ -487,140 +491,85 @@
             ctx.fillStyle = '#1a1a2e';
             ctx.fillRect(0, 0, w, h);
 
-            const ml = 60, mr = 20, gap = 30;
-            const plotH = (h - gap - 40) / 2;
+            const ml = 60, mr = 20, gap = 30, decades = 7;
+            const plotH = (h - gap - 60) / 2;
+            const mt = 20, mb = mt + plotH, mt2 = mb + gap, mb2 = mt2 + plotH;
 
-            // Magnitude plot with phase margin indicator
-            const mt = 20, mb = mt + plotH;
+            // The third pole takes the phase past -180 degrees, so this loop has a gain margin too.
+            const A0 = 80, poles = [10, 1e5, 1e6];
+            const gainAt = f => poles.reduce((dB, p) => dB - 10 * Math.log10(1 + (f / p) ** 2), A0);
+            const phaseAt = f => poles.reduce((deg, p) => deg - Math.atan(f / p) * 180 / Math.PI, 0);
+            const reaches = (value, target) => {
+                let lo = 0, hi = decades;
+                for (let i = 0; i < 60; i++) {
+                    const mid = (lo + hi) / 2;
+                    if (value(10 ** mid) > target) lo = mid; else hi = mid;
+                }
+                return 10 ** lo;
+            };
+            const fc = reaches(gainAt, 0), f180 = reaches(phaseAt, -180);
+            const xOf = f => ml + Math.log10(f) / decades * (w - ml - mr);
+            const gainY = dB => mt + (100 - dB) / 140 * plotH;
+            const phaseY = deg => mt2 - deg / 270 * plotH;
 
-            ctx.strokeStyle = '#4a4a6a';
-            ctx.beginPath();
-            ctx.moveTo(ml, mt);
-            ctx.lineTo(ml, mb);
-            ctx.lineTo(w - mr, mb);
-            ctx.stroke();
+            const line = (x1, y1, x2, y2, color, width = 1, dash = []) => {
+                ctx.strokeStyle = color;
+                ctx.lineWidth = width;
+                ctx.setLineDash(dash);
+                ctx.beginPath();
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            };
+            const curve = (yOf, top, color) => {
+                AD.clipTo(ctx, ml, top, w - ml - mr, plotH);
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                for (let k = 0; k <= 280; k++) {
+                    const f = 10 ** (k / 280 * decades);
+                    if (k) ctx.lineTo(xOf(f), yOf(f)); else ctx.moveTo(xOf(f), yOf(f));
+                }
+                ctx.stroke();
+                ctx.restore();
+            };
 
-            // 0dB line
-            const zeroDB_Y = mt + plotH * 0.6;
-            ctx.strokeStyle = '#666';
-            ctx.setLineDash([4, 4]);
-            ctx.beginPath();
-            ctx.moveTo(ml, zeroDB_Y);
-            ctx.lineTo(w - mr, zeroDB_Y);
-            ctx.stroke();
-            ctx.setLineDash([]);
-
+            ctx.font = '10px monospace';
             ctx.fillStyle = '#b0b0b0';
-            ctx.font = '10px monospace';
             ctx.textAlign = 'right';
-            ctx.fillText('0 dB', ml - 5, zeroDB_Y + 3);
-
-            // Loop gain with two poles
-            ctx.strokeStyle = '#4fc3f7';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            const A0 = 80; // dB
-            const fp1 = 10, fp2 = 100000;
-            for (let i = 0; i <= 6; i += 0.05) {
-                const f = Math.pow(10, i);
-                const gain = A0 - 20*Math.log10(Math.sqrt(1 + Math.pow(f/fp1, 2))) - 20*Math.log10(Math.sqrt(1 + Math.pow(f/fp2, 2)));
-                const x = ml + i * (w - ml - mr) / 6;
-                const y = mt + (A0 + 20 - gain) * plotH / (A0 + 40);
-                if (y < mb && y > mt) {
-                    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
-                }
+            for (const dB of [80, 40, 0, -40]) {
+                line(ml, gainY(dB), w - mr, gainY(dB), dB ? '#333' : '#888');
+                ctx.fillText(dB + ' dB', ml - 5, gainY(dB) + 3);
             }
-            ctx.stroke();
-
-            // Find crossover and mark phase margin
-            const fc = 10 * Math.pow(10, A0/20) / Math.pow(10, A0/40); // approximate
-            const fcX = ml + Math.log10(fc) * (w - ml - mr) / 6;
-
-            ctx.strokeStyle = '#4caf50';
-            ctx.setLineDash([2, 2]);
-            ctx.beginPath();
-            ctx.moveTo(fcX, mt);
-            ctx.lineTo(fcX, mb);
-            ctx.stroke();
-            ctx.setLineDash([]);
-
-            ctx.fillStyle = '#4caf50';
-            ctx.font = '10px monospace';
+            for (const deg of [0, -90, -180, -270]) {
+                line(ml, phaseY(deg), w - mr, phaseY(deg), deg === -180 ? '#888' : '#333');
+                ctx.fillText(deg + '\u00B0', ml - 5, phaseY(deg) + 3);
+            }
             ctx.textAlign = 'center';
-            ctx.fillText('fc (crossover)', fcX, mt - 5);
+            ['1', '10', '100', '1k', '10k', '100k', '1M', '10M'].forEach((t, k) => ctx.fillText(t, xOf(10 ** k), mb2 + 14));
+            ctx.fillText('Frequency (Hz)', w / 2, h - 5);
+            line(ml, mt, ml, mb, '#4a4a6a');
+            line(ml, mt2, ml, mb2, '#4a4a6a');
 
-            // Phase plot
-            const mt2 = mt + plotH + gap, mb2 = mt2 + plotH;
+            curve(f => gainY(gainAt(f)), mt, '#4fc3f7');
+            curve(f => phaseY(phaseAt(f)), mt2, '#ff9800');
 
-            ctx.strokeStyle = '#4a4a6a';
-            ctx.beginPath();
-            ctx.moveTo(ml, mt2);
-            ctx.lineTo(ml, mb2);
-            ctx.lineTo(w - mr, mb2);
-            ctx.stroke();
+            // Dashed lines at the two frequencies, solid lines for the two margins
+            line(xOf(fc), mt, xOf(fc), mb2, '#4caf50', 1, [3, 3]);
+            line(xOf(f180), mt, xOf(f180), mb2, '#ff5252', 1, [3, 3]);
+            line(xOf(fc), phaseY(phaseAt(fc)), xOf(fc), phaseY(-180), '#4caf50', 4);
+            line(xOf(f180), gainY(0), xOf(f180), gainY(gainAt(f180)), '#ff5252', 4);
 
-            // -180 line
-            const phase180_Y = mb2;
-            ctx.strokeStyle = '#ff5252';
-            ctx.setLineDash([4, 4]);
-            ctx.beginPath();
-            ctx.moveTo(ml, phase180_Y);
-            ctx.lineTo(w - mr, phase180_Y);
-            ctx.stroke();
-            ctx.setLineDash([]);
-
-            ctx.fillStyle = '#ff5252';
-            ctx.font = '10px monospace';
-            ctx.textAlign = 'right';
-            ctx.fillText('-180\u00B0', ml - 5, phase180_Y - 3);
-
-            // Phase curve
-            ctx.strokeStyle = '#ff9800';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            for (let i = 0; i <= 6; i += 0.05) {
-                const f = Math.pow(10, i);
-                const phase = -Math.atan(f/fp1)*180/Math.PI - Math.atan(f/fp2)*180/Math.PI;
-                const x = ml + i * (w - ml - mr) / 6;
-                const y = mt2 + (-phase) * plotH / 180;
-                if (y < mb2 && y > mt2) {
-                    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
-                }
-            }
-            ctx.stroke();
-
-            // Phase margin indicator
-            ctx.strokeStyle = '#4caf50';
-            ctx.setLineDash([2, 2]);
-            ctx.beginPath();
-            ctx.moveTo(fcX, mt2);
-            ctx.lineTo(fcX, mb2);
-            ctx.stroke();
-            ctx.setLineDash([]);
-
-            // Calculate and show PM
-            const phaseAtFc = -Math.atan(fc/fp1)*180/Math.PI - Math.atan(fc/fp2)*180/Math.PI;
-            const PM = 180 + phaseAtFc;
-            const phaseY = mt2 + (-phaseAtFc) * plotH / 180;
-
-            ctx.fillStyle = '#4caf50';
-            ctx.beginPath();
-            ctx.arc(fcX, phaseY, 5, 0, 2*Math.PI);
-            ctx.fill();
-
-            // PM arrow
-            ctx.strokeStyle = '#4caf50';
-            ctx.lineWidth = 2;
-            ctx.setLineDash([]);
-            ctx.beginPath();
-            ctx.moveTo(fcX + 10, phaseY);
-            ctx.lineTo(fcX + 10, mb2);
-            ctx.stroke();
-
-            ctx.fillStyle = '#4caf50';
-            ctx.font = 'bold 11px monospace';
             ctx.textAlign = 'left';
-            ctx.fillText('PM = ' + PM.toFixed(0) + '\u00B0', fcX + 15, (phaseY + mb2) / 2);
+            ctx.fillStyle = '#4fc3f7';
+            ctx.fillText('Loop gain', ml + 8, mt + 12);
+            ctx.fillStyle = '#ff9800';
+            ctx.fillText('Phase', ml + 8, mb2 - 8);
+            ctx.fillStyle = '#4caf50';
+            ctx.fillText('Phase margin ' + (180 + phaseAt(fc)).toFixed(0) + '\u00B0 at ' + (fc / 1e3).toFixed(0) + ' kHz', ml + 90, mb2 - 8);
+            ctx.fillStyle = '#ff5252';
+            ctx.fillText('Gain margin ' + (-gainAt(f180)).toFixed(0) + ' dB at ' + (f180 / 1e3).toFixed(0) + ' kHz', ml + 90, mt + 12);
         }
 
         // Phase margin and damping ratio, for a loop with one dominant pole
@@ -706,8 +655,9 @@
             ctx.fillRect(0, 0, w, h);
 
             const ml = 60, mr = 20, gap = 20;
-            const plotH = (h - gap - 30) / 2;
+            const plotH = (h - gap - 50) / 2;
             const mt = 15, mb = mt + plotH;
+            const gainY = dB => mt + (loopGain_dB + 20 - dB) * plotH / (loopGain_dB + 60);
 
             // Magnitude plot
             ctx.strokeStyle = '#4a4a6a';
@@ -718,7 +668,7 @@
             ctx.stroke();
 
             // 0dB line
-            const zeroDB_Y = mt + plotH * 0.7;
+            const zeroDB_Y = gainY(0);
             ctx.strokeStyle = '#666';
             ctx.setLineDash([3, 3]);
             ctx.beginPath();
@@ -730,7 +680,7 @@
             ctx.fillStyle = '#888';
             ctx.font = '9px monospace';
             ctx.textAlign = 'right';
-            ctx.fillText('0dB', ml - 3, zeroDB_Y + 3);
+            AD.axisTicks(-40, loopGain_dB + 20, 4).forEach(dB => ctx.fillText(dB + ' dB', ml - 3, gainY(dB) + 3));
 
             // Loop gain curve
             ctx.strokeStyle = '#4fc3f7';
@@ -746,7 +696,7 @@
                     - 20*Math.log10(Math.sqrt(1 + Math.pow(f/fp1, 2)))
                     - 20*Math.log10(Math.sqrt(1 + Math.pow(f/fp2, 2)));
                 const x = ml + i * (w - ml - mr) / 8;
-                const y = mt + (loopGain_dB + 20 - gain_dB) * plotH / (loopGain_dB + 60);
+                const y = gainY(gain_dB);
                 if (isFinite(y) && y > mt && y < mb) {
                     magStarted ? ctx.lineTo(x, y) : (ctx.moveTo(x, y), magStarted = true);
                 }
@@ -760,7 +710,7 @@
                 ctx.setLineDash([2, 2]);
                 ctx.beginPath();
                 ctx.moveTo(fcX, mt);
-                ctx.lineTo(fcX, h - 15);
+                ctx.lineTo(fcX, mb + gap + plotH);
                 ctx.stroke();
                 ctx.setLineDash([]);
             }
@@ -786,7 +736,10 @@
 
             ctx.fillStyle = '#888';
             ctx.textAlign = 'right';
-            ctx.fillText('-180\u00B0', ml - 3, mb2 - 3);
+            [0, -90, -180].forEach(deg => ctx.fillText(deg + '\u00B0', ml - 3, mt2 - deg / 180 * plotH + 3));
+            ctx.textAlign = 'center';
+            ['1', '10', '100', '1k', '10k', '100k', '1M', '10M', '100M'].forEach((t, k) => ctx.fillText(t, ml + k * (w - ml - mr) / 8, mb2 + 13));
+            ctx.fillText('Frequency (Hz)', w / 2, h - 4);
 
             // Phase curve
             ctx.strokeStyle = '#ff9800';
@@ -815,15 +768,22 @@
                 ctx.strokeStyle = '#4caf50';
                 ctx.lineWidth = 2;
                 ctx.beginPath();
-                ctx.moveTo(fcX + 5, phaseY);
-                ctx.lineTo(fcX + 5, mb2);
+                ctx.lineWidth = 4;
+                ctx.moveTo(fcX, phaseY);
+                ctx.lineTo(fcX, mb2);
                 ctx.stroke();
 
                 ctx.fillStyle = '#4caf50';
                 ctx.font = 'bold 10px monospace';
                 ctx.textAlign = 'left';
-                ctx.fillText('PM=' + PM.toFixed(0) + '\u00B0', fcX + 10, (phaseY + mb2) / 2);
+                ctx.fillText('Phase margin ' + PM.toFixed(0) + '\u00B0 at ' + (fc >= 1e6 ? (fc / 1e6).toFixed(2) + ' MHz' : fc >= 1e3 ? (fc / 1e3).toFixed(1) + ' kHz' : fc.toFixed(1) + ' Hz'), fcX + 10, (phaseY + mb2) / 2);
             }
+            ctx.font = '10px monospace';
+            ctx.textAlign = 'left';
+            ctx.fillStyle = '#4fc3f7';
+            ctx.fillText('Loop gain', ml + 8, mt + 10);
+            ctx.fillStyle = '#ff9800';
+            ctx.fillText('Phase', ml + 8, mb2 - 8);
 
             // Results
             let status, statusColor;
@@ -884,7 +844,15 @@
             ctx.fillStyle = '#b0b0b0';
             ctx.font = '10px monospace';
             ctx.textAlign = 'center';
-            ctx.fillText('Time', w/2, h - 10);
+            ctx.fillText('Time (the same scale for all four)', w/2, h - 10);
+            ctx.textAlign = 'right';
+            [0, 0.5, 1].forEach(v => ctx.fillText(String(v), ml - 6, h - mb - v * ph * 0.7 + 3));
+            ctx.save();
+            ctx.translate(12, h / 2);
+            ctx.rotate(-Math.PI / 2);
+            ctx.textAlign = 'center';
+            ctx.fillText('Output ÷ final value', 0, 0);
+            ctx.restore();
 
             // Draw step responses for different phase margins
             const pms = [30, 45, 60, 76];

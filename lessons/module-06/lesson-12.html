@@ -89,7 +89,7 @@
             <tr>
                 <td>Qgs</td>
                 <td>Gate-source cap charges</td>
-                <td>VGS rises to threshold</td>
+                <td>VGS rises past the threshold to the plateau</td>
             </tr>
             <tr>
                 <td>Qgd (Miller plateau)</td>
@@ -315,17 +315,6 @@
         const ctx = canvas.getContext('2d');
 
         const w = canvas.width, h = canvas.height;
-        const margin = 50;
-
-        AD.drawGrid(ctx, w, h, { divisions: 10 });
-        ctx.save();
-        ctx.globalCompositeOperation = 'destination-over';
-        ctx.fillStyle = '#0d1117';
-        ctx.fillRect(0, 0, w, h);
-        ctx.restore();
-
-        const plotW = w - 2 * margin;
-        const plotH = h - 2 * margin;
 
         // Typical Qg curve parameters
         const qTotal = 100; // nC
@@ -336,39 +325,28 @@
         const vFinal = 10;  // V
         const vds_init = 40; // V
 
+        const axes = AD.drawAxes(ctx, w, h, {
+            xMin: 0, xMax: qTotal, yMin: 0, yMax: vFinal,
+            xLabel: 'Gate charge', yLabel: 'VGS', xUnit: 'nC', yUnit: 'V', xDivs: 5, yDivs: 5,
+            margin: { left: 60, right: 45, top: 20, bottom: 35 }
+        });
+        // The scale of VDS stands on the right
+        const vdsY = v => yOf(0) - v / vds_init * (yOf(0) - yOf(vFinal)) * 0.9;
+        const xOf = q => axes.toCanvas(q, 0).x, yOf = v => axes.toCanvas(0, v).y;
+
         // Draw VGS vs Qg curve
         ctx.strokeStyle = 'rgba(110, 231, 255, 0.9)';
         ctx.lineWidth = 2.5;
         ctx.beginPath();
 
-        // Region 1: 0 to Qgs (VGS rises to plateau)
-        for (let q = 0; q <= qgs; q++) {
-            const x = margin + (q / qTotal) * plotW;
-            const v = vPlateau * (q / qgs);
-            const y = h - margin - (v / vFinal) * plotH;
-            if (q === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-        }
-
-        // Region 2: Qgs to Qgs+Qgd (Miller plateau - VGS constant)
-        for (let q = qgs; q <= qgs + qgd; q++) {
-            const x = margin + (q / qTotal) * plotW;
-            const v = vPlateau;
-            const y = h - margin - (v / vFinal) * plotH;
-            ctx.lineTo(x, y);
-        }
-
-        // Region 3: Qgs+Qgd to Qg (VGS rises to final)
-        for (let q = qgs + qgd; q <= qTotal; q++) {
-            const x = margin + (q / qTotal) * plotW;
-            const progress = (q - qgs - qgd) / (qTotal - qgs - qgd);
-            const v = vPlateau + (vFinal - vPlateau) * progress;
-            const y = h - margin - (v / vFinal) * plotH;
-            ctx.lineTo(x, y);
-        }
+        // Up to the plateau, along it while VDS falls, then up to the full drive voltage
+        ctx.moveTo(xOf(0), yOf(0));
+        ctx.lineTo(xOf(qgs), yOf(vPlateau));
+        ctx.lineTo(xOf(qgs + qgd), yOf(vPlateau));
+        ctx.lineTo(xOf(qTotal), yOf(vFinal));
         ctx.stroke();
 
-        // Draw VDS curve (on secondary axis conceptually)
+        // Draw VDS curve on the right scale
         ctx.strokeStyle = 'rgba(52, 211, 153, 0.9)';
         ctx.lineWidth = 2;
         ctx.setLineDash([5, 5]);
@@ -376,7 +354,7 @@
 
         // VDS stays high until Miller plateau, then drops
         for (let q = 0; q <= qTotal; q++) {
-            const x = margin + (q / qTotal) * plotW;
+            const x = xOf(q);
             let vds;
             if (q < qgs) {
                 vds = vds_init;
@@ -386,47 +364,29 @@
             } else {
                 vds = 0.1; // VDS(on)
             }
-            const y = h - margin - (vds / vds_init) * plotH * 0.9;
+            const y = vdsY(vds);
             if (q === 0) ctx.moveTo(x, y);
             else ctx.lineTo(x, y);
         }
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Region labels
-        ctx.font = '11px monospace';
-
-        // Qgs region
-        ctx.fillStyle = 'rgba(251, 146, 60, 0.8)';
-        const qgsX = margin + (qgs / 2 / qTotal) * plotW;
-        ctx.fillText('Qgs', qgsX - 10, h - 15);
-
-        // Qgd region (Miller plateau)
-        ctx.fillStyle = 'rgba(251, 146, 60, 0.9)';
-        const qgdX = margin + ((qgs + qgd / 2) / qTotal) * plotW;
-        ctx.fillText('Qgd (Miller)', qgdX - 25, h - 15);
-
         // Shaded Miller region
         ctx.fillStyle = 'rgba(251, 146, 60, 0.1)';
-        ctx.fillRect(
-            margin + (qgs / qTotal) * plotW,
-            margin,
-            (qgd / qTotal) * plotW,
-            plotH
-        );
-
-        // Axis labels
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
-        ctx.fillText('Qg (nC)', w / 2 - 20, h - 5);
-        ctx.fillText('VGS', margin + 5, margin + 15);
-        ctx.fillText('0', margin - 10, h - margin + 15);
-        ctx.fillText(qTotal + 'nC', w - margin - 30, h - margin + 15);
+        ctx.fillRect(xOf(qgs), yOf(vFinal), xOf(qgs + qgd) - xOf(qgs), yOf(0) - yOf(vFinal));
+        ctx.font = '11px monospace';
+        ctx.fillStyle = 'rgba(251, 146, 60, 0.9)';
+        ctx.fillText('Shaded: Miller plateau, Qgd = ' + qgd + ' nC', xOf(qgs) + 6, yOf(vFinal) + 14);
+        ctx.fillText('Left of the shaded part: Qgs = ' + qgs + ' nC', xOf(0) + 6, yOf(vFinal) + 28);
+        ctx.fillText('Right of it: VGS rises to its final value', xOf(qgs + qgd) + 6, yOf(vFinal) + 42);
 
         // Legend
         ctx.fillStyle = 'rgba(110, 231, 255, 0.9)';
-        ctx.fillText('VGS', w - margin - 60, margin + 15);
+        ctx.fillText('VGS, left scale', w - 200, yOf(0) - 40);
         ctx.fillStyle = 'rgba(52, 211, 153, 0.9)';
-        ctx.fillText('VDS', w - margin - 60, margin + 30);
+        ctx.textAlign = 'left';
+        for (const v of [0, 10, 20, 30, 40]) ctx.fillText(v + ' V', xOf(qTotal) + 8, vdsY(v) + 4);
+        ctx.fillText('Dashed: VDS, right scale', w - 330, yOf(0) - 24);
     })();
 
     

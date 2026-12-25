@@ -196,6 +196,7 @@
                 <div class="canvas-wrap">
                     <canvas id="early-canvas" width="480" height="280"></canvas>
                 </div>
+                <p class="fig-note">Each line belongs to one base current. The thick line is the current you set. The others are 25%, 50%, 75% and 125% of it.</p>
                 <div class="controls" style="margin-top:10px;">
                     <div class="c6">
                         <label for="early-va">Early Voltage V<sub>A</sub> (V)</label>
@@ -259,12 +260,12 @@
                     <tr>
                         <td>Low I<sub>C</sub></td>
                         <td>β drops (recombination)</td>
-                        <td>β<sub>low</sub> ≈ 0.3 × β<sub>peak</sub></td>
+                        <td>about 0.5 × β<sub>peak</sub> at 0.1&nbsp;mA</td>
                     </tr>
                     <tr>
                         <td>High I<sub>C</sub></td>
                         <td>β drops (high injection)</td>
-                        <td>β<sub>high</sub> ≈ 0.5 × β<sub>peak</sub></td>
+                        <td>about 0.5 × β<sub>peak</sub> at 60&nbsp;mA</td>
                     </tr>
                     <tr>
                         <td>Temperature ↑</td>
@@ -854,24 +855,11 @@ base-emitter voltage and watch the collector current follow it.
                 });
             });
 
-            // Draw Early voltage extrapolation line
-            ctx.save();
-            ctx.setLineDash([5, 5]);
-            ctx.strokeStyle = '#9fb0c0';
-            ctx.lineWidth = 1;
-            const startPt = axes.toCanvas(-va, 0);
-            const endPt = axes.toCanvas(0, ibBase * beta);
-            ctx.beginPath();
-            ctx.moveTo(Math.max(axes.left, startPt.x), startPt.y);
-            ctx.lineTo(endPt.x, endPt.y);
-            ctx.stroke();
-            ctx.restore();
-
-            // VA annotation
+            // The lines meet at -VA, far to the left of this chart
             ctx.save();
             ctx.fillStyle = '#9fb0c0';
             ctx.font = '10px ui-sans-serif';
-            ctx.fillText(`VA = ${va}V (extrapolates to -VA)`, axes.left + 10, h - 10);
+            ctx.fillText(`If you extend the lines to the left, they all meet at VCE = −VA = −${va} V`, axes.left + 10, h - 10);
             ctx.restore();
         }
 
@@ -900,7 +888,7 @@ base-emitter voltage and watch the collector current follow it.
             const betaPeak = 200;
             // Low current: beta drops due to recombination
             // High current: beta drops due to high-level injection
-            const lowDrop = 1 / (1 + 0.5 / icMa);  // Drops below ~0.5mA
+            const lowDrop = 1 / (1 + 0.12 / icMa); // Half of the peak at 0.12 mA
             const highDrop = 1 / (1 + icMa / 50);  // Drops above ~50mA
             return betaPeak * lowDrop * highDrop * 0.9;
         }
@@ -910,29 +898,10 @@ base-emitter voltage and watch the collector current follow it.
         const plotW = w - margin.left - margin.right;
         const plotH = h - margin.top - margin.bottom;
 
-        // Clear and draw background
-        ctx.fillStyle = TEK.bg;
-        ctx.fillRect(0, 0, w, h);
-
-        // Grid
-        ctx.strokeStyle = TEK.grid;
-        ctx.lineWidth = 0.5;
-        ctx.beginPath();
-        for (let i = 0; i <= 5; i++) {
-            const x = margin.left + (i / 5) * plotW;
-            ctx.moveTo(x, margin.top);
-            ctx.lineTo(x, margin.top + plotH);
-        }
-        for (let i = 0; i <= 4; i++) {
-            const y = margin.top + (i / 4) * plotH;
-            ctx.moveTo(margin.left, y);
-            ctx.lineTo(margin.left + plotW, y);
-        }
-        ctx.stroke();
-
         // IC axis (log scale: 0.01mA to 100mA)
         const icMin = 0.01e-3, icMax = 100e-3;
         const betaMin = 0, betaMax = 250;
+        AD.drawAxes(ctx, w, h, { xMin: icMin, xMax: icMax, xLog: true, xLabel: 'IC', xUnit: 'A', yMin: betaMin, yMax: betaMax, yTicks: [0, 50, 100, 150, 200, 250], yLabel: 'β (hFE)', yUnit: '', margin });
 
         function icToX(ic) {
             const logMin = Math.log10(icMin);
@@ -967,47 +936,11 @@ base-emitter voltage and watch the collector current follow it.
         ctx.fillRect(x1, margin.top, x2 - x1, plotH);
         ctx.restore();
 
-        // Labels
-        ctx.fillStyle = TEK.text;
-        ctx.font = '11px ui-sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('IC (A) - Log Scale', margin.left + plotW / 2, h - 8);
-
-        ctx.save();
-        ctx.translate(15, margin.top + plotH / 2);
-        ctx.rotate(-Math.PI / 2);
-        ctx.textAlign = 'center';
-        ctx.fillText('β (hFE)', 0, 0);
-        ctx.restore();
-
-        // X-axis labels
-        ctx.font = '10px ui-mono';
-        ctx.textAlign = 'center';
-        ['10µ', '100µ', '1m', '10m', '100m'].forEach((label, i) => {
-            const ic = [0.01e-3, 0.1e-3, 1e-3, 10e-3, 100e-3][i];
-            ctx.fillText(label, icToX(ic), h - 25);
-        });
-
-        // Y-axis labels
-        ctx.textAlign = 'right';
-        [0, 50, 100, 150, 200, 250].forEach(beta => {
-            ctx.fillText(beta.toString(), margin.left - 8, betaToY(beta) + 4);
-        });
-
         // Annotations
         ctx.font = '10px ui-sans-serif';
         ctx.fillStyle = '#34d399';
         ctx.textAlign = 'center';
         ctx.fillText('Optimal IC range', (x1 + x2) / 2, margin.top + 15);
-
-        ctx.fillStyle = '#ff6b6b';
-        ctx.textAlign = 'left';
-        ctx.fillText('β drops at', margin.left + 5, margin.top + 35);
-        ctx.fillText('low IC', margin.left + 5, margin.top + 47);
-
-        ctx.textAlign = 'right';
-        ctx.fillText('β drops at', margin.left + plotW - 5, margin.top + 35);
-        ctx.fillText('high IC', margin.left + plotW - 5, margin.top + 47);
     })();
 })();
 </script>

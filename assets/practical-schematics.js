@@ -584,13 +584,17 @@ S.focFlowTemplate=function(host){
      texts: [{ x: 120, y: 76, text: 'vd, vq', size: 11 }, { x: 245, y: 76, text: 'vα, vβ', size: 11 }, { x: 73, y: 122, text: '−', size: 14, weight: 'bold' }, { x: 47, y: 58, text: '+', size: 14, weight: 'bold' }, { x: 98, y: 239, text: 'id, iq', size: 11 }, { x: 259, y: 147, text: 'rotor angle θe', size: 11, anchor: 'start' }, { x: 259, y: 161, text: '(electrical)', size: 11, anchor: 'start' }]
  });
 };
-AD.circuitPlot=function(canvas,{xMin,xMax,yMin,yMax,xLabel='',yLabel='',log=false,curves=[]}){
+// With yPowers the curves give powers of ten, and the vertical axis shows the values themselves.
+AD.circuitPlot=function(canvas,{xMin,xMax,yMin,yMax,xLabel='',yLabel='',log=false,yPowers=false,curves=[]}){
  const c=canvas.getContext('2d'),W=canvas.width,H=canvas.height,left=85,right=W-35,top=W<760?Math.max(55,curves.length*20+10):55,bottom=H-(W<540?76:65),pw=right-left,ph=bottom-top;
  c.clearRect(0,0,W,H);c.font='15px system-ui';c.lineWidth=1;
  const xx=x=>left+pw*(log?Math.log(x/xMin)/Math.log(xMax/xMin):(x-xMin)/(xMax-xMin));
  const yy=y=>bottom-ph*(y-yMin)/(yMax-yMin);
- const num=v=>Math.abs(v)>=1e4||Math.abs(v)>0&&Math.abs(v)<.01?v.toExponential(1):Number(v.toPrecision(3)).toString();
- for(let i=0;i<=5;i++){const y=yMin+(yMax-yMin)*i/5;c.strokeStyle='#283645';c.beginPath();c.moveTo(left,yy(y));c.lineTo(right,yy(y));c.stroke();c.fillStyle='#a8b9c9';c.textAlign='right';c.fillText(num(y),left-12,yy(y)+5);const x=log?xMin*(xMax/xMin)**(i/5):xMin+(xMax-xMin)*i/5;c.beginPath();c.moveTo(xx(x),top);c.lineTo(xx(x),bottom);c.stroke();c.textAlign='center';c.fillText(num(x),xx(x),bottom+20+(W<540 && i%2?17:0));}
+ const xName=AD.axisScale(xMin,xMax,'',log).label,yName=yPowers?v=>AD.axisScale(1,10,'',true).label(10**v):AD.axisScale(yMin,yMax,'').label;
+ c.strokeStyle='#283645';c.fillStyle='#a8b9c9';c.textAlign='right';
+ for(const y of AD.axisTicks(yMin,yMax,yPowers?yMax-yMin:6)){c.beginPath();c.moveTo(left,yy(y));c.lineTo(right,yy(y));c.stroke();c.fillText(yName(y),left-12,yy(y)+5);}
+ c.textAlign='center';
+ AD.axisTicks(xMin,xMax,6,log).forEach((x,i)=>{c.beginPath();c.moveTo(xx(x),top);c.lineTo(xx(x),bottom);c.stroke();c.fillText(xName(x),xx(x),bottom+20+(W<540 && i%2?17:0));});
  c.fillStyle='#dce8f1';c.textAlign='center';c.fillText(xLabel,W/2,H-12);c.save();c.translate(20,(top+bottom)/2);c.rotate(-Math.PI/2);c.fillText(yLabel,0,0);c.restore();
  curves.forEach((curve,k)=>{const color=curve.color||['#6ee7ff','#34d399','#f8cf70'][k%3];c.strokeStyle=color;c.lineWidth=2.2;c.save();c.beginPath();c.rect(left,top,pw,ph);c.clip();c.beginPath();let pen=false;for(let i=0;i<=500;i++){const x=log?xMin*(xMax/xMin)**(i/500):xMin+(xMax-xMin)*i/500,y=curve.fn(x);if(!Number.isFinite(y)){pen=false;continue;}if(pen)c.lineTo(xx(x),yy(y));else{c.moveTo(xx(x),yy(y));pen=true;}}c.stroke();c.restore();c.fillStyle=color;c.textAlign='left';c.fillText(curve.label||'',W<760?12:left+k*(pw/curves.length),W<760?18+k*20:25);});
 };

@@ -449,8 +449,7 @@
             <strong>5.4% at 3&times;</strong>, <strong>2.0% at 5&times;</strong>
             and <strong>0.5% at 10&times;</strong>. The usual advice &mdash;
             five times the signal's highest frequency content &mdash; is
-            therefore a 2% rule, not a 5% one, and the curve below is that
-            expression plotted.
+            therefore a 2% rule. The curve above plots this expression.
         </div>
     </div>
 
@@ -497,7 +496,7 @@
         <div class="canvas-wrap">
             <canvas id="gnd-canvas" width="700" height="200"></canvas>
         </div>
-        <p class="caption">Longer ground leads cause more ringing on fast edges</p>
+        <p class="caption">Longer ground leads cause more ringing on fast edges. With the 6-inch lead, a 1 ns edge overshoots by 70% and a 20 ns edge by 4%. The drawing assumes a 1 V edge, 10 pF at the probe tip and Q = 5. With this Q the ringing dies out after about five cycles. At 1 ns the picture ends after about two of them.</p>
 
         <p><strong>Solution:</strong> Use the ground spring or remove the probe ground lead and use the bare ground barrel directly on a nearby ground point.</p>
 
@@ -578,7 +577,7 @@
         <div class="canvas-wrap">
             <canvas id="trigger-canvas" width="700" height="200"></canvas>
         </div>
-        <p class="caption">Trigger position determines how much pre-trigger vs post-trigger data is captured</p>
+        <p class="caption">The signal comes in bursts, short groups of waves. The trigger is at time 0, on the rising edge of one burst. Its position sets how much of the screen shows the signal before and after it.</p>
     </div>
 
     <!-- ============================================= -->
@@ -1955,7 +1954,7 @@
                 status = 'Time/div too slow';
                 statusColor = 'var(--bad)';
             } else if (vpp / vdiv > 8) {
-                status = 'Signal clipping!';
+                status = 'Too tall for the screen';
                 statusColor = 'var(--bad)';
             } else if (vpp / vdiv < 1) {
                 status = 'Increase sensitivity';
@@ -2016,7 +2015,8 @@
             const plotH = h - 2 * margin;
             const vScale = plotH / (8 * vdiv);
 
-            ctx.save();
+            // A trace that is too tall runs off the screen.
+            AD.clipTo(ctx, margin, margin, plotW, plotH);
             ctx.strokeStyle = TEK.ch1;
             ctx.lineWidth = 2;
             ctx.shadowColor = 'rgba(255, 215, 0, 0.4)';
@@ -2025,8 +2025,7 @@
 
             signal.forEach((v, i) => {
                 const x = margin + (i / signal.length) * plotW;
-                let y = h / 2 - v * vScale;
-                y = AD.clamp(y, margin, h - margin);
+                const y = h / 2 - v * vScale;
 
                 if (i === 0) ctx.moveTo(x, y);
                 else ctx.lineTo(x, y);
@@ -2146,13 +2145,9 @@
             const fNyquist = fSample / 2;
             document.getElementById('alias-nyquist').textContent = AD.fmtUnit(fNyquist, 'Hz');
 
-            // Calculate alias frequency
-            let fAlias = fSig;
-            if (fSig > fNyquist) {
-                // Fold around Nyquist
-                const n = Math.round(fSig / fSample);
-                fAlias = Math.abs(fSig - n * fSample);
-            }
+            // The alias is the distance to the nearest multiple of the sample rate. Below that multiple the wave comes out inverted.
+            const signed = fSig > fNyquist ? fSig - Math.round(fSig / fSample) * fSample : fSig;
+            const fAlias = Math.abs(signed);
 
             const aliased = fSig > fNyquist;
             document.getElementById('alias-result').textContent = aliased
@@ -2163,21 +2158,15 @@
             // Draw
             const w = canvas.width, h = canvas.height;
             const margin = 40;
-
-            ctx.fillStyle = '#0d1117';
-            ctx.fillRect(0, 0, w, h);
-
-            // Grid
-            AD.drawGrid(ctx, w, h, 10, 8);
-
             const plotW = w - 2 * margin;
             const plotH = h - 2 * margin;
 
-            // Time scale: show 3 periods of the lower frequency
-            const displayFreq = aliased ? Math.min(fAlias, fSig) : fSig;
-            const tTotal = 3 / displayFreq;
-            const N = 500;
-            const nSamples = Math.floor(tTotal * fSample);
+            // Time scale: 3 periods of the lower frequency. A signal at a multiple of the sample rate aliases to 0 Hz, so ten samples are shown.
+            const tTotal = fAlias > 0 ? 3 / fAlias : 10 / fSample;
+            // Enough points for every cycle of the true signal
+            const N = Math.min(8000, Math.max(500, Math.ceil(24 * fSig * tTotal)));
+            const nSamples = Math.floor(tTotal * fSample * (1 + 1e-9));
+            AD.drawAxes(ctx, w, h, { xMin: 0, xMax: tTotal, yMin: -1.25, yMax: 1.25, yTicks: [-1, -0.5, 0, 0.5, 1], yLabel: 'Amplitude', margin: { left: margin, right: margin, top: margin, bottom: margin } });
 
             // Draw continuous signal (yellow, dashed)
             ctx.save();
@@ -2199,9 +2188,9 @@
             // Draw sample points (cyan dots)
             ctx.save();
             ctx.fillStyle = TEK.ch2;
-            for (let s = 0; s <= nSamples && s < 50; s++) {
+            // More than 1000 dots merge into a line.
+            for (let s = 0; s <= nSamples; s += Math.ceil(nSamples / 1000) || 1) {
                 const t = s / fSample;
-                if (t > tTotal) break;
                 const v = Math.sin(2 * Math.PI * fSig * t);
                 const x = margin + (t / tTotal) * plotW;
                 const y = h / 2 - v * (plotH / 2 * 0.8);
@@ -2219,7 +2208,7 @@
                 ctx.beginPath();
                 for (let i = 0; i < N; i++) {
                     const t = (i / N) * tTotal;
-                    const v = Math.sin(2 * Math.PI * fAlias * t);
+                    const v = Math.sin(2 * Math.PI * signed * t);
                     const x = margin + (i / N) * plotW;
                     const y = h / 2 - v * (plotH / 2 * 0.8);
                     if (i === 0) ctx.moveTo(x, y);
@@ -2240,24 +2229,6 @@
                 ctx.fillStyle = TEK.ch4;
                 ctx.fillText('Alias: ' + AD.fmtUnit(fAlias, 'Hz'), margin, margin + 45);
             }
-            ctx.restore();
-
-            // Axis labels
-            ctx.save();
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
-            ctx.font = '10px monospace';
-
-            // Y-axis label
-            ctx.save();
-            ctx.translate(12, h / 2);
-            ctx.rotate(-Math.PI / 2);
-            ctx.textAlign = 'center';
-            ctx.fillText('Amplitude (V)', 0, 0);
-            ctx.restore();
-
-            // X-axis label
-            ctx.textAlign = 'center';
-            ctx.fillText('Time (s)', w / 2, h - 5);
             ctx.restore();
         }
 
@@ -2285,18 +2256,13 @@
 
             const w = canvas.width, h = canvas.height;
             const margin = 40;
-
-            AD.drawGrid(ctx, w, h, 10, 8);
-            ctx.save();
-            ctx.globalCompositeOperation = 'destination-over';
-            ctx.fillStyle = '#0d1117';
-            ctx.fillRect(0, 0, w, h);
-            ctx.restore();
-
             const plotW = w - 2 * margin;
             const plotH = h - 2 * margin;
             const N = 300;
             const tTotal = 3 / freq;
+            // At least ±4 V, and more when the signal needs it
+            const top = Math.max(4, 1.1 * (Math.abs(dcVal) + Math.abs(amp)));
+            AD.drawAxes(ctx, w, h, { xMin: 0, xMax: tTotal, yMin: -top, yMax: top, margin: { left: margin, right: margin, top: margin, bottom: margin } });
 
             // DC coupled signal
             let dcCoupled = [];
@@ -2308,7 +2274,7 @@
                 acCoupled.push(amp * Math.sin(2 * Math.PI * freq * t)); // AC removes DC
             }
 
-            const vScale = plotH / 8; // Assuming ±4V range
+            const vScale = plotH / (2 * top);
 
             // Draw DC coupled (yellow)
             ctx.save();
@@ -2316,7 +2282,7 @@
             ctx.lineWidth = 2;
             ctx.beginPath();
             dcCoupled.forEach((v, i) => {
-                const x = margin + (i / N) * plotW * 0.45;
+                const x = margin + (i / N) * plotW;
                 const y = h / 2 - v * vScale;
                 if (i === 0) ctx.moveTo(x, y);
                 else ctx.lineTo(x, y);
@@ -2327,10 +2293,11 @@
             // Draw AC coupled (cyan)
             ctx.save();
             ctx.strokeStyle = TEK.ch2;
+            ctx.setLineDash([6, 4]);
             ctx.lineWidth = 2;
             ctx.beginPath();
             acCoupled.forEach((v, i) => {
-                const x = margin + plotW * 0.55 + (i / N) * plotW * 0.45;
+                const x = margin + (i / N) * plotW;
                 const y = h / 2 - v * vScale;
                 if (i === 0) ctx.moveTo(x, y);
                 else ctx.lineTo(x, y);
@@ -2342,37 +2309,9 @@
             ctx.save();
             ctx.font = '12px monospace';
             ctx.fillStyle = TEK.ch1;
-            ctx.fillText('DC Coupling', margin + plotW * 0.15, margin + 15);
+            ctx.fillText('DC coupling', margin + plotW * 0.15, margin + 15);
             ctx.fillStyle = TEK.ch2;
-            ctx.fillText('AC Coupling', margin + plotW * 0.7, margin + 15);
-            ctx.fillStyle = 'rgba(255,255,255,0.5)';
-            ctx.fillText('0V', margin - 25, h / 2 + 4);
-            ctx.restore();
-
-            // Zero line
-            ctx.save();
-            ctx.strokeStyle = 'rgba(255,255,255,0.3)';
-            ctx.setLineDash([3, 3]);
-            ctx.beginPath();
-            ctx.moveTo(margin, h / 2);
-            ctx.lineTo(w - margin, h / 2);
-            ctx.stroke();
-            ctx.restore();
-
-            // Axis labels
-            ctx.save();
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
-            ctx.font = '10px monospace';
-            // Y-axis
-            ctx.save();
-            ctx.translate(12, h / 2);
-            ctx.rotate(-Math.PI / 2);
-            ctx.textAlign = 'center';
-            ctx.fillText('Voltage (V)', 0, 0);
-            ctx.restore();
-            // X-axis
-            ctx.textAlign = 'center';
-            ctx.fillText('Time (s)', w / 2, h - 5);
+            ctx.fillText('AC coupling, dashed', margin + plotW * 0.7, margin + 15);
             ctx.restore();
         }
 
@@ -2457,30 +2396,26 @@
             if (!isFinite(bw) || !isFinite(trMeas)) return;
 
             const trScope = 0.35 / bw;
-            let trActual = 0;
+            // The scope shows no edge faster than its own rise time, so a smaller reading cannot come from this scope.
+            // A reading equal to that rise time says only that the edge is too fast to measure.
+            const possible = trMeas > trScope * (1 + 1e-6), equal = !possible && trMeas > trScope * (1 - 1e-6);
+            const trActual = possible ? Math.sqrt(trMeas * trMeas - trScope * trScope) : 0;
 
-            if (trMeas > trScope) {
-                trActual = Math.sqrt(trMeas * trMeas - trScope * trScope);
-            } else {
-                trActual = trMeas * 0.9;
-            }
-
-            document.getElementById('rt-actual').textContent = AD.fmtUnit(trActual, 's');
+            document.getElementById('rt-actual').textContent = possible ? AD.fmtUnit(trActual, 's')
+                : equal ? 'Too fast to measure. The measured time is the rise time of the scope itself.'
+                : 'The measured time is too short. This scope shows ' + AD.fmtUnit(trScope, 's') + ' or more.';
 
             const w = canvas.width, h = canvas.height;
             const margin = 40;
 
-            AD.drawGrid(ctx, w, h, 10, 8);
-            ctx.save();
-            ctx.globalCompositeOperation = 'destination-over';
-            ctx.fillStyle = '#0d1117';
-            ctx.fillRect(0, 0, w, h);
-            ctx.restore();
-
-            const tTotal = trMeas * 5;
+            const tTotal = Math.max(trMeas, trScope) * 5;
             const N = 300;
             const plotW = w - 2 * margin;
             const plotH = h - 2 * margin;
+            AD.drawAxes(ctx, w, h, { xMin: 0, xMax: tTotal, yMin: 0, yMax: 1.25, yTicks: [0, 0.1, 0.5, 0.9, 1], yLabel: 'Share of the final value', yUnit: '', margin: { left: margin, right: margin, top: margin, bottom: margin } });
+
+            // A straight edge. From 10% to 90% it takes 0.8 of the whole ramp.
+            const ramp = trActual / 0.8, tau = trScope / 2.2;
 
             // Actual signal (fast edge) - cyan
             ctx.save();
@@ -2491,7 +2426,7 @@
                 const t = (i / N) * tTotal;
                 let v = 0;
                 if (t < tTotal * 0.2) v = 0;
-                else if (t < tTotal * 0.2 + trActual) v = (t - tTotal * 0.2) / trActual;
+                else if (t < tTotal * 0.2 + ramp) v = (t - tTotal * 0.2) / ramp;
                 else v = 1;
 
                 const x = margin + (i / N) * plotW;
@@ -2502,8 +2437,7 @@
             ctx.stroke();
             ctx.restore();
 
-            // Measured (scope-limited) - green
-            const tau = trMeas / 2.2;
+            // Measured: the same edge through one pole at the scope's bandwidth - green
             ctx.save();
             ctx.strokeStyle = TEK.ch4;
             ctx.lineWidth = 2;
@@ -2514,7 +2448,9 @@
                 if (t < tTotal * 0.2) v = 0;
                 else {
                     const dt = t - tTotal * 0.2;
-                    v = 1 - Math.exp(-dt / tau);
+                    if (!ramp) v = 1 - Math.exp(-dt / tau);
+                    else if (dt < ramp) v = (dt - tau * (1 - Math.exp(-dt / tau))) / ramp;
+                    else v = 1 - tau / ramp * (Math.exp(-(dt - ramp) / tau) - Math.exp(-dt / tau));
                 }
 
                 const x = margin + (i / N) * plotW;
@@ -2544,28 +2480,13 @@
             ctx.save();
             ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
             ctx.font = '11px monospace';
-            ctx.fillText('90%', margin - 30, h - margin - 0.9 * plotH * 0.8 + 4);
-            ctx.fillText('10%', margin - 30, h - margin - 0.1 * plotH * 0.8 + 4);
+            ctx.fillText('Dashed: 10% and 90%', margin + 10, margin + 60);
             ctx.fillStyle = TEK.ch2;
-            ctx.fillText('Actual: ' + AD.fmtUnit(trActual, 's'), margin + 10, margin + 15);
+            ctx.fillText(possible ? 'Actual: ' + AD.fmtUnit(trActual, 's') : 'A perfect step', margin + 10, margin + 15);
             ctx.fillStyle = TEK.ch4;
-            ctx.fillText('Measured: ' + AD.fmtUnit(trMeas, 's'), margin + 10, margin + 30);
+            ctx.fillText(possible ? 'Measured: ' + AD.fmtUnit(trMeas, 's') : 'The fastest edge this scope shows', margin + 10, margin + 30);
             ctx.fillStyle = 'rgba(255,255,255,0.5)';
-            ctx.fillText('Scope tr: ' + AD.fmtUnit(trScope, 's'), margin + 10, margin + 45);
-            ctx.restore();
-
-            // Axis labels
-            ctx.save();
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
-            ctx.font = '10px monospace';
-            ctx.save();
-            ctx.translate(12, h / 2);
-            ctx.rotate(-Math.PI / 2);
-            ctx.textAlign = 'center';
-            ctx.fillText('Normalized Amplitude', 0, 0);
-            ctx.restore();
-            ctx.textAlign = 'center';
-            ctx.fillText('Time (s)', w / 2, h - 5);
+            ctx.fillText('Rise time of the scope: ' + AD.fmtUnit(trScope, 's'), margin + 10, margin + 45);
             ctx.restore();
         }
 
@@ -2587,15 +2508,10 @@
         const w = canvas.width, h = canvas.height;
         const margin = 50;
 
-        AD.drawGrid(ctx, w, h, 10, 8);
-        ctx.save();
-        ctx.globalCompositeOperation = 'destination-over';
-        ctx.fillStyle = '#0d1117';
-        ctx.fillRect(0, 0, w, h);
-        ctx.restore();
-
         const plotW = w - 2 * margin;
         const plotH = h - 2 * margin;
+        AD.drawAxes(ctx, w, h, { xMin: 1, xMax: 20, xTicks: [1, 3, 5, 10, 15, 20], xLabel: 'Scope BW / Signal BW', xUnit: '',
+            yMin: 0, yMax: 50, yTicks: [0, 10, 20, 30, 40, 50], yLabel: 'Rise time error', yUnit: '%', margin: { left: margin, right: margin, top: margin, bottom: margin } });
 
         // Plot error curve
         ctx.save();
@@ -2603,7 +2519,7 @@
         ctx.lineWidth = 2;
         ctx.beginPath();
 
-        for (let i = 0; i < 100; i++) {
+        for (let i = 0; i <= 95; i++) {
             const bwRatio = 1 + i * 0.2; // 1× to 20×
             // Error = sqrt(1 + (1/bwRatio)^2) - 1
             const error = (Math.sqrt(1 + 1 / (bwRatio * bwRatio)) - 1) * 100;
@@ -2629,16 +2545,9 @@
         });
         ctx.restore();
 
-        // Axis labels
         ctx.save();
         ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
         ctx.font = '11px monospace';
-        ctx.fillText('Scope BW / Signal BW', w / 2 - 60, h - 5);
-        ctx.save();
-        ctx.translate(12, h / 2);
-        ctx.rotate(-Math.PI / 2);
-        ctx.fillText('Rise Time Error %', -40, 0);
-        ctx.restore();
 
         // Reference lines
         ctx.strokeStyle = 'rgba(255,255,255,0.2)';
@@ -2649,8 +2558,7 @@
         ctx.moveTo(x5, margin);
         ctx.lineTo(x5, h - margin);
         ctx.stroke();
-        ctx.fillText('5×', x5 - 5, h - margin + 15);
-        ctx.fillText('<2% error', x5 + 5, margin + 30);
+        ctx.fillText('Dashed: 5 times the signal bandwidth, 2% error', x5 + 5, margin + 30);
 
         ctx.restore();
     })();
@@ -2666,6 +2574,7 @@
         function updateGndLead() {
             const leadLen = AD.num('gnd-lead');
             const edgeTime = AD.num('gnd-edge');
+            if (!(edgeTime > 0)) return;
 
             const L = leadLen * 25e-9;
             const C = 10e-12;
@@ -2678,21 +2587,19 @@
             document.getElementById('gnd-fres').textContent = fRes > 0 ? AD.fmtUnit(fRes, 'Hz') : 'N/A';
 
             const w = canvas.width, h = canvas.height;
-            const margin = 30;
+            const margin = 40;
 
-            AD.drawGrid(ctx, w, h, 10, 8);
-            ctx.save();
-            ctx.globalCompositeOperation = 'destination-over';
-            ctx.fillStyle = '#0d1117';
-            ctx.fillRect(0, 0, w, h);
-            ctx.restore();
-
-            const N = 400;
+            const N = 1200;
             const tTotal = edgeTime * 20;
             const plotW = w - 2 * margin;
             const plotH = h - 2 * margin;
+            AD.drawAxes(ctx, w, h, { xMin: 0, xMax: tTotal, yMin: -0.2, yMax: 1.8, yTicks: [0, 0.5, 1, 1.5], margin: { left: margin, right: margin, top: margin, bottom: margin } });
 
-            const Q = leadLen > 0 ? 5 : 0;
+            // A 1 V edge drives the inductance of the lead and 10 pF, with Q = 5. The answer to a straight edge is the difference of two ramp answers.
+            const T = edgeTime / 0.8, w0 = 2 * Math.PI * fRes, z = 0.1, wd = w0 * Math.sqrt(1 - z * z);
+            const ramp = t => t <= 0 ? 0 : t - 2 * z / w0 + Math.exp(-z * w0 * t) * (2 * z / w0 * Math.cos(wd * t) + (2 * z * z - 1) / wd * Math.sin(wd * t));
+            const edge = t => Math.min(1, Math.max(0, t / T));
+            const shown = t => fRes > 0 ? (ramp(t) - ramp(t - T)) / T : edge(t);
 
             // Color based on lead length
             let color = TEK.ch4; // green = good
@@ -2706,22 +2613,9 @@
 
             for (let i = 0; i < N; i++) {
                 const t = (i / N) * tTotal;
-                let v = 0;
-
-                if (t < tTotal * 0.1) {
-                    v = 0;
-                } else {
-                    const dt = t - tTotal * 0.1;
-                    v = 1;
-                    if (fRes > 0 && leadLen > 0) {
-                        const damping = 1 / (Q * 2);
-                        const ringFreq = 2 * Math.PI * fRes;
-                        v += 0.5 * Math.exp(-damping * ringFreq * dt) * Math.sin(ringFreq * dt);
-                    }
-                }
-
+                const v = shown(t - tTotal * 0.1);
                 const x = margin + (i / N) * plotW;
-                const y = h - margin - (v - 0.3) * plotH * 0.6;
+                const y = h - margin - (v + 0.2) / 2 * plotH;
                 if (i === 0) ctx.moveTo(x, y);
                 else ctx.lineTo(x, y);
             }
@@ -2737,27 +2631,21 @@
             ctx.beginPath();
             for (let i = 0; i < N; i++) {
                 const t = (i / N) * tTotal;
-                const v = t < tTotal * 0.1 ? 0 : 1;
+                const v = edge(t - tTotal * 0.1);
                 const x = margin + (i / N) * plotW;
-                const y = h - margin - (v - 0.3) * plotH * 0.6;
+                const y = h - margin - (v + 0.2) / 2 * plotH;
                 if (i === 0) ctx.moveTo(x, y);
                 else ctx.lineTo(x, y);
             }
             ctx.stroke();
             ctx.restore();
 
-            // Axis labels
             ctx.save();
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
-            ctx.font = '10px monospace';
-            ctx.save();
-            ctx.translate(12, h / 2);
-            ctx.rotate(-Math.PI / 2);
-            ctx.textAlign = 'center';
-            ctx.fillText('Voltage (V)', 0, 0);
-            ctx.restore();
-            ctx.textAlign = 'center';
-            ctx.fillText('Time (s)', w / 2, h - 5);
+            ctx.font = '11px monospace';
+            ctx.fillStyle = color;
+            ctx.fillText('What the scope shows', margin + plotW * 0.6, margin + 15);
+            ctx.fillStyle = TEK.ch2;
+            ctx.fillText('Edge at the probe tip, dashed', margin + plotW * 0.6, margin + 30);
             ctx.restore();
         }
 
@@ -2783,23 +2671,17 @@
             document.getElementById('trig-holdoff-val').textContent = holdoff + '%';
 
             const w = canvas.width, h = canvas.height;
-            const margin = 30;
-
-            AD.drawGrid(ctx, w, h, 10, 8);
-            ctx.save();
-            ctx.globalCompositeOperation = 'destination-over';
-            ctx.fillStyle = '#0d1117';
-            ctx.fillRect(0, 0, w, h);
-            ctx.restore();
-
+            const margin = 40;
             const plotW = w - 2 * margin;
             const plotH = h - 2 * margin;
+            // Time counts from the trigger, so everything before it is negative.
+            AD.drawAxes(ctx, w, h, { xMin: -trigPos, xMax: 100 - trigPos, xLabel: 'Time from the trigger', xUnit: '% of the screen', yMin: -1.5, yMax: 1.5, yTicks: [-1, 0, 1], margin: { left: margin, right: margin, top: margin, bottom: margin } });
 
             // Draw acquisition window
             const trigX = margin + (trigPos / 100) * plotW;
 
             // Pre-trigger region (darker)
-            ctx.fillStyle = 'rgba(255, 200, 0, 0.1)';
+            ctx.fillStyle = 'rgba(110, 160, 255, 0.16)';
             ctx.fillRect(margin, margin, trigX - margin, plotH);
 
             // Post-trigger region
@@ -2825,7 +2707,8 @@
             const N = 300;
             for (let i = 0; i < N; i++) {
                 const x = margin + (i / N) * plotW;
-                const phase = ((i / N) * 8) % 1;
+                // A burst starts at the trigger, wherever the trigger is on the screen.
+                const phase = (((i / N - trigPos / 100) * 8) % 1 + 1) % 1;
                 let v = 0;
                 if (phase < 0.4) {
                     v = Math.sin(phase * 10 * Math.PI);
@@ -2841,25 +2724,13 @@
             ctx.save();
             ctx.font = '11px monospace';
             ctx.fillStyle = TEK.ch1;
-            ctx.fillText('Pre-trigger', margin + 10, margin + 15);
-            ctx.fillStyle = TEK.ch4;
-            ctx.fillText('Post-trigger', trigX + 10, margin + 15);
+            ctx.fillText('Signal', margin + 10, margin + 30);
+            ctx.fillStyle = 'rgba(110, 160, 255, 0.95)';
+            ctx.fillText('Shaded blue: before the trigger', margin + 10, margin + 15);
+            ctx.fillStyle = 'rgba(0, 255, 128, 0.9)';
+            ctx.fillText('Shaded green: after the trigger', trigX + 10, margin + 15);
             ctx.fillStyle = 'rgba(255,100,100,0.9)';
-            ctx.fillText('T', trigX - 4, h - margin + 15);
-            ctx.restore();
-
-            // Axis labels
-            ctx.save();
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
-            ctx.font = '10px monospace';
-            ctx.save();
-            ctx.translate(12, h / 2);
-            ctx.rotate(-Math.PI / 2);
-            ctx.textAlign = 'center';
-            ctx.fillText('Voltage (V)', 0, 0);
-            ctx.restore();
-            ctx.textAlign = 'center';
-            ctx.fillText('Time (samples)', w / 2, h - 5);
+            ctx.fillText('Trigger', trigX + 10, margin + 30);
             ctx.restore();
         }
 
@@ -2887,16 +2758,11 @@
 
             const w = canvas.width, h = canvas.height;
             const margin = 40;
-
-            AD.drawGrid(ctx, w, h, 10, 8);
-            ctx.save();
-            ctx.globalCompositeOperation = 'destination-over';
-            ctx.fillStyle = '#0d1117';
-            ctx.fillRect(0, 0, w, h);
-            ctx.restore();
-
             const plotW = w - 2 * margin;
             const plotH = h - 2 * margin;
+            // Ten divisions across and eight up
+            AD.drawAxes(ctx, w, h, { xMin: 0, xMax: 10 * tdiv, xTicks: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(k => k * tdiv),
+                yMin: -4 * vdiv, yMax: 4 * vdiv, yTicks: [-4, -3, -2, -1, 0, 1, 2, 3, 4].map(k => k * vdiv), margin: { left: margin, right: margin, top: margin, bottom: margin } });
 
             // Draw signal
             const N = 300;
@@ -2963,25 +2829,11 @@
             ctx.save();
             ctx.font = '10px monospace';
             ctx.fillStyle = 'rgba(255,100,100,0.9)';
-            ctx.fillText('X1', cx1 - 8, h - margin + 12);
-            ctx.fillText('X2', cx2 - 8, h - margin + 12);
+            ctx.fillText('X1', cx1 - 8, margin - 8);
+            ctx.fillText('X2', cx2 - 8, margin - 8);
             ctx.fillStyle = 'rgba(100,200,255,0.9)';
             ctx.fillText('Y1', w - margin + 5, cy1 + 3);
             ctx.fillText('Y2', w - margin + 5, cy2 + 3);
-            ctx.restore();
-
-            // Axis labels
-            ctx.save();
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
-            ctx.font = '10px monospace';
-            ctx.save();
-            ctx.translate(12, h / 2);
-            ctx.rotate(-Math.PI / 2);
-            ctx.textAlign = 'center';
-            ctx.fillText('Voltage (V)', 0, 0);
-            ctx.restore();
-            ctx.textAlign = 'center';
-            ctx.fillText('Time (s)', w / 2, h - 5);
             ctx.restore();
         }
 

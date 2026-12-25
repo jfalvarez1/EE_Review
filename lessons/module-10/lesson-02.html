@@ -81,7 +81,7 @@
         <div class="canvas-wrap">
             <canvas id="tempco-canvas" width="700" height="220"></canvas>
         </div>
-        <p class="caption">Resistance vs temperature showing ± bounds from tempco specification</p>
+        <p class="caption">With ±50 ppm/°C the resistance may change by up to 0.005% for each degree away from the reference temperature, up or down.</p>
     </div>
 
     <div class="card">
@@ -158,27 +158,27 @@
                 <td><strong>X7R</strong></td>
                 <td>±10%</td>
                 <td>±15%</td>
-                <td>-30% at rated V</td>
+                <td>−40% at rated V (chart below)</td>
                 <td>Bypass, bulk storage</td>
             </tr>
             <tr>
                 <td><strong>X5R</strong></td>
                 <td>±10%</td>
                 <td>±15%</td>
-                <td>-40% at rated V</td>
+                <td>−55% at rated V (chart below)</td>
                 <td>General purpose</td>
             </tr>
             <tr>
                 <td><strong>Y5V</strong></td>
                 <td>+22/-82%</td>
                 <td>+22/-82%</td>
-                <td>-80% at rated V</td>
+                <td>−82% at rated V (chart below)</td>
                 <td>Bulk only (avoid!)</td>
             </tr>
         </table>
 
         <div class="warn">
-            <strong>Critical:</strong> X7R/X5R capacitance drops significantly with DC bias! A 10µF X5R at 50% rated voltage may only provide 6µF. Always derate or check manufacturer curves.
+            <strong>Critical:</strong> The letters in X7R and X5R limit only the change with temperature. A DC voltage can lower the capacitance much more, and the letters do not say by how much. Würth Elektronik <a href="https://www.we-online.com/components/media/o156393v410%20ANP062a%20EN.pdf" target="_blank" rel="noopener">measured two parts of case size 0805</a>, about 2.0 mm × 1.25 mm. At its rated 25 V, a 2.2 µF X7R part had 0.68 µF left. At its rated 6.3 V, a 47 µF X5R part had 10 µF left. Look up the curve of your part before you use it.
         </div>
 
         <h4>Capacitor Voltage Derating</h4>
@@ -204,7 +204,7 @@
         <div class="canvas-wrap">
             <canvas id="cap-derating-canvas" width="700" height="220"></canvas>
         </div>
-        <p class="caption">Effective capacitance vs applied DC voltage</p>
+        <p class="caption">These curves are examples. The real loss also depends on the case size and the maker, and it can be much larger, as the two measured parts above show.</p>
     </div>
 
     <div class="card">
@@ -312,11 +312,11 @@
 
         <h4>2. Buck Converter Output Capacitor Selection</h4>
         <div class="warn">
-            <strong>Common Mistake:</strong> Using a 22µF X7R capacitor rated for 16V at 12V DC bias—actual capacitance drops to ~12µF!
+            <strong>Common Mistake:</strong> Using a 22 µF X7R capacitor rated for 16 V at 12 V DC. In the example curve above, only about 14 µF is left.
         </div>
         <p><strong>Why it matters:</strong> Switching converters rely on output capacitance for ripple filtering. Underestimating DC bias derating causes excessive ripple, loop instability, or audible noise.</p>
         <ul>
-            <li><strong>Solution 1:</strong> Use 25V-rated caps at 12V for ~60% of actual capacitance</li>
+            <li><strong>Solution 1:</strong> Compare the curves of parts in a larger case or with a higher rated voltage, and read each one at 12 V</li>
             <li><strong>Solution 2:</strong> Use multiple smaller caps in parallel (better ESR, redundancy)</li>
             <li><strong>Solution 3:</strong> Add polymer or electrolytic bulk capacitance for low-frequency energy</li>
         </ul>
@@ -383,11 +383,11 @@
         </ul>
         <p class="caption">Reference: ON Semiconductor AND9201, NXP Application Note AN10881</p>
 
-        <h4>8. Thermal Runaway in Power Resistors</h4>
-        <p><strong>Scenario:</strong> A 1W bleeder resistor in a power supply fails after months of operation.</p>
+        <h4>8. Overheated Power Resistors</h4>
+        <p><strong>Scenario:</strong> A 1 W bleeder resistor in a power supply runs too hot and fails.</p>
         <ul>
-            <li><strong>Mechanism:</strong> Resistor heats up → ambient rises → derated power drops → resistor heats more → thermal runaway</li>
-            <li><strong>Design error:</strong> 0.8W dissipation in 1W resistor seems fine at 25°C, but at 85°C ambient, derated allowance may be only 0.5W</li>
+            <li><strong>Mechanism:</strong> The resistor and its neighbors warm the air in the case. The warmer the air, the less power the resistor may turn into heat. The voltage across it is fixed, so its own heat stays the same and ends up above that limit.</li>
+            <li><strong>Design error:</strong> 0.8 W in a 1 W resistor looks fine at 25 °C. The derating curve on this page falls from full power at 70 °C to zero at 155 °C. In air at 85 °C it allows (155 − 85) ÷ (155 − 70) = 82%. That is 0.82 W for a 1 W resistor, so almost no margin is left. At 100 °C it allows only 0.65 W.</li>
             <li><strong>Solution:</strong> Derate to 50% of nominal rating for reliable long-term operation</li>
             <li><strong>Enhanced solution:</strong> Use 2W resistor for 1W load (100% margin)</li>
         </ul>
@@ -816,102 +816,36 @@
             const nom = AD.num('tempco-nom');
             const refTemp = AD.num('tempco-ref');
 
-            const w = canvas.width, h = canvas.height;
-            const margin = 50;
-
-            AD.drawGrid(ctx, w, h, { divisions: 10 });
-            ctx.save();
-            ctx.globalCompositeOperation = 'destination-over';
-            ctx.fillStyle = '#0d1117';
-            ctx.fillRect(0, 0, w, h);
-            ctx.restore();
-
-            // Temperature range: -40 to 125°C
+            // The largest possible change in percent. It grows on both sides of the reference temperature.
             const tMin = -40, tMax = 125;
-            const plotW = w - 2 * margin;
-            const plotH = h - 2 * margin;
+            const change = t => ppm * 1e-4 * Math.abs(t - refTemp);
+            const top = 1.15 * Math.max(change(tMin), change(tMax));
+            const axes = AD.drawAxes(ctx, canvas.width, canvas.height, {
+                xMin: tMin, xMax: tMax, yMin: -top, yMax: top,
+                xLabel: 'Temperature', yLabel: 'Change in resistance', xUnit: '°C', yUnit: '%',
+                xTicks: [-40, -20, 0, 20, 40, 60, 80, 100, 120]
+            });
+            const temps = Array.from({ length: 166 }, (_, i) => tMin + i);
+            const upper = temps.map(change), lower = upper.map(c => -c);
 
-            // Calculate resistance variation
-            const maxDeltaT = Math.max(Math.abs(tMax - refTemp), Math.abs(tMin - refTemp));
-            const maxDeltaR = nom * ppm * 1e-6 * maxDeltaT;
-            const rMin = nom - maxDeltaR * 1.1;
-            const rMax = nom + maxDeltaR * 1.1;
-
-            // Draw bounds (shaded region)
             ctx.fillStyle = 'rgba(110, 231, 255, 0.15)';
             ctx.beginPath();
-            for (let i = 0; i <= 100; i++) {
-                const t = tMin + (tMax - tMin) * (i / 100);
-                const deltaT = t - refTemp;
-                const rHigh = nom * (1 + ppm * 1e-6 * deltaT);
-                const x = margin + (i / 100) * plotW;
-                const y = h - margin - ((rHigh - rMin) / (rMax - rMin)) * plotH;
-                if (i === 0) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
-            }
-            for (let i = 100; i >= 0; i--) {
-                const t = tMin + (tMax - tMin) * (i / 100);
-                const deltaT = t - refTemp;
-                const rLow = nom * (1 - ppm * 1e-6 * Math.abs(deltaT));
-                const x = margin + (i / 100) * plotW;
-                const y = h - margin - ((rLow - rMin) / (rMax - rMin)) * plotH;
-                ctx.lineTo(x, y);
-            }
+            temps.forEach((t, i) => {
+                const p = axes.toCanvas(t, upper[i]);
+                if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+            });
+            temps.map((t, i) => axes.toCanvas(t, lower[i])).reverse().forEach(p => ctx.lineTo(p.x, p.y));
             ctx.closePath();
             ctx.fill();
+            AD.plotData(ctx, axes, temps, upper, { color: '#6ee7ff', lineWidth: 2 });
+            AD.plotData(ctx, axes, temps, lower, { color: '#6ee7ff', lineWidth: 2 });
 
-            // Draw nominal line
-            ctx.strokeStyle = 'rgba(110, 231, 255, 0.9)';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            for (let i = 0; i <= 100; i++) {
-                const t = tMin + (tMax - tMin) * (i / 100);
-                const deltaT = t - refTemp;
-                const r = nom * (1 + ppm * 1e-6 * deltaT);
-                const x = margin + (i / 100) * plotW;
-                const y = h - margin - ((r - rMin) / (rMax - rMin)) * plotH;
-                if (i === 0) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
-            }
-            ctx.stroke();
-
-            // Reference temperature marker
-            const refX = margin + ((refTemp - tMin) / (tMax - tMin)) * plotW;
-            ctx.strokeStyle = 'rgba(52, 211, 153, 0.7)';
-            ctx.setLineDash([5, 5]);
-            ctx.beginPath();
-            ctx.moveTo(refX, margin);
-            ctx.lineTo(refX, h - margin);
-            ctx.stroke();
-            ctx.setLineDash([]);
-
-            // Axis labels with proper formatting
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+            const at125 = change(tMax) / 100;
             ctx.font = '11px monospace';
-
-            // X-axis (Temperature)
-            ctx.textAlign = 'center';
-            ctx.fillText('Temperature (°C)', w / 2, h - 5);
-            ctx.textAlign = 'left';
-            ctx.fillText('-40', margin, h - margin + 15);
-            ctx.fillText('125', w - margin - 15, h - margin + 15);
-
-            // Y-axis (Resistance) - rotated
-            ctx.save();
-            ctx.translate(12, h / 2);
-            ctx.rotate(-Math.PI / 2);
-            ctx.textAlign = 'center';
-            ctx.fillText('Resistance (Ω)', 0, 0);
-            ctx.restore();
-
-            // Y-axis value labels
-            ctx.fillText(AD.fmtUnit(rMax, 'Ω'), margin + 5, margin + 15);
-            ctx.fillText(AD.fmtUnit(rMin, 'Ω'), margin + 5, h - margin - 5);
-
-            // Display total drift at extremes
-            const driftPct = (ppm * (tMax - refTemp) * 1e-4).toFixed(2);
-            ctx.fillStyle = 'rgba(251, 146, 60, 0.9)';
-            ctx.fillText('Total drift at 125°C: ' + driftPct + '%', w - margin - 150, margin + 15);
+            ctx.fillStyle = '#6ee7ff';
+            ctx.fillText('Shaded: where a ±' + ppm + ' ppm/°C part can be', axes.left + 10, axes.top + 14);
+            ctx.fillStyle = '#fb923c';
+            ctx.fillText('At 125 °C: ' + AD.fmtUnit(nom * (1 - at125), 'Ω') + ' to ' + AD.fmtUnit(nom * (1 + at125), 'Ω') + ', ±' + (at125 * 100).toFixed(2) + '%', axes.left + 10, axes.top + 29);
         }
 
         ['tempco-ppm'].forEach(id => {
@@ -944,102 +878,39 @@
             const capType = (capTypeEl && capTypeEl.value) ? capTypeEl.value : 'x7r';
             const nomC = AD.num('cap-nom');
             const vRated = AD.num('cap-vrated');
+            if (!(vRated > 0)) return;
 
-            const w = canvas.width, h = canvas.height;
-            const margin = 50;
-
-            AD.drawGrid(ctx, w, h, { divisions: 10 });
-            ctx.save();
-            ctx.globalCompositeOperation = 'destination-over';
-            ctx.fillStyle = '#0d1117';
-            ctx.fillRect(0, 0, w, h);
-            ctx.restore();
-
-            const plotW = w - 2 * margin;
-            const plotH = h - 2 * margin;
-
-            // Draw all curves for comparison
-            const colors = {
-                c0g: 'rgba(52, 211, 153, 0.9)',
-                x7r: 'rgba(110, 231, 255, 0.9)',
-                x5r: 'rgba(251, 146, 60, 0.9)',
-                y5v: 'rgba(239, 68, 68, 0.9)'
-            };
-
+            const axes = AD.drawAxes(ctx, canvas.width, canvas.height, {
+                xMin: 0, xMax: vRated, yMin: 0, yMax: 110,
+                xLabel: 'DC voltage', yLabel: 'Capacitance', xUnit: 'V', yUnit: '% of nominal', yTicks: [0, 25, 50, 75, 100]
+            });
+            const colors = { c0g: '#34d399', x7r: '#6ee7ff', x5r: '#fb923c', y5v: '#fb7185' };
             Object.keys(deratingCurves).forEach(type => {
                 const curve = deratingCurves[type];
-                const isSelected = type === capType;
-
-                ctx.strokeStyle = colors[type];
-                ctx.lineWidth = isSelected ? 3 : 1;
-                ctx.globalAlpha = isSelected ? 1 : 0.4;
-                ctx.beginPath();
-
-                for (let i = 0; i <= 100; i++) {
-                    const vPct = i / 100;
-                    // Interpolate curve
-                    const idx = vPct * (curve.length - 1);
-                    const lo = Math.floor(idx);
-                    const hi = Math.min(lo + 1, curve.length - 1);
-                    const frac = idx - lo;
-                    const capPct = curve[lo] + (curve[hi] - curve[lo]) * frac;
-
-                    const x = margin + (i / 100) * plotW;
-                    const y = h - margin - (capPct / 100) * plotH;
-                    if (i === 0) ctx.moveTo(x, y);
-                    else ctx.lineTo(x, y);
-                }
-                ctx.stroke();
+                ctx.globalAlpha = type === capType ? 1 : 0.5;
+                AD.plotData(ctx, axes, curve.map((_, i) => vRated * i / (curve.length - 1)), curve, { color: colors[type], lineWidth: type === capType ? 3 : 1 });
                 ctx.globalAlpha = 1;
             });
 
-            // 50% voltage marker
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
-            ctx.setLineDash([5, 5]);
+            // Half the rated voltage
+            const foot = axes.toCanvas(vRated / 2, 0), head = axes.toCanvas(vRated / 2, 110);
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
             ctx.lineWidth = 1;
+            ctx.setLineDash([5, 5]);
             ctx.beginPath();
-            ctx.moveTo(margin + plotW * 0.5, margin);
-            ctx.lineTo(margin + plotW * 0.5, h - margin);
+            ctx.moveTo(foot.x, foot.y);
+            ctx.lineTo(head.x, head.y);
             ctx.stroke();
             ctx.setLineDash([]);
 
-            // Legend
             ctx.font = '11px monospace';
-            let legendY = margin + 15;
-            Object.keys(colors).forEach(type => {
+            Object.keys(colors).forEach((type, i) => {
                 ctx.fillStyle = colors[type];
-                ctx.fillText(type.toUpperCase(), w - margin - 60, legendY);
-                legendY += 15;
+                ctx.fillText(type.toUpperCase(), axes.left + 10 + 45 * i, axes.top + axes.height - 24);
             });
-
-            // Axis labels with proper formatting
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
-            ctx.font = '11px monospace';
-
-            // X-axis (Voltage)
-            ctx.textAlign = 'center';
-            ctx.fillText('Applied DC Voltage (V)', w / 2, h - 5);
-            ctx.textAlign = 'left';
-            ctx.fillText('0', margin, h - margin + 15);
-            ctx.fillText(vRated + 'V', w - margin - 20, h - margin + 15);
-
-            // Y-axis (Capacitance %) - rotated
-            ctx.save();
-            ctx.translate(12, h / 2);
-            ctx.rotate(-Math.PI / 2);
-            ctx.textAlign = 'center';
-            ctx.fillText('Effective Capacitance (%)', 0, 0);
-            ctx.restore();
-
-            // Y-axis value labels
-            ctx.fillText('100%', margin - 40, margin + 5);
-            ctx.fillText('0%', margin - 30, h - margin - 5);
-
-            // Show effective capacitance at 50%
             const curve = deratingCurves[capType] || deratingCurves.x7r;
-            const cap50 = nomC * curve[2] / 100;
-            ctx.fillStyle = 'rgba(251, 146, 60, 0.9)';
-            ctx.fillText('At 50% Vrated: ' + AD.fmtUnit(cap50, 'F'), margin + 10, margin + 15);
+            ctx.fillStyle = '#cbd5e1';
+            ctx.fillText('Dashed: half the rated voltage. There a ' + AD.fmtUnit(nomC, 'F') + ' ' + capType.toUpperCase() + ' capacitor keeps ' + AD.fmtUnit(nomC * curve[2] / 100, 'F'), axes.left + 10, axes.top + axes.height - 9);
         }
 
         ['cap-type'].forEach(id => {
@@ -1079,98 +950,30 @@
             }
             deratedDiv.textContent = (pDerated * 1000).toFixed(1) + ' mW';
 
-            const w = canvas.width, h = canvas.height;
-            const margin = 50;
-
-            AD.drawGrid(ctx, w, h, { divisions: 10 });
-            ctx.save();
-            ctx.globalCompositeOperation = 'destination-over';
-            ctx.fillStyle = '#0d1117';
-            ctx.fillRect(0, 0, w, h);
-            ctx.restore();
-
-            const plotW = w - 2 * margin;
-            const plotH = h - 2 * margin;
-
-            // Draw derating curve
-            ctx.strokeStyle = 'rgba(110, 231, 255, 0.9)';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-
-            const tMin = 25, tMax = 160;
-            for (let i = 0; i <= 100; i++) {
-                const t = tMin + (tMax - tMin) * (i / 100);
-                let p = pRated;
-                if (t > t1) {
-                    p = pRated * Math.max(0, 1 - (t - t1) / (t2 - t1));
-                }
-                const x = margin + (i / 100) * plotW;
-                const y = h - margin - (p / pRated) * plotH;
-                if (i === 0) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
-            }
-            ctx.stroke();
-
-            // Operating point marker
-            const opX = margin + ((ambient - tMin) / (tMax - tMin)) * plotW;
-            const opY = h - margin - (pDerated / pRated) * plotH;
-
-            ctx.fillStyle = 'rgba(52, 211, 153, 0.9)';
-            ctx.beginPath();
-            ctx.arc(opX, opY, 6, 0, 2 * Math.PI);
-            ctx.fill();
-
-            // Safe zone shading
+            const axes = AD.drawAxes(ctx, canvas.width, canvas.height, {
+                xMin: 25, xMax: 165, yMin: 0, yMax: pRated * 1.1,
+                xLabel: 'Air temperature', yLabel: 'Allowed power', xUnit: '°C', yUnit: 'W', xTicks: [25, 50, 75, 100, 125, 150], yDivs: 6
+            });
+            const corners = [[25, pRated], [t1, pRated], [t2, 0]].map(([t, p]) => axes.toCanvas(t, p)), origin = axes.toCanvas(25, 0);
             ctx.fillStyle = 'rgba(52, 211, 153, 0.1)';
             ctx.beginPath();
-            ctx.moveTo(margin, h - margin);
-            for (let i = 0; i <= 100; i++) {
-                const t = tMin + (tMax - tMin) * (i / 100);
-                let p = pRated;
-                if (t > t1) {
-                    p = pRated * Math.max(0, 1 - (t - t1) / (t2 - t1));
-                }
-                const x = margin + (i / 100) * plotW;
-                const y = h - margin - (p / pRated) * plotH;
-                ctx.lineTo(x, y);
-            }
-            ctx.lineTo(w - margin, h - margin);
+            ctx.moveTo(origin.x, origin.y);
+            corners.forEach(p => ctx.lineTo(p.x, p.y));
             ctx.closePath();
             ctx.fill();
+            AD.plotData(ctx, axes, [25, t1, t2, 165], [pRated, pRated, 0, 0], { color: '#6ee7ff', lineWidth: 2 });
 
-            // Axis labels with proper formatting
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
-            ctx.font = '11px monospace';
-
-            // X-axis (Ambient Temperature)
-            ctx.textAlign = 'center';
-            ctx.fillText('Ambient Temperature (°C)', w / 2, h - 5);
-            ctx.textAlign = 'left';
-            ctx.fillText('25', margin, h - margin + 15);
-            ctx.fillText('160', w - margin - 20, h - margin + 15);
-
-            // Y-axis (Power) - rotated
-            ctx.save();
-            ctx.translate(12, h / 2);
-            ctx.rotate(-Math.PI / 2);
-            ctx.textAlign = 'center';
-            ctx.fillText('Allowable Power (mW)', 0, 0);
-            ctx.restore();
-
-            // Y-axis value labels
-            ctx.fillText((pRated * 1000).toFixed(0) + 'mW', margin - 45, margin + 5);
-            ctx.fillText('0', margin - 10, h - margin - 5);
-
-            // Markers for key temps
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
-            ctx.setLineDash([3, 3]);
-            const t70X = margin + ((70 - tMin) / (tMax - tMin)) * plotW;
+            const op = axes.toCanvas(ambient, pDerated);
+            ctx.fillStyle = '#34d399';
             ctx.beginPath();
-            ctx.moveTo(t70X, margin);
-            ctx.lineTo(t70X, h - margin);
-            ctx.stroke();
-            ctx.setLineDash([]);
-            ctx.fillText('70°C', t70X - 15, h - margin + 15);
+            ctx.arc(op.x, op.y, 6, 0, 2 * Math.PI);
+            ctx.fill();
+
+            ctx.font = '11px monospace';
+            ctx.fillStyle = '#6ee7ff';
+            ctx.fillText('Full power up to ' + t1 + ' °C, none at ' + t2 + ' °C', axes.left + 10, axes.top + axes.height - 24);
+            ctx.fillStyle = '#34d399';
+            ctx.fillText('Dot: ' + (pDerated * 1000).toFixed(1) + ' mW at ' + ambient + ' °C', axes.left + 10, axes.top + axes.height - 9);
         }
 
         document.getElementById('pwr-rating').addEventListener('change', updatePowerDerating);

@@ -37,8 +37,8 @@
             </div>
             <div class="c3">
                 <label for="audio-gain">Gain (dB)</label>
-                <input type="range" id="audio-gain" min="0" max="60" step="3" value="20">
-                <span id="audio-gain-val" class="mono">20dB</span>
+                <input type="range" id="audio-gain" min="0" max="60" step="3" value="21">
+                <span id="audio-gain-val" class="mono">21dB</span>
             </div>
         </div>
 
@@ -190,69 +190,34 @@
     }
 
     function plotBode(fcLow, fcHigh, gainDb) {
-        const w = canvas.width;
-        const h = canvas.height;
-
-        AD.drawGrid(ctx, w, h, 10, 8);
-
-        const gain = Math.pow(10, gainDb / 20);
-
-        // Frequency range: 1Hz to 1MHz (log scale)
-        const fMin = 1;
-        const fMax = 1e6;
-        const N = 500;
-
-        const mag = [];
-        const freqs = [];
-
-        for (let i = 0; i < N; i++) {
-            const f = fMin * Math.pow(fMax/fMin, i/N);
-            freqs.push(f);
-
-            // High-pass then low-pass response
-            const hpMag = f / Math.sqrt(f*f + fcLow*fcLow);
-            const lpMag = fcHigh / Math.sqrt(f*f + fcHigh*fcHigh);
-            const totalMag = gain * hpMag * lpMag;
-            mag.push(20 * Math.log10(totalMag));
-        }
-
-        // Find passband center for reference
-        const maxMag = Math.max(...mag);
-        const yRange = 80; // 80dB range
-        const yOffset = maxMag + 10;
-
-        // Plot magnitude
-        ctx.save();
-        ctx.strokeStyle = 'rgba(110, 231, 255, 0.9)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-
-        mag.forEach((m, i) => {
-            const x = (i / N) * w;
-            const y = h * 0.1 + ((yOffset - m) / yRange) * h * 0.8;
-            const yClamp = Math.max(h * 0.1, Math.min(h * 0.9, y));
-            if (i === 0) ctx.moveTo(x, yClamp);
-            else ctx.lineTo(x, yClamp);
-        });
-        ctx.stroke();
+        const w = canvas.width, h = canvas.height, margin = { left: 60, right: 20, top: 20, bottom: 40 };
+        const fMin = 1, fMax = 1e6, N = 500;
+        const axes = AD.drawAxes(ctx, w, h, { xMin: fMin, xMax: fMax, xLog: true, xLabel: 'Frequency', xUnit: 'Hz',
+            yMin: -60, yMax: 80, yTicks: [-60, -40, -20, 0, 20, 40, 60, 80], yLabel: 'Gain', yUnit: 'dB', margin });
+        const freqs = Array.from({ length: N + 1 }, (_, i) => fMin * Math.pow(fMax / fMin, i / N));
 
         // Audio band shading
-        const x20 = Math.log10(20/fMin) / Math.log10(fMax/fMin) * w;
-        const x20k = Math.log10(20000/fMin) / Math.log10(fMax/fMin) * w;
+        const x20 = axes.toCanvas(20, 0).x, x20k = axes.toCanvas(20000, 0).x;
+        ctx.save();
         ctx.fillStyle = 'rgba(52, 211, 153, 0.1)';
-        ctx.fillRect(x20, 0, x20k - x20, h);
+        ctx.fillRect(x20, axes.top, x20k - x20, axes.height);
 
-        ctx.restore();
+        // A high-pass and a low-pass corner around the midband gain
+        const response = (low, high, dB) => freqs.map(f => dB - 20 * Math.log10(Math.hypot(1, low / f) * Math.hypot(1, f / high)));
+        const moved = fcLow !== 20 || fcHigh !== 50000 || gainDb !== 21;
+        ctx.setLineDash([5, 5]);
+        if (moved) AD.plotData(ctx, axes, freqs, response(20, 50000, 21), { color: 'rgba(251, 191, 36, 0.8)', lineWidth: 1.5 });
+        ctx.setLineDash([]);
+        AD.plotData(ctx, axes, freqs, response(fcLow, fcHigh, gainDb), { color: 'rgba(110, 231, 255, 0.9)' });
 
         // Labels
-        ctx.save();
         ctx.font = '12px ui-sans-serif';
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
-        ctx.fillText('Frequency Response (1Hz - 1MHz)', 10, 20);
+        ctx.fillStyle = 'rgba(110, 231, 255, 0.9)';
+        ctx.fillText('Gain with these settings', axes.left + 10, axes.top + 15);
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.8)';
+        if (moved) ctx.fillText('Dashed: the starting settings, 21 dB, 20 Hz to 50 kHz', axes.left + 10, axes.top + 30);
         ctx.fillStyle = 'rgba(52, 211, 153, 0.7)';
-        ctx.fillText('Audio Band (20Hz - 20kHz)', x20 + 5, h - 10);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
-        ctx.fillText(`Gain: ${gainDb}dB  |  BW: ${(fcHigh/1000).toFixed(0)}kHz`, w - 200, 20);
+        ctx.fillText('Shaded: audio band, 20 Hz to 20 kHz', x20 + 5, axes.top + axes.height - 8);
         ctx.restore();
     }
 

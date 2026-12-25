@@ -197,7 +197,7 @@
         });
     };
     api.plot = function(canvas,curves) {
-        root.AD.circuitPlot(canvas,{xMin:1e3,xMax:1e8,yMin:-3,yMax:curves.length>3?4:2,xLabel:'Frequency (Hz)',yLabel:'log10 |Z / Ω|',log:true,
+        root.AD.circuitPlot(canvas,{xMin:1e3,xMax:1e8,yMin:-3,yMax:curves.length>3?4:2,xLabel:'Frequency (Hz)',yLabel:'Impedance (Ω)',log:true,yPowers:true,
             curves:curves.map((c,i)=>({label:c.label,color:['#6ee7ff','#34d399','#ffce71','#fb7185'][i%4],fn:f=>Math.log10(abs(c.z(f)))}))});
     };
     api.initCompare = function() {

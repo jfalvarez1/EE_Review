@@ -298,7 +298,7 @@
         canvas.style.border = 'none';
         canvas.style.borderRadius = '10px';
         canvas.setAttribute('role','img');
-        let path, length, ends, queued = false, clip = null;
+        let path, length, ends, dot, queued = false, clip = [];
         const clips = [];
         function reset() {
             state.paths = []; state.labels = []; state.scope = null; ends = [];
@@ -314,7 +314,7 @@
             });
         }
         function record(shape, filled, count, rect) {
-            state.paths.push({order:state.paths.length, shape, filled, count, rect, clip, ends:rect || (count<=3?ends:null), transform:pen.getTransform(),
+            state.paths.push({order:state.paths.length, shape, filled, count, rect, clip, dot:!rect && count===1 ? dot : null, ends:rect || (count<=3?ends:null), transform:pen.getTransform(),
                 style:filled ? pen.fillStyle : pen.strokeStyle, alpha:pen.globalAlpha,
                 dash:pen.getLineDash(), width:pen.lineWidth});
             request();
@@ -326,8 +326,8 @@
             canvas,
             save() { pen.save(); clips.push(clip); },
             restore() { pen.restore(); if (clips.length) clip = clips.pop(); },
-            clip() { clip = new Path2D(path); },
-            beginPath() { path = new Path2D(); length = 0; ends=[]; },
+            clip() { const p = new Path2D(); p.addPath(path,pen.getTransform()); clip = [...clip,p]; },
+            beginPath() { path = new Path2D(); length = 0; ends=[]; dot=null; },
             stroke(p) { record(p || path,false,length); },
             fill(p) { record(p instanceof Path2D ? p : path,true,length); },
             clearRect(x,y,w,h) {
@@ -354,7 +354,7 @@
                 if (!t) return;
                 const m = pen.getTransform(), p = m.transformPoint({x,y});
                 if (key==='3-3-bd-canvas' && t==='magnitude, dB') state.phaseStart=state.paths.length;
-                let c=color(pen.fillStyle,true);
+                let c=color(pen.fillStyle,true), swatch=false;
                 // Pair a short swatch with the adjacent legend entry. Retain
                 // real plotted points and callouts on the coordinate plane.
                 // Link plots stack key samples by translating the pen on
@@ -364,6 +364,7 @@
                     (x-previous.ends[0]===22 || x-previous.ends[0]===32)) {
                     c=color(previous.style,true);
                     previous.legend=true;
+                    swatch=true;
                 }
                 if (m.isIdentity && !/^[-+−.\d]/.test(t)) {
                     const symbol=state.paths.at(-1);
@@ -374,11 +375,12 @@
                             symbol.count===2 && dx>=8 && dx<=40 && Math.abs(dy)<1;
                         if (small && x-a-dx>=0 && x-a-dx<=14 && Math.abs(y-b-dy/2)<10) {
                             symbol.legend=true;
+                            swatch=true;
                             c=color(symbol.style,true);
                         }
                     }
                 }
-                state.labels.push({t,x:p.x,y:p.y,rot:Math.abs(m.b)>.5,align:pen.textAlign,c});
+                state.labels.push({t,x:p.x,y:p.y,rot:Math.abs(m.b)>.5,align:pen.textAlign,c,swatch});
                 request();
             },
             scopeSamples(traces,div,offset,dt,unit,label) {
@@ -391,6 +393,8 @@
         for (const name of ['moveTo','lineTo','arc','ellipse','closePath','bezierCurveTo','quadraticCurveTo','rect','arcTo','roundRect']) {
             methods[name] = (...args) => {
                 path[name](...args);
+                // A small full circle marks a point. The layout keeps it round.
+                dot = name==='arc' && !length && args[2]<=12 && Math.abs(args[4]-args[3])>=2*Math.PI-1e-6 ? args.slice(0,3) : null;
                 if (length<3 && args.length>=2) ends.push(args[0],args[1]);
                 length++;
             };
@@ -406,7 +410,7 @@
                 return true;
             }
         });
-        return {context,request,reset() { reset(); clips.length=0; clip=null; pen.reset(); }};
+        return {context,request,reset() { reset(); clips.length=0; clip=[]; pen.reset(); }};
     }
 
     // The label under these plots is a caption and names no axis.
@@ -454,25 +458,40 @@
         const titleLines=wrap(title,inner-4,16,650);
         for(const line of titleLines){text(line,pad,top+10,ink,16,650);top+=21;}
         top+=9;
+        // A bar in front of an entry shows the color of the line, dot or area that it names. Notes have no bar and stand below the entries with one.
+        const barred=item=>item.bar ?? Boolean(item.c && (![ink,muted].includes(item.c) || /^(?:dash|dott)ed\b/i.test(item.t)));
         function keyRows(rows) {
-            let x=pad;
-            for(const item of rows) {
-                if (!item.t) continue;
-                alt.push(item.t);
-                const lines=wrap(item.t,inner-17);
-                for(const line of lines) {
-                    const width=measure(line)+17;
-                    if (x>pad && x+width>w-pad) { top+=21; x=pad; }
-                    if (line===lines[0]) box(x,top+7,9,4,item.c || cyan,2);
-                    text(line,x+15,top+9,ink);
-                    x+=width+13;
+            const named=rows.filter(item=>item.t);
+            for(const part of [named.filter(barred),named.filter(item=>!barred(item))]) {
+                let x=pad;
+                for(const item of part) {
+                    alt.push(item.t);
+                    const lead=barred(item)?15:0, lines=wrap(item.t,inner-lead-2);
+                    for(const line of lines) {
+                        const width=measure(line)+lead+2;
+                        if (x>pad && x+width>w-pad) { top+=21; x=pad; }
+                        if (lead && line===lines[0]) box(x,top+7,9,4,item.c || cyan,2);
+                        text(line,x+lead,top+9,lead?ink:muted);
+                        x+=width+13;
+                    }
                 }
+                if(x>pad) top+=26;
             }
-            if(x>pad) top+=26;
         }
         // The title of the vertical axis stands above the plot, the title of the horizontal axis below it.
-        function axisTitle(rows,arrow,name) {
+        function axisTitle(rows,arrow,name,place) {
             let x=pad;
+            if(place && rows.length>1) {
+                const spots=rows.map(item=>({t:arrow+' '+item.t,c:item.c||muted,at:place(item)})).map(v=>({...v,width:measure(v.t)}));
+                for(const v of spots) v.x=clamp(pad+v.at-(name==='Horizontal'?v.width/2:0),pad,w-pad-v.width);
+                spots.sort((a,b)=>a.x-b.x);
+                if(spots.every((v,i)=>v.width<=inner && (!i || spots[i-1].x+spots[i-1].width+14<=v.x))) {
+                    for(const v of spots) text(v.t,v.x,top+9,v.c);
+                    for(const item of rows) alt.push(name+' axis: '+item.t);
+                    top+=23;
+                    return;
+                }
+            }
             for(const item of rows) {
                 alt.push(name+' axis: '+item.t);
                 for(const line of wrap(arrow+' '+item.t,inner)) {
@@ -562,6 +581,20 @@
         // Map the source plot rectangle onto the available column. Axis
         // positions follow the same transform as the series. Tick labels are
         // decimated by measured width, leaving the endpoints in place.
+        const twoRows={
+            '27-5-pa-canvas':[['unstable if','held here']],
+            '27-6-sw-canvas':[['load shed','so far','Dashed: at these frequencies relays shed load. The percentages are the totals so far']],
+            '27-13-corr-canvas':[['6-conductor bundles,','about 150 ft tall'],['twin bundles, up to two','circuits, about 175 ft tall']],
+            '27-14-mad-canvas':[['Closest approach to a live overhead line,','horizontal distances to scale']]
+        };
+        // These marks have little room on the canvas. The key says in full which mark is meant.
+        const fullNames={
+            '2-16-nb-canvas':{'TOTAL':'Gray bar: total'},
+            '6-6-sq-canvas':{'2n·VT':'Dashed, left: 2n·VT','Vc':'Dashed, right: Vc'},
+            '27-2-tl-canvas':{'SIL':'Dashed gray: 1 × SIL'},
+            '27-12-uri-canvas':{'EEA3 · 1,000 MW shed':'First yellow dot: EEA3, 1,000 MW shed','low 59.302':'Red dot: lowest point, 59.302 Hz'},
+            '27-14-mad-canvas':{'no closer than this':'Thick green line: no closer than this'}
+        };
         function chart(options={}) {
             const {x=0,y=0,dw=W,dh=H,ratio=false,tall=false,labels=s.labels,paths=s.paths}=options;
             const numeric = /^[-+−×]?(?:\d|\.\d)[\d.,]*(?:e[-+]?\d+)?(?:\s*(?:[mkMGTµnp]?(?:s|A|V|W|F|Hz|Ω|S)?|dB|%|°C?|j|×))?$/i;
@@ -573,14 +606,39 @@
                 if (!l.rot && (numeric.test(l.t)||options.pins?.test(l.t)||
                     (key==='27-12-uri-canvas' && /^\d\d:\d\d$/.test(l.t)))) {
                     ticks.push(l);
-                } else if(!legend.some(v=>v.t===l.t)) legend.push(l);
+                } else {
+                    // Panels above each other repeat the name of their common axis. The lowest one stands under the plot.
+                    const same=legend.findIndex(v=>v.t===l.t);
+                    if(same<0) legend.push(l);
+                    else if(/^Time \(/.test(l.t) && Math.abs(legend[same].x-l.x)<2 && l.y>legend[same].y) legend[same]=l;
+                }
+            }
+            for(const l of legend) {
+                const name=fullNames[key]?.[l.t];
+                if(name) legend[legend.indexOf(l)]={...l,t:name};
+            }
+            // On a narrow screen some lessons paint a sentence in two rows. In the key it is one entry.
+            for(const [first,second,whole=first+' '+second] of twoRows[key]||[]) {
+                const a=legend.findIndex(l=>l.t===first), b=legend.findIndex(l=>l.t===second);
+                if(a>=0 && b>=0) {legend[a]={...legend[a],t:whole};legend.splice(b,1);}
+            }
+            // The totals of load shed stand so close together that some would be dropped as numbers.
+            if(key==='27-12-uri-canvas') {
+                const shed=ticks.filter(l=>/^\d+,\d{3}(?: MW)?$/.test(l.t)).sort((a,b)=>a.x-b.x);
+                for(const l of shed) ticks.splice(ticks.indexOf(l),1);
+                const amounts=shed.map(l=>l.t.replace(' MW',''));
+                if(amounts.length) legend.push({...shed[0],t:(amounts.length>1?'The other yellow dots, left to right: ':'The other yellow dot: ')+
+                    (amounts.length>1?amounts.slice(0,-1).join(', ')+' and '+amounts.at(-1):amounts[0])+' MW shed in total'});
             }
             // A rotated label names the vertical axis, and so does a label with a unit in the top left corner.
             // A single label centred under the plot names the horizontal axis. Among several labels there, the one with a unit does.
             // A colored label names a trace and stays in the key.
-            const unit=/\((?:[nµmkMG]?(?:V|A|s|Hz|W|Ω|S)|dB|°C|mm|log)\)/;
+            const unit=/\((?:[nµmkMG]?(?:V|A|s|Hz|W|Ω|S)|dB|°C|mm|log|%[^)]*)\)/;
             const foot=captions.includes(key) ? [] : legend.filter(l=>!l.rot && l.y>y+dh*.9), named=foot.filter(l=>unit.test(l.t));
-            const along=foot.length===1 && [ink,muted].includes(foot[0].c) && Math.abs(foot[0].x-x-dw/2)<dw*.2 ? foot : named.length===1 ? named : [];
+            // Panels side by side have one gray name each, at the same height.
+            const level=foot.filter(l=>[ink,muted].includes(l.c)).sort((a,b)=>a.x-b.x);
+            const panels=level.length>1 && level.every((l,i)=>Math.abs(l.y-level[0].y)<3 && l.align==='center' && (!i || l.x-level[i-1].x>dw*.3));
+            const along=panels ? level : foot.length===1 && [ink,muted].includes(foot[0].c) && Math.abs(foot[0].x-x-dw/2)<dw*.2 ? foot : named.length===1 ? named : [];
             const turned=legend.filter(l=>l.rot), corner=legend.filter(l=>unit.test(l.t) && !/^(?:freq|time)/i.test(l.t) && l.x<x+Math.max(75,dw*.12) && l.y<y+dh*.15 && [ink,muted].includes(l.c));
             const down=turned.length ? turned : corner.length===1 ? corner : [];
             for(const l of [...down,...along]) legend.splice(legend.indexOf(l),1);
@@ -595,20 +653,37 @@
             const ox=inset+(width-sx*dw)/2-x*sx, oy=11-y*sy;
             const occupied=[];
             const placed=[];
+            // The bits of a pattern stay complete. Their columns are narrower than the space that numbers need.
+            const apart=(a,b)=>/^[01]$/.test(a) && /^[01]$/.test(b) ? 1 : 6;
             const ends = a=>Math.min(a.x-x,x+dw-a.x,a.y-y,y+dh-a.y);
+            const spotX=(l,tw)=>clamp(ox+l.x*sx+(l.align==='right'?-tw/2:l.align==='left'?tw/2:0),tw/2+2,inner-tw/2-2);
+            const spotY=l=>clamp(oy+l.y*sy-2,9,height+13);
+            // The row of numbers under a plot moves down when its first number would cover the lowest one of the vertical axis.
+            const drop=new Map(), rows=new Map();
+            for(const l of ticks) if(l.align!=='right') rows.set(l.y,[...(rows.get(l.y)||[]),l]);
+            for(const [at,row] of rows) {
+                if(row.length<3) continue;
+                let need=0;
+                for(const l of ticks) {
+                    const gap=spotY(row[0])-spotY(l), tw=measure(l.t,12);
+                    if(l.y>=at || gap>=16 || gap<4) continue;
+                    if(row.some(r=>{const rw=measure(r.t,12);return Math.abs(spotX(r,rw)-spotX(l,tw))<(rw+tw)/2+6;})) need=Math.max(need,16-gap);
+                }
+                if(need) for(const l of row) drop.set(l,need);
+            }
+            const extra=Math.max(0,...[...drop].map(([l,need])=>spotY(l)+need-height-13));
             for(const l of ticks.sort((a,b)=>ends(a)-ends(b))) {
                 const tw=measure(l.t,12);
                 if (tw>inner-6) {legend.push(l);continue;}
-                const px=clamp(ox+l.x*sx+(l.align==='right'?-tw/2:l.align==='left'?tw/2:0),tw/2+2,inner-tw/2-2);
-                const py=clamp(oy+l.y*sy-2,9,height+13);
-                if (occupied.some(([ax,ay,aw])=>Math.abs(ay-py)<16 && Math.abs(px-ax)<(aw+tw)/2+6)) {
+                const px=spotX(l,tw), py=spotY(l)+(drop.get(l)||0);
+                if (occupied.some(([ax,ay,aw,at])=>Math.abs(ay-py)<16 && Math.abs(px-ax)<(aw+tw)/2+apart(at,l.t))) {
                     if (!numeric.test(l.t) && !legend.some(v=>v.t===l.t)) legend.push(l);
                     continue;
                 }
-                occupied.push([px,py,tw]);
+                occupied.push([px,py,tw,l.t]);
                 placed.push({px,py,tw,l});
             }
-            graph(Math.ceil(height)+22,(ctx,bw,bh)=>{
+            graph(Math.ceil(height+extra)+22,(ctx,bw,bh)=>{
                 ctx.save();
                 ctx.translate(ox,oy);ctx.scale(sx,sy);
                 ctx.beginPath();ctx.rect(x,y,dw,dh);ctx.clip();
@@ -621,9 +696,18 @@
                         const phase=a.order>s.phaseStart;
                         ctx.beginPath();ctx.rect(52,phase?258:24,W-72,phase?130:190);ctx.clip();
                     }
+                    for (const p of a.clip) ctx.clip(p);
+                    if (a.dot && !ratio) {
+                        const at=a.transform.transformPoint({x:a.dot[0],y:a.dot[1]});
+                        ctx.translate(at.x,at.y);ctx.scale(1/sx,1/sy);
+                        ctx.globalAlpha=a.alpha;
+                        ctx.beginPath();ctx.arc(0,0,clamp(a.dot[2]*Math.sqrt(sx*sy),3.5,6),0,2*Math.PI);
+                        if (a.filled) {ctx.fillStyle=color(a.style);ctx.fill();}
+                        else {ctx.strokeStyle=color(a.style);ctx.lineWidth=clamp(a.width,1.65,3);ctx.stroke();}
+                        ctx.restore();continue;
+                    }
                     const {a:xx,b,c,d,e,f}=a.transform;
                     ctx.transform(xx,b,c,d,e,f);
-                    if (a.clip) ctx.clip(a.clip);
                     ctx.globalAlpha=a.alpha;
                     const style=color(a.style);
                     if(a.filled){
@@ -653,8 +737,13 @@
                     ctx.fillStyle=l.c;ctx.fillText(l.t,px,py);
                 }
             });
-            axisTitle(along,'→','Horizontal');
-            keyRows(legend);
+            axisTitle(along,'→','Horizontal',l=>ox+l.x*sx);
+            // Gray is also the color of the grid. A gray entry has a bar if the chart has a gray curve.
+            // A sentence about a part of the plot names no curve.
+            const beside=/^(?:Left|Right) of /;
+            const drawn=new Set(paths.filter(p=>!p.legend).map(p=>color(p.style,true)));
+            const grayCurve=paths.some(p=>!p.legend && !p.filled && p.count>8 && [ink,muted].includes(color(p.style,true)));
+            keyRows(legend.map(l=>({...l,bar:!beside.test(l.t) && (l.swatch || ([ink,muted].includes(l.c) ? grayCurve || /^(?:dash|dott)ed\b/i.test(l.t) : drawn.has(l.c)))})));
         }
 
         function bars(items, limit) {
@@ -1082,13 +1171,12 @@
             break;
         }
         case '14-8-ss-canvas':
-            chart({dw:W/2,dh:175});
-            chart({x:W/2,dw:W/2,dh:175});
+            chart({dw:W/2+3,dh:175});
+            chart({x:W/2+4,dw:W/2-4,dh:175});
             cards([t.slice(t.findIndex(v=>v.startsWith('Soft Start Method')))]);
             break;
         case '14-9-cl-canvas':
             chart({dw:W*.5});
-            names('Voltage decreases to the right');
             compared([11,13,15].map(i=>[t[i],t[i+1],value(t[i+1])]));
             names(t.at(-1));
             break;
@@ -1194,34 +1282,6 @@
                     : 'Estimated full-swing gate drive power Q × V × f = '+fmt(q*1e-9*v*f,'W')+'.')]]);
             break;
         }
-        case '16-1-audio-canvas': {
-            const lo=number('audio-fc-low'),hi=1000*number('audio-fc-high'),gain=number('audio-gain');
-            const db=(x,g,l,h)=>{
-                const f=10**(6*x);
-                return g-10*Math.log10((1+(l/f)**2)*(1+(f/h)**2));
-            };
-            names('Gain vs frequency','Dashed · initial passband');
-            series(210,[curve(green,x=>(70-db(x,Number(document.getElementById('audio-gain').defaultValue),20,50000))/120,true),
-                curve(cyan,x=>(70-db(x,gain,lo,hi))/120)]);
-            names('1 Hz to 1 MHz · log scale','−50 to +70 dB','Midband '+gain+' dB');
-            break;
-        }
-        case '17-4-sd-canvas': {
-            const bw=number('sd-bw')*1000,osr=number('sd-osr'),order=number('sd-order');
-            const fs=2*bw*osr,max=Math.max(fs/2,1.28e6);
-            const transform=(hz,end)=>Math.log10(1+hz/100)/Math.log10(1+end/100);
-            const ntf=(sampling,n,c,dashed)=>{
-                const p=curve(c,x=>1-(clamp(20*n*Math.log10(Math.max(1e-10,2*Math.sin(Math.PI*x/2))),-150,30)+150)/180,dashed,1000);
-                p.points=p.points.map(([x,y])=>[transform(x*sampling/2,max),y]);
-                return p;
-            };
-            names('Noise transfer','Signal band edge','Dashed · initial setting');
-            series(210,[ntf(2.56e6,2,amber,true),ntf(fs,order,cyan,false),
-                {points:[[transform(bw,max),0],[transform(bw,max),1]],c:green}]);
-            names('−150 to +30 dB','Frequency · log(1 + f / 100 Hz)','Right edge '+fmt(max,'Hz'),
-                'Curve ends at '+fmt(fs/2,'Hz'));
-            break;
-        }
         case '5-35-transient-canvas': {
             const pulse=number('pulse-dur')/1000,duty=number('duty-cycle')/100;
             const period=pulse/duty,cycles=clamp(4*Math.sqrt(.01/period),1.25,9);
@@ -1247,7 +1307,6 @@
             break;
         }
         case '12-13-opamp-canvas':
-        case '14-2-fb-canvas':
             chart({labels:s.labels.map(l=>{
                 if(!/^[\d.]+Hz$/.test(l.t))return l;
                 const freq=10**parseFloat(l.t);
@@ -1276,25 +1335,9 @@
                 ['Collector voltage','0 to '+vmax+' V',x=>.95-.45*v*(1-f(x))/vmax]],'Three cycles · current and voltage swing in opposite directions');
             break;
         }
-        case '9-3-xtal-canvas': {
-            const read=id=>win.AD.parseValue(document.getElementById(id).value);
-            const fs=read('xtal-freq'),c0=read('xtal-co'),cl=read('xtal-cl'),cm=2e-14;
-            const fp=fs*Math.sqrt(1+cm/c0),span=fp-fs;
-            const fload=document.getElementById('xtal-mode').value==='parallel'?fs*(1+cm/(2*(c0+cl))):fs;
-            const u=.25+.5*(fload-fs)/span;
-            const response=x=>{
-                const r=(fs+span*(2*x-.5))/fs;
-                // Motional series branch in parallel with static capacitance.
-                const a=(r*r-1)*c0/cm;
-                return .5-.43*Math.tanh(a/(r*(1-a)));
-            };
-            names('Reactance · compressed scale','Selected operating frequency');
-            series(220,[curve(cyan,x=>response(.74999*x)),curve(cyan,x=>response(.75001+.24999*x)),
-                {points:[[u,0],[u,1]],c:green,dashed:true}].map((p,i)=>i===2?p:{...p,points:p.points.map(([x,y])=>[i?.75001+.24999*x:.74999*x,y])}));
-            cards([['Frequency increases →','Series zero at 25% of the span · '+fmt(fs,'Hz'),'Parallel pole at 75% · '+fmt(fp,'Hz')],
-                ['Lossless crystal','Above the centre line the reactance is inductive. Below it the reactance is capacitive. The break is the pole.']]);
+        case '9-3-xtal-canvas':
+            chart();
             break;
-        }
         case '12-4-spi-timing-canvas': {
             const freq=number('spi-freq-slider'),cycles=clamp(8*Math.sqrt(freq/10),2,14);
             const bits=['01011010','01100110'];
@@ -1410,7 +1453,6 @@
         case '4-1-pn-canvas':
         case '2-8-sh-canvas':
         case '2-9-v2i-canvas':
-        case '10-1-coupling-canvas':
             if (w<600) {
                 chart({dw:W/2});
                 chart({x:W/2,dw:W/2});

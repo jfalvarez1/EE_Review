@@ -247,118 +247,45 @@
     }
 
     function plot555(mode, tHigh, tLow, period) {
-        const w = canvas.width;
-        const h = canvas.height;
+        const oneShot = mode !== 'astable';
+        const trigger = oneShot ? 0.2 * tHigh : 0;
+        const end = oneShot ? 1.6 * tHigh : 4 * period;
+        const axes = AD.drawAxes(ctx, canvas.width, canvas.height, {
+            xMin: 0, xMax: end, yMin: 0, yMax: 110,
+            xLabel: 'Time', yLabel: 'Voltage', xUnit: 's', yUnit: '% of VCC',
+            yTicks: [0, 100 / 3, 200 / 3, 100]
+        });
 
-        AD.drawGrid(ctx, w, h, 10, 8);
-
-        const halfH = h / 2;
-
-        // Draw output waveform
-        ctx.save();
-        ctx.strokeStyle = 'rgba(110, 231, 255, 0.9)';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-
-        if (mode === 'astable') {
-            const cycles = 4;
-            const totalTime = cycles * period;
-            let t = 0;
-            let x = 50;
-            const xScale = (w - 100) / totalTime;
-
-            ctx.moveTo(x, halfH + 60);
-
-            while (t < totalTime) {
-                // High phase
-                const highEnd = Math.min(t + tHigh, totalTime);
-                ctx.lineTo(x, halfH - 80); // Rising edge
-                ctx.lineTo(50 + highEnd * xScale, halfH - 80);
-                t = highEnd;
-                x = 50 + t * xScale;
-
-                if (t >= totalTime) break;
-
-                // Low phase
-                const lowEnd = Math.min(t + tLow, totalTime);
-                ctx.lineTo(x, halfH + 60); // Falling edge
-                ctx.lineTo(50 + lowEnd * xScale, halfH + 60);
-                t = lowEnd;
-                x = 50 + t * xScale;
+        // Capacitor voltage in percent of VCC. The one-shot charges from 0 to two thirds.
+        // The astable circuit goes back and forth between one third and two thirds.
+        const capacitor = t => {
+            if (oneShot) {
+                const into = t - trigger;
+                return into < 0 || into > tHigh ? 0 : 100 * (1 - Math.pow(3, -into / tHigh));
             }
-        } else {
-            // Monostable - show trigger and single pulse
-            ctx.moveTo(50, halfH + 60);
-            ctx.lineTo(100, halfH + 60);
-            // Trigger point
-            ctx.lineTo(100, halfH - 80);
-            ctx.lineTo(100 + (w - 150) * 0.7, halfH - 80);
-            ctx.lineTo(100 + (w - 150) * 0.7, halfH + 60);
-            ctx.lineTo(w - 50, halfH + 60);
+            const into = t % period;
+            return into < tHigh
+                ? 100 - 200 / 3 * Math.pow(2, -into / tHigh)
+                : 200 / 3 * Math.pow(2, -(into - tHigh) / tLow);
+        };
+        const edges = oneShot ? [[0, 0]] : [];
+        for (let k = 0; k < (oneShot ? 1 : 4); k++) {
+            const up = trigger + k * period, down = up + tHigh;
+            edges.push([up, 0], [up, 100], [down, 100], [down, 0]);
         }
+        edges.push([end, 0]);
+        AD.plotData(ctx, axes, edges.map(e => e[0]), edges.map(e => e[1]), { color: '#6ee7ff', lineWidth: 3 });
 
-        ctx.stroke();
-
-        // Draw capacitor voltage (for astable)
-        if (mode === 'astable') {
-            ctx.strokeStyle = 'rgba(251, 191, 36, 0.7)';
-            ctx.lineWidth = 2;
-            ctx.setLineDash([4, 4]);
-            ctx.beginPath();
-
-            const cycles = 4;
-            const totalTime = cycles * period;
-            const xScale = (w - 100) / totalTime;
-
-            for (let i = 0; i <= 200; i++) {
-                const t = (i / 200) * totalTime;
-                const cycleTime = t % period;
-                let vCap;
-
-                if (cycleTime < tHigh) {
-                    // Charging to 2/3 Vcc
-                    const tau = (R1 + R2) * 1; // Normalized
-                    vCap = 0.33 + 0.33 * (1 - Math.exp(-cycleTime / (tHigh * 0.69)));
-                } else {
-                    // Discharging to 1/3 Vcc
-                    const dischargeTime = cycleTime - tHigh;
-                    vCap = 0.66 * Math.exp(-dischargeTime / (tLow * 0.69)) + 0.33 * (1 - Math.exp(-dischargeTime / (tLow * 0.69)));
-                }
-
-                // Scale to display (1/3 to 2/3 range maps to display)
-                const y = halfH - (vCap - 0.5) * 300;
-                const x = 50 + t * xScale;
-
-                if (i === 0) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
-            }
-            ctx.stroke();
-            ctx.setLineDash([]);
-        }
-
-        ctx.restore();
-
-        // Labels
-        ctx.fillStyle = 'white';
-        ctx.font = '12px ui-sans-serif';
-        ctx.fillText('Time →', w - 60, h - 10);
-        ctx.fillStyle = 'rgba(110, 231, 255, 0.9)';
-        ctx.fillText('Output', 10, 30);
-        if (mode === 'astable') {
-            ctx.fillStyle = 'rgba(251, 191, 36, 0.9)';
-            ctx.fillText('Cap voltage', 10, 50);
-        }
-
-        // Threshold lines
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
-        ctx.setLineDash([3, 3]);
-        ctx.beginPath();
-        ctx.moveTo(50, halfH);
-        ctx.lineTo(w - 50, halfH);
-        ctx.stroke();
+        const times = Array.from({ length: 801 }, (_, i) => end * i / 800);
+        ctx.setLineDash([4, 4]);
+        AD.plotData(ctx, axes, times, times.map(capacitor), { color: '#fbbf24', lineWidth: 2 });
         ctx.setLineDash([]);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
-        ctx.fillText('½VCC', w - 45, halfH + 4);
+
+        ctx.font = '12px ui-sans-serif';
+        ctx.fillStyle = '#6ee7ff';
+        ctx.fillText('Output, drawn from 0 to VCC', axes.left + 10, 14);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillText(oneShot ? 'Dashed: capacitor, charges to ⅔ of VCC' : 'Dashed: capacitor, moves between ⅓ and ⅔ of VCC', axes.left + 120, 14);
     }
 
     ['555-r1', '555-r2', '555-c'].forEach(id => {

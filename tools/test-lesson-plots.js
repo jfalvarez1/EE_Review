@@ -73,10 +73,28 @@ async function verifyTraces() {
     // The words a plot gives for its axes, on a desktop and on a phone. A caption or the name of a trace is no axis.
     const both=words=>[words,words], miller=['↑ Gain (dB)','→ f (log)'], hz='→ frequency (Hz)';
     const axes={
-        '1-4 miller-canvas':[miller,[...miller,...miller]], '3-3 pm-canvas':[[hz],[hz,'→ time (0 to 3.2 µs)']], '1-8 bode-canvas':both([]),
-        '5-1 em-canvas':both(['↑ IC (A)','→ VBE (V)']), '5-5 loadline-canvas':both(['↑ IC','→ VCE (V)']), '5-30 gm-comparison-canvas':both(['↑ gm (mS)','→ Current (mA)']),
-        '6-3 cs-canvas':both(['→ Threshold voltage of the part you got (V)']), '9-5 schmitt-canvas':both(['↑ Input (V)','↑ Output (V)']), '27-5 pa-canvas':both(['↑ P (pu)','→ Rotor angle δ (degrees)']),
-        '3-10 damping-lines-canvas':both([]), '5-13 am-canvas':both([]), '12-2 gbw-canvas':both([]), '14-8 ss-canvas':both([]), '27-14 mad-canvas':both([])
+        '1-4 miller-canvas':[miller,[...miller,...miller]], '3-3 pm-canvas':both([hz,'→ time (0 to 3.2 µs)']), '1-8 bode-canvas':both([]),
+        '5-1 em-canvas':both(['↑ IC (mA)','→ VBE (V)']), '5-5 loadline-canvas':both(['↑ IC (mA)','→ VCE (V)']), '5-30 gm-comparison-canvas':both(['↑ gm (mS)','→ Current (mA)']),
+        '6-3 cs-canvas':both(['→ Threshold voltage of the part you got (V)']), '9-5 schmitt-canvas':both(['↑ Input (V)','↑ Output (V)','→ Time (s)']), '27-5 pa-canvas':both(['↑ P (pu)','→ Rotor angle δ (degrees)']),
+        '3-10 damping-lines-canvas':both([]), '5-13 am-canvas':both([]), '12-2 gbw-canvas':both([]), '14-8 ss-canvas':both([]), '27-14 mad-canvas':both([]),
+        '3-4 margins-canvas':both(['→ Frequency (Hz)']), '5-35 runaway-canvas':both(['↑ Heat (W)','→ Junction temperature (°C)']), '6-1 iv-family-canvas':both(['↑ ID (mA)','→ VDS (V)']),
+        '6-12 qg-curve-canvas':both(['↑ VGS (V)','→ Gate charge (nC)']), '9-3 xtal-canvas':both(['↑ Reactance (kΩ)','→ Frequency above series resonance (kHz)']), '9-4 555-canvas':both(['↑ Voltage (% of VCC)','→ Time (ms)']),
+        '10-1 alias-canvas':both(['↑ Amplitude (V)','→ Time (ms)']), '10-1 gnd-canvas':both(['↑ Voltage (V)','→ Time (ns)']), '10-2 tempco-canvas':both(['↑ Change in resistance (%)','→ Temperature (°C)']),
+        '11-1 gbw-canvas':both(['↑ Gain (dB)','→ Frequency (Hz)']), '14-9 cl-canvas':both(['↑ Output Current (A)','→ Output Voltage (V)']), '16-1 audio-canvas':both(['↑ Gain (dB)','→ Frequency (Hz)']),
+        '17-4 sd-canvas':both(['↑ Gain for the quantization noise (dB)','→ Frequency (Hz)']), '4-2 rc-canvas':both(['→ Time (ms)']),
+        '2-9 v2i-canvas':[['↑ Output current (mA)','→ Input voltage (V)','→ Voltage across the transmitter (V)'],['↑ Output current (mA)','→ Input voltage (V)','↑ Output current (mA)','→ Voltage across the transmitter (V)']],
+        '5-36 bt-canvas':both(['↑ Dissipation (W)','→ Current gain β, from its guaranteed minimum up']),
+        '5-3 hf-bode':both(['→ Frequency (Hz)']), '5-13 al-canvas':both(['↑ Voltage gain','→ supply voltage']), '5-15 gbw-canvas':both(['↑ Voltage gain','→ Bandwidth (Hz)']), '12-4 i2c-risetime-canvas':both(['↑ Rise Time (ns)','→ Pull-up Resistance (kΩ)'])
+    };
+    // Sentences that a narrow chart paints in two rows, and totals that stand too close together for a row of numbers.
+    const whole={
+        '27-5 pa-canvas':['unstable if held here','operating point'], '27-12 uri-canvas':['The other yellow dots, left to right: 2,000, 5,000, 8,500 and 10,500 MW shed in total','First yellow dot: EEA3, 1,000 MW shed','Red dot: lowest point, 59.302 Hz'],
+        // Straight gray lines. Without the word at the start their entry would stand among the notes.
+        '2-3 step-canvas':['Dashed: input step'], '5-4 ml-canvas':['Dashed gray: no capacitance'], '5-10 cc-canvas':['Dashed gray: one device alone, ro'], '5-12 cmp-canvas':['Dashed, level: ideal, the same current at every voltage'],
+        '6-3 cs-canvas':['Dashed: 1 mA design target'], '6-4 sf-canvas':['Dashed gray: unity, the gain you wanted'], '6-6 sq-canvas':['Dashed, left: 2n·VT','Dashed, right: Vc'], '14-8 ss-canvas':['Dashed: without soft start'],
+        '27-2 tl-canvas':['Dashed gray: 1 × SIL'],
+        '27-13 corr-canvas':['6-conductor bundles, about 150 ft tall','twin bundles, up to two circuits, about 175 ft tall'], '27-14 mad-canvas':['Closest approach to a live overhead line, horizontal distances to scale'],
+        '27-6 sw-canvas':['Dashed: at these frequencies relays shed load. The percentages are the totals so far']
     };
     let checked=0;
     const root=path.resolve(__dirname,'..');
@@ -90,7 +108,7 @@ async function verifyTraces() {
         await page.addInitScript(()=>{
             const C=CanvasRenderingContext2D.prototype;
             const read=C.getImageData;
-            C.fillText=C.strokeText=function(){};
+            C.fillText=C.strokeText=function(text,x){(window.written??=[]).push([this.canvas.id,String(text),x]);};
             window.ink=c=>{
                 const data=read.call(window.nativeCanvas.call(c,'2d'),0,0,c.clientWidth,c.clientHeight).data;
                 // Only colour from the traces. Neutral backgrounds and grid
@@ -171,6 +189,32 @@ async function verifyTraces() {
                 assert.deepEqual(got,want[i],'Axes of '+where+' at '+width+' pixels');
             }
         }
+        const open=async(where,width)=>{
+            const [lesson,id]=where.split(' '), [m,l]=lesson.split('-');
+            await page.setViewportSize({width,height:950});
+            await page.goto('http://localhost/index.html#module-'+m+'/lesson-'+l,{waitUntil:'domcontentloaded'});
+            await page.reload({waitUntil:'domcontentloaded'});
+            await page.waitForSelector('[id="'+id+'"][aria-label]',{state:'attached'});
+            await page.waitForTimeout(250);
+            return id;
+        };
+        for(const [where,sentences] of Object.entries(whole)) for(const width of [1280,390]) {
+            const id=await open(where,width), said=(await page.evaluate(name=>document.getElementById(name).getAttribute('aria-label'),id))+' · ';
+            for(const sentence of sentences) assert(said.includes(' · '+sentence+' · '),where+' at '+width+' pixels does not say in one piece: '+sentence);
+        }
+        // Every bit of the pattern is painted, in each redraw.
+        for(const width of [1280,390]) {
+            const id=await open('30-4 eq-sent',width);
+            const bits=await page.evaluate(async name=>{
+                window.written=[];
+                const slider=document.getElementById('eq-post');
+                slider.dispatchEvent(new Event('input',{bubbles:true}));
+                await new Promise(r=>setTimeout(r,150));
+                const bits=window.written.filter(([c,t])=>c===name&&/^[01]$/.test(t)), places=[...new Set(bits.map(([,,x])=>x))].sort((a,b)=>a-b);
+                return places.map(x=>[...new Set(bits.filter(b=>b[2]===x).map(([,t])=>t))].join('/')).join('');
+            },id);
+            assert.equal(bits,'000100011110101100','Bits of 30-4 at '+width+' pixels, from left to right');
+        }
     } finally {await browser.close();}
-    console.log(checked+' rendered trace checks with text masked, including resize and reset, and the axis names of '+Object.keys(axes).length+' plots.');
+    console.log(checked+' rendered trace checks with text masked, including resize and reset, the axis names of '+Object.keys(axes).length+' plots and '+Object.values(whole).flat().length+' whole sentences.');
 }
