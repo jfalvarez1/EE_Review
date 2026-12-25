@@ -99,10 +99,11 @@
         <div class="canvas-wrap">
             <canvas id="wien-canvas" width="980" height="280"></canvas>
         </div>
+        <p>Above a gain of 3, the output reaches the limits set by the supply and its peaks are cut off. The picture is simplified: it shows a sine wave at f₀ with cut-off peaks. A real circuit without gain control runs slower. At a gain of 4, its frequency is about 13% below f₀, even if the op-amp has no other flaw than these limits.</p>
 
         <div class="kv">
             <div class="box">
-                <div class="k">Frequency</div>
+                <div class="k">Frequency f₀</div>
                 <div class="v mono" id="wien-freq">—</div>
             </div>
             <div class="box">
@@ -287,10 +288,20 @@
         let amplitude;
         if (loopGain < 0.99) {
             amplitude = Math.exp(-animPhase * (1 - loopGain) * 0.1) * 100;
-        } else if (loopGain > 1.01) {
-            amplitude = Math.min(130, 50 * (1 + Math.tanh(animPhase * 0.1)));
         } else {
             amplitude = 100;
+        }
+
+        // Clipping at the supply limit brings the loop gain of the fundamental back to 1:
+        // 2/π · (asin k + k · √(1 − k²)) = 1 / loopGain, where k is the limit divided by the unclipped peak.
+        const LIMIT = 100;
+        let k = 1;
+        if (loopGain > 1.01) {
+            let low = 0, high = 1;
+            for (let i = 0; i < 40; i++) {
+                k = (low + high) / 2;
+                if (2 / Math.PI * (Math.asin(k) + k * Math.sqrt(1 - k * k)) * loopGain > 1) high = k; else low = k;
+            }
         }
 
         // Draw waveform
@@ -306,12 +317,7 @@
             if (loopGain < 0.99) {
                 y = Math.sin(t) * amplitude * Math.exp(-t * (1 - loopGain) * 0.1);
             } else if (loopGain > 1.01) {
-                // Clipped sine
-                let sine = Math.sin(t);
-                const clipLevel = 1 / Math.min(loopGain, 1.5);
-                if (sine > clipLevel) sine = clipLevel;
-                if (sine < -clipLevel) sine = -clipLevel;
-                y = sine * 100;
+                y = Math.max(-LIMIT, Math.min(LIMIT, LIMIT / k * Math.sin(t)));
             } else {
                 y = Math.sin(t) * 100;
             }
@@ -328,7 +334,7 @@
             ctx.strokeStyle = 'rgba(251, 113, 133, 0.5)';
             ctx.lineWidth = 1;
             ctx.setLineDash([5, 5]);
-            const clipY = h/2 - 100 / loopGain;
+            const clipY = h/2 - LIMIT;
             ctx.beginPath();
             ctx.moveTo(0, clipY);
             ctx.lineTo(w, clipY);
@@ -342,7 +348,7 @@
         ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
         ctx.font = '12px ui-sans-serif, system-ui, sans-serif';
         ctx.fillText('Output Waveform', 10, 20);
-        ctx.fillText('f = ' + AD.fmtUnit(freq, 'Hz'), w - 150, 20);
+        ctx.fillText('f₀ = ' + AD.fmtUnit(freq, 'Hz'), w - 150, 20);
 
         ctx.restore();
 

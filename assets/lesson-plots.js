@@ -583,7 +583,7 @@
         // decimated by measured width, leaving the endpoints in place.
         const twoRows={
             '27-5-pa-canvas':[['unstable if','held here']],
-            '27-6-sw-canvas':[['load shed','so far','Dashed: at these frequencies relays shed load. The percentages are the totals so far']],
+            '27-6-sw-canvas':[['load shed','so far','Dashed red: at these frequencies relays shed load. The percentages are the totals so far']],
             '27-13-corr-canvas':[['6-conductor bundles,','about 150 ft tall'],['twin bundles, up to two','circuits, about 175 ft tall']],
             '27-14-mad-canvas':[['Closest approach to a live overhead line,','horizontal distances to scale']]
         };
@@ -593,7 +593,49 @@
             '6-6-sq-canvas':{'2n·VT':'Dashed, left: 2n·VT','Vc':'Dashed, right: Vc'},
             '27-2-tl-canvas':{'SIL':'Dashed gray: 1 × SIL'},
             '27-12-uri-canvas':{'EEA3 · 1,000 MW shed':'First yellow dot: EEA3, 1,000 MW shed','low 59.302':'Red dot: lowest point, 59.302 Hz'},
-            '27-14-mad-canvas':{'no closer than this':'Thick green line: no closer than this'}
+            '27-14-mad-canvas':{'no closer than this':'Thick line down to the ground: no closer than this'},
+            '3-3-bd-canvas':{'exact':'Magnitude, exact'},
+            '3-3-pm-canvas':{'fc':'Dashed yellow: fc, where the loop gain is 1'},
+            '7-3-rro-canvas':{'Rail-to-Rail Output':'Rail-to-rail output: the bar and the wave run from VOL to VOH','Standard (Emitter Follower)':'Emitter follower: the bar and the wave run from VOL to VOH'}
+        };
+        // Lines that nothing on the canvas names. [color, name, 'solid' for a curve]. The entry appears only while its line is drawn.
+        const gray='rgba(255,255,255,0.3)';
+        const lineNames={
+            '1-3-bode-canvas':[[gray,'Dashed gray: 0 dB, a gain of 1']],
+            '1-5-temp-sweep-canvas':[[gray,'Dashed gray: room temperature, 25 °C']],
+            '1-16-cost-perf-canvas':[['#4fc3f7','Dashed blue: each higher tier adds less performance']],
+            '2-3-filt-canvas':[[gray,'Dashed gray: −3 dB'],['rgba(251,146,60,0.8)','Dashed orange: cutoff frequency fc']],
+            '2-4-cmp-canvas':[['rgba(251,146,60,0.6)','Dashed orange: the thresholds VTH and VTL'],[gray,'Dashed gray: Vref']],
+            '2-11-wien-canvas':[['rgba(251,113,133,0.5)','Dashed red: the limits set by the supply']],
+            '3-3-bd-canvas':[['#6ee7ff','Phase, exact','solid'],['rgba(251,113,133,0.35)','Dashed red, upright: the poles'],['rgba(110,231,255,0.4)','Dashed blue: the zero']],
+            '3-3-pm-canvas':[['rgba(255,255,255,0.25)','Dashed gray: final value']],
+            '3-4-stability-bode-canvas':[[gray,'Dashed gray: 0 dB, a loop gain of 1'],['#ff5252','Dashed red: −180°, the phase margin is measured from here']],
+            '3-4-step-response-canvas':[[gray,'Dashed gray: final value']],
+            '3-5-dominant-pole-canvas':[['#ff6b6b','Dashed red: −180°, the phase margin is measured from here']],
+            '3-5-compensation-canvas':[['#ff6b6b','Dashed red: −180°, the phase margin is measured from here']],
+            '3-6-miller-bode-canvas':[['#ff6b6b','Dashed red, upright: a pole'],['#ff6b6b','Dashed red, level: −180°, the phase margin is measured from here']],
+            '3-7-cap-load-canvas':[['#ff6b6b','Dashed red, level: −180°, the phase margin is measured from here']],
+            '3-8-buck-bode-canvas':[['#ff6b6b','Dashed red, level: −180°']],
+            '3-9-nyquist-canvas':[['#8196ac','Dashed gray: loop gain of magnitude 1']],
+            '3-9-nyquist-margins-canvas':[['#8196ac','Dashed gray: loop gain of magnitude 1']],
+            '3-9-encirclement-canvas':[['#fb7185','Dashed red: the ray where you count the crossings']],
+            '5-2-ss-canvas':[[gray,'Dashed gray: the bias current you chose']],
+            '5-2-ds-canvas':[[gray,'Dashed gray: the bias current IC']],
+            '5-6-loadline-canvas':[['#6ee7ff','Light blue curve: the base current at Q','solid'],['rgba(255,255,255,0.4)','Gray curves: 0.5, 1.5 and 2 times that current, as far as they fit','solid']],
+            '5-8-zin-match-canvas':[['#34d399','Dashed green: your target Zin and the IE it needs']],
+            '5-12-cm-canvas':[['rgba(251,113,133,0.8)','Dashed red: the output voltage you chose']],
+            '5-13-am-canvas':[['rgba(52,211,153,0.5)','Dashed green: 0.3 V from each rail']],
+            '5-15-gbw-canvas':[['#fbbf24','Dashed yellow: your gain and its bandwidth']],
+            '5-36-th-canvas':[[gray,'Dashed gray: your ambient temperature and power']],
+            '7-3-rro-canvas':[[gray,'Dashed gray: VDD and GND']],
+            '10-1-scope-canvas':[['rgba(255,100,100,0.55)','Red arrow and dashed red line: trigger level']],
+            '10-1-cursor-canvas':[['rgba(255,100,100,0.8)','X1 and X2: time cursors'],['rgba(100,200,255,0.8)','Y1 and Y2: voltage cursors']],
+            '14-10-seq-canvas':[['#888888','Dashed gray: the next rail starts']],
+            '17-17-arch-canvas':[['rgba(251,113,133,0.5)','Dashed red: ±1 LSB, the limits for guaranteed monotonicity']],
+            '27-6-sw-canvas':[[gray,'Dashed gray: 60 Hz, the frequency before the trip']],
+            '27-12-uri-canvas':[[gray,'Dashed gray: 60 Hz']],
+            '27-14-mad-canvas':[[gray,'Dashed gray: straight down from the power line (yellow dot)']],
+            '30-5-cb-decay':[['#ffce71','Dashed yellow: what arrives at your loss']]
         };
         function chart(options={}) {
             const {x=0,y=0,dw=W,dh=H,ratio=false,tall=false,labels=s.labels,paths=s.paths}=options;
@@ -616,6 +658,11 @@
             for(const l of legend) {
                 const name=fullNames[key]?.[l.t];
                 if(name) legend[legend.indexOf(l)]={...l,t:name};
+            }
+            for(const [style,t,kind='dashed'] of lineNames[key]||[]) {
+                const c=color(style,true), here=p=>(p.ends||[]).every((v,i)=>i%2 ? v>=y-2 && v<=y+dh+2 : v>=x-2 && v<=x+dw+2);
+                if(paths.some(p=>!p.filled && Boolean(p.dash?.length)===(kind==='dashed') && (kind==='dashed' || p.count>8) && color(p.style,true)===c && here(p)))
+                    legend.push({t,c,x:x+dw/2,y:y+dh/2,align:'left'});
             }
             // On a narrow screen some lessons paint a sentence in two rows. In the key it is one entry.
             for(const [first,second,whole=first+' '+second] of twoRows[key]||[]) {
@@ -1087,9 +1134,8 @@
             break;
         }
         case '1-16-cost-perf-canvas':
-            chart({labels:s.labels.filter(l=>['Budget','Standard','Performance','Premium'].includes(l.t)),pins:/./});
+            chart({labels:s.labels.filter(l=>/^(?:Budget|Standard|Performance|Premium|Price tier \(relative\)|Performance Index)$/.test(l.t)),pins:/^(?:Budget|Standard|Performance|Premium)$/});
             cards([['Points from left to right',[...new Set(s.labels.filter(l=>/^(?:LM|TL|NE|OPA|AD)/.test(l.t)).sort((a,b)=>a.x-b.x).map(l=>l.t))].join(' → ')]]);
-            names('Horizontal · price tier','Vertical · performance index');
             break;
         case '11-2-pwr-canvas': {
             const p=number('pwr-vsupply')*number('pwr-ibias')*1e-6;

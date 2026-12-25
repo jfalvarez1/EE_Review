@@ -50,7 +50,7 @@ const read = operations => {
             words.push({ text: a.slice(0, -2).join(',').trim(), x: +a.at(-2) + shift[0], y: +a.at(-1) + shift[1], turned });
         }
     }
-    return { paths, words, frames, bad, curves: paths.filter(p => p.points.length > 12), dots: paths.filter(p => p.dot).map(p => p.points[0]) };
+    return { paths, words, frames, bad, unclosed: stack.length, curves: paths.filter(p => p.points.length > 12), dots: paths.filter(p => p.dot).map(p => p.points[0]) };
 };
 // The largest distance in pixels between numbers and their even (or logarithmic) places.
 const distance = (run, scale) => {
@@ -128,6 +128,7 @@ const judge = (name, shown, state, width) => {
     const wrong = [], over = beyond(shown, width);
     if (over > 1 && LEAVES[name]) used.leaves.add(name);
     else if (over > 1) wrong.push(`a curve or a number stands ${over.toFixed(0)} px beyond the side of the picture`);
+    if (shown.unclosed) wrong.push(`save() without restore(), ${shown.unclosed} times, so the next picture is painted in the wrong place`);
     if (shown.bad.length) wrong.push('a coordinate is not a number: ' + shown.bad[0]);
     count.frames += shown.frames.length; wrong.push(...bare(shown));
     for (const { along, run } of runsOf(shown.words)) {
@@ -201,6 +202,7 @@ ok(count.lessons > 150 && count.axes > 1900 && count.curves > 4000 && count.fram
     ok(bare(frame(['0', '1'], ['5'])).length === 1 && bare(frame(['0', '1'], [])).length === 1 && bare(frame(['0', '1'], [], '')).length === 0, 'a vertical axis without numbers');
     const pair = read(['clearRect(0,0,600,300)', 'fillText(left,10,10)', 'save', 'translate(300,0)', 'clearRect(0,0,300,300)', 'fillText(right,10,10)', 'restore']);
     assert.deepEqual(pair.words.map(w => w.text + ' ' + w.x), ['left 10', 'right 310'], 'the second panel leaves the first one alone');
+    ok(read(['save', 'translate(9,9)', 'save', 'restore']).unclosed === 1 && read(['save', 'restore']).unclosed === 0, 'a drawing state that is never closed');
     ok(read(['moveTo(1,NaN)']).bad.length === 1 && read(['lineTo(Infinity,1)']).bad.length === 1, 'coordinates that are no numbers');
 }
 
@@ -380,6 +382,53 @@ const dB = v => 20 * Math.log10(v), deg = 180 / Math.PI;
         const said = /^([\d.]+)V, ([\d.]+)A/.exec(page.text('cl-op')); close(+said[1], amps * ohm, 0.051, what + 'printed voltage'); close(+said[2], amps, 0.0051, what + 'printed current');
         for (const [px, py] of c.curves[0].points.filter((_, k) => k % 40 === 0)) close(y(py), most(x(px)), 0.02 * limit, what + 'current limit');
         const load = c.paths.find(p => p.dash && p.points.length === 2).points; close(x(load[0][0]), 0, 0.01, what + 'load line starts at 0 V'); close(y(load[0][1]), 0, 0.01, what + 'load line starts at 0 A'); close(x(load[1][0]) / y(load[1][1]) / ohm, 1, 0.01, what + 'resistance of the load line');
+    }
+}
+
+// 02-11. The wave is cut off at the dashed limits, and what is left of its fundamental makes the loop gain 1.
+{
+    for (const gain of [3.1, 3.5, 4, 4.5, 5]) {
+        const slider = 'step="0.1" value="3"', page = render('lessons/module-02/lesson-11.html', html => { assert.equal(html.split(slider).length, 2); return html.replace(slider, 'step="0.1" value="' + gain + '"'); }); const what = `02-11 with a gain of ${gain}: `, c = chart(page, 'wien-canvas'), limits = c.paths.filter(p => p.dash && p.points.length === 2).map(p => p.points[0][1]).sort((a, b) => a - b);
+        ok(limits.length === 2 && limits[0] === 40 && limits[1] === 240, what + 'limits at ' + limits.join(' and ')); const wave = c.curves.at(-1).points.map(p => 140 - p[1]); close(Math.max(...wave), 100, 0.01, what + 'top of the wave'); close(Math.min(...wave), -100, 0.01, what + 'bottom of the wave');
+        // One period is 2π of the ten units across the picture. Its fundamental, divided by the unclipped peak, is what the clipping leaves of the gain.
+        const step = 10 / wave.length, period = Math.round(2 * Math.PI / step); let s = 0, q = 0; for (let i = 0; i < period; i++) { s += wave[i] * Math.sin(i * step); q += wave[i] * Math.cos(i * step); } const first = 2 / period * Math.hypot(s, q);
+        const steep = Math.max(...wave.slice(1).map((v, i) => Math.abs(v - wave[i]))) / step; close(first / steep * gain / 3, 1, 0.01, what + 'loop gain with clipping');
+    }
+}
+
+// 02-11 says how far a clipped oscillator runs below f₀. Worked out in time steps, with R = C = 1 and an output limit of 1.
+{
+    const ratio = gain => {
+        const slope = ([v, p]) => { const i = Math.max(-1, Math.min(1, gain * p)) - v - p; return [i, i - p]; }, add = (a, b, k) => [a[0] + k * b[0], a[1] + k * b[1]], ups = []; let s = [0, 0.01], t = 0; const step = 0.01;
+        while (ups.length < 80) { const a = slope(s), b = slope(add(s, a, step / 2)), c = slope(add(s, b, step / 2)), d = slope(add(s, c, step)), old = s[1]; s = s.map((x, i) => x + step / 6 * (a[i] + 2 * b[i] + 2 * c[i] + d[i])); t += step; if (old < 0 && s[1] >= 0) ups.push(t - step * s[1] / (s[1] - old)); }
+        return 2 * Math.PI * 30 / (ups[79] - ups[49]);
+    };
+    close(ratio(3.01), 1, 0.001, '02-11 frequency just above a gain of 3'); const below = Math.round((1 - ratio(4)) * 100);
+    ok(fs.readFileSync('lessons/module-02/lesson-11.html', 'utf8').includes(`At a gain of 4, its frequency is about ${below}% below f₀`), '02-11 text of the frequency, ' + below + '%');
+}
+
+// 05-06. The light blue curve is the one that runs through Q. Colors are not part of the recorded operations, so this chart writes them down.
+{
+    const page = open('05', '06'), ctx = page.document.getElementById('loadline-canvas').getContext('2d'), stroke = ctx.stroke; ctx.stroke = function (...a) { this.operations.push('color ' + this.strokeStyle); return stroke.apply(this, a); };
+    for (const gain of [4, 10, 20]) {
+        page.set({ 'ce-gain': String(gain) }); const all = ctx.operations, ops = all.slice(all.map(o => /^clearRect\(0,0,/.test(o)).lastIndexOf(true)), at = ops.indexOf('color #6ee7ff'), what = `05-06 with a gain of ${gain}: `;
+        ok(at > 0 && ops.lastIndexOf('color #6ee7ff') === at, what + 'one light blue curve'); const curve = []; for (let i = at - 1; !/^beginPath/.test(ops[i]); i--) { const m = /^(?:moveTo|lineTo)\(([^,]+),([^)]+)\)$/.exec(ops[i]); if (m) curve.unshift([+m[1], +m[2]]); }
+        const dot = ops.map(o => /^arc\(([^,]+),([^,]+),/.exec(o)).filter(Boolean).map(m => [+m[1], +m[2]]); ok(dot.length === 1 && curve.length > 20, what + dot.length + ' dots, ' + curve.length + ' points');
+        const n = curve.findIndex(p => p[0] >= dot[0][0]), [a, b] = [curve[n - 1], curve[n]]; close(a[1] + (b[1] - a[1]) * (dot[0][0] - a[0]) / (b[0] - a[0]), dot[0][1], 0.5, what + 'height of the light blue curve at Q');
+    }
+}
+
+// 17-17. The tallest bar is the DNL that the page prints beside it, for every architecture and resolution.
+{
+    const page = open('17', '17'), base = { sar: 0.3, r2r: 0.4, segmented: 0.2, pipeline: 0.25 }, weight = { sar: 2048, r2r: 4096, segmented: 256, pipeline: 512 };
+    for (const type of ['sar', 'sigma-delta', 'r2r', 'segmented', 'pipeline']) for (const bits of [8, 10, 12, 14, 16]) for (const [level, percent] of [['excellent', 0.01], ['good', 0.1], ['moderate', 0.5], ['poor', 1]]) {
+        page.set({ 'arch-type': type, 'arch-bits': bits, 'arch-matching': level }); const what = `17-17 ${type}, ${bits} bits, ${level}: `, c = page.chart('arch-canvas');
+        const all = page.document.getElementById('arch-canvas').getContext('2d').operations, ops = all.slice(all.lastIndexOf('fillRect(0,0,980,360)')), zero = c.words.find(w => w.text === '0').y - 4;
+        const top = +c.words.find(w => /^\+\d/.test(w.text)).text, high = c.words.find(w => /^\+\d/.test(w.text)).y - 10, bars = ops.map(o => /^fillRect\(([^)]*)\)$/.exec(o)).filter(Boolean).map(m => m[1].split(',').map(Number)).filter(r => Math.abs(r[1] - zero) < 0.01);
+        const limits = c.paths.filter(p => p.dash && p.points.length === 2).map(p => (zero - p.points[0][1]) / (zero - high) * top).sort((a, b) => a - b); ok(limits.length === 2, what + limits.length + ' limits'); close(limits[0], -1, 0.02, what + 'lower limit'); close(limits[1], 1, 0.02, what + 'upper limit');
+        ok(bars.length === 128, what + bars.length + ' bars'); const tallest = Math.max(...bars.map(r => Math.abs(r[3]))) / (zero - high) * top;
+        const want = type === 'sigma-delta' ? 0.05 * (1 + percent * 0.1) : base[type] + percent / 100 * weight[type] * 2 ** (bits - 12), printed = parseFloat(page.text('arch-dnl'));
+        close(printed, want, 0.0051, what + 'printed DNL'); if (type === 'sigma-delta') ok(tallest <= want * 1.05 && tallest > want * 0.8, what + 'noise up to ' + tallest); else close(tallest, want, 0.03 + 0.05 * want / top + 0.03 * want, what + 'tallest bar');
     }
 }
 
