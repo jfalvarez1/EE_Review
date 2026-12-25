@@ -6,11 +6,11 @@ const {createLessonContext,extractScripts}=require('./validate-schematics');
 const {pinsOf}=require('./check-diagram-nets');
 
 // Units as powers of volt, ampere and second, their size in those, and the powers of a temperature and a length if there are any.
-const UNITS={'V':[1,0,0,1],'mV':[1,0,0,1e-3],'A':[0,1,0,1],'mA':[0,1,0,1e-3],'µA':[0,1,0,1e-6],'nA':[0,1,0,1e-9],'%':[0,0,0,1e-2],'mΩ':[1,-1,0,1e-3],'Ω':[1,-1,0,1],'kΩ':[1,-1,0,1e3],'MΩ':[1,-1,0,1e6],
+const UNITS={'V':[1,0,0,1],'mV':[1,0,0,1e-3],'µV':[1,0,0,1e-6],'µW':[1,1,0,1e-6],'ns':[0,0,1,1e-9],'A':[0,1,0,1],'mA':[0,1,0,1e-3],'µA':[0,1,0,1e-6],'nA':[0,1,0,1e-9],'%':[0,0,0,1e-2],'mΩ':[1,-1,0,1e-3],'Ω':[1,-1,0,1],'kΩ':[1,-1,0,1e3],'MΩ':[1,-1,0,1e6],
     'W':[1,1,0,1],'mW':[1,1,0,1e-3],'J':[1,1,1,1],'C':[0,1,1,1],'s':[0,0,1,1],'ms':[0,0,1,1e-3],'µs':[0,0,1,1e-6],'C per second':[0,1,0,1],
     'Hz':[0,0,-1,1],'kHz':[0,0,-1,1e3],'MHz':[0,0,-1,1e6],'µF':[-1,1,1,1e-6],'nF':[-1,1,1,1e-9],'pF':[-1,1,1,1e-12],'V/µs':[1,0,-1,1e6],'µH':[1,-1,1,1e-6],'mJ':[1,1,1,1e-3],'°C':[0,0,0,1,1],'°C/W':[-1,-1,0,1,1],'mm':[0,0,0,1e-3,0,1],'dB':[0,0,0,1]};
 const powers=u=>[...u.slice(0,3),u[4]||0,u[5]||0];
-const TOKEN=/^(?:(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?:\^(\d+(?:\.\d+)?))?(?: (C per second|V\/µs|°C\/W|°C|MΩ|kΩ|mΩ|Ω|mA|µA|nA|A|mV|V|mW|W|mJ|J|C|ms|µs|s|MHz|kHz|Hz|µF|nF|pF|µH|mm|dB)(?![A-Za-zΩ/²])|(%))?|([×÷∥+−=()π]))/;
+const TOKEN=/^(?:(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?:\^(\d+(?:\.\d+)?))?(?: (C per second|V\/µs|°C\/W|°C|MΩ|kΩ|mΩ|Ω|mA|µA|nA|A|mV|µV|V|mW|µW|W|mJ|J|C|ms|µs|ns|s|MHz|kHz|Hz|µF|nF|pF|µH|mm|dB)(?![A-Za-zΩ/²])|(%))?|([×÷∥+−=()π]|ln(?= ?[\d(])))/;
 
 // Works out one side of a sum. Returns the value, its unit, and how far a printed number may be off by rounding.
 function side(tokens,where){
@@ -21,6 +21,7 @@ function side(tokens,where){
         assert(t,'a sum breaks off in: '+where);
         if(t.op==='('){const inner=sum();assert(tokens[i]&&tokens[i++].op===')','a bracket stays open in: '+where);return inner;}
         if(t.op==='−'){const x=atom();return {...x,v:-x.v};}
+        if(t.op==='ln'){const x=atom();assert(!x.unit.some(Boolean)&&x.v>0,'ln needs a plain number above zero in: '+where);return {v:Math.log(x.v),unit:[0,0,0,0,0],off:0};}
         if(t.op==='π')return {v:Math.PI,unit:[0,0,0,0,0],off:0};
         assert(!t.op,'two signs in a row in: '+where);
         const u=t.unit?UNITS[t.unit]:[0,0,0,1],plain=t.text.replace(/,/g,''),digits=(plain.split('.')[1]||'').length;
@@ -80,6 +81,10 @@ exports.sums=text=>{
     close(text.length);
     return found;
 };
+
+// The checker checks itself: right sums pass, wrong ones and wrong units do not.
+for(const good of ['ln(153 mV ÷ 101 µV) = 7.32.','so 22 Ω × 710 pF = 15.6 ns, and','2 × ln(8) = 4.16','After 18 × ln 2 = 12.48 time constants'])exports.sums(good);
+for(const bad of ['ln(153 mV ÷ 101 µV) = 7.42.','22 Ω × 710 pF = 15.6 µs','ln(153 mV) = 5.03','18 × ln 2 = 12.58','38.1 µV × 2 = 76.2 mV'])assert.throws(()=>exports.sums(bad),'the sum checker accepts: '+bad);
 
 // The text of a page, with a bar where a paragraph, a cell or a choice ends, and a hat before a raised number.
 exports.words=html=>html.replace(/<script>[\s\S]*?<\/script>/g,'').replace(/&nbsp;/g,' ').replace(/<sup>/g,'^').replace(/<\/?(?:sub|strong|em|a|span)\b[^>]*>/g,'').replace(/<[^>]+>/g,'|').replace(/\s+/g,' ');
