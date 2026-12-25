@@ -2,9 +2,10 @@
     <div class="card">
         <h2>Debugging Thermal Problems</h2>
         <div id="picture-1"></div>
+        <p>Do every test on this page only on a circuit that runs from a 9 V battery. Never open equipment that plugs into the wall.</p>
         <p>Log the failure time, input, load and temperature together. A warm-up delay suggests a thermal mechanism. It can also reflect charging, a timeout or software. Keep the electrical load constant while changing airflow.</p>
-        <p><strong>Try it.</strong> Compare a cold run with a warm restart. Measure without touching live parts. On a thermal image compare surfaces of similar emissivity.</p>
-        <details><summary>Does a cool package exclude a hot junction?</summary><p>No. The die can be much hotter than its surface. A case or board measurement requires a suitable characterization parameter and the specified measurement location.</p></details>
+        <p><strong>Try it.</strong> Compare a cold run with a warm restart. Never touch a part to feel how hot it is. The next card allows up to 125 °C inside the chip. That is hotter than boiling water. A thermal camera can show shiny metal much too cold, so compare only surfaces of the same kind.</p>
+        <details><summary>Does a cool package exclude a hot junction?</summary><p>No. While the part makes heat, the junction is hotter than the top of the package. The data sheet may give ΨJT (say “psi JT”). It says how many °C the junction is above the top for each watt of heat in the part. With P watts the junction temperature is the temperature of the top plus ΨJT × P. This does not hold with a heat sink on the package. TI gives 0.5 to 2 °C/W as typical for plastic packages. At 5 W the junction is then up to 10 °C hotter than the top.</p></details>
     </div>
 
     <div class="card">
@@ -31,6 +32,7 @@
         <div id="picture-3"></div>
         <p>In the analogy, current represents watts, voltage represents temperature rise, resistance represents °C/W and capacitance represents J/°C. A single thermal mass reaches about 63% of its final rise in one time constant R × C.</p>
         <p><strong>Try it.</strong> Look for several settling rates. Die, case and sink can each store heat. Compare the initial slope with the final temperature.</p>
+        <p>Many regulators switch themselves off when the junction gets too hot. This is called thermal shutdown. The TLV767, a linear regulator from TI, does so at about 180 °C and switches on again at about 160 °C. The output then goes off and on, although the input and the load have not changed. In normal use the data sheet allows this part at most 125 °C. Thermal shutdown is only for emergencies.</p>
         <details><summary>What is thermal runaway?</summary><p>If heat generation rises with temperature faster than the system can remove it, a small rise can grow. Check power versus temperature and use transient thermal impedance for pulses. A shutdown cycle alone does not prove runaway.</p></details>
     </div>
 
@@ -67,7 +69,8 @@
     <div class="sources">
         <h3>Sources</h3>
         <ul>
-            <li><a href="https://www.ti.com/lit/an/spra953d/spra953d.pdf" target="_blank" rel="noopener">TI SPRA953D §1, thermal metrics and board dependence</a></li>
+            <li><a href="https://www.ti.com/lit/an/spra953d/spra953d.pdf" target="_blank" rel="noopener">TI SPRA953D, thermal metrics, board dependence and ΨJT</a></li>
+            <li><a href="https://www.ti.com/lit/ds/symlink/tlv767.pdf" target="_blank" rel="noopener">TI TLV767 data sheet, thermal shutdown</a></li>
             <li><a href="https://www.analog.com/en/resources/technical-articles/layout-considerations-for-highpower-circuits.html" target="_blank" rel="noopener">Analog Devices, Layout Considerations for High-Power Circuits</a></li>
             <li><a href="https://www.tek.com/en/documents/technical-brief/floating-oscilloscope-measurements-and-operator-protection" target="_blank" rel="noopener">Tektronix, floating measurements and operator protection</a></li>
             <li><a href="https://www.infineon.com/assets/row/public/documents/60/42/infineon-thermal-equivalent-circuit-models-applicationnotes-en.pdf" target="_blank" rel="noopener">Infineon, Thermal Equivalent Circuit Models, Cauer networks</a></li>
@@ -84,7 +87,7 @@
     const el = id => document.getElementById(id);
     const v = id => +el(id).value;
     const put = (id, s) => { el(id).textContent = s; };
-    const show = (id, x, unit) => put(id, x.toFixed(4) + ' ' + unit);
+    const show = (id, x, unit, digits) => put(id, +x.toFixed(digits) + ' ' + unit);
     const panel = (svg, title, text) => ({ svg, title, text });
     const view = (i, ...items) => A.panels('picture-' + i, items);
     const art = (title, ...marks) => A.svg(300, 180, title, ...marks);
@@ -98,7 +101,7 @@
         const X = t => 55 + 218*t, Y = t => 138 - 96*clip(t);
         const points = Array.from({length: 101}, (_,i) => [X(i/100), Y(curve(i/100))]);
         return art(title, txt(150,20,title), line(55,39,55,138,K.steel), line(55,138,278,138,K.steel),
-            txt(26,48,high,K.soft), txt(26,142,low,K.soft), txt(62,163,left), txt(243,163,right),
+            txt(26,48,high,K.soft), txt(26,142,low,K.soft), A.text(55,163,left,{size:14,color:K.text,anchor:'start'}), A.text(278,163,right,{size:14,color:K.text,anchor:'end'}),
             A.poly(points,{color:K.wire,width:2.5}), disk(X(at),Y(curve(at)),5,K.warn));
     }
     // Keep the stages in signal order on a narrow screen.
@@ -122,8 +125,8 @@
         ranges.forEach(id => put(id + '-val', el(id).value));
         const power=v('th-power'),r=v('th-rthja'),amb=v('th-ambient'),max=(125-amb)/r;
         const margin=125-amb-power*r;
-        if(margin<0)put('junction','Outside 125 °C budget');else show('junction',amb+power*r,'°C');
-        show('margin',margin,'°C');show('maxPower',max,'W');show('reduction',Math.max(0,power-max),'W');
+        show('junction',amb+power*r,margin<-1e-9?'°C, outside the 125 °C budget':'°C',1);
+        show('margin',margin,'°C',1);show('maxPower',max,'W',3);show('reduction',Math.max(0,power-max),'W',3);
         view(1,panel(flow('Thermal observations',['Record a cold start','Repeat after warming','Vary cooling at fixed load']),'Use the same trigger','Mark the temperature at the first electrical change.'),
             panel(flow('Series heat path',['Junction to case','Interface to sink','Sink to local air']),'One possible path','Heat can also leave through the board. Avoid counting the same path twice.'));
         view(2,panel(bars('Thermal budget',[['Proposed',power,'W'],['Ceiling',max,'W']]),'Compare dissipation','A proposal above the ceiling needs a change.'),
@@ -162,10 +165,10 @@
     if (typeof ExerciseWidget !== 'undefined') new ExerciseWidget('debug-quiz', {
         exercises: [
             { id: 'm24l7-q1', type: 'numeric', question: "For 1.5 W at 80 °C/W in 45 °C air, find the linear model prediction.",
-              expected: 165, tolerance: 0.1, unit: '°C',
+              expected: 165, tolerance: 0.01, unit: '°C',
               hint: "Add rise to ambient.", solution: "120 °C rise gives 165 °C. Reject the design against a 125 °C ceiling." },
             { id: 'm24l7-q2', type: 'numeric', question: "One path has 1, 0.5 and 10 °C/W in series. At 5 W and 25 °C ambient, find the junction temperature.",
-              expected: 82.5, tolerance: 0.1, unit: '°C',
+              expected: 82.5, tolerance: 0.01, unit: '°C',
               hint: "Add only resistances along that path.", solution: "11.5 °C/W gives 57.5 °C rise." },
             { id: 'm24l7-q3', type: 'numeric', question: "What power reaches 125 °C at 25 °C ambient with 60 °C/W?",
               expected: 1.667, tolerance: 0.005, unit: 'W',

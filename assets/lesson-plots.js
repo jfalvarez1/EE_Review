@@ -228,7 +228,7 @@
         "29-2-st-canvas": "Layer stack",
         "29-3-im-canvas": "Controlled impedance",
         "29-4-cc-canvas": "Insulation spacing",
-        "29-5-tw-canvas": "Current capacity",
+        "29-5-tw-canvas": "Width needed",
         "29-6-dc-canvas": "Decoupling impedance",
         "29-8-pdn-canvas": "Supply network",
         "30-1-ll-loss": "Loss components",
