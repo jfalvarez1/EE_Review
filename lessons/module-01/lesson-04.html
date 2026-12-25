@@ -369,6 +369,11 @@
         </div>
     </div>
 
+    <div class="card">
+        <h3>Now you: how much gain does the slew rate allow?</h3>
+        <div id="study-1-4-design"></div>
+    </div>
+
         <div class="card">
         <h3>Build it in Circuit Toy</h3>
         <p>The interactives above are models with the physics written into them.
@@ -1133,6 +1138,69 @@
         ],
         dots: [[145,125], [240,60], [285,60]],
         texts: [{ x: 80, y: 41, text: 'inp', size: 12, color: '#e6edf3' }, { x: 139, y: 114, text: 'inv', size: 12, color: '#e6edf3', anchor: 'end' }]
+    });
+})();
+</script>
+<script>
+(function () {
+    const PEAK=2.1,TOP=3.5,BAND=100,SLEW=0.3;
+    new DesignBriefWidget("study-1-4-design", {
+        id: 'm01l04-lm358-gain',
+        title: 'An LM358 at 20\u00a0kHz',
+        brief: 'An LM358 on ±5\u00a0V amplifies a 20\u00a0kHz sine with a peak of 0.5\u00a0V. On +5\u00a0V its output reaches only about 3.5\u00a0V. The output should be as large as the slew rate allows. The bandwidth should be at least five times the signal frequency. Then the gain at 20\u00a0kHz is only about 2% lower than you calculate. R1 is 10\u00a0kΩ. Choose Rf from the E24 series. The first two digits of an E24 value are 10, 11, 12, 13, 15, 16, 18, 20, 22, 24, 27, 30, 33, 36, 39, 43, 47, 51, 56, 62, 68, 75, 82 or 91.',
+        figure: ComponentModels.diagram({
+            width: 310, height: 226, title: 'A sine source drives the plus input of an op-amp. Rf goes from the output to the minus input, and R1 of 10 kilohms goes from the minus input to ground. The value of Rf is a question mark.',
+            parts: [
+                { key: 'vsource', x: 35, y: 115 },
+                { key: 'ground', x: 35, y: 160 },
+                { key: 'opamp', x: 190, y: 60, mirror: true, rotate: 180 },
+                { key: 'resistor', x: 205, y: 125, label: 'Rf', value: '?', labelPos: 'bottom' },
+                { key: 'resistor', x: 155, y: 165, rotate: 90, label: 'R1', value: '10 kΩ', labelPos: 'left' },
+                { key: 'ground', x: 155, y: 210 },
+                { key: 'port', x: 285, y: 60, label: 'Vout', labelPos: 'top', labelDy: 12 }
+            ],
+            wires: [
+                [[35,90],[35,50],[155,50]], [[35,140],[35,150]], [[155,70],[155,140]], [[155,125],[180,125]],
+                [[230,125],[255,125],[255,60]], [[225,60],[270,60]], [[155,190],[155,200]]
+            ],
+            dots: [[155,125], [255,60]],
+            texts: [{ x: 58, y: 104, text: '20\u00a0kHz', size: 12, anchor: 'start', color: '#e6edf3' }, { x: 58, y: 120, text: '0.5\u00a0V peak', size: 12, anchor: 'start', color: '#e6edf3' }]
+            }),
+        given: [
+            { label: 'Gain-bandwidth product of the LM358', value: '0.7 MHz, typical' },
+            { label: 'Slew rate of the LM358', value: '0.3 V/µs, typical' },
+            { label: 'Output, peak', value: PEAK+' V to '+TOP+' V' },
+            { label: 'Bandwidth', value: BAND+' kHz or more' },
+            { label: 'Slew rate that the output needs', value: SLEW+' V/µs or less' },
+            { label: 'Rf', value: 'an E24 value' }
+        ],
+        inputs: [ { id: 'Rf', label: 'Rf', unit: 'kΩ', hint: 'for example 15' } ],
+        hints: [
+            'Work in three steps. Find the largest peak voltage at the output, then the gain, then Rf.',
+            'A sine with the peak voltage V<sub>pk</sub> needs a slew rate of 2π × f × V<sub>pk</sub>. Which peak voltage needs 0.3\u00a0V/µs at 20\u00a0kHz?',
+            'The gain is 1 + Rf ÷ R1. Here that is also the noise gain, so the bandwidth is 0.7\u00a0MHz divided by it.'
+        ],
+        check: v => {
+            const g=1+v.Rf/10,out=0.5*g,band=700/g,slew=2*Math.PI*20e3*out/1e6,near=DesignBriefWidget.e24(v.Rf);
+            const k=r=>+r.toPrecision(4)+' kΩ',gain=+g.toPrecision(4),volts=x=>+x.toPrecision(4)+' V',low=x=>+(Math.floor(x*10+1e-9)/10).toFixed(1)+' kHz',need=DesignBriefWidget.shown(slew,SLEW,3)+' V/µs';
+            return [
+                { name: 'Output, peak', pass: out>=PEAK&&out<=TOP, got: volts(out), want: PEAK+' V to '+TOP+' V',
+                  why: 'The gain is 1 + '+k(v.Rf)+' ÷ 10\u00a0kΩ = '+gain+', and 0.5\u00a0V × '+gain+' = '+volts(out)+'. '+(out<PEAK?'Rf has to be larger.':'On +5\u00a0V the output of an LM358 reaches only about 3.5\u00a0V, so the tops of the sine are cut off.') },
+                { name: 'Bandwidth', pass: band>=BAND, got: low(band), want: BAND+' kHz or more',
+                  why: '700\u00a0kHz ÷ '+gain+' is about '+low(band)+'. That is less than five times the signal frequency.' },
+                { name: 'Slew rate that the output needs', pass: slew<=SLEW, got: need, want: SLEW+' V/µs or less',
+                  why: '2π × 20\u00a0kHz × '+volts(out)+' = '+need+'. The output cannot move that fast, so the steep parts of the sine turn into straight lines.'+(band>=BAND?' The bandwidth is large enough, but it only describes small signals.':'')+' A smaller Rf gives a smaller peak.' },
+                { name: 'An E24 value', pass: near.ok, got: k(v.Rf), want: 'an E24 value',
+                  why: 'The nearest E24 values are '+k(near.below)+' and '+k(near.above)+'.' }
+            ];
+        },
+        approach: [
+            { step: 'Calculate the largest peak.', detail: '0.3\u00a0V/µs is 300,000\u00a0V/s, and 300,000 ÷ (2π × 20,000) = 2.387. So the peak can be at most 2.387\u00a0V.' },
+            { step: 'Turn it into a gain.', detail: '2.387\u00a0V ÷ 0.5\u00a0V = 4.77. So Rf ÷ R1 may be at most 4.77 − 1 = 3.77, and Rf at most 37.7\u00a0kΩ.' },
+            { step: 'Calculate the smallest Rf.', detail: 'For 2.1\u00a0V the gain has to be 2.1\u00a0V ÷ 0.5\u00a0V = 4.2, so Rf has to be at least 32\u00a0kΩ.' },
+            { step: 'Take 36\u00a0kΩ and check the bandwidth.', detail: '36\u00a0kΩ gives a gain of 4.6 and a peak of 2.3\u00a0V. It needs 0.289\u00a0V/µs. The bandwidth is 700\u00a0kHz ÷ 4.6 = 152\u00a0kHz.' }
+        ],
+        solution: 'Rf = 36\u00a0kΩ. With 33\u00a0kΩ the peak is 2.15\u00a0V, still above 2.1\u00a0V. The bandwidth alone would allow a gain of 7, but the slew rate allows only 4.77. The 0.7\u00a0MHz and the 0.3\u00a0V/µs are typical values, and the <a href="https://www.ti.com/lit/ds/symlink/lm358.pdf" target="_blank" rel="noopener">data sheet</a> of the LM358 gives no limits for them. If the design has to work on every board, choose an op-amp with a guaranteed slew rate of at least 0.3\u00a0V/µs and a guaranteed gain-bandwidth product of at least 4.6 × 100\u00a0kHz = 460\u00a0kHz.'
     });
 })();
 </script>

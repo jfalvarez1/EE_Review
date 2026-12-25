@@ -175,7 +175,7 @@
                 <td>Integrator</td>
                 <td>DC drift to rail</td>
                 <td>Add R<sub>f</sub> in parallel with C</td>
-                <td>Limits DC gain to R<sub>f</sub>/R<sub>in</sub></td>
+                <td>Limits DC gain to R<sub>f</sub>/R<sub>in</sub>. The circuit then integrates only signals far above its corner frequency, 1/(2&pi;R<sub>f</sub>C).</td>
             </tr>
             <tr>
                 <td>Integrator</td>
@@ -256,6 +256,11 @@
         <div class="notice">
             <strong>How it works:</strong> The comparator output (±Vsat) is integrated into a ramp. When the ramp crosses the comparator's threshold, the output flips, reversing the ramp direction. This creates continuous triangle and square wave outputs. The comparator is a Schmitt trigger: R1 runs from the triangle output to the comparator's + input and R2 from the comparator output back to it, so it trips at &plusmn;V<sub>sat</sub>R<sub>1</sub>/R<sub>2</sub>. Keep R<sub>1</sub> &lt; R<sub>2</sub>: at R<sub>1</sub> = R<sub>2</sub> the integrator would have to reach its own rail before anything trips.
         </div>
+    </div>
+
+    <div class="card">
+        <h3>Now you: a triangle from a square wave</h3>
+        <div id="study-1-3-design"></div>
     </div>
 
         <div class="card">
@@ -1086,6 +1091,76 @@
                    'again above 15.9&nbsp;kHz. A practical differentiator needs both parts. ' +
                    'Without them it amplifies every fast disturbance, and a real op-amp may ring.' }
         ]
+    });
+})();
+</script>
+<script>
+(function () {
+    const FROM=1.75,TO=2.25,DC=90,CORNER=40;
+    new DesignBriefWidget("study-1-3-design", {
+        id: 'm01l03-triangle',
+        title: 'A triangle of about 2\u00a0V',
+        brief: 'A 1\u00a0kHz square wave goes into this integrator. It switches between +0.5\u00a0V and −0.5\u00a0V. You want a triangle of about 2\u00a0V, measured from its lowest to its highest point. The capacitor is 10\u00a0nF. Rf has two limits. If it is too large, a small DC error at the input becomes a large one at the output. If it is too small, the circuit no longer integrates the 1\u00a0kHz signal well. Choose Rin and Rf from the E24 series. The first two digits of an E24 value are 10, 11, 12, 13, 15, 16, 18, 20, 22, 24, 27, 30, 33, 36, 39, 43, 47, 51, 56, 62, 68, 75, 82 or 91.',
+        figure: ComponentModels.diagram({
+            width: 295, height: 250, title: 'An integrator. The resistor Rin goes to the minus input of the op-amp. The capacitor C and the resistor Rf both go from the output to the minus input. The plus input is connected to ground.',
+            parts: [
+                { key: 'port', x: 20, y: 176, rotate: 180, label: 'Vin', labelPos: 'top', labelDy: 12 },
+                { key: 'resistor', x: 75, y: 176, label: 'Rin', value: '?', labelPos: 'top', labelDy: -4 },
+                { key: 'opamp', x: 180, y: 186 },
+                { key: 'port', x: 270, y: 186, label: 'Vout', labelPos: 'top', labelDy: 12 },
+                { key: 'capacitor', x: 180, y: 116, label: 'C', value: '10 nF', labelPos: 'top', labelDy: -4 },
+                { key: 'resistor', x: 180, y: 48, label: 'Rf', value: '?', labelPos: 'top', labelDy: -4 },
+                { key: 'ground', x: 145, y: 231 }
+            ],
+            wires: [
+                [[35,176],[50,176]], [[100,176],[145,176]], [[215,186],[255,186]], [[120,176],[120,116],[155,116]],
+                [[205,116],[240,116],[240,186]], [[120,116],[120,48],[155,48]], [[205,48],[240,48],[240,116]],
+                [[145,196],[145,221]]
+            ],
+            dots: [[120,176], [240,186], [120,116], [240,116]],
+            texts: [
+                { x: 5, y: 206, text: 'square wave', size: 12, anchor: 'start' }, { x: 5, y: 222, text: '±0.5\u00a0V, 1\u00a0kHz', size: 12, anchor: 'start', color: '#e6edf3' },
+                { x: 290, y: 216, text: 'triangle', size: 12, anchor: 'end' }, { x: 290, y: 232, text: 'about 2\u00a0V', size: 12, anchor: 'end', color: '#e6edf3' }
+            ]
+            }),
+        given: [
+            { label: 'Triangle, lowest to highest point', value: FROM+' V to '+TO+' V' },
+            { label: 'Gain at 0 Hz', value: DC+' or less' },
+            { label: 'Corner frequency of Rf and C', value: CORNER+' Hz or less' },
+            { label: 'Both resistors', value: 'E24 values' }
+        ],
+        inputs: [
+            { id: 'Rin', label: 'Rin', unit: 'kΩ', hint: 'for example 15' },
+            { id: 'Rf', label: 'Rf', unit: 'kΩ', hint: 'for example 680' }
+        ],
+        hints: [
+            'At 1\u00a0kHz the wave repeats 1,000 times per second, so one period takes 1\u00a0ms. The output moves in one direction for half of that time. How long is that?',
+            'In that time it moves by 0.5\u00a0V × 0.5\u00a0ms ÷ (Rin × C). Set this equal to 2\u00a0V and solve it for Rin.',
+            'For a gain of 90 or less, Rf may be at most 90 × Rin. The corner frequency is 1 ÷ (2π × Rf × C). For 40\u00a0Hz or less, Rf has to be at least 1 ÷ (2π × 40\u00a0Hz × C).'
+        ],
+        check: v => {
+            const C=10,PEAK=0.5,HALF=0.5;      // nF, V, ms
+            const ideal=PEAK*HALF/(v.Rin*C)*1e3,x=HALF/(2*v.Rf*C)*1e3,out=ideal*Math.tanh(x)/x,gain=v.Rf/v.Rin,corner=1e6/(2*Math.PI*v.Rf*C);
+            const k=r=>r.toLocaleString('en-US')+' kΩ',volts=y=>{const two=(y+1e-9).toFixed(2);return ((y>TO||y<FROM)&&+two>=FROM&&+two<=TO?y.toFixed(3):two)+' V';},times=DesignBriefWidget.shown(gain,DC,4),hertz=DesignBriefWidget.shown(corner,CORNER,3)+' Hz';
+            const off=[['Rin',v.Rin],['Rf',v.Rf]].map(([name,r])=>[name,DesignBriefWidget.e24(r)]).filter(([,s])=>!s.ok);
+            return [
+                { name: 'Triangle, lowest to highest point', pass: out>=FROM&&out<=TO, got: volts(out), want: FROM+' V to '+TO+' V',
+                  why: (volts(out)===volts(ideal)?'In half a period the output moves':'Without Rf the output would move')+' by 0.5\u00a0V × 0.5\u00a0ms ÷ ('+k(v.Rin)+' × 10\u00a0nF) = '+volts(ideal)+(volts(out)===volts(ideal)?'. ':' in half a period. Rf takes part of the current, so the triangle is '+volts(out)+'. ')+(out>TO?'Rin has to be larger.':ideal<FROM?'Rin has to be smaller.':'Rf has to be larger.') },
+                { name: 'Gain at 0 Hz', pass: gain<=DC, got: String(times), want: DC+' or less',
+                  why: 'A steady current cannot flow through a capacitor, so only Rf is left: '+k(v.Rf)+' ÷ '+k(v.Rin)+' = '+times+'. A small DC error at the input comes out '+times+' times larger. A smaller Rf lowers this gain.' },
+                { name: 'Corner frequency of Rf and C', pass: corner<=CORNER, got: hertz, want: CORNER+' Hz or less',
+                  why: '1 ÷ (2π × Rf × C) = '+hertz+'. The circuit integrates only signals far above this frequency. A larger Rf lowers it.' },
+                { name: 'E24 values', pass: !off.length, got: k(v.Rin)+' and '+k(v.Rf), want: 'E24 values',
+                  why: off.map(([name,s])=>'For '+name+', the nearest E24 values are '+k(s.below)+' and '+k(s.above)+'.').join(' ') }
+            ];
+        },
+        approach: [
+            { step: 'Calculate Rin.', detail: 'Half a period is 0.5\u00a0ms. For 2\u00a0V, Rin × C has to be 0.5\u00a0V × 0.5\u00a0ms ÷ 2\u00a0V = 0.125\u00a0ms. With 10\u00a0nF, Rin is 0.000125\u00a0s ÷ 0.00000001\u00a0F = 12,500\u00a0Ω, or 12.5\u00a0kΩ. The E24 values next to it are 12\u00a0kΩ and 13\u00a0kΩ.' },
+            { step: 'Calculate the largest Rf.', detail: 'With Rin = 12\u00a0kΩ, a gain of 90 needs 90 × 12\u00a0kΩ = 1,080\u00a0kΩ.' },
+            { step: 'Calculate the smallest Rf.', detail: '1 ÷ (2π × 40\u00a0Hz × 0.00000001\u00a0F) = 398,000\u00a0Ω, or 398\u00a0kΩ.' },
+            { step: 'Choose a value between them.', detail: 'Rf = 1\u00a0MΩ gives a gain of 1,000\u00a0kΩ ÷ 12\u00a0kΩ = 83.33 at 0\u00a0Hz and a corner frequency of 15.9\u00a0Hz. The triangle is then 2.08\u00a0V from its lowest to its highest point.' }
+        ],
+        solution: 'Rin = 12\u00a0kΩ and Rf = 1\u00a0MΩ. You can also take 13\u00a0kΩ for Rin. With either one, Rf can be any E24 value from 430\u00a0kΩ to 1\u00a0MΩ. Real capacitors are less exact than resistors. If C is off by 5% and Rin by 1%, the triangle can be anywhere from 1.96\u00a0V to 2.22\u00a0V with Rin = 12\u00a0kΩ.'
     });
 })();
 </script>

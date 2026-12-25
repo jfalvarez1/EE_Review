@@ -279,7 +279,7 @@ for (const [value, limit, digits, want] of [[2.0026, 2, 2, 2.003], [1.9997, 2, 2
     const type = value => { field.value = value; for (const f of on.input || []) f({}); return !!results.note; };
     check('design result: no note before the first check', type('11') === false);
     w.check();
-    check('design result: one reason', /1 of 1 requirements is not met\.<\/strong> The reason is below\./.test(results.innerHTML));
+    check('design result: one reason', /<strong>The requirement is not met\.<\/strong> The reason is below\./.test(results.innerHTML));
     check('design result: a new value is marked', type('12') === true && /old values/.test(results.note));
     check('design result: the old value again takes the note away', type('11') === false);
     type('12'); w.check();

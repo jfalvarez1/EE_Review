@@ -3230,8 +3230,10 @@ const ComponentModels = (() => {
                         { size: 11, anchor, weight: 'bold', color: COLORS.label }], COLORS.label));
                 }
                 if (o.value) {
+                    // The value that the reader has to find stands out.
+                    const asked = o.value === '?';
                     outer.push(opToSVG(['text', lx, vy, o.value,
-                        { size: 10, anchor, color: COLORS.value }], COLORS.value));
+                        { size: asked ? 13 : 10, anchor, color: asked ? '#fbbf24' : COLORS.value, weight: asked ? 'bold' : undefined }], asked ? '#fbbf24' : COLORS.value));
                 }
             }
         }

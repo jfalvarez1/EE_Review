@@ -327,6 +327,12 @@ class ExerciseWidget extends BaseWidget {
         } else if (!this.solution) {
             const right = this.choices.find(c => c.correct === true);
             if (right) this.solution = right.text;
+        } else if (this.type === 'worked' && options.answer !== undefined) {
+            // Some worked problems store a short answer beside the solution.
+            // Only the solution was shown, so "Does it start?" got no yes or no.
+            const plain = text => String(text).replace(/<[^>]+>/g, '').replace(/\s+/g, '').toLowerCase();
+            const short = String(options.answer).replace(/\s*\.\s*$/, '');
+            if (short && !plain(this.solution).includes(plain(short))) this.solution = `${short}. ${this.solution}`;
         }
 
         this.init();

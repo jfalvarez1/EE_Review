@@ -370,8 +370,8 @@
                   'all ' + results.length + ' requirements') +
               (this.state.attempts > 1 ? ' after ' + this.state.attempts + ' attempts' : '') +
               '. Open “How an engineer would approach it” and compare it with yours.</div>'
-            : '<div class="db-verdict db-fail"><strong>' + nFail + ' of ' + results.length +
-              ' requirements ' + (nFail === 1 ? 'is' : 'are') + ' not met.</strong> ' + (nFail === 1 ? 'The reason is' : 'The reasons are') + ' below. Change a value and check again.</div>';
+            : '<div class="db-verdict db-fail"><strong>' + (results.length === 1 ? 'The requirement is' : nFail + ' of ' + results.length +
+              ' requirements ' + (nFail === 1 ? 'is' : 'are')) + ' not met.</strong> ' + (nFail === 1 ? 'The reason is' : 'The reasons are') + ' below. Change a value and check again.</div>';
 
         box.innerHTML = verdict + '<div class="db-crits">' + rows + '</div>';
         this.judged = JSON.stringify(this._raw);

@@ -184,6 +184,13 @@ for (const name of ['ExerciseWidget', 'CircuitExerciseWidget']) {
     }
 }
 
+// A worked problem shows its short answer, unless the solution already names it.
+{
+    const shown = options => { const c = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] }; new EW(c, { id: 'w', question: 'Q', ...options }); return /class="exercise-solution-text"[^>]*>([\s\S]*?)<\/div>/.exec(c.innerHTML)[1]; };
+    check('worked: a short answer comes first', /<\/strong> No\. It needs more\./.test(shown({ answer: 'No.', solution: 'It needs more.' })), shown({ answer: 'No.', solution: 'It needs more.' }));
+    check('worked: an answer in the solution is not repeated', /<\/strong> P = 3 V × 2 A = 6 W$/.test(shown({ answer: '6W', solution: 'P = 3 V × 2 A = 6 W' })), shown({ answer: '6W', solution: 'P = 3 V × 2 A = 6 W' }));
+}
+
 check('found the lessons that use the wrapper', wrapperLessons >= 10, String(wrapperLessons));
 check('found their exercises', items >= 30, String(items));
 
