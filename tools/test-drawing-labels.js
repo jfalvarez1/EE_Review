@@ -29,7 +29,7 @@ process.chdir(path.dirname(__dirname));
 const { render, issues } = require('./test-diagram-geometry');
 const { faults, labels, strokes } = require('./test-grid-figures');
 
-const DRAWINGS = 719;      // read when last reviewed. Raise it when lessons gain drawings.
+const DRAWINGS = 723;      // read when last reviewed. Raise it when lessons gain drawings.
 
 const ROOM = 1;             // least gap in px between a label and a line that is not its own symbol's letter
 /** Labels that touch a line, or a part beside them. Capital height, not the whole line of text. */

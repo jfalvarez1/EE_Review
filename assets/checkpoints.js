@@ -126,11 +126,11 @@
         feedback.className = 'cp-feedback';
         feedback.hidden = true;
 
-        function settle(correct, why) {
+        function settle(correct, why, lead) {
             feedback.hidden = false;
             feedback.className = 'cp-feedback ' + (correct ? 'is-right' : 'is-wrong');
             feedback.innerHTML =
-                '<strong>' + (correct ? 'Yes.' : 'Not quite.') + '</strong> ' + (why || '');
+                '<strong>' + (lead || (correct ? 'Yes.' : 'Not quite.')) + '</strong> ' + (why || '');
             if (then) then.hidden = false;
             el.classList.add(correct ? 'cp-correct' : 'cp-incorrect');
             if (correct) store.solved(id); else store.tried(id);
@@ -230,12 +230,16 @@
                 });
                 li.classList.add('is-picked');
                 el.classList.add('cp-done');
-                settle(correct, correct ? '' :
+                // "I do not know" is an honest answer. It counts as missed, but it is not a mistake.
+                if (li.hasAttribute('data-unsure')) settle(false, 'The right answer is marked, with its reason.', 'That is fine.');
+                else settle(correct, correct ? '' :
                     'Compare the reason under your choice with the reason under the right one.');
             };
 
             li.addEventListener('click', pick);
             li.addEventListener('keydown', e => {
+                // A link in the reason keeps its own Enter.
+                if (e.target !== li) return;
                 if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); }
             });
         });
@@ -246,6 +250,9 @@
         if (st && st.solved) {
             const win = options.find(o => String(o.dataset.k || '').trim() === answer);
             if (win) win.click();
+        } else if (st && st.attempts) {
+            // Missed on an earlier visit and open again.
+            el.classList.add('cp-missed');
         }
     }
 

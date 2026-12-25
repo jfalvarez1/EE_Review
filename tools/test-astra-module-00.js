@@ -666,9 +666,25 @@ async function checkHome(live) {
             await lesson('module-5/lesson-26'); await lesson('module-5/lesson-30');
             await p.evaluate(() => { history.back(); history.back(); const t = performance.now(); while (performance.now() - t < 700); });
             await at('#module-5/lesson-25'); await p.waitForTimeout(700); await near(read, 'Two quick Backs');
+            // The seven questions with the keyboard alone: one missed, its lesson opened from the reason, and the advice still there after Back.
+            await lesson('module-33/lesson-0');
+            const cards = p.locator('#fc0-first .checkpoint'), says = t => p.waitForFunction(x => document.getElementById('fc0-result')?.textContent === x, t);
+            const answer = async (i, k) => { await cards.nth(i).locator('li[data-k="' + k + '"]').focus(); await p.keyboard.press('Enter'); };
+            await answer(0, 'a'); for (let i = 1; i < 7; i++) await answer(i, await cards.nth(i).getAttribute('data-answer'));
+            await says('6 of 7 right. Read lesson 1 from start to finish. You can come back here to see this advice again and to answer the questions you missed.');
+            await cards.nth(0).locator('li[data-k="a"] a').focus(); await p.keyboard.press('Enter'); await at('#module-33/lesson-1');
+            await p.locator('#lesson-content h2', { hasText: 'What moves in a circuit' }).waitFor();
+            await p.goBack(); await at('#module-33/lesson-0');
+            await says('6 of 7 right so far. Last time you missed question 1. Read lesson 1, then answer that question again.');
+            await answer(0, await cards.nth(0).getAttribute('data-answer'));
+            await says('All seven right. You can skip First Circuits. Start with The Ideal Amplifier.');
+            const arrow = () => p.locator('#next-lesson-fab').evaluate(a => a.hidden ? null : a.getAttribute('href'));
+            assert.equal(await arrow(), '#module-33/lesson-1');
+            await p.evaluate(() => { location.hash = '#path'; }); await p.locator('.path-hero a[href="#module-1/lesson-1"]').waitFor();
+            assert.equal(await arrow(), null, 'the learning path shows the arrow of the last lesson');
             assert.deepEqual(errors, []);
             await p.close();
-            console.log(width, 'px passed first visit, saved lesson, resume, history, FE, home, deep links, menu lists and Back');
+            console.log(width, 'px passed first visit, saved lesson, resume, history, FE, home, deep links, menu lists, Back and the seven questions');
         }
     } finally {
         await browser.close();

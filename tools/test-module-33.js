@@ -51,10 +51,10 @@ function questions(n){
     assert.equal((html.match(/class="checkpoint"/g)||[]).length,blocks.length,file(n));
     const list=blocks.map((block,i)=>{
         const [,kind,answer]=block.match(/^ data-kind="(\w+)" data-answer="(\w)">/);
-        assert.equal(kind,i?'choose':'predict',file(n)+' question '+(i+1));
-        const options=[...block.split('</ol>')[0].matchAll(/<li data-k="(\w)">([\s\S]*?)<div class="cp-why">([\s\S]*?)<\/div><\/li>/g)].map(m=>({key:m[1],text:plain(m[2]),why:plain(m[3])}));
+        assert.equal(kind,i||n===0?'choose':'predict',file(n)+' question '+(i+1));
+        const options=[...block.split('</ol>')[0].matchAll(/<li data-k="(\w)"(?: data-unsure)?>([\s\S]*?)<div class="cp-why">([\s\S]*?)<\/div><\/li>/g)].map(m=>({key:m[1],text:plain(m[2]),why:plain(m[3])}));
         assert.equal(options.length,(block.split('</ol>')[0].match(/<li /g)||[]).length,file(n)+': a choice without a reason');
-        assert.equal(options.map(o=>o.key).join(''),'abcd'.slice(0,options.length),file(n));
+        assert.equal(options.map(o=>o.key).join(''),'abcde'.slice(0,options.length),file(n));
         assert(options.length>=3&&options.every(o=>o.why.length>20),file(n)+': a reason is too short');
         assert.equal(new Set(options.map(o=>o.text)).size,options.length,file(n)+': two equal choices');
         return {ask:plain(block.match(/<p class="cp-q">([\s\S]*?)<\/p>/)[1]),right:one(options,o=>o.key===answer,file(n)+': the right answer').text,options:options.map(o=>o.text)};
@@ -294,11 +294,101 @@ const loaded=(V,r1,r2,rl)=>divide(V,r1,parallel(r2,rl)),behind=(V,rs,rl)=>V*rl/(
     for(const step of ['Disconnect the battery.','Calculate the current that you expect.','Put the red lead into the socket for current, and turn the switch to a DC setting for current.','Open the loop.','Connect the battery again','Disconnect the battery, take the meter out','Turn the switch back to volts, and put the red lead back into the socket marked V and Ω.']){const k=all.indexOf(step,last+1);assert(k>last,'33-9: a step is missing or out of order: '+step);last=k;}
     said(9,'Never touch both ends of a part or of a battery while the meter is set to current.','Never measure resistance while a battery is connected.','Some meters have no fuse for the socket marked 10 A.');
 }
+// 33-0. The check page: seven questions before the lessons, and seven more for a few days after them.
+{
+    const q=questions(0),pair=(V,a,b)=>round(divide(V,a,b),2);
+    assert.equal(q.length,14);
+    q.forEach((x,i)=>assert.equal(x.ask.slice(0,2),(i%7+1)+'.','the questions are out of order: '+x.ask));
+    // "I do not know" is the last choice of the first seven, and only of those.
+    q.forEach((x,i)=>{assert.equal(x.options.indexOf('I do not know.'),i<7?x.options.length-1:-1,x.ask);assert.notEqual(x.right,'I do not know.');});
+    holds(q[0],'0.30 A flows into the lamp','0.30 A','0 A','Less than 0.30 A');
+    holds(q[1],'The switch in the drawing is open','5 V across the switch, 0 V across the lamp','0 V across both','0 V across the switch, 5 V across the lamp',5/2+' V across both');
+    holds(q[2],'A 9 V battery drives 3 mA through a resistor. You connect the same resistor to 5 V.',round(5/(9/3),2)+' mA','3 mA',round(3*9/5,2)+' mA');
+    holds(q[3],'R1 = 1 kΩ and R2 = 4 kΩ are in series with a 5 V supply. R1 has '+divide(5,4,1)+' V across it. You replace R2 with a 1.5 kΩ',pair(5,1.5,1)+' V',divide(5,4,1)+' V',5/2+' V');
+    holds(q[4],'A 1 kΩ resistor is connected to a 5 V supply and carries '+5/1+' mA. You connect a 4 kΩ',5/1+5/4+' mA',5/1+' mA',5/(1+4)+' mA');
+    holds(q[5],'What is the voltage at X',divide(9,1,parallel(3,6))+' V',divide(9,1,3)+' V',pair(9,1,3+6)+' V',9-divide(9,1,parallel(3,6))+' V');
+    holds(q[6],'the output is at '+divide(5,2,2)+' V',round(loaded(5,2,2,1),2)+' V',divide(5,2,2)+' V',pair(5,2,1)+' V',round(5*1/(2+2+1),2)+' V');
+    holds(q[7],'0.15 A flows out of the lamp','0.15 A','More than 0.15 A');
+    holds(q[8],'A 9 V battery, an open switch and a resistor','9 V across the switch, 0 V across the resistor',9/2+' V across both','0 V across both');
+    holds(q[9],'A 5 V supply drives 2 mA through a resistor. You connect the same resistor to 9 V.',round(9/(5/2),2)+' mA','2 mA',round(2*5/9,2)+' mA');
+    holds(q[10],'R1 = 1 kΩ and R2 = 2 kΩ are in series with a 9 V battery. You replace R2 with a 5 kΩ','It falls from '+divide(9,2,1)+' V to '+divide(9,5,1)+' V.','It stays at '+divide(9,2,1)+' V.','It rises from '+divide(9,2,1)+' V to '+9/2+' V.');
+    holds(q[11],'A 3 kΩ resistor is connected to a 9 V battery. You add a 1 kΩ',9/3+9/1+' mA',9/3+' mA',9/(3+1)+' mA');
+    holds(q[12],'What is the voltage at X',divide(5,3,parallel(6,3))+' V',pair(5,3,6)+' V',5-divide(5,3,parallel(6,3))+' V');
+    holds(q[13],'A 9 V divider has R1 = 6 kΩ and R2 = 3 kΩ. You connect a 6 kΩ load',round(loaded(9,6,3,6),2)+' V',divide(9,6,3)+' V',pair(9,6,6)+' V');
+    adds(0,20,0);
+    uses(0,'0 V | 1 V | 1.25 V | 1.5 V | 1.67 V | 2 V | 2.25 V | 2.5 V | 3 V | 3.33 V | 4.5 V | 5 V | 6 V | 6.75 V | 8.1 V | 9 V | 0 A | 0.15 A | 0.30 A | 1 mA | 1.11 mA | 1.25 mA | 1.5 mA | 1.67 mA | 2 mA | 2.25 mA | 3 mA | 3.6 mA | 5 mA | 5.4 mA | 6.25 mA | 9 mA | 12 mA | 0.667 kΩ | 1 kΩ | 1.5 kΩ | 2 kΩ | 2.5 kΩ | 2.667 kΩ | 3 kΩ | 4 kΩ | 5 kΩ | 6 kΩ | 8 kΩ | 9 kΩ');
+    const X=divide(9,1,parallel(3,6)),out=round(loaded(5,2,2,1),6);
+    drawn(0,{parts:'5 V | Switch | Lamp',across:{Lamp:0,Switch:5},other:{lamp:1000,switch_spst:1e15}},{parts:'9 V | R1 1 kΩ | R2 3 kΩ | R3 6 kΩ',texts:['X'],across:{R1:9-X,R2:X,R3:X}},{parts:'5 V | R1 2 kΩ | R2 2 kΩ | RL 1 kΩ',texts:['output'],across:{R1:5-out,R2:out,RL:out}},{parts:'5 V | R1 3 kΩ | R2 6 kΩ | R3 3 kΩ',texts:['X'],across:{R1:3,R2:2,R3:2}});
+    // Each wrong answer names the lesson to read, and a right one names none.
+    const page=fs.readFileSync(file(0),'utf8');
+    // A drawing stands inside the card of its question.
+    for(const [id,i] of Object.entries({'fc0-switch':1,'fc0-node':5,'fc0-load':6,'fc0-later':12}))assert(page.split('<div class="checkpoint"')[i+1].split('<ol')[0].includes('<div id="'+id+'"></div>'),id+' is not in the card of its question');
+    // The page counts, and says where to start.
+    {
+        const source=one([page.match(/const advice=cards=>\{[\s\S]*?\n    \};/)],Boolean,'the advice')[0],advice=new Function(source+'return advice;')();
+        const card=(state,...lessons)=>({classList:{contains:c=>c==='cp-'+state},querySelectorAll:()=>lessons.map(n=>({getAttribute:()=>'#module-33/lesson-'+n}))});
+        const say=(...cards)=>plain(advice(cards)),ok=()=>card('correct'),open=()=>card('open'),of=(n,f)=>Array.from({length:n},f);
+        assert.equal(say(...of(7,open)),'Answer all seven questions first.');
+        const some=n=>'You have answered '+n+' of the seven questions. Answer the rest to see where to start.',missed=(...n)=>card('missed',...n);
+        assert.equal(say(...of(5,ok),...of(2,open)),some(5));assert.equal(say(...of(4,ok),card('incorrect',1),...of(2,open)),some(5));
+        assert.equal(say(...of(3,ok),missed(4),...of(3,open)),some(3),'some questions were never answered');assert.equal(say(...of(5,ok),card('incorrect',6),missed(8)),some(6),'one of the two was missed again');
+        assert.equal(say(ok(),ok(),missed(3),missed(4),ok(),ok(),ok()),'5 of 7 right so far. Last time you missed questions 3 and 4. Read lesson 3 and lesson 4, then answer those questions again.');
+        assert.equal(say(...of(6,ok),missed(7,8)),'6 of 7 right so far. Last time you missed question 7. Read lesson 7 and lesson 8, then answer that question again.');
+        assert.equal(say(...of(4,ok),missed(5),missed(5),ok()),'5 of 7 right so far. Last time you missed questions 5 and 6. Read lesson 5, then answer those questions again.');
+        assert.equal(say(missed(1),missed(2,4),ok(),ok(),missed(5),ok(),ok()),'4 of 7 right so far. Last time you missed questions 1, 2 and 5. Read all nine lessons in order, then answer again. Start with What moves in a circuit, and is any of it used up?');
+        assert.equal(say(...of(7,ok)),'All seven right. You can skip First Circuits. Start with The Ideal Amplifier.');
+        assert.equal(say(...of(6,ok),card('incorrect',3)),'6 of 7 right. Read lesson 3 from start to finish. You can come back here to see this advice again and to answer the questions you missed.');
+        assert.equal(say(card('incorrect',2,4),...of(5,ok),card('incorrect',7,8)),'5 of 7 right. Read lesson 2, lesson 4, lesson 7 and lesson 8 from start to finish. You can come back here to see this advice again and to answer the questions you missed.');
+        assert.equal(say(card('incorrect',4),card('incorrect',2,4),...of(5,ok)),'5 of 7 right. Read lesson 2 and lesson 4 from start to finish. You can come back here to see this advice again and to answer the questions you missed.');
+        for(const n of [3,5,7])assert.equal(say(...of(n,()=>card('incorrect',5)),...of(7-n,ok)),7-n+' of 7 right. Read all nine lessons in order. Start with What moves in a circuit, and is any of it used up?');
+    }
+    for(const b of page.split('<div class="checkpoint"').slice(1)){
+        const answer=b.match(/data-answer="(\w)"/)[1];
+        for(const [,k,why] of b.split('</ol>')[0].matchAll(/<li data-k="(\w)"(?: data-unsure)?>[\s\S]*?<div class="cp-why">([\s\S]*?)<\/div><\/li>/g))assert.equal(/href="#module-33\/lesson-[1-8]"/.test(why),k!==answer,'33-0: the lesson to read under choice '+k+' of '+plain(b).slice(0,60));
+    }
+}
+// The learning path opens with these ten pages, and "continue" does not send a reader of the main course back to them.
+{
+    const route=require('../assets/learning-path.js'),first=route.STAGES[0],entries=createLessonContext(fs.readFileSync(file(1),'utf8')).context.CURRICULUM.modules.find(m=>m.id===33).lessons;
+    assert.equal(first.id,'first-circuits');assert.equal(first.semester,1);
+    assert.deepEqual(first.steps.map(s=>s.ref.join('-')+' '+s.title),Array.from(entries,l=>'33-'+l.id+' '+l.title));
+    const all=route.steps().filter(s=>s.ref),name=s=>s.ref.join('-'),saved=done=>Object.fromEntries(done.map(d=>['m'+d.replace('-','l'),true])),next=(...done)=>name(route.next(saved(done)));
+    const main=all.slice(10).map(name),start=all.slice(0,10).map(name);
+    assert.equal(next(),'33-0');assert.equal(next('33-0'),'33-1');assert.equal(next('33-0','33-1','33-2'),'33-3');assert.equal(next(...start),'1-1');
+    assert.equal(next('1-1'),'1-2','a reader who began before this stage existed');
+    assert.equal(next('33-0','33-4','1-1','1-2'),main[2],'a reader who read one of the nine and went on');
+    assert.equal(next(...main.slice(0,-1)),main[main.length-1]);
+    assert.equal(next(...main),'1-1','the main course is finished and the first stage is not');
+    assert.equal(next(...start,...main),'1-1','everything is finished');
+    assert.equal(next('33-1','33-2'),'33-3','a reader who began before the check page existed');assert.equal(next(...start.slice(1)),'1-1');assert.equal(next('33-9'),'33-1');
+    const answered=(right,wrong)=>Object.fromEntries([...right.map(n=>['cp-33-0-'+n,{solved:true}]),...wrong.map(n=>['cp-33-0-'+n,{solved:false,attempts:1}])]),after=(done,right,wrong=[])=>name(route.next(saved(done),answered(right,wrong)));
+    assert.equal(after([],[1,2,3,4,5,6,7]),'1-1');assert.equal(after(['33-0'],[1,2,3,4,5,6,7]),'1-1','all seven are right');
+    assert.equal(after(['33-0'],[1,2,3,4,5,6],[7]),'33-1');assert.equal(after([],[8,9,10,11,12,13,14]),'33-0','only the later questions are right');
+    assert.equal(after(['1-1'],[1,2,3,4,5,6,7]),'1-2');
+    // The links at the foot of a lesson follow the path at both ends of First Circuits.
+    {
+        const app=createLessonContext(fs.readFileSync(file(1),'utf8')).context,foot=(m,l)=>{const mod=app.CURRICULUM.modules.find(x=>x.id===m);return [...app.Router.renderLessonNav(mod,mod.lessons.find(x=>x.id===l)).matchAll(/href="#module-(\d+)\/lesson-(\d+)"/g)].map(x=>x[1]+'-'+x[2]).join(' ');};
+        assert.equal(foot(33,0),'33-1');assert.equal(foot(33,9),'33-8 1-1');assert.equal(foot(1,1),'33-9 1-2');
+        const last=app.CURRICULUM.modules.find(x=>x.id===32).lessons.slice(-2).map(x=>x.id),after=(m,l)=>{const mod=app.CURRICULUM.modules.find(x=>x.id===m),to=app.Router.nextFrom(mod,mod.lessons.find(x=>x.id===l));return to&&to.href;};
+        assert.equal(foot(32,last[1]),'32-'+last[0],'the last lesson of the main course leads back to First Circuits');
+        assert.equal(after(32,last[1]),null);assert.equal(after(33,9),'#module-1/lesson-1');assert.equal(after(31,app.CURRICULUM.modules.find(x=>x.id===31).lessons.at(-1).id),'#module-32/lesson-'+app.CURRICULUM.modules.find(x=>x.id===32).lessons[0].id);
+    }
+    // What a step rests on is the step before it, unless it names another one.
+    const rests=all.filter(s=>s.rests!==undefined).map(s=>name(s)+' '+(s.rests&&s.rests.join('-')));
+    assert.deepEqual(rests,['33-1 null','1-1 33-8']);
+    for(const s of all)if(s.rests)assert(all.slice(0,s.position-1).some(t=>name(t)===s.rests.join('-')),name(s)+' rests on a step that does not come before it');
+    for(const from of ['lessons/module-01/lesson-01.html','index.html'])assert(from==='index.html'?fs.readFileSync(from,'utf8').includes('It opens with seven questions'):fs.readFileSync(from,'utf8').includes('href="#module-33/lesson-0"'),from+' does not lead to the check page');
+}
 // The Learn page leads here.
 {
     const home=one(fs.readFileSync('assets/study.js','utf8').split('\nfunction ').filter(f=>f.startsWith('home()')),()=>true,'the Learn page');
-    assert(home.includes('<a class="ordered" href="#module-33/lesson-1">Never taken a circuits course? Read First Circuits first '),'the Learn page has no link to the first lesson');
+    assert(home.includes('<a class="begin" href="#module-33/lesson-0">')&&home.includes('<small>New to circuits?</small><b>First Circuits</b>'),'the Learn page has no link to the seven questions');
+    // So do the Circuit analysis subject, which names all nine lessons, and the end of its first guided lesson.
+    const study=fs.readFileSync('assets/study.js','utf8'),subject=JSON.parse(study.match(/const subjectInfo=(.*);/)[1])[1];
+    assert.deepEqual(subject[3].filter(([id])=>id.startsWith('33-')).map(([id])=>id),[1,2,3,4,5,6,7,8,9].map(n=>'33-'+n));
+    assert(study.includes('if(i===1)order=\'<div class="eunit"><span class="eunit-n">01</span><div><a class="elink" href="#module-33/lesson-0">First Circuits'),'the subject does not start with First Circuits');
+    assert(study.includes('if(k==="dc")return \'<a class="ordered" href="#module-33/lesson-0">'),'the lesson on voltage and current does not lead to the seven questions');
     const module=one(createLessonContext(fs.readFileSync(file(1),'utf8')).context.CURRICULUM?.modules||[],m=>m.id===33,'module 33 in the catalogue');
-    assert.equal(module.title,'First Circuits');assert.equal(module.lessons[0].id,1);
+    assert.equal(module.title,'First Circuits');assert.equal(module.lessons[0].id,0);
 }
-console.log('9 first lessons: every printed sum adds up, no lesson uses a value that is not on its list, every drawing agrees with its own circuit, 36 questions give a reason under each choice, and three labs are right at 10,420 settings.');
+console.log('9 first lessons: every printed sum adds up, no lesson uses a value that is not on its list, every drawing agrees with its own circuit, 36 questions and the 14 of the check page give a reason under each choice, and three labs are right at 10,420 settings.');

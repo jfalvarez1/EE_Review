@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 33 Modules, 510 Lessons, in teaching order.
+ * 33 Modules, 511 Lessons, in teaching order, except module 33, which comes first.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -3273,6 +3273,12 @@ const CURRICULUM = {
             description: 'Current, voltage, resistance and simple circuits from the start, for readers who have never taken a circuits course',
             lessons: [
                 {
+                    id: 0,
+                    title: 'Do you need First Circuits? Seven questions',
+                    description: 'Find out which of the nine lessons you need, and test yourself again a few days after the last one',
+                    topics: ['Check what you know', 'Where to start', 'Seven more questions for later']
+                },
+                {
                     id: 1,
                     title: 'What moves in a circuit, and is any of it used up?',
                     description: 'Find out what current is, and compare it before and after a lamp',
@@ -3816,11 +3822,13 @@ const Router = {
         this.navGeneration++;
         if (this.clearStaleTimers) this.clearStaleTimers();
         WidgetFactory.destroyAll();
+        // The arrow to the next lesson belongs to the lesson that was open before.
+        this.updateNextFab(null, null);
 
         document.getElementById('breadcrumb').innerHTML =
             '<span class="breadcrumb-module">Learning path</span>';
 
-        const done = AD.getProgress().lessons || {};
+        const { lessons: done, exercises: answers } = AD.getProgress();
         const total = LEARNING_PATH.total();
         let complete = 0;
         LEARNING_PATH.steps().forEach(s => {
@@ -3832,14 +3840,10 @@ const Router = {
 
         // Where "start reading" actually goes: the first step that has a lesson
         // behind it, and the next unfinished one if any progress exists.
-        const withRef = LEARNING_PATH.steps().filter(s => s.ref);
-        const firstStep = withRef[0];
-        const nextStep = withRef.find(s => !done['m' + s.ref[0] + 'l' + s.ref[1]]) || firstStep;
-        const resuming = complete > 0 && nextStep !== firstStep;
-        const ctaHref = nextStep
-            ? `#module-${nextStep.ref[0]}/lesson-${nextStep.ref[1]}`
-            : '#module-1/lesson-1';
-        const ctaTitle = nextStep ? esc(nextStep.title) : 'The ideal amplifier';
+        const nextStep = LEARNING_PATH.next(done, answers);
+        const resuming = complete > 0 && !done['m' + nextStep.ref[0] + 'l' + nextStep.ref[1]];
+        const ctaHref = `#module-${nextStep.ref[0]}/lesson-${nextStep.ref[1]}`;
+        const ctaTitle = esc(nextStep.title);
 
         // The explanation of WHY the order is what it is used to be three
         // paragraphs at the top, ahead of anything you could click. It is worth
@@ -3856,6 +3860,8 @@ const Router = {
                     <span class="path-cta-title">${ctaTitle}</span>
                     <span class="path-cta-go">Read it &rarr;</span>
                 </a>
+                ${nextStep.stageId === 'first-circuits' ? `<p class="path-progress">Already know simple circuits?
+                <a href="#module-1/lesson-1">Start with the ideal amplifier</a>.</p>` : ''}
 
                 <p class="path-progress"><strong>${complete} of ${total} steps
                 complete${LEARNING_PATH.todo().length
@@ -3870,10 +3876,10 @@ const Router = {
                     and bench work a first pass never has room for.</p>
                     <p>A standard Electronics I opens on semiconductor physics and spends weeks
                     inside the device before you build anything. Here the ideal op-amp comes
-                    first &mdash; you can use one long before you can explain one &mdash; and
-                    the transistor arrives as the answer to &ldquo;how was that built&rdquo;.
-                    The physics is not skipped; it is stage 1.5, where it explains something you
-                    have already used.</p>
+                    right after simple circuits, because you can use one long before you can explain
+                    one. The transistor comes later, as the answer to &ldquo;how was that
+                    built&rdquo;. The physics is in stage 1.6, where it explains something you have
+                    already used.</p>
                 </details>
             </div>`;
 
@@ -4234,7 +4240,8 @@ const Router = {
         if (i === -1) return '';
 
         const here = steps[i];
-        const prev = i > 0 ? steps[i - 1] : null;
+        const prev = here.rests === undefined ? steps[i - 1]
+            : here.rests && steps.find(s => s.ref && s.ref.join() === here.rests.join());
         const next = i < steps.length - 1 ? steps[i + 1] : null;
         const link = s => s.ref
             ? `<a href="#module-${s.ref[0]}/lesson-${s.ref[1]}">${s.title}</a>`
@@ -4275,8 +4282,9 @@ const Router = {
             return { href: `#module-${module.id}/lesson-${n.id}`, title: n.title, sameModule: true };
         }
         const mi = CURRICULUM.modules.findIndex(m => m.id === module.id);
-        if (mi !== -1 && mi < CURRICULUM.modules.length - 1) {
-            const nm = CURRICULUM.modules[mi + 1];
+        // First Circuits is the last module of the catalogue and the first stage of the path.
+        const nm = CURRICULUM.modules.filter(m => m.id !== 33)[module.id === 33 ? 0 : mi + 1];
+        if (mi !== -1 && nm) {
             const first = nm.lessons[0];
             if (first) {
                 return { href: `#module-${nm.id}/lesson-${first.id}`,
@@ -4362,12 +4370,10 @@ const Router = {
 
         // Check for next module
         const moduleIndex = CURRICULUM.modules.findIndex(m => m.id === module.id);
-        const nextModule = moduleIndex < CURRICULUM.modules.length - 1
-            ? CURRICULUM.modules[moduleIndex + 1]
-            : null;
-        const prevModule = moduleIndex > 0
-            ? CURRICULUM.modules[moduleIndex - 1]
-            : null;
+        const nextModule = CURRICULUM.modules.filter(m => m.id !== 33)[module.id === 33 ? 0 : moduleIndex + 1] || null;
+        const prevModule = module.id === 33 ? null
+            : moduleIndex > 0 ? CURRICULUM.modules[moduleIndex - 1]
+            : CURRICULUM.modules.find(m => m.id === 33) || null;
 
         let html = '<div class="lesson-nav">';
 

@@ -5,21 +5,27 @@
  * courses are actually taught; the other two go past them, into the design
  * judgement, real parts and bench work a first pass never has room for.
  *
- *   S1  Electronics I - core          the abstraction, then the physics
+ *   S1  Electronics I - core          simple circuits, the abstraction, then the physics
  *   S2  Electronics I - beyond        those devices as amplifiers, properly
  *   S3  Electronics II - core         multi-device circuits and feedback
  *   S4  Electronics II - beyond       real design: noise, matching, systems
  *
  * ORDER. The sequence is deliberately not the traditional one. A standard
  * Electronics I opens on semiconductor physics and spends weeks inside the
- * device before the student builds anything. Here the ideal op-amp comes
- * first, because you can use one correctly long before you can explain one,
+ * device before the student builds anything. Here the ideal op-amp comes right
+ * after simple circuits, because you can use one correctly long before you can explain one,
  * and the transistor arrives as the answer to "how was that built". The
- * physics is not skipped - it is stage 5, where it explains something the
+ * physics is not skipped - it is stage 6, where it explains something the
  * reader has already used rather than something they have not.
  *
+ * Stage 1, First Circuits, is for readers with no circuits course. It opens with
+ * seven questions, and a reader who can answer them starts at stage 2.
+ *
+ * A step rests on the one before it. `rests` names another step, or null for none.
+ *
  * The catalogue has been re-sequenced to match this, so the sidebar and this
- * file agree. Modules used to be grouped purely by topic, which opened the
+ * file agree, except for First Circuits, which is module 33 and stage 1.
+ * Modules used to be grouped purely by topic, which opened the
  * course on 35 lessons of BJT internals and left negative feedback until
  * module 25 - even though the golden rules were only true because of it.
  *
@@ -50,7 +56,7 @@ const LEARNING_PATH = (() => {
 
     const SEMESTERS = [
         { id: 1, title: 'Electronics I — core',
-          blurb: 'The abstraction first, then the physics underneath it. By the end you can ' +
+          blurb: 'Simple circuits, then the ideal amplifier, then how diodes and transistors work. By the end you can ' +
                  'design working op-amp circuits and explain what a transistor is.' },
         { id: 2, title: 'Electronics I — beyond',
           blurb: 'The devices as amplifiers: model, bias, topology, and what the models get ' +
@@ -66,12 +72,40 @@ const LEARNING_PATH = (() => {
     const STAGES = [
         // ============================ SEMESTER 1 ============================
         {
+            id: 'first-circuits', semester: 1,
+            title: 'First Circuits',
+            blurb: 'For readers who have never taken a circuits course, or who are out of practice. If all ' +
+                   'seven answers in the first step are right, skip the nine lessons after it.',
+            steps: [
+                { ref: [33, 0], title: 'Do you need First Circuits? Seven questions',
+                  earns: 'Which of the nine lessons you need, if any.' },
+                { ref: [33, 1], title: 'What moves in a circuit, and is any of it used up?',
+                  rests: null, earns: 'What current is, and why a lamp does not use it up.' },
+                { ref: [33, 2], title: 'What does 9 V on a battery mean?',
+                  earns: 'Voltage as energy for each coulomb, and power as energy for each second.' },
+                { ref: [33, 3], title: 'What decides how much current flows?',
+                  earns: 'Ohm’s law in volts, kilohms and milliamperes.' },
+                { ref: [33, 4], title: 'How do parts in one loop share the voltage?',
+                  earns: 'The current and the voltages in a loop with two resistors.' },
+                { ref: [33, 5], title: 'What happens to the battery current when you add a branch?',
+                  earns: 'How the currents in parallel branches add up.' },
+                { ref: [33, 6], title: 'How do you read a schematic?',
+                  earns: 'Nodes, ground, and which parts are in series or in parallel.' },
+                { ref: [33, 7], title: 'How do two resistors make a smaller voltage?',
+                  earns: 'The voltage divider, and how its two resistors set the output.' },
+                { ref: [33, 8], title: 'Why does the voltage drop when you connect something?',
+                  earns: 'Loading and source resistance. The lesson on the ideal amplifier builds on both.' },
+                { ref: [33, 9], title: 'How do you measure voltage, current and resistance?',
+                  earns: 'How to connect a multimeter, and how much it changes the voltage that you measure.' }
+            ]
+        },
+        {
             id: 'what-is-an-amplifier', semester: 1,
             title: 'What an amplifier is',
             blurb: 'Before any device. An amplifier is a specification before it is a circuit, ' +
                    'and four numbers describe it.',
             steps: [
-                { ref: [1, 1], title: 'The ideal amplifier',
+                { ref: [1, 1], title: 'The ideal amplifier', rests: [33, 8],
                   earns: 'Gain, input impedance, output impedance, and why there are exactly ' +
                          'four kinds of amplifier. The loading theorem, derived.' },
                 { ref: [1, 2], title: 'Golden rules and the basic configurations',
@@ -391,7 +425,22 @@ const LEARNING_PATH = (() => {
         return hit ? hit.position : null;
     }
 
-    return { SEMESTERS, STAGES, steps, total, todo, stagesFor, positionOf };
+    /**
+     * The step to continue with. `done` holds the finished lessons as { m1l1: true },
+     * `answers` the saved questions as { 'cp-33-0-1': { solved: true } }.
+     * First Circuits is over for a reader who has finished anything after it, has
+     * finished its nine lessons, or has its seven questions right. With everything
+     * finished it is the first lesson of the main course.
+     */
+    function next(done, answers = {}) {
+        const all = steps().filter(s => s.ref), finished = s => !!done['m' + s.ref[0] + 'l' + s.ref[1]];
+        const main = all.filter(s => s.stageId !== 'first-circuits'), [questions, ...nine] = all.filter(s => s.stageId === 'first-circuits');
+        const right = n => !!(answers['cp-33-0-' + n] && answers['cp-33-0-' + n].solved);
+        if (main.some(finished) || nine.every(finished) || [1, 2, 3, 4, 5, 6, 7].every(right)) return main.find(s => !finished(s)) || main[0];
+        return finished(questions) || nine.some(finished) ? nine.find(s => !finished(s)) : questions;
+    }
+
+    return { SEMESTERS, STAGES, steps, total, todo, stagesFor, positionOf, next };
 })();
 
 if (typeof window !== 'undefined') window.LEARNING_PATH = LEARNING_PATH;
