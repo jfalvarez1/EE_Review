@@ -209,6 +209,16 @@ Hiccup Mode Timing:
     </div>
 
     <div class="card">
+        <h3>Now you: choose the shunt</h3>
+        <div id="study-14-9-design"></div>
+    </div>
+
+    <div class="card">
+        <h3>Now you: a supply that shuts down at every start</h3>
+        <div id="study-14-9-fault"></div>
+    </div>
+
+    <div class="card">
         <h3>Design Checklist</h3>
         <div id="cl-checklist"></div>
     </div>
@@ -562,6 +572,116 @@ Hiccup Mode Timing:
               why: '1&nbsp;A would make 10&nbsp;V across 10&nbsp;&Omega;. D1 turns on at about ' +
                    '5&nbsp;V and carries the other 0.50&nbsp;A. The load now takes less than the limit.' }
         ]
+    });
+})();
+</script>
+
+<script>
+(function () {
+    const LOWEST=67.5,HIGHEST=82.5,LEAST=2.2,MOST=3,FACTOR=2;
+    new DesignBriefWidget("study-14-9-design", {
+        id: 'm14l09-sense-resistor',
+        title: 'A shunt that protects a 3\u00a0A supply',
+        brief: 'This circuit shuts the supply down when the load takes too much current. The load current flows through the shunt Rs. The comparator shuts the supply down when the voltage across Rs is higher than Vthreshold, which is 75\u00a0mV. <p>Because of tolerances, this can happen anywhere from 10% below to 10% above 75\u00a0mV. The drawing leaves out the latch that keeps the supply off. Choose Rs and its power rating.</p>',
+        figure: ComponentModels.diagram({
+            width: 305, height: 260, title: 'The load sits between the 12 V supply and the shunt Rs, and Rs goes to ground. The plus input of a comparator is at the top of Rs. Its minus input gets Vthreshold, 75 mV. When the voltage across Rs is higher, the comparator shuts the supply down. The value of Rs is a question mark.',
+            parts: [
+                { key: 'vcc', x: 80, y: 20, label: '12 V', labelPos: 'right' },
+                { key: 'resistor', x: 80, y: 180, rotate: 90, label: 'Rs', value: '?', labelPos: 'left' },
+                { key: 'comparator', x: 200, y: 135, rotate: 180, mirror: true },
+                { key: 'vsource', x: 140, y: 190, label: 'Vthreshold', value: '75 mV', labelPos: 'right' },
+                { key: 'port', x: 270, y: 135, label: 'shut down', labelPos: 'bottom' },
+                { key: 'ground', x: 80, y: 240 },
+                { key: 'ground', x: 140, y: 240 }
+            ],
+            blocks: [{ x: 80, y: 75, w: 60, h: 40, label: 'Load' }],
+            wires: [
+                [[80,30],[80,55]], [[80,95],[80,155]], [[80,125],[165,125]], [[165,145],[140,145],[140,165]], [[140,215],[140,230]], [[80,205],[80,230]], [[235,135],[255,135]]
+            ],
+            dots: [[80,125]]
+            }),
+        given: [
+            { label: 'Lowest current that can cause a shutdown', value: LEAST+' A or more', why: 'The load takes up to 2\u00a0A in normal use. 2.2\u00a0A leaves a margin of 10%.' },
+            { label: 'Highest current before the shutdown', value: MOST+' A or less', why: 'The supply can deliver 3\u00a0A at most.' },
+            { label: 'Power rating of Rs', value: 'at least '+FACTOR+' × the largest power in Rs', why: 'At half of its rating, a resistor heats up only about half as much.' }
+        ],
+        inputs: [
+            { id: 'Rs', label: 'Rs', unit: 'mΩ', options: ['20 mΩ','25 mΩ','27 mΩ','30 mΩ','33 mΩ','36 mΩ'] },
+            { id: 'P', label: 'Power rating of Rs', unit: 'W', options: ['0.1 W','0.25 W','0.5 W','1 W'] }
+        ],
+        hints: [
+            'What is the lowest voltage across Rs that can cause a shutdown? What is the highest voltage before the shutdown?',
+            'The lowest current belongs to 67.5\u00a0mV across Rs. The highest current belongs to 82.5\u00a0mV.',
+            'Rs gets hottest just before the shutdown, with 82.5\u00a0mV across it. Its power is this voltage times the current.'
+        ],
+        check: v => {
+            const show=DesignBriefWidget.shown,operand=DesignBriefWidget.operand;
+            const low=LOWEST/v.Rs,high=HIGHEST/v.Rs,heat=+(high*HIGHEST/1000).toFixed(9),need=FACTOR*heat,down=x=>String(show(x,LEAST,3)),up=x=>String(show(x,MOST,3)),want=String(show(need,v.P,3));
+            const watts=operand(heat,y=>String(show(FACTOR*y,v.P,3))),fine=(watts.split('.')[1]||'').length,fits=low>=LEAST&&high<=MOST;
+            return [
+                { name: 'Lowest current that can cause a shutdown', pass: low>=LEAST, got: down(low)+' A', want: LEAST+' A or more',
+                  why: LOWEST+'\u00a0mV ÷ '+v.Rs+' mΩ = '+down(low)+' A. A smaller Rs needs more current to reach the threshold.' },
+                { name: 'Highest current before the shutdown', pass: high<=MOST, got: up(high)+' A', want: MOST+' A or less',
+                  why: HIGHEST+'\u00a0mV ÷ '+v.Rs+' mΩ = '+up(high)+' A. A larger Rs reaches the threshold at a lower current.' },
+                { name: 'Power rating of Rs', pass: v.P>=need, got: v.P+' W', want: want+' W or more',
+                  why: 'Rs turns up to '+operand(high,y=>(y*HIGHEST/1000).toFixed(fine))+' A × '+HIGHEST+'\u00a0mV = '+watts+' W into heat, and 2 × '+watts+' W = '+want+' W.'+(fits?' Choose a higher rating.':' Correct Rs first. The heat depends on it.') }
+            ];
+        },
+        approach: [
+            { step: 'Calculate the range of the threshold.', detail: '10% below 75\u00a0mV is 67.5\u00a0mV, and 10% above it is 82.5\u00a0mV.' },
+            { step: 'Calculate the range for Rs.', detail: 'Rs can be at most 67.5\u00a0mV ÷ 2.2\u00a0A = 30.7\u00a0mΩ. It has to be at least 82.5\u00a0mV ÷ 3\u00a0A = 27.5\u00a0mΩ. In the list only 30\u00a0mΩ fits.' },
+            { step: 'Calculate the heat.', detail: 'The highest current before the shutdown is 82.5\u00a0mV ÷ 30\u00a0mΩ = 2.75\u00a0A. 2.75\u00a0A × 82.5\u00a0mV = 0.227\u00a0W, and 2 × 0.227\u00a0W = 0.454\u00a0W. A rating of 0.5\u00a0W is enough.' }
+        ],
+        solution: 'Rs = 30\u00a0mΩ with a power rating of 0.5\u00a0W. The shutdown then comes between 2.25\u00a0A and 2.75\u00a0A. <p>If you calculate only with 75\u00a0mV, 33\u00a0mΩ gives 2.27\u00a0A and 27\u00a0mΩ gives 2.78\u00a0A. Both are between 2.2\u00a0A and 3\u00a0A. With the tolerances, 33\u00a0mΩ can shut the supply down at 2.05\u00a0A, close to the 2\u00a0A of normal use. With 27\u00a0mΩ the current can reach 3.06\u00a0A before the shutdown, more than the supply can deliver.</p> <p>A large part of the 10% can come from the comparator. The offset voltage of a common one, the LM393, can be 5\u00a0mV at 25\u00a0°C. It then reacts 5\u00a0mV too early or too late, almost 7% of 75\u00a0mV. The comparator also needs time to react. In a short circuit the current can go above 2.75\u00a0A during this time.</p> <p>The copper of the board adds resistance. If the comparator also measures 1\u00a0mΩ of copper, the limit falls by 3%. So connect the + input right at the top of Rs, and the lower end of Vthreshold right at the bottom of Rs.</p>'
+    });
+
+    new FaultFindWidget("study-14-9-fault", {
+        id: 'm14l09-early-trip',
+        title: 'A 1\u00a0A load and a limit of 2.5\u00a0A',
+        symptom: 'The load should take 1\u00a0A. The circuit should shut the supply down only above 2.5\u00a0A. But the supply shuts down every time the load is switched on.',
+        about: 'A scope recorded each reading at the moment of the shutdown. The voltages are measured against ground, unless the label says otherwise.',
+        figure: ComponentModels.diagram({
+            width: 305, height: 260, title: 'The load sits between the 12 V supply and the shunt Rs of 30 milliohms, and Rs goes to ground. The plus input of a comparator is at the top of Rs. Its minus input gets Vthreshold, 75 mV. When the voltage across Rs is higher, the comparator shuts the supply down.',
+            parts: [
+                { key: 'vcc', x: 80, y: 20, label: '12 V', labelPos: 'right' },
+                { key: 'resistor', x: 80, y: 180, rotate: 90, label: 'Rs', value: '30 mΩ', labelPos: 'left' },
+                { key: 'comparator', x: 200, y: 135, rotate: 180, mirror: true },
+                { key: 'vsource', x: 140, y: 190, label: 'Vthreshold', value: '75 mV', labelPos: 'right' },
+                { key: 'port', x: 270, y: 135, label: 'shut down', labelPos: 'bottom' },
+                { key: 'ground', x: 80, y: 240 },
+                { key: 'ground', x: 140, y: 240 }
+            ],
+            blocks: [{ x: 80, y: 75, w: 60, h: 40, label: 'Load' }],
+            wires: [
+                [[80,30],[80,55]], [[80,95],[80,155]], [[80,125],[165,125]], [[165,145],[140,145],[140,165]], [[140,215],[140,230]], [[80,205],[80,230]], [[235,135],[255,135]]
+            ],
+            dots: [[80,125]]
+            }),
+        notes: 'after',
+        probes: [
+            { id: 'supply', label: '12\u00a0V supply', reading: '12.0\u00a0V',
+              note: 'The supply keeps its 12\u00a0V until the shutdown.' },
+            { id: 'vth', label: 'Vthreshold, at the − input of the comparator', reading: '75\u00a0mV',
+              note: 'Vthreshold has its normal value, so the shutdown has another cause.' },
+            { id: 'input', label: '+ input of the comparator', reading: '75\u00a0mV',
+              note: 'It has just reached Vthreshold. So the comparator reacts as it should.' },
+            { id: 'load', label: 'Load current', reading: '0.25\u00a0A',
+              note: 'The shutdown comes at a tenth of 2.5\u00a0A. The load takes less than its normal 1\u00a0A at this moment, so it is not the reason.' },
+            { id: 'shunt', label: 'Voltage from one end of Rs to the other', reading: '75\u00a0mV',
+              note: 'All of the 75\u00a0mV is across Rs itself, so its joint to ground is good. A good Rs of 30\u00a0mΩ has 75\u00a0mV across it only at 75\u00a0mV ÷ 30\u00a0mΩ = 2.5\u00a0A. Compare that with the load current.' }
+        ],
+        causes: [
+            { id: 'threshold', text: 'Vthreshold is 7.5\u00a0mV. It should be 75\u00a0mV.', why: 'The circuit would shut down at 7.5\u00a0mV ÷ 30\u00a0mΩ = 0.25\u00a0A. Rs would then have 7.5\u00a0mV across it.' },
+            { id: 'rs', text: 'Rs is 300\u00a0mΩ. It should be 30\u00a0mΩ.', correct: true, why: '75\u00a0mV ÷ 0.25\u00a0A = 300\u00a0mΩ, ten times the right value. So Rs reaches the threshold at a tenth of the current. The markings look alike: R030 means 30\u00a0mΩ, and R300 means 300\u00a0mΩ.' },
+            { id: 'joint', text: 'The solder joint between Rs and ground is bad and has 270\u00a0mΩ.', why: 'The comparator would measure across 30\u00a0mΩ + 270\u00a0mΩ = 300\u00a0mΩ, and the circuit would shut down at 0.25\u00a0A. Most of the 75\u00a0mV would be across the joint, and Rs itself would have 7.5\u00a0mV across it.' },
+            { id: 'peak', text: 'The load takes a short peak of more than 2.5\u00a0A when it starts.', why: 'The load current at the moment of the shutdown would be 2.5\u00a0A.' },
+            { id: 'short', text: 'The load is partly shorted and has only 4.7\u00a0Ω.', why: 'The load would take about 12\u00a0V ÷ 4.7\u00a0Ω = 2.55\u00a0A, and the scope would show about 2.5\u00a0A.' }
+        ],
+        order: [
+            { probe: 'load', why: 'The load takes only 0.25\u00a0A at the moment of the shutdown. That rules out a peak and a short in the load.' },
+            { probe: 'shunt', why: 'With 30\u00a0mΩ, a current of 0.25\u00a0A gives 7.5\u00a0mV. Rs has 75\u00a0mV across it, so its resistance is ten times too large.' }
+        ],
+        lesson: 'Record the current and the voltage across the shunt at the same moment. The voltage divided by the current is the real resistance of the shunt.'
     });
 })();
 </script>

@@ -255,6 +255,16 @@
     </div>
 
     <div class="card">
+        <h3>Now you: two resistors and a supply</h3>
+        <div id="study-13-1-design"></div>
+    </div>
+
+    <div class="card">
+        <h3>Now you: 5&nbsp;V that is only 4.5&nbsp;V</h3>
+        <div id="study-13-1-fault"></div>
+    </div>
+
+    <div class="card">
         <h3>Verification Checklist</h3>
         <div id="checklist-container"></div>
     </div>
@@ -662,6 +672,128 @@ Sweep the input voltage to find dropout:
                    'resistor, and that takes some of the delay away. Without it this loop keeps ' +
                    'swinging.' }
         ]
+    });
+})();
+</script>
+
+<script>
+(function () {
+    const REF=1.25,LOAD=0.3,DROP=0.3,AIR=50,PERWATT=60,LOW=3.2,HIGH=3.4,HOT=125,LEAST=10,WIDEST=500;
+    new DesignBriefWidget("study-13-1-design", {
+        id: 'm13l01-ldo-rail',
+        title: 'A 3.3\u00a0V rail for a radio',
+        brief: 'A radio module takes up to 0.3\u00a0A at 3.3\u00a0V. A regulator with an adjustable output feeds it. The regulator holds its feedback pin, FB, at 1.25\u00a0V. This voltage is Vref in the formulas of this lesson. For every watt of heat, the chip of the regulator gets 60\u00a0°C hotter than the air. The air in the case reaches 50\u00a0°C. The board has supplies of 3.5\u00a0V, 5\u00a0V, 9\u00a0V and 12\u00a0V. The drawing leaves out the capacitors at the input and at the output. Choose R1, R2 and the supply.',
+        figure: ComponentModels.diagram({
+            width: 305, height: 250, title: 'A regulator chip with the pins IN, OUT, FB and GND. R1 goes from the output to FB, and R2 goes from FB to ground. The values of R1 and R2 are question marks.',
+            parts: [
+                { key: 'port', x: 30, y: 60, rotate: 180, label: 'supply', labelPos: 'top', labelDy: 10 },
+                { key: 'port', x: 275, y: 60, label: 'out', labelPos: 'top', labelDy: 10 },
+                { key: 'resistor', x: 215, y: 105, rotate: 90, label: 'R1', value: '?', labelPos: 'right' },
+                { key: 'resistor', x: 215, y: 185, rotate: 90, label: 'R2', value: '?', labelPos: 'right' },
+                { key: 'ground', x: 100, y: 230 },
+                { key: 'ground', x: 215, y: 230 }
+            ],
+            blocks: [{ x: 125, y: 75, w: 90, h: 70, label: 'Regulator' }],
+            texts: [{ x: 93, y: 64, text: 'IN' }, { x: 154, y: 64, text: 'OUT' }, { x: 100, y: 104, text: 'GND' }, { x: 150, y: 104, text: 'FB' }],
+            wires: [
+                [[45,60],[80,60]], [[170,60],[260,60]], [[215,60],[215,80]], [[215,130],[215,160]], [[150,110],[150,145],[215,145]], [[100,110],[100,220]], [[215,210],[215,220]]
+            ],
+            dots: [[215,60],[215,145]]
+            }),
+        given: [
+            { label: 'Output voltage', value: LOW+' V to '+HIGH+' V', why: 'The module works from 3\u00a0V to 3.6\u00a0V. The limits here are tighter, because the 1.25\u00a0V has a tolerance and the output dips when the load current jumps.' },
+            { label: 'Supply voltage minus output voltage', value: DROP+' V or more', why: 'This is the dropout voltage of the regulator at 0.3\u00a0A.' },
+            { label: 'Temperature of the chip at 0.3\u00a0A', value: HOT+' °C or less', why: 'This is the highest chip temperature that the data sheet allows.' },
+            { label: 'R1 + R2', value: LEAST+' kΩ to '+WIDEST+' kΩ', why: 'With 10\u00a0kΩ, 0.33\u00a0mA flows through them all the time. The larger they are, the more the small current into the FB pin changes the output.' },
+            { label: 'R1 and R2', value: 'E24 values' }
+        ],
+        e24: true,
+        inputs: [
+            { id: 'R1', label: 'R1', unit: 'kΩ', hint: 'for example 47' },
+            { id: 'R2', label: 'R2', unit: 'kΩ', hint: 'for example 10' },
+            { id: 'Vin', label: 'Supply', unit: 'V', options: ['3.5 V','5 V','9 V','12 V'] }
+        ],
+        hints: [
+            'The FB pin is connected between R1 and R2, so R2 has 1.25\u00a0V across it. How much voltage is left for R1 at an output of 3.3\u00a0V?',
+            'Almost no current flows into the FB pin, so the same current flows through R1 and R2. R1 ÷ R2 is then 2.05\u00a0V ÷ 1.25\u00a0V. Which E24 values come close to this ratio?',
+            'The heat is the voltage between supply and output, times 0.3\u00a0A. Calculate the temperature for each supply.'
+        ],
+        check: v => {
+            const show=DesignBriefWidget.shown,operand=DesignBriefWidget.operand,k=r=>+r.toPrecision(3)+' kΩ';
+            const out=+(REF*(1+v.R1/v.R2)).toFixed(9),left=+(v.Vin-out).toFixed(9),heat=Math.max(0,left)*LOAD,chip=AIR+PERWATT*heat,sum=+(v.R1+v.R2).toFixed(9);
+            const volts=x=>String(show(x,x<LOW?LOW:HIGH,3)),room=x=>String(show(x,DROP,3)).replace('-','−'),temp=x=>String(show(x,HOT,3)),both=show(sum,sum<LEAST?LEAST:WIDEST,6)+' kΩ';
+            const right=out>=LOW&&out<=HIGH,first=' Correct the output voltage first.',watts=operand(heat,y=>temp(AIR+PERWATT*y)),digits=(watts.split('.')[1]||'').length;
+            const off=['R1','R2'].filter(id=>!DesignBriefWidget.e24(v[id]).ok);
+            return [
+                { name: 'Output voltage', pass: right, got: volts(out)+' V', want: LOW+' V to '+HIGH+' V',
+                  why: 'The output is 1.25\u00a0V × (1\u00a0+\u00a0'+k(v.R1)+' ÷ '+k(v.R2)+') = '+volts(out)+' V. '+(out<LOW?'A larger R1 raises it.':'A smaller R1 lowers it.') },
+                { name: 'Supply voltage minus output voltage', pass: left>=DROP, got: room(left)+' V', want: DROP+' V or more',
+                  why: (left>0?v.Vin+' V − '+operand(out,y=>room(v.Vin-y))+' V = '+room(left)+' V. The regulator needs at least 0.3\u00a0V to hold its output.':'R1 and R2 set the output to '+volts(out)+' V. The supply has to be at least 0.3\u00a0V higher, and it gives '+v.Vin+' V.')+(right?' Choose a higher supply.':first) },
+                { name: 'Temperature of the chip', pass: chip<=HOT, got: temp(chip)+' °C', want: HOT+' °C or less',
+                  why: '('+v.Vin+' V − '+operand(out,y=>(+(v.Vin-y).toFixed(9)*LOAD).toFixed(digits))+' V) × 0.3\u00a0A = '+watts+' W turns into heat. 50\u00a0°C + '+watts+' W × 60\u00a0°C/W = '+temp(chip)+' °C. Choose a lower supply.' },
+                { name: 'R1 + R2', pass: sum>=LEAST&&sum<=WIDEST, got: both, want: LEAST+' kΩ to '+WIDEST+' kΩ',
+                  why: k(v.R1)+' + '+k(v.R2)+' = '+both+'. Make both '+(sum<LEAST?'larger':'smaller')+' and keep their ratio.' },
+                { name: 'E24 values', pass: !off.length, got: off.length?off.join(' and ')+' not in the series':'both', want: 'E24 values',
+                  why: off.map(id=>'The nearest E24 values to '+k(v[id])+' are '+k(DesignBriefWidget.e24(v[id]).below)+' and '+k(DesignBriefWidget.e24(v[id]).above)+'.').join(' ') }
+            ];
+        },
+        approach: [
+            { step: 'Calculate the ratio of R1 and R2.', detail: 'R2 gets 1.25\u00a0V, and R1 gets 3.3\u00a0V − 1.25\u00a0V = 2.05\u00a0V. Almost no current flows into the FB pin, so the same current flows through both. R1 ÷ R2 has to be 2.05\u00a0V ÷ 1.25\u00a0V = 1.64.' },
+            { step: 'Look for two E24 values with this ratio.', detail: 'Take E24 values for R2 one after the other, and multiply each by 1.64. For 20\u00a0kΩ this gives 32.8\u00a0kΩ, and 33\u00a0kΩ is close to it. The output is then 1.25\u00a0V × (1\u00a0+\u00a033\u00a0kΩ ÷ 20\u00a0kΩ) = 3.31\u00a0V.' },
+            { step: 'Choose the supply.', detail: 'It has to be at least 3.31\u00a0V + 0.3\u00a0V = 3.61\u00a0V. With 5\u00a0V, (5\u00a0V − 3.31\u00a0V) × 0.3\u00a0A = 0.507\u00a0W turns into heat, and the chip reaches 50\u00a0°C + 0.507\u00a0W × 60\u00a0°C/W = 80.4\u00a0°C.' }
+        ],
+        solution: 'R1 = 33\u00a0kΩ, R2 = 20\u00a0kΩ and the 5\u00a0V supply. Other pairs also meet the limits, for example 15\u00a0kΩ with 9.1\u00a0kΩ, 20\u00a0kΩ with 12\u00a0kΩ or 24\u00a0kΩ with 15\u00a0kΩ. <p>With 9\u00a0V the chip would reach 152\u00a0°C. That is too hot, and the regulator may not even switch itself off. Thermal shutdown reacts at 150\u00a0°C to 180\u00a0°C, depending on the type. With 12\u00a0V the chip would pass 200\u00a0°C, and thermal shutdown would switch the output off before that.</p> <p>The 3.5\u00a0V supply would waste the least. But it is only 0.188\u00a0V above the output, and the regulator needs 0.3\u00a0V.</p> <p>With 1% resistors the output is between 3.27\u00a0V and 3.35\u00a0V. The 1.25\u00a0V also has a tolerance, so the real range is a little wider.</p>'
+    });
+
+    new FaultFindWidget("study-13-1-fault", {
+        id: 'm13l01-low-under-load',
+        title: 'A 5\u00a0V supply with a 9\u00a0V battery',
+        symptom: 'This supply runs from a 9\u00a0V battery and should give 5\u00a0V. The load takes 100\u00a0mA at 5\u00a0V. With the load connected, the output is only 4.5\u00a0V. <p>The regulator holds its feedback pin, FB, at 1.25\u00a0V when it can. It needs at least 0.3\u00a0V between IN and OUT. For every watt of heat, its chip gets 60\u00a0°C hotter than the air, and the air is at 25\u00a0°C.</p>',
+        about: 'The load is connected for each reading, unless the label says otherwise. All voltages are measured against ground. The drawing leaves out the capacitors at the input and at the output.',
+        figure: ComponentModels.diagram({
+            width: 305, height: 250, title: 'A 9 V battery feeds the IN pin of a regulator chip. R1, 30 kilohms, goes from the output to the FB pin, and R2, 10 kilohms, goes from FB to ground. The load of 50 ohms sits between the output and ground.',
+            parts: [
+                { key: 'battery', x: 30, y: 160, label: '9 V', labelPos: 'right', labelDx: 8 },
+                { key: 'resistor', x: 185, y: 105, rotate: 90, label: 'R1', value: '30 kΩ', labelPos: 'right' },
+                { key: 'resistor', x: 185, y: 185, rotate: 90, label: 'R2', value: '10 kΩ', labelPos: 'right' },
+                { key: 'resistor', x: 255, y: 145, rotate: 90, label: 'Load', value: '50 Ω', labelPos: 'right' },
+                { key: 'ground', x: 30, y: 230 },
+                { key: 'ground', x: 100, y: 230 },
+                { key: 'ground', x: 185, y: 230 },
+                { key: 'ground', x: 255, y: 230 }
+            ],
+            blocks: [{ x: 125, y: 75, w: 90, h: 70, label: 'Regulator' }],
+            texts: [{ x: 93, y: 64, text: 'IN' }, { x: 154, y: 64, text: 'OUT' }, { x: 100, y: 104, text: 'GND' }, { x: 150, y: 104, text: 'FB' }],
+            wires: [
+                [[30,135],[30,60],[80,60]], [[30,185],[30,220]], [[170,60],[255,60],[255,120]], [[255,170],[255,220]], [[185,60],[185,80]], [[185,130],[185,160]], [[150,110],[150,145],[185,145]], [[100,110],[100,220]], [[185,210],[185,220]]
+            ],
+            dots: [[185,60],[185,145]]
+            }),
+        notes: 'after',
+        probes: [
+            { id: 'fb', label: 'FB pin', reading: '1.125\u00a0V',
+              note: 'This pin should be at 1.25\u00a0V. 4.5\u00a0V × 10\u00a0kΩ ÷ (30\u00a0kΩ + 10\u00a0kΩ) = 1.125\u00a0V, so R1 and R2 have the right ratio. The regulator should raise the output, but it cannot.' },
+            { id: 'temp', label: 'Temperature of the regulator', reading: '27\u00a0°C',
+              note: 'The chip is only 2\u00a0°C hotter than the air. So it turns very little power into heat, and it is much too cool to switch itself off.' },
+            { id: 'vin', label: 'IN pin', reading: '4.80\u00a0V',
+              note: 'For 5\u00a0V at the output, the regulator needs 5.3\u00a0V here. Only 4.8\u00a0V − 4.5\u00a0V = 0.3\u00a0V is left across it, so it cannot raise the output any further.' },
+            { id: 'load', label: 'Load current', reading: '90\u00a0mA',
+              note: '4.5\u00a0V ÷ 90\u00a0mA = 50\u00a0Ω, so the load has the right value.' },
+            { id: 'idle', label: 'IN pin, with the load taken off', reading: '7.20\u00a0V',
+              note: 'Almost no current flows now, so this is what the battery gives without a load. A fresh 9\u00a0V battery gives 9\u00a0V or more.' }
+        ],
+        causes: [
+            { id: 'divider', text: 'R1 is 26\u00a0kΩ. It should be 30\u00a0kΩ.', why: 'The output would be 1.25\u00a0V × (1\u00a0+\u00a026\u00a0kΩ ÷ 10\u00a0kΩ) = 4.5\u00a0V. The FB pin would be at 1.25\u00a0V, and the IN pin would be well above 5.3\u00a0V.' },
+            { id: 'contact', text: 'A bad contact in the battery clip has 45\u00a0Ω.', why: 'A good 9\u00a0V battery gives about 8.8\u00a0V at this current. The contact would take 45\u00a0Ω × 90\u00a0mA = 4.05\u00a0V of it, and the IN pin would be at about 4.8\u00a0V. Without the load almost no current flows through the contact, and the IN pin would be at 9\u00a0V.' },
+            { id: 'empty', text: 'The battery is almost empty.', correct: true, why: 'A battery acts as if it had a resistor inside. In an almost empty battery this internal resistance is high, here (7.2\u00a0V − 4.8\u00a0V) ÷ 90\u00a0mA = 26.7\u00a0Ω. For the full 5\u00a0V the regulator needs 5.3\u00a0V at its input, so the battery has to be replaced. <p>A part of the 26.7\u00a0Ω can also be in the clip. Measure at the battery itself, with the load connected. If it gives 4.8\u00a0V there too, the clip is good.</p>' },
+            { id: 'limit', text: 'The regulator limits its current to 90\u00a0mA.', why: 'The output would stop at 90\u00a0mA × 50\u00a0Ω = 4.5\u00a0V. The IN pin would be at about 8.8\u00a0V, because even a good 9\u00a0V battery gives a little less under load.' },
+            { id: 'hot', text: 'The regulator is too hot and keeps switching itself off.', why: 'The output would switch on and off, and a meter could show 4.5\u00a0V as the average. Regulators switch themselves off at 150\u00a0°C to 180\u00a0°C, depending on the type. A good battery gives about 8.8\u00a0V under this load, and the chip then turns (8.8\u00a0V − 5\u00a0V) × 0.1\u00a0A = 0.38\u00a0W into heat. It would reach 25\u00a0°C + 0.38\u00a0W × 60\u00a0°C/W = 47.8\u00a0°C.' }
+        ],
+        order: [
+            { probe: 'vin', why: 'The input of a regulator has to stay above the output voltage plus the dropout voltage, here 5\u00a0V + 0.3\u00a0V = 5.3\u00a0V. Measure it while the load is connected.' },
+            { probe: 'idle', why: 'The battery or its contact pulls the input down. Without the load almost no current flows through the contact, so the battery itself gives only 7.2\u00a0V.' }
+        ],
+        lesson: 'Measure a battery while its load is connected. Without a load this one still gave 7.2\u00a0V.'
     });
 })();
 </script>

@@ -5,11 +5,12 @@ const assert=require('node:assert/strict'),vm=require('node:vm');
 const {createLessonContext,extractScripts}=require('./validate-schematics');
 const {pinsOf}=require('./check-diagram-nets');
 
-// Units as powers of volt, ampere and second, and their size in those.
+// Units as powers of volt, ampere and second, their size in those, and the power of a temperature if there is one.
 const UNITS={'V':[1,0,0,1],'mV':[1,0,0,1e-3],'A':[0,1,0,1],'mA':[0,1,0,1e-3],'µA':[0,1,0,1e-6],'nA':[0,1,0,1e-9],'%':[0,0,0,1e-2],'mΩ':[1,-1,0,1e-3],'Ω':[1,-1,0,1],'kΩ':[1,-1,0,1e3],'MΩ':[1,-1,0,1e6],
     'W':[1,1,0,1],'mW':[1,1,0,1e-3],'J':[1,1,1,1],'C':[0,1,1,1],'s':[0,0,1,1],'ms':[0,0,1,1e-3],'µs':[0,0,1,1e-6],'C per second':[0,1,0,1],
-    'Hz':[0,0,-1,1],'kHz':[0,0,-1,1e3],'MHz':[0,0,-1,1e6],'µF':[-1,1,1,1e-6],'nF':[-1,1,1,1e-9],'pF':[-1,1,1,1e-12],'V/µs':[1,0,-1,1e6]};
-const TOKEN=/^(?:(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?: (C per second|V\/µs|MΩ|kΩ|mΩ|Ω|mA|µA|nA|A|mV|V|mW|W|J|C|ms|µs|s|MHz|kHz|Hz|µF|nF|pF)(?![A-Za-zΩ/])|(%))?|([×÷∥+−=()π]))/;
+    'Hz':[0,0,-1,1],'kHz':[0,0,-1,1e3],'MHz':[0,0,-1,1e6],'µF':[-1,1,1,1e-6],'nF':[-1,1,1,1e-9],'pF':[-1,1,1,1e-12],'V/µs':[1,0,-1,1e6],'µH':[1,-1,1,1e-6],'mJ':[1,1,1,1e-3],'°C':[0,0,0,1,1],'°C/W':[-1,-1,0,1,1]};
+const powers=u=>[...u.slice(0,3),u[4]||0];
+const TOKEN=/^(?:(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?: (C per second|V\/µs|°C\/W|°C|MΩ|kΩ|mΩ|Ω|mA|µA|nA|A|mV|V|mW|W|mJ|J|C|ms|µs|s|MHz|kHz|Hz|µF|nF|pF|µH)(?![A-Za-zΩ/])|(%))?|([×÷∥+−=()π]))/;
 
 // Works out one side of a sum. Returns the value, its unit, and how far a printed number may be off by rounding.
 function side(tokens,where){
@@ -20,11 +21,11 @@ function side(tokens,where){
         assert(t,'a sum breaks off in: '+where);
         if(t.op==='('){const inner=sum();assert(tokens[i]&&tokens[i++].op===')','a bracket stays open in: '+where);return inner;}
         if(t.op==='−'){const x=atom();return {...x,v:-x.v};}
-        if(t.op==='π')return {v:Math.PI,unit:[0,0,0],off:0};
+        if(t.op==='π')return {v:Math.PI,unit:[0,0,0,0],off:0};
         assert(!t.op,'two signs in a row in: '+where);
         const u=t.unit?UNITS[t.unit]:[0,0,0,1],plain=t.text.replace(/,/g,''),digits=(plain.split('.')[1]||'').length;
         // As the first number of a comparison, only one with three digits or more can itself be a rounded result.
-        return {v:+plain*u[3],unit:u.slice(0,3),off:0.5*10**-digits*u[3],rounded:plain.replace('.','').replace(/^0+/,'').length>2};
+        return {v:+plain*u[3],unit:powers(u),off:0.5*10**-digits*u[3],rounded:plain.replace('.','').replace(/^0+/,'').length>2};
     };
     const product=()=>{
         let a=atom();

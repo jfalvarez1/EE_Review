@@ -51,10 +51,10 @@ for (const [index,id] of ['ldo','buck','boost','fly'].entries()){
     const {context,document}=createLessonContext(html);
     vm.runInContext(fs.readFileSync('assets/component-models.js','utf8'),context);
     const el=k=>document.getElementById(k);
-    let spec,svg,filterCheck;
+    const drawn=[];let filterCheck;
     if(id==='buck')context.SimCheckWidget=function(_,options){filterCheck=options;};
     const draw=context.ComponentModels.diagram;
-    context.ComponentModels.diagram=d=>{spec=d;svg=draw(d);return svg};
+    context.ComponentModels.diagram=d=>{const svg=draw(d);drawn.push({spec:d,svg});return svg};
     const controls=[];
     for(const [tag] of html.matchAll(/<input [^>]*type="range"[^>]*>/g)){
         const get=k=>tag.match(new RegExp(k+'="([^"]+)"'))[1],e=el(get('id'));
@@ -63,7 +63,10 @@ for (const [index,id] of ['ldo','buck','boost','fly'].entries()){
     }
     for(const code of extractScripts(html))vm.runInContext(code,context);
     if(id==='buck')checkBuckFilter(html,filterCheck);
-    assert.deepStrictEqual(issues({spec,svg}),[],id+' geometry');
+    // The circuit of the lesson comes first, then the drawings of its exercises.
+    assert(drawn.length,id+' has no drawing');
+    for(const [k,d] of drawn.entries())assert.deepStrictEqual(issues(d),[],id+' geometry of drawing '+k);
+    const {spec}=drawn[0];
     const run=()=>context[id+'Response']();
     const m=run();
     const trace=()=>el(id+'-scope').innerHTML.match(/<path d="([^"]+)"[^>]*data-mark="output"/)[1];

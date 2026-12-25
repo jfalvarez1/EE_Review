@@ -72,8 +72,8 @@ const wordsOf = o => [o.title, o.brief, o.symptom, o.about, o.solution, o.lesson
     ...(o.given || []).flatMap(g => [g.label, g.value, g.why]), ...(o.inputs || []).flatMap(i => [i.label, i.hint]),
     ...(o.probes || []).flatMap(p => [p.label, p.reading, p.healthy, p.note]), ...(o.causes || []).flatMap(c => [c.text, c.why]), ...(o.order || []).map(s => s.why)].filter(Boolean).map(text);
 function reads(o, spec, c, own, circuit) {
-    // The numbers in the picture, first in its description and then beside its wires.
-    const inPicture = [spec.title, ...(spec.texts || []).map(t => t.text)].flatMap(t => text(t).match(/\d[\d.,]* (?:V|mV|mA|Ω|kΩ|MΩ|ohms?|kilohms?|megohms?|nF|pF|kHz|MHz)(?![A-Za-zΩ])/g) || []);
+    // The numbers in the picture, first in its description, then beside its wires and then in its boxes.
+    const inPicture = [spec.title, ...(spec.texts || []).map(t => t.text), ...(spec.blocks || []).flatMap(b => [b.label, b.sub])].filter(Boolean).flatMap(t => text(t).match(/\d[\d.,]* (?:V|mV|A|mA|µA|Ω|mΩ|kΩ|MΩ|ohms?|kilohms?|megohms?|µH|µF|nF|pF|kHz|MHz|milliohms|micro(?:amperes|farads|henries))(?![A-Za-zΩ])/g) || []);
     assert.deepEqual(inPicture, c.picture, c.id + ': the numbers in the picture');
     if (c.described) assert(text(spec.title).includes(c.described), c.id + ': the description of the picture does not say: ' + c.described);
     // A link to a lesson goes to the lesson that it names.
@@ -148,6 +148,8 @@ function design(o, spec, c) {
         const real = Object.fromEntries(Object.entries(v).map(([id, x], k) => [id, x * (corner >> k & 1 ? 1.01 : 0.99)]));
         for (const r of c.rows(real, circuit)) assert(r.pass || /E24/.test(r.name), `${c.id}: ${JSON.stringify(v)} fails "${r.name}" with parts that are 1% off: ${r.print(r.value)}`);
     }
+    // The model answer also has to hold with the larger tolerances that its text names, for example a coil that is 20% too small.
+    for (const m of c.margins || []) for (const r of c.rows(Object.fromEntries(Object.entries(c.model).map(([id, x]) => [id, x * (m[id] || 1)])), circuit)) assert(r.pass || /E24/.test(r.name), `${c.id}: the model answer fails "${r.name}" with ${JSON.stringify(m)}: ${r.print(r.value)}`);
     const failing = v => Array.from(o.check(v)).filter(r => !r.pass).map(r => plain(r.name));
     assert.deepEqual(failing(c.model), [], c.id + ': the model answer fails');
     for (const [v, ...names] of c.traps) assert.deepEqual(failing(v), names, c.id + ': the likely mistake ' + JSON.stringify(v));
@@ -178,13 +180,13 @@ function fault(o, spec, c, page, drawings) {
     // A cause that is a part with another value names this part and what is wrong with it: open, shorted, the value, or too large or small.
     // A cause that says it in other words stands in the case word for word.
     for (const [id, words] of Object.entries(c.worded || {})) assert.equal(text((o.causes.find(x => x.id === id) || {}).text || ''), words, c.id + ': the words of a cause');
-    const ohms = s => { const [x, u] = s.split(' '); return parseFloat(x) * ({ MΩ: 1e6, kΩ: 1e3, Ω: 1, µF: 1e-6, nF: 1e-9, pF: 1e-12 }[u] || 1); };
+    const ohms = s => { const [x, u] = s.split(' '); return parseFloat(x) * ({ MΩ: 1e6, kΩ: 1e3, Ω: 1, mΩ: 1e-3, mV: 1e-3, µH: 1e-6, µF: 1e-6, nF: 1e-9, pF: 1e-12 }[u] || 1); };
     for (const cause of o.causes) if (!(c.worded || {})[cause.id]) for (const s of cause.id === c.right ? [c.fault] : [].concat(c.wrong[cause.id])) for (const [label, value] of Object.entries(s)) {
         const part = spec.parts.find(p => p.label === label && p.value), says = text(cause.text);
         if (!part) continue;
         assert(says.includes((c.names || {})[label] || label), `${c.id}: the cause "${says}" does not name ${label}`);
         const is = ohms(value), was = ohms(part.value), word = is >= 1e11 ? /\bopen\b|\bbroken\b/ : is <= 0.01 && /Ω/.test(value) ? /\bshorted\b|\bwire link\b/ : is > was ? /\btoo large\b|\blarger\b/ : /\btoo small\b|\bsmaller\b/;
-        assert(word.test(says) || is > 0.01 && is < 1e11 && holds(says, value), `${c.id}: the cause "${says}" stands for ${label} = ${value}`);
+        assert(word.test(says) || (is > 0.01 || !/Ω/.test(value)) && is < 1e11 && holds(says, value), `${c.id}: the cause "${says}" stands for ${label} = ${value}`);
     }
     const differ = (a, b) => Math.abs(a - b) > 0.03 * Math.max(Math.abs(a), Math.abs(b), 1e-3);
     const others = Object.fromEntries(Object.entries(c.wrong).map(([id, s]) => [id, [].concat(s).map(state)]));

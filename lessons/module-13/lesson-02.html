@@ -226,6 +226,16 @@
     </div>
 
     <div class="card">
+        <h3>Now you: an inductor and a capacitor</h3>
+        <div id="study-13-2-design"></div>
+    </div>
+
+    <div class="card">
+        <h3>Now you: twenty times too much ripple</h3>
+        <div id="study-13-2-fault"></div>
+    </div>
+
+    <div class="card">
         <h3>Verification Checklist</h3>
         <div id="checklist-container"></div>
     </div>
@@ -499,6 +509,119 @@
         div.style.marginBottom = '15px';
         container.appendChild(div);
         new ExerciseWidget(`exercise-m6l2-${i}`, ex);
+    });
+})();
+</script>
+
+<script>
+(function () {
+    const VIN=12,OUT=3.3,LOAD=2,KHZ=500,LOW=0.4,HIGH=0.8,MARGIN=1.2,MOST=20;
+    new DesignBriefWidget("study-13-2-design", {
+        id: 'm13l02-buck-parts',
+        title: 'L and Cout for a 3.3\u00a0V converter',
+        brief: 'A buck converter turns 12\u00a0V into 3.3\u00a0V for a load of 2\u00a0A. It switches at 500\u00a0kHz. The box in the drawing holds the high-side and the low-side switch. Choose the inductor, its saturation current and the output capacitor. Calculate with ideal switches and an ideal capacitor.',
+        figure: ComponentModels.diagram({
+            width: 305, height: 180, title: 'A buck converter. Two switches that run at 500 kHz connect the inductor L to the 12 V supply and to ground in turn. The output is 3.3 V. Cout sits from the output to ground, beside a load of 2 A. The values of L and Cout are question marks.',
+            parts: [
+                { key: 'port', x: 20, y: 60, rotate: 180, label: '12 V', labelPos: 'top', labelDy: 10 },
+                { key: 'inductor', x: 165, y: 60, label: 'L', value: '?', labelPos: 'top' },
+                { key: 'capacitor', x: 215, y: 105, rotate: 90, label: 'Cout', value: '?', labelPos: 'left' },
+                { key: 'ground', x: 85, y: 160 },
+                { key: 'ground', x: 215, y: 160 },
+                { key: 'ground', x: 275, y: 160 }
+            ],
+            blocks: [{ x: 85, y: 60, w: 70, h: 50, label: 'Switches', sub: '500 kHz' }, { x: 275, y: 105, w: 46, h: 40, label: 'Load', sub: '2 A' }],
+            texts: [{ x: 245, y: 48, text: '3.3 V' }],
+            wires: [
+                [[35,60],[50,60]], [[120,60],[140,60]], [[190,60],[275,60],[275,85]], [[215,60],[215,80]], [[85,85],[85,150]], [[215,130],[215,150]], [[275,125],[275,150]]
+            ],
+            dots: [[215,60]]
+            }),
+        given: [
+            { label: 'Ripple current of L, peak to peak', value: LOW+' A to '+HIGH+' A', why: 'This is 20% to 40% of the load current. More ripple raises the peak current. Less ripple needs a larger inductor, and its current changes more slowly when the load current jumps.' },
+            { label: 'Saturation current of L', value: MARGIN+' × the peak current or more', why: 'Above its saturation current an inductor loses inductance, and the current then rises much faster. The factor leaves room for tolerances and sudden loads.' },
+            { label: 'Ripple of the output voltage, peak to peak', value: MOST+' mV or less', why: 'The circuits on this rail accept only a small range around 3.3\u00a0V, and the ripple uses up a part of it. 20\u00a0mV is about 0.6% of 3.3\u00a0V.' }
+        ],
+        inputs: [
+            { id: 'L', label: 'L', unit: 'µH', options: ['3.3 µH','4.7 µH','6.8 µH','10 µH','22 µH'] },
+            { id: 'Isat', label: 'Saturation current of L', unit: 'A', options: ['2 A','2.5 A','3 A','4 A'] },
+            { id: 'Cout', label: 'Cout', unit: 'µF', options: ['2.2 µF','4.7 µF','10 µF','22 µF'] }
+        ],
+        hints: [
+            'Start with the ripple current. While the low-side switch is on, L has 3.3\u00a0V across it. For what fraction of each period is this switch on?',
+            'The duty cycle is 3.3\u00a0V ÷ 12\u00a0V = 0.275. The ripple current is 3.3\u00a0V × (1\u00a0−\u00a00.275) ÷ (L × 500\u00a0kHz).',
+            'The peak current is the load current plus half of the ripple current. The ripple of the output voltage is the ripple current ÷ (8\u00a0×\u00a0500\u00a0kHz × Cout).'
+        ],
+        check: v => {
+            const show=DesignBriefWidget.shown,operand=DesignBriefWidget.operand;
+            const swing=+(1000*OUT*(1-OUT/VIN)/(v.L*KHZ)).toFixed(9),peak=LOAD+swing/2,need=MARGIN*peak,ripple=+(1e6*swing/(8*KHZ*v.Cout)).toFixed(9);
+            const amps=x=>String(show(x,x<LOW?LOW:HIGH,3)),want=String(show(need,v.Isat,3)),mv=x=>String(show(x,MOST,3));
+            const top=operand(peak,y=>String(show(MARGIN*y,v.Isat,3))),fits=swing>=LOW&&swing<=HIGH,first=' Correct L first. This value depends on it.';
+            return [
+                { name: 'Ripple current of L', pass: fits, got: amps(swing)+' A', want: LOW+' A to '+HIGH+' A',
+                  why: 'The ripple is 3.3\u00a0V × (1\u00a0−\u00a00.275) ÷ ('+v.L+' µH × 500\u00a0kHz) = '+amps(swing)+' A. '+(swing>HIGH?'A larger L makes it smaller.':'A smaller L makes it larger.') },
+                { name: 'Saturation current of L', pass: v.Isat>=need, got: v.Isat+' A', want: want+' A or more',
+                  why: 'The peak is 2\u00a0A + '+amps(swing)+' A ÷ 2 = '+top+' A, and 1.2 × '+top+' A = '+want+' A.'+(fits?' Choose an inductor with a higher saturation current.':first) },
+                { name: 'Ripple of the output voltage', pass: ripple<=MOST, got: mv(ripple)+' mV', want: MOST+' mV or less',
+                  why: operand(swing,y=>mv(1e6*y/(8*KHZ*v.Cout)))+' A ÷ (8\u00a0×\u00a0500\u00a0kHz × '+v.Cout+' µF) = '+mv(ripple)+' mV.'+(fits?' A larger Cout makes it smaller.':first) }
+            ];
+        },
+        approach: [
+            { step: 'Calculate the duty cycle.', detail: '3.3\u00a0V ÷ 12\u00a0V = 0.275. The low-side switch is on for the rest of each period.' },
+            { step: 'Choose L.', detail: 'For 0.8\u00a0A of ripple, L is 3.3\u00a0V × (1\u00a0−\u00a00.275) ÷ (0.8\u00a0A × 500\u00a0kHz) = 5.98\u00a0µH. For 0.4\u00a0A it is 3.3\u00a0V × (1\u00a0−\u00a00.275) ÷ (0.4\u00a0A × 500\u00a0kHz) = 12\u00a0µH. 6.8\u00a0µH and 10\u00a0µH are between these limits. A real coil can have 20% less inductance than its printed value. 6.8\u00a0µH × 0.8 = 5.44\u00a0µH is below the lower limit. 10\u00a0µH × 0.8 = 8\u00a0µH is still between them, so L is 10\u00a0µH.' },
+            { step: 'Calculate the peak current.', detail: 'With 10\u00a0µH the ripple is 0.478\u00a0A. The peak is 2\u00a0A + 0.478\u00a0A ÷ 2 = 2.24\u00a0A, and 1.2 × 2.24\u00a0A = 2.69\u00a0A. The next rating is 3\u00a0A.' },
+            { step: 'Choose Cout.', detail: 'For 20\u00a0mV, Cout is 0.478\u00a0A ÷ (8\u00a0×\u00a0500\u00a0kHz × 20\u00a0mV) = 5.98\u00a0µF. The next value is 10\u00a0µF. But a ceramic capacitor loses capacitance under DC voltage, so take 22\u00a0µF.' }
+        ],
+        solution: 'L = 10\u00a0µH with a saturation current of 3\u00a0A, and Cout = 22\u00a0µF. An inductor rated for 4\u00a0A fits as well. <p>6.8\u00a0µH meets the limits with its printed value. With 20% less inductance the ripple current is 0.704\u00a0A ÷ 0.8 = 0.88\u00a0A, above the limit of 0.8\u00a0A. With 10\u00a0µH it is 0.478\u00a0A ÷ 0.8 = 0.598\u00a0A.</p> <p>The series resistance of Cout adds a little ripple. 22\u00a0µF gives 5.44\u00a0mV, so there is room for that and for the lost capacitance.</p>'
+    });
+
+    new FaultFindWidget("study-13-2-fault", {
+        id: 'm13l02-ripple',
+        title: 'The ripple of a 5\u00a0V output',
+        symptom: 'This converter turns 12\u00a0V into 5\u00a0V. With the values in the drawing, the output should have about 5\u00a0mV of ripple. The scope shows 97\u00a0mV. Its probe has a long ground wire.',
+        about: 'All ripple readings are peak to peak. Cout is a ceramic capacitor. A good one of this type has a series resistance of 5\u00a0mΩ. One reading uses a good 100\u00a0µF capacitor. It has almost no series resistance.',
+        figure: ComponentModels.diagram({
+            width: 305, height: 180, title: 'A buck converter. Two switches that run at 500 kHz connect the inductor L of 15 microhenries to the 12 V supply and to ground in turn. The output is 5 V. Cout of 22 microfarads sits from the output to ground, beside a load of 1.5 A.',
+            parts: [
+                { key: 'port', x: 20, y: 60, rotate: 180, label: '12 V', labelPos: 'top', labelDy: 10 },
+                { key: 'inductor', x: 165, y: 60, label: 'L', value: '15 µH', labelPos: 'top' },
+                { key: 'capacitor', x: 215, y: 105, rotate: 90, label: 'Cout', value: '22 µF', labelPos: 'left' },
+                { key: 'ground', x: 85, y: 160 },
+                { key: 'ground', x: 215, y: 160 },
+                { key: 'ground', x: 275, y: 160 }
+            ],
+            blocks: [{ x: 85, y: 60, w: 70, h: 50, label: 'Switches', sub: '500 kHz' }, { x: 275, y: 105, w: 46, h: 40, label: 'Load', sub: '1.5 A' }],
+            texts: [{ x: 245, y: 48, text: '5 V' }],
+            wires: [
+                [[35,60],[50,60]], [[120,60],[140,60]], [[190,60],[275,60],[275,85]], [[215,60],[215,80]], [[85,85],[85,150]], [[215,130],[215,150]], [[275,125],[275,150]]
+            ],
+            dots: [[215,60]]
+            }),
+        notes: 'after',
+        probes: [
+            { id: 'near', label: 'Ripple, measured right at Cout with a short ground wire', reading: '97\u00a0mV',
+              note: 'The reading is the same as before, so the ripple is real.' },
+            { id: 'freq', label: 'Switching frequency', reading: '500\u00a0kHz',
+              note: 'The converter runs at its normal 500\u00a0kHz, so the frequency does not cause the ripple.' },
+            { id: 'swing', label: 'Ripple current of L', reading: '0.389\u00a0A',
+              note: '5\u00a0V × (1\u00a0−\u00a05\u00a0V ÷ 12\u00a0V) ÷ (15\u00a0µH × 500\u00a0kHz) = 0.389\u00a0A, so L has the right value.' },
+            { id: 'beside', label: 'Ripple with a good 100\u00a0µF ceramic capacitor in parallel with Cout', reading: '0.96\u00a0mV',
+              note: 'The ripple almost disappears. With too much ripple current, 17\u00a0mV or more would be left. So the ripple current is normal, and something is wrong with Cout.' },
+            { id: 'esr', label: 'Series resistance of Cout and its solder joints, measured with the power off', reading: '5\u00a0mΩ',
+              note: 'A good Cout has 5\u00a0mΩ. So the capacitor and its solder joints do not have too much resistance.' }
+        ],
+        causes: [
+            { id: 'resistance', text: 'A bad solder joint raises the series resistance of Cout to 250\u00a0mΩ.', why: 'The ripple current would be 5\u00a0V × (1\u00a0−\u00a05\u00a0V ÷ 12\u00a0V) ÷ (15\u00a0µH × 500\u00a0kHz) = 0.389\u00a0A, and the ripple would be 0.389\u00a0A × 250\u00a0mΩ = 97.3\u00a0mV. A good 100\u00a0µF capacitor in parallel would remove almost all of it. The series resistance would read 250\u00a0mΩ.' },
+            { id: 'coil', text: 'L is 0.68\u00a0µH. It should be 15\u00a0µH.', why: 'The ripple current would be 5\u00a0V × (1\u00a0−\u00a05\u00a0V ÷ 12\u00a0V) ÷ (0.68\u00a0µH × 500\u00a0kHz) = 8.58\u00a0A. With 100\u00a0µF in parallel the total is 122\u00a0µF, and 8.58\u00a0A ÷ (8\u00a0×\u00a0500\u00a0kHz × 122\u00a0µF) = 17.6\u00a0mV would be left.' },
+            { id: 'slow', text: 'The converter switches at only 107\u00a0kHz.', why: 'The ripple current would be 5\u00a0V × (1\u00a0−\u00a05\u00a0V ÷ 12\u00a0V) ÷ (15\u00a0µH × 107\u00a0kHz) = 1.82\u00a0A. With 100\u00a0µF in parallel, 1.82\u00a0A ÷ (8\u00a0×\u00a0107\u00a0kHz × 122\u00a0µF) = 17.4\u00a0mV would be left.' },
+            { id: 'cap', text: 'Cout is 1\u00a0µF. It should be 22\u00a0µF.', correct: true, why: 'The ripple current of L is 0.389\u00a0A. With 1\u00a0µF this gives 0.389\u00a0A ÷ (8\u00a0×\u00a0500\u00a0kHz × 1\u00a0µF) = 97.2\u00a0mV. With 22\u00a0µF it would be 4.42\u00a0mV, and the series resistance adds a little. <p>Most small ceramic capacitors have no value printed on them, so a wrong part is hard to see. Take Cout out with the power off, and measure its capacitance.</p> <p>In a real converter, so little capacitance can also make the regulation unstable. The output voltage then swings up and down, more slowly than the ripple.</p>' },
+            { id: 'probe', text: 'The long ground wire of the probe picks up noise from the switches.', why: 'A short ground wire right at Cout would show the true ripple of about 5\u00a0mV.' }
+        ],
+        order: [
+            { probe: 'beside', why: 'If the ripple current were too large, 17\u00a0mV or more would be left. If the probe picked up noise, almost nothing would change. Only 0.96\u00a0mV is left, and that points to Cout.' },
+            { probe: 'esr', why: '0.389\u00a0A × 5\u00a0mΩ = 1.9\u00a0mV, far too little for 97\u00a0mV. So the capacitance of Cout has to be wrong.' }
+        ],
+        lesson: 'The output ripple depends on the ripple current of the inductor and on the output capacitor. A good capacitor in parallel with Cout shows which of the two is wrong.'
     });
 })();
 </script>

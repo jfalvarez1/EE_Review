@@ -515,6 +515,11 @@
     </div>
 
     <div class="card">
+        <h3>Now you: a resistor that stays connected</h3>
+        <div id="study-14-12-design"></div>
+    </div>
+
+    <div class="card">
         <h3>What to carry forward</h3>
         <div class="kv">
             <div class="box"><div class="k">The design equation</div>
@@ -733,5 +738,65 @@
             dots: [[215,60], [155,200]]
         });
     })();
+})();
+</script>
+
+<script>
+(function () {
+    const FROM=24,TO=5,UF=5640,LATEST=10,MOST=0.6,FACTOR=2;
+    new DesignBriefWidget("study-14-12-design", {
+        id: 'm14l12-bleeder',
+        title: 'A bleeder for a 24\u00a0V rail',
+        brief: 'A machine has an electrolytic capacitor of 4700\u00a0µF on its 24\u00a0V rail. S1 is the main switch of the machine. When S1 opens, R has to discharge the capacitor. R stays connected all the time, so the circuit needs no transistor. The capacitor may hold 20% more than its printed value. Choose R and its power rating.',
+        figure: ComponentModels.diagram({
+            width: 300, height: 180, title: 'The switch S1 connects a 24 V supply to a rail. The resistor R and a polarized capacitor C of 4700 microfarads both go from the rail to ground. The plus side of C is at the rail. The value of R is a question mark.',
+            parts: [
+                { key: 'port', x: 25, y: 50, rotate: 180, label: '24 V', labelPos: 'top', labelDy: 10 },
+                { key: 'switch_spst', x: 85, y: 50, label: 'S1', labelPos: 'top' },
+                { key: 'resistor', x: 150, y: 100, rotate: 90, label: 'R', value: '?', labelPos: 'right' },
+                { key: 'capacitor_pol', x: 215, y: 100, rotate: 90, label: 'C', value: '4700 µF', labelPos: 'right', labelDx: 12, labelDy: 8 },
+                { key: 'ground', x: 150, y: 160 },
+                { key: 'ground', x: 215, y: 160 }
+            ],
+            wires: [
+                [[40,50],[60,50]], [[110,50],[215,50],[215,75]], [[150,50],[150,75]], [[150,125],[150,150]], [[215,125],[215,150]]
+            ],
+            dots: [[150,50]]
+            }),
+        given: [
+            { label: 'Time from 24\u00a0V to 5\u00a0V, if C is 20% larger', value: LATEST+' s or less', why: 'The machine may be switched on again after 10\u00a0s. It starts cleanly only when the rail is below 5\u00a0V.' },
+            { label: 'Heat in R while S1 is closed', value: MOST+' W or less', why: 'The machine has a sealed case and cannot get rid of more heat.' },
+            { label: 'Power rating of R', value: FACTOR+' × this heat or more', why: 'R stays hot for as long as the machine is on.' }
+        ],
+        inputs: [
+            { id: 'R', label: 'R', unit: 'kΩ', options: ['0.68 kΩ','0.91 kΩ','1 kΩ','1.1 kΩ','1.2 kΩ','1.5 kΩ','2.2 kΩ'] },
+            { id: 'P', label: 'Power rating of R', unit: 'W', options: ['0.25 W','0.5 W','1 W','2 W'] }
+        ],
+        hints: [
+            'What is the largest value that the capacitor can have?',
+            'The largest capacitor has 4700\u00a0µF × 1.2 = 5640\u00a0µF. The time from 24\u00a0V to 5\u00a0V is RC times the natural logarithm of 24\u00a0V ÷ 5\u00a0V, and that logarithm is 1.569.',
+            'The deadline gives the largest R. The heat while S1 is closed gives the smallest R.'
+        ],
+        check: v => {
+            const show=DesignBriefWidget.shown,operand=DesignBriefWidget.operand;
+            const ln=Math.log(FROM/TO),rc=v.R*UF/1000,time=rc*ln,heat=FROM*FROM/v.R/1000,need=FACTOR*heat,s=x=>String(show(x,LATEST,3)),W=x=>String(show(x,MOST,3)),want=String(show(need,v.P,3));
+            const tau=operand(rc,y=>s(1.569*y));
+            return [
+                { name: 'Time from 24 V to 5 V', pass: time<=LATEST, got: s(time)+' s', want: LATEST+' s or less',
+                  why: 'The capacitor can have 4700\u00a0µF × 1.2 = 5640\u00a0µF. RC is then '+v.R+' kΩ × 5640\u00a0µF = '+tau+' s. The logarithm of 24\u00a0V ÷ 5\u00a0V is 1.569, and 1.569 × '+tau+' s = '+s(time)+' s. A smaller R discharges the capacitor faster.' },
+                { name: 'Heat in R', pass: heat<=MOST, got: W(heat)+' W', want: MOST+' W or less',
+                  why: '24\u00a0V × 24\u00a0V ÷ '+v.R+' kΩ = '+W(heat)+' W. A larger R turns less power into heat.' },
+                { name: 'Power rating of R', pass: v.P>=need, got: v.P+' W', want: want+' W or more',
+                  why: '2 × '+operand(heat,y=>String(show(FACTOR*y,v.P,3)))+' W = '+want+' W. Choose a higher rating.' }
+            ];
+        },
+        approach: [
+            { step: 'Take the largest capacitor.', detail: '4700\u00a0µF × 1.2 = 5640\u00a0µF.' },
+            { step: 'Calculate the largest R.', detail: 'The time is RC × ln(24\u00a0V ÷ 5\u00a0V), and this logarithm is 1.569. So RC can be at most 10\u00a0s ÷ 1.569 = 6.37\u00a0s, and R can be at most 6.37\u00a0s ÷ 5640\u00a0µF = 1.13\u00a0kΩ.' },
+            { step: 'Calculate the smallest R.', detail: '24\u00a0V × 24\u00a0V ÷ 0.6\u00a0W = 960\u00a0Ω. 1\u00a0kΩ and 1.1\u00a0kΩ are between 960\u00a0Ω and 1.13\u00a0kΩ. 1\u00a0kΩ discharges the capacitor faster.' },
+            { step: 'Choose the power rating.', detail: 'With 1\u00a0kΩ the heat is 24\u00a0V × 24\u00a0V ÷ 1\u00a0kΩ = 0.576\u00a0W, and 2 × 0.576\u00a0W = 1.15\u00a0W. So take 2\u00a0W.' }
+        ],
+        solution: 'R = 1\u00a0kΩ with a power rating of 2\u00a0W. With the largest capacitor the rail reaches 5\u00a0V after 8.85\u00a0s, and the heat is 0.576\u00a0W. <p>1.1\u00a0kΩ also meets the limits, with 9.73\u00a0s and 0.524\u00a0W. But an electrolytic capacitor holds more when it is hot. With 5% more, for example, 1.1\u00a0kΩ needs 10.2\u00a0s and 1\u00a0kΩ needs 9.29\u00a0s.</p> <p>If you calculate with the printed 4700\u00a0µF, 1.2\u00a0kΩ takes 8.85\u00a0s and seems to fit. With the largest capacitor it takes 10.6\u00a0s.</p> <p>Take a 1% resistor. A 1\u00a0kΩ resistor that is 5% too small turns 0.606\u00a0W into heat, more than the 0.6\u00a0W allowed. The heat in R is largest while S1 is closed. It falls during the discharge, so the power rating is high enough for that too.</p> <p>If R comes loose or burns through, the rail stays charged for a long time, and nothing shows it. So nobody may rely on this resistor alone.</p>'
+    });
 })();
 </script>
