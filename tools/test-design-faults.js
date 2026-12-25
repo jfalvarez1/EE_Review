@@ -73,7 +73,7 @@ const wordsOf = o => [o.title, o.brief, o.symptom, o.about, o.solution, o.lesson
     ...(o.probes || []).flatMap(p => [p.label, p.reading, p.healthy, p.note]), ...(o.causes || []).flatMap(c => [c.text, c.why]), ...(o.order || []).map(s => s.why)].filter(Boolean).map(text);
 function reads(o, spec, c, own, circuit) {
     // The numbers in the picture, first in its description, then beside its wires and then in its boxes.
-    const inPicture = [spec.title, ...(spec.texts || []).map(t => t.text), ...(spec.blocks || []).flatMap(b => [b.label, b.sub])].filter(Boolean).flatMap(t => text(t).match(/\d[\d.,]* (?:V|mV|A|mA|µA|Ω|mΩ|kΩ|MΩ|ohms?|kilohms?|megohms?|µH|µF|nF|pF|kHz|MHz|milliohms|micro(?:amperes|farads|henries))(?![A-Za-zΩ])/g) || []);
+    const inPicture = [spec.title, ...(spec.texts || []).map(t => t.text), ...(spec.blocks || []).flatMap(b => [b.label, b.sub])].filter(Boolean).flatMap(t => text(t).match(/\d[\d.,]* (?:V|mV|A|mA|µA|Ω|mΩ|kΩ|MΩ|ohms?|kilohms?|megohms?|µH|µF|nF|pF|kHz|MHz|mm|bits|kS\/s|milliohms|micro(?:amperes|farads|henries))(?![A-Za-zΩ])/g) || []);
     assert.deepEqual(inPicture, c.picture, c.id + ': the numbers in the picture');
     if (c.described) assert(text(spec.title).includes(c.described), c.id + ': the description of the picture does not say: ' + c.described);
     // A link to a lesson goes to the lesson that it names.
@@ -98,7 +98,7 @@ function design(o, spec, c) {
     circuit.values = JSON.stringify(Array.from(spec.parts, p => [p.value || '', p.rotate || 0, !!p.mirror]));
     for (const [label, value] of Object.entries(c.values || {})) assert.equal(circuit.value(label), value, c.id + ': ' + label + ' in the drawing');
     assert.deepEqual(Array.from(o.inputs, i => [i.id, i.unit]), Object.keys(c.grid).map(id => [id, unit(id)]), c.id + ': the boxes');
-    for (const i of o.inputs) if (i.options) assert.deepEqual(Array.from(i.options), c.grid[i.id].map(x => x >= 1000 && unit(i.id) === 'kΩ' ? x / 1000 + ' MΩ' : x + ' ' + unit(i.id)), c.id + ': the values to choose from');
+    for (const i of o.inputs) if (i.options) assert.deepEqual(Array.from(i.options), c.grid[i.id].map(x => x >= 1000 && unit(i.id) === 'kΩ' ? x / 1000 + ' MΩ' : (x + ' ' + unit(i.id)).trim()), c.id + ': the values to choose from');
     // Every value that a list offers can be chosen, 0 included.
     if (o.inputs.every(i => i.options)) for (const i of o.inputs) for (const x of i.options) {
         const page = pressed(o, Object.fromEntries(o.inputs.map(j => [j.id, j === i ? x : j.options[1]])));
@@ -123,12 +123,14 @@ function design(o, spec, c) {
             assert(shows(plain(r.got), w.value, w.print), `${where}: "${r.name}" shows ${r.got} instead of ${w.print(w.value)}`);
             assert.equal(plain(r.want), w.want, where + ': the limit in words');
             // 2.85 V next to "2.85 V to 3.15 V" must not carry a cross.
-            const range = w.want.match(RANGE), most = w.want.match(/^([\d.]+)(?: ?[^\d\s.]\S*)? or less$/), least = w.want.match(/^([\d.]+)(?: ?[^\d\s.]\S*)? or more$/), printed = parseFloat(r.got);
+            const range = w.want.match(RANGE), most = w.want.match(/^([\d.]+)(?: ?[^\d\s.]\S*)? or less$/), least = w.want.match(/^([\d.]+)(?: ?[^\d\s.]\S*)? or more$/), printed = parseFloat(plain(r.got).replace(/^less than /, ''));
             if (range || most || least) assert.equal(range ? printed >= +range[1] && printed <= +range[2] : most ? printed <= +most[1] : printed >= +least[1], w.pass, `${where}: "${r.name}" prints ${r.got} for ${w.want} and says ${r.pass ? 'met' : 'not met'}`);
             else assert(/E24/.test(w.want), where + ': a limit that cannot be read: ' + w.want);
             // The reader sees one of the two, never both.
             const say = r.pass ? r.note : r.why;
             if (w.quiet) assert(!say, where + ': a remark that does not hold here: ' + say);
+            if (w.remark) assert(say, `${where}: the remark beside "${r.name}" is missing`);
+            for (const line of w.omits || []) assert(!text(say || '').includes(line), `${where}: "${r.name}" says what does not hold here: ${line}`);
             if (say) { sums(text(say)); lines.add(text(say)); for (const line of (w.says || [])) assert(text(say).includes(line), `${where}: "${r.name}" does not say: ${line}`); }
             // Advice is tried out: a part that is 2% larger or smaller, as the page says, has to bring the value closer.
             for (const m of r.pass ? [] : text(say).matchAll(/(?:^|\. )(?:(\w+) has to be (larger|smaller)\.|A (larger|smaller) (\w+) )/g)) {

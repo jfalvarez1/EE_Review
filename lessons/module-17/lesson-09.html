@@ -146,6 +146,11 @@
     </div>
 
     <div class="card">
+        <h3>Now you: the filter in front of a 12-bit converter</h3>
+        <div id="study-17-9-design"></div>
+    </div>
+
+    <div class="card">
         <h3>After a DAC: the reconstruction filter</h3>
 
         <div data-study="17-9-3">
@@ -326,3 +331,57 @@
     })();
     </script>
 </div>
+
+<script>
+(function () {
+    const FS=100,BAND=5,NEAR=0.5,LEAST=74,SHIFT=0.06;
+    new DesignBriefWidget("study-17-9-design", {
+        id: 'm17l09-antialias',
+        title: '100\u00a0kS/s and a signal band of 5\u00a0kHz',
+        brief: 'A 12-bit converter takes 100\u00a0kS/s. The signal band goes from 0\u00a0Hz to 5\u00a0kHz. Unwanted signals start at 50\u00a0kHz and can be as large as the full range of the converter. Choose the order n and the corner frequency fc of a Butterworth filter.',
+        figure: ComponentModels.diagram({
+            width: 305, height: 110, title: 'A sensor signal goes through a filter and then into a converter with 12 bits that takes 100 kS/s. The order and the corner of the filter are question marks.',
+            parts: [
+                { key: 'port', x: 20, y: 60, rotate: 180, label: 'signal', labelPos: 'top', labelDy: 10 }
+            ],
+            blocks: [{ x: 110, y: 60, w: 100, h: 60, label: 'Filter', sub: 'order ?, fc ?' }, { x: 240, y: 60, w: 110, h: 60, label: 'Converter', sub: '12 bits, 100 kS/s' }],
+            wires: [
+                [[35,60],[60,60]], [[160,60],[185,60]]
+            ],
+            dots: []
+            }),
+        given: [
+            { label: 'Loss at 5 kHz', value: NEAR+' dB or less', why: 'The signal band ends at 5\u00a0kHz. A loss of 0.5\u00a0dB takes about 6% off the voltage.' },
+            { label: 'Loss at the first frequency that folds into the band', value: LEAST+' dB or more', why: 'This is the ideal signal-to-noise ratio of 12 bits. After this loss an unwanted signal is no stronger than the rounding noise of the converter.' }
+        ],
+        inputs: [
+            { id: 'n', label: 'Order n', unit: '', options: ['2','3','4','5','6'] },
+            { id: 'fc', label: 'Corner frequency fc', unit: 'kHz', hint: 'for example 30' }
+        ],
+        hints: [
+            'What is the lowest frequency above 50\u00a0kHz that shows up at 5\u00a0kHz after sampling?',
+            'At the frequency f, a Butterworth filter takes 10 × log(1 + (f ÷ fc)<sup>2n</sup>)\u00a0dB off.',
+            'Start with order 3. For a loss of exactly 0.5\u00a0dB at 5\u00a0kHz, (5\u00a0kHz ÷ fc)<sup>6</sup> is 10<sup>0.05</sup> − 1 = 0.122. What is fc? Does this filter also meet the limit at the frequency from the first hint?'
+        ],
+        check: v => {
+            const loss=(f,fc)=>+(10*Math.log10(1+(f/fc)**(2*v.n))).toFixed(9),high=FS-BAND;
+            const near=loss(BAND,v.fc),far=loss(high,v.fc),db=(x,limit)=>x<0.001?'less than 0.001 dB':DesignBriefWidget.shown(x,limit,3)+' dB',a=db(near,NEAR),b=db(far,LEAST);
+            return [
+                { name: 'Loss at 5 kHz', pass: near<=NEAR, got: a, want: NEAR+' dB or less',
+                  why: 'A larger fc moves the corner away from the band and lowers this loss.'+(v.fc===BAND?' The table in this lesson puts the corner at the end of the band too, but it allows 3\u00a0dB there.':''),
+                  note: loss(BAND,v.fc*(1-SHIFT))>NEAR?'Real parts can move the corner by 6%. With a corner 6% lower, this loss would be above 0.5\u00a0dB.':'' },
+                { name: 'Loss at the first frequency that folds into the band', pass: far>=LEAST, got: b, want: LEAST+' dB or more',
+                  why: 'A signal at 100\u00a0kHz − 5\u00a0kHz = '+high+' kHz shows up at 5\u00a0kHz. At '+high+' kHz this filter takes only '+b+' off. '+(v.n<4?'Order '+v.n+' cannot meet both limits. Choose a higher order.':'A smaller fc raises this loss.'),
+                  note: [v.n>4&&near<=NEAR?'Order 4 is enough for this task.':'',loss(high,v.fc*(1+SHIFT))<LEAST?'Real parts can move the corner by 6%. With a corner 6% higher, this loss would be below 74\u00a0dB.':''].filter(Boolean).join(' ') }
+            ];
+        },
+        approach: [
+            { step: 'Find the first frequency that folds into the band.', detail: '100\u00a0kHz − 5\u00a0kHz = 95\u00a0kHz, so 95\u00a0kHz shows up at 5\u00a0kHz. Frequencies from 50\u00a0kHz to 95\u00a0kHz show up above the band, where a digital filter can remove them.' },
+            { step: 'Find the loss that 12 bits need there.', detail: '6.02 × 12 + 1.76\u00a0dB = 74\u00a0dB.' },
+            { step: 'Try order 3.', detail: 'For 0.5\u00a0dB at 5\u00a0kHz, (5\u00a0kHz ÷ fc)<sup>6</sup> is 10<sup>0.05</sup> − 1 = 0.122, so the corner has to be at 7.1\u00a0kHz or higher. For 74\u00a0dB at 95\u00a0kHz, (95\u00a0kHz ÷ fc)<sup>6</sup> is 10<sup>7.4</sup> − 1, so it has to be at 5.55\u00a0kHz or lower. No corner meets both.' },
+            { step: 'Try order 4.', detail: 'Now the corner can be anywhere from 6.51\u00a0kHz to 11.2\u00a0kHz. 8\u00a0kHz leaves room on both sides.' }
+        ],
+        solution: 'Order 4 with fc = 8\u00a0kHz. The loss is 0.1\u00a0dB at 5\u00a0kHz and 86\u00a0dB at 95\u00a0kHz. <p>In a real filter each part is off by its own amount, and that also changes the shape of the curve. Take two Sallen-Key stages with unity gain, ideal op-amps and 1% resistors. With 5% capacitors the loss at 5\u00a0kHz can reach 0.7\u00a0dB, more than the 0.5\u00a0dB allowed here. With 2% capacitors it stays below 0.4\u00a0dB, so this filter needs them. The loss at 95\u00a0kHz is at least 83.8\u00a0dB in both cases.</p> <p>Stages with a higher gain are more sensitive to their parts, as <a href="#module-2/lesson-3">Lesson 2-3</a> explains.</p> <p>With the corner at 5\u00a0kHz, order 3 already reaches 76.7\u00a0dB at 95\u00a0kHz. But a signal at 5\u00a0kHz then loses 3\u00a0dB, about 29% of its voltage.</p> <p>The calculator in this lesson puts the corner at 1.2 × 5\u00a0kHz = 6\u00a0kHz. With order 4 the signal then loses 0.91\u00a0dB at 5\u00a0kHz, more than this task allows.</p>'
+    });
+})();
+</script>
