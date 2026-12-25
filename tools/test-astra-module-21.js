@@ -5,7 +5,7 @@
 const assert = require('assert'), fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.dirname(__dirname);
 process.chdir(ROOT);                                       // the lesson harness reads assets/ from the working folder
-const { createLessonContext, extractScripts } = require('./validate-schematics');
+const { createLessonContext, extractScripts, unrounded } = require('./validate-schematics');
 const { faults } = require('./test-grid-figures');
 const SYMBOLS = fs.readFileSync(path.join(ROOT, 'assets', 'component-models.js'), 'utf8');
 
@@ -16,7 +16,7 @@ const label = svg => (attr(svg.match(/<svg\b[^>]*>/)[0], 'aria-label') || '').sl
 
 /* Open a lesson: run its scripts and keep every picture it draws. */
 function open(n) {
-    const rel = `lessons/module-21/lesson-${String(n).padStart(2, '0')}.html`, html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    const rel = `lessons/module-21/lesson-${String(n).padStart(2, '0')}.html`, html = unrounded(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
     const { context, document, runQueuedTasks } = createLessonContext(html);
     new vm.Script(SYMBOLS).runInContext(context);          // the shared harness leaves the circuit symbols out
     const seen = new Map();

@@ -64,12 +64,12 @@ class OscilloscopeWidget extends BaseWidget {
                 <div class="c4">
                     <label>V/div</label>
                     <input type="range" class="scope-vdiv" min="-2" max="2" step="0.1" value="0">
-                    <span class="scope-vdiv-label">${AD.fmt(this.vPerDiv)}V</span>
+                    <span class="scope-vdiv-label">${AD.fmtUnit(this.vPerDiv, 'V')}</span>
                 </div>
                 <div class="c4">
                     <label>Time/div</label>
                     <input type="range" class="scope-tdiv" min="-6" max="0" step="0.1" value="-3">
-                    <span class="scope-tdiv-label">${AD.fmt(this.tPerDiv)}s</span>
+                    <span class="scope-tdiv-label">${AD.fmtUnit(this.tPerDiv, 's')}</span>
                 </div>
                 <div class="c4">
                     <label>V Offset</label>
@@ -89,13 +89,13 @@ class OscilloscopeWidget extends BaseWidget {
 
         vdivSlider.addEventListener('input', (e) => {
             this.vPerDiv = Math.pow(10, parseFloat(e.target.value));
-            this.container.querySelector('.scope-vdiv-label').textContent = AD.fmt(this.vPerDiv) + 'V';
+            this.container.querySelector('.scope-vdiv-label').textContent = AD.fmtUnit(this.vPerDiv, 'V');
             this.render();
         });
 
         tdivSlider.addEventListener('input', (e) => {
             this.tPerDiv = Math.pow(10, parseFloat(e.target.value));
-            this.container.querySelector('.scope-tdiv-label').textContent = AD.fmt(this.tPerDiv) + 's';
+            this.container.querySelector('.scope-tdiv-label').textContent = AD.fmtUnit(this.tPerDiv, 's');
             this.dt = (this.tPerDiv * 10) / this.N;
             if (this.updateCallback) this.updateCallback();
             this.render();
@@ -103,7 +103,7 @@ class OscilloscopeWidget extends BaseWidget {
 
         voffSlider.addEventListener('input', (e) => {
             this.vOffset = parseFloat(e.target.value);
-            this.container.querySelector('.scope-voff-label').textContent = AD.fmt(this.vOffset) + 'V';
+            this.container.querySelector('.scope-voff-label').textContent = AD.fmtUnit(this.vOffset, 'V');
             this.render();
         });
 
@@ -395,7 +395,7 @@ class ExerciseWidget extends BaseWidget {
         } else if (o.expected === undefined && o.type === 'numeric' && o.answer !== undefined
                    && o.answer !== null && o.answer !== '' && isFinite(Number(o.answer))) {
             o.expected = Number(o.answer);
-            if (o.solution === undefined) o.solution = o.expected + (o.unit ? ' ' + o.unit : '');
+            if (o.solution === undefined) o.solution = o.expected + (o.unit ? (/^[%°×]$/.test(o.unit) ? '' : ' ') + o.unit : '');
             delete o.answer;
         }
         return o;
@@ -446,7 +446,7 @@ class ExerciseWidget extends BaseWidget {
                 inputHtml += `
                     <label class="exercise-choice">
                         <input type="radio" name="${this.exerciseId}-choice" value="${i}" id="${id}">
-                        <span>${choice.text}</span>
+                        <span>${AD.keepUnits(choice.text)}</span>
                     </label>
                 `;
             });
@@ -469,7 +469,7 @@ class ExerciseWidget extends BaseWidget {
         this.container.innerHTML = `
             <div class="exercise ${state.solved ? 'solved' : ''}${this.type === 'worked' ? ' exercise-worked' : ''}" data-id="${this.exerciseId}">
                 ${this.title ? `<div class="exercise-title">${this.title}</div>` : ''}
-                <div class="exercise-question">${this.question}</div>
+                <div class="exercise-question">${AD.keepUnits(this.question)}</div>
                 ${inputHtml}
                 <div class="exercise-feedback" id="${this.exerciseId}-feedback"></div>
                 <div class="exercise-actions" style="margin-top:10px; display:${actionsVisible}">
@@ -477,9 +477,9 @@ class ExerciseWidget extends BaseWidget {
                     <button class="exercise-solution" style="${this.solution ? '' : 'display:none'}">${solLabel}</button>
                 </div>
                 <div class="exercise-hint-text" id="${this.exerciseId}-hint" style="display:none">
-                    ${hintList}
+                    ${AD.keepUnits(hintList)}
                 </div>
-                <div class="exercise-solution-text" id="${this.exerciseId}-solution" style="display:none"><strong>${this.type === 'worked' ? 'Answer' : 'Solution'}:</strong> ${this.solution}${this.explanation ? `<br><br><em>${this.explanation}</em>` : ''}</div>
+                <div class="exercise-solution-text" id="${this.exerciseId}-solution" style="display:none"><strong>${this.type === 'worked' ? 'Answer' : 'Solution'}:</strong> ${AD.keepUnits(this.solution)}${this.explanation ? `<br><br><em>${AD.keepUnits(this.explanation)}</em>` : ''}</div>
             </div>
         `;
 
@@ -614,7 +614,7 @@ class ChecklistWidget extends BaseWidget {
             html += `
                 <label class="checklist-item">
                     <input type="checkbox" data-key="${item.key}" ${checked ? 'checked' : ''}>
-                    <span>${esc(item.text)}</span>
+                    <span>${AD.keepUnits(esc(item.text))}</span>
                 </label>
             `;
         });
@@ -938,7 +938,7 @@ class CircuitExerciseWidget extends BaseWidget {
                 inputHtml += `
                     <label class="exercise-choice">
                         <input type="radio" name="${this.exerciseId}-choice" value="${i}" id="${id}">
-                        <span>${choice.text}</span>
+                        <span>${AD.keepUnits(choice.text)}</span>
                     </label>
                 `;
             });

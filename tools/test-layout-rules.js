@@ -106,7 +106,7 @@ check('20-02 calculator', () => {
 // --- Stackup figure --------------------------------------------------------
 check('10-03 trace width', () => {
     const src = read(lesson('10', '03'));
-    const mils = number(/>~(\d+)mil<\/div>\s*<div[^>]*>Trace Width/.exec(src)[1]);
+    const mils = number(/>~(\d+)(?:\s|&nbsp;)mil<\/div>\s*<div[^>]*>Trace Width/.exec(src)[1]);
     const u = mils * 0.0254 / 0.2, er = 4.2;          // 0.2 mm prepreg, as drawn
     const eff = (er + 1) / 2 + (er - 1) / 2 / Math.sqrt(1 + 12 / u);
     const z0 = 120 * Math.PI / (Math.sqrt(eff) * (u + 1.393 + 0.667 * Math.log(u + 1.444)));

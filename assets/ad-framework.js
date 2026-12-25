@@ -264,7 +264,7 @@ const AD = (() => {
     // The number as the lesson writes it, or in engineering notation.
     function usedText(el, v) {
         const written = [el.defaultValue, el.getAttribute('min'), el.getAttribute('max')].find(s => s && parseNumValue(s) === v);
-        return written || fmt(v).replace(/\.?0+(?=\D*$)/, '');
+        return written || fmt(v);
     }
 
     // A short note behind the box and its unit. It goes away when the box is right again.
@@ -287,23 +287,23 @@ const AD = (() => {
         return Math.max(a, Math.min(b, x));
     }
 
-    function fmt(x, digits = 3) {
-        if (!isFinite(x)) return '—';
-        const a = Math.abs(x);
-        if (a === 0) return '0';
+    const PREFIXES = [[1e12, 'T'], [1e9, 'G'], [1e6, 'M'], [1e3, 'k'], [1, ''], [1e-3, 'm'], [1e-6, 'µ'], [1e-9, 'n'], [1e-12, 'p'], [1e-15, 'f']];
 
-        // Choose appropriate suffix
-        if (a >= 1e12) return (x / 1e12).toFixed(digits) + 'T';
-        if (a >= 1e9) return (x / 1e9).toFixed(digits) + 'G';
-        if (a >= 1e6) return (x / 1e6).toFixed(digits) + 'M';
-        if (a >= 1e3) return (x / 1e3).toFixed(digits) + 'k';
-        if (a >= 1) return x.toFixed(digits);
-        if (a >= 1e-3) return (x * 1e3).toFixed(digits) + 'm';
-        if (a >= 1e-6) return (x * 1e6).toFixed(digits) + 'µ';
-        if (a >= 1e-9) return (x * 1e9).toFixed(digits) + 'n';
-        if (a >= 1e-12) return (x * 1e12).toFixed(digits) + 'p';
-        if (a >= 1e-15) return (x * 1e15).toFixed(digits) + 'f';
-        return x.toExponential(digits);
+    // A number and its prefix. Four digits are enough for a reading: 1.592 k, 10 k, 384.6 µ.
+    // Pass decimals only where numbers side by side need the same ones, such as 10.000 M and 10.004 M.
+    function fmtParts(x, decimals) {
+        if (!isFinite(x)) return ['—', ''];
+        if (x === 0) return ['0', ''];
+        x *= 1 + 1e-12; // Float error may put 21.875 a hair below the half. It still rounds up.
+        const short = v => decimals === undefined ? String(Number(v.toPrecision(4))) : v.toFixed(decimals);
+        let at = PREFIXES.findIndex(([size]) => Math.abs(x) >= size);
+        // Rounding can reach the next prefix: 999.96 Hz is 1 kHz.
+        if (at > 0 && Math.abs(short(x / PREFIXES[at][0])) >= 1000) at--;
+        return at < 0 ? [decimals === undefined ? Number(x.toPrecision(4)).toExponential() : x.toExponential(decimals), ''] : [short(x / PREFIXES[at][0]), PREFIXES[at][1]];
+    }
+
+    function fmt(x, decimals) {
+        return fmtParts(x, decimals).join('');
     }
 
     /**
@@ -319,15 +319,20 @@ const AD = (() => {
         return Math.round(x).toLocaleString('en-US');
     }
 
-    function fmtUnit(x, unit, digits = 3) {
-        return fmt(x, digits) + unit;
+    // "1.592 kHz". The space does not break, so the unit stays on the line of its number.
+    function fmtUnit(x, unit, decimals) {
+        const [number, prefix] = fmtParts(x, decimals);
+        return number === '—' || !unit ? number + prefix : number + '\u00a0' + prefix + unit;
     }
 
+    // Keeps the unit on the line of its number in a text written with plain spaces. Tags stay as they are.
+    const BEFORE_UNIT = /(<[^>]*>)|(\d) (?=(?:[GMTkmµμnpf]?(?:V|A|W|Ω|Hz|F|H|s|S|J|T|C|N|Pa|K|m|g|VA|Wh|Ah|eV|bps|SPS)(?:pp|p|rms|RMS)?|dB[a-zA-Z]{0,2}|°[CF]|ppm|bits?|min|h|rpm|mil)(?![A-Za-z]))/g;
+    const keepUnits = html => String(html).replace(BEFORE_UNIT, (all, tag, digit) => tag || digit + '\u00a0');
+
     // Backwards-compatible helper used by many lessons.
-    // Signature: formatValue(value, unit, digits?)
-    function formatValue(x, unit = '', digits = 3) {
-        if (unit === undefined || unit === null) unit = '';
-        return unit ? fmtUnit(x, unit, digits) : fmt(x, digits);
+    // Signature: formatValue(value, unit, decimals?)
+    function formatValue(x, unit, decimals) {
+        return fmtUnit(x, unit || '', decimals);
     }
 
     // ===== VALIDATION =====
@@ -1229,8 +1234,8 @@ const AD = (() => {
         ctx.save();
         ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
         ctx.font = '12px ui-sans-serif, system-ui, sans-serif';
-        let info = `${fmt(actualVPerDiv, 2)}${yUnit}/div`;
-        if (tPerDiv) info += `  ${fmt(tPerDiv, 2)}s/div`;
+        let info = fmtUnit(actualVPerDiv, yUnit + '/div');
+        if (tPerDiv) info += '  ' + fmtUnit(tPerDiv, 's/div');
         if (doAutoScale || vPerDiv === 'auto') info += ' [AUTO]';
         ctx.fillText(info, 10, 18);
         if (label) ctx.fillText(label, 10, 36);
@@ -1388,8 +1393,8 @@ const AD = (() => {
         ctx.save();
         ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
         ctx.font = '12px ui-sans-serif, system-ui, sans-serif';
-        let info = `${fmt(actualVPerDiv, 2)}${yUnit}/div`;
-        if (tPerDiv) info += `  ${fmt(tPerDiv, 2)}s/div`;
+        let info = fmtUnit(actualVPerDiv, yUnit + '/div');
+        if (tPerDiv) info += '  ' + fmtUnit(tPerDiv, 's/div');
         if (doAutoScale || vPerDiv === 'auto') info += ' [AUTO]';
         // A dark outline round every letter, so a trace passing behind does not cut the words.
         ctx.strokeStyle = 'rgba(13, 17, 23, 0.9)';
@@ -1485,8 +1490,8 @@ const AD = (() => {
         ctx.save();
         ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
         ctx.font = '12px ui-sans-serif, system-ui, sans-serif';
-        ctx.fillText(`${fmt(fMin)}Hz - ${fmt(fMax)}Hz`, 10, 18);
-        ctx.fillText(`${magMin}dB to ${magMax}dB`, 10, 36);
+        ctx.fillText(`${fmtUnit(fMin, 'Hz')} to ${fmtUnit(fMax, 'Hz')}`, 10, 18);
+        ctx.fillText(`${magMin} dB to ${magMax} dB`, 10, 36);
         if (label) ctx.fillText(label, 10, 54);
         ctx.restore();
     }
@@ -1568,7 +1573,7 @@ const AD = (() => {
         ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
         ctx.font = '12px ui-sans-serif, system-ui, sans-serif';
         if (label) ctx.fillText(label, 10, 18);
-        ctx.fillText(`${fmt(fMin, 2)} - ${fmt(fMax, 2)} Hz`, 10, 36);
+        ctx.fillText(`${fmtUnit(fMin, 'Hz')} to ${fmtUnit(fMax, 'Hz')}`, 10, 36);
         ctx.restore();
     }
 
@@ -1685,6 +1690,7 @@ const AD = (() => {
         fmt,
         fmtInt,
         fmtUnit,
+        keepUnits,
         formatValue,
 
         // Validation

@@ -2,7 +2,7 @@
 const assert=require('assert'), fs=require('fs'), vm=require('vm');
 const {createLessonContext,extractScripts}=require('./validate-schematics');
 const html=fs.readFileSync('lessons/module-07/lesson-11.html','utf8');
-assert(html.includes('mos-soa') && !html.includes('100µs'));
+assert(html.includes('mos-soa') && !/100(?:\s|&nbsp;)?µs/.test(html));
 assert(html.includes('13.7 / 16.5') && html.includes('17.1 / 22.2'));
 const {context,document}=createLessonContext(html);
 const el=id=>document.getElementById('mos-'+id);

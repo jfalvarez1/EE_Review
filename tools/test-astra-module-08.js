@@ -5,7 +5,7 @@
 const assert = require('assert'), fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.dirname(__dirname);
 process.chdir(ROOT);                                       // the lesson harness reads assets/ from the working folder
-const { createLessonContext, extractScripts } = require('./validate-schematics');
+const { createLessonContext, extractScripts, unrounded } = require('./validate-schematics');
 const { faults } = require('./test-grid-figures');
 const SYMBOLS = fs.readFileSync(path.join(ROOT, 'assets', 'component-models.js'), 'utf8');
 
@@ -16,7 +16,7 @@ const label = svg => (attr(svg.match(/<svg\b[^>]*>/)[0], 'aria-label') || '').sl
 
 /* Run each lesson and collect every distinct redraw. */
 function open(n) {
-    const rel = `lessons/module-08/lesson-${String(n).padStart(2, '0')}.html`, html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    const rel = `lessons/module-08/lesson-${String(n).padStart(2, '0')}.html`, html = unrounded(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
     const { context, document, runQueuedTasks } = createLessonContext(html);
     new vm.Script(SYMBOLS).runInContext(context);          // the shared harness leaves the circuit symbols out
     const seen = new Map();
@@ -204,7 +204,7 @@ for(let n=1;n<=10;n++) {
                 close(high.vout-dc.vout,-OP.VT*Math.LN10,.0001,'one-decade change');
             }
             set('log-pos',100);set('log-comp','1');const corrected=text('out');set('log-temp',85);
-            assert.equal(text('out'),corrected);set('log-comp','0');assert.notEqual(text('out'),corrected);break;
+            close(number(text('out')),number(corrected),1e-9,'compensated output at 85 °C');set('log-comp','0');assert.notEqual(text('out'),corrected);break;
         case 5:
             set('sh-cap',200);set('sh-ron',50);close(number(text('acquire')),92.103,.01,'settling');
             assert.match(html,/0\.01%/);

@@ -253,7 +253,7 @@
         const bottom = Math.min(0, ...samples), top = Math.max(0, ...samples);
         const X = x => 64 + 214 * (x - lo) / (hi - lo);
         const Y = y => 150 - 108 * (y - bottom) / (top - bottom);
-        const number = value => value.toFixed(decimals).replace('-', '−');
+        const number = value => String(Number((Math.abs(value) >= 1000 ? Math.round(value) : Number((value * (1 + 1e-12)).toPrecision(4))).toFixed(decimals))).replace('-', '−');
         const curve = poly(samples.map((y, i) => [64 + 214 * i / 120, Y(y)]), { color: INK.wire, width: 2.5 });
         const ticks = [...new Set([top, 0, bottom])].map(y => {
             // If zero nearly coincides with a limit, keep the line but omit its label.
@@ -263,7 +263,7 @@
         });
         function show() {
             const x = +input.value, y = evaluate(x);
-            const answer = number(y) + ' ' + unit;
+            const answer = number(y) + (/^[%°]$/.test(unit) ? '' : ' ') + unit;
             document.getElementById(id + '-x-val').textContent = String(x);
             output.textContent = answer;
             host.innerHTML = svg(304, 202, axis + ' at ' + x + ' gives ' + answer,

@@ -262,7 +262,7 @@ tests[4] = () => {
     L.set('surge-dvdt', 3000); assert.match(L.text('peak-letthrough'), /extrapolat/i, '22-4 past 1 kV/µs the sheet gives no point, and the page does not say so');
 
     // Words that were wrong or had no source.
-    assert.doesNotMatch(L.html, /1ns rise|1 ns rise/, '22-4 contact discharge rises in 0.8 ns, not 1 ns');
+    assert.doesNotMatch(L.html, /1(?:\s|&nbsp;)?ns rise|1 ns rise/, '22-4 contact discharge rises in 0.8 ns, not 1 ns');
     assert.doesNotMatch(L.html, /70 kA|100 kA|Spark Gap|2\.5:1|1\.4:1/, '22-4 the selection table still has figures with no source');
     assert.doesNotMatch(L.html, /fixed attenuation/, '22-4 the text still describes the old model');
     for (const word of ['SLVA711', '2036', 'MOV-20D', 'SMBJ36', 'Clamping voltage is quoted']) assert(L.html.includes(word), `22-4 "${word}" is missing`);
@@ -449,7 +449,7 @@ tests[3] = () => {
 
     // --- data-sheet figures, worked answers and sources
     [/744231091/, /370 mA/, /7442335900/, /8 GHz/, /7442335600/, /10 GHz/, /744233121/, /4\.5 GHz/].forEach(r => assert.match(L.html, r, '22-3 the table of real parts lacks ' + r));
-    assert.doesNotMatch(L.html, /500 mA \(USB power delivery\)|1-10 kΩ @ 1MHz|30-60Ω @ 5GHz/, '22-3 an unsourced requirement is still in the page');
+    assert.doesNotMatch(L.html, /500 mA \(USB power delivery\)|1-10 kΩ @ 1(?:\s|&nbsp;)?MHz|30-60(?:\s|&nbsp;)?Ω @ 5(?:\s|&nbsp;)?GHz/, '22-3 an unsourced requirement is still in the page');
     assert.match(L.html, /16\.9 dB/, '22-3 exercise 2: 600 ohm between 50 and 50 ohm is 20 log 7 = 16.9 dB');
     assert.match(L.html, /9\.5 dB/, '22-3 exercise 2: the same choke in a 300 ohm loop gives 20 log 3 = 9.5 dB');
     assert.match(L.html, /159 mA/, '22-3 exercise 4: 0.4 T x 50 mm / (mu0 x 5000 x 20 turns) = 159 mA of unbalanced current');

@@ -177,7 +177,7 @@ const CURRICULUM = {
                 {
                     id: 9,
                     title: 'Voltage-to-Current Converters',
-                    description: 'V-to-I for 4-20mA loops and LED drivers',
+                    description: 'V-to-I for 4-20 mA loops and LED drivers',
                     topics: ['Grounded vs floating load', 'Transconductance', 'Current loop immunity', 'Howland current source']
                 },
                 {
@@ -364,7 +364,7 @@ const CURRICULUM = {
                     id: 1,
                     title: 'BJT as Voltage-Controlled Current Source',
                     description: 'Ebers-Moll model, gm, re, temperature effects',
-                    topics: ['IC vs VBE exponential curve', 'gm = IC/VT = 40×IC(mA)', 're = 25/IC(mA)', 'VBE drift: -2.1mV/°C']
+                    topics: ['IC vs VBE exponential curve', 'gm = IC/VT = 40×IC(mA)', 're = 25/IC(mA)', 'VBE drift: -2.1 mV/°C']
                 },
                 {
                     id: 2,
@@ -478,7 +478,7 @@ const CURRICULUM = {
                     id: 20,
                     title: 'BJT in Bandgap References',
                     description: 'PTAT + CTAT for stable voltage reference',
-                    topics: ['ΔVBE generation', '1.2V reference', 'Temperature coefficient', 'Curvature correction']
+                    topics: ['ΔVBE generation', '1.2 V reference', 'Temperature coefficient', 'Curvature correction']
                 },
                 {
                     id: 21,
@@ -573,7 +573,7 @@ const CURRICULUM = {
                 {
                     id: 36,
                     title: 'Choosing a Transistor from a Datasheet',
-                    description: 'Picking a part rather than recognising one - worked through until the answer is "use a MOSFET"',
+                    description: 'Picking a part rather than recognizing one - worked through until the answer is "use a MOSFET"',
                     topics: ['Beta: 3:1 guaranteed, a hump over current, +0.5%/degC', 'Design for beta-min AND for beta = infinity', 'BVCEO binds; BVEBO is the one that gets violated', 'Forced beta, and why datasheets use 10', 'Tj = Ta + Pd*RthJA, and why the front-page PD is a fiction', 'SOA and second breakdown in linear mode']
                 },
                 {
@@ -586,7 +586,7 @@ const CURRICULUM = {
                     id: 38,
                     title: 'BJT Design Case Studies',
                     description: 'Real-world designs analyzed step by step',
-                    topics: ['20V 5ns amplifier', 'Audio power amp', 'Precision current source', 'RF LNA design']
+                    topics: ['20 V 5 ns amplifier', 'Audio power amp', 'Precision current source', 'RF LNA design']
                 },
                 {
                     id: 39,
@@ -880,7 +880,7 @@ const CURRICULUM = {
                     id: 2,
                     title: 'Bandgap Voltage References',
                     description: 'PTAT + CTAT combination',
-                    topics: ['VBE tempco', 'ΔVBE PTAT', '1.2V reference', 'Curvature compensation']
+                    topics: ['VBE tempco', 'ΔVBE PTAT', '1.2 V reference', 'Curvature compensation']
                 },
                 {
                     id: 3,
@@ -1542,7 +1542,7 @@ const CURRICULUM = {
                     id: 3,
                     title: 'Protection Circuits',
                     description: 'Over-voltage, under-voltage, over-current and thermal cut-offs',
-                    topics: ['Protection FET pairs', 'Trip thresholds', 'Recovery behaviour', 'Redundancy']
+                    topics: ['Protection FET pairs', 'Trip thresholds', 'Recovery behavior', 'Redundancy']
                 },
                 {
                     id: 4,
@@ -1554,7 +1554,7 @@ const CURRICULUM = {
                     id: 5,
                     title: 'Battery Chemistry Selection',
                     description: 'Li-ion, LiFePO4, NiMH, lead-acid and what each is for',
-                    topics: ['Energy vs power density', 'Cycle life', 'Temperature behaviour', 'Safety by chemistry']
+                    topics: ['Energy vs power density', 'Cycle life', 'Temperature behavior', 'Safety by chemistry']
                 },
                 {
                     id: 6,
@@ -1798,20 +1798,20 @@ const CURRICULUM = {
                 },
                 {
                     id: 2,
-                    title: 'Automotive 12V Sensor (EMC Hardened)',
+                    title: 'Automotive 12 V Sensor (EMC Hardened)',
                     description: 'Load dump, cold crank, ISO 7637-2',
                     topics: ['TVS selection', 'Wide-range buck', 'Temperature derating', 'EMC filtering']
                 },
                 {
                     id: 3,
                     title: 'Precision Temperature Measurement (RTD)',
-                    description: 'PT100 interface, 0.1°C accuracy',
+                    description: 'PT100 interface, 0.1 °C accuracy',
                     topics: ['Excitation current', '4-wire sensing', 'INA gain', 'Error budget']
                 },
                 {
                     id: 4,
                     title: 'Audio DAC Output Stage',
-                    description: 'I2S to line-level, >100dB SNR',
+                    description: 'I2S to line-level, >100 dB SNR',
                     topics: ['Differential to SE', 'Output coupling', 'Op-amp selection', 'Supply filtering']
                 },
                 {
@@ -1862,12 +1862,12 @@ const CURRICULUM = {
                     id: 1,
                     title: 'Logic Level Fundamentals',
                     description: 'HC, HCT, LVC, threshold voltages',
-                    topics: ['VIH, VIL, VOH, VOL', 'CMOS vs TTL thresholds', '3.3V/5V compatibility', 'Noise margin']
+                    topics: ['VIH, VIL, VOH, VOL', 'CMOS vs TTL thresholds', '3.3 V/5 V compatibility', 'Noise margin']
                 },
                 {
                     id: 2,
                     title: 'Level Shifter Circuits',
-                    description: '3.3V ↔ 5V conversion methods',
+                    description: '3.3 V ↔ 5 V conversion methods',
                     topics: ['Resistor divider', 'MOSFET bidirectional', 'Dedicated ICs', 'HCT for step-up']
                 },
                 {
@@ -1984,7 +1984,7 @@ const CURRICULUM = {
                     id: 9,
                     title: 'LVDS High-Speed Signaling',
                     description: 'Low-voltage differential signaling for high-speed data',
-                    topics: ['3.5mA current mode', '100Ω termination', 'Common-mode range', 'EMI advantages']
+                    topics: ['3.5 mA current mode', '100 Ω termination', 'Common-mode range', 'EMI advantages']
                 },
                 {
                     id: 10,
@@ -2188,7 +2188,7 @@ const CURRICULUM = {
                     id: 4,
                     title: 'Industrial Sensor Interface',
                     description: 'Robust sensor conditioning for factory environments',
-                    topics: ['4-20mA loop', 'Isolation requirements', 'EMC protection', 'Long cable runs']
+                    topics: ['4-20 mA loop', 'Isolation requirements', 'EMC protection', 'Long cable runs']
                 },
                 {
                     id: 5,
@@ -2354,7 +2354,7 @@ const CURRICULUM = {
                 {
                     id: 5,
                     title: 'Laptop Power Architecture',
-                    description: 'Multi-rail power system: 19V input, sequencing, efficiency',
+                    description: 'Multi-rail power system: 19 V input, sequencing, efficiency',
                     topics: ['System voltage selection', 'Buck converter cascade', 'Power sequencing', 'Thermal management']
                 },
                 {
@@ -2395,15 +2395,15 @@ const CURRICULUM = {
                 },
                 {
                     id: 12,
-                    title: 'Industrial 4-20mA Current Loop',
+                    title: 'Industrial 4-20 mA Current Loop',
                     description: 'Robust process control signaling',
                     topics: ['Loop power budget', '2-wire transmitter', 'HART protocol', 'Intrinsic safety']
                 },
                 {
                     id: 13,
-                    title: 'Automotive 48V Mild Hybrid',
-                    description: 'Dual-voltage 48V/12V architecture',
-                    topics: ['LV 148 standard', 'DC-DC converter', 'BSG inverter', '48V battery pack']
+                    title: 'Automotive 48 V Mild Hybrid',
+                    description: 'Dual-voltage 48 V/12 V architecture',
+                    topics: ['LV 148 standard', 'DC-DC converter', 'BSG inverter', '48 V battery pack']
                 },
                 {
                     id: 14,
@@ -2511,7 +2511,7 @@ const CURRICULUM = {
                 },
                 {
                     id: 5,
-                    title: 'Industrial 4-20mA Loop Design',
+                    title: 'Industrial 4-20 mA Loop Design',
                     description: 'Current loop transmitters and receivers for industrial sensing',
                     topics: ['Loop topology and power budget', '2-wire vs 4-wire transmitters', 'Receiver with sense resistor', 'Loop protection and isolation']
                 },
@@ -2935,7 +2935,7 @@ const CURRICULUM = {
         {
             id: 30,
             title: 'Signal and Power Integrity',
-            description: 'Loss, multi-level signalling, error correction, equalisation, loss budgets and the power network up to the die',
+            description: 'Loss, multi-level signaling, error correction, equalization, loss budgets and the power network up to the die',
             lessons: [
                 {
                     id: 1,
@@ -2957,7 +2957,7 @@ const CURRICULUM = {
                 },
                 {
                     id: 4,
-                    title: 'Equalisation: Opening a Closed Eye',
+                    title: 'Equalization: Opening a Closed Eye',
                     description: 'Three circuits that undo the line, one step at a time, and what each one costs',
                     topics: ['Transmit filter (FFE)', 'Peaking stage (CTLE)', 'Decision feedback (DFE)', 'Error bursts and noise']
                 },
@@ -3872,7 +3872,7 @@ const Router = {
                 <details class="path-why">
                     <summary>Why this order, and not the traditional one</summary>
                     <p>Two semesters cover Electronics I and II as those courses are actually
-                    taught; the other two go past them, into the design judgement, real parts
+                    taught; the other two go past them, into the design judgment, real parts
                     and bench work a first pass never has room for.</p>
                     <p>A standard Electronics I opens on semiconductor physics and spends weeks
                     inside the device before you build anything. Here the ideal op-amp comes

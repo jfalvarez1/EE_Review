@@ -34,7 +34,7 @@ const close = (got, want, tol, what) => assert(Math.abs(got - want) <= tol, `${w
 /* Run each lesson and collect every distinct redraw. */
 function open(n) {
     const rel = `lessons/module-27/lesson-${String(n).padStart(2, '0')}.html`, html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-    const { context, document, runQueuedTasks } = createLessonContext(html);
+    const { context, document, runQueuedTasks } = createLessonContext(html, { exact: true });
     new vm.Script(SYMBOLS).runInContext(context);          // the shared harness leaves the circuit symbols out
     const seen = new Map();
     let setting = 'as opened';
@@ -97,7 +97,7 @@ const checks = [
     "ideal lossless lines",
     "asymmetrical duty",
     "grounded return",
-    "zero synchronising slope",
+    "zero synchronizing slope",
     "−1.2 Hz/s",
     "these delays occur in sequence",
     "Uniform reactance",

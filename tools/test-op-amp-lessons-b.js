@@ -203,7 +203,7 @@ const at100k = lines.map(p => at(p, 1e5)).sort((a, b) => a - b);
 
 check(() => {
 // Only a follower puts dVOS at its output unchanged.
-const ex = /question: "([^"]*PSRR = 80dB[^"]*)",[\s\S]*?answer: ([\d.]+)/.exec(l6.html);
+const ex = /question: "([^"]*PSRR = 80(?:\s|&nbsp;)?dB[^"]*)",[\s\S]*?answer: ([\d.]+)/.exec(l6.html);
 assert(ex && /follower/.test(ex[1]), '1-6 exercise 1 must say the op-amp is a follower');
 close(+ex[2], 100e3 / Math.pow(10, 80 / 20), 0.01, '1-6 exercise 1, µV');
 });
@@ -226,7 +226,7 @@ check(() => {
 const p6 = plain(/problem-num">6<\/span>([\s\S]*?)<\/details>/.exec(l7.html)[1]);
 const supply = said(p6, /on a ([\d.]+) V supply/, '1-7 P6 supply');
 const vpp = said(p6, /on a ([\d.]+) V peak-to-peak sine/, '1-7 P6 amplitude');
-const centre = said(p6, /sine centred at ([\d.]+) V/, '1-7 P6 centre');
+const centre = said(p6, /sine centered at ([\d.]+) V/, '1-7 P6 centre');
 assert.match(p6, /unity-gain follower/, '1-7 P6: the stage must be a follower, so the output equals the input');
 assert(centre - vpp / 2 > 0 && centre + vpp / 2 < supply, '1-7 P6: the output must fit inside the supply');
 const S = said(p6, /a ([\d.]+) mV step/, '1-7 P6 step') * 1e-3, h = said(p6, /handover sits at ([\d.]+) V/, '1-7 P6 handover');
@@ -356,8 +356,8 @@ const l10 = load('10'), cells = (html, name) => {
 check(() => {
 // Apex PA10U Rev Y: GBW 4 MHz typ, slew rate 3 V/µs typ, 5 A peak, supply to ±45 V (PA10A ±50 V).
 const [iout, bw, slew, note] = cells(l10.html, 'PA10');
-assert.strictEqual(iout, '±5A peak', '1-10 PA10 output current');
-assert.strictEqual(bw, '4MHz', '1-10 PA10 gain-bandwidth');
+assert.strictEqual(iout, '±5 A peak', '1-10 PA10 output current');
+assert.strictEqual(bw, '4 MHz', '1-10 PA10 gain-bandwidth');
 assert.strictEqual(slew, '3 V/µs', '1-10 PA10 slew rate');
 assert(/±45 ?V/.test(note) && !/175/.test(note), `1-10 PA10 supply: ${note}`);
 });
@@ -366,8 +366,8 @@ check(() => {
 // TI SNOSC25D: ±14 V typ, ±12 V min at ±15 V into 10 kΩ, the same distance from both rails.
 const [lo, hi] = cells(l10.html, 'Traditional BJT');
 const typ = 15 - 14, worst = 15 - 12;
-assert.strictEqual(lo, `V− + ${typ}V typ (${worst}V worst)`, '1-10 LM741 low swing');
-assert.strictEqual(hi, `V+ − ${typ}V typ (${worst}V worst)`, '1-10 LM741 high swing');
+assert.strictEqual(lo, `V− + ${typ} V typ (${worst} V worst)`, '1-10 LM741 low swing');
+assert.strictEqual(hi, `V+ − ${typ} V typ (${worst} V worst)`, '1-10 LM741 high swing');
 });
 
 check(() => {

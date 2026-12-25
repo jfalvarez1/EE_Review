@@ -35,9 +35,9 @@ function render(n) {
         assert.equal(num('sens-g1-val'),g);
         assert.equal(num('sens-noise-val'),n);
         assert.equal(num('sens-gtot'),81.92);
-        assert(Math.abs(num('sens-g2')-81.92/g)<0.0001);
-        assert(Math.abs(num('sens-rti')-n*Math.sqrt(1000)/1000)<0.0001);
-        assert(Math.abs(num('sens-out-noise')-n*Math.sqrt(1000)*.08192)<.001);
+        assert.equal(num('sens-g2'),+(81.92/g).toPrecision(4));
+        assert.equal(num('sens-rti'),+(n*Math.sqrt(1000)/1000).toPrecision(4));
+        assert.equal(num('sens-out-noise'),+(n*Math.sqrt(1000)*.08192).toPrecision(4));
         assert.equal(graph()===start,g===10&&n===10);
         assert.equal(el('sensor-chain-canvas').innerHTML.includes('Attenuation'),g>81.92);
     }

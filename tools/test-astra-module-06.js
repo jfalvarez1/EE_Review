@@ -80,7 +80,7 @@ has(pass,[[121,104],[84,104],[84,200],[121,200]]);
 has(pass,[[191,104],[228,104],[228,200],[191,200]]);
 assert.equal(get(23,'High-side P').parts.find(p=>p.key==='pmos').rotate,180);
 assert(lesson(23).includes('gate must be at 14 V'));
-assert(!/500ns|Every MOSFET has/.test(lesson(23)));
+assert(!/500(?:\s|&nbsp;)?ns|Every MOSFET has/.test(lesson(23)));
 // Both legacy renderers use this geometry. The arrow marks the bulk,
 // so its direction must reverse with both channel type and mirroring.
 const svgSource=fs.readFileSync(path.join(__dirname,'../assets/schematic-svg.js'),'utf8');
@@ -243,8 +243,8 @@ console.log('PASS - MOSFET pins, common gate, SOA panels, switch references and 
     }
     // L3a and L3b share one MOSFET. Its overdrive and its gm must not be the same number.
     {
-        const k=+/K = ([\d.]+)mA/.exec(bank['M5L1-L3a'].question)[1], v=Math.sqrt(1/k);
-        check.equal(+/K = ([\d.]+)mA/.exec(bank['M5L1-L3b'].question)[1],k);
+        const k=+/K = ([\d.]+) ?mA/.exec(bank['M5L1-L3a'].question)[1], v=Math.sqrt(1/k);
+        check.equal(+/K = ([\d.]+) ?mA/.exec(bank['M5L1-L3b'].question)[1],k);
         grade('M5L1-L3a',1+v,v,1+1/k);
         grade('M5L1-L3b',2*k*v,v,k*v,1/0.026);
     }
@@ -275,7 +275,7 @@ console.log('PASS - MOSFET pins, common gate, SOA panels, switch references and 
     // The experiments share one bench, so each has to undo the one before it.
     check.match(words,/Raise the source terminal of M1\. Set VDS back to 5 V\./);
     check.match(words,/Take out the 0\.5 V source and ground the source of M1 again\./);
-    for(const wrong of [/goes BELOW the source/,/tens of thousands/,/Nothing else about its shape changes/,/ceiling on the gain of every/,/1000A/,/virtually infinite/,/250 µA and say so in a footnote/])
+    for(const wrong of [/goes BELOW the source/,/tens of thousands/,/Nothing else about its shape changes/,/ceiling on the gain of every/,/1000(?:\s|&nbsp;)?A/,/virtually infinite/,/250 µA and say so in a footnote/])
         check.doesNotMatch(words,wrong);
     // The VDS source current reads negative in SPICE and in Circuit Toy.
     check.ok(!words.includes('I(VDS)'),'watch the drain current of M1');
@@ -306,7 +306,7 @@ console.log('PASS - MOSFET pins, common gate, SOA panels, switch references and 
         if(v>=100) verify.match(html,/above the supply/);
         else {
             const energy=100*20*(100e-6*20/(100-v))/2;
-            verify(html.includes((energy*1000).toFixed(2)+' mJ'),'integrate triangular avalanche power');
+            verify(html.includes('>'+Number((energy*1000).toPrecision(4))+'\u00a0mJ<'),'integrate triangular avalanche power');
         }
     }
     console.log('Module 06 verified',panels.size,'rendered panels');

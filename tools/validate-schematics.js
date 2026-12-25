@@ -515,7 +515,7 @@ function isSchematicBlock(code) {
   return /AD\.Schematic|SchematicSVG|Schematic\.create|new\s+SchematicSVG/.test(code);
 }
 
-function createLessonContext(html) {
+function createLessonContext(html, { exact = false } = {}) {
   const document = new DocumentStub();
   const localStorage = createLocalStorage();
   const AD = {};
@@ -603,7 +603,7 @@ function createLessonContext(html) {
   const schematicPath = path.join(process.cwd(), 'assets', 'schematic-svg.js');
   const schematicCode = fs.readFileSync(schematicPath, 'utf8');
   new vm.Script(schematicCode, { filename: schematicPath }).runInContext(context);
-  for (const lib of ['coupled-vr-model.js', 'rf-matching.js', 'practical-schematics.js', 'pdn-layout-model.js', 'link-power-model.js', 'grid-line-model.js', 'grid-art.js']) new vm.Script(fs.readFileSync(path.join(process.cwd(), 'assets', lib), 'utf8')).runInContext(context);
+  for (const lib of ['coupled-vr-model.js', 'rf-matching.js', 'practical-schematics.js', 'pdn-layout-model.js', 'link-power-model.js', 'grid-line-model.js', 'grid-art.js']) { const code = fs.readFileSync(path.join(process.cwd(), 'assets', lib), 'utf8'); new vm.Script(exact && lib === 'grid-art.js' ? exactCharts(code) : code).runInContext(context); }
 
   const curriculumPath = path.join(process.cwd(), 'assets', 'curriculum.js');
   if (fs.existsSync(curriculumPath)) {
@@ -901,5 +901,12 @@ function main() {
 }
 
 // Reuse the actual renderer and its DOM harness in focused regression gates.
-module.exports = { applyControlDefaults, createLessonContext, extractScripts };
+// 76 lessons print their values with this helper: four digits, or six where two close values stand beside their difference.
+// A test that calculates such a value again reads it unrounded, so rounding on the page never hides a wrong formula.
+// The prediction charts of grid-art.js print four digits too, and whole numbers from 1000 up. With { exact: true } a lesson gets them with all their decimals.
+const SHOW = "const show = (id, x, unit, digits = 4) => put(id, Number((Math.abs(x) < 1e-9 ? 0 : x * (1 + 1e-12)).toPrecision(digits)) + (/^[%°]$/.test(unit) ? '' : '\\u00a0') + unit);";
+const unrounded = html => html.replace(SHOW, "const show = (id, x, unit) => put(id, x + (/^[%°]$/.test(unit) ? '' : ' ') + unit);");
+const CHART_ROUNDING = "String(Number((Math.abs(value) >= 1000 ? Math.round(value) : Number((value * (1 + 1e-12)).toPrecision(4))).toFixed(decimals)))";
+function exactCharts(source) { if (source.split(CHART_ROUNDING).length !== 2) throw new Error('grid-art.js: the rounding of the prediction charts has changed'); return source.replace(CHART_ROUNDING, 'value.toFixed(decimals)'); }
+module.exports = { applyControlDefaults, createLessonContext, extractScripts, unrounded, SHOW };
 if (require.main === module) main();

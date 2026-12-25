@@ -332,8 +332,8 @@ console.log('PASS - LDO, buck, boost and flyback connections, scope traces, limi
     const page=n=>render('lessons/module-13/lesson-'+String(n).padStart(2,'0')+'.html',s=>s,true);
     const pfc=page(8), hs=page(12);
     const field=(page,id)=>page.document.getElementById(id);
-    const readPfc=()=>field(pfc,'pfc-results').innerHTML;
-    const readHs=()=>field(hs,'hotswap-results').innerHTML;
+    const readPfc=()=>field(pfc,'pfc-results').innerHTML.replace(/\u00a0/g,' ');
+    const readHs=()=>field(hs,'hotswap-results').innerHTML.replace(/\u00a0/g,' ');
     const bb=page(5), sr=page(6);
     field(bb,'bb-vin-min').value='3.4';
     bb.context.calculateBuckBoost();
@@ -354,7 +354,7 @@ console.log('PASS - LDO, buck, boost and flyback connections, scope traces, limi
     assert.match(readPfc(),/line crossings[\s\S]*37\.4%/);
     field(pfc,'pfc-ripple').value='30';
     pfc.context.calculatePFC();
-    assert(readPfc().includes('198.944µF') && readPfc().includes('285.714µF'));
+    assert(readPfc().includes('198.9 µF') && readPfc().includes('285.7 µF'));
     assert(readPfc().includes('1.60 A') && readPfc().includes('0.97 A'));
     // Independent time-domain quadrature of i^2 during the switch on-time.
     for(const vac of [90,115,180,230,264]){
@@ -376,13 +376,13 @@ console.log('PASS - LDO, buck, boost and flyback connections, scope traces, limi
     field(pfc,'pfc-vac').value='0';
     pfc.context.calculatePFC();
     assert.match(field(pfc,'pfc-results').textContent,/positive/);
-    assert.match(readHs(),/16\.000ms/);
-    assert.match(readHs(),/1\.152J/);
+    assert.match(readHs(),/16 ms/);
+    assert.match(readHs(),/1\.152 J/);
     assert.match(readHs(),/one device for the full pulse/i);
     field(hs,'hs-ilimit').value='0.5';
     hs.context.calculateHotSwap();
-    assert.match(readHs(),/96\.000ms/);
-    assert.match(readHs(),/1\.152J/);
+    assert.match(readHs(),/96 ms/);
+    assert.match(readHs(),/1\.152 J/);
     assert.match(readHs(),/Target missed/);
     field(hs,'hs-ilimit').value='-1';
     hs.context.calculateHotSwap();

@@ -440,7 +440,7 @@
         function wrap(t,width,size=13,bold=500) {
             const lines = [];
             let line = '';
-            for (const word of t.trim().split(/\s+/)) {
+            for (const word of win.AD.keepUnits(t.trim()).split(/[ \t\n]+/)) {
                 const test = line ? line+' '+word : word;
                 if (measure(test,size,bold)<=width) { line=test; continue; }
                 if (line) lines.push(line);
@@ -576,7 +576,7 @@
             series(w<460?190:255,paths.sort((a,b)=>Number(!!b.dashed)-Number(!!a.dashed)));
             const fmt=(v,u)=>win.AD.fmtUnit(v,u);
             keyRows([{t:fmt(span,a.unit)+'/div',c:cyan},{t:a.dt?fmt(duration,'s')+'/div':'Three cycles',c:green},
-                ...(a.offset?[{t:'Centre '+fmt(a.offset,a.unit)}]:[]),{t:a.label,c:muted}]);
+                ...(a.offset?[{t:'Center '+fmt(a.offset,a.unit)}]:[]),{t:a.label,c:muted}]);
         }
         // Map the source plot rectangle onto the available column. Axis
         // positions follow the same transform as the series. Tick labels are
@@ -881,7 +881,7 @@
             const power=(x,f,n)=>.95-.9/(1+(10**(10*x-1)/f)**(2*n));
             names('Noise weighting · '+fmt(fc,'Hz')+' · order '+order,'100 kHz, one pole · dashed');
             series(158,[curve(green,x=>power(x,1e5,1),true),curve(cyan,x=>power(x,fc,order))]);
-            keyRows([{t:'0.1 Hz to 1 GHz · one decade per division. Half power is on the centre line. A shared Butterworth filter changes integrated noise, leaving the source fractions alone.'}]);
+            keyRows([{t:'0.1 Hz to 1 GHz · one decade per division. Half power is on the center line. A shared Butterworth filter changes integrated noise, leaving the source fractions alone.'}]);
             break;
         }
         case '11-1-gbw-canvas': {
@@ -1031,7 +1031,7 @@
             cards([['Sense → integrate','For positive discharge current, charge removed in Ah = Σ I × Δt in hours. Reverse the sign when charging.'],
                 ['Integrate → state of charge','Subtract removed Ah divided by usable full capacity in Ah from the starting charge fraction.'],
                 ['Correct → report','Use a rested voltage estimate or a confirmed full or empty event to correct drift. Loaded voltage alone is uncertain.'],
-                ['Track usable capacity','Temperature, discharge rate and ageing affect how much charge the pack can deliver.']]);
+                ['Track usable capacity','Temperature, discharge rate and aging affect how much charge the pack can deliver.']]);
             break;
         case '15-6-smbus-canvas':
             keyRows([{t:'System Management Bus · example with a shared logic supply'}]);
@@ -1354,7 +1354,7 @@
         }
         case '12-13-opamp-canvas':
             chart({labels:s.labels.map(l=>{
-                if(!/^[\d.]+Hz$/.test(l.t))return l;
+                if(!/^[\d.]+\s?Hz$/.test(l.t))return l;
                 const freq=10**parseFloat(l.t);
                 return {...l,t:freq>=1e9?freq/1e9+'G':freq>=1e6?freq/1e6+'M':freq>=1e3?freq/1e3+'k':String(freq)};
             })});
@@ -1445,7 +1445,7 @@
             names('Hold capacitor','2.5 V target','Acquisition time');
             series(192,[{...charge(sample('sh-ron')*sample('sh-chold')*1e-12),c:muted,dashed:true},
                 charge(tau),curve(green,()=>y(2.5),true),{points:[[acq/scale,0],[acq/scale,1]],c:amber}]);
-            names(fmt(scale,'s')+' across','Dashed grey · initial RC','Time constant '+fmt(tau,'s'));
+            names(fmt(scale,'s')+' across','Dashed gray · initial RC','Time constant '+fmt(tau,'s'));
             break;
         }
         case '19-11-gd-canvas': {
@@ -1474,7 +1474,7 @@
                 curve(green,x=>.5-.5*Math.SQRT2*i*Math.cos(theta(x)-p)/ir)]);
             names('Power ±'+fmt(scale,'W'),'Average '+fmt(average,'W'));
             series(145,[curve(cyan,x=>.5-.5*power(x)/scale),curve(green,()=>.5-.5*average/scale,true)]);
-            names('Two cycles · below the centre line power returns to the source.');
+            names('Two cycles · below the center line power returns to the source.');
             break;
         }
         case '5-2-ds-canvas': {

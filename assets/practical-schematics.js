@@ -640,7 +640,7 @@ AD.parallelBoard = function (balanced) {
         route([[110,ret-8],[110,ret+8]],c.warn),
         route([[129,167],[151,167]],'#0b3036',10),
         route([[127,167],[155,167]],c.warn),
-        text(160,237,balanced?'Centre feed · matched returns':'Offset feed · shared return',{bold:true}));
+        text(160,237,balanced?'Center feed · matched returns':'Offset feed · shared return',{bold:true}));
 };
 
 AD.parallelPair = function () {

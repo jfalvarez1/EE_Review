@@ -289,11 +289,11 @@ check(() => {
 check(() => {
     const ex = /id: 'B1-2-6',[\s\S]*?solution: '([^']*)'/.exec(l4);
     const q = /question: '([^']*)'/.exec(ex[0])[1];
-    const out = /delivers a 100Hz, (\d+)Vpk square wave at its output/.exec(q);
-    const amp = /amplifies a 100Hz, (\d+)Vpk square wave at gain=(\d+)/.exec(q);
+    const out = /delivers a 100(?:\s|&nbsp;)?Hz, (\d+) ?Vpk square wave at its output/.exec(q);
+    const amp = /amplifies a 100(?:\s|&nbsp;)?Hz, (\d+) ?Vpk square wave at gain=(\d+)/.exec(q);
     const outPk = out ? +out[1] : amp[1] * amp[2];
     assert(outPk < 15, `1-4 exercise B1-2-6: a ${outPk} V peak output from ±15 V rails`);
-    close(+/(\d+)V step/.exec(ex[1])[1], 2 * outPk, 0, '1-4 exercise B1-2-6: step size');
+    close(+/(\d+) ?V step/.exec(ex[1])[1], 2 * outPk, 0, '1-4 exercise B1-2-6: step size');
 });
 
 // SimCheck. Two identical one-pole stages of gain 10: each GBW/10, together
@@ -315,7 +315,7 @@ check(() => {
     const row = part => [...new RegExp(`<td>${part}</td>([\\s\\S]*?)</tr>`).exec(l4)[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(m => m[1]);
     assert.deepEqual(row('TL072 \\(JFET\\)').slice(0, 3), ['20 V/µs', '5.25 MHz', '1.4 mA'], '1-4 table: TL072');
     assert.equal(row('OPA657')[2], '14 mA', '1-4 table: OPA657 quiescent current');
-    assert.match(l4, /A TL072 has SR = 20V\/µs/, '1-4 exercise: the TL072 slew rate');
+    assert.match(l4, /A TL072 has SR = 20(?:\s|&nbsp;)?V\/µs/, '1-4 exercise: the TL072 slew rate');
 });
 
 // ---------------------------------------------------------------- lesson 12-2
@@ -331,7 +331,7 @@ check(() => {
     const l12 = read('module-12/lesson-02.html');
     const parts = render('lessons/module-12/lesson-02.html', undefined, true).figures.get('noninv-amp-schematic').spec.parts;
     const kilo = name => +/^(\d+) kΩ$/.exec(parts.find(p => p.label === name).value)[1];
-    const expected = +/A non-inverting amplifier uses Rf = 47kΩ and Rg = 10kΩ[\s\S]*?expected: ([\d.]+)/.exec(l12)[1];
+    const expected = +/A non-inverting amplifier uses Rf = 47 ?kΩ and Rg = 10 ?kΩ[\s\S]*?expected: ([\d.]+)/.exec(l12)[1];
     close(1 + kilo('Rf') / kilo('Rg'), expected, 1e-9, '12-2: gain of the drawing against the exercise');
 });
 

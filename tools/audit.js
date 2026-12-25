@@ -148,6 +148,8 @@ const GATING = [
      'no drawn BJT stage demands more voltage than its supply has'],
     ['check-canvas-circuits.js',
      'no NEW circuit drawn on a canvas, where it cannot be verified'],
+    ['check-unit-spaces.js',
+     'values such as 10kΩ beside 10 kΩ, in the text and in what the pages print'],
     ['check-css.js',
      'the phone layout rules a later stylesheet rule can silently undo'],
     ['check-palette.js',

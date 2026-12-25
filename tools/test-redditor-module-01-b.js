@@ -149,7 +149,7 @@ check('1-7 #9 TL07x calculator figures are TI\'s TL07xC rows', () => {
 });
 
 check('1-7 #19 typ is not the median', () => {
-    assert.doesNotMatch(t7, /The median of a characterisation lot/, 'TYP row');
+    assert.doesNotMatch(t7, /The median of a characteri[sz]ation lot/, 'TYP row');
     assert.match(t7, /standard deviation/, 'TYP row: zero-centred parameters use one standard deviation');
     assert.doesNotMatch(t7, /Half the parts are worse/, 'summary box');
     assert.doesNotMatch(t7, /There is no fourth/, 'blank-max box: TI gives a sigma guardband');
@@ -202,7 +202,7 @@ check('1-8 #7 overshoot and peaking for a two-pole loop', () => {
     }
     for (const cl of [1e-9, 10e-9]) {
         const out = run8(cl === 1e-9 ? '1n' : '10n'), want = loop2(10e6, rcPole(50, cl));
-        close(said(out, /overshoot about ([\d.]+) %/, '1-8 calculator overshoot'), want.os, 0.6, `1-8 calculator overshoot at ${cl}`);
+        close(said(out, /overshoot about ([\d.]+)%/, '1-8 calculator overshoot'), want.os, 0.6, `1-8 calculator overshoot at ${cl}`);
         close(said(out, /peaking about ([\d.]+) dB/, '1-8 calculator peaking'), want.pk, 0.06, `1-8 calculator peaking at ${cl}`);
     }
     assert.match(plain(l8.html), /Breaks when/, '1-8: the overshoot mapping says when it breaks');
@@ -233,7 +233,7 @@ check('1-8 #26 a third pole gives a finite gain margin', () => {
 const l9 = load('09'), t9 = plain(l9.html);
 
 check('1-9 #2 hot FET inputs do not beat CMOS', () => {
-    const r = row(l9.html, 'High temperature \\(>85°C\\)');
+    const r = row(l9.html, 'High temperature \\(>85(?:\\s|&nbsp;)?°C\\)');
     assert.doesNotMatch(r.join(' '), /Better leakage performance than CMOS/, 'high-temperature row');
     assert.match(r[0], /CMOS/, 'recommended input at high temperature');
     assert.match(r[1], new RegExp(`${DS.opa134.ib85max} nA`), 'OPA134 at 85 °C');
@@ -283,9 +283,9 @@ const h10 = read('10'), t10 = plain(h10);
 check('1-10 #4 OP27 output swing', () => {
     const r = row(h10, 'Precision BJT'), O = DS.op27;
     const typ = +(15 - O.vomTyp).toFixed(1), worst = 15 - O.vomMin;
-    assert.strictEqual(r[0], `V− + ${typ}V typ (${worst}V worst)`, 'OP27 low swing');
-    assert.strictEqual(r[1], `V+ − ${typ}V typ (${worst}V worst)`, 'OP27 high swing');
-    assert.doesNotMatch(h10, /V− \+ 0\.1V/, 'the old OP27 row');
+    assert.strictEqual(r[0], `V− + ${typ} V typ (${worst} V worst)`, 'OP27 low swing');
+    assert.strictEqual(r[1], `V+ − ${typ} V typ (${worst} V worst)`, 'OP27 high swing');
+    assert.doesNotMatch(h10, /V− \+ 0\.1(?:\s|&nbsp;)?V/, 'the old OP27 row');
 });
 
 check('1-10 #8 thermal shutdown is a power-part feature', () => {
@@ -329,7 +329,7 @@ check('1-10 #29 rail-to-rail swing depends on load', () => {
 
 check('1-10 #31 BUF634A replaces BUF634', () => {
     const r = row(h10, 'BUF634A');
-    assert.deepStrictEqual(r.slice(0, 3), ['±250mA', '210MHz', '3750 V/µs'], 'BUF634A row (SBOS948F)');
+    assert.deepStrictEqual(r.slice(0, 3), ['±250 mA', '210 MHz', '3750 V/µs'], 'BUF634A row (SBOS948F)');
 });
 
 // ---------------------------------------------------------------- lesson 1-11
@@ -339,7 +339,7 @@ check('1-11 #18 the gain formula needs matched resistors', () => {
     const leak = Math.max(...corners(4, 0.01, e => Math.abs(fda({ Rg1: 1e3 * e(0), Rf1: 2e3 * e(1), Rg2: 1e3 * e(2), Rf2: 2e3 * e(3), vinA: 0, vinB: 0, vocm: 1.5 }).vod)));
     close(said(t11, /up to (\d+) mV for 1 k\/2 k/, '1-11 VOCM leak'), leak * 1e3, 0.5, 'VOCM leak into VOD with 1 % resistors, mV');
     // Input-referred CMRR at gain 2: worst-case VOD from 1 V of input common mode.
-    for (const [t, re] of [[0.01, /CMRR falls to about (\d+) dB/], [0.001, /0\.1 % parts give about (\d+) dB/]]) {
+    for (const [t, re] of [[0.01, /CMRR falls to about (\d+) dB/], [0.001, /0\.1% parts give about (\d+) dB/]]) {
         const cm = Math.max(...corners(4, t, e => Math.abs(fda({ Rg1: 1e3 * e(0), Rf1: 2e3 * e(1), Rg2: 1e3 * e(2), Rf2: 2e3 * e(3), vinA: 1, vinB: 1, vocm: 0 }).vod)));
         close(said(t11, re, `1-11 CMRR at ${t * 100} %`), 20 * Math.log10(2 / cm), 0.6, `CMRR with ${t * 100} % resistors, dB`);
     }
@@ -375,7 +375,7 @@ check('1-12 #1 the rectifier limit is the zero-crossing jump', () => {
         close(said(out, /full-power bandwidth[^:]*: ([\d.]+) kHz/i, '1-12 FPBW'), fpbw, fpbw * 0.005, `${type}: FPBW, kHz`);
         close(said(out, /jump at each zero crossing: ([\d.]+) V/, '1-12 jump'), jump, 0.01, `${type}: output jump, V`);
         close(said(out, /Dead time per crossing: ([\d.]+) µs/, '1-12 dead time'), jump / sr, 0.002, `${type}: dead time, µs`);
-        close(said(out, /1 % of each period: ([\d.]+) kHz/, '1-12 1 % frequency'), 0.01 * sr * 1e6 / (crossings * jump) / 1e3, 0.06, `${type}: 1 % frequency, kHz`);
+        close(said(out, /1% of each period: ([\d.]+) kHz/, '1-12 1 % frequency'), 0.01 * sr * 1e6 / (crossings * jump) / 1e3, 0.06, `${type}: 1 % frequency, kHz`);
         const f1 = 0.01 * sr * 1e6 / (crossings * jump);
         close(said(out, /dead zone about ([\d.]+) mV/, '1-12 dead zone'), VF * f1 / 10e6 * 1e3, 0.02, `${type}: small-signal dead zone, mV`);
     }
@@ -403,8 +403,8 @@ check('1-12 #11 #12 dead zone divided by loop gain; no decompensated advice', ()
 check('1-12 #33 a rectifier does not measure power', () => {
     assert.doesNotMatch(t12, /Average power calculation/);
     const k = Math.PI / (2 * Math.SQRT2);
-    close(said(t12, /square wave reads (\d+) % high/, '1-12 square'), 100 * (k - 1), 0.5, 'square wave error, %');
-    close(said(t12, /triangle ([\d.]+) % low/, '1-12 triangle'), -100 * (k * 0.5 * Math.sqrt(3) - 1), 0.05, 'triangle error, %');
+    close(said(t12, /square wave reads (\d+)% high/, '1-12 square'), 100 * (k - 1), 0.5, 'square wave error, %');
+    close(said(t12, /triangle ([\d.]+)% low/, '1-12 triangle'), -100 * (k * 0.5 * Math.sqrt(3) - 1), 0.05, 'triangle error, %');
 });
 
 check('1-12 #34 the absolute-value circuit needs matched resistors', () => {
@@ -413,8 +413,8 @@ check('1-12 #34 the absolute-value circuit needs matched resistors', () => {
     // One feedback resistor serves both paths of A2, so it is shared, not two independent ratios.
     const off = Math.max(...halves.map(h => Math.abs(h.P - 1))), offN = Math.max(...halves.map(h => Math.abs(h.N - 1)));
     const box = plain(/<h4>Full-Wave Operation<\/h4>([\s\S]*?)<\/div>/.exec(l12.html)[1]);
-    close(said(box, /positive half can be (\d+) % off/, '1-12 positive half'), 100 * off, 0.5, 'positive-half gain error with 1 % parts, %');
-    close(said(box, /negative half stays within (\d+) %/, '1-12 negative half'), 100 * offN, 0.5, 'negative-half gain error with 1 % parts, %');
+    close(said(box, /positive half can be (\d+)% off/, '1-12 positive half'), 100 * off, 0.5, 'positive-half gain error with 1 % parts, %');
+    close(said(box, /negative half stays within (\d+)%/, '1-12 negative half'), 100 * offN, 0.5, 'negative-half gain error with 1 % parts, %');
 });
 
 // Settled later from a table of Analog Devices datasheet figures with page links (compiled by
@@ -426,7 +426,7 @@ check('1-10 LT1010 slew: 75 V/µs minimum (LT1010 data sheet Rev. E p. 3)', () =
 check('1-11 ADA4930 (Rev. D p. 3) and LTC6362 (Rev. A p. 4) rows', () => {
     const l = read(11);
     const ada = plain(/<td>ADA4930<\/td>([\s\S]*?)<\/tr>/.exec(l)[1]), ltc = plain(/<td>LTC6362<\/td>([\s\S]*?)<\/tr>/.exec(l)[1]);
-    assert(/1\.43 GHz/.test(ada) && /2877 V\/µs/.test(ada) && !/±5V/.test(ada), `ADA4930: ${ada}`);
+    assert(/1\.43 GHz/.test(ada) && /2877 V\/µs/.test(ada) && !/±5(?:\s|&nbsp;)?V/.test(ada), `ADA4930: ${ada}`);
     assert(/34 MHz/.test(ltc) && /45 V\/µs/.test(ltc) && /Last Time Buy/.test(ltc) && !/0\.5 V\/µs/.test(ltc), `LTC6362: ${ltc}`);
 });
 check('1-8 AD8099 slew rate is the G = +10 figure (Rev. F p. 4)', () => {
@@ -438,7 +438,7 @@ check('1-7 OP07 class row names maker, grade and status (OP07 Rev. G p. 3)', () 
 });
 check('1-9 exercise: R_COMP helps a part without internal bias cancellation', () => {
     const l = read('09');
-    assert(!/An OP07 has IB = 2nA/.test(l) && /without internal bias cancellation has IB = 2nA and IOS = 0\.5nA/.test(l));
+    assert(!/An OP07 has IB = 2(?:\s|&nbsp;)?nA/.test(l) && /without internal bias cancellation has IB = 2(?:\s|&nbsp;)?nA and IOS = 0\.5(?:\s|&nbsp;)?nA/.test(l));
 });
 
 if (failed.length) {

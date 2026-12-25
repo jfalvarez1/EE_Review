@@ -16,7 +16,7 @@ const close = (got, want, tol, what) => assert(Math.abs(got - want) <= tol, `${w
 /* Run each lesson and collect every distinct redraw. */
 function open(n) {
     const rel = `lessons/module-25/lesson-${String(n).padStart(2, '0')}.html`, html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-    const { context, document, runQueuedTasks } = createLessonContext(html);
+    const { context, document, runQueuedTasks } = createLessonContext(html, { exact: true });
     new vm.Script(SYMBOLS).runInContext(context);          // the shared harness leaves the circuit symbols out
     const seen = new Map();
     let setting = 'as opened';
@@ -129,7 +129,7 @@ for (let n = 1; n <= reference.length; n++) {
                 assert.strictEqual(number(text(id+'-x-val')), x);
                 const result = text(id+'-answer');
                 close(number(result), f(x), 0.5*10**-places+1e-6, input+' = '+x);
-                assert(result.endsWith(' '+unit));
+                assert(result.endsWith((/^[%°]$/.test(unit)?'':' ')+unit) && !result.endsWith(' %') && !result.endsWith(' °'));
                 const graph = inner(id+'-graph');
                 assert(graph.includes(result) && !/NaN|undefined|Infinity/.test(graph), 'plotted readout');
                 const dot = graph.match(/<circle [^>]*data-mark="answer"[^>]*>/)[0];

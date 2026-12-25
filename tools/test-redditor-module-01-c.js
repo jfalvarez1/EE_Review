@@ -181,7 +181,7 @@ function tia(gbw, rf, cd, cf) {
         const hits = [...text.matchAll(/AD8099/g)];
         assert(hits.length, 'AD8099 still named');
         for (const h of hits) present(text.slice(h.index, h.index + 160), /not unity-gain stable/, `AD8099 without its gain limit: "${text.slice(h.index, h.index + 80)}"`);
-        absent(src, /A2: AD8099 \(GBW = 3\.8GHz\)/);
+        absent(src, /A2: AD8099 \(GBW = 3\.8(?:\s|&nbsp;)?GHz\)/);
     });
 
     section('1-14 #14/#36 buffer adds no speed; A2 with gain', () => {
@@ -198,7 +198,7 @@ function tia(gbw, rf, cd, cf) {
         absent(src, /are divided by A1's open-loop gain/);
         // A1: GBW 1 MHz, A0 1e5 -> |A1| = 100 at 10 kHz; noise gain 11 -> loop gain 9.1.
         present(text, new RegExp(`about ${Math.round(100 / 11)} at 10 kHz`), 'loop gain at 10 kHz');
-        const ex = find(list, /VOS = 3mV/, 'exercise 1');
+        const ex = find(list, /VOS = 3(?:\s|&nbsp;)?mV/, 'exercise 1');
         present(ex.question, /referred to the input/);
         close(ex.answer, 3e-3 / 1e5 * 1e9, 0.5, 'exercise 1');
         const page = render(file(14));
@@ -211,7 +211,7 @@ function tia(gbw, rf, cd, cf) {
     });
 
     section('1-14 #33 margin, not a minimum', () => {
-        const ex = find(list, /A1 has GBW = 1MHz/, 'exercise 2');
+        const ex = find(list, /A1 has GBW = 1(?:\s|&nbsp;)?MHz/, 'exercise 2');
         absent(ex.question, /stable operation/);
         present(ex.question, /3×/);
         close(ex.answer, 3 * 1e6 / 101 / 1e3, 0.1, 'exercise 2: 3 × GBW1/noise gain');
@@ -235,7 +235,7 @@ function tia(gbw, rf, cd, cf) {
 
     section('1-14 #21 zero placement and lead', () => {
         absent(src, /near A2's dominant pole/);
-        const ex = find(list, /creates a zero at 100kHz|zero at 100 ?kHz/, 'exercise 4');
+        const ex = find(list, /creates a zero at 100(?:\s|&nbsp;)?kHz|zero at 100 ?kHz/, 'exercise 4');
         present(ex.question, /noise gain of 11/);
         absent(ex.options[ex.answer], /90°/);
         present(ex.options[ex.answer], /30°/);
@@ -243,8 +243,8 @@ function tia(gbw, rf, cd, cf) {
 
     section('1-14 #45 OP07', () => {
         // TI SLOS099H: OP07C 60 µV typical; no output-current line.
-        absent(src, /OP07 \(V<sub>OS<\/sub> = 30µV, I<sub>out<\/sub> = 25mA\)/);
-        present(text, /OP07C \(TI\): VOS = 60µV typical/);
+        absent(src, /OP07 \(V<sub>OS<\/sub> = 30(?:\s|&nbsp;)?µV, I<sub>out<\/sub> = 25(?:\s|&nbsp;)?mA\)/);
+        present(text, /OP07C \(TI\): VOS = 60(?:\s|&nbsp;)?µV typical/);
     });
 
     section('1-14 slider: noise gain against the lead C_F can give', () => {
@@ -313,7 +313,7 @@ function tia(gbw, rf, cd, cf) {
         const [g0, x0] = ticks[0], [g1, x1] = ticks[ticks.length - 1];
         for (const [g, x] of ticks) close(x, x0 + (x1 - x0) * Math.log10(g / g0) / Math.log10(g1 / g0), 0.5, `gain ${g} on a log axis`);
         const legend = ops.filter(o => /^fillText\((VFA|CFA)/.test(o)).join(' ');
-        absent(legend, /BW ≈ 200MHz|GBW = 10MHz/);
+        absent(legend, /BW ≈ 200(?:\s|&nbsp;)?MHz|GBW = 10(?:\s|&nbsp;)?MHz/);
         present(legend, /VFA \(200 MHz at G = 1\)/);
         present(legend, /CFA \(200 MHz at G = 1/);
     });
@@ -337,13 +337,13 @@ function tia(gbw, rf, cd, cf) {
     });
 
     section('1-16 #4 photodiode GBW', () => {
-        absent(src, /GBW > 10MHz minimum/);
+        absent(src, /GBW > 10(?:\s|&nbsp;)?MHz minimum/);
         const fp = 1 / (2 * Math.PI * 1e6 * 0.5e-12);
-        present(text, new RegExp(`fp = ${Math.round(fp / 1e3)}kHz`), 'feedback pole');
-        present(text, new RegExp(`≈ ${Math.round((1 + 50 / 0.5) * fp / 1e6)}MHz`), '45° GBW');
+        present(text, new RegExp(`fp = ${Math.round(fp / 1e3)} kHz`), 'feedback pole');
+        present(text, new RegExp(`≈ ${Math.round((1 + 50 / 0.5) * fp / 1e6)} MHz`), '45° GBW');
         const at10 = tia(10e6, 1e6, 50e-12, 0.5e-12);
-        present(text, new RegExp(`${Math.round(at10.pm)}° of margin and peaks about ${Math.round(at10.peakDb)}dB`));
-        const ex = find(exercises(src), /1MΩ transimpedance/, 'exercise 2');
+        present(text, new RegExp(`${Math.round(at10.pm)}° of margin and peaks about ${Math.round(at10.peakDb)} dB`));
+        const ex = find(exercises(src), /1(?:\s|&nbsp;)?MΩ transimpedance/, 'exercise 2');
         present(ex.question, /\(1 \+ CD\/CF\) × fp/);
         close(ex.answer, (1 + 10) / (2 * Math.PI * 1e6 * 1e-12) / 1e6, 0.01, 'exercise 2');
     });
@@ -359,12 +359,12 @@ function tia(gbw, rf, cd, cf) {
         for (let i = 0; i < N; i++) { const f = (i + 0.5) * B / N; sR += (eR / Math.hypot(1, f / fp)) ** 2; sA += (1e-9 * ng(f)) ** 2; }
         present(text, new RegExp(`below about ${Math.round(Math.sqrt(sR / sA))} nV/√Hz`), 'equal-contribution e_n');
         present(text, new RegExp(`below ${Math.floor(eR / ng(1e5) * 1e9)} nV/√Hz`), 'in-band e_n');
-        present(text, new RegExp(`to ${Math.round(ng(1e5))} at 100kHz`), 'noise gain at 100 kHz');
+        present(text, new RegExp(`to ${Math.round(ng(1e5))} at 100 kHz`), 'noise gain at 100 kHz');
     });
 
     section('1-16 #10/#38 technology table', () => {
         const row = name => strip(new RegExp(`<td><strong>${name}</strong></td>([\\s\\S]*?)</tr>`).exec(src)[1]);
-        const range = s => { const m = /([\d.]+)\s*(nA|µA|pA)?\s*[-–]\s*([\d.]+)\s*(nA|µA|pA)/.exec(s); const u = { pA: 1e-12, nA: 1e-9, 'µA': 1e-6 }; return [m[1] * u[m[2] || m[4]], m[3] * u[m[4]]]; };
+        const range = s => { const m = /([\d.]+)\s*(nA|µA|pA)?(?:\s*[-–]\s*| to )([\d.]+)\s*(nA|µA|pA)/.exec(s); const u = { pA: 1e-12, nA: 1e-9, 'µA': 1e-6 }; return [m[1] * u[m[2] || m[4]], m[3] * u[m[4]]]; };
         const noise = s => { const m = /([\d.]+)\s*[-–]\s*([\d.]+) nV\/√Hz/.exec(s); return [+m[1], +m[2]]; };
         const bip = row('Bipolar'), jfet = row('JFET');
         const [ibLo, ibHi] = range(bip), [enLo, enHi] = noise(bip);
@@ -374,14 +374,14 @@ function tia(gbw, rf, cd, cf) {
         const [jLo, jHi] = noise(jfet);
         for (const en of [4, 37]) assert(en >= jLo && en <= jHi, `JFET noise range excludes ${en} (OPA827, TL07xH)`);
         // LF353-N: FET bias current about doubles per 10 °C: 100 pA at 25 °C -> 6.4 nA at 85 °C.
-        present(text, /doubles every 10°C/);
-        present(text, new RegExp(`about ${Math.round(100e-12 * 2 ** 6 * 1e9)}nA at 85°C`));
+        present(text, /doubles every 10(?:\s|&nbsp;)?°C/);
+        present(text, new RegExp(`about ${Math.round(100e-12 * 2 ** 6 * 1e9)} nA at 85(?:\\s|&nbsp;)?°C`));
         present(text, /1\/f corner/);
     });
 
     section('1-16 #11/#12/#42 selector', () => {
         absent(src, /needs rail-to-rail|requires rail-to-rail operation/);
-        absent(src, /GBW &gt;200MHz|GBW >100MHz|GBW > 50MHz/);
+        absent(src, /GBW &gt;200(?:\s|&nbsp;)?MHz|GBW >100(?:\s|&nbsp;)?MHz|GBW > 50(?:\s|&nbsp;)?MHz/);
         const page = render(file(16));
         const opts = { 'supply-type': ['single', 'dual'], 'accuracy-need': ['general', 'precision', 'ultra'], 'speed-need': ['low', 'medium', 'high'], 'source-z': ['low', 'medium', 'high'], 'power-need': ['none', 'moderate', 'low'] };
         let runs = 0, clashes = 0;
@@ -398,7 +398,7 @@ function tia(gbw, rf, cd, cf) {
                 continue;
             }
             const cat = /Recommended Category:\s*(.*?)\s*Key Specs/.exec(out)[1];
-            if (/V_OS < 10µV/.test(out)) present(cat, /zero-drift/i, `${tag}: zero-drift spec without zero-drift category`);
+            if (/V_OS < 10(?:\s|&nbsp;)?µV/.test(out)) present(cat, /zero-drift/i, `${tag}: zero-drift spec without zero-drift category`);
             if (p === 'low') present(cat, /Micro-power/, `${tag}: micro-power lost`);
             if (sp === 'high') present(out, /at your gain/, `${tag}: speed spec must be bandwidth at the working gain`);
             absent(out, /requires rail-to-rail/);
@@ -414,9 +414,9 @@ function tia(gbw, rf, cd, cf) {
         absent(src, /Noise power ∝ 1\/I<sub>Q<\/sub>/);
         present(text, /1\/√I/);
         absent(src, /Chopper\/auto-zero adds precision but limits bandwidth/);
-        present(text, /OPA189: 14MHz/);
+        present(text, /OPA189: 14(?:\s|&nbsp;)?MHz/);
         const ex = find(exercises(src), /chop/, 'exercise 6');
-        absent(ex.options[ex.answer], /Below ~100Hz/);
+        absent(ex.options[ex.answer], /Below ~100(?:\s|&nbsp;)?Hz/);
         present(ex.options[ex.answer], /continuous signal path/);
     });
 
@@ -426,24 +426,24 @@ function tia(gbw, rf, cd, cf) {
         present(text, new RegExp(`${err(0.1).toFixed(1)}% at fc/10`));
         present(text, new RegExp(`${err(1 / 22).toFixed(1)}% at fc/22`));
         const x = Math.sqrt(1 / 0.999 ** 2 - 1);
-        present(text, new RegExp(`about ${Math.round(1e4 * x / 10) * 10}Hz`), '1 MHz part at G = 100');
-        present(text, new RegExp(`10MHz: ${(1e5 * x / 1e3).toFixed(1)}kHz`), '10 MHz part');
-        present(text, new RegExp(`GBW ≥ ${Math.round(1e4 / x * 100 / 1e6)}MHz`), 'GBW for 0.1 % to 10 kHz');
+        present(text, new RegExp(`about ${Math.round(1e4 * x / 10) * 10} Hz`), '1 MHz part at G = 100');
+        present(text, new RegExp(`10 MHz: ${(1e5 * x / 1e3).toFixed(1)} kHz`), '10 MHz part');
+        present(text, new RegExp(`GBW ≥ ${Math.round(1e4 / x * 100 / 1e6)} MHz`), 'GBW for 0.1 % to 10 kHz');
     });
 
     section('1-16 #25/#26/#41 application table', () => {
         const video = strip(/<td><strong>Video distribution<\/strong><\/td>([\s\S]*?)<\/tr>/.exec(src)[1]);
         absent(video, /HD-SDI|1000 V\/µs/);
-        present(video, new RegExp(`≈ ${Math.round(2 * Math.PI * 6e6 * 1 / 1e6)}V/µs`), 'video slew rate');
-        present(video, new RegExp(`about ${Math.round(6 / Math.sqrt(10 ** 0.01 - 1) / 10) * 10}MHz`), 'video bandwidth for 0.1 dB');
+        present(video, new RegExp(`≈ ${Math.round(2 * Math.PI * 6e6 * 1 / 1e6)} V/µs`), 'video slew rate');
+        present(video, new RegExp(`about ${Math.round(6 / Math.sqrt(10 ** 0.01 - 1) / 10) * 10} MHz`), 'video bandwidth for 0.1 dB');
         const pd = strip(/<td><strong>Photodiode TIA<\/strong><\/td>([\s\S]*?)<\/tr>/.exec(src)[1]);
         absent(pd, /C ?load/);
         present(pd, /inverting input/);
         absent(src, /Stable with capacitive load → Check datasheet phase margin/);
         const sar = strip(/<td><strong>SAR ADC driver<\/strong><\/td>([\s\S]*?)<\/tr>/.exec(src)[1]);
-        absent(sar, /0\.01%|50mA/);
+        absent(sar, /0\.01%|50(?:\s|&nbsp;)?mA/);
         present(sar, new RegExp(`${(100 / 65536).toFixed(4)}% at 16 bits`));
-        absent(src, /I<sub>out<\/sub> &gt; 20mA<\/strong> recommended/);
+        absent(src, /I<sub>out<\/sub> &gt; 20(?:\s|&nbsp;)?mA<\/strong> recommended/);
     });
 
     section('1-16 #27 package sizes', () => {
@@ -456,8 +456,8 @@ function tia(gbw, rf, cd, cf) {
 
     section('1-16 #43/#45/#50 sourcing and named parts', () => {
         absent(src, /any of them work/);
-        absent(src, /OP07-class\): V<sub>OS<\/sub>=30µV/);
-        present(text, /OP07C \(TI, typical\): VOS=60µV, drift=0\.5µV\/°C/);
+        absent(src, /OP07-class\): V<sub>OS<\/sub>=30(?:\s|&nbsp;)?µV/);
+        present(text, /OP07C \(TI, typical\): VOS=60(?:\s|&nbsp;)?µV, drift=0\.5(?:\s|&nbsp;)?µV\/°C/);
         absent(src, /\(e\.g\. OP07, chopper\)/);
         present(text, /LM358B, TL072H, LM324B/);
         present(text, /newer version/);

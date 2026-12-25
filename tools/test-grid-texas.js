@@ -525,7 +525,7 @@ if (pages['11']) {
         const runs = marked(real, 'sced', 3), foot = runs[0].y + runs[0].height, mean = runs.reduce((a, b) => a + b.height, 0) / 3;
         close(foot - one(real, 'settled').y1, mean, 0.1, 'settlement price'); assert(new Set(runs.map(b => b.width)).size === 1, 'the runs are not equally long'); checked += 4;
         has(wordsOf(real).join('|'), /\|price\|/); has(t, /base point, the output it is told to make/);
-        has(t, /5 December 2025/, /1 December 2010/, /HB_BUSAVG/, /LZ_WEST/, /same at every bus/, /co-optimising all 24 hours/);
+        has(t, /5 December 2025/, /1 December 2010/, /HB_BUSAVG/, /LZ_WEST/, /same at every bus/, /co-optimizing all 24 hours/);
     });
     run('27-11 scarcity curve', () => {
         const s = p.svg('scarcity'), price = scaleOf(s, 'price-tick', [0, 5000], 'y1'), curve = one(s, 'curve').pts, floor = one(s, 'minimum').x1;
@@ -839,7 +839,7 @@ if (pages['13']) {
     const sized = (svg, name, want, side = 'width') => marked(svg, name, want.length).forEach((b, i, all) => { checked++; close(b[side] / all[0][side], want[i] / want[0], 0.006, `${name} ${i + 1}`); });
     // AEP's Transmission Facts: tower height on flat ground and right-of-way width, in feet.
     const TOWER = { one765: [150, 200], two345: [175, 150], one345: [125, 150] };
-    run('27-13 names spelled out', () => has(t, /three regional transmission organisations \(RTOs\)/, /PJM in the east, the Southwest Power Pool \(SPP\) and ERCOT/, /return on equity \(ROE\)/, /rate base is the value of the property/, /Southwestern Electric Power Company \(SWEPCO\)/,
+    run('27-13 names spelled out', () => has(t, /three regional transmission organizations \(RTOs\)/, /PJM in the east, the Southwest Power Pool \(SPP\) and ERCOT/, /return on equity \(ROE\)/, /rate base is the value of the property/, /Southwestern Electric Power Company \(SWEPCO\)/,
         /counts as two circuit-miles/, /right-of-way, the strip of land/, /Public Utility Commission of Texas \(PUCT\)/, /Corona \(the air at the wire breaking down\)/));
     run('27-13 mileage drawn', () => {
         const s = p.svg('aep-miles'), order = ['765', '500', '345', '230', '161', '138', '115', '69', '46']; sized(s, 'miles', order.map(k => MILES[k]));

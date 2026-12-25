@@ -641,11 +641,11 @@
                 ' could not be read.</strong> ' + (one ? 'It was not compared. Correct it' : 'They were not compared. Correct them') +
                 ' and press Compare again.</div>' : '') +
             '<ul class="sc-diffs">' + bad.map(function (r) {
-                var off = r.want !== 0 ? ((r.got - r.want) / Math.abs(r.want) * 100) : 0;
+                var off = r.want !== 0 ? ((r.got - r.want) / Math.abs(r.want) * 100) : 0, unit = (/^[%°×]$/.test(r.unit) ? '' : ' ') + esc(r.unit);
                 return '<li><strong>' + r.label + '</strong>: you have ' +
-                       r.got + ' ' + esc(r.unit) + ', it should be ' + r.want + ' ' +
-                       esc(r.unit) + (r.want !== 0 ? ' (' + (off > 0 ? '+' : '') + off.toFixed(0) + '%)' :
-                           ' (difference ' + (r.got > 0 ? '+' : '') + r.got + ' ' + esc(r.unit) + ')') +
+                       r.got + unit + ', it should be ' + r.want +
+                       unit + (r.want !== 0 ? ' (' + (off > 0 ? '+' : '') + off.toFixed(0) + '%)' :
+                           ' (difference ' + (r.got > 0 ? '+' : '') + r.got + unit + ')') +
                        (r.why ? '<div class="sc-diff-why">' + r.why + '</div>' : '') +
                        '</li>';
             }).concat(unread.map(function (r) {

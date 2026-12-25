@@ -243,7 +243,7 @@ for (const n of [11, 12, 13, 14, 15]) {
     // Calculator. VOCM = (OUT+ + OUT-)/2 and VOD = OUT+ - OUT-, so OUT+ = VOCM + VOD/2.
     const page = render(file(11));
     const vodPk = 1 * 2e3 / 1e3, vocm = 1.5;
-    const swing = /OUT\+ swing:\s*(-?[\d.]+)V to (-?[\d.]+)V/.exec(shown(page, 'fda-result'));
+    const swing = /OUT\+ swing:\s*(-?[\d.]+)\sV to (-?[\d.]+)\sV/.exec(shown(page, 'fda-result'));
     assert(swing, '1-11 calculator: no OUT+ swing');
     close(+swing[1], vocm - vodPk / 2, 0.005, '1-11 calculator: OUT+ low');
     close(+swing[2], vocm + vodPk / 2, 0.005, '1-11 calculator: OUT+ high');
@@ -256,10 +256,10 @@ for (const n of [11, 12, 13, 14, 15]) {
 
     section(() => {
     // Exercise 2: VOCM = 1.5 V, VOD = ±2 V, so OUT+ runs from 0.5 V to 2.5 V.
-    const ex = /If VOCM = 1\.5V and VOD = ±2V[\s\S]*?options: \[([\s\S]*?)\],\s*answer: (\d+)/.exec(src);
+    const ex = /If VOCM = 1\.5(?:\s|&nbsp;)?V and VOD = ±2(?:\s|&nbsp;)?V[\s\S]*?options: \[([\s\S]*?)\],\s*answer: (\d+)/.exec(src);
     assert(ex, '1-11: exercise 2 not found');
     const options = [...ex[1].matchAll(/"([^"]*)"/g)].map(m => m[1].replace('−', '-'));
-    assert.equal(options[+ex[2]], `${1.5 - 1}V to ${1.5 + 1}V`, '1-11 exercise 2: marked answer');
+    assert.equal(options[+ex[2]], `${1.5 - 1} V to ${1.5 + 1} V`, '1-11 exercise 2: marked answer');
     ok();
     });
 
@@ -268,8 +268,8 @@ for (const n of [11, 12, 13, 14, 15]) {
     // THS4551 (SBOS778D) differential output slew rate 220 V/µs.
     const row = part => strip(new RegExp(`<td>${part}</td>([\\s\\S]*?)</tr>`).exec(src)[1]).split(/(?<=V\/µs|MHz|V)\s+/);
     const ths4131 = strip(/<td>THS4131<\/td>([\s\S]*?)<\/tr>/.exec(src)[1]);
-    assert.match(ths4131, /^215 MHz 51 V\/µs ±2\.5 to ±15V/, '1-11 table: THS4131');
-    assert.match(strip(/<td>THS4551<\/td>([\s\S]*?)<\/tr>/.exec(src)[1]), /^135 MHz 220 V\/µs 2\.7 to 5\.4V/, '1-11 table: THS4551');
+    assert.match(ths4131, /^215 MHz 51 V\/µs ±2\.5 to ±15(?:\s|&nbsp;)?V/, '1-11 table: THS4131');
+    assert.match(strip(/<td>THS4551<\/td>([\s\S]*?)<\/tr>/.exec(src)[1]), /^135 MHz 220 V\/µs 2\.7 to 5\.4(?:\s|&nbsp;)?V/, '1-11 table: THS4551');
     void row;
     ok();
     });
@@ -364,7 +364,7 @@ function modelCircuit(page,n,id) {
     const series = /<li><strong>[^<]*[Ss]eries:<\/strong>([^<]*)<\/li>/.exec(src);
     assert(series && !/LM4040/.test(series[1]), '1-13: the LM4040 is a shunt reference');
     assert.doesNotMatch(src, /2-terminal shunt:<\/strong>[^<]*TL431/, '1-13: the TL431 has three terminals');
-    assert.match(strip(/<td>LM4040-2\.5<\/td>([\s\S]*?)<\/tr>/.exec(src)[1]), /35 µVrms \(10 Hz.10 kHz\)$/, '1-13 table: LM4040 noise');
+    assert.match(strip(/<td>LM4040-2\.5<\/td>([\s\S]*?)<\/tr>/.exec(src)[1]), /35 µVrms \(10 Hz to 10 kHz\)$/, '1-13 table: LM4040 noise');
     ok();
     });
 
@@ -417,7 +417,7 @@ function modelCircuit(page,n,id) {
     const out = shown(page, 'composite-result');
     close(eng(/Closed-loop bandwidth:\s*([-\d.]+\s*[pnµumkMG]?Hz)/.exec(out)[1], 'Hz', '1-14 bandwidth'), gbw1 / noiseGain, 1, '1-14 calculator: closed-loop bandwidth');
     const vos = 25e-6 + 2e-3 / 1e5;
-    close(eng(/Total output offset:\s*([-\d.]+\s*[pnµumkMG]?V)/.exec(out)[1], 'V', '1-14 offset'), vos * noiseGain, 1e-8, '1-14 calculator: output offset');
+    close(eng(/Total output offset:\s*([-\d.]+\s*[pnµumkMG]?V)/.exec(out)[1], 'V', '1-14 offset'), vos * noiseGain, vos * noiseGain * 5e-4, '1-14 calculator: output offset');
     ok();
     });
 
@@ -498,7 +498,7 @@ function modelCircuit(page,n,id) {
 
     section(() => {
     // Exercise 1, worked from its own numbers.
-    const ex1 = /internal capacitance C_T is ([\d.]+) pF\. With RF = ([\d.]+)kΩ[\s\S]*?answer: ([\d.]+),\s*tolerance: ([\d.]+),\s*unit: "MHz"/.exec(src);
+    const ex1 = /internal capacitance C_T is ([\d.]+) pF\. With RF = ([\d.]+) ?kΩ[\s\S]*?answer: ([\d.]+),\s*tolerance: ([\d.]+),\s*unit: "MHz"/.exec(src);
     assert(ex1, '1-15 exercise 1 must give C_T, not a transimpedance in ohms');
     close(+ex1[3], cfaBw(ex1[1] * 1e-12, ex1[2] * 1e3, 1, 0) / 1e6, +ex1[4], '1-15 exercise 1');
     // Exercise 4: from G = 10 to G = 100 with RF = 680 and rin = 50, the bandwidth
@@ -527,7 +527,7 @@ function modelCircuit(page,n,id) {
 
     section(() => {
     // TI SLOS423K: THS3091 305 MHz (G = 2), 6000 V/µs (G = 5), ±5 V to ±16 V.
-    assert.match(strip(/<td>THS3091<\/td>([\s\S]*?)<\/tr>/.exec(src)[1]), /^305 \(G = 2\) 6000 V\/µs ±5 to ±16V/, '1-15 table: THS3091');
+    assert.match(strip(/<td>THS3091<\/td>([\s\S]*?)<\/tr>/.exec(src)[1]), /^305 \(G = 2\) 6000 V\/µs ±5 to ±16(?:\s|&nbsp;)?V/, '1-15 table: THS3091');
     ok();
     });
 }
@@ -540,10 +540,10 @@ function modelCircuit(page,n,id) {
     // Shot noise in = sqrt(2 q IB). The lesson's own bipolar range tops out at
     // IB = 10 µA, which gives at most 1.8 pA/√Hz: 1 nA/√Hz is not a bipolar input.
     const q = 1.602e-19, inMax = Math.sqrt(2 * q * 10e-6) * 1e12;
-    const call = /const n = totalNoise\(([\d.]+), ([\d.]+), r\);\s*\/\/ 1nV/.exec(src);
+    const call = /const n = totalNoise\(([\d.]+), ([\d.]+), r\);\s*\/\/ 1(?:\s|&nbsp;)?nV/.exec(src);
     assert(call, '1-16: bipolar noise curve not found');
     assert(+call[2] <= inMax, `1-16 noise chart: bipolar current noise ${call[2]} pA/√Hz is above the shot-noise limit ${inMax.toFixed(2)}`);
-    assert.match(src, new RegExp(`Bipolar \\(1nV, ${+call[2] >= 1 ? +call[2] + 'pA' : ''}`), '1-16 noise chart: legend');
+    assert.match(src, new RegExp(`Bipolar \\(1 nV, ${+call[2] >= 1 ? +call[2] + ' pA' : ''}`), '1-16 noise chart: legend');
     // The label at 100 kΩ must name the quietest curve there.
     const k = 1.38e-23, T = 300, total = (en, ipA, r) => Math.sqrt(en * en + (ipA * 1e-3 * r) ** 2 + 4 * k * T * r * 1e18);
     const at100k = { Bipolar: total(1, +call[2], 1e5), JFET: total(10, 0.01, 1e5), CMOS: total(25, 0.001, 1e5) };
@@ -555,12 +555,12 @@ function modelCircuit(page,n,id) {
 
     section(() => {
     // Example 3: 12 time constants in 500 ns gives tau = 41.7 ns, f = 1/(2π tau).
-    const f3 = /f<sub>-3dB<\/sub> > ([^≈]*)≈ ([\d.]+) MHz minimum/.exec(src);
+    const f3 = /f<sub>-3(?:\s|&nbsp;)?dB<\/sub> > ([^≈]*)≈ ([\d.]+) MHz minimum/.exec(src);
     close(+f3[2], 1 / (2 * Math.PI * 500e-9 / 12) / 1e6, 0.05, '1-16 example 3: bandwidth');
     // Example 1: the drift limit worked out in Step 3, 5 µV / 90 °C.
-    close(Number(/Requirements: V<sub>OS<\/sub> &lt;5µV, drift &lt;([\d.]+)µV\/°C/.exec(src)[1]), 5 / 90, 0.001, '1-16 example 1: drift requirement');
+    close(Number(/Requirements: V<sub>OS<\/sub> &lt;5(?:\s|&nbsp;)?µV, drift &lt;([\d.]+)(?:\s|&nbsp;)?µV\/°C/.exec(src)[1]), 5 / 90, 0.001, '1-16 example 1: drift requirement');
     // GBW row: bandwidth is GBW over the noise gain (lesson 1-08).
-    assert.doesNotMatch(src, /GBW\/A<sub>CL<\/sub> = your -3dB bandwidth/, '1-16: GBW is divided by the noise gain');
+    assert.doesNotMatch(src, /GBW\/A<sub>CL<\/sub> = your -3(?:\s|&nbsp;)?dB bandwidth/, '1-16: GBW is divided by the noise gain');
     ok();
     });
 

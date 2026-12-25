@@ -255,7 +255,7 @@ attempt('02', () => {
     // Each symbol and each axis is named in the picture where it first appears.
     has('02 ends of the line', models[0], />Vs<[\s\S]*>Vr</, />sending end</, />receiving end</); has('02 profile axis', pics['tl-profile'], />voltage, pu</); has('02 Ferranti', cards(pics['tl-ferranti'])[0], /B is the line's shunt susceptance: Y = jB/);
     has('02 curve axis', pics['tl-curve'], />load the line can carry, × SIL</); has('02 whose figures', t, /squares are figures that American Electric Power \(AEP\), a large US utility, has published for its 345 kV lines/i);
-    has('02 long names', t, /extra-high-voltage \(EHV\) lines, 345 kV and above/, /ACSR \(aluminium conductor, steel-reinforced; kcmil is its size, in thousands of circular mils\)/); has('02 long names', pics['tl-notes'], /Electric Reliability Council of Texas/, /Ampacity, the current a conductor can carry without overheating/);
+    has('02 long names', t, /extra-high-voltage \(EHV\) lines, 345 kV and above/, /ACSR \(aluminum conductor, steel-reinforced; kcmil is its size, in thousands of circular mils\)/); has('02 long names', pics['tl-notes'], /Electric Reliability Council of Texas/, /Ampacity, the current a conductor can carry without overheating/);
     { const of = n => mark(pics['tl-classes'], n).fill; equal('02 key of the bars', [of('key-low'), of('key-high')], [of('low765'), of('high765')]); has('02 key of the bars', pics['tl-classes'], />lowest typical value</, />highest</); }
     gone('02 bare device numbers', pics['tl-diagram'], />52</); equal('02 both red bars are named', words(cards(pics['tl-notes'])[0]).filter(w => w === 'R').length, 2);
     equal('02 shunts in each model', models.slice(0, 3).map(c => symbols(c, 'capacitor')), [0, 2, 3]);
@@ -343,15 +343,15 @@ attempt('15', () => {
         const label = new RegExp(`>${N}</text><text[^>]*>${size} kcmil, (\\d+)/7</text><text[^>]*>([\\d,]+) A<`); figures('15 sizes', pics['cd-sizes'], label, al, M.ampacity(M.CONDUCTORS[name]));
     }
     // What the size and the 26/7 mean. A circular mil is the area of a circle 0.001 in across.
-    figures('15 key to the sizes', pics['cd-sizes'], />1 kcmil \(1,000 circular mils\) = ([\d.]+) mm² of aluminium</, 1000 * Math.PI / 4 * 0.0254 ** 2); has('15 key to the sizes', pics['cd-sizes'], />26\/7 = 26 aluminium strands round 7 of steel</);
-    has('15 full names', plain(pics['cd-families']), /Aluminium conductor, steel-reinforced\./, /all-aluminium conductor/i, /all-aluminium-alloy conductor/i, /Aluminium conductor, steel-supported\./, /Aluminium conductor, composite core/, /aluminium conductor, composite-reinforced/i, /new wire on the old structures/);
+    figures('15 key to the sizes', pics['cd-sizes'], />1 kcmil \(1,000 circular mils\) = ([\d.]+) mm² of aluminum</, 1000 * Math.PI / 4 * 0.0254 ** 2); has('15 key to the sizes', pics['cd-sizes'], />26\/7 = 26 aluminum strands round 7 of steel</);
+    has('15 full names', plain(pics['cd-families']), /Aluminum conductor, steel-reinforced\./, /all-aluminum conductor/i, /all-aluminum-alloy conductor/i, /Aluminum conductor, steel-supported\./, /Aluminum conductor, composite core/, /aluminum conductor, composite-reinforced/i, /new wire on the old structures/);
     equal('15 what each part of the conductor does', words(pics['cd-families']).filter(w => /^carries the/.test(w)), ['carries the tension', 'carries the current', 'carries the tension']);
     has('15 named in the pictures', pics['cd-bundles'], />spacer</); has('15 named in the pictures', cards(pics['cd-notes'])[1], />temperature</); has('15 named in the pictures', cards(pics['cd-field'])[0], /lines are the electric field/, /flat row 28 ft apart/, /an outer phase/);
     has('15 rating conditions in the picture', pics['cd-sizes'], />amps: 40 °C air, 2 ft\/s wind, full sun, 75 °C conductor</); has('15 rating conditions of the chart', t, /conductor is at 75 °C in full sun/);
     equal('15 ACCR has no ring round its core', marked(cards(pics['cd-families'])[3], 'ring').length + (cards(pics['cd-families'])[3].match(/<circle[^>]*r="21\.2"/g) || []).length, 0);
-    has('15 what the amber figures are', words(pics['cd-bundles']).join(' '), /amber: radius of the single conductor it acts like/, /Drake\. Twin, triple and quad: 18 in between neighbours/);
+    has('15 what the amber figures are', words(pics['cd-bundles']).join(' '), /amber: radius of the single conductor it acts like/, /Drake\. Twin, triple and quad: 18 in between neighbors/);
     equal('15 the wires hang from insulators', marked(cards(pics['cd-notes'])[0], 'clamp').length, 2);
-    has('15 terms', t, /GMR is the geometric mean radius of one conductor \(Lesson 17\)/, /The dot is the ampacity at the chosen air temperature/, /ACSR Drake, a common aluminium conductor with a steel core \(next section\)/);
+    has('15 terms', t, /GMR is the geometric mean radius of one conductor \(Lesson 17\)/, /The dot is the ampacity at the chosen air temperature/, /ACSR Drake, a common aluminum conductor with a steel core \(next section\)/);
     // Bundles to scale, 60 units to the foot, and the radius of the single conductor each one acts like.
     for (const [n, d] of [[1, 1.5], [2, 1.5], [3, 1.5], [4, 1.5], [6, 1.25]]) {
         const svg = pics['cd-bundles'], subs = marked(svg, 'sub' + n), req = bundle(n, 1.108 / 24, d); equal(`15 bundle of ${n}`, subs.length, n); drawnAt('15 equivalent radius', mark(svg, 'acts' + n).r / 60, req, 0.0003); figures('15 bundles', svg, new RegExp(`data-mark="inches${n}"[^>]*>([\\d.]+) in<`), 12 * req);

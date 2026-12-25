@@ -204,7 +204,7 @@ const named = (p, id, i, ...words) => { const t = said(picture(p, id, i)).join('
     assert.strictEqual(num(p.run.document.getElementById('oc-pu2').value), 400);
     says(p, /200-400% of full load/, /50% of load current/, /no breaker to wait for/, /0\.1-0\.3 s of safety margin, plus 0\.1 s/,
         /It contains no breaker time/, /Lesson 14/, /even this may trip after an outage/, /25% is hard to reach/, /Instantaneous overcurrent/, /Ground \(residual\) versions/,
-        /outage of 20 minutes or more/, /more than one battery system/, /incorrect settings and relay failures/, /polarising reference/, /about 0\.25-0\.40 s/);
+        /outage of 20 minutes or more/, /more than one battery system/, /incorrect settings and relay failures/, /polarizing reference/, /about 0\.25-0\.40 s/);
 
     // Curves: every point drawn lies on the IEEE C37.112 equation, and the label has the colour of its curve.
     const K = { 'Moderately inverse': [0.0515, 0.114, 0.02], 'Very inverse': [19.61, 0.491, 2], 'Extremely inverse': [28.2, 0.1217, 2] };

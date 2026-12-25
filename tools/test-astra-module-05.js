@@ -32,7 +32,7 @@ function answer(n, clue, calculated, error) {
 }
 answer(1,'Calculate VT at 85',8.617333262e-2*358.15,0.05);
 answer(1,'collector at 4.95 V',(12-4.95)/4.7,0.005);
-answer(1,'0.71V',(12-0.2)/4.7,0.005);
+answer(1,'0.71 V',(12-0.2)/4.7,0.005);
 answer(1,'calibrated model',0.65+0.026*Math.log(1/1.5),0.0005);
 answer(7,'push-pull stage',15-0.65,0.01);
 answer(8,'What Miller capacitance',2*(1+100),0.01);
@@ -42,10 +42,10 @@ const parallel=(a,b)=>1/(1/a+1/b);
 answer(11,'including the bias divider',parallel(23.5,100*parallel(10,1000)),0.05);
 answer(12,'minimum output voltage',0.65+0.2,0.01);
 answer(16,'second-order',20/104*100,0.05);
-answer(22,'10µH',1/(2*Math.PI*Math.sqrt(1e-5*1e-10))/1e6,0.005);
+answer(22,'10 µH',1/(2*Math.PI*Math.sqrt(1e-5*1e-10))/1e6,0.005);
 answer(22,'resonator factor',-100+10*Math.log10(1.01/2501),0.05);
 assert(!lesson(9).includes('regardless of load current'));
-assert(lesson(11).includes('1% compression') && !lesson(11).includes('Linear region: ±52mV'));
+assert(lesson(11).includes('1% compression') && !/Linear region: ±52(?:\s|&nbsp;)?mV/.test(lesson(11)));
 for (const n of [3,15]) {
     const hybrid=run(n).drawings[0];
     assert.equal(hybrid.parts.find(p=>p.key==='vccs').rotate,180);
@@ -89,7 +89,7 @@ for (const d of [match,ecl]) {
 assert(part(ecl,'ground'));
 assert.equal(part(led,'led').rotate,90);
 assert(lesson(37).includes('150 Ω') && lesson(37).includes('1 kΩ'));
-assert(!lesson(37).includes('10kΩ'));
+assert(!/10(?:\s|&nbsp;)?kΩ/.test(lesson(37)));
 assert(lesson(37).includes('10 mA / 1 mA'));
 assert(lesson(34).includes('200 µV'));
 led.exercise((v,t)=>{
@@ -367,7 +367,7 @@ run(17).exercise((v,t)=>{
         grade(id(4),[h.ve+0.2,1.406,1.434],[h.ve+0.6,m.ve-0.2,0.2,0]);
         const five=values(rows(5)), h5=hand(five), m5=model(five);
         grade(id(5),[h5.ve,m5.ve],[h5.ve+0.6,h5.vc,h.ve]);
-        for(const [n,v] of [[1,m.vc.toFixed(1)],[5,m5.ve.toFixed(2)]]) assert(bank[id(n)].solution.includes('simulator gives about '+v+'V'),'Lab '+n+' quotes another value than '+v);
+        for(const [n,v] of [[1,m.vc.toFixed(1)],[5,m5.ve.toFixed(2)]]) assert(bank[id(n)].solution.includes('simulator gives about '+v+' V'),'Lab '+n+' quotes another value than '+v);
         // The collector can rise only until RC carries no current.
         grade('M1L2-3',[3e-3*2.2e3],[15-3e-3*2.2e3]);
     }
@@ -399,7 +399,7 @@ run(17).exercise((v,t)=>{
     page.exercise(v=>{
         const q=drawn.filter(s=>String(s).startsWith('Q: ')).pop();
         const ic=v('ce-ic')/1000, rc=v('ce-vcc')/(2*ic), rx=Math.max(0,rc/v('ce-gain')-0.026/ic);
-        assert.equal(q,'Q: VCE='+(v('ce-vcc')-ic*(rc+rx)).toFixed(1)+'V, IC='+(ic*1000).toFixed(1)+'mA');
+        assert.equal(q,'Q: VCE='+(v('ce-vcc')-ic*(rc+rx)).toFixed(1)+' V, IC='+(ic*1000).toFixed(1)+' mA');
         states++;
     });
     assert(states>=12);

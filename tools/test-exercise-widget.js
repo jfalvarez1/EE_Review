@@ -39,6 +39,8 @@ check('ExerciseWidget.normalise exists', EW && typeof EW.normalise === 'function
 const norm = (EW && EW.normalise) ? EW.normalise : (o) => o;
 
 // 1. Multiple choice written with options + answer index.
+check('an answer in percent stays close to its sign', norm({ type: 'numeric', answer: 0.001, unit: '%' }).solution === '0.001%');
+check('an answer in ohms has a space', norm({ type: 'numeric', answer: 5, unit: 'Ω' }).solution === '5 Ω');
 const mc = norm({ question: 'Q', type: 'multiple-choice', options: ['a', 'b', 'c', 'd'], answer: 2, hint: 'h' });
 check('mc: four choices', Array.isArray(mc.choices) && mc.choices.length === 4, JSON.stringify(mc.choices));
 check('mc: only the answer index is correct',
@@ -166,7 +168,12 @@ for (const mod of fs.readdirSync(lessonsDir).sort()) {
     }
 }
 // The solution box keeps line breaks, so indentation in the code would push "Solution:" to the right.
-sandbox.AD = { getExerciseState: () => ({ solved: false }), checkAnswerText: () => ({ ok: true }) };
+// The page's own helper: a unit stays on the line of its number. Tags, and with them the paths of drawings, stay as they are.
+const keepUnits = new Function(/const BEFORE_UNIT = [^\n]*\n\s*const keepUnits = [^\n]*/.exec(fs.readFileSync(path.join(ROOT, 'assets', 'ad-framework.js'), 'utf8'))[0] + '\nreturn keepUnits;')();
+check('a number keeps its unit', keepUnits('R1 = 4.7 kΩ, 50 mV, 3 dB, 25 °C and 10 µs') === 'R1 = 4.7\u00a0kΩ, 50\u00a0mV, 3\u00a0dB, 25\u00a0°C and 10\u00a0µs');
+check('other words may still move', keepUnits('5 Apples, 3 Values, 2 of 4 parts') === '5 Apples, 3 Values, 2 of 4 parts');
+check('a tag stays as it is', keepUnits('<path d="M 0 0 H 10 V 20"> 5 V') === '<path d="M 0 0 H 10 V 20"> 5\u00a0V');
+sandbox.AD = { getExerciseState: () => ({ solved: false }), checkAnswerText: () => ({ ok: true }), keepUnits };
 for (const name of ['ExerciseWidget', 'CircuitExerciseWidget']) {
     const Widget = sandbox.window[name];
     check(name + ' is exposed', typeof Widget === 'function');
@@ -188,7 +195,7 @@ for (const name of ['ExerciseWidget', 'CircuitExerciseWidget']) {
 {
     const shown = options => { const c = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] }; new EW(c, { id: 'w', question: 'Q', ...options }); return /class="exercise-solution-text"[^>]*>([\s\S]*?)<\/div>/.exec(c.innerHTML)[1]; };
     check('worked: a short answer comes first', /<\/strong> No\. It needs more\./.test(shown({ answer: 'No.', solution: 'It needs more.' })), shown({ answer: 'No.', solution: 'It needs more.' }));
-    check('worked: an answer in the solution is not repeated', /<\/strong> P = 3 V × 2 A = 6 W$/.test(shown({ answer: '6W', solution: 'P = 3 V × 2 A = 6 W' })), shown({ answer: '6W', solution: 'P = 3 V × 2 A = 6 W' }));
+    check('worked: an answer in the solution is not repeated', /<\/strong> P = 3\u00a0V × 2\u00a0A = 6\u00a0W$/.test(shown({ answer: '6W', solution: 'P = 3 V × 2 A = 6 W' })), shown({ answer: '6W', solution: 'P = 3 V × 2 A = 6 W' }));
 }
 
 check('found the lessons that use the wrapper', wrapperLessons >= 10, String(wrapperLessons));

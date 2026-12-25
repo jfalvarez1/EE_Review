@@ -55,7 +55,7 @@
  *      escape direction, so the schematic DRC can route around it. circuit_toy
  *      needs neither - it hit-tests against live geometry instead.
  *   4. Each model carries study metadata (`params`, `equations`, `study`) that
- *      has no analogue in circuit_toy, where the solver *is* the explanation.
+ *      has no counterpart in circuit_toy, where the solver *is* the explanation.
  *
  * COORDINATE CONVENTION
  *   Local pixels, origin at the centre of the component body, +x right,
@@ -423,7 +423,7 @@ const ComponentModels = (() => {
 
     define({
         key: 'capacitor_pol',
-        name: 'Polarised Capacitor',
+        name: 'Polarized Capacitor',
         category: 'Passives',
         refdes: 'C',
         aliases: ['electrolytic', 'tantalum', 'polarized capacitor'],
@@ -460,7 +460,7 @@ const ComponentModels = (() => {
                 'Life doubles for every 10 degC below the rated temperature.'
             ],
             gotchas: [
-                'Reverse bias vents an aluminium electrolytic and can short a tantalum into a fire.',
+                'Reverse bias vents an aluminum electrolytic and can short a tantalum into a fire.',
                 'Tantalums need voltage derating of 2x or more on a low-impedance supply because of surge failures.',
                 'ESR rises sharply at low temperature - a supply stable at 25 degC can oscillate at -20 degC.'
             ]
@@ -591,7 +591,7 @@ const ComponentModels = (() => {
         ],
         params: [
             { key: 'N', label: 'Turns ratio Np:Ns', unit: '', typ: '10:1' },
-            { key: 'Lm', label: 'Magnetising inductance', unit: 'H', typ: '10m' },
+            { key: 'Lm', label: 'Magnetizing inductance', unit: 'H', typ: '10m' },
             { key: 'Llk', label: 'Leakage inductance', unit: 'H', typ: '50u' },
             { key: 'Viso', label: 'Isolation voltage', unit: 'V', typ: '3000' }
         ],
@@ -761,7 +761,7 @@ const ComponentModels = (() => {
             remember: ['NTC falls with temperature; PTC rises, and a switching PTC rises almost vertically at its trip point.'],
             gotchas: [
                 'Self-heating from the measurement current is a real error source - keep dissipation in the microwatts.',
-                'The response is very non-linear; linearise in software or with a parallel resistor.'
+                'The response is very non-linear; linearize in software or with a parallel resistor.'
             ]
         }
     });
@@ -1681,7 +1681,7 @@ const ComponentModels = (() => {
         study: {
             what: 'A MOSFET with a built-in channel: it conducts at VGS = 0 and is turned off by reversing the gate.',
             remember: ['Useful as a constant-current source or a start-up element in an off-line supply.'],
-            gotchas: ['Normally-on behaviour is a hazard in a power path: it conducts before your control circuit has powered up.']
+            gotchas: ['Normally-on behavior is a hazard in a power path: it conducts before your control circuit has powered up.']
         }
     });
 
@@ -2617,7 +2617,7 @@ const ComponentModels = (() => {
         study: {
             what: 'Marks a conductor that continues off the drawing - to the next sheet, the rest of the feeder, or a load not shown.',
             remember: ['A wire that simply stops in white space is ambiguous: it reads as either an error or an invisible connection. A port says which.'],
-            gotchas: ['Ports must be labelled. An unlabelled port is worse than no port, because it implies a connection you have not named.']
+            gotchas: ['Ports must be labeled. An unlabeled port is worse than no port, because it implies a connection you have not named.']
         }
     });
 
@@ -2661,10 +2661,10 @@ const ComponentModels = (() => {
         ],
         params: [
             { key: 'Z', label: 'Feed impedance', unit: 'ohm', typ: '50' },
-            { key: 'f', label: 'Centre frequency', unit: 'Hz', typ: '2.4G' }
+            { key: 'f', label: 'Center frequency', unit: 'Hz', typ: '2.4G' }
         ],
         equations: [
-            { name: 'Quarter-wave length', expr: 'L = 75 / f(MHz) metres', note: 'In free space, before velocity factor' },
+            { name: 'Quarter-wave length', expr: 'L = 75 / f(MHz) meters', note: 'In free space, before velocity factor' },
             { name: 'Return loss', expr: 'RL = -20 log10(|Gamma|); VSWR 2:1 is about -9.5 dB' }
         ],
         study: {
@@ -2757,7 +2757,7 @@ const ComponentModels = (() => {
             ],
             gotchas: [
                 'You cannot parallel transformers of different vector groups or very different impedances - circulating current results.',
-                'Inrush on energisation is several times rated current and is rich in second harmonic; that is exactly what the differential relay uses to restrain.'
+                'Inrush on energization is several times rated current and is rich in second harmonic; that is exactly what the differential relay uses to restrain.'
             ]
         }
     });
@@ -2869,7 +2869,7 @@ const ComponentModels = (() => {
                 'Lead resistance counts twice (out and back) in the burden calculation.'
             ],
             gotchas: [
-                'NEVER open-circuit an energised CT secondary. The core drives the voltage up until something flashes over - it is a lethal hazard.',
+                'NEVER open-circuit an energized CT secondary. The core drives the voltage up until something flashes over - it is a lethal hazard.',
                 'CT saturation during a heavy fault distorts the waveform and can cause a differential relay to misoperate; that is why restraint slopes exist.'
             ]
         }
@@ -3012,7 +3012,7 @@ const ComponentModels = (() => {
             { name: 'Distance zone reach', expr: 'Zone 1 = 80-90% of the line (instantaneous); Zone 2 = 120-150%, ~0.3 s; Zone 3 backup, ~1 s' }
         ],
         study: {
-            what: 'The device that decides a fault has occurred and orders a breaker to trip. Labelled by ANSI device number.',
+            what: 'The device that decides a fault has occurred and orders a breaker to trip. Labeled by ANSI device number.',
             remember: [
                 'Zone 1 is set short (80-90%) deliberately, because CT/PT and line-impedance errors must never let it reach past the remote bus.',
                 'Coordination means the downstream device always operates first, by at least one coordination time interval.'

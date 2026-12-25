@@ -65,7 +65,7 @@ const LEARNING_PATH = (() => {
           blurb: 'Circuits made of several devices — differential pairs, mirrors, multistage ' +
                  'amplifiers — and the feedback theory holding them together.' },
         { id: 4, title: 'Electronics II — beyond',
-          blurb: 'Real design. Noise, matching, precision, power, and the judgement that ' +
+          blurb: 'Real design. Noise, matching, precision, power, and the judgment that ' +
                  'decides which of several correct circuits you actually build.' }
     ];
 
@@ -310,7 +310,7 @@ const LEARNING_PATH = (() => {
                 { ref: [5, 19], title: 'Multistage amplifier design',
                   earns: 'Putting stages together without the interfaces eating the gain.' },
                 { ref: [8, 2], title: 'Bandgap references',
-                  earns: 'Two temperature coefficients cancelled on purpose — the most elegant ' +
+                  earns: 'Two temperature coefficients canceled on purpose — the most elegant ' +
                          'use of everything above.' }
             ]
         },
