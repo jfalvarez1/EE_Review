@@ -3,12 +3,13 @@
 
     <div class="card">
         <h2>Soft Start Circuit Design</h2>
-        <p>Soft start prevents inrush current, reduces stress on components, and ensures controlled power-up. Learn timing design, implementation methods, and integration with power supplies.</p>
+        <p>Soft start lets the output voltage of a power supply rise slowly. That limits the current that charges the output capacitors.</p>
+        <p>It does not limit the current into the input capacitors when you plug the supply in. They charge before the controller starts. To limit that current, put an NTC thermistor or an active inrush limiter at the input. An NTC thermistor is a resistor whose resistance falls as it heats up. The table of methods below lists both.</p>
 
         <div class="kv">
             <div class="box">
-                <div class="k">Inrush Limit</div>
-                <div class="v">Protect input source</div>
+                <div class="k">Charging current</div>
+                <div class="v mono">Cout × Vout / Tss</div>
             </div>
             <div class="box">
                 <div class="k">Output Ramp</div>
@@ -25,7 +26,7 @@
         </div>
 
         <div class="notice">
-            Without soft start, large output capacitors appear as short circuits at power-up, causing massive inrush current. The soft start ramp rate limits dV/dt and thus I = C × dV/dt.
+            Without soft start, an empty output capacitor acts like a short circuit at power-up. The charging current is I = C × dV/dt, so a slower ramp needs less current.
         </div>
     </div>
 
@@ -72,7 +73,7 @@
 
         <div class="kv">
             <div class="box">
-                <div class="k">Peak Inrush (no SS)</div>
+                <div class="k">Peak without soft start</div>
                 <div class="v mono" id="ss-inrush">—</div>
             </div>
             <div class="box">
@@ -80,7 +81,7 @@
                 <div class="v mono" id="ss-icharge">—</div>
             </div>
             <div class="box">
-                <div class="k">Energy Delivered</div>
+                <div class="k">Energy stored in Cout</div>
                 <div class="v mono" id="ss-energy">—</div>
             </div>
             <div class="box">
@@ -88,6 +89,7 @@
                 <div class="v mono" id="ss-status">—</div>
             </div>
         </div>
+        <p>The model has no load. The peak without soft start assumes 0.1&nbsp;Ω in the source and 0.02&nbsp;Ω in the capacitor. It also assumes that the source is connected straight to the capacitor, for example by a load switch. In a buck converter the current limit sets the peak. The inductor alone only slows the rise.</p>
     </div>
 
     <div class="card">
@@ -132,7 +134,7 @@
             </tr>
             <tr>
                 <td>Active Inrush Limiter</td>
-                <td>MOSFET in linear region</td>
+                <td>MOSFET in saturation, holding the current</td>
                 <td>Precise control, fast</td>
                 <td>Complex, MOSFET SOA</td>
             </tr>
@@ -141,10 +143,12 @@
 
     <div class="card">
         <h3>Design Equations</h3>
-        <pre style="color:#4af; background:#111; padding:15px; border-radius:4px; font-size:11px;">
+        <pre class="formulas">
 Inrush Without Soft Start:
     I_inrush = Vout / (ESR + Rsource)
-    Can be 10-100× normal operating current!
+    With 5V, 0.02Ω and 0.1Ω this is 42A.
+    Holds for a source connected straight
+    to the capacitor.
 
 Soft Start Capacitor Sizing:
     Css = Iss × Tss / Vref
@@ -163,12 +167,15 @@ Soft Start Resistor (RC timing):
     Tss ≈ 3 × Rss × Css
     (time to reach ~95% of final value)
 
-Energy Dissipated (series R, initially uncharged capacitor, no load):
+Energy turned into heat (series R, empty capacitor, no load):
     E_dissipated = 0.5 × Cout × Vout²
-    Units are joules; average power also requires a charging interval.
+    E is in joules.
+    Divide it by the charging time
+    for the average power in watts.
 
 Active Soft Start (current limit mode):
-    Tss = Cout × Vout / Ilimit
+    Tss = Cout × Vout / (Ilimit - Iload)
+    For a constant load current below Ilimit.
         </pre>
     </div>
 
@@ -211,8 +218,8 @@ Active Soft Start (current limit mode):
         <p>Before the clamp conducts appreciably, dV(ss)/dt = 10&nbsp;&micro;A/100&nbsp;nF
         = <strong>100&nbsp;V/s</strong>. The averaged stage multiplies this by 12 &times; 0.4,
         giving a commanded 480&nbsp;V/s output ramp. A following 1&nbsp;mF capacitor requires
-        <strong>0.48&nbsp;A of charging current</strong>, in addition to V(out)/5&nbsp;&Omega;
-        the LC startup dynamics can add excursions.</p>
+        <strong>0.48&nbsp;A of charging current</strong>, in addition to V(out)/5&nbsp;&Omega;.
+        L1 and Cout can also ring at the start and add to this.</p>
         <p>The endpoint is not a fixed 0.7&nbsp;V diode drop. This course&rsquo;s simplified
         1N4148 model uses I<sub>S</sub> = 2.52&nbsp;nA, n = 1.752 and V<sub>T</sub> = 25.852&nbsp;mV.
         At 10&nbsp;&micro;A, V<sub>D</sub> = nV<sub>T</sub> ln(1 + I/I<sub>S</sub>) is about
@@ -274,21 +281,27 @@ Active Soft Start (current limit mode):
         const Rsource = 0.1; // 100mΩ source impedance
 
         const I_inrush = Vout / (ESR + Rsource); // Without soft start
-        const I_charge = Cout * Vout / Tss; // With voltage ramp
+        // The current the ramp asks for. Current-limit mode, or a ramp that asks for too much, charges at the limit.
+        const wanted = Cout * Vout / Tss, limited = method === 'current' || wanted > Ilim;
+        const I_charge = limited ? Ilim : wanted, Tfull = Cout * Vout / I_charge;
         const energy = 0.5 * Cout * Vout * Vout;
 
         let status, statusColor;
-        if (I_charge < Ilim) {
+        if (!limited) {
             status = 'OK - Within current limit';
             statusColor = '#4f4';
         } else {
-            status = 'Current limited - Slower startup';
+            // As many digits as it takes to show that the ramp needs more than the limit.
+            let digits = 1; while (Number(wanted.toFixed(digits)) <= Ilim && digits < 9) digits++;
+            const full = (Tfull * 1000).toFixed(1) + ' ms';
+            status = method === 'current' ? 'Charges at the current limit. Full output after ' + full + '. This method does not use the soft start time.' :
+                'This ramp needs ' + wanted.toFixed(digits) + ' A. The limit allows ' + Ilim + ' A, so full output takes ' + full + '.';
             statusColor = '#fa4';
         }
 
-        document.getElementById('ss-inrush').textContent = I_inrush.toFixed(1) + 'A (no SS)';
-        document.getElementById('ss-icharge').textContent = Math.min(I_charge, Ilim).toFixed(2) + 'A';
-        document.getElementById('ss-energy').textContent = (energy * 1000).toFixed(2) + 'mJ';
+        document.getElementById('ss-inrush').textContent = I_inrush.toFixed(1) + 'A';
+        document.getElementById('ss-icharge').textContent = I_charge < 0.1 ? (I_charge * 1000).toFixed(1) + 'mA' : I_charge.toFixed(2) + 'A';
+        document.getElementById('ss-energy').textContent = (energy * 1000).toFixed(energy < 1e-4 ? 3 : 2) + 'mJ';
         document.getElementById('ss-status').innerHTML = '<span style="color:' + statusColor + '">' + status + '</span>';
 
         // Draw waveforms
@@ -313,21 +326,11 @@ Active Soft Start (current limit mode):
         ctx.lineWidth = 2;
         ctx.beginPath();
 
-        const totalTime = Tss * 2;
+        // A duty cycle that rises evenly at a fixed input also gives an even ramp.
+        const totalTime = Math.max(Tss, Tfull) * 2;
         for (let i = 0; i <= plotW; i++) {
             const t = i / plotW * totalTime;
-            let V;
-
-            if (method === 'voltage') {
-                V = t < Tss ? Vout * t / Tss : Vout;
-            } else if (method === 'current') {
-                // Current limited - exponential-ish approach
-                const tau = Cout * Vout / Ilim;
-                V = t < tau ? Ilim * t / Cout : Vout;
-            } else { // duty
-                // Duty cycle ramp - similar to voltage ramp
-                V = t < Tss ? Vout * (1 - Math.exp(-3 * t / Tss)) : Vout;
-            }
+            const V = Math.min(Vout, Vout * t / Tfull);
 
             const y = mT + plotH - (V / (Vout * 1.2)) * plotH;
             if (i === 0) ctx.moveTo(mL + i, y);
@@ -349,7 +352,7 @@ Active Soft Start (current limit mode):
         ctx.fillStyle = '#888';
         ctx.font = '9px monospace';
         ctx.textAlign = 'right';
-        ctx.fillText(Vout + 'V', mL - 5, mT + 10);
+        ctx.fillText(Vout + 'V', mL - 5, mT + plotH - plotH / 1.2 + 3);
         ctx.fillText('0V', mL - 5, mT + plotH);
 
         ctx.fillStyle = TEK.ch1;
@@ -377,16 +380,7 @@ Active Soft Start (current limit mode):
 
         for (let i = 0; i <= plotW; i++) {
             const t = i / plotW * totalTime;
-            let I;
-
-            if (method === 'voltage') {
-                I = t < Tss ? Math.min(I_charge, Ilim) : 0;
-            } else if (method === 'current') {
-                const tau = Cout * Vout / Ilim;
-                I = t < tau ? Ilim : 0;
-            } else {
-                I = t < Tss ? Math.min(I_charge * (1 - t / Tss), Ilim) : 0;
-            }
+            const I = t < Tfull ? I_charge : 0;
 
             const y = mT + plotH - (I / Imax) * plotH;
             if (i === 0) ctx.moveTo(plot2X + i, y);
@@ -399,7 +393,7 @@ Active Soft Start (current limit mode):
         ctx.setLineDash([3, 3]);
         ctx.beginPath();
         ctx.moveTo(plot2X, mT + plotH);
-        ctx.lineTo(plot2X + 5, mT);
+        ctx.lineTo(plot2X + 5, mT + plotH - Math.min(1, I_inrush / Imax) * plotH);
         ctx.lineTo(plot2X + 20, mT + plotH);
         ctx.stroke();
         ctx.setLineDash([]);
@@ -407,18 +401,21 @@ Active Soft Start (current limit mode):
         ctx.fillStyle = '#f44';
         ctx.font = '9px monospace';
         ctx.textAlign = 'left';
-        ctx.fillText(I_inrush.toFixed(0) + 'A spike!', plot2X + 25, mT + 15);
+        ctx.fillText('Without soft start: ' + I_inrush.toFixed(0) + (I_inrush > Imax ? 'A, off the scale' : 'A'), plot2X + 25, mT + 15);
+        ctx.fillStyle = TEK.ch2;
+        ctx.fillText('With soft start', plot2X + plotW / 2 + 10, mT + 35);
 
         // Labels
         ctx.fillStyle = '#888';
         ctx.textAlign = 'right';
-        ctx.fillText(Ilim.toFixed(1) + 'A', plot2X - 5, mT + 10);
+        ctx.fillText(Ilim.toFixed(1) + 'A', plot2X - 5, mT + plotH - Ilim / Imax * plotH + 3);
         ctx.fillText('0A', plot2X - 5, mT + plotH);
 
         // Time labels
         ctx.textAlign = 'center';
-        ctx.fillText('Tss=' + (Tss*1000).toFixed(1) + 'ms', mL + plotW/2, mT + plotH + 15);
-        ctx.fillText('Tss=' + (Tss*1000).toFixed(1) + 'ms', plot2X + plotW/2, mT + plotH + 15);
+        const span = 'Time 0 to ' + (totalTime * 1000).toFixed(1) + 'ms';
+        ctx.fillText(span, mL + plotW/2, mT + plotH + 15);
+        ctx.fillText(span, plot2X + plotW/2, mT + plotH + 15);
 
         // Bottom: Method diagram
         const botY = mT + plotH + 50;
@@ -439,13 +436,13 @@ Active Soft Start (current limit mode):
             voltage: [
                 'Internal reference voltage ramps from 0 to Vref',
                 'Control loop follows reference, output ramps linearly',
-                'Charging current = Cout × Vout / Tss',
+                'Charging current = Cout × Vout / Tss, up to the current limit',
                 'Most common method in modern DC-DC controllers'
             ],
             current: [
                 'Output current is limited during startup',
                 'Capacitor charges at constant current until Vout reached',
-                'Tss = Cout × Vout / Ilimit',
+                'Without a load: Tss = Cout × Vout / Ilimit',
                 'Good for large capacitive loads'
             ],
             duty: [
@@ -513,7 +510,7 @@ Active Soft Start (current limit mode):
         new ExerciseWidget('ss-exercises', {
             exercises: [
                 {
-                    question: '1000µF capacitor, 5V output, 2A current limit. What is minimum soft start time?',
+                    question: 'A supply charges 1000µF to 5V. Its current limit is 2A and there is no load. What is the minimum soft start time?',
                     answer: '2.5ms',
                     solution: 'Tss = C × V / I = 1000µ × 5 / 2 = 2.5ms minimum to stay within current limit.'
                 },
@@ -523,9 +520,9 @@ Active Soft Start (current limit mode):
                     solution: 'Css = Iss × Tss / Vref = 10µ × 10m / 1.25 = 80nF'
                 },
                 {
-                    question: 'Why might you want a faster soft start than minimum required?',
-                    answer: 'System requirements',
-                    solution: 'Power sequencing may require rails to come up in specific order with timing requirements. Fast soft start reduces overall system power-up time. However, faster than needed increases inrush current and component stress.'
+                    question: 'In the first exercise, any soft start longer than 2.5\u00a0ms stays below the current limit. Why might you still not choose 50\u00a0ms?',
+                    answer: 'The next rail may start only when this one is up.',
+                    solution: 'Many systems turn their rails on one after the other. Three rails with 50\u00a0ms each take 150\u00a0ms, and the whole start-up may have a time limit.'
                 }
             ]
         });

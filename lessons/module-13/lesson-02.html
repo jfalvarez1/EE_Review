@@ -17,7 +17,7 @@
         </div>
 
         <div class="notice">
-            The buck converter works by storing energy in an inductor during switch-on and releasing it to the load during switch-off. The LC filter averages the switching waveform.
+            While the high-side (upper) switch is on, the input feeds the load and stores energy in the inductor. While it is off, the inductor feeds the load without the input. The LC filter averages the switching waveform.
         </div>
     </div>
 
@@ -54,6 +54,7 @@
         </div>
         <p id="buck-state" class="results" aria-live="polite"></p>
         <p>The high-side and low-side drives GH and GL alternate. The amber trace is the node between the switches. This ideal step-down example assumes continuous current, with inductance resized to twice the boundary value at each setting.</p>
+        <p>The chart does not show the inductor current. With this inductor it swings by 100% of the load current: at 1&nbsp;A load, from 0.5&nbsp;A to 1.5&nbsp;A. Real designs usually aim for a swing of 20% to 40%. That takes an inductor of 5 to 10 times the boundary value.</p>
         <p>Dashed violet shows the starting waveform. The time window expands at low frequencies to show at least one complete period. The cyan trace shows the rise above the output trough for a 47 µF ideal capacitor. Integrate capacitor current over each switching period. Assume constant load current and small ripple. ESR, switch losses and ringing are omitted. See <a href="https://www.ti.com/lit/an/slva477c/slva477c.pdf" target="_blank" rel="noopener">TI’s buck design guide</a>.</p>
 
         <div class="kv">
@@ -115,7 +116,7 @@
             <tr>
                 <td>Vout/Vin</td>
                 <td>= D (duty cycle)</td>
-                <td>Complex function of L, f, load</td>
+                <td>= 2 / (1 + √(1 + 4K/D²)), with K = 2 × L × f<sub>sw</sub> / R<sub>load</sub>. This is higher than D, and it rises when the load gets lighter.</td>
             </tr>
             <tr>
                 <td>Control loop</td>
@@ -137,7 +138,8 @@
         </div>
 
         <p><strong>Find the peak.</strong> In continuous conduction, the buck inductor carries the load current on average. During the off interval its voltage is −Vout for (1 − D)/fsw. From V = L × ΔI/Δt, the peak-to-peak ripple is ΔIL = Vout × (1 − D)/(L × fsw). The triangular current peaks at Iout + ΔIL/2.</p>
-        <p>The upper switch conducts for fraction D of each cycle. For small ripple its average conduction loss is approximately Iout² × RDS(on) × D. Add switching loss separately.</p>
+        <p><strong>Find the output ripple.</strong> The output capacitor takes the triangular part of the current. That moves the output by ΔVout = ΔIL / (8 × fsw × C) peak to peak. The 8 comes from the triangle. The capacitor charges for half of each period, with ΔIL/4 on average. At the starting values above this gives 1&nbsp;A / (8 × 500&nbsp;kHz × 47&nbsp;µF) = 5.3&nbsp;mV. The series resistance of the capacitor (ESR) adds at most another ESR × ΔIL. This holds in continuous conduction, as long as the ripple is small.</p>
+        <p>The high-side switch conducts for fraction D of each cycle. For small ripple its average conduction loss is approximately Iout² × RDS(on) × D. Add switching loss separately.</p>
 
         <h4>CCM vs DCM Inductor Current Waveforms</h4>
         <div class="ga-figure" id="buck-modes"></div>
@@ -162,7 +164,12 @@
             <tr>
                 <td>Output Cap</td>
                 <td>C, ESR</td>
-                <td>Low ESR for ripple, adequate C for transient</td>
+                <td>C and ESR set the ripple, see the formulas above. C also limits the dip when the load current jumps.</td>
+            </tr>
+            <tr>
+                <td>Input Cap</td>
+                <td>C, RMS current rating</td>
+                <td>The drawing above leaves this capacitor out. It goes from Vin to ground and carries the pulses of the high-side switch, about I<sub>out</sub> × √(D(1 − D)) RMS. For small ripple that is at most half of the load current. Place it right at the two switches.</td>
             </tr>
             <tr>
                 <td>High-Side FET</td>
@@ -296,7 +303,8 @@
         const large=pp>0.1*vo;
         el('scope').innerHTML=large?'':graph;
         print('state',large?'Ripple exceeds the 10% display limit. Check the full switching model.':
-            'Vo ≈ '+vo.toFixed(1)+' V · Ripple ≈ '+Number((pp*1000).toPrecision(4))+' mV peak to peak');
+            'Vo ≈ '+vo.toFixed(1)+' V · Ripple ≈ '+Number((pp*1000).toPrecision(4))+' mV peak to peak'+
+            (d/f<100e-9?' · On-time '+Math.round(d/f*1e9)+' ns. Compare it with the minimum on-time in the data sheet of the controller. If it is shorter, lower fsw.':''));
         return large?null:{d,avg,peak,vds,pp};
     }
     for(const key of ['vin','vout','iout','fsw'])el(key).addEventListener('input',update);

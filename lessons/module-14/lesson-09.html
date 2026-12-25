@@ -3,12 +3,12 @@
 
     <div class="card">
         <h2>Current Limiting Design</h2>
-        <p>Current limiting protects power supplies, loads, and wiring from damage during faults. Learn foldback, constant current, and hiccup mode protection strategies.</p>
+        <p>Current limiting protects power supplies, loads, and wiring from damage during faults.</p>
 
         <div class="kv">
             <div class="box">
                 <div class="k">Constant Current</div>
-                <div class="v">Flat limit at Ilim</div>
+                <div class="v">Flat limit at Ilim, also called brick-wall</div>
             </div>
             <div class="box">
                 <div class="k">Foldback</div>
@@ -19,13 +19,13 @@
                 <div class="v">Retry after timeout</div>
             </div>
             <div class="box">
-                <div class="k">Brick Wall</div>
-                <div class="v">Hard shutdown</div>
+                <div class="k">Latch-off</div>
+                <div class="v">Stays off until you restart it</div>
             </div>
         </div>
 
         <div class="notice">
-            <strong>Design Trade-off:</strong> Constant current is best for load compatibility but causes maximum power dissipation during short. Foldback reduces dissipation but may prevent motor/capacitor loads from starting.
+            A constant-current limit still gives the load its full current during a fault, so motors and large capacitors start. But the regulator gets hottest during a short. Foldback reduces this heat, but a motor or a large capacitor may not start.
         </div>
     </div>
 
@@ -40,7 +40,7 @@
             </div>
             <div class="c3">
                 <label for="cl-vout">Nominal Vout (V)</label>
-                <input type="range" id="cl-vout" min="3" max="24" step="1" value="12">
+                <input type="range" id="cl-vout" min="3" max="14" step="1" value="12">
                 <span id="cl-vout-val" class="mono">12V</span>
             </div>
             <div class="c3">
@@ -65,6 +65,8 @@
                 <span id="cl-foldback-val" class="mono">30%</span>
             </div>
         </div>
+
+        <p>The input is 15&nbsp;V. The regulator is linear, so (15&nbsp;V − Vout) × Iout becomes heat in it. Set the load to 1&nbsp;Ω to go past the limit, and compare the three modes. When hiccup mode limits, the regulator is on for 10% of the time. The powers shown are then averages. <a href="https://www.ti.com/lit/ta/sszta58/sszta58.pdf" target="_blank" rel="noopener">TI SSZTA58</a> compares the brick-wall limit with foldback.</p>
 
         <div class="canvas-wrap">
             <canvas id="cl-canvas" width="980" height="340"></canvas>
@@ -100,7 +102,7 @@
                 <td>Cycle-by-cycle</td>
                 <td>Limit peak current each cycle</td>
                 <td>Fast protection</td>
-                <td>Average may exceed limit</td>
+                <td>In a buck, the output current stops below the limit by half of the inductor ripple</td>
             </tr>
             <tr>
                 <td>Average current</td>
@@ -131,7 +133,7 @@
 
     <div class="card">
         <h3>Design Equations</h3>
-        <pre style="color:#4af; background:#111; padding:15px; border-radius:4px; font-size:11px;">
+        <pre class="formulas">
 Sense Resistor:
     Rs = Vsense / Ilimit
     Power: Ps = Ilimit² × Rs
@@ -142,8 +144,10 @@ Sense Resistor:
 
 RDS(on) Sensing:
     Vsense = Ids × RDS(on)
-    Temperature compensation needed!
-    RDS(on) ≈ RDS(on)_25C × (1 + 0.004×ΔT)
+    RDS(on) can almost double from 25°C to 125°C.
+    The limit then falls to almost half.
+    See the data sheet curve of RDS(on)
+    against junction temperature.
 
 Foldback Characteristic:
     Ilim(V) = Isc + (Inom - Isc) × (V/Vnom)
@@ -152,7 +156,7 @@ Foldback Characteristic:
         Inom = nominal current limit
         Vnom = nominal output voltage
 
-Power Dissipation During Limit:
+Power Dissipation During Limit (linear regulator):
     Constant current: Pdiss = Vin × Ilim (worst at short)
     Foldback: Pdiss = Vin × Isc (much lower)
 
@@ -170,6 +174,8 @@ Hiccup Mode Timing:
         <p class="fig-note">Peak-current trip template for a low-side switch. The drain connects to the converter's switching power stage; this view shows the sensing path only. The shunt's Kelvin return and the comparator reference share ground. The real controller also needs its prescribed filtering, timing and drive circuitry. <a href="https://www.ti.com/lit/ds/symlink/uc3842.pdf" target="_blank" rel="noopener">TI UCx84x, §7.3.3 and Fig. 7-3</a>.</p>
         <p>Rs is the shunt. It turns the switch current into a voltage. When that voltage passes Vthreshold, the comparator resets the PWM latch. The latch is a one-bit memory that keeps Q1 on. After a reset, Q1 stays off until the next switching cycle.</p>
         <p>For an ideal comparator, Itrip = Vthreshold / Rs. Size the resistor using its actual RMS current: P = I<sub>RMS</sub>²Rs. Comparator/filter delay and switching spikes affect the actual peak current.</p>
+        <p>This circuit limits the peak of the current. The power stage above Q1 contains an inductor. Its average current is lower than the peak by half of the ripple: Itrip &minus; ΔI<sub>L</sub>/2. A buck converter can use the same method, and there the average is the output current. In a boost converter, whose switch sits at ground as in this drawing, only the part 1&nbsp;&minus;&nbsp;D of the average reaches the output.</p>
+        <p>Above 50% duty cycle, a peak limit also needs a small added ramp, called slope compensation. <a href="#module-13/lesson-7">Lesson 13-7</a> explains why under &ldquo;Subharmonic Oscillation&rdquo;.</p>
     </div>
 
         <div class="card">
@@ -237,7 +243,7 @@ Hiccup Mode Timing:
 
         // Calculate operating point
         const I_normal = Vout / Rload;
-        let V_op, I_op, status;
+        let V_op, I_op, status, share = 1;
 
         if (I_normal <= Ilim) {
             // Normal operation
@@ -267,17 +273,19 @@ Hiccup Mode Timing:
                 }
                 status = 'Foldback limiting';
             } else { // hiccup
-                I_op = Ilim * 0.1; // Average during hiccup
-                V_op = 0;
-                status = 'Hiccup mode (retrying)';
+                // The point during a retry. The powers below are averages.
+                I_op = Ilim;
+                V_op = I_op * Rload;
+                share = 0.1;
+                status = 'Hiccup: on for 10% of the time';
             }
         }
 
         const Vin = 15; // Assume Vin
-        const P_diss = Vin * I_op - V_op * I_op; // Power dissipated in regulator
+        const P_diss = share * (Vin - V_op) * I_op; // Power dissipated in regulator
 
-        document.getElementById('cl-op').textContent = V_op.toFixed(1) + 'V, ' + I_op.toFixed(2) + 'A';
-        document.getElementById('cl-power').textContent = P_diss.toFixed(1) + 'W';
+        document.getElementById('cl-op').textContent = V_op.toFixed(1) + 'V, ' + I_op.toFixed(2) + 'A' + (share < 1 ? ' while it is on' : '');
+        document.getElementById('cl-power').textContent = P_diss.toFixed(1) + 'W' + (share < 1 ? ' on average' : '');
         document.getElementById('cl-status').textContent = status;
 
         // Draw V-I characteristic
@@ -315,14 +323,12 @@ Hiccup Mode Timing:
             const V = (plotW - i) / plotW * Vmax;
             let I;
 
-            if (mode === 'constant') {
-                I = Math.min(V / 0.01, Ilim); // Effectively constant above ~0V
-            } else if (mode === 'foldback') {
+            if (mode === 'foldback') {
                 const Isc = Ilim * foldbackRatio;
                 I = Isc + (Ilim - Isc) * V / Vout;
                 I = Math.min(I, Ilim);
-            } else { // hiccup
-                I = V > 0.5 ? Ilim : 0;
+            } else { // constant, and hiccup during a retry
+                I = Ilim;
             }
 
             const x = plotX + plotW - (V / Vmax) * plotW;
@@ -402,8 +408,8 @@ Hiccup Mode Timing:
         const barY = plotY + 60;
 
         // Input power
-        const P_in = Vin * I_op;
-        const P_out = V_op * I_op;
+        const P_in = share * Vin * I_op;
+        const P_out = share * V_op * I_op;
 
         ctx.fillStyle = '#444';
         ctx.fillRect(rightX + 30, barY, barW, barH);

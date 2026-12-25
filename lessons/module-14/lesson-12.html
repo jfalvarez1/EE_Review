@@ -10,21 +10,27 @@
         to prove it on the bench.</p>
 
         <div class="notice">
-            <strong>Why anyone asks for this.</strong> Three reasons, and they push
-            the design in different directions.
+            There are three reasons for such a requirement.
             <ul style="margin-top:8px">
-                <li><strong>Clean restart.</strong> A synchronous buck starting into
-                a rail that still has charge on it will <em>sink</em> current to pull
-                it down to its soft-start ramp. That reverse current has nowhere good
-                to go and can damage the low-side FET. Sequencers and PMICs
-                therefore require rails to be at zero before the next start.</li>
-                <li><strong>Safety.</strong> Standards such as IEC 61010 require
-                accessible parts to fall below 60 V within a set time after
-                disconnection &mdash; typically 5 seconds. On a 400 V bus this is
-                the requirement that sizes the circuit.</li>
-                <li><strong>Service.</strong> An engineer opening the enclosure
-                should not find a charged bulk capacitor. This is the same
-                requirement as safety but with a longer allowance.</li>
+                <li><strong>Clean restart.</strong> A rail that still holds charge
+                when its converter starts is called <em>prebiased</em>. A synchronous
+                buck that is not made for this can pull current back out of the rail,
+                and that can damage its low-side FET. Some buck converters do
+                not let the low-side FET do this during the start. The
+                <a href="https://www.ti.com/lit/ds/symlink/tps54620.pdf" target="_blank" rel="noopener">TI TPS54620 data sheet</a>
+                describes it in section 7.3.6. Look for &ldquo;prebiased start-up&rdquo; in the
+                data sheet of your part. Also check whether your processor needs its rails near
+                zero before the next start.</li>
+                <li><strong>Safety.</strong> Safety standards such as IEC 61010-1 set
+                how far the voltage on parts within reach must fall after the supply is
+                removed, and how soon. This lesson uses 60 V within 5 s as its example.
+                A <a href="https://res.cloudinary.com/iwh/image/upload/q_auto,g_center/assets/1/26/Compliance-AdditionalInformationCDT-240.pdf" target="_blank" rel="noopener">maker of test equipment</a>
+                lists these numbers for the pins of a mains plug that has just been pulled out.
+                For a real product, take both numbers from the standard that applies
+                to it.</li>
+                <li><strong>Service.</strong> A technician who opens the enclosure
+                should not find a charged bulk capacitor. The time allowed is often
+                longer here. A discharge circuit can fail, so nobody may rely on it alone.</li>
             </ul>
         </div>
     </div>
@@ -54,9 +60,8 @@
         <div class="analogy">
             <span class="analogy-label">A way to hold this</span>
             <p>A capacitor discharging through a resistor is a bucket of water
-            draining through a hole. The <strong>hole size is R</strong> and the
-            <strong>bucket size is C</strong>. Two things follow immediately and
-            they are the two things people get backwards.</p>
+            draining through a hole. A <strong>larger R is a smaller hole</strong>,
+            and the <strong>bucket size is C</strong>. Two things follow.</p>
             <p>First, the water drains <em>fastest at the start</em>, when the depth
             is greatest, and the last inch takes forever — which is why the answer is
             an exponential rather than a straight line, and why "how long to reach
@@ -64,11 +69,10 @@
             That is the whole reason a specification must name a <em>target
             voltage</em> and not just a time.</p>
             <p>Second, and this is the useful part: <strong>the amount of water is
-            fixed by the bucket, not by the hole.</strong> Drill a bigger hole and it
-            empties sooner, but exactly the same volume comes out. That is
-            \(E=\frac12CV_0^2\) with no R in it, and it is why the resistor is chosen
-            for the energy it must swallow separately from the value that sets the
-            time.</p>
+            fixed by the bucket, not by the hole.</strong> Drill a bigger hole, which
+            means a smaller R, and it empties sooner. The same volume comes out. In the
+            same way, \(E=\frac12CV_0^2\) has no R in it. So the time decides the value of
+            the resistor, and the energy decides its type.</p>
             <div class="analogy-breaks"><strong>Where it breaks:</strong> water
             drains at a rate set by \(\sqrt{\text{depth}}\), not by depth, so a real
             bucket does not empty exponentially. The analogy is right about what
@@ -78,16 +82,15 @@
 
         <div class="drv-result">
             <span class="drv-label">The two ways this design fails</span>
-            <p>A resistor permanently across a rail dissipates \(V_0^2/R\)
-            <em>forever</em>, not just during shutdown. On a low-voltage rail that
-            is a rounding error; on a high-voltage bus it is a heater. That is the
-            first failure, and it is the one that decides between a passive bleeder
-            and a switched one.</p>
-            <p>The second is that the resistor has to absorb \(\frac12CV_0^2\) in a
-            single pulse lasting a few time constants. A part rated for 1 W
-            continuous is not automatically able to take 40 joules in five seconds,
-            and thick-film resistors fail by cracking rather than by getting warm.
-            Check the manufacturer's single-pulse curve, not the power rating.</p>
+            <p>The first is steady heat. A resistor that stays connected across a rail
+            is called a <em>passive bleeder</em>. It takes \(V_0^2/R\) for as long as the
+            rail is up. In the examples below that is 120 mW on a 1.2 V rail and 37.2 W on
+            a 400 V bus. This decides whether a FET has to switch the resistor.</p>
+            <p>The second is the pulse. The resistor has to absorb \(\frac12CV_0^2\)
+            within a few time constants. A part rated for 1 W continuous may not survive
+            40 joules in five seconds. That is 8 W on average, eight times the rating.
+            When a FET switches the resistor,
+            check the manufacturer's single-pulse curve as well as the power rating.</p>
         </div>
     </div>
 
@@ -110,30 +113,35 @@
                 \[ RC_{req} = \frac{50\,\mathrm{ms}}{1.792} = 27.9\,\mathrm{ms} \]
             </div>
             <div class="drv-step">
-                \[ R = \frac{27.9\times10^{-3}}{2200\times10^{-6}} = 12.7\,\Omega \;\rightarrow\; \textbf{12 }\Omega \text{ (E24, rounded DOWN)} \]
-                <span class="drv-why">Down, not to nearest. A smaller resistor
-                discharges faster, so rounding down keeps you inside the deadline
-                instead of outside it.</span>
+                \[ R = \frac{27.9\times10^{-3}}{2200\times10^{-6}} = 12.7\,\Omega \;\rightarrow\; \textbf{12 }\Omega \]
+                <span class="drv-why">The next E24 value down. A smaller resistor
+                discharges faster, so rounding down keeps you inside the deadline.</span>
             </div>
             <div class="drv-step">
-                \[ \tau = 12 \times 2200\mu = 26.4\,\mathrm{ms}, \quad t_{actual} = 26.4 \times 1.792 = 47.3\,\mathrm{ms} \quad\checkmark \]
+                \[ \tau = 12 \times 2200\mu = 26.4\,\mathrm{ms} \]
+                \[ t_{actual} = 26.4 \times 1.792 = 47.3\,\mathrm{ms} \quad\checkmark \]
             </div>
             <div class="drv-step">
-                \[ I_{peak} = \frac{1.2}{12} = 100\,\mathrm{mA}, \qquad E = \tfrac12(2200\mu)(1.2)^2 = 1.58\,\mathrm{mJ} \]
-                <span class="drv-why">Both trivial. A 0603 resistor and a small
-                logic-level FET cover this without thinking.</span>
+                \[ I_{peak} = \frac{1.2}{12} = 100\,\mathrm{mA} \]
+                \[ E = \tfrac12(2200\mu)(1.2)^2 = 1.58\,\mathrm{mJ} \]
+                <span class="drv-why">Both are small. A 0603 resistor and a
+                small logic-level FET are enough.</span>
             </div>
             <div class="drv-step">
-                \[ P_{standing} \text{ if left permanently connected} = \frac{1.2^2}{12} = 120\,\mathrm{mW} \]
-                <span class="drv-why">Which is real but survivable — so on THIS
-                rail a passive bleeder is a defensible choice, and the switch is
-                about not loading the regulator rather than about heat.</span>
+                \[ P_{standing} = \frac{1.2^2}{12} = 120\,\mathrm{mW} \]
+                <span class="drv-why">This is the power if the resistor stays connected.
+                A 0.25 W part can take it all the time. The 0603
+                above is rated for 0.1 W, so it needs a FET to switch it. Without a FET the
+                resistor also loads the regulator with 100 mA. On this rail you can accept
+                that.</span>
             </div>
         </div>
     </div>
 
     <div class="card">
         <h3>3. Worked example B &mdash; the same equation, a different answer</h3>
+        <p>This example is for paper only. A 400 V bus can kill, even some time after
+        the power is off.</p>
 
         <div class="kv">
             <div class="box"><div class="k">Bus</div><div class="v mono">400 V DC</div></div>
@@ -144,23 +152,33 @@
 
         <div class="derivation">
             <div class="drv-step">
-                \[ RC_{req} = \frac{5}{\ln(400/60)} = \frac{5}{1.897} = 2.64\,\mathrm{s} \;\Rightarrow\; R = 5.6\,\mathrm{k}\Omega \]
+                \[ C_{max} = 470\,\mu\mathrm{F} + 20\% = 564\,\mu\mathrm{F} \]
+                <span class="drv-why">The capacitance of an electrolytic capacitor can be
+                20% above its printed value. The 60 V within 5 s protect people, so size R
+                for the largest capacitance. Example A used the printed value. Section 5
+                shows that it can then miss its deadline.</span>
             </div>
             <div class="drv-step">
-                \[ P_{standing} = \frac{400^2}{5600} = 28.6\,\mathrm{W} \]
-                <span class="drv-why">Continuously, for the entire life of the
-                product, to solve a problem that occurs at shutdown. That is the
-                whole argument for switching it.</span>
+                \[ RC_{req} = \frac{5}{\ln(400/60)} = \frac{5}{1.897} = 2.636\,\mathrm{s} \]
             </div>
             <div class="drv-step">
-                \[ E = \tfrac12(470\mu)(400)^2 = 37.6\,\mathrm{J} \]
-                <span class="drv-why">Into one resistor, in about five seconds.
-                That is a genuine pulse-rating problem and it needs a wirewound or a
-                purpose-made pulse-withstanding part.</span>
+                \[ R \le \frac{2.636}{564\times10^{-6}} = 4.67\,\mathrm{k}\Omega \;\rightarrow\; \textbf{4.3 k}\Omega \]
+                <span class="drv-why">The next E24 value down. It takes 4.6 s with the
+                largest capacitor.</span>
             </div>
             <div class="drv-step">
-                \[ I_{peak} = \frac{400}{5600} = 71.4\,\mathrm{mA}, \qquad
-                   P_{initial} = 400 \times 0.0714 = 28.6\,\mathrm{W} \]
+                \[ P_{standing} = \frac{400^2}{4300} = 37.2\,\mathrm{W} \]
+                <span class="drv-why">The resistor would burn this all the time, and it
+                is needed only at shutdown. So a FET should switch it.</span>
+            </div>
+            <div class="drv-step">
+                \[ E = \tfrac12(564\mu)(400)^2 = 45.1\,\mathrm{J} \]
+                <span class="drv-why">Into one resistor, in about five seconds. This
+                needs a wirewound or a purpose-made pulse-withstanding part.</span>
+            </div>
+            <div class="drv-step">
+                \[ I_{peak} = \frac{400}{4300} = 93.0\,\mathrm{mA} \]
+                \[ P_{initial} = 400 \times 0.0930 = 37.2\,\mathrm{W} \]
                 <span class="drv-why">Peak power equals the standing power figure,
                 because at \(t=0\) the switched circuit is momentarily identical to
                 the passive one.</span>
@@ -168,41 +186,41 @@
         </div>
 
         <div class="drv-result">
-            <span class="drv-label">Same equation, opposite conclusion</span>
-            <p>On the 1.2 V rail the constraint was <em>time</em> and the energy was
-            nothing. On the 400 V bus the time constraint is easy and the constraints
-            are <em>standing power</em> and <em>pulse energy</em>. Recognising which
-            of the three binds is most of the design work, and it is why the
-            calculator below reports all three rather than just the resistor.</p>
+            <span class="drv-label">The difference between A and B</span>
+            <p>The deadline sets R in both examples. On the 1.2 V rail the rest is small:
+            120 mW of standing power and a pulse of 1.58 mJ. On the 400 V bus the same step
+            leads to 37.2 W and 45.1 J. So that resistor needs a FET to switch it, and it
+            must survive the pulse. The calculator below shows all of these numbers.</p>
         </div>
     </div>
 
     <!-- ================================================================= -->
     <div class="card">
         <h3>Design calculator</h3>
-        <p>Put your own specification in. The resistor is snapped to the nearest E24
-        value <em>below</em> the ideal, and the verdict is against the number that
-        actually binds.</p>
+        <p>Put your own specification in. The calculator takes the next E24 value
+        <em>below</em> the ideal resistor. The text under the results says whether that
+        resistor can stay connected or needs a FET. The sliders start at the numbers of
+        example A.</p>
 
         <div class="controls">
             <div class="c4">
                 <label for="dis-v0">Rail voltage \(V_0\)</label>
-                <input type="range" id="dis-v0" min="0" max="2.65" step="0.01" value="0.079">
+                <input type="range" id="dis-v0" min="0" max="2.65" step="0.001" value="0.079">
                 <span class="range-value" id="dis-v0-val">1.2 V</span>
             </div>
             <div class="c4">
                 <label for="dis-c">Bulk capacitance</label>
-                <input type="range" id="dis-c" min="0" max="4" step="0.01" value="3.342">
+                <input type="range" id="dis-c" min="0" max="4" step="0.001" value="3.342">
                 <span class="range-value" id="dis-c-val">2200 µF</span>
             </div>
             <div class="c4">
                 <label for="dis-vf">Target, as a fraction of \(V_0\)</label>
-                <input type="range" id="dis-vf" min="1" max="50" step="0.5" value="16.7">
+                <input type="range" id="dis-vf" min="1" max="50" step="0.1" value="16.7">
                 <span class="range-value" id="dis-vf-val">16.7 %</span>
             </div>
             <div class="c4">
                 <label for="dis-t">Deadline</label>
-                <input type="range" id="dis-t" min="-3" max="1" step="0.02" value="-1.301">
+                <input type="range" id="dis-t" min="-3" max="1" step="0.001" value="-1.301">
                 <span class="range-value" id="dis-t-val">50 ms</span>
             </div>
         </div>
@@ -237,9 +255,7 @@
                     <div class="cp-why">Right. \(E = \frac12CV_0^2\) contains no
                     R at all. Every joule that was stored in the capacitor ends up in
                     the resistor whatever its value; R only sets how long that takes
-                    and therefore the peak power. This is why a discharge resistor is
-                    selected on <strong>pulse energy</strong> and not on power
-                    rating.</div></li>
+                    and therefore the peak power.</div></li>
                 <li data-k="d">It depends on the capacitor's ESR
                     <div class="cp-why">ESR shares a little of the dissipation, but
                     it is milliohms against ohms or kilohms here — under a percent.
@@ -311,22 +327,21 @@
     <!-- ================================================================= -->
     <div class="card">
         <h3>5. The corners</h3>
-        <p>A design is not finished at the nominal calculation. Four things move,
-        and they do not all move the same way.</p>
+        <p>Four things change the discharge time.</p>
 
         <div class="table-wrap">
             <table class="data-table">
                 <thead><tr><th>What varies</th><th>By how much</th><th>Effect on discharge time</th><th>What to do</th></tr></thead>
                 <tbody>
-                    <tr><td>Capacitance</td><td>Electrolytic &minus;20/+80%; ceramic loses 50&ndash;80% to DC bias</td>
+                    <tr><td>Capacitance</td><td>Electrolytic &plusmn;20%. A ceramic part can lose more than half to DC bias.</td>
                         <td>Directly proportional. The high tolerance corner is the one that misses the deadline.</td>
-                        <td>Design against \(C_{max}\), and use the DC-bias-derated value for ceramics rather than the printed one.</td></tr>
+                        <td>Design against \(C_{max}\). For a ceramic part too, use the printed value plus its tolerance. The lost capacitance comes back as the voltage falls.</td></tr>
                     <tr><td>Resistor</td><td>&plusmn;1% typical, &plusmn;5% for pulse-rated parts</td>
                         <td>Directly proportional. Small compared with the capacitor.</td>
-                        <td>Rounding down to E24 usually swamps this.</td></tr>
+                        <td>Rounding down to E24 can leave almost no room. Check the time with the largest resistor.</td></tr>
                     <tr><td>Temperature</td><td>Electrolytic capacitance rises at high temperature, falls sharply below 0 &deg;C</td>
                         <td>Slower when hot, faster when cold. The hot corner is worst.</td>
-                        <td>Check at maximum ambient with maximum capacitance together — the corners correlate.</td></tr>
+                        <td>Check the largest capacitor at the highest ambient temperature.</td></tr>
                     <tr><td>Load still attached</td><td>Anything from nothing to most of the discharge</td>
                         <td>Helps, and you must not rely on it.</td>
                         <td>Design for no load. A downstream device in reset may draw almost nothing.</td></tr>
@@ -334,24 +349,27 @@
             </table>
         </div>
 
-        <div class="notice">
-            <strong>The worst case is not the nominal times a margin.</strong> With
-            \(C\) at +80% and hot, a 47 ms nominal discharge becomes 85 ms and misses
-            a 50 ms deadline outright. Put \(C_{max}\) into the calculator above and
-            size the resistor from <em>that</em>, then confirm the peak current at
-            \(C_{min}\) is still acceptable. Designing at nominal and adding 20% is
-            how these fail in production.
-        </div>
+        <p>The design of example A fails here. With \(C\) at +20%, its 47 ms become
+        57 ms and miss the 50 ms deadline. Size the resistor from \(C_{max}\).</p>
+        <p>2200 µF + 20% is 2640 µF. The limit is then 10.6 Ω for the whole path,
+        including the transistor. The next E24 value down is 10 Ω. It needs 47.3 ms, and
+        that leaves less than 3 ms for a hot capacitor, for the transistor and for the
+        resistor&rsquo;s own tolerance. So go one step further, to 9.1 Ω. It needs 43.0 ms
+        and leaves 7 ms. At the printed 2200 µF it takes 35.9 ms.</p>
+        <p>The smaller resistor raises the peak current from 100 mA to 132 mA, and the
+        standing power without a FET from 120 mW to 158 mW. Both are still small.</p>
+        <p>The drawing in section 4, the tests in section 6 and the labs still show the
+        12 Ω of example A. With 12 Ω the worst-case test in section 6 fails. With 9.1 Ω it
+        passes. Use 9.1 Ω on a real board.</p>
     </div>
 
     <!-- ================================================================= -->
     <!-- ================================================================= -->
     <div class="acceptance">
         <h3>6. Acceptance tests &mdash; does the design hold up?</h3>
-        <p>The calculation closing is not the same as the design working. Below is
-        what this circuit must survive, with a pass criterion for each. The
-        <strong>abuse</strong> rows are the ones worth dwelling on: the pass
-        criterion there is not "works" but "fails in a way you chose".</p>
+        <p>Below is what this circuit must survive, with a pass criterion for each test.
+        In the abuse rows the circuit may fail, but only in a way that leaves the rest
+        safe.</p>
 
         <h4>Performance</h4>
         <div class="table-wrap">
@@ -361,15 +379,15 @@
                     <tr><td>Discharge time</td><td>Nominal C, room temperature, no load</td>
                         <td>&lt; 0.2 V within 50 ms of EN falling</td>
                         <td>R too large, or the FET is not fully on &mdash; check \(V_{GS}\)</td></tr>
-                    <tr><td>Worst-case discharge</td><td>C at +80%, board at maximum ambient</td>
+                    <tr><td>Worst-case discharge</td><td>C at +20%, board at maximum ambient</td>
                         <td>Still &lt; 0.2 V within 50 ms</td>
-                        <td>Designed at nominal. Size R from \(C_{max}\), not from the printed value.</td></tr>
+                        <td>The resistor was sized for the printed value. Use \(C_{max}\). The 12 Ω of example A fails here with 57 ms.</td></tr>
                     <tr><td>No leakage when idle</td><td>EN high, rail at 1.2 V, steady state</td>
                         <td>Current into the discharge path &lt; 50 &micro;A</td>
                         <td>Q1 is not holding the gate down, so M1 is partly on</td></tr>
                     <tr><td>Clean restart</td><td>Power off then immediately on, 100 cycles</td>
-                        <td>The downstream converter starts every time, no pre-bias</td>
-                        <td>The reason this circuit exists. If this fails nothing else matters.</td></tr>
+                        <td>The downstream converter starts every time, and the rail is not prebiased</td>
+                        <td>The circuit was built for this. Measure the rail voltage at the moment of the restart.</td></tr>
                 </tbody>
             </table>
         </div>
@@ -381,8 +399,8 @@
                 <tbody>
                     <tr>
                         <td><strong>10 V applied to a rail designed for 1.2 V</strong></td>
-                        <td>The discharge resistor is the first thing to find out. \(P = V^2/R = 100/12 = \mathbf{8.3\ W}\) in a part sized for a 1.6 mJ pulse &mdash; typically an 0603 rated at 0.1 W. That is <strong>83 times its rating</strong>. And if the FET is on, its \(R_{DS(on)}\) carries 833 mA.</td>
-                        <td><strong>The 0603 resistor opens within a second or two</strong>, usually with a visible mark, and in doing so it disconnects the discharge path &mdash; which is a benign failure, because the circuit's job is only needed at shutdown. Design it that way deliberately: a small resistor is a fuse you did not have to buy. What is <em>not</em> acceptable is the resistor surviving while the FET fails short, which puts a permanent 12 &Omega; across the rail.</td>
+                        <td>The load and C_bulk get the 10 V first, because M1 is off while the rail is up. If M1 is on, the resistor takes \(P = V^2/R = 100/12 = \mathbf{8.3\ W}\), and the FET carries 833 mA. The resistor was sized for a 1.6 mJ pulse and is typically an 0603 rated at 0.1 W. So 8.3 W is <strong>83 times its rating</strong>.</td>
+                        <td>The discharge path opens and nothing around it burns. An ordinary resistor is not tested to do that. If you want this part to fail first, choose a <strong>fusible resistor</strong>, which is made to open under overload. It is <em>not</em> acceptable that the FET fails short and the resistor survives. That leaves 12 &Omega; across the rail permanently.</td>
                     </tr>
                     <tr>
                         <td><strong>The 3.3 V gate supply dies with the rail</strong> (a shared upstream supply fails)</td>
@@ -391,8 +409,8 @@
                     </tr>
                     <tr>
                         <td><strong>EN left floating</strong> (unpopulated connector, broken track)</td>
-                        <td>Q1's base floats. Leakage and noise decide whether it conducts, so the discharge FET may be on, off, or somewhere in between &mdash; the last being the dangerous one, since a partly-on FET is a resistor dissipating continuously.</td>
-                        <td>A pull-up on Q1's base to the EN rail makes the default state "discharge off". <strong>Never leave a gate or a base to decide for itself</strong>; a floating input is a coin toss made at the factory.</td>
+                        <td>Nothing drives Q1's base, so Q1 is most likely off. R2 then turns M1 on. The 12 &Omega; loads the rail for as long as the board has power, and noise on the open wire can change that at any time.</td>
+                        <td>A resistor on EN sets the state when the wire is open. A pull-up to a supply makes it &ldquo;discharge off&rdquo;. A pull-down makes it &ldquo;discharge on&rdquo;. Never leave a gate or a base unconnected.</td>
                     </tr>
                     <tr>
                         <td><strong>Rail shorted to ground</strong> while EN is alive</td>
@@ -401,8 +419,8 @@
                     </tr>
                     <tr>
                         <td><strong>Repeated fast power cycling</strong>, 10 Hz for an hour</td>
-                        <td>The resistor absorbs \(\frac12CV_0^2\) = 1.6 mJ per cycle, so 16 mW average. Trivial here. On the 400 V bus of worked example B it would be <strong>37.6 J &times; 10 = 376 W average</strong>, which no discharge resistor survives.</td>
-                        <td>At low voltage, no action. At high voltage, the repetition rate is a specification and the resistor must be rated for average power as well as single-pulse energy. This is the case people forget, because a discharge resistor is instinctively treated as a one-shot part.</td>
+                        <td>The resistor absorbs \(\frac12CV_0^2\) = 1.6 mJ per cycle, so 16 mW average. Trivial here. On the 400 V bus of worked example B the capacitor cannot empty in a tenth of a second. The resistor then has almost the full voltage across it whenever the FET is on, and takes up to <strong>37 W</strong>.</td>
+                        <td>At low voltage, no action. At high voltage, rate the resistor for \(V_0^2/R\) if the power can be cycled quickly. A part chosen only for one pulse overheats.</td>
                     </tr>
                 </tbody>
             </table>
@@ -416,6 +434,9 @@
 
     <div class="card">
         <h3>7. Proving it on the bench</h3>
+        <p>These steps are for the 1.2 V rail of example A. A 400 V bus can kill, even
+        some time after the power is off. Leave it to people who are trained and
+        equipped for high voltage.</p>
         <ol class="lab-steps">
             <li class="lab-step">Scope on the rail, DC coupled, trigger on the
                 falling edge with a threshold just below \(V_0\). Single shot.</li>
@@ -424,16 +445,16 @@
                 discharge.</li>
             <li class="lab-step">Measure the time from the trigger to the target
                 voltage, with cursors. Compare against the calculator.</li>
-            <li class="lab-step">Repeat with the board at maximum operating
-                temperature and, if you can, with a high-tolerance capacitor lot.
+            <li class="lab-step">Repeat with the board at its highest operating
+                temperature. If you can, use a capacitor that measures close to +20%.
                 This is the corner that fails.</li>
-            <li class="lab-step">Check the resistor with a thermal camera or a
-                fingertip a second after discharge. A part that is noticeably hot
-                after one event is being asked for more pulse energy than it wants.</li>
-            <li class="lab-step">Finally, cycle power rapidly — off and immediately
-                on — and confirm the downstream converter starts cleanly every time.
-                That is the requirement the whole circuit exists to satisfy, and it
-                is the only test that checks it directly.</li>
+            <li class="lab-step">Look at the resistor with a thermal camera while the
+                rail is up. It should be as cool as the board around it. If it is hot, M1 is
+                partly on. A single discharge of 1.58 mJ hardly warms it. Never test a part
+                with your finger.</li>
+            <li class="lab-step">Switch the power off and immediately on again, many
+                times. The downstream converter should start cleanly every time. The circuit
+                was built for this restart.</li>
         </ol>
     </div>
 
@@ -486,18 +507,11 @@
         <span class="mono">rail</span>. The rail now stops near \(V_{th}\), because
         \(V_{GS}\) falls with it and the FET turns itself off. With
         \(V_{th}\) = 0.7&nbsp;V, the rail is still near 0.74&nbsp;V after 100&nbsp;ms. That is
-        the failure this lesson's gate-drive section is about, and it is far more
-        convincing when you have watched it happen than when you have read it.</p>
+        the failure this lesson's gate-drive section is about.</p>
 
-        <p class="fig-note"><strong>Faster route:</strong> Circuit Toy's gallery
-        already contains <span class="mono">Buck Converter</span> and
-        <span class="mono">Discrete Buck, Node by Node</span>. Either one arrives
-        with a bulk output capacitor and a low-side FET already placed and already
-        the right kind of parts &mdash; add R1 across the output and you have this
-        circuit without drawing it. <span class="mono">The Two-Capacitor Problem</span>
-        and <span class="mono">Half the energy leaves, whatever the resistance</span>
-        are both worth opening alongside: the second is this lesson's checkpoint,
-        built as a circuit.</p>
+        <p class="fig-note">Circuit Toy's gallery also has
+        <span class="mono">The Two-Capacitor Problem</span>. There too, the energy lost
+        does not depend on the resistance.</p>
     </div>
 
     <div class="card">
@@ -509,12 +523,12 @@
                 <div class="v">Faster than required keeps you inside the deadline.</div></div>
             <div class="box"><div class="k">Energy has no R in it</div>
                 <div class="v">\(\frac12CV_0^2\) lands in the resistor whatever value you pick.</div></div>
-            <div class="box"><div class="k">Three constraints, one binds</div>
-                <div class="v">Time, standing power, pulse energy. Which one depends entirely on the voltage.</div></div>
+            <div class="box"><div class="k">The deadline sets R</div>
+                <div class="v">Standing power says whether a FET must switch it. Pulse energy says which resistor survives.</div></div>
             <div class="box"><div class="k">Gate drive from a survivor</div>
                 <div class="v">Self-powered discharge stalls at \(V_{th}\) and cannot reach zero.</div></div>
             <div class="box"><div class="k">Corner on \(C_{max}\) and hot</div>
-                <div class="v">Nominal plus 20% is not a worst case. +80% and hot is.</div></div>
+                <div class="v">Size R for the printed value plus 20%. Then test it hot.</div></div>
         </div>
         <p>Next: the circuit that decides <em>when</em> to fire this — an analog
         sequencer driven by the power state.</p>
@@ -524,7 +538,11 @@
         <div class="sources">
             <h4>Sources</h4>
             <ul>
-                <li><strong>IEC 61010-1</strong> &mdash; <em>Safety requirements for electrical equipment for measurement, control, and laboratory use.</em> <span class="from">The requirement that an accessible capacitor be discharged to a safe voltage within a stated time after the supply is removed, which is where a bleeder&rsquo;s deadline comes from rather than from taste.</span></li>
+                <li><strong>IEC 61010-1</strong> &mdash; <em>Safety requirements for electrical equipment for measurement, control, and laboratory use.</em> <span class="from">The safety standard for test equipment. Its full text is not free, so this lesson does not quote it.</span></li>
+                <li><a href="https://res.cloudinary.com/iwh/image/upload/q_auto,g_center/assets/1/26/Compliance-AdditionalInformationCDT-240.pdf" target="_blank" rel="noopener">Compliance West, CDT-240</a> <span class="from">Lists the discharge tests of several standards, among them 60 V after 5 s for the pins of a pulled plug.</span></li>
+                <li><a href="https://www.ti.com/lit/ds/symlink/tps54620.pdf" target="_blank" rel="noopener">TI TPS54620, section 7.3.6</a> <span class="from">Start-up into a rail that still holds charge.</span></li>
+                <li><a href="https://www.vishay.com/docs/20035/dcrcwe3.pdf" target="_blank" rel="noopener">Vishay D/CRCW e3</a> <span class="from">Power ratings of chip resistors, with 0.1 W for the 0603 size, and their pulse curves.</span></li>
+                <li><a href="https://www.vishay.com/docs/28737/nfr25.pdf" target="_blank" rel="noopener">Vishay NFR25</a> <span class="from">A fusible resistor, which opens under overload without catching fire.</span></li>
             </ul>
         </div>
     </div>
@@ -561,15 +579,24 @@
     if (!canvas) return;
     var ctx = canvas.getContext('2d');
 
+    // Three digits are enough for a design: 443 mW, 1.3 kΩ.
+    function show(x, unit) {
+        var steps = [[1e6, 'M'], [1e3, 'k'], [1, ''], [1e-3, 'm'], [1e-6, 'µ'], [1e-9, 'n']], s = steps[steps.length - 1];
+        for (var i = steps.length - 1; i >= 0; i--) if (x >= steps[i][0] * 0.9995) s = steps[i];
+        return Number((x / s[0]).toPrecision(3)) + ' ' + s[1] + unit;
+    }
+
     function update() {
         // Three of the four controls are logarithmic, because these quantities
         // span decades and a linear slider spends all its travel at one end.
-        var V0   = Math.pow(10, AD.num('dis-v0'));
-        var C    = Math.pow(10, AD.num('dis-c')) * 1e-6;
-        var frac = AD.num('dis-vf') / 100;
-        var tReq = Math.pow(10, AD.num('dis-t'));
+        // Work with the rounded values that the page shows, or 1.2 V would secretly be 1.1995 V.
+        function shown(x) { return Number(x.toPrecision(3)); }
+        var V0   = shown(Math.pow(10, AD.num('dis-v0')));
+        var C    = shown(Math.pow(10, AD.num('dis-c'))) * 1e-6;
+        var Vf   = shown(V0 * AD.num('dis-vf') / 100);
+        var tReq = shown(Math.pow(10, AD.num('dis-t')));
 
-        var Vf = V0 * frac;
+        var frac = Vf / V0;
         var lnRatio = Math.log(1 / frac);
 
         var Rideal = tReq / (C * lnRatio);
@@ -579,19 +606,18 @@
         var Ipk = V0 / R;
         var E = 0.5 * C * V0 * V0;
         var Pstand = V0 * V0 / R;
-        var ok = tAct <= tReq * 1.0001;
 
-        AD.setText('dis-v0-val', AD.fmtUnit(V0, 'V'));
-        AD.setText('dis-c-val', AD.fmtUnit(C, 'F'));
-        AD.setText('dis-vf-val', (frac * 100).toFixed(1) + ' %  (' + AD.fmtUnit(Vf, 'V') + ')');
-        AD.setText('dis-t-val', AD.fmtUnit(tReq, 's'));
+        AD.setText('dis-v0-val', show(V0, 'V'));
+        AD.setText('dis-c-val', Number((C * 1e6).toPrecision(3)) + ' µF');
+        AD.setText('dis-vf-val', (frac * 100).toFixed(1) + ' %  (' + show(Vf, 'V') + ')');
+        AD.setText('dis-t-val', show(tReq, 's'));
 
-        AD.setText('dis-rideal', AD.fmtUnit(Rideal, 'Ω'));
-        AD.setText('dis-r', AD.fmtUnit(R, 'Ω'));
-        AD.setText('dis-tact', AD.fmtUnit(tAct, 's') + (ok ? '  ✓' : '  ✗ MISSES'));
-        AD.setText('dis-ipk', AD.fmtUnit(Ipk, 'A'));
-        AD.setText('dis-energy', AD.fmtUnit(E, 'J'));
-        AD.setText('dis-pstand', AD.fmtUnit(Pstand, 'W'));
+        AD.setText('dis-rideal', show(Rideal, 'Ω'));
+        AD.setText('dis-r', show(R, 'Ω'));
+        AD.setText('dis-tact', show(tAct, 's'));
+        AD.setText('dis-ipk', show(Ipk, 'A'));
+        AD.setText('dis-energy', show(E, 'J'));
+        AD.setText('dis-pstand', show(Pstand, 'W'));
 
         // ---- the curve -------------------------------------------------
         var w = canvas.width, h = canvas.height;
@@ -617,7 +643,7 @@
         ctx.setLineDash([]);
 
         // V(t).
-        ctx.strokeStyle = ok ? 'rgba(52, 211, 153, 0.95)' : 'rgba(251, 113, 133, 0.95)';
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.95)';
         ctx.lineWidth = 2.5;
         ctx.beginPath();
         for (var i = 0; i <= 400; i++) {
@@ -629,18 +655,18 @@
 
         // Where it actually crosses.
         if (tAct <= tMax) {
-            ctx.fillStyle = ok ? 'rgba(52, 211, 153, 0.95)' : 'rgba(251, 113, 133, 0.95)';
+            ctx.fillStyle = 'rgba(52, 211, 153, 0.95)';
             ctx.beginPath(); ctx.arc(X(tAct), Y(Vf), 5, 0, Math.PI * 2); ctx.fill();
         }
 
         ctx.font = '11px ui-monospace, monospace';
         ctx.fillStyle = 'rgba(251, 191, 36, 0.9)';
         ctx.textAlign = 'left';
-        ctx.fillText('deadline ' + AD.fmtUnit(tReq, 's'), X(tReq) + 6, mt + 12);
+        ctx.fillText('deadline ' + show(tReq, 's'), X(tReq) + 6, mt + 12);
         ctx.fillStyle = 'rgba(110, 231, 255, 0.9)';
-        ctx.fillText('target ' + AD.fmtUnit(Vf, 'V'), ml + 6, Y(Vf) - 6);
+        ctx.fillText('target ' + show(Vf, 'V'), ml + 6, Y(Vf) - 6);
         ctx.fillStyle = 'rgba(255,255,255,0.6)';
-        ctx.fillText(AD.fmtUnit(V0, 'V') + ' start', ml + 6, Y(V0) + 14);
+        ctx.fillText(show(V0, 'V') + ' start', ml + 6, Y(V0) + 14);
         ctx.textAlign = 'center';
         ctx.fillText('time', ml + pw / 2, h - 12);
 
@@ -648,34 +674,28 @@
         // Reporting the resistor alone would hide the design: on a low rail the
         // deadline decides, on a high one the heat does.
         var verdict;
-        if (!ok) {
-            verdict = 'The nearest E24 value below the ideal still misses the deadline, ' +
-                      'which happens when the ideal R sits just above an E24 step. ' +
-                      'Take the next value down, or put two in parallel.';
-        } else if (Pstand > 1) {
-            verdict = 'The deadline is met, but a permanent bleeder here would burn ' +
-                      AD.fmtUnit(Pstand, 'W') + ' continuously for the life of the product to solve a ' +
-                      'problem that happens at shutdown. Switch it with a FET.';
+        if (Pstand > 1) {
+            verdict = 'A resistor that stays connected would burn ' + show(Pstand, 'W') +
+                      ' for as long as the supply is on. Switch it with a FET.';
         } else if (E > 1) {
-            verdict = 'The deadline is met and the standing power is tolerable, but the ' +
-                      'resistor has to absorb ' + AD.fmtUnit(E, 'J') + ' in about ' +
-                      AD.fmtUnit(3 * tau, 's') + '. That is a pulse-rating question, not a ' +
-                      'power-rating one — check the single-pulse curve, and expect to need a ' +
-                      'wirewound or a purpose-made pulse resistor.';
+            verdict = 'A resistor that stays connected takes ' + show(Pstand, 'W') +
+                      ' for as long as the supply is on, and never more. Choose one rated for ' +
+                      'about twice that. If a FET switches the resistor, a smaller rating can be ' +
+                      'enough. Then check its pulse curve.';
         } else {
-            verdict = 'Comfortable on all three counts: the deadline is met with ' +
-                      ((1 - tAct / tReq) * 100).toFixed(0) + '% to spare, the standing power is ' +
-                      AD.fmtUnit(Pstand, 'W') + ', and the pulse energy is ' + AD.fmtUnit(E, 'J') +
-                      '. A passive bleeder is defensible here; switch it only if the ' +
-                      'standing current matters to the regulator or to a sleep budget.';
+            verdict = 'The resistor may stay connected. It then takes ' + show(Pstand, 'W') +
+                      '. Switch it only if the regulator or the battery cannot spare ' +
+                      show(Ipk, 'A') + '.';
         }
 
         AD.setText('dis-note',
-            'Ideal ' + AD.fmtUnit(Rideal, 'Ω') + ' rounded down to ' + AD.fmtUnit(R, 'Ω') +
-            ', giving τ = ' + AD.fmtUnit(tau, 's') + ' and ' + AD.fmtUnit(tAct, 's') +
-            ' to reach ' + AD.fmtUnit(Vf, 'V') + '. ' + verdict +
-            '  Now try it again with the capacitance 80% higher, which is where an ' +
-            'electrolytic tolerance can legitimately sit.');
+            'τ is ' + show(tau, 's') + ', and the rail reaches ' + show(Vf, 'V') + ' after ' +
+            show(tAct, 's') + '. With this capacitance the deadline is met with ' +
+            ((1 - tAct / tReq) * 100).toFixed(0) + '% to spare. ' +
+            // One E24 step is less than 16%, so with 20% more capacitance the deadline is always missed.
+            'Did you enter the value printed on an electrolytic capacitor? The real one may ' +
+            'hold 20% more. This resistor would then take ' + show(1.2 * tAct, 's') +
+            ' and miss the deadline, so enter the printed value plus 20%. ' + verdict);
     }
 
     ['dis-v0', 'dis-c', 'dis-vf', 'dis-t'].forEach(function (id) {

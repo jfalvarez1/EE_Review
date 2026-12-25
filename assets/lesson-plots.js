@@ -763,17 +763,20 @@
         }
         case '14-12-dis-canvas': {
             // The chosen E24 resistance is already calculated in the lesson.
+            const fmt=(x,u)=>{const [f,p]=[[1e3,'k'],[1,''],[1e-3,'m'],[1e-6,'µ']].find(([f])=>x>=f*.9995)||[1e-6,'µ'];return Number((x/f).toPrecision(3))+' '+p+u;};
             const v=10**number('dis-v0'),c=10**number('dis-c')*1e-6;
             const target=number('dis-vf')/100,deadline=10**number('dis-t');
             const tau=si(document.getElementById('dis-r').textContent)*c;
             const ref=1.2,top=Math.max(1.5,2**Math.ceil(Math.log2(v*1.05)));
             const at=initial=>x=>1-initial*Math.exp(-x*1.6*deadline/tau)/top;
-            names('Start '+fmt(v,'V'),'1.2 V start · dashed','Target '+fmt(v*target,'V'));
+            // At 1.2 V the comparison hides under the main curve. Above 24 V it lies flat on the axis.
+            const compare=Math.abs(v/ref-1)>.05&&v<20*ref;
+            keyRows([{t:'Start '+fmt(v,'V'),c:cyan},...(compare?[{t:'For comparison: start at 1.2 V, dashed',c:green}]:[]),{t:'Target '+fmt(v*target,'V'),c:amber}]);
             series(210,[curve(amber,()=>1-v*target/top,true),
                 {c:muted,dashed:true,points:[[.625,0],[.625,1]]},
-                curve(green,at(ref),true),curve(cyan,at(v))]);
+                ...(compare?[curve(green,at(ref),true)]:[]),curve(cyan,at(v))]);
             keyRows([{t:'Voltage from 0 to '+fmt(top,'V')+' · time from 0 to '+fmt(1.6*deadline,'s')+
-                '. The vertical guide is the '+fmt(deadline,'s')+' deadline. Both traces use the selected RC. The vertical scale expands in steps.'}]);
+                '. The vertical guide is the '+fmt(deadline,'s')+' deadline. '+(compare?'Both curves use the same R and C. ':'')+'The vertical scale expands in steps.'}]);
             break;
         }
         case '27-0-pf-canvas': {

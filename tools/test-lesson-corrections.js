@@ -2441,4 +2441,109 @@ assert.deepEqual([+stated[1], +stated[2]],
     // The power card shows the same numbers before and after its script runs.
     { const fresh = page('05', '09'); for (const id of ['p-cond', 'p-switch', 'p-total', 'eff']) says('05', '09', 'id=\"' + id + '\">' + text(fresh, id) + '</div>'); }
 }
+
+// 13-1, 13-2, 14-8, 14-9 and 14-12. Every curve and number is worked out here again.
+{
+    const page = (m, l) => render(`lessons/module-${m}/lesson-${l}.html`), html = (m, l) => read(`module-${m}/lesson-${l}.html`).replace(/'\s*\+\s*'/g, '').replace(/\s+/g, ' ');
+    const says = (m, l, ...all) => { const t = html(m, l); for (const s of all) assert(t.includes(s), `${m}-${l} does not say: ${s}`); };
+    const gone = (m, l, ...all) => { const t = html(m, l); for (const s of all) assert(!t.includes(s), `${m}-${l} still says: ${s}`); };
+    // What the canvas did since the last call: paths as points, and words with their place.
+    const drawing = (lesson, id) => {
+        const ops = lesson.document.getElementById(id).getContext('2d').operations, from = drawing.seen.get(lesson) || 0, paths = [], words = []; drawing.seen.set(lesson, ops.length);
+        for (const o of ops.slice(from)) {
+            const m = /^(\w+)\((.*)\)$/s.exec(o); if (!m) continue; const a = m[2].split(',');
+            if (m[1] === 'moveTo') paths.push([a.map(Number)]); else if (m[1] === 'lineTo' && paths.length) paths[paths.length - 1].push(a.map(Number));
+            else if (m[1] === 'arc') paths.push([a.slice(0, 2).map(Number), 'dot']); else if (m[1] === 'fillText') words.push({ text: a.slice(0, -2).join(',').trim(), x: +a[a.length - 2], y: +a[a.length - 1] });
+        }
+        return { paths, curves: paths.filter(p => p.length > 100), dots: paths.filter(p => p[1] === 'dot').map(p => p[0]), words };
+    };
+    drawing.seen = new Map();
+    const put = (lesson, values) => { const ids = Object.keys(values); for (const id of ids) lesson.document.getElementById(id).value = String(values[id]); change(lesson, ids[ids.length - 1], values[ids[ids.length - 1]]); };
+
+    // 14-8. The charge under the drawn current has to be the charge on the drawn capacitor. Box, status and curve agree.
+    const soft = page('14', '08'); drawing(soft, 'ss-canvas');
+    for (const method of ['voltage', 'current', 'duty']) for (const [uF, vout, ms, lim] of [[1000, 5, 10, 2], [1000, 5, 1, 2], [10000, 24, 0.5, 0.5], [100, 12, 5, 10], [4700, 3.5, 20, 1], [8020, 5, 20, 2], [1000, 1, 10, 9], [10, 1, 50, 2]]) {
+        put(soft, { 'ss-cout': uF, 'ss-vout': vout, 'ss-tss': ms, 'ss-ilim': lim, 'ss-method': method });
+        const C = uF * 1e-6, ask = C * vout / ms * 1e3, held = method === 'current' || ask > lim, amps = held ? lim : ask, full = C * vout / amps, what = `14-8 ${method}, ${uF} µF, ${vout} V, ${ms} ms, ${lim} A`;
+        { const box = text(soft, 'ss-icharge'); close(number(box) / (/mA$/.test(box) ? 1e3 : 1) / amps, 1, 0.012, what + ': charging current'); close(number(text(soft, 'ss-energy')) / (C * vout * vout * 500), 1, 0.01, what + ': energy'); }
+        const status = soft.document.getElementById('ss-status').innerHTML; assert.equal(/Within current limit/.test(status), !held, what + ': status');
+        if (held) close(number(/([\d.]+) ms\./.exec(status)[1]), full * 1e3, 0.051, what + ': time to full output');
+        if (held && method === 'current') assert.match(status, /Charges at the current limit\..* This method does not use the soft start time\./, what);
+        else if (held) { const [, needs, allows] = /This ramp needs ([\d.]+) A\. The limit allows ([\d.]+) A/.exec(status); close(+needs, ask, 0.051, what + ': current of the ramp'); assert(+needs > +allows, what + ': ' + status); assert.equal(+allows, lim, what); }
+        const { curves, words, paths } = drawing(soft, 'ss-canvas'), [volts, current] = curves.slice(-2), mark = (label, right) => words.filter(w => w.text === label && (w.x > 400) === right)[0];
+        const peak = vout / 0.12, above = peak > 1.2 * Math.max(amps, lim), spike = paths.filter(p => p.length === 3 && p[0][0] > 400).pop(); close(160 - spike[1][1], Math.min(1, peak / (1.2 * Math.max(amps, lim))) * (160 - 40), 0.5, what + ': height of the peak without soft start');
+        assert(words.some(w => w.x > 400 && w.text === `Without soft start: ${peak.toFixed(0)}A${above ? ', off the scale' : ''}`) && mark('With soft start', true) && mark('With soft start', false), what + ': both curves are named in both charts');
+        const size = p => 160 - p[1], topV = 160 - (mark(vout + 'V', false).y - 3), topI = 160 - (mark(lim.toFixed(1) + 'A', true).y - 3);
+        close(Math.max(...volts.map(size)) / topV, 1, 0.01, what + ': the voltage label is at the height of the final value'); close(Math.max(...current.map(size)) / topI, amps / lim, 0.01, what + ': the current label is at the height of the limit');
+        const across = Math.max(ms / 1e3, full) * 2, charge = current.reduce((a, p) => a + size(p) / topI * lim, 0) * across / (current.length - 1);
+        if (full / across * current.length > 20) close(charge / (C * vout), 1, 0.03, what + ': charge under the drawn current');
+        for (const p of [0.1, 0.25, 0.4, 0.5]) { const k = Math.round(p * (volts.length - 1)); close(size(volts[k]) / topV, Math.min(1, p * across / full), 0.02, what + ': drawn voltage'); }
+    }
+    { const start = load => { let v = 0, t = 0; for (; v < 5 && t < 0.1; t += 1e-6) v += (2 - load) / 1e-3 * 1e-6; return t; }; close(start(0) * 1e3, 2.5, 0.01, '14-8 start without a load'); close(start(1) * 1e3, 1e-3 * 5 / (2 - 1) * 1e3, 0.01, '14-8 start with a load of 1 A'); assert(start(2) >= 0.0999, '14-8: a load as large as the limit never starts'); }
+    says('14', '08', 'Tss = Cout × Vout / (Ilimit - Iload)', 'It does not limit the current into the input capacitors when you plug the supply in.', 'The peak without soft start assumes 0.1&nbsp;Ω in the source and 0.02&nbsp;Ω in the capacitor.', 'Energy stored in Cout', 'MOSFET in saturation, holding the current', 'An NTC thermistor is a resistor whose resistance falls as it heats up.', 'With 5V, 0.02Ω and 0.1Ω this is 42A. Holds for a source connected straight to the capacitor.', 'In a buck converter the current limit sets the peak.', 'in addition to V(out)/5&nbsp;&Omega;. L1 and Cout can also ring at the start and add to this.', 'Cout × Vout / Tss, up to the current limit');
+    { // A buck converter without soft start or limit: the upper switch stays on until the output reaches 5 V. The inductor does not keep the peak below the box.
+        const peak = L => { let i = 0, v = 0, top = 0; for (let t = 0; t < 2e-3; t += 1e-8) { const out = v + i * 0.02; if (out >= 5) break; i += (12 - i * 0.1 - out) / L * 1e-8; v += i / 1e-3 * 1e-8; top = Math.max(top, i); } return top; }; assert(peak(1e-5) > 1.2 * 5 / 0.12, '14-8: peak with 10 µH is ' + peak(1e-5)); }
+    gone('14', '08', 'Soft start prevents inrush current', 'faster soft start than minimum', 'MOSFET in linear region', 'no SS', '10-100×', 'the inductor and the current limit keep the peak lower');
+
+    // 14-9. A linear regulator never makes power, and the marked point lies on the limit and on the load line.
+    const limit = page('14', '09'), most = number(/id="cl-vout"[^>]*max="([\d.]+)"/.exec(html('14', '09'))[1]); assert(most < 15, '14-9: the output has to stay below the 15 V input'); drawing(limit, 'cl-canvas');
+    for (const mode of ['constant', 'foldback', 'hiccup']) for (const v of [3, 5, 12, most]) for (const r of [0.1, 1, 4, 20]) for (const lim of [0.5, 3, 10]) {
+        put(limit, { 'cl-vout': v, 'cl-rload': r, 'cl-ilim': lim, 'cl-foldback': 0.3, 'cl-mode': mode });
+        const over = v / r > lim, isc = 0.3 * lim, i = !over ? v / r : mode === 'foldback' ? isc / (1 - (lim - isc) * r / v) : lim, share = over && mode === 'hiccup' ? 0.1 : 1, what = `14-9 ${mode}, ${v} V, ${r} Ω, ${lim} A`;
+        const op = /^([\d.]+)V, ([\d.]+)A( while it is on)?$/.exec(text(limit, 'cl-op')); assert.equal(!!op[3], share < 1, what); close(+op[1], i * r, 0.051, what + ': voltage'); close(+op[2], i, 0.0051, what + ': current');
+        const heat = number(text(limit, 'cl-power')); close(heat, share * (15 - i * r) * i, 0.051, what + ': heat'); assert(heat >= 0, what + ' makes power'); assert.equal(/average/.test(text(limit, 'cl-power')), share < 1, what);
+        const { curves, dots } = drawing(limit, 'cl-canvas'), [x, y] = dots[dots.length - 1], curve = curves[curves.length - 1]; const near = curve.reduce((a, p) => Math.min(a, Math.hypot(p[0] - x, p[1] - y)), 1e9);
+        if (mode !== 'foldback') { const top = Math.min(...curve.map(p => p[1])); assert(curve.every(p => Math.abs(p[1] - top) < 0.5), what + ': the limit is flat down to 0 V'); }
+        if (over) assert(near < 4, `${what}: the marked point is ${near.toFixed(0)} pixels away from the limit curve`);
+    }
+    says('14', '09', 'The input is 15&nbsp;V. The regulator is linear', 'In a buck, the output current stops below the limit by half of the inductor ripple', 'Set the load to 1&nbsp;Ω to go past the limit', 'The limit then falls to almost half.', 'Flat limit at Ilim, also called brick-wall', 'Stays off until you restart it', 'Power Dissipation During Limit (linear regulator):', 'Itrip &minus; ΔI<sub>L</sub>/2', 'In a boost converter, whose switch sits at ground as in this drawing, only the part 1&nbsp;&minus;&nbsp;D of the average reaches the output.');
+    gone('14', '09', 'Average may exceed limit', 'Hard shutdown', '(1 + 0.004×ΔT)', 'the rest of the voltage into heat');
+    { put(limit, { 'cl-vout': number(/id="cl-vout"[^>]*value="([\d.]+)"/.exec(html('14', '09'))[1]), 'cl-rload': 1, 'cl-ilim': number(/id="cl-ilim"[^>]*value="([\d.]+)"/.exec(html('14', '09'))[1]), 'cl-mode': 'hiccup' }); assert.match(text(limit, 'cl-status'), /10% of the time/, '14-9: a load of 1 Ω goes past the limit at the starting values'); }
+
+    // 14-12. Both examples, the corners and the wording around the 400 V bus.
+    const E24 = [1, 1.1, 1.2, 1.3, 1.5, 1.6, 1.8, 2, 2.2, 2.4, 2.7, 3, 3.3, 3.6, 3.9, 4.3, 4.7, 5.1, 5.6, 6.2, 6.8, 7.5, 8.2, 9.1], below = x => { const d = 10 ** Math.floor(Math.log10(x)); return d * Math.max(...E24.filter(e => e <= x / d + 1e-9)); };
+    { const most = 5 / (564e-6 * Math.log(400 / 60)), r = below(most); close(most, 4670, 5, '14-12 largest resistor for the bus'); assert.equal((2.636 / 564e-6 / 1e3).toFixed(2), '4.67'); assert.equal((5 / 1.897).toFixed(3), '2.636'); assert.equal(40 / 5, 8); close(r, 4300, 1e-6, '14-12 resistor for the bus'); close(r * 564e-6 * Math.log(400 / 60), 4.6, 0.01, '14-12 time on the bus'); close(400 * 400 / r, 37.2, 0.05, '14-12 power on the bus'); close(0.5 * 564e-6 * 16e4, 45.1, 0.05, '14-12 energy on the bus'); close(400 / r * 1e3, 93, 0.1, '14-12 current on the bus');
+      says('14', '12', '\\frac{2.636}{564\\times10^{-6}} = 4.67', '\\textbf{4.3 k}\\Omega', 'It takes 4.6 s with the largest capacitor.', '= 37.2\\,\\mathrm{W}', '= 45.1\\,\\mathrm{J}', '= 93.0\\,\\mathrm{mA}', 'takes up to <strong>37 W</strong>'); }
+    { const t = (r, c) => r * c * Math.log(6) * 1e3; close(t(12, 2640e-6), 57, 0.3, '14-12 first design at +20%'); close(t(9.1, 2640e-6), 43, 0.05, '14-12 9.1 Ω at +20%'); close(t(9.1, 2200e-6), 35.9, 0.05, '14-12 9.1 Ω at the printed value'); close(50 / (2640e-6 * Math.log(6)) / 1e3, 10.6, 0.05, '14-12 limit at +20%'); close(t(10, 2640e-6), 47.3, 0.05, '14-12 10 Ω at +20%'); assert(50 - t(10, 2640e-6) < 3); close(50 - t(9.1, 2640e-6), 7, 0.1, '14-12 room at +20%'); assert.equal(below(50 / (2640e-6 * Math.log(6)) / 1e3), 10); assert.equal(E24[E24.indexOf(1) + 23], 9.1); close(1200 / 9.1, 132, 0.2, '14-12 peak current'); close(1440 / 9.1, 158, 0.5, '14-12 standing power');
+      says('14', '12', 'its 47 ms become 57 ms and miss the 50 ms deadline', 'The limit is then 10.6 Ω for the whole path', 'The next E24 value down is 10 Ω. It needs 47.3 ms, and that leaves less than 3 ms', 'to 9.1 Ω. It needs 43.0 ms and leaves 7 ms.', 'With 12 Ω the worst-case test in section 6 fails. With 9.1 Ω it passes. Use 9.1 Ω on a real board.', 'The 12 Ω of example A fails here with 57 ms.', 'That is 8 W on average, eight times the rating.', 'it takes 35.9 ms', 'from 100 mA to 132 mA', 'from 120 mW to 158 mW', 'Electrolytic &plusmn;20%', 'C at +20%, board at maximum ambient', 'Size R for the printed value plus 20%. Then test it hot.', 'This example is for paper only.'); }
+    says('14', '12', 'A <strong>larger R is a smaller hole</strong>', 'A 400 V bus can kill, even some time after the power is off.', 'Never test a part with your finger.', 'This lesson uses 60 V within 5 s as its example.', 'because M1 is off while the rail is up');
+    gone('14', '12', 'or a fingertip', '80%;', '+80%', '376 W', 'typically 5 seconds', 'The <strong>hole size is R', 'a low-side FET already placed', 'opens within a second or two', 'at \\(C_{min}\\) is still', 'opposite conclusion', 'one binds', 'leaves 16%', 'time to spread', 'derated value for ceramics', 'technician must still measure', 'keep the low-side FET off until');
+    says('14', '12', 'For a ceramic part too, use the printed value plus its tolerance. The lost capacitance comes back as the voltage falls.', 'A discharge circuit can fail, so nobody may rely on it alone.', 'describes it in section 7.3.6', 'The sliders start at the numbers of example A.', '\\frac{5}{1.897} = 2.636\\,\\mathrm{s}', 'Rounding down to E24 can leave almost no room. Check the time with the largest resistor.', 'maker of test equipment</a> lists these numbers for the pins of a mains plug that has just been pulled out.', 'TI TPS54620, section 7.3.6</a>', 'Vishay D/CRCW e3</a>', 'Vishay NFR25</a>', 'Its full text is not free, so this lesson does not quote it.');
+    // Two results in one line are wider than a phone.
+    gone('14', '12', '(E24, rounded DOWN)', '\\quad t_{actual}', '\\qquad E =', 'if left permanently connected'); gone('14', '13', 'sinks current to pull its output down', 'nowhere to send it');
+    { // 100 µF printed, 40 µF left at 12 V, through 100 Ω to 2 V. The time lies far above the one for the 40 µF, and below the one for the printed value.
+        let v = 12, t = 0; for (; v > 2; t += 1e-7) v -= v / 100 / (100e-6 / (1 + 1.5 * (v / 12) ** 2)) * 1e-7; assert(t > 1.8 * 100 * 40e-6 * Math.log(6) && t < 100 * 100e-6 * Math.log(6), '14-12 ceramic capacitor: ' + t); }
+    { // The sliders reach both examples, and the page starts at the first one.
+        const slider = id => { const a = new RegExp(`id="${id}" min="([\\d.-]+)" max="([\\d.-]+)" step="([\\d.]+)" value="([\\d.-]+)"`).exec(html('14', '12')).slice(1).map(Number); return { step: a[2], start: a[3], near: x => a[0] + Math.round((x - a[0]) / a[2]) * a[2], reach: x => x >= a[0] && x <= a[1] }; };
+        for (const [id, wanted] of [['dis-v0', [1.2, 400].map(Math.log10)], ['dis-c', [2200, 564, 2640].map(Math.log10)], ['dis-t', [0.05, 5].map(Math.log10)]]) { const s = slider(id); for (const x of wanted) assert(s.reach(x) && Math.abs(10 ** (s.near(x) - x) - 1) < 0.0015, `14-12: ${id} does not reach ${10 ** x}`); assert(Math.abs(10 ** (s.start - wanted[0]) - 1) < 0.0015 && Math.abs(s.near(s.start) - s.start) < 1e-9, '14-12: start of ' + id); }
+        const s = slider('dis-vf'); assert(Math.abs(s.near(s.start) - s.start) < 1e-9 && Math.abs(s.start - 100 / 6) < 0.05 && Math.abs(s.near(15) - 15) < 1e-9, '14-12: target slider'); }
+    // The calculator: rounded down it always meets the deadline, and its advice follows the power the resistor sees.
+    const rail = page('14', '12'), si = s => { const m = /^([\d.]+)\s*([mkMµn]?)/.exec(s); return m[1] * { '': 1, m: 1e-3, k: 1e3, M: 1e6, 'µ': 1e-6, n: 1e-9 }[m[2]]; };
+    for (const v0 of [0.079, 0.7, 1.38, 2.6]) for (const c of [1, 2.67, 3.342, 3.67]) for (const pct of [5, 16.5, 40]) for (const t of [-2, -0.5, 1]) {
+        put(rail, { 'dis-v0': v0, 'dis-c': c, 'dis-vf': pct, 'dis-t': t }); const shown = x => +x.toPrecision(3), V = shown(10 ** v0), C = shown(10 ** c) * 1e-6, T = shown(10 ** t), ln = Math.log(V / shown(V * pct / 100)), r = below(T / (C * ln)), what = `14-12 with ${V.toFixed(1)} V, ${(C * 1e6).toFixed(0)} µF, ${pct}% and ${T.toFixed(2)} s`;
+        close(si(text(rail, 'dis-r')) / r, 1, 0.01, what + ': resistor'); assert(si(text(rail, 'dis-tact')) <= T * 1.005, what + ' misses the deadline'); const p = V * V / r, e = 0.5 * C * V * V, note = text(rail, 'dis-note');
+        assert.equal(/Switch it with a FET/.test(note), p > 1, what + ': ' + note); assert.equal(/Choose one rated for about twice that/.test(note), p <= 1 && e > 1, what + ': ' + note); assert(!/wirewound/.test(note), what);
+        assert.equal(/may stay connected/.test(note), p <= 1 && e <= 1, what + ': ' + note);
+        // The note works out the capacitor that holds 20% more. One E24 step is smaller than that, so the deadline is missed every time.
+        const slow = 1.2 * r * C * ln, said = /This resistor would then take ([\d.]+ [mµnk]?)s and miss the deadline, so enter the printed value plus 20%\./.exec(note); assert(said, what + ': ' + note);
+        close(si(said[1]) / slow, 1, 0.006, what + ': time at +20%'); assert(slow > T, what + ': ' + note); assert(!/Comfortable/.test(note), what);
+        close(+/met with (\d+)% to spare/.exec(note)[1], (1 - r * C * ln / T) * 100, 0.51, what + ': room');
+    }
+
+    { // The lesson says that the calculator predicts the 47.3 ms of example A, so the opening settings have to show them.
+        const start = Object.fromEntries(['dis-v0', 'dis-c', 'dis-vf', 'dis-t'].map(id => [id, +new RegExp(`id="${id}"[^>]* value="([\\d.-]+)"`).exec(html('14', '12'))[1]])); put(rail, start);
+        says('14', '12', 'against the 47.3&nbsp;ms the calculator predicted', 't_{actual} = 26.4 \\times 1.792 = 47.3'); assert.deepEqual(['dis-v0-val', 'dis-c-val', 'dis-t-val', 'dis-r', 'dis-tact'].map(id => text(rail, id)), ['1.2 V', '2200 µF', '50 ms', '12 Ω', '47.3 ms'], '14-12: the calculator does not start with example A'); }
+    { assert(Math.max(...E24.map((e, k) => (E24[k + 1] || 10) / e)) < 1.16, 'one E24 step'); put(rail, { 'dis-v0': 2.602, 'dis-c': 2.751, 'dis-vf': 15, 'dis-t': 0.699 }); close(si(text(rail, 'dis-r')), 4300, 1, '14-12: example B with its 20% entered gives the resistor of the lesson'); }
+
+    // 13-1 and 13-2.
+    says('13', '01', 'A low-dropout regulator (LDO) is a linear regulator that needs only a small voltage between input and output.', '<td>Current Limit</td>', '<td>Thermal Shutdown</td>', '1 µF to 47 µF ceramic', '5 - 150 µV<sub>rms</sub>, for all noise between 10 Hz and 100 kHz', 'that is 4.35&nbsp;W, and the load gets only 1.65&nbsp;W.'); gone('13', '01', 'Linear regulators (LDOs', 'Power consumed with no load', 'Low current (&lt;100mA)', 'Both are simple', 'Minimum ESR');
+    says('13', '02', 'ΔVout = ΔIL / (8 × fsw × C)', '= 2 / (1 + √(1 + 4K/D²))', 'about I<sub>out</sub> × √(D(1 − D)) RMS. For small ripple that is at most half of the load current.', 'the inductor feeds the load without the input.', 'That takes an inductor of 5 to 10 times the boundary value.', '1&nbsp;A / (8 × 500&nbsp;kHz × 47&nbsp;µF) = 5.3&nbsp;mV'); gone('13', '02', 'Complex function of L, f, load');
+    { // Discontinuous mode, one cycle after the other, against the formula in the table.
+        const Vin = 12, D = 0.4, L = 2e-6, f = 5e5, R = 20, C = 47e-6, n = 200, dt = 1 / f / n, K = 2 * L * f / R; let v = 8, i = 0; for (let k = 0; k < 8000; k++) for (let j = 0; j < n; j++) { i = Math.max(0, i + ((j < D * n ? Vin : 0) - v) / L * dt); v += (i - v / R) / C * dt; }
+        close(v, Vin * 2 / (1 + Math.sqrt(1 + 4 * K / D / D)), 0.03, '13-2 output in discontinuous mode'); }
+    { // Ripple of the triangle current in an ideal capacitor, and the pulse current of the input capacitor.
+        const d = 0.6, f = 5e5, C = 1e-5, D = 3.3 / 12, n = 20000; let q = 0, lo = 0, hi = 0, mean = 0, square = 0; for (let k = 0; k < n; k++) { const x = (k + 0.5) / n; q += (x < D ? d * (x / D - 0.5) : d * (0.5 - (x - D) / (1 - D))) / f / n; lo = Math.min(lo, q); hi = Math.max(hi, q); const i = x < D ? 2 + d * (x / D - 0.5) : 0; mean += i / n; square += i * i / n; }
+        close((hi - lo) / C / (d / (8 * f * C)), 1, 0.005, '13-2 ripple formula'); close(Math.sqrt(square - mean * mean) / (2 * Math.sqrt(D * (1 - D))), 1, 0.02, '13-2 input capacitor current'); }
+    { const buck = page('13', '02'); put(buck, { 'buck-vin': 48, 'buck-vout': 1, 'buck-iout': 1, 'buck-fsw': 2000 }); assert.match(text(buck, 'buck-state'), /On-time 10 ns\. Compare it with the minimum on-time in the data sheet of the controller\. If it is shorter, lower fsw\./); put(buck, { 'buck-vin': 12, 'buck-vout': 5, 'buck-fsw': 500 }); close(number(/Ripple ≈ ([\d.]+)/.exec(text(buck, 'buck-state'))[1]), 5.3, 0.05, '13-2 ripple at the starting values'); assert(!/On-time/.test(text(buck, 'buck-state')), '13-2: 833 ns is no short pulse'); }
+}
 console.log('PASS - loop compensation, CMRR, bias current, knee frequency, SRF, jitter, LM358 figures and corrected sources.');
