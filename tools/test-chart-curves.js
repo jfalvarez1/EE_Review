@@ -8,11 +8,15 @@
 //   - No curve goes on beyond the left or right edge of the picture, and no number of an axis stands there.
 //   - No coordinate is "not a number".
 //   - Zero, a tiny and a huge number typed into a field neither stop the page nor keep it busy for a second.
+//     A machine that is slower than the one this was written on gets more time, in proportion to a fixed calculation.
 // Part 1 compares the numbers of an axis only with each other. A curve at the wrong height passes it.
 // Part 2 calculates the curves of the charts named there again and compares them with what is drawn.
 const fs = require('fs'), path = require('path'), assert = require('node:assert/strict');
 process.chdir(path.join(__dirname, '..'));
-const { render } = require('./test-diagram-geometry.js');
+const { render } = require('./test-diagram-geometry.js'), { createLessonContext } = require('./validate-schematics.js'), vm = require('vm');
+const took = work => { const start = process.hrtime.bigint(); work(); return Number(process.hrtime.bigint() - start) / 1e6; };
+// How many times slower this machine is right now. The calculation takes 55 ms on the reference machine.
+const slower = () => { const runs = [1, 2, 3].map(() => { const { context } = createLessonContext('<p></p>'), sum = new vm.Script('(() => { let s = 0; for (let i = 1; i < 4e5; i++) s += Math.sin(i) * Math.sqrt(i); return s; })()'); return took(() => sum.runInContext(context)); }); return Math.max(1, runs.sort((a, b) => a - b)[1] / 55); };
 let checked = 0;
 const ok = (yes, text) => { checked++; assert.ok(yes, text); };
 const close = (got, want, slack, text) => { checked++; assert.ok(Math.abs(got - want) <= slack, `${text}: ${got} instead of ${want}, allowed ±${slack}`); };
@@ -169,10 +173,9 @@ for (const mod of fs.readdirSync('lessons').filter(d => /^module-\d+$/.test(d)))
         const id = (/\bid="([^"]+)"/.exec(tag) || [])[1]; if (!id) continue;
         const el = page.document.getElementById(id), home = el.value;
         for (const value of ['0', '1e-12', '1e12', '', home]) {
-            const start = process.hrtime.bigint(); let fault = '';
-            try { put(el, value); } catch (e) { fault = 'stops with ' + e.message; }
-            const ms = Number(process.hrtime.bigint() - start) / 1e6; count.typed++;
-            if (!fault && ms > 1000) fault = `takes ${ms.toFixed(0)} ms`;
+            let fault = '', ms = 0; count.typed++;
+            try { ms = took(() => put(el, value)); if (ms > 1000) ms = Math.min(ms, took(() => put(el, value))); } catch (e) { fault = 'stops with ' + e.message; }
+            if (!fault && ms > 1000) { const times = slower(); if (ms > 1000 * times) fault = `takes ${ms.toFixed(0)} ms on a machine ${times.toFixed(1)} times slower than the reference`; }
             if (fault && !problems.has(`${lesson} ${id}`)) problems.set(`${lesson} ${id}`, `"${value}" typed: the page ${fault}`);
         }
         for (const canvas of ids) seen[canvas] = page.document.getElementById(canvas).getContext('2d').operations.length;

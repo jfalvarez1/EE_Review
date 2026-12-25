@@ -234,6 +234,11 @@ let failed = 0;
 GATING.forEach(([script, why]) => {
     const r = run(script);
     if (!r.ok) failed++;
+    // On GitHub a note names the failed check. Its full log needs a sign-in, the note does not.
+    if (!r.ok && process.env.GITHUB_ACTIONS) {
+        const why = String(r.out).split('\n').filter(l => l.trim() && !/^\s+at /.test(l)).slice(-25).join('\n').slice(-3000);
+        console.log('::error title=' + script + '::' + why.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A'));
+    }
     console.log('  ' + (r.ok ? 'pass' : 'FAIL') + '  ' + script.replace('.js', '').padEnd(22) +
                 verdict(r.out).slice(0, 62));
     console.log('        ' + why);
