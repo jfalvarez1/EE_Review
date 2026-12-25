@@ -49,7 +49,59 @@ for(const [key,label,role,sources,cases] of interviews){
         assert(prompt.length>40 && solution.length>90 && follow.includes('?') && answer.length>40,title);
     }
 }
-assert(caseTitles.size>=33);
+assert(caseTitles.size>=78);
+// Every number is worked out again here. It has to stand in the case, correct to its last digit.
+{
+    const text=new Map(interviews.flatMap(set=>set[4]).map(([title,,...parts])=>[title,parts.join(' ')])),db=x=>10*Math.log10(x),{sqrt,PI,sin,log,exp}=Math;
+    const gray=n=>(n^n>>1).toString(2).padStart(4,'0'),flips=(a,b)=>[...gray(a)].filter((bit,i)=>bit!==gray(b)[i]).length;
+    const figures={
+        'Moving a link to four levels':[[2*db(3),'9.5 dB'],[800*10**-1.5,'25 mV'],[800*10**-1.5/3,'8.4 mV'],[30-2*db(3),'20.5 dB']],
+        'A relay waiting for fault current':[[1e5/sqrt(3)/34.5,'1,673 A'],[1.2e5/sqrt(3)/34.5,'2,008 A'],[100*(1.2-1),'20%'],[5e5/sqrt(3)/34.5,'8,367 A']],
+        'One millisecond between two ends':[[.36*60,'21.6°'],[2000*sin(.06*PI),'375 A'],[2*Math.asin(.005)/(2*PI*60)*1e6,'26 µs',1]],
+        'Three dips in one minute':[[60*1200/2/120000,'0.30 Hz']],
+        'The battery plant arrives late':[[60*1000/2/1e5,'0.30 Hz'],[60-.4*.3,'59.88 Hz'],[60*1000/2/5e4,'0.60 Hz'],[.4*.6,'0.24 Hz']],
+        'A tone that no input filter removes':[[5*250-1200,'50 kHz'],[5*250-1210,'40 kHz'],[20000*10**-2,'200 µV'],[2**16,'65,536'],[4.096e6/65536,'62.5 µV'],[200/62.5,'3 codes']],
+        'A noisy 14-bit converter':[[-2*db(2*PI*1e7*250e-15),'96 dB'],[10**-3.1/(2*PI*1e7)*1e12,'12.6 ps'],[2*db(2),'6 dB'],[2*db(40),'32 dB'],[-2*db(2*PI*4e8*250e-15),'64 dB'],[100*(2*PI*4e8*250e-15)**2/10**-6.2,'63%'],[-db(10**-6.2+(2*PI*4e8*250e-15)**2),'60 dB'],[62+db(10**-6.2+(2*PI*4e8*250e-15)**2),'up to 2 dB']],
+        'Ten microfarads on the label':[[10*.3*.8*.85,'2.0 µF'],[20*.3*.8*.85,'4.1 µF'],[30*.3*.8*.85,'6.1 µF'],[10*.8*.8*.85,'5.4 µF']],
+        'A million random tests pass':[[2**32/1e9,'4.3 billion'],[100*(1-(1-2**-32)**1e6),'0.023%'],[Math.ceil(log(.001)/log(.99)),'688 tests'],[2**32/1e6/60,'72 minutes']],
+        'A register to reach 350 MHz':[[1000/350,'2.86 ns'],[2000/350,'5.71 ns'],[100*(2000/350/5-1),'14% later'],[3*1000/500,'6.0 ns'],[100*(6/5-1),'20% later']],
+        'Power fails during an update':[[50000*4/2000,'100 units'],[32+8+1200,'1,240 kB'],[1240-1024,'216 kB'],[(1024-40)/2,'492 kB']],
+        'A new image on trial':[[.03*20000,'600 units'],[.3*20000,'6,000 units']],
+        'Ninety-six bytes of stack left':[[8*4,'32 more bytes'],[96-32,'other 64'],[(8+18)*4,'104 bytes'],[1024-96,'928 bytes'],[1024-96+104,'1,032 bytes']],
+        'The same power on an 800 V bus':[[120000/48,'2,500 A'],[120000/800,'150 A'],[2500**2*1e-4,'625 W'],[150**2*1e-4,'2.25 W'],[(800/48)**2,'about 278'],[1e6/800,'1,250 A'],[1250**2*1e-4,'156 W']],
+        'The rail overshoots when the load stops':[[12-.8,'11.2 V'],[8*.8/.1,'64 A'],[11.2/.8,'14 times'],[400/64,'6.25 µs'],[400*6.25/2000,'1.25 mC'],[1250/20,'62.5 mV'],[62.5/8,'7.8%'],[6.25/4,'1.56 µs'],[1.25/4,'0.31 mC'],[62.5/4,'15.6 mV']],
+        'Dead time on a GaN half bridge':[[1.5+3,'4.5 V'],[4.5*20*.1,'9 W'],[1.5*20*.1,'3 W'],[.7*20*.1,'1.4 W'],[4.5*20*.02,'1.8 W']],
+        'The same electronic fuse at 48 V':[[.5*5e-3*150**2,'56 mJ'],[56.25*80/68,'66 mJ'],[56.25*80/32,'141 mJ'],[5*150/32,'23.4 µs'],[5*150/68,'11.0 µs'],[4*56.25*80/32,'563 mJ',.6],[20*150/32,'94 µs']],
+        'Four times the points':[[100*(12/10-1),'20%'],[db(4095/1023),'6 dB'],[10**(1/20),'1.12'],[10**(7/20),'2.24'],[5*10**(1/20),'5.6 m'],[5*10**(7/20),'11.2 m']],
+        'Rain on a satellite link':[[30+145,'175 K'],[175+90,'265 K'],[db(265/150),'2.5 dB'],[3+db(265/150),'5.5 dB'],[175+300,'475 K'],[db(475/360),'1.2 dB'],[3+db(475/360),'4.2 dB']],
+        'Nine decibels below saturation':[[10**.1,'1.26 W'],[10**-.45,'0.355 of full'],[50*10**-.45,'17.7%'],[10**.1/(.5*10**-.45),'7.1 W'],[10**.1/(.5*10**-.45)-10**.1,'5.8 W'],[100*10**-.45,'35.5%'],[10**.1/10**-.45-10**.1,'2.3 W'],[1/10**-.45-1,'1.8 times']],
+        'The flat part of the curve':[[30/40,'0.75 mV'],[5/.75,'6.7%'],[20/.75,'27%'],[300/40,'7.5 mV'],[5/7.5,'0.7%']],
+        'A bigger precharge resistor':[[.5*1e-3*800**2,'320 J'],[800**2/40/1000,'16 kW'],[800**2/80/1000,'8 kW'],[-80*log(.05),'240 ms'],[-40*log(.05),'120 ms'],[16000/320,'50 times'],[16*.12,'1.9 kJ']],
+        'How many cells for 1,500 V?':[[Math.floor(1500/3.2),'468 cells'],[468*3.65,'1,708 V'],[468*3.65-1500,'208 V'],[Math.floor(1500/3.65),'410 cells'],[410*3.65,'1,496.5 V'],[410*3.2,'1,312 V'],[410*2.5,'1,025 V'],[250000/1025,'244 A'],[250000/1496.5,'167 A'],[100*(1496.5/1025-1),'46%']],
+        'The assistant’s answer looks finished':[[2000/(.01*10),'20,000 hours'],[2000/.05,'40,000 hours'],[.1+.99*.05,'0.1495 mA'],[2000/.1495,'13,400 hours',50]],
+        'Two supplies and one fan':[[100*.02**2,'0.04%'],[100*(.005+.995*.0004),'0.54%'],[(.005+.995*.0004)/.0004,'13.5 times'],[100*.005/.005398,'93%'],[100*.005**2,'0.0025%'],[100*(.005**2+(1-.005**2)*.0004),'0.0425%']],
+        'What a FIT rate means':[[1e9/200/8760,'571 years'],[200e-9*8760*50000,'88 failures'],[100*200e-9*8760,'0.175'],[100*exp(-.1752),'84%'],[1/(1-exp(-.1752)),'one rack in 6']],
+        'Twelve good dies in a stack':[[100*.98**12,'78.5%'],[100*.95**(1/12),'99.57%'],[100-100*.95**(1/12),'0.43%'],[100*.98**12*.995**11,'74.3%']],
+        'A hundred readings after a voltage step':[[100*exp(-1),'36.8 mV'],[20*exp(-1),'7.4%'],[log(1000),'6.9 time constants'],[10*log(1000),'69 ms'],[100*exp(-.25),'77.9 mV'],[20*exp(-.25),'15.6%']]
+    };
+    for(const [title,list] of Object.entries(figures))for(const [value,shown,slack=.5] of list){
+        assert(text.get(title).replace('one rack in six','one rack in 6').includes(shown),title+': '+shown+' is missing');
+        const number=shown.match(/\d[\d,]*(?:\.\d+)?/)[0],digits=(number.split('.')[1]||'').length;
+        assert(Math.abs(value-Number(number.replace(/,/g,'')))<=slack*10**-digits+1e-9,title+': '+shown+' should be '+value);
+    }
+    // A value and its unit stay on one line. Ordinary words after a number may still wrap.
+    const page={examText:String};
+    vm.runInNewContext(source.match(/const caseText=.*;/)[0].replace('const caseText','caseText'),page);
+    assert.equal(page.caseText('0.1 mΩ, 120 kW, 6.25 µs, 250 kS/s, 5 MW·s, 40 dBm, 90 K, 5 m.'),'0.1\u00a0mΩ, 120\u00a0kW, 6.25\u00a0µs, 250\u00a0kS/s, 5\u00a0MW·s, 40\u00a0dBm, 90\u00a0K, 5\u00a0m.');
+    assert.equal(page.caseText('12 dies, 5 A, 3 minutes, 2 Meters, 4 A)², 5 cases'),'12 dies, 5\u00a0A, 3 minutes, 2 Meters, 4\u00a0A)², 5 cases');
+    assert(source.includes('const esc=caseText;'));
+    // A pointer that counts 0 to 11 changes three bits when it wraps. The two proposed ranges change one.
+    assert.deepEqual([flips(11,0),flips(13,2),flips(12,3)],[3,1,1]);
+    for(let n=2;n<13;n++)assert.equal(flips(n,n+1),1);
+    for(const n of [11,0,13,2,12,3])assert(text.get('Gray pointers in a FIFO of six').includes(gray(n)));
+    // The dips of the reclosing case: the third one falls inside a minute.
+    assert([0,1,12,18,50,56].findIndex((t,i,all)=>i>1&&t-all[i-2]<=60)===2);
+}
 console.log('Checked %d interview cases, source labels, follow-ups and lesson links.',caseTitles.size);
 for (const key of links.flat()) checkLink(key);
 assert(links.flat().includes('27.0'));
@@ -553,7 +605,9 @@ async function checkHome(live) {
                 assert.equal(await first.locator('a').getAttribute('href'),'#module-'+cases[0][1].replace('.','/lesson-'));
                 assert(!(await first.locator('details p').first().isVisible()));
                 await first.locator('details summary').first().click();
-                assert((await first.innerText()).includes(cases[0][3]));
+                const shown=await first.innerText();
+                assert(shown.replaceAll('\u00a0',' ').includes(cases[0][3]));
+                if(/\d (?:V|A|W|MHz) /.test(cases[0][3]))assert(shown.includes('\u00a0'),cases[0][0]+': a value and its unit can be separated');
                 assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
             }
             await p.locator('select[aria-label="Switch career path"]').selectOption('question-t1');

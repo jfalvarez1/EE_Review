@@ -1835,6 +1835,11 @@ const interviewSets=[
     ["Technical reference","TI SLYT467 · Remote sensing and path resistance","https://www.ti.com/lit/an/slyt467/slyt467.pdf"],
     ["Practice guide","Hardware interview guide · questions by topic (2023)","https://www.hardwareinterviews.fyi/t/top-electrical-engineering-interview-questions/807"]
   ],[
+    ["Moving a link to four levels","30.2",
+     "A link sends 32 Gb/s with two voltage levels. The channel loses 30 dB at 16 GHz, half the symbol rate, and the link works. The next version sends 64 Gb/s with four levels (PAM4) at the same symbol rate, so the loss stays the same. What happens to the noise margin?",
+     "Four levels leave three gaps, called eyes, in the same swing, so each is one third as tall. That is 20 log 3 = 9.5 dB less signal against the same noise. At 16 GHz an 800 mV swing arrives as 25 mV, and a third of that is 8.4 mV. The receiver must also undo the channel’s smearing (equalize), but that does not win back the 9.5 dB.",
+     "How much channel loss would give four levels the old spacing at the receiver?",
+     "The channel must lose 9.5 dB less, so about 20.5 dB at 16 GHz. That is only a first screen. Four levels also need a more linear transmitter, tighter timing and error correction."],
     ["The second sensor breaks the bus","20.1",
      "An open-drain bus has 2.2 kΩ pull-ups. A second sensor brings total bus capacitance to 200 pF. Does a 300 ns maximum 30–70% rise time still hold?",
      "An exponential rise reaches fraction x at −RC ln(1 − x). Subtract the 30% time from the 70% time to get 0.8473RC, about 373 ns. The limit is missed. The nominal pull-up must be at most 1.77 kΩ for this capacitance.",
@@ -1865,8 +1870,19 @@ const interviewSets=[
     ["Technical reference","NERC PRC-005-6 · trip coil and control circuit checks","https://www.nerc.com/pa/Stand/Reliability%20Standards/PRC-005-6.pdf"],
     ["Technical reference","PowerStream · copper wire resistance by gauge","https://www.powerstream.com/Wire_Size.htm"],
     ["Technical reference","NERC TPL-001-5.1 · planning events and single points of failure","https://www.nerc.com/pa/Stand/Reliability%20Standards/TPL-001-5.1.pdf"],
-    ["Practice guide","Northeastern University · asking clarifying questions","https://careers.northeastern.edu/resources/interview-type-technical/"]
+    ["Practice guide","Northeastern University · asking clarifying questions","https://careers.northeastern.edu/resources/interview-type-technical/"],
+    ["Technical reference","NREL and University of Idaho · how inverters affect relay elements (2025)","https://www.osti.gov/servlets/purl/3011876"]
   ],[
+    ["A relay waiting for fault current","27.4",
+     "A 100 MVA battery plant feeds a three-phase 34.5 kV line. Its inverters limit current to 1.2 times rated. The line relay trips above 2,400 A. That setting was chosen for a generator of the same rating, which supplied 5 times rated. Will the relay detect a fault fed only by the plant?",
+     "No. Rated current is 100 MVA ÷ (√3 × 34.5 kV) = 1,673 A. The inverters supply at most 1.2 times that, 2,008 A, so the relay does not trip. A generator would have supplied 8,367 A. A lower setting does not solve it, because 2,008 A is only 20% above full load. Use protection that does not need high current, such as comparing both line ends (differential).",
+     "The grid end feeds 12,000 A into the fault and trips. Is that enough?",
+     "Only at that end. After the grid breaker opens, the plant still feeds the fault with 2,008 A, below the setting. The plant end needs its own way to trip, such as a trip signal sent from the grid end (transfer trip) or voltage-based protection."],
+    ["One millisecond between two ends","27.8",
+     "A relay scheme protects a power line. It subtracts time-stamped current samples from the two ends and trips the line above 300 A of difference. The load is 1,000 A at 60 Hz with no fault. The clock at one end drifts 1 ms from the other. What happens?",
+     "One millisecond at 60 Hz is a phase error of 0.001 × 60 × 360° = 21.6°. Two equal currents 21.6° apart differ by 2 × 1,000 A × sin(21.6° ÷ 2) = 375 A. That is above 300 A, so the scheme can trip a healthy line on plain load.",
+     "What time error keeps the false difference under 10 A?",
+     "About 26 µs. A difference of 10 A in 1,000 A is an angle of 0.01 radian. Divide by 2π × 60 Hz to get the time. So the two clocks must agree within microseconds. The scheme must also notice a clock it cannot trust, and then stop comparing and use other protection."],
     ["Did the relay see pickup?","27.7",
      "A disturbance record shows 720 A primary on a feeder with a 600 to 5 current transformer (CT). An ideal phase element picks up at 5.5 A secondary. What can the record establish?",
      "The nominal ratio is 120 to 1. The equivalent secondary current is 6 A, or 1.09 times pickup. That clears the stated magnitude threshold for a faithful CT and matching RMS window. Timing, supervision, output logic and breaker response remain separate questions.",
@@ -1906,8 +1922,19 @@ const interviewSets=[
     ["Technical reference","Texas A&M ECEN 615, Lecture 16 · line outage distribution factors, slide 26 (2019)","https://overbye.engr.tamu.edu/wp-content/uploads/sites/146/2019/10/ECEN615_Fall2019_Lect16-1.pdf"],
     ["Technical reference","NERC TPL-001-5.1 · system adjustments and facility ratings, Table 1","https://www.nerc.com/pa/Stand/Reliability%20Standards/TPL-001-5.1.pdf"],
     ["Technical reference","NERC Incident Review · loss of large loads during repeated faults (2025)","https://nerc.com/pa/rrm/ea/Documents/Incident_Review_Large_Load_Loss.pdf"],
-    ["Technical reference","ERCOT NOGRR282 · ride-through for large computing loads","https://www.ercot.com/mktrules/issues/NOGRR282"]
+    ["Technical reference","ERCOT NOGRR282 · ride-through for large computing loads","https://www.ercot.com/mktrules/issues/NOGRR282"],
+    ["Technical reference","NERC white paper · grid-forming and grid-following inverters (2021)","https://www.nerc.com/comm/RSTC_Reliability_Guidelines/White_Paper_Grid_Forming_Technology.pdf"]
   ],[
+    ["Three dips in one minute","27.6",
+     "A 230 kV line has a fault, and its breaker switches it back on five times (reclosing). That makes six short voltage dips, at 0, 1, 12, 18, 50 and 56 s. Each fault clears correctly. A 1,200 MW data center moves to backup power after 3 dips within 60 s, and only staff can switch it back. What happens?",
+     "The third dip, at 12 s, removes the whole site, although every relay worked. The 1,200 MW stays off until staff bring it back. Ask each large load for its dip settings and check them against the reclosing plan. Study its loss like the loss of a large generator.",
+     "The grid has lost the whole 1,200 MW load. Its generators store 120,000 MW·s of kinetic energy at 60 Hz. How fast does frequency rise?",
+     "The swing equation gives frequency × lost load ÷ (2 × stored energy) = 60 × 1,200 ÷ (2 × 120,000) = 0.30 Hz per second upward, before any control acts. Voltage rises too, because the lines carry less. Generation must back down and capacitor banks may have to switch out."],
+    ["The battery plant arrives late","27.6",
+     "The spinning generators of a 60 Hz grid store 100,000 MW·s of kinetic energy. The grid loses 1,000 MW of generation. A grid-following battery plant measures frequency first and injects power 0.4 s after the loss. How far has frequency fallen by then?",
+     "The initial rate is frequency × lost power ÷ (2 × stored energy) = 60 × 1,000 ÷ (2 × 100,000) = 0.30 Hz per second. In 0.4 s frequency falls about 0.12 Hz, to 59.88 Hz, with no help from the plant. In that gap, mainly the stored energy slows the fall.",
+     "Half the generators retire and plants like this replace them. The grid again loses 1,000 MW. How far does frequency fall in 0.4 s?",
+     "Stored energy halves, so the rate doubles to 0.60 Hz per second and the fall is 0.24 Hz. A grid-forming inverter holds its own voltage and responds at once, without waiting for a frequency reading. Its help is limited by its current rating and its spare power."],
     ["Two circuits share an export","27.22",
      "A lossless two-bus model sends 150 MW over two identical parallel lines. Each has a 100 MVA post-contingency rating. One line opens and the transfer stays fixed. What can you conclude before an AC solve?",
      "The base case splits into 75 MW per line. In the stated two-bus case the survivor carries 150 MW. Its apparent power is at least 150 MVA, so the rating is exceeded even at zero reactive flow. This is a screening conclusion for the assumed topology.",
@@ -1942,8 +1969,24 @@ const interviewSets=[
  ["analog","Analog and mixed signal","analog",[
     ["Candidate account","Chip design · analog interview experiences in the comments","https://www.reddit.com/r/chipdesign/comments/1m4d7bg/analog_ic_design_interview_questions/"],
     ["Practice guide","Hardware FYI · analog and digital interview topics","https://www.hardwareinterviews.fyi/t/top-electrical-engineering-interview-questions/807"],
-    ["Discussion","Electrical Engineering Stack Exchange · amplifier limits","https://electronics.stackexchange.com/questions/743480/opamp-interview-question?noredirect=1"]
+    ["Discussion","Electrical Engineering Stack Exchange · amplifier limits","https://electronics.stackexchange.com/questions/743480/opamp-interview-question?noredirect=1"],
+    ["Practice guide","Altium · what DC bias does to ceramic capacitors (2026)","https://resources.altium.com/p/breaking-down-mlcc-surprises"]
   ],[
+    ["A tone that no input filter removes","17.9",
+     "A 16-bit analog-to-digital converter takes 250,000 samples per second (250 kS/s) and the signal band ends at 100 kHz. After a new 1.2 MHz switching regulator is fitted, a tone appears at 50 kHz. No change to the input filter removes it. Where does it come from?",
+     "A sampled tone appears at its distance from the nearest multiple of the sample rate. Five times 250 kHz is 1.25 MHz, so 1.2 MHz shows up at 50 kHz. It probably enters through the supply or the reference, behind the input filter. To confirm the source, move the regulator to 1.21 MHz. The tone must move to 40 kHz.",
+     "The supply ripple is 20 mV peak to peak. The converter weakens it by 40 dB at 1.2 MHz (supply rejection). Is the tone visible with a 4.096 V range?",
+     "Yes. 40 dB is a factor of 100 and leaves 200 µV. One code is 4.096 V ÷ 65,536 = 62.5 µV, so the tone spans about 3 codes. Add supply filtering that still works at 1.2 MHz. Or lock the regulator to 5 times the sample rate, so the ripple becomes a constant offset."],
+    ["A noisy 14-bit converter","17.13",
+     "A 14-bit converter measures 62 dB signal-to-noise ratio with a 10 MHz input. The ideal figure is 86 dB. The team blames the sampling clock, which has 250 fs (femtoseconds) of rms jitter, or random timing error, and orders a better oscillator. Will it help?",
+     "No. Jitter limits the ratio to −20 log(2π × 10 MHz × 250 fs) = 96 dB, far above 62 dB. The clock would need 12.6 ps of jitter to explain the result. Look at amplifier noise, reference noise and the signal level. To check, halve the input frequency. A jitter limit would improve by 6 dB.",
+     "Does the clock matter with a 400 MHz input?",
+     "The limit drops by 32 dB to 64 dB, because 400 MHz is 40 times higher. If all other noise stays at 62 dB, the clock adds 63% to the noise power and the ratio falls to about 60 dB. A better oscillator can win back up to 2 dB."],
+    ["Ten microfarads on the label","29.8",
+     "A low-dropout regulator needs at least 4.7 µF at its 5 V output to stay stable. The board has a 10 µF, 6.3 V ceramic in a small case. Its curve shows 30% of the value left at 5 V. Tolerance can take 20% and cold another 15%. Is it stable?",
+     "Not by the numbers. 10 µF × 0.30 × 0.80 × 0.85 = 2.0 µF, under half the 4.7 µF needed. The label gives the value without DC voltage. Expect ringing after load steps, worst in the cold. The part is not faulty, and a meter still reads about 10 µF.",
+     "Would two in parallel be enough?",
+     "That gives 4.1 µF, still short. Three give 6.1 µF. A 16 V part in a larger case that keeps 80% at 5 V gives 5.4 µF alone. Check the regulator’s upper limit and its allowed series resistance as well."],
     ["A correct gain gives the wrong answer","1.2",
      "A noninverting stage uses 9 kΩ feedback and 1 kΩ to ground on a 0–5 V supply. Its input is 0.40 V DC plus a 0.20 V peak sine. What waveform would you expect?",
      "Ideal closed-loop gain is 1 + 9/1 = 10. The requested output spans 2 to 6 V. The upper excursion is impossible on this supply. Check guaranteed output swing at the load and input common-mode range before choosing a smaller gain or changing bias.",
@@ -1962,8 +2005,24 @@ const interviewSets=[
   ]],
  ["digital","FPGA and digital design","fpga",[
     ["Candidate account","FPGA interview · checking timing slack in a circuit","https://www.reddit.com/r/FPGA/comments/yg2jpz"],
-    ["Practice guide","Nandland · FPGA, FIFO and clock-domain interview topics","https://nandland.com/part-2-the-interview/"]
+    ["Practice guide","Nandland · FPGA, FIFO and clock-domain interview topics","https://nandland.com/part-2-the-interview/"],
+    ["Candidate account","Design verification interview · coverage, constraints and assertions (2026)","https://www.geeksforgeeks.org/interview-experiences/qualcomm-interview-experience-for-design-verification-engineer-engineer-iii/"]
   ],[
+    ["Gray pointers in a FIFO of six","9.10",
+     "An asynchronous FIFO, a buffer between two clocks, has 6 places. Its read and write pointers count 0 to 11, twice around, so that full and empty look different. Each crosses to the other clock in Gray code through two flip-flops. Tests pass, but rare false full flags appear. Why?",
+     "Gray code changes one bit at each step up, but the wrap back to the start is safe only for some ranges. Here it goes from 11 to 0, which is 1110 to 0000 in Gray code. Three bits change at once, and the other clock can catch any mix of them. Use 8 places and the full cycle of 16. Or count from 2 to 13, where the wrap in Gray code, 1011 to 0011, changes one bit.",
+     "Can a FIFO with 5 places work?",
+     "Yes. The pointer then has 10 values, and counting from 3 to 12 wraps from 1010 to 0010 in Gray code. The number of values must be even. Each step makes the count of ones odd or even in turn, so a closed loop has an even number of steps."],
+    ["A million random tests pass","32.24",
+     "A packet filter fails only when two 32-bit fields are equal. The test bench draws both fields at random and runs 1,000,000 tests each night. All pass, and code coverage is 100%. Is the block verified?",
+     "No. Equal fields occur once in 2³² tests, about 4.3 billion. One night finds the bug with 0.023% probability. Code coverage shows that each line ran, not that each case was tried. Add a coverage point for equal fields and make the generator produce them often, or prove the rule with a formal tool.",
+     "The generator now makes the fields equal in 1% of tests. How many tests give a 99.9% chance of a hit?",
+     "Solve 0.99ⁿ = 0.001, so n = log 0.001 ÷ log 0.99. That gives 688 tests. If real packets are just as random, a million per second across all units hit the bug about every 72 minutes."],
+    ["A register to reach 350 MHz","11.8",
+     "A block produces its result in one 5.0 ns clock period at 200 MHz. The product needs 350 MHz, so a register is added in the middle of the path and the design now meets timing. The customer, a trading firm, says the answer arrives later than before. Are they right?",
+     "Yes. Latency was one period of 5.0 ns. It is now two periods of 2.86 ns, or 5.71 ns, which is 14% later. Throughput rose from 200 to 350 million results per second. The register does not shorten the logic, and it adds a delay of its own.",
+     "What about three stages at 500 MHz?",
+     "Latency is 3 × 2.0 ns = 6.0 ns, 20% later than the original. If latency matters most, shorten the logic itself. Use fewer logic levels, a faster path for the common case, or parallel work."],
     ["A slower clock still fails","32.8",
      "The earliest data arrives 0.35 ns after launch. Capture skew is +0.20 ns, hold is 0.15 ns and hold uncertainty is 0.05 ns. What is the margin?",
      "With skew defined as capture arrival minus launch arrival, the earliest legal transition is 0.20 + 0.15 + 0.05 = 0.40 ns. Hold slack is −0.05 ns. A longer period leaves this same-edge check unchanged.",
@@ -1983,8 +2042,26 @@ const interviewSets=[
  ["firmware","Embedded systems and interfaces","firm",[
     ["Candidate account","Firmware interview · scheduling decisions and ownership","https://www.reddit.com/r/embedded/comments/1tla48s"],
     ["Discussion","Embedded engineers · volatile and interrupt behavior","https://www.reddit.com/r/embedded/comments/15n9cmw"],
-    ["Candidate account","ECE internships · SPI and I²C interfaces","https://www.reddit.com/r/ECE/comments/iwmpw7"]
+    ["Candidate account","ECE internships · SPI and I²C interfaces","https://www.reddit.com/r/ECE/comments/iwmpw7"],
+    ["Practice guide","KORE1 · firmware questions and what a good answer contains (2026)","https://www.kore1.com/firmware-engineer-interview-questions/"],
+    ["Technical reference","MCUboot · image slots, trial start and return to the old image","https://docs.mcuboot.com/design.html"],
+    ["Technical reference","Arm DAI0298A · what an interrupt puts on the stack","https://documentation-service.arm.com/static/5f0352c0cafe527e86f5bc66"]
   ],[
+    ["Power fails during an update","32.22",
+     "A device rewrites its 600 kB application in place. The write takes 12 s. Field records show that power is lost during 1 update in 2,000, mostly because users unplug the device. The fleet has 50,000 units and gets 4 updates per year. Is that acceptable?",
+     "Expect 50,000 × 4 ÷ 2,000 = 100 units per year that no longer start. During the write no complete program exists, so a power cut leaves nothing to run. Write the new program (image) to a second slot and check it there. Then switch with one small record, and keep the old image until the new one has proved itself.",
+     "The flash must now hold two slots, one for the old program and one for the new. It has 1,024 kB, the loader takes 32 kB and its status records 8 kB. Do two slots fit?",
+     "No. 32 + 8 + 2 × 600 is 1,240 kB, which is 216 kB too much. The image must shrink to (1,024 − 40) ÷ 2 = 492 kB, or the second slot moves to an external flash chip."],
+    ["A new image on trial","9.12",
+     "A loader starts a new firmware image on trial. At the next reset it returns to the old image unless the new one marked itself good. That mark comes 2 s after start. The modem driver starts at 20 s and hangs on 3% of 20,000 units. A watchdog timer resets them. What happens to these units?",
+     "Those 600 units reset forever. The mark was set at 2 s, before the fault at 20 s, so the loader keeps the new image after every reset. Set the mark only after the modem runs and the update server answers.",
+     "What if the mark waits for 24 hours of clean running?",
+     "A trial image that is not yet marked is undone at the next reset. If 30% of the units lose power within a day, 6,000 units go back to the old image, nearly all of them healthy. Set the mark as soon as the checks pass."],
+    ["Ninety-six bytes of stack left","32.18",
+     "A thread has a 1,024-byte stack, filled with a pattern at start. After a week of tests, 96 bytes still hold it. On this processor an interrupt pushes 32 bytes onto the stack of the running thread, or 104 bytes once the thread has used floating point. This thread has not. Is the stack big enough?",
+     "Not proven. The check shows the deepest use so far, not the deepest possible. An interrupt at that point would take 32 more bytes, and a rare call path could take the other 64. Size the stack for the build report’s worst call depth, the interrupt frame and the registers saved at a thread switch. Then add margin and a guard region.",
+     "A new filter adds floating-point math to this thread. What changes?",
+     "Each interrupt may now take 104 bytes instead of 32. If no interrupt hit the old peak of 1,024 − 96 = 928 bytes, the new worst case is at least 1,032 bytes, which overflows the stack. The filter’s own variables come on top. Enlarge the stack, then measure again with the filter running."],
     ["A counter loses events","32.5",
      "An interrupt increments a counter. A task reads it and then clears it. Both accesses use volatile and each word access is atomic. How can a count still vanish?",
      "An interrupt can arrive between the read and clear. Its increment is overwritten. Volatile alone provides no atomic read-and-clear transaction. Use a suitable interrupt-safe exchange or a bounded critical section for the actual processor and interrupt sources.",
@@ -2004,8 +2081,30 @@ const interviewSets=[
  ["conversion","Power electronics and drives","power",[
     ["Candidate account","Electrical Engineering Stack Exchange · buck layout interview","https://electronics.stackexchange.com/questions/568126/power-supply-interview-questions"],
     ["Discussion","Power electronics · preparing for a switch-mode design role","https://www.reddit.com/r/EEPowerElectronics/comments/1ynjcoi/need_suggestions_interview_prep_career_move_into/"],
-    ["Technical reference","TI · identifying high-current switching loops","https://www.ti.com/lit/ta/ssztae5/ssztae5.pdf#page=1"]
+    ["Technical reference","TI · identifying high-current switching loops","https://www.ti.com/lit/ta/ssztae5/ssztae5.pdf#page=1"],
+    ["Technical reference","NVIDIA · why data centers move to 800 V DC (2026)","https://blogs.nvidia.com/blog/800-vdc-power-architecture/"],
+    ["Technical reference","TI SNOAA36 · reverse conduction and dead time in GaN transistors","https://www.ti.com/lit/an/snoaa36/snoaa36.pdf"]
   ],[
+    ["The same power on an 800 V bus","25.13",
+     "A rack draws 120 kW through a pair of bus bars with 0.1 mΩ of total resistance. Compare the current and the loss in the bars at 48 V and at 800 V.",
+     "Current is power divided by voltage: 2,500 A at 48 V and 150 A at 800 V. Loss is current squared times resistance: 625 W against 2.25 W. The voltage ratio is 16.7 and loss falls by its square, about 278. For equal loss, the 800 V bars need far less copper.",
+     "The rack grows to 1 MW at 800 V. What changes?",
+     "The current is 1,250 A and the same bars lose 156 W. A DC arc has no zero crossing that helps it go out. Insulation, spacing and protection must be rated for 800 V DC."],
+    ["The rail overshoots when the load stops","13.15",
+     "An 8-phase buck, eight converters in parallel, makes 0.8 V from 12 V with 100 nH per phase and 20 mF of output capacitance. The dip after a 400 A load step passed its test. Now the load drops by 400 A at once. Assume every high-side switch turns off instantly. How high is the overshoot?",
+     "With the high-side switches off, each inductor sees only 0.8 V, against 11.2 V when current rises. Current falls at 8 × 0.8 V ÷ 100 nH = 64 A per µs, 14 times slower. Shedding 400 A takes 6.25 µs. The extra charge is a triangle, ½ × 400 A × 6.25 µs = 1.25 mC. On 20 mF that is 62.5 mV, or 7.8% of 0.8 V.",
+     "What if coupled inductors cut the inductance during the step to 25 nH per phase?",
+     "The fall is four times faster: 1.56 µs, 0.31 mC and 15.6 mV. Twice the capacitance would halve the overshoot again. Controller delay and capacitor resistance add to it."],
+    ["Dead time on a GaN half bridge","6.15",
+     "A half bridge of GaN (gallium nitride) transistors carries 20 A at 1 MHz. GaN has no body diode. When off, it conducts in reverse at 1.5 V minus its gate voltage, if you ignore resistance. Off gates sit at −3 V, and both transistors are off for 50 ns at each edge (dead time). How much power does this lose?",
+     "The reverse drop is at least 1.5 − (−3) = 4.5 V. Dead time is 2 × 50 ns in each 1 µs period, or 10% of the time. Loss is 4.5 V × 20 A × 0.1 = 9 W. With the gate at 0 V it would be 3 W. A silicon body diode at 0.7 V would lose 1.4 W, plus its reverse-recovery loss.",
+     "Dead time is cut to 10 ns per edge. What limits it?",
+     "Loss falls to 1.8 W. The limit is overlap, when both switches conduct. Driver delays differ between parts and with temperature, and the switch node needs time to swing. Use matched drivers or adaptive dead time. Check for overlap hot and cold."],
+    ["The same electronic fuse at 48 V","6.20",
+     "In a car, an electronic fuse (a MOSFET that opens on overcurrent) interrupts 150 A through 5 µH of wiring. A clamp holds its drain at 80 V while the current falls. It was qualified on a 12 V bus. How much energy must it absorb there, and how much on a 48 V bus?",
+     "The wiring stores ½ × 5 µH × (150 A)² = 56 mJ on both buses. But the supply also feeds the switch while the current falls. The fall takes 5 µH × 150 A ÷ (80 V − bus voltage), 11.0 µs at 12 V and 23.4 µs at 48 V. The switch absorbs ½ × 80 V × 150 A × that time, about 66 mJ at 12 V and 141 mJ at 48 V.",
+     "The rear of the car needs longer wiring, 20 µH. What must the fuse absorb at 48 V?",
+     "Energy grows with inductance, so the switch absorbs 563 mJ in 94 µs at 48 V. Compare that with its single-pulse rating at the starting temperature. If it is too much, add a separate clamp that takes the energy, or trip at a lower current."],
     ["Estimate a buck ripple before simulation","13.2",
      "An ideal continuous-conduction buck converts 12 V to 3 V at 500 kHz with 4.7 µH and a 2 A load. Estimate the inductor current swing and peak.",
      "Volt-second balance gives duty 0.25. On-time is 0.5 µs, with 9 V across the inductor. The rise is 9 × 0.5 / 4.7 = 0.957 A peak to peak. Add half to the load current for about 2.48 A peak.",
@@ -2030,8 +2129,14 @@ const interviewSets=[
     ["Technical reference","ISA · telling a valve problem from a tuning problem","https://www.isa.org/web/acom/article/closed-loop-control-troubleshooting"],
     ["Technical reference","University of Alberta · wave shapes from a sticking valve","https://sites.ualberta.ca/~control/references/stiction/Stiction_Adconip.pdf"],
     ["Technical reference","OSHA 1910.217 · mechanical power presses, safety distance","https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.217"],
-    ["Technical reference","OSHA eTool · press safety distance and stop-time checks","https://www.osha.gov/etools/machine-guarding/presses/safety-distance"]
+    ["Technical reference","OSHA eTool · press safety distance and stop-time checks","https://www.osha.gov/etools/machine-guarding/presses/safety-distance"],
+    ["Technical reference","NIST SP 800-82r3 · remote access to plant systems, section 6.2.10","https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-82r3.pdf#page=139"]
   ],[
+    ["The vendor wants a permanent tunnel","32.11",
+     "A machine vendor asks for an always-on remote link to all 40 controllers on a production line. Thirty days of records for the present link show sessions on 3 days, to 2 controllers, on 1 service port. What do you grant?",
+     "Allow 2 controllers and 1 port, as in the records. The link stays closed until site staff open it for a named job and time. It ends at a jump host, a computer in its own zone that relays and records each session. Each person has a login with a second factor.",
+     "The vendor says the controllers must reach its cloud directly for updates. Agree?",
+     "No. Bring each update to a server in that separate zone. Check that it is genuine, try it on a spare controller, then install it in a planned stop with a tested backup. The plant must keep running if the outside link is cut."],
     ["A transmitter reads half scale","23.4",
      "A linear 4–20 mA transmitter represents 0–160 kPa. Its measured current is 12 mA, while the display says 96 kPa. What conversion might explain the discrepancy?",
      "Subtract the 4 mA live zero and divide by the 16 mA span. The fraction is 8/16, giving 80 kPa. Scaling from zero to 20 mA instead produces 12/20 × 160 = 96 kPa. That is a hypothesis to check at the channel and display.",
@@ -2065,8 +2170,24 @@ const interviewSets=[
   ]],
  ["radio","RF systems and test","rf",[
     ["Discussion","RF validation engineers · S-parameters and amplifier behavior","https://www.reddit.com/r/rfelectronics/comments/1ffbte2"],
-    ["Discussion","RF engineering · interviewer discussion of test fundamentals","https://www.reddit.com/r/rfelectronics/comments/12mg3z5"]
+    ["Discussion","RF engineering · interviewer discussion of test fundamentals","https://www.reddit.com/r/rfelectronics/comments/12mg3z5"],
+    ["Technical reference","Rohde & Schwarz · what 4,096-point signals demand from a radio","https://www.rohde-schwarz.com/sa/applications/verify-radio-performance-of-ieee-802.11be-devices_56279-1223744.html"]
   ],[
+    ["Four times the points","21.13",
+     "A new Wi-Fi mode picks each symbol from 4,096 constellation points (combinations of amplitude and phase) instead of 1,024, with the same bandwidth and coding. A product brief promises four times the data rate. What rate should you expect, and how much more signal does it need?",
+     "Bits per symbol go from 10 to 12, since 2¹⁰ = 1,024 and 2¹² = 4,096, so the rate rises 20%. At the same average power the points sit closer together. An equal error rate needs about 10 log 4 = 6 dB more signal-to-noise ratio. That is four times the power, or half the distance in free space. In Wi-Fi 7 the transmitter’s own error must be 38 dB below its signal.",
+     "Count only receiver noise. A link has a signal-to-noise ratio of 39 dB at 5 m. The new mode needs 38 dB and the old one 32 dB. How far does each reach in free space?",
+     "Free-space signal falls 6 dB per doubling of distance. The new mode has 1 dB to spare, a factor of 1.12 in distance, and reaches 5.6 m. The old mode has 7 dB to spare, a factor of 2.24, and reaches 11.2 m."],
+    ["Rain on a satellite link","21.7",
+     "Radio engineers state noise power as a temperature. A satellite terminal has 60 K from its antenna in clear sky and 90 K from its receiver. Heavy rain adds 3 dB of path loss, so the link budget subtracts 3 dB. Treat the rain as an absorber at 290 K. What was missed?",
+     "Rain that absorbs also radiates noise. A 3 dB loss lets half the sky noise through and adds half of 290 K. The antenna now sees 60 K ÷ 2 + 290 K ÷ 2 = 175 K. System noise rises from 150 K to 175 + 90 = 265 K, which is 10 log(265 ÷ 150) = 2.5 dB. The link loses 3 + 2.5 = 5.5 dB, not 3 dB.",
+     "What does this rain cost a 300 K receiver?",
+     "System noise goes from 360 K to 475 K, only 1.2 dB, so the total is 4.2 dB. The same rain costs a quiet receiver more."],
+    ["Nine decibels below saturation","21.12",
+     "A power amplifier saturates at 40 dBm (10 W) with 50% efficiency. The signal’s peaks are 9 dB above its average, so average output is 31 dBm. The thermal budget assumes 50%. What is the heat if efficiency falls in proportion to output voltage, as in an ideal class B stage?",
+     "Average output is 1.26 W. At 9 dB below saturation the voltage is 0.355 of full, so efficiency is 0.355 × 50% = 17.7%. DC input is 1.26 ÷ 0.177 = 7.1 W and heat is 7.1 − 1.26 = 5.8 W. The budget assumed 1.26 W of heat. This treats the amplifier as if it sat at its average power, which is a first estimate.",
+     "An ideal Doherty amplifier is back at peak efficiency 6 dB below saturation. Does it meet the thermal budget?",
+     "No, but it is better. Below that point efficiency again falls with voltage, so at 9 dB it is about 35.5%. Heat is 2.3 W, still 1.8 times the budget. Reduce the peaks, or measure DC input with the real signal."],
     ["A return-loss sign error","21.6",
      "A calibrated network analyzer reads S11 = −10 dB at a 50 Ω reference plane. What fraction of incident power is reflected?",
      "S11 in dB equals 20 log₁₀ of the reflection coefficient magnitude. Its magnitude is about 0.316. Squaring gives a 0.10 power fraction. The corresponding positive return loss is 10 dB.",
@@ -2085,8 +2206,24 @@ const interviewSets=[
   ]],
  ["battery","Battery and pack validation","bms",[
     ["Discussion","Formula SAE team · load sag and cell characterization","https://www.reddit.com/r/FSAE/comments/1dmtio4"],
-    ["Technical reference","Analog Devices · how fuel gauges estimate charge","https://www.analog.com/en/resources/glossary/battery-fuel-gauge.html"]
+    ["Technical reference","Analog Devices · how fuel gauges estimate charge","https://www.analog.com/en/resources/glossary/battery-fuel-gauge.html"],
+    ["Technical reference","University of Pisa · rest voltage of LFP cells depends on the path (2013)","https://arpi.unipi.it/retrieve/e0d6c92c-094c-fcf8-e053-d805fe0aa794/IECON2013hysteresis.pdf"]
   ],[
+    ["The flat part of the curve","15.1",
+     "An LFP (lithium iron phosphate) cell rests at 3.290 V at 30% charge and 3.320 V at 70%. The gauge reads voltage within ±5 mV. After a long rest, how well does voltage alone tell the charge?",
+     "The average slope is 30 mV over 40%, or 0.75 mV per percent. So ±5 mV means ±6.7% of charge. History matters more. In one published test the rest voltage was about 20 mV higher after charging than after discharging, which is 27% of charge here. Count the charge in and out, and reset the count at full charge, where the curve is steep.",
+     "A nickel-based cell moves from 3.60 V to 3.90 V over the same range. How well does the same gauge do?",
+     "That slope is 7.5 mV per percent, ten times steeper. The same ±5 mV now means ±0.7% of charge. A voltage reset after rest works well for this cell and poorly for LFP."],
+    ["A bigger precharge resistor","14.12",
+     "An 800 V pack charges 1,000 µF of inverter capacitance through a 40 Ω precharge resistor before the main contactor closes. The resistor runs hot. A colleague doubles it to 80 Ω to halve the heat. Does that work?",
+     "No. Charging a capacitor from a fixed voltage puts ½CV² into the resistor whatever its value. That is ½ × 1,000 µF × (800 V)² = 320 J each time. The 80 Ω part halves the peak power from 16 kW to 8 kW but needs 240 ms instead of 120 ms (three time constants) to reach 95%.",
+     "A fault leaves the inverter input shorted. What does the resistor see?",
+     "A steady 16 kW with 40 Ω. One second is 16 kJ, 50 times a normal precharge. The controller must check that the voltage rises on time and stop if it does not. Stopping at 120 ms limits the energy to 1.9 kJ."],
+    ["How many cells for 1,500 V?","15.7",
+     "A storage string uses LFP cells with 3.2 V nominal, 3.65 V full and 2.5 V empty. The inverter and switchgear are rated for at most 1,500 V DC. The plan has 468 cells in series, from 1,500 ÷ 3.2. What is wrong?",
+     "The limit applies at full charge. 468 cells reach 468 × 3.65 = 1,708 V, which is 208 V too high. Dividing 1,500 by 3.65 gives at most 410 cells, for 1,496.5 V full, 1,312 V nominal and 1,025 V empty. Leave room for measurement error too, with fewer cells or a lower charge limit per cell.",
+     "One 410-cell string delivers 250 kW. What current must the cables carry?",
+     "Power is fixed, so current peaks at the lowest voltage: 250 kW ÷ 1,025 V = 244 A, against 167 A at full charge. Size cables, fuses and the inverter for the 244 A end, which is 46% higher."],
     ["A cell sags under a pulse","15.6",
      "A recorded 15 A increase in discharge current coincides with a terminal drop from 3.76 V to 3.55 V. What resistance does that imply?",
      "The observed step ratio is 0.21 V divided by 15 A, giving 14 mΩ at that sampling delay. It is an apparent path resistance. Contact loss, sensing location, temperature and electrochemical response affect it.",
@@ -2106,8 +2243,25 @@ const interviewSets=[
  ["systems","Systems engineering and integration","sys",[
     ["Practice guide","Ohio State Engineering Career Services · technical case interviews","https://www.ecs.osu.edu/news/2026/04/technical-and-case-interviews-guide-prepare"],
     ["Practice guide","Minnesota State University · electrical interview practice","https://mankato.mnsu.edu/university-life/career-development-center/student-and-alumni-career-resources/jobs-and-internships/Interviewing/interview_and_question_types/practice-interview-questions/electrical-engineering-questions/"],
-    ["Discussion","ECE engineers · whiteboarding and project ownership","https://www.reddit.com/r/ECE/comments/p36g9n"]
+    ["Discussion","ECE engineers · whiteboarding and project ownership","https://www.reddit.com/r/ECE/comments/p36g9n"],
+    ["Practice guide","Anthropic · no AI in live interviews unless stated","https://www.anthropic.com/candidate-ai-guidance"],
+    ["Practice guide","Canva · AI tools expected in technical interviews","https://www.canva.dev/blog/engineering/yes-you-can-use-ai-in-our-interviews/"]
   ],[
+    ["The assistant’s answer looks finished","18.1",
+     "The interviewer allows an AI assistant. It says a 2,000 mAh battery runs a sensor for 20,000 hours, because the average current is 0.1 mA. The sensor draws 10 mA for 1% of the time and 50 µA asleep. Do you accept the answer?",
+     "No. Test a limit first. With no wake-ups that method gives infinite life, but sleep alone empties the battery in 40,000 hours. A term is missing. The average is 0.01 × 10 + 0.99 × 0.05 = 0.1495 mA, or about 13,400 hours. Aging and cold will shorten that. Say what the tool gave, what you checked and what you changed.",
+     "Nobody said whether such tools are allowed. What do you do?",
+     "Ask before using one. Published rules differ. Anthropic bars AI in live interviews unless it says otherwise. Canva expects software candidates to use it. If a tool is allowed, be ready to explain its output."],
+    ["Two supplies and one fan","31.9",
+     "A shelf has two power supplies and either can carry the load. Each fails in a year with probability 2%. Both sit behind one fan, which fails with probability 0.5% per year and overheats both. How likely is a loss of power?",
+     "Independent supplies would give 0.04%. But the fan removes both at once. Losing power takes a failed fan or two failed supplies: 0.005 + 0.995 × 0.0004 = 0.54%. That is 13.5 times as much, and the fan causes 93% of it.",
+     "What does a second fan change if either can cool alone?",
+     "Both fans fail with probability 0.0025%, so the total is 0.0425%. Then look for the next shared cause: one input feed, one firmware version, one maintenance step. These figures assume that nothing is repaired within the year."],
+    ["What a FIT rate means","31.9",
+     "A power module is rated at 200 FIT, which means 200 failures per billion device hours. That is a mean time between failures of 571 years. A data hall runs 50,000 modules around the clock. How many fail per year?",
+     "At a constant rate, multiply rate, hours and units: 200 × 10⁻⁹ × 8,760 h × 50,000 = 88 failures per year, about one every four days. The 571 years only restates the rate. No module is built to last that long. Stock spares and plan to swap modules without a shutdown.",
+     "A rack stops if any of its 100 modules fails. What is the chance of a year with no stop?",
+     "The expected count is 100 × 200 × 10⁻⁹ × 8,760 = 0.175. The chance of none is exp(−0.175) = 84%. About one rack in six stops each year unless a spare module covers the failure."],
     ["A requirement nobody can test","11.16",
      "A review document says the unit must start quickly at low temperature. Rewrite it so two independent teams would reach the same result.",
      "Define the temperature and soak, supply profile, start edge, observable ready signal, deadline, allowable failures and sample plan. For a hypothetical bench example, measure from a defined supply crossing to the first valid frame, with an agreed 200 ms maximum.",
@@ -2134,6 +2288,16 @@ const interviewSets=[
     ["Technical reference","UT Austin, Y. Kim and L. K. John · code patterns that make a chip's supply resonate","https://utw10244.utweb.utexas.edu/pubs/young_islped11.pdf"],
     ["Practice guide","Siemens · thinking aloud and clarifying questions (2025)","https://blogs.sw.siemens.com/academic/engineering-interview-tips-for-students-or-early-career-engineers/"]
   ],[
+    ["Twelve good dies in a stack","31.9",
+     "A memory stack bonds 12 dies (bare chips). Of the dies that pass wafer test, 2% are in fact bad, and one bad die scraps the stack. What fraction of stacks is good? What die quality gives 95%?",
+     "Every die must be good, so multiply: 0.98¹² = 78.5%. For 95%, each die must be good with probability 0.95 to the power 1/12, or 99.57%. So at most 0.43% bad dies may pass. A scrapped stack usually wastes 11 good dies too, which pays for harder tests before bonding.",
+     "Each of the 11 bonds also fails 0.5% of the time. What fraction is good now?",
+     "Multiply again: 0.785 × 0.995¹¹ = 74.3%. Bad dies often come in groups, which breaks the independence assumed here. Spare connections and repair after each bonding step recover some stacks."],
+    ["A hundred readings after a voltage step","31.6",
+     "A lab script steps a chip’s supply from 0.80 V to 0.90 V and waits 10 ms. It then reads the frequency of a ring oscillator, a speed monitor on the chip, 100 times in quick succession. The rail settles with a 10 ms time constant. Frequency changes 0.2% per mV. How wrong is the average?",
+     "After one time constant, 100 mV × e⁻¹ = 36.8 mV of the step is still missing. At 0.2% per mV the reading is about 7.4% low. Averaging removes random noise, not a shared offset. Reaching 0.1 mV takes ln 1,000 = 6.9 time constants, or 69 ms. Better still, read the rail back and start when it has settled.",
+     "A new board has four times the capacitance on that rail. What does the same script report?",
+     "The time constant is 40 ms, so 77.9 mV is missing and the reading is 15.6% low. The data would wrongly show slower chips on the new board."],
     ["A cold boot fails on one lot","23.3",
      "A board passes warm reset but sometimes fails cold boot with a new silicon lot. What do you capture before requesting a silicon change?",
      "Align rail ramps, power-good, clock settling, reset release and the first boot transaction on passing and failing runs. Control the off interval, firmware, temperature and fixture. Cross boards and lots where possible and locate the first divergence.",
@@ -2161,22 +2325,24 @@ const interviewSets=[
      "No, a stopgap. It adds 11% dynamic power. Check voltage and temperature limits and other burst lengths, then ship only with measured margin."]
   ]]
 ];
-const interviewHow='Answer each case aloud before you open the model answer. Then take the follow-up. EE Review wrote the questions. The links under Sources for this topic show where the themes come from.';
+const interviewHow='Answer each case aloud before you open the model answer under Compare your reasoning. Then take the follow-up. EE Review wrote the questions and chose the numbers. The links under Sources for this topic support many of the themes and facts.';
 function interviewTopic26(r){
  const byRole={t1:"protection",sub:"protection",scada:"protection",analog:"analog",mixed:"analog",instrument:"analog",pmic:"conversion",
   chip:"digital",rtl:"digital",fpga:"digital",physical:"digital",dft:"digital",powercontrol:"conversion",test:"board",bring:"silicon"};
  const byField={hardware:"board",silicon:"silicon",grid:"planning",embedded:"firmware",conversion:"conversion",control:"automation",battery:"battery",radio:"radio",system:"systems"};
  return byRole[r.id]||byField[r.discipline]||"systems";
 }
+// A value and its unit stay on one line.
+const caseText=text=>examText(text).replace(/(\d) (?=(?:[fpnµmkMG]?(?:V|A|W|Ω|F|H|Hz|s|J|C|Ah|B|S\/s|b\/s)|MVAr?|MW·s|dBm?|kPa|psi|K|m|h|FIT)(?![\p{L}\d]))/gu,'$1\u00a0');
 function roundList26(key){
  const [,label,,sources,cases]=interviewSets.find(set=>set[0]===key);
- const esc=examText;
+ const esc=caseText;
  return cases.map(([name,lesson,prompt,answer,follow,second],i)=>
-  '<details class="case26"><summary><small>0'+(i+1)+'</small>'+esc(name)+'</summary>'+
+  '<details class="case26"><summary><small>'+String(i+1).padStart(2,"0")+'</small>'+esc(name)+'</summary>'+
   '<p>'+esc(prompt)+'</p>'+more('Compare your reasoning',esc(answer))+
   '<details><summary>Follow-up question</summary><p>'+esc(follow)+'</p>'+more('Check the follow-up',esc(second))+'</details>'+
   '<div class="mini">Review the concept</div>'+chapter(lesson)+'</details>').join("")+
-  '<details class="refs26"><summary>Sources for this topic</summary><p>These links explain the themes behind the practice. Candidate accounts are unverified recollections. Discussions can include suggestions from people preparing for interviews.</p>'+
+  '<details class="refs26"><summary>Sources for this topic</summary><p>These links explain the themes behind the practice. Candidate accounts are unverified recollections. Discussions can include suggestions from people preparing for interviews. Some newer themes come from job postings read in December 2026. They are not linked, because postings expire.</p>'+
   sources.map(([kind,topic,url])=>'<div><span>'+esc(kind)+'</span><a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">'+esc(topic)+'</a></div>').join("")+'</details>';
 }
 function interviewBank26(r){
@@ -2189,7 +2355,7 @@ function interviewBank26(r){
 const prepLessons=CURRICULUM.modules.flatMap(m=>m.lessons.filter(l=>l.title.startsWith("Interview Prep")).map(l=>m.id+"."+l.id));
 function interviewsPage(){
  const at=interviewSets.findIndex(set=>set[0]===state.round);
- if(at<0)return title("Interviews")+'<p>Pick a topic. Each case has a question to answer aloud, a model answer and a follow-up.</p>'+
+ if(at<0)return title("Interviews")+'<p>Pick a topic. Each case has a question to answer aloud, a model answer and a follow-up. The first cases in each topic are the newest. Many cover recent work, such as 800 V server racks, battery plants on the grid and firmware updates in the field.</p>'+
   '<div class="fields eshort">'+interviewSets.map(([key,label,,,cases])=>btn("round-"+key,'<span><b>'+examText(label)+'</b><small>'+cases.length+' cases</small></span>'+ico("next"),"field")).join("")+'</div>'+
   '<section class="dest"><h2>By career path</h2><p>Some career paths have a question of their own. The others ask how you would approach the project of that path.</p><label class="path-picker"><span>Career path</span><select aria-label="Choose a career path"><option value="" disabled selected>Choose a career path</option>'+
   catalog.slice().sort((x,y)=>x.name.localeCompare(y.name)).map(r=>'<option value="question-'+r.id+'">'+r.name+'</option>').join("")+'</select>'+ico("next")+'</label></section>'+
