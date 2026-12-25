@@ -174,20 +174,108 @@ if (/sidebar-backdrop/.test(CSS) && /sidebar-backdrop/.test(INDEX)) {
 //    "A (MΩ)", so milliohms read as megohms, and mA read as MA. Capitals are
 //    only for labels with a fixed wording that never holds a unit.
 // ---------------------------------------------------------------------------
-const FIXED_LABELS = ['.checklist-category', '.circuit-panel .panel-header, .spice-panel .panel-header', '.welcome-cta-kicker', '.path-cta-kicker',
-    '.drv-result .drv-label', '.problem-level', '.ac-tag', '.analogy-label', '.iq-tag', '.next-fab .fab-kicker', '.thread-where', '.thread-label',
-    '.cp-kind', '.db-tag, .sc-tag', '.db-given-k', '.sources > h4', '.ff-tag', '.ff-sub'];
+// The front panel of the drawn oscilloscope and meter has printed labels.
+const FIXED_LABELS = ['#workbench .brand5 span', '#workbench .meter6 span', '#workbench .portLabel6', '#workbench .dso5 .key5', '#workbench .dso5 .edge5 b,#workbench .dso5 .knob5>span', '#workbench .legend6 span'];
 const SHEET = fs.readFileSync(path.join(path.dirname(__dirname), 'assets', 'styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-const capitals = [...SHEET.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m => /text-transform:\s*uppercase/.test(m[2])).map(m => m[1].trim().replace(/\s+/g, ' '));
+const rulesOf = css => [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => [m[1].trim().replace(/\s+/g, ' '), m[2]]);
+const inCapitals = css => rulesOf(css).filter(([, body]) => /text-transform:\s*(?:uppercase|capitalize)/.test(body)).map(([name]) => name);
+// The search has to find a rule that is there, and the stylesheet has to be more than a few rules.
+const reads = inCapitals('.a { color: red } @media (max-width: 9px) { .b,\n .c { x: y; text-transform:uppercase } }').join() === '.b, .c' && rulesOf(SHEET).length > 300;
+const OTHERS = ['assets/study.css', 'components.html'].map(f => fs.readFileSync(path.join(path.dirname(__dirname), f), 'utf8'));
+const capitals = [SHEET, ...OTHERS].flatMap(inCapitals);
 const extra = capitals.filter(s => !FIXED_LABELS.includes(s));
-if (!extra.length && capitals.length) {
-    ok.push('capitals only on ' + capitals.length + ' labels with a fixed wording');
+if (!extra.length && reads) {
+    ok.push(capitals.length ? 'capitals only on ' + capitals.length + ' labels with a fixed wording' : 'no text is turned into capitals');
 } else {
     findings.push({
         id: 'UNITS IN CAPITALS',
-        detail: (capitals.length ? extra.join(' | ') : 'No rule found, so this check no longer reads the stylesheet.') + ' shows text of the lessons in capitals. mΩ would read as MΩ.'
+        detail: reads ? extra.join(' | ') + ' shows text of the lessons in capitals. mΩ would read as MΩ.' : 'This check no longer reads the stylesheet.'
     });
 }
+
+// ---------------------------------------------------------------------------
+// 6. No colored bar down the left side of a heading, a note, a card or an answer.
+//    The owner does not want this stock look. A bar can be a border on the left
+//    only, a hard inner shadow, a narrow gradient or a thin element at the edge.
+//    The lines in STRUCTURE separate two columns or draw grid paper and stay.
+// ---------------------------------------------------------------------------
+const STRUCTURE = ['assets/study.css border-left:1px solid var(--line)', 'assets/study.css linear-gradient(90deg,#659ee322 1px,transparent 1px) center center/26px 26px', 'assets/styles.css linear-gradient(90deg, rgba(110, 231, 255, 0.030) 1px, transparent 1px)'];
+const sideBars = (name, source) => {
+    const s = source.replace(/\/\*[\s\S]*?\*\//g, ''), found = [];
+    const add = re => { for (const m of s.matchAll(re)) found.push(name + ' ' + m[0].trim().replace(/\s+/g, ' ')); };
+    add(/border-(?:left|inline-start)(?:-width|-color|-style)?\s*:\s*(?!\s*(?:0(?:px)?|none|transparent|inherit)\s*(?:[;}"'!]|$))[^;}"'\n]+/g);
+    add(/\bborder(?:Left|InlineStart)(?:Width|Color|Style)?\s*[=:]\s*(?!\s*['"]?(?:0|none)\b)[^;,}\n]+/g);
+    add(/border-width\s*:\s*0 0 0 [^;}"'\n]+/g);
+    add(/inset\s+[1-9][\d.]*px\s+0(?:px)?\s+0(?:px)?(?=\s+(?!0(?:px)?\b|[1-9]))[^;,}"'\n]+/g);
+    add(/(?<!repeating-)linear-gradient\(\s*(?:90deg|to right)\s*,\s*[^,()]*(?:\([^)]*\))?\s*(?:0(?:px|%)?\s+)?[1-8]px\s*,[^;}"'\n]+/g);
+    for (const [rule, body] of rulesOf(s)) if (/::?(?:before|after)\b/.test(rule) && /\b(?:left|right)\s*:\s*0/.test(body) && /\bwidth\s*:\s*[1-8]px/.test(body) && (/\btop\s*:/.test(body) && /\bbottom\s*:/.test(body) || /\bheight\s*:\s*\d+%/.test(body))) found.push(name + ' ' + rule);
+    return found;
+};
+const BARS = ['.a{border-left:4px solid var(--x)}', '.a{border-inline-start: 3px solid red}', '<p style="border-left: 3px solid #fb923c">', "e.style.borderLeft = '3px solid red'", '.a{border-style:solid;border-width:0 0 0 3px}', '.a{box-shadow:inset 3px 0 0 var(--x)}',
+    '.a{background:linear-gradient(90deg, var(--x) 4px, transparent 4px)}', '.a::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px}', '.a:before{left:0;width:4px;height:100%}', '.a::after{top:0;right:0;width:2px;height:100%}'];
+const PLAIN = ['.a{border-left:0}', '.a{border-left: none;}', '.a{border:1px solid red}', '.a{box-shadow:inset 0 0 0 1px red}', '.a{box-shadow:inset 4px 0 9px red}', '.a::before{left:0;top:0;bottom:0;right:0}', "e.style.borderLeft = '0'"];
+const blind = BARS.filter(x => !sideBars('x', x).length).concat(PLAIN.filter(x => sideBars('x', x).length));
+const HOME = path.dirname(__dirname), listed = [];
+for (const f of fs.readdirSync(path.join(HOME, 'assets'))) if (/\.(?:css|js)$/.test(f)) listed.push('assets/' + f);
+for (const f of fs.readdirSync(HOME)) if (f.endsWith('.html')) listed.push(f);
+for (const m of fs.readdirSync(path.join(HOME, 'lessons'))) if (/^module-/.test(m)) for (const l of fs.readdirSync(path.join(HOME, 'lessons', m))) if (l.endsWith('.html')) listed.push('lessons/' + m + '/' + l);
+const bars = listed.flatMap(f => sideBars(f, fs.readFileSync(path.join(HOME, f), 'utf8'))).filter(x => !STRUCTURE.includes(x));
+if (!bars.length && !blind.length && listed.length > 400) {
+    ok.push('no bar down the left side of anything, in ' + listed.length + ' files');
+} else {
+    findings.push({ id: 'BAR ON THE LEFT', detail: blind.length ? 'The search is wrong about: ' + blind.join(' | ') : bars.length ? bars.length + ' places: ' + bars.slice(0, 12).join(' | ') : 'Only ' + listed.length + ' files were read.' });
+}
+
+// ---------------------------------------------------------------------------
+// 7. No boxes tinted green, blue, amber and purple beside each other. The color
+//    said nothing about the content. .plain-col shows such notes as columns.
+//    The search looks for a pale color set in the lesson itself. A neutral
+//    background, a drawing and a colored word are not meant.
+// ---------------------------------------------------------------------------
+const tints = html => [...html.matchAll(/<(?:div|section|aside|p)\b[^>]*\bstyle="([^"]*)"/g)].filter(([, style]) => {
+    if (!/\bpadding\s*:/.test(style)) return false;
+    const c = /\bbackground(?:-color)?\s*:\s*rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*0?\.[0-3]\d*\s*\)/.exec(style);
+    if (!c) return false;
+    const rgb = c.slice(1).map(Number); return Math.max(...rgb) - Math.min(...rgb) > 60;
+}).map(m => m[0]);
+const TINTED = ['<div style="background: rgba(52,211,153,0.1); padding: 15px;">', '<div class="a" style="padding:8px; background-color:rgba(251, 191, 36, .2)">'];
+const NEUTRAL = ['<div style="background: rgba(0,0,0,0.3); padding: 15px;">', '<div style="background: rgba(52,211,153,0.1); height: 4px;">', '<span style="background: rgba(52,211,153,0.1); padding: 2px;">', '<div style="padding: 15px;">'];
+const colorBlind = TINTED.filter(x => !tints(x).length).concat(NEUTRAL.filter(x => tints(x).length));
+const lessonFiles = listed.filter(f => f.startsWith('lessons/'));
+const tinted = lessonFiles.map(f => [f, tints(fs.readFileSync(path.join(HOME, f), 'utf8')).length]).filter(([, n]) => n);
+if (!tinted.length && !colorBlind.length && lessonFiles.length > 400) {
+    ok.push('no tinted boxes in ' + lessonFiles.length + ' lessons');
+} else {
+    findings.push({ id: 'TINTED BOXES', detail: colorBlind.length ? 'The search is wrong about: ' + colorBlind.join(' | ') : tinted.map(([f, n]) => f + ': ' + n).join(' | ') || 'Only ' + lessonFiles.length + ' lessons were searched.' });
+}
+
+// ---------------------------------------------------------------------------
+// 8. Nothing glows and nothing moves by itself. A pulsing button and shining
+//    titles are the same stock look. A ring of 1px around a control is no glow.
+// ---------------------------------------------------------------------------
+const shine = css => rulesOf(css).flatMap(([rule, body]) => [
+    /\banimation[^;]*\binfinite\b/.test(body) && 'moves without end',
+    /text-shadow\s*:(?!\s*none)/.test(body) && 'glowing text',
+    [...body.matchAll(/box-shadow\s*:\s*([^;}]+)/g)].some(m => m[1].split(/,(?![^(]*\))/).some(s => /^\s*(?:inset\s+)?0(?:px)?\s+0(?:px)?\s+(?:[4-9]|\d\d+)px/.test(s))) && 'glowing box'
+].filter(Boolean).map(what => rule + ' (' + what + ')'));
+const SHINY = ['.a{animation:pulse 3s ease-in-out infinite}', '.a{text-shadow:0 0 6px red}', '.a{box-shadow:0 0 12px rgba(1, 2, 3, .4)}', '.a{box-shadow:0 1px 2px red,inset 0 0 14px rgba(1,2,3,.4)}'];
+const DULL = ['.a{animation:in .2s ease-out}', '.a{text-shadow:none}', '.a { text-shadow: none; }', '.a{box-shadow:0 0 0 1px red}', '.a{box-shadow:0 10px 30px rgba(0,0,0,.4)}', '.a{transition:color .2s}'];
+const dim = SHINY.filter(x => !shine(x).length).concat(DULL.filter(x => shine(x).length));
+const glows = [SHEET, ...OTHERS].flatMap(shine);
+if (!glows.length && !dim.length) ok.push('nothing glows or moves by itself');
+else findings.push({ id: 'GLOW OR MOVEMENT', detail: dim.length ? 'The search is wrong about: ' + dim.join(' | ') : glows.join(' | ') });
+
+// ---------------------------------------------------------------------------
+// 9. No label that only says that something is important. The label names the
+//    subject, or there is none.
+// ---------------------------------------------------------------------------
+const stock = html => html.match(/>\s*(?:The )?(?:Key|Critical|Core|Main|Crucial|Important) (?:Insights?|Points?|Takeaways?|Observations?|Relationships?|Ideas?|Notes?)\s*:?\s*</gi) || [];
+const EMPTY = ['<strong>Key Insight:</strong>', '<h3>Key Takeaways</h3>', '<h4>The Critical Insight</h4>', '<div class="k">Key Point</div>'];
+const CLEAR = ['<h4>Three points on the load line</h4>', '<p>The key point is the pole.</p>', '<h4>Step 2: Calculate Key Points</h4>'];
+const deaf = EMPTY.filter(x => !stock(x).length).concat(CLEAR.filter(x => stock(x).length));
+const labels = lessonFiles.map(f => [f, stock(fs.readFileSync(path.join(HOME, f), 'utf8'))]).filter(([, l]) => l.length);
+if (!labels.length && !deaf.length) ok.push('no label such as Key Insight in ' + lessonFiles.length + ' lessons');
+else findings.push({ id: 'EMPTY LABEL', detail: deaf.length ? 'The search is wrong about: ' + deaf.join(' | ') : labels.map(([f, l]) => f + ': ' + l.join(' ')).join(' | ') });
 
 // ---------------------------------------------------------------------------
 

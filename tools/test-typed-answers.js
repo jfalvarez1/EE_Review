@@ -267,8 +267,8 @@ for (const [typed, unit, says] of [['', 'kΩ', /enter a value in kΩ/], ['0', 'k
     const got = submit(typed, unit);
     check(`design box: "${typed}" is refused, said "${got.text}"`, got.judged === 0 && says.test(got.text));
 }
-// A printed number stands on the same side of its limit as the number itself.
-for (const [value, limit, digits, want] of [[2.0026, 2, 2, 2.003], [1.9997, 2, 2, 2], [150.15, 150, 3, 150.2], [149.8, 150, 3, 150], [150.5, 150, 3, 151], [1.404, 2, 2, 1.4], [150, 150, 3, 150]])
+// A printed number stands on the same side of its limit as the number itself, above it and below it. Only the limit itself prints as the limit.
+for (const [value, limit, digits, want] of [[2.0026, 2, 2, 2.003], [1.9997, 2, 2, 1.9997], [150.15, 150, 3, 150.2], [149.8, 150, 3, 149.8], [150.5, 150, 3, 151], [1.404, 2, 2, 1.4], [150, 150, 3, 150], [2.1977, 2.2, 3, 2.198], [2.2, 2.2, 3, 2.2]])
     check(`design number: ${value} near ${limit} is ${want}, got ${Design.shown(value, limit, digits)}`, Design.shown(value, limit, digits) === want);
 // A result says so when it no longer belongs to the values in the boxes.
 {

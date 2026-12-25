@@ -122,7 +122,7 @@ check(() => {
 
 // Rule I is the op-amp's own: it does not need feedback. Rule II does.
 check(() => {
-    const insight = /<strong>Key Insight:<\/strong>([\s\S]*?)<\/div>/.exec(l2)[1];
+    const insight = /<p>(Rule I \(no current into the inputs\)[\s\S]*?)<\/div>/.exec(l2)[1];
     assert.doesNotMatch(insight, /These rules only apply with negative feedback/, '1-2: rule I holds without feedback');
     assert.match(insight, /Rule I[^.]*with or without feedback/, '1-2: say that rule I holds without feedback');
     assert.match(insight, /Rule II[^.]*negative feedback/, '1-2: say that rule II needs negative feedback');

@@ -348,7 +348,7 @@ for (const [file, says, never] of [
     ['module-06/lesson-10.html', ['Replace VIN with a Pulse part', 'Run 120 ns in steps of 0.1 ns', '3.3&nbsp;V times the area under the current curve'], /Set VIN to a pulse/],
     ['module-05/lesson-16.html', ['Place the probe on <span class="mono">col</span> first', 'THD in the corner means total harmonic distortion', 'itself at about &minus;20&nbsp;dB on this screen'], /is too small to see in the first run/],
     ['module-05/lesson-24.html', ['leave its Part row at [generic]'], /general part called NPN BJT/],
-    ['module-08/lesson-03.html', ['The third goes to both 1NO and 2NC. The fourth goes to both 1NC and 2NO.'], /1NO joined to 2NC/],
+    ['module-08/lesson-03.html', ['<li>The third goes to both 1NO and 2NC.</li>', '<li>The fourth goes to both 1NC and 2NO.</li>'], /1NO joined to 2NC/],
     ['module-17/lesson-15.html', ['The third name in the table goes to the common pin C.'], /^$/],
     ['module-17/lesson-17.html', ['The third name in the table goes to the common pin C.'], /^$/],
     ['module-02/lesson-04.html', ['This is called a wired-OR.', 'const noiseVal = (Math.random() - 0.5) * noise;'], /Tie several of them|0\.5\) \* noise \* 2/],
@@ -397,7 +397,7 @@ for (const folder of fs.readdirSync(path.join(ROOT, 'lessons'))) for (const f of
     assert.deepEqual([smallest('Run 10 ns with 5 ps steps.').length, smallest('in steps of 5&nbsp;ps').length, smallest('in steps of 10 ps').length, smallest('with 1 ns steps').length], [1, 1, 0, 0], 'the search for small steps');
     assert(PRESET.test('<td>Transistor (BJT)</td><td><span class="mono">2N3904</span></td>') && PRESET.test('<td>Op-amp</td><td>LM358</td>') && !PRESET.test('<td>General purpose</td><td>LM741</td>'), 'the search for part presets');
     const brief = fs.readFileSync(path.join(ROOT, 'assets/design-brief.js'), 'utf8').replace(/'\s*\+\s*'/g, '');
-    assert(brief.includes('Each step changes something and tells you what should happen. After a step, put everything back as it was. A few steps build on the one before, and they say so. So read the next step before you put things back.'), 'the lab box does not say to undo a step');
+    assert(brief.includes('Each step changes something and tells you what should happen. Say what you expect before you read on. After a step, put everything back as it was. A few steps build on the one before, and they say so. So read the next step before you put things back.'), 'the lab box does not say to undo a step');
 }
 // The numbers behind the second beginner audit, worked out here and not copied from the pages.
 {
@@ -1221,7 +1221,7 @@ assert(/<td>250 nA<\/td><td>85 typ \/ 65 min dB<\/td>/.test(sheet), '01-07: tabl
             ['module-10/lesson-08.html', '<p><a href="#module-22/lesson-1">Lesson 22-1</a> starts Module 22, which covers shielding, layout, chokes, surge protection and emissions.</p>'],
             ['module-11/lesson-06.html', '<p><a href="#module-10/lesson-2">Lesson 10-2</a> plots how much capacitance a ceramic capacitor keeps under DC voltage, and how much power a resistor may take when it is hot.</p>'],
             ['module-10/lesson-10.html', '<p><a href="#module-24/lesson-10">Lesson 24-10</a> gives a method with a test plan and a debug log.</p>'],
-            ['module-11/lesson-08.html', '5 coefficients for each second-order section', 'The FIR column holds for symmetric coefficients. An FIR filter needs more taps when the cutoff is low compared with the sample rate. The calculator takes 0.7 × order × fs/fc taps, which is a rough rule. With that many taps, a plain least-squares fit of the whole curve stays within 0.3 dB of the Butterworth curve up to the cutoff. This holds for orders 2 to 8 and a sample rate of at least 5 times the cutoff. A filter that only has to match up to the cutoff needs far fewer taps.'],
+            ['module-11/lesson-08.html', '5 coefficients for each second-order section', 'The FIR column holds for symmetric coefficients. An FIR filter needs more taps when the cutoff is low compared with the sample rate.', 'The calculator takes 0.7 × order × fs/fc taps, which is a rough rule. With that many taps, a plain least-squares fit of the whole curve stays within 0.3 dB of the Butterworth curve up to the cutoff. This holds for orders 2 to 8 and a sample rate of at least 5 times the cutoff. A filter that only has to match up to the cutoff needs far fewer taps.'],
             ['module-11/lesson-13.html', '<p>This page sizes a heatsink for steady heat. <a href="#module-25/lesson-20">Lesson 25-20</a> adds short heat pulses and finds the loss of a converter from its efficiency.</p>'],
             ['module-16/lesson-08.html', '<p><a href="#module-28/lesson-5">Lesson 28-5</a> designs a whole 50 W amplifier for 8 Ω, from the ±35 V rails and the heatsink to the bias and the protection circuit.</p>'],
             ['module-16/lesson-09.html', '<p><a href="#module-17/lesson-12">Lesson 17-12</a> works out the resistor and the capacitor of the current-to-voltage stage.</p>'],
@@ -1266,7 +1266,7 @@ assert(/<td>250 nA<\/td><td>85 typ \/ 65 min dB<\/td>/.test(sheet), '01-07: tabl
         near(10 * Math.log10(4) / 6.02, 1, '17-02 averaging four samples');
         assert.doesNotMatch(read(m17('02')), /bits - 0\.5|10-1000 SPS/);
         // Codes, steps and the rounding error. 17-05, 17-08 and 17-10 send the reader here for them.
-        holds(m17('02'), 'divides the range from 0 V to Vref into 2N equal steps. One step is called one LSB. The code counts the whole steps in the input. It is Vin / Vref × 2N without the fraction. For 12 bits and a reference of 3.3 V one step is 0.81 mV.', 'the input can lie up to half a step away from the middle of its step. This error acts like noise of LSB/√12 RMS.');
+        holds(m17('02'), 'divides the range from 0 V to Vref into 2N equal steps. One step is called one LSB.', 'The code counts the whole steps in the input. It is Vin / Vref × 2N without the fraction. For 12 bits and a reference of 3.3 V one step is 0.81 mV.', 'the input can lie up to half a step away from the middle of its step. This error acts like noise of LSB/√12 RMS.');
         close(3300 / 4096, 0.81, 0.005, '17-02 one step');
         holds(m17('02'), 'The ideal value is for a sine that fills the whole range. A sine of half that size has 6 dB less.');
         const sineSnr = share => { let p = 0, e = 0; const n = 50021; for (let i = 0; i < n; i++) { const v = share * 2048 * Math.sin(2 * Math.PI * 1009 * i / n), q = Math.floor(v) + 0.5; p += v * v; e += (q - v) ** 2; } return 10 * Math.log10(p / e); };
@@ -1522,7 +1522,7 @@ assert(/<td>250 nA<\/td><td>85 typ \/ 65 min dB<\/td>/.test(sheet), '01-07: tabl
         holds(file, 'the root of the sum of their squares is a better guess for a typical part: 585 ppm'); close(Math.hypot(500, 300, 20, 15, 30, 25, 5), 585, 0.5, '17-08 root of the squares');
         holds(file, '10 × 25 = 250 ppm, and 250 / 15.26 = 16.4 steps', '1 / 2.5 × 4,096 = 1,638.4, so the code is 1,638. With 2.5025 V it is 1,636.8, so the code is 1,636.'); close(4096 / 2.5, 1638.4, 1e-9, '17-08 exact'); close(4096 / 2.5025, 1636.8, 0.05, '17-08 with the wrong reference');
         holds(file, 'With four times the typical hysteresis and long-term drift it is 835 + 4 × 55 + 5 = 1,060 ppm.', '40 ppm/mA × 0.5 mA = 20 ppm', '15 ppm/V × 1 V = 15 ppm'); assert.equal(sum + 4 * (30 + 25) + 5, 1060);
-        holds(file, 'Below 10 Hz the noise is 5 µV peak to peak for each volt of output. From 10 Hz to 10 kHz it is 24 µV RMS. At 2.5 V the slow noise is about 1.9 µV RMS, so the fast noise is more than ten times larger.'); close(5 * 2.5 / 6.6, 1.9, 0.05, '17-08 slow noise in RMS'); assert(24 / (5 * 2.5 / 6.6) > 10);
+        holds(file, 'Below 10 Hz the noise is 5 µV peak to peak for each volt of output. From 10 Hz to 10 kHz it is 24 µV RMS.', 'At 2.5 V the slow noise is about 1.9 µV RMS, so the fast noise is more than ten times larger.'); close(5 * 2.5 / 6.6, 1.9, 0.05, '17-08 slow noise in RMS'); assert(24 / (5 * 2.5 / 6.6) > 10);
         holds(file, '99.9% of all values lie within a span of 6.6 times the RMS value'); { let inside = 0; for (let x = -3.3; x < 3.3; x += 1e-3) inside += Math.exp(-((x + 5e-4) ** 2) / 2) * 1e-3; close(inside / Math.sqrt(2 * Math.PI) * 100, 99.9, 0.05, '17-08 span of 6.6'); }
         holds(file, 'at most 30 ppm/mA when the part delivers current and 70 ppm/mA when the REF3425 takes current', 'a buffer amplifier and a capacitor of 10 µF or more at that pin', 'its result of 300 ppm belongs to 50 °C'); close(250 / step(16), 16.4, 0.05, '17-08 guess'); assert.equal(Math.floor(4096 / 2.5), 1638); assert.equal(Math.floor(4096 / 2.5025), 1636);
         near(typed(file, 'ref1'), 2.5e6 / 4096, '17-08 first question'); asks(file, 'ref1', 'If you got 38.1, you used 16 bits.'); close(2.5e6 / 65536, 38.1, 0.05, '17-08 first wrong answer');
@@ -1784,7 +1784,7 @@ const CURRICULUM = new Function('window', 'document', 'localStorage',
     { // 19-4
         const f = 'module-19/lesson-04.html', page = render('lessons/' + f), go = v => { put(page, 'calculateGPIO', v); return out(page, 'gpio-results'); };
         near(45, 0.9 / 0.02, 1e-9, '19-4 high side'); near(40, 0.8 / 0.02, 1e-9, '19-4 low side'); near(8.7e-3, 3 / 345, 1e-3, '19-4 worst'); near(70, (3 - 2.3) / 0.01, 1e-9, '19-4 at 3 V'); near(5.9e-3, 1 / 170, 5e-3, '19-4 worst at 3 V'); assert.equal(6 * 20, 120); assert.equal(6 * 16, 96); near(3.3, 0.6 * 5.5, 1e-9, '19-4 5.5 V'); near(1.98, 0.6 * 3.3, 1e-9, '19-4 3.3 V supply'); near(1.2, 3.2 - 1.98, 0.02, '19-4 3.3 V margin'); near(0.07, 7 / 100, 1e-9, '19-4 clamp current'); near(220, 3.3 / 0.015, 1e-9, 'led slip'); near(answer(f, 'led-resistor'), 1.5 / 0.015, 1e-9, 'led-resistor'); near(0.25e-3, 5 / 20e3, 1e-9, '19-4 pull-up'); near(5e-6, 50e3 * 100e-12, 1e-9, '19-4 line'); near(0.05, 1e-6 * 50e3, 1e-9, '19-4 leakage');
-        says(f, 'It loses at most 0.9 V, as if up to 0.9 V / 20 mA = 45 Ω sat inside the pin.', 'In the worst case 1 V / 170 Ω = 5.9 mA flow.', 'In the worst case I = 3 V / (300 + 45) Ω = 8.7 mA. That is 13% low', 'The worst case is 1 V / 170 Ω = 5.9 mA, 41% low.', 'the data sheet allows only 100 mA for this group. With 16 mA each the sum is 96 mA.', 'The margin is 0.2 V. With a 3.0 V supply the gate gives 2.9 V, and the margin is −0.1 V.', 'At least 4.1 V at 20 mA (5 V supply), 2.3 V at 10 mA (3 V supply)', 'At most 0.8 V at 20 mA (5 V supply), 0.5 V at 5 mA (3 V supply)', 'At least 0.6 × VCC', 'Do not do this with a GPIO pin. If the software makes it an output by mistake, a large current flows.', 'The data sheet names 1 mA through it as the absolute maximum at 5 V.', 'because (12 − 5) V / 100 kΩ = 0.07 mA.', 'its input needs only 1.98 V and the margin is 1.2 V.', 'gives up to several milliamperes for each input.', 'enter 3 V, 2.0 V, 10 mA, 70 Ω and 10 mA.', '40 mA for one pin, 200 mA through the supply pins');
+        says(f, 'It loses at most 0.9 V, as if up to 0.9 V / 20 mA = 45 Ω sat inside the pin.', 'In the worst case 1 V / 170 Ω = 5.9 mA flow.', 'In the worst case I = 3 V / (300 + 45) Ω = 8.7 mA. That is 13% low', 'The worst case is 1 V / 170 Ω = 5.9 mA, 41% low.', 'the data sheet allows only 100 mA for this group. With 16 mA each the sum is 96 mA.', 'The margin is 0.2 V.', 'With a 3.0 V supply the gate gives 2.9 V, and the margin is −0.1 V.', 'At least 4.1 V at 20 mA (5 V supply), 2.3 V at 10 mA (3 V supply)', 'At most 0.8 V at 20 mA (5 V supply), 0.5 V at 5 mA (3 V supply)', 'At least 0.6 × VCC', 'Do not do this with a GPIO pin. If the software makes it an output by mistake, a large current flows.', 'The data sheet names 1 mA through it as the absolute maximum at 5 V.', 'because (12 − 5) V / 100 kΩ = 0.07 mA.', 'its input needs only 1.98 V and the margin is 1.2 V.', 'gives up to several milliamperes for each input.', 'enter 3 V, 2.0 V, 10 mA, 70 Ω and 10 mA.', '40 mA for one pin, 200 mA through the supply pins');
         assert.match(out(page, 'gpio-results'), /ideal pin: 300\.000Ω Current with the worst-case pin: 8\.696mA, 13% less than you want .*30\.000mW/); assert.match(go({ 'gpio-vcc': '3V', 'gpio-rpin': '70' }), /100\.000Ω Current with the worst-case pin: 5\.882mA, 41% less/); asks(f, 'led-resistor', 'Treat the pin as ideal.'); assert.match(go({ 'gpio-iled': '30mA' }), /promises an output voltage only up to 20\.000mA\. Use a transistor/); assert.match(go({ 'gpio-vf': '3.2' }), /so it stays dark/);
         near(answer(f, 'pin-resistance'), (3.3 - 2.4) / 0.004, 1e-9, 'pin-resistance'); near(600, 2.4 / 0.004, 1e-9, 'pin slip'); near(825, 3.3 / 0.004, 1e-9, 'pin slip'); asks(f, 'pin-resistance', 'If you got 600, you divided the output voltage and not the loss. If you got 825, you divided the supply voltage.');
     }
@@ -2333,4 +2333,112 @@ assert.deepEqual([+stated[1], +stated[2]],
     says('04', '01', '0.27 V at 1 µA, 0.62 V at 1 mA and 0.9 V at 100 mA', '<strong>~0.15&nbsp;V</strong>', 'for one or two microseconds', 'about \\(0.45\\,\\mathrm{V}\\) lower', 'Two silicon diodes with \\(n = 1\\) are in parallel'); gone('04', '01', 'Lab 27', 'as Lab 1', 'similar slope', 'in the thousands', 'steals a comparable current', '0.45 V; at 100 mA');
 }
 
+// 5-5, 5-6, 5-7, 5-9, 6-3 and 6-11. The circuits are solved here again, and the pages have to show the same.
+{
+    const page = (m, l) => render(`lessons/module-${m}/lesson-${l}.html`), html = (m, l) => read(`module-${m}/lesson-${l}.html`).replace(/'\s*\+\s*'/g, '').replace(/\s+/g, ' ');
+    const says = (m, l, ...all) => { const t = html(m, l); for (const s of all) assert(t.includes(s), `${m}-${l} does not say: ${s}`); };
+    const gone = (m, l, ...all) => { const t = html(m, l); for (const s of all) assert(!t.includes(s), `${m}-${l} still says: ${s}`); };
+    const put = (lesson, values) => { for (const [id, v] of Object.entries(values)) change(lesson, id, v); };
+    const unit = s => { const m = /^(-?[\d.,]+)\s*([kMmµ]?)(?:Ω|V|A|W|×|%)?$/.exec(s); assert(m, 'cannot read ' + s); return m[1].replace(/,/g, '') * { M: 1e6, k: 1e3, '': 1, m: 1e-3, 'µ': 1e-6 }[m[2]]; };
+    const halve = (f, lo, hi) => { for (let k = 0; k < 200; k++) { const x = (lo + hi) / 2; if (f(x) > 0) lo = x; else hi = x; } return lo; };   // f falls
+    const VT = 0.02585, IS = 4.67e-15, par = (a, b) => a * b / (a + b), vbe = i => VT * Math.log(i / IS + 1);
+    // Collector current of a stage with a divider and an emitter resistor, with a junction and with base current.
+    const stage = (vcc, r1, r2, re, beta) => halve(ic => vcc * r2 / (r1 + r2) - ic / beta * par(r1, r2) - vbe(ic) - ic * (1 + 1 / beta) * re, 0, 1);
+
+    // 5-5. The divider that the calculator suggests is stiff at every setting, and no resistor is negative.
+    const five = page('05', '05');
+    for (const vcc of [5, 12, 24]) for (const ic of [0.1, 1, 10]) for (const vce of [1, 6, 10]) for (const beta of [50, 150, 400]) {
+        put(five, { 'bias-vcc': vcc, 'bias-ic': ic, 'bias-vce': vce, 'bias-beta': beta });
+        const r1 = unit(text(five, 'calc-r1')), r2 = unit(text(five, 'calc-r2')), re = unit(text(five, 'calc-re')), what = `5-5 with ${vcc} V, ${ic} mA, ${vce} V and β ${beta}`;
+        assert(par(r1, r2) < 0.1 * beta * re, what + ': the divider fails the check in the text');
+        const rc = (vcc - 1.5 - vce) / ic * 1e3;
+        if (rc <= 0) assert.equal(text(five, 'calc-rc'), 'Not possible. Lower VCE.', what); else close(unit(text(five, 'calc-rc')) / rc, 1, 0.001, what + ': RC');
+    }
+    { const at = beta => stage(12, 47e3, 10e3, 1e3, beta) * 1e3; change(five, 'sens-method', 'vdiv', 'change');
+      for (const beta of [100, 200, 300]) close(number(text(five, 'sens-ic' + beta)) / at(beta), 1, 0.02, '5-5 stiff divider at β ' + beta);
+      close(number(text(five, 'sens-var').slice(1)), 100 * (at(400) - at(50)) / (at(400) + at(50)), 1, '5-5 spread of the stiff divider'); }
+    says('05', '05', 'I<sub>C</sub> = (2.1 V − 0.7 V) / (1000 Ω + 8250 Ω/150) = 1.33 mA. Without it you would calculate 1.4 mA.'); close((2.1 - 0.7) / (1000 + 8250 / 150) * 1e3, 1.33, 0.005, '5-5 example'); close(12 * 10 / 57, 2.1, 0.01, '5-5 example'); close(par(47, 10), 8.25, 0.005, '5-5 example');
+    // The dot stands on the load line and on the curve of the chosen base current.
+    for (const [vcc, rc, re, ib] of [[12, 3, 0.5, 10], [12, 3, 0.5, 50], [20, 0.5, 0, 50], [5, 10, 2, 5], [5, 10, 2, 50], [12, 3, 0.5, 23]]) {
+        put(five, { 'll-vcc': vcc, 'll-rc': rc, 'll-re': re, 'll-ib': ib });
+        const m = /VCE = ([\d.]+) V and IC = ([\d.]+[mµ]?)A\./.exec(text(five, 'll-note')); assert(m, '5-5 load line without a note');
+        const v = +m[1], i = unit(m[2] + 'A'), ideal = 150 * ib * 1e-6;
+        close((vcc - v) / ((rc + re) * 1e3) / i, 1, 0.01, `5-5 load line at ${ib} µA: off the line`); if (v < 0.3) close(v, 0.3 * i / ideal, 0.006, `5-5 load line at ${ib} µA: off the curve`); else close(i / ideal / (1 + v / 100), 1, 0.002, `5-5 load line at ${ib} µA: off the curve`); assert.equal(/saturated/.test(text(five, 'll-note')), v < 0.3, '5-5 load line: saturated or not');
+    }
+    // S of the collector feedback, from two solutions with a little leakage.
+    { const ic = (beta, rc, rb, leak) => halve(i => beta * (12 - (i + ib(i, beta, leak)) * rc - 0.65 - ib(i, beta, leak) * rb), -1, 1), ib = (i, beta, leak) => (i - (beta + 1) * leak) / beta;
+      const s = (ic(150, 4.7e3, 22e3, 1e-9) - ic(150, 4.7e3, 22e3, 0)) / 1e-9; says('05', '05', 'S = (β+1)/(1 + β×RC/(RC+RB))'); close(151 / (1 + 150 * 4.7 / 26.7), s, 0.02, '5-5 S'); }
+    { const s = (rth, re, beta) => (beta + 1) * (1 + rth / re) / (beta + 1 + rth / re); close(s(0.1 * 150, 1, 150), 15, 0.7, '5-5 S at the limit of the stiffness check'); }
+    // The model answer of the design task holds for every β it names.
+    says('05', '05', 'In E24 parts: 750, 3k0, 39k and 9k1.', 'With &beta; = 100 it is 1.91&nbsp;mA, and with &beta; = 300 it is 2.03&nbsp;mA.', 'at &beta; = 100 that is 7.5&nbsp;k&Omega;', '12&nbsp;V/48.8&nbsp;k&Omega; = 246&nbsp;&micro;A, which is 12%');
+    close(stage(12, 39e3, 9.1e3, 750, 100) * 1e3, 1.91, 0.03, '5-5 answer at β 100'); close(stage(12, 39e3, 9.1e3, 750, 300) * 1e3, 2.03, 0.03, '5-5 answer at β 300'); assert(par(39, 9.1) <= 0.1 * 100 * 0.75 && 12 / 48.1 <= 0.4, '5-5 answer is not stiff');
+    { const vb = 12 * 9.1 / 48.1, ic = (vb - 0.7) / 0.75; close(vb, 2.27, 0.005, '5-5 VB'); close(ic, 2.09, 0.005, '5-5 IC'); close(12 - 3 * ic, 5.7, 0.05, '5-5 VC'); }
+    { const lost = part => 100 * part / (1 + part); says('05', '05', 'costs you about 9% of the collector current. At half the limit it costs about 5%.'); close(lost(0.1), 9, 0.2, '5-5 at the limit'); close(lost(0.05), 5, 0.3, '5-5 at half the limit'); }
+    says('05', '05', 'down before saturation and 6&nbsp;V up', 'can swing about 3.4&nbsp;V'); gone('05', '05', 'under a percent or so', '+11%', 'BETA = 150', '56k and 12k', 'thermal runaway)', 'S approaches 1.', 'about 4&nbsp;V down');
+
+    // 5-6. A bias point that cannot hold gets no green light.
+    const six = page('05', '06');
+    for (const [vcc, gain, says] of [[12, 10, 'No clipping'], [12, 100, 'Bias not stable · lower target gain'], [5, 100, 'Bias not stable · lower target gain'], [12, 18, null], [12, 19, 'Bias not stable · lower target gain']]) {
+        put(six, { 'ce-vcc': vcc, 'ce-gain': gain, 'ce-vin': 1 }); if (says) assert.equal(text(six, 'ce-status'), says, `5-6 at ${vcc} V and a gain of ${gain}`); else assert.notEqual(text(six, 'ce-status'), 'Bias not stable · lower target gain', `5-6 at ${vcc} V and a gain of ${gain}`);
+    }
+    { put(six, { 'ce-vcc': 12, 'ce-gain': 100 }); const r1 = unit(text(six, 'ce-r1')), r2 = unit(text(six, 'ce-r2')), re = unit(text(six, 'ce-re')) + 1e-9, at = shift => halve(i => 12 * r2 / (r1 + r2) - i / 150 * par(r1, r2) - (0.6 + shift) - i * re, -1, 1); assert(at(0.02) < 0.6 * at(0), '5-6: 20 mV of VBE should change this bias a lot'); }
+    says('05', '06', 'A transistor that gets no collector current draws far more base current and pulls the base down too.', 'can rise only about 3.6&nbsp;V', 'Z<sub>in(base)</sub> ≈ 150×26Ω', 'a few tens of pF at 1 mA (estimate)', 'One or two tenths of a volt', "'10M', '100M'"); close(0.963 * par(6, 10), 3.6, 0.02, '5-6 swing');
+    gone('05', '06', 'the first node that is wrong is at or after the fault', '~30-50pF');
+    // An open RC: the emitter current has to come through the base.
+    { const i = halve(i => 12 * 5.6 / 52.6 - i * par(47e3, 5.6e3) - vbe(i) - i * 600, 0, 1); assert(12 * 5.6 / 52.6 - i * par(47e3, 5.6e3) < 0.8, '5-6: an open RC should pull the base down'); }
+
+    // 5-7. No emitter above its supply, and the distortion of the dead zone from its harmonics.
+    const seven = page('05', '07');
+    for (const [vcc, ie, re] of [[12, 2, 2.2], [12, 10, 10], [5, 2, 2.2], [24, 10, 2], [12, 0.5, 0.5]]) {
+        put(seven, { 'ef-vcc': vcc, 'ef-ie': ie, 'ef-re': re, 'ef-beta': 150, 'ef-rs': 10 }); const ve = ie * re, fits = ve + 0.85 < vcc;
+        for (const [id, value] of [['ef-ve', ve], ['ef-vb', ve + 0.65], ['ef-swing', Math.min(ve, vcc - ve - 0.85)]]) if (fits) close(number(text(seven, id).replace('±', '')), value, 0.051, `5-7 ${id} with ${ie} mA and ${re} kΩ`); else assert.equal(text(seven, id), 'Not possible', `5-7 ${id} with ${ie} mA and ${re} kΩ`);
+        const small = 26 / ie; close(unit(text(seven, 'ef-ratio')) / (150 * (small + re * 1e3) / (small + 10e3 / 150)), 1, 0.05, '5-7 impedance ratio');
+    }
+    for (const [bias, amp] of [[0, 2], [0, 5], [5, 2], [5.5, 2], [10, 0.5], [3, 1]]) {
+        put(seven, { 'bias-current': bias, 'signal-amp': amp }); const half = (1.2 - 0.1 * bias) / 2, N = 4096, y = k => { const v = amp * Math.sin(2 * Math.PI * k / N); return Math.abs(v) > half ? v - Math.sign(v) * half : 0; };
+        const harmonic = n => { let a = 0; for (let k = 0; k < N; k++) a += y(k) * Math.sin(2 * Math.PI * n * k / N) * 2 / N; return a; }; let rest = 0; for (let n = 3; n < 200; n += 2) rest += harmonic(n) ** 2;
+        close(number(text(seven, 'thd-val')), 100 * Math.sqrt(rest) / harmonic(1), 0.2, `5-7 distortion at ${bias} mA and ${amp} V`);
+    }
+    put(seven, { 'bias-current': 0, 'signal-amp': 0.5 }); assert.equal(text(seven, 'thd-val'), 'no output', '5-7: 0.5 V does not turn on either transistor');
+    says('05', '07', 'const fLog = i / 100 * 6;', 'I<sub>E</sub> &times; (R<sub>E</sub>&nbsp;||&nbsp;R<sub>L</sub>)', '2.34&nbsp;mA &times; 96&nbsp;&Omega; = 0.22&nbsp;V', 'the total would be about 46&nbsp;&Omega;', 'This is <strong>thermal runaway</strong>', 'peak, if the driver reaches the supply'); close(2.34 * par(2200, 100) / 1e3, 0.22, 0.005, '5-7 largest negative peak'); close(11 + 5238 / 151, 46, 0.5, '5-7 output impedance');
+    gone('05', '07', 'negative slew', 'essential for impedance matching', '≈ 1.2V', 'VCC - 2VBE');
+
+    // 5-9. A warning for each limit, and the power card with its own duty.
+    const nine = page('05', '09');
+    for (const [rc, beta, odf, vin] of [[100, 50, 5, 5], [100, 200, 2, 5], [30, 50, 5, 5], [1000, 100, 10, 3.3], [100, 60, 5, 5]]) {
+        put(nine, { 'sw-vcc': 12, 'sw-rc': rc, 'sw-beta': beta, 'sw-odf': odf, 'sw-vin': vin }); const ic = 11.8 / rc * 1e3, t = text(nine, 'sw-note');
+        assert.deepEqual([/forced β is above 10/.test(t), /too much for a 2N3904/.test(t), /too much for most logic pins/.test(t)], [beta / odf > 10, ic > 200, ic * odf / beta > 20], `5-9 warnings with ${rc} Ω, β ${beta} and overdrive ${odf}`);
+    }
+    put(nine, { freq: 10, 'ic-sw': 100, 'vcc-sw': 12 }); close(number(text(nine, 'p-cond')), 0.2 * 100 / 2, 0.05, '5-9 conduction loss'); close(number(text(nine, 'p-switch')), 2 * 0.5 * 12 * 100 * 100e-9 * 1e4, 0.05, '5-9 switching loss');
+    says('05', '09', 'The switch is on half of the time. Each edge lasts 100 ns', 'The load turns on and cannot be switched off', 'Needs an extra NPN when VCC is above the MCU supply', 'shows about 0.4&nbsp;V at this current, so expect 50 to 60&nbsp;mW', 'A saturated switch shows about 0.2 V between collector and emitter.', 'more than twenty times as much'); close(0.4 * 118 + 11, 58, 1, '5-9 heat in a real part'); assert(1400 / 60 > 20, '5-9: the coil against the transistor');
+    gone('05', '09', 'Better protection', 'Inverting or level shift', 'clamp at 60&nbsp;V');
+
+    // 6-3. Drain current and drain voltage in both regions, from Newton steps.
+    const three = page('06', '03'), fet = (k, rs, rd, vth, vg) => { let i = 0; const next = i => { const over = Math.max(0, vg - i * rs - vth), v = 12 - i * (rd + rs); return v < over ? k * (over * v - v * v / 2) : k * over * over / 2; };
+        for (let n = 0; n < 400; n++) { const e = i - next(i), slope = 1 - (next(i + 1e-9) - next(i - 1e-9)) / 2e-9; i -= 0.5 * e / slope; } return { id: i, vd: 12 - i * rd, triode: 12 - i * (rd + rs) < vg - i * rs - vth }; };
+    for (const [vth, rs, rd, k] of [[2, 1000, 1500, 25], [2.1, 1000, 1500, 25], [1.5, 1000, 1500, 25], [0.8, 0, 1500, 25], [2, 0, 1500, 25], [2.5, 1000, 1500, 25], [1, 1000, 10000, 100], [3, 3000, 100, 1], [0.8, 0, 10000, 100]]) {
+        put(three, { 'cs-vth': vth, 'cs-rs': rs, 'cs-rd': rd, 'cs-k': k }); const own = fet(k / 1e3, rs, rd, vth, 3.26), fixed = fet(k / 1e3, 0, rd, vth, 2.283), what = `6-3 with Vth ${vth} V, RS ${rs}, RD ${rd} and k ${k}`;
+        close(number(text(three, 'cs-id')), own.id * 1e3, 0.0051, what + ': drain current'); close(number(text(three, 'cs-vd')), own.vd, 0.0051, what + ': drain voltage'); close(number(text(three, 'cs-id0')), fixed.id * 1e3, 0.051, what + ': fixed gate voltage'); assert(own.vd > 0, what);
+        assert.equal(/TRIODE/.test(text(three, 'cs-region')), own.triode, what + ': region');
+        const ratio = fixed.id / own.id, note = text(three, 'cs-note'); assert(note.endsWith(rs === 0 ? 'no feedback in either circuit.' : ratio > 1.5 ? 'which is the design failing.' : ratio < 0.1 ? 'the stage is almost off.' : ratio < 0.67 ? 'too little, so the gain drops.' : 'happens to match the design.'), what + ': ' + note);
+    }
+    { const f = fet(0.025, 0, 1500, 1.5, 2.283); says('06', '03', 'The real current is a little lower, 7.5 mA. The drain sits at about 0.7 V'); close(f.id * 1e3, 7.54, 0.02, '6-3 fixed gate voltage'); close(f.vd, 0.7, 0.03, '6-3 drain voltage'); }
+    { const pole = r => 1 / (2 * Math.PI * par(r, 597e3) * 58e-12); says('06', '03', 'A 10 k&Omega; source gives a pole at 280 kHz. A 1 M&Omega; sensor gives 7 kHz'); close(pole(1e4) / 1e3, 280, 2, '6-3 pole'); close(pole(1e6) / 1e3, 7, 0.5, '6-3 pole');
+      says('06', '03', 'makes 124 &Omega;. So with a 10 &micro;F capacitor the corner is at about 130 Hz.'); close(par(141.4, 1000), 124, 0.2, '6-3 source resistance'); close(1 / (2 * Math.PI * 1e-5 * par(141.4, 1000)), 130, 2, '6-3 corner'); close(1 / (2 * Math.PI * 1e-5 * 1000), 16, 0.1, '6-3 corner with RS alone');
+      says('06', '03', 'So the largest clean output is 1.5 V peak.', 'Here that is near R<sub>D</sub> = 5.4 k&Omega;.'); let best = 0, most = 0; for (let rd = 1; rd < 10; rd += 0.05) { const swing = Math.min(rd, 12 - rd - 1.283); if (swing > most) { most = swing; best = rd; } } close(best, 5.4, 0.06, '6-3 best RD'); }
+    gone('06', '03', 'halves the available output swing', 'the same gate voltage with a source', '4.6 kHz', '113 Hz', 'stays near the target');
+
+    // 6-11.
+    says('06', '11', 'so 0.2 V at 0.1 A acts like 2 Ω', 'Do this in the simulator only.', 'On the bench the source normally follows the gate. But if the 12&nbsp;V supply is off, the source stays at 0&nbsp;V, and the full 20&nbsp;V is between gate and source.', 'Divide the drain voltage by the drain current. If the result is far above the R<sub>DS(on)</sub> in the data sheet, the MOSFET is only partly on.'); gone('06', '11', 'VCE(sat)/IC ≈ 50mΩ');
+    // The words around these numbers.
+    says('05', '05', 'ID ≈ 15×IB (stiff). With 12 V and 10×IB the stiffness check below just fails.', 'The β of a 2N3904 is about 50% higher at 125 °C than at 25 °C.', 'Poor (the current drifts with heat)', 'This small stage only drifts.', '(R<sub>E</sub> + R<sub>TH</sub>/β)', 'Emitter bias is drawn without base current, so its line is flat.', 'has an S of about 15. For S < 10, keep R<sub>TH</sub> at 9 × R<sub>E</sub> or less.', 'is +8% on V<sub>B</sub>', 'The bottom of R<sub>E</sub> now sits at 0.5&nbsp;V', "placeholder: 'e.g. 100k'", 'A real collector stops 0.1&nbsp;V to 0.2&nbsp;V above the emitter');
+    // The stability factor of the page, S = (1 + β)(1 + r) ÷ (1 + β + r), with r = RTH ÷ RE.
+    { const S = (beta, r) => (1 + beta) * (1 + r) / (1 + beta + r); for (const beta of [100, 150, 300]) assert(S(beta, 9) < 10, '5-5: S with 9 × RE'); close(S(150, 15), 14.6, 0.1, '5-5: S of a divider that just passes'); }
+    { const zin = r => 1 / (1 / 47 + 1 / 5.6 + 1 / r); says('05', '06', '47 kΩ and 5.6 kΩ, as in the build below, make 5 kΩ. The whole stage then has about 4.8 kΩ without the bypass and 2.2 kΩ with it.', 'changes the current by about a sixth', 'If the supply current is zero, R1 is open.'); gone('05', '06', 'An open R1 alone does this'); close(zin(1e9), 5, 0.01, '5-6 divider'); close(zin(154), 4.85, 0.01, '5-6 input without the bypass'); close(zin(3.9), 2.19, 0.01, '5-6 input with the bypass'); }
+    { const rise = (11 / 58) / (10 / 57); close(100 * (rise - 1), 8, 0.2, '5-5 divider with 11 kΩ'); close(100 * ((12 * 11 / 58 - 0.68) / (12 * 10 / 57 - 0.68) - 1), 12, 0.5, '5-5 emitter with 11 kΩ'); }
+    { const ve = gain => 1e-3 * (6000 / gain - 26); says('05', '06', 'a gain above about 18 leaves less than 0.3 V across R<sub>E</sub>'); assert(ve(18) > 0.3 && ve(19) < 0.3, '5-6: gain and emitter voltage'); }
+    says('05', '07', 'Output swing, no load', 'The 0.1 V is an example value.', 'The sliders above do not change it.', '2 × VBE ≈ 1.3V'); says('05', '09', 'The calculator uses V<sub>CE(sat)</sub> = 0.2 V. That fits a 2N3904 up to about 50 mA.', 'either fully on or fully off', 'It needs a current limit');
+    // The power card shows the same numbers before and after its script runs.
+    { const fresh = page('05', '09'); for (const id of ['p-cond', 'p-switch', 'p-total', 'eff']) says('05', '09', 'id=\"' + id + '\">' + text(fresh, id) + '</div>'); }
+}
 console.log('PASS - loop compensation, CMRR, bias current, knee frequency, SRF, jitter, LM358 figures and corrected sources.');

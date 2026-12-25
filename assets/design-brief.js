@@ -29,7 +29,9 @@
  *       id: 'led-driver',
  *       title: 'Design the LED driver',
  *       brief: 'Drive one LED at 20 mA from a 12 V rail...',
- *       given: [ {label: 'Supply', value: '12 V'}, ... ],
+ *       // `why` is optional: one short reason for this requirement, shown under it.
+ *       given: [ {label: 'Supply', value: '12 V'}, {label: 'Pin current', value: '4 mA or less', why: '...'}, ... ],
+ *       e24: true,                                   // optional, "What are E24 values?" opens under the list
  *       figure: ComponentModels.diagram({...}),       // optional, drawn under the brief
  *       // A value arrives in the unit of its box: 4k7 in a box marked kΩ is 4.7.
  *       // With `options` the box is a list, for readers who have not met standard values.
@@ -107,11 +109,19 @@
         };
     }
 
-    /** A rounded number, with as many more digits as it takes to stand on the right side of its limit: 2.003 and not 2. */
+    /** A rounded number, with as many more digits as it takes to stand on the right side of its limit: 2.003 above a limit of 2, and 1.798 below a limit of 1.8. */
     function shown(value, limit, digits) {
         var out;
-        do { out = Number(value.toPrecision(digits++)); } while ((out <= limit) !== (value <= limit) && digits < 16);
+        do { out = Number(value.toPrecision(digits++)); } while (((out <= limit) !== (value <= limit) || (out >= limit) !== (value >= limit)) && digits < 16);
         return out;
+    }
+
+    /** A number for a sum on the page, with as many digits as it takes for the sum to give the printed result.
+     *  `sum` returns the printed result for a number. */
+    function operand(value, sum) {
+        var digits = 3, result = sum(value);
+        while (digits < 9 && sum(Number(value.toPrecision(digits))) !== result) digits++;
+        return String(Number(value.toPrecision(digits)));
     }
 
     function storageKey(id) { return 'design:' + id; }
@@ -183,8 +193,10 @@
 
         var givenHtml = (o.given || []).map(function (g) {
             return '<div class="db-given"><span class="db-given-k">' + g.label +
-                   '</span><span class="db-given-v">' + g.value + '</span></div>';
+                   '</span><span class="db-given-v">' + g.value + '</span>' +
+                   (g.why ? '<span class="db-given-why">' + g.why + '</span>' : '') + '</div>';
         }).join('');
+        var reasons = (o.given || []).some(function (g) { return g.why; });
 
         var inputsHtml = (o.inputs || []).map(function (f) {
             var saved = (st.values && st.values[f.id] != null) ? st.values[f.id] : '';
@@ -217,7 +229,10 @@
             '</div>' +
             '<div class="db-brief">' + (o.brief || '') + '</div>' +
             (o.figure ? '<div class="db-figure">' + o.figure + '</div>' : '') +
-            (givenHtml ? '<div class="db-givens">' + givenHtml + '</div>' : '') +
+            (givenHtml ? '<div class="db-givens' + (reasons ? ' db-reasons' : '') + '">' + givenHtml + '</div>' : '') +
+            (o.e24 ? '<details class="db-e24"><summary>What are E24 values?</summary><p>Resistors are sold in fixed steps. ' +
+                     'The first two digits of an E24 value are ' + E24.slice(0, -1).join(', ') + ' or ' + E24[E24.length - 1] + '. ' +
+                     'So 4.7\u00a0Ω, 470\u00a0Ω and 47\u00a0kΩ are all E24 values.</p></details>' : '') +
             '<div class="db-fields">' + inputsHtml + '</div>' +
             '<div class="db-actions">' +
                 '<button type="button" class="db-check primary">Check my design</button>' +
@@ -399,6 +414,7 @@
     DesignBriefWidget.parseValue = parseValue;
     DesignBriefWidget.e24 = e24;
     DesignBriefWidget.shown = shown;
+    DesignBriefWidget.operand = operand;
     DesignBriefWidget.completed = completedDesigns;
 
     window.DesignBriefWidget = DesignBriefWidget;
@@ -505,10 +521,9 @@
                   '<div class="sc-whys" hidden></div>'
                 : '') +
             (expHtml
-                ? '<h5 class="sc-exp-head">Then perturb it</h5>' +
-                  '<p class="sc-exp-lead">A circuit you have only seen at one ' +
-                  'operating point is a circuit you do not yet understand. Each ' +
-                  'step changes something and tells you what should happen. ' +
+                ? '<h5 class="sc-exp-head">Now change the circuit</h5>' +
+                  '<p class="sc-exp-lead">Each step changes something and tells ' +
+                  'you what should happen. Say what you expect before you read on. ' +
                   'After a step, put everything back as it was. A few steps build ' +
                   'on the one before, and they say so. So read the next step ' +
                   'before you put things back.</p>' +
@@ -611,7 +626,7 @@
                 (noted ? ' (plus ' + noted + ' recorded, not judged)' : '') +
                 '. This checks the listed values under the stated model and run conditions; ' +
                 'matching numbers do not establish behavior outside these checks. ' +
-                'Complete any remaining rows, then try the perturbations.</div>';
+                'Complete any remaining rows, then try the changes.</div>';
             return;
         }
 
@@ -757,7 +772,7 @@
             (o.figure ? '<div class="db-figure">' + o.figure + '</div>' : '') +
             '<h5 class="ff-sub">What do you measure?</h5>' +
             '<p class="ff-lead">Press a button to see the reading. Take as few readings as ' +
-            'you can and still be sure.</p>' +
+            'you can and still be sure.' + (o.about ? ' ' + o.about : '') + '</p>' +
             '<div class="ff-probes">' + probeBtns + '</div>' +
             '<div class="ff-readings" aria-live="polite"></div>' +
             '<h5 class="ff-sub">What is the cause?</h5>' +

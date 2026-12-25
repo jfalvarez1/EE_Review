@@ -70,6 +70,14 @@ async function verifyTraces() {
         [27,0,'ac-canvas','ac-v','ac-i','ac-phi'],
         [28,2,'cl-canvas','cl-vcc','cl-rl','cl-drive']
     ];
+    // The words a plot gives for its axes, on a desktop and on a phone. A caption or the name of a trace is no axis.
+    const both=words=>[words,words], miller=['↑ Gain (dB)','→ f (log)'], hz='→ frequency (Hz)';
+    const axes={
+        '1-4 miller-canvas':[miller,[...miller,...miller]], '3-3 pm-canvas':[[hz],[hz,'→ time (0 to 3.2 µs)']], '1-8 bode-canvas':both([]),
+        '5-1 em-canvas':both(['↑ IC (A)','→ VBE (V)']), '5-5 loadline-canvas':both(['↑ IC','→ VCE (V)']), '5-30 gm-comparison-canvas':both(['↑ gm (mS)','→ Current (mA)']),
+        '6-3 cs-canvas':both(['→ Threshold voltage of the part you got (V)']), '9-5 schmitt-canvas':both(['↑ Input (V)','↑ Output (V)']), '27-5 pa-canvas':both(['↑ P (pu)','→ Rotor angle δ (degrees)']),
+        '3-10 damping-lines-canvas':both([]), '5-13 am-canvas':both([]), '12-2 gbw-canvas':both([]), '14-8 ss-canvas':both([]), '27-14 mad-canvas':both([])
+    };
     let checked=0;
     const root=path.resolve(__dirname,'..');
     try {
@@ -149,6 +157,20 @@ async function verifyTraces() {
                 checked+=controls.length;
             }
         }
+        for(const [where,want] of Object.entries(axes)) {
+            const [lesson,id]=where.split(' '), [m,l]=lesson.split('-');
+            for(const [i,width] of [1280,390].entries()) {
+                await page.setViewportSize({width,height:950});
+                await page.goto('http://localhost/index.html#module-'+m+'/lesson-'+l,{waitUntil:'domcontentloaded'});
+                await page.reload({waitUntil:'domcontentloaded'});
+                await page.waitForSelector('[id="'+id+'"][aria-label]',{state:'attached'});
+                await page.evaluate(()=>document.querySelectorAll('details').forEach(d=>d.open=true));
+                await page.waitForTimeout(250);
+                const said=await page.evaluate(name=>document.getElementById(name).getAttribute('aria-label'),id);
+                const got=(said.match(/(?:Vertical|Horizontal) axis: [^·]*/g)||[]).map(s=>s.replace('Vertical axis:','↑').replace('Horizontal axis:','→').replace(/\s+/g,' ').trim());
+                assert.deepEqual(got,want[i],'Axes of '+where+' at '+width+' pixels');
+            }
+        }
     } finally {await browser.close();}
-    console.log(checked+' rendered trace checks with text masked, including resize and reset.');
+    console.log(checked+' rendered trace checks with text masked, including resize and reset, and the axis names of '+Object.keys(axes).length+' plots.');
 }

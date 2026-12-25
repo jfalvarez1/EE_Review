@@ -48,7 +48,7 @@ module.exports = [
 },
 {
     lesson: '33-7', id: 'm33l07-divider-75', parts: ['9 V', 'R1 20 kΩ', 'R2 10 kΩ'], picture: ['9 V', '20 kilohms', '10 kilohms', '7.5 V', '7.5 V'],
-    fault: { R1: '2 kΩ' }, right: 'r1-small',
+    fault: { R1: '2 kΩ' }, right: 'r1-small', worded: { swapped: 'R1 and R2 are swapped.' },
     wrong: { 'r2-large': { R2: '100 kΩ' }, 'r2-open': { R2: OPEN }, swapped: { R1: '10 kΩ', R2: '20 kΩ' }, weak: [{ battery: '8 V' }, { battery: '3 V' }] },
     probes: loop,
     says: ({ faulty: f, working: w, others: { 'r2-large': [a], 'r2-open': [b], swapped: [d] } }) => [

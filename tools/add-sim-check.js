@@ -8,7 +8,7 @@
  * 172 times is how a typo gets into 172 files, so the mechanical half is done
  * here and the content half stays hand-written.
  *
- * The anchor is the boilerplate paragraph every build section ends with. If it
+ * The anchor is the "What to watch" paragraph of the build section. If it
  * is missing, or there is more than one, this refuses rather than guessing -
  * inserting a div in the wrong card is silent and looks fine.
  *
@@ -40,12 +40,12 @@ if (src.indexOf('id="' + hostId + '"') !== -1) {
     process.exit(1);
 }
 
-const ANCHOR = /(\n\s*<p>Then change one thing at a time and predict the result before you run\s*\n\s*it\.[\s\S]*?<\/p>)/g;
+const ANCHOR = /(\n\s*<p><strong>What to watch:<\/strong>[\s\S]*?<\/p>)(?=\s*(?:<\/section>|<\/div>|<h2|<h3|<div class="card"))/g;
 let hits = src.match(ANCHOR);
 let anchor = ANCHOR;
 
 // A handful of lessons - module 25's later ones, which were generated
-// differently - have no boilerplate closing paragraph. For those, the last
+// differently - have no such paragraph. For those, the last
 // paragraph of the "What to run" block is just as unambiguous: it is the end of
 // the build section by construction, since a heading follows it. Requiring a
 // unique match still applies, so this can only ever pick one place.

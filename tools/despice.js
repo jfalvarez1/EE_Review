@@ -395,11 +395,8 @@ function buildCard(spec, netTitle, bare) {
     if (!bare) {
         lines.push('    <div class="card">');
         lines.push('        <h3>Build it in Circuit Toy</h3>');
-        lines.push('        <p>The interactives above are models with the physics written into them.');
-        lines.push('        To put this circuit in front of a real solver, build it in');
-        lines.push('        <a href="' + TOY + '" target="_blank" rel="noopener">Circuit Toy</a>');
-        lines.push('        from the table below. Node names are just labels &mdash; anything');
-        lines.push('        sharing a name is one wire.</p>');
+        lines.push('        <p>Build this circuit in <a href="' + TOY + '" target="_blank" rel="noopener">Circuit Toy</a> from the table below.');
+        lines.push('        Points with the same node name are connected.</p>');
     }
 
     if (name) {
@@ -430,10 +427,6 @@ function buildCard(spec, netTitle, bare) {
     }
 
     if (!bare) {
-        lines.push('');
-        lines.push('        <p>Then change one thing at a time and predict the result before you run');
-        lines.push('        it. A simulator is only worth the time if you are checking an answer you');
-        lines.push('        already have &mdash; otherwise it is a very slow way of being surprised.</p>');
         lines.push('    </div>');
     }
 

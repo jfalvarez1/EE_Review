@@ -409,6 +409,9 @@
         return {context,request,reset() { reset(); clips.length=0; clip=null; pen.reset(); }};
     }
 
+    // The label under these plots is a caption and names no axis.
+    const captions = ['3-10-damping-lines-canvas','5-13-am-canvas','14-8-ss-canvas','27-14-mad-canvas'];
+
     // Layout primitives. Measure with the same typeface as the final surface.
     function layout(s) {
         const {key,canvas,pen} = s;
@@ -448,9 +451,8 @@
         }
         const title = titles[key];
         alt.push(title);
-        const titleLines=wrap(title,inner-14,16,650);
-        box(pad,top+2,3,16,cyan,1);
-        for(const line of titleLines){text(line,pad+12,top+10,ink,16,650);top+=21;}
+        const titleLines=wrap(title,inner-4,16,650);
+        for(const line of titleLines){text(line,pad,top+10,ink,16,650);top+=21;}
         top+=9;
         function keyRows(rows) {
             let x=pad;
@@ -467,6 +469,20 @@
                 }
             }
             if(x>pad) top+=26;
+        }
+        // The title of the vertical axis stands above the plot, the title of the horizontal axis below it.
+        function axisTitle(rows,arrow,name) {
+            let x=pad;
+            for(const item of rows) {
+                alt.push(name+' axis: '+item.t);
+                for(const line of wrap(arrow+' '+item.t,inner)) {
+                    const width=measure(line);
+                    if (x>pad && x+width>w-pad) {top+=19;x=pad;}
+                    text(line,x,top+9,item.c||muted);
+                    x+=width+18;
+                }
+            }
+            if(x>pad) top+=23;
         }
         function cards(rows) {
             const count=Math.min(rows.length,Math.max(1,Math.floor((inner+10)/285)));
@@ -559,6 +575,16 @@
                     ticks.push(l);
                 } else if(!legend.some(v=>v.t===l.t)) legend.push(l);
             }
+            // A rotated label names the vertical axis, and so does a label with a unit in the top left corner.
+            // A single label centred under the plot names the horizontal axis. Among several labels there, the one with a unit does.
+            // A colored label names a trace and stays in the key.
+            const unit=/\((?:[nµmkMG]?(?:V|A|s|Hz|W|Ω|S)|dB|°C|mm|log)\)/;
+            const foot=captions.includes(key) ? [] : legend.filter(l=>!l.rot && l.y>y+dh*.9), named=foot.filter(l=>unit.test(l.t));
+            const along=foot.length===1 && [ink,muted].includes(foot[0].c) && Math.abs(foot[0].x-x-dw/2)<dw*.2 ? foot : named.length===1 ? named : [];
+            const turned=legend.filter(l=>l.rot), corner=legend.filter(l=>unit.test(l.t) && !/^(?:freq|time)/i.test(l.t) && l.x<x+Math.max(75,dw*.12) && l.y<y+dh*.15 && [ink,muted].includes(l.c));
+            const down=turned.length ? turned : corner.length===1 ? corner : [];
+            for(const l of [...down,...along]) legend.splice(legend.indexOf(l),1);
+            axisTitle(down,'↑','Vertical');
             const left=ticks.filter(l=>l.x<x+dw*.18 && l.align==='right');
             const axisW=left.length?Math.max(...left.map(l=>measure(l.t,12)))+4:0;
             const inset=Math.max(5,axisW-inner*.05);
@@ -627,6 +653,7 @@
                     ctx.fillStyle=l.c;ctx.fillText(l.t,px,py);
                 }
             });
+            axisTitle(along,'→','Horizontal');
             keyRows(legend);
         }
 
@@ -1001,6 +1028,11 @@
             compared([['At '+g+' dB',fmt(out,'V'),out],['40 dB reference',fmt(rms*100,'V'),rms*100]]);
             break;
         }
+        case '5-9-power-canvas': {
+            const loss=['p-cond','p-switch','p-total'].map(id=>document.getElementById(id).textContent);
+            bars(['Conduction','Switching','Total'].map((name,i)=>[name+' loss',loss[i],value(loss[i])/value(loss[2]),['#34d399','#fbbf24','#fb7185'][i]]));
+            break;
+        }
         case '17-1-dac-canvas':
             bars([['Output · 0 to 5 V',t[2],value(t[2])/5],['Reference',t[1],value(t[1])/5]]);
             names(...t.slice(3));
@@ -1367,7 +1399,11 @@
                 return true;
             }
         case '1-4-miller-canvas':
+            if (w<600) {chart({dh:H/2});chart({y:H/2,dh:H/2});return true;}
+            return false;
         case '3-3-pm-canvas':
+            if (w<600) {chart({dw:372});chart({x:372,dw:W-372});return true;}
+            return false;
         case '4-1-pn-canvas':
         case '2-8-sh-canvas':
         case '2-9-v2i-canvas':

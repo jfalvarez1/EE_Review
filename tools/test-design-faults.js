@@ -33,6 +33,12 @@ function pressed(o, texts) {
     new Widget(host, { ...o, id: 'pressed-' + o.id }).check();
     return results.innerHTML;
 }
+// What the page shows of a design task before the reader does anything.
+function shownFirst(o) {
+    const host = { innerHTML: '', className: '', classList: { toggle() {} }, querySelectorAll: () => [], querySelector: () => ({ innerHTML: '', addEventListener() {}, removeAttribute() {} }) };
+    new Widget(host, { ...o, id: 'first-' + o.id });
+    return text(host.innerHTML);
+}
 // Runs a lesson and keeps what it hands to the two widgets, and the drawings by their markup.
 function open(id) {
     const html = fs.readFileSync(lessonFile(id), 'utf8'), { context, document } = createLessonContext(html);
@@ -58,9 +64,12 @@ const sig = (x, n) => String(+x.toPrecision(n)), fixed = (x, n) => x.toFixed(n);
 // A printed number may sit exactly on the edge between two roundings, where the last bit decides.
 const shows = (got, value, print) => [value, value * (1 + 1e-6), value * (1 - 1e-6)].some(x => print(x) === got);
 
+// Whether a text holds a quote. A quote that begins or ends with a number needs the whole number: "for example 3" is not in "for example 39".
+const holds = (words, quote) => { for (let at = words.indexOf(quote); at >= 0; at = words.indexOf(quote, at + 1)) if (!(/^\d/.test(quote) && /(?:\d|\d[.,])$/.test(words.slice(0, at))) && !(/\d$/.test(quote) && /^(?:\d|[.,]\d)/.test(words.slice(at + quote.length)))) return true; return false; };
+
 // The words of an exercise, everything the reader can see.
-const wordsOf = o => [o.title, o.brief, o.symptom, o.solution, o.lesson, ...(o.hints || []), ...(o.approach || []).flatMap(s => [s.step, s.detail]),
-    ...(o.given || []).flatMap(g => [g.label, g.value]), ...(o.inputs || []).flatMap(i => [i.label, i.hint]),
+const wordsOf = o => [o.title, o.brief, o.symptom, o.about, o.solution, o.lesson, ...(o.hints || []), ...(o.approach || []).flatMap(s => [s.step, s.detail]),
+    ...(o.given || []).flatMap(g => [g.label, g.value, g.why]), ...(o.inputs || []).flatMap(i => [i.label, i.hint]),
     ...(o.probes || []).flatMap(p => [p.label, p.reading, p.healthy, p.note]), ...(o.causes || []).flatMap(c => [c.text, c.why]), ...(o.order || []).map(s => s.why)].filter(Boolean).map(text);
 function reads(o, spec, c, own, circuit) {
     // The numbers in the picture, first in its description and then beside its wires.
@@ -71,7 +80,7 @@ function reads(o, spec, c, own, circuit) {
     for (const [link, m, l, name] of JSON.stringify(o).matchAll(/<a href=\\"#module-(\d+)\/lesson-(\d+)\\">([^<]*)<\/a>/g)) assert.equal(name.toLowerCase(), `lesson ${m}-${l}`, c.id + ': ' + link);
     const all = wordsOf(o);
     for (const line of all) sums(line);
-    for (const line of c.says(own, circuit)) assert(all.some(w => w.includes(line)), c.id + ' does not say: ' + line);
+    for (const line of c.says(own, circuit)) assert(all.some(w => holds(w, line)), c.id + ' does not say: ' + line);
 }
 
 // How far a value is outside its limits, read from the limit in words. A limit for Q has no unit.
@@ -96,6 +105,10 @@ function design(o, spec, c) {
         assert(/db-verdict/.test(page) && !/db-incomplete/.test(page), `${c.id}: the page does not judge ${i.label} = ${x}: ${text(page)}`);
     }
     assert.deepEqual(Array.from(o.given, g => text(g.value)), c.given, c.id + ': what is given');
+    // Every requirement and its reason reach the page, and a task that asks for E24 values shows which values these are.
+    const first = shownFirst(o);
+    for (const g of o.given) for (const part of [g.label, g.value, g.why].filter(Boolean)) assert(first.includes(text(part)), c.id + ': not on the page: ' + text(part));
+    if (c.given.some(g => /E24/.test(g))) assert(/10, 11, 12, 13, 15, 16, 18, 20, 22, 24, 27, 30, 33, 36, 39, 43, 47, 51, 56, 62, 68, 75, 82 (?:or|and) 91/.test(first), c.id + ': the page does not say what E24 values are');
     if (c.labels) assert.deepEqual(Array.from(spec.texts, t => text(t.text)), c.labels, c.id + ': the labels in the drawing');
     let candidates = [{}];
     for (const [id, list] of Object.entries(c.grid)) candidates = candidates.flatMap(v => list.map(x => ({ ...v, [id]: x })));
@@ -162,6 +175,17 @@ function fault(o, spec, c, page, drawings) {
     // The causes. Each wrong one has to give another reading somewhere, by more than a hand-held meter can be off.
     assert.deepEqual(Array.from(o.causes, x => x.id).sort(), [c.right, ...Object.keys(c.wrong)].sort(), c.id + ': the causes');
     assert.deepEqual(Array.from(o.causes).filter(x => x.correct).map(x => x.id), [c.right], c.id + ': the right cause');
+    // A cause that is a part with another value names this part and what is wrong with it: open, shorted, the value, or too large or small.
+    // A cause that says it in other words stands in the case word for word.
+    for (const [id, words] of Object.entries(c.worded || {})) assert.equal(text((o.causes.find(x => x.id === id) || {}).text || ''), words, c.id + ': the words of a cause');
+    const ohms = s => { const [x, u] = s.split(' '); return parseFloat(x) * ({ MΩ: 1e6, kΩ: 1e3, Ω: 1, µF: 1e-6, nF: 1e-9, pF: 1e-12 }[u] || 1); };
+    for (const cause of o.causes) if (!(c.worded || {})[cause.id]) for (const s of cause.id === c.right ? [c.fault] : [].concat(c.wrong[cause.id])) for (const [label, value] of Object.entries(s)) {
+        const part = spec.parts.find(p => p.label === label && p.value), says = text(cause.text);
+        if (!part) continue;
+        assert(says.includes((c.names || {})[label] || label), `${c.id}: the cause "${says}" does not name ${label}`);
+        const is = ohms(value), was = ohms(part.value), word = is >= 1e11 ? /\bopen\b|\bbroken\b/ : is <= 0.01 && /Ω/.test(value) ? /\bshorted\b|\bwire link\b/ : is > was ? /\btoo large\b|\blarger\b/ : /\btoo small\b|\bsmaller\b/;
+        assert(word.test(says) || is > 0.01 && is < 1e11 && holds(says, value), `${c.id}: the cause "${says}" stands for ${label} = ${value}`);
+    }
     const differ = (a, b) => Math.abs(a - b) > 0.03 * Math.max(Math.abs(a), Math.abs(b), 1e-3);
     const others = Object.fromEntries(Object.entries(c.wrong).map(([id, s]) => [id, [].concat(s).map(state)]));
     const left = taken => Object.keys(others).filter(id => others[id].some(r => taken.every(p => !differ(r[p], faulty[p]))));
@@ -229,6 +253,8 @@ for (const c of cases) {
         return { o, n: (c.grid ? design : fault)(o, page.spec(o), c, page.words, page.drawings) };
     };
     const { o, n } = verify(script);
+    // The page prints these texts letter by letter, so a tag or an entity in them would be visible.
+    for (const text of [o.title, ...(o.approach || []).map(s => s.step), ...(o.inputs || []).flatMap(i => [i.unit, i.hint])]) assert(!/[<&]/.test(text || ''), `${c.id} prints a tag: ${text}`);
     // An op-amp or a comparator that is drawn with its inputs swapped has to be noticed. Turned over, its pins stay where they are.
     const drawn = page.spec(o), advised = seen.advice;
     drawn.parts.forEach((p, k) => {
@@ -252,7 +278,8 @@ for (const c of cases) {
 assert.deepEqual(unnoticed, [], 'these numbers could be wrong without this test noticing');
 assert(seen.changes > 40 * cases.length, 'only ' + seen.changes + ' numbers were changed');
 assert(seen.advice > 100 && seen.turned > 8, `only ${seen.advice} pieces of advice were tried and ${seen.turned} op-amps turned over`);
-assert(new Set(positions).size > positions.length / 2, 'the right cause is too often at the same place: ' + positions);
+// Most exercises have five causes. The right one stands at four different places or more, and at no place in more than a third of the exercises.
+assert(new Set(positions).size >= 4 && Math.max(...positions.map(p => positions.filter(q => q === p).length)) <= Math.ceil(positions.length / 3), 'the right cause is too often at the same place: ' + positions);
 
 // Capitals would turn a label such as "at 5 mV" into megavolts.
 const styles = fs.readFileSync('assets/styles.css', 'utf8'), label = styles.match(/\.db-given-k\s*\{[^}]*\}/g) || [];

@@ -301,7 +301,7 @@ check('1-10 #14 LM675 needs a gain of 10', () => {
 check('1-10 #15 #16 boosters: phase, heat and the crossover slew', () => {
     const buf = plain(/<div id="out-stage-buffer"><\/div>\s*<p class="fig-note">([\s\S]*?)<\/p>/.exec(h10)[1]);
     assert.match(buf, /phase/, 'buffer in the loop costs phase margin');
-    const disc = plain(/<div id="out-stage-discrete"><\/div>\s*<p class="fig-note">([\s\S]*?)<\/p>/.exec(h10)[1]);
+    const disc = plain(/<div id="out-stage-discrete"><\/div>\s*((?:<p class="fig-note">[\s\S]*?<\/p>\s*)+)/.exec(h10)[1]);
     close(said(disc, /([\d.]+) µs for an LM358/, '1-10 LM358 crossing'), 1.2 / DS.lm358SR, 0.05, 'LM358 crossing time, µs');
     close(said(disc, /([\d.]+) µs for a TL07x/, '1-10 TL07x crossing'), 1.2 / DS.tl07xSR, 0.005, 'TL07x crossing time, µs');
     close(said(disc, /(\d+) mA of base current/, '1-10 base current'), 0.5 / 25 * 1e3, 0.5, 'base current at 0.5 A, hFE 25');

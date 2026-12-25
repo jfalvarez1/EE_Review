@@ -127,7 +127,7 @@ check(() => {
 });
 check(() => {
     // [14] Rule I fails when the input protection diodes conduct (TI SBOS450C, OPA1612).
-    const insight = /Key Insight:<\/strong>([\s\S]*?)<\/div>/.exec(l2.html)[1];
+    const insight = /<p>(Rule I \(no current into the inputs\)[\s\S]*?)<\/div>/.exec(l2.html)[1];
     assert.match(insight, /Rule I[^.]*with or without feedback/, '1-2: rule I is the op-amp\'s own');
     assert.match(insight, /diode/, '1-2 [14]: say when rule I fails: diodes across the inputs');
     assert.match(insight, /OPA1612/, '1-2 [14]: name a part with input diodes');

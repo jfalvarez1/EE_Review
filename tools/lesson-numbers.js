@@ -6,10 +6,10 @@ const {createLessonContext,extractScripts}=require('./validate-schematics');
 const {pinsOf}=require('./check-diagram-nets');
 
 // Units as powers of volt, ampere and second, and their size in those.
-const UNITS={'V':[1,0,0,1],'mV':[1,0,0,1e-3],'A':[0,1,0,1],'mA':[0,1,0,1e-3],'µA':[0,1,0,1e-6],'nA':[0,1,0,1e-9],'%':[0,0,0,1e-2],'Ω':[1,-1,0,1],'kΩ':[1,-1,0,1e3],'MΩ':[1,-1,0,1e6],
+const UNITS={'V':[1,0,0,1],'mV':[1,0,0,1e-3],'A':[0,1,0,1],'mA':[0,1,0,1e-3],'µA':[0,1,0,1e-6],'nA':[0,1,0,1e-9],'%':[0,0,0,1e-2],'mΩ':[1,-1,0,1e-3],'Ω':[1,-1,0,1],'kΩ':[1,-1,0,1e3],'MΩ':[1,-1,0,1e6],
     'W':[1,1,0,1],'mW':[1,1,0,1e-3],'J':[1,1,1,1],'C':[0,1,1,1],'s':[0,0,1,1],'ms':[0,0,1,1e-3],'µs':[0,0,1,1e-6],'C per second':[0,1,0,1],
     'Hz':[0,0,-1,1],'kHz':[0,0,-1,1e3],'MHz':[0,0,-1,1e6],'µF':[-1,1,1,1e-6],'nF':[-1,1,1,1e-9],'pF':[-1,1,1,1e-12],'V/µs':[1,0,-1,1e6]};
-const TOKEN=/^(?:(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?: (C per second|V\/µs|MΩ|kΩ|Ω|mA|µA|nA|A|mV|V|mW|W|J|C|ms|µs|s|MHz|kHz|Hz|µF|nF|pF)(?![A-Za-zΩ/])|(%))?|([×÷∥+−=()π]))/;
+const TOKEN=/^(?:(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?: (C per second|V\/µs|MΩ|kΩ|mΩ|Ω|mA|µA|nA|A|mV|V|mW|W|J|C|ms|µs|s|MHz|kHz|Hz|µF|nF|pF)(?![A-Za-zΩ/])|(%))?|([×÷∥+−=()π]))/;
 
 // Works out one side of a sum. Returns the value, its unit, and how far a printed number may be off by rounding.
 function side(tokens,where){

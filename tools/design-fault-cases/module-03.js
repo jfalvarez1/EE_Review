@@ -2,7 +2,7 @@
 // Module 3. The buffer of lesson 3-7, solved over time from its drawing: an op-amp with a gain of 20 MHz / f behind 75 Ω.
 const { circuit: response, size } = require('../circuit-response');
 const E24 = [10, 11, 12, 13, 15, 16, 18, 20, 22, 24, 27, 30, 33, 36, 39, 43, 47, 51, 56, 62, 68, 75, 82, 91], LIST = E24.slice(0, -1).join(', ') + ' or 91.';
-const num = (x, n) => String(+x.toPrecision(n)), beside = (x, limit, n) => { while ((+x.toPrecision(n) <= limit) !== (x <= limit)) n++; return num(x, n); };
+const num = (x, n) => String(+x.toPrecision(n)), beside = (x, limit, n) => { while ((+x.toPrecision(n) <= limit) !== (x <= limit) || (+x.toPrecision(n) >= limit) !== (x >= limit)) n++; return num(x, n); };
 const once = f => { const seen = new Map(); return (key, ...rest) => { if (!seen.has(key)) seen.set(key, f(...rest)); return seen.get(key); }; };
 const LOAD = [285, 60], PIN = [135, 60], LINK = '0.000001 Ω', NS = 1e-9;
 // How far a jump at the input goes past its end value, in %, and the voltages long after it for an input of 1 V.
@@ -42,7 +42,7 @@ module.exports = [
     says: own => {
         const rule = 1e12 / (Math.PI * 20e6 * 300), lost = r => 100 * r / (r + 1e4);
         return [
-            'A buffer drives 300 pF', '300 pF and 10 kΩ in parallel. The op-amp has a GBW of 20 MHz and an open-loop output impedance Zo of 75 Ω. On its own it has 90° of phase margin, like the model in the first calculator.', 'more than 5% overshoot would overload it. The resistor Riso makes the overshoot smaller.', 'Riso also forms a divider with the 10 kΩ. The chip should read the voltage to within 1%, so Riso may take at most 1% of it.', 'The first two digits of an E24 value are ' + LIST, 'for example 33',
+            'A buffer drives 300 pF', '300 pF and 10 kΩ in parallel. The op-amp has a GBW of 20 MHz and an open-loop output impedance Zo of 75 Ω. On its own it has 90° of phase margin, like the model in the first calculator.', 'This is the overshoot, and the resistor Riso makes it smaller.', 'More than 5% overshoot would overload it.', 'Riso forms a divider with the 10 kΩ. The chip should read the voltage to within 1%.', 'for example 33',
             'Riso = 1 ÷ (π × fc × CL). Take the next E24 value above the result.', +own({ Riso: 51 })[0].replace('%', '') > 5 && 'The one below it gives more than 5% overshoot.', 'The lost share is Riso ÷ (Riso + 10 kΩ). Check that it is at most 1%.', `1 ÷ (π × 20 MHz × 300 pF) = ${num(rule, 3)} Ω.`, `Riso may take 1% of the voltage, so the 10 kΩ gets 99%. Riso can be 10 kΩ × 1% ÷ 99% = ${num(1e4 / 99, 3)} Ω at most.`,
             `56 Ω is the first E24 value above ${num(rule, 3)} Ω. It takes 56 Ω ÷ 10,056 Ω = ${own({ Riso: 56 })[1]} of the voltage. The check shows ${own({ Riso: 56 })[0]} overshoot for it.`, `Riso = 56 Ω. Every E24 value from 56 Ω to 100 Ω works. But 100 Ω takes ${own({ Riso: 100 })[1]} of the voltage`, `51 Ω is closer to ${num(rule, 3)} Ω, but it gives ${own({ Riso: 51 })[0]} overshoot. The 150 Ω from the worked example would take ${num(lost(150), 2)}% of the voltage. There the load was 10 MΩ`,
             `100 Ω × 300 pF is a time constant of ${num(100 * 0.3, 3)} ns, and 56 Ω × 300 pF is only ${num(56 * 0.3, 3)} ns.`,
@@ -52,7 +52,7 @@ module.exports = [
 },
 {
     lesson: '3-7', id: 'm03l07-ringing', parts: ['Vin', 'U1', 'Riso 56 Ω', 'CL 300 pF', 'RL 10 kΩ'], picture: ['56 ohms', '300 pF', '10 kilohms'],
-    fault: { Riso: LINK }, right: 'link',
+    fault: { Riso: LINK }, right: 'link', worded: { link: 'There is a 0 Ω link where Riso should be.', ground: 'The long ground lead of the probe causes the ringing.', source: 'The signal at the input already has this overshoot.', cap: 'The capacitor is 600 pF. It should be 300 pF.' },
     // A ringing input and a long ground lead could make every other reading look the same, so nothing else counts against them.
     wrong: { ground: { Riso: LINK, lead: 32 }, source: { Riso: LINK, input: 37 }, sense: { sense: true }, cap: { CL: '600 pF' } },
     probes: (spec, s) => {
