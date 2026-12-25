@@ -84,6 +84,7 @@
         <div class="canvas-wrap">
             <canvas id="sq-canvas" width="660" height="300"></canvas>
         </div>
+        <p class="muted">The left dashed line is at an overdrive of 2n·V<sub>T</sub>, which is 73 mV for n = 1.4 and V<sub>T</sub> = 26 mV. This model switches from the exponential law to the square law at that line. A real transistor changes over gradually between the threshold and the line, so both laws are only approximate there. The right dashed line is at V<sub>c</sub>, where velocity saturation begins.</p>
 
         <div class="kv">
             <div class="box"><div class="k">Region</div><div class="v mono" id="sq-region">&mdash;</div></div>
@@ -226,17 +227,17 @@
 
     /**
      * A piecewise model of the three regions. The pieces are joined at
-     * Vov = n·VT (subthreshold to square law) and Vov = Vc (square law to
-     * velocity saturation), which makes the CURRENT continuous at both joins;
-     * the slope has a small step at the first one. That is honest for a
-     * teaching model - a real compact model like BSIM blends them smoothly and
+     * Vov = 2n·VT (subthreshold to square law) and Vov = Vc (square law to
+     * velocity saturation). At 2n·VT both laws have gm/ID = 1/(n·VT), so
+     * current and gm are continuous at both joins, and gm/ID never exceeds its
+     * ceiling. A real compact model like BSIM blends the regions smoothly and
      * takes several hundred parameters to do it.
      */
     function model(vov, k, vc, n) {
-        const vsub = n * VT;
-        const iAtJoin = 0.5 * k * vsub * vsub;
-        if (vov < vsub) {
-            const id = iAtJoin * Math.exp((vov - vsub) / vsub);
+        const vsub = n * VT, join = 2 * vsub;
+        const iAtJoin = 0.5 * k * join * join;
+        if (vov < join) {
+            const id = iAtJoin * Math.exp((vov - join) / vsub);
             return { id, gm: id / vsub, region: 'subthreshold' };
         }
         if (vov < vc) {
@@ -280,7 +281,8 @@
         if (note) {
             let msg;
             if (m.region === 'subthreshold') {
-                msg = 'The square law says this device is OFF. It is conducting ' + fmtA(m.id) +
+                msg = (vov > 0 ? 'The overdrive is so small that the square law does not hold yet. The device conducts '
+                              : 'The square law says this device is OFF. It is conducting ') + fmtA(m.id) +
                       ', exponentially, with gm/ID at its ceiling of ' + (1 / (n * VT)).toFixed(0) +
                       ' V⁻¹ — the most efficient a MOSFET ever gets.';
             } else if (m.region === 'velocity saturated') {
@@ -339,8 +341,8 @@
         ctx.stroke();
 
         // region boundaries
-        const vsub = n * VT;
-        [[vsub, 'rgba(255,255,255,0.25)'], [vc, 'rgba(255,255,255,0.25)']].forEach(b => {
+        const join = 2 * n * VT;
+        [[join, 'rgba(255,255,255,0.25)'], [vc, 'rgba(255,255,255,0.25)']].forEach(b => {
             if (b[0] < V0 || b[0] > V1) return;
             ctx.strokeStyle = b[1];
             ctx.setLineDash([3, 3]);
@@ -388,7 +390,7 @@
         ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillStyle = 'rgba(255,255,255,0.5)';
-        if (vsub > V0 && vsub < V1) ctx.fillText('n·VT', xOf(vsub), mt - 6);
+        if (join > V0 && join < V1) ctx.fillText('2n·VT', xOf(join), mt - 6);
         if (vc > V0 && vc < V1) ctx.fillText('Vc', xOf(vc), mt - 6);
 
         ctx.font = '11px ui-sans-serif, system-ui, sans-serif';

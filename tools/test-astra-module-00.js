@@ -396,6 +396,33 @@ for(const typed of ['35,64','3,5640','356,40','35,,640',',640','35,640,'])assert
 assert.equal(model.starterResult('learn','35,641')[0],'retry');
 console.log('Verified the four exam maps, 202 objective entries, course targets and 130 practice answers.');
 
+// The README states the size of the course and puts every module in one row of its table.
+{
+    const readme=read('README.md'),modules=[...catalogue.modules];
+    assert(readme.includes(modules.length+' modules and '+modules.reduce((n,m)=>n+m.lessons.length,0)+' lessons.'),'The totals in the README are out of date');
+    const steps=require('../assets/learning-path.js');
+    assert.equal(steps.SEMESTERS.length,4);assert(readme.includes('of '+steps.total()+' steps in four semesters.'),'The README gives an old length for the learning path');
+    const rows=[...readme.matchAll(/^\| [^|]+ \| ([\d, to]+) \|$/gm)].flatMap(row=>row[1].split(', ').flatMap(part=>{const [a,b=a]=part.split(' to ').map(Number);return Array.from({length:b-a+1},(_,i)=>a+i)}));
+    assert.deepEqual(rows.sort((a,b)=>a-b),modules.map(m=>m.id).sort((a,b)=>a-b));
+    for(const [,file] of readme.matchAll(/\]\((?!https?:)([^)#]+)\)/g))assert(fs.existsSync(path.join(__dirname,'..',file)),'The README points at a missing file: '+file);
+}
+// The menu opens a list for Interviews and one for Projects. A reader once got stuck on a single interview:
+// its menu entry opened that same interview again.
+{
+    const menu=JSON.parse(source.match(/const links=(\[\["learn".*?\]\]);/)[1]);
+    assert.deepEqual(menu.slice(-2),[['interviews','Interviews'],['projects','Projects']]);
+    const page={state:{round:''},interviewSets:interviews,catalog:[{id:'t1',name:'Protection'}],examText:String,ico:()=>'',title:t=>'<h1>'+t+'</h1>',btn:(act,text)=>'['+act+']'+text,go:(act,text)=>'['+act+']'+text,back:(act,text)=>'['+act+']'+text,chapter:key=>'lesson '+key,prepLessons:['1.17'],interviewHow:source.match(/const interviewHow='([^']+)';/)[1],foot:(a,b)=>a+b,roundList26:key=>'cases of '+key};
+    vm.runInNewContext(source.match(/function interviewsPage\(\)\{[\s\S]*?\n\}/)[0],page);
+    const list=page.interviewsPage();
+    assert.deepEqual(list.match(/\[round-[a-z]+\]/g),interviews.map(([key])=>'[round-'+key+']'));
+    for(const [key,label,,,cases] of interviews){
+        assert(list.includes(label+'</b><small>'+cases.length+' cases'),label);
+        page.state.round=key;
+        const topic=page.interviewsPage();
+        assert(topic.includes('<h1>'+label+'</h1>')&&topic.includes('cases of '+key)&&topic.split('[interviews]').length===3,label);
+    }
+}
+
 // Optional end-to-end check in isolated browser contexts. Run with --browser,
 // or --live to verify the deployment. Never touches the reader's profile.
 async function checkHome(live) {
@@ -532,9 +559,62 @@ async function checkHome(live) {
             await p.locator('select[aria-label="Switch career path"]').selectOption('question-t1');
             await p.locator('#round-topic26 option[value="protection"]:checked').waitFor({state:'attached'});
             assert.equal(new URL(p.url()).hash,'#study/prep/t1');
+            // Every way into an interview has a way back to the list, and so has every project.
+            const tap = async name => {
+                if (await p.locator('.emenubtn').isVisible()) await p.locator('.emenubtn').click();
+                await p.locator('.enav button:visible').filter({hasText: name}).click();
+            };
+            const at = hash => p.waitForFunction(h => location.hash === h, hash);
+            await tap('Interviews'); await at('#study/interviews');
+            for (const [key, label] of interviews) {
+                await p.locator('.emain .field').filter({hasText: label}).click(); await at('#study/interviews/' + key);
+                assert.equal(await p.locator('.emain h1').innerText(), label);
+                await tap('Interviews'); await at('#study/interviews');
+                assert.equal(await p.locator('.emain .field').count(), interviews.length);
+            }
+            await tap('Projects'); await at('#study/projects');
+            await p.locator('.unitWrap summary').nth(1).click();
+            await p.locator('.unitWrap details[open] .routebtn').first().click(); await at('#study/work/t1');
+            assert.equal(await p.locator('.efoot button').first().innerText(), 'All projects');
+            await p.locator('.efoot button').first().click(); await at('#study/projects');
+            await open('#study/prep/t1');
+            await p.locator('.efoot button').first().click(); await at('#study/interviews');
+            assert.equal(await p.locator('.emain .chapter-link').count(), catalogue.modules.flatMap(m => m.lessons.filter(l => l.title.startsWith('Interview Prep'))).length);
+            // Search finds the pages of the menu by the names the menu gives them.
+            for (const [name, hash] of [['Interviews', '#study/interviews'], ['Projects', '#study/projects'], ['Learning path', '#path'], ['Career paths', '#study/paths'], ['Practice', '#study/practice']]) {
+                await open('#study/search');
+                await p.locator('.efind input').fill(name.toLowerCase());
+                const first = p.locator('#eed-results > button').first();
+                assert((await first.innerText()).startsWith(name), name + ' is not the first result');
+                await first.click(); await at(hash);
+            }
+            // Back returns to the same place, with the same case open.
+            await open('#study/interviews/protection');
+            const fifth = p.locator('.case26').nth(4);
+            await fifth.locator(':scope > summary').click();
+            await fifth.locator('a').first().scrollIntoViewIfNeeded();
+            const height = () => fifth.evaluate(e => Math.round(e.getBoundingClientRect().top)), before = await height();
+            await fifth.locator('a').first().click();
+            await p.locator('#lesson-content .card').first().waitFor();
+            await p.goBack(); await at('#study/interviews/protection'); await p.waitForTimeout(300);
+            assert(await fifth.evaluate(e => e.open));
+            assert(Math.abs(await height() - before) <= 2, 'Back moved the page from ' + before + ' to ' + await height());
+            // The same after a reload, after the Home link, and after two quick Backs on a busy page.
+            const top = () => p.evaluate(() => (document.body.classList.contains('reading-course') && getComputedStyle(document.getElementById('content')).overflowY !== 'visible' ? document.getElementById('content') : document.scrollingElement).scrollTop);
+            const scroll = y => p.evaluate(v => (document.body.classList.contains('reading-course') && getComputedStyle(document.getElementById('content')).overflowY !== 'visible' ? document.getElementById('content') : document.scrollingElement).scrollTo({top: v, behavior: 'instant'}), y);
+            const near = async (y, what) => { await p.waitForTimeout(500); const now = await top(); assert(Math.abs(now - y) <= 2, what + ' moved the page from ' + y + ' to ' + now); };
+            await open('#study/practice'); await scroll(300); const kept = await top(); assert(kept > 100, 'the practice page does not scroll');
+            await p.reload(); await p.locator('.emain h1').waitFor(); await near(kept, 'A reload');
+            await p.evaluate(() => document.querySelector('a[href="#"]').click()); await at('');
+            await p.goBack(); await at('#study/practice'); await near(kept, 'Home and Back');
+            const lesson = async id => { await p.evaluate(h => { location.hash = h; }, id); await at('#' + id); await p.locator('#lesson-content .card').nth(1).waitFor(); await p.waitForTimeout(300); };
+            await lesson('module-5/lesson-25'); await scroll(900); const read = await top();
+            await lesson('module-5/lesson-26'); await lesson('module-5/lesson-30');
+            await p.evaluate(() => { history.back(); history.back(); const t = performance.now(); while (performance.now() - t < 700); });
+            await at('#module-5/lesson-25'); await p.waitForTimeout(700); await near(read, 'Two quick Backs');
             assert.deepEqual(errors, []);
             await p.close();
-            console.log(width, 'px passed first visit, saved lesson, resume, history, FE, home and deep links');
+            console.log(width, 'px passed first visit, saved lesson, resume, history, FE, home, deep links, menu lists and Back');
         }
     } finally {
         await browser.close();

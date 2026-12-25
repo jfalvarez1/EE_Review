@@ -98,7 +98,7 @@ console.log('PASS - Baxandall wipers, feedback, centered inversion and 27 respon
 
 // Public lesson views, including panels that stack on a phone.
 {
-    const panels = require('./check-study-figures').studyFigures(16, {"5":[1,2],"7":[2,1],"8":[2],"9":[1,1],"10":[2,1],"11":[1,1,2],"12":[2,2],"13":[2,1],"14":[2,1,1]});
+    const panels = require('./check-study-figures').studyFigures(16, {"5":[1,2],"7":[2,1],"8":[2],"9":[1,1],"10":[2,1],"11":[1,1,2],"12":[2,2,1],"13":[2,1],"14":[2,1,1]});
     const verify = require('assert');
     const read=l=>require('./test-diagram-geometry').render(require('path').join(__dirname,'../lessons/module-16/lesson-'+String(l).padStart(2,'0')+'.html'),undefined,true);
     for(const l of [7,10,13,14]){

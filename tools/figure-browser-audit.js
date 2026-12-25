@@ -138,6 +138,18 @@ function inspect() {
             }
         }
     }
+    // A heading is one line of text. As a flex or grid box it would set each subscript and formula apart.
+    for (const h of root.querySelectorAll('h1,h2,h3,h4,h5'))
+        if (h.children.length && /flex|grid/.test(getComputedStyle(h).display) && [...h.childNodes].some(n => n.nodeType === 3 && n.data.trim()))
+            problems.push([h.textContent.trim().slice(0,30),'split heading']);
+    // A table that continues to the side must say so, and only that table.
+    for (const table of root.querySelectorAll('table')) {
+        if (!table.getClientRects().length) continue;
+        let box = table;
+        while (box !== root && !/auto|scroll/.test(getComputedStyle(box).overflowX)) box = box.parentElement;
+        const over = box !== root && box.scrollWidth > box.clientWidth + 1, says = [...new Set([table,box,table.closest('.table-wrap') || table])].filter(e => /sideways/.test(getComputedStyle(e,'::before').content)).length;
+        if (says !== Number(over)) problems.push([table.id || table.className || 'table', over ? 'no scroll hint' : 'needless scroll hint', box.clientWidth, box.scrollWidth]);
+    }
     // A box the reader types in must be on screen, not past the edge of a scrolling table.
     // It must also show its whole value, and a slider needs room to move.
     const ruler = document.createElement('canvas').getContext('2d');

@@ -199,7 +199,7 @@ const q=s=>host.querySelector(s), main=q(".emain"), paths={
  close:"M5 5l14 14M19 5 5 19",key:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 11v5m0-9v.5"
 };
 const ico=k=>'<svg aria-hidden="true" class="eico" viewBox="0 0 24 24"><path d="'+paths[k]+'"/></svg>';
-const actions={path:"Learning path",goals:"Choose a goal",fe:"FE study guide",scope:"Oscilloscope lab",tuned:"Tuned MOSFET design",outline:"Lesson",learn:"Learn",ref:"Reference",practice:"Practice",jobs:"Career paths",prep:"Interview prep",work:"Projects"};
+const actions={path:"Learning path",goals:"Choose a goal",fe:"FE study guide",scope:"Oscilloscope lab",tuned:"Tuned MOSFET design",outline:"Lesson",learn:"Learn",ref:"Reference",practice:"Practice",jobs:"Career paths",prep:"Interview prep",work:"Projects",interviews:"Interviews",projects:"Projects"};
 const frac=(a,b)=>'<span class="efrac"><span>'+a+'</span><span>'+b+'</span></span>';
 const cut='<span>f<sub>c</sub> = </span>'+frac("1","2πRC");
 const book={
@@ -218,6 +218,8 @@ const tracks=[
 ];
 const btn=(act,txt,cls="",attrs="")=>'<button type="button" class="'+cls+'" data-action="'+act+'" '+attrs+'>'+txt+'</button>';
 const go=(act,name)=>btn(act,name+ico("link"),"elink");
+const moduleRange=id=>Math.min(2,Math.floor((id-1)/10));
+const back=(act,name)=>btn(act,ico("link")+name,"elink eback");
 const crumb=(a,b)=>'<div class="ecrumb">'+a+ico("next")+'<b>'+b+'</b></div>';
 const list=(act,title,sub)=>btn(act,'<span>'+title+'<small>'+sub+'</small></span>'+ico("next"));
 const modes=(prefix,choices,i,cls="etabs")=>'<div class="'+cls+'">'+choices.map((t,n)=>btn(prefix+n,t,"",'aria-pressed="'+(n===i)+'"')).join("")+'</div>';
@@ -976,7 +978,7 @@ function fe17(){
  ''+sessions17()+'<div class="plan17"><div><label class="choose17">Choose a topic<select aria-label="Choose an FE topic" id="feJump17">'+feGroups17.map(([n,a,b])=>'<optgroup label="'+n+'">'+feTopics17.map((t,j)=>j>=a&&j<b?'<option value="'+j+'" '+(j===i?'selected':'')+'>'+(j+1)+'. '+t[0]+'</option>':"").join("")+'</optgroup>').join("")+'</select></label>'+groups17+'<div class="queue17"><span>'+seen+' of '+feTopics17.length+' checks tried</span>'+(review!==undefined?go("fesel-"+review,"Review "+missed.length+" missed"):missed.length?"<span>1 to review</span>":"")+'</div></div>'+details+'</div>';
 }
 
-const defaultState=()=>({page:"goals",exam:"fe",caseValues:caseSettings(),caseOpen:-1,quiz18:-1,legend18:false,plan18:false,tryHz:1000,pace:3,fid:0,feVersion:feSpec17.id,fans:feTopics17.map(()=>-1),axis:0,family:"silicon",filter:"",chosen:"perf",review:"",progress:{},done:[],unit:"chip",unitTab:0,from:"",returnPractice:false,browse:0,field:1,tab:0,topic:"",mode:0,r:10,c:22,f:1000,marked:["ohm","power"],scope:defaultScope(),compact:false,entry:"10.1",lastModule:0,range17:0});
+const defaultState=()=>({page:"goals",exam:"fe",round:"",caseValues:caseSettings(),caseOpen:-1,quiz18:-1,legend18:false,plan18:false,tryHz:1000,pace:3,fid:0,feVersion:feSpec17.id,fans:feTopics17.map(()=>-1),axis:0,family:"silicon",filter:"",chosen:"perf",review:"",progress:{},done:[],unit:"chip",unitTab:0,from:"",returnPractice:false,browse:0,field:1,tab:0,topic:"",mode:0,r:10,c:22,f:1000,marked:["ohm","power"],scope:defaultScope(),compact:false,entry:"10.1",lastModule:0,range17:0});
 let state=defaultState(),answer=-1,key=false,menu=false;
 // The course router owns lesson URLs. The workbench owns #study/... views.
 // Store progress once. The history entry contains only the view a reader left.
@@ -986,7 +988,7 @@ const inReader=()=>document.body.classList.contains("reading-course");
 function routeKey(s){
  if(s.page==="outline")return "module-"+s.entry.replace(".","/lesson-");
  if(s.page==="path")return "path";
- const id=({exams:s.exam,fe:s.fid+1,field:s.field+1,sample:s.unit,ref:s.topic,
+ const id=({exams:s.exam,interviews:s.round,fe:s.fid+1,field:s.field+1,sample:s.unit,ref:s.topic,
  role:s.chosen,prep:s.chosen,work:s.chosen,family:s.family})[s.page];
  return "study/"+s.page+(id?"/"+id:"");
 }
@@ -995,8 +997,8 @@ function historyEntry(s){
  return {goal:goal18,view:slot};
 }
 function changeURL(change,s){
- const target="#"+routeKey(s);
- try{history[change+"State"](historyEntry(s),"",target)}
+ const target="#"+routeKey(s),place=change==="push"?Router.turnPage():history.state?.place;
+ try{history[change+"State"]({...historyEntry(s),place},"",target)}
  catch(_){if(location.hash!==target)location.hash=target}
 }
 function save(){
@@ -1038,7 +1040,7 @@ function openLocation(hash){
  if(hash==="path"||lesson&&CURRICULUM.getLesson(+lesson[1],+lesson[2])){
  if(lesson){
  state.entry=Number(lesson[1])+"."+Number(lesson[2]);state.lastModule=+lesson[1];
- if(state.range17!==3)state.range17=Math.floor((state.lastModule-1)/10);
+ if(state.range17!==3)state.range17=moduleRange(state.lastModule);
  }
  state.page=lesson?"outline":"path";goal18=goal18||"learn";
  choosing18=false;mobileRail=false;manual17=false;menu=false;
@@ -1048,7 +1050,8 @@ function openLocation(hash){
  }
  const match=/^study\/([a-z]+)(?:\/([a-z0-9]+))?$/.exec(hash);
  if(match){
- const [,page,id]=match;
+ // An address without a career path means the whole list.
+ const [,asked,id]=match,page=!id&&{prep:"interviews",work:"projects"}[asked]||asked;
  const previous=history.state?.view;
  const saved=previous&&typeof previous==="object"&&previous.page===page?decode18(previous):null;
  let next=state;
@@ -1066,6 +1069,7 @@ function openLocation(hash){
  if(page==="family")change.family=id;
  if(page==="ref")change.topic=id||"";
  if(page==="exams")change.exam=id;
+ if(page==="interviews")change.round=id||"";
  if(["role","prep","work"].includes(page))change.chosen=id;
  if(page==="sample"||page==="lesson")Object.assign(change,{unit:id||"rc",unitTab:0,tab:0,from:"",returnPractice:false});
  next=decode18({...state,...change});
@@ -1105,7 +1109,8 @@ let routing=false,shown="",atHome=false;
 window.EEStudy={route,start};
 function decode18(o){
  const s=defaultState(),all=["rc",...Object.keys(units)];
- if(["goals","path","fe","scope","tuned","outline","learn","lesson","courses","search","field","paths","role","sample","compare","practice","family","work","prep","ref","exams"].includes(o.page))s.page=o.page;
+ if(["goals","path","fe","scope","tuned","outline","learn","lesson","courses","search","field","paths","role","sample","compare","practice","family","work","prep","ref","exams","interviews","projects"].includes(o.page))s.page=o.page;
+ if(interviewSets.some(set=>set[0]===o.round))s.round=o.round;
  if(typeof o.exam==="string"&&Object.hasOwn(examTargets,o.exam))s.exam=o.exam;
  if(Number.isInteger(o.field)&&fields[o.field])s.field=o.field;
  s.family="";if(roleFor(o.chosen))s.chosen=o.chosen;
@@ -1165,7 +1170,7 @@ const options18=[
  ["courses","courses","Browse subjects","Explore the full catalog","courses"]
 ];
 const option18=k=>options18.find(v=>v[0]===k);
-const defaultGoal18=p=>({paths:"jobs",family:"jobs",compare:"jobs",role:"jobs",prep:"jobs",work:"jobs",exams:"fe",fe:"fe",scope:"practice",practice:"practice",ref:"courses",courses:"courses",search:"courses"})[p]||"learn";
+const defaultGoal18=p=>({paths:"jobs",family:"jobs",compare:"jobs",role:"jobs",prep:"jobs",work:"jobs",interviews:"jobs",projects:"jobs",exams:"fe",fe:"fe",scope:"practice",practice:"practice",ref:"courses",courses:"courses",search:"courses"})[p]||"learn";
 let goal18="",places18={},choosing18=false,origin18=null;
 function place18(s){
  const {progress,done,marked,pace,fans,caseValues,tryHz,...place}=s;
@@ -1206,6 +1211,7 @@ function label18(s){
  if(s.page==="exams")return examTargets[s.exam].name+" · Study map";
  if(s.page==="scope")return (s.scope.kind?"Analog":"Digital")+" scope · "+(s.scope.rf?"Tuned MOSFET":"RC filter");
  if(s.page==="field")return fields[s.field][0];
+ if(s.page==="interviews"&&s.round)return "Interviews · "+interviewSets.find(set=>set[0]===s.round)[1];
  if(s.page==="ref"&&s.topic)return book[s.topic][0];
  if(s.page==="role"||s.page==="prep"||s.page==="work")return (s.page==="role"?"":actions[s.page]+" · ")+roleFor(s.chosen).name;
  if(s.page==="family"&&s.family)return directoryOf(s.family)[0];
@@ -1278,14 +1284,14 @@ function chrome(){
 
  q(".esearch").innerHTML=ico("search")+'<span>Search topics, equations, career paths…</span><b>Search</b><kbd>/</kbd>';
  q(".emenubtn").innerHTML=ico(menu?"close":"menu");q(".emenubtn").setAttribute("aria-expanded",menu);
- const area=({scope:"tree5",tuned:"tree5",outline:"tree5",lesson:state.returnPractice?"practice":"learn",sample:state.returnPractice?"practice":"learn",family:"jobs",field:"courses",courses:"courses",compare:"jobs",paths:"jobs",role:"jobs"})[state.page]||state.page;
- const links=[["learn","Learn"],["tree5","Lessons"],["courses","Subjects"],["jobs","Career paths"],["fe","FE prep"],["practice","Practice"],["prep","Interviews"],["work","Projects"]];
+ const area=({scope:"practice",tuned:"practice",outline:"tree5",lesson:state.returnPractice?"practice":"learn",sample:state.returnPractice?"practice":"learn",family:"jobs",field:"courses",courses:"courses",compare:"jobs",paths:"jobs",role:"jobs",exams:"fe",prep:"interviews",work:"projects"})[state.page]||state.page;
+ const links=[["learn","Learn"],["tree5","Lessons"],["courses","Subjects"],["jobs","Career paths"],["fe","FE prep"],["practice","Practice"],["interviews","Interviews"],["projects","Projects"]];
  const active=atHome?"":state.page==="courses"||state.page==="field"?"courses":area;
- const nav='<nav class="enav" aria-label="Main">'+links.map(([k,n])=>btn(k,ico(k==="tree5"?"learn":k==="practice"?"labs":k)+n,"",k===active?'aria-current="page"':"")).join("")+'</nav>';
+ const nav='<nav class="enav" aria-label="Main">'+links.map(([k,n])=>btn(k,ico({tree5:"learn",practice:"labs",interviews:"prep",projects:"work"}[k]||k)+n,"",k===active?'aria-current="page"':"")).join("")+'</nav>';
  const sidebar=nav;
  const savedList='<div class="mini">Bookmarks</div><div class="esaved">'+(state.marked.map(k=>btn("topic-"+k,ico("save")+book[k][0])).join("")||"<p>Save a topic for quick access.</p>")+'</div>';
  q(".eside").innerHTML=sidebar;
- q(".emenu").hidden=!menu;q(".emenu").innerHTML=menu?nav+savedList:"";
+ q(".emenu").hidden=!menu;q(".emenu").innerHTML=menu?nav.replace('</nav>',btn("ref",ico("ref")+"Reference","",active==="ref"?'aria-current="page"':"")+'</nav>')+savedList:"";
  const lessons=q(".phoneLessons5");
  lessons.setAttribute("aria-controls",inReader()?"sidebar":"tree-list5");
  lessons.setAttribute("aria-expanded",inReader()?String(document.getElementById("sidebar").classList.contains("open")):String(mobileRail));
@@ -1464,7 +1470,7 @@ function subjectPage(){
  const target='<div class="goal eshort"><p>'+goal+'</p>'+(i===1?"":btn(info[4],(routes[info[4]]||"Explore the related career path")+ico("link"),"eprimary"))+'</div>';
  const related=i===12?compareLink()+'<div class="elist">'+list("related-1",roleNames[1],"Investigate a trip · Faults and relay logic")+list("related-2",roleNames[2],"Check capacity · Phasors and AC power flow")+list("role-field",extraRoles.find(t=>t[0]==="field")[1],"Verify power delivery · Drawings and test plans")+'</div>':'<div class="elist">'+nextPaths+'</div>';
  const catalog=i===12?"":'<details><summary>Related lessons in EE Review</summary><div class="estack">'+info[3].map(([num])=>chapter(num.replace("-","."))).join("")+'</div></details>';
- return trail("courses","Subjects",["Foundations","Electronics","Industry & practice"][Math.floor(i/6)])+title(name)+'<p>'+topics+'</p>'+context+before+'<h3>Suggested order</h3>'+order+([6,10,4].includes(i)?btn("tuned",ico("wave")+"Single-tuned MOSFET amplifier · Design lab"+ico("link"),"lab-launch"):"")+([1,2,6,10,11,16].includes(i)?go("scope","Oscilloscope techniques"):"")+activities+target+'<div class="eshort"><h3>Related career paths</h3>'+related+'</div>'+catalog+foot(go("courses","All subjects"),go("paths","All career paths"));
+ return trail("courses","Subjects",["Foundations","Electronics","Industry & practice"][Math.floor(i/6)])+title(name)+'<p>'+topics+'</p>'+context+before+'<h3>Suggested order</h3>'+order+([6,10,4].includes(i)?btn("tuned",ico("wave")+"Single-tuned MOSFET amplifier · Design lab"+ico("link"),"lab-launch"):"")+([1,2,6,10,11,16].includes(i)?go("scope","Oscilloscope techniques"):"")+activities+target+'<div class="eshort"><h3>Related career paths</h3>'+related+'</div>'+catalog+foot(back("courses","All subjects"),go("paths","All career paths"));
 }
 
 const disciplines={
@@ -1777,7 +1783,7 @@ function careerTiles(i){
 function pathsPage(){
  const i=state.axis;
  const head='<div class="mast4"><h1>Career paths</h1>'+btn("scope",ico("wave")+'Try the oscilloscope lab'+ico("link"),"try4")+'</div>';
- return head+(i===2?modes("axis-",["By discipline","By industry","All paths"],i)+showPaths(catalog,r=>disciplines[r.discipline][0],false):careerTiles(i))+foot(go("learn","Browse subjects"),go("practice","Revisit a lab"));
+ return head+(i===2?modes("axis-",["By discipline","By industry","All paths"],i)+showPaths(catalog,r=>disciplines[r.discipline][0],false):careerTiles(i))+foot(go("courses","Browse subjects"),go("practice","Open a lab"));
 }
 const grouping=(arr,fn)=>{let o=new Map;for(const e of arr){const key=fn(e);if(!o.has(key))o.set(key,[]);o.get(key).push(e)}return [...o]};
 function showPaths(arr,by,scoped){
@@ -1799,7 +1805,7 @@ function familyPage(){
 }
 function pathPicker(active){
  const choices=catalog.slice().sort((x,y)=>x.name.localeCompare(y.name));
- return '<label class="path-picker"><span>Switch path</span><select aria-label="Switch career path">'+choices.map(r=>'<option value="'+(state.page==="prep"?"question-":"route-")+r.id+'" '+(r.id===active?"selected":"")+'>'+r.name+'</option>').join("")+'</select>'+ico("next")+'</label>';
+ return '<label class="path-picker"><span>Switch path</span><select aria-label="Switch career path">'+choices.map(r=>'<option value="'+({prep:"question-",work:"task-"}[state.page]||"route-")+r.id+'" '+(r.id===active?"selected":"")+'>'+r.name+'</option>').join("")+'</select>'+ico("next")+'</label>';
 }
 const careersCrumb=()=>'<div class="etrail">'+btn("paths","Career paths")+(state.family?ico("next")+btn("familyback",directoryOf(state.family)[0]):"")+'</div>';
 function moduleLink(k,action){
@@ -1817,7 +1823,7 @@ function rolePage(){
  '<section class="path-section"><h3>Learning sequence</h3><div class="lightrow"><span>01</span>'+go("review-"+r.id,"Review "+section)+'</div>'+moduleLink(k,"study-"+r.id)+'<div class="lightrow"><span>03</span>'+go("task-"+r.id,project)+'</div></section>'+
  (tasks?'<section class="path-section"><h3>Skills to practice</h3><div class="unitWrap">'+tasks+'</div></section>':"")+
  '<section class="path-section"><h3>Portfolio assignment</h3><p>'+r.task+'</p>'+go("question-"+r.id,"Try the interview question")+'</section>'+
- (index>=0?scope(index):"")+pathPicker(r.id)+foot(go(state.family?"familyback":"paths","Back to paths"),go("practice","Practice"));
+ (index>=0?scope(index):"")+pathPicker(r.id)+foot(back(state.family?"familyback":"paths","Back to career paths"),go("practice","Practice"));
 }
 // Topic selection is editorial. Each set cites the origin of the themes.
 // The numerical cases, follow-ups and solutions are original EE Review material.
@@ -2155,6 +2161,7 @@ const interviewSets=[
      "No, a stopgap. It adds 11% dynamic power. Check voltage and temperature limits and other burst lengths, then ship only with measured margin."]
   ]]
 ];
+const interviewHow='Answer each case aloud before you open the model answer. Then take the follow-up. EE Review wrote the questions. The links under Sources for this topic show where the themes come from.';
 function interviewTopic26(r){
  const byRole={t1:"protection",sub:"protection",scada:"protection",analog:"analog",mixed:"analog",instrument:"analog",pmic:"conversion",
   chip:"digital",rtl:"digital",fpga:"digital",physical:"digital",dft:"digital",powercontrol:"conversion",test:"board",bring:"silicon"};
@@ -2175,22 +2182,43 @@ function roundList26(key){
 function interviewBank26(r){
  const key=interviewTopic26(r);
  return '<section id="interview26" class="eshort" aria-labelledby="bank-title26"><h3 id="bank-title26">Practice by topic</h3>'+
-  '<p>Try the case aloud, then take the follow-up. These are original EE Review questions. The source notes identify what candidates and engineers discussed.</p>'+
+  '<p>'+interviewHow+'</p>'+
   '<label class="path-picker"><span>Practice topic</span><select id="round-topic26">'+interviewSets.map(([id,label])=>'<option value="'+id+'" '+(id===key?'selected':'')+'>'+examText(label)+'</option>').join("")+'</select>'+ico("next")+'</label>'+
   '<div id="round-list26">'+roundList26(key)+'</div></section>';
+}
+const prepLessons=CURRICULUM.modules.flatMap(m=>m.lessons.filter(l=>l.title.startsWith("Interview Prep")).map(l=>m.id+"."+l.id));
+function interviewsPage(){
+ const at=interviewSets.findIndex(set=>set[0]===state.round);
+ if(at<0)return title("Interviews")+'<p>Pick a topic. Each case has a question to answer aloud, a model answer and a follow-up.</p>'+
+  '<div class="fields eshort">'+interviewSets.map(([key,label,,,cases])=>btn("round-"+key,'<span><b>'+examText(label)+'</b><small>'+cases.length+' cases</small></span>'+ico("next"),"field")).join("")+'</div>'+
+  '<section class="dest"><h2>By career path</h2><p>Some career paths have a question of their own. The others ask how you would approach the project of that path.</p><label class="path-picker"><span>Career path</span><select aria-label="Choose a career path"><option value="" disabled selected>Choose a career path</option>'+
+  catalog.slice().sort((x,y)=>x.name.localeCompare(y.name)).map(r=>'<option value="question-'+r.id+'">'+r.name+'</option>').join("")+'</select>'+ico("next")+'</label></section>'+
+  '<section class="dest"><h2>Interview Prep lessons</h2><p>'+prepLessons.length+' lessons of the course collect interview questions on one subject each.</p>'+prepLessons.map(chapter).join("")+'</section>';
+ const [key,label]=interviewSets[at],next=interviewSets[(at+1)%interviewSets.length];
+ return '<div class="etrail">'+btn("interviews","Interviews")+ico("next")+'<b>'+examText(label)+'</b></div>'+title(examText(label))+
+  '<p>'+interviewHow+'</p>'+
+  '<section id="interview26"><div id="round-list26">'+roundList26(key)+'</div></section>'+foot(back("interviews","All topics"),go("round-"+next[0],"Next: "+examText(next[1])));
+}
+const projectName=r=>tracks[["t0","t1","t2"].indexOf(r.id)]?.[10]||r.name;
+function projectsPage(){
+ return title("Projects")+'<p>There is one project for each career path. Open a group to see what each project asks you to do or hand in.</p><div class="unitWrap">'+
+  Object.entries(disciplines).map(([id,[name]])=>{
+   const rows=catalog.filter(r=>r.discipline===id);
+   return '<details><summary>'+name+' <span class="enote">'+rows.length+' projects</span></summary><div class="path-list">'+rows.map(r=>btn("task-"+r.id,'<span><b>'+projectName(r)+'</b><small>'+r.task+'</small></span>'+ico("next"),"routebtn")).join("")+'</div></details>';
+  }).join("")+'</div>';
 }
 function projectView(ask){
  const r=roleFor(state.chosen),track=tracks[["t0","t1","t2"].indexOf(r.id)];
  const prompt=r.question||"Walk me through your approach to this assignment. Which assumption would you check first, and why?";
  const answer=r.explain||"State the decision and acceptance limit. Make a prediction, identify a competing explanation and specify the test that would distinguish the two. Describe how you would verify the corrective action.";
- return careersCrumb()+title(ask?"Interview practice":"Engineering project")+go(routeTo(r.id),r.name)+
- '<article class="estack eshort"><div class="erule"><div class="mini">'+(ask?"Interview case":"Deliverable")+'</div><h3>'+(ask?prompt:track?track[10]:r.name)+'</h3><p>'+(ask&&r.question?r.summary:r.task)+'</p></div>'+
+ return '<div class="etrail">'+(ask?btn("interviews","Interviews"):btn("projects","Projects"))+ico("next")+'<b>'+(ask?"Career path: "+r.name:projectName(r))+'</b></div>'+title(ask?"Career path question":"Project: "+projectName(r))+go(routeTo(r.id),"Career path: "+r.name)+
+ '<article class="estack eshort"><div class="erule"><div class="mini">'+(ask?"Interview case":"Deliverable")+'</div><h3>'+(ask?prompt:projectName(r))+'</h3><p>'+(ask&&r.question?r.summary:r.task)+'</p></div>'+
  (ask?more("Compare your reasoning",answer)+more("Follow-up",track?track[9]:"What new evidence would change your conclusion?"):
  (track?'<h3>Assignment</h3><p>'+track[11]+'</p>'+more("Check the calculation",track[13]):'<p>'+r.summary+'</p>'+more("Review checklist","State the assumptions, units and operating limits. Annotate the relevant evidence. Explain the decision and the next test.")))+'</article>'+
- (ask?interviewBank26(r):"")+moduleLink(r.unit,"study-"+r.id)+pathPicker(r.id)+foot(go(routeTo(r.id),"Back to path"),go((ask?"task-":"question-")+r.id,ask?"Open project":"Interview question"));
+ (ask?interviewBank26(r):"")+moduleLink(r.unit,"study-"+r.id)+pathPicker(r.id)+foot(ask?back("interviews","All interviews"):back("projects","All projects"),go((ask?"task-":"question-")+r.id,ask?"Open project":"Interview question"));
 }
 function practicePage(){
- return title("Practice")+'<p>Revisit a lab in its lesson. Your settings and completed checks stay with the lesson.</p><div class="erow">'+go("scope","Oscilloscope lab")+go("tuned","Tuned MOSFET lab")+'</div><div class="practice-list">'+["rc","chip","aircraft","marine","thermal","grid","event","droop","orbit","timing","timer","limit","energy","dc","ac"].map(k=>moduleLink(k,"repeat-"+k)).join("")+'</div>';
+ return title("Practice")+'<p>Pick a lab. Your settings and completed checks stay with its lesson.</p><div class="erow">'+go("scope","Oscilloscope lab")+go("tuned","Tuned MOSFET lab")+'</div><div class="practice-list">'+["rc","chip","aircraft","marine","thermal","grid","event","droop","orbit","timing","timer","limit","energy","dc","ac"].map(k=>moduleLink(k,"repeat-"+k)).join("")+'</div>';
 }
 const rcGuide={5:"A 10 kΩ load is connected across the capacitor. Compared with the unloaded circuit, which way does the cutoff move?",6:["Lower","Higher"],7:1,12:"Both changes reduce the output. Which test distinguishes them?",13:["Measure the low-frequency gain","Check only whether the peak fell"],14:0,15:"The load divides the DC voltage and lowers the resistance seen by C, raising the corner. Doubling C leaves DC gain at 1 and halves the corner. Cutoff is relative to each passband."};
 const getUnit=k=>k==="rc"?rcGuide:units[k];
@@ -2205,8 +2233,8 @@ function lessonNav(k){
 }
 function endUnit(k){
  const r=roleFor(state.from);
- if(r)return foot(go(routeTo(r.id),"Back to path"),go("task-"+r.id,"Continue to project"));
- if(state.returnPractice)return foot(go("practice","All practice"),go("learn","Learn"));
+ if(r)return foot(back(routeTo(r.id),"Back to career path"),go("task-"+r.id,"Continue to project"));
+ if(state.returnPractice)return foot(back("practice","All practice"),go("learn","Learn"));
  if(k==="rc")return foot(go("topic-rc","Quick reference"),go("tab-3","Next · Practice"));
  if(k==="dc")return foot(go("topic-ohm","Ohm’s law"),go("topic-div","Next · Voltage dividers"));
  if(k==="ac")return foot(go("topic-power","Three-phase power"),go("field-12","Power systems"));
@@ -2332,9 +2360,9 @@ function rcExperiment(){
 
 function reference(){
  const k=state.topic,d=book[k];
- if(!d)return crumb("Reference","Handbook")+title("Quick reference")+handbookLinks()+handbookGuide()+(state.marked.length?'<div class="esaved saved4"><div class="mini">Bookmarks</div>'+state.marked.map(t=>btn("topic-"+t,ico("save")+book[t][0])).join("")+"</div>":"")+'<p>Look up an equation, its units and the conditions where it applies.</p><div class="elist eshort">'+Object.keys(book).map(x=>list("topic-"+x,book[x][0],book[x][1]+" · "+book[x][3])).join("")+'</div>';
+ if(!d)return crumb("Reference","Handbook")+title("Quick reference")+handbookLinks()+handbookGuide()+(state.marked.length?'<div class="esaved saved4"><div class="mini">Bookmarks</div>'+state.marked.map(t=>btn("topic-"+t,ico("save")+book[t][0])).join("")+"</div>":"")+'<p>Look up an equation, its units and the conditions where it applies. The <a href="components.html">symbol reference</a> shows every circuit symbol.</p><div class="elist eshort">'+Object.keys(book).map(x=>list("topic-"+x,book[x][0],book[x][1]+" · "+book[x][3])).join("")+'</div>';
  const related=k==="ct"||k==="power"?["power","ct"].filter(a=>a!==k):["rc","tau","cap","div","ohm"].filter(a=>a!==k).slice(0,3);
- return '<div class="erow eapart">'+btn('field-'+(related.includes('ct')||related.includes('power')?12:1),d[1]+ico('next'),'elink')+go("ref","All topics")+'</div>'+title(d[0],saved(k))+'<article class="estack eshort">'+rule(d[3],d[4],"<p>"+d[5]+"</p>")+'<h3>When it applies</h3><p>'+d[6]+'</p><h3>Worked value</h3><p>'+d[7]+'</p>'+(k==="rc"?'<div class="erow">'+btn("lesson","Study the lesson","eprimary")+go("repeat-rc","Try the guided lab")+'</div>':"")+'</article><h3>Related topics</h3><div class="elist">'+related.map(x=>list("topic-"+x,book[x][0],book[x][3])).join("")+'</div>'+(k==="ct"||k==="power"?go("related-"+(k==="ct"?1:2),"Explore a power systems case"):"");
+ return '<div class="erow eapart">'+btn('field-'+(related.includes('ct')||related.includes('power')?12:1),d[1]+ico('next'),'elink')+back("ref","All topics")+'</div>'+title(d[0],saved(k))+'<article class="estack eshort">'+rule(d[3],d[4],"<p>"+d[5]+"</p>")+'<h3>When it applies</h3><p>'+d[6]+'</p><h3>Worked value</h3><p>'+d[7]+'</p>'+(k==="rc"?'<div class="erow">'+btn("lesson","Study the lesson","eprimary")+go("repeat-rc","Try the guided lab")+'</div>':"")+'</article><h3>Related topics</h3><div class="elist">'+related.map(x=>list("topic-"+x,book[x][0],book[x][3])).join("")+'</div>'+(k==="ct"||k==="power"?go("related-"+(k==="ct"?1:2),"Explore a power systems case"):"");
 }
 function art(i){
  let g="",a="var(--a)",b="var(--b)",d="var(--line)",m="var(--sub)",paper="var(--pane)";
@@ -2380,10 +2408,10 @@ function searchView(){
  return title("Search EE Review")+'<label class="efind">'+ico("search")+'<input type="search" aria-label="Find a topic" placeholder="Try RC, impedance or protection"></label><div class="elist eshort" id="eed-results" aria-live="polite"></div>';
 }
 function findResults(v,page=0){
- let entries=[["lessonunit-timer","Bare-metal C · Timers and pins","Embedded systems · Guided lab","embedded firmware GPIO peripheral microcontroller programming registers bare metal C interrupt timer divider driver pin mux"],["scope","Oscilloscope techniques","Equipment lab · Learner","scope digital CRT lab trigger volts per division equipment"],["tuned","Single-tuned MOSFET amplifier","Design lab · RF","single tuned design amplifier LC tank Q gain frequency resonance MOSFET tuned bandwidth"],["basics","Voltage and current","First lesson · Circuit analysis","voltage current resistance beginner ohms law basics"],["ac","AC circuits and phasors","Prerequisite · Power systems","phasor phase angles rms power factor"],["compare","Compare grid careers","Career paths · Power systems","compare grid careers"],["courses","Subjects","Curriculum · 18 subjects","subjects engineering foundations"],["lesson","RC low-pass filter","Lesson · Circuit analysis","sine RC time filter example passive"],["practice","Practice","Guided labs within lessons","replay experiments"],["paths","Career paths","By discipline or industry","work career roles industry specialization"],...Object.entries(book).map(([k,t])=>["topic-"+k,t[0],"Reference · "+t[3],t[2]]),...Object.entries({...disciplines,...industries}).map(([k,v])=>["family-"+k,v[0],industries[k]?"Industry":"Discipline",v[1]]),...catalog.map(r=>["open-"+r.id,r.name,"Career path · "+disciplines[r.discipline][0],r.cluster+" "+r.summary+" "+r.ind.map(k=>industries[k][0]).join(" ")]),...fields.map((t,i)=>["field-"+i,t[0],"Subject · "+subjectInfo[i][0],t[1]+" "+subjectInfo[i][2].join(" ")+" "+subjectInfo[i][3].flat().join(" ")+(i===12?" AEP ERCOT NERC protection coordination planning TPL":"")]),...["rc",...Object.keys(units)].map(k=>["repeat-"+k,unitName(k),"Guided lab",k==="rc"?"filter amplitude frequency sine bode gain":units[k][1]])];
+ let entries=[["lessonunit-timer","Bare-metal C · Timers and pins","Embedded systems · Guided lab","embedded firmware GPIO peripheral microcontroller programming registers bare metal C interrupt timer divider driver pin mux"],["scope","Oscilloscope techniques","Equipment lab · Learner","scope digital CRT lab trigger volts per division equipment"],["tuned","Single-tuned MOSFET amplifier","Design lab · RF","single tuned design amplifier LC tank Q gain frequency resonance MOSFET tuned bandwidth"],["basics","Voltage and current","First lesson · Circuit analysis","voltage current resistance beginner ohms law basics"],["ac","AC circuits and phasors","Prerequisite · Power systems","phasor phase angles rms power factor"],["compare","Compare grid careers","Career paths · Power systems","compare grid careers"],["courses","Subjects","Curriculum · 18 subjects","subjects engineering foundations"],["lesson","RC low-pass filter","Lesson · Circuit analysis","sine RC time filter example passive"],["practice","Practice","Guided labs within lessons","replay experiments"],["learn","Learn","First lesson, subjects and career paths","start beginner"],["interviews","Interviews","Practice by topic or career path","interview questions prep"],["projects","Projects","One project for each career path","project portfolio"],["path","Learning path","The course in order","order steps start semester"],["paths","Career paths","By discipline or industry","work career roles industry specialization"],...Object.entries(book).map(([k,t])=>["topic-"+k,t[0],"Reference · "+t[3],t[2]]),...Object.entries({...disciplines,...industries}).map(([k,v])=>["family-"+k,v[0],industries[k]?"Industry":"Discipline",v[1]]),...catalog.map(r=>["open-"+r.id,r.name,"Career path · "+disciplines[r.discipline][0],r.cluster+" "+r.summary+" "+r.ind.map(k=>industries[k][0]).join(" ")]),...fields.map((t,i)=>["field-"+i,t[0],"Subject · "+subjectInfo[i][0],t[1]+" "+subjectInfo[i][2].join(" ")+" "+subjectInfo[i][3].flat().join(" ")+(i===12?" AEP ERCOT NERC protection coordination planning TPL":"")]),...["rc",...Object.keys(units)].map(k=>["repeat-"+k,unitName(k),"Guided lab",k==="rc"?"filter amplitude frequency sine bode gain":units[k][1]])];
  entries.push(["fe","FE Electrical and Computer","Study guide · NCEES","FE exam study guide fundamentals of engineering exam prep"],["ref","FE &amp; PE reference handbooks","NCEES · Official exam resources","handbook reference electrical computer engineering exam free download myncees pdf power electronics controls communications standards"],...feTopics17.map(([n,r,topics],i)=>["fesel-"+i,n,"FE prep · "+r+" questions",topics.replaceAll("|"," ")]),...summaries5);
- for(const [,label,role,,cases] of interviewSets){
-  entries.push(["question-"+role,label,"Interview practice · Three cases","interview questions follow up "+cases.map(c=>c[0]).join(" ")]);
+ for(const [key,label,,,cases] of interviewSets){
+  entries.push(["round-"+key,label,"Interview practice · "+cases.length+" cases","interview questions follow up "+cases.map(c=>c[0]).join(" ")]);
  }
  for(const [id,spec] of Object.entries(examTargets)){
  const terms=spec.groups.map(([name,,rows])=>[name,...rows.map(r=>r[0])].join(" ")).join(" ");
@@ -2391,7 +2419,7 @@ function findResults(v,page=0){
  }
  const compact=t=>t.normalize("NFKC").toLowerCase().replace(/&/g," and ").replace(/[-–—]/g," ").replace(/[’']/g,"").trim().split(/\s+/).join(" ");
  const query=compact(v);
- const alias={"fe":"fe","fe exam":"fe","fe prep":"fe","pe":"ref","pe exam":"ref","pe power":"exammap-power","pe computer":"exammap-computer","pe ecc":"exammap-ecc","exam coverage":"exammap-fe","study map":"exammap-fe","handbook":"ref","silicon validation":"family-silicon","post silicon validation":"family-silicon","nerc":"field-12","aep":"family-grid","aerospace":"family-flight","power electronics":"family-conversion","marine":"family-sea","p and c":"open-t1","p c":"open-t1","p&c":"open-t1","protection and control":"open-t1","t planning":"open-t2","tplanning":"open-t2","transmission planning":"open-t2","phasors":"ac","voltage and current":"basics","rc filter":"topic-rc","cutoff":"topic-rc","cutoff frequency":"topic-rc"};
+ const alias={"learn":"learn","interview":"interviews","interviews":"interviews","interview questions":"interviews","project":"projects","projects":"projects","practice":"practice","labs":"practice","learning path":"path","career paths":"paths","careers":"paths","subjects":"courses","reference":"ref","fe":"fe","fe exam":"fe","fe prep":"fe","pe":"ref","pe exam":"ref","pe power":"exammap-power","pe computer":"exammap-computer","pe ecc":"exammap-ecc","exam coverage":"exammap-fe","study map":"exammap-fe","handbook":"ref","silicon validation":"family-silicon","post silicon validation":"family-silicon","nerc":"field-12","aep":"family-grid","aerospace":"family-flight","power electronics":"family-conversion","marine":"family-sea","p and c":"open-t1","p c":"open-t1","p&c":"open-t1","protection and control":"open-t1","t planning":"open-t2","tplanning":"open-t2","transmission planning":"open-t2","phasors":"ac","voltage and current":"basics","rc filter":"topic-rc","cutoff":"topic-rc","cutoff frequency":"topic-rc"};
  const top=Object.hasOwn(alias,query)?alias[query]:null;
  const phrase=top==="open-t1"?"protection and control":top==="open-t2"?"transmission planning":query;
  const terms=phrase.split(" ").filter(w=>w!=="and");
@@ -2694,7 +2722,7 @@ function refreshStimulus(){
 }
 function scopePage(){
  const s=state.scope;
- const body=trail("field-16","Engineering practice","Equipment lab")+'<div class="equipTitle">'+title(s.source===24?"Oscilloscope techniques for analog debug":"Oscilloscope techniques")+modes("model5-",["Digital","Analog CRT"],s.kind,"emodes")+'</div>'+
+ const body='<div class="etrail">'+btn("practice","Practice")+ico("next")+'<b>Oscilloscope lab</b></div>'+'<div class="equipTitle">'+title(s.source===24?"Oscilloscope techniques for analog debug":"Oscilloscope techniques")+modes("model5-",["Digital","Analog CRT"],s.kind,"emodes")+'</div>'+
  '<div class="scopeRoutes">'+modes("feed5-",["RC filter","Tuned MOSFET"],Number(s.rf),"etabs")+go(s.rf?"tuned":"lesson","View the circuit")+'</div>'+
  '<p class="probes5"><span><i></i>CH 1 · '+(s.rf?"Drain":"Output")+' · solid</span><span><i></i>CH 2 · '+(s.rf?"Gate":"Input")+' · dashed</span><span>Both referenced to circuit ground</span></p>'+
  '<div class="bench17">'+(s.kind?analogFront6():front5())+scopeInputs()+'</div><div class="scopeTip"><span class="condition5" role="status"></span>'+btn("restore5","Reset all","elink")+'</div>'+
@@ -2709,7 +2737,7 @@ function tunedPage(){
  '<div class="erule"><h3>2 · Choose a bias point</h3><p>Assume a 5 V supply and a device with transconductance gₘ = 5 mS at the chosen drain current. This means 10 mV of gate signal produces 50 µA of drain signal. Use the device curves or model to set the gate bias. The inductor supplies DC to the drain. Check saturation and swing at both peaks.</p></div>'+
  '<div class="erule"><h3>3 · Tune the parallel LC network</h3><p>Choose L = 2.533 µH. Total capacitance C = 1 / [(2πf₀)²L] ≈ 100 pF. Allow 15 pF for the device and board, then fit about 85 pF. The supply is bypassed, so it is ground for small AC signals.</p></div>'+
  '<div class="erule"><h3>4 · Include the following stage</h3><p>At resonance the gain is −gₘRₚ. For a magnitude of 8, Rₚ must be 1.6 kΩ. Assume 8 kΩ of effective parallel resistance from tank loss and transistor output resistance. A 2 kΩ load in parallel gives 1.6 kΩ. Then BW = 1 / (2πRₚC) ≈ 995 kHz. The minus sign means the drain signal is inverted at resonance.</p></div></article>';
- return trail("field-6","Analog electronics","Design lab")+title("Single-tuned MOSFET amplifier")+'<p>Design a narrowband amplifier and compare the gate and drain signals. G, D and S label the gate, drain and source.</p>'+
+ return '<div class="etrail">'+btn("practice","Practice")+ico("next")+'<b>Tuned MOSFET lab</b></div>'+title("Single-tuned MOSFET amplifier")+'<p>Design a narrowband amplifier and compare the gate and drain signals. G, D and S label the gate, drain and source.</p>'+
  '<section class="einstrument"><div class="einstHead"><h3>Common-source stage</h3>'+btn("tunezero",ico("reset")+"Reset design","ecorner")+'</div><div class="tankCanvas"><div><p>AC model · L, C and Rₚ in parallel</p><svg id="tank-net5" role="img"></svg></div><div><p>Gain magnitude (V/V) · Frequency (MHz)</p><svg id="tank-curve5" role="img"></svg></div></div><div class="tankKey"><span>Rₚ includes losses and load</span><span>−3 dB band</span><span>Input tone</span></div>'+scopeInputs()+'<div class="ereads tankResults" aria-live="polite"></div></section>'+
  '<div class="scopeTip"><p class="toneInfo"></p>'+btn("tunedbench",ico("wave")+"Probe on the scope"+ico("link"),"lab-launch")+'</div>'+
  '<p class="hinted">Calculated small-signal response. The source is grounded. The bias network and DC blocking at the load are omitted. The fixed 15 pF estimate is included in C.</p>'+build+
@@ -2769,9 +2797,9 @@ function sidebar5(){
  const key=id+"."+n;
  return btn("pick-"+key,"<small>"+n+"</small><span>"+t+"</span>"+(completed["m"+id+"l"+n]===true?'<span class="done-index" aria-label="Complete">✓</span>':""),"child5",hit===key?'aria-current="page"':"")+(key==="6.3"||key==="21.2"||key==="28.1"?btn("tuned","<small>+</small><span>Single-tuned MOSFET <em>Lab</em></span>","child5",state.page==="tuned"?'aria-current="page"':""):"");
  }).join("");
- return '<details class="module5" '+(state.range17===3||Math.floor((id-1)/10)===state.range17?"":"hidden ")+'name="modules5" data-mod="'+id+'" '+(id===here?"open":"")+'><summary><span>'+id+'</span><b>'+title+'</b>'+ico("next")+'</summary>'+items+'</details>';
+ return '<details class="module5" '+(state.range17===3||moduleRange(id)===state.range17?"":"hidden ")+'name="modules5" data-mod="'+id+'" '+(id===here?"open":"")+'><summary><span>'+id+'</span><b>'+title+'</b>'+ico("next")+'</summary>'+items+'</details>';
  }).join("");
- el.innerHTML=opener+'<div class="syllabus5'+(mobileRail?' unfolded5':'')+'"><div class="railTitle5"><b>Lessons</b>'+btn("hiderail",ico("close"),"hide5",'aria-label="Hide lesson list"')+'</div><div class="railDesc5">'+CURRICULUM.totalModules+' modules · '+CURRICULUM.totalLessons+' lessons</div><div class="range17" role="group" aria-label="Show modules">'+["1–10","11–20","21–30","All"].map((n,i)=>btn("ranges-"+i,n,"",'aria-label="Show '+n+' modules" aria-pressed="'+(state.range17===i)+'"')).join("")+'</div>'+btn("tuned","Tuned MOSFET · Lab"+ico("link"),"new5")+btn("scope","Oscilloscope lab"+ico("link"),"new5")+list+'</div>';
+ el.innerHTML=opener+'<div class="syllabus5'+(mobileRail?' unfolded5':'')+'"><div class="railTitle5"><b>Lessons</b>'+btn("hiderail",ico("close"),"hide5",'aria-label="Hide lesson list"')+'</div><div class="railDesc5">The whole course: '+CURRICULUM.totalLessons+' lessons in '+CURRICULUM.totalModules+' modules</div><div class="range17" role="group" aria-label="Show modules">'+["1–10","11–20","21–"+CURRICULUM.totalModules,"All"].map((n,i)=>btn("ranges-"+i,n,"",'aria-label="Show '+n+' modules" aria-pressed="'+(state.range17===i)+'"')).join("")+'</div>'+btn("tuned","Tuned MOSFET · Lab"+ico("link"),"new5")+btn("scope","Oscilloscope lab"+ico("link"),"new5")+list+'</div>';
 }
 
 function panelActions5(cmd,arg){
@@ -2832,6 +2860,8 @@ function render(landing=false){
  case "courses":main.innerHTML=directory();break;
  case "practice":main.innerHTML=practicePage();break;
  case "ref":main.innerHTML=reference();break;
+ case "interviews":main.innerHTML=interviewsPage();break;
+ case "projects":main.innerHTML=projectsPage();break;
  case "search":main.innerHTML=searchView();findResults("");q(".efind input").focus({preventScroll:true});break;
  default:main.innerHTML=projectView(state.page==="prep");
  }
@@ -2879,6 +2909,7 @@ function navigate(a){
  if(cmd==="feans"){if(state.fans[state.fid]!==-1)return;state.fans[state.fid]=+arg}
  if(cmd==="fetry")state.fans[state.fid]=-1;
  if(cmd==="pick"&&pickRow5(arg)){location.hash="module-"+arg.replace(".","/lesson-");return}
+ if(cmd==="path"){location.hash="path";return}
  if(cmd==="records"){document.getElementById("learning-data-open").click();return}
  if(["scope","tuned","rcbench","tunedbench"].includes(cmd)&&state.range17!==3)state.range17=cmd==="scope"&&state.scope.source===24?2:0;
  if(cmd==="model5"&&+arg===1&&host.clientWidth<=694&&state.scope.analog.view===0&&!usedAnalog17){state.scope.analog.view=1;usedAnalog17=true}
@@ -2890,7 +2921,7 @@ function navigate(a){
  chrome();const old=q(".etitle .ebutton");if(old){old.outerHTML=saved(arg);q(".etitle .ebutton").focus({preventScroll:true})}
  persist();return
  }
- if(Object.hasOwn(actions,a)||["search","courses","paths","compare","sample","family"].includes(a)){state.page=a;if(a==="ref")state.topic=""}
+ if(Object.hasOwn(actions,a)||["search","courses","paths","compare","sample","family"].includes(a)){state.page=a;if(a==="ref")state.topic="";if(a==="interviews")state.round=""}
  if(cmd==="aview"){state.scope.analog.view=+arg;view6();persist();return}
  if(cmd==="clock6"||cmd==="counter6"){turn6(state.scope.analog.part,cmd==="clock6"?1:-1);return}
  if(cmd==="analogreset"){switch6("areset");return}
@@ -2898,6 +2929,7 @@ function navigate(a){
  panelActions5(cmd,arg);
  if(a==="jobs")state.page="paths";
  if(cmd==="topic"){state.page="ref";state.topic=arg}
+ if(cmd==="round"&&interviewSets.some(set=>set[0]===arg)){state.page="interviews";state.round=arg}
  if(cmd==="tab"){state.tab=+arg;answer=-1}
  if(cmd==="mode")state.mode=+arg;
  if(cmd==="axis"){Object.assign(state,{axis:+arg,family:arg==="1"?"flight":arg==="0"?"silicon":"",filter:"",page:"paths"})}
@@ -2959,7 +2991,12 @@ host.addEventListener("pointermove",e=>{
  const plate=e.target.closest(".plate");if(!plate)return;
  const bounds=plate.getBoundingClientRect();plate.style.setProperty("--mx",(100*(e.clientX-bounds.left)/bounds.width)+"%");plate.style.setProperty("--my",(100*(e.clientY-bounds.top)/bounds.height)+"%");
 });
-host.addEventListener("click",e=>{const b=e.target.closest("button[data-action]");if(b)navigate(b.dataset.action)});
+host.addEventListener("click",e=>{
+ const b=e.target.closest("button[data-action]");if(!b)return;
+ // The menu always leads to the top of a page, even when that page is already open.
+ const top=b.closest(".enav")&&b.dataset.action!=="tree5";
+ navigate(b.dataset.action);if(top)window.scrollTo(0,0);
+});
 document.addEventListener("keydown",e=>{
  if(!choosing18&&e.key==="/"&&!e.target.closest("input,select,textarea,[contenteditable],dialog")&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();navigate("search")}
  if(e.key==="Escape"&&!document.querySelector("dialog[open]")){if(choosing18)toggle18();else if(menu)navigate("menu");else if(mobileRail||manual17)navigate("hiderail");else if(state.page==="search"){state.page=lastPage;render();persist()}}

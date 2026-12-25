@@ -3478,7 +3478,16 @@ const Navigation = {
 const Router = {
     init() {
         this.installTimerScope();
-        window.addEventListener('hashchange', () => this.handleRoute());
+        // Back and Forward place the reader themselves, see returnToPlace().
+        if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+        // Two quick Backs on a busy page send two events for one entry. The second would lose the place.
+        window.addEventListener('hashchange', () => { if (!history.state || history.state.place !== this.place) this.handleRoute(); });
+        // A reload starts this script again, so the places outlive it for as long as the tab is open.
+        try { this.places = JSON.parse(sessionStorage.getItem('EE_places')) || {}; } catch (e) { /* storage is blocked */ }
+        window.addEventListener('pagehide', () => {
+            this.savePlace();
+            try { sessionStorage.setItem('EE_places', JSON.stringify(this.places)); } catch (e) { /* storage is blocked */ }
+        });
 
         // Clicking a link to the lesson you are ALREADY reading changes no
         // hash, so no hashchange fires and nothing above runs - the reader
@@ -3490,6 +3499,8 @@ const Router = {
             const a = e.target && e.target.closest && e.target.closest('a[href^="#"]');
             if (!a) return;
             if (a.getAttribute('href') === window.location.hash) this.scrollToTop();
+            // The Home link jumps to the top before the page changes, so keep the place now.
+            else if (a.hash !== window.location.hash && !e.defaultPrevented && !e.ctrlKey && !e.metaKey && !e.shiftKey) { this.savePlace(); this.landed = ''; }
         });
 
         this.handleRoute();
@@ -3623,9 +3634,95 @@ const Router = {
         if (document.body) document.body.scrollTop = 0;
     },
 
+    /**
+     * Back and Forward return the reader to the place they left, with the same
+     * answers open. Every history entry has an id. An entry without one is a
+     * new page, so it starts at the top.
+     *
+     * A place is a landmark on the page and its height on the screen. A scroll
+     * distance alone would drift, because formulas and figures change the
+     * height of a lesson after it has loaded.
+     */
+    places: {},
+    place: '',
+    landed: '',
+    returning: null,
+
+    pageRoot() {
+        return document.body.classList.contains('reading-course')
+            ? document.getElementById('lesson-content') : document.querySelector('#workbench .emain');
+    },
+
+    // A desktop lesson scrolls inside #content. Every other page scrolls the document.
+    scrollerOf(root) {
+        const pane = document.getElementById('content');
+        return pane.contains(root) && getComputedStyle(pane).overflowY !== 'visible' ? pane : document.scrollingElement;
+    },
+
+    landmarks(root) {
+        return [...root.querySelectorAll('h1,h2,h3,h4,h5,p,li,tr,summary,figure')];
+    },
+
+    savePlace() {
+        const root = this.pageRoot();
+        // A page that never finished loading has no place worth keeping.
+        if (!root || !this.place || this.landed !== this.place) return;
+        const all = this.landmarks(root), y = this.scrollerOf(root).scrollTop;
+        const at = y > 0 ? all.findIndex(e => e.getClientRects().length && e.getBoundingClientRect().top >= 80) : -1;
+        this.places[this.place] = {
+            y, at, text: at < 0 ? '' : all[at].textContent.slice(0, 60),
+            top: at < 0 ? 0 : all[at].getBoundingClientRect().top,
+            open: [...root.querySelectorAll('details')].map(d => d.open)
+        };
+    },
+
+    // The reader goes on to a new page. Returns the id for its history entry.
+    turnPage() {
+        this.savePlace();
+        this.returning = null;
+        this.place = this.landed = Date.now().toString(36) + '-' + Object.keys(this.places).length;
+        return this.place;
+    },
+
+    returnToPlace(root) {
+        const back = this.returning, place = this.landed = this.place;
+        this.returning = null;
+        if (!root || !back) return;
+        let opened = false;
+        const settle = () => {
+            const folds = [...root.querySelectorAll('details')];
+            if (!opened && folds.length === back.open.length) {
+                opened = true;
+                folds.forEach((d, i) => { if (d.open !== back.open[i]) d.open = back.open[i]; });
+            }
+            const all = this.landmarks(root), same = e => e && e.textContent.slice(0, 60) === back.text && e.getClientRects().length;
+            const mark = back.at < 0 ? null : same(all[back.at]) ? all[back.at] : all.find(same), pane = this.scrollerOf(root);
+            if (mark) pane.scrollTop += mark.getBoundingClientRect().top - back.top;
+            else pane.scrollTop = back.y;
+        };
+        // The page can still grow for a moment. Hold the place until the reader takes over.
+        const signs = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+        const watch = new ResizeObserver(() => { if (this.place === place) settle(); else stop(); });
+        const stop = () => { watch.disconnect(); signs.forEach(s => window.removeEventListener(s, stop, true)); };
+        signs.forEach(s => window.addEventListener(s, stop, { capture: true, passive: true }));
+        settle();
+        watch.observe(root);
+        setTimeout(stop, 4000);
+    },
+
     handleRoute() {
+        const known = history.state && history.state.place;
+        if (known) {
+            this.savePlace();
+            this.returning = known !== this.place && this.places[known] || null;
+            this.place = known;
+        } else {
+            this.turnPage();
+            this.landed = '';
+            try { history.replaceState({ ...history.state, place: this.place }, ''); } catch (e) { /* a file opened from disk */ }
+        }
         const hash = window.location.hash.slice(1);
-        if (window.EEStudy && EEStudy.route(hash)) return;
+        if (window.EEStudy && EEStudy.route(hash)) { this.returnToPlace(this.pageRoot()); return; }
         if (!hash) {
             this.showWelcome();
             return;
@@ -3702,8 +3799,8 @@ const Router = {
                 <p class="path-progress"><strong>${complete} of ${total} steps
                 complete${LEARNING_PATH.todo().length
                     ? `, ${LEARNING_PATH.todo().length} still to write`
-                    : ''}.</strong> The sidebar runs in this same order, so you can follow it
-                top to bottom or jump straight to what you need.</p>
+                    : ''}.</strong> Follow the steps below from top to bottom, or open any
+                lesson from Lessons.</p>
 
                 <details class="path-why">
                     <summary>Why this order, and not the traditional one</summary>
@@ -3772,6 +3869,7 @@ const Router = {
         if (welcomeCard) welcomeCard.style.display = 'none';
         content.innerHTML = html;
         this.scrollToTop();
+        this.returnToPlace(content);
     },
 
     showWelcome() {
@@ -4007,6 +4105,7 @@ const Router = {
 
                 // After the scripts, because they build the step figures.
                 this.clearLessonFigures(content);
+                this.watchWideTables(content);
 
                 // Normalize manual SVG schematics (supply rails, etc.)
                 if (window.SchematicNormalizer) {
@@ -4014,6 +4113,8 @@ const Router = {
                     setTimeout(() => window.SchematicNormalizer.run(content), 50);
                     setTimeout(() => window.SchematicNormalizer.run(content), 250);
                 }
+
+                this.returnToPlace(content);
             }
         };
 
@@ -4134,6 +4235,28 @@ const Router = {
      */
     // Opt-in for figures with controls or answers at the bottom of a panel.
     // Keep the regular previous/next links at the foot of every lesson.
+    /** On a phone each table scrolls on its own. Mark those that are wider than their room, so the stylesheet can say so. */
+    watchWideTables(content) {
+        if (this.wideTables) this.wideTables.forEach(observer => observer.disconnect());
+        this.wideTables = null;
+        if (typeof ResizeObserver === 'undefined' || typeof MutationObserver === 'undefined') return;
+        let queued = false;
+        const mark = () => {
+            queued = false;
+            // Read every width first, then write, so that the page is laid out once.
+            // On a phone the table scrolls. On a wider screen the box around it does.
+            const wide = [...content.querySelectorAll('table, .table-wrap')].map(box =>
+                [box, box.scrollWidth > box.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(box).overflowX)]);
+            for (const [box, on] of wide) box.toggleAttribute('data-wide', on);
+        };
+        const queue = () => { if (!queued) { queued = true; requestAnimationFrame(mark); } };
+        // The size changes with the window and with an opened box. A calculator writes a new table.
+        this.wideTables = [new ResizeObserver(queue), new MutationObserver(queue)];
+        this.wideTables[0].observe(content);
+        this.wideTables[1].observe(content, { childList: true, subtree: true });
+        queue();
+    },
+
     clearLessonFigures(content) {
         const fab = document.getElementById('next-lesson-fab');
         if (!fab || fab.hidden || typeof IntersectionObserver === 'undefined') return;

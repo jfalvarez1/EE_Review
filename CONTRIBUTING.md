@@ -18,7 +18,7 @@ and its HTTP tests. There is no npm install step and no agent service at runtime
 | Capacitor PCB placement illustrations | `tools/build-capacitor-layouts.js`; [editing and review guide](docs/CAPACITOR_PLACEMENT_DIAGRAMS.md) |
 | Geometry-derived placement simulations | `tools/run-placement-study.py`, `tools/plot-placement-study.py`; [model and reproduction](docs/PLACEMENT_SIMULATION.md) |
 | Topic-specific numerical models | `assets/*-model.js`, `assets/rf-matching.js` |
-| Evidence, simulation inputs, exported data | `docs/examples`, `docs/data`, evidence ledgers in `docs` |
+| Evidence, simulation inputs, exported data | `docs/examples`, `docs/data`, evidence ledgers `docs/*_EVIDENCE.md` |
 | Static checks and independent numerical regressions | `tools/audit.js` and the checks it lists |
 
 Keep new behavior in the module that owns it. Avoid adding another storage
@@ -26,6 +26,29 @@ implementation, numerical parser, circuit renderer or copy of a topic model.
 Preserve existing interfaces when extracting code from the larger legacy files.
 Use descriptive names and comments for assumptions and limitations, rather than
 comments narrating each line. Separate behavior changes from mass reformatting.
+
+## Working on the course
+
+Run `launch.bat` or `bash launch.sh`. The launcher serves the course on your computer
+only, with caching off, so a changed lesson shows on reload. `--lan` makes it
+reachable from a phone on a network you trust. `--port N` asks for another port, and
+the next free one is used if that port is taken. `--no-browser` starts the server
+without opening a browser. Opening `index.html` from disk does not work, because browsers block the
+request that loads a lesson.
+
+A lesson is a fragment of HTML. The router in `assets/curriculum.js` puts it on the
+page and runs its scripts:
+
+- A shared script that is already loaded does not load again.
+- Each inline script gets its own scope. Its functions are also set on `window`, so
+  `onclick` attributes find them.
+- Handlers for `DOMContentLoaded` and `load` run right after the lesson is on the page.
+- Timers and animations stop when the reader moves on.
+- Back and Forward return to the place the reader left, with the same boxes open.
+
+`assets/component-models.js` holds every circuit symbol. Draw a circuit with
+`ComponentModels.diagram({parts, wires, texts})`. `ComponentModels.validate()` checks
+the symbols.
 
 ## Verification before a change ships
 

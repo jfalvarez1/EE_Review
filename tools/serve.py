@@ -180,7 +180,7 @@ def main():
     local_url = "http://localhost:%d/index.html" % port
 
     print()
-    print("  Analog Design Refresher Course")
+    print("  EE Review")
     print("  " + "-" * 44)
     print("  On this computer:  %s" % local_url)
 

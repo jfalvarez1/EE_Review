@@ -741,7 +741,7 @@ AD.parallelPair = function () {
         'Compare the phase here with a collector or drain driven from the base or gate.',
         'Small-signal model with the control terminal at AC ground. A 1 mV emitter or source signal sees a gain near +gm × load. Ignore body effect and output resistance.',
         [gm,load],['Input change','mV','Output change','mV'],(a,b)=>sinusoid(a*b,1,1e6));
-    register('bjt',"5-9 5-26",'bjt','Base drive and saturation','Increase Rb until the low level begins to rise.',
+    register('bjt',"5-9 5-26",'bjt','Base drive and saturation','Lower Rb until the low level stops falling.',
         'Illustrative switch model with a 5 V supply, 1 kΩ load, 0.7 V base drop and 0.2 V saturation floor. Actual switching requires device data and stored-charge timing.',
         [['Rb (kΩ)',10,150,5,80],['Forward β',20,100,5,60]],['Drive','V','Collector','V'],
         (a,b)=>timed(t=>[5*pulse(t),Math.max(0.2,5-pulse(t)*4.3*b/a)]));
