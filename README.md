@@ -10,7 +10,7 @@ There is nothing to install and no account to make. It works on a phone too.
 
 ## What is in it
 
-33 modules and 504 lessons. The lessons use drawn circuits and examples worked through with numbers. Many add a calculator, practice questions or a lab.
+33 modules and 510 lessons. The lessons use drawn circuits and examples worked through with numbers. Many add a calculator, practice questions or a lab.
 
 | Subject | Modules |
 | --- | --- |

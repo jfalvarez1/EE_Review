@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 33 Modules, 504 Lessons, in teaching order.
+ * 33 Modules, 510 Lessons, in teaching order.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -3270,7 +3270,7 @@ const CURRICULUM = {
         {
             id: 33,
             title: 'First Circuits',
-            description: 'Current, voltage and resistance from the start, for readers who have never taken a circuits course',
+            description: 'Current, voltage, resistance and simple circuits from the start, for readers who have never taken a circuits course',
             lessons: [
                 {
                     id: 1,
@@ -3289,6 +3289,42 @@ const CURRICULUM = {
                     title: 'What decides how much current flows?',
                     description: 'Change a resistor and a battery, and find the current with Ohm’s law',
                     topics: ['Resistance', 'Ohm’s law', 'Milliamperes and kilohms']
+                },
+                {
+                    id: 4,
+                    title: 'How do parts in one loop share the voltage?',
+                    description: 'Find the current through two resistors in series and the voltage across each, and check the voltages with Kirchhoff’s voltage law',
+                    topics: ['Series', 'Kirchhoff’s voltage law', 'Total resistance', 'Open switch']
+                },
+                {
+                    id: 5,
+                    title: 'What happens to the battery current when you add a branch?',
+                    description: 'Add up the currents of parallel branches, and find the one resistor that could replace them',
+                    topics: ['Parallel', 'Kirchhoff’s current law', 'Junction', 'Equivalent resistance']
+                },
+                {
+                    id: 6,
+                    title: 'How do you read a schematic?',
+                    description: 'Find the nodes of a circuit, tell series from parallel, and measure voltages from ground',
+                    topics: ['Node', 'Ground', 'Series or parallel', 'Three resistors']
+                },
+                {
+                    id: 7,
+                    title: 'How do two resistors make a smaller voltage?',
+                    description: 'Calculate the output of a voltage divider, and choose a resistor for the output you want',
+                    topics: ['Voltage divider', 'Ratio of two resistors', 'Open resistor']
+                },
+                {
+                    id: 8,
+                    title: 'Why does the voltage drop when you connect something?',
+                    description: 'Find the output of a divider with a load, and use the source resistance to do it faster',
+                    topics: ['Load', 'Source resistance', 'Sensor and amplifier input']
+                },
+                {
+                    id: 9,
+                    title: 'How do you measure voltage, current and resistance?',
+                    description: 'Connect a multimeter to a 9 V battery circuit, and calculate how much it changes the voltage',
+                    topics: ['Multimeter', 'Input resistance', 'Tolerance', 'Power rating']
                 }
             ]
         }

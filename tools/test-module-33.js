@@ -1,9 +1,11 @@
 'use strict';
-// Module 33, First Circuits. Works out every number of the lessons again from the values in the text, checks that
-// each choice in a question gives its reason, and reads the lab picture back at every setting of its controls.
+// Module 33, First Circuits. Works out the examples, the choices and the stored answers from the values in the text,
+// adds up every printed sum, solves every drawing from its own labels and wires, checks that each choice in a question
+// gives its reason, and reads the lab picture back at every setting of its controls.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const {createLessonContext,extractScripts}=require('./validate-schematics');
 const {picture,close,one,colors}=require('./lab-picture');
+const {sums,words,values,drawings,solve}=require('./lesson-numbers');
 const file=n=>'lessons/module-33/lesson-'+String(n).padStart(2,'0')+'.html';
 const plain=s=>s.replace(/&nbsp;/g,' ').replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim();
 const round=(x,d)=>+x.toFixed(d);
@@ -12,6 +14,36 @@ const said=(n,...lines)=>{   // the text with its tags removed, and with a no-br
     for(const line of lines)assert(text.includes(line),file(n)+' does not say: '+line);
 };
 const money=x=>x.toLocaleString('en-US',{maximumFractionDigits:6});
+// Every sum on the page and in the exercise is right. The count makes sure that the reader still finds them.
+const adds=(n,page,script)=>{
+    const html=fs.readFileSync(file(n),'utf8'),found=[sums(words(html)).length,sums(html.split('<script>')[1].replace(/\\u00a0/g,' ')).length];
+    assert.deepEqual(found,[page,script],file(n)+': number of sums on the page and in the exercise');
+};
+// The values with a unit that a lesson uses, in the text, the drawings and the exercise. A mistyped number is a new value.
+const uses=(n,want)=>assert.equal(values(fs.readFileSync(file(n),'utf8')).join(' | '),want,file(n)+': the values it uses');
+// The short questions about earlier lessons, word for word, with their answers.
+const recall=(n,...want)=>assert.deepEqual([...fs.readFileSync(file(n),'utf8').matchAll(/<summary>From lesson (\d): ([\s\S]*?)<\/summary>\s*<p>([\s\S]*?)<\/p>/g)].map(m=>[+m[1],plain(m[2]),plain(m[3])]),want,file(n)+': a question about an earlier lesson');
+// Each drawing: its parts with their values, its words, the current at each arrow in mA, and voltages across parts.
+const drawn=(n,...want)=>{
+    const got=drawings(fs.readFileSync(file(n),'utf8'));
+    assert.equal(got.length,want.length,file(n)+': number of drawings');
+    got.forEach((d,k)=>{
+        const w=want[k],where=file(n)+' drawing '+(k+1);
+        assert.equal(d.parts.filter(p=>p.key!=='ground').map(p=>[p.letter,p.label,p.value].filter(Boolean).join(' ')).join(' | '),w.parts,where+': parts');
+        assert.deepEqual(Array.from(d.texts||[],t=>t.text),w.texts||[],where+': words');
+        assert.equal((d.arrows||[]).length,(w.arrows||[]).length,where+': arrows');
+        if(!w.across)return;
+        const s=solve(d,w.other);
+        (w.arrows||[]).forEach((mA,i)=>near(s.arrows[i],mA,where+': arrow '+(i+1)));
+        for(const [name,V] of Object.entries(w.across))near(s.across[name],V,where+': voltage across '+name);
+    });
+};
+const near=(got,want,what)=>assert(Math.abs(got-want)<1e-5,what+' is '+got+' instead of '+want);
+// The marks under a bar: each number stands where a bar of that value would end.
+const scale=(p,full,unit,y)=>{
+    const marks=p.texts.filter(t=>t.y===y);assert.deepEqual(marks.map(t=>t.text),['0',String(full/2),full+' '+unit]);
+    for(const t of marks)close(t.x,30+300*parseFloat(t.text)/full,'the mark '+t.text);
+};
 
 // Every question: one opening prediction, then practice. Options a, b, c … each with a reason, and one of them right.
 function questions(n){
@@ -28,7 +60,7 @@ function questions(n){
         return {ask:plain(block.match(/<p class="cp-q">([\s\S]*?)<\/p>/)[1]),right:one(options,o=>o.key===answer,file(n)+': the right answer').text,options:options.map(o=>o.text)};
     });
     // A value and its unit stay on one line in the text.
-    const loose=html.split('<script>')[0].replace(/<[^>]+>/g,'|').match(/\d (?:mA|A|V|C|s|mW|W|J|kΩ|Ω)(?!\w)/);
+    const loose=html.split('<script>')[0].replace(/<[^>]+>/g,'|').match(/\d (?:mA|A|mV|V|C|s|mW|W|J|MΩ|kΩ|Ω)(?!\w)/);
     assert.equal(loose,null,file(n)+': a line can break inside '+(loose&&loose[0]));
     assert(!/<td>[A-Z] = /.test(html),file(n)+': a formula in a table can break in two');
     // The right answer must not always sit in the same place.
@@ -40,11 +72,34 @@ const holds=(q,ask,right,...wrong)=>{
     assert.equal(q.right,right,q.ask);
     for(const w of wrong)assert(q.options.includes(w),q.ask+' has no choice '+w);
 };
-const stored=(n,want)=>{
-    const got=[...fs.readFileSync(file(n),'utf8').matchAll(/"expected": ([\d.]+),\s+"unit": "([^"]+)"/g)].map(m=>[+m[1],m[2]]);
+// The stored answer, the question with the values it was worked out from, and the solution that ends in the same answer.
+const stored=(n,want,ask)=>{
+    const html=fs.readFileSync(file(n),'utf8'),got=[...html.matchAll(/"expected": ([\d.]+),\s+"unit": "([^"]+)"/g)].map(m=>[+m[1],m[2]]);
+    const field=name=>html.match(new RegExp('"'+name+'": "([^"]*)"'))[1].replace(/\\u00a0/g,' ');
+    assert.equal(field('question'),ask,file(n)+': the exercise has changed');
+    assert(field('solution').includes('= '+round(want[0],2)+' '+want[1]),file(n)+': the solution does not reach '+want.join(' '));
     assert.equal(got.length,1,file(n));
     assert(Math.abs(got[0][0]/want[0]-1)<0.0025&&got[0][1]===want[1],file(n)+' stores '+got[0].join(' ')+' instead of '+want.join(' '));
 };
+
+// Reads the picture of a lab back at every setting of its two controls.
+function lab(n,check,settings){
+    const html=fs.readFileSync(file(n),'utf8'),{context,document}=createLessonContext(html);
+    let model;
+    const mount=context.EngineeringLab;
+    context.EngineeringLab=(id,fn,name)=>{model=fn;mount(id,fn,name)};
+    const inputs=[...html.matchAll(/<input type="range" id="([^"]+)" min="([^"]+)" max="([^"]+)" step="([^"]+)" value="([^"]+)"/g)].map(m=>{
+        const el=document.getElementById(m[1]);el.value=m[5];el.defaultValue=m[5];return {el,min:+m[2],max:+m[3],step:+m[4]};
+    });
+    assert.equal(inputs.length,2);
+    for(const script of extractScripts(html))vm.runInContext(script,context);
+    let seen=0;
+    for(let a=inputs[0].min;a<=inputs[0].max;a+=inputs[0].step)for(let b=inputs[1].min;b<=inputs[1].max;b+=inputs[1].step){
+        const [svg,line,values]=model(a,b,context.StudyPlot);
+        check(a,b,line,values,picture(svg));seen++;
+    }
+    assert.equal(seen,settings,file(n));
+}
 
 // 33-1. Charge is current times time. The value of e is exact, SI brochure, 9th edition, section 2.2.
 {
@@ -55,7 +110,10 @@ const stored=(n,want)=>{
     holds(q[1],'30 C of charge passes a point in 120 s',money(30/120)+' A',money(30*120)+' A',money(120/30)+' A');
     holds(q[2],'open the switch','The lamp goes out.');
     holds(q[3],'2 mA flows through a small device for one hour',money(round(0.002*3600,6))+' C',money(2*3600)+' C',money(0.002*60)+' C');
-    stored(1,[0.20*5*60,'C']);
+    stored(1,[0.20*5*60,'C'],'The same lamp stays on for '+5+' minutes. The current is still 0.20 A. How much charge passes through it?');
+    adds(1,3,2);
+    uses(1,'9 V | 0 A | 0.002 A | 0.20 A | 0.25 A | 1 A | 2 A | 4 A | 3,600 A | 2 mA | 200 mA | 1,000 mA | 0.12 C | 0.20 C | 0.25 C | 7.2 C | 12 C | 30 C | 60 C | 7,200 C | 60 s | 120 s | 300 s | 3,600 s');
+    drawn(1,{parts:'Battery | A A1 | Lamp | A A2',texts:['current','current','reads 0.20 A','reads ?'],arrows:[200,200],across:{Lamp:6},other:{source:6,lamp:6/0.20}},{parts:'Battery | S1 | Lamp',texts:['0 A','0 A','0 A'],across:{Lamp:0},other:{source:6,lamp:6/0.20,switch_spst:1e15}});
 }
 // 33-2. Voltage is energy for each coulomb. Power is energy for each second.
 {
@@ -69,7 +127,11 @@ const stored=(n,want)=>{
     holds(q[1],'5 V supply delivers 0.10 A',5*0.10+' W',5/0.10+' W',0.10/5+' W');
     holds(q[2],'9 V above the − end and point B is 4 V above it',9-4+' V',9+4+' V','4 V','−'+(9-4)+' V');
     holds(q[3],'use up each second',9*0.20+' J of energy');
-    stored(2,[0.20*60*5,'J']);
+    stored(2,[0.20*60*5,'J'],'A small lamp is plugged into a USB charger that gives 5 V. As in the example, 0.20 A flows for 60 s. How much energy does the lamp take?');
+    adds(2,9,3);
+    uses(2,'0 V | 4 V | 4.8 V | 5 V | 9 V | 13 V | 0 A | 0.10 A | 0.20 A | 0.25 A | 0.002 W | 0.02 W | 0.5 W | 1.0 W | 1.8 W | 50 W | 1 J | 1.8 J | 9 J | 60 J | 108 J | 0.20 C | 12 C | 30 C | 60 s | 120 s');
+    recall(2,[1,'30 C of charge passes a point in 120 s. What is the current?','30 C ÷ 120 s = '+30/120+' A. Current is charge per second.'],[1,'0.20 A flows into a lamp. How much flows out of it?','0.20 A. The lamp does not use up current.']);
+    drawn(2,{parts:'9 V',texts:['+ end','− end']},{parts:'9 V | Lamp | V reads 9 V',texts:['0.20 A','point A','point B'],arrows:[200],across:{Lamp:9,'reads 9 V':9},other:{lamp:9/0.20,meterV:1e12}});
 }
 // 33-3. Ohm's law, in volts, kilohms and milliamperes.
 {
@@ -80,30 +142,157 @@ const stored=(n,want)=>{
     holds(q[1],'10 mA to flow from a 5 V supply',5/0.010+' Ω',5*0.010+' Ω',5/10+' Ω',10/5+' Ω');
     holds(q[2],'2 mA flows through a 4.7 kΩ',2*4.7+' V',4.7/2+' V',money(2*4700)+' V');
     holds(q[3],'lies in a drawer','1 kΩ','0 Ω');
-    stored(3,[5/1.8,'mA']);
+    stored(3,[5/1.8,'mA'],'You connect the same 1.8 kΩ resistor to a 5 V supply. What is the current, in mA? Round to two decimal places.');
+    adds(3,14,1);
+    uses(3,'2.35 V | 3 V | 5 V | 9 V | 9.4 V | 12 V | 9,400 V | 0 A | 0.002 A | 0.005 A | 0.009 A | 0.010 A | 0.20 A | 2 A | 10 A | 90 A | 2 mA | 2.78 mA | 3 mA | 4.5 mA | 5 mA | 6 mA | 9 mA | 10 mA | 18 mA | 24 mA | 0 Ω | 0.05 Ω | 0.1 Ω | 0.5 Ω | 2 Ω | 500 Ω | 1,000 Ω | 1,800 Ω | 4,700 Ω | 0.5 kΩ | 1 kΩ | 1.5 kΩ | 1.8 kΩ | 2 kΩ | 3 kΩ | 4.7 kΩ | 0.045 W | 45 mW | 60 C | 300 s');
+    recall(3,[2,'a 9 V battery has nothing connected to it. What are its voltage and its current?','9 V and 0 A. The battery keeps its voltage without any current.'],[1,'a lamp carries 0.20 A for 300 s. How much charge passes?','0.20 A × 300 s = '+0.20*300+' C.']);
+    drawn(3,{parts:'9 V | R1 1 kΩ',texts:[9/1+' mA'],arrows:[9/1],across:{R1:9}},{parts:'9 V | R1 2 kΩ',texts:['?'],arrows:[9/2],across:{R1:9}},{parts:'9 V | R1 1.8 kΩ',texts:['?'],arrows:[9/1.8],across:{R1:9}});
 
     // The lab: the bar for the voltage follows the battery alone, the bar for the current is V ÷ R.
-    const html=fs.readFileSync(file(3),'utf8'),{context,document}=createLessonContext(html);
-    let model;
-    const mount=context.EngineeringLab;
-    context.EngineeringLab=(id,fn,name)=>{model=fn;mount(id,fn,name)};
-    const inputs=[...html.matchAll(/<input type="range" id="([^"]+)" min="([^"]+)" max="([^"]+)" step="([^"]+)" value="([^"]+)"/g)].map(m=>{
-        const el=document.getElementById(m[1]);el.value=m[5];el.defaultValue=m[5];return {el,min:+m[2],max:+m[3],step:+m[4]};
-    });
-    assert.equal(inputs.length,2);
-    for(const script of extractScripts(html))vm.runInContext(script,context);
-    let seen=0;
-    for(let v=inputs[0].min;v<=inputs[0].max;v+=inputs[0].step)for(let r=inputs[1].min;r<=inputs[1].max;r+=inputs[1].step){
-        const [svg,line,[mA]]=model(v,r,context.StudyPlot),p=picture(svg),label=round(v/r,2)+' mA';
+    lab(3,(v,r,line,[mA],p)=>{
+        const label=round(v/r,2)+' mA';
         close(mA,v/r,'current');
         const volts=one(p.rects,b=>b.fill===colors.blue,'the voltage bar'),amps=one(p.rects,b=>b.fill===colors.gold,'the current bar');
         close(volts.width,300*v/12,'voltage bar');close(amps.width,300*mA/24,'current bar');
         assert(volts.width<=300&&amps.width<=300,'a bar leaves its scale at '+v+' V and '+r+' kΩ');
         one(p.texts,t=>t.text==='Voltage across the resistor: '+v+' V','the voltage in words');one(p.texts,t=>t.text==='Current: '+label,'the current in words');
         assert.equal(line,v+' V ÷ '+r+' kΩ = '+label);
-        seen++;
-    }
-    assert.equal(seen,12*20);
+        scale(p,12,'V',76);scale(p,24,'mA',174);
+    },12*20);
+}
+// 33-4. One loop: the resistances add up, and so do the voltages.
+{
+    const q=questions(4),series=(V,...R)=>{const i=V/R.reduce((a,b)=>a+b);return {i,v:R.map(r=>round(i*r,6))};};
+    const a=series(9,1,2),b=series(9,1,8),c=series(5,1.5,1),twin=series(9,1,3.5);
+    assert.equal(q.length,4);
+    said(4,'I = 9 V ÷ 3 kΩ = '+a.i+' mA','V1 = 3 mA × 1 kΩ = '+a.v[0]+' V','V2 = 3 mA × 2 kΩ = '+a.v[1]+' V','3 V + 6 V = 9 V','from 3 mA to '+b.i+' mA','1 kΩ + 8 kΩ = '+(1+8)+' kΩ','Use 10 Ω for R1 and 20 Ω for R2','You get '+round(series(9,10,20).v[0],6)+' V and '+round(series(9,10,20).v[1],6)+' V again');
+    holds(q[0],'R1 has 3 V across it','It falls to '+b.v[0]+' V.','It rises.');
+    holds(q[1],'across the 1.5 kΩ resistor',c.v[0]+' V',5/2+' V',c.v[1]+' V','5 V');
+    holds(q[2],'second lamp of the same type in series','Both lamps are equally bright, and dimmer than the single lamp was.');
+    holds(q[3],'open switch','5 V','0 V',5/2+' V');
+    stored(4,[twin.v[1],'V'],'The battery is still 9 V and R1 is still 1 kΩ. R2 is now 3.5 kΩ. What is the voltage across R2?');
+    adds(4,12,5);
+    uses(4,'0 V | 1 V | 2 V | 2.5 V | 3 V | 4 V | 5 V | 6 V | 7 V | 9 V | 0 A | 1 mA | 2 mA | 3 mA | 5 mA | 10 Ω | 20 Ω | 120 Ω | 1 kΩ | 1.5 kΩ | 1.8 kΩ | 2 kΩ | 2.5 kΩ | 3 kΩ | 3.5 kΩ | 4.5 kΩ | 8 kΩ | 9 kΩ | 3 J | 6 J | 9 J');
+    recall(4,[3,'a 1.8 kΩ resistor is connected to a 9 V battery. What is the current?','9 V ÷ 1.8 kΩ = '+9/1.8+' mA.'],[2,'point A is 9 V above the − end of a battery and point B is 4 V above it. What is VAB?','9 V − 4 V = '+(9-4)+' V.']);
+    const first={R1:a.v[0],R2:a.v[1]};
+    drawn(4,{parts:'9 V | R1 1 kΩ | R2 2 kΩ',texts:[a.i+' mA',a.v[0]+' V',a.v[1]+' V'],arrows:[a.i],across:first},{parts:'9 V | R1 1 kΩ | R2 8 kΩ',texts:['?','?','?'],arrows:[b.i],across:{R1:b.v[0],R2:b.v[1]}},{parts:'9 V | R1 1 kΩ | R2 2 kΩ',texts:['?','V1 = ?','V2 = ?'],arrows:[a.i],across:first});
+}
+// 33-5. Branches: the same voltage across each, and the currents add up.
+const parallel=(a,b)=>a*b/(a+b);
+{
+    const q=questions(5);
+    assert.equal(q.length,4);
+    said(5,'I1 = 9 V ÷ 1 kΩ = '+9/1+' mA, and I2 = 9 V ÷ 3 kΩ = '+9/3+' mA','9 mA + 3 mA = '+(9/1+9/3)+' mA','9 V ÷ 12 mA = '+9/12+' kΩ = '+9000/12+' Ω','1 kΩ × 3 kΩ ÷ '+(1+3)+' kΩ = '+parallel(1,3)+' kΩ',
+        'I2 rises from 3 mA to '+9/0.5+' mA, and the battery current rises from 12 mA to '+(9+9/0.5)+' mA','5 V ÷ 1.5 kΩ = '+round(5/1.5,2)+' mA and 5 V ÷ 1 kΩ = 5 mA, together '+round(5/1.5+5,2)+' mA','5 V ÷ 2.5 kΩ = '+5/2.5+' mA','but use 10 Ω and 30 Ω','It shows '+(9/10).toFixed(2)+' A and '+(9/30).toFixed(2)+' A in the branches, and '+(9/10+9/30).toFixed(2)+' A');
+    holds(q[0],'current from the battery now',9+9+' mA','9 mA, and each resistor gets half of it.',9/2+' mA');
+    holds(q[1],'One branch carries 9 mA',12-9+' mA',12/2+' mA',12+9+' mA');
+    holds(q[2],'equivalent resistance',money(round(parallel(1000,1500),6))+' Ω',money(1000+1500)+' Ω',money((1000+1500)/2)+' Ω');
+    holds(q[3],'In which circuit does the supply deliver more current','Circuit B','Circuit A','It delivers the same current in both.');
+    stored(5,[9/1+9/4.5,'mA'],'Take the worked example again and change R2 to 4.5 kΩ. What current does the battery deliver, in mA?');
+    adds(5,13,3);
+    uses(5,'3 V | 4.5 V | 5 V | 6 V | 9 V | 0.30 A | 0.90 A | 1.20 A | 2 mA | 3 mA | 3.33 mA | 4.5 mA | 5 mA | 6 mA | 8.33 mA | 9 mA | 10 mA | 11 mA | 12 mA | 18 mA | 21 mA | 27 mA | 30 mA | 10 Ω | 30 Ω | 500 Ω | 600 Ω | 750 Ω | 1,000 Ω | 1,250 Ω | 2,500 Ω | 0.5 kΩ | 0.6 kΩ | 0.75 kΩ | 1 kΩ | 1.5 kΩ | 2 kΩ | 2.5 kΩ | 3 kΩ | 4 kΩ | 4.5 kΩ');
+    recall(5,[4,'1 kΩ and 2 kΩ are in series with a 9 V battery. What is the voltage across each?',9*1/3+' V and '+9*2/3+' V. The current is 9 V ÷ 3 kΩ = '+9/3+' mA.'],[3,'10 mA flows from a 5 V supply through one resistor. What is its resistance?','5 V ÷ 10 mA = '+5/10+' kΩ = '+5/0.010+' Ω.']);
+    const both={R1:9,R2:9};
+    drawn(5,{parts:'9 V | R1 1 kΩ',texts:[9/1+' mA'],arrows:[9/1],across:{R1:9}},{parts:'9 V | R1 1 kΩ | R2 1 kΩ',texts:['?','?','?'],arrows:[9/1+9/1,9/1,9/1],across:both},{parts:'9 V | R1 1 kΩ | R2 3 kΩ',texts:['I = ?','I1 = ?','I2 = ?'],arrows:[9/1+9/3,9/1,9/3],across:both});
+    lab(5,(r2,v,line,values,p)=>{
+        const want=[v,v/r2,v+v/r2],names=['I1, through R1','I2, through R2','Battery current'],fills=[colors.blue,colors.gold,colors.green];
+        want.forEach((mA,k)=>{
+            close(values[k],mA,names[k]);
+            const bar=one(p.rects,b=>b.fill===fills[k],'the bar for '+names[k]);
+            close(bar.width,300*mA/30,names[k]);assert(bar.width<=300,'a bar leaves its scale at '+r2+' kΩ and '+v+' V');
+            one(p.texts,t=>t.text===names[k]+': '+round(mA,2)+' mA',names[k]+' in words');
+        });
+        assert.equal(line,round(v,2)+' mA + '+round(v/r2,2)+' mA = '+round(v+v/r2,2)+' mA. Equivalent resistance: '+round(parallel(1,r2),3)+' kΩ');
+        scale(p,30,'mA',192);
+    },20*9);
+}
+// 33-6. Three resistors: two in parallel, and one in series with them.
+{
+    const q=questions(6),node=(V,r1,...down)=>V*(down.length>1?parallel(...down):down[0])/(r1+(down.length>1?parallel(...down):down[0]));
+    assert.equal(q.length,4);
+    said(6,'3 kΩ × 1.5 kΩ ÷ '+(3+1.5)+' kΩ = '+parallel(3,1.5)+' kΩ','9 V ÷ 3 kΩ = '+9/3+' mA','VX = 3 mA × 1 kΩ = '+node(9,2,3,1.5)+' V','3 mA × 2 kΩ = '+3*2+' V','3 V ÷ 3 kΩ = '+3/3+' mA','3 V ÷ 1.5 kΩ = '+3/1.5+' mA','R2 ∥ R3 = 6 kΩ × 3 kΩ ÷ '+(6+3)+' kΩ = '+parallel(6,3)+' kΩ. With R1 that makes '+(1+parallel(6,3))+' kΩ');
+    holds(q[0],'connected in the same way','Yes. In both drawings R2 and R3 go from point X to ground.');
+    holds(q[1],'goes from A to B',9-3+' V',9+3+' V','9 V');
+    holds(q[2],'Are R1 and R2 in series','No, because the current splits at the dot.');
+    holds(q[3],'with new values',round(node(5,1,6,3),2)+' V',round(node(5,1,6),2)+' V',round(5-node(5,1,6,3),2)+' V',round(5*9/10,2)+' V');
+    stored(6,[node(9,2,3),'V'],'You take R3 out of the circuit in the worked example. What is the voltage at X now?');
+    adds(6,14,3);
+    uses(6,'0 V | 1 V | 1.67 V | 3 V | 3.33 V | 4.29 V | 4.5 V | 5 V | 5.4 V | 6 V | 9 V | 12 V | 1 mA | 1.667 mA | 1.8 mA | 2 mA | 3 mA | 9 mA | 12 mA | 1 kΩ | 1.5 kΩ | 2 kΩ | 3 kΩ | 4.5 kΩ | 5 kΩ | 6 kΩ | 8 kΩ | 9 kΩ');
+    recall(6,[5,'1 kΩ and 3 kΩ are connected in parallel to a 9 V battery. What current does the battery deliver?',9/1+' mA + '+9/3+' mA = '+(9/1+9/3)+' mA.'],[4,'1 kΩ and 8 kΩ are in series with a 9 V battery. What is the voltage across the 1 kΩ resistor?',9*1/9+' V. The current is 9 V ÷ 9 kΩ = '+9/9+' mA.']);
+    const X=node(9,2,3,1.5),same={parts:'9 V | R1 2 kΩ | R2 3 kΩ | R3 1.5 kΩ',across:{R1:9-X,R2:X,R3:X}};
+    drawn(6,{...same,texts:['X']},{...same,texts:['X']},{...same,texts:['node 1','node X','ground']});
+}
+// 33-7. The voltage divider: the output is the share of R2.
+const divide=(V,r1,r2)=>V*r2/(r1+r2);
+{
+    const q=questions(7);
+    assert.equal(q.length,4);
+    said(7,'rises from '+9/20+' mA to '+9/2+' mA','4.5 mA × 1 kΩ is the same '+4.5*1+' V as 0.45 mA × 10 kΩ','10 kΩ + 15 kΩ = '+(10+15)+' kΩ','15 kΩ ÷ 25 kΩ = '+15/25,'Vout = 5 V × 0.6 = '+divide(5,10,15)+' V','5 V ÷ 25 kΩ = '+5/25+' mA, and 0.2 mA × 15 kΩ = '+round(5/25*15,6)+' V','You get '+divide(9,10,10)+' V both times','The input takes almost no current','exact only as long as nothing is connected to the output',
+        '3.3 kΩ ÷ '+round(6.8+3.3,6)+' kΩ = '+round(divide(9,6.8,3.3),2)+' V','the output is 9 V ÷ 4 = '+divide(9,30,10)+' V','The output is '+round(divide(9,10/3,10),6)+' V','= '+round(9/5,6)+' mA, and 1.8 mA × 3 kΩ = '+round(divide(9,2,3),6)+' V');
+    holds(q[0],'replace both resistors with 1 kΩ',divide(9,1,1)+' V','Lower than 4.5 V','Higher than 4.5 V');
+    holds(q[1],'R1 = 6.8 kΩ and R2 = 3.3 kΩ',round(divide(9,6.8,3.3),2)+' V',round(9-divide(9,6.8,3.3),2)+' V',round(9*3.3/6.8,2)+' V');
+    holds(q[2],'3 V from a 9 V battery, and R2 is 10 kΩ',10*(9-3)/3+' kΩ',9*10/3+' kΩ',round(10*3/9,2)+' kΩ');
+    holds(q[3],'R2 breaks','9 V','0 V','4.5 V');
+    stored(7,[divide(5,15,10),'V'],'By mistake you swap the two resistors of the worked example. R1 is now 15 kΩ and R2 is 10 kΩ. What is the output voltage?');
+    adds(7,10,2);
+    uses(7,'0 V | 2 V | 2.25 V | 2.94 V | 3 V | 3.3 V | 4.37 V | 4.5 V | 5 V | 5.4 V | 6 V | 6.06 V | 6.75 V | 9 V | 0.2 mA | 0.45 mA | 1.8 mA | 3 mA | 4.5 mA | 9 mA | 12 mA | 10 Ω | 100 Ω | 1 kΩ | 1.5 kΩ | 2 kΩ | 3 kΩ | 3.3 kΩ | 3.33 kΩ | 5 kΩ | 6.8 kΩ | 10 kΩ | 10.1 kΩ | 15 kΩ | 20 kΩ | 25 kΩ | 30 kΩ');
+    recall(7,[6,'2 kΩ and 3 kΩ are in series with a 9 V battery. What is the voltage across the 3 kΩ resistor?',round(divide(9,2,3),6)+' V. The current is 9 V ÷ 5 kΩ = '+9/5+' mA, and 1.8 mA × 3 kΩ = '+round(1.8*3,6)+' V.'],[5,'12 mA flows into a junction, and 9 mA leaves through one branch. How much leaves through the other?','12 mA − 9 mA = '+(12-9)+' mA.']);
+    drawn(7,{parts:'9 V | R1 10 kΩ | R2 10 kΩ',texts:[divide(9,10,10)+' V'],across:{R1:4.5,R2:divide(9,10,10)}},{parts:'9 V | R1 1 kΩ | R2 1 kΩ',texts:['?'],across:{R1:4.5,R2:divide(9,1,1)}},{parts:'5 V | R1 10 kΩ | R2 15 kΩ',texts:['Vout = ?'],across:{R1:2,R2:divide(5,10,15)}});
+}
+// 33-8. The same divider with a load, worked out from the node and then with the source resistance.
+const loaded=(V,r1,r2,rl)=>divide(V,r1,parallel(r2,rl)),behind=(V,rs,rl)=>V*rl/(rs+rl);
+{
+    const q=questions(8),out=round(loaded(9,10,10,5),6);
+    assert.equal(q.length,4);
+    for(const [V,r1,r2,rl] of [[9,10,10,5],[9,10,10,100],[5,1,1,5],[9,1,1,10],[9,100,100,10],[9,10,10,45]])close(loaded(V,r1,r2,rl),behind(divide(V,r1,r2),parallel(r1,r2),rl),'the shortcut and the full way');
+    said(8,'10 kΩ × 5 kΩ ÷ 15 kΩ = '+round(parallel(10,5),2)+' kΩ','÷ '+round(10+parallel(10,5),2)+' kΩ = '+out+' V','9 V − 2.25 V = '+(9-out)+' V','6.75 V ÷ 10 kΩ = '+round((9-out)/10,6)+' mA','2.25 V ÷ 10 kΩ = '+out/10+' mA','2.25 V ÷ 5 kΩ = '+out/5+' mA','Together that is '+round(out/10+out/5,6)+' mA',
+        '10 kΩ × 10 kΩ ÷ 20 kΩ = '+parallel(10,10)+' kΩ','4.5 V × 5 kΩ ÷ (5 kΩ + 5 kΩ) = '+out+' V','9 V ÷ 10 kΩ = '+9/10+' mA','4.5 V ÷ 0.9 mA = '+round(4.5/0.9,6)+' kΩ','If RL is as large as RS, the output drops to half. If RL is ten times as large as RS, the output is about '+round(100/11,0)+'% lower','it falls to '+round(loaded(9,100,100,45),2)+' V, because RS is now '+parallel(100,100)+' kΩ','You get '+out+' V, as in the worked example',
+        '45 kΩ. The output is then '+round(loaded(9,10,10,45),6)+' V','nine times as large as RS, so it gets nine tenths','5 kΩ ÷ 5.5 kΩ = '+round(loaded(5,1,1,5),2)+' V','drops to '+round(loaded(9,1,1,10),2)+' V','drops to '+round(loaded(9,100,100,10),6)+' V','it takes '+9/2+' mA from the battery, and B takes only '+9/200+' mA','1,000 kΩ ÷ 1,100 kΩ = '+round(behind(100,100,1000),1)+' mV');
+    assert.equal(45/parallel(10,10),9);
+    holds(q[0],'voltage at the output now',out+' V','4.5 V, as before',divide(9,10,5)+' V',round(9*5/25,6)+' V');
+    holds(q[1],'5 kΩ load',round(loaded(5,1,1,5),2)+' V',2.5+' V',round(behind(2.5,1,5),2)+' V');
+    holds(q[2],'Which output drops less','The output of A','The output of B');
+    holds(q[3],'What voltage reaches the amplifier',round(behind(100,100,1000),1)+' mV','100 mV',round(100-behind(100,100,1000),2)+' mV');
+    stored(8,[loaded(9,10,10,100),'V'],'Take the same divider again: 9 V and two 10 kΩ resistors. The load is now 100 kΩ. What is the output voltage?');
+    adds(8,17,1);
+    uses(8,'0 V | 0.1 V | 0.75 V | 1.8 V | 2.08 V | 2.13 V | 2.25 V | 2.27 V | 2.5 V | 3 V | 4.05 V | 4.29 V | 4.5 V | 5 V | 6.75 V | 9 V | 9.09 mV | 90.9 mV | 100 mV | 0.045 mA | 0.225 mA | 0.45 mA | 0.675 mA | 0.9 mA | 4.5 mA | 5 Ω | 10 Ω | 750 Ω | 0.5 kΩ | 0.75 kΩ | 1 kΩ | 3 kΩ | 3.33 kΩ | 4 kΩ | 5 kΩ | 5.5 kΩ | 10 kΩ | 13.33 kΩ | 15 kΩ | 20 kΩ | 25 kΩ | 45 kΩ | 50 kΩ | 100 kΩ | 1,000 kΩ | 1,100 kΩ | 1 MΩ');
+    recall(8,[7,'a divider has Vin = 5 V, R1 = 10 kΩ and R2 = 15 kΩ. What is Vout?','5 V × 15 kΩ ÷ 25 kΩ = '+divide(5,10,15)+' V.'],[5,'what is the equivalent resistance of 1 kΩ and 3 kΩ in parallel?','1 kΩ × 3 kΩ ÷ 4 kΩ = '+parallel(1,3)+' kΩ = '+1000*parallel(1,3)+' Ω.']);
+    drawn(8,{parts:'9 V | R1 10 kΩ | R2 10 kΩ | RL 5 kΩ',texts:['Vout = ?'],across:{R1:9-out,R2:out,RL:out}},{parts:divide(9,10,10)+' V | RS '+parallel(10,10)+' kΩ | RL 5 kΩ',texts:[out+' V'],across:{RL:out}});
+    lab(8,(load,r,line,values,p)=>{
+        const want=[4.5,loaded(9,r,r,load)],words=[4.5,9*load/(r+2*load)],names=['Without a load','With the load'],fills=[colors.blue,colors.gold];
+        want.forEach((V,k)=>{
+            close(values[k],V,names[k]);
+            const bar=one(p.rects,b=>b.fill===fills[k],'the bar for '+names[k]);
+            close(bar.width,Math.max(1,300*V/5),names[k]);
+            close(words[k],V,names[k]+' in words');one(p.texts,t=>t.text===names[k]+': '+round(words[k],2)+' V',names[k]+' in words');
+        });
+        assert.equal(line,'Source resistance: '+r/2+' kΩ. The load lowers the output by '+round(100*r/(r+2*load),1)+'%.');
+        scale(p,5,'V',140);
+    },100*100);
+}
+// 33-9. The meter is a load on volts and nearly a wire on amperes.
+{
+    const q=questions(9),ten=round(100*(1-behind(1,50,10000)),1),five=round(100*(1-behind(1,500,10000)),1);
+    assert.equal(q.length,4);
+    said(9,'÷ (50 kΩ + 10,000 kΩ) = '+round(behind(4.5,parallel(100,100),10000),2)+' V. That is '+ten+'% less than without the meter','÷ (500 kΩ + 10,000 kΩ) = '+round(behind(4.5,parallel(1000,1000),10000),2)+' V. That is '+five+'% less than without the meter','4.7 V ÷ 1 kΩ = '+4.7+' mA','from '+1000*0.95+' Ω to '+money(1000*1.05)+' Ω','9 V × 9 mA = '+9*9+' mW','9 V × 90 mA = '+round(9*0.09,6)+' W','9 V ÷ 100 Ω = '+9/100*1000+' mA','Both turn 9 V into '+divide(9,1,1)+' V','Here it is 9 V ÷ 1 kΩ = '+9/1+' mA','For 5%, multiply 1,000 Ω by '+5/100,'5 Ω would be only '+5/1000*100+'%');
+    assert(0.081<0.25&&0.81>3*0.25);
+    holds(q[0],'How do you connect the meter','Set it to amperes, open the loop and put the meter in the gap.','Set it to amperes and touch both ends of R1.');
+    holds(q[1],'the voltage across R2','One probe on each end of R2');
+    holds(q[2],'1,040 Ω','Yes, because it can have up to 1,050 Ω.');
+    holds(q[3],'rated for 0.25 W','Only the 1 kΩ resistor','Only the 100 Ω resistor');
+    stored(9,[behind(4.5,500,1000),'V'],'Another meter acts like 1 MΩ on the volts setting. You use it on the divider with two 1 MΩ resistors. What does it show?');
+    adds(9,8,1);
+    uses(9,'0 V | 2.25 V | 3 V | 4.29 V | 4.48 V | 4.5 V | 4.7 V | 6 V | 9 V | 20 V | 10 A | 4.7 mA | 9 mA | 90 mA | 5 Ω | 50 Ω | 100 Ω | 950 Ω | 1,000 Ω | 1,040 Ω | 1,050 Ω | 1 kΩ | 5 kΩ | 10 kΩ | 50 kΩ | 100 kΩ | 500 kΩ | 1,000 kΩ | 10,000 kΩ | 1 MΩ | 10 MΩ | 0.081 W | 0.25 W | 0.81 W | 81 mW');
+    recall(9,[8,'two 10 kΩ resistors divide 9 V. What happens to the 4.5 V output with a 5 kΩ load?','It drops to '+round(loaded(9,10,10,5),6)+' V. The source resistance is also '+parallel(10,10)+' kΩ, so the load gets half.'],[6,'a resistor goes from node A at 9 V to node B at 3 V. What is the voltage across it?','9 V − 3 V = '+(9-3)+' V.']);
+    drawn(9,{parts:'9 V | R1 1 kΩ',texts:['?'],arrows:[9/1],across:{R1:9}},{parts:'9 V | R1 10 kΩ | R2 10 kΩ | V',across:{R1:4.5,R2:4.5,meter:4.5},other:{meterV:1e12}},{parts:'9 V | A | R1 1 kΩ',across:{R1:9}},{parts:'Ω | R1 1 kΩ'});
+    // The safety notes stay on the page, before the first question.
+    const top=fs.readFileSync(file(9),'utf8').split('class="checkpoint"')[0].replace(/&nbsp;/g,' ');
+    for(const line of ['Do not use these steps on a wall outlet, on anything that is plugged into one, or on a higher voltage.','Never connect the two ends of a battery with a wire. Never connect them with a meter that is set to measure current, or that has its red lead in a socket that is only for current.'])assert(top.includes(line),'33-9 has lost a safety note: '+line);
+    // The steps for a current, in order: off first, the meter set before the loop is opened, and back to volts at the end.
+    const all=plain(fs.readFileSync(file(9),'utf8').split('How do you measure a current step by step?')[1].split('</ol>')[0]);
+    let last=-1;
+    for(const step of ['Disconnect the battery.','Calculate the current that you expect.','Put the red lead into the socket for current, and turn the switch to a DC setting for current.','Open the loop.','Connect the battery again','Disconnect the battery, take the meter out','Turn the switch back to volts, and put the red lead back into the socket marked V and Ω.']){const k=all.indexOf(step,last+1);assert(k>last,'33-9: a step is missing or out of order: '+step);last=k;}
+    said(9,'Never touch both ends of a part or of a battery while the meter is set to current.','Never measure resistance while a battery is connected.','Some meters have no fuse for the socket marked 10 A.');
 }
 // The Learn page leads here.
 {
@@ -112,4 +301,4 @@ const stored=(n,want)=>{
     const module=one(createLessonContext(fs.readFileSync(file(1),'utf8')).context.CURRICULUM?.modules||[],m=>m.id===33,'module 33 in the catalogue');
     assert.equal(module.title,'First Circuits');assert.equal(module.lessons[0].id,1);
 }
-console.log('Worked out every number of 3 first lessons again, 12 questions with a reason under each choice, and the lab at 240 settings.');
+console.log('9 first lessons: every printed sum adds up, no lesson uses a value that is not on its list, every drawing agrees with its own circuit, 36 questions give a reason under each choice, and three labs are right at 10,420 settings.');
