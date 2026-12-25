@@ -6,9 +6,9 @@ const {createLessonContext,extractScripts}=require('./validate-schematics');
 const {pinsOf}=require('./check-diagram-nets');
 
 // Units as powers of volt, ampere and second, and their size in those.
-const UNITS={'V':[1,0,0,1],'mV':[1,0,0,1e-3],'A':[0,1,0,1],'mA':[0,1,0,1e-3],'Ω':[1,-1,0,1],'kΩ':[1,-1,0,1e3],'MΩ':[1,-1,0,1e6],
+const UNITS={'V':[1,0,0,1],'mV':[1,0,0,1e-3],'A':[0,1,0,1],'mA':[0,1,0,1e-3],'µA':[0,1,0,1e-6],'nA':[0,1,0,1e-9],'%':[0,0,0,1e-2],'Ω':[1,-1,0,1],'kΩ':[1,-1,0,1e3],'MΩ':[1,-1,0,1e6],
     'W':[1,1,0,1],'mW':[1,1,0,1e-3],'J':[1,1,1,1],'C':[0,1,1,1],'s':[0,0,1,1],'C per second':[0,1,0,1]};
-const TOKEN=/^(?:(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?: (C per second|MΩ|kΩ|Ω|mA|A|mV|V|mW|W|J|C|s)(?![A-Za-zΩ]))?|([×÷∥+−=()]))/;
+const TOKEN=/^(?:(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?: (C per second|MΩ|kΩ|Ω|mA|µA|nA|A|mV|V|mW|W|J|C|s)(?![A-Za-zΩ])|(%))?|([×÷∥+−=()]))/;
 
 // Works out one side of a sum. Returns the value, its unit, and how far a printed number may be off by rounding.
 function side(tokens,where){
@@ -68,7 +68,7 @@ exports.sums=text=>{
     };
     for(let at=0;at<text.length;){
         const m=/[A-Za-z\d.,^]/.test(text[at-1]||' ')&&!run.length?null:text.slice(at,at+40).match(TOKEN);
-        if(m){if(!run.length)start=at;run.push(m[3]?{op:m[3]}:{text:m[1],unit:m[2]});at+=m[0].length;}
+        if(m){if(!run.length)start=at;run.push(m[4]?{op:m[4]}:{text:m[1],unit:m[2]||m[3]});at+=m[0].length;}
         else if(/\s/.test(text[at]))at++;
         else{close(at);at++;}
     }

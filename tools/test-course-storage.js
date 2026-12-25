@@ -87,7 +87,62 @@ assert(simHost.innerHTML.includes('value="4&quot; autofocus onfocus=&quot;window
 const faultHost = host();
 new widgets.window.FaultFindWidget(faultHost, { id: 'test' });
 assert(!faultHost.innerHTML.includes('<img'));
-assert(faultHost.innerHTML.includes('Diagnosed in 0 probes'));
+assert(faultHost.innerHTML.includes('Solved with no readings'));
+// A fault exercise comes back as the reader left it: the readings taken, the causes tried, and the answer once it is found.
+{
+    const { FaultFindWidget } = widgets.window, made = () => ({ innerHTML: '', className: '', children: [], attributes: {}, classes: new Set(), appendChild(x) { this.children.push(x); }, addEventListener() {}, focus() {},
+        setAttribute(k, v) { this.attributes[k] = v; }, get classList() { const all = this.classes; return { add: c => all.add(c), contains: c => all.has(c), toggle: (c, on) => on ? all.add(c) : all.delete(c) }; } });
+    const drive = backend({});
+    widgets.window.CourseStorage = create(() => drive);
+    widgets.document = { createElement: made };
+    const options = { id: 'kept', notes: 'after', order: [{ probe: 'b', why: 'It splits the causes.' }],
+        probes: [{ id: 'a', label: 'A', reading: '1 V' }, { id: 'b', label: 'B', reading: '2 V', note: 'Half.' }, { id: 'c', label: 'C', reading: '3 V' }],
+        causes: [{ id: 'x', text: 'X', why: 'No.' }, { id: 'y', text: 'Y', correct: true, why: 'Yes.' }, { id: 'z', text: 'Z', why: 'No.' }] };
+    const visit = (change = {}, badge = null) => {
+        const nodes = {}, node = s => nodes[s] ??= Object.assign(made(), { parentNode: made() }), causes = options.causes.map(made);
+        const page = { classList: { toggle() {} }, querySelector: s => /:checked/.test(s) ? node.picked : s === '.ff-badge' ? badge : node(s), querySelectorAll: s => s === '.ff-cause' ? causes : [] };
+        const w = new FaultFindWidget(page, { ...options, ...change });
+        return { w, html: () => page.innerHTML, taken: () => node('.ff-readings').children.map(x => x.innerHTML.match(/ff-reading-val">([^<]*)/)[1]), tried: i => node('.ff-cause input[value="' + i + '"]').disabled === true, verdict: () => node('.ff-verdict').innerHTML,
+            pick(i) { node.picked = { value: String(i) }; w.commit(); } };
+    };
+    const first = visit();
+    first.w.takeReading(2); first.w.takeReading(0); first.w.takeReading(2); first.pick(2);
+    assert.deepEqual(first.taken(), ['3 V', '1 V']);
+    const second = visit();
+    assert.deepEqual(second.taken(), ['3 V', '1 V'], 'the readings are gone after a reload');
+    assert.deepEqual([0, 1, 2].map(second.tried), [false, false, true], 'the wrong try is gone after a reload');
+    assert.equal(second.verdict(), '', 'a wrong try must not show the answer after a reload');
+    // The lesson may put its test points and causes in another order later.
+    const moved = visit({ probes: options.probes.slice().reverse(), causes: options.causes.slice().reverse() });
+    assert.deepEqual(moved.taken(), ['3 V', '1 V']);
+    assert.deepEqual([0, 1, 2].map(moved.tried), [true, false, false]);
+    second.w.takeReading(1); second.pick(1);
+    const third = visit();
+    assert(third.html().includes('Solved with 3 readings'));
+    assert(third.verdict().includes('Yes.'), 'the answer is gone after a reload');
+    third.w.startAgain();
+    const fourth = visit();
+    assert.deepEqual(fourth.taken(), []);
+    assert.equal(fourth.verdict(), '');
+    assert(fourth.html().includes('Solved with 3 readings'), 'the badge has to stay after Start again');
+    // The text under a wrong answer follows the readings, and after the right one a look at another reading does not count.
+    fourth.w.takeReading(0); fourth.pick(0);
+    assert(fourth.verdict().includes('are 2 readings that you have not taken yet') && !fourth.verdict().includes('2 V'), fourth.verdict());
+    fourth.w.takeReading(1);
+    assert(fourth.verdict().includes('is one reading that you have not taken yet') && fourth.verdict().includes('2 V'), 'the text under a wrong answer is out of date');
+    fourth.pick(1);
+    assert(/One reading is enough.*You took 2 readings\./.test(fourth.verdict()), fourth.verdict());
+    assert.equal(fourth.verdict().split('2 V').length, 2, 'a reading of the good order is explained twice');
+    fourth.w.takeReading(2);
+    assert.deepEqual(fourth.taken(), ['1 V', '2 V', '3 V']);
+    // The first published version saved how many readings it took, but not which ones.
+    drive.setItem('design:fault:first', JSON.stringify({ solved: true, probesUsed: 2, at: '2026-12-01' }));
+    const kept = made(), early = visit({ id: 'first' }, kept);
+    assert(early.html().includes('Solved with 2 readings') && kept.textContent === 'Solved with 2 readings', 'an early record lost its count: ' + kept.textContent);
+    const fifth = visit();
+    assert(fifth.html().includes('Solved with 2 readings') && fifth.verdict().includes('You took 2 readings.'), 'the badge and the text count differently');
+    assert.deepEqual(fifth.taken(), ['1 V', '2 V']);
+}
 // One question name in several lessons. Each lesson keeps its own answer, and an old record still counts.
 {
     const old = backend({ 'AD_course_v1.progress': '{"exercises":{"q7":{"attempts":2,"solved":true}}}' });

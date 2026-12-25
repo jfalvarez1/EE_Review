@@ -248,6 +248,45 @@ for (const [typed, says, not] of [[{ a: '4,3', b: '2' }, /^1 entry could not be 
     check(`table says the right thing for ${JSON.stringify(typed)}: ${got.text.slice(0, 90)}`, says.test(got.text) && !not.test(got.text) && !got.passed);
 }
 
+// A design task reads each box in the unit beside it, and judges nothing until every box holds a value above zero.
+const Design = page.context.DesignBriefWidget || page.context.window.DesignBriefWidget;
+function submit(typed, unit, options) {
+    const results = { innerHTML: '' }, seen = [], field = { value: typed, getAttribute: () => 'R', addEventListener() {} };
+    const host = { innerHTML: '', className: '', classList: { toggle() {} }, querySelectorAll: s => /db-input/.test(s) ? [field] : [],
+        querySelector: s => s === '.db-results' ? results : { addEventListener() {}, removeAttribute() {} } };
+    const w = new Design(host, { id: 'typed-' + unit + typed, inputs: [{ id: 'R', label: 'R', unit, options }], check: v => { seen.push(v.R); return [{ name: 'x', pass: true }]; } });
+    w.check();
+    return { value: seen[0], judged: seen.length, text: results.innerHTML.replace(/<[^>]+>/g, '') };
+}
+for (const [typed, unit, want] of [['4.7', 'kΩ', 4.7], ['4k7', 'kΩ', 4.7], ['4.7 kΩ', 'kΩ', 4.7], ['4700 Ω', 'kΩ', 4.7], ['3.3', 'MΩ', 3.3], ['3M3', 'MΩ', 3.3], ['3300k', 'MΩ', 3.3], ['0.0033 GΩ', 'MΩ', 3.3],
+    ['470', 'Ω', 470], ['0.47 kΩ', 'Ω', 470], ['20', 'mA', 20], ['0.02 A', 'mA', 20], ['100 nF', 'nF', 100], ['0.1 µF', 'nF', 100], ['0.1 uF', 'nF', 100], ['10 kΩ', 'kΩ', 10]]) {
+    const got = submit(typed, unit);
+    check(`design box: "${typed}" in ${unit} is ${want}, got ${got.value}`, Math.abs(got.value - want) <= want * 1e-9);
+}
+for (const [typed, unit, says] of [['', 'kΩ', /enter a value in kΩ/], ['0', 'kΩ', /larger than 0/], ['-5', 'kΩ', /larger than 0/], ['\u22125 kΩ', 'kΩ', /larger than 0/], ['ten', 'kΩ', /could not be read/], ['1,5', 'kΩ', /could not be read/], ['5 V', 'kΩ', /could not be read/]]) {
+    const got = submit(typed, unit);
+    check(`design box: "${typed}" is refused, said "${got.text}"`, got.judged === 0 && says.test(got.text));
+}
+// A printed number stands on the same side of its limit as the number itself.
+for (const [value, limit, digits, want] of [[2.0026, 2, 2, 2.003], [1.9997, 2, 2, 2], [150.15, 150, 3, 150.2], [149.8, 150, 3, 150], [150.5, 150, 3, 151], [1.404, 2, 2, 1.4], [150, 150, 3, 150]])
+    check(`design number: ${value} near ${limit} is ${want}, got ${Design.shown(value, limit, digits)}`, Design.shown(value, limit, digits) === want);
+// A result says so when it no longer belongs to the values in the boxes.
+{
+    const on = {}, field = { value: '10', getAttribute: () => 'R', addEventListener(type, f) { (on[type] ||= []).push(f); } }, note = { remove() { results.note = null; } };
+    const results = { note: null, set innerHTML(x) { this.note = null; this.body = x; }, get innerHTML() { return this.body; }, insertAdjacentHTML(where, x) { this.note = x; }, querySelector() { return this.note && note; } };
+    const w = new Design({ innerHTML: '', className: '', classList: { toggle() {} }, querySelectorAll: s => /db-input/.test(s) ? [field] : [], querySelector: s => s === '.db-results' ? results : { addEventListener() {}, removeAttribute() {} } },
+        { id: 'stale', inputs: [{ id: 'R', label: 'R', unit: 'kΩ' }], check: () => [{ name: 'x', pass: false, got: '1', want: '2', why: 'No.' }] });
+    const type = value => { field.value = value; for (const f of on.input || []) f({}); return !!results.note; };
+    check('design result: no note before the first check', type('11') === false);
+    w.check();
+    check('design result: one reason', /1 of 1 requirements is not met\.<\/strong> The reason is below\./.test(results.innerHTML));
+    check('design result: a new value is marked', type('12') === true && /old values/.test(results.note));
+    check('design result: the old value again takes the note away', type('11') === false);
+    type('12'); w.check();
+    check('design result: a new check takes the note away', !results.note && type('12') === false);
+}
+check('design list: nothing chosen is refused', submit('', 'kΩ', ['10 kΩ']).judged === 0 && /choose a value/.test(submit('', 'kΩ', ['10 kΩ']).text));
+
 // The checkpoints are not driven here: no lesson has a numeric one. Hold the two lines that matter.
 const checkpoints = fs.readFileSync('assets/checkpoints.js', 'utf8');
 for (const line of ['AD.answerReadings(input.value, unit)', 'Math.min(...readings.map('])

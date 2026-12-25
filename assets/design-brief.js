@@ -30,7 +30,11 @@
  *       title: 'Design the LED driver',
  *       brief: 'Drive one LED at 20 mA from a 12 V rail...',
  *       given: [ {label: 'Supply', value: '12 V'}, ... ],
- *       inputs: [ {id:'R', label:'Series resistor', unit:'Ω', hint:'nearest E24'} ],
+ *       figure: ComponentModels.diagram({...}),       // optional, drawn under the brief
+ *       // A value arrives in the unit of its box: 4k7 in a box marked kΩ is 4.7.
+ *       // With `options` the box is a list, for readers who have not met standard values.
+ *       inputs: [ {id:'R', label:'Series resistor', unit:'Ω', hint:'nearest E24'},
+ *                 {id:'R2', label:'R2', unit:'kΩ', options:['4.7 kΩ', '10 kΩ']} ],
  *       hints: [ 'What voltage is across the resistor?', ... ],
  *       // Return one entry per criterion. `pass` decides; `why` is shown when
  *       // it fails, `note` when it passes.
@@ -78,12 +82,50 @@
         return isFinite(plain) ? plain : NaN;
     }
 
+    // The value typed into a box, in the unit that stands beside the box.
+    function readField(text, unit) {
+        if (!window.AD || !window.AD.answerReadings) return parseValue(text);
+        var found = window.AD.answerReadings(text, unit || '').filter(isFinite);
+        return found.length ? found[0] : NaN;
+    }
+
+    // Resistors are sold in these steps, times a power of ten.
+    var E24 = [10, 11, 12, 13, 15, 16, 18, 20, 22, 24, 27, 30, 33, 36, 39, 43, 47, 51, 56, 62, 68, 75, 82, 91];
+
+    /** Is a value in the E24 series, and which values of the series lie next to it? The unit does not matter. */
+    function e24(value) {
+        if (!(value > 0) || !isFinite(value)) return { ok: false, below: NaN, above: NaN };
+        var power = Math.floor(Math.log10(value)) - 1, list = [];
+        [power - 1, power, power + 1].forEach(function (p) {
+            E24.forEach(function (step) { list.push(Number(step + 'e' + p)); });
+        });
+        var slack = value * 1e-9;
+        return {
+            ok: list.some(function (x) { return Math.abs(x - value) <= slack; }),
+            below: Math.max.apply(null, list.filter(function (x) { return x <= value + slack; })),
+            above: Math.min.apply(null, list.filter(function (x) { return x >= value - slack; }))
+        };
+    }
+
+    /** A rounded number, with as many more digits as it takes to stand on the right side of its limit: 2.003 and not 2. */
+    function shown(value, limit, digits) {
+        var out;
+        do { out = Number(value.toPrecision(digits++)); } while ((out <= limit) !== (value <= limit) && digits < 16);
+        return out;
+    }
+
     function storageKey(id) { return 'design:' + id; }
 
     function loadState(id) {
         var saved = window.CourseStorage.readObject(storageKey(id));
         var state = { values: Object.create(null), passed: saved.passed === true,
-            solved: saved.solved === true };
+            solved: saved.solved === true, again: saved.again === true };
+        // Which readings a fault exercise has shown, and which causes were tried.
+        ['used', 'wrong'].forEach(function (key) {
+            if (Array.isArray(saved[key])) {
+                state[key] = saved[key].filter(function (x) { return typeof x === 'string'; });
+            }
+        });
         ['attempts', 'hintsUsed', 'probesUsed'].forEach(function (key) {
             state[key] = Number.isSafeInteger(saved[key]) && saved[key] >= 0 ? saved[key] : 0;
         });
@@ -148,12 +190,18 @@
             var saved = (st.values && st.values[f.id] != null) ? st.values[f.id] : '';
             return '<label class="db-field">' +
                    '<span class="db-field-label">' + f.label +
-                   (f.unit ? ' <span class="db-unit">(' + esc(f.unit) + ')</span>' : '') +
+                   (f.unit && !f.options ? ' <span class="db-unit">(' + esc(f.unit) + ')</span>' : '') +
                    '</span>' +
-                   '<input type="text" class="db-input" data-field="' + esc(f.id) + '" ' +
-                   'value="' + esc(saved) + '" ' +
-                   'placeholder="' + esc(f.placeholder || '') + '" ' +
-                   'autocomplete="off" spellcheck="false">' +
+                   (f.options
+                    ? '<select class="db-input db-select" data-field="' + esc(f.id) + '">' +
+                      '<option value="">Choose a value</option>' +
+                      f.options.map(function (value) {
+                          return '<option' + (value === saved ? ' selected' : '') + '>' + esc(value) + '</option>';
+                      }).join('') + '</select>'
+                    : '<input type="text" class="db-input" data-field="' + esc(f.id) + '" ' +
+                      'value="' + esc(saved) + '" ' +
+                      'placeholder="' + esc(f.placeholder || '') + '" ' +
+                      'autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">') +
                    (f.hint ? '<span class="db-field-hint">' + esc(f.hint) + '</span>' : '') +
                    '</label>';
         }).join('');
@@ -168,6 +216,7 @@
                 (st.passed ? '<span class="db-badge">Completed</span>' : '') +
             '</div>' +
             '<div class="db-brief">' + (o.brief || '') + '</div>' +
+            (o.figure ? '<div class="db-figure">' + o.figure + '</div>' : '') +
             (givenHtml ? '<div class="db-givens">' + givenHtml + '</div>' : '') +
             '<div class="db-fields">' + inputsHtml + '</div>' +
             '<div class="db-actions">' +
@@ -175,11 +224,12 @@
                 (nHints ? '<button type="button" class="db-hint">Ask for a hint' +
                           ' <span class="db-hint-count">(' + nHints + ')</span></button>' : '') +
                 '<button type="button" class="db-approach"' +
-                    (this.attempted ? '' : ' disabled title="Have a go first"') +
-                    '>How an engineer would approach it</button>' +
+                    (this.attempted ? '' : ' disabled') +
+                    '>How an engineer would approach it' +
+                    (this.attempted ? '' : '<span class="db-locked"> (after your first check)</span>') + '</button>' +
             '</div>' +
-            '<div class="db-hints"></div>' +
-            '<div class="db-results"></div>' +
+            '<div class="db-hints" aria-live="polite"></div>' +
+            '<div class="db-results" aria-live="polite"></div>' +
             '<div class="db-approach-body" hidden></div>';
 
         this.host.querySelector('.db-check')
@@ -192,21 +242,38 @@
             .addEventListener('click', function () { self.showApproach(); });
 
         // Enter in any field checks, the way a calculator would.
-        this.host.querySelectorAll('.db-input').forEach(function (el) {
+        this.host.querySelectorAll('input.db-input').forEach(function (el) {
             el.addEventListener('keydown', function (e) {
                 if (e.key === 'Enter') { e.preventDefault(); self.check(); }
             });
         });
 
+        // A result belongs to the values it was worked out from.
+        this.host.querySelectorAll('.db-input').forEach(function (el) {
+            el.addEventListener('input', function () { self.markStale(); });
+            el.addEventListener('change', function () { self.markStale(); });
+        });
+
         if (st.passed) this.check(true);
     };
 
+    DesignBriefWidget.prototype.markStale = function () {
+        if (!this.judged) return;
+        this.values();
+        var box = this.host.querySelector('.db-results'), note = box.querySelector('.db-stale');
+        var changed = JSON.stringify(this._raw) !== this.judged;
+        if (changed && !note) {
+            box.insertAdjacentHTML('afterbegin', '<div class="db-stale">You changed a value. The results below are for the old values. Check again.</div>');
+        } else if (!changed && note) note.remove();
+    };
+
     DesignBriefWidget.prototype.values = function () {
-        var v = {}, raw = {};
+        var v = {}, raw = {}, units = {};
+        (this.o.inputs || []).forEach(function (f) { units[f.id] = f.unit; });
         this.host.querySelectorAll('.db-input').forEach(function (el) {
             var k = el.getAttribute('data-field');
             raw[k] = el.value;
-            v[k] = parseValue(el.value);
+            v[k] = readField(el.value, units[k]);
         });
         this._raw = raw;
         return v;
@@ -227,7 +294,8 @@
 
         var btn = this.host.querySelector('.db-hint');
         var left = hints.length - this.hintsShown;
-        if (left <= 0) { btn.disabled = true; btn.textContent = 'No more hints'; }
+        // Not `disabled`: that would throw a keyboard reader back to the top of the page.
+        if (left <= 0) { btn.setAttribute('aria-disabled', 'true'); btn.textContent = 'No more hints'; }
         else btn.querySelector('.db-hint-count').textContent = '(' + left + ')';
     };
 
@@ -236,15 +304,18 @@
         var v = this.values();
         var box = this.host.querySelector('.db-results');
 
-        var missing = (o.inputs || []).filter(function (f) {
-            return !isFinite(v[f.id]);
+        // An empty box, an entry that is no number, or a part that cannot exist. Nothing is judged until every box holds a usable value.
+        var raw = this._raw, refused = [];
+        (o.inputs || []).forEach(function (f) {
+            var typed = String(raw[f.id] == null ? '' : raw[f.id]).trim(), say = '';
+            if (!typed) say = f.options ? 'choose a value.' : 'enter a value' + (f.unit ? ' in ' + esc(f.unit) : '') + '.';
+            else if (!isFinite(v[f.id])) say = 'this entry could not be read. Type a number, with a point for decimals.';
+            else if (v[f.id] <= 0) say = 'the value has to be larger than 0.';
+            if (say) refused.push('<li><strong>' + f.label + '</strong>: ' + say + '</li>');
         });
-        if (missing.length) {
-            box.innerHTML = '<div class="db-verdict db-incomplete">Fill in ' +
-                missing.map(function (f) { return '<strong>' + f.label + '</strong>'; })
-                       .join(', ') +
-                ' and check again. Values like <span class="mono">4k7</span>, ' +
-                '<span class="mono">4.7k</span> or <span class="mono">4700</span> all work.</div>';
+        if (refused.length) {
+            this.judged = null;
+            box.innerHTML = '<div class="db-verdict db-incomplete"><ul>' + refused.join('') + '</ul></div>';
             return;
         }
 
@@ -266,7 +337,7 @@
             this.state.values = this._raw;
             this.attempted = true;
             var ab = this.host.querySelector('.db-approach');
-            if (ab) { ab.disabled = false; ab.removeAttribute('title'); }
+            if (ab && ab.disabled) { ab.disabled = false; ab.textContent = 'How an engineer would approach it'; }
             if (passed && !this.state.passed) {
                 this.state.passed = true;
                 this.state.passedAt = new Date().toISOString().slice(0, 10);
@@ -295,14 +366,15 @@
         var nFail = results.filter(function (r) { return !r.pass; }).length;
         var verdict = passed
             ? '<div class="db-verdict db-pass"><strong>This design works.</strong> ' +
-              'All ' + results.length + ' criteria met' +
+              'It meets ' + (results.length === 1 ? 'the requirement' : results.length === 2 ? 'both requirements' :
+                  'all ' + results.length + ' requirements') +
               (this.state.attempts > 1 ? ' after ' + this.state.attempts + ' attempts' : '') +
-              '. Open the approach below and compare it with how you got there.</div>'
+              '. Open “How an engineer would approach it” and compare it with yours.</div>'
             : '<div class="db-verdict db-fail"><strong>' + nFail + ' of ' + results.length +
-              ' criteria not met.</strong> Each one below says what physically goes wrong. ' +
-              'Change what needs changing and check again.</div>';
+              ' requirements ' + (nFail === 1 ? 'is' : 'are') + ' not met.</strong> ' + (nFail === 1 ? 'The reason is' : 'The reasons are') + ' below. Change a value and check again.</div>';
 
         box.innerHTML = verdict + '<div class="db-crits">' + rows + '</div>';
+        this.judged = JSON.stringify(this._raw);
         this.host.classList.toggle('db-solved', passed);
     };
 
@@ -325,6 +397,8 @@
     };
 
     DesignBriefWidget.parseValue = parseValue;
+    DesignBriefWidget.e24 = e24;
+    DesignBriefWidget.shown = shown;
     DesignBriefWidget.completed = completedDesigns;
 
     window.DesignBriefWidget = DesignBriefWidget;
@@ -614,8 +688,17 @@
      *           { id:'fb', text:'The feedback divider is open', correct:true,
      *             why:'An open upper divider resistor makes the...' }
      *       ],
-     *       lesson: 'Optional closing paragraph.'
+     *       lesson: 'Optional closing paragraph.',
+     *
+     *       // All optional:
+     *       figure: ComponentModels.diagram({...}),
+     *       notes: 'after',     // a reading shows its value only; what it means comes with the answer
+     *       order: [ {probe:'vin', why:'...'} ]       // a good order, shown with the right answer
+     *       // and in a probe, healthy:'12.0 V' puts the value of a working circuit beside the reading
      *   });
+     *
+     * With notes:'after' the `why` of a wrong cause has to say what that cause WOULD give, and never what a test
+     * point shows. The reader sees it before taking every reading.
      */
     function FaultFindWidget(host, opts) {
         this.host = typeof host === 'string' ? document.getElementById(host) : host;
@@ -623,12 +706,34 @@
         this.o = opts || {};
         this.id = this.o.id || (this.host.id || 'fault');
         this.state = loadState('fault:' + this.id);
-        this.used = [];
         this.render();
     }
 
+    // Readings and causes are saved by name, so a lesson can put them in another order later.
+    function nameOf(item, i) { return item.id || String(i); }
+
+    function placesOf(list, names) {
+        return (names || []).map(function (name) {
+            return (list || []).findIndex(function (item, i) { return nameOf(item, i) === name; });
+        }).filter(function (i) { return i >= 0; });
+    }
+
+    function readings(n) { return (n || 'no') + ' reading' + (n === 1 ? '' : 's'); }
+
+    FaultFindWidget.prototype.save = function () {
+        var o = this.o;
+        this.state.used = this.used.map(function (i) { return nameOf(o.probes[i], i); });
+        this.state.wrong = this.wrong.map(function (i) { return nameOf(o.causes[i], i); });
+        saveState('fault:' + this.id, this.state);
+        this.host.querySelector('.ff-again').hidden = false;
+    };
+
     FaultFindWidget.prototype.render = function () {
         var o = this.o, self = this, st = this.state;
+        this.done = false;
+        this.last = null;
+        this.used = placesOf(o.probes, st.used);
+        this.wrong = placesOf(o.causes, st.wrong);
 
         var probeBtns = (o.probes || []).map(function (p, i) {
             return '<button type="button" class="ff-probe" data-probe="' + i + '">' +
@@ -646,22 +751,24 @@
             '<div class="ff-head">' +
                 '<span class="ff-tag">Find the fault</span>' +
                 '<h4 class="ff-title">' + esc(o.title || 'Something is wrong') + '</h4>' +
-                (st.solved ? '<span class="ff-badge">Diagnosed in ' +
-                             st.probesUsed + ' probe' + (st.probesUsed === 1 ? '' : 's') +
-                             '</span>' : '') +
+                (st.solved ? '<span class="ff-badge">Solved with ' + readings(st.probesUsed) + '</span>' : '') +
             '</div>' +
             '<div class="ff-symptom">' + (o.symptom || '') + '</div>' +
-            '<h5 class="ff-sub">Test points</h5>' +
-            '<p class="ff-lead">Each one costs you a measurement. Take as few as ' +
+            (o.figure ? '<div class="db-figure">' + o.figure + '</div>' : '') +
+            '<h5 class="ff-sub">What do you measure?</h5>' +
+            '<p class="ff-lead">Press a button to see the reading. Take as few readings as ' +
             'you can and still be sure.</p>' +
             '<div class="ff-probes">' + probeBtns + '</div>' +
-            '<div class="ff-readings"></div>' +
-            '<h5 class="ff-sub">Your diagnosis</h5>' +
+            '<div class="ff-readings" aria-live="polite"></div>' +
+            '<h5 class="ff-sub">What is the cause?</h5>' +
             '<div class="ff-causes">' + causeOpts + '</div>' +
             '<div class="ff-actions">' +
-                '<button type="button" class="ff-commit primary">Commit to this</button>' +
+                '<button type="button" class="ff-commit primary">Check my answer</button>' +
+                '<button type="button" class="ff-again"' +
+                    (this.used.length || this.wrong.length || (st.solved && !st.again) ? '' : ' hidden') +
+                    '>Start again</button>' +
             '</div>' +
-            '<div class="ff-verdict"></div>';
+            '<div class="ff-verdict" aria-live="polite"></div>';
 
         this.host.querySelectorAll('.ff-probe').forEach(function (b) {
             b.addEventListener('click', function () {
@@ -670,63 +777,129 @@
         });
         this.host.querySelector('.ff-commit')
             .addEventListener('click', function () { self.commit(); });
+        this.host.querySelector('.ff-again')
+            .addEventListener('click', function () { self.startAgain(); });
+
+        // What the reader did on an earlier visit.
+        this.used.forEach(function (i) { self.showReading(i); });
+        this.wrong.forEach(function (i) { self.markTried(i); });
+        if (st.solved && !st.again) {
+            var right = (o.causes || []).findIndex(function (c) { return c.correct; });
+            if (right >= 0) this.showVerdict(right);
+        }
     };
 
-    FaultFindWidget.prototype.takeReading = function (i, btn) {
+    FaultFindWidget.prototype.takeReading = function (i) {
         if (this.used.indexOf(i) !== -1) return;
+        // Once the answer is shown, every reading is on the page. A look at one more does not count.
+        if (this.done) {
+            if (!this.host.querySelector('.ff-probe[data-probe="' + i + '"]').classList.contains('ff-taken')) this.showReading(i);
+            return;
+        }
         this.used.push(i);
-        var p = this.o.probes[i];
-        btn.disabled = true;
+        this.showReading(i);
+        this.save();
+        // The text under a wrong answer covers the new reading too.
+        if (this.last != null) this.showVerdict(this.last);
+    };
+
+    FaultFindWidget.prototype.showReading = function (i) {
+        var p = this.o.probes[i], btn = this.host.querySelector('.ff-probe[data-probe="' + i + '"]');
+        // Not `disabled`: that would throw a keyboard reader back to the top of the page.
+        btn.setAttribute('aria-disabled', 'true');
         btn.classList.add('ff-taken');
         var d = document.createElement('div');
         d.className = 'ff-reading';
         d.innerHTML = '<span class="ff-reading-what">' + p.label + '</span>' +
                       '<span class="ff-reading-val">' + p.reading + '</span>' +
-                      (p.note ? '<div class="ff-reading-note">' + p.note + '</div>' : '');
+                      (p.healthy ? '<span class="ff-reading-healthy">working circuit: ' + p.healthy + '</span>' : '') +
+                      (p.note && this.o.notes !== 'after' ? '<div class="ff-reading-note">' + p.note + '</div>' : '');
         this.host.querySelector('.ff-readings').appendChild(d);
     };
 
+    FaultFindWidget.prototype.markTried = function (i) {
+        var radio = this.host.querySelector('.ff-cause input[value="' + i + '"]');
+        radio.checked = false;
+        radio.disabled = true;
+        radio.parentNode.classList.add('ff-tried');
+    };
+
+    // Clears the readings and the tries. The badge stays: the fault was found once.
+    FaultFindWidget.prototype.startAgain = function () {
+        this.state.used = [];
+        this.state.wrong = [];
+        this.state.again = true;
+        saveState('fault:' + this.id, this.state);
+        this.render();
+        this.host.querySelector('.ff-probe').focus();
+    };
+
     FaultFindWidget.prototype.commit = function () {
-        var o = this.o, self = this;
+        var o = this.o;
         var picked = this.host.querySelector('input[name="ff-' + this.id + '"]:checked');
         var box = this.host.querySelector('.ff-verdict');
 
         if (!picked) {
-            box.innerHTML = '<div class="ff-msg ff-none">Choose a diagnosis first. ' +
-                            'Guessing and committing is part of it &mdash; you will ' +
-                            'find out either way, and being wrong here is cheaper ' +
-                            'than being wrong on a bench.</div>';
+            box.innerHTML = '<div class="ff-msg ff-none">Choose a cause first.</div>';
             return;
         }
 
         var i = parseInt(picked.value, 10);
+        if (o.causes[i].correct) {
+            if (this.done) return;
+            // The badge shows the latest run, as the text below it does.
+            this.state.probesUsed = this.used.length;
+            if (!this.state.solved) {
+                this.state.solved = true;
+                this.state.at = new Date().toISOString().slice(0, 10);
+            }
+            this.state.again = false;
+        } else {
+            this.wrong.push(i);
+            this.markTried(i);
+        }
+        this.save();
+        this.showVerdict(i);
+    };
+
+    FaultFindWidget.prototype.showVerdict = function (i) {
+        var o = this.o, self = this;
+        var box = this.host.querySelector('.ff-verdict');
         var chosen = o.causes[i];
         var right = !!chosen.correct;
         var n = this.used.length;
+        this.done = right;
+        this.last = right ? null : i;
 
-        if (right && !this.state.solved) {
-            this.state.solved = true;
-            this.state.probesUsed = n;
-            this.state.at = new Date().toISOString().slice(0, 10);
-            saveState('fault:' + this.id, this.state);
-        }
-
-        // Show the probe count in the header straight away rather than waiting
-        // for the next page load, since it is the score the reader cares about.
-        if (right && !this.host.querySelector('.ff-badge')) {
-            var b = document.createElement('span');
-            b.className = 'ff-badge';
-            b.textContent = 'Diagnosed in ' + n + ' probe' + (n === 1 ? '' : 's');
-            this.host.querySelector('.ff-head').appendChild(b);
+        if (right) {
+            // The answer is on the page now, so there is nothing left to choose.
+            this.host.querySelectorAll('.ff-cause input').forEach(function (radio) {
+                radio.checked = Number(radio.value) === i;
+                radio.disabled = true;
+            });
+            this.host.querySelectorAll('.ff-cause')[i].classList.add('ff-found');
+            var b = this.host.querySelector('.ff-badge');
+            if (!b) {
+                b = document.createElement('span');
+                b.className = 'ff-badge';
+                this.host.querySelector('.ff-head').appendChild(b);
+            }
+            // Not n: a record of the first version holds the count, but no list of readings.
+            b.textContent = 'Solved with ' + readings(this.state.probesUsed);
         }
 
         // Every probe's meaning, taken or not: a lucky guess still has to see
         // the reasoning, and an unused probe is the more interesting lesson.
+        // While the search goes on, notes:'after' explains only what was taken.
+        var held = o.notes === 'after' && !right, unused = (o.probes || []).length - n;
+        // With the right answer, the readings of the good order are explained above the others.
+        var above = right ? placesOf(o.probes, (o.order || []).map(function (step) { return step.probe; })) : [];
         var rows = (o.probes || []).map(function (p, k) {
             var taken = self.used.indexOf(k) !== -1;
+            if (held && !taken || above.indexOf(k) !== -1) return '';
             return '<div class="ff-why-row' + (taken ? ' ff-was-taken' : '') + '">' +
                    '<span class="ff-why-mark">' + (taken ? '&#9679;' : '&#9675;') + '</span>' +
-                   '<div><strong>' + p.label + '</strong> &mdash; ' +
+                   '<div><strong>' + p.label + '</strong>: ' +
                    '<span class="mono">' + p.reading + '</span>' +
                    (p.note ? '<div class="ff-reading-note">' + p.note + '</div>' : '') +
                    '</div></div>';
@@ -734,19 +907,31 @@
 
         box.innerHTML =
             (right
-                ? '<div class="ff-msg ff-right"><strong>That is the fault.</strong> ' +
-                  'You found it in <strong>' + n + '</strong> probe' +
-                  (n === 1 ? '' : 's') +
-                  (n <= 2 ? ' &mdash; which is efficient. ' : '. ') +
-                  chosen.why + '</div>'
-                : '<div class="ff-msg ff-wrong"><strong>Not this one.</strong> ' +
-                  chosen.why + ' Look again at the readings below and try ' +
-                  'another.</div>') +
-            '<h5 class="ff-sub">What every test point was telling you</h5>' +
-            '<div class="ff-whys">' + rows + '</div>' +
+                ? '<div class="ff-msg ff-right"><strong>Right.</strong> ' + chosen.why + '</div>'
+                : '<div class="ff-msg ff-wrong"><strong>Not this one.</strong> ' + chosen.why +
+                  (held && !n ? ' You have not taken a reading yet. Take one and compare it with this.'
+                              : ' Compare that with your readings, then choose again.') + '</div>') +
+            (right ? this.orderHtml() : '') +
+            (rows ? '<h5 class="ff-sub">' + (held ? 'What your readings tell you' : above.length ? 'What the other readings tell you' : 'What each reading tells you') + '</h5>' +
+                    '<div class="ff-whys">' + rows + '</div>' : '') +
+            (held && n && unused ? '<p class="ff-lead">There ' + (unused === 1 ? 'is one reading' : 'are ' + unused + ' readings') + ' that you have not taken yet.</p>' : '') +
             (right && o.lesson ? '<div class="ff-lesson">' + o.lesson + '</div>' : '');
 
-        this.host.classList.toggle('ff-solved', right);
+        this.host.classList.toggle('ff-solved', right || this.state.solved);
+    };
+
+    // A good order of measurements, and how the reader's own number compares with it.
+    FaultFindWidget.prototype.orderHtml = function () {
+        var o = this.o, order = o.order || [], n = this.used.length;
+        if (!order.length) return '';
+        var count = ['', 'One reading is', 'Two readings are', 'Three readings are', 'Four readings are'][order.length] || order.length + ' readings are';
+        return '<h5 class="ff-sub">' + count + ' enough, if ' + (order.length === 1 ? 'it is the right one' : 'they are the right ones') + '</h5>' +
+            '<p class="ff-lead">You took ' + readings(n) + '.' +
+            (n < order.length ? ' That cannot rule out every other cause.' : '') + '</p>' +
+            '<ol class="ff-order">' + order.map(function (step) {
+                var p = o.probes[placesOf(o.probes, [step.probe])[0]];
+                return '<li><strong>' + p.label + '</strong>: <span class="mono">' + p.reading + '</span>. ' + step.why + '</li>';
+            }).join('') + '</ol>';
     };
 
     FaultFindWidget.completed = function () {

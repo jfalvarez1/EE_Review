@@ -160,7 +160,7 @@ for (const [title, input, output, gain, unit, zin, zout] of [
 }
 // Labels inside, apart, clear of wires and readable on a phone.
 const pictures = drawn.filter(d => /op-amp|amplifier \(|pull-down|What the sensor/.test(d.spec.title));
-assert.strictEqual(pictures.length, 9, `${pictures.length} pictures were measured`);
+assert.strictEqual(pictures.length, 10, `${pictures.length} pictures were measured`);
 const wrong = pictures.flatMap(d => faults(d.svg).map(f => `${d.spec.title}: ${f}`));
 assert.deepStrictEqual(wrong, []);
 // On the page, schematic-normalize.js repaints ink that would be unreadable. A

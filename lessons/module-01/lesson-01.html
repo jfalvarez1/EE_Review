@@ -9,6 +9,7 @@
         device, and as the one you can buy.</p>
 
         <div id="ia-opening"></div>
+        <div id="ia-inside"></div>
 
         <p>Four numbers describe any amplifier, whatever is inside it: <strong>gain</strong>,
         <strong>input impedance</strong> (how much the input resists a signal, in ohms), <strong>output impedance</strong> and
@@ -199,7 +200,8 @@
                 reads 0.909&nbsp;V, because the resistor has not changed.</li>
             <li><strong>A bigger resistor does.</strong> An OPA1656 reads 0.999&nbsp;V with
                 100&nbsp;M&Omega;.</li>
-            <li><strong>The part matters for its bias current.</strong> In the circuit above, the
+            <li><strong>The part matters for its bias current</strong>, a tiny steady current at each
+                input of a real op-amp. In the circuit above, the
                 LM358B's 10&nbsp;nA adds about 8&nbsp;mV at the output. With a 100&nbsp;M&Omega;
                 pull-down and the sensor unplugged, it lifts the input to about 1&nbsp;V, so the
                 pull-down no longer works. The OPA1656's 10&nbsp;pA makes 1&nbsp;mV.</li>
@@ -311,6 +313,11 @@
                 deliver 0.909<sup>4</sup> = 68% &mdash; and the error compounds silently because
                 every stage looks fine on its own.</li>
         </ul>
+    </div>
+
+    <div class="card">
+        <h3>Which pull-down meets both limits?</h3>
+        <div id="ia-pulldown"></div>
     </div>
 
     <div class="card">
@@ -618,7 +625,7 @@
     // The op-amp three ways. The triangle in the second and third picture is the
     // edge of the device; everything inside it is the model, not parts you can touch.
     GridArt.panels('ia-opening', [
-        { title: 'The symbol', text: 'Two inputs and one output. It amplifies the <b>difference</b> between the inputs: v<sub>out</sub> = A(v<sup>+</sup> &minus; v<sup>&minus;</sup>). Most schematics leave the supply pins out.', svg: ComponentModels.diagram({
+        { title: 'The symbol', text: 'Two inputs and one output. It amplifies the <b>difference</b> between the inputs: v<sub>out</sub> = A(v<sup>+</sup> &minus; v<sup>&minus;</sup>). A is the <b>gain</b>. It says how many times larger the output is than the difference. The + and &minus; do not tell you which input is at the higher voltage. They tell you the direction: the output rises when v<sup>+</sup> rises, and falls when v<sup>&minus;</sup> rises. Most schematics leave the supply pins out.', svg: ComponentModels.diagram({
             width: 360, height: 270, title: 'The op-amp symbol: inverting and non-inverting inputs on the left, output on the right, supplies above and below',
             parts: [
                 { key: 'opamp', x: 180, y: 135, scale: 3 },
@@ -636,7 +643,9 @@
                 { x: 168, y: 30, text: 'positive supply', size: 12, anchor: 'start' }, { x: 168, y: 249, text: 'negative supply', size: 12, anchor: 'start' }
             ]
         }) },
-        { title: 'Inside a perfect one', text: 'No current enters either input. The output holds its voltage whatever you connect to it. The gain A has no limit, and it works equally well at every frequency (unlimited bandwidth). The diamond is a <b>controlled source</b>: its output is set by another voltage in the circuit, here A(v<sup>+</sup> &minus; v<sup>&minus;</sup>). The small open circles are input ends that connect to nothing.', svg: ComponentModels.diagram({
+    ]);
+    GridArt.panels('ia-inside', [
+        { title: 'Inside a perfect op-amp', text: 'Z<sub>in</sub> is the input impedance and Z<sub>out</sub> the output impedance. Here you can read both as resistances. No current enters either input. The output holds its voltage whatever you connect to it. The gain A has no limit, and it works equally well at every frequency (unlimited bandwidth). The diamond is a <b>controlled source</b>: its output is set by another voltage in the circuit, here A(v<sup>+</sup> &minus; v<sup>&minus;</sup>). The small open circles are input ends that connect to nothing.', svg: ComponentModels.diagram({
             width: 360, height: 270, title: 'Inside a perfect op-amp: both inputs end open, and a controlled source drives the output directly',
             outlines: [[[50, 5], [50, 265], [327, 135]]],
             parts: [
@@ -656,7 +665,7 @@
                 { x: 343, y: 117, text: 'vout', size: 14, weight: 'bold', color: '#fbbf24' }
             ]
         }) },
-        { title: 'Inside a real one', text: 'Z<sub>in</sub> is large, but it lets some current through. Z<sub>out</sub> is small, but the output still sags under load. A is large, but not endless. Each input also has a much larger path to ground, used in section 4.', svg: ComponentModels.diagram({
+        { title: 'Inside a real op-amp', text: 'Some current flows through Z<sub>in</sub>, although it is large. The output sags under load, because Z<sub>out</sub> is not zero. The gain A has a limit. Each input also has a path to ground with a much larger impedance, used in section 4.', svg: ComponentModels.diagram({
             width: 360, height: 270, title: 'Inside a real op-amp: an impedance Zin joins the two inputs, and an impedance Zout stands between the source and the output',
             outlines: [[[50, 5], [50, 265], [327, 135]]],
             parts: [
@@ -677,7 +686,78 @@
                 { x: 343, y: 117, text: 'vout', size: 14, weight: 'bold', color: '#fbbf24' }
             ]
         }) }
-    ], { min: 290 });
+    ], { cols: 2, min: 360 });
+
+    // The design task: a value between two limits. Loading sets the lower one, bias current the upper one.
+    (function () {
+        const RS = 0.047, IMAX = 35, LOSS = 2, FLOAT = 150;     // MΩ, nA, %, mV
+        const ohms = r => r < 1 ? +(r * 1000).toPrecision(4) + ' kΩ' : +r.toPrecision(4) + ' MΩ';
+        new DesignBriefWidget('ia-pulldown', {
+            id: 'm01l01-pulldown',
+            title: 'A pull-down for a 47\u00a0kΩ sensor',
+            brief: 'A sensor with a source resistance of 47\u00a0kΩ drives an LM358B. The wire from the output to the − input gives a gain of 1: the output has the same voltage as the + input. Lesson 1-2 shows why. Choose the pull-down resistor.' +
+                '<br><br>While the sensor is connected, the pull-down must not load it too much. When the sensor is unplugged, the pull-down has to hold the input near 0\u00a0V. ' +
+                'But the bias current still flows at the + input, and all of it then goes through the pull-down.' +
+                '<br><br>Resistors are sold in fixed steps. A common set of steps is called <strong>E24</strong>: 10, 11, 12, 13, 15, 16, 18, 20, 22, 24, 27, 30, 33, 36, 39, 43, 47, 51, 56, 62, 68, 75, 82 and 91, ' +
+                'and the same numbers times 10, 100, 1,000 and so on. So E24 has 2.2\u00a0MΩ and 2.4\u00a0MΩ, but not 2.3\u00a0MΩ.',
+            figure: ComponentModels.diagram({
+                width: 335, height: 205, title: 'A sensor with a source resistance of 47 kilohms drives the plus input of an op-amp. A pull-down resistor of unknown value goes from that input to ground. The output of the op-amp is connected to its minus input, so the gain is 1.',
+                parts: [
+                    { key: 'vsource', x: 30, y: 135 },
+                    { key: 'ground', name: 'g-vs', x: 30, y: 180 },
+                    { key: 'resistor', name: 'Rs', x: 80, y: 95 },
+                    { key: 'resistor', name: 'Rpd', x: 130, y: 135, rotate: 90 },
+                    { key: 'ground', name: 'g-pd', x: 130, y: 180 },
+                    { key: 'opamp', x: 220, y: 75, scale: 2 },
+                    { key: 'port', name: 'vout', x: 315, y: 75 }
+                ],
+                wires: [
+                    [[30, 110], [30, 95], [55, 95]], [[30, 160], [30, 170]], [[105, 95], [150, 95]],
+                    [[130, 95], [130, 110]], [[130, 160], [130, 170]],
+                    [[290, 75], [300, 75]], [[295, 75], [295, 10], [150, 10], [150, 55]]
+                ],
+                dots: [[130, 95], [295, 75]],
+                texts: [
+                    { x: 52, y: 139, text: 'sensor', size: 13, anchor: 'start' }, { x: 80, y: 79, text: '47\u00a0kΩ', size: 13, color: '#e6edf3' },
+                    { x: 146, y: 139, text: 'pull-down = ?', size: 13, anchor: 'start', weight: 'bold', color: '#fbbf24' }
+                ]
+            }),
+            given: [
+                { label: 'Bias current of the LM358B', value: '10 nA typical, 35 nA at most' },
+                { label: 'Signal lost to loading', value: LOSS + '% or less' },
+                { label: 'Input with the sensor unplugged', value: FLOAT + ' mV or less' },
+                { label: 'Pull-down', value: 'an E24 value' }
+            ],
+            inputs: [ { id: 'R', label: 'Pull-down resistor', unit: 'MΩ', hint: 'for example 1.5' } ],
+            hints: [
+                'Loading sets the smallest value, and the unplugged input sets the largest. Work out both.',
+                'Start with the loading. The sensor and the pull-down form the divider from section 2. The share that is lost is R<sub>s</sub> ÷ (R<sub>s</sub> + R).',
+                'Then work out the unplugged input. All of the bias current flows through the pull-down, so the voltage is the current times R. Nanoamperes times megohms give millivolts. Use the largest current in the data sheet, because the part you buy may have it.'
+            ],
+            check: function (v) {
+                const loss = 100 * RS / (RS + v.R), high = IMAX * v.R, near = DesignBriefWidget.e24(v.R);
+                const share = DesignBriefWidget.shown(loss, LOSS, 2) + '%', volts = DesignBriefWidget.shown(high, FLOAT, 3) + ' mV', typical = 10 * v.R;
+                return [
+                    { name: 'Signal lost to loading', pass: loss <= LOSS, got: share, want: LOSS + '% or less',
+                      why: '47\u00a0kΩ ÷ (47\u00a0kΩ + ' + ohms(v.R) + ') = ' + share + '. The pull-down has to be larger.' },
+                    { name: 'Input with the sensor unplugged', pass: high <= FLOAT, got: volts, want: FLOAT + ' mV or less',
+                      why: IMAX + ' nA × ' + ohms(v.R) + ' = ' + volts + '. ' + (typical <= FLOAT
+                          ? 'The typical 10\u00a0nA would give only ' + +typical.toPrecision(3) + ' mV, but the design has to work with the worst part you can buy.'
+                          : 'Even the typical 10\u00a0nA would give ' + +typical.toPrecision(3) + ' mV.'),
+                      note: loss > LOSS ? '' : 'With the sensor connected, nearly all of the bias current flows through the 47\u00a0kΩ. That adds an error of only about ' + (IMAX * RS * v.R / (RS + v.R)).toFixed(1) + ' mV.' },
+                    { name: 'An E24 value', pass: near.ok, got: ohms(v.R), want: 'an E24 value',
+                      why: 'The nearest E24 values are ' + ohms(near.below) + ' and ' + ohms(near.above) + '.' }
+                ];
+            },
+            approach: [
+                { step: 'Find the smallest value.', detail: 'If 2% is lost, 47\u00a0kΩ is 2% of the total. The total is then 47\u00a0kΩ ÷ 0.02 = 2.35\u00a0MΩ, and 2.35\u00a0MΩ − 47\u00a0kΩ leaves 2.303\u00a0MΩ for the pull-down.' },
+                { step: 'Find the largest value.', detail: '150\u00a0mV ÷ 35\u00a0nA = 4.29\u00a0MΩ. With the typical 10\u00a0nA you would allow 15\u00a0MΩ, and some boards would fail.' },
+                { step: 'Choose a standard value between the two.', detail: '3.3\u00a0MΩ is near the middle. It loses 47\u00a0kΩ ÷ 3.347\u00a0MΩ = 1.4%, and the unplugged input rises to 35\u00a0nA × 3.3\u00a0MΩ = 116\u00a0mV.' },
+                { step: 'Check the temperature.', detail: 'The limit of 35\u00a0nA is for 25 °C. From −40 °C to 85 °C the data sheet allows 50\u00a0nA. If your circuit has to work in that range, the largest value falls to 150\u00a0mV ÷ 50\u00a0nA = 3\u00a0MΩ, and you would choose 2.7\u00a0MΩ. A 3\u00a0MΩ resistor would leave no margin.' }
+            ],
+            solution: '3.3\u00a0MΩ. With ±1% resistors, every E24 value from 2.4\u00a0MΩ to 3.9\u00a0MΩ meets the requirements at 25 °C.'
+        });
+    })();
 
     // The worked example: what was built, and what that looks like from the sensor.
     GridArt.panels('ia-example', [
@@ -703,11 +783,11 @@
             ],
             dots: [[170, 140], [205, 60], [375, 120]],
             texts: [
-                { x: 63, y: 172, text: 'sensor', size: 13, anchor: 'start' }, { x: 63, y: 189, text: '100 mV', size: 13, anchor: 'start', color: '#e6edf3' },
-                { x: 100, y: 124, text: '100 kΩ', size: 13, color: '#e6edf3' },
-                { x: 184, y: 177, text: '1 MΩ', size: 13, anchor: 'start', weight: 'bold', color: '#fbbf24' }, { x: 184, y: 194, text: 'pull-down', size: 13, anchor: 'start' },
-                { x: 290, y: 25, text: '90 kΩ', size: 13, color: '#e6edf3' }, { x: 150, y: 45, text: '10 kΩ', size: 13, color: '#e6edf3' },
-                { x: 400, y: 146, text: '0.909 V', size: 13, weight: 'bold', color: '#fbbf24' }
+                { x: 63, y: 172, text: 'sensor', size: 14, anchor: 'start' }, { x: 63, y: 189, text: '100 mV', size: 14, anchor: 'start', color: '#e6edf3' },
+                { x: 100, y: 124, text: '100 kΩ', size: 14, color: '#e6edf3' },
+                { x: 184, y: 177, text: '1 MΩ', size: 14, anchor: 'start', weight: 'bold', color: '#fbbf24' }, { x: 184, y: 194, text: 'pull-down', size: 14, anchor: 'start' },
+                { x: 290, y: 25, text: '90 kΩ', size: 14, color: '#e6edf3' }, { x: 150, y: 45, text: '10 kΩ', size: 14, color: '#e6edf3' },
+                { x: 400, y: 146, text: '0.909 V', size: 14, weight: 'bold', color: '#fbbf24' }
             ]
         }) },
         { title: 'What the sensor is connected to', text: 'A divider. The op-amp on its own is billions of ohms, so the pull-down does all the loading.', svg: ComponentModels.diagram({
@@ -727,14 +807,14 @@
             ],
             dots: [[220, 90]],
             texts: [
-                { x: 83, y: 148, text: 'sensor', size: 13, anchor: 'start' }, { x: 83, y: 165, text: '100 mV', size: 13, anchor: 'start', color: '#e6edf3' },
-                { x: 140, y: 74, text: '100 kΩ', size: 13, color: '#e6edf3' },
-                { x: 220, y: 74, text: '90.9 mV', size: 13, weight: 'bold', color: '#fbbf24' },
-                { x: 235, y: 147, text: '1 MΩ', size: 13, anchor: 'start', weight: 'bold', color: '#fbbf24' }, { x: 235, y: 164, text: 'pull-down', size: 13, anchor: 'start' },
-                { x: 345, y: 147, text: '4 GΩ', size: 13, anchor: 'start', color: '#e6edf3' }, { x: 345, y: 164, text: 'op-amp', size: 13, anchor: 'start' }
+                { x: 83, y: 148, text: 'sensor', size: 14, anchor: 'start' }, { x: 83, y: 165, text: '100 mV', size: 14, anchor: 'start', color: '#e6edf3' },
+                { x: 140, y: 74, text: '100 kΩ', size: 14, color: '#e6edf3' },
+                { x: 220, y: 74, text: '90.9 mV', size: 14, weight: 'bold', color: '#fbbf24' },
+                { x: 235, y: 147, text: '1 MΩ', size: 14, anchor: 'start', weight: 'bold', color: '#fbbf24' }, { x: 235, y: 164, text: 'pull-down', size: 14, anchor: 'start' },
+                { x: 345, y: 147, text: '4 GΩ', size: 14, anchor: 'start', color: '#e6edf3' }, { x: 345, y: 164, text: 'op-amp', size: 14, anchor: 'start' }
             ]
         }) }
-    ], { cols: 2, min: 300 });
+    ], { cols: 2, min: 360 });
 
     // The four kinds. A voltage is sensed with nothing connected, a current is sensed
     // by letting all of it through; the diamond is a source that follows the input.

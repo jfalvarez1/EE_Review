@@ -589,6 +589,10 @@ function createLessonContext(html) {
   const adCode = fs.readFileSync(adPath, 'utf8');
   new vm.Script(adCode, { filename: adPath }).runInContext(context);
 
+  // Design tasks and fault exercises: a lesson script that uses one stops here without it.
+  const briefPath = path.join(process.cwd(), 'assets', 'design-brief.js');
+  new vm.Script(fs.readFileSync(briefPath, 'utf8'), { filename: briefPath }).runInContext(context);
+
   const widgetsPath = path.join(process.cwd(), 'assets', 'widgets.js');
   if (fs.existsSync(widgetsPath)) {
     const widgetsCode = fs.readFileSync(widgetsPath, 'utf8');
