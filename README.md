@@ -10,10 +10,11 @@ There is nothing to install and no account to make. It works on a phone too.
 
 ## What is in it
 
-32 modules and 501 lessons. The lessons use drawn circuits and examples worked through with numbers. Many add a calculator, practice questions or a lab.
+33 modules and 504 lessons. The lessons use drawn circuits and examples worked through with numbers. Many add a calculator, practice questions or a lab.
 
 | Subject | Modules |
 | --- | --- |
+| First circuits, for readers who have never taken a circuits course | 33 |
 | Analog electronics: op-amps, feedback, transistors, oscillators | 1 to 12, 28 |
 | Power electronics, power supplies and batteries | 13 to 15 |
 | Audio, data converters and sensors | 16 to 18 |
@@ -25,7 +26,7 @@ There is nothing to install and no account to make. It works on a phone too.
 
 It also has:
 
-- **[A learning path](https://jfalvarez1.github.io/EE_Review/#path)** of 59 steps in four semesters. It starts with the ideal amplifier.
+- **[A learning path](https://jfalvarez1.github.io/EE_Review/#path)** of 59 steps in four semesters. It starts with the ideal amplifier. If you have never taken a circuits course, read module 33 first.
 - **[Exam prep](https://jfalvarez1.github.io/EE_Review/#study/fe)** for the FE (Fundamentals of Engineering) exam in Electrical and Computer, with study maps for the PE (Professional Engineer) exams.
 - **[Interview practice](https://jfalvarez1.github.io/EE_Review/#study/interviews)** by topic, with model answers and follow-up questions.
 - **[Career paths](https://jfalvarez1.github.io/EE_Review/#study/paths)** that connect jobs to the lessons they need, and a **[project](https://jfalvarez1.github.io/EE_Review/#study/projects)** for each one.

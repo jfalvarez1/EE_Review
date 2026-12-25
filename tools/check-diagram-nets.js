@@ -420,7 +420,8 @@ function checkDrawings(file, specs) {
             // Passive terminals and opposite op-amp inputs must belong to
             // distinct nets. Output-to-minus feedback is valid for a follower.
             const bipolar = part.key === 'npn' || part.key === 'pnp';
-            if (!bipolar && !['resistor','capacitor','inductor','diode','opamp'].includes(part.key)) continue;
+            if (!bipolar && !['resistor','capacitor','inductor','diode','opamp','battery','lamp','vsource','acsource','isource',
+                'capacitor_pol','zener','schottky','led','tvs','fuse','motor','crystal'].includes(part.key)) continue;
             const roots = pins.map(pin => uf.find(key(pin.x,pin.y)));
             // A collector-base tie makes a diode. An emitter shunt defeats the stage.
             const pairs = bipolar ? [['emitter','base'],['emitter','collector']] :
@@ -480,7 +481,11 @@ function checkDrawings(file, specs) {
             });
             const chipEnds = new Set([...roots].filter(r => wires.some(w => [w[0], w[w.length - 1]].some(e =>
                 onOutline(e[0], e[1]) && uf.find(key(e[0], e[1])) === r))));
-            if (others.size === 0 && !(roots.size > 1 && chipEnds.size === roots.size)) {
+            // One part alone, with every end led to a terminal marked open: a battery on the table.
+            const allOpen = parts.length === 1 && !blocks.length && roots.size === pins.length && wires.length === pins.length &&
+                [...roots].every(r => (d.opens || []).some(o => wires.some(w => [w[0], w[w.length - 1]].some(e =>
+                    e[0] === o[0] && e[1] === o[1] && uf.find(key(e[0], e[1])) === r))));
+            if (others.size === 0 && !allOpen && !(roots.size > 1 && chipEnds.size === roots.size)) {
                 findings.push({
                     tag, kind: 'ISOLATED PART',
                     msg: (p.label || p.key) + ' at (' + p.x + ',' + p.y +
@@ -533,7 +538,7 @@ function checkDrawings(file, specs) {
 
 // ---------------------------------------------------------------- main
 
-module.exports = { checkFile, checkDrawings };
+module.exports = { checkFile, checkDrawings, pinsOf };
 if (require.main === module) main();
 function main() {
     let files = process.argv.slice(2).filter(a => !a.startsWith('-'));

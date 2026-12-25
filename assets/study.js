@@ -1440,7 +1440,7 @@ function home(){
  const switcher=modes("browse-",["Subjects · 18","Career paths · "+countRoles],state.browse,"etabs mobile-browse");
  const subjects='<section class="dest subjects" data-shown="'+(state.browse===0)+'"><div class="erow eapart"><h2>Subjects</h2>'+go("courses","All 18 subjects")+'</div><div class="fields">'+[1,6,2,5,12,8].map(tile).join("")+'</div></section>';
  const careers='<section class="dest careers" data-shown="'+(state.browse===1)+'"><div class="erow eapart"><h2>Career paths</h2>'+go("paths","All "+countRoles+" paths")+'</div><div class="erow">'+go("axis-0","By discipline")+go("axis-1","By industry")+'</div>'+pickRoles()+compareLink()+'</section>';
- return intro+'<a class="ordered" href="#path">Follow the learning path '+ico("link")+'</a>'+switcher+subjects+careers;
+ return intro+'<a class="ordered" href="#module-33/lesson-1">Never taken a circuits course? Read First Circuits first '+ico("link")+'</a><a class="ordered" href="#path">Follow the learning path '+ico("link")+'</a>'+switcher+subjects+careers;
 }
 function directory(){
  return trail("","","Subjects")+title("All subjects")+'<p>Find a starting point, check the prerequisites and see what to study next.</p>'+

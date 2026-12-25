@@ -65,7 +65,7 @@
     'use strict';
 
     const KINDS = {
-        predict:  { label: 'Predict first', hint: 'Commit before you look.' },
+        predict:  { label: 'Predict first', hint: 'Pick an answer to see the reason.' },
         choose:   { label: 'Check yourself', hint: '' },
         diagnose: { label: 'Diagnose it',    hint: 'Something here does not work.' },
         design:   { label: 'Design choice',  hint: 'More than one could work. One is best.' },
@@ -231,8 +231,7 @@
                 li.classList.add('is-picked');
                 el.classList.add('cp-done');
                 settle(correct, correct ? '' :
-                    'Read the explanation under your choice, then under the right one — the ' +
-                    'gap between them is the thing worth keeping.');
+                    'Compare the reason under your choice with the reason under the right one.');
             };
 
             li.addEventListener('click', pick);

@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 32 Modules, 501 Lessons, in teaching order.
+ * 33 Modules, 504 Lessons, in teaching order.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -3264,6 +3264,31 @@ const CURRICULUM = {
                     title: 'Why does a counter lose counts when an interrupt writes to it too?',
                     description: 'Find how often a shared counter loses a count, and close the gap with a short critical section',
                     topics: ['Lost update', 'Torn read', 'volatile', 'Critical section', 'Mutex and deadlock']
+                }
+            ]
+        },
+        {
+            id: 33,
+            title: 'First Circuits',
+            description: 'Current, voltage and resistance from the start, for readers who have never taken a circuits course',
+            lessons: [
+                {
+                    id: 1,
+                    title: 'What moves in a circuit, and is any of it used up?',
+                    description: 'Find out what current is, and compare it before and after a lamp',
+                    topics: ['Charge', 'Current', 'Closed loop', 'Conventional current']
+                },
+                {
+                    id: 2,
+                    title: 'What does 9 V on a battery mean?',
+                    description: 'See voltage as energy for each coulomb, and find what a lamp uses up',
+                    topics: ['Voltage', 'Energy', 'Power', 'Voltmeter']
+                },
+                {
+                    id: 3,
+                    title: 'What decides how much current flows?',
+                    description: 'Change a resistor and a battery, and find the current with Ohm’s law',
+                    topics: ['Resistance', 'Ohm’s law', 'Milliamperes and kilohms']
                 }
             ]
         }

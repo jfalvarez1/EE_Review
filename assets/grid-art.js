@@ -415,9 +415,10 @@
         capacitor: ['Capacitor', 'Stores energy in an electric field and opposes changes in voltage.']
     };
 
-    function symbolGuide(keys, junctions) {
+    // words: a lesson can describe a symbol in its own terms, { battery: ['Battery', '…'] }.
+    function symbolGuide(keys, junctions, words = {}) {
         const entries = keys.map(k => {
-            const [name, job] = meanings[k] || [root.ComponentModels.get(k).name, root.ComponentModels.get(k).study.what];
+            const [name, job] = words[k] || meanings[k] || [root.ComponentModels.get(k).name, root.ComponentModels.get(k).study.what];
             const icon = root.ComponentModels.symbolSVG(k, {width:64,height:64,padding:k==='port'?10:5,color:INK.wire});
             return {k, name, job, icon};
         });

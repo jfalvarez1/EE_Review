@@ -3,7 +3,7 @@
 
 // Inject bad circuits into the same parser and pin checker used by the audit.
 const assert = require('assert');
-const { checkFile } = require('./check-diagram-nets');
+const { checkFile, pinsOf } = require('./check-diagram-nets');
 const { unexpected } = require('./check-schematic-format');
 assert.deepStrictEqual(unexpected(['a','a'],[{id:'a'}]),[]);
 assert.deepStrictEqual(unexpected(['a','b'],[{id:'b'},{id:'c'}]),[{id:'c'}]);
@@ -75,6 +75,28 @@ test(chip);
 test({...chip,wires:chip.wires.slice(0,1)},'ISOLATED PART');
 test({...chip,wires:[[[150,75],[100,75]],chip.wires[1]]},'ISOLATED PART');
 test({...chip,blocks:[]},'ISOLATED PART');
+// A battery on the table: one part alone, and both its ends led to terminals that are marked open.
+const alone = {
+    parts: [{key:'battery',x:100,y:95}],
+    wires: [[[100,70],[100,45],[170,45]],[[100,120],[100,145],[170,145]]],
+    opens: [[170,45],[170,145]]
+};
+test(alone);
+test({...alone,opens:alone.opens.slice(0,1)},'ISOLATED PART');
+test({...alone,opens:[]},'ISOLATED PART');
+test({...alone,opens:[[170,45],[174,145]]},'ISOLATED PART');
+test({...alone,parts:[...alone.parts,{key:'lamp',x:250,y:95}]},'ISOLATED PART');
+test({...alone,wires:[...alone.wires,[[170,45],[170,145]]]},'ISOLATED PART');
+test({...alone,wires:[...alone.wires,[[200,45],[200,145]]],opens:[...alone.opens,[200,45],[200,145]]},'ISOLATED PART');
+// Two equal parts side by side, joined at both ends. A wire straight across one of them takes it out of the circuit.
+for (const key of ['battery','lamp','vsource','acsource','isource','capacitor_pol','zener','schottky','led','tvs','fuse','motor','crystal']) {
+    const first = {key,x:200,y:200}, ends = pinsOf(first).map(p => [p.x,p.y]);
+    assert.strictEqual(ends.length, 2, key);
+    const flat = ends[0][1] === ends[1][1], move = ([x,y]) => flat ? [x,y+100] : [x+100,y], [x,y] = move([200,200]);
+    const pair = {parts:[first,{key,x,y}],wires:ends.map(e => [e,move(e)])};
+    test(pair);
+    test({...pair,wires:[...pair.wires,ends]},'SHORT');
+}
 // A block diagram needs no symbols, but every block needs a name, a place and a size.
 const chain = {parts:[],blocks:[{x:60,y:50,w:80,h:40,label:'A'},{x:200,y:50,w:80,h:40,label:'B'}],wires:[[[100,50],[160,50]]]};
 test(chain);
