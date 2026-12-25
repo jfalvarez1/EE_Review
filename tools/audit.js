@@ -72,6 +72,7 @@ const GATING = [
     ['test-astra-module-00.js', 'FE topic ranges, worked answers and study links to the live curriculum'],
     ['test-astra-module-31.js', 'Engineering Mathematics labs, all slider combinations and practice widgets'],
     ['test-astra-module-32.js', 'Digital Design labs, all slider combinations and practice widgets'],
+    ['circuit-response.js', 'the solver behind the design and fault exercises agrees with known formulas over frequency and time'],
     ['test-design-faults.js', 'Design tasks tried with every value and fault exercises solved for every cause, then each of their numbers changed once'],
     ['test-module-33.js', 'First Circuits: every printed sum, the list of values each lesson uses, every drawing solved from its labels, every question, and three labs at each setting'],
     ['test-engineering-labs.js', 'digital control, channel capacity, motor starting, hazardous areas, code sizing and field test labs at every setting'],

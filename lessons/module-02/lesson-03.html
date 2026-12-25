@@ -11,7 +11,7 @@
                 <div class="v">Number of poles = rolloff rate (6n dB/octave)</div>
             </div>
             <div class="box">
-                <div class="k">Cutoff Frequency</div>
+                <div class="k">Cutoff of One RC Section</div>
                 <div class="v mono">f<sub>c</sub> = 1/(2πRC)</div>
             </div>
         </div>
@@ -54,6 +54,7 @@
         <div class="canvas-wrap">
             <canvas id="filt-canvas" width="980" height="320"></canvas>
         </div>
+        <p class="fig-note">One box is half a decade wide and 10&nbsp;dB high. The white dashed line is at −3&nbsp;dB, and the orange one is at the cutoff frequency.</p>
 
         <div class="kv">
             <div class="box">
@@ -125,7 +126,7 @@
         <p>The Sallen-Key is the most common 2-pole active filter topology:</p>
 
         <div id="sallenkey-schematic" style="display: flex; justify-content: center; margin: 1rem 0;"></div>
-        <p class="fig-note">C1 feeds the output back to n1, the point between R1 and R2. C2 runs from n2 to ground. U1 copies n2 to the output.</p>
+        <p class="fig-note">C1 feeds the output back to n1 (node 1), the point between R1 and R2. C2 runs from n2 (node 2), the + input of the op-amp, to ground. U1 copies n2 to the output.</p>
 
         <div class="kv">
             <div class="box">
@@ -138,7 +139,6 @@
             </div>
         </div>
 
-        <p>C1 is the feedback capacitor. It runs from the output to node 1, the middle point between R1 and R2. C2 runs from node 2, the op-amp's + input, to ground.</p>
         <details class="qa"><summary>Where do these two formulas come from?</summary>
             <ol>
                 <li>Here \(s = j2\pi f\) stands for frequency. A capacitor's current is \(sC\) times the voltage across it.</li>
@@ -161,7 +161,7 @@
         </details>
 
         <div class="warn">
-            <strong>Sensitivity Warning:</strong> Sallen-Key filters are sensitive to component tolerances. Use 1% resistors minimum. 5% components can cause significant deviation from target response.
+            <strong>Tolerances.</strong> With unity gain, Q depends mainly on C1/C2. Parts that are 5% off move Q by about 5% and f<sub>0</sub> by up to 11%. Use 1% resistors and check the capacitor tolerance as well. In some Sallen-Key filters an amplifier with gain takes the place of the buffer, and the gain sets Q. These are much more sensitive. With 5% parts, a planned Q of 1.3 can come out anywhere from 0.9 to 2.5.
         </div>
     </div>
 
@@ -174,7 +174,7 @@
         </div>
 
         <div class="notice">
-            <strong>Key Observation:</strong> These are the three second-order filters from the plot above, all with the same cutoff. Chebyshev overshoots 14%. Butterworth overshoots 4%. Bessel overshoots 0.4%, so the output rises smoothly.
+            <strong>Key Observation:</strong> These are the three second-order filters from the plot above, all with the same cutoff. Each curve is scaled so that it settles at 1. The dashed line is the input, a step from 0 to 1. Chebyshev overshoots 14%. Butterworth overshoots 4%. Bessel overshoots 0.4%, so the output rises smoothly.
         </div>
     </div>
 
@@ -237,6 +237,11 @@
     </div>
 
         <div class="card">
+        <h3>Now you: a 3.4&nbsp;kHz lowpass from parts you can buy</h3>
+        <div id="study-2-3-design"></div>
+    </div>
+
+    <div class="card">
         <h3>Build it in Circuit Toy</h3>
         <p>The interactives above are models with the physics written into them.
         To put this circuit in front of a real solver, build it in
@@ -459,7 +464,7 @@
         const w = canvas.width;
         const h = canvas.height;
 
-        AD.drawGrid(ctx, w, h, 10, 8);
+        AD.drawGrid(ctx, w, h, 8, 7, undefined, false); // half a decade and 10 dB per box
 
         const fMin = fc / 100;
         const fMax = fc * 100;
@@ -473,6 +478,7 @@
         ctx.strokeStyle = 'rgba(52, 211, 153, 0.9)';
         ctx.lineWidth = 2.5;
         ctx.beginPath();
+        let drawing = false;
 
         for (let i = 0; i < 500; i++) {
             const logF = logMin + (i / 499) * (logMax - logMin);
@@ -496,8 +502,10 @@
             const x = (logF - logMin) / (logMax - logMin) * w;
             const y = h - (db - dbMin) / (dbMax - dbMin) * h;
 
-            if (i === 0) ctx.moveTo(x, Math.max(0, Math.min(h, y)));
-            else ctx.lineTo(x, Math.max(0, Math.min(h, y)));
+            if (db < dbMin) { drawing = false; continue; } // below the plot
+            if (drawing) ctx.lineTo(x, Math.max(0, y));
+            else ctx.moveTo(x, Math.max(0, y));
+            drawing = true;
         }
         ctx.stroke();
         ctx.restore();
@@ -578,7 +586,7 @@
             'Know Bessel = linear phase (preserves waveform shape)',
             'Understand order determines rolloff rate (6n dB/oct, 20n dB/dec)',
             'Calculate attenuation at given frequency above fc',
-            'Know Sallen-Key is unity-gain 2-pole topology',
+            'Know the unity-gain Sallen-Key, a 2-pole filter around a buffer',
             'Calculate f₀ = 1/(2π√(R1×R2×C1×C2)) for Sallen-Key',
             'Understand Q affects step response overshoot',
             'Use 1% components to avoid fc deviation',
@@ -753,7 +761,7 @@
                'easy to see. The corner you can read off a Bode plot at a glance; ' +
                'Q hides in the shape of the knee, and a filter with the right ' +
                'corner and the wrong Q looks almost identical until you put a step ' +
-               'through it. Rows 2 and 4 pin down each one separately.',
+               'through it. Rows 2 and 4 together pin down both.',
         probes: [
             { id: 'dc', label: 'Passband gain at 10 Hz',
               expect: '0.0', unit: 'dB', tol: 0.3,
@@ -775,13 +783,12 @@
                    'terms of f<sub>0</sub>.' },
             { id: 'hf', label: 'Gain at 10 kHz',
               expect: '-40.0', unit: 'dB', tol: 1.5,
-              why: 'Two poles, so 40&nbsp;dB per decade, and 10&nbsp;kHz is one ' +
-                   'decade past the corner. This is the row that confirms you have ' +
-                   'a second-order filter at all: if you read &minus;20&nbsp;dB, ' +
-                   'one of the capacitors is doing nothing, and the usual reason is ' +
-                   'that C<sub>2</sub> has been wired to the output instead of to ' +
-                   'ground &mdash; where it has the same node on both plates and is ' +
-                   'electrically absent.' },
+              why: 'Two poles give 40&nbsp;dB per decade, and 10&nbsp;kHz is one ' +
+                   'decade past the corner. If you read about &minus;23&nbsp;dB, ' +
+                   'C<sub>1</sub> is missing and only one pole is left. If you read ' +
+                   'about 0&nbsp;dB, C<sub>2</sub> is missing, or it goes to the ' +
+                   'output instead of ground. Then no current flows in it, and the ' +
+                   'circuit does not filter at all.' },
             { id: 'q', label: 'Gain at 2 kHz',
               expect: '-12.3', unit: 'dB', tol: 1.0,
               why: 'This is the Q measurement in disguise. At twice the corner the ' +
@@ -820,19 +827,20 @@
                    'overshoot; Bessel sits low to keep the group delay flat and ' +
                    'accepts a lazy roll-off. Butterworth is the one that just ' +
                    'barely does not peak.' },
-            { action: 'Inject a source in the middle: drive node n1 with a 100 mV ' +
-                      'AC source through a 1 MΩ resistor, with the main input ' +
+            { action: 'Couple noise into the middle: connect a 100 mV AC source to ' +
+                      'node n1 through a 100 pF capacitor, with the main input ' +
                       'grounded.',
-              expect: 'A <strong>bandpass</strong> response, peaking near ' +
-                      'f<sub>0</sub>, not a lowpass.',
-              why: 'Node 1 is the node C<sub>1</sub> feeds back into, and injecting ' +
-                   'there excites the resonance directly rather than through the ' +
-                   'input pole. The same two poles, a different zero, a completely ' +
-                   'different response. This is the practical reason to care: any ' +
-                   'noise that couples onto that node &mdash; a long trace, a via ' +
-                   'to a noisy layer, a nearby clock &mdash; arrives at the output ' +
-                   'amplified by Q rather than filtered. In a Sallen-Key layout, ' +
-                   'node 1 is the one to keep short.' },
+              expect: 'A <strong>bandpass</strong> response. It peaks at about ' +
+                      '<strong>0.5&nbsp;mV</strong> near 1&nbsp;kHz and falls by ' +
+                      '20&nbsp;dB per decade on both sides.',
+              why: 'The current through the small capacitor rises by 20&nbsp;dB per ' +
+                   'decade. Above f<sub>0</sub> the filter falls by 40&nbsp;dB per ' +
+                   'decade, so the output falls by 20&nbsp;dB per decade. The peak is ' +
+                   'at f<sub>0</sub>. A trace that runs beside node 1 couples in the ' +
+                   'same way. The peak grows with Q, so keep node 1 short. Now use a ' +
+                   '1&nbsp;M&Omega; resistor instead of the 100&nbsp;pF. The response ' +
+                   'is a lowpass again, because a source behind a resistor acts like ' +
+                   'the normal input behind R<sub>1</sub>.' },
             { action: 'Make the classic wiring mistake on purpose: move C1’s far ' +
                       'end from the output to ground.',
               expect: 'The &minus;3 dB point <strong>collapses to about 400 Hz</strong> ' +
@@ -850,6 +858,66 @@
                    'lifts Q above what any passive RC can reach. Worth doing once, ' +
                    'because the broken version passes a casual glance.' }
         ]
+    });
+})();
+</script>
+
+<script>
+(function () {
+    const LOW=3.3,TOP=3.5,SOFT=0.65,PEAKY=0.76;
+    new DesignBriefWidget("study-2-3-design", {
+        id: 'm02l03-sallen-key',
+        title: 'A Butterworth filter without a 20\u00a0nF capacitor',
+        brief: 'A classic telephone call carries speech only up to about 3.4\u00a0kHz, so the signal needs a lowpass with f<sub>0</sub> = 3.4\u00a0kHz. It should be close to a Butterworth filter, which has Q = 0.707. If Q is much smaller, the filter already weakens the speech well below 3.4\u00a0kHz. If Q is much larger, the gain has a peak there. The design table above makes C1 twice as large as C2. With C2 = 10\u00a0nF, C1 would be 20\u00a0nF. Shops sell capacitors in steps such as 4.7, 10, 22 and 47\u00a0nF, and no two of these have a ratio of exactly 2. You could put two equal capacitors in parallel, but here each place gets only one part. Choose all four parts from the lists. The resistors come from the E96 series. The parts are at most 1% off.',
+        figure: ComponentModels.diagram({
+            width: 310, height: 212, title: 'A Sallen-Key lowpass with unity gain. R1 and R2 are in series from the input to the plus input of the op-amp. C1 goes from the point between them to the output. C2 goes from the plus input to ground. All four values are question marks.',
+            parts: [
+                { key: 'port', x: 18, y: 105, rotate: 180, label: 'Vin', labelPos: 'top', labelDy: 12 },
+                { key: 'resistor', x: 63, y: 105, label: 'R1', value: '?', labelPos: 'top', labelDy: 4 },
+                { key: 'resistor', x: 123, y: 105, label: 'R2', value: '?', labelPos: 'top', labelDy: 4 },
+                { key: 'capacitor', x: 160, y: 145, rotate: 90, label: 'C2', value: '?', labelPos: 'left', labelDx: -8 },
+                { key: 'ground', x: 160, y: 185 },
+                { key: 'capacitor', x: 175, y: 45, label: 'C1', value: '?', labelPos: 'top', labelDy: 4 },
+                { key: 'opamp', x: 215, y: 115, mirror: true, rotate: 180, label: 'U1', labelPos: 'top', labelDy: 13 },
+                { key: 'port', x: 292, y: 115, label: 'Vout', labelPos: 'top', labelDy: 12 }
+            ],
+            wires: [
+                [[33,105],[38,105]], [[88,105],[98,105]], [[148,105],[180,105]], [[160,105],[160,120]], [[160,170],[160,175]],
+                [[93,105],[93,45],[150,45]], [[200,45],[268,45],[268,115]], [[180,125],[180,160],[258,160],[258,115]], [[250,115],[277,115]]
+            ],
+            dots: [[93,105], [160,105], [258,115], [268,115]]
+            }),
+        given: [
+            { label: 'f0', value: LOW+' kHz to '+TOP+' kHz' },
+            { label: 'Q', value: SOFT+' to '+PEAKY }
+        ],
+        inputs: [
+            { id: 'R1', label: 'R1, from the input', unit: 'kΩ', options: ['1.47 kΩ','2.32 kΩ','3.16 kΩ','4.32 kΩ','4.64 kΩ'] },
+            { id: 'R2', label: 'R2, to the + input', unit: 'kΩ', options: ['1.47 kΩ','2.32 kΩ','3.16 kΩ','4.32 kΩ','4.64 kΩ'] },
+            { id: 'C1', label: 'C1, to the output', unit: 'nF', options: ['4.7 nF','10 nF','22 nF','47 nF'] },
+            { id: 'C2', label: 'C2, to ground', unit: 'nF', options: ['4.7 nF','10 nF','22 nF','47 nF'] }
+        ],
+        hints: [
+            'Take R1 = R2. Then the ratio of the capacitors alone sets Q, so choose the capacitors first.',
+            'Q is then ½ × √(C1 ÷ C2). Which pairs from the list have a ratio close to 2?',
+            'f<sub>0</sub> = 1 ÷ (2π × R × √(C1 × C2)), where R is the value of each resistor. Solve this for R.'
+        ],
+        check: v => {
+            const all=v.R1*v.R2*v.C1*v.C2,f0=1000/(2*Math.PI*Math.sqrt(all)),q=Math.sqrt(all)/(v.C2*(v.R1+v.R2));
+            const hz=(f0+1e-9).toFixed(2),freq=((f0<LOW||f0>TOP)&&+hz>=LOW&&+hz<=TOP?f0.toFixed(3):hz)+' kHz',quality=(q+1e-9).toFixed(3);
+            return [
+                { name: 'f0', pass: f0>=LOW&&f0<=TOP, got: freq, want: LOW+' kHz to '+TOP+' kHz',
+                  why: 'f<sub>0</sub> depends on the product R1 × R2 × C1 × C2. This product has to be '+(f0<LOW?'smaller.':'larger.') },
+                { name: 'Q', pass: q>=SOFT&&q<=PEAKY, got: quality, want: SOFT+' to '+PEAKY,
+                  why: 'Q grows with the ratio C1 ÷ C2, which is '+(+(v.C1/v.C2).toPrecision(3))+' here. '+(v.C1===v.C2?'With two equal capacitors Q is never above 0.5, whatever the resistors are.':v.C1<v.C2?'The larger capacitor has to be C1.':q<SOFT?'For the same capacitors, equal resistors give the largest Q.':'This ratio is too large. With it, no pair of resistors from the list brings Q down to '+PEAKY+'. Take capacitors with a ratio close to 2.') }
+            ];
+        },
+        approach: [
+            { step: 'Choose the capacitors.', detail: '22\u00a0nF ÷ 10\u00a0nF = 2.2 is close to 2. With equal resistors, Q is half of √2.2. That is 0.742.' },
+            { step: 'Calculate the resistors.', detail: 'For equal resistors, R = 1 ÷ (2π × f<sub>0</sub> × √(C1 × C2)). √(22\u00a0nF × 10\u00a0nF) is 14.83\u00a0nF, so R = 1 ÷ (2π × 3.4\u00a0kHz × 14.83\u00a0nF) = 3.16\u00a0kΩ.' },
+            { step: 'Check both numbers.', detail: 'With two 3.16\u00a0kΩ resistors, 22\u00a0nF and 10\u00a0nF, f<sub>0</sub> is 3.40\u00a0kHz and Q is 0.742.' }
+        ],
+        solution: 'R1 = R2 = 3.16\u00a0kΩ, C1 = 22\u00a0nF and C2 = 10\u00a0nF. Three other sets meet both requirements. Two 1.47\u00a0kΩ resistors with 47\u00a0nF and 22\u00a0nF give Q = 0.731. 4.32\u00a0kΩ and 2.32\u00a0kΩ, in either order, with 22\u00a0nF and 10\u00a0nF give Q = 0.707. Unequal resistors lower Q a little, and here that is just what is needed for an exact Butterworth filter. Many capacitors are allowed to be 5% or 10% off. If both are 10% too large, f<sub>0</sub> falls to 3.09\u00a0kHz, so check the tolerance before you buy.'
     });
 })();
 </script>

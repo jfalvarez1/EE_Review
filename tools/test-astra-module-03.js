@@ -49,7 +49,7 @@ function open(n) {
 }
 
 
-const counts = [0,1,4,0,1,1,0,4,2,0,0,3,0];
+const counts = [0,1,4,0,1,1,0,6,2,0,0,3,0];
 const pages = {};
 for (const n of [1,2,4,5,6,7,8,11]) {
     const page = pages[n] = open(n);

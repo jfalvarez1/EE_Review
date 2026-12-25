@@ -2213,4 +2213,124 @@ assert.deepEqual([+stated[1], +stated[2]],
     }
 }
 
+// 2-1, 2-3, 2-4, 3-7 and 4-1. The circuits are solved here again, and the page has to show the same.
+{
+    const page = (m, l) => render(`lessons/module-${m}/lesson-${l}.html`), html = (m, l) => read(`module-${m}/lesson-${l}.html`);
+    const says = (m, l, ...all) => { const t = html(m, l).replace(/'\s*\+\s*'/g, '').replace(/\s+/g, ' '); for (const s of all) assert(t.includes(s), `${m}-${l} does not say: ${s}`); };
+    const gone = (m, l, ...all) => { const t = html(m, l).replace(/'\s*\+\s*'/g, '').replace(/\s+/g, ' '); for (const s of all) assert(!t.includes(s), `${m}-${l} still says: ${s}`); };
+    const put = (lesson, values) => { for (const [id, v] of Object.entries(values)) lesson.document.getElementById(id).value = String(v); };
+    const unit = s => { const m = /^(-?[\d.]+)\s*([GMkmµnpf]?)(?:Hz|V|A)$/.exec(s); assert(m, 'cannot read ' + s); return m[1] * { G: 1e9, M: 1e6, k: 1e3, '': 1, m: 1e-3, 'µ': 1e-6, n: 1e-9, p: 1e-12, f: 1e-15 }[m[2]]; };
+    // Complex numbers as [re, im].
+    const mul = (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]], add = (a, b) => [a[0] + b[0], a[1] + b[1]], abs = a => Math.hypot(a[0], a[1]);
+    const div = (a, b) => { const d = b[0] ** 2 + b[1] ** 2; return [(a[0] * b[0] + a[1] * b[1]) / d, (a[1] * b[0] - a[0] * b[1]) / d]; }, par = (a, b) => div(mul(a, b), add(a, b));
+    const dB = x => 20 * Math.log10(x);
+    const cap = (f, c) => [0, -1 / (2 * Math.PI * f * c)];
+    // The frequency where a falling function passes a level, and the phase margin of a loop gain.
+    const falls = (fn, level) => { let f = 1; while (fn(f) > level) f *= 1.0005; return f; };
+    const margin = loop => { const f = falls(x => abs(loop(x)), 1); let phase = 0, last = null; for (let x = 1; ; x = Math.min(f, x * 1.01)) { const v = loop(x), p = deg(Math.atan2(v[1], v[0])); if (last !== null) phase += ((p - last + 540) % 360) - 180; else phase = p; last = p; if (x === f) break; } return 180 + phase; };
+
+    // 2-1. The transimpedance from the impedances and an op-amp gain of GBW / jf.
+    const tia = (rf, cf, cpd, gbw) => f => { const zf = par([rf, 0], cap(f, cf)), beta = div(cap(f, cpd), add(cap(f, cpd), zf)), loop = mul([0, -gbw / f], beta); return abs(mul(zf, div(loop, add([1, 0], loop)))) / rf; };
+    const one = page('02', '01');
+    for (const [rf, cf, cpd, gbw] of [[1e6, 1e-12, 10e-12, 10e6], [1e6, 0.1e-12, 10e-12, 10e6], [1e6, 0.4e-12, 10e-12, 10e6], [1e6, 3e-12, 10e-12, 10e6], [1e5, 2.2e-12, 100e-12, 50e6]]) {
+        put(one, { 'tia-rf': rf, 'tia-cf': cf, 'tia-cpd': cpd, 'tia-gbw': gbw }); change(one, 'tia-freq', 4);
+        const real = falls(tia(rf, cf, cpd, gbw), Math.SQRT1_2); close(unit(text(one, 'tia-bw')) / real, 1, 0.006, `2-1 bandwidth with ${rf} ohm and ${cf} F`);
+        for (const log of [4, 5.5, 7]) { change(one, 'tia-freq', log); close(unit(text(one, 'tia-vout')) / (1e-6 * rf * tia(rf, cf, cpd, gbw)(10 ** log)), 1, 0.002, '2-1 output at 10^' + log + ' Hz'); }
+    }
+    { let most = 0; for (let cf = 0.2; cf < 3; cf += 0.02) most = Math.max(most, falls(tia(1e6, cf * 1e-12, 10e-12, 10e6), Math.SQRT1_2) * 2 * Math.PI * 1e6 * cf * 1e-12); close(most, 1.4, 0.04, '2-1: more bandwidth than the formula'); }
+    close(falls(tia(1e6, 0.5e-12, 10e-12, 10e6), Math.SQRT1_2) / 1e3, 430, 5, '2-1 question 1 with a real op-amp');
+    const q = 1.602177e-19, kT = 1.380649e-23 * 300; close(Math.sqrt(2 * q * 1e-6) * 1e6 * 1e9, 566, 1, '2-1 shot noise'); close(Math.sqrt(4 * kT * 1e6) * 1e9, 129, 1, '2-1 noise of 1 MΩ'); close(4 * kT / 1e6 / (2 * q) * 1e9, 50, 3, '2-1 equal noise'); close(25 + 10 * Math.log2(100 / 2), 80, 2, '2-1 hot photodiode'); close(deg(Math.atan(15.9e3 / Math.sqrt(15.9e3 * 1e6))), 7, 0.3, '2-1 without CF');
+    // The calculator and the exercise ask for the same phase margin, and a very low bandwidth is not cut off.
+    for (const [cf, want] of [[1.5e-12, 'About 48°: OK'], [2.2e-12, 'About 62°: OK'], [1e-12, 'About 35°: raise Cf']]) { put(one, { 'tia-rf': 1e5, 'tia-cf': cf, 'tia-cpd': 20e-12, 'tia-gbw': 10e6 }); change(one, 'tia-freq', 4); assert.equal(text(one, 'tia-stable'), want, '2-1 with ' + cf + ' F'); }
+    put(one, { 'tia-rf': 1e6, 'tia-cf': 1e-6, 'tia-cpd': 10e-12 }); change(one, 'tia-freq', 4); close(unit(text(one, 'tia-bw')), 0.159, 0.001, '2-1 bandwidth below 1 Hz');
+    // One box of the grid is what the note under the plot says.
+    for (const [l, across, down] of [['01', 1, 20], ['03', 0.5, 10]]) { const t = html('02', l), at = t.search(/drawGrid\(ctx, w, h, \d+, \d+, undefined, false\)/), [, x, y] = /h, (\d+), (\d+)/.exec(t.slice(at)), low = +/dbMin = (-?\d+)/.exec(t.slice(at))[1], high = +/dbMax = (\d+)/.exec(t.slice(at))[1], span = l === '01' ? +/logMax = (\d+)/.exec(t.slice(at))[1] : Math.log10(+/fMax = fc \* (\d+)/.exec(t.slice(at))[1] * +/fMin = fc \/ (\d+)/.exec(t.slice(at))[1]); assert.equal(span / x, across, '2-' + l + ' decades per box'); assert.equal((high - low) / y, down, '2-' + l + ' dB per box'); }
+    says('02', '03', 'One box is half a decade wide and 10&nbsp;dB high'); says('02', '01', 'One box is one decade wide and 20&nbsp;dB high', 'With 1&nbsp;MΩ, the shot noise is the larger of these two', 'With an ideal op-amp, R<sub>F</sub> and C<sub>F</sub> set it and nothing else does'); gone('02', '01', 'All I<sub>pd</sub> flows through');
+    says('02', '01', 'use the largest R<sub>f</sub> that the bandwidth and the output swing allow', '566&nbsp;nV/√Hz, and R<sub>f</sub> adds 129&nbsp;nV/√Hz', '2&nbsp;nA typical and 30&nbsp;nA maximum', 'about 7&deg; of phase margin', 'What is the −3 dB bandwidth with an ideal op-amp?', "'Transimpedance / Rf'"); gone('02', '01', 'smallest R<sub>f</sub>', 'leaks this much or more', 'the circuit will be stable', 'no margin at all', 'can never be fast');
+
+    // 2-3. The build of the lesson, solved at its two nodes. The buffer copies n2.
+    const [R, C1, C2] = [11250, 20e-9, 10e-9], y = (f, c) => [0, 2 * Math.PI * f * c];
+    const sallen = ({ c1 = C1, c2 = C2, toOut = false, source }) => f => {
+        const g = [1 / R, 0], up = div(add(g, toOut ? [0, 0] : y(f, c2)), g), into = source ? source(f) : [0, 0]; // n1 = up x n2
+        const sum = add(add(mul(up, add(g, into)), mul(add(up, [-1, 0]), add(g, y(f, c1)))), [0, 0]);
+        return abs(div(source ? into : g, sum));
+    };
+    close(dB(sallen({})(1e4)), -40, 0.1, '2-3 at 10 kHz'); close(dB(sallen({ c1: 0 })(1e4)), -23, 0.2, '2-3 without C1'); close(dB(sallen({ c2: 0 })(1e4)), 0, 1e-6, '2-3 without C2'); close(dB(sallen({ toOut: true })(1e4)), 0, 1e-6, '2-3 with C2 to the output');
+    const through = sallen({ source: f => y(f, 100e-12) }), peak = [...Array(600)].map((_, i) => 10 * 10 ** (i / 200)).reduce((a, f) => through(f) > through(a) ? f : a, 10);
+    close(0.1 * through(peak) * 1e3, 0.5, 0.01, '2-3 peak in mV'); close(peak, 1000, 15, '2-3 peak frequency'); close(dB(through(100) / through(10)), 20, 0.2, '2-3 below the peak'); close(dB(through(1e5) / through(1e4)), -20, 0.2, '2-3 above the peak');
+    const behind = sallen({ source: () => [1e-6, 0] }); assert(behind(10) > behind(1000) && behind(1000) > behind(1e4), '2-3: a source behind a resistor gives a lowpass');
+    { const seen = { f0: [], q: [], amp: [] }; for (let c = 0; c < 64; c++) { const t = i => c >> i & 1 ? 1.05 : 0.95, r = Math.sqrt(t(0) * t(1) * t(2) * t(3)); seen.f0.push(1 / r); seen.q.push(2 * r / (t(3) * (t(0) + t(1)))); const k = 1 + (2 - 1 / 1.3) * t(4) / t(5); seen.amp.push(r / (t(0) * t(3) + t(1) * t(3) + t(0) * t(2) * (1 - k))); }
+        close(Math.max(...seen.f0), 1.11, 0.006, '2-3 f0 with 5% parts'); close(Math.max(...seen.q), 1.05, 0.006, '2-3 Q with 5% parts'); close(Math.min(...seen.amp), 0.9, 0.05, '2-3 lowest Q with gain'); close(Math.max(...seen.amp), 2.5, 0.06, '2-3 highest Q with gain'); }
+    says('02', '03', 'If you read about &minus;23&nbsp;dB, C<sub>1</sub> is missing', 'through a 100 pF capacitor', 'move Q by about 5% and f<sub>0</sub> by up to 11%', 'anywhere from 0.9 to 2.5'); gone('02', '03', 'not a lowpass', 'if you read &minus;20&nbsp;dB', 'Sensitivity Warning');
+
+    // 2-4. No false glitch at the start, and hysteresis equal to the noise is not enough.
+    const four = page('02', '04');
+    for (const noise of [0, 50, 90]) for (let i = 0; i < 25; i++) { change(four, 'cmp-noise', noise); assert.equal(text(four, 'cmp-glitches'), '0', '2-4 counts a glitch with 100 mV of hysteresis and ' + noise + ' mV of noise'); assert.equal(text(four, 'cmp-status'), 'Clean switching'); }
+    change(four, 'cmp-noise', 100); assert.equal(text(four, 'cmp-status'), 'Hysteresis too small!'); put(four, { 'cmp-hyst': 0, 'cmp-freq': 1000 }); { let seen = 0; for (let i = 0; i < 20; i++) { change(four, 'cmp-noise', 200); seen += +text(four, 'cmp-glitches') > 0; } assert(seen > 10, '2-4 no longer shows glitches without hysteresis'); }
+    // Late positive feedback does not oscillate. A ground shift larger than the gap does.
+    const flips = (lag, shift) => { let out = 1, plus = 2.5 + 2.5 * 10 / 114.7, n = 0, seen = [1, 1]; const dt = 1e-7, k = 1 - Math.exp(-dt / lag), N = 5e4; for (let i = 0; i < N; i++) { plus += ((out ? 2.5 + 2.5 * 10 / 114.7 : 2.5 * 100 / 110) - plus) * k; seen.push(2 + i / N < plus + (out ? 0 : shift) ? 1 : 0); const next = seen.shift(); if (next !== out) { out = next; n++; } } return n; };
+    for (const lag of [1e-8, 1e-6, 1e-5]) assert.equal(flips(lag, 0), 1, '2-4: a lag of ' + lag + ' s'); assert(flips(4.5e-8, 0.46) > 100, '2-4: a ground shift larger than the gap'); close((2.5 - 0.0625) * 4, 9.75, 1e-9); close((2.5 + 0.0625) * 4, 10.25, 1e-9);
+    says('02', '04', "{ text: 'Output current that shifts the ground or supply at the comparator', correct: true }", 'In a non-inverting trigger the output goes HIGH when the input rises above VTH', 'The output now changes at 9.75 V falling and 10.25 V rising', 'In a real design use about twice the noise'); gone('02', '04', 'too much delay', 'Never use an op-amp', 'Always use a real comparator', 'Ground bounce from output switching');
+
+    // 5-9. The standard resistor is the next E12 value below RB, so the base current is at least the designed one. 6-11. Only a low-side switch switches the return of the load.
+    { const five = page('05', '09'), E12 = [10, 12, 15, 18, 22, 27, 33, 39, 47, 56, 68, 82], ohms = id => { const m = /^([\d.]+)Ω$/.exec(text(five, id)); assert(m, '5-9 ' + id + ' shows ' + text(five, id)); return +m[1]; };
+      for (const vcc of [5, 12, 24]) for (const rc of [10, 40, 100, 330, 1000]) for (const beta of [20, 50, 200]) for (const odf of [2, 5, 10]) for (const vin of [3.3, 5, 12]) {
+        put(five, { 'sw-vcc': vcc, 'sw-rc': rc, 'sw-beta': beta, 'sw-odf': odf }); change(five, 'sw-vin', vin); const rb = (vin - 0.7) / ((vcc - 0.2) / rc * odf / beta);
+        const below = Math.max(...[-1, 0, 1, 2, 3, 4].flatMap(p => E12.map(e => e * 10 ** p)).filter(x => x <= rb * 1.0001)); close(ohms('sw-rb-std') / below, 1, 1e-9, `5-9 standard value below ${rb.toFixed(2)} ohm`);
+      } }
+    { const row = /Load return<\/td>([\s\S]*?)<\/tr>/.exec(html('06', '11'))[1].match(/>[^<>\s][^<>]*</g).map(c => c.slice(1, -1)); assert.deepEqual(Array.from(row), ['Switched by NMOS', 'Always at ground', 'Always at ground'], '6-11 load return'); }
+
+    says('02', '04', 'The gap between them is called hysteresis', 'with the cathode at the supply', 'Such a diode is called a flyback diode'); gone('02', '04', 'answers late');
+
+    // 3-7. Loop gains with a resistive Zo. The second op-amp pole gives 60 degrees without a load.
+    const buffer = ({ gbw = 20e6, second = 27e6, zo = 75, cl = 115e-12, riso = 0, after = false, cs = 0, rs = 0 }) => f => {
+        const a = div([0, -gbw / f], [1, second ? f / second : 0]), branch = cs ? par(cap(f, cl), add([rs, 0], cap(f, cs))) : cap(f, cl), all = add([riso, 0], branch);
+        return mul(a, div(after ? branch : all, add([zo, 0], all)));
+    };
+    close(margin(buffer({})), 25, 1, '3-7 without Riso'); close(margin(buffer({ riso: 150 })), 54, 1, '3-7 with Riso'); assert(margin(buffer({ riso: 150, after: true })) < margin(buffer({})) - 10, '3-7: feedback after Riso alone is worse than no Riso');
+    close(margin(buffer({ second: 0 })), 50, 0.5, '3-7 one-pole op-amp'); close(margin(buffer({ second: 0, riso: 150 })) - margin(buffer({ second: 0 })), 30, 1, '3-7 margin that comes back');
+    close(falls(f => abs(buffer({ second: 0 })(f)), 1) / 1e6, 15.4, 0.05, '3-7 crossover with the load'); close(falls(f => abs(buffer({ second: 0, riso: 150 })(f)), 1) / 1e6, 14.5, 0.1, '3-7 crossover with Riso');
+    { const load = { gbw: 10e6, second: 13.5e6, zo: 50, cl: 500e-12 }, none = margin(buffer(load)), old = margin(buffer({ ...load, cs: 500e-12, rs: 32 })), now = margin(buffer({ ...load, cs: 5e-9, rs: 25 })), large = margin(buffer({ ...load, cs: 5e-9, rs: 5000 })); assert(old - none < 5 && now - none > 25 && Math.abs(large - none) < 2, `3-7 snubber: ${none}, ${old}, ${now}, ${large}`); }
+    close(1 / (2 * Math.PI * 150 * 115e-12) / 1e6, 9.2, 0.05, '3-7 lowpass of Riso'); close(1 / (Math.PI * 10e6 * 200e-12), 159, 0.5, '3-7 exercise 3'); close(1 / (50 * 100e-12) / 10e6 / 10, 2, 1e-9, '3-7 a tenth of a wavelength');
+    // The rule of thumb needs the crossover with the load when CL is large. The words quote these numbers.
+    { const load = { gbw: 10e6, second: 0, zo: 50, cl: 5e-9 }, fc = falls(f => abs(buffer(load)(f)), 1), rule = f => 1 / (Math.PI * f * 5e-9); close(fc / 1e6, 2.48, 0.01, '3-7 crossover with 5 nF'); close(rule(10e6), 6.4, 0.05); close(rule(fc), 26, 0.5); close(margin(buffer({ ...load, riso: rule(10e6) })), 39, 0.5, '3-7 rule with the GBW'); close(margin(buffer({ ...load, riso: rule(fc) })), 78, 0.6, '3-7 rule with the loaded crossover'); }
+    // Start values of the snubber: good for a load pole at the crossover, bad for one more than twice as high. Rs = Zo/2 lowers the pole.
+    for (const second of [0, 15e6]) { const change = k => { const load = { gbw: 10e6, second, zo: 50, cl: 1 / (2 * Math.PI * 50 * k * 10e6) }; return margin(buffer({ ...load, cs: 10 * load.cl, rs: 25 })) - margin(buffer(load)); }; assert(change(1) > 10 && change(2.5) < 0, '3-7 snubber start values'); }
+    close((16 - Math.sqrt(256 - 20)) / 10 * 11, 0.7, 0.01, '3-7 pole of the snubber');
+    // Cf across Rf, gain of 2.
+    for (const [cf, want] of [[1e-18, 45], [2e-12, 59], [20e-12, 37]]) close(margin(f => div(buffer({ second: 0, cl: 300e-12 })(f), add([1, 0], div(par([1e4, 0], cap(f, cf)), [1e4, 0])))), want, 0.5, `3-7 with a Cf of ${cf} F`);
+    { const at = c => falls(f => abs(buffer({ second: 30e6, cl: c })(f)), 1), lag = f => deg(Math.atan(f / 30e6)); close(margin(buffer({ second: 30e6, cl: 1e-18 })), 60, 0.1); close(lag(at(1e-18)) - lag(at(115e-12)), 5, 0.6, '3-7 the op-amp takes less at the lower crossover'); }
+    // The calculator shows what the text says it shows. The correction for a real op-amp is tried on one with a second pole at 1.5 times the GBW, which has 60° on its own.
+    { const first = page('03', '07'), shows = values => { put(first, values); first.context.updateCapLoad(); return first.document.getElementById('cap-load-result').innerHTML.replace(/<[^>]+>/g, '').replace(/\s+/g, ' '); };
+      const large = shows({ gbw: 10, zo: 50, cl: 5000, 'noise-gain': 1 }), two = shows({ gbw: 20, zo: 75, cl: 300, 'noise-gain': 2 }); assert(/With CL: fc = 2\.48MHz, PM = 14\.4°/.test(large), '3-7 calculator with 5 nF: ' + large); assert(/With CL: fc = [\d.]+MHz, PM = 45\.0°/.test(two), '3-7 calculator with a gain of 2: ' + two);
+      close(margin(buffer({ gbw: 10e6, second: 15e6, cl: 1e-18 })), 60, 0.3);
+      for (const cl of [10, 100, 1000, 5000]) for (const ng of [1, 3, 10]) { const m = /With CL: fc = ([\d.]+)(M|k)Hz, PM = (-?[\d.]+)°.*Take about 30° × fc ÷ GBW off each phase margin/.exec(shows({ gbw: 10, zo: 50, cl, 'noise-gain': ng })); assert(m, '3-7 does not say how to correct the phase margin'); close(m[3] - 30 * m[1] * (m[2] === 'M' ? 1e6 : 1e3) / 10e6, margin(f => div(buffer({ gbw: 10e6, second: 15e6, zo: 50, cl: cl * 1e-12 })(f), [ng, 0])), 3, `3-7 corrected phase margin with ${cl} pF and a gain of ${ng}`); } }
+    // With the loaded crossover the rule holds, also when the result is less than half of Zo.
+    for (const cl of [5e-9, 12.7e-9, 30e-9, 100e-9]) { const load = { gbw: 10e6, second: 0, zo: 50, cl }, fc = falls(f => abs(buffer(load)(f)), 1), riso = 1 / (Math.PI * fc * cl); assert(margin(buffer({ ...load, riso })) > 70, '3-7 rule with the loaded crossover and ' + cl); assert(cl < 6e-9 || riso < 25); }
+    const seven = page('03', '07'), E24 = [10, 11, 12, 13, 15, 16, 18, 20, 22, 24, 27, 30, 33, 36, 39, 43, 47, 51, 56, 62, 68, 75, 82, 91], next = v => { for (let p = -3; ; p++) for (const x of E24) if (x * 10 ** p >= v * (1 - 1e-9)) return x * 10 ** p; };
+    for (const [fc, cl] of [[5, 500], [50, 200], [20, 115], [10, 200], [5, 10000], [5, 10], [0.1, 10]]) {
+        put(seven, { 'fc-iso': fc, 'cl-iso': cl }); seven.context.calcIsoResistor(); const want = 1 / (Math.PI * fc * cl * 1e-6), shown = text(seven, 'iso-result') || seven.document.getElementById('iso-result').innerHTML, m = /E24\):<\/strong> ([\d.]+) Ω/.exec(shown); assert(m, '3-7 shows no standard value'); close(m[1] / next(want), 1, 1e-6, `3-7 standard value for ${fc} MHz and ${cl} pF`); assert.equal(/so small that its pole/.test(shown), want > 1000); assert.equal(/is less than half of Z.*Enter it here.*is right too/.test(shown), want <= 1000);
+    }
+    for (const [r, l, c, dominates] of [[50, 0, 10, false], [1000, 1, 10, false], [10000, 0, 150, true], [100, 0, 500, true], [100, 0, 0, false]]) { put(seven, { 'load-r': r, 'load-l': l, 'load-c': c, 'gbw-rlc': 10 }); seven.context.updateRLCLoad(); assert.equal(/The capacitor dominates/.test(seven.document.getElementById('rlc-result').innerHTML), dominates, `3-7 load of ${r} ohm, ${l} uH, ${c} pF`); assert.equal(/has no capacitor/.test(seven.document.getElementById('rlc-result').innerHTML), c === 0); }
+    put(seven, { 'load-r': 1000, 'load-l': 1, 'load-c': 253.3, 'gbw-rlc': 10 }); seven.context.updateRLCLoad(); assert(/near crossover/.test(seven.document.getElementById('rlc-result').innerHTML), '3-7 a resonance at the crossover');
+    put(seven, { gbw: 20, zo: 75, cl: 115, 'noise-gain': 1 }); seven.context.updateCapLoad(); { const shown = seven.document.getElementById('cap-load-result').innerHTML; assert(/f<sub>c<\/sub> = 20\.0MHz/.test(shown) && /f<sub>c<\/sub> = 15\.4MHz/.test(shown), '3-7 crossovers: ' + shown); assert(shown.includes('A real one has less. If its data sheet says 60°, the op-amp loses 30° when the crossover is at the GBW'), '3-7 does not say what the calculator leaves out'); }
+    says('03', '07', 'shows a crossover of 2.48&nbsp;MHz and a phase margin of only 14°', '6.4&nbsp;Ω, and that raises the phase margin only to 39°', 'With 2.48&nbsp;MHz the rule gives 26&nbsp;Ω, and the phase margin is 78°', 'is about half of Z<sub>o</sub> or more, keep it', 'with a noise gain of 2, and it shows a phase margin of 45°', 'about 59° with 2&nbsp;pF and about 37° with 20&nbsp;pF', 'about 30% lower than the formula above says', 'If the pole is more than twice as high as the crossover, the start values below take phase margin away', 'At 15.4 MHz that is about 5° less than at 20 MHz', 'At 10&nbsp;MHz one wavelength is then 20&nbsp;m, so the limit is 2&nbsp;m');
+    says('03', '07', 'Do not take the feedback after R<sub>iso</sub> on its own', 'when R<sub>s</sub> is much smaller than Z<sub>o</sub>', 'Start with C<sub>s</sub> ≈ 10 × C<sub>L</sub>', 'a lowpass filter at 9.2 MHz', 'a pole at Z<sub>o</sub>/(2πL)', 'shorter than about a tenth of a wavelength', 'input >= 150 && input <= 180'); gone('03', '07', 'increases with frequency!', '>> Z<sub>o</sub>', '5-meter cable', 'Feedback Factor (1/β)');
+
+    // 4-1. The calculator against the law of section 4, at every temperature it offers.
+    const junction = page('04', '01'), volt = t => 1.380649e-23 * (t + 273.15) / 1.602176634e-19;
+    const drop = (is25, n, t, i) => { const is = is25 * ((t + 273.15) / 298.15) ** (3 / n) * Math.exp(1.12 / n * (1 / volt(25) - 1 / volt(t))); return n * volt(t) * Math.log(i / is + 1); };
+    for (const [log, n, i] of [[-8.6, 1.8, -3], [-12, 1, -3], [-9, 1.4, -5]]) for (const t of [-40, 0, 25, 27, 100, 125]) {
+        put(junction, { 'pn-is': log, 'pn-n': n, 'pn-i': i }); change(junction, 'pn-t', t); const v = x => drop(10 ** log, n, x, 10 ** i);
+        close(number(text(junction, 'pn-vd')), v(t), 0.0006, `4-1 drop at ${t} C`); close(number(text(junction, 'pn-tc')), (v(t + 0.5) - v(t - 0.5)) * 1e3, 0.02, `4-1 tempco at ${t} C`); const note = text(junction, 'pn-note'); assert.equal(/lower/.test(note), t > 25, note); assert.equal(/higher/.test(note), t < 25, note);
+    }
+    close(drop(10 ** -8.6, 1.8, 25, 1e-3), 0.62, 0.03, '4-1 the calculator starts near the 1N4148 of its table'); assert(/id="pn-is"[^>]*value="-8\.6"/.test(html('04', '01')));
+    put(junction, { 'pn-is': -15, 'pn-n': 1 }); change(junction, 'pn-t', 25); assert.equal(text(junction, 'pn-is-val'), '1 fA');
+    put(junction, { 'pn-n': 1.8, 'pn-i': -3 }); change(junction, 'pn-t', 100); { const note = text(junction, 'pn-note'); assert(/higher/.test(note) && /ignore this result/.test(note) && !/the drop falls/.test(note), '4-1 above 1.2 V: ' + note); }
+    for (const log of [-15, -12, -8.6]) for (const n of [1, 1.55, 1.8, 2]) for (const i of [-6, -3.55, -2.15, -1]) for (const t of [-40, 0, 60, 125]) { put(junction, { 'pn-is': log, 'pn-n': n, 'pn-i': i }); change(junction, 'pn-t', t); const note = text(junction, 'pn-note'), v = number(text(junction, 'pn-vd')); if (/the drop falls/.test(note)) assert(t > 25 ? /lower/.test(note) : /higher/.test(note), '4-1 note contradicts itself: ' + note); else assert(/ignore this result/.test(note) && v > 1.15, '4-1 note at ' + v + ' V: ' + note); }
+    close(100 * Math.exp(-4), 2, 0.2, '4-1 the -1 at 4nVT'); close(4 * 1.8 * 25.85, 190, 5, '4-1 4nVT with n = 1.8'); close(Math.exp(5 / 25.85) - 1, 0.21, 0.005, '4-1 5 mV'); close(5e22 / 1e10 / 1e12, 5, 1e-9, '4-1 atoms'); close(0.0259 / 250e-6, 103.6, 0.05, '4-1 rd'); close(25 + 150 / 1.83, 107, 0.1, '4-1 thermometer'); close(0.400 / (1.87 * 0.0259) / Math.LN10, 3.6, 0.03, '4-1 decades below'); close(Math.log10(9.3e-3 / 0.96e-6), 4, 0.03, '4-1 decades of the lab');
+    { const n = 1.752 * 0.02585, sheet = 2.52e-9, solve = (r, meter) => { let v = 0.3; for (let k = 0; k < 400; k++) v += 0.3 * (n * Math.log(Math.max(1e-12, (10 - v) / r - v / meter) / sheet + 1) - v); return v; }, bare = solve(1e7, 1e15); close((bare - solve(1e7, 1e7)) * 1e3, 1.3, 0.4, '4-1 a 10 MΩ meter'); close((bare - solve(1e7, 1e6)) * 1e3, 14, 1, '4-1 a 1 MΩ meter'); close(bare / 1e7 * 1e6, 0.03, 0.005, '4-1 current of the meter'); }
+    says('04', '01', '0.27 V at 1 µA, 0.62 V at 1 mA and 0.9 V at 100 mA', '<strong>~0.15&nbsp;V</strong>', 'for one or two microseconds', 'about \\(0.45\\,\\mathrm{V}\\) lower', 'Two silicon diodes with \\(n = 1\\) are in parallel'); gone('04', '01', 'Lab 27', 'as Lab 1', 'similar slope', 'in the thousands', 'steals a comparable current', '0.45 V; at 100 mA');
+}
+
 console.log('PASS - loop compensation, CMRR, bias current, knee frequency, SRF, jitter, LM358 figures and corrected sources.');

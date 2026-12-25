@@ -25,6 +25,14 @@ const lessonFile = id => { const [m, l] = id.split('-'); return `lessons/module-
 const text = html => words(String(html)).replace(/\|/g, ' ').replace(/\s+/g, ' ').trim();
 const SIGNS = { minus: '−', plusmn: '±', times: '×', divide: '÷', Omega: 'Ω', micro: 'µ' }, decoded = html => html.replace(/&(\w+);/g, (all, name) => SIGNS[name] || all);
 
+// Presses "Check my design" on the real widget with these texts in its boxes, and gives back what the page shows.
+let Widget;
+function pressed(o, texts) {
+    const results = { innerHTML: '' }, fields = Array.from(o.inputs, i => ({ value: texts[i.id], getAttribute: () => i.id, addEventListener() {} }));
+    const host = { innerHTML: '', className: '', classList: { toggle() {} }, querySelectorAll: s => /db-input/.test(s) ? fields : [], querySelector: s => s === '.db-results' ? results : { addEventListener() {}, removeAttribute() {} } };
+    new Widget(host, { ...o, id: 'pressed-' + o.id }).check();
+    return results.innerHTML;
+}
 // Runs a lesson and keeps what it hands to the two widgets, and the drawings by their markup.
 function open(id) {
     const html = fs.readFileSync(lessonFile(id), 'utf8'), { context, document } = createLessonContext(html);
@@ -34,6 +42,7 @@ function open(id) {
         const real = context[name];
         context[name] = Object.assign(function (host, options) { got.push(options); }, real);
         assert.equal(typeof real, 'function', name + ' is not loaded');
+        if (name === 'DesignBriefWidget') Widget = real;
     }
     applyControlDefaults(html, document);
     const scripts = extractScripts(html);
@@ -55,7 +64,7 @@ const wordsOf = o => [o.title, o.brief, o.symptom, o.solution, o.lesson, ...(o.h
     ...(o.probes || []).flatMap(p => [p.label, p.reading, p.healthy, p.note]), ...(o.causes || []).flatMap(c => [c.text, c.why]), ...(o.order || []).map(s => s.why)].filter(Boolean).map(text);
 function reads(o, spec, c, own, circuit) {
     // The numbers in the picture, first in its description and then beside its wires.
-    const inPicture = [spec.title, ...(spec.texts || []).map(t => t.text)].flatMap(t => text(t).match(/\d[\d.,]* (?:V|mV|mA|Ω|kΩ|MΩ|ohms?|kilohms?|megohms?|nF|kHz)(?![A-Za-zΩ])/g) || []);
+    const inPicture = [spec.title, ...(spec.texts || []).map(t => t.text)].flatMap(t => text(t).match(/\d[\d.,]* (?:V|mV|mA|Ω|kΩ|MΩ|ohms?|kilohms?|megohms?|nF|pF|kHz|MHz)(?![A-Za-zΩ])/g) || []);
     assert.deepEqual(inPicture, c.picture, c.id + ': the numbers in the picture');
     if (c.described) assert(text(spec.title).includes(c.described), c.id + ': the description of the picture does not say: ' + c.described);
     // A link to a lesson goes to the lesson that it names.
@@ -65,19 +74,27 @@ function reads(o, spec, c, own, circuit) {
     for (const line of c.says(own, circuit)) assert(all.some(w => w.includes(line)), c.id + ' does not say: ' + line);
 }
 
-// How far a value is outside its limits, read from the limit in words.
+// How far a value is outside its limits, read from the limit in words. A limit for Q has no unit.
+const RANGE = /^([\d.]+)(?: [^\d\s]\S*)? to ([\d.]+)(?: [^\d\s]\S*)?$/;
 const outside = (x, want) => {
-    const range = want.match(/^([\d.]+) \S+ to ([\d.]+) /), most = want.match(/^([\d.]+).* or less$/), least = want.match(/^([\d.]+).* or more$/);
+    const range = want.match(RANGE), most = want.match(/^([\d.]+).* or less$/), least = want.match(/^([\d.]+).* or more$/);
     return range ? Math.max(+range[1] - x, x - +range[2], 0) : most ? Math.max(x - +most[1], 0) : least ? Math.max(+least[1] - x, 0) : null;
 };
 
 function design(o, spec, c) {
-    const circuit = (values, change = p => p, other = c.other) => solve({ ...spec, parts: spec.parts.map(p => values[p.label] ? { ...p, value: values[p.label] } : p).map(change).filter(Boolean) }, other);
+    const chosen = (values, change = p => p) => ({ ...spec, parts: spec.parts.map(p => values[p.label] ? { ...p, value: values[p.label] } : p).map(change).filter(Boolean) });
+    const circuit = (values, change, other = c.other) => solve(chosen(values, change), other), unit = id => typeof c.unit === 'string' ? c.unit : c.unit[id];
+    circuit.spec = chosen;
     circuit.value = label => spec.parts.find(p => p.label === label).value;
     circuit.values = JSON.stringify(Array.from(spec.parts, p => [p.value || '', p.rotate || 0, !!p.mirror]));
     for (const [label, value] of Object.entries(c.values || {})) assert.equal(circuit.value(label), value, c.id + ': ' + label + ' in the drawing');
-    assert.deepEqual(Array.from(o.inputs, i => [i.id, i.unit]), Object.keys(c.grid).map(id => [id, c.unit]), c.id + ': the boxes');
-    for (const i of o.inputs) if (i.options) assert.deepEqual(Array.from(i.options), c.grid[i.id].map(x => x >= 1000 && c.unit === 'kΩ' ? x / 1000 + ' MΩ' : x + ' ' + c.unit), c.id + ': the values to choose from');
+    assert.deepEqual(Array.from(o.inputs, i => [i.id, i.unit]), Object.keys(c.grid).map(id => [id, unit(id)]), c.id + ': the boxes');
+    for (const i of o.inputs) if (i.options) assert.deepEqual(Array.from(i.options), c.grid[i.id].map(x => x >= 1000 && unit(i.id) === 'kΩ' ? x / 1000 + ' MΩ' : x + ' ' + unit(i.id)), c.id + ': the values to choose from');
+    // Every value that a list offers can be chosen, 0 included.
+    if (o.inputs.every(i => i.options)) for (const i of o.inputs) for (const x of i.options) {
+        const page = pressed(o, Object.fromEntries(o.inputs.map(j => [j.id, j === i ? x : j.options[1]])));
+        assert(/db-verdict/.test(page) && !/db-incomplete/.test(page), `${c.id}: the page does not judge ${i.label} = ${x}: ${text(page)}`);
+    }
     assert.deepEqual(Array.from(o.given, g => text(g.value)), c.given, c.id + ': what is given');
     if (c.labels) assert.deepEqual(Array.from(spec.texts, t => text(t.text)), c.labels, c.id + ': the labels in the drawing');
     let candidates = [{}];
@@ -93,7 +110,7 @@ function design(o, spec, c) {
             assert(shows(plain(r.got), w.value, w.print), `${where}: "${r.name}" shows ${r.got} instead of ${w.print(w.value)}`);
             assert.equal(plain(r.want), w.want, where + ': the limit in words');
             // 2.85 V next to "2.85 V to 3.15 V" must not carry a cross.
-            const range = w.want.match(/^([\d.]+) \S+ to ([\d.]+) /), most = w.want.match(/^([\d.]+)(?: ?[^\d\s.]\S*)? or less$/), least = w.want.match(/^([\d.]+)(?: ?[^\d\s.]\S*)? or more$/), printed = parseFloat(r.got);
+            const range = w.want.match(RANGE), most = w.want.match(/^([\d.]+)(?: ?[^\d\s.]\S*)? or less$/), least = w.want.match(/^([\d.]+)(?: ?[^\d\s.]\S*)? or more$/), printed = parseFloat(r.got);
             if (range || most || least) assert.equal(range ? printed >= +range[1] && printed <= +range[2] : most ? printed <= +most[1] : printed >= +least[1], w.pass, `${where}: "${r.name}" prints ${r.got} for ${w.want} and says ${r.pass ? 'met' : 'not met'}`);
             else assert(/E24/.test(w.want), where + ': a limit that cannot be read: ' + w.want);
             // The reader sees one of the two, never both.
@@ -112,11 +129,11 @@ function design(o, spec, c) {
         if (own.every(r => r.pass)) right.push(v);
     }
     assert.deepEqual(right, c.right, c.id + ': the designs that work');
-    // Real resistors: every corner of ±1%. A requirement that names a series is about the marked value.
+    // Real parts: every corner of ±1%. A requirement that names a series is about the marked value.
     // A part that follows another one can be off by itself.
     for (const v of right.map(v => ({ ...v, ...(c.follows ? c.follows(v) : {}) }))) for (let corner = 0; corner < 2 ** Object.keys(v).length; corner++) {
         const real = Object.fromEntries(Object.entries(v).map(([id, x], k) => [id, x * (corner >> k & 1 ? 1.01 : 0.99)]));
-        for (const r of c.rows(real, circuit)) assert(r.pass || /E24/.test(r.name), `${c.id}: ${JSON.stringify(v)} fails "${r.name}" with resistors that are 1% off: ${r.print(r.value)}`);
+        for (const r of c.rows(real, circuit)) assert(r.pass || /E24/.test(r.name), `${c.id}: ${JSON.stringify(v)} fails "${r.name}" with parts that are 1% off: ${r.print(r.value)}`);
     }
     const failing = v => Array.from(o.check(v)).filter(r => !r.pass).map(r => plain(r.name));
     assert.deepEqual(failing(c.model), [], c.id + ': the model answer fails');
@@ -212,12 +229,12 @@ for (const c of cases) {
         return { o, n: (c.grid ? design : fault)(o, page.spec(o), c, page.words, page.drawings) };
     };
     const { o, n } = verify(script);
-    // An op-amp that is drawn with its inputs swapped has to be noticed. Turned over, its pins stay where they are.
+    // An op-amp or a comparator that is drawn with its inputs swapped has to be noticed. Turned over, its pins stay where they are.
     const drawn = page.spec(o), advised = seen.advice;
     drawn.parts.forEach((p, k) => {
-        if (p.key !== 'opamp') return;
+        if (p.key !== 'opamp' && p.key !== 'comparator') return;
         const over = p.mirror && p.rotate === 180 ? { ...p, mirror: false, rotate: 0 } : { ...p, mirror: true, rotate: 180 };
-        assert.throws(() => (c.grid ? design : fault)(o, { ...drawn, parts: drawn.parts.map((q, j) => j === k ? over : q) }, c, page.words, page.drawings), undefined, `${c.id}: op-amp ${k} with its inputs swapped was not noticed`);
+        assert.throws(() => (c.grid ? design : fault)(o, { ...drawn, parts: drawn.parts.map((q, j) => j === k ? over : q) }, c, page.words, page.drawings), undefined, `${c.id}: ${p.key} ${k} with its inputs swapped was not noticed`);
         seen.turned++;
     });
     seen.advice = advised;
@@ -263,4 +280,4 @@ for (const dir of fs.readdirSync('lessons').sort()) for (const f of fs.readdirSy
 const first = places.filter(p => p === 0).length;
 assert(first <= places.length / 3, `the right cause comes first in ${first} of ${places.length} fault exercises`);
 assert(without.length <= WITHOUT_CASE, `${without.length} exercises have no case, and ${WITHOUT_CASE} are allowed: ${without.join(', ')}`);
-console.log(`PASS - ${seen.design} design tasks and ${seen.fault} fault exercises agree with their circuits: ${seen.tried} designs tried, ${seen.readings} readings solved, and each of ${seen.changes} numbers was changed once and noticed. ${seen.advice} times "larger" or "smaller" was tried out, and ${seen.turned} op-amps were turned over and refused. The reasons in words are compared only where a case quotes them. ${names.size} exercise names, all different. ${without.length} older exercises have no case yet.`);
+console.log(`PASS - ${seen.design} design tasks and ${seen.fault} fault exercises agree with their circuits: ${seen.tried} designs tried, ${seen.readings} readings solved, and each of ${seen.changes} numbers was changed once and noticed. ${seen.advice} times "larger" or "smaller" was tried out, and ${seen.turned} op-amps and comparators were turned over and refused. The reasons in words are compared only where a case quotes them. ${names.size} exercise names, all different. ${without.length} older exercises have no case yet.`);

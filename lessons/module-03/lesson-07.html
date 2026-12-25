@@ -16,13 +16,13 @@
     </div>
 
     <h2>Op-Amp Output Impedance</h2>
-    <p>An op-amp's output is not a perfect voltage source. It has an open-loop output impedance Z<sub>o</sub> that varies with frequency:</p>
+    <p>An op-amp's output is not a perfect voltage source. It acts like a voltage source with an impedance in series. Without feedback this is the open-loop output impedance Z<sub>o</sub>. Feedback lowers it:</p>
 
     <div class="formula-box">
         <h4>Closed-Loop Output Impedance</h4>
-        <div class="formula">Z<sub>out,CL</sub> = Z<sub>o</sub> / (1 + Aβ)</div>
-        <p>At low frequencies where loop gain Aβ is high, Z<sub>out,CL</sub> is very low (milliohms).</p>
-        <p>At high frequencies where Aβ → 0, Z<sub>out,CL</sub> → Z<sub>o</sub> (tens of ohms to hundreds of ohms).</p>
+        <div class="formula">Z<sub>out,closed</sub> = Z<sub>o</sub> / (1 + Aβ)</div>
+        <p>At low frequencies where loop gain Aβ is high, Z<sub>out,closed</sub> is very low (milliohms).</p>
+        <p>At high frequencies where Aβ → 0, Z<sub>out,closed</sub> → Z<sub>o</sub> (tens of ohms to hundreds of ohms).</p>
     </div>
 
     <h3>The Extra Pole</h3>
@@ -31,7 +31,7 @@
         <h4>Capacitive Load Pole</h4>
         <div class="formula">f<sub>p,CL</sub> = 1 / (2π × Z<sub>o</sub> × C<sub>L</sub>)</div>
         <p>Example: Z<sub>o</sub> = 50Ω, C<sub>L</sub> = 100pF → f<sub>p,CL</sub> = 31.8 MHz</p>
-        <p>This might seem safely high, but remember: Z<sub>o</sub> increases with frequency!</p>
+        <p>This looks safely high. But Z<sub>o</sub> is not one number for every op-amp. It can stay flat, fall or rise with frequency. Read the Z<sub>o</sub> curve in the data sheet near your crossover, and use that value here.</p>
     </div>
 
     <h3>Interactive: Capacitive Load Effect</h3>
@@ -39,7 +39,7 @@
         <label>Op-Amp GBW (MHz): <input type="number" id="gbw" value="10" min="1" max="100" step="1"></label>
         <label>Open-loop output Z<sub>o</sub> (Ω): <input type="number" id="zo" value="50" min="10" max="500" step="10"></label>
         <label>Load Capacitance C<sub>L</sub> (pF): <input type="number" id="cl" value="100" min="10" max="10000" step="10"></label>
-        <label>Feedback Factor (1/β): <input type="number" id="noise-gain" value="1" min="1" max="100" step="1"></label>
+        <label>Noise gain (1/β): <input type="number" id="noise-gain" value="1" min="1" max="100" step="1"></label>
         <button onclick="updateCapLoad()">Update</button>
     </div>
     <canvas id="cap-load-canvas" width="700" height="400"></canvas>
@@ -52,20 +52,22 @@
 
     <div class="formula-box">
         <h4>Isolation Resistor Design</h4>
-        <p>R<sub>iso</sub> lowers the capacitive load pole and adds a zero just above it. The zero gives back most of the phase that the pole takes:</p>
+        <p>R<sub>iso</sub> lowers the capacitive load pole and adds a zero just above it. If R<sub>iso</sub> is not much smaller than Z<sub>o</sub>, the zero gives back most of the phase that the pole takes:</p>
         <div class="formula">Zero: f<sub>z</sub> = 1 / (2π × R<sub>iso</sub> × C<sub>L</sub>)</div>
         <div class="formula">Pole (original, now lower): f<sub>p</sub> ≈ 1 / (2π × (R<sub>iso</sub> + Z<sub>o</sub>) × C<sub>L</sub>)</div>
 
         <h4>Design Rule of Thumb</h4>
         <p>Choose R<sub>iso</sub> such that f<sub>z</sub> ≈ 0.5 × f<sub>crossover</sub>:</p>
         <div class="formula">R<sub>iso</sub> = 1 / (2π × 0.5 × f<sub>c</sub> × C<sub>L</sub>) = 1 / (π × f<sub>c</sub> × C<sub>L</sub>)</div>
+        <p>For f<sub>c</sub>, start with the crossover without the load. In a buffer that is about the GBW. Calculate R<sub>iso</sub> with it. If R<sub>iso</sub> is about half of Z<sub>o</sub> or more, keep it. If it is smaller, C<sub>L</sub> is too large for this shortcut. Then take the crossover with the load from the first calculator, and calculate R<sub>iso</sub> again. The new value is right, even if it is still less than half of Z<sub>o</sub>.</p>
+        <p>Take a buffer with a GBW of 10&nbsp;MHz, Z<sub>o</sub> = 50&nbsp;Ω and C<sub>L</sub> = 5,000&nbsp;pF. On its own the op-amp has 90° of phase margin, like the model in the first calculator. With this load the calculator shows a crossover of 2.48&nbsp;MHz and a phase margin of only 14°. With the GBW the rule gives 6.4&nbsp;Ω, and that raises the phase margin only to 39°. With 2.48&nbsp;MHz the rule gives 26&nbsp;Ω, and the phase margin is 78°. The calculator leaves out R<sub>iso</sub>, so the 39° and the 78° come from a separate calculation.</p>
     </div>
 
     <div class="warning-box">
         <h4>DC Error</h4>
         <p>The isolation resistor causes a DC error when driving DC current into the load:</p>
         <div class="formula">V<sub>error</sub> = I<sub>load</sub> × R<sub>iso</sub></div>
-        <p>For precision applications, consider feedback from after R<sub>iso</sub>, or use other techniques.</p>
+        <p>For precision, take the DC feedback after R<sub>iso</sub> and add C<sub>f</sub> from the op-amp pin, as in Solution 4. Do not take the feedback after R<sub>iso</sub> on its own. That removes the zero, and the circuit is less stable than with no R<sub>iso</sub>.</p>
     </div>
 
     <h3>Interactive: Isolation Resistor Calculator</h3>
@@ -86,19 +88,21 @@
         <p>The snubber resistor R<sub>s</sub> and capacitor C<sub>s</sub> add a zero-pole pair:</p>
         <ul>
             <li><strong>Zero:</strong> f<sub>z</sub> = 1/(2πR<sub>s</sub>C<sub>s</sub>)</li>
-            <li><strong>Pole:</strong> f<sub>p</sub> = 1/(2π × Z<sub>o</sub> × (C<sub>L</sub> + C<sub>s</sub>)) (approximately, when R<sub>s</sub> >> Z<sub>o</sub>)</li>
+            <li><strong>Pole:</strong> f<sub>p</sub> ≈ 1/(2π × Z<sub>o</sub> × (C<sub>L</sub> + C<sub>s</sub>)) when R<sub>s</sub> is much smaller than Z<sub>o</sub>. A second pole follows above the zero.</li>
+            <li>If R<sub>s</sub> is much larger than Z<sub>o</sub>, the snubber does nothing.</li>
         </ul>
 
         <h4>Design Guidelines</h4>
+        <p>Use a snubber when the load pole is near or below the crossover. If the pole is more than twice as high as the crossover, the start values below take phase margin away.</p>
         <ol>
-            <li>C<sub>s</sub> ≈ C<sub>L</sub> (same order of magnitude)</li>
-            <li>R<sub>s</sub> chosen to place zero near crossover: R<sub>s</sub> = 1/(2πf<sub>c</sub>C<sub>s</sub>)</li>
-            <li>Verify with simulation - snubber design is iterative</li>
+            <li>Start with C<sub>s</sub> ≈ 10 × C<sub>L</sub>.</li>
+            <li>Start with R<sub>s</sub> ≈ half of Z<sub>o</sub>. The pole is then about 30% lower than the formula above says. The op-amp has to drive R<sub>s</sub> at high frequency, so check its output current.</li>
+            <li>These are only starting points. Simulate a step at the input, and change both values until the overshoot is within your limit.</li>
         </ol>
     </div>
 
     <h2>Solution 3: Feedback Capacitor (Noise Gain Shaping)</h2>
-    <p>With a resistive ground leg, a capacitor across Rf reduces high-frequency noise gain. This can raise crossover and expose more amplifier lag.</p>
+    <p>With a resistive ground leg, a capacitor across Rf reduces high-frequency noise gain. This can raise crossover and expose more amplifier lag. A small C<sub>f</sub> also gives back some phase near the crossover, and that can help. With a large C<sub>f</sub> only the higher crossover is left. Take Rf = Rg = 10&nbsp;kΩ, a GBW of 20&nbsp;MHz, Z<sub>o</sub> = 75&nbsp;Ω and C<sub>L</sub> = 300&nbsp;pF. Enter these values in the first calculator with a noise gain of 2, and it shows a phase margin of 45°. The calculator leaves out C<sub>f</sub>. A separate calculation with the same op-amp gives about 59° with 2&nbsp;pF and about 37° with 20&nbsp;pF.</p>
 
     <div id="sch-feedback-cap"></div>
 
@@ -160,6 +164,10 @@
         </tbody>
     </table>
 
+    <p>A cable acts as a capacitor only while it is shorter than about a tenth of a wavelength at the crossover frequency. A signal travels about 200,000&nbsp;km in one second in RG-58. At 10&nbsp;MHz one wavelength is then 20&nbsp;m, so the limit is 2&nbsp;m.</p>
+
+    <p>In a longer cable the signal needs a noticeable time to reach the end, and it can come back as an echo. Such a cable is called a transmission line. The 50&nbsp;Ω in the table is its characteristic impedance, the ratio of voltage to current in the traveling signal. You cannot measure it with a multimeter. Drive the cable through a resistor of the same value. It absorbs the echo that comes back.</p>
+
     <div class="warning-box">
         <h4>Don't Do This: Ignoring Cable Capacitance</h4>
         <p>A common mistake is designing an op-amp circuit on the bench with short leads, then deploying it with meters of cable. Always include expected cable capacitance in your stability analysis!</p>
@@ -171,10 +179,10 @@
     <div class="concept-box">
         <h3>Inductive Load Effects</h3>
         <ul>
-            <li>Inductor and output resistance form a <strong>zero</strong> (not a pole)</li>
-            <li>This can actually improve phase margin in some cases</li>
+            <li>An inductor to ground makes a zero at 0&nbsp;Hz and a pole at Z<sub>o</sub>/(2πL). Below that pole the phase leads, so an ideal inductor does not cost phase margin.</li>
+            <li>Relays and motors have a large L. Their pole lies far below the crossover, and the inductor changes almost nothing there. The winding capacitance and the cable still count as a capacitive load.</li>
             <li>But: inductive kickback on current changes can cause voltage spikes</li>
-            <li>Always use flyback diodes for inductive DC loads</li>
+            <li>Put a diode across the coil when the current flows one way. Turn it so that it blocks while the output drives the coil. The coil current can go on through it when the output switches off. This is called a flyback diode. If the output swings both ways, use a clamp diode to each supply.</li>
         </ul>
     </div>
 
@@ -184,8 +192,8 @@
     <h3>Interactive: Complex Load Analyzer</h3>
     <div class="control-group">
         <label>Load R (Ω): <input type="number" id="load-r" value="100" min="1" max="10000" step="10"></label>
-        <label>Load L (μH): <input type="number" id="load-l" value="0" min="0" max="1000" step="10"></label>
-        <label>Load C (pF): <input type="number" id="load-c" value="500" min="0" max="10000" step="50"></label>
+        <label>Load L (μH, 0 = none): <input type="number" id="load-l" value="0" min="0" max="1000" step="10"></label>
+        <label>Load C (pF, 0 = none): <input type="number" id="load-c" value="500" min="0" max="10000" step="50"></label>
         <label>Op-Amp GBW (MHz): <input type="number" id="gbw-rlc" value="10" min="1" max="100" step="1"></label>
         <button onclick="updateRLCLoad()">Analyze</button>
     </div>
@@ -204,26 +212,25 @@
         <div class="formula">f<sub>p,CL</sub> = 1 / (2π × 75Ω × 115pF) = 18.5 MHz</div>
 
         <h4>Step 3: Assess Stability</h4>
-        <p>For unity-gain buffer, crossover ≈ GBW = 20 MHz</p>
-        <p>Capacitive load pole at 18.5 MHz is very close to crossover!</p>
-        <p>Phase shift from this pole at crossover: arctan(20/18.5) = 47°</p>
-        <p>Combined with internal op-amp phase: likely unstable or severely ringing</p>
+        <p>Without the load the crossover of a unity-gain buffer is about GBW = 20 MHz.</p>
+        <p>The load pole lowers it to about 15.4 MHz. The first calculator on this page gives this number. At 15.4 MHz the pole takes arctan(15.4/18.5) = 40° of phase.</p>
+        <p>Take an op-amp with 60° of phase margin on its own. The op-amp itself takes less phase at a lower frequency. At 15.4 MHz that is about 5° less than at 20 MHz, so about 60° − 40° + 5° = 25° is left. It rings badly.</p>
 
         <h4>Step 4: Design Isolation Resistor</h4>
-        <p>Target: Place zero at ~10 MHz (0.5 × crossover)</p>
+        <p>Place the zero at about 10 MHz. That is half of 20 MHz, the crossover without the load.</p>
         <div class="formula">R<sub>iso</sub> = 1 / (2π × 10MHz × 115pF) = 138Ω</div>
         <p>Use standard value: R<sub>iso</sub> = 150Ω</p>
 
         <h4>Step 5: Verify</h4>
         <p>New zero at: 1/(2π × 150 × 115pF) = 9.2 MHz ✓</p>
         <p>New pole at: 1/(2π × (150 + 75) × 115pF) = 6.15 MHz</p>
-        <p>Phase at 20 MHz: the pole takes arctan(20/6.15) = 73° and the zero gives back arctan(20/9.2) = 65°</p>
-        <p>Net effect: the load now costs about 8° at 20 MHz instead of 47°, so about 39° of phase margin comes back</p>
+        <p>The crossover is now about 14.5 MHz. You find this number with a simulation, or by trying frequencies until the loop gain is 1. At 14.5 MHz the pole takes arctan(14.5/6.15) = 67° and the zero gives back arctan(14.5/9.2) = 58°.</p>
+        <p>The load now costs about 9° instead of 40°. About 30° of phase margin comes back.</p>
 
         <div class="formula-box" style="background: #1a3a1a;">
             <h4>Solution</h4>
             <p>Add 150Ω resistor in series with op-amp output</p>
-            <p>Trade-off: 150Ω × I<sub>out</sub> DC error (negligible for scope probe's 10 MΩ)</p>
+            <p>Trade-off: R<sub>iso</sub> and the load form a lowpass filter at 9.2 MHz, so fast signals arrive smaller and slower. The DC error is negligible with a 10 MΩ probe.</p>
         </div>
     </div>
 
@@ -242,7 +249,7 @@
                 <td>Pure Capacitive</td>
                 <td>Extra pole, reduced PM</td>
                 <td>Isolation resistor</td>
-                <td>Snubber, feedback cap</td>
+                <td>Snubber. A small C<sub>f</sub> can help, a large one makes it worse</td>
             </tr>
             <tr>
                 <td>Cable + Device</td>
@@ -252,7 +259,7 @@
             </tr>
             <tr>
                 <td>Pure Inductive</td>
-                <td>Zero (can help PM)</td>
+                <td>Phase lead at low frequency, little effect at crossover</td>
                 <td>Flyback diode for DC</td>
                 <td>Snubber for AC</td>
             </tr>
@@ -264,6 +271,12 @@
             </tr>
         </tbody>
     </table>
+
+    <h2>Now You: Choose an Isolation Resistor</h2>
+    <div id="study-3-7-design"></div>
+
+    <h2>Now You: The Output Still Rings</h2>
+    <div id="study-3-7-fault"></div>
 
     <h2>Exercises</h2>
     <div id="exercises-container">
@@ -282,7 +295,7 @@
         </div>
 
         <div class="exercise-widget" data-exercise="3">
-            <p class="exercise-problem"><strong>Exercise 3:</strong> A 5-meter cable with 100 pF/m capacitance connects an op-amp buffer to a load. If the op-amp has GBW = 10 MHz, what minimum isolation resistor is recommended?</p>
+            <p class="exercise-problem"><strong>Exercise 3:</strong> An op-amp buffer with GBW = 10 MHz drives a load through a 2-meter cable with 100 pF/m. What isolation resistor puts the zero at half the crossover frequency?</p>
             <input type="text" id="ex3-input" placeholder="Enter resistance in Ω">
             <button onclick="checkEx3()">Check Answer</button>
             <div id="ex3-result"></div>
@@ -389,7 +402,8 @@
             for (let i = 0; i <= 400; i++) {
                 const f = Math.pow(10, logMin + i/400 * (logMax - logMin));
                 const dB = loopGainMagNoCL(f);
-                const x = freqToX(f), y = Math.max(magTop, Math.min(magBot, dBToY(dB)));
+                if (dBToY(dB) > magBot) { first = true; continue; } // below the plot
+                const x = freqToX(f), y = Math.max(magTop, dBToY(dB));
                 if (first) { capLoadCtx.moveTo(x, y); first = false; }
                 else capLoadCtx.lineTo(x, y);
             }
@@ -403,7 +417,8 @@
             for (let i = 0; i <= 400; i++) {
                 const f = Math.pow(10, logMin + i/400 * (logMax - logMin));
                 const dB = loopGainMag(f);
-                const x = freqToX(f), y = Math.max(magTop, Math.min(magBot, dBToY(dB)));
+                if (dBToY(dB) > magBot) { first = true; continue; } // below the plot
+                const x = freqToX(f), y = Math.max(magTop, dBToY(dB));
                 if (first) { capLoadCtx.moveTo(x, y); first = false; }
                 else capLoadCtx.lineTo(x, y);
             }
@@ -497,7 +512,7 @@
 
             // Calculate phase margins
             function findCrossover(fn) {
-                for (let f = fMin; f < fMax; f *= 1.05) {
+                for (let f = fMin; f < fMax; f *= 1.0001) {
                     if (fn(f) < 0) return f;
                 }
                 return fMax;
@@ -507,6 +522,7 @@
             const fcWithCL = findCrossover(loopGainMag);
             const pmNoCL = 180 + loopPhaseNoCL(fcNoCL);
             const pmWithCL = 180 + loopPhase(fcWithCL);
+            const three = f => AD.fmtUnit(f, 'Hz', 2 - Math.floor(Math.log10(f)) % 3); // three digits
 
             // Legend
             capLoadCtx.fillStyle = TEK.yellow;
@@ -523,11 +539,12 @@
             // Results
             const result = document.getElementById('cap-load-result');
             result.innerHTML = `
-                <strong>Capacitive Load Pole:</strong> ${AD.fmtUnit(fpCL, 'Hz')}<br>
-                <strong>Without CL:</strong> f<sub>c</sub> = ${AD.fmtUnit(fcNoCL, 'Hz')}, PM = ${pmNoCL.toFixed(1)}°<br>
-                <strong>With CL:</strong> f<sub>c</sub> = ${AD.fmtUnit(fcWithCL, 'Hz')}, PM = <span style="color: ${pmWithCL > 45 ? TEK.green : pmWithCL > 0 ? TEK.yellow : TEK.red}">${pmWithCL.toFixed(1)}°</span><br>
+                <strong>Capacitive Load Pole:</strong> ${three(fpCL)}<br>
+                <strong>Without CL:</strong> f<sub>c</sub> = ${three(fcNoCL)}, PM = ${pmNoCL.toFixed(1)}°<br>
+                <strong>With CL:</strong> f<sub>c</sub> = ${three(fcWithCL)}, PM = <span style="color: ${pmWithCL > 45 ? TEK.green : pmWithCL > 0 ? TEK.yellow : TEK.red}">${pmWithCL.toFixed(1)}°</span><br>
                 <strong>Phase Margin Degradation:</strong> ${(pmNoCL - pmWithCL).toFixed(1)}°
                 ${pmWithCL < 30 ? '<br><span style="color:' + TEK.red + '">WARNING: Circuit may ring or oscillate! Add isolation resistor.</span>' : ''}
+                <br>This model gives the op-amp itself 90° of phase margin. A real one has less. If its data sheet says 60°, the op-amp loses 30° when the crossover is at the GBW. At a lower crossover it loses less. Take about 30° × f<sub>c</sub> ÷ GBW off each phase margin above, with the f<sub>c</sub> from the same line.
             `;
         };
 
@@ -544,7 +561,8 @@
             result.innerHTML = `
                 <strong>Target zero frequency:</strong> ${AD.fmtUnit(fz, 'Hz')} (0.5 × f<sub>c</sub>)<br>
                 <strong>Recommended R<sub>iso</sub>:</strong> ${Riso.toFixed(1)} Ω<br>
-                <strong>Standard value:</strong> ${Riso < 50 ? '47Ω' : Riso < 75 ? '68Ω' : Riso < 110 ? '100Ω' : Riso < 160 ? '150Ω' : Riso < 240 ? '220Ω' : Riso < 360 ? '330Ω' : Riso < 540 ? '470Ω' : '680Ω'}
+                <strong>Next standard value up (E24):</strong> ${DesignBriefWidget.e24(Riso).above} Ω
+                <br>${Riso > 1000 ? 'This capacitance is so small that its pole with Z<sub>o</sub> may lie far above the crossover. Check that pole in the first calculator. If it does, you need no resistor.' : 'If you entered the GBW and R<sub>iso</sub> is less than half of Z<sub>o</sub>, take f<sub>c</sub> “With CL” from the first calculator. Enter it here as the crossover frequency and calculate again. With that crossover a smaller R<sub>iso</sub> is right too.'}
             `;
         };
 
@@ -617,8 +635,8 @@
                     rlcCtx.fillStyle = '#888';
                     rlcCtx.textAlign = 'right';
                     rlcCtx.font = '10px monospace';
-                    const label = exp === -1 ? '0.1' : exp === 0 ? '1' : exp === 1 ? '10' : exp === 2 ? '100' : exp === 3 ? '1k' : '10k';
-                    rlcCtx.fillText(label + ' Ω', margin.left - 5, y + 4);
+                    const label = exp === -1 ? '0.1' : exp === 0 ? '1' : exp === 1 ? '10' : exp === 2 ? '100' : exp === 3 ? '1 k' : '10 k';
+                    rlcCtx.fillText(label + (exp > 2 ? 'Ω' : ' Ω'), margin.left - 5, y + 4);
                 }
 
                 // Draw impedance
@@ -696,11 +714,16 @@
                     fRes = 1 / (2 * Math.PI * Math.sqrt(L * C));
                 }
 
+                const xc = C > 0 ? 1 / (2 * Math.PI * gbw * C) : Infinity, xl = L > 0 ? 2 * Math.PI * gbw * L : Infinity;
+                const heavy = zAtGBW < 100 ? ' The load is heavy, so check the output current of the op-amp.' : '';
+                const advice = C === 0 ? 'This load has no capacitor that could take away phase margin.' + heavy : xc < Math.min(R, xl) ? 'The capacitor dominates at the crossover. Enter it in the first calculator with the Z<sub>o</sub> of your op-amp, and check the phase margin.'
+                    : 'The capacitor does not dominate at the crossover.' + heavy;
+
                 const result = document.getElementById('rlc-result');
                 result.innerHTML = `
                     <strong>Load impedance at GBW:</strong> ${zAtGBW.toFixed(1)} Ω<br>
-                    ${fRes > 0 ? '<strong>Resonant frequency:</strong> ' + AD.fmtUnit(fRes, 'Hz') + (fRes < gbw && fRes > gbw/10 ? ' <span style="color:' + TEK.yellow + '">(Warning: near crossover!)</span>' : '') + '<br>' : ''}
-                    <strong>Recommendation:</strong> ${zAtGBW < 100 && C > 0 ? 'Consider isolation resistor to decouple capacitive component' : 'Load appears manageable'}
+                    ${fRes > 0 ? '<strong>Resonant frequency:</strong> ' + AD.fmtUnit(fRes, 'Hz') + (fRes < 2 * gbw && fRes > gbw/10 ? ' <span style="color:' + TEK.yellow + '">(Warning: near crossover!)</span>' : '') + '<br>' : ''}
+                    <strong>Recommendation:</strong> ${advice}
                 `;
             };
         }
@@ -868,15 +891,15 @@
         window.checkEx3 = function() {
             const input = AD.num('ex3-input');
             const result = document.getElementById('ex3-result');
-            // CL = 5m × 100pF/m = 500 pF
+            // CL = 2m × 100pF/m = 200 pF
             // fc = 10 MHz (unity gain), target zero at 5 MHz
-            // Riso = 1/(2π × 5MHz × 500pF) = 63.7 Ω → use 68Ω
-            if (input >= 60 && input <= 75) {
-                result.innerHTML = '<span style="color: #4ade80">Correct! With C<sub>L</sub> = 500pF and f<sub>z</sub> = 5MHz, R<sub>iso</sub> ≈ 64Ω. Standard value: 68Ω</span>';
-            } else if (input >= 47 && input <= 100) {
-                result.innerHTML = '<span style="color: #fbbf24">Close! Total cable capacitance is 500pF. Place zero at ~5MHz (half of GBW). R<sub>iso</sub> ≈ 64Ω.</span>';
+            // Riso = 1/(2π × 5MHz × 200pF) = 159 Ω → use 160Ω
+            if (input >= 150 && input <= 180) {
+                result.innerHTML = '<span style="color: #4ade80">Correct! With C<sub>L</sub> = 200pF and f<sub>z</sub> = 5MHz, R<sub>iso</sub> ≈ 159Ω. Standard value: 160Ω</span>';
+            } else if (input >= 120 && input <= 220) {
+                result.innerHTML = '<span style="color: #fbbf24">Close! The cable has 200pF in all. The zero belongs at 5MHz, half of the crossover. R<sub>iso</sub> ≈ 159Ω.</span>';
             } else {
-                result.innerHTML = '<span style="color: #f87171">Not quite. First calculate total C<sub>L</sub> = 5m × 100pF/m = 500pF, then R<sub>iso</sub> = 1/(π × f<sub>c</sub> × C<sub>L</sub>).</span>';
+                result.innerHTML = '<span style="color: #f87171">Not quite. First calculate total C<sub>L</sub> = 2m × 100pF/m = 200pF, then R<sub>iso</sub> = 1/(π × f<sub>c</sub> × C<sub>L</sub>).</span>';
             }
         };
 
@@ -887,4 +910,97 @@
         }
     })();
     </script>
+
+<script>
+(function () {
+    const drawBuffer=(title,Riso)=>ComponentModels.diagram({
+            width: 312, height: 172, title: title,
+            parts: [
+                { key: 'port', x: 18, y: 50, rotate: 180, label: 'Vin', labelPos: 'top', labelDy: 12 },
+                { key: 'opamp', x: 90, y: 60, mirror: true, rotate: 180, label: 'U1', labelPos: 'top', labelDy: 13 },
+                { key: 'resistor', x: 170, y: 60, label: 'Riso', value: Riso, labelPos: 'top', labelDy: 2 },
+                { key: 'capacitor', x: 215, y: 105, rotate: 90, label: 'CL', value: '300 pF', labelPos: 'left', labelDx: -8 },
+                { key: 'ground', x: 215, y: 145 },
+                { key: 'resistor', x: 285, y: 105, rotate: 90, label: 'RL', value: '10 kΩ', labelPos: 'left' },
+                { key: 'ground', x: 285, y: 145 }
+            ],
+            wires: [
+                [[33,50],[55,50]], [[55,70],[55,110],[135,110],[135,60]], [[125,60],[145,60]], [[195,60],[285,60],[285,80]],
+                [[215,60],[215,80]], [[215,130],[215,135]], [[285,130],[285,135]]
+            ],
+            dots: [[135,60], [215,60]],
+            texts: [{ x: 250, y: 50, text: 'load', size: 12, color: '#e6edf3' }]
+            });
+
+    const MOST=5,LOSS=1,ZO=75,GBW=20,CL=300,RL=10000;
+    new DesignBriefWidget("study-3-7-design", {
+        id: 'm03l07-riso',
+        title: 'A buffer drives 300\u00a0pF',
+        brief: 'A buffer drives a load on the same board: 300\u00a0pF and 10\u00a0kΩ in parallel. The op-amp has a GBW of 20\u00a0MHz and an open-loop output impedance Z<sub>o</sub> of 75\u00a0Ω. On its own it has 90° of phase margin, like the model in the first calculator. When the input jumps to a new voltage, the load voltage first goes past its final value. This is the overshoot. The load is the input of a chip that measures this voltage, and more than 5% overshoot would overload it. The resistor Riso makes the overshoot smaller. You do not have to calculate the overshoot. Start with the rule of thumb of this lesson, and the check tells you the overshoot. Riso also forms a divider with the 10\u00a0kΩ. The chip should read the voltage to within 1%, so Riso may take at most 1% of it. Choose Riso from the E24 series. The first two digits of an E24 value are 10, 11, 12, 13, 15, 16, 18, 20, 22, 24, 27, 30, 33, 36, 39, 43, 47, 51, 56, 62, 68, 75, 82 or 91.',
+        figure: drawBuffer('An op-amp buffer drives a load through the isolation resistor Riso. The load is 300 pF and 10 kilohms, both to ground. The feedback comes from the output pin of the op-amp, before Riso. The value of Riso is a question mark.','?'),
+        given: [
+            { label: 'Overshoot at the load', value: MOST+'% or less' },
+            { label: 'Voltage lost in Riso', value: LOSS+'% or less' },
+            { label: 'Riso', value: 'an E24 value' }
+        ],
+        inputs: [ { id: 'Riso', label: 'Riso', unit: 'Ω', hint: 'for example 33' } ],
+        hints: [
+            'The rule of thumb in this lesson gives a first value for Riso. The crossover frequency is about the GBW.',
+            'Riso = 1 ÷ (π × f<sub>c</sub> × C<sub>L</sub>). Take the next E24 value above the result. The one below it gives more than 5% overshoot.',
+            'The lost share is Riso ÷ (Riso + 10\u00a0kΩ). Check that it is at most 1%.'
+        ],
+        check: v => {
+            // The integrator of the op-amp and CL give a second-order response at the load. Time in microseconds.
+            const w=2*Math.PI*GBW,R=v.Riso+ZO,C=CL/1e6,a=R*RL*C,b=R+RL+w*v.Riso*RL*C,c=w*(v.Riso+RL),z=b/(2*Math.sqrt(a*c));
+            const over=z<1?100*Math.exp(-Math.PI*z/Math.sqrt(1-z*z)):0,lost=100*v.Riso/(v.Riso+RL),near=DesignBriefWidget.e24(v.Riso);
+            const k=r=>+r.toPrecision(3)+' Ω',jump=DesignBriefWidget.shown(+over.toFixed(3),MOST,2)+'%',drop=DesignBriefWidget.shown(lost,LOSS,2)+'%';
+            return [
+                { name: 'Overshoot at the load', pass: over<=MOST, got: jump, want: MOST+'% or less',
+                  why: 'The pole of the 300\u00a0pF takes away phase margin. A larger Riso gives more of it back.' },
+                { name: 'Voltage lost in Riso', pass: lost<=LOSS, got: drop, want: LOSS+'% or less',
+                  why: 'The feedback comes from the left side of Riso, so the op-amp does not make up for this loss. A smaller Riso takes less.' },
+                { name: 'An E24 value', pass: near.ok, got: k(v.Riso), want: 'an E24 value',
+                  why: 'The nearest E24 values are '+k(near.below)+' and '+k(near.above)+'.' }
+            ];
+        },
+        approach: [
+            { step: 'Use the rule of thumb.', detail: '1 ÷ (π × 20\u00a0MHz × 300\u00a0pF) = 53.1\u00a0Ω.' },
+            { step: 'Calculate the largest Riso.', detail: 'Riso may take 1% of the voltage, so the 10\u00a0kΩ gets 99%. Riso can be 10\u00a0kΩ × 1% ÷ 99% = 101\u00a0Ω at most.' },
+            { step: 'Choose an E24 value.', detail: '56\u00a0Ω is the first E24 value above 53.1\u00a0Ω. It takes 56\u00a0Ω ÷ 10,056\u00a0Ω = 0.56% of the voltage. The check shows 4.6% overshoot for it.' }
+        ],
+        solution: 'Riso = 56\u00a0Ω. Every E24 value from 56\u00a0Ω to 100\u00a0Ω works. But 100\u00a0Ω takes 0.99% of the voltage, which leaves no room for parts that are a little off. 51\u00a0Ω is closer to 53.1\u00a0Ω, but it gives 5.8% overshoot. The 150\u00a0Ω from the worked example would take 1.5% of the voltage. There the load was 10\u00a0MΩ, so the loss did not matter. A larger Riso gives less overshoot but a slower edge. 100\u00a0Ω × 300\u00a0pF is a time constant of 30\u00a0ns, and 56\u00a0Ω × 300\u00a0pF is only 16.8\u00a0ns. An op-amp with only 60° of phase margin on its own overshoots more. Then 56\u00a0Ω gives about 7% to 9%, and you need 62\u00a0Ω or 68\u00a0Ω to stay below 5%. The 75\u00a0Ω of a real op-amp also changes with frequency and from part to part, so measure the overshoot on the finished board.'
+    });
+
+    new FaultFindWidget("study-3-7-fault", {
+        id: 'm03l07-ringing',
+        title: '37% overshoot instead of 5%',
+        symptom: 'This is the buffer from the task above, with Riso = 56\u00a0Ω. The drawing shows the parts that should be on the board. When the input jumps by 100\u00a0mV, the load voltage should have about 5% overshoot. It has 37% and rings. You measure with an oscilloscope. Its probe has a clip-on ground lead, about 15\u00a0cm long. This lead acts as a small inductor. Together with the capacitance of the probe it can add ringing that the circuit does not have. A ground spring is a short metal spring that fits on the tip of the probe. It takes the place of the lead.',
+        figure: drawBuffer('The same buffer. Riso is 56 ohms, and the load is 300 pF and 10 kilohms.','56 Ω'),
+        notes: 'after',
+        probes: [
+            { id: 'end', label: 'Load voltage after the ringing has stopped', reading: '100\u00a0mV',
+              note: 'With 56\u00a0Ω the load should end at 99.4\u00a0mV. An oscilloscope cannot show such a small difference.' },
+            { id: 'spring', label: 'Change of the overshoot at the load with a short ground spring instead of the ground lead', reading: 'no change',
+              note: 'So the probe does not cause the ringing.' },
+            { id: 'pin', label: 'Overshoot at the output pin of the op-amp', reading: '37%',
+              note: 'The load has 37% too. So both ends of Riso have the same voltage, even while it rings.' },
+            { id: 'input', label: 'Overshoot at the input of the buffer', reading: '0%',
+              note: 'The input goes straight to its final value.' }
+        ],
+        causes: [
+            { id: 'ground', text: 'The long ground lead of the probe causes the ringing.', why: 'With the short ground spring the overshoot would then be only about 5%.' },
+            { id: 'source', text: 'The signal at the input already has this overshoot.', why: 'A buffer copies its input, so you would then measure the overshoot at the input too.' },
+            { id: 'sense', text: 'The feedback wire goes to the load side of Riso. It should go to the output pin of the op-amp.', why: 'The load would ring in that case too, with 48% overshoot. But the charging current of the 300\u00a0pF would still cause a voltage across Riso, and the pin would show 71%.' },
+            { id: 'cap', text: 'The capacitor is 600\u00a0pF. It should be 300\u00a0pF.', why: 'With 600\u00a0pF and 56\u00a0Ω the load voltage rises more slowly. Its overshoot would be only 0.92%, and the pin would show 9.1%.' },
+            { id: 'link', text: 'There is a 0\u00a0Ω link where Riso should be.', correct: true, why: 'The pin and the load have the same overshoot. The charging current of the 300\u00a0pF flows through Riso, so there should be a voltage across it. There is none, so Riso is close to 0\u00a0Ω. To make sure, switch the power off and measure its resistance.' }
+        ],
+        order: [
+            { probe: 'input', why: 'Look at the signal that you put in. It has no overshoot, so the ringing starts in the buffer or in your measurement.' },
+            { probe: 'spring', why: 'A long ground lead can add ringing. The short spring changes nothing, so the circuit itself rings.' },
+            { probe: 'pin', why: 'Compare the two sides of Riso. With 56\u00a0Ω between them, the pin would show about 10% and the load about 5%. Here both show 37%.' }
+        ],
+        lesson: 'When two points should have different voltages and they do not, look at the part between them.'
+    });
+})();
+</script>
 </article>

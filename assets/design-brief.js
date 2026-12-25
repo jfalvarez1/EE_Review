@@ -310,7 +310,7 @@
             var typed = String(raw[f.id] == null ? '' : raw[f.id]).trim(), say = '';
             if (!typed) say = f.options ? 'choose a value.' : 'enter a value' + (f.unit ? ' in ' + esc(f.unit) : '') + '.';
             else if (!isFinite(v[f.id])) say = 'this entry could not be read. Type a number, with a point for decimals.';
-            else if (v[f.id] <= 0) say = 'the value has to be larger than 0.';
+            else if (v[f.id] <= 0 && !f.options) say = 'the value has to be larger than 0.'; // a list may offer 0 for a part left out
             if (say) refused.push('<li><strong>' + f.label + '</strong>: ' + say + '</li>');
         });
         if (refused.length) {

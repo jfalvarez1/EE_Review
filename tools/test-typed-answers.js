@@ -285,6 +285,7 @@ for (const [value, limit, digits, want] of [[2.0026, 2, 2, 2.003], [1.9997, 2, 2
     type('12'); w.check();
     check('design result: a new check takes the note away', !results.note && type('12') === false);
 }
+check('design list: a 0 on the list can be chosen', submit('0 pF', 'pF', ['0 pF', '1 pF']).value === 0);
 check('design list: nothing chosen is refused', submit('', 'kΩ', ['10 kΩ']).judged === 0 && /choose a value/.test(submit('', 'kΩ', ['10 kΩ']).text));
 
 // The checkpoints are not driven here: no lesson has a numeric one. Hold the two lines that matter.
