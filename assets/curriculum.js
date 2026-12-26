@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 33 Modules, 514 Lessons, in teaching order, except module 33, which comes first.
+ * 33 Modules, 516 Lessons, in teaching order, except module 33, which comes first.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -1517,6 +1517,18 @@ const CURRICULUM = {
                     title: 'Design: An Analog Power Sequencer',
                     description: 'Three ways to order the rails, and the tolerance analysis that chooses between them',
                     topics: ['Sequencing prevents latch-up', 'An RC times the wrong event', 'A comparator measures the rail', 'Shutdown is the harder half']
+                },
+                {
+                    id: 14,
+                    title: 'Choosing a Core, an Air Gap and a Wire',
+                    description: 'How to size an inductor so that the core does not saturate and the copper stays cool',
+                    topics: ['Magnetic flux and reluctance', 'Air gap', 'Core saturation', 'Winding window and copper loss']
+                },
+                {
+                    id: 15,
+                    title: 'Core Loss, Skin Depth and Transformer Windings',
+                    description: 'How frequency, flux and current set the turns, the core loss and the wire of a switching transformer',
+                    topics: ['Volt-seconds', 'Core loss', 'Skin and proximity effect', 'Litz wire and interleaving']
                 }
             ]
         },

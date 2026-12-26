@@ -113,7 +113,7 @@ for (const dir of fs.readdirSync(path.join(ROOT, 'lessons'))) for (const file of
     // The reading list names books and pages on a topic. That does not teach it.
     pages[id] = pageText(html.replace(/<h\d[^>]*>\s*(?:Sources?|References?|Further (?:reading|study))\b[\s\S]*?(?=<h\d|<script|$)/gi, ' ')) + ' ' + scriptText(html);
 }
-assert(lessons >= 514, `only ${lessons} lessons were read`);
+assert(lessons >= 516, `only ${lessons} lessons were read`);
 for (const file of fs.readdirSync(path.join(ROOT, 'assets')).filter(f => f.endsWith('.js'))) { const html = `<script>${read('assets/' + file).replace(/<\/script>/g, '')}</script>`; faults.push(...writing('assets/' + file, html)); weigh('assets/' + file, html); }
 for (const file of ['index.html', 'components.html']) { faults.push(...writing(file, read(file))); weigh(file, read(file)); }
 for (const id of Object.keys(record.marks)) if (!now[id] && !notes.includes(id)) notes.push(id);
