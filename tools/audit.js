@@ -34,6 +34,7 @@ const GATING = [
     ['test-grid-lines.js', 'overhead-line constants, ampacity, sag, clearance and loadability in the line lessons match separate calculations'],
     ['test-grid-texas.js', 'inertia, ERCOT, 2021 storm and AEP figures match their sources and separate calculations'],
     ['test-lesson-plots.js', 'Responsive lesson plots, reference ranges and coverage'],
+    ['test-drawn-charts.js', 'Named line charts and one-slider charts calculated again from the numbers in the lesson'],
     ['test-chart-curves.js', 'Every chart read back: axis numbers in their places, no curve pressed against its frame, and curves calculated again'],
     ['test-figure-quality.js', 'Canvas typeface and resolution, resize and standalone build'],
     ['test-responsive-figures.js', 'Figure labels stay readable in narrow and crowded panels'],

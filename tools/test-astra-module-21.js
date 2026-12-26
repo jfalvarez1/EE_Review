@@ -293,5 +293,5 @@ for(let n=1;n<=12;n++) {
     } catch(e) { errors.push('21-'+n+' '+e.message.slice(0,675)); }
 }
 if(errors.length) throw Error(errors.join('\n'));
-assert.strictEqual(count,94);
+assert.strictEqual(count,95);
 console.log('Module 21 passed: '+count+' ranges, '+answers.flat().length+' independent quiz answers and '+figures+' drawings.');

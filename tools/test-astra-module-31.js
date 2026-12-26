@@ -6,26 +6,31 @@ const near=(x,y)=>assert(Math.abs(x-y)<1e-7*Math.max(1,Math.abs(y)),x+' vs '+y);
 const pi=Math.PI;
 // Share of a bell curve above z, by Simpson's rule.
 const beyond=z=>{const n=2000,h=10/n,bell=x=>Math.exp(-x*x/2)/Math.sqrt(2*pi);let sum=bell(z)+bell(z+10);for(let k=1;k<n;k++)sum+=bell(z+k*h)*(k%2?4:2);return sum*h/3};
-// first is the lesson number of the first check.
-function verify(moduleId, checks, first=1){
+// first is the lesson number of the first check. extra holds the checks of further labs by their id: a lab without a check fails.
+function verify(moduleId, checks, first=1, extra={}){
+    const spare=new Set(Object.keys(extra));
     for(const [index,check] of checks.entries()){
         const number=index+first,two=n=>String(n).padStart(2,'0');
         const file='lessons/module-'+two(moduleId)+'/lesson-'+two(number)+'.html';
         const html=fs.readFileSync(file,'utf8');
         const {document,context}=createLessonContext(html);
-        let model,title;
+        const labs=[];
         const mount=context.EngineeringLab;
-        context.EngineeringLab=(id,fn,name)=>{model=fn;title=name;mount(id,fn,name)};
+        context.EngineeringLab=(id,fn,name)=>{labs.push({root:id,model:fn,title:name});mount(id,fn,name)};
         const inputs=[...html.matchAll(/<input type="range" id="([^"]+)" min="([^"]+)" max="([^"]+)" step="([^"]+)" value="([^"]+)"/g)];
-        assert.equal(inputs.length,2,file);
-        const fields=inputs.map(([,id,min,max,step,def])=>{
+        const every=inputs.map(([,id,min,max,step,def])=>{
             const el=document.getElementById(id);
             el.value=def;el.defaultValue=def;
             return {el,min:+min,max:+max,step:+step,def:+def,id};
         });
         for(const script of extractScripts(html))vm.runInContext(script,context);
-        assert.equal(typeof model,'function');
-        const root='study-'+moduleId+'-'+number,get=s=>document.getElementById(root+'-'+s);
+        assert.equal(labs[0]&&labs[0].root,'study-'+moduleId+'-'+number,file+' needs its lab');
+        assert.equal(every.length,2*labs.length,file+' has a slider that no lab uses');
+        for(const {root,model,title} of labs){
+        const main=root===labs[0].root,known=main?check:extra[root];
+        assert.equal(typeof known,'function',file+': the lab '+root+' has no independent check');spare.delete(root);
+        const get=s=>document.getElementById(root+'-'+s),fields=['a','b'].map(s=>every.find(field=>field.id===root+'-'+s));
+        assert(fields.every(Boolean),file+' needs the sliders of '+root);
         assert.match(get('view').innerHTML,/<svg/);
         // The visible heading and the text for screen readers carry the same name.
         assert(title&&html.includes(' · '+title+'<button'),file+' needs its lab title in the heading');
@@ -49,14 +54,16 @@ function verify(moduleId, checks, first=1){
             for(let b=fields[1].min;b<=fields[1].max;b+=fields[1].step){
                 const [image,result,values]=model(a,b,context.StudyPlot);
                 assert.doesNotMatch(image+result,/NaN|undefined|Infinity/);
-                const expected=check(a,b,image,result);
+                const expected=known(a,b,image,result);
                 assert.equal(values.length,expected.length,file);
                 expected.forEach((value,i)=>near(values[i],value));
             }
         }
+        }
         assert.equal((html.match(/new ExerciseWidget/g)||[]).length,2);
         assert(html.includes('Interview') && html.includes('https://'));
     }
+    assert.equal(spare.size,0,'no page has the lab '+[...spare]);
     console.log('Verified every input combination and both controls in '+checks.length+' lessons in module '+moduleId);
 }
 module.exports={verify};

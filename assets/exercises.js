@@ -852,7 +852,7 @@ const EXERCISES = {
                     type: 'choice',
                     question: 'Which ADC architecture is inherently monotonic?',
                     choices: [
-                        { text: 'SAR ADC', correct: false, explanation: 'SAR ADCs can have non-monotonicity due to capacitor mismatch.' },
+                        { text: 'SAR ADC', correct: false, explanation: 'Badly matched capacitors can make codes of a SAR ADC go missing.' },
                         { text: 'Sigma-Delta ADC', correct: true, explanation: 'Correct! Sigma-delta uses oversampling and 1-bit DAC, guaranteeing monotonicity.' },
                         { text: 'Pipeline ADC', correct: false, explanation: 'Pipeline ADCs can have monotonicity issues at stage boundaries.' },
                         { text: 'Flash ADC', correct: false, explanation: 'Flash ADCs can have missing codes from comparator offset.' }

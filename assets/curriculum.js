@@ -1773,8 +1773,8 @@ const CURRICULUM = {
                 {
                     id: 18,
                     title: 'Testing and Fixing Monotonicity',
-                    description: 'Practical methods to detect and mitigate non-monotonic behavior',
-                    topics: ['Histogram test procedure', 'Servo loop testing', 'Signal averaging', 'Component selection guidelines']
+                    description: 'How to find missing codes and backward steps, and what helps',
+                    topics: ['Histogram of an ADC', 'Missing codes and backward steps', 'What averaging can hide', 'How to choose a converter']
                 },
                 {
                     id: 19,

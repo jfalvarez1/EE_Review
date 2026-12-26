@@ -83,6 +83,25 @@
     </div>
 
     <div class="card">
+        <h3>Precharge through a resistor</h3>
+        <p>An electric car has a high-voltage battery and an inverter with large capacitors at its input. If the main contactor, a heavy switch, connected the battery to empty capacitors, the current could weld its contacts together. So a small relay with a resistor in series sits beside the main contactor. It closes first and charges the capacitors through the resistor. This is called <strong>precharge</strong>. The main contactor closes when the voltages are almost equal.</p>
+        <div id="precharge-circuit"></div>
+        <p class="fig-note">Both switches are drawn open. The main contactor bridges the relay and the resistor. The capacitor stands for the input of the inverter.</p>
+        <p>In this example a 400 V battery charges 500 µF through 50 Ω.</p>
+        <ul>
+            <li><strong>At the start</strong> the resistor sees the full 400 V. The current is 400 V ÷ 50 Ω = 8 A and the power is 400 V × 8 A = 3,200 W.</li>
+            <li><strong>Time.</strong> One time constant is 50 Ω × 500 µF = 25 ms. After three of them, 75 ms, the capacitors are at 95% or 380 V. Three is a choice. Miba, a maker of such resistors, waits five. That is 125 ms here and leaves less than 3 V instead of 20 V.</li>
+            <li><strong>Energy.</strong> During a full charge the resistor takes up ½ × 500 µF × (400 V)² = 40 J.</li>
+        </ul>
+        <p>With 100 Ω instead of 50 Ω the heat stays the same. The battery moves the charge C × V at its full voltage V, so it delivers C × V². The capacitors keep half of that, and the other half ends up in the resistor, whatever its value. The same 40 J then take twice as long.</p>
+        <div class="ga-figure" id="precharge-power"></div>
+        <p class="fig-note">The areas under both curves are equal. Each one is 40 J.</p>
+        <details class="qa"><summary>The input of the inverter is shorted. What does the 50 Ω resistor see?</summary><p>The voltage never rises, so the resistor stays at 3,200 W. In one second it takes up 3,200 J, 80 times the normal amount. The controller must check that the voltage reaches about 380 V in time, and open the relay if it does not. If it stops after 75 ms, the resistor has taken up 240 J. That is still six times a normal charge, so check how much energy the resistor can take in one short pulse.</p></details>
+        <details class="qa"><summary>The capacitors grow to 1,000 µF. What changes with the same 50 Ω?</summary><p>The energy doubles to 80 J and so does the time. The power at the start stays at 3,200 W, because it depends only on the voltage and the resistor. Large systems can use a small converter instead of the resistor. It does not turn half of the energy into heat.</p></details>
+        <p class="small"><strong>Limits.</strong> The battery voltage is taken as fixed, and nothing else draws current during the charge. A 400 V battery can kill. Do not work on one without special training.</p>
+    </div>
+
+    <div class="card">
         <h3>Design checks</h3>
         <details class="qa"><summary>What distinguishes charging from a short?</summary><p>With current limited, a healthy unloaded capacitor ramps toward the rail. A short holds the output low and leaves nearly the whole input across the pass device. Compare the longest allowed charge interval with the earliest timer trip, then check fault energy through the latest trip.</p></details>
         <div id="debug-checks"></div>
@@ -96,6 +115,8 @@
         <h3>Sources</h3>
         <ul>
             <li><a href="https://www.analog.com/en/resources/analog-dialogue/articles/understanding-hot-swap.html" target="_blank" rel="noopener">Analog Devices, hot-swap design and safe operating area</a></li>
+            <li><a href="https://www.miba.com/en/product-areas/power-electronics/precharge-resistor-calculation" target="_blank" rel="noopener">Miba, how to calculate a precharge resistor</a></li>
+            <li><a href="https://www.ti.com/document-viewer/lit/html/SSZTD93/GUID-5B6FAC52-7EE3-4D04-AD6C-BC714C49ED9A" target="_blank" rel="noopener">TI SSZTD93, precharge with a converter instead of a resistor</a></li>
         </ul>
     </div>
 </div>
@@ -141,10 +162,34 @@
           ],
           dots: [[46,170]]
         });
+        el('precharge-circuit').innerHTML = ComponentModels.diagram({
+          width: 305,
+          height: 230,
+          title: "Precharge circuit. A 400 V battery feeds a 500 µF capacitor through the main contactor. A relay in series with a 50 Ω resistor sits in parallel with the main contactor.",
+          parts: [
+            { key: "battery", x: 40, y: 165, label: "400 V", labelPos: "right", labelDx: 18 },
+            { key: "switch_spst", x: 110, y: 60, label: "Relay", labelPos: "top" },
+            { key: "resistor", x: 190, y: 60, label: "50 Ω", labelPos: "top" },
+            { key: "switch_spst", x: 150, y: 120, label: "Main contactor", labelPos: "top" },
+            { key: "capacitor", x: 265, y: 165, rotate: 90, label: "500 µF", labelPos: "left" }
+          ],
+          wires: [
+            [[40,140],[40,120],[125,120]],
+            [[70,120],[70,60],[85,60]],
+            [[135,60],[165,60]],
+            [[215,60],[230,60],[230,120]],
+            [[175,120],[265,120],[265,140]],
+            [[265,190],[265,215],[40,215],[40,190]]
+          ],
+          dots: [[70,120],[230,120]]
+        });
     }
     A.prediction('trial-1', 'Current limit (A)', 'ms', 2, 0.5, 5, x => 24/x);
     A.prediction('trial-2', 'Output voltage (V)', 'W', 1, 0, 24, x => 2*(24-x));
     A.prediction('trial-3', 'Capacitance (µF)', 'mJ', 2, 100, 2000, x => 0.288*x);
+    // 400 V charges 500 µF. The time constant is 25 ms with 50 Ω and 50 ms with 100 Ω.
+    const heat = ohms => ms => 160/ohms*Math.exp(-2*ms/(0.5*ohms));
+    document.getElementById('precharge-power').innerHTML = A.profile('Power in the precharge resistor. With 100 Ω it starts at half the power and lasts twice as long.', 'Time (ms)', 'Power (kW)', [0, 25, 50, 75, 100], [0, 1, 2, 3, 4], [['50 Ω', heat(50)], ['100 Ω', heat(100)]]);
     A.prediction('trial-4', 'Sense resistance (mΩ)', 'A', 2, 5, 25, x => 20/x);
 
     if (typeof ChecklistWidget !== 'undefined') new ChecklistWidget('debug-checks', {

@@ -65,7 +65,46 @@
         <p>One thing is easy to forget. The core still looks for interrupts in the old table at address 0. A register tells it where the table is (the vector table offset register, VTOR). Set it to 0x4000 before you allow interrupts. The bootloader or the application can do this.</p>
         <p>The table cannot start just anywhere. This chip has 16 entries for the core and 28 for its other parts, such as timers. Each entry takes 4 bytes. That is 44 × 4 = 176 bytes. The table must start at a multiple of the next power of two, 256.</p>
         <p><strong>Limits.</strong> This describes Cortex-M chips that have the VTOR register. The Cortex-M0 has none, and its table always stays at address 0, so its bootloader needs another way. On some newer cores, the chip maker chooses where the first table is. A PC starts in another way again, and the next card shows it.</p>
-        <p>Before a bootloader jumps, it must also check that the application is complete, and stop every timer and interrupt that it used. This page does not cover how to check who made the new version.</p>
+        <p>Before a bootloader jumps, it must also check that the application is complete, and stop every timer and interrupt that it used.</p>
+    </div>
+    <div class="card">
+        <h3>An update that survives a power cut</h3>
+        <p>The bootloader can write the new version over the old one. In this example the writing takes 12 s, and someone may pull the plug at any moment. Then the flash holds only a part of a program, and nothing is left that can start.</p>
+        <p>Two places for the application solve this. They are called <strong>slots</strong>. The old version stays complete while the new one is written:</p>
+        <ol>
+            <li>Write the new version to the free slot.</li>
+            <li>Check that it is complete. The new version comes with a <strong>hash</strong>, a number calculated from all of its bytes. The chip calculates it again from what it has written. If one byte is missing or wrong, the two numbers will almost certainly differ.</li>
+            <li>Change one small record in the flash. It tells the bootloader which slot to start. Then reset the chip.</li>
+            <li>The new version runs on trial. Once its parts have worked, it marks itself as good in the record.</li>
+            <li>If the chip resets before that mark, the bootloader starts the old version again. This is called a <strong>rollback</strong>.</li>
+        </ol>
+        <section class="response-lab" data-clear-navigation aria-label="Cut the power at some moment of an update and see which version starts">
+            <div class="lab-header">Calculated example · Power cut during an update<button type="button" id="study-32-22-update-reset">Reset</button></div>
+            <ul>
+                <li><strong>Blue:</strong> the old version. <strong>Green:</strong> the new version. The narrow box on the left is the bootloader.</li>
+                <li><strong>Gold frame:</strong> the slot that starts when the power comes back.</li>
+                <li><strong>Bottom bar:</strong> the time. The writing takes 12 s. In the next second the chip checks the new version, changes the record and resets. With two slots the trial starts at 13 s and ends when the new version marks itself good.</li>
+                <li><strong>Red line:</strong> the moment when the power is lost.</li>
+            </ul>
+            <div class="lab-drawing" id="study-32-22-update-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-32-22-update-a">The power is lost after (s)</label><output class="range-value" id="study-32-22-update-a-val" for="study-32-22-update-a">6</output>
+                    <input type="range" id="study-32-22-update-a" min="0" max="40" step="1" value="6"></div>
+                <div><label for="study-32-22-update-b">Length of the trial (s)</label><output class="range-value" id="study-32-22-update-b-val" for="study-32-22-update-b">5</output>
+                    <input type="range" id="study-32-22-update-b" min="1" max="20" step="1" value="5"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-32-22-update-result"></p>
+            <p><strong>Try it.</strong> The new version has a fault. It starts at 13 s and hangs 7 s later, at 20 s. The watchdog then resets the chip. A reset counts like a power cut here. Set the first slider to 20 s. Compare a trial of 2 s with one of 10 s. Which one saves the device?</p>
+            <details><summary>Check your prediction</summary><p>The trial of 10 s. The version hangs while it is still on trial, so the old one comes back. After a trial of only 2 s, the version has already marked itself good. The bootloader starts it again after every reset, and it hangs again each time.</p></details>
+        </section>
+        <h4>When should a version mark itself good?</h4>
+        <p>It should wait until every part that the device needs has worked once. If the radio starts last, wait for the radio. If the next update comes over the network, wait until the update server has answered. A device that cannot reach the server cannot be repaired from a distance.</p>
+        <p>Do not wait longer than that. A power cut during the trial also sends a healthy version back to the old one.</p>
+        <h4>Two slots need more flash</h4>
+        <p>The chip from above has 256 KiB. Take 16 KiB for the bootloader and 8 KiB for the records. The records are small, but flash can only be erased in whole blocks. Each slot gets (256 − 16 − 8) ÷ 2 = 116 KiB. With one slot, the application could have 240 KiB. If 116 KiB is too little, the second slot can be in a separate flash chip.</p>
+        <p><strong>Limits.</strong> The lab assumes that a program can run from either slot. Many programs run only at the address they were built for. Then the bootloader can swap the two slots piece by piece. It notes each step in the flash, so it can go on after a power cut. Some bootloaders only copy the new version over the old one. Then a rollback is not possible.</p>
+        <p>The record can also be cut off while it is written, so the bootloader must be able to see that a record is not complete.</p>
+        <p>A hash does not show who made the new version. That takes a digital signature, which only the maker can create and the chip can check.</p>
     </div>
     <div class="card">
         <h3>How does a PC start?</h3>
@@ -91,7 +130,7 @@
         <details><summary>The application works alone. Started by the bootloader, it crashes at the first interrupt. Why?</summary><p>The core probably still uses the table of the bootloader. So the interrupt runs a function of the wrong program. I check that the vector table register points to the table of the application, and that the table starts at an allowed address. I also check that the bootloader turned off its own interrupts before the jump.</p></details>
         <h3>Further study</h3>
         <p>See what an interrupt costs in <a href="#module-32/lesson-19">How does a program talk to a device?</a> and how a watchdog helps after a crash in <a href="#module-9/lesson-12">Module 9</a>.</p>
-        <p>Interrupt, a blog on firmware: <a href="https://interrupt.nordicsemi.com/blog/zero-to-main-1" target="_blank" rel="noopener noreferrer">From zero to main</a> · <a href="https://interrupt.nordicsemi.com/blog/how-to-write-a-bootloader-from-scratch" target="_blank" rel="noopener noreferrer">How to write a bootloader</a> · <a href="https://interrupt.nordicsemi.com/blog/arm-cortex-m-exceptions-and-nvic" target="_blank" rel="noopener noreferrer">Exceptions on Cortex-M</a></p>
+        <p>Interrupt, a blog on firmware: <a href="https://interrupt.nordicsemi.com/blog/zero-to-main-1" target="_blank" rel="noopener noreferrer">From zero to main</a> · <a href="https://interrupt.nordicsemi.com/blog/how-to-write-a-bootloader-from-scratch" target="_blank" rel="noopener noreferrer">How to write a bootloader</a> · <a href="https://docs.mcuboot.com/design.html" target="_blank" rel="noopener noreferrer">MCUboot, a free bootloader with two slots</a> · <a href="https://interrupt.nordicsemi.com/blog/arm-cortex-m-exceptions-and-nvic" target="_blank" rel="noopener noreferrer">Exceptions on Cortex-M</a></p>
         <p>UEFI Forum: <a href="https://uefi.org/specs/UEFI/2.10/03_Boot_Manager.html" target="_blank" rel="noopener noreferrer">Boot manager</a> · Microsoft: <a href="https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/windows-and-gpt-faq" target="_blank" rel="noopener noreferrer">Partition tables</a></p>
     </div>
 </div>
@@ -108,6 +147,24 @@
             +g.rect(30,144,300,38,'none',g.grid)+bar(0,data,144,'#17405c',g.blue);
         return [svg,'Flash '+show(data)+' bytes · RAM '+show(data+bss)+' bytes · '+(room?'Stack room '+show(room)+' bytes':'No room for the stack')+' · Startup writes '+show((data+bss)/4)+' words',[data,data+bss,room,(data+bss)/4]];
     },'RAM and flash of a small chip');
+
+    EngineeringLab("study-32-22-update",(cut,trial,g)=>{
+        const X=t=>30+7.5*t,part=Math.min(cut/12,1),good=13+trial,red='#ff8a8a';
+        const one=cut===0?'old':cut<12?'':'new',two=cut<good?'old':'new',record=cut<13?'old slot':cut<good?'new slot, on trial':'new slot, good';
+        const slot=(x,width,y,share,below)=>(below?g.rect(x,y,width,26,'#17405c',g.blue):g.rect(x,y,width,26,'none',g.grid))
+            +(share?g.rect(x,y,width*share,26,'#1d4a3a',g.green):'')
+            +(below&&width*(1-share)>40?g.text(x+width*(1+share)/2,y+18,'old',g.ink,'middle',13):'')+(width*share>40?g.text(x+width*share/2,y+18,'new',g.ink,'middle',13):'');
+        const frame=(x,width,y)=>'<rect x="'+(x-2)+'" y="'+(y-2)+'" width="'+(width+4)+'" height="30" fill="none" stroke="'+g.gold+'" stroke-width="3"/>';
+        const svg=g.text(30,20,'One slot',g.ink,'start',15)+g.text(330,20,one?'Starts the '+one+' version':'Nothing can start',one?g.gold:red,'end',13)
+            +g.rect(30,28,26,26,'none',g.grid)+slot(62,268,28,part,true)+(one?frame(62,268,28):'')
+            +g.text(30,82,'Two slots',g.ink,'start',15)+g.text(330,82,'Starts the '+two+' version',g.gold,'end',13)
+            +g.rect(30,90,26,26,'none',g.grid)+slot(62,131,90,0,true)+slot(199,131,90,part,false)+(two==='old'?frame(62,131,90):frame(199,131,90))
+            +g.rect(X(0),150,90,20,'#1d4a3a',g.green)+g.text(X(0),140,'writing',g.green,'start',13)
+            +g.rect(X(13),150,7.5*trial,20,'#5c4a17',g.gold)+g.text(X(13),140,'trial',g.gold,'start',13)
+            +g.line(X(cut),145,X(cut),178,red,3)
+            +[0,10,20,30,40].map(t=>g.text(X(t),194,t+' s',g.ink,'middle',13)).join('');
+        return [svg,'One slot: '+(one?'the '+one+' version starts':'no complete version is left')+' · Two slots: the '+two+' version starts · Record at that moment: '+record,[part,one==='old'?1:one?2:0,two==='old'?1:2]];
+    },'Power cut during an update');
 
     new ExerciseWidget("study-32-22-fe",{
         "id":"study-32-22-fe",

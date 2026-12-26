@@ -10,7 +10,7 @@ These rules come from mistakes that were on the site once. Each rule in the tabl
 | Use the symbols in assets/component-models.js, the right way round. Use its ground symbol too. | A curved plate on the plus side, a reversed diode | `test-symbol-shapes`, `test-polarized-capacitor`, `test-diode-direction`, `test-circuit-connections` |
 | Wire straight, with few bends and crossings. Turn or flip a part before you bend a wire. | Zigzags and S-shaped wires | `test-wiring-style` |
 | Look at a new or changed circuit first. Then put its connections on record with `node tools/test-circuit-connections.js`. Use `--new` for a new drawing, and `--accept` with its name for a changed one. | A drawing that shows another circuit than the text | `test-circuit-connections` |
-| Keep curves inside their axes and give every line a name. | Cut-off, stretched or wrongly scaled curves, dashed lines without a meaning | `test-chart-curves`, `test-lesson-plots` |
+| Keep curves inside their axes and give every line a name. | Cut-off, stretched or wrongly scaled curves, dashed lines without a meaning | `test-chart-curves`, `test-drawn-charts`, `test-lesson-plots` |
 | Write numbers one way: 10 kΩ, 25 °C, 5%. A calculator prints four digits, or six where two close values are subtracted. | 49.999 instead of 50, 10kΩ beside 10 kΩ | `check-unit-spaces` |
 | Accept a right answer with or without its unit. It may be off by 5% at most. Only a value read from a chart or a simulator may be off by more. The number of such questions and lab table rows in each lesson is on record under "wide" and "rows" in tools/fixtures/course-rules.json. | Right answers refused, wrong answers accepted | `test-typed-answers`, `test-exercise-widget` |
 | Make every printed sum come out from the numbers that stand in it, also in hints and solutions. The check cannot read a sum with a symbol in it, so work that one out yourself. | 0.64 × 2 = 1.29, because a hidden digit was used | `check-arithmetic`, `test-lesson-corrections` |
@@ -28,7 +28,7 @@ These are examples of mistakes that the checks do not see:
 
 - a circuit that a lesson draws line by line and not with `ComponentModels.diagram`
 - a ground symbol with a wrong shape
-- a curve at the wrong height, unless you add its chart to part 2 of `tools/test-chart-curves.js`
+- a curve or a slider answer at the wrong height, unless you add it to part 2 of `tools/test-chart-curves.js` or to `tools/test-drawn-charts.js`
 - a line without a name, or a menu entry that does not open its list, if you skip the browser parts
 - too many digits in the text, or in a calculator that does not print with `show()`
 - a sum with a symbol in it, or a sum told in words, such as "3 apples and 4 pears are 8 pieces"

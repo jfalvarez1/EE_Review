@@ -9,12 +9,13 @@
  * Runs the real lesson scripts with the shared libraries, in the harness of
  * validate-schematics.js. A lesson fails when
  * - a script throws, whatever the error says,
- * - a canvas has no id, so nothing could draw in it,
+ * - a canvas has no id, so nothing could draw in it, or is hidden,
  * - a canvas gets no line or shape (a background that fills all of it is empty),
  * - a canvas gets no text (an axis or a trace needs a label). The only way out is
  *   a visible line below it that explains the traces: x-key for x-canvas,
  * - a script looks up an id that the page does not have.
- * Without a path it also plants each of these faults and must refuse them all.
+ * Without a path it also compares the canvases with the list in fixtures/reviewed-canvases.json by name,
+ * and it plants each of these faults and must refuse them all.
  */
 
 const fs = require('fs');
@@ -23,6 +24,14 @@ const { applyControlDefaults, createLessonContext, extractScripts } = require('.
 
 // The simulator on 05-01 writes these fields itself, so they are not in the page source.
 const builtByScript = { 'lessons/module-05/lesson-01.html': /^(calc-(ic|vce|temp)|simlab-\d+-schematic)$/ };
+
+// Never delete a name from fixtures/reviewed-canvases.json alone. Move it here and name the text that took its place.
+// Pictures that held nothing but text. The words are in the lesson now, so each one names a sentence that must stay there.
+const turnedIntoText = {
+    'lessons/module-17/lesson-18.html#testing-methodology-canvas': 'The histogram cannot show this, because it counts the codes and forgets their order.',
+    'lessons/module-17/lesson-18.html#design-checklist-canvas': 'Test the codes where many bits change at once,'
+};
+const CANVASES = 240;
 
 const label = /^(fill|stroke)Text\(\s*[^\s,]/;
 
@@ -38,12 +47,13 @@ function drawsShape(canvas) {
 
 function scan(file, mutate = html => html) {
     const html = mutate(fs.readFileSync(file, 'utf8'));
-    const markup = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '').replace(/<!--[\s\S]*?-->/g, '');
+    const markup = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '').replace(/<!--[\s\S]*?-->/g, '').replace(/<template\b[\s\S]*?<\/template>/gi, '');
     const tags = markup.match(/<canvas\b[^>]*>/gi) || [];
     const ids = tags.map(tag => (/\bid=["']([^"']+)["']/.exec(tag) || [])[1]);
     const problems = [];
     if (ids.some(id => !id)) problems.push('a canvas has no id');
-    if (!tags.length) return { file, canvases: 0, problems };
+    if (tags.some(tag => /\shidden\b|display:\s*none/i.test(tag))) problems.push('a canvas is hidden');
+    if (!tags.length) return { file, canvases: 0, ids: [], problems };
     const { context, document, runQueuedTasks } = createLessonContext(html);
     applyControlDefaults(html, document);
     try {
@@ -64,7 +74,7 @@ function scan(file, mutate = html => html) {
         if (!drawsShape(canvas)) problems.push(id + ' has no line or shape');
         else if (!explained && !canvas.getContext('2d').operations.some(op => label.test(op))) problems.push(id + ' has no text');
     }
-    return { file, canvases: tags.length, problems };
+    return { file, canvases: tags.length, ids: ids.map(id => file + '#' + id), problems };
 }
 
 function lessonsWithCanvases() {
@@ -92,12 +102,22 @@ function plantedFaults() {
     }).map(([file, , reason]) => 'planted fault not refused in ' + file + ': ' + reason);
 }
 
+// The names of the canvases, and those that became text, have to add up to all that the course ever had.
+function missing(found, listed) {
+    const bad = [], gone = Object.keys(turnedIntoText);
+    for (const name of listed) if (!found.includes(name)) bad.push(name + ' is on the list and not in its lesson');
+    for (const name of found) if (!listed.includes(name)) bad.push(name + ' is in its lesson and not on the list');
+    for (const name of gone) if (found.includes(name) || !fs.readFileSync(name.split('#')[0], 'utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>|<!--[\s\S]*?-->/gi, '').includes(turnedIntoText[name])) bad.push(name + ' has lost the text that took its place');
+    if (new Set(listed).size + gone.length < CANVASES) bad.push('only ' + listed.length + ' canvases on the list and ' + gone.length + ' turned into text, ' + CANVASES + ' or more expected');
+    return bad;
+}
+
 function main(files) {
     const all = !files.length;
     const results = (all ? lessonsWithCanvases() : files).map(file => scan(file));
     const bad = results.filter(r => r.problems.length).map(r => r.file + ': ' + r.problems.join('; '));
     const canvases = results.reduce((n, r) => n + r.canvases, 0);
-    if (all && canvases < 240) bad.push('only ' + canvases + ' canvases found, 240 or more expected');
+    if (all) bad.push(...missing(results.flatMap(r => r.ids), require('./fixtures/reviewed-canvases.json')));
     if (all) bad.push(...plantedFaults());
     for (const line of bad) console.log('  ' + line);
     console.log((bad.length ? 'FAIL' : 'PASS') + ' - lesson canvases: ' + canvases + ' canvases in ' + results.length + ' lessons are drawn and have a text'

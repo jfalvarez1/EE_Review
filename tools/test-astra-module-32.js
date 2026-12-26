@@ -548,7 +548,33 @@ verify(32,[
         [100*chance,3600*rate,lost,gap].forEach((want,i)=>assert(Math.abs(shown[i]-want)<=0.005+1e-9,'text '+i+': '+shown[i]+' instead of '+want));
         return [chance,lost,gap];
     }
-]);
+],1,{
+    // The update runs second by second. The flash is a row of 12 blocks, and one more is written in each second.
+    'study-32-22-update':(cut,trial,image,result)=>{
+        const flash=Array(12).fill('old'),spare=Array(12).fill('empty');let record='old';
+        for(let second=1;second<=cut;second++){
+            if(second<=12)flash[second-1]=spare[second-1]='new';
+            if(second===13&&spare.every(b=>b==='new'))record='trial';
+            if(second===13+trial&&record==='trial')record='new';
+        }
+        // After the power cut, a version on trial goes back to the old one.
+        const single=new Set(flash).size>1?0:flash[0]==='old'?1:2,pair=record==='new'?2:1,name=['','old','new'];
+        const p=picture(image),X=t=>30+7.5*t,frames=p.rects.filter(r=>r.stroke===colors.gold&&r.fill==='none');
+        assert.equal(frames.length,single?2:1,'a gold frame for each slot that starts');
+        const second=frames.find(f=>f.y>60),first=frames.find(f=>f.y<60);
+        close(second.x+2,pair===1?62:199,'frame of two slots');if(single)close(first.x+2,62,'frame of one slot');
+        const fresh=p.rects.filter(r=>r.stroke===colors.green&&r.y<140),done=flash.filter(b=>b==='new').length/12;
+        assert.equal(fresh.length,done?2:0);
+        if(done){close(fresh.find(r=>r.y===28).width,268*done,'one slot');close(fresh.find(r=>r.y===90).width,131*done,'second slot')}
+        const mark=one(p.lines,l=>l.stroke==='#ff8a8a','power cut');close(mark.x1,X(cut),'power cut');close(mark.x2,X(cut),'power cut');
+        const wait=one(p.rects,r=>r.stroke===colors.gold&&r.fill!=='none','trial');close(wait.x,X(13),'start of the trial');close(wait.width,7.5*trial,'length of the trial');
+        for(const t of [0,10,20,30,40])close(one(p.texts,x=>x.text===t+' s',t+' s').x,X(t),t+' s');
+        assert(p.texts.some(t=>t.text===(single?'Starts the '+name[single]+' version':'Nothing can start')&&t.y===20)&&p.texts.some(t=>t.text==='Starts the '+name[pair]+' version'&&t.y===82));
+        const where=record==='trial'?'new slot, on trial':record==='new'?'new slot, good':'old slot';
+        assert.equal(result,'One slot: '+(single?'the '+name[single]+' version starts':'no complete version is left')+' · Two slots: the '+name[pair]+' version starts · Record at that moment: '+where);
+        return [done,single,pair];
+    }
+});
 // Numbers in the text of 32-26. Both clocks are run addition by addition.
 {
     const file='lessons/module-32/lesson-26.html',f=Math.fround,c=x=>Math.round(x).toLocaleString('en-US');

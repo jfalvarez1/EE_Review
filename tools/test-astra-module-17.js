@@ -83,5 +83,35 @@
         if(l===9) verify.notEqual(initial[1],paths()[1]);
         else verify.equal(initial[1],paths()[1]);
     }
+    // The histogram lab of 17-18. The bands come from a separate calculation without the lesson's random numbers:
+    // the mean of 16 readings fills a missing code to 59% with 0.5 LSB of noise and to 89% with 1 LSB, and never without noise.
+    {
+        const {document:doc}=read(18),at=id=>doc.getElementById(id);
+        const look=(values,dnl,noise,readings)=>{
+            for(const [id,v] of [['test-samples',values],['test-dnl-error',dnl],['test-noise',noise],['test-averaging',readings]]){
+                at(id).value=String(v);
+                at(id)._listeners.get('input').forEach(fn=>fn());
+            }
+            const [hits,normal]=at('test-hits').textContent.split(' of about ').map(Number);
+            verify(normal>0 && Number.isFinite(hits),'17-18 prints no hits');
+            verify(Math.abs(hits/normal-1-parseFloat(at('test-measured-dnl').textContent))<0.02,'17-18: hits and DNL do not belong together');
+            verify.equal(/\b32\b/.test(at('test-missing').textContent),hits===0,'17-18: list of codes without a hit');
+            verify(Math.abs(normal-values/76)<4*Math.sqrt(values/76/62)+1.5,'17-18: the ramp has to cross 76 codes');
+            verify.equal(at('test-scatter').textContent,'±'+(100/Math.sqrt(normal)).toFixed(0)+'%','17-18: scatter of a normal code');
+            if(!noise&&dnl===1)verify.equal(at('test-missing').textContent,'Code 33','17-18: code 33 takes up the difference');
+            return [hits,normal];
+        };
+        for(const [values,dnl,noise,readings,share] of [[10000,-1,.5,1,0],[10000,-1,0,16,0],[20000,-1,.5,16,.59],[20000,-1,1,16,.89],[20000,-.5,0,1,.5],[20000,1,0,1,2],[20000,0,0,1,1],[20000,0,.5,4,1]]){
+            const [hits,normal]=look(values,dnl,noise,readings),wide=3.5*Math.sqrt(Math.max(share,.02)/normal);
+            verify(share?Math.abs(hits/normal-share)<wide:hits===0,'17-18 at '+[values,dnl,noise,readings]+': '+hits+' of '+normal+' hits, expected a share of '+share);
+        }
+    }
+    // The numbers that the text of 17-18 takes from its lab. A count of 2,000/76 scatters by its root.
+    {
+        const text=require('fs').readFileSync(require('path').join(__dirname,'../lessons/module-17/lesson-18.html'),'utf8').replace(/&nbsp;/g,' ').replace(/&minus;/g,'−');
+        const tail=z=>{let s=0;for(let x=z;x<9;x+=1e-3)s+=Math.exp(-x*x/2)*1e-3;return 2*s/Math.sqrt(2*Math.PI)},normal=2000/76;
+        for(const words of ['about '+10*Math.round(10*.59)+'% of its normal hits','a DNL of about −'+(1-.59).toFixed(1)+' LSB for code 32','about −'+(1-.89).toFixed(1)+' LSB is left on average','about '+Math.round(60*tail(.3*Math.sqrt(normal)))+' of the 60 good codes','only about '+Math.round(normal)+' hits'])
+            verify(text.includes(words),'17-18 does not say: '+words);
+    }
     console.log('Module 17 verified',panels.size,'rendered panels');
 }

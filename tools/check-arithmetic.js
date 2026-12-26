@@ -832,9 +832,9 @@ function sentenceSums(text) {
                 if (v === null) continue;
                 if (k) return /^[-+*/×÷±·∥(^]/.test(rest) ? { raw, v: null } : { raw: s, v, unit: rest };
                 // An ordinary word at the start of a sentence is no name.
-                const lead = rest.replace(/(?:^| )(?:So|Then|Thus|Hence|Now|Here|Again|And|But|At|By|In|From|With|For|Its|That|This|It|Together|First|Next|Finally)$/, '');
+                const lead = rest.replace(/(?:^| )(?:So|Then|Thus|Hence|Now|Here|Again|And|But|At|By|In|From|With|For|Its|That|This|It|Together|First|Next|Finally|Because|If|As|Since|When|After|Before)$/, '');
                 // A symbol or a sign in front belongs to the calculation, and a lone number is part of a name or of a sentence.
-                return SIGN.test(lead) || /^\+/.test(s) || /(?:^| )(?:[A-Za-zΑ-ω]|\S*[A-Z_\d₀-₉Α-ω]\S*)$/.test(lead) || !/[-+*/×÷√]|ln|log/.test(s.replace(/^-/, '')) ? { raw, v: null } : { raw: s, v };
+                return SIGN.test(lead) || /^\+/.test(s) || /(?:^| )(?:[A-Za-zΑ-ω]|\S*[A-Z_\d₀-₉Α-ω]\S*)$/.test(lead) || !/[-+*/×÷√]|ln|log|[\d)] ?(?:\^|[⁰¹²³⁴⁵⁶⁷⁸⁹⁻])/.test(s.replace(/^-/, '')) ? { raw, v: null } : { raw: s, v };
             }
             return { raw, v: null };
         });
@@ -879,7 +879,7 @@ function checkSentences(html, sink, where) {
 const verdicts = html => sentenceSums(sentenceText(html)).map(s => s.right);
 for (const good of ['so 10 &times; 0.1 = 1.0&nbsp;V.', 'V = 11 V &times; 10k/(10k + 90k) = 1.1 V', 'It takes 1/(2π × 3.162 µs) = 50.3 kHz.', '√(100 µH × 100 nF) = √(10⁻⁴ × 10⁻⁷) = √10⁻¹¹ = 3.16 µs', 'That is ½ × √4,096 × 1% = 0.32 LSB.', '2.5 V − 0.1 V = 2.4 V', 'and 20 log (50,000/50) = 60 dB', 'e<sup>−4.1</sup> × 1 = 1.7%', '800 steps need log₂(800) = 9.64 bits', '5 × ln 2 = 3.47 time constants', '48 ÷ 0.21 = 230', '20 log(1/0.3×10<sup>−6</sup>) = 130 dB', 'asin(1/3) = 19.5°', 'cos 60° × 2 = 1.000', '225 mAh ÷ 1.2 µA = 187,500 h', '1/0.0259 = 38.6 V<sup>−1</sup>', '0.15 × 0.10 = 0.015 m²', '10<sup>61/20</sup> × 1 = 1,122', '21.6 × 0.0625 = 1.35 V (7.3%)', '&#8731;(28 × 28 × 56) = &#8731;43,904 = 35.3 ft', '0.49 mOhm x 2 = 0.98 mOhm'])
     assert(verdicts(good).length && verdicts(good).every(Boolean), 'the sentence pass refuses: ' + good);
-for (const bad of ['So 3 × 4 = 13.', 'It is done. Then 2 V + 3 V = 6 V.', 'so 10 &times; 0.1 = 1.6&nbsp;V.', 'V = 11 V &times; 10k/(10k + 90k) = 1.4 V', '√(100 µH × 100 nF) = 3.26 µs', '2.5 V − 0.1 V = 2.6 V', '12 V ÷ 4.7 kΩ = 2.65 mA', '64% × 2 MHz = 1.29 MHz', '48 ÷ 0.21 = 240'])
+for (const bad of ['So 3 × 4 = 13.', 'Because 16.67² = 287, less is left.', 'If 2<sup>10</sup> = 1,042, it fits.', 'It is done. Then 2 V + 3 V = 6 V.', 'so 10 &times; 0.1 = 1.6&nbsp;V.', 'V = 11 V &times; 10k/(10k + 90k) = 1.4 V', '√(100 µH × 100 nF) = 3.26 µs', '2.5 V − 0.1 V = 2.6 V', '12 V ÷ 4.7 kΩ = 2.65 mA', '64% × 2 MHz = 1.29 MHz', '48 ÷ 0.21 = 240'])
     assert(verdicts(bad).includes(false), 'the sentence pass accepts: ' + bad);
 for (const none of ['β1 + β2 = 10,200', 'a gain of Vx × 2 = 7 V', 'FR-4 = 4.3', 'VT ln 10 = 25.9 mV', '10 MHz ± 200 Hz = 9.9998 MHz to 10.0002 MHz', '1 + 50k/RG = 3', '6.02N + 1.76 = 98.1', 's² + 8 s + 64 = 0', '1 × 150 µV/m = 43.5 dBµV/m', '1000 + 1110 + 1 = 1 0111'])
     assert.equal(verdicts(none).length, 0, 'the sentence pass reads a formula as a sum: ' + none);

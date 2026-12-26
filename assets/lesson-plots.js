@@ -199,9 +199,7 @@
         "17-16-math-definitions-canvas": "Step size and linearity",
         "17-17-arch-canvas": "Converter mismatch",
         "17-17-arch-deep-dive-canvas": "Converter architecture",
-        "17-18-design-checklist-canvas": "Design review",
         "17-18-test-canvas": "Histogram and DNL",
-        "17-18-testing-methodology-canvas": "Test methods",
         "19-11-gd-canvas": "Gate drive",
         "27-0-ac-canvas": "Voltage, current and power",
         "27-0-pf-canvas": "Power-factor correction",
@@ -1084,7 +1082,6 @@
             break;
         }
         case '17-16-histogram-method-canvas':
-        case '17-18-testing-methodology-canvas':
             cards([['ADC · uniform ramp','Ramp → conditioning → analog-to-digital converter → code counter. Exclude clipped endpoints. Compare each count with the expected count for a uniform stimulus.'],
                 ['Histogram → code width','DNL ≈ hits / expected hits − 1. An empty bin suggests a missing code. Check that the ramp crossed it and enough samples were captured.'],
                 ['DAC · measure each step','Code source → digital-to-analog converter → settled voltage measurement. Sweep adjacent codes in both directions.'],
@@ -1101,12 +1098,6 @@
                 ['Resistor string','A selector reads ordered taps on a resistor ladder. Positive resistances maintain tap order. Switch and buffer errors can still affect the output.'],
                 ['Segmented DAC','Combine thermometer-coded upper bits with binary lower bits. Check the step when one segment hands off to the next.'],
                 ['Delta-sigma','Loop filter → quantizer → feedback DAC. A one-bit DAC has only two levels. Multibit element mismatch and the rest of the converter still matter.']]);
-            break;
-        case '17-18-design-checklist-canvas':
-            cards([['1   Define the requirement','Does a flat step matter, or only a reversal? Identify critical code ranges and the required settling time.'],
-                ['2   Read the specifications','Check guaranteed monotonicity or no missing codes over the required resolution, temperature and supply range.'],
-                ['3   Control the setup','Check reference drift, grounding, output load, noise and settling before attributing an error to the converter.'],
-                ['4   Verify transitions','Sweep codes and major carries. Check static step error separately from switching glitches. Repeat at operating limits.']]);
             break;
         case '12-11-bjt-regions-canvas':
             cards([['Cutoff','Neither junction is forward biased. Collector current is close to zero apart from leakage.'],
