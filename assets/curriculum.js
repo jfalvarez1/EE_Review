@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 33 Modules, 516 Lessons, in teaching order, except module 33, which comes first.
+ * 33 Modules, 517 Lessons, in teaching order, except module 33, which comes first.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -2125,6 +2125,12 @@ const CURRICULUM = {
                     title: 'Why does a 15 kHz song need a 200 kHz channel?',
                     description: 'Find the bandwidth of an FM signal from its deviation and check that it fits the channel',
                     topics: ['Frequency modulation', 'Peak deviation', 'Carson’s rule', 'Phase modulation']
+                },
+                {
+                    id: 17,
+                    title: 'The Single-Tuned Amplifier',
+                    description: 'Amplify one narrow band with a transistor and an LC tank, and choose the coil, the capacitor and the tap',
+                    topics: ['LC tank as a load', 'Bandwidth and loaded Q', 'Tapped coil', 'Cascode']
                 }
             ]
         },
