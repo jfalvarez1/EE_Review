@@ -4,7 +4,8 @@
  * "50 Ω" must not end one line with 50 and start the next with Ω. The lessons
  * write an ordinary space between a number and its unit. This file turns that
  * space into a non-breaking space, in the text of a page and in everything that
- * a calculator or an exercise writes later.
+ * a calculator or an exercise writes later. It also puts an invisible mark after
+ * the slash of V/µs and nV/√Hz, where a browser would otherwise end a line.
  *
  * Formulas, code, drawings and drop-down lists are left alone. A formula
  * has its own spacing, text in a drawing never wraps, and an <option> without a
@@ -21,14 +22,15 @@
     const INSIDE = new RegExp(`([\\d½¼¾⁰¹²³⁴-⁹])[ \\t\\r\\n]+(?=${UNIT})`, 'g');
     const STARTS = new RegExp(`^[ \\t\\r\\n]+(?=${UNIT})`), UNIT_FIRST = new RegExp(`^${UNIT}`);
     const NUMBER_LAST = /[\d½¼¾⁰¹²³⁴-⁹]$/, NUMBER_SPACE = /([\d½¼¾⁰¹²³⁴-⁹])[ \t\r\n]+$/;
+    const SLASH = /([A-Za-zµμΩ]\/)(?=[µμ√Ω])/g;
     // Text between these marks is a formula for MathJax.
     const FORMULA = /(\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|\$\$[\s\S]*?\$\$)/;
     const LEAVE = 'script, style, noscript, pre, code, textarea, option, svg, canvas, mjx-container';
 
-    /** The same text with an unbreakable space between each number and its unit. */
+    /** The same text with an unbreakable space between each number and its unit, and no break inside a unit. */
     function join(text) {
-        if (!/\d|[½¼¾]/.test(text)) return text;
-        return text.split(FORMULA).map((part, i) => i % 2 ? part : part.replace(INSIDE, '$1\u00a0')).join('');
+        if (!/\d|[½¼¾]|\/[µμ√Ω]/.test(text)) return text;
+        return text.split(FORMULA).map((part, i) => i % 2 ? part : part.replace(INSIDE, '$1\u00a0').replace(SLASH, '$1\u2060')).join('');
     }
 
     function fix(node) {

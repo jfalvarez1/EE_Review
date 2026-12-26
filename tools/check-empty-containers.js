@@ -24,6 +24,11 @@
  * container class or an id that names a diagram - which no script in the same
  * lesson ever targets by that id.
  *
+ * Also a box, paragraph, list or table with nothing in it, without an id and
+ * without a class that a script of the lesson names. The page shows an empty
+ * frame or a gap there. Two lessons had five such cards. A box with an id can
+ * be filled by a script that puts the id together, so it is not reported.
+ *
  * Run: node tools/check-empty-containers.js
  */
 
@@ -52,6 +57,7 @@ function walk(dir, out) {
 
 const files = walk(LESSONS, []).sort();
 const findings = [];
+const hollow = [];
 
 files.forEach(file => {
     const src = fs.readFileSync(file, 'utf8');
@@ -60,6 +66,17 @@ files.forEach(file => {
     // Split markup from script, so an id mentioned only in the markup is
     // distinguishable from one the code actually uses.
     const scripts = (src.match(/<script[\s\S]*?<\/script>/gi) || []).join('\n');
+
+    // The classes that a script of the lesson looks up. The word after a point in the code is no proof:
+    // .value would excuse an empty box of the class "v" or "value" in every second lesson.
+    const looked = (scripts.match(/querySelector(?:All)?\(\s*(['"`])(?:(?!\1).)*\1/g) || []).join(' ').split(/(?=[.#\s>'"`),:\[])/);
+
+    // Every empty box that nothing can fill, because it has no id.
+    const markup = src.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<!--[\s\S]*?-->/g, '');
+    for (const [, tag, attrs] of markup.matchAll(/<(div|section|p|ul|ol|table)\b([^>]*)>(?:\s|&nbsp;|<br\s*\/?>)*<\/\1>/gi)) {
+        const named = (/\bclass\s*=\s*["']([^"']*)/.exec(attrs) || [, ''])[1].split(/\s+/).some(c => c && looked.includes('.' + c));
+        if (!/\bid\s*=/.test(attrs) && !named) hollow.push(rel + ': <' + tag + attrs + '> is empty');
+    }
 
     // Every empty div that carries an id.
     const re = /<div([^>]*\bid\s*=\s*["']([^"']+)["'][^>]*)>\s*<\/div>/gi;
@@ -91,10 +108,13 @@ files.forEach(file => {
     }
 });
 
-if (!findings.length) {
-    console.log('PASS - every figure container has code that draws into it.');
+if (!findings.length && !hollow.length) {
+    console.log('PASS - every figure container has code that draws into it, and no box is empty.');
     process.exit(0);
 }
+
+if (hollow.length) console.log('check-empty-containers: ' + hollow.length + ' empty box(es).\n\n    ' + hollow.join('\n    ') + '\n');
+if (!findings.length) process.exit(1);
 
 const byFile = {};
 findings.forEach(f => { (byFile[f.file] = byFile[f.file] || []).push(f); });

@@ -130,7 +130,7 @@
             feedback.hidden = false;
             feedback.className = 'cp-feedback ' + (correct ? 'is-right' : 'is-wrong');
             feedback.innerHTML =
-                '<strong>' + (lead || (correct ? 'Yes.' : 'Not quite.')) + '</strong> ' + (why || '');
+                '<strong>' + (lead || (correct ? 'Right.' : 'Not quite.')) + '</strong> ' + (why || '');
             if (then) then.hidden = false;
             el.classList.add(correct ? 'cp-correct' : 'cp-incorrect');
             if (correct) store.solved(id); else store.tried(id);
@@ -227,6 +227,13 @@
                     const w = o.querySelector('.cp-why');
                     // Reveal the chosen option's reasoning, and the right one's.
                     if (w) w.hidden = !(o === li || ok);
+                    // In words too, for a reader who cannot tell the green from the red.
+                    if (ok || o === li) {
+                        const mark = document.createElement('div');
+                        mark.className = 'cp-mark';
+                        mark.textContent = ok ? 'Right answer' : 'Your choice';
+                        o.insertBefore(mark, w);
+                    }
                 });
                 li.classList.add('is-picked');
                 el.classList.add('cp-done');

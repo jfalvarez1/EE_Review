@@ -5,7 +5,7 @@
  *
  * A picture file shrinks with the column. A chart that is 1,500 units wide with
  * letters of 18 units shows them 4 pixels high on a phone. This check reads
- * every SVG file that a lesson shows, finds its smallest letters and works out
+ * every SVG file that a lesson shows or links to, finds its smallest letters and works out
  * their size in a column of 340 pixels. The browser audit measures drawings
  * that are part of the page, but it cannot look into a picture file.
  *
@@ -49,6 +49,7 @@ for (const module of fs.readdirSync(path.join(root, 'lessons'))) for (const less
         if (wide > COLUMN) problems.push(where + ': ' + src + ' is at least ' + wide + ' px wide, so a phone shows a part of it');
         if (src.endsWith('.svg')) seen.set(src, [...seen.get(src) || [], where]);
     }
+    for (const [, src] of html.matchAll(/<a\b[^>]*\shref="(assets\/[^"?#]+\.svg)/g)) seen.set(src, [...seen.get(src) || [], where]);
 }
 for (const [src, where] of seen) {
     const file = path.join(root, src);

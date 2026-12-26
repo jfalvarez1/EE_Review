@@ -82,6 +82,7 @@ const tick = (axis, v) => axis.names ? axis.names[axis.ticks.indexOf(v)] : v >= 
  * One chart below the next. Each panel has x and y: { name, ticks, range, log, names } and any of
  * traces: [name, points, color, dash], bars: [x0, x1, height, color], lines: { x or y, name, color, dash },
  * dots: { at, says, dx, dy, anchor, color }. Equal names with an equal color share one line in the key.
+ * phases: { name, spans: [from, to, name] } writes a row of names above the plot, for example who drives a wire.
  */
 function chart(title, panels) {
     const marks = [];
@@ -89,12 +90,16 @@ function chart(title, panels) {
     for (const p of panels) {
         if (p.title) { marks.push(text(12, top + 14, p.title, { size: 14, anchor: 'start', bold: true })); top += 24; }
         marks.push(text(12, top + 12, p.y.name, { size: SIZE, anchor: 'start', color: GRAY }));
-        top += 24;
+        top += p.phases ? 46 : 24;
         const bottom = top + (p.height || 150), X = scale(p.x, LEFT, RIGHT), Y = scale(p.y, bottom, top), key = [];
         const inside = ([x, y]) => x >= LEFT - 0.1 && x <= RIGHT + 0.1 && y >= top - 0.1 && y <= bottom + 0.1;
         for (const v of p.x.ticks) {
             if (!p.x.plain) marks.push(line(X(v), top, X(v), bottom, { color: INK.faint, width: 1 }));
             marks.push(text(X(v), bottom + 18, tick(p.x, v), { size: SIZE, color: GRAY }));
+        }
+        if (p.phases) {
+            marks.push(text(12, top - 9, p.phases.name, { size: SIZE, anchor: 'start', color: GRAY }));
+            for (const [a, b, name] of p.phases.spans) marks.push(line(X(a) + 2, top - 3, X(b) - 2, top - 3, { color: INK.soft, width: 1.5 }), text((X(a) + X(b)) / 2, top - 9, name, { size: SIZE }));
         }
         for (const v of p.y.ticks) marks.push(line(LEFT, Y(v), RIGHT, Y(v), { color: INK.faint, width: 1 }), text(LEFT - 7, Y(v) + 4.5, tick(p.y, v), { size: SIZE, anchor: 'end', color: GRAY }));
         marks.push(line(LEFT, top, LEFT, bottom, { color: INK.soft, width: 1 }), line(LEFT, bottom, RIGHT, bottom, { color: INK.soft, width: 1 }));
@@ -334,7 +339,51 @@ function heat() {
         text(17, bar - 9, 'Electric field compared with the strongest place', { size: SIZE, anchor: 'start' }), HEAT.map((c, k) => rect(17 + k * 32.6, bar, 32.6, 13, { fill: c, r: 0 })), [-50, -40, -30, -20, -10, 0].map((v, i) => text(17 + i * 65.2, bar + 30, String(v).replace('-', '−') + (i === 5 ? ' dB' : ''), { size: SIZE, color: GRAY, anchor: i === 5 ? 'end' : i ? 'middle' : 'start' })));
 }
 
+// ---------- Two outputs on one wire, and a pin below ground ----------
+const signal = (name, column, from = 1e6, to = 1) => points('protocol/protocol-' + name, 'time_s', column, from, to);
+const part = (list, from, to) => list.filter(p => p[0] >= from && p[0] <= to);
+const MICRO = { name: 'Time (µs)', ticks: [0, 2, 4, 6, 8, 10] }, NANO = { name: 'Time (ns)', ticks: [40, 60, 80, 100, 120] };
+function conflict() {
+    const cases = [['A drives HIGH, B drives LOW, 22 Ω each', 'balanced', BLUE], ['The same, but B has 66 Ω', 'unequal', GOLD]], phases = { name: 'Drives', spans: [[0, 2, 'A'], [2, 6, 'A and B'], [6, 8, 'B'], [8, 10, 'none']] };
+    const panel = (y, column, by, says, quiet) => ({ x: MICRO, y, quiet, phases: quiet ? undefined : phases, traces: cases.map(([name, file, color]) => [name, signal(file, column, 1e6, by), color]),
+        dots: cases.map(([, file, color]) => { const at = valueAt(signal(file, column, 1e6, by), 4); return { at, says: says(at[1]), color, bare: true, dy: -7 }; }) });
+    return chart('Two outputs drive one bus against each other', [panel({ name: 'Voltage on the bus (V)', ticks: [0, 1, 2, 3], range: [0, 3.6] }, 'bus_V', 1, v => +v.toFixed(3) + ' V'),
+        panel({ name: 'Current from output A (mA)', ticks: [0, 20, 40, 60, 80], range: [0, 90] }, 'high_driver_A', 1e3, v => +v.toFixed(1) + ' mA', true)]);
+}
+function together() {
+    const cases = [['Open drain with a pullup', 'open-drain', BLUE], ['Fault: a third output drives HIGH', 'wrong-push-pull', GOLD]], phases = { name: 'LOW by', spans: [[0, 2, 'none'], [2, 4, 'A'], [4, 6, 'A and B'], [6, 8, 'B'], [8, 10, 'none']] };
+    const volts = file => signal(file, 'bus_V'), current = file => signal(file, 'supply_current_A', 1e6, -1e3), mark = (list, t, says, color, dy = -7) => { const at = valueAt(list, t); return { at, says: says(at[1]), color, bare: true, dy }; };
+    return chart('Two LOW outputs on an open-drain bus, and the same bus with a fault', [
+        { x: MICRO, y: { name: 'Voltage on the bus (V)', ticks: [0, 1, 2, 3], range: [0, 3.6] }, phases, traces: cases.map(([name, file, color]) => [name, volts(file), color]),
+            dots: [mark(volts('wrong-push-pull'), 3, v => v.toFixed(2) + ' V', GOLD), mark(volts('wrong-push-pull'), 5, v => v.toFixed(2) + ' V', GOLD), mark(volts('open-drain'), 5, v => (v * 1e3).toFixed(0) + ' mV', BLUE)] },
+        { x: MICRO, y: { name: 'Current from the supply (mA)', ticks: [0, 25, 50, 75, 100], range: [0, 118] }, quiet: true, traces: cases.map(([name, file, color]) => [name, current(file), color]),
+            dots: [mark(current('wrong-push-pull'), 3, v => v.toFixed(0) + ' mA', GOLD), mark(current('wrong-push-pull'), 5, v => v.toFixed(0) + ' mA', GOLD), mark(current('open-drain'), 5, v => v.toFixed(1) + ' mA', BLUE)] }]);
+}
+function released() {
+    const middle = signal('released', 'bias_100k_V'), at = valueAt(middle, 12.005);
+    return chart('Voltage on three lines after their outputs switch off', [{ x: { name: 'Time (µs)', ticks: [0, 10, 20, 30] }, y: { name: 'Voltage on the line (V)', ticks: [0, 1, 2, 3], range: [0, 3.6] }, height: 170,
+        traces: [['1 TΩ to ground', signal('released', 'nearly_floating_V'), BLUE], ['100 kΩ to ground', middle, GOLD], ['10 kΩ to ground', signal('released', 'bias_10k_V'), GREEN]],
+        lines: [{ x: 2.005, name: 'The outputs switch off', color: GRAY, dash: '2 4' }], dots: [{ at, says: at[1].toFixed(2) + ' V', anchor: 'start', dx: 8, dy: -17, color: GOLD }, { at, says: '10 µs after the switch-off', anchor: 'start', dx: 8, dy: -2, color: GOLD, bare: true }] }]);
+}
+function undershoot() {
+    const slow = part(signal('ringing', 'pin_V', 1e9), 40, 120), low = lowest(slow);
+    return chart('A pin rings below ground after a falling edge', [{ x: NANO, y: { name: 'Voltage at the pin (V)', ticks: [-1, 0, 1, 2, 3], range: [-1.6, 3.6] }, height: 200,
+        traces: [['The source falls in 2 ns', part(signal('ringing', 'source_V', 1e9), 40, 120), GRAY, '2 4'], ['Pin with 20 Ω in the path', slow, BLUE], ['Pin with 63.25 Ω in the path', part(signal('damped', 'pin_V', 1e9), 40, 120), GOLD]],
+        dots: [{ at: low, says: low[1].toFixed(3).replace('-', '−') + ' V', anchor: 'start', dx: 9, dy: 9, color: BLUE }] }]);
+}
+function reference() {
+    const get = k => part(signal('reference', k, 1e9), 40, 120), mark = (k, color, dy) => { const at = valueAt(get(k), 75); return { at, says: String(Math.round(at[1])).replace('-', '−') + ' V', color, bare: true, dy }; };
+    return chart('A scope shows −1 V while the pin stays at 0 V', [{ x: NANO, y: { name: 'Voltage (V)', ticks: [-1, 0, 1, 2, 3], range: [-1.6, 3.6] }, height: 200,
+        traces: [['Ground clip of the probe', get('reference_shift_V'), GOLD], ['Pin against its own ground', get('pin_local_V'), BLUE], ['What the scope shows', get('displayed_V'), GREEN, '6 4']],
+        dots: [mark('reference_shift_V', GOLD, -7), mark('pin_local_V', BLUE, -7), mark('displayed_V', GREEN, 18)] }]);
+}
+
 const CHARTS = {
+    'protocol/contention': conflict,
+    'protocol/open-drain': together,
+    'protocol/released': released,
+    'protocol/undershoot': undershoot,
+    'protocol/reference': reference,
     'pdn/bank-comparison': banks,
     'pdn/shared-inductance': shared,
     'pdn/local-capacitance': () => steps('Load step with three local capacitors', [['local-1u', '1 µF', BLUE], ['local-10u', '10 µF', GREEN], ['local-100u', '100 µF', GOLD]]),

@@ -1,6 +1,8 @@
 """Run reproducible signal-fault experiments. All values are illustrative assumptions.
 
 python -X utf8 tools/run-protocol-ltspice.py --exe PATH_TO_LTSPICE
+Quick plots go to _audit/ltspice-protocol/plots. tools/draw-result-charts.js draws the pictures
+of lessons 20-12 and 20-13 from the CSV files.
 No vendor I/O, package extraction, protocol engine or compliance model is implied.
 """
 import argparse
@@ -14,7 +16,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / 'docs/data/protocol'
-FIG = ROOT / 'assets/figures/protocol'
+FIG = ROOT / '_audit/ltspice-protocol/plots'
 WORK = ROOT / '_audit/ltspice-protocol'
 DECK = ROOT / 'docs/examples'
 for folder in (DATA, FIG, WORK, DECK):

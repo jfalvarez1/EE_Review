@@ -21,8 +21,13 @@ for (const [text, want] of [
     ['1 GSa/s, 62.8 krad/s', '1~GSa/s, 62.8~krad/s'], ['133 KB', '133~KB'], ['8 cal/cm², 1 lb/ft', '8~cal/cm², 1~lb/ft'], ['12 inches', '12~inches'], ['50 ohms, 10 kohm', '50~ohms, 10~kohm'], ['25.6 GBd at 0.5 UI', '25.6~GBd at 0.5~UI'], ['115200 baud, 48 MIPS, 5 mL', '115200~baud, 48~MIPS, 5~mL'], ['6 in/ns, 6 in two', '6~in/ns, 6 in two'],
     ['5 mm × 3 mm', '5~mm × 3~mm'], ['1.6 pu', '1.6~pu'], ['5 more', '5 more'], ['3 steps', '3 steps'], ['2 Values', '2 Values'], ['in 1995 Shannon', 'in 1995 Shannon'],
     ['\\(5 V\\) or 5 V', '\\(5 V\\) or 5~V'], ['\\[ 10 kHz \\]', '\\[ 10 kHz \\]'], ['$$2 A$$', '$$2 A$$'], ['3 × 4 = 12', '3 × 4 = 12'], ['no number V', 'no number V']
-]) assert.equal(join(text).replace(/\u00a0/g, '~'), want, JSON.stringify(text));
+]) assert.equal(join(text).replace(/\u00a0/g, '~').replace(/\u2060/g, ''), want, JSON.stringify(text));
 assert.equal(join(join('50 Ω')), join('50 Ω'), 'a second pass changes nothing');
+// A browser may end a line after a slash when a Greek letter or a root follows. _ stands for the mark that forbids it.
+for (const [text, want] of [['Slew rate (V/µs)', 'Slew rate (V/_µs)'], ['5 nV/√Hz', '5~nV/_√Hz'], ['100 A/μs', '100~A/_μs'], ['3 V/s and/or', '3~V/s and/or'], ['\\(V/µ\\)', '\\(V/µ\\)']]) {
+    assert.equal(join(text).replace(/\u00a0/g, '~').replace(/\u2060/g, '_'), want, JSON.stringify(text));
+    assert.equal(join(join(text)), join(text), 'a second pass changes nothing in ' + text);
+}
 
 // Every value in the lessons, found with another list of units.
 const VALUE = /\d\s+((?:[kMGTmµμunpf]?(?:V|A|Ω|[Oo]hms?|Hz|W|F|H|s|S|J|m|g|VA|VAR|Wh|Ah|bps|Bd|SPS|C|T|rad)|°C|dB[a-zA-Z]*|ppm|mil|oz|LSBs?|bits?|pu|ft|KB|aF|UI|FIT|AWG|inch(?:es)?|lbs?|lm|lux|psi|pf)(?![A-Za-z0-9]))/g;

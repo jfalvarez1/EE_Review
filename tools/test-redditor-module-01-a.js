@@ -131,8 +131,8 @@ check(() => {
     assert.match(insight, /Rule I[^.]*with or without feedback/, '1-2: rule I is the op-amp\'s own');
     assert.match(insight, /diode/, '1-2 [14]: say when rule I fails: diodes across the inputs');
     assert.match(insight, /OPA1612/, '1-2 [14]: name a part with input diodes');
-    // [34] The Art of Electronics 3e §4.1.3 numbers them the other way round.
-    assert.match(plain(l2.html), /other way round: The Art of Electronics, 3rd ed\., (?:§|&sect;)4\.1\.3/, '1-2 [34]: say the textbook numbers the rules the other way');
+    // [34] The Art of Electronics 3e §4.1.3 numbers them the other way around.
+    assert.match(plain(l2.html), /other way around: The Art of Electronics, 3rd ed\., (?:§|&sect;)4\.1\.3/, '1-2 [34]: say the textbook numbers the rules the other way');
 });
 check(() => {
     // [23] V1 sees (V1 - V+)/R1 with V+ = V2 Rf/(R1 + Rf) (R2 = Rf): R1 only at V2 = 0.

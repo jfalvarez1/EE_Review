@@ -50,7 +50,10 @@ const same = [['$6,240', '$', 6240], ['$ 6240', '$', 6240], ['6240 dollars', '$'
     ['1.5 x 10^-3 A', 'mA', 1.5], ['2×10^3', 'Ω', 2000], ['77 mA/V', 'mS', 77], ['0.5 K/W', '°C/W', 0.5], ['1k', 'mA', 1000],
     ['2.048 Mbps', 'Mb/s', 2.048], ['2048 kb/s', 'Mb/s', 2.048], ['2 mbps', 'Mb/s', 2], ['49.8 Mbit/s', 'Mb/s', 49.8], ['27 deg', '°', 27], ['27 degrees', '°', 27],
     ['25 deg C', '°C', 25], ['1.6 bits/symbol', 'bits per symbol', 1.6], ['1.6 bits per symbol', 'bits per symbol', 1.6], ['1.6 bits', 'bits per symbol', 1.6],
-    ['10 volts per second', 'V/s', 10], ['10 Mbits per second', 'Mb/s', 10], ['11520 bytes/s', 'B/s', 11520], ['11520 bytes per second', 'B/s', 11520], ['3 volts/microsecond', 'V/µs', 3], ['5 microseconds', 'µs', 5]];
+    ['10 volts per second', 'V/s', 10], ['10 Mbits per second', 'Mb/s', 10], ['11520 bytes/s', 'B/s', 11520], ['11520 bytes per second', 'B/s', 11520], ['3 volts/microsecond', 'V/µs', 3], ['5 microseconds', 'µs', 5],
+    ['0.2 V/s', 'mV/s', 200], ['0.2 v/s', 'mV/s', 200], ['200 mV/s', 'mV/s', 200], ['200', 'mV/s', 200], ['200 mV/s', 'V/s', 0.2],
+    // Copied from the page, with the marks that keep a value on one line.
+    ['40\u00a0V/\u2060µs', 'V/µs', 40], ['5\u00a0nV/\u2060√Hz', 'nV/√Hz', 5]];
 for (const [text, unit, want] of same) {
     check(`"${text}" in a ${unit} box is ${want}`, near(AD.answerReadings(text, unit), want));
     check(`"${text}" is right when the answer is ${want} ${unit}`, AD.checkAnswerText(text, unit, want, 0.01).ok);
@@ -80,14 +83,16 @@ for (const [text, want] of [['4k7', 4700], ['49k9', 49900], ['2u2', 2.2e-6], ['1
     check(`a calculator reads "${text}" as ${want}`, near([AD.parseNumValue(text)], want));
 for (const text of ['2N3904', '1N4148', 'k7', '1,5', '1,00', '0,500', '1,0000', '1,000,5']) check(`a calculator does not read "${text}" as a value`, Number.isNaN(AD.parseNumValue(text)));
 
+// The page changes the text beside a box: it adds spaces that do not break and an invisible mark in V/√Hz.
+const { join } = require('../assets/unit-spaces.js');
 // A calculator box with a unit printed beside it takes a number typed with that unit. "12 bits" used to
 // be thrown away without a word, and "50 ps" was read as 50 trillionths of a picosecond.
 const boxReads = (typed, unit, start) => {
     const el = page.document.getElementById('typed-answer-box');
-    Object.assign(el, { value: typed, defaultValue: start, nextSibling: unit ? { nodeType: 3, textContent: ' ' + unit } : null, getAttribute: () => null });
+    Object.assign(el, { value: typed, defaultValue: start, nextSibling: unit ? { nodeType: 3, textContent: join(' ' + unit) } : null, getAttribute: () => null });
     return AD.num('typed-answer-box');
 };
-for (const [typed, unit, want] of [['12 bits', 'bits', 12], ['50 ps', 'ps', 50], ['30m', 'm', 30], ['100kSPS', 'SPS', 1e5], ['0.6 °C/W', '°C/W', 0.6], ['8 mA', 'mA', 8],
+for (const [typed, unit, want] of [['12 bits', 'bits', 12], ['50 ps', 'ps', 50], ['30m', 'm', 30], ['100kSPS', 'SPS', 1e5], ['0.6 °C/W', '°C/W', 0.6], ['8 mA', 'mA', 8], ['20 nV/√Hz', 'V/√Hz', 2e-8], ['20n V/√Hz', 'V/√Hz', 2e-8], ['20n', 'V/√Hz', 2e-8], ['3 V/µs', 'V/µs', 3],
     // Without the printed unit, and with a prefix in front of it, nothing changes.
     ['1.5 A', 'mA', 1500], ['500 µA', 'mA', 0.5], ['1,500 µA', 'mA', 1.5], ['1e-3 A', 'mA', 1], ['−1.5 A', 'mA', -1500], ['1.5', 'mA', 1.5], ['2 V', 'mA', 2],
     ['12', 'bits', 12], ['100k', 'SPS', 1e5], ['20mA', 'A', 0.02], ['4k7', 'Ω', 4700], ['5 V', 'V', 5], ['5 V', '', 5]])
@@ -96,11 +101,11 @@ for (const [typed, unit, want] of [['12 bits', 'bits', 12], ['50 ps', 'ps', 50],
 {
     const el = page.document.getElementById('typed-answer-box');
     const labelReads = (typed, label, start) => {
-        Object.assign(el, { value: typed, defaultValue: start, nextSibling: { nodeType: 3, textContent: '\n   ' }, previousElementSibling: { tagName: 'LABEL', textContent: label }, getAttribute: () => null });
+        Object.assign(el, { value: typed, defaultValue: start, nextSibling: { nodeType: 3, textContent: '\n   ' }, previousElementSibling: { tagName: 'LABEL', textContent: join(label) }, getAttribute: () => null });
         return AD.num('typed-answer-box');
     };
     for (const [typed, label, want] of [['100 kHz', 'Switching Frequency (kHz)', 100], ['1 MHz', 'Switching Frequency (kHz)', 1000], ['100', 'Switching Frequency (kHz)', 100],
-        ['5 V', 'Diode drop (typical)', 5], ['10mΩ', 'Rdson (mΩ) ', 10], ['5 V', 'Supply', 5]])
+        ['5 V', 'Diode drop (typical)', 5], ['20 nV/√Hz', 'Noise density (V/√Hz)', 2e-8], ['10mΩ', 'Rdson (mΩ) ', 10], ['5 V', 'Supply', 5]])
         check(`a calculator box under "${label}" reads "${typed}" as ${want}`, near([labelReads(typed, label, '777')], want));
     let labelled = 0;
     for (const d of fs.readdirSync('lessons').filter(d => /^module-/.test(d))) for (const f of fs.readdirSync('lessons/' + d)) {

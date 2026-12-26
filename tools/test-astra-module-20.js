@@ -109,6 +109,49 @@ const answers=[[],
     [3.3/2,3300/44,3.3*66/88,100*100/1000],
     [1000/(2*Math.PI*Math.sqrt(100*100*.001)),2*Math.sqrt(1000),20/(2*Math.sqrt(1000)),0-1]
 ];
+// Lessons 12 and 13 show pictures of LTspice runs. Read the axes and curves back from each finished picture:
+// a tick is a lone number, and the ticks of a plot come before its curves.
+function readPicture(name) {
+    const svg=fs.readFileSync('assets/figures/protocol/'+name+'.svg','utf8'), plots=[];
+    let now=null;
+    for(const [tag,body] of svg.matchAll(/<(?:text|path)\b[^>]*(?:\/>|>([^<]*)<\/text>)/g)){
+        const at=k=>Number((tag.match(new RegExp('\\s'+k+'="([-\\d.]+)"'))||[])[1]);
+        if(tag.startsWith('<text')){
+            if(!/^−?[\d.]+$/.test(body))continue;
+            if(!now||now.curves.length)plots.push(now={x:[],y:[],curves:[],colors:[]});
+            const value=Number(body.replace('−','-'));
+            if(/text-anchor="end"/.test(tag))now.y.push([at('y')-4.5,value]);else now.x.push([at('x'),value]);
+        }else{now.curves.push([.../\sd="([^"]*)"/.exec(tag)[1].matchAll(/([-\d.]+) ([-\d.]+)(?= L|$)/g)].map(m=>[+m[1],+m[2]]));now.colors.push(/stroke="(#\w+)"/.exec(tag)[1]);}
+    }
+    // The key: a short line in the color of a curve, and its name beside it.
+    plots.key=Object.fromEntries([...svg.matchAll(/<line x1="16"[^>]*stroke="(#\w+)"[^>]*\/>\s*<text[^>]*>([^<]*)<\/text>/g)].map(m=>[m[1],m[2]]));
+    return plots;
+}
+/** Each point of the data lies on its curve within half a pixel, and each corner of the curve lies on the data. */
+function drawnFrom(name,plot,curve,columns,from,to) {
+    const picture=readPicture(name), {x,y,curves,colors}=picture[plot], place=(ticks,v)=>{const [a,u]=ticks[0],[b,w]=ticks.at(-1);return a+(b-a)*(v-u)/(w-u);};
+    const [file,column,time,by]=columns, raw=fs.readFileSync('docs/data/protocol/protocol-'+file+'.csv','utf8').trim().split(/\r?\n/).slice(1).map(l=>l.split(',').map(Number));
+    const want=raw.map(r=>[r[0]*time,r[column]*by]).filter(p=>p[0]>=from&&p[0]<=to).map(p=>[place(x,p[0]),place(y,p[1])]), got=curves[curve];
+    assert(want.length>300&&got.length>1,name+': curve '+curve+' is empty');
+    const called=NAMES[file]||NAMES[file+' '+column];assert(called,'no name for '+file+' '+column);assert.strictEqual(picture.key[colors[curve]],called,name+': the name of curve '+curve+' in the key');
+    const gap=(p,a,b)=>{const [dx,dy]=[b[0]-a[0],b[1]-a[1]],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);};
+    const off=(points,line)=>{let worst=0;for(const p of points){let best=Infinity;for(let i=1;i<line.length&&best>.05;i++)if(line[i][0]>=p[0]-1&&line[i-1][0]<=p[0]+1)best=Math.min(best,gap(p,line[i-1],line[i]));worst=Math.max(worst,best);}return worst;};
+    assert(off(want,got)<.5&&off(got,want)<.5,name+': curve '+curve+' leaves the data by '+off(want,got).toFixed(2)+' and '+off(got,want).toFixed(2)+' px');
+    return want.length;
+}
+const NAMES={balanced:'A drives HIGH, B drives LOW, 22 Ω each',unequal:'The same, but B has 66 Ω','open-drain':'Open drain with a pullup','wrong-push-pull':'Fault: a third output drives HIGH',
+    'released 1':'1 TΩ to ground','released 2':'100 kΩ to ground','released 3':'10 kΩ to ground','ringing 2':'The source falls in 2 ns','ringing 1':'Pin with 20 Ω in the path',damped:'Pin with 63.25 Ω in the path',
+    'reference 1':'Pin against its own ground','reference 2':'Ground clip of the probe','reference 3':'What the scope shows'};
+const pictures={
+    12:[...[0,1].flatMap(p=>['balanced','unequal'].map((f,i)=>['contention',p,i,[f,p+1,1e6,p?1e3:1],0,10])),
+        ...[0,1].flatMap(p=>['open-drain','wrong-push-pull'].map((f,i)=>['open-drain',p,i,[f,p+1,1e6,p?-1e3:1],0,10])),
+        ...[1,2,3].map(c=>['released',0,c-1,['released',c,1e6,1],0,30])],
+    13:[['undershoot',0,0,['ringing',2,1e9,1],40,120],['undershoot',0,1,['ringing',1,1e9,1],40,120],['undershoot',0,2,['damped',1,1e9,1],40,120],
+        ...[2,1,3].map((c,i)=>['reference',0,i,['reference',c,1e9,1],40,120])]
+};
+/** A value of a run at a time, for the numbers in the text. */
+const during=(file,column,t)=>{const rows=fs.readFileSync('docs/data/protocol/protocol-'+file+'.csv','utf8').trim().split(/\r?\n/).slice(1).map(l=>l.split(',').map(Number));
+    return t==='least'?Math.min(...rows.map(r=>r[column])):rows.reduce((a,b)=>Math.abs(b[0]-t)<Math.abs(a[0]-t)?b:a)[column];};
 const counts=[0,3,5,5,7,4,5,5,5,6,4,5,4,5];
 const evidence=[null,/ninth clock/i,/CPHA/,/20&nbsp;ms|20 ms/,/Sallen.Key/,/lineA_tx.*lineA_rx/,/arbitration/i,/PCA9515A/,/first word/i,/dp_tx.*dp_rx/,/nine clock/i,/TPS6594/,/protocol-balanced.csv/,/protocol-damped.csv/];
 let count=0, figures=0;
@@ -125,19 +168,21 @@ for(let n=1;n<=13;n++) {
         if(n===5||n===6)assert.match(L.inner("picture-4"),/Terminated trunk/);
         if(n===1){set('i2c-cbus',20);set('i2c-rpu',1);assert.match(text('status'),/fast/i);L.reset();}
         if(n===12||n===13){
-            const curves=JSON.parse('{'+/const data=\{([\s\S]*?)\};/.exec(html)[1]+'}');
-            assert.strictEqual(Object.keys(curves).length,n===12?11:5);
-            for(const [tag,pts] of Object.entries(curves)){
-                const file=tag.slice(0,-1), col=+tag.slice(-1), ma=col===2&&!['released','reference'].includes(file);
-                const raw=fs.readFileSync('docs/data/protocol/protocol-'+file+'.csv','utf8').trim().split(/\r?\n/).slice(1).map(l=>l.split(',').map(Number));
-                let j=1;
-                for(const row of raw){
-                    const x=row[0]/raw.at(-1)[0];
-                    while(j<pts.length-1&&x>pts[j][0])j++;
-                    const [u,p]=pts[j-1],[v,q]=pts[j];
-                    close(p+(x-u)*(q-p)/(v-u),ma?Math.abs(row[col])*1000:row[col],ma?.12:.006,tag);
-                }
-            }
+            assert(!/const data=\{/.test(html),'a stored copy of the curves is back');
+            const names=[...new Set(pictures[n].map(p=>p[0]))];
+            for(const name of names)assert(html.includes('<img class="result-chart" src="assets/figures/protocol/'+name+'.svg"'),name+' is not on the page');
+            for(const name of names)assert.strictEqual(readPicture(name).reduce((sum,p)=>sum+p.curves.length,0),pictures[n].filter(p=>p[0]===name).length,name+': a curve without a check');
+            for(const p of pictures[n])assert(drawnFrom(...p)>300);
+            // Every number stands in its own sentence. A right copy elsewhere on the page does not count.
+            const milli=x=>Math.abs(x*1e3), ideal=3.3*Math.exp(-Math.PI*.316/Math.sqrt(1-.316**2)), least=during('ringing',1,'least').toFixed(3).replace('-','−')+' V';
+            const says=n===12?['the bus settles near '+ +during('balanced',1,4e-6).toFixed(3)+' V, and output A delivers '+milli(during('balanced',2,4e-6)).toFixed(2)+' mA.',
+                'the level rises to '+during('unequal',1,4e-6).toFixed(3)+' V and the current falls to '+milli(during('unequal',2,4e-6)).toFixed(2)+' mA.','A receiver may read '+during('unequal',1,4e-6).toFixed(3)+' V as a valid HIGH',
+                'one LOW output leaves '+milli(during('open-drain',1,3e-6)).toFixed(1)+' mV on the bus and two leave '+milli(during('open-drain',1,5e-6)).toFixed(1)+' mV.','The supply delivers about '+milli(during('open-drain',2,5e-6)).toFixed(1)+' mA, set by the pullup',
+                'The bus then stays at '+during('wrong-push-pull',1,3e-6).toFixed(3)+' V with one LOW output and at '+during('wrong-push-pull',1,5e-6).toFixed(3)+' V with two, and the supply delivers up to '+milli(during('wrong-push-pull',2,5e-6)).toFixed(0)+' mA',
+                'After that time '+(during('released',2,12.005e-6)/3.3*100).toFixed(0)+'% of the voltage is left, the '+during('released',2,12.005e-6).toFixed(2)+' V at the dot']
+                :['stored energy takes the pin to '+least,'With 20 Ω the pin reaches '+least,'≈ '+ideal.toFixed(3)+' V. With a fall time of 2 ns the simulation gives '+least.slice(1)+'. That is about '+Math.round((1-parseFloat(least.slice(1))/ideal)*100)+'% less','An unclamped '+least+' demonstration'];
+            const words=html.replace(/<[^>]*>/g,'').replace(/&nbsp;|\u00a0/g,' ').replace(/\s+/g,' ');
+            for(const s of says)assert(words.includes(s),'the page does not say '+s);
         }
         if([1,2,5,6,7,9,10,11,12,13].includes(n)) assert(html.includes('ComponentModels.diagram({'),'missing circuit');
         assert.strictEqual((html.match(/type="range"/g)||[]).length, counts[n],'slider count');

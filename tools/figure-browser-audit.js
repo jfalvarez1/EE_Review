@@ -161,8 +161,10 @@ function inspect() {
         for (const m of node.data.matchAll(value)) {
             if (formulas.some(f => m.index >= f.index && m.index < f.index + f[0].length)) continue;
             const line = at => { range.setStart(node, at); range.setEnd(node, at + 1); return range.getBoundingClientRect(); };
-            const number = line(m.index), unit = line(m.index + m[0].length);
-            if (unit.top > number.top + number.height / 2) problems.push([node.data.slice(Math.max(0, m.index - 20), m.index + m[0].length + 8).replace(/\s+/g, ' '), 'split value']);
+            const number = line(m.index), start = m.index + m[0].length, unit = line(start);
+            // A browser may also end a line after the slash of V/µs.
+            const whole = node.data.slice(start).match(/^[A-Za-zµμΩ]+\/\u2060?[A-Za-zµμ√]+/), end = whole ? line(start + whole[0].length - 1) : unit;
+            if (Math.max(unit.top, end.top) > number.top + number.height / 2) problems.push([node.data.slice(Math.max(0, m.index - 20), m.index + m[0].length + 8).replace(/\s+/g, ' '), 'split value']);
         }
     }
     // A box the reader types in must be on screen, not past the edge of a scrolling table.

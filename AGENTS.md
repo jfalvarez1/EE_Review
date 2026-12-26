@@ -7,15 +7,17 @@ These rules come from mistakes that were on the site once. Each rule in the tabl
 | Rule | Mistake it prevents | Check |
 | --- | --- | --- |
 | Draw every circuit with `ComponentModels.diagram`. | Old drawings with gaps, dots without a wire and wires through parts | `check-schematic-format`, `check-diagram-nets`, `test-diagram-geometry` |
-| Use the symbols in assets/component-models.js, the right way round. Use its ground symbol too. | A curved plate on the plus side, a reversed diode | `test-symbol-shapes`, `test-polarized-capacitor`, `test-diode-direction`, `test-circuit-connections` |
+| Use the symbols in assets/component-models.js, the right way around. Use its ground symbol too. | A curved plate on the plus side, a reversed diode | `test-symbol-shapes`, `test-polarized-capacitor`, `test-diode-direction`, `test-circuit-connections` |
 | Wire straight, with few bends and crossings. Turn or flip a part before you bend a wire. | Zigzags and S-shaped wires | `test-wiring-style` |
 | Look at a new or changed circuit first. Then put its connections on record with `node tools/test-circuit-connections.js`. Use `--new` for a new drawing, and `--accept` with its name for a changed one. | A drawing that shows another circuit than the text | `test-circuit-connections` |
 | Keep curves inside their axes and give every line a name. | Cut-off, stretched or wrongly scaled curves, dashed lines without a meaning | `test-chart-curves`, `test-drawn-charts`, `test-lesson-plots` |
-| Keep the letters in a picture file readable on a phone: at least 9 pixels when the picture is 340 pixels wide. Do not put a wide picture into a box that scrolls. Draw charts of simulation results with `node tools/draw-result-charts.js`. The check does not see a picture that opens from a link. | Letters 4 pixels high, charts that a phone cuts off | `check-picture-lettering`, `draw-result-charts --check` |
+| Keep the letters in a picture file readable on a phone: at least 9 pixels when the picture is 340 pixels wide. Do not put a wide picture into a box that scrolls. Draw charts of simulation results with `node tools/draw-result-charts.js`. The check reads SVG files only, so look at a photo or a screenshot yourself. | Letters 4 pixels high, charts that a phone cuts off | `check-picture-lettering`, `draw-result-charts --check` |
 | Keep a value on one line with its unit. The page does this by itself with assets/unit-spaces.js. Add a new unit there. | 50 at the end of a line and Ω at the start of the next | `test-unit-spaces` |
 | Write numbers one way: 10 kΩ, 25 °C, 5%. A calculator prints four digits, or six where two close values are subtracted. | 49.999 instead of 50, 10kΩ beside 10 kΩ | `check-unit-spaces` |
 | Accept a right answer with or without its unit. It may be off by 5% at most. Only a value read from a chart or a simulator may be off by more. The number of such questions and lab table rows in each lesson is on record under "wide" and "rows" in tools/fixtures/course-rules.json. | Right answers refused, wrong answers accepted | `test-typed-answers`, `test-exercise-widget` |
 | Make every printed sum come out from the numbers that stand in it, also in hints and solutions. The check cannot read a sum with a symbol in it, so work that one out yourself. | 0.64 × 2 = 1.29, because a hidden digit was used | `check-arithmetic`, `test-lesson-corrections` |
+| Give every option of a choice question its own reason, the wrong ones too. Take the wrong options from mistakes that people really make. The length of an option or the word "because" must not give the answer away. Every lesson of the first semester needs such a question. Do not put a new question before an old one in the same lesson, because the saved answers go by position. | "Not quite" with nothing to read, a right answer that is always the longest | `check-choice-questions` |
+| Leave no box, paragraph or list empty. | A frame with nothing in it | `check-empty-containers` |
 | Give every design task and every fault exercise a case in tools/design-fault-cases. The check then tries all values and all causes. | Two right answers where the page accepts one | `test-design-faults` |
 | Circuit Toy is the circuit simulator linked in README.md. Give a lab built for it the values and the results that it shows. The checks cover steady voltages and currents only. | Labs that do not work as printed | `check-sim-values`, `test-sim-dc-case` |
 | No colored bar on the left of anything, no glow, no tinted boxes side by side, no labels such as "Important:". | A page that looks like a stock template | `check-css` |
@@ -37,6 +39,7 @@ These are examples of mistakes that the checks do not see:
 - an old dash that was swapped for a new one, because the check only counts them
 - a wrong value in a lab table without the mark `dc: true`. The top of `tools/check-sim-values.js` explains this mark
 - a chart question whose allowed error is too wide
+- a wrong reason under an option, two options that are both right, or a new question placed before an old one
 
 These four points have no check at all:
 

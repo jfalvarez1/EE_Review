@@ -27,10 +27,11 @@ Requires Python with NumPy/Matplotlib and installed LTspice. Run from the reposi
 ```
 python -X utf8 tools/run-protocol-ltspice.py --exe PATH_TO_LTSPICE
 python -X utf8 tools/build-protocol-native.py --exe PATH_TO_LTSPICE
+node tools/draw-result-charts.js
 node tools/test-protocol-evidence.js
 ```
 
-`docs/examples/protocol-*.cir` contains eight reference decks and eight half-timestep decks. `docs/data/protocol/` retains CSV waveforms, solver logs, manifest and native-schematic comparison. `assets/figures/protocol/` contains five annotated SVG plots drawn from those exports. Raw LTspice files are reproducible local audit artifacts; their hashes are retained. The native `.asc` uses standard LTspice symbols; its `.plt` restores the voltage comparison view.
+`docs/examples/protocol-*.cir` contains eight reference decks and eight half-timestep decks. `docs/data/protocol/` retains CSV waveforms, solver logs, manifest and native-schematic comparison. `tools/draw-result-charts.js` draws the five pictures in `assets/figures/protocol/` from those exports. Raw LTspice files are reproducible local audit artifacts; their hashes are retained. The native `.asc` uses standard LTspice symbols; its `.plt` restores the voltage comparison view.
 
 | Experiment | Deliberate assumptions / change | Retained result |
 | --- | --- | --- |

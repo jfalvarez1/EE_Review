@@ -168,8 +168,8 @@ const AD = (() => {
     const withoutCommas = s => s.replace(/^([-+]?)([1-9]\d{0,2}(?:,\d{3})+)(?![\d,])/, (all, sign, digits) => sign + digits.replace(/,/g, ''));
 
     function parseNumValue(raw) {
-        // The long minus and the Greek mu, as the lessons print them.
-        raw = (raw ?? '').toString().trim().replace(/\u2212/g, '-').replace(/\u03bc/g, '\u00b5');
+        // The long minus, the Greek mu and the mark inside V/µs, as the lessons print them.
+        raw = (raw ?? '').toString().replace(/\u2060/g, '').trim().replace(/\u2212/g, '-').replace(/\u03bc/g, '\u00b5');
         if (!raw) return NaN;
 
         // 1,000 and 22,500 as the solutions print them. 1,5 stays unreadable.
@@ -236,9 +236,11 @@ const AD = (() => {
         const el = document.getElementById(id);
         if (!el) return NaN;
 
-        const typed = withoutCommas(String(el.value ?? '').trim().replace(/\u2212/g, '-')), beside = el.nextSibling, label = el.previousElementSibling;
-        const unit = beside && beside.nodeType === 3 && beside.textContent.trim() ||
-            (label && label.tagName === 'LABEL' && /\(([^()\s]+)\)\s*$/.exec(label.textContent) || [])[1] || '';
+        // The page puts an invisible mark into V/√Hz, see assets/unit-spaces.js.
+        const plain = text => String(text ?? '').replace(/\u2060/g, '').trim();
+        const typed = withoutCommas(plain(el.value).replace(/\u2212/g, '-')), beside = el.nextSibling, label = el.previousElementSibling;
+        const unit = beside && beside.nodeType === 3 && plain(beside.textContent) ||
+            (label && label.tagName === 'LABEL' && /\(([^()\s]+)\)\s*$/.exec(plain(label.textContent)) || [])[1] || '';
         const bare = unit && typed.endsWith(unit) ? parseNumValue(typed.slice(0, -unit.length)) : NaN;
         // "1.5 A" in a box marked mA is 1500.
         const other = /^([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)\s*([^\d\s.].*)$/i.exec(typed), got = other && unitParts(tidyUnit(other[2])), box = unit && unitParts(tidyUnit(unit));
@@ -360,11 +362,11 @@ const AD = (() => {
     // A box that asks for mA must take "8", "8 mA", "0.008 A" and "8000 µA".
     // parseNumValue alone turns "8 mA" into 0.008, which is right for a
     // calculator that works in amps and wrong for a box that works in mA.
-    const ANSWER_UNITS = ['Ω', 'Hz', 'V', 'A', 'W', 'VA', 'F', 'H', 's', 'S', 'J', 'C', 'm', 'g', 'T', 'Wh', 'Ah', 'b/s', 'W/m²', 'B'];
+    const ANSWER_UNITS = ['Ω', 'Hz', 'V', 'A', 'W', 'VA', 'F', 'H', 's', 'S', 'J', 'C', 'm', 'g', 'T', 'Wh', 'Ah', 'b/s', 'V/s', 'W/m²', 'B'];
 
     // Phones drop the capitals: "5 v", "0.008 a". A letter that is also a
     // prefix or another unit (f, h, c, s) keeps its case.
-    const LOOSE_UNITS = { v: 'V', a: 'A', w: 'W', j: 'J', hz: 'Hz', HZ: 'Hz', va: 'VA', wh: 'Wh', ah: 'Ah' };
+    const LOOSE_UNITS = { v: 'V', a: 'A', w: 'W', j: 'J', hz: 'Hz', HZ: 'Hz', va: 'VA', wh: 'Wh', ah: 'Ah', 'v/s': 'V/s' };
 
     const UNIT_WORDS = [[/bytes?$/i, 'B'], [/sec(onds?)?$/i, 's'], [/volts?$/i, 'V'], [/amp(ere)?s?$/i, 'A'], [/watts?$/i, 'W'], [/hertz$/i, 'Hz'], [/farads?$/i, 'F'], [/^lux$/i, 'lx'], [/^dollars?$/i, '$'], [/henr(y|ies|ys)$/i, 'H'],
         [/^milli(?=.)/i, 'm'], [/^micro(?=.)/i, 'u'], [/^nano(?=.)/i, 'n'], [/^pico(?=.)/i, 'p'], [/^kilo(?=.)/i, 'k'], [/^mega(?=.)/i, 'M'], [/^giga(?=.)/i, 'G']];
@@ -391,7 +393,7 @@ const AD = (() => {
      * back. A unit of another quantity ("8 V" in an mA box) gives NaN.
      */
     function answerReadings(raw, unit) {
-        const text = String(raw ?? '').trim().replace(/^\$\s*/, '').replace(/[\u2212\u2013]/g, '-').replace(/\u03bc/g, '\u00b5')
+        const text = String(raw ?? '').replace(/\u2060/g, '').trim().replace(/^\$\s*/, '').replace(/[\u2212\u2013]/g, '-').replace(/\u03bc/g, '\u00b5')
             .replace(/^([-+]?)([1-9]\d{0,2}(?:,\d{3})+)(?![\d,])/, (all, sign, digits) => sign + digits.replace(/,/g, ''))
             .replace(/\s*[x\u00d7*]\s*10\s*\^\s*\(?([-+]?\d+)\)?/i, 'e$1')
             .replace(/^([-+]?\d*)R(\d+)$/, '$1.$2').replace(/(\d)\s*R$/, '$1')

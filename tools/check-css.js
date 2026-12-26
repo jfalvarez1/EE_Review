@@ -282,6 +282,15 @@ if (!labels.length && !deaf.length) ok.push('no label such as Key Insight in ' +
 else findings.push({ id: 'EMPTY LABEL', detail: deaf.length ? 'The search is wrong about: ' + deaf.join(' | ') : labels.map(([f, l]) => f + ': ' + l.join(' ')).join(' | ') });
 
 // ---------------------------------------------------------------------------
+// 10. The option that a reader picks keeps its green or red while the mouse
+//     rests on it. A rule for the mouse once hid the color on every question.
+// ---------------------------------------------------------------------------
+const resting = [...CSS.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{/g)].filter(m => /\.cp-done/.test(m[1]) && /:hover/.test(m[1])).flatMap(m => m[1].split(/,(?![^(]*\))/)).map(s => s.trim()).filter(s => /:hover/.test(s));
+const hides = resting.filter(s => !s.includes(':not(.is-answer)') || !s.includes(':not(.is-picked)'));
+if (!hides.length && /\.cp-options > li\.is-answer\s*\{/.test(CSS)) ok.push('a picked option keeps its color under the mouse');
+else findings.push({ id: 'COLOR LOST UNDER THE MOUSE', detail: hides.join(' | ') || 'No rule marks the right option.' });
+
+// ---------------------------------------------------------------------------
 
 console.log(ok.length + ' layout invariants hold');
 ok.forEach(o => console.log('    ' + o));
