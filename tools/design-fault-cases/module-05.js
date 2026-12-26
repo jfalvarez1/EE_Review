@@ -124,7 +124,7 @@ module.exports = [
     }
 },
 {
-    lesson: '5-6', id: 'm05l06-cut-off', nearTwin: true, parts: ['12 V', 'in', 'CIN 10 µF', 'R1 47 kΩ', 'R2 5.6 kΩ', 'RC 6 kΩ', 'Q1', 'RE 600 Ω', 'COUT 10 µF', 'RL 10 kΩ', 'out'], picture: ['12 V', '47 kilohms', '5.6 kilohms', '6 kilohms', '600 ohms', '10 kilohms'],
+    lesson: '5-6', id: 'm05l06-cut-off', nearTwin: true, parts: ['12 V', 'in', 'CIN 10 µF', 'R1 47 kΩ', 'R2 5.6 kΩ', 'RC 6 kΩ', 'Q1', 'RE 600 Ω', 'COUT 10 µF', 'RLOAD 10 kΩ', 'out'], picture: ['12 V', '47 kilohms', '5.6 kilohms', '6 kilohms', '600 ohms', '10 kilohms'],
     fault: { R1: OPEN }, right: 'r1', wrong: { r2: { R2: SHORT }, rc: { RC: OPEN }, open: { supply: 0 }, q1: { dead: true } },
     probes: (spec, s) => amplifier([shape(spec), s], spec, s),
     print: (id, x) => id === 'supply' ? x.toFixed(2) + ' mA' : x.toFixed(2) + ' V',

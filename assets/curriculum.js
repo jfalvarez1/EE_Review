@@ -381,7 +381,7 @@ const CURRICULUM = {
                 {
                     id: 4,
                     title: 'The Miller Effect, Derived',
-                    description: 'Why four picofarads turns a 300 MHz transistor into a 215 kHz amplifier',
+                    description: 'How 4 pF between collector and base set the bandwidth of a common-emitter stage',
                     topics: ['Zin = Z/(1-Av), in four lines', 'Ceff = C(1+A) at the input, C(1+1/A) at the output', 'Open-circuit time constants as the cross-check', 'Gain-bandwidth = 1/2*pi*Rs*Cmu, independent of gain', 'The right-half-plane zero at gm/Cmu', 'Cascode, common-base, stiffer source, less gain']
                 },
                 {
@@ -4076,7 +4076,7 @@ const Router = {
                 // The path thread goes FIRST: what this rests on, before the
                 // reader starts reading what rests on it.
                 lessonHtml = this.renderPathThread(module, lesson) + lessonHtml;
-                lessonHtml += this.renderLessonNav(module, lesson);
+                lessonHtml += this.renderPathNext(module, lesson) + this.renderLessonNav(module, lesson);
 
                 content.innerHTML = lessonHtml;
                 this.scrollToTop();
@@ -4278,6 +4278,16 @@ const Router = {
         return html;
     },
 
+    /** The links at the foot follow the module. This line is for a reader of the learning path, when it goes on somewhere else. */
+    renderPathNext(module, lesson) {
+        if (!window.LEARNING_PATH) return '';
+        const steps = LEARNING_PATH.steps(), i = steps.findIndex(s => s.ref && s.ref[0] === module.id && s.ref[1] === lesson.id);
+        const next = i === -1 ? null : steps.slice(i + 1).find(s => s.ref), foot = this.nextFrom(module, lesson);
+        const href = next && `#module-${next.ref[0]}/lesson-${next.ref[1]}`;
+        if (!next || (foot && foot.href === href)) return '';
+        return `<p class="path-next">Next on the learning path: <a href="${href}">Lesson ${next.ref.join('-')}, ${next.title}</a>.</p>`;
+    },
+
     /**
      * Where "next" goes from here: the next lesson in this module, or the first
      * lesson of the next module. Returns null at the very end of the course.
@@ -4315,7 +4325,8 @@ const Router = {
      */
     // Opt-in for figures with controls or answers at the bottom of a panel.
     // Keep the regular previous/next links at the foot of every lesson.
-    /** On a phone each table scrolls on its own. Mark those that are wider than their room, so the stylesheet can say so. */
+    /** On a phone each table scrolls on its own. Mark those that are wider than their room, so the stylesheet can say so.
+        A long formula first gets smaller letters, down to 13 px. */
     watchWideTables(content) {
         if (this.wideTables) this.wideTables.forEach(observer => observer.disconnect());
         this.wideTables = null;
@@ -4323,11 +4334,25 @@ const Router = {
         let queued = false;
         const mark = () => {
             queued = false;
+            // A phone gives a cell with a sentence in it a wider column.
+            for (const cell of content.querySelectorAll('td:not([colspan])')) cell.toggleAttribute('data-long', cell.textContent.trim().length > 70);
             // Read every width first, then write, so that the page is laid out once.
             // On a phone the table scrolls. On a wider screen the box around it does.
             const wide = [...content.querySelectorAll('table, .table-wrap')].map(box =>
                 [box, box.scrollWidth > box.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(box).overflowX)]);
+            const formulas = [...content.querySelectorAll('mjx-container[display="true"]')].map(box => {
+                const math = box.querySelector('mjx-math'), fit = Number(box.dataset.fit || 1);
+                const full = math ? math.getBoundingClientRect().width / fit : 0, least = Math.min(1, 13 / (parseFloat(getComputedStyle(box).fontSize) / fit));
+                return [box, fit, full, full ? Math.max(least, Math.min(1, Math.floor(100 * box.clientWidth / full) / 100)) : 1];
+            });
             for (const [box, on] of wide) box.toggleAttribute('data-wide', on);
+            for (const [box, old, full, fit] of formulas) {
+                box.toggleAttribute('data-wide', full * fit > box.clientWidth + 1);
+                if (fit === old || (fit > old && fit - old < 0.02)) continue;
+                if (!box.dataset.size) box.dataset.size = box.style.fontSize || '100%';
+                box.dataset.fit = fit;
+                box.style.fontSize = parseFloat(box.dataset.size) * fit + '%';
+            }
         };
         const queue = () => { if (!queued) { queued = true; requestAnimationFrame(mark); } };
         // The size changes with the window and with an opened box. A calculator writes a new table.

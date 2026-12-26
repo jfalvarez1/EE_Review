@@ -23,7 +23,9 @@ const vm = require('vm');
 const { applyControlDefaults, createLessonContext, extractScripts } = require('./validate-schematics');
 
 // The simulator on 05-01 writes these fields itself, so they are not in the page source.
-const builtByScript = { 'lessons/module-05/lesson-01.html': /^(calc-(ic|vce|temp)|simlab-\d+-schematic)$/ };
+const builtByScript = { 'lessons/module-05/lesson-01.html': /^calc-(ic|vce|temp)$/ };
+// A script can also write a numbered id, such as id="simlab-${i}-schematic". The words around the number have to be in the page.
+const numbered = html => [...html.matchAll(/id="([\w-]{4,})\$\{\w+\}([\w-]*)"/g)].map(([, before, after]) => new RegExp('^' + before + '\\d+' + after + '$'));
 
 // Never delete a name from fixtures/reviewed-canvases.json alone. Move it here and name the text that took its place.
 // Pictures that held nothing but text. The words are in the lesson now, so each one names a sentence that must stay there.
@@ -64,7 +66,7 @@ function scan(file, mutate = html => html) {
     }
     // The harness invents an element for an unknown id, so ask which ones it had to invent.
     for (const [id, el] of document._byId) {
-        if (el.__virtual && !/^exercise-|-\d+$/.test(id) && !html.includes('id="' + id + '"') && !(builtByScript[file] && builtByScript[file].test(id))) problems.push('no element has the id ' + id);
+        if (el.__virtual && !/^exercise-|-\d+$/.test(id) && !html.includes('id="' + id + '"') && !(builtByScript[file] && builtByScript[file].test(id)) && !numbered(html).some(name => name.test(id))) problems.push('no element has the id ' + id);
     }
     for (const id of ids.filter(Boolean)) {
         const canvas = document.getElementById(id);
@@ -94,6 +96,7 @@ function plantedFaults() {
         [comparator, without(['fillText', 'strokeText']), /cmp-canvas has no text/],
         [bars, start("{const c=document.getElementById('dac-canvas'),x=c.getContext('2d'),r=x.fillRect;x.fillRect=()=>r.call(x,0,0,c.width,c.height);}"), /dac-canvas has no line or shape/],
         [comparator, html => html.replace("getElementById('cmp-canvas')", "getElementById('cmp-canvsa')"), /no element has the id cmp-canvsa/],
+        ['lessons/module-05/lesson-06.html', html => html.replace('id="simlab-${i}-schematic"', 'id="simlab-${i}-drawing"'), /no element has the id simlab-0-schematic/],
         [classD, html => html.replace('key.hidden = ', 'key.hidden = true || '), /pwd-canvas has no text/]
     ];
     return faults.filter(([file, mutate, reason]) => {
@@ -121,7 +124,7 @@ function main(files) {
     if (all) bad.push(...plantedFaults());
     for (const line of bad) console.log('  ' + line);
     console.log((bad.length ? 'FAIL' : 'PASS') + ' - lesson canvases: ' + canvases + ' canvases in ' + results.length + ' lessons are drawn and have a text'
-        + (all ? ', 7 planted faults tried' : '') + ', ' + bad.length + ' problems.');
+        + (all ? ', 8 planted faults tried' : '') + ', ' + bad.length + ' problems.');
     process.exitCode = bad.length ? 1 : 0;
 }
 

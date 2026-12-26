@@ -248,7 +248,7 @@ const feGroup17=id=>feGroups17.findIndex(([,a,b])=>id>=a&&id<b);
 function welcome17(){
  const entries=options18.slice(0,4);
  const rows=entries.map(([act,icon,n,t])=>btn(act,ico(icon)+"<span><strong>"+n+"</strong><small>"+t+"</small></span>"+ico("next"),"intent17")).join("");
- return '<div class="arrival17"><div class="choices17"><h1>What would you like to do?</h1><p class="note18">Next time, choose Continue on the homepage to pick up here.</p><nav aria-label="Choose your goal">'+rows+'</nav>'+go("courses","Skip and browse all subjects")+'</div>'+
+ return '<div class="arrival17"><div class="choices17"><h1>What would you like to do?</h1><p class="note18">You can change your goal on the home page at any time.</p><nav aria-label="Choose your goal">'+rows+'</nav>'+go("courses","Skip and browse all subjects")+'</div>'+
  '<section class="peek17" aria-label="Interactive circuit preview">'+texture+'<div class="peektitle17"><h2>RC low-pass filter</h2><span>10 kΩ · 22 nF</span></div><div class="screen17"><div class="key17"><span>Input · 1 V peak</span><span id="vout17"></span></div><svg id="signal17" role="img"></svg><div class="times17"><span>0 ms</span><span>1 ms</span><span>2 ms</span></div></div><div class="eknobs preview17"><label for="sweep17"><span>Input frequency<output id="hz17" for="sweep17"></output></span><input id="sweep17" type="range" min="200" step="50" max="2000" value="'+state.tryHz+'"></label></div><div class="erow eapart"><span class="lag17" aria-live="polite"></span>'+go("enterlab","Open lesson")+'</div></section></div>';
 }
 function paint17(){
@@ -1221,8 +1221,16 @@ function label18(s){
 function otherGoals(){
  return options18.filter(([id])=>id!==goal18).map(([id,icon,title,desc])=>{
  const last=places18[id];
- return btn("choose18-"+id,ico(icon)+"<span><strong>"+title+"</strong><small>"+(last?"Resume · "+label18(last):desc)+"</small></span>"+ico("next"),"intent17");
+ return btn("choose18-"+id,ico(icon)+"<span><strong>"+title+"</strong><small>"+(last&&last.page!==option18(id)[4]?"Resume · "+label18(last):desc)+"</small></span>"+ico("next"),"intent17");
  }).join("");
+}
+function lessonsDone(){
+ const done=AD.getProgress().lessons;
+ return CURRICULUM.modules.reduce((n,m)=>n+m.lessons.filter(l=>done["m"+m.id+"l"+l.id]===true).length,0);
+}
+// Has the reader done more than look around? Before that, the home page keeps offering every goal.
+function started18(){
+ return !!AD.getLastVisited()||lessonsDone()>0||Object.keys(state.progress).length>0||state.fans.some(a=>a>=0)||state.done.length>0||String(state.marked)!==String(defaultState().marked);
 }
 // Read progress from the same records as the lesson tree, including lesson zero.
 function homeProgress(current){
@@ -1232,15 +1240,16 @@ function homeProgress(current){
  return completed+" of "+mod[2].length+" lessons complete in Module "+mod[0];
  }
  if(current.page==="fe")return current.fans.filter(a=>a>=0).length+" of "+feTopics17.length+" FE quick checks tried";
- return AppState.getOverallProgress()+"% of the course complete";
+ const count=lessonsDone();
+ return count?count+" of "+CURRICULUM.modules.reduce((n,m)=>n+m.lessons.length,0)+" lessons complete":"";
 }
 function returningHome(){
- const current=activity18(),group=option18(goal18);
+ const current=activity18(),group=option18(goal18),progress=homeProgress(current);
  const label=current.page==="outline"?"Module "+pickRow5(current.entry).id:group[2];
  return '<div class="returning"><h1>Welcome back</h1><div class="switch18">'+
  '<section class="current18">'+texture+'<span>'+ico(group[1])+label+'</span><h2>'+label18(current)+'</h2>'+
- '<p>'+homeProgress(current)+'</p>'+btn("resume","Continue where you left off"+ico("link"),"ebutton")+'</section>'+
- '<section class="choices17"><h2>Other goals</h2><nav aria-label="Other goals">'+otherGoals()+'</nav></section></div>'+
+ (progress?'<p>'+progress+'</p>':'')+btn("resume","Continue where you left off"+ico("link"),"ebutton")+'</section>'+
+ '<section class="choices17"><h2>Or pick another goal</h2><nav aria-label="Other goals">'+otherGoals()+'</nav></section></div>'+
  '<footer class="course-tools"><a href="#path">Learning path</a>'+btn("records","Learning data","elink")+'</footer></div>';
 }
 function picker18(){
@@ -1277,7 +1286,7 @@ function chrome(){
  const picker=q(".goal-link");
  picker.disabled=!goal18;picker.setAttribute("aria-expanded",String(choosing18));
  picker.setAttribute("aria-label",choosing18?"Close goal switcher":goal18?"Change goal, currently "+option18(goal18)[2]:"EE Review");
- picker.hidden=!goal18;
+ picker.hidden=!goal18||atHome&&!started18();
  picker.querySelector("small").textContent=choosing18?"Close":"Change goal";
 
  q(".ecur").innerHTML=ico("ref")+"<span>Reference</span>";q(".ecur").setAttribute("aria-pressed",!atHome&&state.page==="ref");
@@ -3009,7 +3018,8 @@ function render(landing=false){
  document.title=atHome?"Home · EE Review":state.page==="goals"?"EE Review · Electrical engineering":label18(state)+" · EE Review";
  observer.disconnect();q("#switch18").hidden=true;q("#switch18").replaceChildren();q(".elayout").hidden=false;
  chrome();sidebar5();
- if(atHome){main.innerHTML=returningHome();return}
+ if(atHome&&started18()){main.innerHTML=returningHome();return}
+ if(atHome){main.innerHTML=welcome17();paint17();observer.observe(q("#signal17"));return}
  switch(state.page){
  case "goals":main.innerHTML=welcome17();paint17();observer.observe(q("#signal17"));break;
  case "fe":main.innerHTML=fe17();break;
@@ -3018,10 +3028,10 @@ function render(landing=false){
  case "scope":main.innerHTML=scopePage();arrangeBench17();observer.observe(q(".bench17"));if(state.scope.kind)setupAnalog6();paint5();if(q("#trace5"))observer.observe(q("#trace5"));break;
  case "tuned":main.innerHTML=tunedPage();drawTank();observer.observe(q("#tank-curve5"));observer.observe(q("#tank-net5"));break;
  case "learn":main.innerHTML=home();break;
- case "sample":main.innerHTML=sampleUnit();refreshExperiment(state.unit);if(q(".lab-graph"))observer.observe(q(".lab-graph"));break;
+ case "sample":record(state.unit);main.innerHTML=sampleUnit();refreshExperiment(state.unit);if(q(".lab-graph"))observer.observe(q(".lab-graph"));break;
  case "family":main.innerHTML=familyPage();break;
  case "compare":main.innerHTML=gridCompare();break;
- case "lesson":main.innerHTML=lesson();break;
+ case "lesson":record("rc");main.innerHTML=lesson();break;
  case "field":main.innerHTML=subjectPage();break;
  case "paths":main.innerHTML=pathsPage();break;
  case "role":main.innerHTML=rolePage();break;
@@ -3040,11 +3050,15 @@ function render(landing=false){
 let lastPage="goals";
 function navigate(a){
  if(a==="back18"&&choosing18&&state.page==="search"){state.page=lastPage;choosing18=false;render();persist();q(".goal-link").focus({preventScroll:true});return}
+ if(a==="back18"&&atHome){choosing18=false;render();persist();return}
  if(a==="goals"||a==="back18"){toggle18();return}
  if(a.startsWith("choose18-")){if(choosing18||atHome)choose18(a.split("-")[1]);return}
  if(a==="resume"&&atHome&&!choosing18){render();persist();return}
  if(choosing18)return;
- if(!goal18)goal18=option18(a)?.[0]||(a==="enterlab"?"learn":"courses");
+ if(atHome&&!started18()&&(option18(a)||a==="enterlab"))goal18="";
+ if(!goal18){goal18=option18(a)?.[0]||(a==="enterlab"?"learn":"courses");delete places18[goal18]}
+ const to18=option18(a)?.[0]||({interviews:"jobs",projects:"jobs"})[a];
+ if(to18&&to18!==goal18){places18[goal18]=place18(activity18());goal18=to18;delete places18[to18]}
  if(a==="menu"){menu=!menu;chrome();return}
 
  if(a==="key"){key=!key;q(".ekey").hidden=!key;q('[data-action="key"]').setAttribute("aria-expanded",key);persist();return}

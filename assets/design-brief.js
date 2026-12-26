@@ -483,7 +483,7 @@
                 '<td class="sc-expect">' + expCell + '</td>' +
                 '<td class="sc-yours">' +
                     '<input type="text" class="sc-input" data-probe="' + esc(p.id) + '" ' +
-                    'value="' + esc(saved) + '" placeholder="what you measured" ' +
+                    'value="' + esc(saved) + '" placeholder="your value" ' +
                     'autocomplete="off" spellcheck="false">' +
                 '</td>' +
                 '<td class="sc-mark" data-mark="' + esc(p.id) + '"></td>' +
@@ -522,11 +522,11 @@
                 : '') +
             (expHtml
                 ? '<h5 class="sc-exp-head">Now change the circuit</h5>' +
-                  '<p class="sc-exp-lead">Each step changes something and tells ' +
-                  'you what should happen. Say what you expect before you read on. ' +
-                  'After a step, put everything back as it was. A few steps build ' +
-                  'on the one before, and they say so. So read the next step ' +
-                  'before you put things back.</p>' +
+                  '<p class="sc-exp-lead">' + (o.experiments.length === 1
+                      ? 'Say what you expect from the change before you read what happens.'
+                      : 'Say what you expect from a change before you ' +
+                  'read what happens. Then read the next step. If it does not build ' +
+                  'on your change, put the circuit back as it was.') + '</p>' +
                   '<ol class="sc-exps">' + expHtml + '</ol>'
                 : '');
 
@@ -618,15 +618,21 @@
         this.host.classList.toggle('sc-solved', !!this.state.passed);
 
         if (!bad.length && !unread.length) {
+            // Empty rows are neither right nor wrong, so the message never counts them as misses.
             var judged = filled.filter(function (r) { return r.state === 'ok'; }).length;
-            var noted = filled.length - judged;
-            box.innerHTML = '<div class="sc-msg sc-pass"><strong>Entered measurements are within tolerance.</strong> ' +
-                judged + ' of ' + (o.probes || []).filter(function (p) { return !p.record; }).length +
-                ' checked measurements are within tolerance' +
-                (noted ? ' (plus ' + noted + ' recorded, not judged)' : '') +
-                '. This checks the listed values under the stated model and run conditions; ' +
-                'matching numbers do not establish behavior outside these checks. ' +
-                'Complete any remaining rows, then try the changes.</div>';
+            var noted = filled.length - judged, one = judged === 1, changes = (o.experiments || []).length;
+            var empty = (o.probes || []).length - filled.length, change = changes === 1 ? 'change' : 'changes';
+            var limits = (o.probes || []).filter(function (p) { return !p.record; }).length;
+            var said = !judged
+                ? '<strong>' + (noted === 1 ? 'Your reading is' : 'Your readings are') + ' saved.</strong> ' +
+                  'This page does not check ' + (noted === 1 ? 'it' : 'them') + '.'
+                : judged === limits
+                ? '<strong>' + (one ? 'The checked value is within its limits' : (limits === 2 ? 'Both' : 'All ' + limits) + ' checked values are within their limits') + '.</strong>'
+                : '<strong>No mismatch so far.</strong> You filled in ' + judged + ' of the ' + limits + ' checked rows, and ' +
+                  (one ? 'it is within its limits.' : 'they are within their limits.');
+            box.innerHTML = '<div class="sc-msg sc-pass">' + said +
+                (judged ? ' With another part model or other run settings you may read different values.' : '') +
+                (empty ? ' Fill in the empty ' + (empty === 1 ? 'row' : 'rows') + (changes ? ', then try the ' + change + '.' : '.') : changes ? ' Now try the ' + change + '.' : '') + '</div>';
             return;
         }
 

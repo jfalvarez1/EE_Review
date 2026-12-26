@@ -506,8 +506,51 @@ async function checkHome(live) {
                 assert(await p.locator('[data-action="resume"]').isVisible());
                 assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
             };
+            // A visitor who only looks around finds every goal on the home page again, and can take another one.
+            const goals = [['Learn a topic', '#study/learn'], ['Explore career paths', '#study/paths'], ['Study for the FE exam', '#study/fe/1'], ['Practice in a lab', '#study/practice']];
+            const start = async () => {
+                await p.locator('.arrival17').waitFor({timeout: 4000}).catch(() => assert.fail('The home page does not offer the goals again'));
+                assert.equal(new URL(p.url()).hash, '');
+                assert.deepEqual(await p.locator('.arrival17 nav strong').allInnerTexts(), goals.map(g => g[0]));
+                assert.equal(await p.locator('.returning').count(), 0);
+                assert.equal(await p.locator('#signal17 path').count(), 4);
+                assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+            };
+            const chosen = () => p.evaluate(() => Object.keys(localStorage).map(k => { try { return JSON.parse(localStorage[k]).goal18; } catch (_) { return null; } }).find(Boolean));
+            await open(); await start();
+            await open(); await start();
+            for (const [i, [name, hash]] of [...goals, goals[0]].entries()) {
+                await p.locator('.arrival17 nav button').filter({hasText: name}).click();
+                await p.waitForFunction(h => location.hash === h, hash);
+                assert.equal(await chosen(), ['learn', 'jobs', 'fe', 'practice', 'learn'][i]);
+                if (i % 2) await open(); else await p.locator('.home-link').click();
+                await start();
+            }
+            // The page itself is the place to choose, so the header does not name a goal that nobody chose.
+            assert.equal(await p.locator('[aria-label^="Change goal"]').filter({visible: true}).count(), 0);
+            // The lesson behind the picture on the start page is a lesson too. The home page leads back to it.
+            await p.locator('.arrival17 button, .arrival17 a').filter({hasText: 'Open lesson'}).click();
+            await p.waitForFunction(() => location.hash.startsWith('#study/'));
+            const inside = new URL(p.url()).hash;
+            await p.locator('.home-link').click();
+            await home();
+            await p.evaluate(() => [...document.querySelectorAll('button')].find(b => /^Change goal/.test(b.getAttribute('aria-label') || '')).click());
+            await p.locator('button').filter({hasText: /^\s*Continue\s*$/}).filter({visible: true}).first().click();
+            await p.waitForFunction(h => location.hash === h, inside);
+            // From the first lesson on, the home page offers to go on, and the other goals beside it.
+            await open('#module-1/lesson-1');
+            await p.locator('#lesson-content .card').first().waitFor();
             await open();
-            await p.locator('.arrival17').waitFor();
+            await home();
+            assert.equal(await p.locator('.returning .choices17 h2').innerText(), 'Or pick another goal');
+            assert.equal(await p.locator('.returning .choices17 nav button').count(), 4);
+            // The menu leads to another goal. The first goal keeps its lesson.
+            await p.evaluate(() => [...document.querySelectorAll('header button, header a, nav button, nav a')].find(b => b.textContent.trim() === 'FE prep').click());
+            await p.waitForFunction(() => location.hash.startsWith('#study/fe'));
+            await p.locator('.home-link').click();
+            await home();
+            await p.locator('.returning .choices17 nav button').filter({hasText: 'Learn a topic'}).click();
+            await p.waitForFunction(() => location.hash === '#module-1/lesson-1', null, {timeout: 4000}).catch(() => assert.fail('The goal Learn a topic lost its lesson'));
             await open();
             await home();
             // Reproduce a returning reader whose last visit predates the goal chooser.

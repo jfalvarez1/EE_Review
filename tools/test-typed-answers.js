@@ -183,6 +183,9 @@ for (const file of lessons) {
         const unit = row.unit || '', limit = ExerciseWidget.toleranceFraction(row.expected, row.tolerance || 0.05);
         // A whole number such as 3 bits or 8 taps needs an exact answer. There the limit in percent says nothing.
         if (limit > 0.0501 && !(Number.isInteger(row.expected) && limit * Math.abs(row.expected) < 1)) { const id = +file.slice(15, 17) + '-' + +file.slice(25, 27); wide[id] = (wide[id] || 0) + 1; }
+        // An answer just below 1, or below 100%, is a share. A wide limit would call the whole of it right.
+        const whole = unit === '%' ? 100 : unit === '' ? 1 : 0;
+        if (whole && row.expected > 0 && row.expected < whole) check(`${file} ${row.id || ''}: ${whole}${unit} is wrong`, !AD.checkAnswerText(whole + unit, unit, row.expected, limit).ok);
         for (const text of [`${row.expected}`, `${row.expected} ${unit}`, `${row.expected}${unit}`])
             check(`${file} ${row.id || ''}: "${text}"`, AD.checkAnswerText(text, unit, row.expected, limit).ok);
         if (row.expected) check(`${file} ${row.id || ''}: 0 is wrong`, !AD.checkAnswerText('0', unit, row.expected, limit).ok);

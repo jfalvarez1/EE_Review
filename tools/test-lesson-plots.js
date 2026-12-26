@@ -25,8 +25,9 @@ console.log(keys.length+' lesson plot layouts, reference range and both build pa
 
 // Optional browser regression. Mask lettering and compare the pixels of the
 // traces themselves. A readout-only change cannot satisfy these assertions.
-// --names runs only the search for lines without a name.
-if (process.argv.includes('--browser')) verifyTraces().then(verifyNames).catch(e=>{console.error(e);process.exitCode=1;});
+// --names runs only the search for lines without a name, --numbers only the search for numbers on an axis line.
+if (process.argv.includes('--browser')) verifyTraces().then(verifyNames).then(verifyNumbers).catch(e=>{console.error(e);process.exitCode=1;});
+else if (process.argv.includes('--numbers')) verifyNumbers().catch(e=>{console.error(e);process.exitCode=1;});
 else if (process.argv.includes('--names')) verifyNames().catch(e=>{console.error(e);process.exitCode=1;});
 // Every dashed line, and every curve where a plot has several, needs an entry of its color in the key.
 // Two lines of one color count as named when one of them is, so new plots still need a look.
@@ -37,9 +38,14 @@ async function verifyNames() {
         'each panel has one curve and its own caption':['3-3 pm-canvas: a curve in rgba(117,242,196,1)','3-3 pm-canvas: a curve in rgba(148,226,242,1)',
             '9-5 schmitt-canvas: a curve in rgba(148,226,242,1)','9-5 schmitt-canvas: a curve in rgba(117,242,196,1)'],
         'it lies on the zero line of the axis':['2-6 log-canvas: a dashed line in #b6c8de','5-7 crossover-canvas: a dashed line in #b6c8de'],
-        'a word stands at the line':['5-15 ft-canvas: a dashed line in rgba(242,151,164,1)','5-15 bode-canvas: a dashed line in rgba(242,202,100,1)',
+        'a word stands at the line':['5-15 ft-canvas: a dashed line in rgba(242,151,164,1)',
             '9-5 schmitt-canvas: a dashed line in rgba(117,242,196,1)','9-5 schmitt-canvas: a dashed line in rgba(242,151,164,1)',
             '14-2 fb-canvas: a dashed line in rgba(242,202,100,1)'],
+        'the scale belongs to bars or to a plane, and the words around it say so':['2-16 nb-canvas: numbers under the plot, but no name for them','3-10 zero-effect-canvas: numbers under the plot, but no name for them','3-10 root-locus-canvas: numbers under the plot, but no name for them'],
+        'a card lists the points from left to right':['#b6c8de','rgba(148,242,152,1)','rgba(242,175,76,1)','rgba(223,113,242,1)'].map(c=>'1-16 cost-perf-canvas: a dot in '+c),
+        'the letter Q stands at the dot':['5-5 loadline-canvas: a dot in rgba(117,242,196,1)'],
+        'two dashed lines with a name meet in the dot':['5-36 th-canvas: a dot in #e4edf8'],
+        'a sentence below the plot names the dashed curve':['6-8 cs-canvas: a redrawn curve in #8fa5be'],
         'numbers stand at the ends of the curves':['12-3 mosfet-iv-canvas: a curve in rgba(76,200,242,1)'],
         'an entry in white explains dashed against solid':['10-2 cap-derating-canvas: a dashed line in #b6c8de','27-11 elcc-canvas: a dashed line in rgba(117,242,196,1)',
             '27-11 elcc-canvas: a dashed line in rgba(242,202,100,1)','27-11 elcc-canvas: a dashed line in rgba(148,226,242,1)']
@@ -47,8 +53,12 @@ async function verifyNames() {
     const allowed=new Set(Object.values(NAMED_ELSEWHERE).flat()), needed=new Set(), loose=[], root=path.resolve(__dirname,'..');
     const keyed='const named=rows.filter(item=>item.t);', drawn='const drawn=new Set(paths.filter(p=>!p.legend).map(p=>color(p.style,true)));';
     const source=read('assets/lesson-plots.js');
-    for(const line of [keyed,drawn]) assert.equal(source.split(line).length,2,'The search for names no longer finds: '+line);
-    const watched=source.replace(keyed,()=>keyed+'(window.keyRows??={})[key]=[...(window.keyRows[key]||[]),...named.filter(barred).map(i=>i.c)];')
+    const axis="axisTitle(down,'↑','Vertical',l=>ox+l.x*sx);", curves='function series(height,list) {';
+    for(const line of [keyed,drawn,axis,curves]) assert.equal(source.split(line).length,2,'The search for names no longer finds: '+line);
+    const watched=source.replace(keyed,()=>keyed+'(window.keyRows??={})[key]=[...(window.keyRows[key]||[]),...named.filter(barred).map(i=>i.c)];window.lastRow=named.filter(barred);if(named.some(i=>/^dots?:/i.test(i.t)))window.keyRows[key].push("dots");')
+        // At least three numbers beside the left edge or under the plot make a scale. A dot is a small filled circle.
+        .replace(axis,()=>axis+"(window.plain??=[]).push([key,!down.length&&ticks.filter(l=>l.x<x+dw*.18&&l.align==='right').length>2?'numbers on the left, but no name for them':'',!along.length&&ticks.filter(l=>l.y>y+dh*.85&&l.align!=='right').length>2?'numbers under the plot, but no name for them':'',...paths.filter(p=>p.dot&&p.filled&&!p.legend&&p.dot[0]>=x&&p.dot[0]<=x+dw).map(p=>'a dot in '+color(p.style,true))]);")
+        .replace(curves,()=>curves+"{const has=new Set(list.map(v=>v.c));(window.plain??=[]).push([key,...(window.lastRow||[]).filter(v=>!has.has(v.c)).map(v=>'a colored entry without a curve: '+v.t.replace(/[\\d.,]+/g,'#')),...(has.size>1?[...has].map(c=>'a redrawn curve in '+c):[])]);window.lastRow=[];}")
         .replace(drawn,()=>drawn+'(window.lines??={})[key]=[...(window.lines[key]||[]),...paths.filter(p=>!p.legend&&!p.filled).map(p=>[color(p.style,true),p.count,p.dash.length])];');
     const { chromium } = require('playwright');
     const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL}), plots=new Set(); let looks=0;
@@ -69,7 +79,7 @@ async function verifyNames() {
             // The start, then each slider at its ends and each choice of a menu.
             const states=await page.evaluate(async()=>{
                 const out=[], pause=()=>new Promise(r=>setTimeout(r,30));
-                const take=state=>{out.push({state,lines:window.lines||{},rows:window.keyRows||{}});window.lines={};window.keyRows={};};
+                const take=state=>{out.push({state,lines:window.lines||{},rows:window.keyRows||{},plain:window.plain||[]});window.lines={};window.keyRows={};window.plain=[];};
                 const fire=c=>{for(const t of ['input','change'])c.dispatchEvent(new Event(t,{bubbles:true}));};
                 take('at the start');
                 for(const c of document.querySelectorAll('.lesson-content input[type="range"],.lesson-content select')) {
@@ -79,6 +89,15 @@ async function verifyNames() {
                 }
                 return out;
             });
+            for(const seen of states) for(const [key,...found] of seen.plain) {
+                const where=key.replace(/^(\d+-\d+)-/,'$1 '), named=new Set(seen.rows[key]||[]);
+                for(const what of new Set(found.filter(Boolean))) {
+                    if(what.startsWith('a dot in ')&&(named.has(what.slice(9))||named.has('dots'))) continue;
+                    if(what.startsWith('a redrawn curve in ')&&named.has(what.slice(19))) continue;
+                    const line=where+': '+what;
+                    if(allowed.has(line)) needed.add(line); else if(!loose.some(l=>l.startsWith(line+', '))) loose.push(line+', '+seen.state);
+                }
+            }
             for(const seen of states) for(const [key,all] of Object.entries(seen.lines)) {
                 plots.add(key);looks++;
                 const where=key.replace(/^(\d+-\d+)-/,'$1 '), named=new Set(seen.rows[key]||[]);
@@ -92,6 +111,61 @@ async function verifyNames() {
     assert.deepEqual([...allowed].filter(w=>!needed.has(w)),[],'Listed as named elsewhere, but this line has its name or is gone');
     assert(plots.size>170&&looks>1500,'Only '+plots.size+' plots were read, '+looks+' times');
     console.log('Lines and curves of '+plots.size+' plots have their names in '+looks+' looks.');
+}
+// The page paints a dark box under each number of a chart, after the plot. Where that box lies on an upright line, usually the axis,
+// the line gets a gap. Just before the box is painted, the pixels below it still show the line.
+async function verifyNumbers() {
+    const BESIDE_A_BAR=['5-4 ml-canvas: 733 pF'], met=new Set(), cut=[], root=path.resolve(__dirname,'..');
+    const { chromium } = require('playwright');
+    const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL}); let numbers=0;
+    try {
+        const page=await browser.newPage({serviceWorkers:'block'});
+        await page.route('**/*',r=>{
+            const url=new URL(r.request().url()), file=path.resolve(root,'.'+url.pathname);
+            if(url.origin!=='http://localhost'||!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile())return r.abort();
+            return r.fulfill({path:file});
+        });
+        await page.addInitScript(()=>{
+            window.cutBy=[];window.numberBoxes=0;let last=false;
+            const C=CanvasRenderingContext2D.prototype, rect=C.fillRect, words=C.fillText, where=C.getTransform, look=C.getImageData;
+            C.fillRect=function(x,y,w,h) {
+                if(/rgba\(10, 18, 28, 0\.88/.test(this.fillStyle)&&Math.abs(h-14)<0.01) {
+                    window.numberBoxes++;last=false;
+                    const t=where.call(this), a=t.transformPoint({x,y:y-3}), b=t.transformPoint({x:x+w,y:y+h+3});
+                    const X=Math.max(0,Math.floor(a.x)), Y=Math.max(0,Math.floor(a.y)), wide=Math.ceil(b.x)-X, high=Math.ceil(b.y)-Y;
+                    if(wide>0&&high>0) {
+                        const d=look.call(this,X,Y,wide,high).data;
+                        for(let c=0;c<wide&&!last;c++) {
+                            let on=0;
+                            for(let r=0;r<high;r++) {const i=4*(r*wide+c);if(d[i+3]>100&&Math.max(d[i],d[i+1],d[i+2])>105)on++;}
+                            last=on>=high*0.95;
+                        }
+                    }
+                }
+                return rect.call(this,x,y,w,h);
+            };
+            C.fillText=function(s,...rest) {if(last){window.cutBy.push([this.canvas.id,String(s)]);last=false;}return words.call(this,s,...rest);};
+        });
+        for(const width of [1280,390]) for(const lesson of new Set(keys.map(k=>k.split('-').slice(0,2).join('-')))) {
+            const [m,l]=lesson.split('-');
+            await page.setViewportSize({width,height:950});
+            await page.goto('about:blank');
+            await page.goto('http://localhost/index.html#module-'+m+'/lesson-'+l,{waitUntil:'domcontentloaded'});
+            await page.waitForSelector('.lesson-content[data-module="'+m+'"][data-lesson="'+l+'"]');
+            const [found,count]=await page.evaluate(async()=>{
+                const rest=ms=>new Promise(r=>setTimeout(r,ms));
+                document.querySelectorAll('details').forEach(d=>d.open=true);await rest(300);
+                for(const c of document.querySelectorAll('.lesson-content canvas')) {c.scrollIntoView({block:'center'});await rest(150);}
+                await rest(200);return [window.cutBy,window.numberBoxes];
+            });
+            numbers+=count;
+            for(const [id,s] of found) {const line=lesson+' '+id+': '+s;if(BESIDE_A_BAR.includes(line))met.add(line);else if(!cut.includes(line+' at '+width))cut.push(line+' at '+width);}
+        }
+    } finally {await browser.close();}
+    assert.deepEqual(cut,[],'Numbers whose background cuts an upright line');
+    assert.deepEqual(BESIDE_A_BAR.filter(w=>!met.has(w)),[],'Listed as beside a bar, but nothing stands there');
+    assert(numbers>3000,'Only '+numbers+' numbers were looked at');
+    console.log(numbers+' numbers beside and below the plots leave the axis lines whole.');
 }
 async function verifyTraces() {
     const { chromium } = require('playwright');
@@ -140,29 +214,36 @@ async function verifyTraces() {
     // The words a plot gives for its axes, on a desktop and on a phone. A caption or the name of a trace is no axis.
     const both=words=>[words,words], miller=['↑ Gain (dB)','→ f (log)'], hz='→ frequency (Hz)';
     const axes={
-        '1-4 miller-canvas':[miller,[...miller,...miller]], '3-3 pm-canvas':both([hz,'→ time (0 to 3.2 µs)']), '1-8 bode-canvas':both([]),
+        '1-4 miller-canvas':[miller,[...miller,...miller]], '3-3 pm-canvas':[['↑ Loop gain |T| (dB)','↑ Step response ÷ final value',hz,'→ time (0 to 3.2 µs)'],['↑ Loop gain |T| (dB)',hz,'↑ Step response ÷ final value','→ time (0 to 3.2 µs)']], '1-8 bode-canvas':both(['↑ Top: loop gain (dB)','↑ Bottom: loop phase (degrees)','→ Frequency']),
         '5-1 em-canvas':both(['↑ IC (mA)','→ VBE (V)']), '5-5 loadline-canvas':both(['↑ IC (mA)','→ VCE (V)']), '5-30 gm-comparison-canvas':both(['↑ gm (mS)','→ Current (mA)']),
-        '6-3 cs-canvas':both(['→ Threshold voltage of the part you got (V)']), '9-5 schmitt-canvas':both(['↑ Input (V)','↑ Output (V)','→ Time (s)']), '27-5 pa-canvas':both(['↑ P (pu)','→ Rotor angle δ (degrees)']),
-        '3-10 damping-lines-canvas':both([]), '5-13 am-canvas':both([]), '12-2 gbw-canvas':both([]), '14-8 ss-canvas':both([]), '27-14 mad-canvas':both([]),
-        '3-4 margins-canvas':both(['→ Frequency (Hz)']), '5-35 runaway-canvas':both(['↑ Heat (W)','→ Junction temperature (°C)']), '6-1 iv-family-canvas':both(['↑ ID (mA)','→ VDS (V)']),
+        '6-3 cs-canvas':both(['↑ Drain current ID','→ Threshold voltage of the part you got (V)']), '9-5 schmitt-canvas':both(['↑ Input (V)','↑ Output (V)','→ Time (s)']), '27-5 pa-canvas':both(['↑ P (pu)','→ Rotor angle δ (degrees)']),
+        '3-10 damping-lines-canvas':both([]), '5-13 am-canvas':both(['↑ Voltage at the output']), '12-2 gbw-canvas':both(['↑ Gain','→ Frequency (Hz)']), '14-8 ss-canvas':both(['↑ Output voltage','→ Time, 0 to 20.0 ms','↑ Charging current','→ Time, 0 to 20.0 ms']), '27-14 mad-canvas':both([]),
+        '3-4 margins-canvas':both(['↑ Top: loop gain','↑ Bottom: phase','→ Frequency (Hz)']), '5-35 runaway-canvas':both(['↑ Heat (W)','→ Junction temperature (°C)']), '6-1 iv-family-canvas':both(['↑ ID (mA)','→ VDS (V)']),
         '6-12 qg-curve-canvas':both(['↑ VGS (V)','→ Gate charge (nC)']), '9-3 xtal-canvas':both(['↑ Reactance (kΩ)','→ Frequency above series resonance (kHz)']), '9-4 555-canvas':both(['↑ Voltage (% of VCC)','→ Time (ms)']),
-        '14-10 seq-canvas':both(['→ Time (ms)']), '10-1 alias-canvas':both(['↑ Amplitude (V)','→ Time (ms)']), '10-1 gnd-canvas':both(['↑ Voltage (V)','→ Time (ns)']), '10-2 tempco-canvas':both(['↑ Change in resistance (%)','→ Temperature (°C)']),
+        '14-10 seq-canvas':both(['↑ Voltage','→ Time (ms)']), '10-1 alias-canvas':both(['↑ Amplitude (V)','→ Time (ms)']), '10-1 gnd-canvas':both(['↑ Voltage (V)','→ Time (ns)']), '10-2 tempco-canvas':both(['↑ Change in resistance (%)','→ Temperature (°C)']),
         '11-1 gbw-canvas':both(['↑ Gain (dB)','→ Frequency (Hz)']), '14-9 cl-canvas':both(['↑ Output Current (A)','→ Output Voltage (V)']), '16-1 audio-canvas':both(['↑ Gain (dB)','→ Frequency (Hz)']),
-        '17-4 sd-canvas':both(['↑ Gain for the quantization noise (dB)','→ Frequency (Hz)']), '4-2 rc-canvas':both(['→ Time (ms)']),
+        '17-4 sd-canvas':both(['↑ Gain for the quantization noise (dB)','→ Frequency (Hz)']), '4-2 rc-canvas':both(['↑ Voltage','→ Time (ms)']),
+        '4-1 pn-canvas':[['↑ Diode current','→ VD (V)'],['↑ Diode current','→ VD (V)','↑ Diode current','→ VD (V)']], '5-4 ml-canvas':both(['↑ Gain','→ frequency (Hz)']), '6-1 mos-canvas':both(['↑ ID (mA)','→ VGS (V)']),
         '2-9 v2i-canvas':[['↑ Output current (mA)','→ Input voltage (V)','→ Voltage across the transmitter (V)'],['↑ Output current (mA)','→ Input voltage (V)','↑ Output current (mA)','→ Voltage across the transmitter (V)']],
-        '5-36 bt-canvas':both(['↑ Dissipation (W)','→ Current gain β, from its guaranteed minimum up']),
-        '5-3 hf-bode':both(['→ Frequency (Hz)']), '5-13 al-canvas':both(['↑ Voltage gain','→ supply voltage']), '5-15 gbw-canvas':both(['↑ Voltage gain','→ Bandwidth (Hz)']), '12-4 i2c-risetime-canvas':both(['↑ Rise Time (ns)','→ Pull-up Resistance (kΩ)'])
+        '5-2 ds-canvas':[['↑ Collector current ÷ IC','→ Change of VBE (mV)','→ Angle of the input wave (°)','↑ Collector current (mA)','→ Angle of the input wave (°)'],
+            ['↑ Collector current ÷ IC','→ Change of VBE (mV)','↑ Collector current ÷ IC','→ Angle of the input wave (°)','↑ Collector current (mA)','→ Angle of the input wave (°)']],
+        '5-36 bt-canvas':both(['↑ Dissipation (W)','→ Current gain β, from its guaranteed minimum up']), '5-36 th-canvas':both(['↑ Highest allowed power','→ Ambient temperature (°C)']),
+        '2-10 win-canvas':both(['↑ Output voltage','→ Input voltage (V)']), '2-13 mult-canvas':both(['↑ Vout (V)','→ Vx (V)']),
+        '5-3 hf-bode':both(['↑ Gain','→ Frequency (Hz)']), '5-13 al-canvas':both(['↑ Voltage gain','→ supply voltage']), '5-15 gbw-canvas':both(['↑ Voltage gain','→ Bandwidth (Hz)']), '12-4 i2c-risetime-canvas':both(['↑ Rise Time (ns)','→ Pull-up Resistance (kΩ)'])
     };
     // Sentences that a narrow chart paints in two rows, and totals that stand too close together for a row of numbers.
     const whole={
         '27-5 pa-canvas':['unstable if held here','operating point'], '27-12 uri-canvas':['The other yellow dots, left to right: 2,000, 5,000, 8,500 and 10,500 MW shed in total','First yellow dot: EEA3, 1,000 MW shed','Red dot: lowest point, 59.302 Hz'],
         // Straight gray lines. Without the word at the start their entry would stand among the notes.
         '2-3 step-canvas':['Dashed: input step'], '5-4 ml-canvas':['Dashed gray: no capacitance'], '5-10 cc-canvas':['Dashed gray: one device alone, ro'], '5-12 cmp-canvas':['Dashed, level: ideal, the same current at every voltage'],
-        '6-3 cs-canvas':['Dashed: 1 mA design target'], '6-4 sf-canvas':['Dashed gray: unity, the gain you wanted'], '6-6 sq-canvas':['Dashed, left: 2n·VT','Dashed, right: Vc'], '14-8 ss-canvas':['Dashed: without soft start'],
+        '6-3 cs-canvas':['Dashed: 1 mA design target'], '6-4 sf-canvas':['Dashed gray: a gain of 1'], '6-6 sq-canvas':['Dashed, left: 2n·VT','Dashed, right: Vc'], '14-8 ss-canvas':['Dashed: without soft start'],
         '27-2 tl-canvas':['Dashed gray: 1 × SIL'],
         // Names from the list lineNames, one line and two lines of a color, and a plot that a phone shows in two parts.
         '3-3 pm-canvas':['Dashed gray: final value'], '3-6 miller-bode-canvas':['Dashed red, upright: a pole','Dashed red, level: −180°, the phase margin is measured from here'],
-        '5-2 ds-canvas':['Dashed gray: the bias current IC'], '5-6 loadline-canvas':['Light blue curve: the base current at Q','Gray curves: 0.5, 1.5 and 2 times that current, as far as they fit'],
+        '5-2 ds-canvas':['Dashed gray: the bias current','Dot: the bias point','Dashed green: true current at a bias of 1 mA'], '5-5 loadline-canvas':['Light blue curve: the base current you chose','Gray curves: 0.5, 1.5 and 2 times that current'],
+        '5-1 beta-ic-canvas':['β of an example transistor'], '5-5 beta-sensitivity-canvas':['Voltage divider, stiff'], '6-1 mos-canvas':['ID = K(VGS − Vth)², and 0 below Vth'], '5-15 bode-canvas':['Dashed yellow: 3 dB below the top','Dashed blue: fL','Dashed red: fH'], '4-1 pn-canvas':['Yellow dot: the current you chose'], '5-6 loadline-canvas':['Light blue curve: the base current at Q','Gray curves: 0.5, 1.5 and 2 times that current, as far as they fit'],
+        '2-10 win-canvas':['Green area: the window','Orange bands: hysteresis','Blue dot: your input voltage'], '2-13 mult-canvas':['Vout = Vx × Vy ÷ 10, with Vy = 3.0 V','Blue dot: your Vx'],
+        '3-3 bd-canvas':['Dashed red, level: −180°, the phase margin is measured from here'], '12-9 thermal-canvas':['Tj at each power','Green area: up to 150 °C'], '27-15 cd-canvas':['Drake: ampacity in a wind of 2.0 ft/s'],
         '30-5 cb-decay':['Dashed yellow: what arrives at your loss'], '5-1 early-canvas':['IB = 5 µA','IB = 25 µA'],
         '27-13 corr-canvas':['6-conductor bundles, about 150 ft tall','twin bundles, up to two circuits, about 175 ft tall'], '27-14 mad-canvas':['Closest approach to a live overhead line, horizontal distances to scale'],
         '27-6 sw-canvas':['Dashed red: at these frequencies relays shed load. The percentages are the totals so far']

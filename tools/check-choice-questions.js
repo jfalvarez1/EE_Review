@@ -21,8 +21,11 @@
  *     shortest one in at most 40%
  *   - of the options with "because", at least a fifth are right
  *
- * Part 3: every lesson of the first semester in assets/learning-path.js has at
- * least one choice question.
+ * Part 3: every lesson of the first two semesters in assets/learning-path.js has
+ * at least one choice question.
+ *
+ * Part 4: the exercise box prints "Correct!" by itself, so no explanation in a
+ * lesson or in assets/exercises.js may begin with it again.
  *
  * It cannot tell whether a reason is true, or whether two options are both right.
  *
@@ -108,16 +111,26 @@ if (because.right < (because.right + because.wrong) / 5) problems.push(`the cour
 const window = {};
 new Function('window', fs.readFileSync(path.join(ROOT, 'assets/learning-path.js'), 'utf8'))(window);
 const { SEMESTERS, stagesFor } = window.LEARNING_PATH;
-const first = stagesFor(SEMESTERS[0].id).flatMap(stage => stage.steps)
-    .filter(step => step.ref).map(step => step.ref.map(Number).join('-'));
-if (first.length < 15) problems.push(`assets/learning-path.js: only ${first.length} lessons found for the first semester`);
-for (const lesson of first) if (!perLesson[lesson]) problems.push(`lesson ${lesson} is in the first semester and has no choice question`);
+const asked = [[0, 15], [1, 12]].map(([n, least]) => {
+    const lessons = stagesFor(SEMESTERS[n].id).flatMap(stage => stage.steps).filter(step => step.ref).map(step => step.ref.map(Number).join('-'));
+    if (lessons.length < least) problems.push(`assets/learning-path.js: only ${lessons.length} lessons found for semester ${n + 1}`);
+    for (const lesson of lessons) if (!perLesson[lesson]) problems.push(`lesson ${lesson} is in semester ${n + 1} and has no choice question`);
+    return lessons.length;
+});
 
-if (total < 80) problems.push(`only ${total} choice questions found`);
+if (asked.length !== 2) problems.push('the first and the second semester must both be searched');
+
+const boxes = fs.readdirSync(LESSONS).flatMap(m => fs.readdirSync(path.join(LESSONS, m)).map(f => `lessons/${m}/${f}`)).filter(f => f.endsWith('.html')).concat('assets/exercises.js');
+for (const file of boxes) {
+    const twice = fs.readFileSync(path.join(ROOT, file), 'utf8').match(/explanation:\s*['"`]\s*(?:Correct|Right|Yes)\s*[!.,:]/g);
+    if (twice) problems.push(`${file}: ${twice.length} explanations begin with "Correct!", which the box prints already`);
+}
+
+if (total < 95) problems.push(`only ${total} choice questions found`);
 if (problems.length) {
     console.log(`FAIL - ${problems.length} problems with choice questions:\n`);
     problems.forEach(p => console.log('  ' + p));
     process.exit(1);
 }
 console.log(`PASS - ${total} choice questions in ${Object.keys(perLesson).length} lessons have a reason for every option. ` +
-    `All ${first.length} lessons of the first semester have one.`);
+    `All ${asked[0]} lessons of the first semester and all ${asked[1]} of the second have one.`);

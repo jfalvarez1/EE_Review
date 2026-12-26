@@ -227,22 +227,20 @@ const LEARNING_PATH = (() => {
             blurb: 'The device that made the op-amp. Model first, then bias, then topologies.',
             steps: [
                 { ref: [5, 1], title: 'The BJT as a voltage-controlled current source',
-                  earns: 'gm = IC/VT and re = 25/IC(mA), derived — the two numbers every BJT ' +
-                         'circuit is built from.' },
+                  earns: 'gm = IC/VT and re = VT/IE, the two numbers in most BJT formulas.' },
                 { ref: [5, 2], title: 'The small-signal model',
                   earns: 'Hybrid-pi derived from the exponential: gm, r-pi, ro, the intrinsic ' +
-                         'gain VA/VT, and exactly how small a small signal must be. Everything ' +
-                         'after this is that model with different resistors around it.' },
+                         'gain VA/VT, and how small the signal must be.' },
                 { ref: [5, 5], title: 'DC biasing',
-                  earns: 'Putting the device where the model is valid, and keeping it there ' +
-                         'over temperature and beta spread.' },
+                  earns: 'How to set an operating point that hardly changes with temperature and ' +
+                         'beta.' },
                 { ref: [5, 6], title: 'Common-emitter',
-                  earns: 'Voltage gain, and its three problems: gain that depends on beta, ' +
-                         'distortion, and a low input impedance.' },
+                  earns: 'The voltage gain, and what an emitter resistor does to gain, ' +
+                         'distortion and input impedance.' },
                 { ref: [5, 7], title: 'Emitter follower',
-                  earns: 'Gain of one, and why that is worth a whole transistor.' },
+                  earns: 'A gain of about one, a high input impedance and a low output impedance.' },
                 { ref: [5, 8], title: 'Common-base',
-                  earns: 'The current-input stage, and the first hint of why cascode exists.' }
+                  earns: 'A stage with a low input impedance and no Miller effect.' }
             ]
         },
         {
@@ -252,10 +250,9 @@ const LEARNING_PATH = (() => {
                    'device never reaches.',
             steps: [
                 { ref: [6, 1], title: 'MOSFET fundamentals',
-                  earns: 'Threshold, inversion, and the three regions.' },
+                  earns: 'Threshold, the channel, and the three regions.' },
                 { ref: [6, 2], title: 'Small-signal model and gm',
-                  earns: 'gm = √(2k·ID) = 2ID/Vov derived — and why a FET needs far more ' +
-                         'current than a BJT for the same gm.' },
+                  earns: 'gm = √(2k·ID) = 2ID/Vov, and why a FET needs far more ' + 'current than a BJT for the same gm.' },
                 { ref: [6, 3], title: 'The common-source amplifier',
                   earns: 'The FET counterpart of common-emitter, worked end to end, and why ' +
                          'fixed-VGS biasing fails on threshold spread.' },
@@ -265,8 +262,7 @@ const LEARNING_PATH = (() => {
                   earns: 'Low input impedance by design, no Miller effect, and the other ' +
                          'half of the cascode.' },
                 { ref: [6, 7], title: 'Body effect and the back gate',
-                  earns: 'The fourth terminal, and the threshold shift that breaks a source ' +
-                         'follower you thought you had designed.' },
+                  earns: 'The fourth terminal, and how it shifts the threshold and lowers ' + 'the gain of a source follower.' },
                 { ref: [6, 6], title: 'What the square law gets wrong',
                   earns: 'Subthreshold, velocity saturation, Pelgrom matching, and the ' +
                          'zero-tempco point.' }
@@ -279,12 +275,11 @@ const LEARNING_PATH = (() => {
                    'None of them do.',
             steps: [
                 { ref: [5, 15], title: 'BJT frequency response',
-                  earns: 'fT, beta roll-off, and where the useful band actually ends.' },
+                  earns: 'fT, the fall of beta with frequency, and the lower and upper corner frequency of a stage.' },
                 { ref: [5, 4], title: 'The Miller effect, derived',
-                  earns: 'Why 4 pF of collector-base capacitance behaves like 732 pF at the ' +
-                         'input and turns a 300 MHz transistor into a 215 kHz amplifier — and ' +
-                         'why the gain-bandwidth product that results depends on nothing but ' +
-                         'the source resistance.' },
+                  earns: 'Why 4 pF between collector and base acts like 732 pF at the input, and ' +
+                         'why the gain-bandwidth product then depends only on the source ' +
+                         'resistance and these 4 pF.' },
                 { ref: [5, 10], title: 'Cascode',
                   earns: 'The fix for Miller, and why high-frequency circuits look the way ' +
                          'they do.' }

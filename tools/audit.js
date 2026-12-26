@@ -173,6 +173,8 @@ const GATING = [
      'an answer box or a Verify it table that refuses its own answer when the unit is typed after it'],
     ['check-empty-containers.js',
      'a figure the markup promises, with a caption, that no code ever draws into, or a box with nothing in it'],
+    ['check-slider-starts.js',
+     'a slider that opens on another value than its lesson, because the browser moves it to the nearest step, and a result box that shows an old value first'],
     ['check-choice-questions.js',
      'a choice question without a right answer or without a reason under an option, and answers that can be guessed'],
     ['check-build-nets.js',

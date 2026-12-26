@@ -381,6 +381,12 @@ const loaded=(V,r1,r2,rl)=>divide(V,r1,parallel(r2,rl)),behind=(V,rs,rl)=>V*rl/(
         assert.equal(foot(33,0),'33-1');assert.equal(foot(33,9),'33-8 1-1');assert.equal(foot(1,1),'33-9 1-2');
         const last=app.CURRICULUM.modules.find(x=>x.id===32).lessons.slice(-2).map(x=>x.id),after=(m,l)=>{const mod=app.CURRICULUM.modules.find(x=>x.id===m),to=app.Router.nextFrom(mod,mod.lessons.find(x=>x.id===l));return to&&to.href;};
         assert.equal(foot(32,last[1]),'32-'+last[0],'the last lesson of the main course leads back to First Circuits');
+        // Where the learning path leaves the module, a line above these links names the next lesson of the path.
+        app.LEARNING_PATH=app.window.LEARNING_PATH=route;const line=(m,l)=>{const mod=app.CURRICULUM.modules.find(x=>x.id===m);return app.Router.renderPathNext(mod,mod.lessons.find(x=>x.id===l));},linked=all.filter(s=>s.ref);let named=0;
+        linked.forEach((s,i)=>{const to=linked[i+1],text=line(...s.ref),href=to&&'#module-'+to.ref[0]+'/lesson-'+to.ref[1];if(!to||after(...s.ref)===href)assert.equal(text,'',name(s)+' needs no line for the path');else{named++;assert(text.includes('href="'+href+'">Lesson '+name(to)+', '+to.title+'</a>'),name(s)+' does not name '+name(to));}});
+        assert(named>=30&&named<linked.length,named+' lessons name the next step of the path');assert(line(5,2).includes('Lesson 5-5,'));assert.equal(line(5,5),'');assert.equal(line(6,20),'','6-20 is not on the path');
+        {const at=linked.findIndex(s=>s.ref[0]===5&&s.ref[1]===2),to=linked[at+1];assert.equal(line(5,2),`<p class="path-next">Next on the learning path: <a href="#module-${to.ref[0]}/lesson-${to.ref[1]}">Lesson ${to.ref.join('-')}, ${to.title}</a>.</p>`,'the line at the foot of 5-2 has to be visible and name the next step');}
+        assert.match(fs.readFileSync('assets/curriculum.js','utf8'),/lessonHtml \+= this\.renderPathNext\(module, lesson\) \+ this\.renderLessonNav\(module, lesson\);/);
         assert.equal(after(32,last[1]),null);assert.equal(after(33,9),'#module-1/lesson-1');assert.equal(after(31,app.CURRICULUM.modules.find(x=>x.id===31).lessons.at(-1).id),'#module-32/lesson-'+app.CURRICULUM.modules.find(x=>x.id===32).lessons[0].id);
     }
     // What a step rests on is the step before it, unless it names another one.

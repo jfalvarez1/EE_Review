@@ -13,6 +13,8 @@ const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 const root = process.cwd();
+// The page loads one thing from outside, the script that draws its formulas. Each file is fetched once.
+const LIBRARY = 'https://cdn.jsdelivr.net/npm/mathjax@3/', library = new Map();
 const strict = process.argv.includes('--strict');
 const strictCanvas = process.argv.includes('--strict-canvas');
 const wanted = process.argv.slice(2).filter(v=>v!=='--strict' && v!=='--strict-canvas').map(Number);
@@ -150,6 +152,39 @@ function inspect() {
         const over = box !== root && box.scrollWidth > box.clientWidth + 1, says = [...new Set([table,box,table.closest('.table-wrap') || table])].filter(e => /sideways/.test(getComputedStyle(e,'::before').content)).length;
         if (says !== Number(over)) problems.push([table.id || table.className || 'table', over ? 'no scroll hint' : 'needless scroll hint', box.clientWidth, box.scrollWidth]);
     }
+    // Every formula is drawn, none is left as its source.
+    const source = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (source.nextNode()) {
+        const node = source.currentNode;
+        if (/\\\(|\\\[/.test(node.data) && !node.parentElement.closest('script,noscript,style,textarea,pre,code,svg,mjx-container,.no-mathjax')) problems.push([node.data.trim().slice(0,30),'formula not drawn']);
+    }
+    // A formula must begin inside the box that it scrolls in. What lies left of the box cannot be reached.
+    for (const formula of root.querySelectorAll('mjx-container')) {
+        const inner = formula.querySelector('mjx-math,svg'), at = inner && inner.getBoundingClientRect();
+        if (!at || !at.width) continue;
+        let box = formula;
+        while (box !== root && getComputedStyle(box).overflowX === 'visible') box = box.parentElement;
+        const edge = box.getBoundingClientRect().left - box.scrollLeft;
+        if (at.left < edge - 2) problems.push([formula.textContent.slice(0,30),'cut beginning',Math.round(edge - at.left)]);
+        // A long formula gets smaller letters. One that still scrolls must say so.
+        if (formula.getAttribute('display') === 'true') {
+            const over = formula.scrollWidth > formula.clientWidth + 1, says = /sideways/.test(getComputedStyle(formula,'::before').content);
+            if (over !== says) problems.push([formula.textContent.slice(0,30), over ? 'formula without scroll hint' : 'needless scroll hint', formula.clientWidth, formula.scrollWidth]);
+            if (parseFloat(getComputedStyle(formula).fontSize) < 12.9) problems.push([formula.textContent.slice(0,30),'small formula',getComputedStyle(formula).fontSize]);
+        }
+        // The period behind a formula stays with it.
+        const next = formula.nextSibling, mark = next && next.nodeType === 3 && /^[.,;:!?)%]/.test(next.data) && document.createRange();
+        if (!mark || formula.getAttribute('display') === 'true') continue;
+        mark.setStart(next,0); mark.setEnd(next,1);
+        const dot = mark.getBoundingClientRect(), whole = formula.getBoundingClientRect();
+        if (dot.width && dot.left < whole.right - 3 && dot.top > whole.top + 4) problems.push([formula.textContent.slice(0,30),'period on its own line',next.data.slice(0,10)]);
+    }
+    // The two links at the foot of the lesson must not read as one sentence.
+    const foot = [...document.querySelectorAll('.lesson-nav > *')].map(e => e.getBoundingClientRect());
+    if (foot.length !== 2 || (foot[1].left < foot[0].right + 12 && foot[1].top < foot[0].bottom)) problems.push(['.lesson-nav','links run together',foot.length]);
+    // A row of a table that fills most of a phone screen has a sentence in a column of two words.
+    for (const row of root.querySelectorAll('tr'))
+        if (row.getBoundingClientRect().height > 600 && !row.querySelector('svg,canvas,img')) problems.push([row.textContent.trim().replace(/\s+/g,' ').slice(0,30),'tall table row',Math.round(row.getBoundingClientRect().height)]);
     // A value and its unit belong on one line. tools/test-unit-spaces.js looks for units that assets/unit-spaces.js does not know.
     const value = /\d[ \t\r\n\u00a0]+(?=(?:[kMGTmµμunpf]?(?:V|A|Ω|[Oo]hms?|Hz|W|F|H|s|S|J|m|g|VA|VAR|Wh|Ah|bps|Bd|SPS|C|T|rad)|[A-Za-zµμΩ]+\/[A-Za-z√]+|°C|dB[a-zA-Z]*|ppm|mil|oz|LSBs?|bits?|pu|ft|KB|aF|UI|FIT|AWG|inch(?:es)?|lbs?|lm|lux|psi|pf)(?![A-Za-z0-9]))/g;
     const words = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), range = document.createRange();
@@ -218,11 +253,56 @@ async function coveredSteps() {
     return problems;
 }
 
+/** The whole lesson must not slide to the side. A long formula inside a sentence or a box with a fixed width does that. */
+function sideways() {
+    const root = document.querySelector('.lesson-content');
+    let pane = root;
+    while (pane && !(/auto|scroll/.test(getComputedStyle(pane).overflowY) && pane.scrollHeight > pane.clientHeight + 5)) pane = pane.parentElement;
+    if (!pane || pane.scrollWidth <= pane.clientWidth + 1) return [];
+    const edge = pane.getBoundingClientRect().left + pane.clientWidth;
+    const wide = [...root.querySelectorAll('mjx-container, table, svg, canvas, img, pre, input')].find(e => e.getBoundingClientRect().right > edge + 1);
+    return [[wide ? wide.textContent.trim().slice(0,30) || wide.localName : 'lesson','lesson scrolls sideways',pane.clientWidth,pane.scrollWidth]];
+}
+
+/** A box with a fixed width can reach past its card on a small phone before the lesson begins to slide. */
+function stickingOut() {
+    const out = [], root = document.querySelector('.lesson-content');
+    const scrolls = e => /auto|scroll/.test(getComputedStyle(e).overflowX);
+    for (const e of root.querySelectorAll('div,section,figure,nav,label,ul,ol,p,pre,table,svg,input,select,button,canvas,img')) {
+        const box = e.getBoundingClientRect(), css = getComputedStyle(e), parent = e.parentElement;
+        if (!box.width || !box.height || /absolute|fixed/.test(css.position) || parseFloat(css.marginRight) < 0 || parent.closest('svg,mjx-container')) continue;
+        // Inside a box that scrolls, a wide child is meant to be wide.
+        let a = parent;
+        while (a !== root && !scrolls(a)) a = a.parentElement;
+        if (a !== root) continue;
+        const outer = getComputedStyle(parent), edge = parent.getBoundingClientRect().right - parseFloat(outer.paddingRight) - parseFloat(outer.borderRightWidth);
+        if (box.right > edge + 2) out.push([e.id || e.getAttribute('class') || e.localName,'box wider than its card',Math.round(box.width),Math.round(box.right - edge)]);
+    }
+    return out.slice(0,4);
+}
+
+/** The hint above a formula or a table that scrolls. Its end must not be cut off. */
+function cutHints() {
+    const pen = document.createElement('canvas').getContext('2d'), out = [];
+    for (const box of document.querySelectorAll('.lesson-content [data-wide]')) {
+        const css = getComputedStyle(box,'::before'), text = css.content.replace(/^"|"$/g,'');
+        if (!/sideways/.test(text) || (css.whiteSpace !== 'nowrap' && parseFloat(css.width) <= box.clientWidth)) continue;
+        pen.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+        const need = Math.ceil(pen.measureText(text).width);
+        if (need > box.clientWidth) out.push([text.slice(0,30),'scroll hint cut off',box.clientWidth,need]);
+    }
+    return out.slice(0,4);
+}
+
 async function run(browser, results) {
     const page = await browser.newPage({viewport:{width:1043,height:844}, serviceWorkers:'block'});
     await page.addInitScript(watchCanvasLabels);
     await page.route('**/*', route => {
         const u = new URL(route.request().url());
+        if (u.href.startsWith(LIBRARY)) {
+            if (!library.has(u.href)) library.set(u.href, route.fetch().then(async r => ({status:r.status(),headers:r.headers(),body:await r.body()})));
+            return library.get(u.href).then(file => route.fulfill(file), error => { console.error('No formulas: '+error.message.slice(0,120)); return route.abort(); });
+        }
         if (u.origin !== 'http://localhost') return route.abort();
         const file = path.resolve(root,'.'+u.pathname);
         if (!file.startsWith(root+path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return route.abort();
@@ -237,8 +317,13 @@ async function run(browser, results) {
             await page.setViewportSize({width:1043,height:844});
             await page.goto('http://localhost/index.html#module-'+m+'/lesson-'+l,{waitUntil:'domcontentloaded'});
             await page.waitForSelector('.lesson-content :is(h1,h2,h3)',{timeout:7000});
+            await page.waitForFunction(() => window.MathJax && MathJax.typesetPromise && MathJax.startup && MathJax.startup.promise,null,{timeout:20000});
             await page.evaluate(async () => {
                 document.querySelectorAll('.lesson-content details').forEach(e=>e.open=true);
+                // The lesson has asked for its formulas already. A second, empty request ends after the first.
+                await MathJax.startup.promise;
+                await new Promise(done=>setTimeout(done,120));
+                await MathJax.typesetPromise([document.createElement('p')]);
                 await document.fonts.ready;
                 const container = document.querySelector('.lesson-content');
                 await Promise.all([...container.querySelectorAll('img,svg image')].map(async node=>{
@@ -254,7 +339,13 @@ async function run(browser, results) {
                 await page.setViewportSize({width:w,height:844});
                 await page.waitForTimeout(300);
                 const view = await page.evaluate(inspect);
-                view.problems.push(...await page.evaluate(coveredSteps));
+                view.problems.push(...await page.evaluate(coveredSteps), ...await page.evaluate(sideways));
+                // Many phones are only 360 pixels wide.
+                if (w === 390) {
+                    await page.setViewportSize({width:360,height:844});
+                    await page.waitForTimeout(200);
+                    view.problems.push(...await page.evaluate(sideways), ...await page.evaluate(stickingOut), ...await page.evaluate(cutHints));
+                }
                 results.push({m,l,w,...view,errors:errors.slice()});
             }
         } catch(e) {

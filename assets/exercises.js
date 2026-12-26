@@ -72,7 +72,7 @@ const EXERCISES = {
                     type: 'choice',
                     question: 'Why should you NEVER design circuits that depend on a specific β value?',
                     choices: [
-                        { text: 'β varies with temperature, IC, VCE, and unit-to-unit', correct: true, explanation: 'Correct! β can vary from 50 to 500 even for the same part number.' },
+                        { text: 'β varies with temperature, IC, VCE, and unit-to-unit', correct: true, explanation: 'β can vary from 50 to 500 even for the same part number.' },
                         { text: 'β is always exactly 100', correct: false, explanation: 'β is never a fixed value - it varies significantly.' },
                         { text: 'β only affects pnp transistors', correct: false, explanation: 'β affects both npn and pnp transistors.' },
                         { text: 'β is not listed in datasheets', correct: false, explanation: 'Datasheets do list β (hFE), but as a range, not a single value.' }
@@ -133,7 +133,7 @@ const EXERCISES = {
                     choices: [
                         { text: 'Cutoff', correct: false, explanation: 'In cutoff, there is no transistor action.' },
                         { text: 'Deep saturation', correct: false, explanation: 'In saturation, stored charge slows transitions.' },
-                        { text: 'Active region at moderate IC', correct: true, explanation: 'Correct! fT peaks at moderate IC, dropping at both low IC (low gm) and high IC (base crowding).' },
+                        { text: 'Active region at moderate IC', correct: true, explanation: 'fT peaks at moderate IC, dropping at both low IC (low gm) and high IC (base crowding).' },
                         { text: 'Breakdown region', correct: false, explanation: 'Breakdown damages the device.' }
                     ]
                 }
@@ -174,7 +174,7 @@ const EXERCISES = {
                     question: 'What is the input impedance of an inverting amplifier with R1 = 10 kΩ?',
                     choices: [
                         { text: 'Very high (MΩ range)', correct: false, explanation: 'That\'s true for non-inverting configuration' },
-                        { text: 'Approximately R1 = 10 kΩ', correct: true, explanation: 'Correct! The virtual ground makes Zin ≈ R1' },
+                        { text: 'Approximately R1 = 10 kΩ', correct: true, explanation: 'The virtual ground makes Zin ≈ R1' },
                         { text: 'Approximately Rf = 100 kΩ', correct: false, explanation: 'Rf sets the gain, not the input impedance' },
                         { text: 'Zero ohms', correct: false, explanation: 'The input has finite impedance set by R1' }
                     ]
@@ -209,7 +209,7 @@ const EXERCISES = {
                     question: 'An op-amp outputs a triangle wave when you apply a square wave input. The circuit is likely a:',
                     choices: [
                         { text: 'Buffer', correct: false, explanation: 'A buffer outputs the same waveshape as input' },
-                        { text: 'Integrator', correct: true, explanation: 'Correct! Integration of a square wave produces a triangle wave' },
+                        { text: 'Integrator', correct: true, explanation: 'Integration of a square wave produces a triangle wave' },
                         { text: 'Differentiator', correct: false, explanation: 'Differentiation of a square wave produces spikes at transitions' },
                         { text: 'Comparator', correct: false, explanation: 'A comparator outputs a square wave' }
                     ]
@@ -268,7 +268,7 @@ const EXERCISES = {
                     question: 'An op-amp oscillates when driving a 100 pF capacitive load. Best fix?',
                     choices: [
                         { text: 'Increase feedback resistor', correct: false, explanation: 'This doesnt address the phase margin issue.' },
-                        { text: 'Add series resistor between output and load', correct: true, explanation: 'Correct! A series resistor (10-100 Ω) isolates the cap and adds a zero to improve phase margin.' },
+                        { text: 'Add series resistor between output and load', correct: true, explanation: 'A series resistor (10-100 Ω) isolates the cap and adds a zero to improve phase margin.' },
                         { text: 'Increase power supply voltage', correct: false, explanation: 'Supply voltage doesnt affect stability directly.' },
                         { text: 'Use a slower op-amp', correct: false, explanation: 'While this might help, its not the right engineering approach.' }
                     ]
@@ -310,7 +310,7 @@ const EXERCISES = {
                     question: 'When should you choose an LDO over a buck converter?',
                     choices: [
                         { text: 'When Vin >> Vout and efficiency matters', correct: false, explanation: 'Buck is better for large voltage drops' },
-                        { text: 'When Vin ≈ Vout, or low noise is critical', correct: true, explanation: 'Correct! LDO is efficient when dropout is small and offers lower noise' },
+                        { text: 'When Vin ≈ Vout, or low noise is critical', correct: true, explanation: 'LDO is efficient when dropout is small and offers lower noise' },
                         { text: 'When output current exceeds 10 A', correct: false, explanation: 'High current typically favors switching converters' },
                         { text: 'Always - LDOs are superior', correct: false, explanation: 'Each has advantages depending on the application' }
                     ]
@@ -358,7 +358,7 @@ const EXERCISES = {
                     question: 'You need to switch 20 A at 1 MHz. Should you optimize for low RDS(on) or low Qg?',
                     choices: [
                         { text: 'Low RDS(on) - conduction loss dominates at high current', correct: false, explanation: 'At 1 MHz, switching losses are significant' },
-                        { text: 'Low Qg - switching losses dominate at high frequency', correct: true, explanation: 'Correct! High frequency makes Qg more important than RDS(on)' },
+                        { text: 'Low Qg - switching losses dominate at high frequency', correct: true, explanation: 'High frequency makes Qg more important than RDS(on)' },
                         { text: 'Both equally - they scale the same way', correct: false, explanation: 'They trade off against each other' },
                         { text: 'Neither - thermal resistance is the only concern', correct: false, explanation: 'Losses determine thermal requirements' }
                     ]
@@ -414,7 +414,7 @@ const EXERCISES = {
                     choices: [
                         { text: 'Flash ADC', correct: false, explanation: 'Flash is fast but limited resolution' },
                         { text: 'SAR ADC', correct: false, explanation: 'SAR is good general-purpose but delta-sigma excels for precision' },
-                        { text: 'Delta-Sigma ADC', correct: true, explanation: 'Correct! Delta-sigma offers the highest resolution for slow signals' },
+                        { text: 'Delta-Sigma ADC', correct: true, explanation: 'Delta-sigma offers the highest resolution for slow signals' },
                         { text: 'Pipelined ADC', correct: false, explanation: 'Pipelined is for high-speed, moderate resolution' }
                     ]
                 }
@@ -462,7 +462,7 @@ const EXERCISES = {
                     choices: [
                         { text: 'Faster conversion rate', correct: false, explanation: 'SAR is typically faster for single conversions' },
                         { text: 'Lower power consumption', correct: false, explanation: 'SAR often has lower power' },
-                        { text: 'Higher resolution through noise shaping and oversampling', correct: true, explanation: 'Correct! Delta-sigma trades speed for resolution' },
+                        { text: 'Higher resolution through noise shaping and oversampling', correct: true, explanation: 'Delta-sigma trades speed for resolution' },
                         { text: 'Simpler anti-aliasing filter requirements', correct: false, explanation: 'Actually true, but not the main advantage' }
                     ]
                 }
@@ -529,7 +529,7 @@ const EXERCISES = {
                     question: 'I2C uses 4.7 kΩ pull-ups and shows slow rise times at 400 kHz. What should you do?',
                     choices: [
                         { text: 'Increase pull-up to 10 kΩ', correct: false, explanation: 'This would make rise time even slower' },
-                        { text: 'Decrease pull-up to 2.2 kΩ', correct: true, explanation: 'Correct! Lower resistance charges the bus capacitance faster' },
+                        { text: 'Decrease pull-up to 2.2 kΩ', correct: true, explanation: 'Lower resistance charges the bus capacitance faster' },
                         { text: 'Add series capacitors', correct: false, explanation: 'This would make it worse' },
                         { text: 'Use push-pull drivers', correct: false, explanation: 'I2C requires open-drain for multi-master' }
                     ]
@@ -555,7 +555,7 @@ const EXERCISES = {
                     question: 'An eye diagram shows excessive jitter. What is the most likely cause?',
                     choices: [
                         { text: 'Improper termination causing reflections', correct: false, explanation: 'Reflections cause ISI, not primarily jitter' },
-                        { text: 'Power supply noise coupling to the clock', correct: true, explanation: 'Correct! Power supply noise is a major source of clock jitter' },
+                        { text: 'Power supply noise coupling to the clock', correct: true, explanation: 'Power supply noise is a major source of clock jitter' },
                         { text: 'Trace too short', correct: false, explanation: 'Short traces don\'t cause jitter issues' },
                         { text: 'Wrong characteristic impedance', correct: false, explanation: 'This causes reflections and overshoot, not jitter' }
                     ]
@@ -576,7 +576,7 @@ const EXERCISES = {
                     choices: [
                         { text: '5 V', correct: false, explanation: 'Too low - would conduct during normal operation' },
                         { text: '12 V', correct: false, explanation: 'Should be higher to avoid leakage' },
-                        { text: '13.3 V or higher', correct: true, explanation: 'Correct! VRWM should exceed maximum operating voltage with margin' },
+                        { text: '13.3 V or higher', correct: true, explanation: 'VRWM should exceed maximum operating voltage with margin' },
                         { text: '24 V', correct: false, explanation: 'This would clamp too late' }
                     ]
                 },
@@ -656,7 +656,7 @@ const EXERCISES = {
                     question: 'Where should bypass capacitors be placed?',
                     choices: [
                         { text: 'Anywhere on the power plane', correct: false, explanation: 'Placement matters for high frequency performance' },
-                        { text: 'As close as possible to the IC power pins', correct: true, explanation: 'Correct! Minimizes loop inductance for best decoupling' },
+                        { text: 'As close as possible to the IC power pins', correct: true, explanation: 'Minimizes loop inductance for best decoupling' },
                         { text: 'Near the power supply', correct: false, explanation: 'This is too far from the IC' },
                         { text: 'On the back of the board', correct: false, explanation: 'Via inductance degrades performance' }
                     ]
@@ -680,7 +680,7 @@ const EXERCISES = {
                     question: 'You see noise spikes on an analog signal at the MCU clock frequency. Most likely cause?',
                     choices: [
                         { text: 'Crosstalk from nearby analog signals', correct: false, explanation: 'The noise is at digital frequency' },
-                        { text: 'Digital ground currents coupling to analog ground', correct: true, explanation: 'Correct! Digital switching currents are returning through shared ground' },
+                        { text: 'Digital ground currents coupling to analog ground', correct: true, explanation: 'Digital switching currents are returning through shared ground' },
                         { text: 'Op-amp oscillation', correct: false, explanation: 'This would not correlate with MCU clock' },
                         { text: 'ADC quantization noise', correct: false, explanation: 'Quantization noise is not periodic' }
                     ]
@@ -705,7 +705,7 @@ const EXERCISES = {
                     choices: [
                         { text: 'Always - analog and digital must be isolated', correct: false, explanation: 'Split planes can create more problems than they solve' },
                         { text: 'Never - always use a solid ground plane', correct: false, explanation: 'There are some cases where splits make sense' },
-                        { text: 'Rarely - use solid plane with careful partitioning', correct: true, explanation: 'Correct! Partition the placement, keep the plane solid' },
+                        { text: 'Rarely - use solid plane with careful partitioning', correct: true, explanation: 'Partition the placement, keep the plane solid' },
                         { text: 'Only for RF circuits', correct: false, explanation: 'The principle applies to all mixed-signal designs' }
                     ]
                 }
@@ -737,7 +737,7 @@ const EXERCISES = {
                     question: 'You are designing a 3.3 V system powered from 5 V USB. Best approach?',
                     choices: [
                         { text: 'Resistor divider', correct: false, explanation: 'Cannot regulate, voltage drops under load' },
-                        { text: 'Linear regulator (LDO)', correct: true, explanation: 'Correct! Simple, low noise, adequate efficiency at 66%' },
+                        { text: 'Linear regulator (LDO)', correct: true, explanation: 'Simple, low noise, adequate efficiency at 66%' },
                         { text: 'Buck converter', correct: false, explanation: 'Overkill for small voltage drop' },
                         { text: 'Zener diode', correct: false, explanation: 'Poor regulation and efficiency' }
                     ]
@@ -829,7 +829,7 @@ const EXERCISES = {
                     question: 'What DNL value guarantees monotonicity in a DAC?',
                     choices: [
                         { text: 'DNL > 0 LSB', correct: false, explanation: 'DNL > 0 means larger steps, not monotonicity guarantee.' },
-                        { text: 'DNL ≥ -1 LSB', correct: true, explanation: 'Correct! Monotonicity requires DNL never goes below -1 LSB.' },
+                        { text: 'DNL ≥ -1 LSB', correct: true, explanation: 'Monotonicity requires DNL never goes below -1 LSB.' },
                         { text: 'DNL < -1 LSB', correct: false, explanation: 'DNL < -1 LSB means output goes backwards - non-monotonic.' },
                         { text: 'DNL = 0 LSB', correct: false, explanation: 'DNL = 0 is ideal, but not required for monotonicity.' }
                     ]
@@ -853,7 +853,7 @@ const EXERCISES = {
                     question: 'Which ADC architecture is inherently monotonic?',
                     choices: [
                         { text: 'SAR ADC', correct: false, explanation: 'Badly matched capacitors can make codes of a SAR ADC go missing.' },
-                        { text: 'Sigma-Delta ADC', correct: true, explanation: 'Correct! Sigma-delta uses oversampling and 1-bit DAC, guaranteeing monotonicity.' },
+                        { text: 'Sigma-Delta ADC', correct: true, explanation: 'Sigma-delta uses oversampling and 1-bit DAC, guaranteeing monotonicity.' },
                         { text: 'Pipeline ADC', correct: false, explanation: 'Pipeline ADCs can have monotonicity issues at stage boundaries.' },
                         { text: 'Flash ADC', correct: false, explanation: 'Flash ADCs can have missing codes from comparator offset.' }
                     ]
@@ -899,7 +899,7 @@ const EXERCISES = {
                     question: 'A control loop oscillates when using a specific DAC. Most likely cause?',
                     choices: [
                         { text: 'INL too high', correct: false, explanation: 'INL causes gain error but not oscillation.' },
-                        { text: 'DAC is non-monotonic', correct: true, explanation: 'Correct! Non-monotonicity can turn negative feedback into positive feedback locally.' },
+                        { text: 'DAC is non-monotonic', correct: true, explanation: 'Non-monotonicity can turn negative feedback into positive feedback locally.' },
                         { text: 'DAC output impedance too high', correct: false, explanation: 'High impedance causes gain loss, not oscillation.' },
                         { text: 'Reference voltage drift', correct: false, explanation: 'Reference drift causes DC error, not oscillation.' }
                     ]
@@ -955,7 +955,7 @@ const EXERCISES = {
                     choices: [
                         { text: 'Conducts heavily', correct: false, explanation: 'No - the channel is not formed yet.' },
                         { text: 'Acts as a short circuit', correct: false, explanation: 'No - it\'s off when VGS < Vth.' },
-                        { text: 'Cutoff - only subthreshold leakage flows', correct: true, explanation: 'Correct! Below threshold, only exponentially small leakage current flows.' },
+                        { text: 'Cutoff - only subthreshold leakage flows', correct: true, explanation: 'Below threshold, only exponentially small leakage current flows.' },
                         { text: 'Operates in triode region', correct: false, explanation: 'Triode/linear region requires VGS > Vth.' }
                     ]
                 },
@@ -1046,7 +1046,7 @@ const EXERCISES = {
                     question: 'When is transmission line analysis required?',
                     choices: [
                         { text: 'Always for any PCB trace', correct: false, explanation: 'Not necessary for slow signals or short traces.' },
-                        { text: 'When one-way delay is more than half the rise time (critical length)', correct: true, explanation: 'Correct! When the trace is electrically long compared to rise time.' },
+                        { text: 'When one-way delay is more than half the rise time (critical length)', correct: true, explanation: 'When the trace is electrically long compared to rise time.' },
                         { text: 'Only for RF circuits', correct: false, explanation: 'Digital circuits also need TL analysis for fast edges.' },
                         { text: 'Never - lumped analysis is always adequate', correct: false, explanation: 'Fast edges require distributed analysis.' }
                     ]
@@ -1157,7 +1157,7 @@ const EXERCISES = {
                             label: 'Same sine wave (1 V, 1 kHz, in phase)',
                             waveform: { type: 'sine', freq: 1000, amp: 1, phase: 0 },
                             correct: true,
-                            explanation: 'Correct! Unity gain buffer passes signal unchanged.'
+                            explanation: 'Unity gain buffer passes signal unchanged.'
                         },
                         {
                             id: 'b',
@@ -1210,7 +1210,7 @@ const EXERCISES = {
                             label: 'Inverted sine (1 V peak, 1 kHz)',
                             waveform: { type: 'sine', freq: 1000, amp: 1, phase: 180 },
                             correct: true,
-                            explanation: 'Correct! CE amplifier inverts and amplifies: 10 mV × 100 = 1 V, 180° phase shift.'
+                            explanation: 'CE amplifier inverts and amplifies: 10 mV × 100 = 1 V, 180° phase shift.'
                         },
                         {
                             id: 'b',
@@ -1274,7 +1274,7 @@ const EXERCISES = {
                             label: 'Amplified sine (limited by gm × Rload)',
                             waveform: { type: 'sine', freq: 1000, amp: 2, phase: 0 },
                             correct: true,
-                            explanation: 'Correct! Diff pair has linear region around ±VT (26 mV). 25 mV input is in linear range.'
+                            explanation: 'Diff pair has linear region around ±VT (26 mV). 25 mV input is in linear range.'
                         },
                         {
                             id: 'b',
@@ -1306,7 +1306,7 @@ const EXERCISES = {
                     question: 'Why does the cascode configuration have higher output impedance than a simple CE stage?',
                     type: 'choice',
                     choices: [
-                        { text: 'The upper transistor shields the lower from voltage variations', correct: true, explanation: 'Correct! Q2 holds Q1\'s collector at a constant voltage, reducing Early effect.' },
+                        { text: 'The upper transistor shields the lower from voltage variations', correct: true, explanation: 'Q2 holds Q1\'s collector at a constant voltage, reducing Early effect.' },
                         { text: 'The two transistors multiply the current gain', correct: false, explanation: 'Current gain isn\'t the mechanism - it\'s about output impedance.' },
                         { text: 'The cascode uses larger transistors', correct: false, explanation: 'Size doesn\'t determine the cascode advantage.' },
                         { text: 'Higher power supply voltage', correct: false, explanation: 'The topology, not supply, creates the improvement.' }
@@ -1326,7 +1326,7 @@ const EXERCISES = {
                             label: 'Mostly 500 Hz sine (5 kHz heavily attenuated)',
                             waveform: { type: 'sine', freq: 500, amp: 1, phase: 0, description: '500 Hz dominant' },
                             correct: true,
-                            explanation: 'Correct! 500 Hz is below fc (passes), 5 kHz is above fc (attenuated by 2nd-order rolloff ≈ -40 dB/decade).'
+                            explanation: '500 Hz is below fc (passes), 5 kHz is above fc (attenuated by 2nd-order rolloff ≈ -40 dB/decade).'
                         },
                         {
                             id: 'b',
@@ -1375,7 +1375,7 @@ const EXERCISES = {
                             label: 'Sine with flat spots at zero crossings',
                             waveform: { type: 'crossover_distorted', freq: 1000, amp: 10 },
                             correct: true,
-                            explanation: 'Correct! Crossover distortion appears as flat regions when neither transistor is conducting.'
+                            explanation: 'Crossover distortion appears as flat regions when neither transistor is conducting.'
                         },
                         {
                             id: 'b',
@@ -1421,7 +1421,7 @@ const EXERCISES = {
                             label: 'Triangle-ish wave (exponential charge/discharge)',
                             waveform: { type: 'rc_filtered_square', tau: 1, freq: 1000 },
                             correct: true,
-                            explanation: 'Correct! When period ≈ τ, the capacitor partially charges/discharges each half-cycle, creating rounded exponential transitions.'
+                            explanation: 'When period ≈ τ, the capacitor partially charges/discharges each half-cycle, creating rounded exponential transitions.'
                         },
                         {
                             id: 'b',
@@ -1458,7 +1458,7 @@ const EXERCISES = {
                             label: 'Positive spike, decay, negative spike, decay',
                             waveform: { type: 'differentiated_square', tau: 0.1, freq: 100 },
                             correct: true,
-                            explanation: 'Correct! Highpass differentiates - only passes transitions, then decays to zero.'
+                            explanation: 'Highpass differentiates - only passes transitions, then decays to zero.'
                         },
                         {
                             id: 'b',
@@ -1509,7 +1509,7 @@ const EXERCISES = {
                             label: 'Triangle wave',
                             waveform: { type: 'triangle', freq: 1000, amp: 1 },
                             correct: true,
-                            explanation: 'Correct! Integration of a constant (square wave level) gives a linear ramp. Alternating positive/negative constants give a triangle wave.'
+                            explanation: 'Integration of a constant (square wave level) gives a linear ramp. Alternating positive/negative constants give a triangle wave.'
                         },
                         {
                             id: 'b',
@@ -1546,7 +1546,7 @@ const EXERCISES = {
                             label: 'Square wave',
                             waveform: { type: 'square', freq: 1000, amp: 1 },
                             correct: true,
-                            explanation: 'Correct! Derivative of a ramp (constant slope) is a constant. Triangle has two slopes → square wave output.'
+                            explanation: 'Derivative of a ramp (constant slope) is a constant. Triangle has two slopes → square wave output.'
                         },
                         {
                             id: 'b',
@@ -1597,7 +1597,7 @@ const EXERCISES = {
                             label: 'Attenuated sine, lagging by ~90°',
                             waveform: { type: 'sine', freq: 10000, amp: 0.15, phase: -84 },
                             correct: true,
-                            explanation: 'Correct! At f >> fc, gain ≈ fc/f and phase → -90°. At 10 kHz vs 1.6 kHz cutoff, attenuation ≈ 0.16, phase ≈ -84°.'
+                            explanation: 'At f >> fc, gain ≈ fc/f and phase → -90°. At 10 kHz vs 1.6 kHz cutoff, attenuation ≈ 0.16, phase ≈ -84°.'
                         },
                         {
                             id: 'b',
@@ -1634,7 +1634,7 @@ const EXERCISES = {
                             label: 'Attenuated sine, leading by ~90°',
                             waveform: { type: 'sine', freq: 100, amp: 0.1, phase: 84 },
                             correct: true,
-                            explanation: 'Correct! Below cutoff: gain ≈ f/fc = 0.1, phase leads toward +90°.'
+                            explanation: 'Below cutoff: gain ≈ f/fc = 0.1, phase leads toward +90°.'
                         },
                         {
                             id: 'b',
@@ -1673,7 +1673,7 @@ const EXERCISES = {
                             label: 'Narrow peak at 1 kHz, steep rolloff both sides',
                             waveform: { type: 'bandpass_response', fc: 1000, Q: 10 },
                             correct: true,
-                            explanation: 'Correct! Bandpass passes only frequencies near fc. High Q = narrow bandwidth.'
+                            explanation: 'Bandpass passes only frequencies near fc. High Q = narrow bandwidth.'
                         },
                         {
                             id: 'b',

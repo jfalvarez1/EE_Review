@@ -6,6 +6,7 @@
  * space into a non-breaking space, in the text of a page and in everything that
  * a calculator or an exercise writes later. It also puts an invisible mark after
  * the slash of V/µs and nV/√Hz, where a browser would otherwise end a line.
+ * A period or comma behind a finished formula goes into one unbreakable box with it.
  *
  * Formulas, code, drawings and drop-down lists are left alone. A formula
  * has its own spacing, text in a drawing never wraps, and an <option> without a
@@ -25,6 +26,7 @@
     const SLASH = /([A-Za-zµμΩ]\/)(?=[µμ√Ω])/g;
     // Text between these marks is a formula for MathJax.
     const FORMULA = /(\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|\$\$[\s\S]*?\$\$)/;
+    const MARK_FIRST = /^[.,;:!?)%]+/;
     const LEAVE = 'script, style, noscript, pre, code, textarea, option, svg, canvas, mjx-container';
 
     /** The same text with an unbreakable space between each number and its unit, and no break inside a unit. */
@@ -42,8 +44,21 @@
         if (text !== node.data) node.data = text;
     }
 
+    /** MathJax has put a formula into a line. The mark behind it must not start the next line. */
+    function hold(formula) {
+        const text = formula.nextSibling, mark = text && text.nodeType === 3 && MARK_FIRST.exec(text.data);
+        if (!mark || formula.getAttribute('display') === 'true' || formula.parentElement.closest('.math-end, svg')) return;
+        const box = document.createElement('span');
+        box.className = 'math-end';
+        box.style.whiteSpace = 'nowrap';
+        formula.before(box);
+        box.append(formula, mark[0]);
+        text.data = text.data.slice(mark[0].length);
+    }
+
     function run(start) {
         if (!start) return;
+        if (start.nodeType === 1) (start.matches('mjx-container') ? [start] : [...start.querySelectorAll('mjx-container')]).forEach(hold);
         const host = start.nodeType === 1 ? start : start.parentElement;
         if (!host || host.closest(LEAVE)) return;
         if (start.nodeType === 3) {

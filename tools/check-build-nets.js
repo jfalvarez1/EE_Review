@@ -119,6 +119,8 @@ function nodesOf(cell) {
         if (/^[+\-]$/.test(clean)) return;             // a stray polarity marker
         // A quantity is not a node. The MCU lessons describe pseudo-code in the
         // Connect column and their identifiers were being read as nets.
+        // A bare number is one: many tables name their nodes 1, 2 and 3.
+        if (/^\d{1,2}$/.test(clean)) { out.push(clean); return; }
         if (/^\d/.test(clean)) return;
         if (/^(?:mA|mAh|mV|uA|uF|nF|pF|kohm|ohm|Hz|kHz|MHz)$/i.test(clean)) return;
         if (!/^[A-Za-z_][A-Za-z0-9_+\-]{0,19}$/.test(clean)) return;

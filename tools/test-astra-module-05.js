@@ -33,9 +33,9 @@ function answer(n, clue, calculated, error) {
 answer(1,'Calculate VT at 85',8.617333262e-2*358.15,0.05);
 answer(1,'collector at 4.95 V',(12-4.95)/4.7,0.005);
 answer(1,'0.71 V',(12-0.2)/4.7,0.005);
-answer(1,'calibrated model',0.65+0.026*Math.log(1/1.5),0.0005);
+answer(1,'carries 1.50 mA at 0.650 V',0.65+0.026*Math.log(1/1.5),0.0005);
 answer(7,'push-pull stage',15-0.65,0.01);
-answer(8,'What Miller capacitance',2*(1+100),0.01);
+answer(8,'What Miller capacitance',3*(1+80),0.01);
 answer(9,'active-region estimate',100/50,0.01);
 answer(11,'1% compression',2*26*0.17425,0.05);
 const parallel=(a,b)=>1/(1/a+1/b);
@@ -277,9 +277,11 @@ run(17).exercise((v,t)=>{
         turn(p,'ce-bypass',u);
         const {lo,hi,peak}=p.el('bode-canvas').band;
         const mag=f=>{
-            const c=2*Math.PI*f*1e-6, r=13+1000/100;
+            const c=2*Math.PI*f*1e-6, r=13+1000/150;
             const bypass=Math.hypot(1/1000,c*u)/Math.hypot(1/1000+1/r,c*u);
-            return (2200/13)*bypass/Math.hypot(1,1/(c*11000))/Math.hypot(1,2*Math.PI*f*1000*(20+2*(1+2200/13))*1e-12);
+            // rπ = 150 × 13 Ω divides the signal with Rs = 1 kΩ, and lies in parallel with it for the upper corner.
+            const divide=1950/2950, seen=1000*divide;
+            return divide*(2200/13)*bypass/Math.hypot(1,1/(c*2950))/Math.hypot(1,2*Math.PI*f*(seen*(20+2*(1+2200/13))+2200*2)*1e-12);
         };
         assert(hi>lo && lo>5000/u && lo<11000/u);
         for(const f of [lo,hi]) assert(Math.abs(mag(f)*Math.SQRT2-peak)<1e-5);
@@ -333,8 +335,11 @@ run(17).exercise((v,t)=>{
         assert.equal(page.figures.has('simlab-1-schematic'),false);
         grade('SIM-M1L1-1',[(g('VCC')-4.95)/g('RC')*1000],[4.95/g('RC')*1000,g('VCC')/g('RC')*1000]);
         grade('SIM-M1L1-2',[(g('VCC')-0.2)/g('RC')*1000],[15,1.5]);
-        // 25 to 125 °C with Circuit Toy's part before and after its refit, a library part, and the 2 mV rule.
-        grade('SIM-M1L1-4',[174.4,185.2,175.5,200,210],[100,250,2]);
+        // 25 to 125 °C. Circuit Toy's part with the RC of the lab now and before, LTspice's library part, and the 2 mV rule.
+        grade('SIM-M1L1-4',[173.2,150.7,156.9,185.2,200],[100,140,215,250,2]);
+        // The transistor has to stay active when it is hot. At 125 °C β is 391 in Circuit Toy's part and about 480 in LTspice's.
+        const hot=values(buildTable(bank['SIM-M1L1-4'].question));
+        assert(hot('VCC')-480*hot('IB')*hot('RC')>1,'05-01 Lab 4 saturates when it gets hot');
         grade('SIM-M1L1-3',[0.65+0.026*Math.log(1/1.5),0.65+0.02585*Math.log(1/1.5)],[g('VBE'),0.65-0.026*Math.log(1/1.5)]);
         assert(!/&nbsp;(?: to|\.)/.test(bank['SIM-M1L1-4'].question),'the temperature sweep needs its units');
     }

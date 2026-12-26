@@ -291,6 +291,48 @@ if (!hides.length && /\.cp-options > li\.is-answer\s*\{/.test(CSS)) ok.push('a p
 else findings.push({ id: 'COLOR LOST UNDER THE MOUSE', detail: hides.join(' | ') || 'No rule marks the right option.' });
 
 // ---------------------------------------------------------------------------
+// 11. Three things a phone needs. The hanging indent of .eq must not move a
+//     formula out of its box, a cell with a sentence gets a wide column, and the
+//     period behind a formula stays with it. The browser audit measures them.
+// ---------------------------------------------------------------------------
+const bare = CSS.replace(/\/\*[\s\S]*?\*\//g, ''), router = fs.readFileSync(path.join(HOME, 'assets/curriculum.js'), 'utf8'), holds = fs.readFileSync(path.join(HOME, 'assets/unit-spaces.js'), 'utf8');
+const lost = [
+    [/\.eq mjx-container\s*\{[^}]*text-indent:\s*0/.test(bare), 'a formula in .eq inherits the indent'],
+    [/td\[data-long\]\s*\{[^}]*min-width:\s*1[89]\d|td\[data-long\]\s*\{[^}]*min-width:\s*2\d\d/.test(bare) && /toggleAttribute\('data-long'/.test(router), 'a cell with a sentence has no width of its own'],
+    // Inside :is() the strongest selector counts for all of them, so the text for a table must not name formulas.
+    [[...bare.matchAll(/([^{}]+)\{([^}]*)\}/g)].every(([, who, what]) => !/Scroll this table/.test(what) || !/mjx-container/.test(who)) && /mjx-container\[data-wide\]::before\s*\{[^}]*Scroll sideways to see all of it/.test(bare), 'a wide formula is called a table'],
+    [/className = 'math-end'/.test(holds) && /matches\('mjx-container'\)[^\n]*forEach\(hold\)/.test(holds), 'nothing holds the period behind a formula']
+].filter(([fine]) => !fine).map(([, what]) => what);
+if (!lost.length) ok.push('formulas and long table cells keep their place on a phone');
+else findings.push({ id: 'PHONE LAYOUT', detail: lost.join(' | ') });
+
+// ---------------------------------------------------------------------------
+// 12. No decoration that says nothing: an emoji in a heading, a label or a
+//     button, a color written into a heading or a table cell, a tinted note.
+//     And no fixed number of columns in a lesson, because a phone has room for
+//     one. A script may color a cell, since some mark a value over its limit.
+// ---------------------------------------------------------------------------
+const PICTURE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}]/u;
+const COLORED = /(?:^|;)\s*(?:color|background(?:-color|-image)?)\s*:/;
+const decor = html => {
+    const still = html.replace(/<script\b[\s\S]*?<\/script>/g, ''), found = [];
+    for (const [, tag, inner] of html.matchAll(/<(h[1-6]|button|summary|th|strong)\b[^>]*>([\s\S]{0,300}?)<\/\1>/g)) if (PICTURE.test(inner)) found.push('emoji in ' + tag);
+    for (const [, tag, style] of html.matchAll(/<(h[1-6])\b[^>]*\bstyle="([^"]*)"/g)) if (COLORED.test(style)) found.push('color in ' + tag);
+    for (const [, tag, style] of still.matchAll(/<(td|th|tr)\b[^>]*\bstyle="([^"]*)"/g)) if (COLORED.test(style)) found.push('color in ' + tag);
+    for (const [, style] of still.matchAll(/\bstyle="([^"]*)"/g)) if (/grid-template-columns\s*:\s*(?:repeat\(\s*[2-9]\s*,|[\d.]+(?:fr|px|%)\s+[\d.])/.test(style)) found.push('fixed columns');
+    for (const [, style] of still.matchAll(/<div\b[^>]*\bclass="notice"[^>]*\bstyle="([^"]*)"/g)) if (COLORED.test(style) || /border(?:-[a-z]+)?\s*:/.test(style)) found.push('styled note');
+    return found;
+};
+const DECOR = ['<h3>\u{1F52C} Simulator Labs</h3>', '<strong>\u26A1 Fast</strong>', '<h3 style="margin: 0; color: #f59e0b;">A</h3>', '<script>x = \'<h4 style="color:red">A</h4>\'</script>', '<td style="color: #34d399;">Yes</td>', '<tr style="background: rgba(1,2,3,0.1)">', '<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 9px">', '<div style="grid-template-columns: repeat(3, 1fr)">', '<div class="notice" style="background: #222">', '<div class="notice" style="border-color: red">'];
+const BARE = ['<h3>Gain \u2192 bandwidth</h3>', '<h3 style="margin: 0">A</h3>', '<td style="text-align: center">1</td>', '<script>x = \'<td style="color:\' + c + \'">\'</script>', '<div style="grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr))">', '<div class="notice" style="margin-top: 15px">', '<p style="color: var(--muted)">A</p>'];
+const misread = DECOR.filter(x => !decor(x).length).concat(BARE.filter(x => decor(x).length));
+const decorated = lessonFiles.map(f => [f, decor(fs.readFileSync(path.join(HOME, f), 'utf8'))]).filter(([, l]) => l.length);
+const noteRules = rulesOf(SHEET).filter(([name]) => name.split(',').some(s => /(?:^|\s)\.notice$/.test(s.trim()))).map(([, body]) => body).join(';');
+const plainNote = /border/.test(noteRules) && !/background(?:-color|-image)?\s*:(?!\s*(?:none|transparent))/.test(noteRules);
+if (!decorated.length && !misread.length && plainNote) ok.push('no emoji, colored headings or cells, fixed columns or tinted notes');
+else findings.push({ id: 'DECORATION', detail: misread.length ? 'The search is wrong about: ' + misread.join(' | ') : !plainNote ? 'The style of .notice has a background or is gone.' : decorated.map(([f, l]) => f + ': ' + [...new Set(l)].join(', ')).join(' | ') });
+
+// ---------------------------------------------------------------------------
 
 console.log(ok.length + ' layout invariants hold');
 ok.forEach(o => console.log('    ' + o));

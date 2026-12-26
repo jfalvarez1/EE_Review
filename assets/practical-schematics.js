@@ -737,13 +737,13 @@ AD.parallelPair = function () {
     register('decay',"14-12 23-2",'decay','Rail discharge','Watch how a larger R extends the discharge time.',
         'A 5 V capacitor with the supply removed discharges only through R. The comparison trace shows the initial level.',
         [resistor,cap],['Initial','V','Remaining','V'],(a,b)=>timed(t=>[5,5*Math.exp(-t*100/(a*b))],'0 to 100 µs'));
-    for(const fet of [false,true])register(fet?'cs':'ce',fet?"6-1 6-3 6-8 6-23 12-3":"5-1 5-2 5-5 5-6 5-13 5-16 5-24 5-27 5-30 5-38 7-1 12-1 12-11",fet?'cs':'ce',fet?'Common-source gain':'Common-emitter gain',
+    for(const fet of [false,true])register(fet?'cs':'ce',fet?"6-1 6-3 6-8 6-23 12-3":"5-2 5-6 5-13 5-16 5-24 5-27 5-30 5-38 7-1 12-1 12-11",fet?'cs':'ce',fet?'Common-source gain':'Common-emitter gain',
         'Increase the load resistance. Look for the polarity reversal.',
         'Local model at a valid DC bias point. '+(fet?'The load is Rd. VDD is the supply voltage.':'The load is Rc. VCC is the supply voltage.')+' The small output change is −gm × load × input change. Input is 1 mV peak. Ignore output resistance, capacitance and clipping.',
         [gm,load],['Input change','mV','Output change','mV'],(a,b)=>sinusoid(-a*b,1,1e6));
-    for(const [id,ids] of [['cb',"5-8"],['cg',"6-5"]]) register(id,ids,id,'Noninverting transistor stage',
-        'Compare the phase here with a collector or drain driven from the base or gate.',
-        'Small-signal model with the control terminal at AC ground. A 1 mV emitter or source signal sees a gain near +gm × load. Ignore body effect and output resistance.',
+    for(const [id,ids] of [['cb',"5-8"],['cg',"6-5"]]) register(id,ids,id,id==='cg'?'Common-gate gain':'Common-base gain',
+        id==='cg'?'Compare the first peaks. In a common-source stage the output would start downward.':'Compare the first peaks. In a common-emitter stage the output would start downward.',
+        id==='cg'?'Small-signal model with the gate at AC ground. A 1 mV signal at the source sees a gain near +gm × load. Ignore body effect and output resistance.':'Small-signal model with the base at AC ground. A 1 mV signal at the emitter sees a gain near +gm × load. Ignore output resistance.',
         [gm,load],['Input change','mV','Output change','mV'],(a,b)=>sinusoid(a*b,1,1e6));
     register('bjt',"5-9 5-26",'bjt','Base drive and saturation','Lower Rb until the low level stops falling.',
         'Illustrative switch model with a 5 V supply, 1 kΩ load, 0.7 V base drop and 0.2 V saturation floor. Actual switching requires device data and stored-charge timing.',
@@ -755,7 +755,7 @@ AD.parallelPair = function () {
         (a,b)=>timed(t=>{const on=pulse(t,b/100);return [5*on,on?5*a/(1000+a):5];}));
     for(const fet of [false,true])register(fet?'mf':'follower',fet?"6-4":"5-7",fet?'mf':'follower','Follower loading',
         'Try a heavier load. See how closely the output follows the input.',
-        'At a fixed operating point, gain is approximately gm × RL / (1 + gm × RL). Ignore finite beta, body effect, output resistance and clipping. Only the AC component is plotted.',
+        'At a fixed operating point, gain is approximately gm × RL / (1 + gm × RL). Ignore '+(fet?'body effect':'the base current')+', output resistance and clipping. Only the AC component is plotted.',
         [gm,load],['Input change','mV','Output change','mV'],(a,b)=>sinusoid(a*b/(1+a*b),10,1e6));
     register('sense',"2-9 6-21 7-4 7-9 14-9 15-1 15-6 25-4 25-12 26-5",'sense','Current sense voltage','Double the shunt value. Notice what happens to the voltage burden.',
         'The current source is ideal. The voltage across Rs is I × Rs. A real source must have enough compliance and the resistor dissipates I²R.',

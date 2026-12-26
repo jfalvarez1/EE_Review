@@ -88,6 +88,32 @@ const faultHost = host();
 new widgets.window.FaultFindWidget(faultHost, { id: 'test' });
 assert(!faultHost.innerHTML.includes('<img'));
 assert(faultHost.innerHTML.includes('Solved with no readings'));
+// The message under a lab table counts only what the reader filled in. An empty row is not a miss.
+{
+    widgets.window.AD = framework(create(() => backend()));
+    const said = (filled, change = {}) => {
+        const nodes = {}, node = () => ({ innerHTML: '', addEventListener() {}, classList: { toggle() {} } });
+        const page = { innerHTML: '', classList: { toggle() {} }, querySelectorAll: () => [],
+            querySelector: s => { const row = /^\.sc-input\[data-probe="(\w+)"\]$/.exec(s); return row ? { value: filled[row[1]] || '', addEventListener() {} } : nodes[s] ??= node(); } };
+        const v = { expect: '2', unit: 'V', tol: 0.1 };
+        new widgets.window.SimCheckWidget(page, { id: 'said', experiments: [{ action: 'A', expect: 'B' }, { action: 'C', expect: 'D' }], probes: [{ id: 'a', record: true, unit: 'V' }, { id: 'b', ...v }, { id: 'c', ...v }, { id: 'd', ...v }], ...change }).compare();
+        return nodes['.sc-verdict'].innerHTML.replace(/<[^>]+>/g, '');
+    };
+    const model = ' With another part model or other run settings you may read different values.', rest = ' Fill in the empty rows, then try the changes.';
+    assert.match(said({}), /^Enter at least one measurement/);
+    assert.equal(said({ a: '5' }), 'Your reading is saved. This page does not check it.' + rest);
+    assert.equal(said({ b: '2' }), 'No mismatch so far. You filled in 1 of the 3 checked rows, and it is within its limits.' + model + rest);
+    assert.equal(said({ a: '5', b: '2', c: '2.05' }), 'No mismatch so far. You filled in 2 of the 3 checked rows, and they are within their limits.' + model + ' Fill in the empty row, then try the changes.');
+    assert.equal(said({ a: '5', b: '2', c: '2.05', d: '1.95' }), 'All 3 checked values are within their limits.' + model + ' Now try the changes.');
+    assert.equal(said({ b: '2' }, { experiments: [], probes: [{ id: 'b', expect: '2', unit: 'V', tol: 0.1 }] }), 'The checked value is within its limits.' + model);
+    assert.match(said({ b: '2', c: '3' }), /^1 measurement does not match\./);
+    const single = { experiments: [{ action: 'A', expect: 'B' }], probes: [{ id: 'b', ...{ expect: '2', unit: 'V', tol: 0.1 } }, { id: 'c', ...{ expect: '2', unit: 'V', tol: 0.1 } }] };
+    assert.equal(said({ b: '2', c: '2' }, single), 'Both checked values are within their limits.' + model + ' Now try the change.');
+    // With a single change there is no next step to read.
+    const lead = change => { const h = host(); new widgets.window.SimCheckWidget(h, { id: 'lead', probes: [{ id: 'b' }], experiments: change }); return /sc-exp-lead">([^<]*)/.exec(h.innerHTML)[1]; };
+    assert.equal(lead([{ action: 'A', expect: 'B' }]), 'Say what you expect from the change before you read what happens.');
+    assert.match(lead([{ action: 'A', expect: 'B' }, { action: 'C', expect: 'D' }]), /Then read the next step\./);
+}
 // A fault exercise comes back as the reader left it: the readings taken, the causes tried, and the answer once it is found.
 {
     const { FaultFindWidget } = widgets.window, made = () => ({ innerHTML: '', className: '', children: [], attributes: {}, classes: new Set(), appendChild(x) { this.children.push(x); }, addEventListener() {}, focus() {},

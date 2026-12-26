@@ -5,6 +5,7 @@
 //   - The numbers of an axis stand where their values belong, evenly or by factors of ten.
 //   - An axis of the shared code has at least two numbers. A vertical one without a name, as in a timing diagram, needs none.
 //   - No curve is pressed flat against the edge of its chart. It leaves the chart there instead.
+//   - The level part of a curve does not lie above the top of its chart, where nobody sees it.
 //   - No curve goes on beyond the left or right edge of the picture, and no number of an axis stands there.
 //   - No coordinate is "not a number".
 //   - Zero, a tiny and a huge number typed into a field neither stop the page nor keep it busy for a second.
@@ -28,12 +29,14 @@ const number = text => {
     return m && { value: parseFloat(m[1].replace(/[−–]/, '-').replace(/,/g, '')) * (PREFIX[m[2]] || 1), unit: m[3] || '' };
 };
 const read = operations => {
-    let paths = [], words = [], frames = [], path = null, shift = [0, 0], turned = false, dash = false; const stack = [], bad = [];
+    let paths = [], words = [], frames = [], path = null, shift = [0, 0], turned = false, dash = false, rect = null, box = null; const stack = [], bad = [];
     for (const [n, op] of operations.entries()) {
         const m = /^(\w+)\((.*)\)$/s.exec(op), name = m ? m[1] : op, a = m ? m[2].split(',') : [], at = () => [+a[0] + shift[0], +a[1] + shift[1]];
         if (/^(moveTo|lineTo|arc|rect|fillRect|strokeRect)$/.test(name) && a.some(v => !Number.isFinite(+v))) bad.push(op);
-        if (name === 'save') stack.push([shift, turned]);
-        else if (name === 'restore') [shift, turned] = stack.pop() || [[0, 0], false];
+        if (name === 'save') stack.push([shift, turned, box]);
+        else if (name === 'restore') [shift, turned, box] = stack.pop() || [[0, 0], false, null];
+        else if (name === 'rect') rect = [...at(), +a[2], +a[3]];
+        else if (name === 'clip') box = rect;
         else if (name === 'translate') shift = at();
         else if (name === 'rotate') turned = +a[0] !== 0;
         else if (name === 'setLineDash') dash = a[0] !== '[]' && a[0] !== '';
@@ -46,7 +49,7 @@ const read = operations => {
         // The shared axis code clears the canvas, saves the pen and paints the plot area.
         else if (name === 'fillRect' && operations[n - 1] === 'save' && operations[n + 1] === 'beginPath' && /^clearRect\(/.test(operations[n - 2])) { const [left, top] = at(); frames.push({ left, top, right: left + +a[2], bottom: top + +a[3] }); }
         else if (name === 'beginPath') path = null;
-        else if (name === 'moveTo') { path = { points: [at()], dash }; paths.push(path); }
+        else if (name === 'moveTo') { path = { points: [at()], dash, box }; paths.push(path); }
         else if (name === 'lineTo' && path) path.points.push(at());
         else if (name === 'arc') { paths.push({ points: [at()], dot: +a[2] }); path = null; }
         else if (name === 'fillText') {
@@ -83,18 +86,31 @@ const runsOf = words => {
     return runs;
 };
 // The longest piece of a curve that lies exactly at its highest or lowest point, as a share of its width.
-const flat = ({ points }) => {
+const flat = ({ points, box }) => {
     if (points.length < 40) return 0;
     const ys = points.map(p => p[1]), lo = Math.min(...ys), hi = Math.max(...ys), width = Math.max(...points.map(p => p[0])) - Math.min(...points.map(p => p[0]));
     if (hi - lo < 8 || width < 20 || new Set(ys.map(y => y.toFixed(2))).size < 8) return 0;
     let most = 0;
-    for (const edge of [lo, hi]) for (let i = 0, start = -1; i <= points.length; i++) {
+    // A level part that the clipping cuts away is not seen here. Above the chart it is the business of hidden().
+    for (const edge of [lo, hi].filter(y => !box || y > box[1] - 1 && y < box[1] + box[3] + 1)) for (let i = 0, start = -1; i <= points.length; i++) {
         const on = i < points.length && Math.abs(ys[i] - edge) < 1e-6;
         if (on && start < 0) start = i;
         if (!on && start >= 0) { if (i - start >= 5) most = Math.max(most, Math.abs(points[i - 1][0] - points[start][0]) / width); start = -1; }
     }
     return most;
 };
+
+// The share of a curve that is level and lies above the area it is cut to, or above the picture if nothing cuts it.
+const hidden = ({ points, box }, width) => {
+    box = box || [0, 0, width];
+    const [x, y, w] = box, seen = points.filter(p => p[0] >= x - 1 && p[0] <= x + w + 1); if (seen.length < 13) return 0;
+    let out = 0;
+    for (let i = 1; i < seen.length; i++) { const [a, b] = [seen[i - 1], seen[i]], dx = Math.abs(b[0] - a[0]); if (a[1] < y - 1 && b[1] < y - 1 && Math.abs(b[1] - a[1]) < 0.05 * dx) out += dx; }
+    return out / w;
+};
+
+// A level line of two points, such as a limit, that lies above or below the plot area of the shared axis code.
+const lost = ({ paths, frames }) => frames.length !== 1 ? [] : paths.filter(({ points: p }) => p.length === 2 && Math.abs(p[0][1] - p[1][1]) < 0.01 && Math.abs(p[1][0] - p[0][0]) > 0.9 * (frames[0].right - frames[0].left) && (p[0][1] < frames[0].top - 1 || p[0][1] > frames[0].bottom + 1));
 
 // ---- Part 1: every canvas ----
 // Rows of numbers that are no axis, or whose last number had to move.
@@ -104,13 +120,15 @@ const NO_AXIS = {
     '17-17 arch-deep-dive-canvas': 'values under bars', '30-4 eq-ffepulse': 'values under samples',
     '30-4 eq-ctlepulse': 'values under samples'
 };
+// Level parts above the chart that belong there.
+const ABOVE = { '5-5 loadline-canvas': 'a saturated transistor: its curve would need more current than the load line has' };
 // Curves that are level in the circuit as well.
 const LEVEL = {
     'constant on one side of a corner frequency': ['1-4 bw-canvas', '2-1 tia-canvas', '2-2 cmrr-freq-canvas', '2-3 filt-canvas', '3-3 bd-canvas', '3-5 dominant-pole-canvas', '3-5 compensation-canvas', '3-10 zero-effect-canvas',
-        '5-4 cs-canvas', '5-4 ml-canvas', '5-6 miller-canvas', '5-7 zout-freq-canvas', '5-8 freq-response-canvas', '5-15 ft-canvas', '5-23 ef-zout', '5-24 wb-bode', '11-1 gbw-canvas', '12-2 gbw-canvas', '12-10 filter-atten-canvas', '12-13 opamp-canvas', '28-6 cd-canvas'],
+        '5-3 hf-bode', '5-4 cs-canvas', '5-4 ml-canvas', '5-6 miller-canvas', '5-7 zout-freq-canvas', '5-8 freq-response-canvas', '5-15 ft-canvas', '5-23 ef-zout', '5-24 wb-bode', '11-1 gbw-canvas', '12-2 gbw-canvas', '12-10 filter-atten-canvas', '12-13 opamp-canvas', '28-6 cd-canvas'],
     'no current or no signal there': ['2-5 pk-canvas', '4-1 pn-canvas', '4-2 rc-canvas', '6-1 mos-canvas', '6-3 cs-canvas', '7-2 classab-canvas', '9-4 555-canvas', '10-1 rt-canvas', '10-1 gnd-canvas', '14-6 fb-canvas', '30-4 eq-pulse'],
-    'held at a rail, a limit, a plateau or the final value': ['1-4 sr-canvas', '5-36 bt-canvas', '6-1 iv-family-canvas', '6-10 m5l10-vtc', '6-12 sw-canvas', '6-12 qg-curve-canvas', '7-4 prot-canvas', '12-3 mosfet-iv-canvas', '12-12 mos-canvas',
-        '14-8 ss-canvas', '14-10 seq-canvas', '17-3 sh-canvas', '19-11 gd-canvas', '27-2 tl-canvas', '28-7 hp-canvas']
+    'held at a rail, a limit, a plateau or the final value': ['1-3 int-canvas', '1-4 sr-canvas', '5-6 ce-canvas', '5-36 bt-canvas', '6-1 iv-family-canvas', '6-10 m5l10-vtc', '6-12 sw-canvas', '6-12 qg-curve-canvas', '7-4 prot-canvas', '12-3 mosfet-iv-canvas', '12-12 mos-canvas',
+        '14-8 ss-canvas', '14-10 seq-canvas', '17-2 adc-canvas', '17-3 sh-canvas', '19-11 gd-canvas', '27-2 tl-canvas', '28-7 hp-canvas']
 };
 // Curves that go on beyond the sides of the picture for a reason.
 const LEAVES = {
@@ -119,7 +137,7 @@ const LEAVES = {
 };
 // How far a curve or a number of an axis goes on beyond the sides of the picture, in pixels. Text is centered on its place.
 const beyond = (shown, width) => Math.max(0, ...[...shown.curves.flatMap(c => c.points.map(p => p[0])), ...runsOf(shown.words).filter(r => r.along === 'x').flatMap(r => r.run.map(q => q.at))].flatMap(x => [-x, x - width]));
-const level = new Set(Object.values(LEVEL).flat()), used = { axis: new Set(), level: new Set(), leaves: new Set() }, count = { lessons: 0, looks: 0, axes: 0, curves: 0, frames: 0, typed: 0 };
+const level = new Set(Object.values(LEVEL).flat()), used = { axis: new Set(), level: new Set(), leaves: new Set(), above: new Set() }, count = { lessons: 0, looks: 0, axes: 0, curves: 0, frames: 0, typed: 0 };
 // Numbers beside and below the plot area of the shared axis code.
 const bare = ({ words, frames }) => frames.flatMap(f => {
     const digits = words.filter(w => !w.turned && /\d/.test(w.text)), beside = digits.filter(w => w.x < f.left && w.x > f.left - 30 && w.y > f.top - 2 && w.y < f.bottom + 10), below = digits.filter(w => Math.abs(w.y - f.bottom - 15) < 4 && w.x > f.left - 2 && w.x < f.right + 2);
@@ -141,8 +159,12 @@ const judge = (name, shown, state, width) => {
         if (off <= 2) continue;
         if (NO_AXIS[name]) used.axis.add(name); else wrong.push(`the numbers along ${along} stand up to ${off.toFixed(1)} px from their places: ${run.map(q => q.text).join(' ')}`);
     }
+    if (lost(shown).length) wrong.push('a level line lies outside the plot area');
     for (const curve of shown.curves) {
         count.curves++;
+        const gone = hidden(curve, width);
+        if (gone > 0.05 && ABOVE[name]) used.above.add(name);
+        else if (gone > 0.05) wrong.push(`the level part of a curve lies above the chart for ${(100 * gone).toFixed(0)}% of its width`);
         const share = flat(curve);
         if (share <= 0.03) continue;
         if (level.has(name)) used.level.add(name); else wrong.push(`a curve is flat at its edge for ${(100 * share).toFixed(0)}% of its width`);
@@ -161,6 +183,13 @@ for (const mod of fs.readdirSync('lessons').filter(d => /^module-\d+$/.test(d)))
         const el = page.document.getElementById(id), home = el.value;
         for (const value of [get('min'), get('max')]) if (value !== undefined) { put(el, value); look(`${id} at ${value}`); }
         put(el, home); look(`${id} back at ${home}`);
+    }
+    // Two sliders at their ends at once.
+    const ranges = [...html.matchAll(/<input\b[^>]*type="range"[^>]*>/g)].map(([tag]) => ['id', 'min', 'max'].map(key => (new RegExp('\\b' + key + '="([^"]*)"').exec(tag) || [])[1])).filter(r => r.every(v => v !== undefined));
+    for (const [i, [a, ...ends]] of ranges.entries()) for (const [b, ...others] of ranges.slice(i + 1)) {
+        const one = page.document.getElementById(a), two = page.document.getElementById(b), home = [one.value, two.value];
+        for (const v of ends) { put(one, v); for (const w of others) { put(two, w); look(`${a} at ${v} and ${b} at ${w}`); } }
+        put(one, home[0]); put(two, home[1]); for (const canvas of ids) seen[canvas] = page.document.getElementById(canvas).getContext('2d').operations.length;
     }
     for (const [, attributes, inner] of html.matchAll(/<select\b([^>]*)>([\s\S]*?)<\/select>/g)) {
         const id = (/\bid="([^"]+)"/.exec(attributes) || [])[1], choices = [...inner.matchAll(/<option\b[^>]*\bvalue="([^"]*)"/g)].map(m => m[1]); if (!id || choices.length < 2) continue;
@@ -187,6 +216,7 @@ if (only) { console.log(`Lesson ${only}: ${count.looks} looks, ${count.axes} axe
 assert.deepEqual(Object.keys(NO_AXIS).filter(n => !used.axis.has(n)), [], 'listed as no axis, but nothing there needs it');
 assert.deepEqual([...level].filter(n => !used.level.has(n)), [], 'listed as level, but no curve there is');
 assert.deepEqual(Object.keys(LEAVES).filter(n => !used.leaves.has(n)), [], 'listed as leaving the picture, but no curve there does');
+assert.deepEqual(Object.keys(ABOVE).filter(n => !used.above.has(n)), [], 'listed as level above the chart, but nothing there is');
 ok(count.lessons > 150 && count.axes > 1900 && count.curves > 4000 && count.frames > 400 && count.typed > 900, `too little was read: ${JSON.stringify(count)}`);
 
 // The checks above have to notice the faults they are for.
@@ -200,6 +230,8 @@ ok(count.lessons > 150 && count.axes > 1900 && count.curves > 4000 && count.fram
     ok(trace(27) === 0 && trace(40) === 260 && trace(-5) === 40 && beyond(read(line(['0', '5', '10', '15'], i => 50 + 200 * i)), 600) === 50, 'a curve or a number beyond the side of the picture');
     const curve = clamp => ({ points: Array.from({ length: 200 }, (_, i) => [i * 3, clamp ? Math.max(40, 200 - 1.2 * i) : 200 - 1.2 * i]) });
     ok(flat(curve(false)) === 0 && flat(curve(true)) > 0.2, 'a curve pressed against the top');
+    const shelf = top => read(['clearRect(0,0,600,300)', 'save', 'beginPath', 'rect(60,20,500,240)', 'clip', 'moveTo(60,' + top + ')', ...Array.from({ length: 50 }, (_, i) => `lineTo(${70 + 10 * i},${top + Math.max(0, i - 25) * 12})`), 'restore']).curves.map(hidden)[0];
+    ok(shelf(30) === 0 && shelf(5) > 0.4 && shelf(5) < 0.6, 'the level part of a curve above the chart');
     const frame = (numbers, side = ['1', '2'], name = 'VBE (V)') => read(['clearRect(0,0,600,300)', 'save', 'fillRect(60,20,500,240)', 'beginPath', ...numbers.map((t, i) => `fillText(${t},${60 + 100 * i},275)`), ...side.map((t, i) => `fillText(${t},52,${264 - 100 * i})`), 'save', 'translate(15,140)', 'rotate(-1.57)', `fillText(${name},0,0)`, 'restore']);
     ok(bare(frame(['0', '1', '2'])).length === 0 && bare(frame([])).length === 1 && bare(frame(['0'])).length === 1, 'a horizontal axis without numbers');
     ok(bare(frame(['0', '1'], ['5'])).length === 1 && bare(frame(['0', '1'], [])).length === 1 && bare(frame(['0', '1'], [], '')).length === 0, 'a vertical axis without numbers');
@@ -210,7 +242,7 @@ ok(count.lessons > 150 && count.axes > 1900 && count.curves > 4000 && count.fram
 }
 
 // ---- Part 2: single charts, calculated again ----
-const open = (m, l, set = {}) => { const page = render(`lessons/module-${m}/lesson-${l}.html`); return Object.assign(page, { set(values) { for (const [id, v] of Object.entries(values)) put(page.document.getElementById(id), String(v)); }, text: id => page.document.getElementById(id).textContent.replace(/\u00a0/g, ' '), chart(id) { return chart(page, id); } }, page.context && Object.keys(set).length ? (() => { for (const [id, v] of Object.entries(set)) put(page.document.getElementById(id), String(v)); return {}; })() : {}); };
+const open = (m, l, set = {}, mutate) => { const page = render(`lessons/module-${m}/lesson-${l}.html`, mutate); return Object.assign(page, { set(values) { for (const [id, v] of Object.entries(values)) put(page.document.getElementById(id), String(v)); }, text: id => page.document.getElementById(id).textContent.replace(/\u00a0/g, ' '), chart(id) { return chart(page, id); } }, page.context && Object.keys(set).length ? (() => { for (const [id, v] of Object.entries(set)) put(page.document.getElementById(id), String(v)); return {}; })() : {}); };
 // A chart with its axes: x(px) and y(px) turn places into values. The panel of a column is chosen by its unit or its number.
 const chart = (page, id) => {
     const shown = read(page.document.getElementById(id).getContext('2d').operations), runs = runsOf(shown.words);
@@ -228,6 +260,29 @@ const seconds = c => { const w = c.words.map(q => /^Time \(([mµn]?)s\)$/.exec(q
 const at = (points, x) => { const i = points.findIndex((p, k) => k && (points[k - 1][0] - x) * (p[0] - x) <= 0); if (i < 0) return NaN; const [a, b] = [points[i - 1], points[i]]; return b[0] === a[0] ? a[1] : a[1] + (x - a[0]) / (b[0] - a[0]) * (b[1] - a[1]); };
 const solve = (f, lo, hi) => { const up = f(lo) < 0; for (let i = 0; i < 200; i++) { const mid = (lo + hi) / 2; if (f(mid) < 0 === up) lo = mid; else hi = mid; } return (lo + hi) / 2; };
 const dB = v => 20 * Math.log10(v), deg = 180 / Math.PI;
+
+// 02-10. The output changes at half the hysteresis below each threshold for a falling input, and above it for a rising one.
+{
+    const page = open('02', '10');
+    for (const [low, high, width, vin] of [[2, 4, 0.1, 3], [1, 2.5, 0.4, 5], [2, 3, 0, 0]]) {
+        page.set({ 'win-vlo': low, 'win-vhi': high, 'win-hyst': width, 'win-vin': vin }); const c = page.chart('win-canvas'), steps = c.paths.filter(p => p.points.length === 6), what = `02-10 ${low} V to ${high} V, hysteresis ${width} V: `;
+        ok(steps.length === (width ? 2 : 1), what + steps.length + ' curves'); steps.forEach((s, i) => [low, high].forEach((v, k) => close(c.x(s.points[1 + 2 * k][0]), v + (i ? 1 : -1) * width / 2, 0.006, `${what}step ${k + 1} of curve ${i + 1}`)));
+        close(c.x(c.dots[0][0]), vin, 0.006, what + 'dot'); ok(c.says(new RegExp(`^Vin = ${vin.toFixed(2)} V$`)), what + 'the input is not in the key');
+    }
+}
+
+// 02-13. The product divided by 10 V. A squarer gets the same voltage at both inputs, so its dot follows the slider for Vy.
+// The chart is an animation. The test asks for each picture itself.
+{
+    let draws = 0; const page = open('02', '13', {}, s => s.replace(/update\(\);(\s+)animate\(\);/, (_, gap) => { draws++; return `update();${gap}document.getElementById('mult-canvas').again = animate;${gap}animate();`; })); ok(draws === 1, '02-13 has no animate()');
+    for (const [mode, vx, vy] of [['multiply', 2, 3], ['multiply', -4, 5], ['multiply', 5, -5], ['square', 2, 3], ['square', 2, -4]]) {
+        page.set({ 'mult-mode': mode, 'mult-vx': vx, 'mult-vy': vy }); page.document.getElementById('mult-canvas').again();
+        const c = page.chart('mult-canvas'), y = c.y(), f = x => x * (mode === 'square' ? x : vy) / 10, input = mode === 'square' ? vy : vx, what = `02-13 ${mode} ${vx} V, ${vy} V: `;
+        for (const [px, py] of c.curves[0].points.filter((_, i) => i % 90 === 0)) close(y(py), f(c.x(px)), 0.03, what + 'curve at ' + c.x(px).toFixed(2) + ' V');
+        close(c.x(c.dots.at(-1)[0]), input, 0.02, what + 'dot'); close(y(c.dots.at(-1)[1]), f(input), 0.03, what + 'height of the dot'); close(parseFloat(page.text('mult-vout')), f(input), 0.006, what + 'printed output');
+        ok(c.says(mode === 'square' ? /^Blue dot: Vx = Vy, set by the Vy slider$/ : /^Blue dot: your Vx$/), what + 'name of the dot');
+    }
+}
 
 // 03-04. Three poles: gain, phase and both margins of the example, then the crossover of the calculator.
 {
