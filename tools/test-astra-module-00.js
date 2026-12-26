@@ -475,6 +475,22 @@ console.log('Verified the four exam maps, 202 objective entries, course targets 
     }
 }
 
+// Each career path names six different lessons that exist, and no two paths name the same six.
+{
+    const block = source.match(/const pathLessons=(\{[\s\S]*?\n\});/), lists = vm.runInNewContext('(' + block[1] + ')');
+    const ids = [...source.matchAll(/^ \["([a-z]+)","[^"]+","(?:car|compute|consumer|factory|flight|med|rail|sea|semi|space|telecom|utility)[ "]/gm)].map(m => m[1])
+        .concat(Object.keys(vm.runInNewContext('(' + source.match(/const variants=(\{[\s\S]*?\});/)[1] + ')')));
+    assert(ids.length >= 65 && new Set(ids).size === ids.length, ids.length + ' career paths found');
+    assert.deepEqual(Object.keys(lists).sort(), ids.slice().sort(), 'career paths and their lesson lists differ');
+    const seen = new Set(), lessons = new Set(catalogue.modules.flatMap(m => m.lessons.map(l => m.id + '.' + l.id)));
+    for (const [id, list] of Object.entries(lists)) {
+        const keys = list.split(' '), same = keys.slice().sort().join(' ');
+        assert(keys.length === 6 && new Set(keys).size === 6, id + ' needs six different lessons');
+        for (const key of keys) assert(lessons.has(key), id + ' names a lesson that does not exist: ' + key);
+        assert(!seen.has(same), id + ' has the same lessons as another path'); seen.add(same);
+    }
+}
+
 // Optional end-to-end check in isolated browser contexts. Run with --browser,
 // or --live to verify the deployment. Never touches the reader's profile.
 async function checkHome(live) {
@@ -697,6 +713,13 @@ async function checkHome(live) {
             await open('#study/prep/t1');
             await p.locator('.efoot button').first().click(); await at('#study/interviews');
             assert.equal(await p.locator('.emain .chapter-link').count(), catalogue.modules.flatMap(m => m.lessons.filter(l => l.title.startsWith('Interview Prep'))).length);
+            // A career path opens its own lessons, and "More on" opens the subject of the career.
+            await open('#study/role/motion');
+            assert.deepEqual(await p.locator('.path-lessons .chapter-link').evaluateAll(all => all.map(a => a.getAttribute('href'))),
+                ['3/lesson-3', '3/lesson-4', '3/lesson-10', '3/lesson-15', '3/lesson-14', '26/lesson-8'].map(x => '#module-' + x));
+            assert.equal((await p.locator('.emain .etrail').first().innerText()).trim(), 'Career paths', 'a path opened by link names a category that it does not belong to');
+            await p.locator('.path-lessons button').click(); await at('#study/field/6');
+            assert.equal(await p.locator('.emain h1').innerText(), 'Control systems');
             // Search finds the pages of the menu by the names the menu gives them.
             for (const [name, hash] of [['Interviews', '#study/interviews'], ['Projects', '#study/projects'], ['Learning path', '#path'], ['Career paths', '#study/paths'], ['Practice', '#study/practice']]) {
                 await open('#study/search');
