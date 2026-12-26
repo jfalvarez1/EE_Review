@@ -1,4 +1,49 @@
-# EE Review figure review
+# EE Review
+
+## Standing rules
+
+These rules come from mistakes that were on the site once. Each rule in the table has a check, and the names in the last column are scripts in the tools folder. `node tools/audit.js` runs them all, and GitHub runs the audit before it publishes. A check finds only the cases it was written for, so read the page too.
+
+| Rule | Mistake it prevents | Check |
+| --- | --- | --- |
+| Draw every circuit with `ComponentModels.diagram`. | Old drawings with gaps, dots without a wire and wires through parts | `check-schematic-format`, `check-diagram-nets`, `test-diagram-geometry` |
+| Use the symbols in assets/component-models.js, the right way round. Use its ground symbol too. | A curved plate on the plus side, a reversed diode | `test-symbol-shapes`, `test-polarized-capacitor`, `test-diode-direction`, `test-circuit-connections` |
+| Wire straight, with few bends and crossings. Turn or flip a part before you bend a wire. | Zigzags and S-shaped wires | `test-wiring-style` |
+| Look at a new or changed circuit first. Then put its connections on record with `node tools/test-circuit-connections.js`. Use `--new` for a new drawing, and `--accept` with its name for a changed one. | A drawing that shows another circuit than the text | `test-circuit-connections` |
+| Keep curves inside their axes and give every line a name. | Cut-off, stretched or wrongly scaled curves, dashed lines without a meaning | `test-chart-curves`, `test-lesson-plots` |
+| Write numbers one way: 10 kΩ, 25 °C, 5%. A calculator prints four digits, or six where two close values are subtracted. | 49.999 instead of 50, 10kΩ beside 10 kΩ | `check-unit-spaces` |
+| Accept a right answer with or without its unit. It may be off by 5% at most. Only a value read from a chart or a simulator may be off by more. The number of such questions and lab table rows in each lesson is on record under "wide" and "rows" in tools/fixtures/course-rules.json. | Right answers refused, wrong answers accepted | `test-typed-answers`, `test-exercise-widget` |
+| Make every printed sum come out from the numbers that stand in it, also in hints and solutions. The check cannot read a sum with a symbol in it, so work that one out yourself. | 0.64 × 2 = 1.29, because a hidden digit was used | `check-arithmetic`, `test-lesson-corrections` |
+| Give every design task and every fault exercise a case in tools/design-fault-cases. The check then tries all values and all causes. | Two right answers where the page accepts one | `test-design-faults` |
+| Circuit Toy is the circuit simulator linked in README.md. Give a lab built for it the values and the results that it shows. The checks cover steady voltages and currents only. | Labs that do not work as printed | `check-sim-values`, `test-sim-dc-case` |
+| No colored bar on the left of anything, no glow, no tinted boxes side by side, no labels such as "Important:". | A page that looks like a stock template | `check-css` |
+| Write American English in short, plain sentences. No canned phrases such as "that is the whole trick". No dashes or semicolons in new text. | Text that sounds machine-made | `check-course-rules` |
+| Break up long passages: at most 100 words in a paragraph or an answer, and 320 without a heading, list or picture. | Walls of text | `check-course-rules` |
+| Link an interview case in assets/study.js to a lesson that teaches its topic. Name two terms for it in tools/fixtures/course-rules.json. The check finds words. It cannot tell whether the lesson teaches the topic. | A case about a topic that its lesson never mentions | `check-course-rules` |
+| The menu entries Interviews and Projects always open their list, also while one interview or project is open. | No way back to the interview topics | `test-astra-module-00` |
+
+Two of these scripts have a second part that needs a browser and Playwright, which you install yourself. The strict browser audit in the next section needs both too. The audit and GitHub skip all three, so run them before a push: `node tools/test-lesson-plots.js --browser`, `node tools/test-astra-module-00.js --browser` and `node tools/figure-browser-audit.js --strict`.
+
+These are examples of mistakes that the checks do not see:
+
+- a circuit that a lesson draws line by line and not with `ComponentModels.diagram`
+- a ground symbol with a wrong shape
+- a curve at the wrong height, unless you add its chart to part 2 of `tools/test-chart-curves.js`
+- a line without a name, or a menu entry that does not open its list, if you skip the browser parts
+- too many digits in the text, or in a calculator that does not print with `show()`
+- a sum with a symbol in it, or a sum told in words, such as "3 apples and 4 pears are 8 pieces"
+- an old dash that was swapped for a new one, because the check only counts them
+- a wrong value in a lab table without the mark `dc: true`. The top of `tools/check-sim-values.js` explains this mark
+- a chart question whose allowed error is too wide
+
+These four points have no check at all:
+
+1. **Facts.** Take a number, a limit or a part value from a source that you opened, or from your own calculation. Do not cite a search result. Open the page that it points to. If something is unverified, say so in the commit message.
+2. **Reviews.** Three separate readers go through every new or changed lesson before it is published. The first looks for technical errors, the second for text that sounds machine-made, and the third reads as a newcomer. They can be people or AI agents, but none of them wrote the text. Fix what they find and have the fixes read again.
+3. **Look at the page.** Open every changed page at 390, 1043 and 1280 CSS pixels.
+4. **Other copies.** When you find a mistake, search the whole course for the same mistake and fix every one. Then add a check, prove with a planted mistake that it fails, and add the rule to the table above. Never loosen a limit, drop a test or add an exception to get a release through.
+
+## Figure review
 
 Run these checks for every changed diagram, plot, board view, animation and interactive figure, including changes to shared renderers.
 

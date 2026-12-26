@@ -1509,7 +1509,7 @@ assert(/<td>250 nA<\/td><td>85 typ \/ 65 min dB<\/td>/.test(sheet), '01-07: tabl
         holds(m17('03'), '(N + 1) × ln 2 × τ (to settle within half an LSB)');
         holds(file, '710 + 290 = 1,000 ns', 'each has 44.4 ns', 'The even split is an assumption'); close(710 / 16, 44.4, 0.05, '17-05 one decision');
         holds(file, '96 Ω × 55 pF = 5.28 ns', '17 × ln 2 = 11.78 time constants', '11.78 × 5.28 ns = 62 ns'); close(96 * 0.055, 5.28, 1e-9, '17-05 time constant'); close(settle(16), 11.78, 0.005, '17-05 time constants'); close(settle(16) * 5.28, 62, 0.5, '17-05 shortest time');
-        holds(file, '290 ns / (11.78 × 55 pF) = 447 Ω. The switch takes 96 Ω, so 351 Ω are left for the source.'); close(290e-9 / (settle(16) * 55e-12), 447, 0.6, '17-05 largest resistance'); assert.equal(447 - 96, 351);
+        holds(file, '290 ns / (11.78 × 55 pF) = 447.6 Ω. The switch takes 96 Ω, so 351.6 Ω are left for the source.'); close(290e-9 / (settle(16) * 55e-12), 447, 0.6, '17-05 largest resistance'); assert.equal(447 - 96, 351);
         holds(file, '11.78 × 10,096 Ω × 55 pF = 6.5 µs'); close(settle(16) * 10096 * 55e-12 * 1e6, 6.5, 0.05, '17-05 a sensor with 10 kΩ');
         holds(file, 'asks for a quarter of a step, which needs (N + 2) × ln 2 time constants');
         assert(spaced(file).includes('Part ADS7042 ADS8860 Bits 12 16 Fastest rate 1 MSPS 1 MSPS SINAD, typical 69.5 dB at 2 kHz 92.9 dB at 1 kHz Effective bits 11.3 15.1 Acquisition, at least 200 ns 290 ns'), '17-05 table of two parts'); close(enobOf(69.5), 11.3, 0.06, '17-05 bits of the ADS7042');
@@ -2171,7 +2171,7 @@ assert.deepEqual([+stated[1], +stated[2]],
         tune('ms-n', 3); close(parseFloat(at('ms-gain-loaded')), 9.4 ** 3 * (7.08 / 11.78) ** 2, 0.5, '05-19 three stages have two dividers');
         tune('ms-n', 1); close(parseFloat(at('ms-gain-loaded')), 9.4, 0.01, '05-19 one stage has no divider'); assert.equal(at('ms-keep'), 'Only one stage');
         assert.match(read('module-05/lesson-19.html'), /<input type="text" id="ms-a1" min="1" max="100" value="20">/);
-        says('05', '19', 'Worked example: two stages that should give 88 and give 53', 'Each gain is measured in place, with the next stage connected', '6 V / 26 mV = 231', 'at 0.64 × 2 MHz = 1.29 MHz');
+        says('05', '19', 'Worked example: two stages that should give 88 and give 53', 'Each gain is measured in place, with the next stage connected', '6 V / 26 mV = 231', 'at 0.64 × 2 MHz = 1.28 MHz');
         gone('05', '19', 'impractical', 'ms-gbw', 'Critical between stages');
         close(stored('05', '19', 'M5L19-4').expected, 50 * 2.5 / 12.5 * 20, 1e-9, '05-19 M5L19-4');
     }
@@ -2654,5 +2654,25 @@ assert.deepEqual([+stated[1], +stated[2]],
     for (const [l, answer] of [['06', 100], ['06', 50], ['07', 165], ['07', 82.5]]) assert(html('24', l).includes('expected: ' + answer + ', tolerance: 0.01'), '24-' + l + ' accepts answers 10% off for ' + answer);
     { const p = page('17', '09'), out = v => { for (const [id, x] of Object.entries(v)) p.document.getElementById(id).value = String(x); p.context.calculateAAF(); return p.document.getElementById('aaf-results').innerHTML; };
       assert.match(out({ 'aaf-fs': '100k', 'aaf-bw': '5k', 'aaf-bits': 1, 'aaf-order': 1 }), /Everything up to fs\/2 folds back at or below the ideal noise of 1 bit\./); assert.match(out({ 'aaf-fs': '100k', 'aaf-bw': '20k', 'aaf-bits': 1, 'aaf-order': 1 }), /Aliases in the signal band are at or below the ideal noise of 1 bit\./); const tight = out({ 'aaf-fs': '100k', 'aaf-bw': '41k', 'aaf-bits': 16, 'aaf-order': 4 }); assert.match(tight, /Order needed at fs\/2<\/td><td>\d{3,}, too high to build/); assert.match(tight, /above the target\. Raise the sample rate\./); assert.match(out({ 'aaf-fs': '100k', 'aaf-bw': '20k', 'aaf-bits': 16, 'aaf-order': 4 }), /above the target\. Raise the order or the sample rate\./); assert.match(out({ 'aaf-fs': '100k', 'aaf-bw': '20k', 'aaf-bits': 16, 'aaf-order': 4 }), /Order needed at fs\/2<\/td><td>16<\/td>/); }
+
+    const seen = { nbsp: ' ', deg: '°', micro: 'µ', plusmn: '±', mdash: '—', times: '×', Omega: 'Ω' }, shows = (m, l, ...all) => { const t = html(m, l).replace(/<[^>]*>/g, '').replace(/&(\w+);/g, (x, name) => seen[name] ?? x).replace(/\s+/g, ' '); for (const s of all) assert(t.includes(s), `${m}-${l} does not show: ${s}`); };
+    // 29-6. Two capacitors with equal inductance: the peak is where the loop of both resonates, and not at the mean of their own resonances.
+    { const L = 2e-9, Ca = 100e-9, Cb = 1e-9, net = f => { const w = 2 * Math.PI * f, x = C => w * L - 1 / (w * C); return 1 / x(Ca) + 1 / x(Cb); }; let lo = 20e6, hi = 110e6; for (let k = 0; k < 60; k++) { const mid = (lo + hi) / 2; if (net(mid) * net(lo) > 0) lo = mid; else hi = mid; }
+      close(lo / 1e6, 80.0, 0.05, '29-6 anti-resonance'); says('29', '06', '1/(2 pi sqrt(4e-9 x 0.990e-9)) = 80.0 MHz'); gone('29', '06', '35.7 MHz'); }
+    // 15-7. Peukert with 1.05 instead of 1.25.
+    { const hours = 20 * (100 / (80 * 20)) ** 1.05; close(hours * 60, 65.3, 0.05, '15-7 winch'); close(hours * 80, 87, 0.5, '15-7 charge'); says('15', '07', '= 1.088 h = 65.3 minutes and delivers 80 A x 1.088 h = 87 Ah'); gone('15', '07', 'more directly', 'the instant the load goes away'); }
+    // 10-2. A divider of two equal resistors moves by half the change of their ratio.
+    { const out = ppm => (4.096 / (1 + 1 / (1 + ppm * 1e-6)) - 2.048) / 62.5e-6; close(out(20000), 328, 4, '10-2 thick film'); close(out(500), 8.2, 0.05, '10-2 thin film'); close(1 / out(1) / 100, 0.61, 0.01, '10-2 tracking'); close(out(2000), 33, 0.3, '10-2 separate parts'); shows('10', '02', '20.5 mV = 328 LSB', '0.512 mV = 8.2 LSB', 'would need 0.6 ppm/°C of tracking'); gone('10', '02', '655 LSB', 'you cannot buy that'); }
+    // 17-17. A SAR ADC with badly matched capacitors loses codes, but its code never falls. A DAC with the same parts does step back.
+    { let seed = 7; const random = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff - 0.5, bits = [32, 16, 8, 4, 2, 1]; let back = 0, missing = 0, dac = 0;
+      for (let n = 0; n < 200; n++) { const w = bits.map(b => b * (1 + 0.3 * random())), codes = []; for (let v = 0; v < 64; v += 1 / 16) { let sum = 0, code = 0; bits.forEach((b, k) => { if (v >= sum + w[k]) { sum += w[k]; code += b; } }); codes.push(code); }
+        if (codes.some((c, k) => k && c < codes[k - 1])) back++; if (new Set(codes).size < 60) missing++; const levels = Array.from({ length: 64 }, (_, c) => bits.reduce((s, b, k) => s + (c & b ? w[k] : 0), 0)); if (levels.some((x, k) => k && x < levels[k - 1])) dac++; }
+      assert.equal(back, 0, '17-17 SAR model'); assert(missing > 50 && dac > 50, '17-17: ' + missing + ' and ' + dac);
+      const p = page('17', '17'), mono = (type, level) => { change(p, 'arch-matching', level, 'change'); change(p, 'arch-type', type, 'change'); return text(p, 'arch-mono'); };
+      assert.deepEqual([mono('sar', 'excellent'), mono('sar', 'poor'), mono('r2r', 'poor'), mono('sigma-delta', 'poor')], ['Yes, and no code is missing', 'Yes, but codes can go missing', 'NOT GUARANTEED', 'Guaranteed']); says('17', '17', 'Badly matched capacitors make codes go missing instead.'); gone('17', '17', 'Depends on cap matching', 'for monotonicity\'', 'This is why all 24-bit'); }
+    // 9-7. What halving one source of jitter brings.
+    { const total = (...ps) => Math.hypot(...ps); close(total(1.5, 2, 0.5, 1, 0.8), 2.85, 0.005, '9-7'); close(total(1.5, 1, 0.5, 1, 0.8), 2.27, 0.005, '9-7 PLL'); close(total(1.5, 2, 0.25, 1, 0.8), 2.82, 0.005, '9-7 buffer'); says('09', '07', 'from 2.85 ps to 2.27 ps', 'lowers it to 2.82 ps'); }
+    // 5-14 names the pin without which the diodes do nothing. 5-9, 5-15, 13-13, 31-9 and 32-9 state their conditions.
+    shows('05', '14', 'The diodes only work if you connect the COM pin to the supply of the load.'); shows('05', '15', '3.9/(1 + 3.9) = 79.6%'); says('13', '13', 'A pack with lithium cells in series needs cell balancing'); says('31', '09', 'for a stated temperature'); says('32', '09', 'that comes at a random moment in only 5 / 20 = 25% of all cases');
 }
 console.log('PASS - loop compensation, CMRR, bias current, knee frequency, SRF, jitter, LM358 figures and corrected sources.');

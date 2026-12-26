@@ -142,6 +142,8 @@ check('text that is only a unit falls back to the start value', boxReads('bits',
 }
 
 // Every numeric box and every checked table row in the course takes its own answer, with and without the unit.
+// Questions that accept an answer more than 5% off, by lesson. The record can only go down.
+const wide = {}, loose = {}, { wide: WIDE, rows: LOOSE } = JSON.parse(fs.readFileSync('tools/fixtures/course-rules.json', 'utf8'));
 const lessons = fs.readdirSync('lessons').filter(d => fs.statSync('lessons/' + d).isDirectory())
     .flatMap(d => fs.readdirSync('lessons/' + d).filter(f => f.endsWith('.html')).map(f => `lessons/${d}/${f}`));
 const designBrief = fs.readFileSync('assets/design-brief.js', 'utf8');
@@ -174,6 +176,8 @@ for (const file of lessons) {
         if (typeof row.expected !== 'number') continue;
         boxes++;
         const unit = row.unit || '', limit = ExerciseWidget.toleranceFraction(row.expected, row.tolerance || 0.05);
+        // A whole number such as 3 bits or 8 taps needs an exact answer. There the limit in percent says nothing.
+        if (limit > 0.0501 && !(Number.isInteger(row.expected) && limit * Math.abs(row.expected) < 1)) { const id = +file.slice(15, 17) + '-' + +file.slice(25, 27); wide[id] = (wide[id] || 0) + 1; }
         for (const text of [`${row.expected}`, `${row.expected} ${unit}`, `${row.expected}${unit}`])
             check(`${file} ${row.id || ''}: "${text}"`, AD.checkAnswerText(text, unit, row.expected, limit).ok);
         if (row.expected) check(`${file} ${row.id || ''}: 0 is wrong`, !AD.checkAnswerText('0', unit, row.expected, limit).ok);
@@ -186,6 +190,7 @@ for (const file of lessons) {
         rows++;
         const want = view.context.window.DesignBriefWidget.parseValue(probe.expect);
         check(`${file} table row ${probe.id}: has a number`, Number.isFinite(want));
+        if (want && !(probe.tol <= 0.0501 * Math.abs(want))) { const id = +file.slice(15, 17) + '-' + +file.slice(25, 27); loose[id] = (loose[id] || 0) + 1; }
         // "38.7" joined to "1/V" would read as 38.71, so a unit that starts with a digit needs its space.
         const joined = /^\d/.test(probe.unit || '') ? '' : probe.unit || '';
         for (const text of [probe.expect, `${probe.expect} ${probe.unit || ''}`, `${probe.expect}${joined}`])
@@ -289,6 +294,16 @@ check('design list: a 0 on the list can be chosen', submit('0 pF', 'pF', ['0 pF'
 check('design list: nothing chosen is refused', submit('', 'kΩ', ['10 kΩ']).judged === 0 && /choose a value/.test(submit('', 'kΩ', ['10 kΩ']).text));
 
 // The checkpoints are not driven here: no lesson has a numeric one. Hold the two lines that matter.
+for (const id of new Set([...Object.keys(wide), ...Object.keys(WIDE)])) {
+    const n = wide[id] || 0, was = WIDE[id] || 0;
+    check(`lesson ${id}: ${n} questions accept an answer more than 5% off, ${was} on record. ${n > was ? 'Tighten the new one' : 'Write the lower number into tools/fixtures/course-rules.json'}`, n === was);
+}
+// The same for the rows of the lab tables.
+for (const id of new Set([...Object.keys(loose), ...Object.keys(LOOSE)])) {
+    const n = loose[id] || 0, was = LOOSE[id] || 0;
+    check(`lesson ${id}: ${n} rows of its lab table accept a reading more than 5% off, ${was} on record. ${n > was ? 'Tighten the new one' : 'Write the lower number into tools/fixtures/course-rules.json'}`, n === was);
+}
+if (process.argv.includes('--wide')) console.log(JSON.stringify({ wide, rows: loose }));
 const checkpoints = fs.readFileSync('assets/checkpoints.js', 'utf8');
 for (const line of ['AD.answerReadings(input.value, unit)', 'Math.min(...readings.map('])
     check(`assets/checkpoints.js keeps ${line}`, checkpoints.includes(line));

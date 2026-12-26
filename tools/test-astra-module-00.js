@@ -626,6 +626,11 @@ async function checkHome(live) {
                 await tap('Interviews'); await at('#study/interviews');
                 assert.equal(await p.locator('.emain .field').count(), interviews.length);
             }
+            // The address of the list opens the list, also from inside a topic.
+            await open('#study/interviews/protection'); await p.locator('.emain .case26').first().waitFor();
+            await p.evaluate(() => { location.hash = '#study/interviews'; });
+            await p.waitForFunction(n => document.querySelectorAll('.emain .field').length === n, interviews.length, {timeout: 5000}).catch(() => assert.fail('The address of the interview list does not open the list'));
+            await at('#study/interviews');
             await tap('Projects'); await at('#study/projects');
             await p.locator('.unitWrap summary').nth(1).click();
             await p.locator('.unitWrap details[open] .routebtn').first().click(); await at('#study/work/t1');

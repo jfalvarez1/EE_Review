@@ -343,7 +343,7 @@ attempt('15', () => {
         const label = new RegExp(`>${N}</text><text[^>]*>${size} kcmil, (\\d+)/7</text><text[^>]*>([\\d,]+) A<`); figures('15 sizes', pics['cd-sizes'], label, al, M.ampacity(M.CONDUCTORS[name]));
     }
     // What the size and the 26/7 mean. A circular mil is the area of a circle 0.001 in across.
-    figures('15 key to the sizes', pics['cd-sizes'], />1 kcmil \(1,000 circular mils\) = ([\d.]+) mm² of aluminum</, 1000 * Math.PI / 4 * 0.0254 ** 2); has('15 key to the sizes', pics['cd-sizes'], />26\/7 = 26 aluminum strands round 7 of steel</);
+    figures('15 key to the sizes', pics['cd-sizes'], />1 kcmil \(1,000 circular mils\) = ([\d.]+) mm² of aluminum</, 1000 * Math.PI / 4 * 0.0254 ** 2); has('15 key to the sizes', pics['cd-sizes'], />26\/7: 26 aluminum strands round 7 of steel</);
     has('15 full names', plain(pics['cd-families']), /Aluminum conductor, steel-reinforced\./, /all-aluminum conductor/i, /all-aluminum-alloy conductor/i, /Aluminum conductor, steel-supported\./, /Aluminum conductor, composite core/, /aluminum conductor, composite-reinforced/i, /new wire on the old structures/);
     equal('15 what each part of the conductor does', words(pics['cd-families']).filter(w => /^carries the/.test(w)), ['carries the tension', 'carries the current', 'carries the tension']);
     has('15 named in the pictures', pics['cd-bundles'], />spacer</); has('15 named in the pictures', cards(pics['cd-notes'])[1], />temperature</); has('15 named in the pictures', cards(pics['cd-field'])[0], /lines are the electric field/, /flat row 28 ft apart/, /an outer phase/);

@@ -1761,7 +1761,7 @@ const CURRICULUM = {
                 {
                     id: 16,
                     title: 'DNL, INL, and Missing Codes',
-                    description: 'Deep dive into differential and integral nonlinearity',
+                    description: 'Differential and integral nonlinearity, and how a code goes missing',
                     topics: ['DNL definition and measurement', 'INL as cumulative DNL', 'Histogram testing method', 'MSB sensitivity analysis']
                 },
                 {

@@ -41,7 +41,7 @@ two differ by more than 1 mV; the published runs differ by less than 0.1 mV.
 
 - The line model is one uniform, matched stripline with constant Dk and Df. It
   leaves out vias, connectors, packages, crosstalk, jitter and noise.
-- The equaliser lessons assume ideal feedback timing, flat noise up to the
+- The equalizer lessons assume ideal feedback timing, flat noise up to the
   symbol rate and no crosstalk. They compare tools; they do not sign off a link.
 - The loss-budget shares come from vendor articles and a PCI-SIG presentation.
   The PCIe specification was not read. The repeater noise level is made up.

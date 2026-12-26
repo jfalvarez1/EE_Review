@@ -234,12 +234,12 @@ if (!bars.length && !blind.length && listed.length > 400) {
 // ---------------------------------------------------------------------------
 const tints = html => [...html.matchAll(/<(?:div|section|aside|p)\b[^>]*\bstyle="([^"]*)"/g)].filter(([, style]) => {
     if (!/\bpadding\s*:/.test(style)) return false;
-    const c = /\bbackground(?:-color)?\s*:\s*rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*0?\.[0-3]\d*\s*\)/.exec(style);
-    if (!c) return false;
-    const rgb = c.slice(1).map(Number); return Math.max(...rgb) - Math.min(...rgb) > 60;
+    const c = /\bbackground(?:-color)?\s*:\s*rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*0?\.[0-3]\d*\s*\)/.exec(style), h = /\bbackground(?:-color)?\s*:\s*#([\da-f]{2})([\da-f]{2})([\da-f]{2})[0-5][\da-f]\b/i.exec(style);
+    if (!c && !h) return false;
+    const rgb = c ? c.slice(1).map(Number) : h.slice(1).map(x => parseInt(x, 16)); return Math.max(...rgb) - Math.min(...rgb) > 60;
 }).map(m => m[0]);
-const TINTED = ['<div style="background: rgba(52,211,153,0.1); padding: 15px;">', '<div class="a" style="padding:8px; background-color:rgba(251, 191, 36, .2)">'];
-const NEUTRAL = ['<div style="background: rgba(0,0,0,0.3); padding: 15px;">', '<div style="background: rgba(52,211,153,0.1); height: 4px;">', '<span style="background: rgba(52,211,153,0.1); padding: 2px;">', '<div style="padding: 15px;">'];
+const TINTED = ['<div style="background: rgba(52,211,153,0.1); padding: 15px;">', '<div class="a" style="padding:8px; background-color:rgba(251, 191, 36, .2)">', '<div style="background:#34d39922; padding: 8px">'];
+const NEUTRAL = ['<div style="background: rgba(0,0,0,0.3); padding: 15px;">', '<div style="background: rgba(52,211,153,0.1); height: 4px;">', '<span style="background: rgba(52,211,153,0.1); padding: 2px;">', '<div style="padding: 15px;">', '<div style="background:#34d399; padding: 8px">', '<div style="background:#1a1a2e33; padding: 8px">'];
 const colorBlind = TINTED.filter(x => !tints(x).length).concat(NEUTRAL.filter(x => tints(x).length));
 const lessonFiles = listed.filter(f => f.startsWith('lessons/'));
 const tinted = lessonFiles.map(f => [f, tints(fs.readFileSync(path.join(HOME, f), 'utf8')).length]).filter(([, n]) => n);
@@ -261,7 +261,11 @@ const shine = css => rulesOf(css).flatMap(([rule, body]) => [
 const SHINY = ['.a{animation:pulse 3s ease-in-out infinite}', '.a{text-shadow:0 0 6px red}', '.a{box-shadow:0 0 12px rgba(1, 2, 3, .4)}', '.a{box-shadow:0 1px 2px red,inset 0 0 14px rgba(1,2,3,.4)}'];
 const DULL = ['.a{animation:in .2s ease-out}', '.a{text-shadow:none}', '.a { text-shadow: none; }', '.a{box-shadow:0 0 0 1px red}', '.a{box-shadow:0 10px 30px rgba(0,0,0,.4)}', '.a{transition:color .2s}'];
 const dim = SHINY.filter(x => !shine(x).length).concat(DULL.filter(x => shine(x).length));
-const glows = [SHEET, ...OTHERS].flatMap(shine);
+// A lesson can also bring its own style, in a style element, in an attribute or from its script.
+const own = html => shine([...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map(m => m[1]).join('\n') + [...html.matchAll(/\bstyle=\\?["']([^"']*)/g)].map(m => '.style{' + m[1] + '}').join('\n') + [...html.matchAll(/\.style\.(boxShadow|textShadow|animation)\s*=\s*(["'`])(.*?)\2/g)].map(m => '.script{' + m[1].replace(/[A-Z]/g, c => '-' + c.toLowerCase()) + ':' + (m[3] || 'none') + '}').join('\n'));
+for (const x of ['<p style="box-shadow:0 0 24px #6ee7ff">', "e.style.boxShadow = '0 0 9px red'", '<style>.b{text-shadow:0 0 3px red}</style>']) if (!own(x).length) dim.push(x);
+for (const x of ['<p style="box-shadow:0 2px 4px #000">', "e.style.boxShadow = ''"]) if (own(x).length) dim.push(x);
+const glows = [SHEET, ...OTHERS].flatMap(shine).concat(lessonFiles.flatMap(f => own(fs.readFileSync(path.join(HOME, f), 'utf8')).map(what => f + ': ' + what)));
 if (!glows.length && !dim.length) ok.push('nothing glows or moves by itself');
 else findings.push({ id: 'GLOW OR MOVEMENT', detail: dim.length ? 'The search is wrong about: ' + dim.join(' | ') : glows.join(' | ') });
 
@@ -269,9 +273,9 @@ else findings.push({ id: 'GLOW OR MOVEMENT', detail: dim.length ? 'The search is
 // 9. No label that only says that something is important. The label names the
 //    subject, or there is none.
 // ---------------------------------------------------------------------------
-const stock = html => html.match(/>\s*(?:The )?(?:Key|Critical|Core|Main|Crucial|Important) (?:Insights?|Points?|Takeaways?|Observations?|Relationships?|Ideas?|Notes?)\s*:?\s*</gi) || [];
-const EMPTY = ['<strong>Key Insight:</strong>', '<h3>Key Takeaways</h3>', '<h4>The Critical Insight</h4>', '<div class="k">Key Point</div>'];
-const CLEAR = ['<h4>Three points on the load line</h4>', '<p>The key point is the pole.</p>', '<h4>Step 2: Calculate Key Points</h4>'];
+const stock = html => html.match(/>\s*(?:The )?(?:Key|Critical|Core|Main|Crucial|Important) (?:Insights?|Points?|Takeaways?|Observations?|Relationships?|Ideas?|Notes?)\s*:?\s*<|>\s*(?:Very )?(?:Important|Attention|Remember|Note|Critical|Crucial)(?: (?:this|that|well))?\s*[:!]+\s*</gi) || [];
+const EMPTY = ['<strong>Important:</strong>', '<b>Remember!</b>', '<strong>Key Insight:</strong>', '<h3>Key Takeaways</h3>', '<h4>The Critical Insight</h4>', '<div class="k">Key Point</div>', '<strong>Remember this:</strong>', '<b>Note:</b>'];
+const CLEAR = ['<th>Important</th>', '<p>Important: the pin is live.</p>', '<h4>Three points on the load line</h4>', '<p>The key point is the pole.</p>', '<h4>Step 2: Calculate Key Points</h4>'];
 const deaf = EMPTY.filter(x => !stock(x).length).concat(CLEAR.filter(x => stock(x).length));
 const labels = lessonFiles.map(f => [f, stock(fs.readFileSync(path.join(HOME, f), 'utf8'))]).filter(([, l]) => l.length);
 if (!labels.length && !deaf.length) ok.push('no label such as Key Insight in ' + lessonFiles.length + ' lessons');

@@ -44,6 +44,8 @@
 
 const fs = require('fs');
 const path = require('path');
+const assert = require('node:assert/strict');
+const { whole } = require('./script-sentences');
 
 const ROOT = path.dirname(__dirname);
 const LESSONS = path.join(ROOT, 'lessons');
@@ -760,15 +762,140 @@ function checkUnitArithmetic(text, sink, where) {
 }
 
 /* ==================================================================
+ * Whole sentences, also the ones inside the scripts
+ * ==================================================================
+ * The passes above never saw the solutions, hints and explanations of the
+ * exercises, because those live in scripts. They also gave up on "10k", on a
+ * result with a unit that its factors lack, and on most roots. Two planted
+ * mistakes in lesson 1-2 went through for these reasons.
+ *
+ * This pass reads every "a = b" of a sentence. Each side becomes plain
+ * numbers in base units. A side with a symbol in it is not arithmetic and is
+ * left alone. The first side starts at the first number of the calculation,
+ * the last one ends where the calculation ends. The result has to be the
+ * rounded value of the calculation. If one side leaves its units out, the two
+ * may differ by a power of ten.
+ */
+
+const FACTOR = Object.assign({ '': 1, '%': 0.01, ppm: 1e-6, ppb: 1e-9, dB: 1, '°C': 1, '°': Math.PI / 180, K: 1, k: 1e3, min: 60, h: 3600, minutes: 60, hours: 3600, days: 86400, Ah: 3600, mAh: 3.6, µAh: 3.6e-3, Wh: 3600, mWh: 3.6, kWh: 3.6e6, MWh: 3.6e9, LSB: 1, bits: 1, bit: 1, dBm: 1, dBu: 1, dBV: 1, VA: 1, kVA: 1e3, MVA: 1e6, var: 1, kvar: 1e3, Mvar: 1e6, MVAr: 1e6, ohms: 1 },
+    ...['V', 'A', 'W', 'Hz', 'F', 'H', 's', 'J', 'Ω', 'Ohm', 'ohm', 'S', 'C', 'm', 'T', 'N', 'b/s'].map(u => Object.fromEntries([['', 1], ...Object.entries(PREFIX)].map(([p, f]) => [p + u, f]))));
+const UNITS = Object.keys(FACTOR).filter(Boolean).sort((a, b) => b.length - a.length).map(u => u.replace('/', '\\/')).join('|');
+const ONE = '(' + UNITS + ')(²|³|⁻¹)?(?:\\/√?(' + UNITS + ')(²|³)?)?(?![A-Za-zΩµ²³_])';
+// A letter right behind a number is a symbol, as in 6.02N. Only k, % and ° stand without a space.
+const NUMBER = new RegExp('(\\d+(?:\\.\\d+)?(?:e[+-]?\\d+)?)(\\^\\([^()]*\\))?(?: |(?=[k%°]))' + ONE, 'g');
+const AFTER = new RegExp('\\) ?' + ONE, 'g');
+const raise = (unit, power) => Math.pow(FACTOR[unit || ''], power === '²' ? 2 : power === '³' ? 3 : power ? -1 : 1);
+const factor = (u, p, v, q) => (raise(u, p) / raise(v, q)).toExponential(9);
+const SUPER = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+
+/** One side of a sum as a number, or null if there is anything in it but numbers, units and signs. `bare` leaves the size of the units out. */
+function sideValue(raw, bare) {
+    const s = raw.trim(), size = bare ? () => '1' : factor;
+    if (!/\d/.test(s)) return null;
+    return evaluate(s
+        .replace(/([\de)])([⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+)/g, (a, b, p) => b + '^(' + [...p].map(c => c === '⁻' ? '-' : SUPER.indexOf(c)).join('') + ')')
+        .replace(/\^ ?(-?\d+(?:\.\d+)?)/g, '^($1)')
+        .replace(/(\d) ?× ?10\^\((-?\d+)\)/g, '$1e$2')
+        .replace(/\b(a?sin|a?cos|a?tan|arcsin|arccos|arctan) ?(\d+(?:\.\d+)?°?)(?!\d)/g, '$1($2)')
+        .replace(NUMBER, (a, n, power, ...u) => '(' + n + (power || '') + '*' + size(...u) + ')')
+        .replace(AFTER, (a, ...u) => ')*' + size(...u))
+        .replace(/√ ?(\d+(?:\.\d+)?(?:\^\([^()]*\))?)/g, 'sqrt($1)').replace(/√ ?\(/g, 'sqrt(')
+        .replace(/log₂ ?\(/g, 'log2(').replace(/log(?:₁₀|_?10)? ?\(/g, 'log10(')
+        .replace(/\b(ln|log) (\d+(?:\.\d+)?)/g, (a, f, n) => (f === 'ln' ? 'ln(' : 'log10(') + n + ')')
+        .replace(/∛ ?\(([^()]*)\)/g, '(($1)^(1/3))').replace(/∛ ?(\d+(?:\.\d+)?)/g, '($1^(1/3))').replace(/½/g, '(1/2)').replace(/π/g, '(pi)').replace(/×/g, '*').replace(/÷/g, '/'));
+}
+
+/** How far a printed number may be from the exact one: half of its last digit. Zeros at the end of a whole number may be rounded too. */
+function printed(raw, value) {
+    const m = /^-?(\d+)(\.\d+)?(?: ?× ?10(?:\^\S+|[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+))?(?: ?[^\d\s+*×÷(-]+)?$/.exec(raw.trim());
+    if (!m) return null;
+    const own = Math.abs(value / parseFloat(m[1] + (m[2] || ''))) || 1;
+    if (m[2]) return 0.5 * Math.pow(10, 1 - m[2].length) * own;
+    const zeros = /0*$/.exec(m[1])[0].length;
+    return Math.max(0.5 * own, Math.min(0.5 * Math.pow(10, zeros) * own, 0.015 * Math.abs(value)));
+}
+
+const SIGN = /[-+*/×÷±·^√∛∥(]\s*$/;
+function sentenceSums(text) {
+    const out = [];
+    const clean = text.replace(/(\d),(?=\d{3}(?!\d))/g, '$1').replace(/−|–(?= ?\d)/g, '-').replace(/μ/g, 'µ').replace(/(\d|\)|[A-Za-zΩ%]) x (?=[\d(])/g, '$1 × ').replace(/(\d) ?· ?(?=\d)/g, '$1 × ');
+    for (const part of clean.split(/[|¤;≈→:?!~<>≤≥]|,(?!\d)|\.(?!\d)|(?<!\d)\.(?=\s)/)) {
+        const sides = part.split('=');
+        if (sides.length < 2) continue;
+        const read = sides.map((raw, k) => {
+            if (k && k < sides.length - 1) return { raw, v: sideValue(raw) };
+            // The calculation is the longest readable end of the first side, or the longest readable start of the last one.
+            const words = (k ? raw.replace(/ \([\d.]+ ?[^\d\s()]{0,4}\)/, '') : raw).trim().split(/ +/);
+            for (let n = 0; n < words.length; n++) {
+                const s = (k ? words.slice(0, words.length - n) : words.slice(n)).join(' '), rest = k ? words.slice(words.length - n).join(' ') : words.slice(0, n).join(' ');
+                const v = sideValue(s);
+                if (v === null) continue;
+                if (k) return /^[-+*/×÷±·∥(^]/.test(rest) ? { raw, v: null } : { raw: s, v, unit: rest };
+                // An ordinary word at the start of a sentence is no name.
+                const lead = rest.replace(/(?:^| )(?:So|Then|Thus|Hence|Now|Here|Again|And|But|At|By|In|From|With|For|Its|That|This|It|Together|First|Next|Finally)$/, '');
+                // A symbol or a sign in front belongs to the calculation, and a lone number is part of a name or of a sentence.
+                return SIGN.test(lead) || /^\+/.test(s) || /(?:^| )(?:[A-Za-zΑ-ω]|\S*[A-Z_\d₀-₉Α-ω]\S*)$/.test(lead) || !/[-+*/×÷√]|ln|log/.test(s.replace(/^-/, '')) ? { raw, v: null } : { raw: s, v };
+            }
+            return { raw, v: null };
+        });
+        for (let k = 1; k < read.length; k++) {
+            const [a, b] = [read[k - 1], read[k]];
+            if (a.v === null || b.v === null) continue;
+            const db = s => /dB/.test(s.raw + (s.unit || '')), either = s => db(s) || /log/.test(s.raw);
+            if (db(b) && !either(a) || db(a) && !either(b)) continue;                  // "0.11 = -19 dB" is a conversion
+            const digits = (a.raw + ' ' + b.raw).match(/[\d.]+/g);
+            if (digits.every(d => /^[01]+$/.test(d))) continue; // binary numbers and logic
+            // Where one side has no units at all, the other one counts as it is printed.
+            const plain = s => !/[A-Za-zΩµ%°]/.test(s.raw.replace(/sqrt|ln|log|e\^/g, '')), faces = plain(a) !== plain(b) ? [sideValue(a.raw, true), sideValue(b.raw, true)] : null;
+            const off = (printed(a.raw, a.v) || 0) + (printed(b.raw, b.v) ?? 0.012 * Math.abs(b.v)) + 1e-5 * Math.abs(b.v);
+            const shift = a.v && b.v ? Math.round(Math.log10(Math.abs(a.v / b.v))) : 0;
+            const near = f => Math.abs(a.v / f - b.v) <= off * 1.0001 + (f === 1 ? 0 : 1e-9 * Math.abs(b.v));
+            const face = faces && Math.abs(faces[0] - faces[1]) <= off * Math.abs(faces[1] / b.v || 1) * 1.0001;
+            out.push({ expr: a.raw.trim() + ' = ' + b.raw.trim(), got: a.v, said: b.v, right: near(1) || face || near(Math.pow(10, shift)), shifted: !near(1) && !face && shift !== 0 });
+        }
+    }
+    return out;
+}
+
+const NAMED = { times: '×', divide: '÷', minus: '-', nbsp: ' ', thinsp: ' ', Omega: 'Ω', micro: 'µ', mu: 'µ', pi: 'π', deg: '°', middot: '·', sdot: '·', radic: '√', approx: '≈', asymp: '≈', ndash: '–', mdash: '¤', rarr: '→', le: '≤', ge: '≥', sup2: '²', sup3: '³', frac12: '½', amp: '&', plusmn: '±', lt: '<', gt: '>' };
+/** The text of a piece of HTML, with a bar where a paragraph or a cell ends. */
+const sentenceText = html => html
+    .replace(/\\\\\(|\\\\\)|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)/g, '¤')
+    .replace(/<sup[^>]*>\s*([^<]*?)\s*<\/sup>/gi, (a, p) => '^' + (/\d.*[^\d.]|\d ?[-+/×]/.test(p) ? '(' + p + ')' : p)).replace(/([A-DF-Za-df-zΩ])\^(?:(2|3)|(?:-|−|&minus;)1)(?!\d)/g, (a, u, p) => u + (p === '2' ? '²' : p === '3' ? '³' : '⁻¹')).replace(/<\/?(?:sub|strong|em|a|span|b|i|code|small)\b[^>]*>/gi, '').replace(/<[^>]+>/g, '|')
+    .replace(/&([A-Za-z]+\d*);/g, (a, n) => NAMED[n] ?? '¤').replace(/&#(\d+);/g, (a, n) => String.fromCodePoint(+n)).replace(/&#?\w+;/g, '¤').replace(/\\u([0-9a-fA-F]{4})/g, (a, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\n/g, '|').replace(/\\(['"])/g, '$1')
+    .replace(/(\d|\)|[A-Za-zΩ%²³]) ?\/ ?(?=[\d(√])/g, '$1 ÷ ').replace(/[\s\u00a0\u202f\u2009]+/g, ' ');
+
+function checkSentences(html, sink, where) {
+    const page = html.replace(/<style[\s\S]*?<\/style>|<!--[\s\S]*?-->|<script\b[\s\S]*?<\/script>/g, '|');
+    const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].flatMap(m => whole(m[1]));
+    for (const text of [page, ...scripts].map(sentenceText)) for (const s of sentenceSums(text)) {
+        sink.checked++; sink.sentences++;
+        if (s.shifted) (sink.shifted = sink.shifted || []).push(where + '  ' + s.expr);
+        if (!s.right) sink.findings.push({ where, expr: s.expr.slice(0, 120), got: s.got, said: s.said, errPct: Math.abs(s.got - s.said) / (Math.abs(s.said) || 1) * 100 });
+    }
+}
+
+// The pass checks itself first: right sums pass, wrong ones do not, and formulas are not read as sums.
+const verdicts = html => sentenceSums(sentenceText(html)).map(s => s.right);
+for (const good of ['so 10 &times; 0.1 = 1.0&nbsp;V.', 'V = 11 V &times; 10k/(10k + 90k) = 1.1 V', 'It takes 1/(2π × 3.162 µs) = 50.3 kHz.', '√(100 µH × 100 nF) = √(10⁻⁴ × 10⁻⁷) = √10⁻¹¹ = 3.16 µs', 'That is ½ × √4,096 × 1% = 0.32 LSB.', '2.5 V − 0.1 V = 2.4 V', 'and 20 log (50,000/50) = 60 dB', 'e<sup>−4.1</sup> × 1 = 1.7%', '800 steps need log₂(800) = 9.64 bits', '5 × ln 2 = 3.47 time constants', '48 ÷ 0.21 = 230', '20 log(1/0.3×10<sup>−6</sup>) = 130 dB', 'asin(1/3) = 19.5°', 'cos 60° × 2 = 1.000', '225 mAh ÷ 1.2 µA = 187,500 h', '1/0.0259 = 38.6 V<sup>−1</sup>', '0.15 × 0.10 = 0.015 m²', '10<sup>61/20</sup> × 1 = 1,122', '21.6 × 0.0625 = 1.35 V (7.3%)', '&#8731;(28 × 28 × 56) = &#8731;43,904 = 35.3 ft', '0.49 mOhm x 2 = 0.98 mOhm'])
+    assert(verdicts(good).length && verdicts(good).every(Boolean), 'the sentence pass refuses: ' + good);
+for (const bad of ['So 3 × 4 = 13.', 'It is done. Then 2 V + 3 V = 6 V.', 'so 10 &times; 0.1 = 1.6&nbsp;V.', 'V = 11 V &times; 10k/(10k + 90k) = 1.4 V', '√(100 µH × 100 nF) = 3.26 µs', '2.5 V − 0.1 V = 2.6 V', '12 V ÷ 4.7 kΩ = 2.65 mA', '64% × 2 MHz = 1.29 MHz', '48 ÷ 0.21 = 240'])
+    assert(verdicts(bad).includes(false), 'the sentence pass accepts: ' + bad);
+for (const none of ['β1 + β2 = 10,200', 'a gain of Vx × 2 = 7 V', 'FR-4 = 4.3', 'VT ln 10 = 25.9 mV', '10 MHz ± 200 Hz = 9.9998 MHz to 10.0002 MHz', '1 + 50k/RG = 3', '6.02N + 1.76 = 98.1', 's² + 8 s + 64 = 0', '1 × 150 µV/m = 43.5 dBµV/m', '1000 + 1110 + 1 = 1 0111'])
+    assert.equal(verdicts(none).length, 0, 'the sentence pass reads a formula as a sum: ' + none);
+
+/* ==================================================================
  * Run
  * ================================================================== */
 
-const sink = { checked: 0, findings: [], near: [] };
+const sink = { checked: 0, sentences: 0, findings: [], near: [] };
 const files = walk(LESSONS, []).sort();
 
 files.forEach(file => {
     const src = fs.readFileSync(file, 'utf8');
     const rel = path.relative(ROOT, file).replace(/\\/g, '/');
+
+    checkSentences(src.replace(/\r/g, ''), sink, rel);
 
     // Display math.
     (src.match(/\\\[([\s\S]*?)\\\]/g) || []).forEach(raw => {
@@ -809,6 +936,12 @@ files.forEach(file => {
     });
 });
 
+if (process.argv.includes('--shifted')) {
+    console.log('RIGHT ONLY UP TO A POWER OF TEN, because a unit is left out (' + (sink.shifted || []).length + ')\n');
+    (sink.shifted || []).forEach(line => console.log('  ' + line));
+    console.log('');
+}
+
 if (process.argv.includes('--near')) {
     console.log('INSIDE TOLERANCE, BUT ONLY JUST (' + sink.near.length + ')\n');
     sink.near.forEach(function (f) {
@@ -821,7 +954,7 @@ if (process.argv.includes('--near')) {
 }
 
 if (!sink.findings.length) {
-    console.log('PASS - ' + sink.checked + ' worked expressions check out.');
+    console.log('PASS - ' + sink.checked + ' worked expressions check out, ' + sink.sentences + ' of them read from whole sentences.');
     process.exit(0);
 }
 

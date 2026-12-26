@@ -576,7 +576,7 @@ if (pages['11']) {
         gone(p.html, /congestion \+ loss/, /ORDC does this/, /2,800 MW/, /2 h duration/, /around 10 a\.m\./);
     });
     run('27-11 queues', () => {
-        has(t, /1,855 active requests totalling 465,774 MW/, /30 November 2026/, /4\.7% of wind/, /344 large loads totalling 180,072 MW/);
+        has(t, /1,855 active requests totaling 465,774 MW/, /30 November 2026/, /4\.7% of wind/, /344 large loads totaling 180,072 MW/);
         assert(160098 + 155782 + 94431 + 50813 <= 465774, 'fuel split is larger than the queue');
         for (const mw of ['160,098', '155,782', '94,431', '50,813']) has(t, new RegExp(mw));
     });

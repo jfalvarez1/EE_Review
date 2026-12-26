@@ -3,7 +3,7 @@
 
     <div class="card">
         <h2>Converter Architecture & Monotonicity</h2>
-        <p>Different data converter architectures have fundamentally different monotonicity characteristics. Understanding these differences is crucial for selecting the right converter for your application.</p>
+        <p>Some converter architectures are monotonic by design. A DAC that adds binary-weighted parts is monotonic only if the parts match well enough.</p>
 
         <div class="kv">
             <div class="box">
@@ -12,7 +12,7 @@
             </div>
             <div class="box">
                 <div class="k">SAR</div>
-                <div class="v">Depends on cap matching</div>
+                <div class="v">Monotonic, but codes can go missing</div>
             </div>
             <div class="box">
                 <div class="k">R-2R Ladder</div>
@@ -21,8 +21,12 @@
         </div>
 
         <div class="notice">
-            Sigma-Delta converters achieve inherent monotonicity through oversampling and noise shaping, which averages out component mismatches. SAR and pipeline converters require careful component matching or digital calibration. R-2R ladder DACs are the most sensitive to resistor matching, especially at major carry transitions.
-            <br><br>
+            <ul>
+                <li><strong>Sigma-delta ADC.</strong> With a 1-bit DAC it has only two feedback levels, and two points always lie on a straight line. So no parts have to match, and the converter is monotonic by design.</li>
+                <li><strong>SAR ADC.</strong> It decides the largest bit first. At the first bit where two inputs differ, the higher one gets the 1. So apart from noise, a higher input never gives a lower code. Badly matched capacitors make codes go missing instead.</li>
+                <li><strong>Pipeline ADC.</strong> It can step backwards when the gain of a stage is wrong, so it needs matched parts or digital calibration.</li>
+                <li><strong>R-2R ladder DAC.</strong> It is the most sensitive to resistor matching, above all where many bits change at once, such as from 0111 to 1000.</li>
+            </ul>
             <em>Sources: <a href="https://ez.analog.com/data_converters/precision_adcs/f/q-a/564566/dnl-for-sigma-delta-adc" target="_blank">Analog Devices EngineerZone</a>, <a href="https://www.analog.com/en/resources/technical-articles/types-of-adcs-and-dacs.html" target="_blank">Analog Devices - Types of ADCs and DACs</a></em>
         </div>
     </div>
@@ -82,7 +86,7 @@
     </div>
 
     <div class="card">
-        <h3>Architecture Deep Dive</h3>
+        <h3>How four converters are built, and what limits each one</h3>
         <canvas id="arch-deep-dive-canvas" width="900" height="520"></canvas>
     </div>
 
@@ -130,7 +134,7 @@
                 <td>18-bit+</td>
                 <td>>262144</td>
                 <td><0.0004%</td>
-                <td>Sigma-delta only practical</td>
+                <td>Sigma-delta, or trimmed SAR and R-2R parts</td>
             </tr>
         </table>
 
@@ -144,7 +148,7 @@
                 <li>Digital decimation filter provides the resolution</li>
             </ul>
             <br>
-            This is why all 24-bit audio converters and precision measurement ADCs use sigma-delta architecture.
+            This is why most 24-bit audio converters and many precision measurement ADCs use a sigma-delta architecture.
             <br><br>
             <em>Sources: <a href="https://www.analog.com/en/resources/technical-articles/types-of-adcs-and-dacs.html" target="_blank">Analog Devices</a></em>
         </div>
@@ -222,7 +226,7 @@
             dnlPattern: 'periodic',
             baseError: 0.3,
             matchingSensitivity: 2048, // per % mismatch for 12-bit
-            risk: 'Capacitor mismatch at MSB transitions',
+            risk: 'Missing codes from capacitor mismatch at MSB transitions',
             mitigation: 'Self-calibration, layout matching'
         },
         'sigma-delta': {
@@ -291,7 +295,8 @@
         document.getElementById('arch-dnl').style.color = dnl < 0.5 ? 'var(--ok)' : dnl < 1 ? 'var(--warn)' : 'var(--bad)';
 
         const monoEl = document.getElementById('arch-mono');
-        monoEl.textContent = isMonotonic ? 'Guaranteed' : 'NOT GUARANTEED';
+        // A SAR ADC splits its range at every decision, so a mismatch removes codes and never reverses them.
+        monoEl.textContent = archType === 'sar' ? (isMonotonic ? 'Yes, and no code is missing' : 'Yes, but codes can go missing') : isMonotonic ? 'Guaranteed' : 'NOT GUARANTEED';
         monoEl.style.color = isMonotonic ? 'var(--ok)' : 'var(--bad)';
 
         document.getElementById('arch-risk').textContent = arch.risk;
@@ -775,7 +780,7 @@
         lessonKey: 'm17l17',
         items: [
             'Sigma-Delta ADCs are inherently monotonic (use 1-bit DAC)',
-            'SAR ADCs need good capacitor matching for monotonicity',
+            'SAR ADCs need good capacitor matching, or codes go missing',
             'R-2R DACs are most sensitive at major carry (midpoint)',
             'Segmented architectures use thermometer MSBs for guaranteed monotonicity',
             'Higher resolution requires exponentially better matching'
@@ -785,14 +790,14 @@
     new ExerciseWidget('exercise-container', {
         id: 'EX22-3',
         type: 'choice',
-        question: 'Which ADC architecture would you choose for a 16-bit precision measurement system where guaranteed monotonicity is critical?',
+        question: 'A slow sensor needs 16 bits. You do not want to rely on matched or calibrated parts. Which ADC architecture do you choose?',
         options: [
             { id: 'a', text: 'SAR ADC with self-calibration', correct: false },
             { id: 'b', text: 'Sigma-Delta ADC', correct: true },
             { id: 'c', text: 'Pipeline ADC with digital correction', correct: false },
             { id: 'd', text: 'Flash ADC', correct: false }
         ],
-        explanation: 'At 16-bit resolution, the component matching requirements (0.0015%) are impractical for any binary-weighted architecture. Sigma-Delta ADCs achieve this resolution through oversampling and noise shaping, with inherent monotonicity from the 1-bit internal DAC. SAR and pipeline can achieve 16-bit but require extensive calibration and may not guarantee monotonicity. Flash ADCs are impractical at 16-bit. Sources: Analog Devices, ERSA Electronics'
+        explanation: 'A sigma-delta ADC with a 1-bit DAC has only two feedback levels, so no parts have to match. It gets its resolution from oversampling and noise shaping, which suits a slow signal. For a DNL within 0.5 LSB at 16 bits, the largest capacitor of a SAR ADC has to match to 0.0015%, so it needs trimming or calibration. A pipeline ADC needs calibration too. A flash ADC would need 65,535 comparators.'
     });
 })();
 </script>

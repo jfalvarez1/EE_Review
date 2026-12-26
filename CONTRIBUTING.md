@@ -8,7 +8,7 @@ and its HTTP tests. There is no npm install step and no agent service at runtime
 
 | Responsibility | Source |
 | --- | --- |
-| Lesson catalogue, routing, navigation lifecycle | `assets/curriculum.js` |
+| Lesson list, routing, navigation lifecycle | `assets/curriculum.js` |
 | Authored lesson fragments and their interactive setup | `lessons/module-*/lesson-*.html` |
 | Numerical parsing, plotting and common learning API | `assets/ad-framework.js` |
 | Browser persistence and failure handling | `assets/course-storage.js` |
@@ -57,6 +57,9 @@ node tools/stamp-build.js
 node tools/audit.js
 python tools/test_serve.py
 ```
+
+[AGENTS.md](AGENTS.md) lists the standing rules for lessons, the check behind
+most of them and the points that a reader has to judge.
 
 The audit is a gate, not proof that every lesson is correct. Some diagram checks
 carry explicit legacy baselines. Inspect any changed diagrams at desktop and

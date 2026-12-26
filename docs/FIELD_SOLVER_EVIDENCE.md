@@ -83,7 +83,7 @@ but has no bridge in the model. The measured population state was not establishe
 
 The electric-field figure is a native 3 GHz dump at z = −0.075 mm. It displays
 20 log10(|E| / plane peak), clipped below −50 dB. HDF5 coordinates are already
-metres. Raw complex components are in `field-data.npz`. This is not calibrated
+meters. Raw complex components are in `field-data.npz`. This is not calibrated
 absolute field strength, a radiated-emissions result or a compliance assessment.
 
 ## Primary background

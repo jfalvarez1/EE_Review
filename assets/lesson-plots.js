@@ -631,7 +631,7 @@
             '10-1-scope-canvas':[['rgba(255,100,100,0.55)','Red arrow and dashed red line: trigger level']],
             '10-1-cursor-canvas':[['rgba(255,100,100,0.8)','X1 and X2: time cursors'],['rgba(100,200,255,0.8)','Y1 and Y2: voltage cursors']],
             '14-10-seq-canvas':[['#888888','Dashed gray: the next rail starts']],
-            '17-17-arch-canvas':[['rgba(251,113,133,0.5)','Dashed red: ±1 LSB, the limits for guaranteed monotonicity']],
+            '17-17-arch-canvas':[['rgba(251,113,133,0.5)','Dashed red: the limits of ±1 LSB']],
             '27-6-sw-canvas':[[gray,'Dashed gray: 60 Hz, the frequency before the trip']],
             '27-12-uri-canvas':[[gray,'Dashed gray: 60 Hz']],
             '27-14-mad-canvas':[[gray,'Dashed gray: straight down from the power line (yellow dot)']],
