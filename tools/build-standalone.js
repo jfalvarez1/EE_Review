@@ -125,6 +125,7 @@ assetBytes += inlineStylesheet('assets/study.css');
 [
     'assets/figure-quality.js',
     'assets/lesson-plots.js',
+    'assets/unit-spaces.js',
     'assets/course-storage.js',
     'assets/learning-data-ui.js',
     'assets/ad-framework.js',

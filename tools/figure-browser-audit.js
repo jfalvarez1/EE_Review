@@ -150,6 +150,21 @@ function inspect() {
         const over = box !== root && box.scrollWidth > box.clientWidth + 1, says = [...new Set([table,box,table.closest('.table-wrap') || table])].filter(e => /sideways/.test(getComputedStyle(e,'::before').content)).length;
         if (says !== Number(over)) problems.push([table.id || table.className || 'table', over ? 'no scroll hint' : 'needless scroll hint', box.clientWidth, box.scrollWidth]);
     }
+    // A value and its unit belong on one line. tools/test-unit-spaces.js looks for units that assets/unit-spaces.js does not know.
+    const value = /\d[ \t\r\n\u00a0]+(?=(?:[kMGTmµμunpf]?(?:V|A|Ω|[Oo]hms?|Hz|W|F|H|s|S|J|m|g|VA|VAR|Wh|Ah|bps|Bd|SPS|C|T|rad)|[A-Za-zµμΩ]+\/[A-Za-z√]+|°C|dB[a-zA-Z]*|ppm|mil|oz|LSBs?|bits?|pu|ft|KB|aF|UI|FIT|AWG|inch(?:es)?|lbs?|lm|lux|psi|pf)(?![A-Za-z0-9]))/g;
+    const words = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), range = document.createRange();
+    while (words.nextNode()) {
+        const node = words.currentNode;
+        if (!/\d\s/.test(node.data) || node.parentElement.closest('script,style,pre,code,textarea,option,svg,mjx-container') || !node.parentElement.getClientRects().length) continue;
+        // The page does not show the source of a formula, and MathJax sets its spaces.
+        const formulas = [...node.data.matchAll(/\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|\$\$[\s\S]*?\$\$/g)];
+        for (const m of node.data.matchAll(value)) {
+            if (formulas.some(f => m.index >= f.index && m.index < f.index + f[0].length)) continue;
+            const line = at => { range.setStart(node, at); range.setEnd(node, at + 1); return range.getBoundingClientRect(); };
+            const number = line(m.index), unit = line(m.index + m[0].length);
+            if (unit.top > number.top + number.height / 2) problems.push([node.data.slice(Math.max(0, m.index - 20), m.index + m[0].length + 8).replace(/\s+/g, ' '), 'split value']);
+        }
+    }
     // A box the reader types in must be on screen, not past the edge of a scrolling table.
     // It must also show its whole value, and a slider needs room to move.
     const ruler = document.createElement('canvas').getContext('2d');

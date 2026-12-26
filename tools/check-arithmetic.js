@@ -773,12 +773,12 @@ function checkUnitArithmetic(text, sink, where) {
  * numbers in base units. A side with a symbol in it is not arithmetic and is
  * left alone. The first side starts at the first number of the calculation,
  * the last one ends where the calculation ends. The result has to be the
- * rounded value of the calculation. If one side leaves its units out, the two
- * may differ by a power of ten.
+ * rounded value of the calculation. Only if one side leaves its units out may
+ * the two differ by a power of ten.
  */
 
-const FACTOR = Object.assign({ '': 1, '%': 0.01, ppm: 1e-6, ppb: 1e-9, dB: 1, '°C': 1, '°': Math.PI / 180, K: 1, k: 1e3, min: 60, h: 3600, minutes: 60, hours: 3600, days: 86400, Ah: 3600, mAh: 3.6, µAh: 3.6e-3, Wh: 3600, mWh: 3.6, kWh: 3.6e6, MWh: 3.6e9, LSB: 1, bits: 1, bit: 1, dBm: 1, dBu: 1, dBV: 1, VA: 1, kVA: 1e3, MVA: 1e6, var: 1, kvar: 1e3, Mvar: 1e6, MVAr: 1e6, ohms: 1 },
-    ...['V', 'A', 'W', 'Hz', 'F', 'H', 's', 'J', 'Ω', 'Ohm', 'ohm', 'S', 'C', 'm', 'T', 'N', 'b/s'].map(u => Object.fromEntries([['', 1], ...Object.entries(PREFIX)].map(([p, f]) => [p + u, f]))));
+const FACTOR = Object.assign({ '': 1, '%': 0.01, ppm: 1e-6, ppb: 1e-9, dB: 1, '°C': 1, '°': Math.PI / 180, K: 1, k: 1e3, min: 60, h: 3600, minutes: 60, hours: 3600, days: 86400, Ah: 3600, mAh: 3.6, µAh: 3.6e-3, Wh: 3600, mWh: 3.6, kWh: 3.6e6, MWh: 3.6e9, LSB: 1, bits: 1, bit: 1, dBm: 1, dBu: 1, dBV: 1, VA: 1, kVA: 1e3, MVA: 1e6, var: 1, kvar: 1e3, Mvar: 1e6, MVAr: 1e6, ohms: 1, volts: 1, amps: 1, watts: 1, watt: 1, microvolts: 1e-6, microfarads: 1e-6, million: 1e6 },
+    ...['V', 'A', 'W', 'Hz', 'F', 'H', 's', 'J', 'Ω', 'Ohm', 'ohm', 'S', 'C', 'm', 'T', 'N', 'b/s', 'rad'].map(u => Object.fromEntries([['', 1], ...Object.entries(PREFIX)].map(([p, f]) => [p + u, f]))));
 const UNITS = Object.keys(FACTOR).filter(Boolean).sort((a, b) => b.length - a.length).map(u => u.replace('/', '\\/')).join('|');
 const ONE = '(' + UNITS + ')(²|³|⁻¹)?(?:\\/√?(' + UNITS + ')(²|³)?)?(?![A-Za-zΩµ²³_])';
 // A letter right behind a number is a symbol, as in 6.02N. Only k, % and ° stand without a space.
@@ -818,7 +818,7 @@ function printed(raw, value) {
 const SIGN = /[-+*/×÷±·^√∛∥(]\s*$/;
 function sentenceSums(text) {
     const out = [];
-    const clean = text.replace(/(\d),(?=\d{3}(?!\d))/g, '$1').replace(/−|–(?= ?\d)/g, '-').replace(/μ/g, 'µ').replace(/(\d|\)|[A-Za-zΩ%]) x (?=[\d(])/g, '$1 × ').replace(/(\d) ?· ?(?=\d)/g, '$1 × ');
+    const clean = text.replace(/(\d),(?=\d{3}(?!\d))/g, '$1').replace(/−|–(?= ?\d)/g, '-').replace(/μ/g, 'µ').replace(/(\d|\)|[A-Za-zΩ%]) x (?=[\d(])/g, '$1 × ').replace(/(\d) ?· ?(?=\d)/g, '$1 × ').replace(/(\d [A-Za-zΩµ]+) per (?=(?:[nµm]?s|[µmc]?m)(?![A-Za-z²³]))/g, '$1/');
     for (const part of clean.split(/[|¤;≈→:?!~<>≤≥]|,(?!\d)|\.(?!\d)|(?<!\d)\.(?=\s)/)) {
         const sides = part.split('=');
         if (sides.length < 2) continue;
@@ -846,12 +846,12 @@ function sentenceSums(text) {
             const digits = (a.raw + ' ' + b.raw).match(/[\d.]+/g);
             if (digits.every(d => /^[01]+$/.test(d))) continue; // binary numbers and logic
             // Where one side has no units at all, the other one counts as it is printed.
-            const plain = s => !/[A-Za-zΩµ%°]/.test(s.raw.replace(/sqrt|ln|log|e\^/g, '')), faces = plain(a) !== plain(b) ? [sideValue(a.raw, true), sideValue(b.raw, true)] : null;
+            const plain = s => !/[A-Za-zΩµ%°]/.test(s.raw.replace(/sqrt|ln|log|e\^|\bpi\b/g, '')), faces = plain(a) !== plain(b) ? [sideValue(a.raw, true), sideValue(b.raw, true)] : null;
             const off = (printed(a.raw, a.v) || 0) + (printed(b.raw, b.v) ?? 0.012 * Math.abs(b.v)) + 1e-5 * Math.abs(b.v);
             const shift = a.v && b.v ? Math.round(Math.log10(Math.abs(a.v / b.v))) : 0;
             const near = f => Math.abs(a.v / f - b.v) <= off * 1.0001 + (f === 1 ? 0 : 1e-9 * Math.abs(b.v));
             const face = faces && Math.abs(faces[0] - faces[1]) <= off * Math.abs(faces[1] / b.v || 1) * 1.0001;
-            out.push({ expr: a.raw.trim() + ' = ' + b.raw.trim(), got: a.v, said: b.v, right: near(1) || face || near(Math.pow(10, shift)), shifted: !near(1) && !face && shift !== 0 });
+            out.push({ expr: a.raw.trim() + ' = ' + b.raw.trim(), got: a.v, said: b.v, right: near(1) || face || plain(a) !== plain(b) && near(Math.pow(10, shift)), shifted: !near(1) && !face && shift !== 0 });
         }
     }
     return out;
@@ -877,9 +877,9 @@ function checkSentences(html, sink, where) {
 
 // The pass checks itself first: right sums pass, wrong ones do not, and formulas are not read as sums.
 const verdicts = html => sentenceSums(sentenceText(html)).map(s => s.right);
-for (const good of ['so 10 &times; 0.1 = 1.0&nbsp;V.', 'V = 11 V &times; 10k/(10k + 90k) = 1.1 V', 'It takes 1/(2π × 3.162 µs) = 50.3 kHz.', '√(100 µH × 100 nF) = √(10⁻⁴ × 10⁻⁷) = √10⁻¹¹ = 3.16 µs', 'That is ½ × √4,096 × 1% = 0.32 LSB.', '2.5 V − 0.1 V = 2.4 V', 'and 20 log (50,000/50) = 60 dB', 'e<sup>−4.1</sup> × 1 = 1.7%', '800 steps need log₂(800) = 9.64 bits', '5 × ln 2 = 3.47 time constants', '48 ÷ 0.21 = 230', '20 log(1/0.3×10<sup>−6</sup>) = 130 dB', 'asin(1/3) = 19.5°', 'cos 60° × 2 = 1.000', '225 mAh ÷ 1.2 µA = 187,500 h', '1/0.0259 = 38.6 V<sup>−1</sup>', '0.15 × 0.10 = 0.015 m²', '10<sup>61/20</sup> × 1 = 1,122', '21.6 × 0.0625 = 1.35 V (7.3%)', '&#8731;(28 × 28 × 56) = &#8731;43,904 = 35.3 ft', '0.49 mOhm x 2 = 0.98 mOhm'])
+for (const good of ['so 10 &times; 0.1 = 1.0&nbsp;V.', 'It takes 100 µF × 3.3 V / 1 ms = 0.33 A.', 'Here that is 1.0 V ÷ 150 nH = 6.67 A per µs.', 'V = 11 V &times; 10k/(10k + 90k) = 1.1 V', 'It takes 1/(2π × 3.162 µs) = 50.3 kHz.', '√(100 µH × 100 nF) = √(10⁻⁴ × 10⁻⁷) = √10⁻¹¹ = 3.16 µs', 'That is ½ × √4,096 × 1% = 0.32 LSB.', '2.5 V − 0.1 V = 2.4 V', 'and 20 log (50,000/50) = 60 dB', 'e<sup>−4.1</sup> × 1 = 1.7%', '800 steps need log₂(800) = 9.64 bits', '5 × ln 2 = 3.47 time constants', '48 ÷ 0.21 = 230', '20 log(1/0.3×10<sup>−6</sup>) = 130 dB', 'asin(1/3) = 19.5°', 'cos 60° × 2 = 1.000', '225 mAh ÷ 1.2 µA = 187,500 h', '1/0.0259 = 38.6 V<sup>−1</sup>', '0.15 × 0.10 = 0.015 m²', '10<sup>61/20</sup> × 1 = 1,122', '21.6 × 0.0625 = 1.35 V (7.3%)', '&#8731;(28 × 28 × 56) = &#8731;43,904 = 35.3 ft', '0.49 mOhm x 2 = 0.98 mOhm'])
     assert(verdicts(good).length && verdicts(good).every(Boolean), 'the sentence pass refuses: ' + good);
-for (const bad of ['So 3 × 4 = 13.', 'Because 16.67² = 287, less is left.', 'If 2<sup>10</sup> = 1,042, it fits.', 'It is done. Then 2 V + 3 V = 6 V.', 'so 10 &times; 0.1 = 1.6&nbsp;V.', 'V = 11 V &times; 10k/(10k + 90k) = 1.4 V', '√(100 µH × 100 nF) = 3.26 µs', '2.5 V − 0.1 V = 2.6 V', '12 V ÷ 4.7 kΩ = 2.65 mA', '64% × 2 MHz = 1.29 MHz', '48 ÷ 0.21 = 240'])
+for (const bad of ['So 3 × 4 = 13.', 'So 3 × 4 = 120.', 'It is 3.3 V × 2 A = 66 watts.', 'It takes 100 µF × 3.3 V / 1 ms = 3.3 A.', 'Here that is 1.0 V ÷ 150 nH = 66.7 A per µs.', 'Because 16.67² = 287, less is left.', 'If 2<sup>10</sup> = 1,042, it fits.', 'It is done. Then 2 V + 3 V = 6 V.', 'so 10 &times; 0.1 = 1.6&nbsp;V.', 'V = 11 V &times; 10k/(10k + 90k) = 1.4 V', '√(100 µH × 100 nF) = 3.26 µs', '2.5 V − 0.1 V = 2.6 V', '12 V ÷ 4.7 kΩ = 2.65 mA', '64% × 2 MHz = 1.29 MHz', '48 ÷ 0.21 = 240'])
     assert(verdicts(bad).includes(false), 'the sentence pass accepts: ' + bad);
 for (const none of ['β1 + β2 = 10,200', 'a gain of Vx × 2 = 7 V', 'FR-4 = 4.3', 'VT ln 10 = 25.9 mV', '10 MHz ± 200 Hz = 9.9998 MHz to 10.0002 MHz', '1 + 50k/RG = 3', '6.02N + 1.76 = 98.1', 's² + 8 s + 64 = 0', '1 × 150 µV/m = 43.5 dBµV/m', '1000 + 1110 + 1 = 1 0111'])
     assert.equal(verdicts(none).length, 0, 'the sentence pass reads a formula as a sum: ' + none);

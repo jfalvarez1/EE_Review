@@ -15,7 +15,7 @@ class Layout {
         this.name=name; this.width=width; this.height=height; this.parts=[];
         this.parts.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="title desc">`,
             `<title id="title">${esc(title)}</title>`,
-            '<desc id="desc">Illustrative PCB placement, not to scale or a vendor pinout. Amber is supply, blue is ground, violet is the switch node, green is quiet sensing. Rings are vias. Rectangular component ends are solder pads.</desc>',
+            '<desc id="desc">Illustrative PCB placement, not to scale or a vendor pinout. Amber is supply, blue is ground, pink is the switch node, green is quiet sensing. Rings are vias. Rectangular component ends are solder pads.</desc>',
             `<rect width="${width}" height="${height}" fill="${C.bg}"/>`,
             '<g font-family="Arial, sans-serif">');
         this.text(24,35,title,22);
@@ -117,7 +117,7 @@ function section() {
     d.trace([[200,350],[230,350]],C.power,8); d.trace([[310,350],[340,350]],C.ground,8);
     d.passive(270,350,'Cdec',{vertical:false,labelY:389});
     d.text(31,185,'Top',15,C.muted); d.text(31,225,'GND',15,C.ground); d.text(31,285,'PWR',15,C.power);
-    d.text(31,334,'Bottom',13,C.muted);
+    d.text(27,334,'Bottom',15,C.muted);
     d.circle(200,280,7,C.power,C.pad); d.circle(340,220,7,C.ground,C.pad);
     d.text(371,251,'Clearance',15); d.text(371,270,'at other rail',15);
     return [d.name,d.finish('Example through-vias · layer depths are not scaled')];
@@ -141,45 +141,39 @@ function neck() {
 }
 
 function buck() {
-    const d=new Layout('buck-floorplan','Buck: Cin, Cout, load decoupling and quiet feedback',920,560);
-    d.rect(225,150,150,155,C.body,'#8ba5b8',8); d.text(300,223,'Buck IC',22,C.ink,'middle');
-    d.text(235,196,'VIN',16); d.text(235,276,'PGND',16); d.text(344,196,'SW',16);
-    d.trace([[55,190],[205,190]],C.power,14); d.pad(55,190,C.power); d.text(40,156,'VIN',18);
-    d.trace([[145,270],[205,270]],C.ground,14);
-    d.trace([[175,270],[175,300]],C.ground,10); d.via(175,300,C.ground);
-    d.passive(145,230,'Cin',{labelY:156});
-    d.pad(205,190,C.power,40,26); d.pad(205,270,C.ground,40,26);
-    d.trace([[395,190],[440,190]],C.sw,18); d.pad(395,190,C.sw,40,26);
-    d.rect(454,163,92,54,'#57565b',C.pad,6); d.text(500,197,'L1',22,C.ink,'middle');
-    d.pad(440,190,C.sw); d.pad(560,190,C.power);
-    d.trace([[560,190],[795,190]],C.power,18);
-    d.rect(815,150,80,155,C.body,'#8ba5b8',8); d.text(855,225,'Load',21,C.ink,'middle');
-    d.pad(795,190,C.power,40,26); d.pad(795,270,C.ground,40,26);
-    d.trace([[795,270],[795,300]],C.ground,10); d.via(795,300,C.ground);
-    for(const [x,name] of [[610,'Cout'],[745,'Clocal']]) {
-        d.passive(x,230,name,{labelY:156});
-        d.trace([[x,270],[x,300]],C.ground,10); d.via(x,300,C.ground);
-    }
-    d.text(631,124,'VOUT after L',19,C.power);
-    d.rect(110,172,110,116,'none',C.ink,8,'stroke-dasharray="6 4"');
-    d.arrow(180,190,'right'); d.arrow(185,270,'left');
-    d.text(46,345,'Compact input loop',18);
+    const d=new Layout('buck-floorplan','Buck: where each part goes',520,700);
+    d.rect(170,125,130,150,C.body,'#8ba5b8',8); d.text(235,206,'Buck IC',21,C.ink,'middle');
+    d.text(180,166,'VIN',17); d.text(180,246,'PGND',17); d.text(290,166,'SW',17,C.ink,'end');
+    d.trace([[45,160],[150,160]],C.power,14); d.pad(45,160,C.power); d.text(30,132,'VIN',19,C.power);
+    d.trace([[95,240],[150,240]],C.ground,14);
+    d.trace([[122,240],[122,274]],C.ground,10); d.via(122,274,C.ground);
+    d.passive(95,200,'Cin',{labelY:132});
+    d.pad(150,160,C.power,40,26); d.pad(150,240,C.ground,40,26);
+    d.trace([[320,160],[352,160]],C.sw,18); d.pad(320,160,C.sw,40,26);
+    d.rect(366,133,72,54,'#57565b',C.pad,6); d.text(402,167,'L1',22,C.ink,'middle');
+    d.trace([[452,160],[475,160],[475,520]],C.power,18);
+    d.pad(352,160,C.sw); d.pad(452,160,C.power); d.text(484,118,'VOUT',19,C.power,'end');
+    d.passive(412,250,'Cout',{vertical:false,colors:[C.ground,C.power],labelY:226});
+    d.trace([[452,250],[475,250]],C.power,14); d.trace([[340,250],[372,250]],C.ground,10); d.via(340,250,C.ground); d.pad(372,250,C.ground,26,30); d.pad(452,250,C.power,26,30);
+    d.rect(60,146,110,108,'none',C.ink,8,'stroke-dasharray="6 4"');
+    d.arrow(124,160,'right'); d.arrow(116,240,'left');
+    d.text(40,312,'Short input loop',18);
     // Divider beside FB, with a separate pickup after L. Cff bridges only Rtop.
-    d.trace([[650,190],[675,190],[675,380],[440,380]],C.sense,3);
-    d.circle(650,190,5,C.ink);
-    d.trace([[360,380],[300,380],[300,325]],C.sense,3); d.pad(300,325,C.sense,26,40);
-    d.text(260,332,'FB',17,C.sense);
-    d.trace([[300,380],[300,410]],C.sense,3); d.circle(300,380,4,C.sense);
-    d.passive(400,380,'Rtop',{vertical:false,colors:[C.sense,C.sense],labelY:349});
-    d.passive(300,440,'Rbot',{span:60,colors:[C.sense,C.ground],labelX:235,labelY:445});
-    d.trace([[300,470],[300,490]],C.ground,7); d.via(300,490,C.ground);
-    d.trace([[360,380],[360,440]],C.sense,3); d.trace([[440,380],[440,440]],C.sense,3);
-    d.passive(400,440,'Cff*',{vertical:false,colors:[C.sense,C.sense],labelY:485});
-    d.text(510,363,'Quiet VOUT pickup',18,C.sense);
-    d.text(474,446,'* Only if the controller specifies it',17,C.muted);
-    d.text(42,494,'Quiet return',17,C.ground);
-    d.text(42,516,'per data sheet',17,C.ground);
-    return [d.name,d.finish('Top-view concept · GND plane below · other required components omitted')];
+    d.trace([[355,370],[475,370]],C.sense,3); d.circle(475,370,5,C.ink);
+    d.trace([[235,295],[235,410]],C.sense,3); d.trace([[235,370],[275,370]],C.sense,3); d.pad(235,295,C.sense,26,40);
+    d.text(256,306,'FB',18,C.sense); d.circle(235,370,4,C.sense);
+    d.trace([[275,370],[275,430]],C.sense,3); d.trace([[355,370],[355,430]],C.sense,3);
+    d.passive(315,370,'Rtop',{vertical:false,colors:[C.sense,C.sense],labelY:345});
+    d.passive(315,430,'Cff*',{vertical:false,colors:[C.sense,C.sense],labelY:468});
+    d.passive(235,440,'Rbot',{span:60,colors:[C.sense,C.ground],labelX:190,labelY:447});
+    d.trace([[235,470],[235,500]],C.ground,7); d.via(235,500,C.ground);
+    d.text(410,350,'VOUT sense',17,C.sense,'middle');
+    d.rect(270,495,130,130,C.body,'#8ba5b8',8); d.text(335,567,'Load',21,C.ink,'middle');
+    d.trace([[420,520],[475,520]],C.power,14); d.trace([[420,600],[475,600]],C.ground,14);
+    d.passive(475,560,'Clocal',{labelX:429,labelY:566});
+    d.pad(420,520,C.power,40,26); d.pad(420,600,C.ground,40,26); d.trace([[448,600],[448,626]],C.ground,10); d.via(448,626,C.ground);
+    d.text(40,590,'* Only if the',17,C.muted); d.text(40,612,'data sheet of the',17,C.muted); d.text(40,634,'IC allows it',17,C.muted);
+    return [d.name,d.finish('Seen from above. A ground plane lies below.')];
 }
 
 function ldo() {

@@ -61,4 +61,12 @@ for (const [name, record] of Object.entries(manifest.cases)) {
         close(row[2], row[4] + row[10] - row[6] - row[8], 2e-11, name + ' loop reactance');
     }
 }
+// The table that compares the layouts in lesson 29-9 repeats these results.
+const page = fs.readFileSync(path.join(root, 'lessons/module-29/lesson-09.html'), 'utf8');
+const table = page.match(/<table id="placement-results">[\s\S]*?<\/table>/)[0].match(/<tr><td>[\s\S]*?<\/tr>/g).map(row => row.match(/<td>[^<]*/g).map(cell => cell.slice(4)));
+['short', 'detour', 'underside', 'neck', 'wide'].forEach((name, i) => {
+    const { z_at_10MHz_ohm: z, minimum_V: v } = manifest.cases[name];
+    assert.deepStrictEqual([table[i][0][0], table[i][1], table[i][2]], ['ABCDE'[i], (z * 1e3).toFixed(1) + ' mΩ', v.toFixed(4) + ' V'], '29-9 table, ' + name);
+});
+assert.strictEqual(table.length, 5);
 console.log('PASS - five placement datasets: hashes, field matrices, passive fits, AC circuit and load-pulse metrics');

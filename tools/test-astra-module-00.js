@@ -687,9 +687,22 @@ async function checkHome(live) {
             assert.equal(await arrow(), '#module-33/lesson-1');
             await p.evaluate(() => { location.hash = '#path'; }); await p.locator('.path-hero a[href="#module-1/lesson-1"]').waitFor();
             assert.equal(await arrow(), null, 'the learning path shows the arrow of the last lesson');
+            // The menu search. Titles hold 48 V with an unbreakable space, and a match in a closed module must come into sight.
+            const found = typed => p.evaluate(v => {
+                const box = document.getElementById('search-input'), shown = e => getComputedStyle(e).display !== 'none'; box.value = v; box.dispatchEvent(new Event('input'));
+                return [...document.querySelectorAll('.lesson-link')].filter(l => shown(l) && shown(l.parentElement) && shown(l.closest('.module-group'))).map(l => l.dataset.module + '-' + l.dataset.lesson);
+            }, typed);
+            const inSight = await found('');
+            for (const words of ['48 v', '15 kHz', '4-20 mA', '765 kV', 'mild hybrid']) {
+                const wanted = await p.evaluate(w => CURRICULUM.modules.flatMap(m => m.lessons.filter(l => l.title.toLowerCase().includes(w.toLowerCase())).map(l => m.id + '-' + l.id)), words);
+                assert(wanted.length, 'no title has ' + words); assert.deepEqual(await found('  ' + words), wanted, 'the search for ' + words);
+            }
+            assert.deepEqual(await found('no such words'), []); assert.deepEqual(await found(''), inSight, 'the menu is not as it was before the search');
+            // A number that a script writes later joins the unit that waits behind its tag.
+            assert.equal(await p.evaluate(async () => { const box = document.createElement('p'); box.innerHTML = '<span></span> Ω'; document.body.append(box); await new Promise(r => setTimeout(r, 30)); box.firstChild.textContent = '50'; await new Promise(r => setTimeout(r, 30)); const says = box.textContent; box.remove(); return says; }), '50\u00a0Ω');
             assert.deepEqual(errors, []);
             await p.close();
-            console.log(width, 'px passed first visit, saved lesson, resume, history, FE, home, deep links, menu lists, Back and the seven questions');
+            console.log(width, 'px passed first visit, saved lesson, resume, history, FE, home, deep links, menu lists, Back, the seven questions and the menu search');
         }
     } finally {
         await browser.close();

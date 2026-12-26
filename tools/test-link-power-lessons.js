@@ -171,7 +171,7 @@ assert(Math.abs(M.lineLoss(5e9, FR4).rough * 300 / 25.4 - 5) < 0.5, '29-03: copp
     figures(t, /100 \/ 400 = ([\d.]+), or -([\d.]+) dB/, slow, -dB(slow)); figures(t, /265 \/ 290 = ([\d.]+), or -([\d.]+) dB/, fast, -dB(fast));
     figures(t, /The difference, ([\d.]+) dB, is the peaking/, dB(fast / slow));
     figures(t, /π·R1·C1\) = ([\d.]+) GHz, and stops at the pole, .*? = ([\d.]+) GHz/, 1 / (2 * Math.PI * rc.r1 * rc.c1) / 1e9, 1 / (2 * Math.PI * rc.r1 * rc.r2 / (rc.r1 + rc.r2) * (rc.c1 + rc.c2)) / 1e9);
-    figures(html, /rises from ([\d.]+) to ([\d.]+), and together/, slow, fast);
+    figures(html, /rises from −([\d.]+) to −([\d.]+) decibels, and together/, -dB(slow), -dB(fast));
     figures(t, /RS = 300 Ω that is ([\d.]+), or ([\d.]+) dB/, 1 + 0.020 * 300 / 2, dB(1 + 0.020 * 300 / 2));
     const ohms = name => { const m = [...html.matchAll(new RegExp(`label: '${name}', value: '(\\d+) Ω'`, 'g'))]; assert.strictEqual(m.length, 1, '30-04 drawing: ' + name); return Number(m[0][1]); };
     const rd = ohms('RD1'), full = 0.020 * rd;
@@ -284,7 +284,7 @@ for (const n of [4, 5]) assert(read(`module-30/lesson-0${n}`).includes(`lessonKe
     const sorted = many('sorted').outside; assert(sorted > 0.22 && sorted < 0.28, `11-15 lab: about a quarter, got ${sorted}`);
     figures(t, /0\.4 \+ 1\.53 = ([\d.]+)%, not √\(0\.4² \+ 1\.53²\) = ([\d.]+)%/, 0.4 + x.rss * 100, Math.hypot(0.4, x.rss * 100));
     const mc = require('../docs/data/link-power/manifest.json').runs['tolerance-mc'];
-    figures(t, /ran from ([\d.]+) to ([\d.]+) V, and ([\d.]+)% were outside/, mc.min_V, mc.max_V, mc.fraction_outside_rss * 100);
+    figures(t, /lie between ([\d.]+) and ([\d.]+) V, and ([\d.]+)% of them are outside/, mc.min_V, mc.max_V, mc.fraction_outside_rss * 100);
     // The gap between 10.1% and 8.6% must be within what 1,001 draws allow.
     assert(Math.abs(mc.fraction_outside_rss - flat.outside) < 2.6 * Math.sqrt(0.086 * 0.914 / 1001), '11-15: the two Monte Carlo results disagree');
     figures(html, /0\.5 × √2 = ([\d.]+)%/, 0.5 * Math.SQRT2);

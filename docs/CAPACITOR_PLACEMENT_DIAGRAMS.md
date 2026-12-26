@@ -42,9 +42,9 @@ deterministic output does not establish electrical or visual correctness.
 
 Render the SVGs and their lesson embeds at desktop and phone widths. Inspect
 text bounds, label overlaps, pad-to-copper continuity, current-arrow direction,
-plane clearances and component terminals. The wide buck view scrolls within a
-keyboard-focusable region on phones; every figure has a full-size link and an
-independent text explanation. Test page overflow as well as the image itself.
+plane clearances and component terminals. Every view is 520 units wide with
+letters of at least 14 units, so they are still 9 pixels high in a phone column of
+340 pixels. The lesson text explains every figure. Test page overflow as well as the image itself.
 
 ## Source grounding
 

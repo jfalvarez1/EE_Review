@@ -10,6 +10,7 @@ Run from the repository root:
 
 ```
 python -X utf8 tools/run-link-power-ltspice.py --exe PATH_TO_LTSPICE_EXE
+node tools/draw-result-charts.js
 node tools/test-link-power.js
 node tools/test-link-power-lessons.js
 uv run docs/examples/rail-3v3-budget.py
@@ -56,4 +57,4 @@ two differ by more than 1 mV; the published runs differ by less than 0.1 mV.
 - `docs/examples/link-*.cir`: circuits, including the runs with the finer time step
 - `docs/data/link-power/`: results, solver logs without local paths, and
   `manifest.json` with point counts and file hashes
-- `assets/figures/link-power/`: plots drawn from those results
+- `assets/figures/link-power/`: charts that `tools/draw-result-charts.js` draws from those results

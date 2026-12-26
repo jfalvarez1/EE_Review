@@ -233,7 +233,7 @@ async function verifyTraces() {
                         for(const v of [start,+e.min,(+e.min+ +e.max)/2,+e.max,start]) {
                             states.push(await set(e,v));
                             if(name==='im-len') {
-                                const ps=document.getElementById('im-tpd').textContent.match(/(\d+) ps over/)[1];
+                                const ps=document.getElementById('im-tpd').textContent.match(/(\d+)\sps over/)[1];
                                 if(!c.getAttribute('aria-label').includes('Received · '+ps+' ps later')) errors.push('Delay mismatch');
                             }
                         }

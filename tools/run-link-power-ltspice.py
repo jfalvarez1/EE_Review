@@ -1,9 +1,10 @@
 """Reproduce the LTspice evidence for lessons 30-03, 30-04 and 11-15.
 
 Usage: python -X utf8 tools/run-link-power-ltspice.py --exe PATH_TO_LTSPICE
-Writes circuits to docs/examples, data to docs/data/link-power and plots to
-assets/figures/link-power. The power network is an illustrative lumped ladder,
-not a model of any product. tools/test-link-power.js checks the results.
+Writes circuits to docs/examples, data to docs/data/link-power and quick plots to
+_audit/ltspice-link-power. tools/draw-result-charts.js draws the pictures of the
+lessons. The power network is an illustrative lumped ladder, not a model of any
+product. tools/test-link-power.js checks the results.
 """
 import argparse
 import csv
@@ -78,11 +79,9 @@ def main():
     manifest = {'simulator': 'LTspice', 'model': 'illustrative lumped ladder; not a product or a measured board',
                 'parameters': P, 'target_ohm': TARGET, 'runs': {}}
 
+    # A quick look at the run. tools/draw-result-charts.js draws the pictures of the lessons from the CSV files.
     def save(fig, name):
         fig.tight_layout()
-        path = FIGURES / (name + '.svg')
-        fig.savefig(path, metadata={'Date': None})
-        path.write_text('\n'.join(x.rstrip() for x in path.read_text(encoding='utf-8').splitlines()) + '\n', encoding='utf-8')
         fig.savefig(SCRATCH / (name + '.png'), dpi=110)
         plt.close(fig)
 

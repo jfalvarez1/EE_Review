@@ -2,8 +2,8 @@
 
 The five lessons at Module 29, lessons 8–12 distinguish manufacturer measurements,
 published simulations, new LTspice runs, and analytical teaching calculations.
-The original experiments below are circuit simulations and calculations, not
-measurements of the user's PCB. The later [field-solver evidence](FIELD_SOLVER_EVIDENCE.md)
+The original experiments below are circuit simulations and calculations. No board
+was measured. The later [field-solver evidence](FIELD_SOLVER_EVIDENCE.md)
 adds a synthetic 2.5D board experiment with geometry, raw data and mesh checks.
 
 ## Local experiments
@@ -12,6 +12,7 @@ Run from the repository root:
 
 ```
 python -X utf8 tools/run-pdn-ltspice.py --exe PATH_TO_LTSPICE_EXE
+node tools/draw-result-charts.js
 node tools/test-pdn-layout.js
 ```
 
@@ -23,7 +24,7 @@ records the actual version from its solver log on every run.
 - `docs/data/pdn/*.csv`: exported complex AC data and transient waveforms.
 - `docs/data/pdn/*-log.txt`: solver logs with local workspace paths removed.
 - `docs/data/pdn/manifest.json`: point counts, circuit/raw hashes, agreement and convergence metrics.
-- `assets/figures/pdn/`: plots generated from those outputs or separately identified calculations.
+- `assets/figures/pdn/`: the charts of this study, drawn by `tools/draw-result-charts.js` from the CSV files. The plane capacitance and the charging current are calculated, and the stress values are Murata's. The folder also holds the LTspice screenshots and drawings of other lessons.
 - `_audit/ltspice-pdn/`: untracked raw solver outputs and PNG inspection copies.
 
 Five AC cases each use 1,001 points from 1 kHz to 100 MHz. Five transient cases
@@ -69,16 +70,11 @@ impedance error below 1e-9 and interpolated transient difference below 2 mV.
 The behavioral load uses an equivalent named function in the native drawing;
 adaptive timestep samples can differ from the expanded expression in the deck.
 
-All seven evidence plots include labeled points, callout boxes or shaded regions.
-Peak and minimum markers come from the simulated samples, not freehand estimates.
-Shading identifies viewing regions or the stated example comparison band; it is
-not a pass/fail mask or a device requirement. The plots are rendered from LTspice
-CSV exports with Matplotlib; analytical and reported manufacturer results remain
-explicitly identified as such. No experimental board measurement is implied.
-The expandable native LTspice views contain actual schematic and waveform
-window captures. Both drawings were opened and run in the GUI, and their saved
-plot configurations were visually checked. Native screenshots remain unchanged;
-the larger comparison figures carry the teaching overlays.
+A value beside a dot or in the key of a chart comes from the data. Calculated
+curves and the values that Murata reported are named as such in the lesson. None
+of the charts shows a measurement on a board. Lessons 29-8 and 29-10 link to screenshots of
+the schematic and the plot in LTspice. Both drawings were opened and run in the
+GUI, and their saved plot settings were checked by eye.
 
 | Evidence | Source | What it supports / boundary |
 |---|---|---|

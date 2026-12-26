@@ -216,7 +216,7 @@
             const sweep=Array.from({length:1001},(_,i)=>{const f=1e3*1e5**(i/1000);return [f,...curves.map(c=>abs(c.z(f)))];});
             document.getElementById('pdn-peaks').textContent=curves.map((c,i)=>{
                 const z=Math.max(...sweep.filter(r=>r[0]>=1e5&&r[0]<=1e7).map(r=>r[i+1]));
-                return c.label+': peak '+(z*1000).toFixed(1)+' mΩ ('+(z<=v[4]/1000?'within':'above')+' target)';
+                return c.label+': highest '+(z*1000).toFixed(1)+' mΩ ('+(z<=v[4]/1000?'within':'above')+' target)';
             }).join(' · ');
             const csv='# Calculated isolated bank, not measured PCB data\n# retention='+v[0]+'%, ESR='+v[1]+' mOhm, mounted_L='+v[2]+' nH, shared_L='+v[3]+' nH\nfrequency_Hz,A_ohm,B_ohm,C_ohm\n'+sweep.map(r=>r.join(',')).join('\n');
             document.getElementById('pdn-csv').href='data:text/csv;charset=utf-8,'+encodeURIComponent(csv);

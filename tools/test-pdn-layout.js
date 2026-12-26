@@ -35,6 +35,12 @@ for(const [name,caps,shared] of [
     assert.strictEqual(rows.length,1001);
     for(const [f,re,im,mag] of rows){const z=p.bank(f,caps,.01,1e-9,shared);assert(Math.hypot(z.re-re,z.im-im)/mag<1e-9);}
 }
+// Lesson 29-8 says where bank B is highest between 100 kHz and 10 MHz. That is the left end of the band and no peak.
+{
+    const z=f=>p.abs(p.bank(f,[10e-6,1e-6,.1e-6],.01,1e-9,0)),most=Math.max(...Array.from({length:2001},(_,i)=>z(1e5*100**(i/2000))));
+    near(most,z(1e5));
+    assert(fs.readFileSync(path.join(root,'lessons/module-29/lesson-08.html'),'utf8').includes('finds for bank B is '+(most*1000).toFixed(1)+' mΩ at 100 kHz'),'29-8: highest impedance of bank B is '+most*1000);
+}
 for(const [name,record] of Object.entries(manifest.runs)){
     const deck=fs.readFileSync(path.join(root,'docs/examples/pdn-'+name+'.cir'),'utf8').replace(/\r\n/g,'\n');
     assert.strictEqual(crypto.createHash('sha256').update(deck).digest('hex'),record.deck_sha256,'Simulation deck changed without rerunning: '+name);

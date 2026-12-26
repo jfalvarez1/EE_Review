@@ -97,6 +97,7 @@ NumPy 2.4.6, SciPy 1.17.1 and Matplotlib 3.11.2. From the course root on Windows
 ```text
 python tools/run-placement-study.py --output C:\simulation-results\placement --fasthenry /path/to/fasthenry --ltspice C:\path\to\LTspice.exe
 python tools/plot-placement-study.py --input C:\simulation-results\placement
+node tools/draw-result-charts.js
 node tools/test-placement-evidence.js
 node tools/stamp-build.js
 node tools/audit.js
@@ -105,8 +106,10 @@ node tools/audit.js
 Use a new output directory for a new experiment. `--case short --mesh coarse`
 runs a pilot extraction; `--reuse-extraction` reuses matching converged geometry
 and reruns the circuit/model checks. Changing geometry requires new extraction.
-Inspect the plots before publishing. The native decks contain their copper
-subcircuit and run independently in LTspice; no custom component library is needed.
+`draw-result-charts.js` draws the layouts and the result charts of the lesson from
+the published geometry and CSV files. Inspect the plots before publishing. The
+native decks contain their copper subcircuit and run independently in LTspice. They
+need no component library.
 
 ## References and interpretation
 

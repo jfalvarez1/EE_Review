@@ -5,9 +5,17 @@ from lessons 9 and 10. External tools remain in their own forks. This repository
 contains only intentionally published inputs, results and figures.
 
 `docs/data/field-solvers/manifest.json` records versions, source links and SHA-256
-hashes for every published figure, CSV and archive. The figures are plots of
-actual local solver output, with teaching annotations added afterward. Neither
-study is a measurement of the user's board or a HyperLynx result.
+hashes for every published figure, CSV and archive. The figures show the output of
+the solvers. `node tools/draw-result-charts.js` draws them from the CSV files in the
+same folder, and the audit checks that they still match. Both studies are
+simulations made without HyperLynx. No board was measured for them.
+
+Four of the CSV files were made from files in the two archives, so that the script
+does not have to open them: `pi-board.csv` (pad and via positions),
+`pi-mesh-change.csv` (change of the impedance between the last two meshes),
+`si-energy-decay.csv` (energy in the three solver logs) and `electric-field-map.csv`
+(field at 3 GHz in whole decibels, with −60 for everything below). `electric-field-copper.csv` holds the outline of
+the top copper. It was read from the first version of the field picture.
 
 ## PI: controlled placement, mixed values and damping
 
@@ -82,9 +90,10 @@ but has no bridge in the model. The measured population state was not establishe
 “Short stub” describes the shorter physical trace, not a proven short termination.
 
 The electric-field figure is a native 3 GHz dump at z = −0.075 mm. It displays
-20 log10(|E| / plane peak), clipped below −50 dB. HDF5 coordinates are already
-meters. Raw complex components are in `field-data.npz`. This is not calibrated
-absolute field strength, a radiated-emissions result or a compliance assessment.
+20 log10(|E| / plane peak) in steps of 5 dB, with one color for everything below
+−45 dB. HDF5 coordinates are already meters. Raw complex components are in
+`field-data.npz`. This is not calibrated absolute field strength, a
+radiated-emissions result or a compliance assessment.
 
 ## Primary background
 

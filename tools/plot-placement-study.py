@@ -34,9 +34,7 @@ def read_csv(file):
 
 
 def save(fig,name,scratch):
-    fig.savefig(FIGURES/(name+'.svg'),metadata={'Date':None},bbox_inches='tight')
-    svg=FIGURES/(name+'.svg')
-    svg.write_text('\n'.join(line.rstrip() for line in svg.read_text(encoding='utf-8').splitlines())+'\n',encoding='utf-8',newline='\n')
+    # tools/draw-result-charts.js draws the pictures of the lesson. These plots are only for a look at the data.
     fig.savefig(scratch/(name+'.png'),dpi=130,bbox_inches='tight')
     plt.close(fig)
 

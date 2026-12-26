@@ -3512,17 +3512,25 @@ const Navigation = {
     bindSearch() {
         const input = document.getElementById('search-input');
         if (!input) return;
+        // A title holds 48 V with an unbreakable space, and a reader types an ordinary one.
+        const plain = text => text.toLowerCase().replace(/\s+/g, ' ').trim();
+        let open = null; // the modules that were open before the search
 
         input.addEventListener('input', () => {
-            const query = input.value.toLowerCase().trim();
+            const query = plain(input.value), groups = [...document.querySelectorAll('.module-group')];
+            if (query && !open) open = groups.filter(group => !group.classList.contains('collapsed'));
             document.querySelectorAll('.lesson-link').forEach(link => {
-                const title = link.querySelector('.lesson-title').textContent.toLowerCase();
+                const title = plain(link.querySelector('.lesson-title').textContent);
                 link.style.display = (!query || title.includes(query)) ? '' : 'none';
             });
-            document.querySelectorAll('.module-group').forEach(group => {
+            groups.forEach(group => {
                 const visibleLessons = group.querySelectorAll('.lesson-link:not([style*="display: none"])');
                 group.style.display = visibleLessons.length > 0 ? '' : 'none';
+                // A match in a closed module would stay out of sight. Afterwards the menu is as it was.
+                if (query) group.classList.toggle('collapsed', visibleLessons.length === 0);
+                else if (open) group.classList.toggle('collapsed', !open.includes(group) && !group.querySelector('.lesson-link.active'));
             });
+            if (!query) open = null;
         });
     },
 
@@ -4180,6 +4188,9 @@ const Router = {
                     setTimeout(() => window.SchematicNormalizer.run(content), 50);
                     setTimeout(() => window.SchematicNormalizer.run(content), 250);
                 }
+
+                // Lines must not move after the page has gone back to its old place.
+                if (window.UnitSpaces) window.UnitSpaces.run(content);
 
                 this.returnToPlace(content);
             }

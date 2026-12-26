@@ -116,11 +116,9 @@ def main():
         csv_write('pdn-'+name,['frequency_Hz','Zreal_ohm','Zimag_ohm','Zmag_ohm'],[(f,z.real,z.imag,abs(z)) for f,z in output])
         ac[name]=np.array([(f,abs(z)) for f,z in output])
 
+    # A quick look at the run. tools/draw-result-charts.js draws the pictures of the lessons from the CSV files.
     def save(fig,name):
         fig.tight_layout()
-        fig.savefig(FIGURES/(name+'.svg'),metadata={'Date':None})
-        svg=FIGURES/(name+'.svg')
-        svg.write_text('\n'.join(line.rstrip() for line in svg.read_text(encoding='utf-8').splitlines())+'\n',encoding='utf-8')
         fig.savefig(SCRATCH/(name+'.png'),dpi=120)
         plt.close(fig)
 
