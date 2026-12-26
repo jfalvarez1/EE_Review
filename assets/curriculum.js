@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 33 Modules, 511 Lessons, in teaching order, except module 33, which comes first.
+ * 33 Modules, 514 Lessons, in teaching order, except module 33, which comes first.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -3088,6 +3088,24 @@ const CURRICULUM = {
                     title: 'What does 20 dB mean?',
                     description: 'Turn decibels into ratios and back, add the stages of a chain, and tell a ratio from a level',
                     topics: ['Decibel', 'Voltage and power ratios', 'Adding gains', 'dBm, dBV and dBu']
+                },
+                {
+                    id: 20,
+                    title: 'Coils in DC circuits',
+                    description: 'How coil current rises and falls, the time constant L/R, and the voltage spike when a switch opens',
+                    topics: ['Inductance', 'RL time constant', 'Stored magnetic energy', 'Freewheeling diode']
+                },
+                {
+                    id: 21,
+                    title: 'Series and parallel RLC resonance',
+                    description: 'Resonant frequency, quality factor Q, bandwidth, voltages above the source, and damping',
+                    topics: ['Resonant frequency', 'Quality factor Q', 'Bandwidth', 'Damping']
+                },
+                {
+                    id: 22,
+                    title: 'The ideal transformer',
+                    description: 'Turns ratio, voltage and current ratios, reflected resistance, polarity dots, and what a real transformer adds',
+                    topics: ['Turns ratio', 'Reflected resistance', 'Dot convention', 'Real transformer model']
                 }
             ]
         },

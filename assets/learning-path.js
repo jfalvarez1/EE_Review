@@ -24,7 +24,9 @@
  * A step rests on the one before it. `rests` names another step, or null for none.
  *
  * The catalogue has been re-sequenced to match this, so the sidebar and this
- * file agree, except for First Circuits, which is module 33 and stage 1.
+ * file agree, with three exceptions. First Circuits is module 33 and stage 1.
+ * Stage 3 borrows seven lessons from module 31, because 1-3 is the first lesson
+ * that needs a capacitor. Active filters (2-3) wait until 3-3 has taught poles.
  * Modules used to be grouped purely by topic, which opened the
  * course on 35 lessons of BJT internals and left negative feedback until
  * module 25 - even though the golden rules were only true because of it.
@@ -114,12 +116,34 @@ const LEARNING_PATH = (() => {
             ]
         },
         {
+            id: 'time-and-frequency', semester: 1,
+            title: 'Capacitors, coils and sine waves',
+            blurb: 'The op-amp circuits that come next work with signals that change. This stage adds the ' +
+                   'parts and the math for them.',
+            steps: [
+                { ref: [31, 10], title: 'Node voltages and equivalent sources', rests: [33, 8],
+                  earns: 'How to solve a circuit with several sources and branches.' },
+                { ref: [31, 6], title: 'Differential equations and settling time',
+                  earns: 'What a capacitor does, and how long its voltage takes to settle.' },
+                { ref: [31, 20], title: 'Coils in DC circuits',
+                  earns: 'How the current in a coil rises, and why a relay needs a diode.' },
+                { ref: [31, 19], title: 'What does 20 dB mean?', rests: null,
+                  earns: 'How to turn a voltage or power ratio into decibels, and back.' },
+                { ref: [31, 2], title: 'Complex gain and phasors', rests: [31, 6],
+                  earns: 'One complex number for the size and the shift of a sine wave.' },
+                { ref: [31, 21], title: 'Series and parallel RLC resonance',
+                  earns: 'Resonant frequency, Q and damping. Active filters use all three.' },
+                { ref: [31, 22], title: 'The ideal transformer', rests: [31, 20],
+                  earns: 'How the turns set voltage, current and the resistance that the source sees.' }
+            ]
+        },
+        {
             id: 'using-the-ideal-opamp', semester: 1,
             title: 'Using the ideal op-amp',
             blurb: 'Get real work out of the abstraction while it is still simple. Everything ' +
                    'here is solvable with the golden rules alone.',
             steps: [
-                { ref: [1, 3], title: 'Integrator and differentiator',
+                { ref: [1, 3], title: 'Integrator and differentiator', rests: [1, 2],
                   earns: 'The golden rules applied to a capacitor: the same two rules now give ' +
                          'you calculus.' },
                 { ref: [2, 1], title: 'Transimpedance amplifier',
@@ -127,9 +151,7 @@ const LEARNING_PATH = (() => {
                          'amplifier types were worth naming.' },
                 { ref: [2, 2], title: 'Instrumentation amplifier',
                   earns: 'Difference amplification done properly, and the first circuit where ' +
-                         'resistor matching, not the op-amp, sets performance.' },
-                { ref: [2, 3], title: 'Active filters (Sallen-Key)',
-                  earns: 'A complete, useful block built entirely on the ideal model.' }
+                         'resistor matching, not the op-amp, sets performance.' }
             ]
         },
         {
@@ -151,7 +173,9 @@ const LEARNING_PATH = (() => {
                          'decade past crossover still costs 5.7 degrees of margin.' },
                 { ref: [1, 8], title: 'Stability and compensation',
                   earns: 'What you pay for loop gain: phase margin, and the ringing you get ' +
-                         'when you spend it all.' }
+                         'when you spend it all.' },
+                { ref: [2, 3], title: 'Active filters (Sallen-Key)', rests: [3, 3],
+                  earns: 'A filter from one op-amp, with Q and the resonant frequency set by resistors and capacitors.' }
             ]
         },
         {

@@ -489,13 +489,14 @@ async function checkHome(live) {
             const errors = [];
             p.on('pageerror', err => errors.push(err.message));
             p.setDefaultTimeout(12000);
-            if (!live) await p.route('**/*', route => {
+            const serve = route => {
                 const u = new URL(route.request().url());
                 const file = path.resolve(root, '.' + u.pathname);
                 if (u.origin !== 'http://localhost' || !file.startsWith(root + path.sep) ||
                     !fs.existsSync(file) || !fs.statSync(file).isFile()) return route.abort();
                 return route.fulfill({path: file});
-            });
+            };
+            if (!live) await p.route('**/*', serve);
             const open = async (hash = '') => {
                 await p.goto('about:blank');
                 await p.goto(base + hash, {waitUntil: 'domcontentloaded'});
@@ -553,6 +554,20 @@ async function checkHome(live) {
             await p.waitForFunction(() => location.hash === '#module-1/lesson-1', null, {timeout: 4000}).catch(() => assert.fail('The goal Learn a topic lost its lesson'));
             await open();
             await home();
+            // An answer in a lab is work too. A new visitor who gives one finds the lab on the home page.
+            const guest = await browser.newPage({viewport: {width, height: 900}});
+            guest.setDefaultTimeout(12000);
+            if (!live) await guest.route('**/*', serve);
+            await guest.goto(base);
+            await guest.locator('.arrival17 nav button').filter({hasText: 'Practice in a lab'}).click();
+            await guest.locator('button').filter({hasText: 'Oscilloscope lab'}).filter({visible: true}).first().click();
+            await guest.locator('[data-action^="scopeanswer"]').first().click();
+            const bench = new URL(guest.url()).hash;
+            await guest.locator('.home-link').click();
+            await guest.locator('.returning').waitFor({timeout: 4000}).catch(() => assert.fail('The home page forgets the answer in the lab'));
+            await guest.locator('[data-action="resume"]').click();
+            await guest.waitForFunction(h => location.hash === h, bench);
+            await guest.close();
             // Reproduce a returning reader whose last visit predates the goal chooser.
             await p.evaluate(() => {
                 CourseStorage.clear();

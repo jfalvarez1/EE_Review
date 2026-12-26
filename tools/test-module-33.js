@@ -391,7 +391,10 @@ const loaded=(V,r1,r2,rl)=>divide(V,r1,parallel(r2,rl)),behind=(V,rs,rl)=>V*rl/(
     }
     // What a step rests on is the step before it, unless it names another one.
     const rests=all.filter(s=>s.rests!==undefined).map(s=>name(s)+' '+(s.rests&&s.rests.join('-')));
-    assert.deepEqual(rests,['33-1 null','1-1 33-8']);
+    assert.deepEqual(rests,['33-1 null','1-1 33-8','31-10 33-8','31-19 null','31-2 31-6','31-22 31-20','1-3 1-2','2-3 3-3']);
+    // Nothing on the path may use a capacitor, a phasor or a pole before the lesson that teaches it.
+    const place=l=>{const i=all.findIndex(s=>name(s)===l);assert(i>=0,l+' is not on the path');return i;};
+    for(const [first,then] of [['1-2','31-10'],['31-6','31-20'],['31-6','31-2'],['31-19','31-21'],['31-2','31-21'],['31-21','2-3'],['31-22','1-3'],['3-3','2-3']])assert(place(first)<place(then),first+' has to come before '+then);
     for(const s of all)if(s.rests)assert(all.slice(0,s.position-1).some(t=>name(t)===s.rests.join('-')),name(s)+' rests on a step that does not come before it');
     for(const from of ['lessons/module-01/lesson-01.html','index.html'])assert(from==='index.html'?fs.readFileSync(from,'utf8').includes('It opens with seven questions'):fs.readFileSync(from,'utf8').includes('href="#module-33/lesson-0"'),from+' does not lead to the check page');
 }
