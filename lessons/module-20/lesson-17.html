@@ -1,0 +1,178 @@
+<div class="lesson-content" data-module="20" data-lesson="17">
+    <div class="card">
+        <h2>I2C: who holds the wire during each of the nine clocks?</h2>
+        <p>A temperature sensor shares two wires with five other chips. The microcontroller asks it for the temperature. This takes 45 clock pulses, and the controller and the sensor take turns on the data wire.</p>
+        <p>I2C stands for inter-integrated circuit. The sensor is a <strong>target</strong> and answers when it is called. The microcontroller is the <strong>controller</strong>. It starts every message and makes the clock.</p>
+        <h3>Nobody drives the wires high</h3>
+        <p>The two wires are the clock SCL and the data wire SDA. Every chip has a transistor that can connect SDA to ground. The controller has a second one for SCL. In this lesson no chip has a transistor to the supply. An output with only the transistor to ground is called <strong>open drain</strong>.</p>
+        <p>A resistor pulls each wire up to the supply voltage. So the wire is high as long as every chip lets go, and a single chip is enough to pull it low. <a href="#module-20/lesson-1">Lesson 20-1</a> shows how to choose the resistor.</p>
+        <div id="i2c-drain"></div>
+        <h3>START, STOP and the data between them</h3>
+        <p>During a byte, SDA changes only while SCL is low. While SCL is high, SDA stays steady and every chip can read it. Two moments break this rule on purpose:</p>
+        <ul>
+            <li>A <strong>START</strong> is a falling edge of SDA while SCL is high. All targets begin to listen.</li>
+            <li>A <strong>STOP</strong> is a rising edge of SDA while SCL is high. The bus is free again.</li>
+        </ul>
+        <div id="i2c-conditions"></div>
+        <h3>Eight bits and an answer</h3>
+        <p>Data travels in bytes, with the most significant bit first. After the eighth bit, the sender of the byte lets go of SDA. The controller makes a ninth clock pulse, and the other side can answer. A low level is an <strong>acknowledge</strong> (ACK). A high level is a <strong>not acknowledge</strong> (NACK).</p>
+        <div class="checkpoint" data-kind="predict" data-answer="b">
+            <p class="cp-q">The controller has just sent the first byte, which calls the sensor. On the ninth clock pulse SDA is low. Who pulls it low?</p>
+            <ol class="cp-options">
+                <li data-k="a">The controller, to end its byte
+                    <div class="cp-why">The controller has let go of SDA. If it pulled the wire low itself, it could not find out whether any chip is there.</div></li>
+                <li data-k="b">The sensor, to say that it is there
+                    <div class="cp-why">The receiver of a byte answers on the ninth pulse. Here the sensor has received its own address, and it pulls SDA low.</div></li>
+                <li data-k="c">The pull-up resistor of the SDA wire
+                    <div class="cp-why">The resistor leads to the supply voltage. It can only bring the wire up to a high level.</div></li>
+            </ol>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>The first byte calls one chip</h3>
+        <p>All targets read the first byte. Its upper seven bits are the <strong>address</strong> of one chip. The last bit is 0 when the controller will write and 1 when it will read.</p>
+        <p>The sensor in this lesson is a TMP102. Its address is 0x48, or 100 1000. With a 0 after it, the byte is 1001 0000 = 0x90. With a 1 it is 1001 0001 = 0x91. Some data sheets give the address with seven bits and others give the whole byte, so check which one your program expects.</p>
+        <p>Seven bits give 128 addresses. The 2 × 8 = 16 addresses that begin with 0000 or 1111 are reserved for special purposes, so 128 − 16 = 112 are left for ordinary chips.</p>
+        <h3>Watch a temperature reading</h3>
+        <p>Press Next and follow one bit at a time. The color of the SDA trace shows which chip pulls it low. The thin line marks the moments when every chip has let go and the resistor holds the wire high. This also happens in the middle of a byte, because a 1 is sent by letting go.</p>
+        <div id="i2c-player"></div>
+        <h3>The same reading in words</h3>
+        <p>The TMP102 keeps the temperature in a small memory called a <strong>register</strong>. Registers have numbers, and the temperature is in register 0.</p>
+        <ol>
+            <li>The controller sends START.</li>
+            <li>It sends 0x90 to call the sensor for writing. The sensor answers with ACK.</li>
+            <li>It sends 0x00, the number of the register. The sensor answers with ACK.</li>
+            <li>It sends START again. There is no STOP before it, so no other controller can step in.</li>
+            <li>It sends 0x91 to call the sensor for reading. The sensor answers with ACK.</li>
+            <li>Now the sensor sends 0x19, and the controller answers with ACK.</li>
+            <li>The sensor sends 0x00. The controller leaves SDA high. This NACK tells the sensor to stop.</li>
+            <li>The controller sends STOP.</li>
+        </ol>
+        <p>Five bytes with nine pulses each make 5 × 9 = 45 pulses. At a clock of 100 kHz they take 450 µs. The second START and the STOP add a little more.</p>
+        <p>Writing takes a single START. The controller sends 0x90, the register number and the new bytes, and the sensor answers each byte with ACK. Then the controller sends STOP.</p>
+    </div>
+
+    <div class="card">
+        <h3>From two bytes to a temperature</h3>
+        <p>The sensor sent 0x19 and 0x00. In the normal mode of the TMP102, the temperature is in the first twelve bits, which are 0x190. As a decimal number that is 1 × 256 + 9 × 16 + 0 = 400. One step of this sensor is 0.0625 °C, so the temperature is 400 × 0.0625 = 25 °C.</p>
+        <p>Below zero, the first of the twelve bits is 1. Then subtract 4096 before you multiply. The code 0xFFF is 4095. That gives 4095 − 4096 = −1 step, or −0.0625 °C. Computers store most negative whole numbers in this way, which is called two's complement.</p>
+        <h3>Missing chips, slow chips and a second controller</h3>
+        <h4>No answer</h4>
+        <p>Suppose the sensor is not connected. After which clock pulse does the message end, and what does the controller send next?</p>
+        <p><button type="button" class="bp-button" data-player="i2c-player" data-preset="Sensor missing">Remove the sensor</button></p>
+        <details><summary>Check your answer</summary><p>It ends after the ninth pulse. No chip pulls SDA low, so the controller reads a NACK. It sends STOP and reports an error to the program. A wrong address looks exactly the same. To try one, press "Read the temperature", open "Change the settings" and move the address slider.</p></details>
+        <h4>A target that needs time</h4>
+        <p>Some chips have a transistor on SCL too. Such a chip can hold the wire low while it prepares its answer. The controller lets go of SCL and waits until the wire is really high. This is called <strong>clock stretching</strong>. The TMP102 never does it, because it has no output on SCL.</p>
+        <p><button type="button" class="bp-button" data-player="i2c-player" data-preset="A slow target">Show a slow target</button></p>
+        <h4>Two controllers at the same time</h4>
+        <p>Two controllers on one bus may start at the same moment. Both send, and both also read SDA. As long as they send the same bits, neither can detect the other. Controller A calls address 0x48 and controller B calls 0x49. These numbers differ only in the last bit.</p>
+        <p>At that bit, controller B lets go of SDA to send a 1. It reads a 0, because controller A is pulling. So B stops and tries again later. This <strong>arbitration</strong> leaves the message of A undamaged.</p>
+        <p><button type="button" class="bp-button" data-player="i2c-player" data-preset="Two controllers start together">Start both controllers</button></p>
+    </div>
+
+    <div class="card">
+        <h3>Practice</h3>
+        <div id="study-20-17-p1"></div>
+        <div id="study-20-17-p2"></div>
+        <div id="study-20-17-p3"></div>
+        <h3>Mistakes people make</h3>
+        <ul>
+            <li>The library wants the seven-bit address 0x48 and gets 0x90. It shifts the number once more and calls the wrong chip.</li>
+            <li>The pull-up resistors are missing, or there are too many. Small boards often have their own pair. Several pairs in parallel make the resistance too small, and a chip can no longer pull the wire low enough.</li>
+            <li>The controller sends ACK after the last byte of a reading. The sensor then starts another byte and may hold SDA low, so that the controller cannot send STOP.</li>
+            <li>Two chips on the bus have the same address, so both answer at once. Many chips have an address pin for this case. On the TMP102 it chooses one of four addresses, 0x48 to 0x4B.</li>
+        </ul>
+        <h3>At the bench</h3>
+        <p>Record SCL and SDA with a logic analyzer that starts at START. If the first byte has no ACK on its ninth pulse, check the address, the supply of the chip and the wiring. A chip that is still busy may also leave out the ACK. If one of the wires stays low all the time, <a href="#module-20/lesson-10">Lesson 20-10</a> shows how to find the chip that holds it.</p>
+        <h3>Decode it yourself</h3>
+        <p>Another TMP102 is connected to this bus. The controller reads two bytes from it. It does not send a register number this time, because the sensor keeps the last one. The first high level of SCL belongs to START, and the last one belongs to STOP. Read SDA at the pulses between them.</p>
+        <div id="i2c-capture"></div>
+        <div id="study-20-17-d1"></div>
+        <div id="study-20-17-d2"></div>
+    </div>
+
+    <div class="card">
+        <h3>Further study</h3>
+        <p><a href="#module-20/lesson-7">Lesson 20-7</a> joins two I2C buses with different voltages. <a href="#module-20/lesson-11">Lesson 20-11</a> introduces I3C, the faster successor of I2C.</p>
+        <p>Sources: <a href="https://www.nxp.com/docs/en/user-guide/UM10204.pdf" target="_blank" rel="noopener">NXP UM10204 Rev. 7.0</a> (open drain p. 8, START, STOP and ACK pp. 9 and 10, arbitration p. 11, clock stretching and addresses p. 12, reserved addresses p. 16) and <a href="https://www.ti.com/lit/ds/symlink/tmp102.pdf" target="_blank" rel="noopener">TI TMP102 data sheet SBOS397I</a> (temperature codes p. 9, address and clock p. 11, registers pp. 16 and 17).</p>
+    </div>
+</div>
+
+<script>
+(function(){
+    const A = GridArt, K = A.INK;
+
+    // The ninth clock pulse: the controller has let go, the target pulls SDA low.
+    const drain = ComponentModels.diagram({
+        width: 300, height: 226, title: 'SDA wire with a pull-up resistor and one transistor to ground in each chip. Only the transistor of the target is on',
+        parts: [
+            { key: 'vcc', x: 150, y: 22, label: '3.3 V', labelPos: 'right' },
+            { key: 'resistor', x: 150, y: 62, rotate: 90, label: 'Rp', labelPos: 'right' },
+            { key: 'nmos', x: 65, y: 154, label: 'off', labelPos: 'right' },
+            { key: 'nmos', x: 205, y: 154, label: 'on', labelPos: 'right' },
+            { key: 'port', x: 25, y: 154, rotate: 180, label: '0', labelPos: 'top' },
+            { key: 'port', x: 165, y: 154, rotate: 180, label: '1', labelPos: 'top' },
+            { key: 'port', x: 270, y: 104, label: 'SDA', labelPos: 'top' },
+            { key: 'ground', x: 80, y: 199 }, { key: 'ground', x: 220, y: 199 }
+        ],
+        wires: [[[150, 32], [150, 37]], [[150, 87], [150, 104]], [[80, 104], [255, 104]], [[80, 104], [80, 119]], [[220, 104], [220, 119]]],
+        dots: [[150, 104], [220, 104]],
+        arrows: [{ x: 186, y: 104, dir: 'E' }],
+        texts: [{ x: 38, y: 204, text: 'Controller', size: 11.5 }, { x: 186, y: 204, text: 'Target', size: 11.5 }]
+    });
+    A.panels('i2c-drain', [{ title: 'One pull is enough', text: 'The 0 and the 1 at the gates switch the transistors off and on. The controller has let go and the target pulls. The arrow shows the current from the resistor through the transistor of the target. SDA is low.', svg: drain }], { min: 300 });
+
+    // START, one data bit and STOP on a common scale.
+    const w = (d, c) => A.path(d, { color: c, width: 2.4 });
+    const conditions = A.svg(320, 140, 'SCL and SDA at START, during one data bit and at STOP',
+        A.text(34, 52, 'SCL', { size: 11.5, anchor: 'end' }), A.text(34, 100, 'SDA', { size: 11.5, anchor: 'end' }),
+        A.text(86, 20, 'START', { size: 11.5 }), A.text(183, 20, 'one data bit', { size: 11.5 }), A.text(276, 20, 'STOP', { size: 11.5 }),
+        w('M44 36 H106 V60 H130', K.wire), w('M44 84 H76', K.wire), w('M76 108 H130', K.wire), A.line(76, 84, 76, 108, { color: K.warn, width: 3.2 }),
+        w('M142 60 H166 V36 H200 V60 H226', K.wire), w('M142 84 H148 L156 108 H210 L218 84 H226', K.wire), w('M142 108 H148 L156 84 H210 L218 108 H226', K.wire),
+        w('M238 60 H258 V36 H312', K.wire), w('M238 108 H286', K.wire), w('M286 84 H312', K.wire), A.line(286, 84, 286, 108, { color: K.warn, width: 3.2 }),
+        A.text(86, 130, 'SDA falls', { size: 10.5, color: K.warn }), A.text(183, 130, 'SDA is steady', { size: 10.5, color: K.soft }), A.text(276, 130, 'SDA rises', { size: 10.5, color: K.warn }));
+    A.panels('i2c-conditions', [{ title: 'Three patterns on two wires', text: 'The data bit is drawn with both possible levels.', svg: conditions }], { min: 300 });
+
+    BusPlayer.mount('i2c-player', { protocol: 'i2c', controls: ['address', 'tempC', 'present', 'stretch'], presets: ['Read the temperature', 'Sensor missing', 'A slow target', 'Two controllers start together'] });
+
+    const recording = BusPlayer.capture('i2c', { address: 0x49, sensor: 0x49, kind: 'read2', bytes: [0x1C, 0x80] }, { tick: 2.5, unit: 'µs', every: 20 });
+    A.panels('i2c-capture', recording.map((svg, i) => ({ title: ['First byte', 'Second byte', 'Third byte'][i], text: ['It begins with START.', 'The sensor is sending now.', 'It ends with STOP.'][i], svg })), { min: 290, cols: 3 });
+
+    new ExerciseWidget('study-20-17-p1', {
+        id: 'study-20-17-p1',
+        question: 'A controller sends an address byte and a register number. It sends START again and another address byte, and then reads 6 data bytes. SCL runs at 400 kHz. How many microseconds do all the clock pulses take?',
+        expected: 202.5, tolerance: 0.01, unit: 'µs',
+        hint: 'Count the bytes first. Every byte needs nine pulses.',
+        solution: '1 + 1 + 1 + 6 = 9 bytes, and 9 × 9 = 81 pulses. One pulse at 400 kHz lasts 2.5 µs. 81 × 2.5 = 202.5 µs. START and STOP add a little more.'
+    });
+    new ExerciseWidget('study-20-17-p2', {
+        id: 'study-20-17-p2',
+        question: 'A TMP102 sends the bytes 0xE7 and 0x00. Which temperature is that in °C?',
+        expected: -25, tolerance: 0.004, unit: '°C',
+        hint: 'Take the first twelve bits. Look at the first of them before you multiply.',
+        solution: 'The twelve bits are 0xE70 = 3696. The first bit is 1, so subtract 4096. 3696 − 4096 = −400 steps, and −400 × 0.0625 = −25 °C.'
+    });
+    new ExerciseWidget('study-20-17-p3', {
+        id: 'study-20-17-p3',
+        question: 'A data sheet says that the write address of a motion sensor is 0xD0. Your library wants the seven-bit address. Which decimal number do you give it?',
+        expected: 104, tolerance: 0.004, unit: '',
+        hint: 'The byte 0xD0 contains the read or write bit at its right end.',
+        solution: '0xD0 = 208. Removing the last bit divides the number by two. 208 / 2 = 104, or 0x68. The read address of the same chip is 0xD1.'
+    });
+    new ExerciseWidget('study-20-17-d1', {
+        id: 'study-20-17-d1',
+        question: 'Which seven-bit address does the controller call in the recording? Give it as a decimal number.',
+        expected: 73, tolerance: 0.005, unit: '',
+        hint: 'Skip the first high level of SCL, because it belongs to START. Write down SDA at the next eight. The eighth bit is not part of the address.',
+        solution: 'The first byte is 1001 0011. Without the last bit, 100 1001 remains. That is 64 + 8 + 1 = 73, or 0x49. The last bit is 1, so the controller will read.'
+    });
+    new ExerciseWidget('study-20-17-d2', {
+        id: 'study-20-17-d2',
+        question: 'Which temperature does the sensor report in the recording, in °C?',
+        expected: 28.5, tolerance: 0.002, unit: '°C',
+        hint: 'Leave out the ninth pulse of each byte. Then take the first twelve of the sixteen data bits.',
+        solution: 'The data bytes are 0001 1100 and 1000 0000, or 0x1C and 0x80. The first twelve bits are 0x1C8 = 456. 456 × 0.0625 = 28.5 °C.'
+    });
+})();
+</script>

@@ -1,0 +1,213 @@
+<div class="lesson-content" data-module="20" data-lesson="16">
+    <div class="card">
+        <h2>SPI: what happens on the four wires during one transfer?</h2>
+        <p>A microcontroller asks a flash memory chip for its maker, its type and its size. One command byte goes out, and three bytes come back.</p>
+        <p>SPI stands for serial peripheral interface. The microcontroller is the <strong>controller</strong>. It makes the clock and starts every transfer. The flash chip is the <strong>target</strong>. Older data sheets call them master and slave, and the names of two wires still come from these words.</p>
+        <h3>Four wires, one driver each</h3>
+        <ul>
+            <li><strong>CS</strong> (chip select) picks the target. The controller pulls it low for the whole transfer.</li>
+            <li><strong>SCK</strong> is the clock. It also comes from the controller.</li>
+            <li><strong>MOSI</strong> (master out, slave in) carries bits from the controller to the target.</li>
+            <li><strong>MISO</strong> (master in, slave out) carries bits from the target to the controller.</li>
+        </ul>
+        <div id="spi-wires"></div>
+        <p>Many data sheets use other names. The flash chip in this lesson calls its pins DI for data in and DO for data out. A slash in front of the name, as in /CS, or a bar above it means that the low level is the active one.</p>
+        <div class="checkpoint" data-kind="predict" data-answer="a">
+            <p class="cp-q">Each chip holds one byte in a register. The controller has 0x9F and the target has 0xEF. What does the register of the controller hold after eight clock pulses?</p>
+            <ol class="cp-options">
+                <li data-k="a">0xEF, the byte that the target had
+                    <div class="cp-why">Each pulse pushes one bit out on MOSI and takes one bit in from MISO. After eight pulses the two bytes have traded places.</div></li>
+                <li data-k="b">0x9F, the same byte as before
+                    <div class="cp-why">The register does not keep a copy. Every pulse moves its bits one cell further, and the bit at the end leaves on MOSI.</div></li>
+                <li data-k="c">0x00, because its bits are gone
+                    <div class="cp-why">Its own bits are gone, but the cells do not stay empty. For every bit that leaves on MOSI, one arrives from MISO at the other end.</div></li>
+            </ol>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Two shift registers form a ring</h3>
+        <p>Each chip has a shift register of eight cells, like the UART in <a href="#module-20/lesson-15">Lesson 20-15</a>. MOSI joins the end of one register to the start of the other, and MISO leads back. Every clock pulse moves all bits one cell further around this ring.</p>
+        <p>So SPI always sends and receives at the same time. To read a byte, the controller has to send one too. If the target does not need it, any value will do. This is a <strong>dummy byte</strong>.</p>
+        <p>Press Next and follow the bits. The most significant bit (MSB) goes first. The trace of MISO is drawn at half height while no chip drives it. The letter under each bit names the chip that drives the wire, C for the controller and T for the target.</p>
+        <div id="spi-player"></div>
+    </div>
+
+    <div class="card">
+        <h3>When does each chip read?</h3>
+        <p>Every clock pulse has a rising and a falling edge. On one of them, each chip puts its next bit on its wire. On the other, both chips read. Between the two, the level has half a clock period to settle.</p>
+        <p>Two settings decide which edge does what. The <strong>clock polarity</strong> (CPOL) is the level of SCK at rest. The <strong>clock phase</strong> (CPHA) says whether the chips read on the first edge or on the second one. Together they give four modes.</p>
+        <div class="table-scroll"><table>
+            <thead><tr><th>Mode</th><th>CPOL</th><th>CPHA</th><th>SCK at rest</th><th>Chips read on</th></tr></thead>
+            <tbody>
+                <tr><td>0</td><td>0</td><td>0</td><td>low</td><td>first edge, rising</td></tr>
+                <tr><td>1</td><td>0</td><td>1</td><td>low</td><td>second edge, falling</td></tr>
+                <tr><td>2</td><td>1</td><td>0</td><td>high</td><td>first edge, falling</td></tr>
+                <tr><td>3</td><td>1</td><td>1</td><td>high</td><td>second edge, rising</td></tr>
+            </tbody>
+        </table></div>
+        <div id="spi-modes"></div>
+        <p>Modes 0 and 3 both read on the rising edge. That is why many chips, including the flash chip and the ADC below, work with either of them.</p>
+        <h4>Set the wrong mode on purpose</h4>
+        <p>The target in the player works with modes 0 and 3. Type 0xAA as the byte from the target, so that MISO changes at every bit. Then set the controller to mode 1 and watch where the circles land on MISO. Find every mode in which 0xAA arrives.</p>
+        <p><button type="button" class="bp-button" data-player="spi-player" data-preset="One byte each way" data-settings>Open the settings</button></p>
+        <details><summary>Check your results</summary><p>In modes 1 and 2 the controller reads MISO on the same edge on which the target changes it. The result would then depend on nanoseconds, so the player shows no byte. In modes 0 and 3 the target's byte arrives. <a href="#module-20/lesson-8">Lesson 20-8</a> calculates how long a level has to be steady before and after the edge.</p></details>
+    </div>
+
+    <div class="card">
+        <h3>A real command: who made this flash chip?</h3>
+        <p>The W25Q32JV stores 4 megabytes, for example the program of a small computer. Like many flash chips, it answers the command 0x9F with its identity. Compare each step with the player.</p>
+        <p><button type="button" class="bp-button" data-player="spi-player" data-preset="Read the ID of a flash chip">Read the ID in the player</button></p>
+        <ol>
+            <li>CS goes low. The flash chip starts to listen.</li>
+            <li>Eight pulses carry the command 0x9F, or 1001 1111, on MOSI. The chip reads MOSI on each rising edge.</li>
+            <li>In mode 0, the chip starts to drive MISO on the falling edge of the eighth pulse.</li>
+            <li>Pulses 9 to 16 bring 0xEF, the code for the maker, Winbond.</li>
+            <li>Pulses 17 to 32 bring 0x40 and 0x16, the codes for the type and the size of the memory. Versions whose names end in IM or JM send 0x70 and 0x16.</li>
+            <li>CS goes high. The chip lets go of MISO, so that another target can use the wire.</li>
+        </ol>
+        <p>One command byte and three answer bytes make 4 × 8 = 32 pulses. During the last 24 pulses the controller sends dummy bytes. The player uses 0x00 for them.</p>
+        <h3>An ADC answers in the middle of a byte</h3>
+        <p>An analog-to-digital converter (ADC) turns a voltage into a number. The MCP3008 has eight inputs, called channels, and gives a number with ten bits. Its answer does not fit into one byte, and it starts in the middle of the second one.</p>
+        <div class="table-scroll"><table>
+            <thead><tr><th>Byte</th><th>On MOSI</th><th>On MISO</th></tr></thead>
+            <tbody>
+                <tr><td>First</td><td>0000 0001. The last bit is the start bit of the ADC.</td><td>Nothing yet</td></tr>
+                <tr><td>Second</td><td>1000 0000. The first four bits select channel 0, measured relative to ground.</td><td>Five bits without a meaning, a zero, then the two highest bits of the result</td></tr>
+                <tr><td>Third</td><td>Dummy byte</td><td>The other eight bits</td></tr>
+            </tbody>
+        </table></div>
+        <p>The program keeps only the last two bits of the second byte. In the preset "Read a voltage from an ADC" they are 10, which is 2. The third byte is 0x9B, which is 155. The result is 2 × 256 + 155 = 667.</p>
+        <p><button type="button" class="bp-button" data-player="spi-player" data-preset="Read a voltage from an ADC">Read the voltage in the player</button></p>
+        <p>The data sheet gives the code as 1024 times the input voltage, divided by the reference voltage. With a reference of 3.3 V, the input is 667 × 3.3 / 1024 = 2.15 V.</p>
+        <p>The ADC also limits the clock. SCK may reach 3.6 MHz with a supply of 5 V, but only 1.35 MHz with 2.7 V. A slow clock is a problem too. The ADC holds the voltage on a small capacitor that slowly loses its charge, so all bits have to be out within 1.2 ms.</p>
+    </div>
+
+    <div class="card">
+        <h3>Several targets, and no reply when one is missing</h3>
+        <p>Targets can share SCK, MOSI and MISO. Each one gets its own CS wire, and only one CS may be low at a time. If two are low, two outputs fight on MISO. <a href="#module-20/lesson-12">Lesson 20-12</a> shows what that looks like.</p>
+        <div id="spi-shared"></div>
+        <p>An SPI target does not confirm that it is there. If it is missing, the controller still makes its 32 pulses and reads whatever level MISO has. The result is often 0x00 or 0xFF three times. So let the firmware read the ID first and compare it with the value in the data sheet.</p>
+        <h4>Four data wires at once</h4>
+        <p>When a program runs directly from the flash chip, one bit per pulse is slow. In Quad SPI mode, the W25Q32JV turns four of its pins into data wires and moves four bits per pulse. At its highest clock of 133 MHz, which needs a supply of at least 3.0 V, that is 4 × 133 = 532 million bits per second while data flows. <a href="#module-29/lesson-5">Lesson 29-5</a> follows one of these wires across a real board.</p>
+    </div>
+
+    <div class="card">
+        <h3>A game controller is a shift register too</h3>
+        <p>The gamepad of the Nintendo Entertainment System (NES) has eight buttons and sends them over a single data wire. Inside is a 4021, a shift register with an input for each cell. Its three signal wires are LATCH, CLK and DATA.</p>
+        <ol>
+            <li>The console makes LATCH high for a moment. All eight buttons are copied into the register at once.</li>
+            <li>The first button, A, now shows on DATA.</li>
+            <li>Each rising edge of CLK moves the next button onto DATA. The order is A, B, Select, Start, Up, Down, Left, Right.</li>
+        </ol>
+        <p>A pressed button pulls its input low, so DATA is low for a pressed button. The console inverts the signal, and the program reads a 1.</p>
+        <div id="pad-player"></div>
+        <p>Hold down B and Left only. Before you step through, write down at which of the eight reads DATA is low.</p>
+        <details><summary>Check your answer</summary><p>DATA is low at reads 2 and 7, because B is the second button in the order and Left is the seventh.</p></details>
+        <p>Compare this with SPI. CLK is the clock, and DATA carries bits in one direction, like MISO. There is no MOSI, because the gamepad receives no data. LATCH marks the start, but it does not select a gamepad. The console sends the same LATCH to both gamepads and gives each one its own CLK.</p>
+        <h3>Practice</h3>
+        <div id="study-20-16-p1"></div>
+        <div id="study-20-16-p2"></div>
+        <div id="study-20-16-p3"></div>
+    </div>
+
+    <div class="card">
+        <h3>Mistakes people make</h3>
+        <ul>
+            <li>The clock mode is wrong. The first byte may still look right by luck.</li>
+            <li>CS stays low between two commands. The flash chip of this lesson accepts a new command only after CS has gone high and low again.</li>
+            <li>The program reads without sending. Without dummy bytes there is no clock, and the target cannot answer.</li>
+            <li>No chip is connected, and the program takes 0xFF for data.</li>
+        </ul>
+        <h3>At the bench</h3>
+        <p>Connect a logic analyzer to all four wires and start the recording at the falling edge of CS. In mode 0, read MOSI and MISO at the rising edges of SCK. If MISO shows only ones or only zeros, check CS, the supply of the target and the MISO wire before you look for a fault in the program.</p>
+        <h3>Decode it yourself</h3>
+        <p>A logic analyzer recorded one reading of the ADC from this lesson, in mode 0. The recording has three parts of eight pulses each. While no chip drives MISO, it shows a low level. Read MISO at each rising edge of SCK.</p>
+        <div id="spi-capture"></div>
+        <div id="study-20-16-d1"></div>
+        <div id="study-20-16-d2"></div>
+    </div>
+
+    <div class="card">
+        <h3>Further study</h3>
+        <p><a href="#module-20/lesson-2">Lesson 20-2</a> looks at the shape of the edges on fast SPI wires. <a href="#module-20/lesson-17">Lesson 20-17</a> shows a bus that needs only two wires for many chips.</p>
+        <p>Sources: <a href="https://www.winbond.com/resource-files/W25Q32JV%20RevI%2005042021%20Plus.pdf" target="_blank" rel="noopener">Winbond W25Q32JV data sheet, Revision I</a> (clock modes and edges p. 11, commands pp. 21, 22 and 49, Quad SPI p. 5, highest clock p. 63, all counted as pages of the file), <a href="https://ww1.microchip.com/downloads/en/DeviceDoc/21295d.pdf" target="_blank" rel="noopener">Microchip MCP3004/3008 data sheet DS21295D</a> (clock limits p. 4, output code p. 17, three bytes p. 21, slowest clock p. 22), <a href="https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-armbased-32bit-mcus-stmicroelectronics.pdf" target="_blank" rel="noopener">STMicroelectronics RM0090 Rev 23</a> (CPOL and CPHA pp. 872 and 873) and the NESdev Wiki (<a href="https://www.nesdev.org/wiki/Standard_controller" target="_blank" rel="noopener">Standard controller</a>, <a href="https://www.nesdev.org/wiki/Controller_reading" target="_blank" rel="noopener">Controller reading</a>).</p>
+    </div>
+</div>
+
+<script>
+(function(){
+    const A = GridArt, K = A.INK;
+    const chip = (x, y, w, h, name, color) => A.rect(x, y, w, h, { color, fill: K.fill, width: 1.8, r: 2 }) + A.text(x + w / 2, y + 17, name, { size: 11.5 });
+
+    // Controller and one target. Every arrow points from the driver to the listener.
+    const wires = A.svg(310, 156, 'Controller and target joined by CS, SCK and MOSI from left to right and by MISO from right to left',
+        chip(10, 12, 88, 132, 'Controller', K.wire), chip(212, 12, 88, 132, 'Target', K.violet),
+        [['CS', 1], ['SCK', 1], ['MOSI', 1], ['MISO', 0]].map(([n, out], i) => { const y = 52 + i * 26; return A.line(out ? 98 : 212, y, out ? 212 : 98, y, { color: out ? K.wire : K.violet, width: 2.2, arrow: 'end' }) + A.text(155, y - 6, n, { size: 11.5, color: out ? K.text : K.violet }); }).join(''));
+    A.panels('spi-wires', [{ title: 'Who drives which wire', text: 'Each arrow starts at the chip that drives the wire.', svg: wires }], { min: 300 });
+
+    BusPlayer.mount('spi-player', { protocol: 'spi', controls: ['out0', 'back0', 'mode', 'lsb'], presets: ['One byte each way', 'Read the ID of a flash chip', 'Read a voltage from an ADC'] });
+    BusPlayer.mount('pad-player', { protocol: 'shiftin', controls: ['pressed'] });
+
+    // SCK in the four modes. Circles mark the reading edge.
+    const P = 40, x0 = 92;
+    const modes = A.svg(310, 214, 'Clock signal in the four SPI modes with a circle on every reading edge',
+        [0, 1, 2, 3].map(m => {
+            const rest = m >> 1, second = m & 1, top = 24 + m * 46, y = v => top + (v ? 0 : 24);
+            let d = `M${x0 - 14} ${y(rest)}`;
+            const reads = [];
+            for (let k = 0; k < 4; k++) { const a = x0 + 8 + k * P, b = a + P / 2; d += ` H${a} V${y(1 - rest)} H${b} V${y(rest)}`; reads.push(second ? b : a); }
+            return A.text(12, top + 16, 'Mode ' + m, { size: 11.5, anchor: 'start' }) + A.path(d + ` H${x0 + 8 + 4 * P + 12}`, { color: K.wire, width: 2.2 }) + reads.map(x => A.circle(x, top + 12, 4.2, { fill: K.bg, color: K.warn, width: 2 })).join('') +
+                A.text(304, top + 16, m === 0 || m === 3 ? 'rising' : 'falling', { size: 10.5, color: K.soft, anchor: 'end', plain: true });
+        }).join(''),
+        A.text(155, 208, 'circle: both chips read here', { size: 10.5, color: K.warn }));
+    A.panels('spi-modes', [{ title: 'SCK in the four modes', text: 'Four pulses in each mode. The word on the right names the reading edge.', svg: modes }], { min: 300 });
+
+    // Three targets on shared wires, with one select wire each.
+    const shared = A.svg(310, 196, 'One controller and three targets. SCK, MOSI and MISO are shared, and each target has a CS wire of its own',
+        chip(10, 14, 76, 168, 'Controller', K.wire),
+        [0, 1, 2].map(i => { const y = 14 + i * 58; return chip(222, y, 78, 52, 'Target ' + (i + 1), K.violet) + A.line(86, y + 46, 222, y + 46, { color: i ? K.steel : K.ok, width: 2, arrow: 'end' }) + A.text(98, y + 41, 'CS' + (i + 1), { size: 11, color: i ? K.soft : K.ok, anchor: 'start' }) + A.line(168, y + 24, 222, y + 24, { color: K.wire, width: 4 }) + (i ? A.circle(168, y + 24, 3.6, { fill: K.wire }) : ''); }).join(''),
+        A.path('M86 38 H168 V154', { color: K.wire, width: 4 }),
+        A.text(154, 27, 'SCK, MOSI and MISO', { size: 10.5, color: K.wire, plain: true }));
+    A.panels('spi-shared', [{ title: 'Three targets, six wires', text: 'The thick line stands for the three shared wires. CS1 is low here, so only target 1 takes part.', svg: shared }], { min: 300 });
+
+    const recording = BusPlayer.capture('spi', { mode: 0, out: [0x01, 0x80, 0x00], back: ['zzzzzzzz', 'zzzzz001', 0x2C] }, { tick: 0.25, unit: 'µs', every: 2 });
+    A.panels('spi-capture', recording.map((svg, i) => ({ title: ['First eight pulses', 'Pulses 9 to 16', 'Pulses 17 to 24'][i], text: ['The controller sends the start bit.', 'It selects channel 0. The result begins near the end.', 'The rest of the result arrives.'][i], svg })), { min: 290, cols: 3 });
+
+    new ExerciseWidget('study-20-16-p1', {
+        id: 'study-20-16-p1',
+        question: 'To read 256 bytes, the controller sends one command byte and three address bytes. The 256 data bytes follow. SCK runs at 20 MHz. How many microseconds does the transfer take?',
+        expected: 104, tolerance: 0.01, unit: 'µs',
+        hint: 'Count all bytes that cross the wires. Each byte needs eight clock pulses.',
+        solution: '1 + 3 + 256 = 260 bytes. 260 × 8 = 2080 pulses. At 20 million pulses per second they take 2080 / 20 = 104 µs. The four extra bytes add less than 2% to the time.'
+    });
+    new ExerciseWidget('study-20-16-p2', {
+        id: 'study-20-16-p2',
+        question: 'The MCP3008 runs with a reference of 5 V and measures 1.2 V. Which code do you expect, rounded to a whole number?',
+        expected: 246, tolerance: 0.005, unit: '',
+        hint: 'The code is 1024 times the input voltage, divided by the reference voltage.',
+        solution: '1024 × 1.2 / 5 = 245.8, so the ADC returns 245 or 246. In the answer bytes, 246 is 0x00 and 0xF6.'
+    });
+    new ExerciseWidget('study-20-16-p3', {
+        id: 'study-20-16-p3',
+        question: 'Three 8-bit shift registers drive 24 LEDs. The output of one register feeds the input of the next. How many microseconds does it take to load all LEDs at a clock of 2 MHz?',
+        expected: 12, tolerance: 0.01, unit: 'µs',
+        hint: 'The bit for the last LED has to pass through every cell in front of it.',
+        solution: 'All three registers together have 3 × 8 = 24 cells, so 24 pulses fill them. 24 / 2 = 12 µs at 2 pulses per microsecond.'
+    });
+    new ExerciseWidget('study-20-16-d1', {
+        id: 'study-20-16-d1',
+        question: 'Which 10-bit code did the ADC send in the recording? Give it as a decimal number.',
+        expected: 300, tolerance: 0.003, unit: '',
+        hint: 'Take the last two bits of the second part and all eight bits of the third part.',
+        solution: 'The second part ends with 0, 0, 1. The first of these zeros comes before the result, so the two highest bits are 01. The third part reads 0010 1100, which is 44. The code is 1 × 256 + 44 = 300.'
+    });
+    new ExerciseWidget('study-20-16-d2', {
+        id: 'study-20-16-d2',
+        question: 'The reference of the ADC in the recording is 3.3 V. Which voltage did it measure?',
+        expected: 0.967, tolerance: 0.01, unit: 'V',
+        hint: 'Multiply the code by the reference voltage and divide by 1024.',
+        solution: '300 × 3.3 / 1024 = 0.967 V.'
+    });
+})();
+</script>

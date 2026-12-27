@@ -1,0 +1,195 @@
+<div class="lesson-content" data-module="20" data-lesson="15">
+    <div class="card">
+        <h2>UART: how does a byte cross a wire that has no clock?</h2>
+        <p>A GPS module sends the letters O and K to a microcontroller over one wire. No clock wire runs next to it. How does the receiver know where each bit starts?</p>
+        <p>You need the words bit, byte and hexadecimal from <a href="#module-20/lesson-14">Lesson 20-14</a>. <a href="#module-20/lesson-3">Lesson 20-3</a> covers the voltages on longer cables.</p>
+        <h3>One byte travels in a frame</h3>
+        <p>UART stands for universal asynchronous receiver/transmitter. Asynchronous means that the sender transmits no clock. Both ends agree on the speed before they start. This speed is the <strong>baud rate</strong>. On a UART wire, 9600 baud means 9600 bits per second.</p>
+        <p>While nobody sends, the wire is <strong>idle</strong> and stays high. For each byte, the sender adds one bit before it and one bit after it. The whole group is a <strong>frame</strong>.</p>
+        <ol>
+            <li>The <strong>start bit</strong> is always low. The step from high to low tells the receiver that a byte begins.</li>
+            <li>Eight <strong>data bits</strong> follow. The least significant bit (LSB) comes first. It is the rightmost digit of the binary number.</li>
+            <li>The <strong>stop bit</strong> is always high. It brings the wire back to the idle level, so that the next start bit makes a step again.</li>
+        </ol>
+        <div id="uart-frame"></div>
+        <p>One byte therefore takes 1 + 8 + 1 = 10 bit times. This setting is often written 8N1: eight data bits, no parity bit, one stop bit. Parity comes later in this lesson.</p>
+        <div class="checkpoint" data-kind="predict" data-answer="c">
+            <p class="cp-q">The sender transmits 0x4B, which is 0100 1011 in binary. Which levels follow the start bit on the wire?</p>
+            <ol class="cp-options">
+                <li data-k="a">0, 1, 0, 0, 1, 0, 1, 1
+                    <div class="cp-why">That is the order in which the number is written, with the most significant bit first. SPI and I2C usually send that way. A UART starts at the other end.</div></li>
+                <li data-k="b">0, 0, 1, 0, 1, 1, 0, 1
+                    <div class="cp-why">The order is right, but every bit is inverted. The RS-232 line driver of Lesson 20-3 inverts the voltages on the cable. At the pins of the two chips, a 1 is a high level.</div></li>
+                <li data-k="c">1, 1, 0, 1, 0, 0, 1, 0
+                    <div class="cp-why">A UART sends the least significant bit first, so you see the binary number from right to left.</div></li>
+            </ol>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Follow the letter K, bit by bit</h3>
+        <p>Computers store a letter as a number. The code for K is 0x4B, or 0100 1011 in binary. Press Next and watch one bit at a time. The first picture shows the voltage on the wire, which starts at the transmit pin (TX) of the sender. A small circle marks the moment when the receiver reads it.</p>
+        <p>The second picture shows what happens inside the two chips. Each has a <strong>shift register</strong>, a row of eight memory cells that passes its bits along by one cell at each step. The sender empties its row onto the wire. The receiver fills its own row from the wire.</p>
+        <div id="uart-player"></div>
+        <h4>Try the limits of the clock</h4>
+        <p>Each chip measures time with its own clock, and no two clocks are exactly equal. Raise the receiver clock error in steps of 0.5% until the receiver loses the stop bit. Then switch on the second byte and look for the limit on the slow side, below 0%.</p>
+        <p><button type="button" class="bp-button" data-player="uart-player" data-settings>Open the settings</button></p>
+        <details><summary>Check your results</summary><p>At +5.5% the receiver still gets K. At +6% it reads the last data bit where it expects the stop bit. It finds a low level and reports a <strong>framing error</strong>. When a second byte follows at once, −4.5% still works. At −5% the receiver looks for the stop bit so late that the next start bit has already begun.</p><p>Without a second byte, the wire stays high after the stop bit, so even a late read finds a high level there. At −6% the byte arrives as 0xCB, because the receiver takes the stop bit for D7. It reports no error. The button "Receiver 6% slow" shows this case.</p></details>
+    </div>
+
+    <div class="card">
+        <h3>How the receiver finds the middle of a bit</h3>
+        <p>The receiver waits for the step from high to low. Half a bit time later it reads the wire again. If the wire is still low, the start bit is real. From then on it reads once per bit time. Each read falls near the middle of a bit, where the level is steady.</p>
+        <p>Real chips read more often than that. By default, the UART of an STM32F4 microcontroller takes 16 samples per bit. It compares samples 8, 9 and 10 and keeps the value that at least two of them show. A spike that hits only one sample cannot change the bit.</p>
+        <div id="uart-middle"></div>
+        <p>A receiver that is switched on in the middle of a message can take a data bit for a start bit. It can then read wrong bytes until the line rests high for one frame.</p>
+        <h3>A real message: OK and a new line</h3>
+        <p>Many modules answer a command with the text OK and a new line. The new line is made of two invisible characters, carriage return and line feed, which move the cursor to the start of the next line. So the message has four characters.</p>
+        <div class="table-scroll"><table>
+            <thead><tr><th>Character</th><th>Code</th><th>Binary</th><th>On the wire, after the start bit</th></tr></thead>
+            <tbody>
+                <tr><td>O</td><td>0x4F</td><td>0100 1111</td><td>1 1 1 1 0 0 1 0</td></tr>
+                <tr><td>K</td><td>0x4B</td><td>0100 1011</td><td>1 1 0 1 0 0 1 0</td></tr>
+                <tr><td>Carriage return</td><td>0x0D</td><td>0000 1101</td><td>1 0 1 1 0 0 0 0</td></tr>
+                <tr><td>Line feed</td><td>0x0A</td><td>0000 1010</td><td>0 1 0 1 0 0 0 0</td></tr>
+            </tbody>
+        </table></div>
+        <p>At 9600 bit/s, one bit lasts 1/9600 of a second, which is 104.17 µs. Four bytes make 4 × 10 = 40 bits. The message takes 40 × 104.17 µs = 4167 µs, or 4.167 ms.</p>
+    </div>
+
+    <div class="card">
+        <h3>What a wrong baud rate looks like</h3>
+        <p>Suppose the receiver is set to 19200 bit/s by mistake, twice the speed of the sender. The wire carries the same K as before.</p>
+        <p><button type="button" class="bp-button" data-player="uart-player" data-preset="Receiver set to double speed">Set the receiver to double speed</button></p>
+        <ol>
+            <li>The receiver reads every sent bit twice.</li>
+            <li>After five sent bits the receiver has counted a whole frame. The wire happens to be high at that moment, so the receiver accepts it as a stop bit. It reports 0x9E.</li>
+            <li>The next step from high to low is a data bit of the same K. The receiver takes it for a new start bit and reads a second byte, 0x98.</li>
+        </ol>
+        <p>One letter has turned into two wrong ones, and no error was reported. If the same wrong characters appear every time, check the baud rate first.</p>
+        <h3>How far apart may the two clocks be?</h3>
+        <p>The start edge is the only moment when the receiver lines up with the sender. After that it counts with its own clock. A small error grows from bit to bit, so the stop bit sets the limit.</p>
+        <p>The stop bit begins 9 bit times after the start edge. An ideal receiver reads it after 9.5 of its own bit times. If its clock is fast by the fraction \(e\), that moment comes earlier:</p>
+        <div class="formula">\[ \frac{9.5}{1+e} \ge 9 \quad\Rightarrow\quad e \le \frac{9.5}{9}-1 = 0.0556 \]</div>
+        <p>So an ideal receiver may run up to 5.56% fast. In the picture below, the top trace shows the bits of the sender. Each row of circles shows the ten reads of one receiver.</p>
+        <div id="uart-drift"></div>
+        <p>A real receiver allows less, because its three samples are spread around the middle of the bit. For eight data bits without parity, ST states a limit of 3.75%. It drops to 3.33% if the divider that makes the baud rate from the chip's clock is not a whole number.</p>
+        <p>The errors of both clocks and the rounding of the baud rate add up, and the sum has to stay below this limit. A transceiver from <a href="#module-20/lesson-3">Lesson 20-3</a> adds to the sum if its rising and falling edges are not equally late.</p>
+    </div>
+
+    <div class="card">
+        <h3>Parity catches one wrong bit</h3>
+        <p>A <strong>parity bit</strong> can follow the data bits. With even parity, the sender chooses it so that the number of ones becomes even. The letter K has four ones, so its even parity bit is 0. With odd parity it would be 1.</p>
+        <p>If one bit flips on the way, the count no longer fits, and the receiver reports a parity error. If two bits flip, the count fits again and the receiver reports no error. <a href="#module-32/lesson-12">Lesson 32-12</a> shows stronger checks.</p>
+        <h3>Practice</h3>
+        <div id="study-20-15-p1"></div>
+        <div id="study-20-15-p2"></div>
+        <div id="study-20-15-p3"></div>
+    </div>
+
+    <div class="card">
+        <h3>Mistakes people make</h3>
+        <ul>
+            <li>TX is wired to TX. The transmit pin (TX) of one chip belongs on the receive pin (RX) of the other.</li>
+            <li>The ground wire between two boards is missing. Without it, the receiver has no reference for high and low.</li>
+            <li>Parity is switched on at one end only. If only the sender uses it, the receiver takes the parity bit for the stop bit. If only the receiver uses it, the receiver takes the stop bit for the parity bit.</li>
+            <li>A logic pin is connected to an RS-232 port. The voltages there can destroy the pin. <a href="#module-20/lesson-3">Lesson 20-3</a> shows them.</li>
+            <li>The UART runs from a simple RC oscillator inside the chip. Its frequency drifts with temperature and can use up the clock tolerance.</li>
+        </ul>
+        <h3>At the bench</h3>
+        <p>Let the sender repeat the letter U without a pause. Its code is 0x55. With start and stop bit, the wire shows 0 1 0 1 0 1 0 1 0 1. On the oscilloscope this is a regular square wave in which every pulse lasts exactly one bit time. Measure one pulse and you know the real baud rate. Also check that the idle wire is high.</p>
+        <h3>Decode it yourself</h3>
+        <p>An oscilloscope caught one frame on a wire that was idle before. The setting is 8N1. Find the start bit. The shortest pulse in this recording lasts one bit time. Mark off the bits with this length, and read the byte. Remember which bit comes first.</p>
+        <div id="uart-capture"></div>
+        <div id="study-20-15-d1"></div>
+        <div id="study-20-15-d2"></div>
+    </div>
+
+    <div class="card">
+        <h3>Further study</h3>
+        <p>Next, <a href="#module-20/lesson-16">Lesson 20-16</a> adds a clock wire and sends bits both ways at once. <a href="#module-20/lesson-10">Lesson 20-10</a> shows how to search for faults on a serial wire.</p>
+        <p>Sources: <a href="https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-armbased-32bit-mcus-stmicroelectronics.pdf" target="_blank" rel="noopener">STMicroelectronics RM0090 Rev 23</a> (frame format pp. 962 to 965, receiver and its samples pp. 968 to 973, clock tolerance pp. 983 and 984). The clock limit of the ideal receiver and all results of the player are calculated here.</p>
+    </div>
+</div>
+
+<script>
+(function(){
+    const A = GridArt, K = A.INK;
+
+    // One frame without data: every data bit may be high or low.
+    const U = 24, X = k => 16 + k * U, HI = 44, LO = 78;
+    const names = ['idle', 'start', 'D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'stop', 'idle'];
+    const frame = A.svg(320, 128, 'One UART frame: idle high, a low start bit, data bits D0 to D7, a high stop bit, idle high',
+        names.map((n, k) => A.text(X(k) + U / 2, 100, n, { size: 10.5, color: n === 'idle' ? K.soft : K.text })).join(''),
+        A.path(`M${X(0)} ${HI} H${X(1)} V${LO} H${X(2)} V${HI}`, { color: K.wire, width: 2.4 }),
+        A.path(`M${X(10)} ${LO} V${HI} H${X(12)}`, { color: K.wire, width: 2.4 }),
+        A.line(X(2), HI, X(10), HI, { color: K.wire, width: 1.6 }), A.line(X(2), LO, X(10), LO, { color: K.wire, width: 1.6 }),
+        [3, 4, 5, 6, 7, 8, 9].map(k => A.line(X(k), HI, X(k), LO, { color: K.faint, width: 1.2 })).join(''),
+        A.line(X(1), 24, X(11), 24, { color: K.soft, width: 1.4, arrow: 'both' }),
+        A.text(X(6), 16, 'one frame, 10 bit times', { size: 11.5 }),
+        A.text(X(6), 120, 'D0 to D7 are high or low, depending on the byte', { size: 10.5, color: K.soft }));
+    A.panels('uart-frame', [{ title: 'One UART frame', text: 'Time runs from left to right. D0 is the least significant bit.', svg: frame }], { min: 300 });
+
+    BusPlayer.mount('uart-player', { protocol: 'uart', controls: ['byte', 'error', 'parity', 'follow'], presets: ['Receiver set to double speed', 'Receiver 6% slow'] });
+
+    // One bit with 16 samples. The three in the middle vote.
+    const S = 16, bx = n => 40 + (n - 0.5) * S;
+    const middle = A.svg(320, 132, 'One bit time with sixteen samples. Samples 8, 9 and 10 in the middle decide',
+        A.path('M14 72 H40 V34 H296 V72 H310', { color: K.wire, width: 2.4 }),
+        Array.from({ length: 16 }, (_, i) => { const n = i + 1, vote = n > 7 && n < 11; return A.line(bx(n), 82, bx(n), vote ? 98 : 90, { color: vote ? K.warn : K.steel, width: vote ? 2.4 : 1.6 }) + (vote || n === 1 || n === 16 ? A.text(bx(n), 112, String(n), { size: 10.5, color: vote ? K.warn : K.soft }) : ''); }).join(''),
+        A.text(168, 58, 'one bit', { size: 11.5 }),
+        A.text(168, 128, 'these three decide', { size: 10.5, color: K.warn }));
+    A.panels('uart-middle', [{ title: 'Sixteen samples in one bit', text: 'Samples 8, 9 and 10 lie far from both edges, where the wire is still changing.', svg: middle }], { min: 300 });
+
+    // Reads of three receivers over the bits of 0x4B, on one fixed time axis.
+    const u = 27, t = v => 20 + v * u, bits = [0, 1, 1, 0, 1, 0, 0, 1, 0, 1], hi = 40, lo = 66;
+    let wire = `M${t(0) - 10} ${hi} H${t(0)}`;
+    bits.forEach((b, k) => { wire += ` V${b ? hi : lo} H${t(k + 1)}`; });
+    const rows = [['Receiver clock exact', 0, K.ok], ['Receiver clock 3% fast', 0.03, K.ok], ['Receiver clock 6% fast', 0.06, K.hot]];
+    const drift = A.svg(310, 236, 'Bits of the letter K above the read times of three receivers. The receiver that is 6% fast makes its tenth read in D7, before the stop bit begins',
+        ['start', 'D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'stop'].map((n, k) => A.text(t(k + 0.5), 20, n, { size: 10.5, color: K.soft })).join(''),
+        A.path(wire, { color: K.wire, width: 2.4 }),
+        A.line(t(9), 74, t(9), 208, { color: K.soft, width: 1.4, dash: '4 4' }),
+        A.text(t(9), 226, 'the stop bit begins', { size: 10.5, color: K.soft, anchor: 'end' }),
+        rows.map(([name, e, color], r) => A.text(t(0), 96 + r * 42, name, { size: 11, anchor: 'start', plain: true }) + bits.map((_, k) => A.circle(t((k + 0.5) / (1 + e)), 110 + r * 42, 4.2, { fill: k === 9 ? color : 'none', color, width: 1.8 })).join('')).join(''));
+    A.panels('uart-drift', [{ title: 'Ten reads of three receivers', text: 'The filled circle is the read of the stop bit. It has to lie to the right of the dashed line. At 6% the receiver reads D7 a second time and finds a low level.', svg: drift }], { min: 300 });
+
+    A.panels('uart-capture', BusPlayer.capture('uart', { byte: 0x6D }, { tick: 1000000 / 9600 / 100, unit: 'µs', every: 200 }).map(svg => ({ title: 'One captured frame', text: 'TX is the transmit pin of the sender. Time zero is the start of the recording.', svg })), { min: 300 });
+
+    new ExerciseWidget('study-20-15-p1', {
+        id: 'study-20-15-p1',
+        question: 'A GPS module sends a line of 82 characters at 9600 bit/s with the setting 8N1. How many milliseconds does the line take?',
+        expected: 85.42, tolerance: 0.02, unit: 'ms',
+        hint: 'Count the bits first. Each character needs a start bit, 8 data bits and a stop bit.',
+        solution: '82 characters × 10 bits = 820 bits. At 9600 bit/s they take 820 / 9600 = 0.08542 s, or 85.42 ms. A module that sends several such lines per second needs a good part of the time just to transmit.'
+    });
+    new ExerciseWidget('study-20-15-p2', {
+        id: 'study-20-15-p2',
+        question: 'The sender adds an even parity bit to each frame and runs at 9600 bit/s. How many bytes per second can it send at most?',
+        expected: 872.7, tolerance: 0.01, unit: 'bytes/s',
+        hint: 'The frame grows by one bit.',
+        solution: 'Start, 8 data bits, parity and stop make 11 bits. 9600 / 11 = 872.7 bytes per second. Without parity it would be 9600 / 10 = 960.'
+    });
+    new ExerciseWidget('study-20-15-p3', {
+        id: 'study-20-15-p3',
+        question: 'With a parity bit in the frame, the stop bit begins 10 bit times after the start edge. By how many percent may an ideal receiver run fast before it misses the stop bit?',
+        expected: 5, tolerance: 0.02, unit: '%',
+        hint: 'The receiver now reads the stop bit after 10.5 of its own bit times.',
+        solution: '10.5 / 10 = 1.05, so the limit is 5%. It was 5.56% without parity. A longer frame leaves less room, because the error has more time to grow.'
+    });
+    new ExerciseWidget('study-20-15-d1', {
+        id: 'study-20-15-d1',
+        question: 'Which byte does the captured frame carry? Give it as a decimal number.',
+        expected: 109, tolerance: 0.005, unit: '',
+        hint: 'After the start bit, write down eight levels. Then read them from right to left as a binary number.',
+        solution: 'After the start bit the wire shows 1, 0, 1, 1, 0, 1, 1, 0. The first of them is the least significant bit, so the number is 0110 1101. That is 64 + 32 + 8 + 4 + 1 = 109, or 0x6D, the letter m.'
+    });
+    new ExerciseWidget('study-20-15-d2', {
+        id: 'study-20-15-d2',
+        question: 'The shortest pulse in the capture lasts 104 µs. Which common baud rate did the sender use, in bit/s?',
+        expected: 9600, tolerance: 0.01, unit: 'bit/s',
+        hint: 'The shortest pulse is one bit. How many of them fit into one second?',
+        solution: 'One second divided by 104 µs gives 9615 bits. The closest common baud rate is 9600 bit/s, and one of its bits lasts 104.17 µs.'
+    });
+})();
+</script>

@@ -74,6 +74,8 @@ const GATING = [
     ['test-opening-figures.js', 'the first lesson opens with the ideal op-amp, and its circuits have the right nets, signs and impedances'],
     ['test-astra-module-00.js', 'FE topic ranges, worked answers and study links to the live curriculum'],
     ['test-astra-module-31.js', 'Engineering Mathematics labs, all slider combinations and practice widgets'],
+    ['test-bus-player.js', 'UART, SPI, I2C and gamepad animations: every message read back from its wires by separate decoders, drivers, pictures and sentences of every step'],
+    ['test-bus-lessons.js', 'lessons 20-14 to 20-17: recordings read back from their drawn lines, practice answers, two outputs on one wire, and a reason for every choice of a bus'],
     ['test-digital-lessons.js', 'Verilog and microcontroller labs against separate formulas, fixed chart scales and listings that fit a phone'],
     ['test-control-board-lessons.js', 'state space, Kalman, stencil and board test labs against separate calculations, fixed chart scales and the bits in the scan pictures'],
     ['test-astra-module-32.js', 'Digital Design labs, all slider combinations and practice widgets'],

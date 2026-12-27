@@ -333,6 +333,17 @@ if (!decorated.length && !misread.length && plainNote) ok.push('no emoji, colore
 else findings.push({ id: 'DECORATION', detail: misread.length ? 'The search is wrong about: ' + misread.join(' | ') : !plainNote ? 'The style of .notice has a background or is gone.' : decorated.map(([f, l]) => f + ': ' + [...new Set(l)].join(', ')).join(' | ') });
 
 // ---------------------------------------------------------------------------
+// 13. A browser drops a rule that it cannot read, without a word. The short form
+//     of a grid with named areas must not contain repeat(). Such a rule once
+//     left two pictures lying on top of each other.
+// ---------------------------------------------------------------------------
+const unread = css => rulesOf(css).filter(([, body]) => /grid(?:-template)?\s*:[^;]*["'][^;]*\brepeat\(/.test(body)).map(([name]) => name);
+const DROPPED = ['.a{grid-template:"a b" auto / repeat(2, 1fr)}', ".a { display: grid; grid: 'a b' auto / repeat(2, minmax(0, 1fr)); gap: 2px }"], READ = ['.a{grid-template:"a b" auto / 1fr 1fr}', '.a{grid-template-areas:"a b";grid-template-columns:repeat(2,1fr)}', '.a{grid-template:auto / repeat(2,1fr)}'];
+const unsure = DROPPED.filter(x => !unread(x).length).concat(READ.filter(x => unread(x).length)), dropped = [SHEET, ...OTHERS].flatMap(unread);
+if (!dropped.length && !unsure.length) ok.push('no grid rule that a browser drops');
+else findings.push({ id: 'RULE THE BROWSER DROPS', detail: unsure.length ? 'The search is wrong about: ' + unsure.join(' | ') : dropped.join(' | ') });
+
+// ---------------------------------------------------------------------------
 
 console.log(ok.length + ' layout invariants hold');
 ok.forEach(o => console.log('    ' + o));

@@ -140,6 +140,7 @@ assetBytes += inlineStylesheet('assets/study.css');
     'assets/link-power-model.js',
     'assets/grid-line-model.js',
     'assets/grid-art.js',
+    'assets/bus-player.js',
     'assets/checkpoints.js',
     'assets/board-viewer.js',
     'assets/design-brief.js',

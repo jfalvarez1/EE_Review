@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 33 Modules, 527 Lessons, in teaching order, except module 33, which comes first.
+ * 33 Modules, 531 Lessons, in teaching order, except module 33, which comes first.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -2033,6 +2033,30 @@ const CURRICULUM = {
                     title: 'Negative Excursions and Protocol Fault Isolation',
                     description: 'Investigating negative pin voltage with simulations and probe evidence',
                     topics: ['Negative undershoot', 'Ground reference', 'I2C recovery', 'Measurement limits']
+                },
+                {
+                    id: 14,
+                    title: 'Which serial bus fits the job? A map of eight buses',
+                    description: 'Compare eight buses by their wires, clock and drivers, and choose one for a job',
+                    topics: ['Push-pull and open drain', 'Clock and select wires', 'Choosing a bus', 'Hexadecimal bytes']
+                },
+                {
+                    id: 15,
+                    title: 'UART: how does a byte cross a wire that has no clock?',
+                    description: 'Step through one frame, find the clock limit and decode a captured byte',
+                    topics: ['Start and stop bit', 'Baud rate', 'Clock tolerance', 'Parity']
+                },
+                {
+                    id: 16,
+                    title: 'SPI: what happens on the four wires during one transfer?',
+                    description: 'Watch two shift registers swap bits, then read a flash chip, an ADC and a game controller',
+                    topics: ['Shift registers', 'Clock modes', 'Chip select', 'Flash ID']
+                },
+                {
+                    id: 17,
+                    title: 'I2C: who holds the wire during each of the nine clocks?',
+                    description: 'Follow a temperature reading and see which chip pulls each wire low',
+                    topics: ['START and STOP', 'Acknowledge', 'Repeated START', 'Arbitration']
                 }
             ]
         },
