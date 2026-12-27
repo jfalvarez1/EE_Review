@@ -978,6 +978,9 @@ function fe17(){
  ''+sessions17()+'<div class="plan17"><div><label class="choose17">Choose a topic<select aria-label="Choose an FE topic" id="feJump17">'+feGroups17.map(([n,a,b])=>'<optgroup label="'+n+'">'+feTopics17.map((t,j)=>j>=a&&j<b?'<option value="'+j+'" '+(j===i?'selected':'')+'>'+(j+1)+'. '+t[0]+'</option>':"").join("")+'</optgroup>').join("")+'</select></label>'+groups17+'<div class="queue17"><span>'+seen+' of '+feTopics17.length+' checks tried</span>'+(review!==undefined?go("fesel-"+review,"Review "+missed.length+" missed"):missed.length?"<span>1 to review</span>":"")+'</div></div>'+details+'</div>';
 }
 
+// The settings of the digital oscilloscope come from assets/scope-panel.js. run7 is what a reload may lose: running or stopped, the last sweep, an open menu.
+const Panel7=window.ScopePanel,bounds5=Panel7.BOUNDS;
+let run7=Panel7.fresh();
 const defaultState=()=>({page:"goals",exam:"fe",round:"",caseValues:caseSettings(),caseOpen:-1,quiz18:-1,legend18:false,plan18:false,tryHz:1000,pace:3,fid:0,feVersion:feSpec17.id,fans:feTopics17.map(()=>-1),axis:0,family:"silicon",filter:"",chosen:"perf",review:"",progress:{},done:[],unit:"chip",unitTab:0,from:"",returnPractice:false,byModule:0,field:1,tab:0,topic:"",mode:0,r:10,c:22,f:1000,marked:["ohm","power"],scope:defaultScope(),compact:false,entry:"10.1",lastModule:0,range17:0});
 let state=defaultState(),answer=-1,key=false,menu=false;
 // The course router owns lesson URLs. The workbench owns #study/... views.
@@ -2911,8 +2914,7 @@ function findResults(v,page=0){
  q("#eed-results").innerHTML=pager+(matches.slice(offset,offset+limit).map(e=>list(...e)).join("")||"<p>No matches. Try RC, power or hardware.</p>");
 }
 const observer=new ResizeObserver(()=>{arrangeBench17();paint17();redraw();drawBus();paint5();drawTank()});
-function defaultScope(){return {kind:0,analog:freshAnalog(),rf:0,sel:0,time:3,v0:3,v1:3,y0:0,y1:0,pos:0,level:0,fall:0,cap:85,load:2,drive:10,quiz:-1,task:-1,source:10}}
-const bounds5={kind:[0,1],rf:[0,1],sel:[0,1],time:[0,5],v0:[0,5],v1:[0,5],y0:[-6,6],y1:[-6,6],pos:[-4,4],level:[-6,6],fall:[0,1],cap:[55,125,5],load:[.5,8,.5],drive:[7,14,.05],quiz:[-1,1],task:[-1,1]};
+function defaultScope(){return {...Panel7.setup(0),v:2,view:0,kind:0,analog:freshAnalog(),rf:0,cap:85,load:2,drive:10,quiz:-1,task:-1,source:10}}
 function restoreScope(to,raw){
  restoreAnalog6(to.analog,raw.analog);
  for(const [k,[a,b,incr=1]] of Object.entries(bounds5)){
@@ -2923,10 +2925,10 @@ function restoreScope(to,raw){
 }
 function resetScope(resetCircuit){
  const s=state.scope;
- const keep={kind:s.kind,rf:s.rf,cap:s.cap,load:s.load,drive:s.drive,quiz:s.quiz,source:s.source};
- Object.assign(s,defaultScope(),keep);
+ const keep={kind:s.kind,rf:s.rf,cap:s.cap,load:s.load,drive:s.drive,quiz:s.quiz,source:s.source,view:s.view};
+ Object.assign(s,defaultScope(),keep,Panel7.setup(s.rf));run7=Panel7.fresh();
  const view=state.scope.kind&&host.clientWidth<=695?1:0;
- s.analog=freshAnalog(s.rf);s.analog.view=view;if(s.rf){s.v0=3;s.v1=0}
+ s.analog=freshAnalog(s.rf);s.analog.view=view;
  if(resetCircuit){
  if(s.rf){Object.assign(s,{cap:85,load:2,drive:10})}
  else Object.assign(state,{r:10,c:22,f:1000});
@@ -2942,29 +2944,33 @@ function benchSignal(){
  const s=state.scope;
  if(s.rf){
  const z=tankModel();
- return {a:[.01*z.g,.01],phase:[z.phase,0],f:s.drive*1e6,volts:[.005,.01,.02,.05,.1,.2],seconds:[2,5,10,20,50,100].map(n=>n*1e-9)};
+ return {a:[.01*z.g,.01],phase:[z.phase,0],f:s.drive*1e6,volts:[.005,.01,.02,.05,.1,.2],seconds:(s.kind?[2,5,10,20,50,100,200]:[2,4,10,20,40,100,200]).map(n=>n*1e-9)};
  }
  const x=2*Math.PI*state.f*state.r*state.c*1e-6;
- return {a:[1/Math.hypot(1,x),1],phase:[-Math.atan(x),0],f:state.f,volts:[.05,.1,.2,.5,1,2],seconds:[20,50,100,200,500,1000].map(n=>n*1e-6)};
+ return {a:[1/Math.hypot(1,x),1],phase:[-Math.atan(x),0],f:state.f,volts:[.05,.1,.2,.5,1,2],seconds:(s.kind?[20,50,100,200,500,1000,2000]:[20,40,100,200,400,1000,2000]).map(n=>n*1e-6)};
 }
-const vv5=v=>Math.abs(v)>=.999999?Number(v.toFixed(3))+" V":Number((v*1000).toFixed(2))+" mV";
-const tt5=t=>t>=.000999999?Number((t*1000).toFixed(3))+" ms":t>=.000000999999?Number((t*1e6).toFixed(3))+" µs":Number((t*1e9).toFixed(2))+" ns";
-function ctl5(code,name){
- const s=state.scope,prop=code==="v"||code==="y"?code+s.sel:code,[lo,hi]=bounds5[prop];
- const label=({pos:"Horizontal position",y:"CH "+(s.sel+1)+" vertical position",v:"CH "+(s.sel+1)+" volts per division",level:"CH 2 trigger level",time:"Time per division"})[code];
- const scale=code==="time"||code==="v",level=code==="level";
- const dial='<svg viewBox="-24 -24 48 48" aria-hidden="true"><circle cy="1.4" r="22" fill="#050b14"/><circle r="21.4" stroke="currentColor" stroke-width="2.1" fill="#515e6e"/><circle r="19.7" fill="url(#silver6)" stroke="#8996a7" stroke-width="1"/><circle r="18.9" fill="none" stroke="#ffffff" stroke-opacity=".48" stroke-width="1.9" stroke-dasharray="1.6 1.7"/><g data-pointer5="'+code+'"><circle r="17.5" fill="url(#porcelain6)" stroke="#bac2cc" stroke-width="1.35"/><path d="M0 -17V-10.5" stroke="#5a6676" stroke-width="2.2"/></g></svg>';
- return '<div class="knob5 k5-'+code+'">'+(!level&&!scale?'<span>'+name+'</span>':"")+'<div class="turn5">'+btn("less5-"+code,"−","notch5",'aria-label="Decrease '+label+'"')+'<label class="wheel5">'+dial+'<input type="range" data-wheel5="'+code+'" aria-label="'+label+'" min="'+lo+'" max="'+hi+'" value="'+s[prop]+'" step="1"></label>'+btn("more5-"+code,"+","notch5",'aria-label="Increase '+label+'"')+'</div><div class="legend6"><span>'+(level?"Level":scale?"Scale":"Position")+'</span><output data-dialvalue="'+code+'"></output></div></div>';
+const vv5=Panel7.volts,tt5=Panel7.time;
+function match7(old,next){
+ if(old.nodeName!==next.nodeName){old.replaceWith(next);return}
+ if(old.nodeType!==1){if(old.data!==next.data)old.data=next.data;return}
+ for(const a of [...old.attributes])if(!next.hasAttribute(a.name))old.removeAttribute(a.name);
+ for(const a of [...next.attributes])if(old.getAttribute(a.name)!==a.value)old.setAttribute(a.name,a.value);
+ const fresh=[...next.childNodes];
+ while(old.childNodes.length>fresh.length)old.lastChild.remove();
+ fresh.forEach((n,i)=>old.childNodes[i]?match7(old.childNodes[i],n):old.append(n));
 }
-function front5(){
- const s=state.scope;
- const keys=btn("rezero","Reset","key5")+[1,0].map(i=>btn("channel5-"+i,"CH "+(i+1),"key5 ch"+i,'aria-pressed="'+(i===s.sel)+'" aria-label="Adjust channel '+(i+1)+'"')).join("");
- const ports=[0,1,2,3].map(i=>'<span class="port5 ch'+i+'"><b>'+(i+1)+'</b><svg viewBox="-22 -22 44 67" aria-hidden="true"><circle r="18.5" stroke="currentColor" stroke-width="2.6" fill="#081626"/><use href="#'+(i<2?"lead5":"socket6")+'"/>'+(i<2?'<use href="#wire6" transform="scale('+(i===0?-1:1)+' 1)"/>':"")+'</svg></span>').join("");
- const meters='<div class="meter6"><div class="ch1"><span>CH2 '+(s.rf?"Gate":"Input")+' pk</span><b id="in6"></b></div><div class="ch0"><span>CH1 '+(s.rf?"Drain":"Output")+' pk</span><b id="out6"></b></div><div><span>Phase</span><b id="phase6"></b></div></div>';
- const face='<div class="screen5"><div class="face6"><div class="traceArea6"><svg id="trace5" role="img" aria-label="Input and output"></svg></div>'+meters+'</div><div class="chline5"><span class="ch0"></span><span class="ch1"></span><span id="time5"></span><span class="couple6">DC / DC</span></div></div>';
- const control='<div class="controls5"><div class="keys5">'+keys+'</div><div class="dialgrid5"><div class="edge5"><b>Trigger</b>'+btn("edge5",s.fall?"Falling":"Rising","key5",'aria-label="Toggle CH 2 trigger slope"')+'</div>'+ctl5("level","Level")+ctl5("pos","Horizontal")+ctl5("y","Vertical")+ctl5("time","Time / div")+ctl5("v","Volts / div")+'</div></div>';
- return '<div class="machine5 dso5" data-selected="'+s.sel+'"><div class="housing5"><div class="brand5"><b>Learner</b><span>Digital oscilloscope</span><strong id="trig5"></strong></div>'+face+'<div class="ports5">'+ports+'<span class="portLabel6">Analog<br>inputs</span></div></div>'+control+'</div><div class="below6"><span id="delay5"></span><span>CH '+(s.sel+1)+' selected · Drag dials horizontally or use − / +</span></div>';
+function control7(cmd,rest){
+ const s=state.scope,live=benchSignal(),was=run7.menu,from=document.activeElement?.dataset?.action;
+ if(cmd==="view7")s.view=+rest;
+ else if(cmd==="press7")Panel7.press(rest,s,run7,live);
+ else if(cmd==="push7")Panel7.push(rest,s,run7);
+ else{const [id,way]=rest.split("-");Panel7.turn(id,way==="cw"?1:-1,s,run7,live)}
+ paint5();persist();
+ // An open menu takes the focus. When it closes, the key that opened it gets it back.
+ if(run7.menu&&run7.menu!==was){menuFrom7=from;q(".menu7 button")?.focus({preventScroll:true})}
+ else if(was&&!run7.menu&&!q('[data-action="'+from+'"]')?.getClientRects().length)q('[data-action="'+menuFrom7+'"]')?.focus({preventScroll:true});
 }
+let menuFrom7="";
 function scopeInputs(){
  const s=state.scope,sets=s.rf?[["drive","Input frequency",7,14,.05,"MHz"],["cap","Tuning capacitor",55,125,5,"pF"],["load","Load",.5,8,.5,"kΩ"]]:[["f","Input frequency",200,2000,50,"Hz"],["r","Resistance",1,22,1,"kΩ"],["c","Capacitance",1,47,1,"nF"]];
  return '<div class="eknobs stimulus5">'+sets.map(([k,name,a,b,step,unit])=>'<label><span>'+name+'<output data-stimval="'+k+'"></output></span><input type="range" aria-label="'+name+'" data-stim="'+k+'" data-u="'+unit+'" min="'+a+'" max="'+b+'" step="'+step+'" value="'+(s.rf?s[k]:state[k])+'"></label>').join("")+'</div>';
@@ -2984,7 +2990,7 @@ function restoreAnalog6(a,raw){
 function analogFront6(){
  const a=state.scope.analog;
  const controls='<div class="precision6"><label><span>Adjust</span><select id="knobList6" aria-label="Choose an analog control">'+Object.entries(dialNames6).map(([k,v])=>'<option value="'+k+'" '+(k===a.part?'selected':'')+'>'+v+'</option>').join("")+'</select></label><div class="adjust6">'+btn("counter6","−","ebutton",'aria-label="Turn the selected knob counterclockwise"')+'<output id="aKnob6" aria-live="polite"></output>'+btn("clock6","+","ebutton",'aria-label="Turn the selected knob clockwise"')+'</div>'+btn("analogreset",ico("reset")+"Reset panel","elink")+'</div>';
- return '<div class="analog6"><div class="partView6"><strong>Dual trace · 465 style</strong>'+modes("aview-",["Full panel","Volts","Screen","Sweep"],a.view,"emodes")+'</div><div class="frame6"><div class="real6"></div><svg class="monitor6" viewBox="164 5 341 274" aria-label="Enlarged CRT" role="img"><use href="#analog-panel" clip-path="url(#frontCRT6)"/></svg></div><div class="aRead6" aria-live="polite"></div>'+controls+'<p class="hinted">Choose Volts or Sweep to enlarge the controls. Drag a dial vertically or use − / +. The outer ring sets the scale. Turn the red center fully clockwise for calibrated readings.</p></div>';
+ return '<div class="analog6"><div class="partView6"><strong>Dual trace</strong>'+modes("aview-",["Full panel","Volts","Screen","Sweep"],a.view,"emodes")+'</div><div class="frame6"><div class="real6"></div><svg class="monitor6" viewBox="164 5 341 274" aria-label="Enlarged CRT" role="img"><use href="#analog-panel" clip-path="url(#frontCRT6)"/></svg></div><div class="aRead6" aria-live="polite"></div>'+controls+'<p class="hinted">Choose Volts or Sweep to enlarge the controls. Drag a dial vertically or use − / +. The outer ring sets the scale. Turn the red center fully clockwise for calibrated readings.</p></div>';
 }
 function setupAnalog6(){
  const mount=q(".real6");if(!mount)return;
@@ -3132,59 +3138,17 @@ function drawAnalog6(){
 function paint5(fit=true){
  if(q(".whole6")){drawAnalog6();return}
  const svg=q("#trace5");if(!svg)return;
- const s=state.scope,b=benchSignal(),time=b.seconds[s.time],levels=[b.volts[s.v0],b.volts[s.v1]],x0=(5+s.pos)/10;
- const triggered=Math.abs(s.level)<5,level=s.level*b.a[1]/5,edge=triggered?Math.asin(s.level/5):0,phase=s.fall?Math.PI-edge:edge;
- const w=svg.clientWidth,h=svg.clientHeight;if(!w||!h)return;
- const x=t=>t*w/10,zero=i=>h*(4-s["y"+i]/2)/8,y=(volts,i)=>zero(i)-volts*h/(8*levels[i]);
- svg.setAttribute("viewBox","0 0 "+w+" "+h);
- let g="",colors=["#ffda39","#7bd3ff"];
- for(let i=0;i<=10;i++)g+=line("M"+x(i)+" 0V"+h,i===5?"var(--crossline)":"var(--raster)",i===5?1.25:1);
- for(let i=0;i<=8;i++)g+=line("M0 "+h*i/8+"H"+w,i===4?"var(--crossline)":"var(--raster)",i===4?1.25:1);
- let ticks="";
- for(let i=1;i<50;i++)if(i%5)ticks+="M"+w*i/50+" "+(h/2-2.7)+"v5.4";
- for(let i=1;i<40;i++)if(i%5)ticks+="M"+(w/2-2.7)+" "+h*i/40+"h5.4";
- g+=line(ticks,"var(--crossline)",1);
- const tx=x0*w,ty=y(level,1);
- g+=line("M"+tx+" 1V"+h,"#eca943",1,'opacity=".48" stroke-dasharray="3 5"')+'<path d="M'+(tx-6)+' 0h12l-6 7Z" fill="#ffbd56"/>';
- if(ty>=0&&ty<=h)g+=line("M0 "+ty+"H"+w,"#ff9e77",1,'opacity=".76" stroke-dasharray="2 6"')+line("M"+(w-7)+" "+ty+"l6 -4v8Z","#ff996b",1.6);
- let clipped=[];
- for(let i of [1,0]){
- const amp=b.a[i],count=Math.ceil(Math.max(w*1.6,10*time*b.f*68));let d="";
- if(y(amp,i)<-.001||y(-amp,i)>h+.001)clipped.push("CH "+(i+1));
- if(triggered){
- for(let j=0;j<=count;j++){
- const t=j/count;
- const v=amp*Math.sin(phase+b.phase[i]+2*Math.PI*b.f*(t-x0)*time*10);
- d+=(j?"L":"M")+(t*w).toFixed(2)+" "+y(v,i).toFixed(2);
+ const s=state.scope,b=benchSignal(),w=svg.clientWidth,h=svg.clientHeight;if(!w||!h)return;
+ Panel7.acquire(s,run7,b);
+ const shot=Panel7.screen(s,run7,b,w,h);
+ svg.setAttribute("viewBox","0 0 "+w+" "+h);svg.innerHTML=shot.svg;svg.setAttribute("aria-label",shot.label);
+ q(".scope7").dataset.view7=s.view;q(".scope7").dataset.power7=run7.power?"on":"off";
+ for(const [id,html] of Object.entries(Panel7.parts(s,run7,b,shot.clipped))){
+ const old=q('[data-part7="'+id+'"]'),next=old.cloneNode(false);next.innerHTML=html;match7(old,next);
  }
- g+=line(d,colors[i],s.kind?1.85:2.05,'data-ch="'+(i+1)+'" '+(i?'stroke-dasharray="6 4"':""));
- }
- g+=line("M1 "+(zero(i)-3)+"l5 3 -5 3",colors[i],1.7);
- }
- svg.innerHTML=g;
- const txt=(sel,value)=>{q(sel).textContent=value};
- const labelV=i=>"CH"+(i+1)+" "+vv5(levels[i])+"/div";
- txt("#trig5",triggered?"CH2 "+(s.fall?"FALLING ":"RISING ")+(level>0?"+":"")+vv5(level):"Waiting for CH2");
- txt("#delay5",triggered?clipped.length?clipped.join(" + ")+" off scale":"10 × 8 divisions · CH 2 trigger":"No crossing");
- txt(".chline5 .ch0",labelV(0));txt(".chline5 .ch1",labelV(1));txt("#time5",tt5(time)+"/div");
- const shift=v=>(v>0?"+":"")+v+" div";
- const values={time:tt5(time),v:vv5(levels[s.sel]),level:vv5(level),pos:shift(s.pos),y:shift(s["y"+s.sel]/2)};
- for(const el of main.querySelectorAll("[data-wheel5]")){
- const k=el.dataset.wheel5,prop=k==="y"||k==="v"?k+s.sel:k;
- el.value=s[prop];el.setAttribute("aria-valuetext",values[k]);
- const angle=-138+276*(s[prop]-Number(el.min))/(el.max-el.min);
- q('[data-pointer5="'+k+'"]').setAttribute("transform","rotate("+angle+")");
- txt('[data-dialvalue="'+k+'"]',values[k]);
- for(let c of ["less5","more5"])q('[data-action="'+c+'-'+k+'"]').disabled=el.value===(c==="less5"?el.min:el.max);
- }
+ const says=Panel7.note(s,run7,b,shot.clipped),bar=q(".condition5");if(bar.textContent!==says)bar.textContent=says;
  const readings=[["Input peak",vv5(b.a[1])],["Output peak",vv5(b.a[0])],["Period",tt5(1/b.f)],["Output phase",Math.round(Math.atan2(Math.sin(b.phase[0]),Math.cos(b.phase[0]))*1800/Math.PI)/10+"°"]];
  q(".results5").innerHTML=readings.map(([k,v])=>'<div><span>'+k+'</span><b>'+v+'</b></div>').join("");
- for(const [id,v] of [["#in6",b.a[1]],["#out6",b.a[0]]]){
- const [amount,unit]=vv5(v).split(" ");q(id).innerHTML=triggered?amount+' <small>'+unit+'</small>':"—";
- }
- txt("#phase6",triggered?readings[3][1]:"—");
- svg.setAttribute("aria-label",triggered?"Calculated sine waves. "+readings.map(z=>z.join(" ")).join(". ")+". "+labelV(0)+". "+labelV(1)+". "+tt5(time)+" per division.":"No trace. Trigger level lies outside the CH 2 crossings.");
- txt(".condition5",!triggered?"No trigger crossing. Bring Level inside the input peak or press Reset.":clipped.length?"Part of the trace is off screen. Increase volts per division or adjust vertical position.":levels[0]!==levels[1]?"Different vertical scales. Multiply each height by its own volts per division.":"Equal vertical scales. Compare heights from each channel’s zero marker.");
  refreshStimulus();
  if(fit&&(w!==svg.clientWidth||h!==svg.clientHeight))paint5(false);
 }
@@ -3200,10 +3164,10 @@ function scopePage(){
  const body='<div class="etrail">'+btn("practice","Practice")+ico("next")+'<b>Oscilloscope lab</b></div>'+'<div class="equipTitle">'+title(s.source===24?"Oscilloscope techniques for analog debug":"Oscilloscope techniques")+modes("model5-",["Digital","Analog CRT"],s.kind,"emodes")+'</div>'+
  '<div class="scopeRoutes">'+modes("feed5-",["RC filter","Tuned MOSFET"],Number(s.rf),"etabs")+go(s.rf?"tuned":"lesson","View the circuit")+'</div>'+
  '<p class="probes5"><span><i></i>CH 1 · '+(s.rf?"Drain":"Output")+' · solid</span><span><i></i>CH 2 · '+(s.rf?"Gate":"Input")+' · dashed</span><span>Both referenced to circuit ground</span></p>'+
- '<div class="bench17">'+(s.kind?analogFront6():front5())+scopeInputs()+'</div><div class="scopeTip"><span class="condition5" role="status"></span>'+btn("restore5","Reset all","elink")+'</div>'+
- '<div class="ereads results5" aria-live="polite"></div><p class="hinted">Calculated signals · '+(s.rf?"10 mV peak at the gate. AC components only.":"1 V peak at the input.")+' Ideal probes. Values below the controls describe the model even when the display loses its trigger.</p>';
- const trial='<section class="inline-lab"><header>'+ico("labs")+'<h2>Read the time base</h2></header><div class="predict"><p>Each major grid interval is one division. '+(s.kind?"Use A TIME/DIV on the sweep panel. Keep the red fine adjustment at CAL.":"Select CH 1 or CH 2 for the vertical controls. The horizontal scale changes both channels.")+'</p><h3>What happens when you increase the time per division and keep the same input?</h3>'+choices("scopeanswer",["More cycles fit on screen.","The signal frequency doubles."],s.task)+(s.task===-1?"":'<p class="lab-note '+(s.task===0?"success":"")+'">'+(s.task===0?"Correct. The ten horizontal divisions now span more time.":"The sweep changes the time shown. The source frequency stays fixed.")+'</p>')+'<p class="hinted">Try '+(s.rf?"10 MHz at 20 ns/div, then 50 ns/div. Look for two cycles, then five.":"1 kHz at 200 µs/div, then 500 µs/div. Look for two cycles, then five.")+'</p></div></section>';
- return body+trial+more("What the instruments model","The Learner instruments show idealized waveforms. The analog layout is inspired by the Tektronix 465. Scale ranges are simplified for each signal. Both panels start on a rising CH 2 crossing. ALT combines successive sweeps into one steady picture. Peak values describe a full cycle and phase compares output with input. The calculations omit noise, sampling effects, bandwidth limits and probe loading.")+pub5(s.source,s.source===24?11:1)+foot(go("lesson","RC filter lesson"),go("tuned","Design a tuned amplifier"));
+ '<div class="bench17">'+(s.kind?analogFront6():Panel7.front(s,run7,benchSignal()))+scopeInputs()+'</div><div class="scopeTip">'+(s.kind?'<span class="condition5" role="status"></span><p class="below7">The control layout is inspired by the Tektronix 465. The drawing is our own and is not made or endorsed by Tektronix.</p>':"")+btn("restore5","Reset circuit and panel","elink")+'</div>'+
+ '<div class="ereads results5" aria-live="polite"></div><p class="hinted">Calculated signals · '+(s.rf?"10 mV peak at the gate. AC components only.":"1 V peak at the input.")+' Ideal probes. The four values above are calculated from the circuit. They stay right when the picture does not hold still.</p>';
+ const trial='<section class="inline-lab"><header>'+ico("labs")+'<h2>Read the time base</h2></header><div class="predict"><p>Each square of the grid is one division (div) wide and one division high. '+(s.kind?"Use A TIME/DIV on the sweep panel. Keep the red fine adjustment at CAL.":"Keys 1 and 2 choose the channel for both Vertical knobs. Channel 1 is chosen at the start, so pressing 1 switches it off. Horizontal Scale changes both channels.")+'</p><h3>What happens when you increase the time per division and keep the same input?</h3>'+choices("scopeanswer",["More cycles fit on screen.","The signal frequency doubles."],s.task)+(s.task===-1?"":'<p class="lab-note '+(s.task===0?"success":"")+'">'+(s.task===0?"Correct. The ten horizontal divisions now span more time. At "+(s.rf?"10 MHz":"1000 Hz")+" you count two cycles at "+(s.rf?"20 ns/div":"200 µs/div")+" and "+(s.kind?"five at "+(s.rf?"50 ns/div":"500 µs/div"):"four at "+(s.rf?"40 ns/div":"400 µs/div"))+".":"The sweep changes the time shown. The source frequency stays fixed.")+'</p>')+'<p class="hinted">Set '+(s.rf?"10 MHz and 20 ns/div":"1000 Hz and 200 µs/div")+' and count the cycles. Then turn '+(s.kind?"A TIME/DIV to "+(s.rf?"50 ns/div":"500 µs/div"):"Horizontal Scale one step to the left, which gives "+(s.rf?"40 ns/div,":"400 µs/div,"))+' and count again.</p></div></section>';
+ return body+trial+(s.kind?"":more("What the marks and lamps mean","The numbered marks on the left show 0 V for each channel. The filled mark belongs to the selected channel. A sweep is one pass from left to right. The trigger puts the same point of the wave at the T on top, sweep after sweep, so the picture holds still. The triangle on the right marks the trigger level.</p><p>Trig'd means triggered. Here it lights while the scope runs and the wave crosses that level. Ready lights while the scope waits for a crossing. The Tektronix manual does not explain these lamps, so a real scope can differ.")+more("What the boxes and readings mean","Press the Horizontal box, the Trigger box or the box of the selected channel to open its menu. The 2 Series needs a double tap.</p><p>10 X means that the probe passes on a tenth of the voltage and the scope multiplies it by ten again. With a 1 X probe, this setting has to change to 1 X, or the channel reads ten times too high.</p><p>The phase compares channel 1 with channel 2. If it is negative, channel 1 comes later. A real scope can show the opposite sign, so check which wave rises through 0 V first.")+more("Before you use a real scope","The highest permitted input voltage is printed below the connectors of the real panel. Read it before you connect a probe.</p><p>On most bench instruments, the ground clips of all probes are connected to earth and to each other. A clip on the wrong point can cause a short circuit."))+more("What the instruments model","The scale ranges and Fine steps of the digital instrument are our own. The panel figure in the Tektronix quick start manual has no Push label below the horizontal Scale knob, but the manual says that pushing it turns on Fine.</p><p>The analog instrument has a cathode ray tube (CRT) as its screen. ALT combines successive sweeps into one steady picture.</p><p>Both instruments show calculated sine waves. The digital one measures only what it recorded, so below one cycle the maximum can be too low. Noise, sampling effects, bandwidth limits and probe loading are left out.")+pub5(s.source,s.source===24?11:1)+foot(go("lesson","RC filter lesson"),go("tuned","Design a tuned amplifier"));
 }
 function tunedPage(){
  const s=state.scope;
@@ -3287,18 +3251,12 @@ function panelActions5(cmd,arg){
  }
  if(cmd==="model5")s.kind=+arg;
  if(cmd==="feed5"&&+arg!==s.rf){s.rf=+arg;resetScope(false)}
- if(cmd==="edge5")s.fall=1-s.fall;
- if(cmd==="channel5")s.sel=+arg;
  if(cmd==="scopeanswer")s.task=+arg;
  if(cmd==="tankanswer")s.quiz=+arg;
  if(cmd==="restore5"||cmd==="rezero"||cmd==="tunezero")resetScope(cmd!=="rezero");
 
 
  if(["pick","scope","tuned","tunedbench","rcbench","learn","lesson","field","lessonunit","study","repeat"].includes(cmd))mobileRail=false;
-}
-function adjustWheel5(code,delta){
- const s=state.scope,k=code==="y"||code==="v"?code+s.sel:code;
- const [lo,hi]=bounds5[k];s[k]=Math.max(lo,Math.min(hi,s[k]+delta));paint5();persist();
 }
 host.addEventListener("click",e=>{const item=e.target.closest("summary");if(item?.parentElement?.matches(".module5")){const section=item.parentElement;state.lastModule=section.open?0:+section.dataset.mod;persist()}});
 
@@ -3409,7 +3367,6 @@ function navigate(a){
  if(cmd==="aview"){state.scope.analog.view=+arg;view6();persist();return}
  if(cmd==="clock6"||cmd==="counter6"){turn6(state.scope.analog.part,cmd==="clock6"?1:-1);return}
  if(cmd==="analogreset"){switch6("areset");return}
- if(cmd==="less5"||cmd==="more5"){adjustWheel5(arg,cmd==="less5"?-1:1);return}
  panelActions5(cmd,arg);
  if(a==="jobs")state.page="paths";
  if(cmd==="topic"){state.page="ref";state.topic=arg}
@@ -3475,8 +3432,35 @@ host.addEventListener("pointermove",e=>{
  const plate=e.target.closest(".plate");if(!plate)return;
  const bounds=plate.getBoundingClientRect();plate.style.setProperty("--mx",(100*(e.clientX-bounds.left)/bounds.width)+"%");plate.style.setProperty("--my",(100*(e.clientY-bounds.top)/bounds.height)+"%");
 });
+let drag7=null;
+host.addEventListener("pointerdown",e=>{
+ const el=e.target.closest(".turn7");if(!el||e.button!==0)return;
+ drag7={id:el.dataset.turn,x:e.clientX,y:e.clientY,done:0,moved:false};
+});
+window.addEventListener("pointermove",e=>{
+ if(!drag7)return;
+ const all=Math.trunc((e.clientX-drag7.x+drag7.y-e.clientY)/10),n=all-drag7.done;if(!n)return;
+ Object.assign(drag7,{done:all,moved:true});
+ Panel7.turn(drag7.id,n,state.scope,run7,benchSignal());paint5();
+});
+for(const end of ["pointerup","pointercancel"])window.addEventListener(end,()=>{
+ if(drag7?.moved){persist();skip7=true;setTimeout(()=>{skip7=false})}
+ drag7=null;
+});
+let skip7=false;
+host.addEventListener("keydown",e=>{
+ const id=e.target.dataset?.knob7,s=state.scope;
+ if(e.key==="Escape"&&run7.menu&&q(".menu7")){e.stopPropagation();control7("press7","close");return}
+ if(!id||e.ctrlKey||e.metaKey||e.altKey)return;
+ const n={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1,PageUp:5,PageDown:-5,Home:-99,End:99}[e.key];
+ if(n){e.preventDefault();Panel7.turn(id,n,s,run7,benchSignal());paint5();persist()}
+ if(e.key==="Enter"||e.key===" "){e.preventDefault();control7("push7",id)}
+});
 host.addEventListener("click",e=>{
+ const zone=e.target.closest("[data-zone7]");if(zone){control7("view7",zone.dataset.zone7);return}
  const b=e.target.closest("button[data-action]");if(!b)return;
+ const own=/^(press7|turn7|push7|view7)-(.+)$/.exec(b.dataset.action);
+ if(own){if(!skip7)control7(own[1],own[2]);return}
  // The menu always leads to the top of a page, even when that page is already open.
  const top=b.closest(".enav");
  navigate(b.dataset.action);if(top)window.scrollTo(0,0);
@@ -3495,9 +3479,8 @@ host.addEventListener("input",e=>{
  const k=el.dataset.stim;
  if(state.page==="tuned"||state.scope.rf)state.scope[k]=el.valueAsNumber;
  else state[k]=el.valueAsNumber;
- paint5();drawTank();return
+ run7.msg=run7.last="";paint5();drawTank();return
  }
- if(el.dataset.wheel5){const k=el.dataset.wheel5;state.scope[k==="y"||k==="v"?k+state.scope.sel:k]=el.valueAsNumber;paint5();return}
  if(el.dataset.knob){const d=record(state.unit);d[el.dataset.knob]=el.valueAsNumber;refreshExperiment(state.unit);return}
  if(el.dataset.set){state[el.dataset.set]=el.valueAsNumber;redraw()}
 });
@@ -3513,7 +3496,7 @@ host.addEventListener("toggle",e=>{
 },true);
 host.addEventListener("change",e=>{
  const el=e.target;
- if(el.dataset.set||el.dataset.knob||el.dataset.wheel5||el.dataset.stim||el.id==="sweep17")persist();
+ if(el.dataset.set||el.dataset.knob||el.dataset.stim||el.id==="sweep17")persist();
  if(el.id==="coverage24"){filterExam(el.value);return}
  if(el.dataset.feControl){adjustCase(el);persist();return}
  if(el.id==="pace17"){

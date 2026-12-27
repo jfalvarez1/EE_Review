@@ -6,6 +6,7 @@ These rules come from mistakes that were on the site once. Each rule in the tabl
 
 | Rule | Mistake it prevents | Check |
 | --- | --- | --- |
+| Give a drawn instrument every control of the real one, in the same arrangement and with the same labels. A control that the lab does not need still says what it does. Give advice only where it works. Draw it yourself, without the logo or the name of the maker on the housing. Keep the class names of the panel out of assets/styles.css. | A simplified panel that did not prepare anyone for a real oscilloscope, advice to turn a knob that could not help | `test-scope-lab`, including `--browser` |
 | Draw every circuit with `ComponentModels.diagram`. | Old drawings with gaps, dots without a wire and wires through parts | `check-schematic-format`, `check-diagram-nets`, `test-diagram-geometry` |
 | Use the symbols in assets/component-models.js, the right way around. Use its ground symbol too. | A curved plate on the plus side, a reversed diode | `test-symbol-shapes`, `test-polarized-capacitor`, `test-diode-direction`, `test-circuit-connections` |
 | Wire straight, with few bends and crossings. Turn or flip a part before you bend a wire. | Zigzags and S-shaped wires | `test-wiring-style` |
@@ -36,7 +37,7 @@ These rules come from mistakes that were on the site once. Each rule in the tabl
 | The menu entries Interviews and Projects always open their list, also while one interview or project is open. | No way back to the interview topics | `test-astra-module-00` |
 | Learn lists every topic, and a topic opens with all of its lessons. Suggestions come after the list. Give a new module a home topic in `topicModules` in assets/study.js. Its lessons then join the topic by themselves. | Three menu entries for the lessons, and none of them showed all lessons of a topic | `test-astra-module-00`, including `--browser` |
 
-Two of these scripts have a second part that needs a browser and Playwright, which you install yourself. The strict browser audit in the next section needs both too. The audit and GitHub skip all three, so run them before a push: `node tools/test-lesson-plots.js --browser`, `node tools/test-astra-module-00.js --browser` and `node tools/figure-browser-audit.js --strict`. The first one also looks for a number that covers part of an axis line.
+Three of these scripts have a second part that needs a browser and Playwright, which you install yourself. The strict browser audit in the next section needs both too. The audit and GitHub skip all four, so run them before a push: `node tools/test-lesson-plots.js --browser`, `node tools/test-astra-module-00.js --browser`, `node tools/test-scope-lab.js --browser` and `node tools/figure-browser-audit.js --strict`. The first one also looks for a number that covers part of an axis line.
 
 These are examples of mistakes that the checks do not see:
 

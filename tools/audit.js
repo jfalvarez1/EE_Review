@@ -152,6 +152,7 @@ const GATING = [
      'no drawn BJT stage demands more voltage than its supply has'],
     ['check-canvas-circuits.js',
      'no NEW circuit drawn on a canvas, where it cannot be verified'],
+    ['test-scope-lab.js', 'Every control of the drawn oscilloscope answers, trigger, Autoset, cursors'],
     ['test-unit-spaces.js',
      'a value and its unit on two lines, as in 50 at the end of a line and Ω at the start of the next'],
     ['check-picture-lettering.js',

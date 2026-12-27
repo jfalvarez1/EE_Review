@@ -174,8 +174,8 @@ if (/sidebar-backdrop/.test(CSS) && /sidebar-backdrop/.test(INDEX)) {
 //    "A (MΩ)", so milliohms read as megohms, and mA read as MA. Capitals are
 //    only for labels with a fixed wording that never holds a unit.
 // ---------------------------------------------------------------------------
-// The front panel of the drawn oscilloscope and meter has printed labels.
-const FIXED_LABELS = ['#workbench .brand5 span', '#workbench .meter6 span', '#workbench .portLabel6', '#workbench .dso5 .key5', '#workbench .dso5 .edge5 b,#workbench .dso5 .knob5>span', '#workbench .legend6 span'];
+// The drawn oscilloscope types its capitals in the text, so no style needs an exception now.
+const FIXED_LABELS = [];
 const SHEET = fs.readFileSync(path.join(path.dirname(__dirname), 'assets', 'styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const rulesOf = css => [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => [m[1].trim().replace(/\s+/g, ' '), m[2]]);
 const inCapitals = css => rulesOf(css).filter(([, body]) => /text-transform:\s*(?:uppercase|capitalize)/.test(body)).map(([name]) => name);
