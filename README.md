@@ -10,7 +10,7 @@ There is nothing to install and no account to make. It works on a phone too.
 
 ## What is in it
 
-33 modules and 534 lessons. The lessons use drawn circuits and examples worked through with numbers. Many add a calculator, practice questions or a lab.
+34 modules and 539 lessons. The lessons use drawn circuits and examples worked through with numbers. Many add a calculator, practice questions or a lab.
 
 | Subject | Modules |
 | --- | --- |
@@ -18,7 +18,7 @@ There is nothing to install and no account to make. It works on a phone too.
 | Analog electronics: op-amps, feedback, transistors, oscillators | 1 to 12, 28 |
 | Power electronics, power supplies and batteries | 13 to 15 |
 | Audio, data converters and sensors | 16 to 18 |
-| Digital design, interfaces and communication | 19, 20, 32 |
+| Digital design, chip design, interfaces and communication | 19, 20, 32, 34 |
 | RF, EMC, circuit boards, signal and power integrity | 21, 22, 29, 30 |
 | Troubleshooting and complete designs | 23 to 26 |
 | Power systems and the grid | 27 |

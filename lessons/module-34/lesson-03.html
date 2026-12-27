@@ -1,0 +1,304 @@
+<div class="lesson-content" data-module="34" data-lesson="3">
+    <div class="card">
+        <h2>RTL in three languages and the simulation loop</h2>
+        <p>This lesson covers boxes 4 and 5 of the map. You read the binary counter <code>tick5</code> in Verilog, SystemVerilog and VHDL. Then you follow a simulation clock by clock and see why a missing reset can stay hidden.</p>
+        <p>You need the specification from <a href="#module-34/lesson-2">Lesson 34-2</a>. The rules of Verilog are in <a href="#module-32/lesson-29">Lesson 32-29</a>, so this lesson explains only the lines that it uses.</p>
+        <div class="checkpoint" data-kind="predict" data-answer="d">
+            <p class="cp-q">The same counter is written once in Verilog and once in VHDL. Both texts describe the same registers. Will the two chips behave differently?</p>
+            <ol class="cp-options">
+                <li data-k="a">Yes, VHDL gives a faster chip
+                    <div class="cp-why">Speed comes from the gates and the wires. The text only says what each register takes.</div></li>
+                <li data-k="b">Yes, each language has its own library of gates
+                    <div class="cp-why">The cell library belongs to the chosen factory process and not to the language. A synthesis tool uses the same library for both texts.</div></li>
+                <li data-k="c">No, but only if the same simulator runs both
+                    <div class="cp-why">A simulator only runs a text. It builds nothing, so it cannot make two chips equal.</div></li>
+                <li data-k="d">No, the pins show the same values in every clock
+                    <div class="cp-why">Equal registers give equal values at the pins in every clock. The gates between the registers may still be different ones.</div></li>
+            </ol>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>What RTL says</h3>
+        <p><strong>RTL</strong> means register-transfer level. A register is a group of flip-flops that work together. The text answers one question for each register: which value does it take at the next clock edge? In <code>tick5</code> the registers are the counter <code>q</code> with 3 bits and the output <code>req</code> with 1 bit.</p>
+        <pre class="code-block" id="chip-verilog"><code><span class="cmt">// Verilog</span>
+module tick5 (
+  input  wire clk,
+  input  wire reset,
+  output reg  req
+);
+  reg [2:0] q;
+  always @(posedge clk) begin
+    if (reset || q[2]) q &lt;= 3'd0;
+    else               q &lt;= q + 3'd1;
+    req &lt;= !reset &amp;&amp; (q == 3'd4);
+  end
+endmodule</code></pre>
+        <p>In this code <code>||</code> means or, <code>&amp;&amp;</code> means and, <code>!</code> means not, and <code>==</code> asks whether two values are equal. <code>3'd4</code> is the number 4, written with 3 bits. <code>posedge</code> is the rising edge. A signal that gets its value in the <code>always</code> block is declared as <code>reg</code>.</p>
+        <p>The sign <code>&lt;=</code> gives a register its new value at the clock edge. All right-hand sides are read first, with the old values. So the line for <code>req</code> still works with <code>q</code> at 4, although the <code>if</code> line sets <code>q</code> to 0 at the same edge.</p>
+        <p>The bit <code>q[2]</code> is 1 for the codes 4, 5, 6 and 7. One test therefore covers the last state and all three unused codes.</p>
+    </div>
+
+    <div class="card">
+        <h3>The same four statements in three languages</h3>
+        <p>Go through the four statements one at a time and compare the lines:</p>
+        <div id="chip-three-lines"></div>
+        <p>Here are the other two texts in full:</p>
+        <details><summary>tick5 in SystemVerilog</summary>
+        <p>Three things differ from Verilog. <code>logic</code> takes the place of <code>wire</code> and <code>reg</code>. <code>always_ff</code> says that the block makes flip-flops. <code>'0</code> sets all bits to 0.</p>
+        <pre class="code-block" id="chip-sv"><code><span class="cmt">// SystemVerilog</span>
+module tick5 (
+  input  logic clk,
+  input  logic reset,
+  output logic req
+);
+  logic [2:0] q;
+  always_ff @(posedge clk) begin
+    if (reset || q[2]) q &lt;= '0;
+    else               q &lt;= q + 3'd1;
+    req &lt;= !reset &amp;&amp; (q == 3'd4);
+  end
+endmodule</code></pre></details>
+        <details><summary>tick5 in VHDL</summary>
+        <p>The <code>entity</code> lists the pins, and the <code>architecture</code> holds the logic. The <code>process</code> runs each time <code>clk</code> changes. <code>unsigned(2 downto 0)</code> is a number with 3 bits. A single bit is written in quotes, as in <code>'1'</code>, and <code>(others =&gt; '0')</code> sets all bits to 0.</p>
+        <pre class="code-block" id="chip-vhdl"><code><span class="cmt">-- VHDL</span>
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+
+entity tick5 is
+  port (clk, reset : in  std_logic;
+        req        : out std_logic);
+end entity;
+
+architecture rtl of tick5 is
+  signal q : unsigned(2 downto 0);
+begin
+  process (clk)
+  begin
+    if rising_edge(clk) then
+      if reset = '1' or q(2) = '1' then
+        q &lt;= (others =&gt; '0');
+      else
+        q &lt;= q + 1;
+      end if;
+      if reset = '0' and q = 4 then
+        req &lt;= '1';
+      else
+        req &lt;= '0';
+      end if;
+    end if;
+  end process;
+end architecture;</code></pre></details>
+        <p>These three texts have not been run through a simulator or a compiler. A script of our own compared the lines for <code>q</code> and <code>req</code> with the gates of Lesson 34-4 in all 16 cases. Run the texts in a simulator before you build on them.</p>
+        <details><summary>The standards behind the three languages</summary>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr><th>Language</th><th>Standard</th><th>Status</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td>Verilog</td><td style="white-space:nowrap">IEEE 1364-2005</td><td>Replaced by <span style="white-space:nowrap">IEEE 1800-2009</span></td></tr>
+                    <tr><td>SystemVerilog</td><td style="white-space:nowrap">IEEE 1800-2023</td><td>In force, published in 2024</td></tr>
+                    <tr><td>VHDL</td><td style="white-space:nowrap">IEEE 1076-2019</td><td>In force</td></tr>
+                </tbody>
+            </table>
+        </div></details>
+        <p>In the name VHDL, HDL means hardware description language. The V comes from VHSIC, which is short for very high speed integrated circuit. Some newer texts read the V as verification.</p>
+    </div>
+
+    <div class="card">
+        <h3>The loop: simulate, compare, correct</h3>
+        <p>A <strong>testbench</strong> is code that drives the inputs and checks the outputs. It is never built into the chip.</p>
+        <p>For <code>tick5</code> it drives <code>clk</code> and <code>reset</code> of the RTL. The model of Lesson 34-2 has no inputs. So the testbench counts the clock edges since the end of reset and asks the model for the right value at each of them. While <code>reset</code> is 1, <code>req</code> must be 0. The testbench compares the two results in every clock.</p>
+        <div id="chip-sim-loop"></div>
+        <p>A passed simulation shows that the cases you ran are right. It says nothing about the others. The logic of <code>tick5</code> has 4 inputs, <code>reset</code> and three bits of <code>q</code>, so there are 2<sup>4</sup>&nbsp;=&nbsp;16 cases. After a reset, counting reaches only the codes 0 to 4. That gives 5&nbsp;×&nbsp;2&nbsp;=&nbsp;10 of the 16 cases. For the codes 5, 6 and 7 the testbench has to write the value into <code>q</code> itself.</p>
+        <p>A block with 64 input bits has 2<sup>64</sup> cases. At a billion cases per second, they would take about 585 years. For a large design you therefore run chosen cases and random cases, and you count what they have covered. <a href="#module-32/lesson-31">Lesson 32-31</a> shows how.</p>
+        <p>Box 8 of the map does not help here. It compares the gates with the RTL, and it cannot tell whether the RTL itself is right.</p>
+    </div>
+
+    <div class="card">
+        <h3>Four values instead of two</h3>
+        <p>After power-up a real flip-flop holds either a 0 or a 1, and you cannot tell in advance which one it is. A <strong>four-state</strong> simulation has two more values for such cases. <strong>X</strong> means unknown, and <strong>Z</strong> means that nothing drives the wire. A <strong>two-state</strong> simulation has only 0 and 1. It is usually faster, but it can hide a mistake. In the first two pictures the testbench never raises <code>reset</code>:</p>
+        <div id="chip-four-state"></div>
+        <p>Without a reset the real chip would still count, because every code leads back to 0. But its first pulse could come at any edge from 1 to 6, and the specification asks for edge 5.</p>
+        <p>The sign <code>!=</code> asks whether two values differ, but it does not count an X as a difference. So a testbench uses <code>!==</code>, which does count it, as <a href="#module-32/lesson-31">Lesson 32-31</a> shows.</p>
+        <details><summary>What is different in VHDL</summary><p>In VHDL the type <code>std_logic</code> has nine values. There <code>q</code> starts with U, which means uninitialized, and the test <code>q&nbsp;=&nbsp;4</code> is false as long as <code>q</code> has unknown bits. So without a reset, the VHDL text gives <code>req</code>&nbsp;=&nbsp;0 from the first edge on, and only <code>q</code> shows the mistake.</p></details>
+    </div>
+
+    <div class="card">
+        <h3>Worked example: eight edges by hand</h3>
+        <p>Let <code>reset</code> be 1 at the first two edges. For each edge, take the old <code>q</code>, find the line that runs, and write down the new values:</p>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr><th>Edge</th><th>reset</th><th>q before</th><th>What happens to q</th><th>q after</th><th>req after</th></tr>
+                </thead>
+                <tbody data-chip="trace">
+                    <tr><td>1</td><td>1</td><td>X</td><td>Set to 0</td><td>0</td><td>0</td></tr>
+                    <tr><td>2</td><td>1</td><td>0</td><td>Set to 0</td><td>0</td><td>0</td></tr>
+                    <tr><td>3</td><td>0</td><td>0</td><td>Plus 1</td><td>1</td><td>0</td></tr>
+                    <tr><td>4</td><td>0</td><td>1</td><td>Plus 1</td><td>2</td><td>0</td></tr>
+                    <tr><td>5</td><td>0</td><td>2</td><td>Plus 1</td><td>3</td><td>0</td></tr>
+                    <tr><td>6</td><td>0</td><td>3</td><td>Plus 1</td><td>4</td><td>0</td></tr>
+                    <tr><td>7</td><td>0</td><td>4</td><td>Set to 0</td><td>0</td><td>1</td></tr>
+                    <tr><td>8</td><td>0</td><td>0</td><td>Plus 1</td><td>1</td><td>0</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <p>Look at edge 7. The old <code>q</code> is 4, so <code>q</code> goes to 0 and <code>req</code> goes to 1 at the same edge. In the clock after it you see <code>q</code> at 0 together with <code>req</code> at 1.</p>
+    </div>
+
+    <div class="card">
+        <h3>Try it: one clock edge at a time</h3>
+        <section class="response-lab" data-clear-navigation aria-label="Step through a four-state simulation of tick5 and choose how long reset lasts">
+            <div class="lab-header"><span>Calculated · tick5 with the values 0, 1 and X</span><button type="button" id="study-34-3-reset">Reset</button></div>
+            <p>The chart shows the first 3 clock edges. The clocks in gray have not been run yet. Move the first slider on to edge 7 and watch <code>req</code>. The gold line of code is the one that set <code>q</code> at the last edge. Then set the second slider to 0, so that <code>reset</code> is never 1, and go through the run once more. Does <code>q</code> ever get a number?</p>
+            <div class="lab-drawing" id="study-34-3-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-34-3-a">Clock edges so far</label><output class="range-value" id="study-34-3-a-val" for="study-34-3-a">3</output>
+                    <input type="range" id="study-34-3-a" min="0" max="16" step="1" value="3"></div>
+                <div><label for="study-34-3-b">Edges with reset at 1</label><output class="range-value" id="study-34-3-b-val" for="study-34-3-b">2</output>
+                    <input type="range" id="study-34-3-b" min="0" max="4" step="1" value="2"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-34-3-result">Edge 3. q goes from 0 to 1. req is 0.</p>
+            <p>Predict the edge at which <code>req</code> first goes to 1 when <code>reset</code> lasts 4 edges.</p>
+            <details><summary>Check your prediction</summary><p>After edge 4 the counter holds 0. Five more edges take it through 1, 2, 3 and 4 back to 0. That is edge 4&nbsp;+&nbsp;5&nbsp;=&nbsp;9.</p></details>
+        </section>
+    </div>
+
+    <div class="card">
+        <h3>Practice</h3>
+        <div id="study-34-3-p1"></div>
+        <div id="study-34-3-p2"></div>
+        <div id="study-34-3-p3"></div>
+        <div class="checkpoint" data-kind="choose" data-answer="b">
+            <p class="cp-q">In a four-state simulation of tick5, <code>q</code> shows X for the first three clocks and then counts correctly. What is the usual cause?</p>
+            <ol class="cp-options">
+                <li data-k="a">The clock is too fast.
+                    <div class="cp-why">An RTL simulation like this one has no gate delays, so the speed of the clock cannot cause an X.</div></li>
+                <li data-k="b">The testbench raised reset too late.
+                    <div class="cp-why">Until the first edge with reset at 1, q has no known value. After that edge q is 0, and it counts.</div></li>
+                <li data-k="c">The wires of q are not connected to anything.
+                    <div class="cp-why">A wire that nothing drives reads Z. A register that nothing sets stays at X. In both cases q would never start to count.</div></li>
+                <li data-k="d">Two outputs drive q against each other.
+                    <div class="cp-why">That can give an X too, but only one block writes to q here. The X would also come back later.</div></li>
+            </ol>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Mistakes people make</h3>
+        <ul>
+            <li>In a program the second line runs after the first one. In a clocked block all registers change together at the clock edge.</li>
+            <li>A two-state run can start every register at 0 and look fine without a reset. Run it with four states as well.</li>
+            <li>"The simulation passed" leaves out which cases were run. Write the list of cases next to the result.</li>
+        </ul>
+    </div>
+
+    <div class="card">
+        <h3>Where this goes next</h3>
+        <p><a href="#module-34/lesson-4">Lesson 34-4</a> shows the gates behind these lines. <a href="#module-32/lesson-30">Lesson 32-30</a> has a state machine with a datapath, and <a href="#module-32/lesson-31">Lesson 32-31</a> a complete testbench that counts the errors it finds.</p>
+        <p>Sources: <a href="https://standards.ieee.org/ieee/1364/3641/" target="_blank" rel="noopener">IEEE 1364-2005, status page</a>, <a href="https://standards.ieee.org/ieee/1800/7743/" target="_blank" rel="noopener">IEEE 1800-2023, status page</a>, <a href="https://standards.ieee.org/ieee/1076/5179/" target="_blank" rel="noopener">IEEE 1076-2019, status page</a>, <a href="https://ghdl.github.io/ghdl/about.html" target="_blank" rel="noopener">GHDL documentation, About (the V in VHDL)</a> and <a href="https://www.csl.cornell.edu/courses/ece6745/handouts.html" target="_blank" rel="noopener">Cornell ECE 6745, handout T03, page 4 (two-state and four-state simulation)</a>.</p>
+    </div>
+</div>
+
+<script>
+(function(){
+    const A = GridArt, K = A.INK, C = ChipLab;
+
+    // The same statement in the three languages, one statement per step.
+    {
+        const rows = [['Verilog', 12, 42], ['SystemVerilog', 60, 42], ['VHDL', 108, 77]];
+        const picture = (title, lines) => A.svg(332, 193, title, rows.map(([name, y, h], i) =>
+            A.rect(6, y, 320, h, { fill: '#101826', color: K.steel, width: 1.4 }) + A.text(14, y + 15, name, { size: 10.5, color: K.soft, anchor: 'start', plain: true }) +
+            lines[i].map((s, k) => C.code(s.startsWith(' ') ? 32 : 18, y + 33 + k * 17, s.trim(), { size: 13 })).join('')).join(''));
+        A.steps('chip-three-lines', [
+            { title: 'When: at the rising clock edge', text: 'The statements that follow act only at the moment when <code>clk</code> goes from 0 to 1.',
+                svg: picture('The line for the rising clock edge in three languages', [['always @(posedge clk)'], ['always_ff @(posedge clk)'], ['if rising_edge(clk) then']]) },
+            { title: 'Back to 0', text: 'With <code>reset</code> at 1, or with a counter value of 4 or more, the counter goes to 0.',
+                svg: picture('The line that sets the counter to 0 in three languages', [['if (reset || q[2])  q <= 3\'d0;'], ['if (reset || q[2])  q <= \'0;'], ['if reset = \'1\' or q(2) = \'1\' then', '  q <= (others => \'0\');']]) },
+            { title: 'Count', text: 'In all other cases the counter goes up by 1.',
+                svg: picture('The line that adds 1 in three languages', [['else  q <= q + 3\'d1;'], ['else  q <= q + 3\'d1;'], ['else', '  q <= q + 1;']]) },
+            { title: 'The pulse', text: 'The output <code>req</code> goes to 1 if the old counter value is 4 and <code>reset</code> is 0. Otherwise it goes to 0.',
+                svg: picture('The line for the pulse in three languages', [['req <= !reset && (q == 3\'d4);'], ['req <= !reset && (q == 3\'d4);'], ['if reset = \'0\' and q = 4 then', '  req <= \'1\';', 'else  req <= \'0\';']]) }
+        ], { word: 'Statement' });
+    }
+
+    // Testbench, RTL, model, comparison.
+    {
+        const box = (x, y, w, h, s, color) => A.box(x, y, w, h, s, { size: 12, color: color || K.wire });
+        const go = (d, x, y, dx, dy, color) => A.path(d, { color: color || K.soft, width: 1.7 }) + A.head(x, y, dx, dy, color || K.soft, 8);
+        const svg = A.svg(332, 210, 'The testbench drives the RTL and the behavioral model. A comparison of both outputs leads on to synthesis or back to the RTL',
+            box(8, 86, 78, 40, 'Testbench', K.warn), box(126, 46, 84, 40, ['RTL in the', 'simulator']), box(126, 126, 84, 40, ['Behavioral', 'model'], K.ok), box(250, 86, 76, 40, 'Compare', K.warn),
+            go('M86 98 H106 V66 H120', 126, 66, 1, 0), go('M86 114 H106 V146 H120', 126, 146, 1, 0),
+            go('M210 66 H230 V98 H244', 250, 98, 1, 0), go('M210 146 H230 V114 H244', 250, 114, 1, 0),
+            A.text(216, 59, 'req', { size: 11.5, anchor: 'start', color: K.soft }), A.text(216, 162, 'req', { size: 11.5, anchor: 'start', color: K.soft }),
+            A.text(52, 76, 'clk, reset', { size: 11.5, color: K.soft }), A.text(48, 142, 'edge number', { size: 11.5, color: K.soft }),
+            go('M288 86 V26 H168 V40', 168, 46, 0, 1, K.hot), A.text(228, 18, 'different: correct the RTL', { size: 11.5, color: K.hot }),
+            go('M288 126 V180', 288, 186, 0, 1, K.ok), A.text(280, 202, 'same: on to box 6', { size: 11.5, color: K.ok }));
+        A.panels('chip-sim-loop', [{ title: 'The first loop of the map', text: 'The red arrow is arrow A of Lesson 34-1. You go around this loop until the comparison finds no difference.', svg }], { min: 300 });
+    }
+
+    // Two states against four.
+    {
+        const o = { x: 40, dx: 24 }, name = (s, y) => A.text(34, y, s, { size: 12, anchor: 'end' });
+        const wave = (title, q, held) => A.svg(260, 132, title,
+            name('clk', 27), C.clock(8, { x: o.x + o.dx, dx: o.dx, y: 28, h: 14 }), A.line(o.x, 28, o.x + o.dx, 28, { color: K.soft, width: 1.5 }),
+            name('reset', 57), held ? A.path(`M${o.x} 44 H${o.x + held * o.dx + 5} V58 H${o.x + 9 * o.dx}`, { color: K.warn, width: 2 }) : A.line(o.x, 58, o.x + 9 * o.dx, 58, { color: K.warn, width: 2 }),
+            name('q', 91), C.wave(q, { ...o, y: 95, h: 20, bus: true }),
+            name('edge', 119), A.text(o.x, 119, '0', { size: 11, color: K.soft }), [2, 4, 6, 8].map(n => A.text(o.x + n * o.dx, 119, n, { size: 11, color: K.soft })).join(''));
+        const q = held => C.tick5.run(held, 8).map(r => r.q);
+        A.panels('chip-four-state', [
+            { title: 'Two states, no reset', text: 'The simulator starts <code>q</code> at 0. The run looks right, and the mistake stays hidden.', svg: wave('Two-state run without reset. q counts 0, 1, 2, 3, 4 from the start', [0, 1, 2, 3, 4, 0, 1, 2, 3], 0) },
+            { title: 'Four states, no reset', text: 'X plus 1 is still X. In the simulation the counter never gets a known value.', svg: wave('Four-state run without reset. q is X in every clock', q(0), 0) },
+            { title: 'Four states, with reset', text: 'The first edge with <code>reset</code> at 1 sets <code>q</code> to 0. From the third edge on, <code>q</code> counts.', svg: wave('Four-state run with reset for two edges. q is X before the first edge, then 0, 0, 1, 2, 3, 4, 0, 1', q(2), 2) }
+        ], { min: 240 });
+    }
+
+    // The run, edge by edge.
+    EngineeringLab('study-34-3', (n, held, g) => {
+        const run = C.tick5.run(held, n), now = run[n], was = n ? run[n - 1] : null, x = 46, dx = 18, X = k => x + k * dx, o = { x, dx };
+        const name = (s, y) => g.text(40, y, s, g.ink, 'end', 12);
+        const fall = held ? X(held) + 4 : x, end = X(n + 1);
+        const code = [['zero', 'if (reset || q[2])  q <= 3\'d0;'], ['count', 'else  q <= q + 3\'d1;'], ['', 'req <= !reset && (q == 3\'d4);']];
+        const svg = name('clk', 25) + g.line(x, 26, X(1), 26, g.ink, 1.5) + C.clock(n, { x: X(1), dx, y: 26, h: 13, color: g.ink }) +
+            name('reset', 49) + g.path(!held ? [[x, 50], [end, 50]] : end > fall ? [[x, 37], [fall, 37], [fall, 50], [end, 50]] : [[x, 37], [end, 37]], g.gold) +
+            name('q', 76) + C.wave(run.map(r => r.q), { ...o, y: 80, h: 18, bus: true }) +
+            name('req', 103) + C.wave(run.map(r => r.req), { ...o, y: 104, h: 13, color: g.green }) +
+            g.text(36, 125, 'edge', g.ink, 'end', 12) + g.line(x, 110, X(17), 110, g.grid, 1.2) + [0, 2, 4, 6, 8, 10, 12, 14, 16].map(k => g.line(X(k), 107, X(k), 113, g.ink, 1.2) + g.text(X(k), 125, k, g.ink, 'middle', 11)).join('') +
+            code.map(([key, s], i) => (key && key === now.line ? g.rect(40, 134 + i * 23, 296, 20, '#3a3115', g.gold) : '') + C.code(48, 148.5 + i * 23, s, { size: 13, color: g.ink })).join('') +
+            (n < 16 ? C.clock(16 - n, { x: end, dx, y: 26, h: 13, color: K.faint }) + [50, 104].map(y => g.line(end, y, X(17), y, K.faint, 1.5)).join('') +
+                Array.from({ length: 16 - n }, (_, i) => g.rect(X(n + 1 + i) + 1, 62, dx - 2, 18, 'none', K.faint)).join('') : '');
+        const v = q => q === null ? 'X' : q;
+        const words = n === 0 ? 'Before the first clock edge. Nothing has set q and req yet, so both are X.'
+            : now.reset ? 'Edge ' + n + '. reset is 1, so q ' + (was.q === 0 ? 'stays at 0' : 'goes from ' + v(was.q) + ' to 0') + '. req is 0.'
+            : was.q === null ? 'Edge ' + n + '. reset is 0 and q is X. X plus 1 is X, so q stays unknown and req is X.'
+            : was.q === 4 ? 'Edge ' + n + '. q was 4, so it goes back to 0. At the same edge req goes to 1.'
+            : 'Edge ' + n + '. q goes from ' + was.q + ' to ' + now.q + '. req is 0.';
+        return [svg, words];
+    }, 'Four-state run of tick5');
+
+    new ExerciseWidget('study-34-3-p1', {
+        id: 'study-34-3-p1',
+        question: 'In a simulation of tick5, reset is 1 at the first 3 clock edges and 0 after that. At which edge, counted from the very first one, does req go to 1 for the first time?',
+        expected: 8, unit: '', tolerance: 0.001,
+        hint: 'After the last edge with reset at 1 the counter holds 0. Count the edges from there.',
+        solution: 'After edge 3 the counter holds 0. Edges 4, 5, 6 and 7 bring it to 1, 2, 3 and 4. At edge 8 it goes back to 0 and req goes to 1.'
+    });
+    new ExerciseWidget('study-34-3-p2', {
+        id: 'study-34-3-p2',
+        question: 'The counter of tick5 is at 0, and reset stays at 0. How many pulses does req give during the next 60 clock edges?',
+        expected: 12, unit: 'pulses', tolerance: 0.001,
+        hint: 'The first pulse comes after five edges.',
+        solution: 'A pulse starts at the edges 5, 10, 15 and so on up to 60. So there are 60\u00a0÷\u00a05\u00a0=\u00a012\u00a0pulses.'
+    });
+    new ExerciseWidget('study-34-3-p3', {
+        id: 'study-34-3-p3',
+        question: 'A larger counter has 6 state bits and two control inputs. How many input cases does the logic between its flip-flops have?',
+        expected: 256, unit: 'cases', tolerance: 0.001,
+        hint: 'Each state bit and each control input is one input of the logic.',
+        solution: 'The logic has 6\u00a0+\u00a02\u00a0=\u00a08\u00a0inputs, and each can be 0 or 1. That makes 2⁸\u00a0=\u00a0256 cases.'
+    });
+})();
+</script>

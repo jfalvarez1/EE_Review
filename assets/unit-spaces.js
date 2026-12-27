@@ -8,6 +8,7 @@
  * the slash of V/µs and nV/√Hz, where a browser would otherwise end a line.
  * A period or comma behind a finished formula goes into one unbreakable box with it.
  * The C arrow in SCB->AIRCR stays whole too, because a browser may end a line after its hyphen.
+ * So does the number of a lesson, such as 32-5.
  *
  * Formulas, code, drawings and drop-down lists are left alone. A formula
  * has its own spacing, text in a drawing never wraps, and an <option> without a
@@ -25,6 +26,7 @@
     const STARTS = new RegExp(`^[ \\t\\r\\n]+(?=${UNIT})`), UNIT_FIRST = new RegExp(`^${UNIT}`);
     const NUMBER_LAST = /[\d½¼¾⁰¹²³⁴-⁹]$/, NUMBER_SPACE = /([\d½¼¾⁰¹²³⁴-⁹])[ \t\r\n]+$/;
     const SLASH = /([A-Za-zµμΩ]\/)(?=[µμ√Ω])/g;
+    const LESSON = /(\b\d{1,2}-)(?=\d{1,2}\b)/g;
     // Text between these marks is a formula for MathJax.
     const FORMULA = /(\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|\$\$[\s\S]*?\$\$)/;
     const MARK_FIRST = /^[.,;:!?)%]+/;
@@ -33,7 +35,7 @@
     /** The same text with an unbreakable space between each number and its unit, and no break inside a unit. */
     function join(text) {
         if (!/\d|[½¼¾]|\/[µμ√Ω]/.test(text)) return text;
-        return text.split(FORMULA).map((part, i) => i % 2 ? part : part.replace(INSIDE, '$1\u00a0').replace(SLASH, '$1\u2060')).join('');
+        return text.split(FORMULA).map((part, i) => i % 2 ? part : part.replace(INSIDE, '$1\u00a0').replace(SLASH, '$1\u2060').replace(LESSON, '$1\u2060')).join('');
     }
 
     function fix(node) {

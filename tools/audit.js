@@ -77,6 +77,8 @@ const GATING = [
     ['test-bus-player.js', 'UART, SPI, I2C, SWD, JTAG, CAN and gamepad animations: every message read back from its wires by separate decoders, drivers, pictures and sentences of every step'],
     ['test-bus-lessons.js', 'lessons 20-14 to 20-20: recordings read back from their drawn lines, practice answers, two outputs on one wire, and a reason for every choice of a bus'],
     ['test-digital-lessons.js', 'Verilog and microcontroller labs against separate formulas, fixed chart scales and listings that fit a phone'],
+    ['test-chip-flow.js', 'the map of the chip design flow: every box, its text, its link to a lesson that teaches it, its arrows and buttons'],
+    ['test-chip-design.js', 'module 34: the counter in code and in gates, the nine-gate flip-flop, every lab setting and every answer, worked out a second time'],
     ['test-control-board-lessons.js', 'state space, Kalman, stencil and board test labs against separate calculations, fixed chart scales and the bits in the scan pictures'],
     ['test-astra-module-32.js', 'Digital Design labs, all slider combinations and practice widgets'],
     ['circuit-response.js', 'the solver behind the design and fault exercises agrees with known formulas over frequency and time'],

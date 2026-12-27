@@ -163,6 +163,19 @@ assert.ok(vee[1][1] > vee[0][1] && vee[1][1] > vee[2][1], 'arrester');
 // Schmitt trigger: the mark is a closed loop, not two separate steps.
 const loop = ops('schmitt').filter(o => o[0] === 'poly' && o[2]?.close === false).map(trace);
 assert.ok(loop.length === 2 && !near(loop[1][0], loop[1].at(-1), 2) && [loop[1][0], loop[1].at(-1)].every(e => loop[0].some(p => near(p, e, 0.1))), 'schmitt');
+// XNOR: the second curved line behind an XOR and the bubble behind an inverting gate, both.
+const bubble = steps => steps.some(o => o[0] === 'circle' && o[1] - o[3] === 18 && o[2] === 0);
+const secondLine = steps => steps.filter(o => o[0] === 'path' && !/Z/.test(o[1])).length === 1;
+assert.ok(bubble(ops('xnor_gate')) && secondLine(ops('xnor_gate')), 'xnor_gate');
+assert.ok(!bubble(ops('xor_gate')) && !secondLine(ops('nor_gate')), 'xor_gate and nor_gate');
+// D flip-flop: the clock triangle stands on the inside of the edge, in front of the clock pin.
+const clockMark = steps => {
+    const pin = CM.get('dff').pins.find(p => p.name === 'clk'), wall = steps.find(o => o[0] === 'rect'), mark = steps.find(o => o[0] === 'poly' && o[2]?.close === false);
+    if (!mark) return false;
+    const [a, tip, b] = mark[1];
+    return a[0] === wall[1] && b[0] === wall[1] && tip[0] > wall[1] && tip[1] === pin.y && a[1] + b[1] === 2 * pin.y;
+};
+assert.ok(clockMark(ops('dff')), 'dff');
 // Two arrows drawn side by side must not merge into one blot.
 for (const key of ['led', 'photodiode', 'phototransistor']) {
     const [a, b] = light(key);
@@ -180,6 +193,10 @@ assert.ok(arrowFaults(head(ops('pmos'))[0], BODY, CHANNEL).length && arrowFaults
 assert.ok(lightFaults('led', light('photodiode')).length && lightFaults('photodiode', light('led')).length, 'the light arrows exchanged');
 assert.deepEqual(loose('or_gate', swap('or_gate', o => o[0] === 'line' && o[3] < 0, o => ['line', o[1], o[2], -24, o[4]])), ['a stops short of the symbol', 'b stops short of the symbol']);
 assert.ok(!facing(swap('transformer', o => o[0] === 'arc', o => o[6] ? o.slice(0, 6) : [...o, { sweep: 0 }])), 'windings turned away');
+assert.ok(!bubble(ops('xnor_gate').filter(o => o[0] !== 'circle')), 'an XNOR without its bubble');
+assert.ok(!secondLine(ops('xnor_gate').filter(o => o[0] !== 'path' || /Z/.test(o[1]))), 'an XNOR without its second line');
+assert.ok(!clockMark(swap('dff', o => o[0] === 'poly', o => ['poly', o[1].map(([x, y]) => [-40 - x, y]), o[2]])), 'a clock triangle outside the box');
+assert.ok(!clockMark(swap('dff', o => o[0] === 'poly', o => ['poly', o[1].map(([x, y]) => [x, y - 20]), o[2]])), 'a clock triangle at the D pin');
 assert.ok(!triac(swap('triac', o => o[0] === 'poly', o => ['poly', o[1][0][0] < 0 && o[1][1][0] < 0 ? [[-10, -12], [-10, 12], [2, 0]] : [[10, -12], [10, 12], [-2, 0]], o[2]])), 'the bow tie');
 
 console.log(`PASS - ${CM.keys().length} symbols have no loose lead, and arrows, windings, gates and thyristors are drawn the right way round in both libraries.`);

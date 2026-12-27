@@ -2493,6 +2493,42 @@ const ComponentModels = (() => {
     defineGate('or_gate', 'OR Gate', ['or'], 'or', false, false, 'Y = A OR B (high when either input is high)');
     defineGate('nor_gate', 'NOR Gate', ['nor'], 'or', true, false, 'Y = NOT(A OR B)');
     defineGate('xor_gate', 'XOR Gate', ['xor', 'exclusive or'], 'or', false, true, 'Y = A XOR B (high when the inputs differ)');
+    defineGate('xnor_gate', 'XNOR Gate', ['xnor', 'equality gate'], 'or', true, true, 'Y = NOT(A XOR B) (high when the inputs are equal)');
+
+    define({
+        key: 'dff',
+        name: 'D Flip-Flop',
+        category: 'Digital',
+        refdes: 'FF',
+        aliases: ['flip-flop', 'flip flop', 'register', 'd flip-flop'],
+        pins: [
+            { name: 'd', x: -35, y: -10, dir: 'W' },
+            { name: 'clk', x: -35, y: 10, dir: 'W' },
+            { name: 'q', x: 35, y: -10, dir: 'E' }
+        ],
+        body: { x: -20, y: -24, w: 40, h: 48 },
+        ops: [
+            ['rect', -20, -24, 40, 48],
+            ['line', -35, -10, -20, -10],
+            ['line', -35, 10, -20, 10],
+            ['line', 20, -10, 35, -10],
+            // The triangle marks a clock input that acts on the edge.
+            ['poly', [[-20, 4], [-10, 10], [-20, 16]], { close: false }],
+            ['text', -15, -6, 'D', { size: 11, anchor: 'start' }],
+            ['text', 15, -6, 'Q', { size: 11, anchor: 'end' }]
+        ],
+        params: [
+            { key: 'tsu', label: 'Setup time', unit: 's', note: 'Read it in the data sheet or the cell library' },
+            { key: 'th', label: 'Hold time', unit: 's', note: 'Read it in the data sheet or the cell library' },
+            { key: 'tcq', label: 'Clock-to-Q delay', unit: 's', note: 'Read it in the data sheet or the cell library' }
+        ],
+        equations: [{ name: 'At the rising clock edge', expr: 'Q takes the value of D' }],
+        study: {
+            what: 'Stores one bit. Q takes the value of D at the rising clock edge and holds it until the next one.',
+            remember: ['D must be steady for the setup time before the edge and for the hold time after it.'],
+            gotchas: ['Q is unknown after power-up until a reset or a clock edge with a known D.']
+        }
+    });
 
     define({
         key: 'not_gate',

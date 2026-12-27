@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 33 Modules, 534 Lessons, in teaching order, except module 33, which comes first.
+ * 34 Modules, 539 Lessons, in teaching order, except module 33, which comes first.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -3394,6 +3394,43 @@ const CURRICULUM = {
                     title: 'First RTOS steps: tasks, queues, mutexes and ISR handoff',
                     description: 'Split firmware into tasks that wait without using the CPU, pass data from an interrupt to a task, share a bus safely and size each stack',
                     topics: ['Task states and preemption', 'Queues and FromISR', 'Priority inheritance mutex', 'Task stack words and watermark']
+                }
+            ]
+        },
+        {
+            id: 34,
+            title: 'Chip Design Flow',
+            description: 'How an idea becomes a chip: the steps from a specification to a list of gates, shown on one small counter',
+            lessons: [
+                {
+                    id: 1,
+                    title: 'From an idea to a chip: the map',
+                    description: 'Open the 19 steps from a specification to a packaged chip one by one, and see how far a failed check sends you back',
+                    topics: ['Steps of the design flow', 'One design in six forms', 'Checks and return paths', 'Verification and testing']
+                },
+                {
+                    id: 2,
+                    title: 'Specification, architecture and a behavioral model',
+                    description: 'Turn one sentence into a specification, choose between two counters and read a short program that the RTL has to match',
+                    topics: ['Eight points of a specification', 'Counter size and unused codes', 'Binary and ring counter', 'Behavioral model']
+                },
+                {
+                    id: 3,
+                    title: 'RTL in three languages and the simulation loop',
+                    description: 'Read the same counter in Verilog, SystemVerilog and VHDL, and follow a simulation from an unknown start to the first pulse',
+                    topics: ['Register-transfer level', 'Verilog, SystemVerilog and VHDL', 'Testbench loop', 'X and Z in a simulation']
+                },
+                {
+                    id: 4,
+                    title: 'The gate-level netlist of tick5',
+                    description: 'Read a list of 14 cells and 16 nets in drawings and in tables, and watch every net for all 16 input cases',
+                    topics: ['Cells, nets and pins', 'One netlist in six drawings', 'Tables by cell and by net', 'All 16 input cases']
+                },
+                {
+                    id: 5,
+                    title: 'A flip-flop from nine NAND gates',
+                    description: 'Build a latch, make a flip-flop from two of them and follow a clock edge through its gates to find setup and hold time',
+                    topics: ['D latch from four NAND gates', 'Master and slave', 'Gate delays after a clock edge', 'Setup and hold time in the gates']
                 }
             ]
         },
