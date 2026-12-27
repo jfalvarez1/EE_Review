@@ -401,7 +401,7 @@ const loaded=(V,r1,r2,rl)=>divide(V,r1,parallel(r2,rl)),behind=(V,rs,rl)=>V*rl/(
 // The Learn page leads here.
 {
     const home=one(fs.readFileSync('assets/study.js','utf8').split('\nfunction ').filter(f=>f.startsWith('home()')),()=>true,'the Learn page');
-    assert(home.includes('<a class="begin" href="#module-33/lesson-0">')&&home.includes('<small>New to circuits?</small><b>First Circuits</b>'),'the Learn page has no link to the seven questions');
+    assert(home.includes('row("#module-33/lesson-0","learn","First Circuits",'),'the Learn page has no link to the seven questions');
     // So do the Circuit analysis subject, which names all nine lessons, and the end of its first guided lesson.
     const study=fs.readFileSync('assets/study.js','utf8'),subject=JSON.parse(study.match(/const subjectInfo=(.*);/)[1])[1];
     assert.deepEqual(subject[3].filter(([id])=>id.startsWith('33-')).map(([id])=>id),[1,2,3,4,5,6,7,8,9].map(n=>'33-'+n));

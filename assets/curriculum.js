@@ -4100,7 +4100,9 @@ const Router = {
         Navigation.updateProgress();
 
         // Update breadcrumb
+        const topic = window.topicOfLesson && window.topicOfLesson(module.id, lesson.id);
         document.getElementById('breadcrumb').innerHTML = `
+            ${topic ? `<a class="breadcrumb-topic" href="${topic.href}">${topic.name}</a> <span class="breadcrumb-sep">›</span>` : ''}
             <span class="breadcrumb-module">Module ${module.id}: ${module.title}</span>
             <span class="breadcrumb-sep">›</span>
             <span class="breadcrumb-lesson">${lesson.title}</span>
@@ -4500,7 +4502,8 @@ const Router = {
             : moduleIndex > 0 ? CURRICULUM.modules[moduleIndex - 1]
             : CURRICULUM.modules.find(m => m.id === 33) || null;
 
-        let html = '<div class="lesson-nav">';
+        // The floating arrow makes room for these two links, because it names the same lesson.
+        let html = '<div class="lesson-nav" data-clear-navigation>';
 
         if (prevLesson) {
             html += `<a href="#module-${module.id}/lesson-${prevLesson.id}" class="nav-btn prev">

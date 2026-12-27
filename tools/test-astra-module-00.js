@@ -463,6 +463,8 @@ console.log('Verified the four exam maps, 202 objective entries, course targets 
 {
     const menu=JSON.parse(source.match(/const links=(\[\["learn".*?\]\]);/)[1]);
     assert.deepEqual(menu.slice(-2),[['interviews','Interviews'],['projects','Projects']]);
+    // One entry leads to the lessons. There were three once: Learn, Lessons and Subjects.
+    assert.deepEqual(menu.map(entry=>entry[1]),['Learn','Career paths','FE prep','Practice','Interviews','Projects']);
     const page={state:{round:''},interviewSets:interviews,catalog:[{id:'t1',name:'Protection'}],examText:String,ico:()=>'',title:t=>'<h1>'+t+'</h1>',btn:(act,text)=>'['+act+']'+text,go:(act,text)=>'['+act+']'+text,back:(act,text)=>'['+act+']'+text,chapter:key=>'lesson '+key,prepLessons:['1.17'],interviewHow:source.match(/const interviewHow='([^']+)';/)[1],foot:(a,b)=>a+b,roundList26:key=>'cases of '+key};
     vm.runInNewContext(source.match(/function interviewsPage\(\)\{[\s\S]*?\n\}/)[0],page);
     const list=page.interviewsPage();
@@ -486,6 +488,33 @@ for (const [i, [, , names]] of subjects.entries()) {
     }
 }
 assert.equal(steps[4][0][0].split(' ')[0], '4.4', 'Carrier transport starts with drift and diffusion');
+// Learn shows every topic, and a topic shows all of its lessons. The lists come from the function that draws the page.
+const topicModules = JSON.parse(source.match(/const topicModules=(\[[\s\S]*?\n\]);/)[1]);
+const topicGroups = vm.runInNewContext('(' + source.match(/function topicGroups\(i\)\{[\s\S]*?\n\}/)[0] + ')', {
+    topicModules, studySteps: steps, subjectInfo: subjects, outline5: catalogue.modules.map(m => [m.id, m.title, m.lessons.map(l => [l.id, l.title])])});
+const topicLessons = subjects.map((_, i) => [...topicGroups(i)].flatMap(group => [...group[2]]));
+{
+    assert.equal(topicModules.length, subjects.length, 'Each topic needs an entry in topicModules');
+    const everyLesson = [...catalogue.modules].flatMap(m => m.lessons.map(l => m.id + '.' + l.id));
+    assert.equal(everyLesson.filter(key => !topicLessons.some(list => list.includes(key))).join(' '), '', 'These lessons belong to no topic');
+    for (const [i, [home, also]] of topicModules.entries()) {
+        const list = topicLessons[i], topic = 'Topic ' + (i + 1) + ': ';
+        for (const id of home) assert(catalogue.modules.some(m => m.id === id), topic + 'module ' + id + ' does not exist');
+        for (const key of also.split(' ').filter(Boolean)) {
+            assert(everyLesson.includes(key), topic + 'lesson ' + key + ' does not exist');
+            assert(!home.includes(+key.split('.')[0]), topic + key + ' is in the list already, because its whole module is');
+        }
+        assert.equal(new Set(list).size, list.length, topic + 'a lesson appears twice');
+        for (const key of (steps[i] || []).flatMap(step => step[0].split(' '))) assert(list.includes(key), topic + 'the study guide names ' + key + ', but the list does not');
+    }
+    // A closing task needs a button that leads to a place to do it. A topic without one has no closing task.
+    const goals = JSON.parse(source.match(/const library=(\[[\s\S]*?\]\]\]);/)[1]).flat().map(row => row[2]);
+    const buttons = [...source.match(/const routes=\{(.*?)\};/)[1].matchAll(/(?:"([^"]+)"|(\w+)):"/g)].map(m => m[1] || m[2]);
+    assert.equal(goals.length, subjects.length, 'Each topic needs an entry in library');
+    goals.forEach((goal, i) => assert(!goal || i === 4 || buttons.includes(subjects[i][4]), 'The closing task of topic ' + (i + 1) + ' has a button without a name'));
+    const homes = topicModules.flatMap(entry => [...entry[0]]);
+    assert.deepEqual(homes.slice().sort((a, b) => a - b), [...catalogue.modules].map(m => m.id).sort((a, b) => a - b), 'Each module needs exactly one home topic');
+}
 const careerLists = vm.runInNewContext('(' + source.match(/const pathLessons=(\{[\s\S]*?\n\});/)[1] + ')');
 const careerCases = JSON.parse(source.match(/const careerCases=(\{[\s\S]*?\n\});/)[1]);
 const careerReading = JSON.parse(source.match(/const careerReading=(\{.*\});/)[1]);
@@ -605,7 +634,7 @@ async function checkHome(live) {
             await open();
             await home();
             assert.equal(await p.locator('.returning .choices17 h2').innerText(), 'Or pick another goal');
-            assert.equal(await p.locator('.returning .choices17 nav button').count(), 4);
+            assert.equal(await p.locator('.returning .choices17 nav button').count(), 3);
             // The menu leads to another goal. The first goal keeps its lesson.
             await p.evaluate(() => [...document.querySelectorAll('header button, header a, nav button, nav a')].find(b => b.textContent.trim() === 'FE prep').click());
             await p.waitForFunction(() => location.hash.startsWith('#study/fe'));
@@ -760,6 +789,84 @@ async function checkHome(live) {
                 await p.locator('.enav button:visible').filter({hasText: name}).click();
             };
             const at = hash => p.waitForFunction(h => location.hash === h, hash);
+            // Learn lists every topic with its number of lessons, and a topic opens with all of them.
+            await tap('Learn'); await at('#study/learn');
+            await p.evaluate(() => AD.toggleLessonDone(5, 7));
+            const done = ['5.7', '27.0']; // The reader of the first part finished 27.0.
+            const names = await p.locator('.emain .dest .field b').allInnerTexts();
+            assert.equal(names.length, subjects.length, 'Learn does not show every topic');
+            for (const [i, name] of names.entries()) {
+                const row = p.locator('.emain .dest .field').nth(i), wanted = topicLessons[i];
+                assert((await row.innerText()).replaceAll('\u00a0', ' ').includes(wanted.length + ' lessons'), name + ' has another number of lessons');
+                await row.click(); await at('#study/field/' + (i + 1));
+                assert.equal(await p.locator('.emain h1').innerText(), name);
+                assert.deepEqual(await p.locator('.emain .lesson-rows a:visible').evaluateAll(all => all.map(a => a.hash)),
+                    wanted.map(key => '#module-' + key.replace('.', '/lesson-')), name + ' does not show all of its lessons');
+                assert.deepEqual(await p.locator('.emain .lesson-rows a:has(.done-index)').evaluateAll(all => all.map(a => a.hash)), done.filter(key => wanted.includes(key)).map(key => '#module-' + key.replace('.', '/lesson-')), name + ' marks the wrong lessons as done');
+                assert(await p.evaluate(() => document.querySelector('.lesson-rows').getBoundingClientRect().top < document.querySelector('.subject-steps, .eunit').getBoundingClientRect().top), name + ' starts with suggestions');
+                assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name + ' is too wide');
+                await p.locator('.emain [data-action="jump-guide"]').click();
+                assert(await p.evaluate(() => { const y = document.querySelector('[data-group="guide"] h2').getBoundingClientRect().top; return y >= 0 && y < innerHeight; }), name + ': the link to the study guide does not reach it');
+                // A lesson opened from this list leads back to this list, also when its module belongs to another topic.
+                await p.locator('.emain .lesson-rows a').last().click();
+                await p.waitForFunction(() => document.querySelector('#breadcrumb a'));
+                assert.equal(await p.locator('#breadcrumb a').innerText(), name, name + ': the line above its last lesson names another topic');
+                await p.locator('#breadcrumb a').click(); await at('#study/field/' + (i + 1));
+                const back = p.locator('.emain [data-action="jump-top"]');
+                assert.equal(await back.count() > 0, await p.locator('.emain .topic-jumps').count() > 0, name + ': a long list needs a way back to its links');
+                if (await back.count()) {
+                    await back.last().click();
+                    assert(await p.evaluate(() => { const y = document.querySelector('.emain h1').getBoundingClientRect().top; return y >= 0 && y < innerHeight; }), name + ': "Back to the top" does not reach it');
+                }
+                await tap('Learn'); await at('#study/learn');
+            }
+            await p.evaluate(() => AD.toggleLessonDone(5, 7));
+            // The line above a lesson title leads to the topic of its module.
+            for (const [i, [home]] of topicModules.entries()) for (const id of home.slice(0, 1)) {
+                await open('#module-' + id + '/lesson-1');
+                const link = p.locator('#breadcrumb a');
+                assert.equal(await link.innerText(), names[i], 'the line above lesson ' + id + '.1 names another topic');
+                await link.click(); await at('#study/field/' + (i + 1));
+                assert.equal(await p.locator('.emain h1').innerText(), names[i]);
+            }
+            await tap('Learn'); await at('#study/learn');
+            // The other view lists the modules. Back from a lesson finds the same module open.
+            await p.locator('[data-action="browse-1"]').click();
+            assert.equal(await p.locator('.module-set > details').count(), catalogue.modules.length);
+            assert.equal(await p.locator('.module-set .lesson-rows a').count(), catalogue.modules.reduce((n, m) => n + m.lessons.length, 0));
+            await p.locator('.module-set > details').nth(4).locator('summary').click();
+            await p.locator('.module-set .lesson-rows a:visible').nth(6).click(); await at('#module-5/lesson-7');
+            await p.goBack(); await at('#study/learn');
+            await p.waitForFunction(() => document.querySelectorAll('.module-set > details')[4]?.open, null, {timeout: 4000}).catch(() => assert.fail('Back from a lesson closes its module'));
+            await p.locator('[data-action="browse-0"]').click();
+            // Addresses and saved places from the time when the topics had a page of their own.
+            await open('#study/courses');
+            await p.locator('.emain .dest .field').first().waitFor();
+            assert.equal(await p.locator('.emain .dest .field').count(), subjects.length, 'an old address of the topic list opens another page');
+            // The old list was the open goal of the first reader. The second one had moved on to FE prep.
+            for (const goal of ['courses', 'fe']) {
+                const reader = await browser.newPage({viewport: {width, height: 900}});
+                reader.setDefaultTimeout(12000);
+                if (!live) await reader.route('**/*', serve);
+                await reader.goto(base + '#module-5/lesson-7');
+                await reader.locator('#lesson-content .card').first().waitFor();
+                await reader.evaluate(goal => {
+                    const key = Object.keys(localStorage).find(k => { try { return JSON.parse(localStorage[k]).goal18; } catch (_) { return false; } });
+                    const saved = JSON.parse(localStorage[key]), {places18, ...place} = saved;
+                    localStorage[key] = JSON.stringify({...saved, page: goal, goal18: goal, places18: goal === 'fe' ? {courses: place} : {learn: place}});
+                }, goal);
+                await reader.goto('about:blank'); await reader.goto(base);
+                await reader.locator('.returning').waitFor();
+                assert.match(await reader.locator(goal === 'fe' ? '.returning' : '.returning .current18 h2').innerText(), goal === 'fe' ? /Learn a topic\s+Resume · 5\.7/ : /^5\.7/, 'a reader of the old topic list lost the last lesson');
+                await reader.close();
+            }
+            // The list at the side of a lab can be closed, and opened again.
+            await open('#study/scope');
+            if (await p.locator('.hide5').isVisible()) {
+                await p.locator('.hide5').click();
+                await p.locator('.phoneLessons5').click();
+                assert(await p.locator('.outline5').isVisible(), 'the closed lesson list cannot be opened again');
+            }
             await tap('Interviews'); await at('#study/interviews');
             for (const [key, label] of interviews) {
                 await p.locator('.emain .field').filter({hasText: label}).click(); await at('#study/interviews/' + key);
@@ -819,12 +926,23 @@ async function checkHome(live) {
             await p.locator('.subject-steps details').first().locator('a.chapter-link').first().click();
             await p.locator('.lesson-content[data-module="4"][data-lesson="4"]').waitFor();
             // Search finds the pages of the menu by the names the menu gives them.
-            for (const [name, hash] of [['Interviews', '#study/interviews'], ['Projects', '#study/projects'], ['Learning path', '#path'], ['Career paths', '#study/paths'], ['Practice', '#study/practice']]) {
+            for (const [name, hash] of [['Interviews', '#study/interviews'], ['Projects', '#study/projects'], ['Learning path', '#path'], ['Career paths', '#study/paths'], ['Practice', '#study/practice'], ['Learn', '#study/learn']]) {
                 await open('#study/search');
                 await p.locator('.efind input').fill(name.toLowerCase());
                 const first = p.locator('#eed-results > button').first();
                 assert((await first.innerText()).startsWith(name), name + ' is not the first result');
                 await first.click(); await at(hash);
+            }
+            // A plural finds at least the lessons that the singular finds. The first results are topics and lessons.
+            for (const [one, many, topic] of [['mosfet', 'MOSFETs', 6], ['power supply', 'power supplies', 9], ['battery', 'batteries', 14], ['bus', 'buses'], ['switch', 'switches'], ['loss', 'losses']]) {
+                const found = async words => {
+                    await open('#study/search'); await p.locator('.efind input').fill(words);
+                    return [+(await p.locator('.pager17 span').first().innerText()).match(/of (\d+) results/)[1], await p.locator('#eed-results > button').first().getAttribute('data-action')];
+                };
+                const [few, first] = await found(one), [all, same] = await found(many);
+                if (topic) assert.deepEqual([first, same], ['field-' + topic, 'field-' + topic], 'The search for ' + one + ' starts with another topic');
+                assert(few >= 20 && all >= few, 'The search finds ' + few + ' results for ' + one + ' and ' + all + ' for ' + many);
+                assert.match(first, /^(field|pick)-/, 'The search for ' + one + ' starts with ' + first);
             }
             // Back returns to the same place, with the same case open.
             await open('#study/interviews/protection');
@@ -881,7 +999,7 @@ async function checkHome(live) {
             assert.equal(await p.evaluate(async () => { const box = document.createElement('p'); box.innerHTML = '<span></span> Ω'; document.body.append(box); await new Promise(r => setTimeout(r, 30)); box.firstChild.textContent = '50'; await new Promise(r => setTimeout(r, 30)); const says = box.textContent; box.remove(); return says; }), '50\u00a0Ω');
             assert.deepEqual(errors, []);
             await p.close();
-            console.log(width, 'px passed first visit, saved lesson, resume, history, FE, home, deep links, menu lists, Back, the seven questions and the menu search');
+            console.log(width, 'px passed first visit, saved lesson, resume, history, FE, home, deep links, menu lists, the lessons of all topics, Back, the seven questions and the menu search');
         }
     } finally {
         await browser.close();
