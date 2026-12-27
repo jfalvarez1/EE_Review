@@ -487,6 +487,39 @@ for (const [i, [, , names]] of subjects.entries()) {
 }
 assert.equal(steps[4][0][0].split(' ')[0], '4.4', 'Carrier transport starts with drift and diffusion');
 const careerLists = vm.runInNewContext('(' + source.match(/const pathLessons=(\{[\s\S]*?\n\});/)[1] + ')');
+const careerCases = JSON.parse(source.match(/const careerCases=(\{[\s\S]*?\n\});/)[1]);
+const careerReading = JSON.parse(source.match(/const careerReading=(\{.*\});/)[1]);
+const careerFollow = JSON.parse(source.match(/const careerFollow=(\{[\s\S]*?\n\});/)[1]);
+const careerTopics = JSON.parse(read('tools/fixtures/course-rules.json')).careerTopics;
+assert.deepEqual(Object.keys(careerFollow).sort(), Object.keys(careerReading).filter(id=>!['t0','t1','t2'].includes(id)).sort(), 'Each original interview has a follow-up');
+assert.deepEqual(Object.keys(careerLists).sort(), Object.keys(careerTopics).sort(), 'Match practice cases to the topic evidence');
+assert.deepEqual([...Object.keys(careerCases), ...Object.keys(careerReading)].sort(), Object.keys(careerLists).sort(), 'Each path has exactly one interview lesson');
+const uniquePrompts = new Set();
+const uniqueFollowUps = new Set();
+for (const [id, pair] of [...Object.entries(careerFollow), ...Object.entries(careerCases).map(([id,row])=>[id,row.slice(3)])]) {
+    assert(pair.length===2 && pair[0].endsWith('?') && pair[1].trim(), id+' has an incomplete follow-up');
+    assert(!uniqueFollowUps.has(pair[0]),id+' repeats another follow-up');
+    uniqueFollowUps.add(pair[0]);
+}
+for (const [id, row] of Object.entries(careerCases)) {
+    const [key, prompt, answer, follow, explanation] = row;
+    checkLink(key);
+    assert.equal(row.length, 5, id);
+    for (const line of [prompt, answer, follow, explanation]) {
+        assert(typeof line === 'string' && line.trim() && line.split(/\s+/).length<=100, id+' needs a short, complete case');
+        assert(!/[;–—]/.test(line), id+' has unsupported punctuation');
+    }
+    assert(prompt.endsWith('?') && follow.endsWith('?') && !uniquePrompts.has(prompt), id+' needs its own interview question and follow-up');
+    uniquePrompts.add(prompt);
+}
+for (const id of Object.keys(careerLists)) {
+    const key=careerReading[id] || careerCases[id][0];
+    checkLink(key);
+    const [m,n]=key.split('.').map(v=>v.padStart(2,'0'));
+    const text=read('lessons/module-'+m+'/lesson-'+n+'.html').replace(/<script[\s\S]*?<\/script>/gi,' ').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').toLowerCase();
+    assert(new Set(careerTopics[id]).size>=2, id+' needs two lesson terms');
+    for (const word of careerTopics[id]) assert(text.includes(word.toLowerCase()), key+' lacks '+word+' for '+id);
+}
 // Each career path names six different lessons that exist, and no two paths name the same six.
 {
     const lists = careerLists;
@@ -676,6 +709,28 @@ async function checkHome(live) {
                     assert.equal(await form.locator('output').getAttribute('data-result'),status);
                 }
                 assert(await p.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+            }
+            // Switch through every role. Verify actual rendered prompts, answers and destinations.
+            const questions=new Set();
+            for (const id of Object.keys(careerLists)) {
+                await p.evaluate(id=>{location.hash='#study/prep/'+id;},id);
+                await p.waitForFunction(id=>document.querySelector('select[aria-label="Switch career path"]')?.value==='question-'+id,id);
+                const result=await p.locator('article.eshort').evaluate(el=>{
+                    const prompt=el.querySelector('h3').innerText;
+                    const details=Array.from(el.querySelectorAll('details'));
+                    for(const d of details) d.open=true;
+                    const clean=s=>s.replace(/\s+/g,' ').trim();
+                    const link=el.querySelector('.career-reading a');
+                    return {prompt:clean(prompt),answers:details.map(d=>clean(d.querySelector('p').innerText)),
+                        href:link?.getClientRects().length?link.hash:null,overflow:document.documentElement.scrollWidth>innerWidth+1};
+                });
+                const row=careerCases[id],key=row?row[0]:careerReading[id];
+                assert(result.prompt && !questions.has(result.prompt) && !result.prompt.includes('Walk me through your approach to this assignment'), id+' needs a specific prompt');
+                questions.add(result.prompt);
+                assert.equal(result.href,'#module-'+key.replace('.','/lesson-'),id);
+                assert(!result.overflow && result.answers.length>=2 && result.answers.every(Boolean),id+' has missing answers or overflow');
+                if(row) assert.deepEqual([result.prompt,...result.answers],row.slice(1),id+' case differs from source');
+                if(careerFollow[id]) assert.deepEqual(result.answers.slice(1),careerFollow[id],id+' follow-up differs from source');
             }
             await open('#study/prep/t0');
             const picker=p.locator('#round-topic26');

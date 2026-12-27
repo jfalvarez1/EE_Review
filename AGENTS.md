@@ -31,6 +31,7 @@ These rules come from mistakes that were on the site once. Each rule in the tabl
 | Write American English in short, plain sentences. No canned phrases such as "that is the whole trick". No dashes or semicolons in new text. | Text that sounds machine-made | `check-course-rules` |
 | Break up long passages: at most 100 words in a paragraph or an answer, and 320 without a heading, list or picture. | Walls of text | `check-course-rules` |
 | Link an interview case in assets/study.js to a lesson that teaches its topic. Name two terms for it in tools/fixtures/course-rules.json. The check finds words. It cannot tell whether the lesson teaches the topic. | A case about a topic that its lesson never mentions | `check-course-rules` |
+| Give each career interview its own question, a worked answer and a visible link to the lesson behind it. Check the follow-up on a phone. | Forty paths that asked the same question without teaching the skill | `test-astra-module-00`, including `--browser` |
 | Give every career path in assets/study.js six different lessons, basics first. Open each lesson before you list it, because a title can mislead. The check finds missing lessons and equal lists. It cannot tell whether a lesson fits the job. | A path for control engineers that began with Ohm's law | `test-astra-module-00` |
 | The menu entries Interviews and Projects always open their list, also while one interview or project is open. | No way back to the interview topics | `test-astra-module-00` |
 
