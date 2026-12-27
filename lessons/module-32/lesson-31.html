@@ -1,0 +1,449 @@
+<div class="lesson-content" data-module="32" data-lesson="31">
+    <div class="card">
+        <h2>Self-checking testbenches and verification</h2>
+        <p>Ten clock cycles of a waveform can be checked by eye. After an edit to a 500-line module, a wrong bit hundreds of cycles in is easy to miss. A <strong>self-checking testbench</strong> drives a <strong>device under test</strong> (DUT) and an independent reference model, called a <strong>golden model</strong>, with the same inputs. It checks every output and prints a pass or fail count.</p>
+        <p>A testbench is a top-level Verilog module with an empty port list. Because a testbench runs only inside a simulator and is never synthesized to gates, it can use statements that no synthesis tool can turn into gates. An <code>initial</code> block runs once and starts at time 0. <code>#5</code> waits for 5 time units, and <code>forever</code> repeats the statement after it without end. <code>$display</code> prints a line, and <code>$finish</code> stops the simulation.</p>
+        <div id="vtb-arch"></div>
+    </div>
+
+    <div class="card">
+        <h3>Clock generation, safe sampling and $strobe</h3>
+        <p>Start every testbench file with <code>`timescale 1ns / 1ps</code>. A <code>#1</code> delay then lasts 1 ns, and the simulator rounds every delay to a whole number of picoseconds. Make a 100 MHz clock, with a period of 10 ns, in one <code>initial</code> block: <code>clk = 1'b0; forever #5 clk = ~clk;</code>.</p>
+        <p>Do not release the reset at the first <code>negedge clk</code>, the falling clock edge. At time 0 <code>clk</code> changes from unknown to 0, and the simulator can take that for a falling edge. Wait for a rising edge first.</p>
+        <p>The input values that a testbench applies are called the <strong>stimulus</strong>. Changing them with <code>=</code> exactly at <code>posedge clk</code> creates a race. Because the testbench and the DUT run in the same active queue, simulator scheduling order determines whether the DUT captures the old input or the new one (<a href="#module-32/lesson-29">Lesson 32-29</a>).</p>
+        <div id="vtb-timing-pair"></div>
+        <p>For single-clock, rising-edge designs, drive inputs on <code>negedge clk</code>, half a clock cycle before capture. A nonblocking <code>&lt;=</code> on <code>posedge clk</code> is common too. It is safe because the new value arrives after the DUT has read the old one. Sample outputs either on <code>negedge clk</code> when DUT clock-to-output delay is under half a period, or late in the cycle just before the next rising edge. When printing nonblocking register values at a clock edge, use <code>$strobe</code> instead of <code>$display</code> because <code>$strobe</code> runs in the final monitor queue after every <code>&lt;=</code> update completes.</p>
+        <h4>Interactive: testbench drive and sample timing</h4>
+        <section class="response-lab" data-clear-navigation aria-label="Explore testbench stimulus drive time and checker sample time across one 10 ns clock cycle">
+            <div class="lab-header"><span>Calculated timing diagram · 10 ns clock (100 MHz), post-synthesis timing model for registered output q</span><button type="button" id="study-32-31-reset">Reset</button></div>
+            <p>Time runs from one rising edge at 0 ns to the next one at 10 ns. The lab uses the delays of the finished circuit. In plain RTL, which has no delays, only the race at 0 ns is left.</p>
+            <p>Red bands mark the hold window <code>t<sub>h</sub></code> from 0 ns to 0.5 ns and the setup window <code>t<sub>su</sub></code> from 9 ns to 10 ns, where <code>d</code> must not change. Input <code>d</code> starts high at 0 ns so <code>q</code> rises at clock-to-output delay <code>t<sub>cq</sub></code> = 1.5 ns. The gold marker sets when <code>d</code> changes for the next edge, and the green marker sets when the checker samples <code>q</code>.</p>
+            <div class="lab-drawing" id="study-32-31-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-32-31-a">Drive time (ns)</label><output class="range-value" id="study-32-31-a-val" for="study-32-31-a">5</output>
+                    <input type="range" id="study-32-31-a" min="0" max="9.5" step="0.5" value="5"></div>
+                <div><label for="study-32-31-b">Sample time (ns)</label><output class="range-value" id="study-32-31-b-val" for="study-32-31-b">8.5</output>
+                    <input type="range" id="study-32-31-b" min="0" max="9.5" step="0.5" value="8.5"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-32-31-result">Drive 5 ns: safe, 4 ns setup margin · Sample 8.5 ns: settled 7 ns after tcq · Valid capture</p>
+            <p>Predict what goes wrong with a Drive time of 0 ns, and what goes wrong with a Sample time of 1 ns. Then move the sliders to test both cases.</p>
+            <details><summary>Check your prediction</summary><p>Driving at 0 ns lands directly on the rising clock edge, triggering a zero-delay active-queue race and a hold violation. Sampling at 1 ns reads <code>q</code> before the 1.5 ns clock-to-output delay finishes, catching stale data from the previous cycle.</p></details>
+        </section>
+    </div>
+
+    <div class="card">
+        <h3>Four-state logic and the == vs === trap</h3>
+        <p>A Verilog wire carries one of four states: <code>0</code>, <code>1</code>, <code>x</code> or <code>z</code>. The state <code>x</code> means unknown. It comes from an uninitialized flip-flop or from <strong>bus contention</strong>, where two drivers force different levels on one wire. The state <code>z</code> means <strong>high impedance</strong>, a wire that nothing drives. Logical equality <code>==</code> and inequality <code>!=</code> return <code>1'bx</code> when the <code>x</code> or <code>z</code> bits decide the result. That is so when all known bits match, as in <code>4'b101x != 4'b1010</code> or <code>4'bxxxx != 4'b1010</code>. If any known bit disagrees, as in <code>4'b000x != 4'b1010</code>, <code>!=</code> still returns <code>1'b1</code>.</p>
+        <p>Inside an <code>if</code> statement, Verilog treats <code>1'bx</code> as false. Writing <code>if (dut_out != expected) errors = errors + 1;</code> skips the error counter when a broken reset leaves <code>dut_out</code> at <code>4'bxxxx</code>. Self-checking testbenches use four-state <strong>case equality</strong> <code>===</code> and <strong>case inequality</strong> <code>!==</code>, which compare every bit literally and always return <code>0</code> or <code>1</code>. Use <code>===</code> and <code>!==</code> only inside simulation testbenches, because synthesis tools cannot build hardware that tests for <code>x</code> or <code>z</code>.</p>
+        <div id="vtb-4state"></div>
+        <div class="checkpoint" data-kind="predict" data-answer="b">
+            <p class="cp-q">To catch an uninitialized output, a beginner writes <code>if (dut_out == 4'bxxxx) errors = errors + 1;</code>. When <code>dut_out</code> is <code>4'bxxxx</code>, what happens to <code>errors</code> (starting at 0)?</p>
+            <ol class="cp-options">
+                <li data-k="a">errors increments by 1 since both sides contain four x bits and match.
+                    <div class="cp-why">Logical equality == does not treat x as equal to x. Whenever unknown bits make the match ambiguous, == returns 1'bx rather than 1'b1.</div></li>
+                <li data-k="b">errors stays 0 since logical == returns 1'bx instead of 1'b1.
+                    <div class="cp-why">Because 4'bxxxx == 4'bxxxx evaluates to 1'bx and if takes the false branch on x, the check passes silently. Detecting x requires case equality === or !==.</div></li>
+                <li data-k="c">errors becomes x since an unknown condition propagates into the body.
+                    <div class="cp-why">In Verilog, an x condition inside an if statement never turns statements in the body into x. It simply skips the true branch.</div></li>
+            </ol>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Directed tests, random vectors and verification coverage</h3>
+        <p>For combinational logic with k input bits, exhaustive testing tries all 2<sup>k</sup> input combinations. Each combination is called a test vector. With 16 input bits there are 65,536 vectors, and every added bit doubles the number. Sequential designs multiply that space by reachable internal states and multi-cycle sequences (<a href="#module-32/lesson-24">Lesson 32-24</a>).</p>
+        <p>Directed corner tests target known failure modes: reset while active, zero and maximum values, overflow wrap, idle gaps with <code>valid = 0</code>, downstream stalls with <code>ready = 0</code>, and back-to-back packets with zero idle cycles. Constrained-random tests drive thousands of legal randomized sequences into both the DUT and an independent golden model to uncover unexpected state combinations (<a href="#module-31/lesson-3">Lesson 31-3</a>).</p>
+        <p>Never copy DUT logic into your golden model, or both will share the same bug. SystemVerilog adds the <strong>concurrent assertion</strong>, written <code>assert property (@(posedge clk) ...)</code>. It checks a protocol rule on every clock edge, such as verifying that <code>out_sum</code> stays constant whenever <code>out_valid &amp;&amp; !out_ready</code>. A plain <code>assert</code> checks only at the moments when the simulator reaches that line. Coverage comes in two kinds. <strong>Code coverage</strong> counts the lines and branches that ran. <strong>Functional coverage</strong> tracks whether the required protocol scenarios occurred.</p>
+        <p>When each independent random vector (sampled with replacement) hits a rare 1-in-M corner case with probability 1 / M, it misses with probability 1 − 1 / M. After N independent vectors, the chance of missing that corner case on every single trial is:</p>
+        <div class="formula">\[ P_{\mathrm{miss}} = \left(1-\frac{1}{M}\right)^N \]</div>
+        <p>To find the number of vectors for a chosen risk, take the logarithm of both sides, solve for N and round the result up. Before rounding, N is:</p>
+        <div class="formula">\[ N = \frac{\ln P_{\mathrm{miss}}}{\ln\left(1-\frac{1}{M}\right)} \]</div>
+        <h4>Interactive: random vectors vs corner-case miss risk</h4>
+        <section class="response-lab" data-clear-navigation aria-label="Compute the probability of missing a rare corner-case bug after N independent random test vectors">
+            <div class="lab-header"><span>Calculated probability · Independent random sampling with replacement for a 1-in-M bug</span><button type="button" id="study-32-31-cov-reset">Reset</button></div>
+            <p>The curve shows miss risk P<sub>miss</sub> as the random test count N grows from 0 to 500. Below the dashed line, detection is better than 95%.</p>
+            <div class="lab-drawing" id="study-32-31-cov-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-32-31-cov-a">Random vectors N</label><output class="range-value" id="study-32-31-cov-a-val" for="study-32-31-cov-a">100</output>
+                    <input type="range" id="study-32-31-cov-a" min="10" max="500" step="10" value="100"></div>
+                <div><label for="study-32-31-cov-b">Rarity M (1 in M)</label><output class="range-value" id="study-32-31-cov-b-val" for="study-32-31-cov-b">128</output>
+                    <input type="range" id="study-32-31-cov-b" min="16" max="256" step="16" value="128"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-32-31-cov-result">N = 100, 1 in 128 · Miss risk = 45.6% (hit = 54.4%) · Need 382 vectors for 95% hit</p>
+            <p>Estimate how high miss risk stays after 100 random tests for a 1-in-128 corner case, and check whether 500 random tests bring a 1-in-256 bug below 5% risk.</p>
+            <details><summary>Check your prediction</summary><p>At M = 128 and N = 100, miss risk is (127 / 128)<sup>100</sup> = 45.6%. At M = 256 and N = 500, miss risk is still 14.1%, and reaching 95% detection takes 766 random vectors rather than one directed corner test.</p></details>
+        </section>
+    </div>
+
+    <div class="card">
+        <h3>Worked example: self-checking testbench for byte_framer</h3>
+        <p>Verify <code>byte_framer</code> from <a href="#module-32/lesson-30">Lesson 32-30</a> with four directed cases and 50 random frames. The sums of the four cases are easy, so we work them out by hand and write them into the code.</p>
+        <ol>
+            <li>A normal frame with one idle cycle after the first byte: 40 + 85 + 120 = 245.</li>
+            <li>The receiver is not ready for three cycles, and <code>in_valid</code> stays at 1.</li>
+            <li>Three bytes in a row with the largest value: 255 + 255 + 255 = 765.</li>
+            <li>A reset while a finished sum waits, then a new frame: 10 + 20 + 30 = 60.</li>
+        </ol>
+        <p>The random frames follow. <code>$random</code> returns a random 32-bit number, and the 8-bit variables <code>b0</code>, <code>b1</code> and <code>b2</code> each keep only the low 8 bits. The sum <code>b0 + b1 + b2</code> is a small golden model.</p>
+        <p>These notes explain the code below:</p>
+        <ul>
+            <li>The three <code>initial</code> blocks all start at time 0 and run side by side. The first one makes the clock. The second one is a watchdog that stops the run after 10,000 ns if something hangs. The third one runs the test cases.</li>
+            <li><code>integer</code> declares a 32-bit signed variable.</li>
+            <li>A <code>task ... endtask</code> groups reusable test steps. A line with only <code>@(negedge clk);</code> waits for the next falling clock edge. The loop <code>repeat (N)</code> runs N times, and a <code>while</code> loop runs as long as its condition is true.</li>
+            <li>In <code>$display</code>, <code>$time</code> reads simulation time, and <code>%0t</code>, <code>%b</code> and <code>%0d</code> format time, binary and decimal values.</li>
+            <li><code>send_byte</code> raises <code>in_valid</code> before it waits for <code>in_ready</code>, so the two sides cannot deadlock. If <code>in_ready</code> stays at <code>x</code>, the task keeps waiting until the watchdog stops the run.</li>
+            <li><code>check_sum</code> compares the outputs at <code>negedge clk</code>, 5 ns after capture, when the registers have settled.</li>
+        </ul>
+        <pre class="code-block"><code>`timescale 1ns / 1ps
+`default_nettype none
+
+module tb_byte_framer;
+  reg        clk, rst;
+  reg        in_valid, out_ready;
+  reg  [7:0] in_data;
+  wire       in_ready, out_valid;
+  wire [9:0] out_sum;
+  integer    errors;
+  reg  [7:0] b0, b1, b2;
+
+  byte_framer dut (
+    .clk      (clk),
+    .rst      (rst),
+    .in_valid (in_valid),
+    .in_data  (in_data),
+    .in_ready (in_ready),
+    .out_valid(out_valid),
+    .out_sum  (out_sum),
+    .out_ready(out_ready)
+  );
+
+  initial begin
+    clk = 1'b0;
+    forever #5 clk = ~clk; <span class="cmt">// 100 MHz clock</span>
+  end
+
+  initial begin <span class="cmt">// Timeout watchdog</span>
+    #10000;
+    $display("FAIL: timeout");
+    $finish;
+  end
+
+  task send_byte(input [7:0] val);
+    begin
+      in_valid = 1'b1;
+      in_data  = val;
+      @(posedge clk);
+      while (in_ready !== 1'b1)
+        @(posedge clk);
+      @(negedge clk);
+      in_valid = 1'b0;
+    end
+  endtask
+
+  task check_sum(input [9:0] exp_sum);
+    begin
+      if (out_valid !== 1'b1 ||
+          out_sum   !== exp_sum) begin
+        $display(
+          "FAIL t=%0t v=%b s=%0d e=%0d",
+          $time, out_valid,
+          out_sum, exp_sum);
+        errors = errors + 1;
+      end
+    end
+  endtask
+
+  initial begin
+    errors    = 0;
+    rst       = 1'b1;
+    in_valid  = 1'b0;
+    in_data   = 8'd0;
+    out_ready = 1'b0;
+    repeat (2) @(posedge clk);
+    @(negedge clk);
+    rst = 1'b0;
+
+    <span class="cmt">// Case 1: normal frame + 1-cycle idle</span>
+    send_byte(8'd40);
+    @(negedge clk);
+    send_byte(8'd85);
+    send_byte(8'd120);
+    check_sum(10'd245);
+
+    <span class="cmt">// Case 2: receiver waits, input held</span>
+    in_valid = 1'b1;
+    in_data  = 8'd255;
+    repeat (3) begin
+      if (in_ready !== 1'b0) begin
+        $display("FAIL: ready in S_SEND");
+        errors = errors + 1;
+      end
+      @(negedge clk);
+      check_sum(10'd245);
+    end
+    out_ready = 1'b1;
+
+    <span class="cmt">// Case 3: largest sum 765, ready=1</span>
+    send_byte(8'd255);
+    send_byte(8'd255);
+    send_byte(8'd255);
+    check_sum(10'd765);
+    @(negedge clk);
+
+    <span class="cmt">// Case 4: reset in S_SEND + fresh frame</span>
+    out_ready = 1'b0;
+    send_byte(8'd90);
+    send_byte(8'd90);
+    send_byte(8'd90);
+    rst = 1'b1;
+    @(negedge clk);
+    rst = 1'b0;
+    if (in_ready !== 1'b1 ||
+        out_valid !== 1'b0 ||
+        out_sum   !== 10'd0) begin
+      $display("FAIL: reset in S_SEND");
+      errors = errors + 1;
+    end
+    send_byte(8'd10);
+    send_byte(8'd20);
+    send_byte(8'd30);
+    check_sum(10'd60);
+
+    <span class="cmt">// Case 5: 50 random frames</span>
+    out_ready = 1'b1;
+    repeat (50) begin
+      b0 = $random;
+      b1 = $random;
+      b2 = $random;
+      send_byte(b0);
+      send_byte(b1);
+      send_byte(b2);
+      check_sum(b0 + b1 + b2);
+    end
+
+    if (errors == 0)
+      $display("PASS: all cases ok");
+    else
+      $display("FAIL: %0d errors", errors);
+    $finish;
+  end
+endmodule
+`default_nettype wire</code></pre>
+        <p>Before you trust a passing testbench, plant one bug in the DUT. Cut <code>out_sum</code> to 8 bits, or delete <code>state &lt;= S_IDLE;</code> from the reset branch. Then confirm that <code>errors</code> rises above zero or that the watchdog reports a timeout.</p>
+    </div>
+
+    <div class="card">
+        <h3>Practice</h3>
+        <div id="study-32-31-p1"></div>
+        <div id="study-32-31-p2"></div>
+        <div id="study-32-31-p3"></div>
+    </div>
+
+    <div class="card">
+        <h3>Further study</h3>
+        <p>Review statement, decision and MC/DC coverage in <a href="#module-32/lesson-24">Lesson 32-24</a>, pair coverage in <a href="#module-31/lesson-3">Lesson 31-3</a>, setup and hold timing in <a href="#module-32/lesson-8">Lesson 32-8</a>, and Verilog FSM design in <a href="#module-32/lesson-30">Lesson 32-30</a>.</p>
+        <p>Sources: <a href="https://courses.cs.washington.edu/courses/cse369/26sp/verilog/Verilog_Tutorial.pdf" target="_blank" rel="noopener">UW CSE 369 SystemVerilog Tutorial (Test Benches, Clocks, Printing and Asserts, pp. 12 to 16)</a>, <a href="https://github.com/lowRISC/style-guides/blob/master/VerilogCodingStyle.md" target="_blank" rel="noopener">lowRISC Verilog Coding Style Guide (Don't Cares and Assertions)</a>, and Clifford E. Cummings, <em>Nonblocking Assignments in Verilog Synthesis, Coding Styles That Kill!</em> (SNUG San Jose 2000, Section 15 on <code>$display</code> vs <code>$strobe</code>).</p>
+    </div>
+</div>
+
+<script>
+(function(){
+    const A = GridArt, K = A.INK;
+    const box = (x, y, w, h, lines, opts = {}) => {
+        const stroke = opts.stroke || K.wire, fill = opts.fill || K.fill;
+        const lh = 13, top = y + h / 2 - ((lines.length - 1) * lh) / 2 + 4;
+        return A.rect(x, y, w, h, { color: stroke, fill, width: 1.8, r: 4 }) +
+            lines.map((t, i) => A.text(x + w / 2, top + i * lh, t, { size: opts.size || 11, color: opts.textColor || K.text })).join('');
+    };
+    const arrowH = (x1, x2, y, color = K.wire) =>
+        A.line(x1, y, x2, y, { color, width: 1.8 }) + A.head(x2, y, x2 > x1 ? 1 : -1, 0, color, 8);
+
+    // Visual 1: Self-checking testbench architecture (clk/rst feeds both DUT and Golden Model)
+    const archSvg = A.svg(330, 184, 'Self-checking testbench driving clock, reset and stimulus into both DUT and golden model then comparing outputs',
+        box(10, 20, 78, 44, ['Clock &', 'Reset'], { stroke: K.warn, size: 10.5 }),
+        box(10, 96, 78, 46, ['Stimulus', 'Driver'], { stroke: K.wire, size: 10.5 }),
+        // clk/rst branches to DUT (y=36) and Golden Model (y=108)
+        A.path('M88 36 H126', { color: K.warn, width: 1.6 }),
+        A.head(126, 36, 1, 0, K.warn, 7),
+        A.circle(102, 36, 2.8, { fill: K.warn }),
+        A.path('M102 36 V108 H126', { color: K.warn, width: 1.6 }),
+        A.head(126, 108, 1, 0, K.warn, 7),
+        A.text(106, 26, 'clk, rst', { size: 9.2, color: K.warn }),
+        // stimulus branches to DUT (y=58) and Golden Model (y=128)
+        A.path('M88 128 H126', { color: K.wire, width: 1.6 }),
+        A.head(126, 128, 1, 0, K.wire, 7),
+        A.circle(114, 128, 2.8, { fill: K.wire }),
+        A.path('M114 128 V58 H126', { color: K.wire, width: 1.6 }),
+        A.head(126, 58, 1, 0, K.wire, 7),
+        A.text(104, 148, 'inputs', { size: 9.2, color: K.wire }),
+        box(126, 20, 82, 50, ['DUT', '(Verilog)'], { stroke: K.wire, size: 11 }),
+        box(126, 96, 82, 46, ['Golden', 'Model'], { stroke: K.ok, size: 11 }),
+        // wires to checker
+        A.path('M208 45 H226 V72 H242', { color: K.wire, width: 1.6 }),
+        A.head(242, 72, 1, 0, K.wire, 7),
+        A.text(224, 37, 'dut', { size: 9.2, color: K.wire }),
+        A.path('M208 119 H226 V94 H242', { color: K.ok, width: 1.6 }),
+        A.head(242, 94, 1, 0, K.ok, 7),
+        A.text(224, 134, 'exp', { size: 9.2, color: K.ok }),
+        box(242, 54, 78, 56, ['Checker', 'errors'], { stroke: K.warn, size: 10.5 }),
+        A.text(165, 172, 'Top-level testbench module: no ports, never synthesized', { size: 10, color: K.soft })
+    );
+    GridArt.panels('vtb-arch', [
+        { title: 'Self-checking testbench architecture', text: 'The device under test (DUT) and the golden model get the same clock and inputs. The checker compares dut, the output of the DUT, with exp, the expected output. It counts every difference.', svg: archSvg }
+    ], { min: 310 });
+
+    // Visual 2: Drive on posedge (race with split old/new q) vs Drive on negedge, sample before next posedge
+    const badTiming = A.svg(280, 148, 'Driving stimulus with blocking assignment on posedge clk causes a simulation race between old and new q',
+        A.text(22, 34, 'clk', { size: 11, color: K.soft }),
+        A.text(22, 74, 'd', { size: 11, color: '#ff8086' }),
+        A.text(22, 112, 'q', { size: 11, color: K.warn }),
+        A.path('M54 38 V20 H102 V38 H150 V20 H198 V38 H246 V20 H266', { color: K.soft, width: 1.6 }),
+        A.line(150, 14, 150, 124, { color: '#ff8086', width: 1.5, dash: '3 3' }),
+        A.path('M54 80 H150 V62 H266', { color: '#ff8086', width: 2 }),
+        A.path('M54 116 H150', { color: K.warn, width: 2 }),
+        A.path('M150 116 V98 H232', { color: K.warn, width: 1.8, dash: '4 3' }),
+        A.path('M150 116 H232', { color: K.warn, width: 1.8, dash: '4 3' }),
+        A.text(252, 102, 'new?', { size: 9.5, color: K.warn }),
+        A.text(252, 120, 'old?', { size: 9.5, color: K.warn }),
+        A.text(154, 139, 'Race at posedge: old or new d?', { size: 10.5, color: '#ff8086' })
+    );
+    const goodTiming = A.svg(280, 148, 'Driving stimulus on negedge clk and sampling just before next posedge removes clock races',
+        A.text(22, 34, 'clk', { size: 11, color: K.soft }),
+        A.text(22, 74, 'd', { size: 11, color: K.wire }),
+        A.text(22, 112, 'q', { size: 11, color: K.ok }),
+        // Half-period 40 px: rise at 54, fall at 94, rise at 134, fall at 174, rise at 214, fall at 254
+        A.path('M54 38 V20 H94 V38 H134 V20 H174 V38 H214 V20 H254 V38', { color: K.soft, width: 1.6 }),
+        A.line(94, 14, 94, 88, { color: K.wire, width: 1.4, dash: '3 3' }),
+        A.line(204, 14, 204, 124, { color: K.ok, width: 1.4, dash: '3 3' }),
+        A.path('M54 80 H94 V62 H262', { color: K.wire, width: 2 }),
+        A.path('M54 116 H148 V98 H262', { color: K.ok, width: 2 }),
+        A.text(94, 139, 'drive negedge', { size: 10, color: K.wire }),
+        A.text(206, 139, 'sample late', { size: 10, color: K.ok })
+    );
+    GridArt.panels('vtb-timing-pair', [
+        { title: 'Race: drive on posedge clk', text: 'd is an input of the DUT, and q is its output. The testbench changes d at the same edge at which the DUT reads it, so q can take the old or the new value.', svg: badTiming },
+        { title: 'Safe: drive negedge, sample late', text: 'Half a cycle of setup margin and settled output just before the next rising edge.', svg: goodTiming }
+    ], { min: 280 });
+
+    // Visual 3: 4-state truth table (== vs ===)
+    const tblSvg = (op, isCase) => {
+        const vals = ['0', '1', 'x', 'z'];
+        let cells = A.text(38, 38, 'a \\ b', { size: 10, color: K.soft });
+        vals.forEach((v, i) => {
+            cells += A.text(78 + i * 44, 38, v, { size: 12, color: K.text })
+                + A.text(40, 66 + i * 28, v, { size: 12, color: K.text });
+        });
+        vals.forEach((a, r) => vals.forEach((b, c) => {
+            let res;
+            if (isCase) res = a === b ? '1' : '0';
+            else res = (a === 'x' || a === 'z' || b === 'x' || b === 'z') ? 'x' : (a === b ? '1' : '0');
+            const fill = res === 'x' ? '#3a1a1f' : (res === '1' ? '#153b2c' : K.fill);
+            const col = res === 'x' ? '#ff8086' : (res === '1' ? K.ok : K.soft);
+            cells += A.rect(58 + c * 44, 48 + r * 28, 40, 24, { fill, color: K.faint, width: 1, r: 2 })
+                + A.text(78 + c * 44, 65 + r * 28, res, { size: 12, color: col });
+        }));
+        return A.svg(260, 174, 'Four-state truth table for ' + op,
+            A.text(142, 18, 'a ' + op + ' b', { size: 12.5, color: isCase ? K.ok : '#ff8086' }),
+            cells
+        );
+    };
+    GridArt.panels('vtb-4state', [
+        { title: 'Logical == (1-bit x hides errors)', text: 'Twelve of sixteen 1-bit pairs return x, which if statements treat as false.', svg: tblSvg('==', false) },
+        { title: 'Case === (strict 4-state)', text: 'Returns 1 only on an exact bit-for-bit match, catching every unexpected x or z.', svg: tblSvg('===', true) }
+    ], { min: 265 });
+
+    // Interactive Lab 1: Drive & Sample timing explorer (10 ns clock; d=1 at t=0 -> q rises at 1.5 ns)
+    EngineeringLab('study-32-31', (drv, smp, g) => {
+        const T = 10, tcq = 1.5, tsu = 1.0, th = 0.5;
+        const X = t => 54 + 26.5 * t;
+        let svg = '';
+        for (let t = 0; t <= 10; t += 2) {
+            svg += g.line(X(t), 20, X(t), 160, g.grid, 1) + g.text(X(t), 178, t + ' ns', g.ink, 'middle', 11.5);
+        }
+        // Hold (0..0.5) and Setup (9..10) forbidden bands on d row
+        svg += g.rect(X(0), 60, X(th) - X(0), 34, '#3a1a1f', '#ff8086')
+            + g.rect(X(T - tsu), 60, X(T) - X(T - tsu), 34, '#3a1a1f', '#ff8086')
+            + g.text(X(0.35), 107, 'th', '#ff8086', 'middle', 10)
+            + g.text(X(9.5), 107, 'tsu', '#ff8086', 'middle', 10);
+        // Row labels
+        svg += g.text(8, 38, 'clk', g.ink, 'start', 12)
+            + g.text(8, 82, 'd', g.gold, 'start', 12)
+            + g.text(8, 134, 'q', g.blue, 'start', 12);
+        // Clock waveform (rising at 0, falling at 5, rising at 10)
+        svg += g.path([[X(0), 46], [X(0), 22], [X(5), 22], [X(5), 46], [X(10), 46], [X(10), 22]], g.ink);
+        // Input d starts HIGH (y=66) at 0 ns so rising clk captures 1, then drops LOW (y=88) at drv
+        svg += g.path([[X(0), 66], [X(drv), 66], [X(drv), 88], [X(10), 88]], g.gold);
+        // DUT output q rises 0 -> 1 at tcq = 1.5 ns (consistent with d=1 at t=0)
+        if (drv < th) {
+            svg += g.path([[X(0), 144], [X(tcq), 144]], g.blue)
+                + g.path([[X(tcq), 144], [X(tcq), 120], [X(10), 120]], g.blue, true)
+                + g.path([[X(tcq), 144], [X(10), 144]], g.blue, true);
+        } else {
+            svg += g.path([[X(0), 144], [X(tcq), 144], [X(tcq), 120], [X(10), 120]], g.blue);
+        }
+        // Markers (sample dot sits ON the q trace)
+        const drvBad = drv < th || drv > T - tsu;
+        const drvEdge = drv === th || drv === T - tsu;
+        const smpBad = smp <= tcq;
+        const qY = smp < tcq ? 144 : 120;
+        svg += g.line(X(drv), 16, X(drv), 94, drvBad ? '#ff8086' : g.gold, 2, true)
+            + g.dot(X(drv), 77, 4.5, drvBad ? '#ff8086' : g.gold)
+            + g.line(X(smp), 118, X(smp), 160, smpBad ? '#ff8086' : g.green, 2, true)
+            + g.dot(X(smp), qY, 4.5, smpBad ? '#ff8086' : g.green);
+        svg += g.text(X(1.6), 107, drv < th ? 'q after 1.5 ns: old or new?' : 'q rises at tcq = 1.5 ns', g.blue, 'start', 10.5)
+            + g.text(X(5.0), 194, 'Gold: drive d  ·  Green: sample q  ·  Red: hold/setup', g.ink, 'middle', 10);
+        const drvTxt = drv === 0 ? 'Drive 0 ns: posedge race / hold fail' : drv < th ? 'Drive ' + drv + ' ns: hold violation' : drv === th ? 'Drive 0.5 ns: at hold limit, 0 ns margin' : drv > T - tsu ? 'Drive ' + drv + ' ns: setup violation' : drv === T - tsu ? 'Drive 9 ns: at setup limit, 0 ns margin' : 'Drive ' + drv + ' ns: safe, ' + (T - tsu - drv) + ' ns setup margin';
+        const smpTxt = smp < tcq ? 'Sample ' + smp + ' ns: stale, before tcq' : smp === tcq ? 'Sample 1.5 ns: on tcq edge, unstable' : 'Sample ' + smp + ' ns: settled ' + (smp - tcq) + ' ns after tcq';
+        const verdict = (drvBad || smpBad) ? 'Timing fault' : drvEdge ? 'Zero timing margin' : 'Valid capture';
+        return [svg, drvTxt + ' · ' + smpTxt + ' · ' + verdict, [drvBad ? 0 : 1, smpBad ? 0 : 1]];
+    }, 'Testbench drive and sample timing across one clock cycle');
+
+    // Interactive Lab 2: Random test vectors vs corner-case miss probability
+    EngineeringLab('study-32-31-cov', (N, M, g) => {
+        const p = 1 / M;
+        const pMiss = Math.pow(1 - p, N) * 100;
+        const pHit = 100 - pMiss;
+        const n95 = Math.ceil(Math.log(0.05) / Math.log(1 - p));
+        const { X, Y, gridLines, curve } = g.axes(0, 500, 0, 100, [0, 100, 200, 300, 400, 500], [0, 25, 50, 75, 100], ['Miss risk (%)', 'Random vectors N']);
+        const svg = gridLines
+            + g.line(X(0), Y(5), X(500), Y(5), g.green, 1.5, true)
+            + g.text(X(492), Y(88), 'Blue: miss risk (1/' + M + ')', g.blue, 'end', 10.5)
+            + g.text(X(492), Y(63), 'Gold dot: chosen N', g.gold, 'end', 10.5)
+            + g.text(X(492), Y(38), 'Green dashed: 5% risk', g.green, 'end', 10.5)
+            + curve(n => Math.pow(1 - p, n) * 100, g.blue)
+            + g.dot(X(N), Y(pMiss), 4.5, g.gold);
+        const msg = 'N = ' + N + ', 1 in ' + M + ' · ' + (pMiss < 0.1 ? 'Miss risk below 0.1% (hit above 99.9%)' : 'Miss risk = ' + pMiss.toFixed(1) + '% (hit = ' + pHit.toFixed(1) + '%)') + ' · Need ' + n95 + ' vectors for 95% hit';
+        return [svg, msg, [pMiss, pHit, n95]];
+    }, 'Corner-case miss risk vs number of random test vectors');
+
+    new ExerciseWidget('study-32-31-p1', {
+        id: 'study-32-31-p1',
+        question: 'A testbench sets its timescale unit to 1 ns (1 ps precision) and sets clk to 0 once. It then generates a 125 MHz square-wave clock with always #HALF clk = ~clk. What delay HALF in nanoseconds should you write?',
+        expected: 4,
+        tolerance: 0.001,
+        unit: 'ns',
+        hint: 'Convert 125 MHz into a full clock period in nanoseconds, then divide by 2 for the half-period toggle delay.',
+        solution: 'A 125 MHz clock has period T = 1 / (125 × 10^6 Hz) = 8 ns. Toggling clk every half-period requires #4 (4 ns).'
+    });
+
+    new ExerciseWidget('study-32-31-p2', {
+        id: 'study-32-31-p2',
+        question: 'A combinational arithmetic logic unit has a 3-bit operation selector (opcode) and two 4-bit input operands. How many test vectors are needed for an exhaustive test of every input combination?',
+        expected: 2048,
+        tolerance: 0.0002,
+        unit: 'vectors',
+        hint: 'The number of combinations doubles with every input bit, so count the bits of all three inputs.',
+        solution: 'Total input width is 3 + 4 + 4 = 11 bits. Testing every combination requires 2^11 = 2048 vectors.'
+    });
+
+    new ExerciseWidget('study-32-31-p3', {
+        id: 'study-32-31-p3',
+        question: 'A rare corner case occurs independently with probability 1 in 100 on each random test vector. What is the fewest random vectors needed for a chance of 95% or more to hit that case at least once?',
+        expected: 299,
+        tolerance: 0.002,
+        unit: 'vectors',
+        hint: 'Solve 0.99^N ≤ 0.05 with natural logarithms, then round up to the next integer.',
+        solution: 'The miss risk 0.99^N must be 0.05 or less. Natural logarithms give N ≥ ln 0.05 / ln 0.99. That is −2.9957 / −0.01005 = 298.1, so 299 vectors are needed.'
+    });
+})();
+</script>

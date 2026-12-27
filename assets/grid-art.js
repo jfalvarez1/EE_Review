@@ -198,11 +198,23 @@
         bar.setAttribute('data-clear-navigation', '');   // the round next-lesson button makes room for this row
         say.setAttribute('aria-live', 'polite');
         let at = 0;
+        const caption = s => `<strong>${s.title}</strong> ${s.text || ''}`;
+        // Room for the longest caption at this width, so that a longer caption does not push the button down.
+        function settle() {
+            if (!say.clientWidth) return;
+            const probe = say.cloneNode(false);
+            probe.removeAttribute('aria-live');
+            probe.style.cssText = `position:absolute;visibility:hidden;min-height:0;width:${say.clientWidth}px`;
+            frame.appendChild(probe);
+            const tallest = Math.max(...list.map(s => { probe.innerHTML = caption(s); return probe.offsetHeight; }));
+            probe.remove();
+            say.style.minHeight = tallest + 'px';
+        }
         function show(i) {
             at = Math.max(0, Math.min(list.length - 1, i));
             const s = list[at];
             pic.innerHTML = s.svg;
-            say.innerHTML = `<strong>${s.title}</strong> ${s.text || ''}`;
+            say.innerHTML = caption(s);
             where.textContent = `${o.word || 'Step'} ${at + 1} of ${list.length}`;
             back.disabled = at === 0;
             next.disabled = at === list.length - 1;
@@ -215,6 +227,11 @@
         el.innerHTML = '';
         el.appendChild(frame);
         show(0);
+        if (typeof ResizeObserver !== 'undefined') {
+            let width = 0;
+            new ResizeObserver(() => { if (say.clientWidth !== width) { width = say.clientWidth; settle(); } }).observe(frame);
+            root.document.fonts?.ready.then(settle);
+        }
         return show;
     }
 
@@ -299,10 +316,56 @@
         return [center-size/2,center+size/2];
     }
 
-    function scope(title, duration, tracks) {
+    // A fixed scale lets the eye compare two settings. If a trace needs more room, the scale widens
+    // just enough to hold it. A larger signal is then never drawn smaller than before.
+    function widen([lo,hi],values) {
+        const slack=1e-9*(hi-lo);
+        let min=Math.min(...values), max=Math.max(...values);
+        if(lo===-hi){max=Math.max(max,-min);min=-max;}
+        return [min<lo-slack?min:lo,max>hi+slack?max:hi];
+    }
+    // Auto fit: the smallest scale that holds the starting trace and the current one.
+    function closeUp([lo,hi],values) {
+        let min=Math.min(...values), max=Math.max(...values);
+        if(lo===-hi){max=Math.max(max,-min);min=-max;}
+        const least=1e-6*(hi-lo);
+        return max-min>least?[min,max]:[min-(hi-lo)/20,max+(hi-lo)/20];
+    }
+    // Charts that the reader has switched to Auto fit. A lesson draws its charts again at every slider move.
+    // The sliders go back to their start when a lesson opens, and so do the scales.
+    const fitted=new Set();
+    root.addEventListener?.('hashchange',()=>fitted.clear(),true);
+    const FIT=['Auto fit','Use fixed scale'];
+    const FIT_TIP=['Adjust vertical limits to see small signals','Restore the full vertical range'];
+
+    /* Two traces over one time axis. Give each track the scale that holds a whole slider sweep as range.
+       fit: the starting trace is small on that scale, so offer Auto fit. same: both tracks share one scale. */
+    function scope(title, duration, tracks, {fit=false,same=false}={}) {
+        if(!fit) return drawScope(title,duration,tracks,false,same);
+        const key=esc([root.location?.hash,...tracks.map(t=>t.label)].join(' ')), near=fitted.has(key);
+        return `<div class="ga-scope${near?' is-near':''}" data-scope="${key}" data-clear-navigation>`+
+            `<div class="ga-scope-fixed">${drawScope(title,duration,tracks,false,same)}</div>`+
+            `<div class="ga-scope-near">${drawScope(title,duration,tracks,true,same)}</div>`+
+            `<button type="button" class="plot-range" title="${FIT_TIP[+near]}" aria-label="${FIT[+near]}, ${esc(title)}">${FIT[+near]}</button></div>`;
+    }
+    root.document?.addEventListener?.('click',event=>{
+        const button=event.target.closest?.('.ga-scope .plot-range');
+        if(!button) return;
+        const box=button.closest('.ga-scope'), key=esc(box.dataset.scope), near=!fitted.has(key);
+        if(near) fitted.add(key); else fitted.delete(key);
+        box.classList.toggle('is-near',near);
+        button.textContent=FIT[+near];
+        button.title=FIT_TIP[+near];
+        button.setAttribute('aria-label',button.getAttribute('aria-label').replace(FIT[+!near],FIT[+near]));
+    });
+
+    function drawScope(title, duration, tracks, near, same) {
         if(tracks.length!==2) throw Error('A scope needs two tracks');
         const layers=[];
-        let changed=false;
+        const samplesOf=t=>[...t.points,...(t.reference||[])].map(p=>p[1]);
+        const fixed=tracks.map(t=>t.range&&widen(t.range,same?tracks.flatMap(samplesOf):samplesOf(t)));
+        const scales=near?tracks.map(t=>t.range&&closeUp(t.range,same?tracks.flatMap(samplesOf):samplesOf(t))):fixed;
+        let changed=false, scaled='';   // said in the name of the drawing too
         for(const [i,series] of tracks.entries()){
             const {points,label,unit,reference,range}=series;
             const height=70+(series.extraHeight||0);
@@ -312,16 +375,23 @@
                 if(samples.length<2 || samples.some(([t,v])=>!Number.isFinite(t+v)||t<0||t>1))
                     throw Error('Invalid waveform sample');
             }
-            const [lo,hi]=range || (reference?scopeRange(reference.map(p=>p[1]),values):
+            const [lo,hi]=scales[i] || (reference?scopeRange(reference.map(p=>p[1]),values):
                 [Math.min(...values),Math.max(...values)]);
             const span=hi-lo || Math.max(Math.abs(lo)*0.05,0.01);
             const y=v=>top+2+height*(.5-(v-(lo+hi)/2)/span);
             const fmt=v=>Number(v.toPrecision(4)).toString();
             layers.push(text(16,top-12,label+' ('+unit+')',{anchor:'start',size:14,color,bold:true}));
+            const grew=range && (fixed[i][0]<range[0] || fixed[i][1]>range[1]);
+            const fits=near && range && !(fmt(lo)===fmt(fixed[i][0]) && fmt(hi)===fmt(fixed[i][1]));
+            if(fits || grew) layers.push(text(297,top-12,scaled=fits?'auto fit':'scale grew',{anchor:'end',size:13,color:INK.soft}));
             for(let j=0;j<=4;j++) layers.push(line(65+58*j,top,65+58*j,top+height+4,{width:1,color:INK.faint}));
             for(const v of hi===lo?[lo]:[lo,hi]) layers.push(
                 text(56,y(v)+4,fmt(v),{anchor:'end',size:13}),line(65,y(v),297,y(v),{width:1,color:INK.faint}));
-            if(lo<0 && hi>0)layers.push(line(65,y(0),297,y(0),{width:1,color:INK.steel,dash:'2 4'}));
+            if(lo<0 && hi>0){
+                layers.push(line(65,y(0),297,y(0),{width:1,color:INK.steel,dash:'2 4'}));
+                const taken=[lo,hi,...(series.level!=null?[series.level]:[])];
+                if(taken.every(v=>Math.abs(y(v)-y(0))>14)) layers.push(text(56,y(0)+4,'0',{anchor:'end',size:13}));
+            }
             if(series.level!=null){
                 const at=y(series.level);
                 layers.push(text(56,at+4,fmt(series.level),{anchor:'end',size:13}),
@@ -341,18 +411,19 @@
         }
         const extra=tracks[1].extraHeight||0;
         const compare=tracks.some(tr=>tr.reference);
-        const note=changed?'Starting waveform':'Traces match the start';
+        const note=changed?'Starting waveform':'Same as the starting waveform';
         if(compare){
             if(changed)layers.push(line(63,285+extra,96,285+extra,{color:INK.violet,width:2,dash:'5 4'}));
             layers.push(text(changed?175:158,289+extra,note,{size:14,color:changed?INK.violet:INK.soft}));
         }
-        return svg(316,(compare?305:273)+extra,title+' · '+duration+(compare?' · '+note:''),layers,
+        return svg(316,(compare?305:273)+extra,title+' · '+duration+(scaled?' · '+scaled:'')+(compare?' · '+note:''),layers,
             text(181,260+extra,duration,{size:13,color:INK.soft}));
     }
 
     // Two linear capacitor-current intervals per period. Integrate charge exactly
     // within each interval. Include the current zeroes to capture voltage extrema.
-    function switchScope(title, f, d, voltage, currents, capacitance, reference) {
+    // full holds the two fixed scales: the highest switch voltage in V and the highest ripple in mV.
+    function switchScope(title, f, d, voltage, currents, capacitance, reference, full) {
         let q=0;
         const samples=[], pulses=[];
         for(const [i,[a,b]] of currents.entries()){
@@ -388,9 +459,9 @@
             return path;
         }
         const graph=scope(title,'Time   0 to '+Number((duration*1e6).toPrecision(4))+' µs',[
-            {label:'Switch node',unit:'V',points:repeat(current,'pulses'),reference:repeat(initial,'pulses')},
-            {label:'Output above trough',unit:'mV',points:repeat(current,'ripple'),reference:repeat(initial,'ripple')}
-        ]);
+            {label:'Switch node',unit:'V',range:[0,full[0]],points:repeat(current,'pulses'),reference:repeat(initial,'pulses')},
+            {label:'Output above trough',unit:'mV',range:[0,full[1]],points:repeat(current,'ripple'),reference:repeat(initial,'ripple')}
+        ],{fit:true});
         return {graph,pp:max-min,initial};
     }
 

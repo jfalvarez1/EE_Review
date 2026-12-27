@@ -1,0 +1,490 @@
+<div class="lesson-content" data-module="29" data-lesson="13">
+    <div class="card">
+        <h2>From layout to assembled board: Gerber files, surface finishes and reflow</h2>
+        <p>A factory builds a board only from the files that you release. If an impedance target or a hole tolerance exists only in your CAD project, the factory never sees it.</p>
+        <p>The rules behind these files are in earlier lessons. See <a href="#module-29/lesson-2">Lesson 29-2</a> for the stackup, <a href="#module-29/lesson-6">Lesson 29-6</a> for placement, <a href="#module-29/lesson-11">Lesson 29-11</a> for vias and <a href="#module-10/lesson-12">Lesson 10-12</a> for traces and spacing.</p>
+        <p>A PCB fabricator loads the layer images into Computer-Aided Manufacturing (CAM) software and checks them for errors. Then it etches the copper, drills the holes, applies solder mask and surface finish, and tests the bare board. An assembly house prints solder paste through a stencil and places the surface-mount technology (SMT) parts. A reflow oven melts the solder.</p>
+        <h4>What belongs in a manufacturing release package</h4>
+        <p>Send each factory its files in one ZIP archive. Do not use another archive format (Ucamco Gerber Specification Section 6.1). Most of them are <strong>Gerber</strong> files. A Gerber file is a drawing of one layer of the board, for example the copper on the top side. The version called X2 also says in the file which layer it is. Older files, often called X1 or plain RS-274X, do not, and they often came with drill files in the Excellon format. Two other formats, ODB++ and IPC-2581, keep layers, drills and netlist together in one set of data.</p>
+        <p>Notes for people belong in a separate PDF, because nobody reads them in a layer file. A Gerber release has five items:</p>
+        <ul>
+            <li>Gerber X2 layer files hold one 2D image each. You need one for every copper layer and one for the closed outline of the board. Solder mask, silkscreen legend and solder paste each need one for the top and one for the bottom. The attribute <code>%TF.FileFunction</code> names the layer and its place in the stack. The attribute <code>%TF.FilePolarity</code> says whether the drawn shapes add or clear material. A solder-mask file has negative polarity, so its shapes are openings with no mask.</li>
+            <li>Drill files are split by plating. Plated through-holes (<code>PTH</code>) are vias and lead holes. Non-plated through-holes (<code>NPTH</code>) are, for example, mounting holes. Blind, buried and backdrilled holes need one file for each span of layers. The sizes are finished inner diameters after the copper plating. A Gerber X2 drill file carries its own units and number format, so it lines up with the copper layers. In old Excellon files, a wrong unit or omitted zeros could shift the holes. Ask whether your fabricator accepts Gerber X2 drills, because some board houses still require Excellon (<code>.drl</code>) files.</li>
+            <li>A netlist, for example an IPC-D-356 file, lists which pads belong together. The factory compares it with the copper images before etching. Later it tests the bare board against it. Gerber X2 files can carry the names of pins and nets as well.</li>
+            <li>A fabrication drawing (PDF) states the layer stackup, copper weights, dielectric material, board thickness, impedance targets, surface finish, solder-mask color and dimensional tolerances.</li>
+            <li>The assembly package has three files. The Bill of Materials (BOM) lists reference designators, quantities and exact Manufacturer Part Numbers, or MPNs. Parts that stay off the board are marked Do-Not-Populate, or DNP. The pick-and-place centroid file gives the X, the Y, the side and the rotation of each part. Gerber X3 component layers can replace it, because they add part outlines and placement data to Gerber X2. The assembly PDF marks pin 1 and polarity.</li>
+        </ul>
+        <div id="fab-release-flow"></div>
+    </div>
+
+    <div class="card">
+        <h3>Pad definition (NSMD vs SMD) and surface finishes</h3>
+        <p>Many chips have no legs. A <strong>QFN</strong>, short for quad flat no-lead, has flat metal pads on its underside, one row along each of the four sides. Most also have a large pad in the middle. Always solder it, because it carries heat into the board and holds the chip (SLUA271C p. 7). The chip sits flat on the board with only a thin layer of solder in between. A <strong>BGA</strong>, short for ball-grid array, has solder balls on its underside. The distance from the center of one pad to the center of the next is the <strong>pitch</strong>.</p>
+        <div id="qfn-three"></div>
+        <div class="checkpoint" data-kind="predict" data-answer="b">
+            <p class="cp-q">A four-layer board carries a QFN microcontroller with a pitch of 0.4 mm, and resistors and capacitors of the small size 0402. The pads of the board have a finish of nickel and gold, called ENIG. To save money the team changes to hot-air solder leveling, HASL. For HASL the factory dips the board into molten solder, and hot air blows off the rest. Which fault in assembly becomes most likely?</p>
+            <ol class="cp-options">
+                <li data-k="a">The solder paste does not wet the HASL coating, so the QFN pads get dry joints.
+                    <div class="cp-why">The coating is solder itself, so the paste wets it easily. On such small pads the uneven height of the coating is the problem.</div></li>
+                <li data-k="b">The solder domes on the pads differ in height, so QFN pads bridge or stay open.
+                    <div class="cp-why">HASL leaves rounded solder domes of different heights. The paste then prints unevenly, and some pads of the chip do not reach the solder. For its leadless packages, TI asks for a HASL surface that is flat within 28 µm.</div></li>
+                <li data-k="c">The HASL pads oxidize within days, so the 0402 parts no longer solder to them.
+                    <div class="cp-why">The solder coat keeps air away from the copper, so these boards can be stored for a long time.</div></li>
+            </ol>
+        </div>
+        <h4>How the solder mask shapes a pad</h4>
+        <p>The solder mask is the colored coat of the board. It keeps solder away from everything except the pads, so it has an opening at each pad. On a <strong>non-solder-mask-defined</strong> (NSMD) pad this opening is wider than the copper. At a pitch of 0.65 mm and more it is commonly 0.05 mm to 0.075 mm wider on each side, because the mask never lands exactly in place. The copper then sets the size of the joint, and solder also flows around the sides of the copper (TI SNOA401R p. 7 and SLUA271C pp. 5 and 8).</p>
+        <p>On a QFN with a pitch of 0.5 mm there is less room. The strip of mask between two openings, the <strong>mask dam</strong>, gets so narrow that it can peel off. TI then uses one shared opening around the whole row of pads, with a gap of 0.05 mm or less. This is called gang relief (SLUA271C p. 8).</p>
+        <p>On a <strong>solder-mask-defined</strong> (SMD) pad, the solder mask overlaps the copper edges. The exposed metal gets smaller, and the mask helps to hold the copper on the laminate. Here SMD does not mean surface-mount device.</p>
+        <p>NSMD pads are standard for the perimeter pins of fine-pitch QFN and small-outline no-lead (SON) packages, because etching is more accurate than the alignment of the mask. SMD openings are common on large thermal pads. Under a BGA, TI recommends NSMD pads on the board, because the joints last longer (SSZA002B p. 6). Some companies still choose SMD there, because the mask helps to hold the copper (SPRABB3 pp. 9 to 10).</p>
+        <div id="pad-finish-xsec"></div>
+        <h4>Comparing common PCB surface finishes</h4>
+        <p>Bare copper oxidizes quickly in air. Then molten solder no longer spreads on it and does not stick. So the factory covers the open pads with a thin protective layer, the finish. HASL is a coat of solder from a dip in the molten metal. ENIG, short for electroless nickel immersion gold, is a layer of nickel with very thin gold on top. OSP is a thin organic film on the bare copper. Immersion silver and immersion tin are thin coats that grow in a chemical bath (TI SNOA401R p. 17 for ENIG, OSP and HASL):</p>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr><th>Finish</th><th>Surface</th><th>Strengths</th><th>Risks and limits</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td>HASL / Lead-free HASL</td><td>Uneven domes</td><td>Low cost, long shelf life, rugged for through-hole</td><td>A risk on fine-pitch QFN and BGA. Under leadless parts TI wants a surface that is flat to within 28 µm. The hot dip stresses the board</td></tr>
+                    <tr><td>ENIG (Ni / Au)</td><td>Flat</td><td>Good for fine-pitch QFN/BGA, long shelf life, also for test pads and contacts that are rarely plugged</td><td>Higher cost, and "black pad" if the nickel corrodes (see below). Specify IPC-4552B, 3 µm to 6 µm Ni with 0.04 µm to 0.10 µm Au</td></tr>
+                    <tr><td>OSP (Organic Solderability Preservative)</td><td>Flat</td><td>Low cost, no gold that could make the joint brittle</td><td>Short shelf life, degrades across multiple reflow passes, and hard to inspect visually</td></tr>
+                    <tr><td>Immersion Silver / Tin</td><td>Flat</td><td>Lead-free metallic finish, lower cost than ENIG</td><td>Silver tarnishes in air that contains sulfur. Tin becomes harder to solder in storage. It can also grow tin whiskers, thin metal hairs that short nearby pins</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div id="finish-photos"></div>
+        <p class="fig-note">AI-made illustrations. The height differences of the solder are exaggerated.</p>
+        <p>When you solder on ENIG, the gold dissolves in the molten solder. The joint forms on the nickel below, through a thin layer of a compound. With tin-lead solder this is the nickel-tin compound Ni<sub>3</sub>Sn<sub>4</sub> (Technic Black Pad p. 1). With SAC305 it is often (Cu,Ni)<sub>6</sub>Sn<sub>5</sub>, because copper from the pads of the chip dissolves in the solder too (Powers and others pp. 4 and 7). Where nickel covers a trace, it adds loss at GHz frequencies.</p>
+        <p>More gold is not better. The gold bath always attacks the nickel a little. An aggressive bath, or a long stay in it for thick gold, corrodes the nickel too far. This fault is called <strong>black pad</strong>, and the joint then breaks at the nickel.</p>
+        <p>Gold in the solder is a second risk. From about 3% by weight it makes a joint brittle. ENIG stays well below that. In a joint 62 µm thick, 0.10 µm of gold is only about 0.4% (Wolverton pp. 12 to 14).</p>
+        <p>Two related finishes have special jobs. ENEPIG has a layer of palladium between nickel and gold, which protects the nickel. Hard gold is thick and survives rubbing, so it is used on the contact fingers of plug-in cards. Do not use it on pads that you solder.</p>
+    </div>
+
+    <div class="card">
+        <h3>Stencil aperture geometry, Area Ratio and QFN thermal pads</h3>
+        <p>In SMT assembly, a metal squeegee wipes solder paste across a <strong>stencil</strong>, a thin foil with openings. The foil is 0.100 mm to 0.150 mm thick, and 0.125 mm is common for QFNs with 0.5 mm pitch. The standard is stainless steel, cut by a laser, with slightly tapered walls. An electroformed nickel foil is not cut but grown in a plating bath. Its walls are smoother, which helps with very small openings (TI SLUA271C pp. 10 to 11).</p>
+        <p>An opening in the stencil is called an aperture. When the foil lifts off, two surfaces pull on the paste inside it. The pad below holds the paste on the board. The walls of the aperture hold it in the foil. The pad must win. The <strong>Area Ratio</strong> compares the two areas. W is the width of the aperture, L is its length and T is the thickness of the foil (IPC-7525 and TI SLUA271C Figure 4-2):</p>
+        <div class="derivation">
+            <div class="drv-step">
+                \[ \text{Area Ratio} = \frac{\text{Opening Area}}{\text{Wall Area}} = \frac{W \times L}{2(W + L)T} \]
+                <span class="drv-why">Simplifies to D / (4T) for a circular BGA opening of diameter D, or S / (4T) for a square opening of side S.</span>
+            </div>
+            <div class="drv-step">
+                \[ \text{Aspect Ratio} = \frac{W}{T} \]
+            </div>
+        </div>
+        <p>A laser-cut stencil of stainless steel needs an Area Ratio of at least <strong>0.66</strong>. Electroformed nickel still releases the paste at <strong>0.57</strong>. For rectangular slots, also keep the <strong>Aspect Ratio above 1.5</strong>. According to TI, this second limit comes from the way the stencil is made (SLUA271C p. 11). Indium, a maker of solder paste, uses the Aspect Ratio as the print rule for rectangular openings, and the Area Ratio for square and round ones.</p>
+        <p>Solder paste contains a powder of tiny solder balls, and these must fit into the slot. By the <strong>5-ball rule</strong>, five of the largest balls side by side must fit into the width W. Type 3 powder has balls up to 45 µm, so W must be at least 0.225 mm. Type 4 has balls up to 38 µm and needs 0.19 mm. Narrower slots need Type 5, up to 25 µm. For square and round openings, Indium's calculator asks for eight balls instead of five.</p><p>Sometimes chips with a fine pitch share a board with large power pads. A stepped stencil is thinner around the chips. A nano-coating on the walls helps the paste to slide out.</p>
+        <div id="aperture-geom"></div>
+        <p>The next picture compares two openings in the same foil, one wide and one narrow. Both are 0.80 mm long, and the foil is 0.125 mm thick.</p>
+        <div id="paste-release"></div>
+        <h4>Interactive: stencil Area Ratio and Aspect Ratio explorer</h4>
+        <section class="response-lab" data-clear-navigation aria-label="Check stencil Area Ratio and Aspect Ratio against laser-cut and nickel electroformed limits">
+            <div class="lab-header"><span>Calculated IPC-7525 paste release · Rectangular QFN lead aperture of fixed length L = 0.80 mm</span><button type="button" id="study-29-13-reset">Reset</button></div>
+            <p>The curve shows the Area Ratio for every width W. The dot is your opening. It is green if a laser-cut stencil passes both limits, gold if only electroformed nickel does, and red if the opening fails. The red vertical line marks W = 1.5T, the limit of the Aspect Ratio. For T of 0.10 mm or less it lies left of the chart, so every width shown passes this limit.</p>
+            <div class="lab-drawing" id="study-29-13-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-29-13-a">Aperture width W (mm)</label><output class="range-value" id="study-29-13-a-val" for="study-29-13-a">0.24</output>
+                    <input type="range" id="study-29-13-a" min="0.16" max="0.40" step="0.02" value="0.24"></div>
+                <div><label for="study-29-13-b">Stencil thickness T (mm)</label><output class="range-value" id="study-29-13-b-val" for="study-29-13-b">0.12</output>
+                    <input type="range" id="study-29-13-b" min="0.08" max="0.16" step="0.01" value="0.12"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-29-13-result">W = 0.24 mm, T = 0.12 mm · Area Ratio = 0.769 · Aspect = 2 · Pass (laser stainless)</p>
+            <p>Does an opening of 0.18 mm pass in a foil of 0.15 mm? Decide first. Then find the thickest foil that a laser-cut stencil may have at this width.</p>
+            <details><summary>Check your prediction</summary><p>At W = 0.18 mm and T = 0.15 mm, the Area Ratio is 0.49 and the Aspect Ratio is 1.2. Both are too low. A stencil of 0.11 mm raises them to 0.668 and 1.64, enough for a laser-cut stencil. By the 5-ball rule, W = 0.18 mm also needs Type 5 powder.</p></details>
+        </section>
+        <h4>Exposed QFN thermal pads, window-pane paste and via wicking</h4>
+        <p>If paste covers the whole thermal pad, the chip floats on too much molten solder, and the pins at its edge lose contact. So split the opening into several smaller ones, like the panes of a window. The paste also contains flux, which cleans the metal and turns partly into gas in the oven. The gas escapes through the gaps between the panes.</p>
+        <div id="paste-photo"></div>
+        <p class="fig-note">AI-made illustration. The pads here are for a chip with 24 pins. The chip in the earlier drawings has 48. A real board also has a mark for pin 1.</p>
+        <p>A general TI guide is to cover <strong>50% to 70%</strong> of the pad (SLUA271C Section 4.4 p. 11). A TI note for one package family asks for 70% to 85% on pads of 2.1 mm to 4.4 mm (SNOA401R p. 17). The stencil drawing in the data sheet of your part decides.</p>
+        <p>Vias inside the pad carry the heat into the board. Molten solder runs down into open vias and is then missing in the joint. Small holes take less of it. TI starts with holes of 0.3 mm at a pitch of about 1.0 mm. You can also plug a via, or cover it with solder mask, which is called tenting. If you do this from the back, trapped air can add bubbles (SLUA271C p. 7). A via that is filled and capped with copper, Type VII in IPC-4761, leaves a flat surface.</p>
+        <p>Gas that does not escape stays in the solder as a bubble, called a void. An X-ray picture shows the voids. For chips that get hot, TI limits their <strong>total</strong> area to 50%. Below 25%, fewer voids bring little more cooling (SLUA271C p. 11).</p>
+        <h4>Interactive: QFN thermal pad window-pane paste coverage</h4>
+        <section class="response-lab" data-clear-navigation aria-label="Adjust margin and webbing gap on a 4 mm by 4 mm QFN thermal pad to hit 50 to 70 percent paste coverage">
+            <div class="lab-header"><span>Calculated 2×2 window-pane stencil · Fixed 4 mm × 4 mm (16 mm²) QFN thermal pad</span><button type="button" id="study-29-13-pad-reset">Reset</button></div>
+            <p>The orange square is the copper pad, 4 mm × 4 mm, and the four gold squares are the openings for the paste. The two short blue lines show the margin m at the edge and the gap g in the middle. Each opening is a = (4 − 2m − g) / 2 wide. The bar on the right shows how much of the pad the paste covers. The green band marks the 50% to 70% guide of SLUA271C, and the gray tick marks the starting 64%.</p>
+            <div class="lab-drawing" id="study-29-13-pad-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-29-13-pad-a">Outer edge margin m (mm)</label><output class="range-value" id="study-29-13-pad-a-val" for="study-29-13-pad-a">0.2</output>
+                    <input type="range" id="study-29-13-pad-a" min="0.1" max="0.5" step="0.1" value="0.2"></div>
+                <div><label for="study-29-13-pad-b">Center webbing gap g (mm)</label><output class="range-value" id="study-29-13-pad-b-val" for="study-29-13-pad-b">0.4</output>
+                    <input type="range" id="study-29-13-pad-b" min="0.2" max="1.0" step="0.1" value="0.4"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-29-13-pad-result">m = 0.2 mm, g = 0.4 mm · Pane a = 1.6 mm · Paste = 10.24 mm² (64%) · Within the 50% to 70% guide</p>
+            <p>Predict the paste coverage at the lowest setting of both sliders, a margin of 0.1 mm and a gap of 0.2 mm. Then check.</p>
+            <details><summary>Check your prediction</summary><p>At m = 0.1 mm and g = 0.2 mm, each pane widens to a = (4 − 0.2 − 0.2) / 2 = 1.8 mm. Four panes cover 4 × 1.8² = 12.96 mm², or 81% of the 16 mm² pad, which is above this guide and raises the risk that the package floats. The range of SNOA401R would still allow it, so check the drawing for your part.</p></details>
+        </section>
+    </div>
+
+    <div class="card">
+        <h3>Pick-and-place, lead-free reflow and moisture sensitivity</h3>
+        <p>A pick-and-place machine finds the position of each package with a camera. It sees either the outline against a light from behind or, with higher accuracy, the metal pads lit from the front. It presses a QFN into the wet paste with about 1.5 N. More force can squeeze out paste or bend the board.</p>
+        <p>During reflow, the surface tension of the molten solder pulls a part into place if it is off-center by less than 50% of the pad width. A part that is further off must be removed before reflow, because it would leave bridges (TI SLUA271C p. 13).</p>
+        <p>The common lead-free solder is SAC305, with 96.5% tin, 3.0% silver and 0.5% copper. It begins to melt at 217 °C, its <strong>solidus</strong>. At 220 °C, its <strong>liquidus</strong>, all of it is liquid (Indium Form 98464 R0 p. 2, while J-STD-020 uses 217 °C as its nominal lead-free reference). </p><p>The curve of temperature over time is called the profile. The sensors of the oven measure only the air, so check the profile with thermocouples on the board. Put one on a heavy joint, which heats up last, and one on the top center of a package that must not get too hot (TI SPRABY1B pp. 4 to 6 and SNOA401R pp. 21 to 22). The profile has four parts:</p>
+        <ul>
+            <li>Preheat warms the board slowly, which also protects large ceramic capacitors. TI gives 4 °C/s as the upper guide for any ramp (SLUA271C p. 13) and 0.8 °C/s to 1.2 °C/s for a SAC305 profile that rises in a straight line, without a soak (SNOA401R p. 22). J-STD-020 allows at most 3 °C/s between 217 °C and the peak. The rise from 25 °C to the peak may take at most 8 minutes (SPRABY1B p. 5).</li>
+            <li>Soak keeps the board between 150 °C and 180 °C for 60 s to 120 s. The flux removes the oxides, and heavy ground planes get as warm as the small parts (TI SLUA271C Figure 5-2 p. 14). A profile can also rise in a straight line to the peak without a soak (TI SNOA401R p. 22). The data sheet of the paste decides.</li>
+            <li>Reflow keeps even the coldest joints above the liquidus. This time above liquidus, or TAL, is 30 s to 90 s in the TI example. The joints typically peak at 235 °C to 245 °C. The top of the hottest package must stay below its limit in J-STD-020. That is 260 °C for thin, small packages, and 250 °C or 245 °C for thick or large ones.</li>
+            <li>Cooling must not be faster than 6 °C/s, or the board can warp. Rates of 1 °C/s to 2 °C/s are common (TI SNOA401R p. 22). Much slower cooling would give the solder a coarse grain.</li>
+        </ul>
+        <div id="reflow-profile"></div>
+        <p>A good QFN joint may show no solder at the side of the chip. The pads of the chip end there, but these ends are often bare, without a coat that solder sticks to (TI SLUA271C p. 15). The joints under the chip show up in an X-ray picture.</p>
+        <p>Plastic IC packages absorb moisture from the air. During a reflow pass at 245 °C, this moisture flashes to steam and can delaminate or crack the package, which is called popcorning. The <strong>Moisture Sensitivity Level</strong> (MSL) of a part says how long it may stay outside its sealed bag before reflow. This time is its floor life. IPC/JEDEC J-STD-020 defines the levels. IPC/JEDEC J-STD-033 covers dry packs, floor life and baking (TI SPRABY1B pp. 3 to 4).</p>
+        <p>MSL 1 parts have an unlimited floor life at up to 30 °C and 85% relative humidity. MSL 3 parts may spend 168 hours in total outside their dry-pack bag, at or below 30 °C and 60% relative humidity. After that they need a bake-out. Most QFNs are qualified for three reflow cycles under J-STD-020: top side, bottom side and one rework pass.</p>
+    </div>
+
+    <div class="card">
+        <h3>Worked example: pre-release check for a 4-layer QFN-48 board</h3>
+        <p>A 4-layer board carries a microcontroller in a QFN-48 package with 0.5 mm lead pitch. The perimeter paste openings are 0.24 mm × 0.80 mm, and the center thermal pad is 4.6 mm × 4.6 mm. Run four checks before you release the manufacturing files:</p>
+        <ol>
+            <li>Choose the surface finish. The pitch is 0.5 mm under a leadless QFN, so HASL would have to be flat within 28 µm. A flat finish is the safer choice. Specify ENIG to IPC-4552B, or OSP, on the fabrication drawing.</li>
+            <li>Check the stencil. It is laser-cut stainless steel, 0.125 mm thick. Each 0.24 mm × 0.80 mm opening has an area of 0.192 mm² and a wall area of 2 × 1.04 × 0.125 = 0.26 mm². The Area Ratio is 0.192 / 0.26 = <strong>0.738</strong>, above the limit of 0.66. The Aspect Ratio is 0.24 / 0.125 = <strong>1.92</strong>, above 1.5. Type 3 powder needs 0.225 mm, so the width of 0.24 mm is enough for it too.</li>
+            <li>Size the paste on the thermal pad. Divide it into 2 × 2 panes with an outer margin of 0.2 mm and a gap of 0.4 mm. Each pane is a = (4.6 − 0.4 − 0.4) / 2 = 1.9 mm wide. Four panes cover 4 × 1.9² = 14.44 mm² out of 21.16 mm², or <strong>68.2%</strong>, inside the general guide of 50% to 70%. Specify plugged or filled-and-capped thermal vias, so that no solder runs into open holes.</li>
+            <li>Check the files. The four copper layers (L1 to L4) have the same order as the stackup in the fabrication PDF. The top and bottom solder masks have negative polarity. Thermal vias and mounting holes are in separate PTH and NPTH drill files. The IPC-D-356 netlist is there. The centroid file and the assembly PDF agree on pin 1 of the QFN.</li>
+        </ol>
+    </div>
+
+    <div class="card">
+        <h3>Practice</h3>
+        <div id="study-29-13-p1"></div>
+        <div id="study-29-13-p2"></div>
+        <div id="study-29-13-p3"></div>
+    </div>
+
+    <div class="card">
+        <h3>Further study</h3>
+        <p>The next step is the test of the finished board. <a href="#module-29/lesson-14">Lesson 29-14</a> shows how factories inspect hidden solder joints and how you reach the chips over JTAG and SWD. For joints that you solder by hand, see <a href="#module-10/lesson-4">Lesson 10-4</a>.</p>
+        <h4>Sources</h4>
+        <ul>
+            <li><a href="https://www.ucamco.com/files/downloads/file_en/456/gerber-layer-format-specification-revision-2024-05_en.pdf" target="_blank" rel="noopener">Ucamco Gerber Layer Format Specification Rev 2024.05</a> (Section 6 PCB Fabrication and Assembly Data, pp. 159 to 167).</li>
+            <li><a href="https://www.ti.com/lit/an/slua271c/slua271c.pdf" target="_blank" rel="noopener">Texas Instruments SLUA271C</a> (QFN and SON PCB Attachment: Thermal Vias, NSMD Clearances, Stencils, Reflow and Inspection, pp. 5 to 15).</li>
+            <li><a href="https://www.ti.com/lit/an/snoa401r/snoa401r.pdf" target="_blank" rel="noopener">Texas Instruments SNOA401R</a> (Leadless Leadframe Package: NSMD/SMD Pads p. 7, Finishes p. 17, Reflow pp. 21 to 24). For BGA pads see <a href="https://www.ti.com/lit/pdf/ssza002" target="_blank" rel="noopener">SSZA002B</a> (p. 6) and <a href="https://www.ti.com/lit/pdf/sprabb3" target="_blank" rel="noopener">SPRABB3</a> (pp. 9 to 10).</li>
+            <li><a href="https://www.electronics.org/TOC/IPC-4761.pdf" target="_blank" rel="noopener">IPC-4761, table of contents</a> (names of the via types I to VII).</li>
+            <li><a href="https://www.ti.com/lit/an/spraby1b/spraby1b.pdf" target="_blank" rel="noopener">Texas Instruments SPRABY1B</a> (MSL Ratings, J-STD-020 Peak Limits and J-STD-033 Floor Life, pp. 3 to 6).</li>
+            <li><a href="https://scp.indium.com/download-files/power_semiconductor_assembly_98464_r0.pdf" target="_blank" rel="noopener">Indium Corporation Form 98464 R0</a> (SAC305 217 °C solidus and 220 °C liquidus, p. 2) and <a href="https://www.indium.com/blog/does-solder-pastes-five-ball-rule-remain-valid-in-smt-today/" target="_blank" rel="noopener">Indium 5-Ball Rule note</a>.</li>
+            <li><a href="https://www.electronics.org/TOC/IPC-4552wAm-1-2.pdf" target="_blank" rel="noopener">IPC-4552 with Amendments 1 and 2</a> (Table 3-1 ENIG 3 µm to 6 µm nickel thickness) and <a href="https://www.protoexpress.com/blog/work-around-black-pad/" target="_blank" rel="noopener">Sierra Circuits on black pad</a> (gold limits of revision A, 0.04 µm to 0.10 µm when converted from microinches).</li>
+            <li><a href="https://www.electronics.org/system/files/technical_resource/E38&amp;S07-02%20-%20Mike%20Wolverton.pdf" target="_blank" rel="noopener">Wolverton, Solder Joint Embrittlement Mechanisms, Solutions and Standards</a> (gold share in a joint, pp. 12 to 14).</li>
+            <li><a href="https://www.technic.com/sites/default/files/resources/Blackpad.pdf" target="_blank" rel="noopener">Technic Black Pad Technical Paper</a> (Ni<sub>3</sub>Sn<sub>4</sub> intermetallic and gold thickness limits, pp. 1 to 3) and <a href="https://smtnet.com/library/files/upload/Effect-of-Gold-Content-on-the-Microstructural-Evolution-of-SAC305.pdf" target="_blank" rel="noopener">Powers and others on gold in SAC305 joints</a> (pp. 4 and 7).</li>
+        </ul>
+    </div>
+</div>
+
+<script>
+(function(){
+    const A = GridArt, K = A.INK;
+    const box = (x, y, w, h, lines, opts = {}) => {
+        const stroke = opts.stroke || K.wire, fill = opts.fill || K.fill;
+        const lh = 13.5, top = y + h / 2 - ((lines.length - 1) * lh) / 2 + 4;
+        return A.rect(x, y, w, h, { color: stroke, fill, width: 1.8, r: 4 }) +
+            lines.map((t, i) => A.text(x + w / 2, top + i * lh, t, { size: opts.size || 10.2, color: opts.textColor || K.text })).join('');
+    };
+    const arrowH = (x1, x2, y, color = K.wire) =>
+        A.line(x1, y, x2, y, { color, width: 1.8 }) + A.head(x2, y, x2 > x1 ? 1 : -1, 0, color, 8);
+    const arrowV = (x, y1, y2, color = K.wire) =>
+        A.line(x, y1, x, y2, { color, width: 1.8 }) + A.head(x, y2, 0, y2 > y1 ? 1 : -1, color, 7);
+    const fmt = (v, d = 2) => String(Number(v.toFixed(d)));
+    // AI-made picture of a board, with names that the page draws on top
+    const photo = (file, title, ...names) => A.svg(360, 270, title, '<image href="assets/figures/board/' + file + '.jpg" width="360" height="270"/>',
+        names.map(([x, y, words, anchor, ...to]) => [to.length ? A.line(...to, { color: K.warn, width: 1.6, arrow: 'end' }) : '', A.text(x, y, words, { size: 14, anchor })]));
+
+    // Visual 1: CAD to Factory release flow + Gerber X2 layer stack
+    const flowSvg = A.svg(290, 178, 'PCB release flow from CAD layout through fabrication and assembly files to assembled board',
+        box(12, 16, 78, 44, ['PCB CAD', 'Layout'], { stroke: K.wire, size: 10.2 }),
+        arrowH(90, 114, 38, K.wire),
+        arrowV(51, 60, 96, K.warn),
+        box(114, 6, 166, 64, ['Fab files: Gerbers + Outline', 'PTH/NPTH drills + Netlist', '+ Fabrication PDF'], { stroke: K.ok, size: 10 }),
+        arrowV(197, 70, 96, K.ok),
+        box(12, 96, 110, 64, ['Assembly Files', 'BOM (MPN/DNP)', 'Centroid + Paste'], { stroke: K.warn, size: 10 }),
+        arrowH(122, 146, 125, K.warn),
+        box(146, 96, 134, 64, ['Bare PCB + SMT', 'Stencil → Place', 'Reflow → Test'], { stroke: K.wire, size: 10 })
+    );
+    // The same small board as its own files
+    const mini = (i, name, color, body) => { const x = 12 + (i % 3) * 92, y = 12 + Math.floor(i / 3) * 84; return A.rect(x, y, 82, 54, { color: K.faint, width: 1, r: 2, fill: '#101a2b' }) + '<g transform="translate(' + x + ' ' + y + ')">' + body + '</g>' + A.text(x + 41, y + 69, name, { size: 10, color }); };
+    const padAt = (x, o) => A.rect(x, 20, 11, 14, Object.assign({ r: 0, width: 1 }, o));
+    const copperInk = { color: '#fb923c', fill: '#a85418' };
+    const stkSvg = A.svg(290, 178, 'Six files of the same small board: copper, solder mask, paste, legend, drills and outline',
+        mini(0, 'Copper', '#fb923c', padAt(14, copperInk) + padAt(36, copperInk) + A.line(47, 27, 66, 27, { color: '#fb923c', width: 2.4 }) + A.circle(68, 27, 5, copperInk)),
+        mini(1, 'Solder mask', K.ok, A.rect(0, 0, 82, 54, { color: K.ok, fill: '#1b5a41', width: 1, r: 2 }) + A.rect(12, 18, 15, 18, { fill: '#101a2b', color: K.ok, width: 1, r: 0 }) + A.rect(34, 18, 15, 18, { fill: '#101a2b', color: K.ok, width: 1, r: 0 })),
+        mini(2, 'Paste', K.warn, padAt(14, { color: K.warn, fill: '#d6a438' }) + padAt(36, { color: K.warn, fill: '#d6a438' })),
+        mini(3, 'Silkscreen', K.text, A.rect(10, 16, 41, 22, { color: K.text, width: 1.2, r: 1 }) + A.text(30, 11, 'R1', { size: 9.8 })),
+        mini(4, 'Drills', K.wire, A.circle(68, 27, 2.6, { fill: K.wire }) + A.circle(10, 44, 5, { color: K.wire, width: 1.6 })),
+        mini(5, 'Outline', K.violet, A.rect(0, 0, 82, 54, { color: K.violet, width: 2, r: 2 }))
+    );
+    GridArt.panels('fab-release-flow', [
+        { title: 'CAD to factory handoff', text: 'The green box goes to the fabricator, who makes the bare board. The gold box goes to the assembly house, which prints the paste and places the parts.', svg: flowSvg },
+        { title: 'One board, many files', text: 'A small board with the resistor R1, a trace to a via and a mounting hole in the corner. Each file holds only its own shapes. The mask tile shows the finished coat. Its file draws only the two openings. The drill for the via is plated and the mounting hole is not, so they go into two files.', svg: stkSvg }
+    ], { min: 290 });
+
+    // A QFN from below, its place on the board and the stencil for it, all at 21 units per mm
+    const mm = 21, cx = 115, cy = 112;
+    const around = (from, long, wide, o) => {
+        let s = '';
+        for (let i = 0; i < 12; i++) {
+            const at = (i - 5.5) * 0.5 * mm, a = from * mm, l = long * mm, w = wide * mm;
+            s += A.rect(cx + at - w / 2, cy - a - l, w, l, o) + A.rect(cx + at - w / 2, cy + a, w, l, o) + A.rect(cx - a - l, cy + at - w / 2, l, w, o) + A.rect(cx + a, cy + at - w / 2, l, w, o);
+        }
+        return s;
+    };
+    const square = (side, o) => A.rect(cx - side * mm / 2, cy - side * mm / 2, side * mm, side * mm, o);
+    const silver = { color: '#c9d7e6', fill: '#8aa0b8', width: 0.6, r: 0.5 }, copperPad = { color: '#fb923c', fill: '#a85418', width: 0.6, r: 0.5 }, pastePad = { color: K.warn, fill: '#d6a438', width: 0.6, r: 0.5 };
+    const pitchMark = [A.line(cx + 0.25 * mm, 20, cx + 0.25 * mm, 34, { color: K.text, width: 1.2 }), A.line(cx + 0.75 * mm, 20, cx + 0.75 * mm, 34, { color: K.text, width: 1.2 }), A.text(cx + 0.75 * mm + 6, 28, 'pitch 0.5 mm', { size: 10.5, anchor: 'start' })];
+    let vias = '';
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) vias += A.circle(cx + (c - 1.5) * mm, cy + (r - 1.5) * mm, 0.15 * mm, { fill: K.bg, color: '#ffd9b8', width: 0.8 });
+    let windows = '';
+    for (const i of [-1, 1]) for (const j of [-1, 1]) windows += A.rect(cx + i * 1.15 * mm - 0.95 * mm, cy + j * 1.15 * mm - 0.95 * mm, 1.9 * mm, 1.9 * mm, pastePad);
+    GridArt.panels('qfn-three', [
+        { title: 'The chip from below', text: 'The 48 small pads carry the signals. The big one in the middle carries the heat. The white dot marks pin 1. This drawing is for a chip of 7 mm × 7 mm. Take real sizes from the data sheet.',
+          svg: A.svg(230, 206, 'Underside of a QFN with 48 small pads along the edges and one large thermal pad', square(7, { color: K.steel, fill: '#22262e', width: 1.4, r: 3 }), around(3.05, 0.4, 0.25, silver), square(4.6, silver), A.circle(cx + 2.75 * mm, cy - 2.75 * mm, 2.6, { fill: '#ffffff' }), pitchMark, A.text(cx, cy + 4, 'thermal pad', { size: 11, plain: true, color: '#0b0f16' })) },
+        { title: 'Its place on the board', text: 'The copper is orange. Small holes in the middle, the vias, lead the heat into the board. You look from above, so pin 1 is now at the top left.',
+          svg: A.svg(230, 206, 'Board with 48 copper pads and a large thermal pad with sixteen via holes', A.rect(18, 15, 194, 186, { color: K.ok, fill: '#153b2c', width: 1.2, r: 3 }), around(3.0, 0.85, 0.25, copperPad), square(4.6, copperPad), vias, A.circle(cx - 3.6 * mm, cy - 3.6 * mm, 2.6, { fill: '#ffffff' })) },
+        { title: 'The stencil that prints the paste', text: 'The metal foil is blue, and its openings are gold. Four panes cover 68.2% of the thermal pad.',
+          svg: A.svg(230, 206, 'Stencil foil with 48 slots and four square panes in the middle', A.rect(18, 15, 194, 186, { color: K.wire, fill: '#173049', width: 1.2, r: 3 }), around(3.02, 0.8, 0.24, pastePad), windows) }
+    ], { min: 215 });
+
+    // Visual 2: NSMD vs SMD pads (stepped SMD mask showing buried copper) + HASL dome vs flat ENIG
+    const padSvg = A.svg(290, 184, 'Cross-section comparing non-solder-mask-defined pad against solder-mask-defined pad with visible copper under mask',
+        A.text(145, 15, 'NSMD: mask opening wider than copper', { size: 10.2, color: K.ok }),
+        A.rect(18, 60, 254, 22, { color: K.soft, fill: '#1a2736', width: 1.4 }),
+        A.rect(18, 46, 62, 14, { color: K.ok, fill: '#153b2c', width: 1.4 }),
+        A.rect(210, 46, 62, 14, { color: K.ok, fill: '#153b2c', width: 1.4 }),
+        A.rect(98, 46, 94, 14, { color: '#fb923c', fill: '#7a3b12', width: 1.6 }),
+        A.text(49, 57, 'Mask', { size: 10, color: K.ok }),
+        A.text(145, 57, 'Copper pad', { size: 10, color: '#fb923c' }),
+        A.text(145, 75, 'FR-4 Substrate', { size: 10, color: K.soft }),
+        A.text(145, 103, 'SMD: mask overlaps copper edges', { size: 10.2, color: K.wire }),
+        A.rect(18, 148, 254, 22, { color: K.soft, fill: '#1a2736', width: 1.4 }),
+        A.rect(76, 134, 138, 14, { color: '#fb923c', fill: '#7a3b12', width: 1.6 }),
+        // Stepped green mask sitting on FR-4 outside pad and stepping OVER copper edges
+        A.path('M18 148 V124 H104 V134 H76 V148 Z', { color: K.ok, fill: '#153b2c', width: 1.4 }),
+        A.path('M272 148 V124 H186 V134 H214 V148 Z', { color: K.ok, fill: '#153b2c', width: 1.4 }),
+        A.text(48, 140, 'Mask', { size: 10, color: K.ok }),
+        A.text(145, 145, 'Open copper', { size: 10, color: '#fb923c' }),
+        A.text(145, 163, 'FR-4 Substrate', { size: 10, color: K.soft })
+    );
+    const finSvg = A.svg(290, 184, 'Cross-section comparing uneven HASL solder domes against flat ENIG nickel-gold pads with level reference lines',
+        A.text(145, 15, 'HASL: uneven solder dome', { size: 10.2, color: '#ff8086' }),
+        A.rect(18, 66, 254, 18, { color: K.soft, fill: '#1a2736', width: 1.4 }),
+        A.text(145, 79, 'FR-4', { size: 10, color: K.soft }),
+        A.rect(36, 54, 72, 12, { color: '#fb923c', fill: '#7a3b12', width: 1.4 }),
+        A.path('M36 54 Q72 32 108 54 Z', { color: '#ff8086', fill: '#5c2430', width: 1.5 }),
+        A.rect(182, 54, 72, 12, { color: '#fb923c', fill: '#7a3b12', width: 1.4 }),
+        A.path('M182 54 Q218 50 254 54 Z', { color: '#ff8086', fill: '#5c2430', width: 1.5 }),
+        A.line(26, 43, 264, 43, { color: K.soft, width: 1.1, dash: '4 3' }),
+        A.text(72, 63, 'Copper', { size: 10, color: '#fb923c' }),
+        A.line(200, 43, 200, 52, { color: '#ff8086', width: 3 }),
+        A.text(200, 36, 'gap', { size: 10, color: '#ff8086' }),
+        A.text(145, 103, 'ENIG: flat nickel, thin gold on top', { size: 10, color: K.ok }),
+        A.rect(18, 154, 254, 18, { color: K.soft, fill: '#1a2736', width: 1.4 }),
+        A.text(145, 167, 'FR-4', { size: 10, color: K.soft }),
+        A.rect(36, 142, 72, 12, { color: '#fb923c', fill: '#7a3b12', width: 1.4 }),
+        A.rect(36, 134, 72, 8, { color: K.wire, fill: '#17405c', width: 1.2 }),
+        A.rect(36, 129, 72, 5, { color: K.warn, fill: '#d6a438', width: 1.0 }),
+        A.rect(182, 142, 72, 12, { color: '#fb923c', fill: '#7a3b12', width: 1.4 }),
+        A.rect(182, 134, 72, 8, { color: K.wire, fill: '#17405c', width: 1.2 }),
+        A.rect(182, 129, 72, 5, { color: K.warn, fill: '#d6a438', width: 1.0 }),
+        A.line(26, 129, 256, 129, { color: K.ok, width: 1.1, dash: '4 3' }),
+        A.text(72, 151, 'Copper', { size: 10, color: '#fb923c' }),
+        A.text(145, 122, 'Flat, level pads', { size: 10, color: K.ok }),
+        A.text(274, 132, 'Au', { size: 10, color: K.warn, anchor: 'end' }),
+        A.text(274, 141, 'Ni', { size: 10, color: K.wire, anchor: 'end' })
+    );
+    GridArt.panels('pad-finish-xsec', [
+        { title: 'NSMD vs SMD pad geometry', text: 'Side cuts, not to scale. Top: the opening in the green mask is wider than the orange copper pad, so its sides stay free. Bottom: the green mask covers both edges of the pad.', svg: padSvg },
+        { title: 'HASL dome vs flat ENIG', text: 'Top: the red solder domes differ in height, so the right one does not reach the dashed line. Bottom: Ni is nickel and Au is gold. Both layers are flat, so both pads reach the line. Not to scale: the real gold is about 50 times thinner than the nickel.', svg: finSvg }
+    ], { min: 290 });
+
+    GridArt.panels('finish-photos', [
+        { title: 'Pads with HASL', text: 'The dip leaves more solder on some pads than on others. A chip without legs would rest on the thick domes, so its pads above a thin coat can stay open.', svg: photo('finish-hasl', 'Bare green board with a row of eight silver pads. Six carry thick domes of solder and two are almost flat',
+            [70, 206, 'thick dome', 'middle', 84, 193, 108, 153], [186, 220, 'thin coat', 'middle', 189, 207, 193, 169], [262, 62, 'solder mask', 'middle', 266, 67, 273, 93]) },
+        { title: 'The same pads with ENIG', text: 'Nickel and gold coat the copper evenly. All pads have the same height, so a chip without legs sits level.', svg: photo('finish-enig', 'The same green board with eight flat gold pads',
+            [90, 206, 'flat gold pads', 'middle', 100, 193, 118, 154], [150, 58, 'plated hole', 'middle', 156, 63, 176, 86]) }
+    ], { min: 290 });
+
+    // Visual 2b: Stencil rectangular aperture W, L, T sketch
+    const apSvg = A.svg(310, 140, 'Rectangular stencil aperture showing opening width W, length L and foil thickness T for Area Ratio and Aspect Ratio',
+        A.text(73, 15, 'Top view (opening W × L)', { size: 10.2, color: K.text }),
+        A.rect(14, 22, 118, 104, { color: K.wire, fill: '#173049', width: 1.4, r: 3 }),
+        A.rect(61, 42, 24, 76, { color: K.warn, fill: '#5a4517', width: 1.8 }),
+        A.text(73, 37, 'W', { size: 10.5, color: K.ok }),
+        A.text(97, 84, 'L', { size: 10.5, color: K.ok }),
+        A.text(36, 84, 'Foil', { size: 10, color: K.wire }),
+        A.text(216, 15, 'Side cut (foil thickness T)', { size: 10.2, color: K.text }),
+        A.rect(150, 88, 132, 26, { color: K.soft, fill: '#1a2736', width: 1.4 }),
+        A.text(216, 107, 'Board', { size: 10, color: K.soft }),
+        A.rect(186, 82, 60, 7, { color: '#fb923c', fill: '#7a3b12', width: 1.4 }),
+        A.text(216, 130, 'Orange: copper pad', { size: 10, color: '#fb923c' }),
+        A.rect(150, 57, 41, 25, { color: K.wire, fill: '#173049', width: 1.4 }),
+        A.rect(241, 57, 41, 25, { color: K.wire, fill: '#173049', width: 1.4 }),
+        A.rect(191, 57, 50, 25, { color: K.warn, fill: '#5a4517', width: 1.6 }),
+        A.text(216, 51, 'W', { size: 10.5, color: K.ok }),
+        A.text(216, 73, 'Paste', { size: 10, color: K.warn }),
+        A.text(170, 73, 'Foil', { size: 10, color: K.wire }),
+        A.text(261, 73, 'Foil', { size: 10, color: K.wire }),
+        A.line(291, 58, 291, 81, { color: K.ok, width: 1.5 }),
+        A.head(291, 58, 0, -1, K.ok, 5), A.head(291, 81, 0, 1, K.ok, 5),
+        A.text(302, 73, 'T', { size: 10.5, color: K.ok })
+    );
+    GridArt.panels('paste-photo', [
+        { title: 'Paste printed for a QFN', text: 'The stencil has been lifted, and the chip is not placed yet. The paste is gray. The gold between the four panes is the bare thermal pad.', svg: photo('paste-print', 'Footprint of a square chip after printing. Gray paste lies on 24 small pads around the edge and in four squares on the big pad in the middle',
+            [8, 24, ['one of', 'four panes'], 'start', 66, 44, 158, 104], [352, 24, 'thermal pad', 'end', 300, 29, 232, 104], [352, 236, ['paste on', 'a pin pad'], 'end', 296, 230, 250, 186]) }
+    ], { min: 290 });
+    GridArt.panels('aperture-geom', [
+        { title: 'Rectangular stencil aperture dimensions', text: 'Blue is the foil, and gold is the paste in the opening. The pad below pulls on the area W × L. The four walls pull on the area 2(W + L)T. Not to scale.', svg: apSvg }
+    ], { min: 300 });
+
+    // Steps: paste release from a wide and from a narrow opening
+    const releasePicture = (step, title) => {
+        const foilY = step === 0 ? 88 : 52, foil = (x1, x2) => A.rect(x1, foilY, x2 - x1, 25, { color: K.wire, fill: '#173049', width: 1.3, r: 0 });
+        const paste = (x, y, w, h) => A.rect(x, y, w, h, { color: K.warn, fill: '#d6a438', width: 1, r: 1 });
+        return A.svg(304, 178, title,
+            A.rect(14, 122, 276, 24, { color: K.soft, fill: '#1a2736', width: 1.3, r: 0 }), A.text(152, 138, 'Board', { size: 10, color: K.soft }),
+            A.rect(56, 114, 68, 8, { color: '#fb923c', fill: '#a85418', width: 1.2, r: 0 }), A.rect(202, 114, 44, 8, { color: '#fb923c', fill: '#a85418', width: 1.2, r: 0 }),
+            step < 2 && [foil(14, 60), foil(120, 207), foil(242, 290), A.text(163, foilY + 17, 'Foil', { size: 10, color: K.wire })],
+            step === 0 && [paste(60, 88, 60, 26), paste(207, 88, 35, 26), A.line(247, 84, 265, 42, { color: '#c9d7e6', width: 5 }), A.circle(264, 78, 9, { fill: '#d6a438', color: K.warn, width: 1 }),
+                A.text(265, 32, 'Squeegee', { size: 10, color: '#c9d7e6' }), A.line(204, 60, 236, 60, { color: '#c9d7e6', width: 1.6, arrow: 'end' })],
+            step === 1 && [paste(61, 89, 58, 25), paste(207, 52, 35, 27), paste(212, 108, 25, 6), A.line(152, 48, 152, 24, { color: K.wire, width: 1.8, arrow: 'end' })],
+            step === 2 && [A.rect(38, 56, 228, 28, { color: K.steel, fill: '#22262e', width: 1.3, r: 2 }), A.text(152, 74, 'Chip', { size: 10, color: '#c9d7e6' }),
+                A.rect(62, 84, 56, 6, { color: '#c9d7e6', fill: '#8aa0b8', width: 1, r: 0 }), A.rect(207, 84, 35, 6, { color: '#c9d7e6', fill: '#8aa0b8', width: 1, r: 0 }),
+                A.path('M62 90 H118 Q116 104 124 114 H56 Q64 104 62 90 Z', { color: '#c9d7e6', fill: '#9fb0c0', width: 1 }), A.path('M202 114 Q224 100 246 114 Z', { color: '#c9d7e6', fill: '#9fb0c0', width: 1 }),
+                A.line(224, 91, 224, 106, { color: '#ff8086', width: 3 }), A.text(256, 103, 'gap', { size: 10, color: '#ff8086' })],
+            A.text(90, 166, step === 2 ? 'Good joint' : 'Area Ratio 0.74', { size: 10.5, color: K.ok }), A.text(224, 166, step === 2 ? 'Open joint' : 'Area Ratio 0.48', { size: 10.5, color: '#ff8086' }));
+    };
+    GridArt.steps('paste-release', [
+        { title: 'Fill', text: 'A blade, the squeegee, wipes paste over the foil and fills both openings. The left one is 0.24 mm wide, the right one 0.14 mm.', svg: releasePicture(0, 'Side cut of a stencil with a wide and a narrow opening, both full of paste') },
+        { title: 'Lift the foil', text: 'On the left the paste stays on the pad. On the right the walls hold most of it, and it goes up with the foil.', svg: releasePicture(1, 'The wide opening leaves its paste on the pad. The narrow one lifts most of it away') },
+        { title: 'After the oven', text: 'The left pad has a full joint. On the right there is too little solder to reach the chip. The sketch is not to scale.', svg: releasePicture(2, 'The left pad is joined to the chip by solder. The right pad has a gap below the chip') }
+    ]);
+
+    // Visual 3: SAC305 Lead-Free Reflow Temperature Profile, y = 148 - (T - 25) / 2, so 220 C is y = 50.5 (crossings x = 213.3 and x = 270)
+    const rfSvg = A.svg(330, 186, 'Lead-free SAC305 reflow temperature versus time showing preheat, soak, 220 C liquidus crossings, peak and cooling',
+        A.text(42, 13, 'Temperature (°C)', { size: 10, color: K.soft, anchor: 'start' }),
+        A.line(42, 20, 42, 148, { color: K.soft, width: 1.4 }),
+        A.line(42, 148, 318, 148, { color: K.soft, width: 1.4 }),
+        A.line(42, 50.5, 318, 50.5, { color: '#ff8086', width: 1.3, dash: '4 3' }),
+        A.text(38, 54, '220', { size: 10, color: '#ff8086', anchor: 'end' }),
+        A.text(38, 74, '180', { size: 10, color: K.soft, anchor: 'end' }),
+        A.text(38, 89, '150', { size: 10, color: K.soft, anchor: 'end' }),
+        A.text(38, 151, '25', { size: 10, color: K.soft, anchor: 'end' }),
+        A.path('M42 148 L106 85.5 L188 70.5 L226 40.5 L266 40.5 L306 140', { color: K.warn, width: 2.3 }),
+        A.line(106, 85.5, 106, 148, { color: K.faint, width: 1, dash: '2 3' }),
+        A.line(188, 70.5, 188, 148, { color: K.faint, width: 1, dash: '2 3' }),
+        A.line(213.3, 50.5, 213.3, 148, { color: '#ff8086', width: 1.2, dash: '3 3' }),
+        A.line(270, 50.5, 270, 148, { color: '#ff8086', width: 1.2, dash: '3 3' }),
+        A.line(216, 92, 267, 92, { color: '#ff8086', width: 1.4 }),
+        A.head(216, 92, -1, 0, '#ff8086', 5), A.head(267, 92, 1, 0, '#ff8086', 5),
+        A.text(82, 138, 'Preheat', { size: 10, color: K.wire }),
+        A.text(147, 122, 'Soak', { size: 10, color: K.ok }),
+        A.text(147, 138, '60 to 120 s', { size: 10, color: K.ok }),
+        A.text(246, 32, 'Peak 235 to 245 °C', { size: 10, color: K.warn }),
+        A.text(241.6, 84, 'TAL', { size: 10, color: '#ff8086' }),
+        A.text(241.6, 107, '30 to 90 s', { size: 10, color: '#ff8086' }),
+        A.text(306, 92, 'Cool', { size: 10, color: K.soft }),
+        A.text(180, 170, 'Time (s): illustrative SAC305 profile', { size: 10, color: K.soft })
+    );
+    GridArt.panels('reflow-profile', [
+        { title: 'Lead-free SAC305 reflow zones', text: 'The gold curve is the temperature of a solder joint on its way through the oven. Above the red dashed line at 220 °C all solder is liquid. TAL is the time above this line. The times are examples.', svg: rfSvg }
+    ], { min: 310 });
+
+    // Interactive Lab 1: Stencil Area Ratio & Aspect Ratio (fixed 0..1.8 axis + start T=0.12 reference + Aspect=1.5 vertical bound)
+    EngineeringLab('study-29-13', (W, T, g) => {
+        const L = 0.80;
+        const arAt = (w, t) => (w * L) / (2 * (w + L) * t);
+        const ar = arAt(W, T), asp = W / T;
+        const passLaser = ar >= 0.66 && asp > 1.5;
+        const passNickel = ar >= 0.57 && asp > 1.5;
+        const dotCol = passLaser ? g.green : passNickel ? g.gold : '#ff8086';
+        const wAspMin = 1.5 * T;
+        const showAspLine = wAspMin >= 0.16 && wAspMin <= 0.40;
+        const { X, Y, gridLines, curve } = g.axes(0.16, 0.40, 0, 1.8, [0.16, 0.24, 0.32, 0.40], [0, 0.9, 1.8], ['Area Ratio', 'Aperture width W (mm)']);
+        const svg = gridLines
+            + g.line(X(0.16), Y(0.66), X(0.40), Y(0.66), g.green, 1.4, true)
+            + g.line(X(0.16), Y(0.57), X(0.40), Y(0.57), g.gold, 1.4, true)
+            + (showAspLine ? g.line(X(wAspMin), Y(0), X(wAspMin), Y(1.08), '#ff8086', 1.3, true) + g.text(X(wAspMin) + 5, Y(1.06), 'W=1.5T', '#ff8086', 'start', 10) : '')
+            + curve(w => Math.min(1.8, arAt(w, T)), g.blue)
+            + curve(w => Math.min(1.8, arAt(w, 0.12)), g.ink, true)
+            + g.dot(X(W), Y(Math.min(1.8, ar)), 4.5, dotCol)
+            + g.text(X(0.166), Y(1.66), 'Blue: T=' + fmt(T, 2) + ' (Area ' + fmt(ar, 2) + ', Aspect ' + fmt(asp, 2) + ')', g.blue, 'start', 10.5)
+            + g.text(X(0.166), Y(1.42), 'Gray: start T=0.12', g.ink, 'start', 10.5)
+            + g.text(X(0.394), Y(0.38), 'Green: 0.66 laser', g.green, 'end', 10.5)
+            + g.text(X(0.394), Y(0.16), 'Gold: 0.57 nickel', g.gold, 'end', 10.5);
+        const verdict = passLaser ? 'Pass (laser stainless)' : passNickel ? 'Nickel electroformed only' : (ar >= 0.57 && asp <= 1.5) ? 'Fail (Aspect ≤ 1.5)' : 'Fail (clog risk)';
+        const msg = 'W = ' + fmt(W, 2) + ' mm, T = ' + fmt(T, 2) + ' mm · Area Ratio = ' + fmt(ar, 3) + ' · Aspect = ' + fmt(asp, 2) + ' · ' + verdict;
+        return [svg, msg, [ar, asp]];
+    }, 'Stencil aperture Area Ratio and Aspect Ratio vs width');
+
+    // Interactive Lab 2: QFN 4x4 mm thermal pad 2x2 window-pane coverage (fixed geometry + m/g/a marks + 0..100% gauge)
+    EngineeringLab('study-29-13-pad', (m, gw, g) => {
+        const padMm = 4.0;
+        const a = (padMm - 2 * m - gw) / 2;
+        const area = 4 * a * a;
+        const cov = (area / 16.0) * 100;
+        const inBand = cov >= 50 && cov <= 70;
+        const statusCol = inBand ? g.green : cov > 70 ? '#ff8086' : g.gold;
+        const s = 30, px0 = 20, py0 = 40;
+        const mPx = m * s, aPx = a * s, gPx = gw * s;
+        let panes = '';
+        for (let r = 0; r < 2; r++) {
+            for (let c = 0; c < 2; c++) {
+                panes += g.rect(px0 + mPx + c * (aPx + gPx), py0 + mPx + r * (aPx + gPx), aPx, aPx, '#5a4517', g.gold);
+            }
+        }
+        const gx = p => 166 + (p / 100) * 170;
+        const svg = g.text(80, 17, '4 × 4 mm copper pad', g.ink, 'middle', 10.5)
+            + g.text(px0 + 4, 33, 'm=' + fmt(m, 1), g.blue, 'start', 10)
+            + g.text(px0 + 60, 33, 'g=' + fmt(gw, 1), g.blue, 'middle', 10)
+            + g.rect(px0, py0, 120, 120, '#7a3b12', '#fb923c')
+            + panes
+            + g.line(px0, py0 + mPx + aPx * 0.25, px0 + mPx, py0 + mPx + aPx * 0.25, g.blue, 3)
+            + g.line(px0 + mPx + aPx, py0 + mPx + aPx * 0.25, px0 + mPx + aPx + gPx, py0 + mPx + aPx * 0.25, g.blue, 3)
+            + g.text(px0 + mPx + aPx / 2, py0 + mPx + aPx / 2 + 4, 'a', g.gold, 'middle', 10.5)
+            + g.text(80, 177, '4 paste panes (' + fmt(a, 2) + ' mm)', g.gold, 'middle', 10.5)
+            + g.text(166, 50, 'Paste coverage: ' + fmt(cov, 1) + '%', statusCol, 'start', 11)
+            + g.rect(166, 60, 170, 28, 'none', g.grid)
+            + g.rect(gx(50), 60, gx(70) - gx(50), 28, '#153b2c', g.green)
+            + g.rect(166, 64, Math.max(2, gx(cov) - 166), 20, inBand ? '#1d4a3a' : cov > 70 ? '#5c2430' : '#5a4517', statusCol)
+            + g.line(gx(64), 58, gx(64), 90, g.ink, 1.4, true)
+            + g.text(166, 108, '0%', g.ink, 'start', 10.5)
+            + g.text(gx(50), 108, '50%', g.green, 'middle', 10.5)
+            + g.text(gx(70), 108, '70%', g.green, 'middle', 10.5)
+            + g.text(336, 108, '100%', g.ink, 'end', 10.5)
+            + g.text(166, 134, 'Green: 50% to 70% guide', g.green, 'start', 10.5)
+            + g.text(166, 154, 'Gray tick: start (64%)', g.ink, 'start', 10.5)
+            + g.text(166, 174, cov > 70 ? 'Too high: float risk' : cov < 50 ? 'Too low: weak thermal joint' : 'Inside the green band', statusCol, 'start', 10.5);
+        const verdict = inBand ? 'Within the 50% to 70% guide' : cov > 70 ? 'Over 70% (float risk)' : 'Under 50% (weak thermal joint)';
+        const msg = 'm = ' + fmt(m, 1) + ' mm, g = ' + fmt(gw, 1) + ' mm · Pane a = ' + fmt(a, 2) + ' mm · Paste = ' + fmt(area, 2) + ' mm² (' + fmt(cov, 1) + '%) · ' + verdict;
+        return [svg, msg, [a, cov]];
+    }, 'QFN thermal pad 2x2 window-pane paste coverage');
+
+    new ExerciseWidget('study-29-13-p1', {
+        id: 'study-29-13-p1',
+        question: 'A laser-cut stainless stencil is 0.12 mm thick and has a rectangular aperture measuring 0.24 mm wide by 0.72 mm long. Calculate its Area Ratio.',
+        expected: 0.75,
+        tolerance: 0.005,
+        unit: '',
+        hint: 'Divide aperture opening area W × L by total aperture wall area 2 × (W + L) × T.',
+        solution: 'Opening area = 0.24 × 0.72 = 0.1728 mm². Wall area = 2 × (0.24 + 0.72) × 0.12 = 2 × 0.96 × 0.12 = 0.2304 mm². Area Ratio = 0.1728 / 0.2304 = 0.75 (clears the 0.66 laser-cut limit).'
+    });
+
+    new ExerciseWidget('study-29-13-p2', {
+        id: 'study-29-13-p2',
+        question: 'A 5 mm × 5 mm QFN thermal pad uses a 3 × 3 grid of nine square stencil openings, each 1.3 mm on a side. What percentage of the thermal pad area receives solder paste?',
+        expected: 60.84,
+        tolerance: 0.005,
+        unit: '%',
+        hint: 'Multiply the area of one square pane by 9, divide by the 25 mm² pad area, and multiply by 100%.',
+        solution: 'Each pane has area 1.3 × 1.3 = 1.69 mm². Nine panes total 9 × 1.69 = 15.21 mm² out of 5 × 5 = 25 mm², giving 15.21 / 25 × 100% = 60.84% (inside the guide of 50% to 70%).'
+    });
+
+    new ExerciseWidget('study-29-13-p3', {
+        id: 'study-29-13-p3',
+        question: 'A thermocouple sits on a SAC305 joint in the reflow oven. It reads 150 °C at 95 s, 180 °C at 175 s, 220 °C at 212 s, a peak of 241 °C at 240 s, 220 °C at 274 s and 180 °C at 292 s. How long is the time above liquidus (TAL) in seconds?',
+        expected: 62,
+        tolerance: 0.005,
+        unit: 's',
+        hint: 'Find the liquidus of SAC305. Then take the time between passing it on the way up and passing it on the way down.',
+        solution: 'The liquidus of SAC305 is 220 °C. The joint passes it at 212 s and again at 274 s, so TAL = 274 − 212 = 62 s. This is inside the window of 30 s to 90 s.'
+    });
+})();
+</script>

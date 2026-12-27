@@ -1,0 +1,532 @@
+<div class="lesson-content" data-module="3" data-lesson="16">
+    <div class="card">
+        <h2>State-space control: matrices, pole placement and observers</h2>
+        <p>The proportional-integral-derivative (PID) loop of <a href="#module-3/lesson-15">Lesson 3-15</a> looks at one input and one output. Some machines have several inputs, several sensors, or something inside that no sensor shows.</p>
+        <p>For such a machine you describe the inside as well. You write one equation for each inner quantity, for example a speed or a capacitor voltage. The equation says how fast this quantity changes. This is called <strong>state-space modeling</strong>. Then you collect the equations in matrices. This page explains the matrix tools that you need. <a href="#module-31/lesson-7">Lesson 31-7</a> has more about them.</p>
+        <h4>The continuous-time state-space model (A, B, C, D)</h4>
+        <p>The <strong>state</strong> is a short list of numbers. If you know them now, and you know the input from now on, you can predict what the machine does next. For a cart on a track these are its position and its speed. For a circuit they are the capacitor voltages and the inductor currents. The list is written as a column, the <strong>state vector</strong> x(t). A dot over a letter means how fast it changes, so ẋ = dx/dt. Two dots stand for the rate of change of that rate, so ẍ = d<sup>2</sup>x/dt<sup>2</sup>.</p>
+        <p>The machine or circuit that you control is called the plant, as in <a href="#module-3/lesson-14">Lesson 3-14</a>. The plants here are linear and time-invariant, or LTI. Linear means that effects add up, and that twice the input has twice the effect. Time-invariant means that the parts keep their values.</p><p>Four matrices describe such a plant. Say that it has n states x, p inputs u and q outputs y. Then A has n rows and n columns, and B has n rows and p columns. C has q rows and n columns, and D has q rows and p columns (Åström and Murray Chapter 6 Equation 6.3 p. 6-3):</p>
+        <div class="derivation">
+            <div class="drv-step">
+                \[ \dot{x}(t) = A x(t) + B u(t) \]
+                <span class="drv-why">A links current states to state rates, and B maps inputs u(t) into those rates.</span>
+            </div>
+            <div class="drv-step">
+                \[ y(t) = C x(t) + D u(t) \]
+                <span class="drv-why">C maps states to outputs, and D is direct feedthrough (D = 0 when u does not add straight to y).</span>
+            </div>
+        </div>
+        <p>Now you can say where the state is at any later time. A capacitor that discharges from x(0) follows \(x(0)e^{at}\) with a negative a. With several states the matrix A takes the place of a, and \(e^{At}\) is called the <strong>matrix exponential</strong>. It is the sum \(e^{At} = I + At + (At)^2/2! + \cdots\). Here I is the identity matrix. It has 1s on the diagonal and 0s elsewhere, and multiplying by it changes nothing. Software calculates the sum, and you do not need it by hand on this page (Åström and Murray Section 6.2 pp. 6-6 to 6-9 and Theorem 6.4 p. 6-15):</p>
+        <div class="derivation">
+            <div class="drv-step">
+                \[ x(t) = e^{At}x(0) + \int_{0}^{t} e^{A(t-\tau)} B u(\tau)\,d\tau \]
+                <span class="drv-why">The first term e<sup>At</sup>x(0) is the free response from x(0), and the integral adds the forced response to input u(τ).</span>
+            </div>
+        </div>
+        <p>Now build the matrices for the circuit in the first picture. The second picture shows how the four matrices work together.</p>
+        <div id="ss-rlc-block"></div>
+        <p>The input u is the source voltage, and the output is y = v<sub>C</sub>. The capacitor and the inductor store the energy. The voltage of the capacitor and the current of the inductor cannot jump, so these two are the states: x<sub>1</sub> = v<sub>C</sub> and x<sub>2</sub> = i<sub>L</sub>. The current is positive when it flows clockwise. The laws of the two parts are C dv<sub>C</sub>/dt = i<sub>L</sub> and L di<sub>L</sub>/dt = u − v<sub>C</sub> − R i<sub>L</sub>.</p>
+        <p>Divide the first by C and the second by L. You get ẋ<sub>1</sub> = x<sub>2</sub>/C and ẋ<sub>2</sub> = −x<sub>1</sub>/L − (R/L)x<sub>2</sub> + u/L. Each equation is one row. The number in front of x<sub>1</sub> goes into the first column of A, and the number in front of x<sub>2</sub> goes into the second. The number in front of u goes into B. Inside these matrices C and L are the capacitance and the inductance.</p>
+        <div id="ss-matrix-steps"></div>
+        <p>Written as matrices, the circuit is:</p>
+        <div class="derivation">
+            <div class="drv-step">
+                \[ \begin{bmatrix} \dot{x}_1 \\ \dot{x}_2 \end{bmatrix} = \begin{bmatrix} 0 & 1/C \\ -1/L & -R/L \end{bmatrix} \begin{bmatrix} x_1 \\ x_2 \end{bmatrix} + \begin{bmatrix} 0 \\ 1/L \end{bmatrix} u \]
+                <span class="drv-why">The upper row belongs to the capacitor, and the lower row belongs to the inductor.</span>
+            </div>
+            <div class="drv-step">
+                \[ y = \begin{bmatrix} 1 & 0 \end{bmatrix} \begin{bmatrix} x_1 \\ x_2 \end{bmatrix} \]
+                <span class="drv-why">This row is the output matrix. It is also called C, but it is not the capacitance. The 1 picks x<sub>1</sub> = v<sub>C</sub>, and the 0 leaves x<sub>2</sub> out.</span>
+            </div>
+        </div>
+        <p>Two matrix tools come next. The <strong>determinant</strong>, det, is one number made from a square matrix. For the rows [a, b] and [c, d] it is ad − bc. The <strong>inverse</strong> M<sup>−1</sup> undoes what the matrix M does, so M<sup>−1</sup>M = I. To get the inverse of a matrix with two rows, swap a and d, change the signs of b and c, and divide all four by the determinant. If the determinant is 0, there is no inverse.</p>
+        <p>In the s-plane a derivative becomes a factor s if all states start at zero. This is the Laplace transform. So ẋ = Ax + Bu turns into sx = Ax + Bu, which is (sI − A)x = Bu. The inverse solves this for x. Put x into y = Cx + Du, and you have the transfer function from u to y:</p>
+        <div class="derivation">
+            <div class="drv-step">
+                \[ G(s) = C(sI - A)^{-1}B + D \]
+                <span class="drv-why">Read it from right to left. B brings the input in, the inverse solves for the states, and C reads the output.</span>
+            </div>
+        </div>
+        <p>The inverse divides by \(\det(sI - A)\). So this determinant is the denominator of G(s). It is called the <strong>characteristic polynomial</strong>. Its roots are the <strong>eigenvalues</strong> of A, written λ. They are also the poles of G(s), unless the numerator cancels one.</p>
+        <p>For the circuit, sI − A has the rows [s, −1/C] and [1/L, s + R/L]. With ad − bc you get \(\det(sI - A) = s^2 + \frac{R}{L}s + \frac{1}{LC}\). Compare this with \(s^2 + 2\zeta\omega_0 s + \omega_0^2\). The natural frequency is \(\omega_0 = \frac{1}{\sqrt{LC}}\), and the damping ratio is \(\zeta = \frac{R}{2}\sqrt{\frac{C}{L}}\).</p>
+        <p>The plant settles by itself if every eigenvalue lies in the left half of the s-plane, so Re(λ) &lt; 0. You know this rule for poles from <a href="#module-3/lesson-10">Lesson 3-10</a>. In a digital system every eigenvalue must lie inside the unit circle, so |λ| &lt; 1, as in <a href="#module-3/lesson-13">Lesson 3-13</a>.</p>
+        <p>An eigenvalue on the border needs a closer look. An example is the <strong>double integrator</strong> ẍ = u, a cart of 1 kg without friction that you push with the force u. Both of its eigenvalues are 0. After a short push the cart rolls on forever, so its position never settles.</p>
+        <p>Look at the eigenvalues of A, and not only at G(s). A factor in the numerator of G(s) can cancel an unstable pole. Then G(s) looks stable while a state inside the plant still grows.</p>
+    </div>
+
+    <div class="card">
+        <h3>Reachability and full-state pole placement</h3>
+        <p>You want to move the poles with the input u. First check that u can bring the states to any values that you choose. If it can, the plant is called <strong>reachable</strong>. It is not enough that u moves every state. One input always moves two equal circuits by the same amount, so you cannot set their states one by one. Many books say controllable, which means the same for the plants on this page.</p>
+        <p>Follow a short push of the input. At once it changes the states along the column B. The plant passes this change on, first along AB, then along A<sup>2</sup>B, and so on. Write these columns side by side, and you have the <strong>reachability matrix</strong> W<sub>r</sub>. Go through the columns from the left and count each one that you cannot make by scaling and adding the ones before it. This number is the <strong>rank</strong>. The plant is reachable if the rank is n, the number of states (Åström and Murray Theorem 7.1 p. 7-4):</p>
+        <div class="derivation">
+            <div class="drv-step">
+                \[ W_r = \begin{bmatrix} B & AB & A^2 B & \cdots & A^{n-1} B \end{bmatrix}, \qquad \operatorname{rank}(W_r) = n \]
+                <span class="drv-why">With one input W<sub>r</sub> is square. Then the rank is n if det(W<sub>r</sub>) is not 0. With several inputs there is no determinant, so find the rank. For the cart the states are position and speed. So B = [0, 1]<sup>T</sup> and AB = [1, 0]<sup>T</sup>, where the small T turns a row into a column. The force changes the speed first, and the speed then changes the position.</span>
+            </div>
+        </div>
+        <p>Sometimes u cannot reach every part of the plant. If all the parts that it cannot reach settle by themselves, you can still make the whole plant stable. Such a plant is called <strong>stabilizable</strong>. A single unreachable part that does not settle is enough to rule this out, because no feedback moves its pole.</p>
+        <p>The size of det(W<sub>r</sub>) does not tell you how hard a plant is to steer, because it changes with the units. First scale the states to similar sizes. Then look at the condition number of W<sub>r</sub>, which <a href="#module-31/lesson-7">Lesson 31-7</a> explains. A large one means that some states are hard to move.</p>
+        <p>Now measure all states and multiply each one by its own gain. The input is u = −Kx + k<sub>f</sub>r. This is <strong>full-state feedback</strong>. With one input K is a row that holds one gain for each state. The target, also called the reference, is r, and k<sub>f</sub> scales it. Put this u into ẋ = Ax + Bu and collect the terms with x. The matrix A has turned into A − BK. So you choose the new poles when you choose K.</p>
+        <p>In steady state nothing changes any more, so ẋ = 0. This gives x<sub>ss</sub> = −(A − BK)<sup>−1</sup>B k<sub>f</sub>r. The output Cx<sub>ss</sub> must be equal to r, and that sets k<sub>f</sub> (Åström and Murray Equations 7.10 to 7.13 pp. 7-10 to 7-11):</p>
+        <div class="derivation">
+            <div class="drv-step">
+                \[ \dot{x} = (A - BK)x + B k_f r, \qquad \det(sI - A + BK) = p_c(s) \]
+                <span class="drv-why">Write down the polynomial p<sub>c</sub>(s) that has the poles you want. Then choose K so that both sides have the same coefficients. Complex poles come in pairs, such as −3 + j4 and −3 − j4.</span>
+            </div>
+            <div class="drv-step">
+                \[ k_f = -\frac{1}{C(A - BK)^{-1}B} \]
+                <span class="drv-why">This is for one input, one output and D = 0. If the plant has a zero at s = 0, the denominator is 0 and no k<sub>f</sub> exists.</span>
+            </div>
+        </div>
+        <p>For two states you can match the coefficients by hand, as in the worked example below. For more states software does it. <strong>Ackermann's formula</strong> gives K in one line (Åström and Murray Theorem 7.3 p. 7-15). It loses accuracy as the number of states grows, so programs use other methods. MATLAB has the function <code>place</code>, and SciPy has <code>place_poles</code>. With one input neither function accepts two equal poles. Move such poles apart a little, for example to −9 and −9.1.</p>
+        <p>The gain k<sub>f</sub> is right only if your matrices are right, and it does not correct the error that a load causes. The integral part from <a href="#module-3/lesson-15">Lesson 3-15</a> solves both problems. Add up the error as one more state z, with ż = r − y, and feed it back too: u = −Kx + k<sub>i</sub>z. In steady state ż is 0, so y is equal to r, even with a steady load. You need at least as many inputs as outputs, and no plant zero at s = 0. Protect the sum against windup.</p>
+        <h4>Choosing K from a cost</h4>
+        <p>A <strong>linear quadratic regulator</strong>, or LQR, finds the gain K that minimizes the integral of x<sup>T</sup>Q<sub>x</sub>x + u<sup>T</sup>Q<sub>u</sub>u. With one state and one input this is Q<sub>x</sub>x<sup>2</sup> + Q<sub>u</sub>u<sup>2</sup>. The matrix Q<sub>x</sub> sets the price of state error, and Q<sub>u</sub> sets the price of control effort. The result is K = Q<sub>u</sub><sup>−1</sup>B<sup>T</sup>S, where S solves the algebraic Riccati equation (Åström and Murray Section 7.5 pp. 7-28 to 7-29):</p>
+        <div class="derivation">
+            <div class="drv-step">
+                \[ A^T S + S A - S B Q_u^{-1} B^T S + Q_x = 0 \]
+                <span class="drv-why">Take the solution that makes A − BK stable. Both prices are symmetric matrices, so swapping rows and columns changes nothing. The first term of the cost must never be negative, and the second must be positive for every u ≠ 0. For a reachable plant such a solution exists if the first term is positive for every x ≠ 0. In the example below, a price on the position alone is also enough.</span>
+            </div>
+        </div>
+        <p>For ẍ<sub>1</sub> = u with price q on x<sub>1</sub><sup>2</sup> and price ρ on u<sup>2</sup>, the equation gives k<sub>1</sub> = √(q/ρ) and k<sub>2</sub> = √(2k<sub>1</sub>). The poles then have ω<sub>n</sub> = √k<sub>1</sub> and ζ = 0.707. With q = 16 and ρ = 1, K = [4, 2.83], which is close to the start of the lab below. A higher price ρ lowers the gains and slows the loop.</p>
+        <div class="checkpoint" data-kind="predict" data-answer="b">
+            <p class="cp-q">A positioning stage has the position x<sub>1</sub> and the speed x<sub>2</sub> = ẋ<sub>1</sub>. Its motion follows ẍ<sub>1</sub> = u, and the output is y = x<sub>1</sub>. The feedback is u = −k<sub>1</sub>x<sub>1</sub> − k<sub>2</sub>x<sub>2</sub> + k<sub>f</sub>r. With k<sub>1</sub> = 9 and k<sub>2</sub> = 4.2 both poles lie in the left half-plane, but k<sub>f</sub> is still 1. What happens when the reference jumps to r = 1?</p>
+            <ol class="cp-options">
+                <li data-k="a">The stage stays stable and settles at y = 9, far above the reference.
+                    <div class="cp-why">The gain k<sub>1</sub> = 9 multiplies the measured position. At rest 9y is equal to k<sub>f</sub>r = 1, so a larger k<sub>1</sub> makes y smaller.</div></li>
+                <li data-k="b">The stage stays stable and settles at y = 1/9, far below the reference.
+                    <div class="cp-why">In steady state ẋ<sub>1</sub> = ẋ<sub>2</sub> = 0, so 0 = −k<sub>1</sub>x<sub>1</sub> + k<sub>f</sub>r and y = (k<sub>f</sub>/k<sub>1</sub>)r = 1/9. Only k<sub>f</sub> = k<sub>1</sub> = 9 gives y = 1.</div></li>
+                <li data-k="c">The stage stays stable and settles at y = 1, exactly at the reference.
+                    <div class="cp-why">A double integrator removes the step error only in a stable loop that feeds back r − y, such as u = k<sub>1</sub>(r − x<sub>1</sub>) − k<sub>2</sub>x<sub>2</sub>. That means k<sub>f</sub> = k<sub>1</sub>. Here the steady gain is k<sub>f</sub>/k<sub>1</sub> = 1/9.</div></li>
+            </ol>
+        </div>
+        <h4>Interactive: pole placement step response and actuator effort</h4>
+        <section class="response-lab" data-clear-navigation aria-label="Explore how desired natural frequency and damping ratio set state-feedback gains, step response and initial actuator effort">
+            <div class="lab-header"><span>Calculated closed-loop step · Normalized double-integrator stage ẍ<sub>1</sub> = u with u = −k<sub>1</sub>x<sub>1</sub> − k<sub>2</sub>x<sub>2</sub> + k<sub>f</sub>r (r = 1)</span><button type="button" id="study-3-16-reset">Reset</button></div>
+            <p>The plant is the double integrator from above, with the position x<sub>1</sub> and the speed x<sub>2</sub>. Listed row by row, A is [[0, 1], [0, 0]]. The column B is [0, 1]<sup>T</sup>.</p>
+            <p>The matrix sI − A + BK then has the rows [s, −1] and [k<sub>1</sub>, s + k<sub>2</sub>]. Its determinant is s<sup>2</sup> + k<sub>2</sub>s + k<sub>1</sub>. The polynomial that you want is s<sup>2</sup> + 2ζω<sub>n</sub>s + ω<sub>n</sub><sup>2</sup>. So k<sub>1</sub> = ω<sub>n</sub><sup>2</sup> and k<sub>2</sub> = 2ζω<sub>n</sub>, and here k<sub>f</sub> is equal to k<sub>1</sub>.</p>
+            <p>The blue curve is the output y(t). The dashed gray curve is the start, ω<sub>n</sub> = 2 rad/s and ζ = 0.7. It lies on the blue one until you move a slider. The dashed green line is the target r = 1.</p>
+            <p>Watch the first command u(0<sup>+</sup>), just after the target jumps. It grows with ω<sub>n</sub><sup>2</sup>. The <strong>actuator</strong>, for example a motor with its driver, must be able to deliver it.</p>
+            <div class="lab-drawing" id="study-3-16-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-3-16-a">Natural freq. ω<sub>n</sub> (rad/s)</label><output class="range-value" id="study-3-16-a-val" for="study-3-16-a">2</output>
+                    <input type="range" id="study-3-16-a" min="1" max="4" step="0.5" value="2"></div>
+                <div><label for="study-3-16-b">Damping ratio ζ</label><output class="range-value" id="study-3-16-b-val" for="study-3-16-b">0.7</output>
+                    <input type="range" id="study-3-16-b" min="0.3" max="1.2" step="0.1" value="0.7"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-3-16-result">K = [4, 2.8], kf = 4 · Initial command u(0+) = 4 · Overshoot = 4.6% · Max y (0 to 5 s) = 1.05</p>
+            <p>What do the first command u(0<sup>+</sup>) and the overshoot become if you double ω<sub>n</sub> to 4 rad/s and lower ζ to 0.4? Decide first, then move both sliders.</p>
+            <details><summary>Check your prediction</summary><p>Doubling ω<sub>n</sub> from 2 to 4 rad/s raises k<sub>1</sub> = k<sub>f</sub> = u(0<sup>+</sup>) from 4 to 16. A real actuator may saturate at such a command. The second gain is k<sub>2</sub> = 2 × 0.4 × 4 = 3.2. The lower ζ raises the overshoot from 4.6% to 25.4%, so y peaks at 1.25.</p></details>
+        </section>
+    </div>
+
+    <div class="card">
+        <h3>Observability, Luenberger observers and the Separation Principle</h3>
+        <p>Real plants rarely have a sensor on every state. A motor shaft often carries an encoder for the position x<sub>1</sub>, but nothing measures the speed x<sub>2</sub>. The derivative of y would amplify the noise of the encoder (<a href="#module-3/lesson-15">Lesson 3-15</a>). An <strong>observer</strong> calculates the missing states from u and y in software. Its estimate is written x̂, "x hat".</p>
+        <p>The best case is that you can work out every state from y and u. Then the plant is called <strong>observable</strong>, and you can choose how fast the estimate becomes right. The first row of the <strong>observability matrix</strong> W<sub>o</sub> is C. It stands for the reading itself. The next row, CA, stands for the rate of change of the reading, and so on. For the cart with a position sensor, C shows the position and CA shows the speed. The plant is observable if W<sub>o</sub> has rank n (Åström and Murray Theorem 8.1 p. 8-3):</p>
+        <div class="derivation">
+            <div class="drv-step">
+                \[ W_o = \begin{bmatrix} C \\ CA \\ \vdots \\ CA^{n-1} \end{bmatrix}, \qquad \operatorname{rank}(W_o) = n \]
+                <span class="drv-why">This is the test for W<sub>r</sub> again, with rows in place of columns. With one sensor W<sub>o</sub> is square, and it is enough that det(W<sub>o</sub>) is not 0.</span>
+            </div>
+        </div>
+        <p>Sometimes a part of the plant leaves no trace in y. If every such part settles by itself, the plant is still <strong>detectable</strong>. An observer then works too, but the error in those parts dies out at its own speed, and L cannot change that.</p>
+        <p>The observer is a copy of the plant that runs in software and gets the same input u. A copy that starts at the wrong place could stay wrong. So the observer also calculates the reading Cx̂ that it expects and subtracts it from the real reading y. The difference, multiplied by a gain L, pushes x̂ toward the true state. This is a <strong>Luenberger observer</strong> (Åström and Murray Equation 8.8 p. 8-7). From here on L is this gain and not an inductance. With one sensor it has one entry for each state.</p>
+        <div id="observer-steps"></div>
+        <p>The error of the estimate is x̃ = x − x̂. The first line below is the observer. The second line is what is left when you subtract it from ẋ = Ax + Bu, for D = 0 and a sensor without noise:</p>
+        <div class="derivation">
+            <div class="drv-step">
+                \[ \dot{\hat{x}} = A\hat{x} + Bu + L(y - C\hat{x}) \]
+                <span class="drv-why">If D ≠ 0, replace y − C x̂ with y − C x̂ − Du so feedthrough does not bias the estimate.</span>
+            </div>
+            <div class="drv-step">
+                \[ \dot{\tilde{x}} = (A - LC)\tilde{x} \]
+                <span class="drv-why">The input has dropped out. If the plant is observable, you can choose L so that A − LC has the poles you want. With poles in the left half-plane the error x̃ dies out.</span>
+            </div>
+        </div>
+        <p>Now use the estimate in the feedback, u = −K x̂ + k<sub>f</sub>r. Write x − x̃ in place of x̂, and collect the equations for x and x̃ in one large matrix. Each entry of it is a matrix itself (Åström and Murray Equation 8.18 and Theorem 8.3 pp. 8-12 to 8-13):</p>
+        <div class="derivation">
+            <div class="drv-step">
+                \[ \frac{d}{dt}\begin{bmatrix} x \\ \tilde{x} \end{bmatrix} = \begin{bmatrix} A - BK & BK \\ 0 & A - LC \end{bmatrix}\begin{bmatrix} x \\ \tilde{x} \end{bmatrix} + \begin{bmatrix} B k_f \\ 0 \end{bmatrix} r \]
+                <span class="drv-why">The 0 says that the error x̃ does not depend on x. So the characteristic polynomial is the product det(sI − A + BK) · det(sI − A + LC). The poles of the controller and of the observer do not move each other.</span>
+            </div>
+        </div>
+        <p>This is the <strong>Separation Principle</strong>. You can choose K and L separately. It holds for the poles, and only as long as your matrices match the real plant.</p>
+        <p>Adding an observer can shrink the gain and phase margins far below those of full-state feedback. In the worked example below, the phase margin at the plant input falls from 61.6° to 46.7°. The gain margin falls from infinite to 14.1 dB. Check both margins of your own loop (<a href="#module-3/lesson-4">Lesson 3-4</a> and <a href="#module-3/lesson-9">Lesson 3-9</a>).</p><p>An actuator at its limit delivers less than the command. Give the observer the u that really reaches the plant. With the command, the copy would move differently from the plant, and x̂ would be wrong.</p>
+        <p>A common rule puts the observer poles 2 to 5 times as far left in the s-plane as the controller poles. Then x̂ settles before the plant does. Poles still farther left need a larger L, and more sensor noise reaches u (Åström and Murray p. 8-11).</p>
+        <div id="obs-sep-diagram"></div>
+        <h4>Interactive: Luenberger observer convergence versus sensor noise</h4>
+        <section class="response-lab" data-clear-navigation aria-label="Compare Luenberger observer velocity convergence speed against sensor noise amplification">
+            <div class="lab-header"><span>Simulated Luenberger observer · Estimating constant velocity x<sub>2</sub> = 1 unit/s from position y = x<sub>1</sub> + ripple with x̂(0) = [0, 0]<sup>T</sup></span><button type="button" id="study-3-16-obs-reset">Reset</button></div>
+            <p>The plant is the same double integrator with u = 0, so the speed x<sub>2</sub> stays constant. The sensor measures only the position, so C = [1, 0]. The matrix sI − A + LC has the rows [s + l<sub>1</sub>, −1] and [l<sub>2</sub>, s]. Its determinant is s<sup>2</sup> + l<sub>1</sub>s + l<sub>2</sub>. The lab uses the damping ratio 0.7, so l<sub>1</sub> = 1.4ω<sub>o</sub> and l<sub>2</sub> = ω<sub>o</sub><sup>2</sup>.</p>
+            <p>The sensor adds a ripple to the position, which stands in for noise. It is the sum of two sine waves. One has 65% of the slider value at 9 rad/s, and the other has 35% at 17 rad/s. The noise RMS in the result is what is left of this ripple in the speed x̂<sub>2</sub>. Other frequencies would give other values.</p>
+            <p>The blue curve is the estimated speed x̂<sub>2</sub>(t). The dashed green line is the true speed, 1 unit/s. The dashed gray curve is the start, ω<sub>o</sub> = 2 rad/s without ripple.</p>
+            <div class="lab-drawing" id="study-3-16-obs-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-3-16-obs-a">Observer ω<sub>o</sub> (rad/s)</label><output class="range-value" id="study-3-16-obs-a-val" for="study-3-16-obs-a">2</output>
+                    <input type="range" id="study-3-16-obs-a" min="1" max="6" step="0.5" value="2"></div>
+                <div><label for="study-3-16-obs-b">Sensor ripple (units)</label><output class="range-value" id="study-3-16-obs-b-val" for="study-3-16-obs-b">0</output>
+                    <input type="range" id="study-3-16-obs-b" min="0" max="0.08" step="0.02" value="0"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-3-16-obs-result">ωo = 2 rad/s · L = [2.8, 4]ᵀ · x̂2(1 s) = 0.73 · Ripple = 0 · Steady noise RMS = 0</p>
+            <p>Set the ripple to 0.08 units and leave ω<sub>o</sub> at 2 rad/s. How much noise will the speed have at 6 rad/s? Write down a number before you try it.</p>
+            <details><summary>Check your prediction</summary><p>At ω<sub>o</sub> = 2 rad/s, L is [2.8, 4]<sup>T</sup> and the noise RMS is 0.017 units/s. At 6 rad/s, l<sub>2</sub> is 36, nine times as much. The estimate x̂<sub>2</sub> then settles before 1 s. But the noise RMS is 0.142 units/s, more than eight times as much as before.</p></details>
+        </section>
+    </div>
+
+    <div class="card">
+        <h3>Worked example: pole placement and observer for a damped DC servo</h3>
+        <p>A DC servo with damping has the angle x<sub>1</sub> and the angular velocity x<sub>2</sub>. Its matrices are A = [[0, 1], [0, −2]], B = [0, 4]<sup>T</sup> and C = [1, 0]. Find the feedback gain K, the reference scaling k<sub>f</sub> and the observer gain L:</p>
+        <ol>
+            <li>Check that the plant is reachable and observable. With AB = [4, −8]<sup>T</sup> you get W<sub>r</sub> = [[0, 4], [4, −8]], and det(W<sub>r</sub>) is −16. With CA = [0, 1] you get W<sub>o</sub> = [[1, 0], [0, 1]], and det(W<sub>o</sub>) is 1. Neither is 0, so both matrices have rank 2. You can put the poles of the controller and of the observer where you want.</li>
+            <li>Put the controller poles at s = −3 ± j4, which means ω<sub>n</sub> = 5 rad/s and ζ = 0.6. The polynomial that you want is p<sub>c</sub>(s) = (s + 3)<sup>2</sup> + 16 = s<sup>2</sup> + 6s + 25. The matrix sI − A + BK has the rows [s, −1] and [4k<sub>1</sub>, s + 2 + 4k<sub>2</sub>]. Its determinant is s<sup>2</sup> + (2 + 4k<sub>2</sub>)s + 4k<sub>1</sub>. The constant terms give 4k<sub>1</sub> = 25, so <strong>k<sub>1</sub> = 6.25</strong>. The s terms give 4k<sub>2</sub> = 6 − 2 = 4, so <strong>k<sub>2</sub> = 1</strong>. Together K = [6.25, 1].</li>
+            <li>Calculate k<sub>f</sub>. The matrix A − BK has the rows [0, 1] and [−25, −6], and its determinant is ad − bc = 0 − (−25) = 25. Swap 0 and −6, change the signs of 1 and −25, and divide by 25. This gives \((A - BK)^{-1} = \frac{1}{25}\begin{bmatrix}-6 & -1 \\ 25 & 0\end{bmatrix}\). Then \(C(A - BK)^{-1}B\) is −4/25, and <strong>k<sub>f</sub> = −1 / (−4/25) = 6.25</strong>.</li>
+            <li>Put both observer poles at s = −9, three times as far left as the controller poles. The polynomial that you want is \(p_o(s) = (s + 9)^2 = s^2 + 18s + 81\). The matrix sI − A + LC has the rows [s + l<sub>1</sub>, −1] and [l<sub>2</sub>, s + 2]. Its determinant is s<sup>2</sup> + (l<sub>1</sub> + 2)s + (2l<sub>1</sub> + l<sub>2</sub>). The s terms give l<sub>1</sub> = 18 − 2 = <strong>16</strong>. The constant terms give l<sub>2</sub> = 81 − 32 = <strong>49</strong>. So L = [16, 49]<sup>T</sup>.</li>
+            <li>Add integral action against a constant load: with ż = r − y and u = −Kx + k<sub>i</sub>z, the polynomial is s<sup>3</sup> + (2 + 4k<sub>2</sub>)s<sup>2</sup> + 4k<sub>1</sub>s + 4k<sub>i</sub>. Keep the poles at −3 ± j4 and put the third one at −5. Multiply s<sup>2</sup> + 6s + 25 by s + 5. The result is \(s^3 + 11s^2 + 55s + 125\), and it gives <strong>k<sub>2</sub> = 2.25</strong>, <strong>k<sub>1</sub> = 13.75</strong> and <strong>k<sub>i</sub> = 31.25</strong>. A constant load equal to 1 unit of u now leaves no error. With k<sub>f</sub> alone, y settles 1 / 6.25 = 0.16 units too high.</li>
+        </ol>
+    </div>
+
+    <div class="card">
+        <h3>Practice</h3>
+        <div id="study-3-16-p1"></div>
+        <div id="study-3-16-p2"></div>
+        <div id="study-3-16-p3"></div>
+    </div>
+
+    <div class="card">
+        <h3>Further study</h3>
+        <p>The Kalman filter in <a href="#module-3/lesson-17">Lesson 3-17</a> calculates the observer gain from the noise, so nobody has to pick the poles by hand. To run a controller like this one in code, you also need the digital sampling of <a href="#module-3/lesson-13">Lesson 3-13</a>.</p>
+        <h4>Sources</h4>
+        <ul>
+            <li><a href="https://www.cds.caltech.edu/~murray/books/AM08/pdf/fbs-linsys_24Jul2020.pdf" target="_blank" rel="noopener">Åström and Murray, Feedback Systems 2e, Chapter 6</a> (Linear Systems: State-Space Form Eq. 6.3, Matrix Exponential and Jordan Stability pp. 6-1 to 6-11, Convolution Theorem 6.4 p. 6-15, Change of Coordinates p. 6-18).</li>
+            <li><a href="https://www.cds.caltech.edu/~murray/books/AM08/pdf/fbs-statefbk_24Jul2020.pdf" target="_blank" rel="noopener">Åström and Murray, Feedback Systems 2e, Chapter 7</a> (State Feedback: Reachability Theorem 7.1 p. 7-4, Pole Placement Eqs. 7.10 to 7.13, Ackermann Theorem 7.3 p. 7-15, Integral Action p. 7-27, Linear Quadratic Regulators pp. 7-28 to 7-29).</li>
+            <li><a href="https://www.cds.caltech.edu/~murray/books/AM08/pdf/fbs-outputfbk_24Jul2020.pdf" target="_blank" rel="noopener">Åström and Murray, Feedback Systems 2e, Chapter 8</a> (Output Feedback: Observability Theorem 8.1 p. 8-3, Luenberger Observer Eq. 8.8, Separation Principle Theorem 8.3, pp. 8-1 to 8-13).</li>
+            <li><a href="https://www.mathworks.com/help/control/ref/place.html" target="_blank" rel="noopener">MathWorks, place</a> (method and the limit on repeated poles).</li>
+        </ul>
+    </div>
+</div>
+
+<script>
+(function(){
+    const A = GridArt, K = A.INK;
+    const box = (x, y, w, h, lines, opts = {}) => {
+        const stroke = opts.stroke || K.wire, fill = opts.fill || K.fill;
+        const lh = 13.5, top = y + h / 2 - ((lines.length - 1) * lh) / 2 + 4;
+        return A.rect(x, y, w, h, { color: stroke, fill, width: 1.8, r: 4 }) +
+            lines.map((t, i) => A.text(x + w / 2, top + i * lh, t, { size: opts.size || 10, color: opts.textColor || K.text })).join('');
+    };
+    const arrowH = (x1, x2, y, color = K.wire) =>
+        A.line(x1, y, x2, y, { color, width: 1.8 }) + A.head(x2, y, x2 > x1 ? 1 : -1, 0, color, 7);
+    const arrowV = (x, y1, y2, color = K.wire) =>
+        A.line(x, y1, x, y2, { color, width: 1.8 }) + A.head(x, y2, 0, y2 > y1 ? 1 : -1, color, 7);
+    const fmt = (v, d = 2) => String(Number((v + (v >= 0 ? 1e-9 : -1e-9)).toFixed(d)));
+
+    // Visual 1: Series RLC Circuit (ComponentModels.diagram with current arrow & polarity) + State-space A,B,C,D block structure
+    const rlcSvg = ComponentModels.diagram({
+        width: 300, height: 175,
+        title: 'Series RLC circuit with voltage input u(t), resistor R, inductor L, capacitor C, clockwise current x2 = iL and output y = vC',
+        parts: [
+            { key: 'vsource', x: 55, y: 95, label: 'u(t)', labelPos: 'left' },
+            { key: 'resistor', x: 108, y: 45, label: 'R', labelPos: 'top' },
+            { key: 'inductor', x: 178, y: 45, label: 'L', labelPos: 'top' },
+            { key: 'capacitor', x: 230, y: 95, rotate: 90, label: 'C', labelPos: 'left' },
+            { key: 'ground', x: 55, y: 150 },
+            { key: 'ground', x: 230, y: 150 },
+            { key: 'port', x: 278, y: 45, label: 'y = vC', labelPos: 'top' }
+        ],
+        wires: [
+            [[55, 70], [55, 45], [83, 45]],
+            [[133, 45], [153, 45]],
+            [[203, 45], [263, 45]],
+            [[230, 45], [230, 70]],
+            [[55, 120], [55, 140]],
+            [[230, 120], [230, 140]]
+        ],
+        dots: [[230, 45]],
+        texts: [
+            { x: 143, y: 64, text: 'x2 = iL', size: 10, anchor: 'middle' },
+            { x: 246, y: 78, text: '+', size: 11, anchor: 'middle' },
+            { x: 246, y: 98, text: 'x1 = vC', size: 10, anchor: 'start' },
+            { x: 246, y: 120, text: '−', size: 11, anchor: 'middle' }
+        ],
+        arrows: [{ x: 143, y: 45, dir: 'E' }]
+    });
+
+    const abcdSvg = A.svg(304, 175, 'State-space matrix block diagram showing input u through B to vector integrator x, feedback A, output C and dashed feedthrough D',
+        A.text(14, 72, 'u', { size: 10.5, color: K.warn }),
+        arrowH(22, 46, 76, K.warn),
+        box(46, 62, 30, 28, ['B'], { stroke: K.warn, size: 10.5 }),
+        arrowH(76, 98, 76, K.warn),
+        '<circle cx="107" cy="76" r="9" fill="' + K.fill + '" stroke="' + K.wire + '" stroke-width="1.6"/>',
+        A.text(107, 80, '+', { size: 11, color: K.text }),
+        arrowH(116, 146, 76, K.wire),
+        A.text(131, 68, 'dx/dt', { size: 9.8, color: K.wire }),
+        box(146, 62, 34, 28, ['∫'], { stroke: K.wire, size: 12 }),
+        arrowH(180, 214, 76, K.ok),
+        A.text(197, 68, 'x', { size: 10.5, color: K.ok }),
+        '<circle cx="197" cy="76" r="3" fill="' + K.ok + '"/>',
+        box(214, 62, 30, 28, ['C'], { stroke: K.ok, size: 10.5 }),
+        arrowH(244, 262, 76, K.ok),
+        '<circle cx="270" cy="76" r="8" fill="' + K.fill + '" stroke="' + K.ok + '" stroke-width="1.6"/>',
+        A.text(270, 80, '+', { size: 10.5, color: K.text }),
+        arrowH(278, 296, 76, K.ok),
+        A.text(289, 67, 'y', { size: 10.5, color: K.ok }),
+        // Feedback A below
+        A.path('M197 76 V132 H168', { color: K.wire, width: 1.6 }),
+        A.head(168, 132, -1, 0, K.wire, 6),
+        box(136, 118, 32, 28, ['A'], { stroke: K.wire, size: 10.5 }),
+        A.path('M136 132 H107 V85', { color: K.wire, width: 1.6 }),
+        A.head(107, 85, 0, -1, K.wire, 6),
+        // Gray dashed feedthrough D above
+        '<circle cx="32" cy="76" r="3" fill="' + K.warn + '"/>',
+        A.path('M32 76 V28 H146', { color: K.soft, width: 1.4, dash: '4 3' }),
+        A.head(146, 28, 1, 0, K.soft, 6),
+        box(146, 14, 34, 28, ['D'], { stroke: K.soft, size: 10.5 }),
+        A.path('M180 28 H270 V68', { color: K.soft, width: 1.4, dash: '4 3' }),
+        A.head(270, 68, 0, 1, K.soft, 6),
+        A.text(152, 164, 'ẋ = Ax + Bu and y = Cx + Du', { size: 9.8, color: K.soft })
+    );
+    GridArt.panels('ss-rlc-block', [
+        { title: 'Series RLC circuit states', text: 'R is the resistor, L the inductor and C the capacitor. The arrow shows the current x<sub>2</sub>. Plus and minus mark the voltage x<sub>1</sub>, which is also the output y.', svg: rlcSvg },
+        { title: 'State-space matrix structure', text: 'Only the integrator, the box with ∫, stores something. Its content is x. The path through A lets x change its own rate. The dashed path D is zero for the RLC circuit.', svg: abcdSvg }
+    ], { min: 290 });
+
+    // Steps: how two equations become the matrices A, B and C
+    const colX = { a: 82, b: 164, u: 244 };
+    const eqRow = (y, name, a, b, u) => [
+        A.text(34, y, name + ' =', { size: 12 }),
+        A.text(colX.a, y, a, { size: 12, color: K.wire }), A.text(colX.a + 33, y, '· x1', { size: 11, color: K.soft }), A.text(colX.a + 52, y, '+', { size: 11, color: K.soft }),
+        A.text(colX.b, y, b, { size: 12, color: K.ok }), A.text(colX.b + 33, y, '· x2', { size: 11, color: K.soft }), A.text(colX.b + 52, y, '+', { size: 11, color: K.soft }),
+        A.text(colX.u, y, u, { size: 12, color: K.warn }), A.text(colX.u + 30, y, '· u', { size: 11, color: K.soft })
+    ].join('');
+    const bracket = (x1, x2, y1, y2, color) =>
+        A.path('M' + (x1 + 6) + ' ' + y1 + ' H' + x1 + ' V' + y2 + ' H' + (x1 + 6), { color, width: 1.6 }) +
+        A.path('M' + (x2 - 6) + ' ' + y1 + ' H' + x2 + ' V' + y2 + ' H' + (x2 - 6), { color, width: 1.6 });
+    const numberFrame = (x, color) => A.rect(x - 19, 10, 38, 44, { color, width: 1.3, r: 5 });
+    const matrixPicture = (step, title) => A.svg(300, 200, title,
+        eqRow(26, 'ẋ1', '0', '1/C', '0'), eqRow(47, 'ẋ2', '−1/L', '−R/L', '1/L'),
+        step === 0 && [
+            bracket(54, 192, 97, 147, K.faint), A.text(123, 164, 'A', { size: 13, color: K.soft }),
+            bracket(220, 268, 97, 147, K.faint), A.text(colX.u, 164, 'B', { size: 13, color: K.soft })
+        ],
+        step >= 1 && [
+            numberFrame(colX.a, K.wire), numberFrame(colX.b, K.ok),
+            arrowV(colX.a, 56, 76, K.wire), arrowV(colX.b, 56, 76, K.ok),
+            A.text(colX.a, 90, 'x1', { size: 10, color: K.soft }), A.text(colX.b, 90, 'x2', { size: 10, color: K.soft }),
+            A.text(34, 115, 'ẋ1', { size: 11, color: K.soft }), A.text(34, 139, 'ẋ2', { size: 11, color: K.soft }),
+            bracket(54, 192, 97, 147, K.soft),
+            A.text(colX.a, 115, '0', { size: 12, color: K.wire }), A.text(colX.b, 115, '1/C', { size: 12, color: K.ok }),
+            A.text(colX.a, 139, '−1/L', { size: 12, color: K.wire }), A.text(colX.b, 139, '−R/L', { size: 12, color: K.ok }),
+            A.text(123, 164, 'A', { size: 13 })
+        ],
+        step >= 2 && [
+            numberFrame(colX.u, K.warn), arrowV(colX.u, 56, 76, K.warn),
+            A.text(colX.u, 90, 'u', { size: 10, color: K.soft }),
+            bracket(220, 268, 97, 147, K.soft),
+            A.text(colX.u, 115, '0', { size: 12, color: K.warn }), A.text(colX.u, 139, '1/L', { size: 12, color: K.warn }),
+            A.text(colX.u, 164, 'B', { size: 13 }),
+            A.text(20, 190, 'y = 1 · x1 + 0 · x2', { size: 12, anchor: 'start', color: K.violet }),
+            arrowH(146, 172, 186, K.violet),
+            A.text(182, 190, 'C = [ 1   0 ]', { size: 12, anchor: 'start', color: K.violet })
+        ]
+    );
+    GridArt.steps('ss-matrix-steps', [
+        { title: 'Two equations', text: 'Write every term, even if the number in front of it is 0. These numbers go into the empty brackets.', svg: matrixPicture(0, 'The two state equations of the circuit with all their terms') },
+        { title: 'The numbers in front of x<sub>1</sub> and x<sub>2</sub> form A', text: 'Each equation gives one row. Each state gives one column.', svg: matrixPicture(1, 'The numbers in front of the two states move down into the two columns of the matrix A') },
+        { title: 'The input gives B, and the output gives C', text: 'The output has no u, so D is 0. This C is a matrix, not the capacitance in 1/C.', svg: matrixPicture(2, 'The numbers in front of the input form the column B, and the output equation gives the row C') }
+    ]);
+
+    // Steps: what is inside the observer
+    const realY = x => 172 - (x - 34) * 0.12;
+    const copyY = (x, corrected) => realY(x) + 24 * (corrected ? Math.exp(-(x - 34) / 48) : 1);
+    const trace = f => { let d = ''; for (let x = 34; x <= 286; x += 6) d += (d ? ' L' : 'M') + x + ' ' + f(x).toFixed(1); return d; };
+    const observerPicture = (step, title) => A.svg(300, 226, title,
+        A.text(12, 28, 'u', { size: 11, color: K.warn, anchor: 'start' }),
+        A.path('M22 24 H78', { color: K.warn, width: 1.7 }), A.head(84, 24, 1, 0, K.warn, 7),
+        A.circle(36, 24, 2.8, { fill: K.warn }), A.path('M36 24 V104 H78', { color: K.warn, width: 1.7 }), A.head(84, 104, 1, 0, K.warn, 7),
+        box(84, 9, 104, 30, ['Real plant'], { stroke: K.ok, size: 10.5 }),
+        box(84, 89, 104, 30, ['Copy in software'], { stroke: K.wire, size: 10.5 }),
+        step === 0
+            ? [arrowH(188, 262, 24, K.ok), arrowH(188, 262, 104, K.wire)]
+            : [A.path('M188 24 H250 V48', { color: K.ok, width: 1.7 }), A.head(250, 54, 0, 1, K.ok, 7),
+               A.path('M188 104 H250 V80', { color: K.wire, width: 1.7 }), A.head(250, 74, 0, -1, K.wire, 7),
+               A.circle(250, 64, 10, { fill: K.fill, color: '#ff8086', width: 1.6 }),
+               A.text(266, 52, '+', { size: 12, color: K.ok }), A.text(266, 86, '−', { size: 12, color: K.wire })],
+        A.text(214, 18, 'y', { size: 11, color: K.ok }), A.text(214, 98, 'Cx̂', { size: 11, color: K.wire }),
+        step === 1 && [arrowH(240, 188, 64, '#ff8086'), A.text(118, 68, 'difference y − Cx̂', { size: 10.5, color: '#ff8086' })],
+        step === 2 && [arrowH(240, 200, 64, '#ff8086'), box(168, 51, 32, 26, ['L'], { stroke: '#ff8086', size: 11 }),
+            arrowV(176, 77, 89, '#ff8086'), arrowV(184, 77, 89, '#ff8086'),
+            A.text(160, 60, 'l1 corrects the position', { size: 9.8, color: '#ff8086', anchor: 'end' }),
+            A.text(160, 74, 'l2 corrects the speed', { size: 9.8, color: '#ff8086', anchor: 'end' })],
+        A.line(34, 136, 34, 208, { color: K.soft, width: 1.3 }), A.line(34, 208, 288, 208, { color: K.soft, width: 1.3 }),
+        A.text(40, 142, 'Position', { size: 9.8, color: K.soft, anchor: 'start' }), A.text(288, 221, 'Time', { size: 9.8, color: K.soft, anchor: 'end' }),
+        A.path(trace(realY), { color: K.ok, width: 2 }), A.path(trace(x => copyY(x, step === 2)), { color: K.wire, width: 2 }),
+        A.text(222, 140, 'Real plant', { size: 9.8, color: K.ok }),
+        step < 2 ? A.text(222, 190, 'Copy', { size: 9.8, color: K.wire }) : A.text(98, 194, 'Copy', { size: 9.8, color: K.wire }),
+        step === 1 && [A.line(120, realY(120) + 2, 120, copyY(120) - 2, { color: '#ff8086', width: 3 }), A.text(126, 172, 'difference', { size: 9.8, color: '#ff8086', anchor: 'start' })]
+    );
+    GridArt.steps('observer-steps', [
+        { title: 'A copy runs along', text: 'The plant and its copy get the same input u. But the copy started at the wrong position, so it stays off by the same amount.', svg: observerPicture(0, 'The real plant and its copy in software get the same input. The copy stays at a wrong position') },
+        { title: 'Compare', text: 'The sensor reading y minus the reading Cx̂ of the copy shows how far off the copy is.', svg: observerPicture(1, 'A circle subtracts the reading of the copy from the reading of the real plant') },
+        { title: 'Correct', text: 'L has two numbers, l<sub>1</sub> and l<sub>2</sub>. Each pushes one state until the copy follows the real plant.', svg: observerPicture(2, 'The difference goes through the gain L back into the copy, and the copy approaches the real plant') }
+    ]);
+
+    // Visual 2: Observer-based feedback loop (taller box, + summer, separated ports) + Separation Principle s-plane (blue X observer poles)
+    const obsLoopSvg = A.svg(290, 188, 'Observer-based output feedback loop showing plant, Luenberger observer, gain K and feedforward kf',
+        A.text(10, 42, 'r', { size: 10, color: K.warn }),
+        arrowH(18, 32, 46, K.warn),
+        box(32, 33, 28, 26, ['kf'], { stroke: K.warn, size: 10 }),
+        arrowH(60, 74, 46, K.warn),
+        '<circle cx="82" cy="46" r="8" fill="' + K.fill + '" stroke="' + K.warn + '" stroke-width="1.6"/>',
+        A.text(82, 50, '+', { size: 11, color: K.text }),
+        arrowH(90, 134, 46, K.warn),
+        A.text(112, 39, 'u', { size: 10, color: K.warn }),
+        '<circle cx="112" cy="46" r="3" fill="' + K.warn + '"/>',
+        box(134, 25, 88, 42, ['Real Plant', '(A, B, C)'], { stroke: K.ok, size: 10 }),
+        arrowH(222, 278, 46, K.ok),
+        A.text(266, 39, 'y', { size: 10, color: K.ok }),
+        '<circle cx="248" cy="46" r="3" fill="' + K.ok + '"/>',
+        // Feed u (y=114) and y (y=124) into Observer below
+        A.path('M112 46 V114 H134', { color: K.warn, width: 1.5 }),
+        A.head(134, 114, 1, 0, K.warn, 6),
+        A.path('M248 46 V124 H222', { color: K.ok, width: 1.5 }),
+        A.head(222, 124, -1, 0, K.ok, 6),
+        box(134, 96, 88, 62, ['Observer', 'A, B, C + L', 'y − Cx̂'], { stroke: K.wire, size: 9.8 }),
+        // Feedback xhat (y=140) through -K to summer
+        A.path('M134 140 H82 V112', { color: K.wire, width: 1.6 }),
+        A.head(82, 112, 0, -1, K.wire, 6),
+        A.text(104, 154, 'x̂', { size: 10.5, color: K.wire }),
+        box(64, 84, 36, 28, ['−K'], { stroke: K.warn, size: 10 }),
+        arrowV(82, 84, 54, K.warn),
+        A.text(145, 178, 'Controller: u = −Kx̂ + kf r', { size: 9.8, color: K.soft })
+    );
+
+    const splaneSvg = A.svg(290, 188, 'Complex s-plane showing controller poles of A minus BK as blue crosses and faster observer poles of A minus LC as green crosses',
+        A.rect(14, 24, 46, 134, { color: 'none', fill: '#3a1b24', width: 0 }),
+        A.line(60, 24, 60, 158, { color: '#ff8086', width: 1.3, dash: '3 3' }),
+        A.text(16, 36, '← Noise', { size: 9.8, color: '#ff8086', anchor: 'start' }),
+        A.text(16, 48, 'zone', { size: 9.8, color: '#ff8086', anchor: 'start' }),
+        arrowH(14, 276, 92, K.soft),
+        arrowV(228, 160, 16, K.soft),
+        A.text(274, 84, 'Re(s)', { size: 9.8, color: K.soft, anchor: 'end' }),
+        A.text(234, 24, 'Im(s)', { size: 9.8, color: K.soft, anchor: 'start' }),
+        A.text(256, 152, 'RHP', { size: 9.8, color: '#ff8086' }),
+        A.text(144, 26, 'LHP (stable)', { size: 9.8, color: K.soft }),
+        // Controller poles (gold X)
+        A.line(178, 54, 188, 64, { color: K.warn, width: 2.2 }), A.line(188, 54, 178, 64, { color: K.warn, width: 2.2 }),
+        A.line(178, 120, 188, 130, { color: K.warn, width: 2.2 }), A.line(188, 120, 178, 130, { color: K.warn, width: 2.2 }),
+        A.text(183, 44, 'A − BK', { size: 10, color: K.warn }),
+        A.text(183, 144, 'Controller', { size: 10, color: K.warn }),
+        // Observer poles (blue X, 2x to 5x faster, never circles)
+        A.line(100, 64, 110, 74, { color: K.wire, width: 2.2 }), A.line(110, 64, 100, 74, { color: K.wire, width: 2.2 }),
+        A.line(100, 110, 110, 120, { color: K.wire, width: 2.2 }), A.line(110, 110, 100, 120, { color: K.wire, width: 2.2 }),
+        A.text(105, 52, 'A − LC', { size: 10, color: K.wire }),
+        A.text(105, 134, 'Observer', { size: 10, color: K.wire }),
+        A.text(105, 146, '(2× to 5×)', { size: 9.8, color: K.wire }),
+        A.text(145, 178, 'Separation: det(sI − A + BK) · det(sI − A + LC)', { size: 9.8, color: K.soft })
+    );
+    GridArt.panels('obs-sep-diagram', [
+        { title: 'Output feedback with observer', text: 'Green is the plant, blue the observer and gold the controller. The observer gets the same u as the plant and also the measured y. The controller works with the estimate x̂, because the real state is not measured in full.', svg: obsLoopSvg },
+        { title: 'Separation Principle in the s-plane', text: 'The gold crosses are the controller poles. The blue crosses are the observer poles, 2 to 5 times as far left. All of them lie in the left half-plane (LHP). Farther left means faster, but also more sensor noise. The red zone stands for too much noise, and its border is only an example. RHP is the unstable right half-plane.', svg: splaneSvg }
+    ], { min: 290 });
+
+    // Interactive Lab 1: Pole placement step response y(t) on fixed [0,5] x [0,2]
+    function step2nd(t, wn, z) {
+        if (z < 0.999) {
+            const wd = wn * Math.sqrt(1 - z * z);
+            return 1 - Math.exp(-z * wn * t) * (Math.cos(wd * t) + (z / Math.sqrt(1 - z * z)) * Math.sin(wd * t));
+        }
+        if (Math.abs(z - 1) <= 0.001) return 1 - Math.exp(-wn * t) * (1 + wn * t);
+        const s1 = -wn * (z - Math.sqrt(z * z - 1)), s2 = -wn * (z + Math.sqrt(z * z - 1));
+        return 1 + (s2 * Math.exp(s1 * t) - s1 * Math.exp(s2 * t)) / (s1 - s2);
+    }
+    EngineeringLab('study-3-16', (wn, z, g) => {
+        const k1 = wn * wn, k2 = 2 * z * wn, kf = k1;
+        const os = z < 1 ? Math.exp(-Math.PI * z / Math.sqrt(1 - z * z)) * 100 : 0;
+        let peak = 0;
+        for (let i = 0; i <= 250; i++) peak = Math.max(peak, step2nd(i * 5 / 250, wn, z));
+        const { X, Y, gridLines, curve } = g.axes(0, 5, 0, 2, [0, 1, 2, 3, 4, 5], [0, 1, 2], ['Output y(t)', 'Time t (s)']);
+        const svg = gridLines
+            + g.line(X(0), Y(1.0), X(5), Y(1.0), g.green, 1.3, true)
+            + curve(t => Math.min(2, Math.max(0, step2nd(t, wn, z))), g.blue)
+            + curve(t => Math.min(2, Math.max(0, step2nd(t, 2, 0.7))), g.ink, true)
+            + g.text(X(0.12), Y(1.86), 'Blue: y(t) (ωn=' + fmt(wn, 1) + ', ζ=' + fmt(z, 1) + ')', g.blue, 'start', 10.5)
+            + g.text(X(0.12), Y(1.66), 'Gray: start (ωn=2, ζ=0.7)', g.ink, 'start', 10.5)
+            + g.text(X(4.9), Y(1.86), 'Green: r = 1', g.green, 'end', 10.5);
+        const msg = 'K = [' + fmt(k1, 2) + ', ' + fmt(k2, 2) + '], kf = ' + fmt(kf, 2) + ' · Initial command u(0+) = ' + fmt(k1, 2) + ' · Overshoot = ' + fmt(os, 1) + '% · Max y (0 to 5 s) = ' + fmt(peak, 2);
+        return [svg, msg, [k1, k2, peak]];
+    }, 'Pole-placement closed-loop step response');
+
+    // Interactive Lab 2: Luenberger observer RK4 simulation + exact analytical steady-state noise RMS from H(jω)
+    function obsNoiseRms(wo, amp) {
+        const hMag = w => (wo * wo * w) / Math.hypot(wo * wo - w * w, 1.4 * wo * w);
+        return Math.sqrt(0.5 * (Math.pow(hMag(9) * 0.65 * amp, 2) + Math.pow(hMag(17) * 0.35 * amp, 2)));
+    }
+    function simObserver(wo, amp) {
+        const l1 = 1.4 * wo, l2 = wo * wo, dt = 0.01, N = 400;
+        let xh1 = 0, xh2 = 0;
+        const pts = new Array(N + 1);
+        const deriv = (t, s1, s2) => {
+            const y = t + amp * (0.65 * Math.sin(9 * t) + 0.35 * Math.sin(17 * t + 1.1));
+            const e = y - s1;
+            return [s2 + l1 * e, l2 * e];
+        };
+        for (let i = 0; i <= N; i++) {
+            const t = i * dt;
+            pts[i] = xh2;
+            const [a1, a2] = deriv(t, xh1, xh2);
+            const [b1, b2] = deriv(t + 0.5 * dt, xh1 + 0.5 * dt * a1, xh2 + 0.5 * dt * a2);
+            const [c1, c2] = deriv(t + 0.5 * dt, xh1 + 0.5 * dt * b1, xh2 + 0.5 * dt * b2);
+            const [d1, d2] = deriv(t + dt, xh1 + dt * c1, xh2 + dt * c2);
+            xh1 += (dt / 6) * (a1 + 2 * b1 + 2 * c1 + d1);
+            xh2 += (dt / 6) * (a2 + 2 * b2 + 2 * c2 + d2);
+        }
+        return { pts, v1: pts[100], rms: obsNoiseRms(wo, amp) };
+    }
+    const baseObs = simObserver(2, 0);
+    EngineeringLab('study-3-16-obs', (wo, amp, g) => {
+        const res = simObserver(wo, amp);
+        const sample = (arr, t) => arr[Math.max(0, Math.min(400, Math.round(t * 100)))];
+        const { X, Y, gridLines, curve } = g.axes(0, 4, 0, 2, [0, 1, 2, 3, 4], [0, 1, 2], ['Velocity x̂2 (units/s)', 'Time t (s)']);
+        const svg = gridLines
+            + g.line(X(0), Y(1.0), X(4), Y(1.0), g.green, 1.3, true)
+            + curve(t => Math.min(2, Math.max(0, sample(res.pts, t))), g.blue)
+            + curve(t => Math.min(2, Math.max(0, sample(baseObs.pts, t))), g.ink, true)
+            + g.text(X(0.10), Y(1.86), 'Blue: x̂2 (ωo=' + fmt(wo, 1) + ')', g.blue, 'start', 10.5)
+            + g.text(X(0.10), Y(1.66), 'Gray: start (ωo=2, no ripple)', g.ink, 'start', 10.5)
+            + g.text(X(3.92), Y(1.86), 'Green: true x2 = 1', g.green, 'end', 10.5);
+        const msg = 'ωo = ' + fmt(wo, 1) + ' rad/s · L = [' + fmt(1.4 * wo, 2) + ', ' + fmt(wo * wo, 2) + ']ᵀ · x̂2(1 s) = ' + fmt(res.v1, 2) + ' · Ripple = ' + fmt(amp, 2) + ' · Steady noise RMS = ' + fmt(res.rms, 3);
+        return [svg, msg, [res.v1, res.rms]];
+    }, 'Luenberger observer velocity estimate versus sensor ripple');
+
+    new ExerciseWidget('study-3-16-p1', {
+        id: 'study-3-16-p1',
+        question: 'A 2-state plant has A = [[0, 1], [−6, −5]] and B = [0, 1]ᵀ. With state feedback u = −k₁x₁ − k₂x₂, find the gain k₁ needed to place the closed-loop poles at s = −4 and s = −5.',
+        expected: 14,
+        tolerance: 0.005,
+        unit: '',
+        hint: 'Expand the desired polynomial (s + 4)(s + 5) and match its constant term to 6 + k₁.',
+        solution: 'The desired polynomial is (s + 4)(s + 5) = s² + 9s + 20. The rows of A − BK are [0, 1] and [−6 − k₁, −5 − k₂], so det(sI − A + BK) = s² + (5 + k₂)s + (6 + k₁). The constant terms give 6 + k₁ = 20, so k₁ = 14. The s terms give k₂ = 4.'
+    });
+
+    new ExerciseWidget('study-3-16-p2', {
+        id: 'study-3-16-p2',
+        question: 'A plant with A = [[0, 1], [−10, −3]], B = [0, 2]ᵀ, C = [1, 0] and D = 0 uses state feedback K = [7, 2.5]. Find the gain kf that makes y equal to r in steady state.',
+        expected: 12,
+        tolerance: 0.005,
+        unit: '',
+        hint: 'Set ẋ₁ = ẋ₂ = 0 and x₁ = r, and solve for kf. The formula kf = −1 / (C (A − BK)⁻¹ B) leads there too.',
+        solution: 'In steady state, x₂ = 0 and 0 = −10x₁ + 2(−7x₁ + kf r) = −24x₁ + 2kf r. Setting x₁ = r gives 2kf = 24, so kf = 12. The matrix formula gives the same result: kf = −1 / (C(A − BK)⁻¹B) = −1 / (−2/24) = 12.'
+    });
+
+    new ExerciseWidget('study-3-16-p3', {
+        id: 'study-3-16-p3',
+        question: 'For a servo with A = [[0, 1], [0, −4]] and C = [1, 0], find the observer gain l₂ in L = [l₁, l₂]ᵀ that places both observer poles at s = −7.',
+        expected: 9,
+        tolerance: 0.005,
+        unit: '',
+        hint: 'Write down the rows of sI − A + LC and take the determinant. The s term gives l₁, and then the constant term gives l₂.',
+        solution: 'The polynomial that you want is (s + 7)² = s² + 2(7)s + 49. The rows of sI − A + LC are [s + l₁, −1] and [l₂, s + 4], so the determinant is s² + (l₁ + 4)s + (4l₁ + l₂). The s term gives l₁ + 4 = 14, so l₁ = 10. Then 4 × 10 + l₂ = 49 gives l₂ = 9.'
+    });
+})();
+</script>

@@ -7,6 +7,7 @@
  * a calculator or an exercise writes later. It also puts an invisible mark after
  * the slash of V/µs and nV/√Hz, where a browser would otherwise end a line.
  * A period or comma behind a finished formula goes into one unbreakable box with it.
+ * The C arrow in SCB->AIRCR stays whole too, because a browser may end a line after its hyphen.
  *
  * Formulas, code, drawings and drop-down lists are left alone. A formula
  * has its own spacing, text in a drawing never wraps, and an <option> without a
@@ -16,7 +17,7 @@
     'use strict';
 
     const NAMES = 'V|A|Ω|[Oo]hms?|Hz|W|F|H|s|S|J|C|T|N|m|g|K|B|b|VA|VAR|VAr|Vpp|Vrms|Vp|eV|Wh|Ah|bps|Bd|SPS|Pa|rad|cd';
-    const OTHERS = '°C|°F|°|dB[A-Za-zµμ]*|ppm|ppb|pu|pf|mils?|kcmil|AWG|oz|lbs?|LSBs?|UI|FIT|bits?|bytes?|KB|KiB|MiB|GiB|rpm|lx|lux|lm|psi|baud|MIPS|mL|inch(?:es)?|ft|mi|min|h|k|M|√Hz|aF|[µμ]ε'
+    const OTHERS = '°C|°F|°|dB[A-Za-zµμ]*|ppm|ppb|pu|pf|mils?|kcmil|AWG|oz|lbs?|LSBs?|UI|FIT|FFs?|bits?|bytes?|KB|KiB|MiB|GiB|rpm|lx|lux|lm|psi|baud|MIPS|mL|inch(?:es)?|ft|mi|min|h|k|M|√Hz|aF|[µμ]ε'
         // Anything with a slash, such as GSa/s, lb/ft or cal/cm².
         + '|[A-Za-zµμΩ]+\\/[A-Za-zµμ√]+';
     const UNIT = `(?:[kMGTPmµμunpfhcd]?(?:${NAMES})|${OTHERS})(?![A-Za-z0-9])`;
@@ -56,8 +57,14 @@
         text.data = text.data.slice(mark[0].length);
     }
 
+    /** Short code with a C arrow stays on one line. */
+    function arrow(code) {
+        if (code.textContent.includes('->') && code.textContent.length < 30 && !code.closest('pre')) code.style.whiteSpace = 'nowrap';
+    }
+
     function run(start) {
         if (!start) return;
+        if (start.nodeType === 1) start.querySelectorAll('code').forEach(arrow);
         if (start.nodeType === 1) (start.matches('mjx-container') ? [start] : [...start.querySelectorAll('mjx-container')]).forEach(hold);
         const host = start.nodeType === 1 ? start : start.parentElement;
         if (!host || host.closest(LEAVE)) return;
@@ -75,7 +82,7 @@
         found.forEach(fix);
     }
 
-    if (typeof module !== 'undefined' && module.exports) module.exports = { join };
+    if (typeof module !== 'undefined' && module.exports) module.exports = { join, arrow };
     if (typeof document === 'undefined') return;
     root.UnitSpaces = { join, run };
     if (typeof MutationObserver !== 'function') return;

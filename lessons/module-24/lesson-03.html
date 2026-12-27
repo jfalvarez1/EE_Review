@@ -94,16 +94,6 @@
     const txt = (x, y, s, color = K.text) => A.text(x, y, s, { size: 14, color });
     const line = (a, b, x, y, color = K.wire, arrow) => A.line(a, b, x, y, { color, width: 2, arrow });
     const block = (x, y, w, h, color = K.steel) => A.rect(x, y, w, h, { color, fill: K.fill });
-    const disk = (x, y, r, color) => A.circle(x, y, r, { fill: color });
-    const clip = x => Math.min(1, Math.max(0, x));
-    // Normalised horizontal and vertical coordinates. Labels give the physical scales.
-    function plot(title, left, right, low, high, curve, at) {
-        const X = t => 55 + 218*t, Y = t => 138 - 96*clip(t);
-        const points = Array.from({length: 101}, (_,i) => [X(i/100), Y(curve(i/100))]);
-        return art(title, txt(150,20,title), line(55,39,55,138,K.steel), line(55,138,278,138,K.steel),
-            txt(26,48,high,K.soft), txt(26,142,low,K.soft), txt(62,163,left), txt(243,163,right),
-            A.poly(points,{color:K.wire,width:2.5}), disk(X(at),Y(curve(at)),5,K.warn));
-    }
     // Keep the stages in signal order on a narrow screen.
     function flow(title, stages) {
         return art(title, stages.map((name,i)=>[
@@ -166,13 +156,19 @@
         }),'Current path with switch on','Sense across the shunt and drive Q1 relative to its source. The load goes from Load to ground.'),
             panel(flow('Feedback path',['Read the shunt drop','Compare with threshold','Adjust the pass gate']),'Active limit','Use the output voltage to see whether startup finishes.'));
         const sample=fn=>Array.from({length:401},(_,i)=>[i/400,fn(i*span/400)]);
-        const reference=sample(t=>12*Math.min(1,t/10)), range=[0,supply<=12?12:24];
+        const reference=sample(t=>12*Math.min(1,t/10)), range=[0,24];
         view(2,panel(A.scope('Requested and current-limited ramps','Time   0 to '+span+' ms',[
             {label:'Request',unit:'V',range,reference,points:sample(t=>supply*Math.min(1,t/time))},
             {label:'Output',unit:'V',range,reference,points:sample(out)}
-        ]),'Compare the slopes','Dashed violet shows the 12 V, 10 ms start. The actual rise follows the request until the current limit intervenes. The window widens for slow ramps.'),
+        ]),'Compare the slopes','Dashed violet shows the 12 V, 10 ms start. The actual rise follows the request until the current limit intervenes. If charging ends later than 20 ms, the chart covers more time.'),
             panel(bars('Just before ramp ends',[['Required',ic+load,'A'],['Limit',limit,'A']]),'Check for clipping','Allow for resistance and limit tolerances as well.'));
-        view(3,panel(plot('Stored energy (mJ)','0 V',supply+' V','0',Number((0.5*c*supply**2).toPrecision(4)),x=>x*x,out(span)/supply),'Energy against output voltage','The dot shows progress by the end of the plot above.'),
+        // Up to the voltage reached at the end of the plot above. c is in mF, so c*u is in mC and c*u*u/2 in mJ.
+        const upTo=(volts,fn)=>Array.from({length:101},(_,i)=>[i/100*volts/24,fn(i/100*volts)]);
+        const reached=out(span);
+        view(3,panel(A.scope('Charge and energy in the output capacitor','Output voltage   0 to 24 V',[
+            {label:'Charge',unit:'mC',range:[0,120],reference:upTo(12,u=>u),points:upTo(reached,u=>c*u)},
+            {label:'Stored energy',unit:'mJ',range:[0,1440],reference:upTo(12,u=>u*u/2),points:upTo(reached,u=>c*u*u/2)}
+        ],{fit:true}),'Charge and energy against voltage','Twice the voltage means twice the charge and four times the energy. Both curves end at the voltage reached in the plot above. Dashed violet shows 1 mF charged to 12 V. Press Auto fit for small values.'),
             panel(flow('Fault policy',['Check pass device SOA','Allow startup time','Limit fault time and retries']),'Two timer constraints','A timer long enough for startup may be too long for a short.'));
     }
     ranges.forEach(id => el(id).addEventListener('input', draw));

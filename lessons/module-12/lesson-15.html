@@ -152,15 +152,15 @@
         function sine(peak) {
             return Array.from({length:241},(_,i)=>[i/240,peak*(1+Math.sin(i*Math.PI/60))/2]);
         }
-        function track(label,unit,now,base) {
-            return {label,unit,points:sine(now),reference:sine(base)};
+        function track(label,unit,now,base,top) {
+            return {label,unit,range:[0,top],points:sine(now),reference:sine(base)};
         }
         art.panels('sens-canvas',[
             {title:'A 10 Hz sensor signal',
-                text:'The first stage swings from 0 to '+fmt(stage)+' V. The violet reference uses the starting 50 mV span and a gain of ten.',
+                text:'The first stage swings from 0 to '+fmt(stage)+' V. Dashed violet shows the start with a 50 mV span and a gain of ten. Auto fit enlarges a small first-stage signal.',
                 svg:art.scope('Ideal unipolar sensor sine and first-stage signal','0 to 200 ms · 50 ms/div',[
-                    track('Sensor','mV',mv,50),track('First stage','V',stage,.5)
-                ])},
+                    track('Sensor','mV',mv,50,50),track('First stage','V',stage,.5,5)
+                ],{fit:true})},
             {title:'White noise at the ADC',
                 text:'At 1 kHz equivalent bandwidth, this source contributes '+fmt(total*rti)+' µV RMS, or '+fmt(total*rti*65536/(volts*1e6))+' converter steps RMS.',
                 svg:noiseChart(total*density)}
@@ -184,10 +184,11 @@
         const rms=(nv,hz)=>nv*Math.sqrt(hz)/1000;
         // Switch units as a pair so the two traces always use the same axis.
         const mv=rms(nv,1000)>1000, factor=mv ? .001 : 1;
-        let limit=30;
-        while(limit<rms(nv,1000))limit*=2;
+        // Fixed for the noise slider. A higher gain widens the scale just enough, with three digits per step.
+        const third=rms(nv,1000)/3, grain=10**(Math.floor(Math.log10(third))-2);
+        const limit=3*Math.max(45,Math.ceil(third/grain)*grain);
         return art.profile('Calculated white noise of the first stage referred to the ADC',
-            'Equivalent bandwidth (Hz)',mv?'RMS noise (mV)':'RMS noise (µV)',
+            'Equivalent bandwidth (Hz)',(mv?'RMS noise (mV)':'RMS noise (µV)')+(limit>135?', scale grew':''),
             [0,250,500,750,1000],[0,1,2,3].map(i=>Number((i*limit*factor/3).toPrecision(4))),[
                 ['Selected settings',hz=>rms(nv,hz)*factor],
                 ['Start · 10 nV/√Hz, ×81.92',hz=>rms(819.2,hz)*factor]

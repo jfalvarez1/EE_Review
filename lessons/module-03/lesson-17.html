@@ -1,0 +1,402 @@
+<div class="lesson-content" data-module="3" data-lesson="17">
+    <div class="card">
+        <h2>The Kalman filter: combining a model with a noisy sensor</h2>
+        <p>The observer of <a href="#module-3/lesson-16">Lesson 3-16</a> has a gain L that you choose. With a high gain the estimate follows changes fast, but more sensor noise gets in. With a low gain it is smooth, but it lags behind the real motion. The <strong>Kalman filter</strong> calculates the best gain at every sample step. For this it needs the typical size of the errors of the model and of the sensor.</p>
+        <p>Start with one temperature. Your model predicts 20 °C, and the sensor reads 24 °C. Which one do you believe? You need a measure of how far each of them is usually off. This is the <strong>variance</strong>, the average of the squared error. Its square root is the standard deviation, a typical error in °C.</p>
+        <p>Say that the prediction has a variance of 4 (°C)<sup>2</sup> and the sensor has one of 12 (°C)<sup>2</sup>. The sensor is worse, so it gets the smaller weight, 4 / (4 + 12) = 0.25. The sensor reads 4 °C more than the model predicts, so the best guess is 20 + 0.25 × 4 = 21 °C. The weight 0.25 is the Kalman gain K. The filter repeats this at every sample. It also works with several states.</p>
+        <h4>Discrete-time noisy (stochastic) state-space model</h4>
+        <p>A microcontroller works in sample steps k = 0, 1, 2, ... as in <a href="#module-3/lesson-13">Lesson 3-13</a>. So the model must say how one sample leads to the next. The matrices F, G and H do the work of A, B and C from Lesson 3-16. Software calculates F = e<sup>A T<sub>s</sub></sup> and G for the sample period T<sub>s</sub>. For a very short period F is close to I + A T<sub>s</sub>.</p>
+        <p>Two noise terms are new. The plant never follows the model exactly, and w<sub>k</sub> is what the model misses in step k. The sensor reading z<sub>k</sub> is off by v<sub>k</sub>. Both are random, and on average they are zero. Small values are common and large ones are rare, as in the bell-shaped curves further down. Such a curve is called Gaussian (Lacey Equations 11.10 to 11.15 p. 135, and Åström and Murray Section 8.4 Equation 8.22 p. 8-17):</p>
+        <div class="derivation">
+            <div class="drv-step">
+                \[ x_{k+1} = F x_k + G u_k + w_k, \qquad z_k = H x_k + v_k \]
+                <span class="drv-why">F carries the state from one sample to the next and is called the state-transition matrix. G brings in the input u<sub>k</sub>, and H gives the reading z<sub>k</sub>.</span>
+            </div>
+        </div>
+        <p>With several states you need more than one variance. A <strong>covariance matrix</strong> holds them all. Write the errors of all states as a column. Multiply it by the same errors written as a row, which is what the small T means, and take the average. The diagonal then holds the variance of each state.</p>
+        <p>The other entries say how two errors go together. Take position and speed. A positive entry means that when the position is too high, the speed is usually too high as well. The filter needs three such matrices:</p>
+        <div class="derivation">
+            <div class="drv-step">
+                \[ Q = \mathbb{E}[w_k w_k^T], \qquad R = \mathbb{E}[v_k v_k^T] \]
+                <span class="drv-why">E[·] means the average over very many tries. Q is the covariance of the model noise, also called process noise, and R is the covariance of the sensor noise. With one state and one sensor they are just two variances. Q may be 0. R must be larger than 0.</span>
+            </div>
+            <div class="drv-step">
+                \[ P_k = \mathbb{E}\bigl[(x_k - \hat{x}_k)(x_k - \hat{x}_k)^T\bigr] \]
+                <span class="drv-why">P<sub>k</sub> is the covariance of the error of the estimate. It says how far x̂<sub>k</sub> is usually off.</span>
+            </div>
+        </div>
+        <p>The filter assumes that the noise in one step says nothing about the noise in another step, and that w<sub>k</sub> and v<sub>k</sub> have nothing to do with each other.</p>
+    </div>
+
+    <div class="card">
+        <h3>The five recursive Predict and Update equations</h3>
+        <p>Each cycle runs two steps. The subscript k|k−1 means at step k, but before the reading z<sub>k</sub> is used. Such a value is called the <strong>prior</strong>. The pictures write it with a small minus sign, x̂<sup>−</sup> and P<sup>−</sup>. The subscript k|k means after the reading is used. Such a value is called the <strong>posterior</strong>.</p>
+        <p>First comes the <strong>Predict</strong> step. It moves the last estimate one step ahead with F and G. Then it adds Q, because the plant may have drifted since the last sample (Lacey Equations 11.30 and 11.33 p. 137, extended with control input G u<sub>k−1</sub>):</p>
+        <div class="derivation">
+            <div class="drv-step">
+                \[ \hat{x}_{k|k-1} = F \hat{x}_{k-1|k-1} + G u_{k-1} \]
+            </div>
+            <div class="drv-step">
+                \[ P_{k|k-1} = F P_{k-1|k-1} F^T + Q \]
+                <span class="drv-why">F P F<sup>T</sup> moves the old covariance one step ahead. Adding Q makes the prediction less certain.</span>
+            </div>
+        </div>
+        <p>Then the reading z<sub>k</sub> arrives, and the <strong>Update</strong> step uses it. What the reading tells you beyond the prediction is the <strong>innovation</strong> ν<sub>k</sub> = z<sub>k</sub> − H x̂<sub>k|k−1</sub>. The letter ν is the Greek nu. Its covariance is S<sub>k</sub> = H P<sub>k|k−1</sub> H<sup>T</sup> + R, the doubt about the prediction plus the doubt about the sensor.</p>
+        <p>The gain K<sub>k</sub> decides how much of the innovation goes into the estimate. The best gain makes the sum of all variances in P<sub>k|k</sub> as small as possible. You find it like any minimum, by setting a derivative to zero (Lacey Equations 11.16, 11.21, 11.24 to 11.29 pp. 135 to 137):</p>
+        <div class="derivation">
+            <div class="drv-step">
+                \[ K_k = P_{k|k-1} H^T S_k^{-1} = P_{k|k-1} H^T \bigl(H P_{k|k-1} H^T + R\bigr)^{-1} \]
+                <span class="drv-why">A large R makes K<sub>k</sub> small, so the reading counts little. A large P<sub>k|k−1</sub> makes K<sub>k</sub> large, so the reading counts more.</span>
+            </div>
+            <div class="drv-step">
+                \[ \hat{x}_{k|k} = \hat{x}_{k|k-1} + K_k \nu_k = \hat{x}_{k|k-1} + K_k\bigl(z_k - H\hat{x}_{k|k-1}\bigr) \]
+            </div>
+            <div class="drv-step">
+                \[ P_{k|k} = (I - K_k H) P_{k|k-1} (I - K_k H)^T + K_k R K_k^T \]
+                <span class="drv-why">This is called the Joseph form. With the best gain it gives the same as the shorter (I − K<sub>k</sub>H)P<sub>k|k−1</sub>. A processor rounds its numbers, and the short form can then give a variance below 0. The long form avoids this.</span>
+            </div>
+        </div>
+        <p>Here are all five equations in one loop:</p><div id="kf-loop-gauss"></div><p>The next picture follows one round with numbers. A wide, flat curve means that the value is uncertain. A narrow, high one means that it is well known.</p>
+        <div id="kf-round"></div>
+        <p>If F, H, Q and R stay the same, the gain settles at a useful value when two things are true. The plant is detectable, as explained in <a href="#module-3/lesson-16">Lesson 3-16</a>, and the noise reaches every state that does not settle by itself. With F = 1 and Q = 0 the second one fails, and the gain shrinks to 0. The settled prior P<sup>−</sup><sub>ss</sub> solves the <strong>Riccati equation</strong> below. For several states software solves it. For one state you can do it yourself, as the next two paragraphs show (Åström and Murray Theorem 8.4 p. 8-18):</p>
+        <div class="derivation">
+            <div class="drv-step">
+                \[ P^-_{\text{ss}} = F P^-_{\text{ss}} F^T + Q - F P^-_{\text{ss}} H^T \bigl(H P^-_{\text{ss}} H^T + R\bigr)^{-1} H P^-_{\text{ss}} F^T \]
+                <span class="drv-why">This is one Update and one Predict in a single line, with the same P<sup>−</sup><sub>ss</sub> on both sides. The settled filter is an observer like the one in <a href="#module-3/lesson-16">Lesson 3-16</a>, written for samples, with the gain L = F K<sub>ss</sub>.</span>
+            </div>
+        </div>
+        <p>With one state and one sensor every matrix is a single number, a scalar. For F = 1 and H = 1 the gain is K<sub>k</sub> = P<sub>k|k−1</sub> / (P<sub>k|k−1</sub> + R). The inverse of a variance is called the precision. In the Update step the precisions add up: 1/P<sub>k|k</sub> = 1/P<sub>k|k−1</sub> + 1/R (Lacey Equation 11.50 p. 140).</p>
+        <p>In steady state, P<sub>k|k</sub> = P<sub>k−1|k−1</sub> = P<sub>ss</sub>, and so P<sub>k|k−1</sub> = P<sub>ss</sub> + Q. The equation above becomes 1/P<sub>ss</sub> = 1/(P<sub>ss</sub> + Q) + 1/R, or P<sub>ss</sub><sup>2</sup> + Q P<sub>ss</sub> − QR = 0. For Q = 0, both P<sub>k</sub> and K<sub>k</sub> decay to zero. For Q &gt; 0 and R &gt; 0, the posterior variance settles to the only positive root:</p>
+        <div class="derivation">
+            <div class="drv-step">
+                \[ P_{\text{ss}} = \frac{-Q + \sqrt{Q^2 + 4QR}}{2}, \qquad K_{\text{ss}} = \frac{P_{\text{ss}} + Q}{P_{\text{ss}} + Q + R} = \frac{P_{\text{ss}}}{R} \]
+                <span class="drv-why">Dividing numerator and denominator by R shows that K<sub>ss</sub> depends only on the dimensionless ratio Q / R.</span>
+            </div>
+        </div>
+        
+        <div class="checkpoint" data-kind="predict" data-answer="a">
+            <p class="cp-q">A filter with F = 1 and H = 1 estimates the temperature in a chamber. Its process noise Q &gt; 0 stays the same. You replace the sensor with a cheaper one, whose noise variance R is four times as large. How does the steady gain K<sub>ss</sub> change?</p>
+            <ol class="cp-options">
+                <li data-k="a">K<sub>ss</sub> gets smaller, so the prediction counts more and each reading counts less.
+                    <div class="cp-why">In steady state, K<sub>ss</sub> depends only on Q / R. Making R four times larger shrinks Q / R and lowers K<sub>ss</sub>, so each noisy reading has less weight.</div></li>
+                <li data-k="b">K<sub>ss</sub> gets larger, so each new reading pulls harder on the estimate to offset the jitter.
+                    <div class="cp-why">A larger gain lets more of the innovation into the estimate, and with it more of the sensor noise. The jitter would get worse.</div></li>
+                <li data-k="c">K<sub>ss</sub> stays the same, as the chamber drifts no more and no less than it did before.
+                    <div class="cp-why">The gain compares the drift with the noise of the sensor. The drift Q is the same as before, but each reading is now less certain.</div></li>
+            </ol>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Tuning Q versus R, convergence and nonlinear extensions</h3>
+        <p>To find R, keep the plant still, take many readings and calculate their variance. Then choose Q from the drift that you expect and from what the model leaves out. Q is the variance that one step adds, so it depends on the sample period. For a state that drifts by small random steps, Q is proportional to T<sub>s</sub>. A drift of 1 (°C)<sup>2</sup> per second means Q = 1 (°C)<sup>2</sup> at T<sub>s</sub> = 1 s, but Q = 0.1 (°C)<sup>2</sup> at T<sub>s</sub> = 0.1 s.</p>
+        <p>The ratio of Q to R sets the behavior. With a small Q / R the gain is low. The estimate is smooth, but it lags behind real changes. With a large Q / R the gain is close to 1. The estimate then follows real changes fast, and the jitter of the sensor too.</p>
+        <p>Check the tuning with a log of the real system. The innovations ν<sub>k</sub> should be zero on average, and one of them should say nothing about the next (Åström and Murray p. 8-18). Their size should fit too. With one sensor, square each innovation and divide it by S<sub>k</sub>. The average should be close to 1, but a short log scatters widely. If it is much larger, Q or R is too small, or the model misses something, such as a ramp. If it is much smaller, the filter expects more noise than there is.</p>
+        <div id="kf-tuning"></div>
+        <h4>Interactive: 1D Kalman filter tracking a ramped level change</h4>
+        <section class="response-lab" data-clear-navigation aria-label="Tune process noise Q and assumed sensor variance R on a 30-step 1D Kalman filter tracking a ramped level change">
+            <div class="lab-header"><span>Calculated 1D Kalman filter (F = 1, H = 1, x̂<sub>0|0</sub> = 10, P<sub>0|0</sub> = 4) · Fixed noisy readings over k = 1 to 30</span><button type="button" id="study-3-17-reset">Reset</button></div>
+            <p>The true signal rises from 10 to 20 between two flat stretches. The noisy readings z<sub>k</sub> stay the same at every slider setting. Their root-mean-square error (RMSE) is 1.39. The sliders change only the Q and R that the filter assumes.</p>
+            <div class="lab-drawing" id="study-3-17-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-3-17-a">Process noise Q</label><output class="range-value" id="study-3-17-a-val" for="study-3-17-a">0.5</output>
+                    <input type="range" id="study-3-17-a" min="0.05" max="4" step="0.05" value="0.5"></div>
+                <div><label for="study-3-17-b">Assumed variance R</label><output class="range-value" id="study-3-17-b-val" for="study-3-17-b">2</output>
+                    <input type="range" id="study-3-17-b" min="0.5" max="8" step="0.5" value="2"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-3-17-result">Q = 0.5, R = 2 · Q/R = 0.25 · Kss = 0.390 · Filter RMSE = 0.96 (raw sensor = 1.39)</p>
+            <p>Now lower Q to 0.05 and raise R to 8. Before you move the sliders, say whether the RMSE gets better or worse, and how the blue curve will follow the ramp.</p>
+            <details><summary>Check your prediction</summary><p>At Q = 0.05 and R = 8 (Q / R = 0.00625), the steady gain drops to K<sub>ss</sub> = 0.076. Each reading then moves the estimate by only 7.6% of the innovation. The estimate falls behind the ramp by up to 6.4 units, at k = 19. The RMSE rises to 3.53, compared with 1.39 for the raw sensor. On a ramp that never ends the lag would grow to (1 − 0.076) / 0.076 ≈ 12.2 units.</p></details>
+        </section>
+        <h4>Interactive: Kalman gain convergence to the Riccati limit</h4>
+        <section class="response-lab" data-clear-navigation aria-label="Watch Kalman gain converge from high initial uncertainty P0 = 25 to the steady-state Riccati limit">
+            <div class="lab-header"><span>Calculated scalar Riccati recursion (F = 1, H = 1, P<sub>0|0</sub> = 25) · Gain K<sub>k</sub> over k = 1 to 20</span><button type="button" id="study-3-17-cov-reset">Reset</button></div>
+            <p>The filter starts very uncertain, with P<sub>0|0</sub> = 25. So the first reading gets a high weight K<sub>1</sub>. Then P<sub>k</sub> shrinks, and K<sub>k</sub> approaches the dashed gold line, the limit K<sub>ss</sub> from the Riccati equation. A gain of 1 would mean that the filter believes only the sensor. A gain of 0 would mean that it believes only the model. The dashed gray line is the start, Q = 0.5 and R = 2.</p>
+            <div class="lab-drawing" id="study-3-17-cov-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-3-17-cov-a">Process noise Q</label><output class="range-value" id="study-3-17-cov-a-val" for="study-3-17-cov-a">0.5</output>
+                    <input type="range" id="study-3-17-cov-a" min="0.05" max="4" step="0.05" value="0.5"></div>
+                <div><label for="study-3-17-cov-b">Sensor variance R</label><output class="range-value" id="study-3-17-cov-b-val" for="study-3-17-cov-b">2</output>
+                    <input type="range" id="study-3-17-cov-b" min="0.5" max="8" step="0.5" value="2"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-3-17-cov-result">Q = 0.5, R = 2 · K1 = 0.927 → Kss = 0.390 · Steady standard deviation √Pss = 0.88 (sensor √R = 1.41)</p>
+            <p>Predict how the steady-state gain K<sub>ss</sub> and the posterior standard deviation √P<sub>ss</sub> change at Q = 4 and R = 0.5. Then set the sliders.</p>
+            <details><summary>Check your prediction</summary><p>At Q = 4 and R = 0.5, the ratio Q / R is 8 and K<sub>ss</sub> rises to 0.899. The estimate then follows the sensor almost completely. So √P<sub>ss</sub> = 0.67 is only just below √R = 0.71, the standard deviation of the raw sensor.</p></details>
+        </section>
+        <h4>Two states: the position corrects the speed</h4>
+        <p>The filter in the lab lags on a ramp because its model says that the value stays the same. Give it a second state, the speed. Then x<sub>k</sub> = [p<sub>k</sub>, ṗ<sub>k</sub>]<sup>T</sup> holds position and speed. The next position is the old one plus T<sub>s</sub> times the speed, so F = [[1, T<sub>s</sub>], [0, 1]]. The sensor still measures only the position, so H = [1, 0].</p>
+        <p>Q now needs four entries. A common model is a random push. The acceleration a stays the same during one step, and it has nothing to do with the one in the next step. Its standard deviation is σ<sub>a</sub>, and that of the position sensor is σ<sub>p</sub>:</p>
+        <div class="derivation">
+            <div class="drv-step">
+                \[ Q = \sigma_a^2 \begin{bmatrix} T_s^4/4 & T_s^3/2 \\ T_s^3/2 & T_s^2 \end{bmatrix}, \qquad R = \sigma_p^2 \]
+                <span class="drv-why">In one step the push changes the position by a T<sub>s</sub><sup>2</sup>/2 and the speed by a T<sub>s</sub>. The diagonal holds the squares of these two factors, and the other two entries hold their product.</span>
+            </div>
+        </div>
+        <p>How can a position sensor correct the speed? If the speed is too high, the predicted position will soon be too high as well. So the two errors go together, and the entry P<sub>21</sub> of the covariance matrix stores this. The Predict step builds it up: P<sub>21</sub><sup>−</sup> = P<sub>21</sub> + T<sub>s</sub> P<sub>22</sub> + Q<sub>21</sub>.</p>
+        <div id="kf-tuning-2d"></div>
+        <p>The gain for the speed is K<sub>2</sub> = P<sub>21</sub><sup>−</sup> / (P<sub>11</sub><sup>−</sup> + R). So each innovation of the position also moves the speed, and nobody has to take the derivative of a noisy signal.</p>
+        <h4>Limits of the filter, and models that are not linear</h4>
+        <p>Suppose that the model is linear, its matrices are right and all noise is Gaussian. Then no other method has a smaller mean squared error. If the noise is not Gaussian, the Kalman filter is still the best one of those that only add up weighted readings.</p>
+        <p>Some models are curves, for example the open-circuit voltage of a Li-ion cell in <a href="#module-15/lesson-1">Lesson 15-1</a>. Then there is no fixed F or H. In every step, an <strong>Extended Kalman Filter</strong> (EKF) replaces the curve with its tangent at the present estimate. An <strong>Unscented Kalman Filter</strong> (UKF) sends a few chosen points through the curve and looks where they land. Neither is sure to be the best or to settle. An EKF can run away if the curve bends a lot or if the first guess is poor.</p>
+        <p>The linear quadratic regulator of <a href="#module-3/lesson-16">Lesson 3-16</a> calculates the feedback gain from the price of an error and the price of effort. Together with a Kalman filter it is called a <strong>Linear Quadratic Gaussian</strong> controller, LQG (Åström and Murray pp. 8-22 to 8-23). LQG does not promise any phase margin. So check the margin of the finished loop, as in <a href="#module-3/lesson-4">Lesson 3-4</a>.</p>
+    </div>
+
+    <div class="card">
+        <h3>Worked example: two steps and steady state of a 1D sensor filter</h3>
+        <p>A temperature filter has one state, with F = 1, G = 0 and H = 1. The variances are Q = 1 (°C)<sup>2</sup> and R = 4 (°C)<sup>2</sup>. The filter starts at x̂<sub>0|0</sub> = 20 °C with P<sub>0|0</sub> = 4 (°C)<sup>2</sup>. The sensor reads z<sub>1</sub> = 22 °C and then z<sub>2</sub> = 21.5 °C. Run both steps, then find the values in steady state:</p>
+        <ol>
+            <li>Step 1 Predict: x̂<sub>1|0</sub> = 20 °C and P<sub>1|0</sub> = 4 + 1 = <strong>5</strong> (°C)<sup>2</sup>.</li>
+            <li>Step 1 Update at z<sub>1</sub> = 22 °C: K<sub>1</sub> = 5 / (5 + 4) = 5/9 ≈ <strong>0.556</strong>, innovation ν<sub>1</sub> = 22 − 20 = 2 °C, and x̂<sub>1|1</sub> = 20 + (5/9)(2) = 190/9 ≈ <strong>21.11 °C</strong>. The posterior variance is P<sub>1|1</sub> = (1 − 5/9)(5) = (4/9)(5) = 20/9 ≈ <strong>2.222</strong> (°C)<sup>2</sup>. Checking the Joseph form gives (4/9)<sup>2</sup>(5) + (5/9)<sup>2</sup>(4) = 180/81, which equals 20/9.</li>
+            <li>Step 2 Predict and Update at z<sub>2</sub> = 21.5 °C: x̂<sub>2|1</sub> = 190/9 °C and P<sub>2|1</sub> = 20/9 + 1 = 29/9 ≈ 3.222 (°C)<sup>2</sup>. The gain is K<sub>2</sub> = (29/9) / (29/9 + 4) = 29/65 ≈ <strong>0.446</strong>. The innovation is ν<sub>2</sub> = 21.5 − 190/9 = 7/18 ≈ 0.389 °C. So x̂<sub>2|2</sub> = 190/9 + (29/65)(7/18) ≈ <strong>21.28 °C</strong>, and P<sub>2|2</sub> = (1 − 29/65)(29/9) = (36/65)(29/9) = 116/65 ≈ <strong>1.785</strong> (°C)<sup>2</sup>.</li>
+            <li>Steady-state Riccati limit: P<sub>ss</sub> = (−1 + √(1 + 16)) / 2 = (−1 + √17) / 2 ≈ <strong>1.562</strong> (°C)<sup>2</sup>. The standard deviation is then √P<sub>ss</sub> ≈ 1.25 °C. For the raw sensor it is √R = 2 °C. The gain is K<sub>ss</sub> = P<sub>ss</sub> / R = (−1 + √17) / 8 ≈ <strong>0.390</strong>. The other formula, (P<sub>ss</sub> + Q) / (P<sub>ss</sub> + Q + R), gives the same.</li>
+        </ol>
+    </div>
+
+    <div class="card">
+        <h3>Practice</h3>
+        <div id="study-3-17-p1"></div>
+        <div id="study-3-17-p2"></div>
+        <div id="study-3-17-p3"></div>
+    </div>
+
+    <div class="card">
+        <h3>Further study</h3>
+        <p>The derivation of the gain, step by step, is in the first source. The second one covers the Riccati equation and LQG.</p>
+        <h4>Sources</h4>
+        <ul>
+            <li><a href="https://web.mit.edu/kirtley/kirtley/binlustuff/literature/control/Kalman%20filter.pdf" target="_blank" rel="noopener">Tony Lacey, Tutorial: The Kalman Filter, MIT Course Literature</a> (mean-squared-error and maximum-likelihood derivation, Predict/Update Eqs. 11.10 to 11.33, Joseph Eq. 11.21 and precision Eq. 11.50, pp. 133 to 140).</li>
+            <li><a href="https://www.cds.caltech.edu/~murray/books/AM08/pdf/fbs-outputfbk_24Jul2020.pdf" target="_blank" rel="noopener">Åström and Murray, Feedback Systems 2e, Chapter 8</a> (Section 8.4 Kalman Filtering, Theorem 8.4 Discrete Riccati Equation, Innovation Whiteness and LQG, pp. 8-17 to 8-23).</li>
+        </ul>
+    </div>
+</div>
+
+<script>
+(function(){
+    const A = GridArt, K = A.INK;
+    const box = (x, y, w, h, lines, opts = {}) => {
+        const stroke = opts.stroke || K.wire, fill = opts.fill || K.fill;
+        const lh = 13.5, top = y + h / 2 - ((lines.length - 1) * lh) / 2 + 4;
+        return A.rect(x, y, w, h, { color: stroke, fill, width: 1.8, r: 4 }) +
+            lines.map((t, i) => A.text(x + w / 2, top + i * lh, t, { size: opts.size || 10, color: opts.textColor || K.text })).join('');
+    };
+    const arrowH = (x1, x2, y, color = K.wire) =>
+        A.line(x1, y, x2, y, { color, width: 1.8 }) + A.head(x2, y, x2 > x1 ? 1 : -1, 0, color, 7);
+    const arrowV = (x, y1, y2, color = K.wire) =>
+        A.line(x, y1, x, y2, { color, width: 1.8 }) + A.head(x, y2, 0, y2 > y1 ? 1 : -1, color, 7);
+    const fmt = (v, d = 2) => String(Number((v + (v >= 0 ? 1e-9 : -1e-9)).toFixed(d)));
+    const fmtFixed = (v, d = 3) => (v + (v >= 0 ? 1e-9 : -1e-9)).toFixed(d);
+
+    // Visual 1: Recursive Predict-Update loop (connected arrows, superscript minus, zero collisions) + Gaussian fusion with labeled axes
+    const loopSvg = A.svg(304, 194, 'Recursive Kalman filter cycle alternating Predict time update with Input u and Update measurement fusion with Measurement z',
+        A.text(74, 12, 'Input u', { size: 10, color: K.warn }),
+        arrowV(74, 15, 30, K.warn),
+        A.text(228, 12, 'Measurement z', { size: 10, color: '#ff8086' }),
+        arrowV(228, 15, 30, '#ff8086'),
+        box(12, 30, 124, 80, ['1. Predict (Model)', 'x̂⁻ = F x̂ + G u', 'P⁻ = F P Fᵀ + Q'], { stroke: K.warn, size: 9.8 }),
+        arrowH(136, 166, 70, K.warn),
+        box(166, 30, 126, 80, ['2. Update (Sensor)', 'K = P⁻ Hᵀ S⁻¹', 'x̂ = x̂⁻ + K(z − Hx̂⁻)', 'P via Joseph form'], { stroke: K.ok, size: 9.8 }),
+        A.path('M228 110 V142 H74 V110', { color: K.wire, width: 1.8 }),
+        A.head(74, 110, 0, -1, K.wire, 7),
+        A.text(152, 158, 'Next step (k − 1 → k)', { size: 10, color: K.wire }),
+        A.text(152, 180, 'Only previous x̂ and P stay in memory (recursive)', { size: 9.8, color: K.soft })
+    );
+
+    GridArt.panels('kf-loop-gauss', [
+        { title: 'The loop of Predict and Update', text: 'In the Update box, S = H P⁻ Hᵀ + R is the covariance of the innovation z − Hx̂⁻.', svg: loopSvg }
+    ], { min: 290 });
+
+    // Steps: one round of the filter with the numbers of the worked example
+    const px = T => 26 + (T - 12) * 14.6, base = 142;
+    const bell = (mean, variance) => {
+        const sd = Math.sqrt(variance), top = 142 / sd;
+        let d = '';
+        for (let i = 0; i <= 90; i++) { const T = 12 + i * 0.2; d += (d ? ' L' : 'M') + px(T).toFixed(1) + ' ' + (base - top * Math.exp(-((T - mean) ** 2) / (2 * variance))).toFixed(1); }
+        return d;
+    };
+    const roundPicture = (step, title) => A.svg(304, 184, title,
+        A.line(px(12), base, px(30), base, { color: K.soft, width: 1.3 }),
+        [12, 16, 20, 24, 28].map(T => A.line(px(T), base, px(T), base + 4, { color: K.soft, width: 1.2 }) + A.text(px(T), base + 16, String(T), { size: 10, color: K.soft })),
+        A.text(px(21), 176, 'Temperature (°C)', { size: 10, color: K.soft }),
+        step === 0 && [A.path(bell(20, 4), { color: K.ok, width: 2.4 }), A.text(px(20), 60, 'Last estimate: 20 °C', { size: 10.5, color: K.ok })],
+        step === 1 && [A.path(bell(20, 4), { color: K.faint, width: 1.6 }), A.path(bell(20, 5), { color: K.warn, width: 2.4, dash: '6 3' }), A.text(px(20), 60, 'Prediction: 20 °C', { size: 10.5, color: K.warn })],
+        step >= 2 && [A.path(bell(20, 5), { color: K.warn, width: 2, dash: '6 3' }), A.path(bell(22, 4), { color: '#ff8086', width: 2, dash: '6 3' }),
+            A.text(px(17), 104, 'Prediction', { size: 10.5, color: K.warn, anchor: 'end' }), A.text(px(24.8), 104, 'Sensor: 22 °C', { size: 10.5, color: '#ff8086', anchor: 'start' })],
+        step === 2 && [A.line(px(20), base, px(20), 50, { color: K.warn, width: 1.1, dash: '2 3' }), A.line(px(22), base, px(22), 50, { color: '#ff8086', width: 1.1, dash: '2 3' }),
+            arrowH(px(20), px(22), 46, K.text), A.text(px(21), 34, 'Innovation: 2 °C', { size: 10.5 })],
+        step === 3 && [A.path(bell(21.111, 2.222), { color: K.ok, width: 2.6 }), A.line(px(20), base, px(20), 34, { color: K.soft, width: 1.1, dash: '2 3' }),
+            arrowH(px(20), px(21.111), 30, K.text), A.text(px(21), 18, '0.556 × 2 °C = 1.11 °C', { size: 10.5 }), A.text(px(22.4), 60, 'New estimate: 21.11 °C', { size: 10.5, color: K.ok, anchor: 'start' })]
+    );
+    GridArt.steps('kf-round', [
+        { title: 'Start', text: 'The last estimate is 20 °C with a variance of 4 (°C)<sup>2</sup>. Where the curve is higher, that temperature is more likely.', svg: roundPicture(0, 'A bell-shaped curve around 20 °C shows the last estimate') },
+        { title: 'Predict', text: 'Gray is the last estimate. The center stays at 20 °C. The variance grows by Q = 1 to 5&nbsp;(°C)<sup>2</sup>, so the curve gets wider and lower.', svg: roundPicture(1, 'The predicted curve is wider and lower than the last estimate') },
+        { title: 'Read the sensor', text: 'The reading is 22 °C, with a variance of 4 (°C)<sup>2</sup>. The distance between the two centers is the innovation.', svg: roundPicture(2, 'A second curve around 22 °C shows the sensor reading, 2 °C above the prediction') },
+        { title: 'Update', text: 'The gain is 5 / (5 + 4) = 0.556. The estimate moves by this part of the innovation. Its variance is 2.22&nbsp;(°C)<sup>2</sup>, less than that of the prediction and of the sensor.', svg: roundPicture(3, 'The new estimate at 21.11 °C lies between the two curves and is higher and narrower than both') }
+    ]);
+
+
+    // Visual 2: Real 3-curve Q/R comparison plot (replaces text-only summary box!) + Correct 2D P12 dataflow (z/ν independent of P!)
+    const qrCurveSvg = A.svg(300, 168, 'Three Kalman filter response curves on a ramp showing low Q/R lag, matched Q/R tracking, and high Q/R noise',
+        A.line(30, 22, 30, 146, { color: K.soft, width: 1.3 }),
+        A.line(30, 146, 286, 146, { color: K.soft, width: 1.3 }),
+        A.text(34, 17, 'Signal value', { size: 9.8, color: K.soft, anchor: 'start' }),
+        A.text(284, 160, 'Sample step k', { size: 9.8, color: K.soft, anchor: 'end' }),
+        // True ramp (green dashed)
+        A.path('M36 128 H96 L216 48 H280', { color: K.ok, width: 1.8, dash: '4 3' }),
+        // High Q/R noisy (red jittery around ramp)
+        A.path('M36 122 L56 134 L76 119 L96 132 L116 105 L136 112 L156 80 L176 86 L196 54 L216 62 L236 40 L256 56 L276 42', { color: '#ff8086', width: 1.6 }),
+        // Matched Q/R (gold smooth tracking)
+        A.path('M36 128 L96 128 L108 124.9 L120 119.9 L132 113.7 L144 106.8 L168 91.9 L192 76.3 L216 60.4 L228 55.6 L240 52.6 L252 50.8 L264 49.7 L280 48.9', { color: K.warn, width: 2.2 }),
+        // Low Q/R lagged (blue smooth, lagging far below ramp)
+        A.path('M36 128 L96 128 L136 122 L176 108 L216 90 L256 76 L280 68', { color: K.wire, width: 2.1 }),
+        A.text(276, 34, 'High Q/R: fast, noisy', { size: 9.8, color: '#ff8086', anchor: 'end' }),
+        A.text(42, 42, 'Gold: matched Q/R', { size: 9.8, color: K.warn, anchor: 'start' }),
+        A.text(42, 60, 'Green dashed: true signal', { size: 9.8, color: K.ok, anchor: 'start' }),
+        A.text(276, 128, 'Low Q/R: smooth, lags', { size: 9.8, color: K.wire, anchor: 'end' }),
+
+    );
+
+    GridArt.panels('kf-tuning', [
+        { title: 'How Q / R shapes tracking', text: 'The curves are a sketch. For the gold curve Q and R are matched, which means that they have the size of the real noise.', svg: qrCurveSvg }
+    ], { min: 290 });
+
+    // Two clouds of possible errors: what the entry P21 means
+    const cloudPicture = (r, title) => {
+        const X = e => 145 + e * 38, Y = e => 92 - e * 26;
+        let dots = '';
+        for (let i = 0; i < 110; i++) {
+            const size = Math.sqrt(-2 * Math.log(1 - (i + 0.5) / 110)), turn = i * 2.39996;
+            const p = size * Math.cos(turn), q = size * Math.sin(turn), s = r * p + Math.sqrt(1 - r * r) * q;
+            if (Math.abs(p) < 3 && Math.abs(s) < 2.6) dots += A.circle(X(p), Y(s), 2.1, { fill: K.wire });
+        }
+        return A.svg(290, 184, title,
+            A.line(X(-3.3), Y(0), X(3.3), Y(0), { color: K.soft, width: 1.2 }), A.line(X(0), Y(-2.7), X(0), Y(2.7), { color: K.soft, width: 1.2 }),
+            dots,
+            A.line(X(1), Y(-2.7), X(1), Y(2.7), { color: '#ff8086', width: 1.6 }),
+            r > 0 && A.line(X(1), Y(0), X(1), Y(r), { color: K.warn, width: 3 }),
+            A.circle(X(1), Y(r), 4.5, { fill: K.warn }),
+            A.text(X(-3.3), 16, 'Speed error (up)', { size: 10, color: K.soft, anchor: 'start' }),
+            A.text(X(3.3), 178, 'Position error (to the right)', { size: 10, color: K.soft, anchor: 'end' }),
+            A.text(X(1) + 6, 16, 'position too high', { size: 10, color: '#ff8086', anchor: 'start' }));
+    };
+    GridArt.panels('kf-tuning-2d', [
+        { title: 'P<sub>21</sub> = 0', text: 'Each blue dot is one possible pair of errors. On the red line the position is too high. The average speed error there, the gold dot, is 0. So the position tells you nothing about the speed.', svg: cloudPicture(0, 'A round cloud of dots. Along a line at a positive position error the average speed error is zero') },
+        { title: 'P<sub>21</sub> &gt; 0', text: 'Now the cloud rises to the right. Where the position is too high, the average speed error is above 0 too. The gold dot shows it. So one position reading lets the filter correct both states.', svg: cloudPicture(0.8, 'A cloud of dots that rises to the right. Along a line at a positive position error the average speed error is above zero') }
+    ], { min: 290 });
+
+
+    // Interactive Lab 1: 30-step 1D Kalman filter (x̂_{0|0}=10, P_{0|0}=4, Predict+Update for k=1..30, the axis stays at 5 to 30)
+    const NOISE = [
+        0.0,
+        0.2, -0.8, -0.9, 0.4, -1.5, -1.1, -2.2, -0.7, 2.9, 2.4,
+        -1.1, 0.4, 0.6, -0.3, -0.6, -0.5, -0.2, 1.5, -1.5, 0.3,
+        0.5, -0.9, 0.5, 0.3, 0.7, -1.5, 1.9, -2.5, 2.7, 2.3
+    ];
+    const xTrueAt = k => (k <= 9 ? 10 : k <= 19 ? 10 + (k - 9) : 20);
+    function runKf(Q, R) {
+        let xh = 10, P = 4, sq = 0;
+        const est = new Array(31);
+        est[0] = 10;
+        for (let k = 1; k <= 30; k++) {
+            const xt = xTrueAt(k), z = xt + NOISE[k];
+            const Pp = P + Q;
+            const K = Pp / (Pp + R);
+            xh = xh + K * (z - xh);
+            P = (1 - K) * (1 - K) * Pp + K * K * R;
+            est[k] = xh;
+            sq += (xh - xt) * (xh - xt);
+        }
+        const Pss = (-Q + Math.sqrt(Q * Q + 4 * Q * R)) / 2;
+        const Kss = (Pss + Q) / (Pss + Q + R);
+        return { est, rmse: Math.sqrt(sq / 30), Kss, Pss };
+    }
+    const baseKf = runKf(0.5, 2.0);
+    EngineeringLab('study-3-17', (Q, R, g) => {
+        const res = runKf(Q, R);
+        const { X, Y, gridLines } = g.axes(0, 30, 5, 30, [0, 10, 20, 30], [5, 10, 15, 20, 25, 30], ['Signal value', 'Sample k']);
+        const truePts = Array.from({ length: 31 }, (_, k) => [X(k), Y(xTrueAt(k))]);
+        const estPts = Array.from({ length: 31 }, (_, k) => [X(k), Y(res.est[k])]);
+        const basePts = Array.from({ length: 31 }, (_, k) => [X(k), Y(baseKf.est[k])]);
+        let dots = '';
+        for (let k = 1; k <= 30; k++) {
+            dots += g.dot(X(k), Y(xTrueAt(k) + NOISE[k]), 2.4, '#ff8086');
+        }
+        const qr = Q / R;
+        const qrStr = qr < 0.05 ? fmt(qr, 5) : fmt(qr, 3);
+        const svg = gridLines
+            + g.path(truePts, g.green)
+            + dots
+            + g.path(estPts, g.blue)
+            + g.path(basePts, g.ink, true)
+            + g.text(X(0.6), Y(28.1), 'Blue: Kalman x̂', g.blue, 'start', 10.5)
+            + g.text(X(0.6), Y(25.8), 'Green: true', g.green, 'start', 10.5)
+            + g.text(X(29.4), Y(28.1), 'Red dots: sensor z', '#ff8086', 'end', 10.5)
+            + g.text(X(29.4), Y(25.8), 'Gray: start (Q=0.5, R=2)', g.ink, 'end', 10.5);
+        const msg = 'Q = ' + fmt(Q, 2) + ', R = ' + fmt(R, 1) + ' · Q/R = ' + qrStr + ' · Kss = ' + fmtFixed(res.Kss, 3) + ' · Filter RMSE = ' + fmt(res.rmse, 2) + ' (raw sensor = 1.39)';
+        return [svg, msg, [res.Kss, res.rmse]];
+    }, '1D Kalman filter tracking a ramped level change');
+
+    // Interactive Lab 2: Kalman gain K_k convergence (fixed [1,20] x [0,1.35], integer-sample polyline + dots, 3-decimal consistency!)
+    function gainTrace(Q, R) {
+        let P = 25;
+        const ks = new Array(21);
+        for (let k = 1; k <= 20; k++) {
+            const Pp = P + Q;
+            const K = Pp / (Pp + R);
+            P = (1 - K) * (1 - K) * Pp + K * K * R;
+            ks[k] = K;
+        }
+        const Pss = (-Q + Math.sqrt(Q * Q + 4 * Q * R)) / 2;
+        const Kss = (Pss + Q) / (Pss + Q + R);
+        return { ks, Kss, Pss };
+    }
+    const baseGain = gainTrace(0.5, 2.0);
+    EngineeringLab('study-3-17-cov', (Q, R, g) => {
+        const res = gainTrace(Q, R);
+        const { X, Y, gridLines } = g.axes(1, 20, 0, 1.35, [1, 5, 10, 15, 20], [0, 0.5, 1], ['Kalman gain Kk', 'Sample k']);
+        const curPts = Array.from({ length: 20 }, (_, i) => [X(i + 1), Y(res.ks[i + 1])]);
+        const refPts = Array.from({ length: 20 }, (_, i) => [X(i + 1), Y(baseGain.ks[i + 1])]);
+        let dots = '';
+        for (let k = 1; k <= 20; k++) dots += g.dot(X(k), Y(res.ks[k]), 2.4, g.blue);
+        const svg = gridLines
+            + g.line(X(1), Y(res.Kss), X(20), Y(res.Kss), g.gold, 1.4, true)
+            + g.path(curPts, g.blue)
+            + dots
+            + g.path(refPts, g.ink, true)
+            + g.text(X(1.4), Y(1.26), 'Blue: Kk (K1=' + fmtFixed(res.ks[1], 3) + ')', g.blue, 'start', 10.5)
+            + g.text(X(1.4), Y(1.11), 'Gray: start (Q=0.5, R=2)', g.ink, 'start', 10.5)
+            + g.text(X(19.6), Y(1.26), 'Gold: Kss = ' + fmtFixed(res.Kss, 3), g.gold, 'end', 10.5);
+        const msg = 'Q = ' + fmt(Q, 2) + ', R = ' + fmt(R, 1) + ' · K1 = ' + fmtFixed(res.ks[1], 3) + ' → Kss = ' + fmtFixed(res.Kss, 3) + ' · Steady standard deviation √Pss = ' + fmt(Math.sqrt(res.Pss), 2) + ' (sensor √R = ' + fmt(Math.sqrt(R), 2) + ')';
+        return [svg, msg, [res.ks[1], res.Kss]];
+    }, 'Kalman gain convergence from initial variance to steady-state Riccati limit');
+
+    new ExerciseWidget('study-3-17-p1', {
+        id: 'study-3-17-p1',
+        question: 'In a scalar Kalman filter with F = 1 and H = 1, the prior error variance is P⁻ = 6 and the sensor variance is R = 9. Calculate the Kalman gain K.',
+        expected: 0.4,
+        tolerance: 0.005,
+        unit: '',
+        hint: 'For H = 1, divide prior variance P⁻ by the sum P⁻ + R.',
+        solution: 'K = P⁻ / (P⁻ + R) = 6 / (6 + 9) = 6 / 15 = 0.4.'
+    });
+
+    new ExerciseWidget('study-3-17-p2', {
+        id: 'study-3-17-p2',
+        question: 'A scalar voltage Kalman filter (H = 1) predicts 12 V with prior variance P⁻ = 3 V². A sensor with variance R = 5 V² reads 20 V. Compute the updated voltage estimate in volts.',
+        expected: 15,
+        tolerance: 0.005,
+        unit: 'V',
+        hint: 'First compute K = P⁻ / (P⁻ + R), then add K times the innovation (20 minus 12) to the 12 V prediction.',
+        solution: 'Kalman gain K = 3 / (3 + 5) = 3 / 8 = 0.375. Innovation ν = 20 − 12 = 8 V. Updated estimate x̂ = 12 + 0.375 × 8 = 12 + 3 = 15 V.'
+    });
+
+    new ExerciseWidget('study-3-17-p3', {
+        id: 'study-3-17-p3',
+        question: 'A scalar constant-state Kalman filter (F = 1, G = 0, H = 1) has process noise variance Q = 4 and measurement noise variance R = 15. Using the steady-state Riccati formula, find the steady-state posterior variance Pss.',
+        expected: 6,
+        tolerance: 0.005,
+        unit: '',
+        hint: 'Solve Pss = (−Q + √(Q² + 4QR)) / 2 with Q = 4 and R = 15.',
+        solution: 'Q² + 4QR = 16 + 4 × 4 × 15 = 16 + 240 = 256, whose square root is 16. Thus Pss = (−4 + 16) / 2 = 12 / 2 = 6.'
+    });
+})();
+</script>

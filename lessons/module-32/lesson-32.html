@@ -1,0 +1,391 @@
+<div class="lesson-content" data-module="32" data-lesson="32">
+    <div class="card">
+        <h2>Bare-metal C: memory-mapped registers, bit masks and interrupts</h2>
+        <p><a href="#module-32/lesson-19">Lesson 32-19</a> showed how software controls hardware devices, and <a href="#module-32/lesson-22">Lesson 32-22</a> traced startup from reset to <code>main</code>. A <strong>microcontroller</strong> is one chip with a processor, memory and peripherals. A <strong>peripheral</strong> is a hardware block beside the processor, such as a timer or a serial port. <strong>Bare-metal</strong> C code runs on the processor without an operating system. It controls the peripherals by reading and writing fixed addresses in memory.</p>
+        <p>The settings of a peripheral are stored in flip-flops. A group of 32 of them with its own address is called a register. Reading or writing the address reads or sets these flip-flops. This is called <strong>memory-mapped I/O</strong> (MMIO).</p>
+        <p>A peripheral can also call the processor with an <strong>interrupt</strong>. The processor pauses the running code, runs a short function called an interrupt handler, and then returns to the paused code.</p>
+        <p>The examples use the STM32F4, a family of chips with the processor core ARM Cortex-M4. This core places the Code region at <code>0x00000000</code>, SRAM at <code>0x20000000</code>, on-chip peripherals at <code>0x40000000</code> and core control registers at <code>0xE0000000</code>. On an STM32F4 microcontroller, main flash begins at <code>0x08000000</code>. If the <code>BOOT0</code> pin is low at reset, the same flash also appears at <code>0x00000000</code>.</p>
+        <p>Blocks shown in the STM32F4 address map below:</p>
+        <ul>
+            <li><code>RCC</code> (Reset and Clock Control) enables peripheral clocks.</li>
+            <li><code>GPIOA</code> (General-Purpose Input/Output Port A) controls Port A pins.</li>
+            <li><code>TIM2</code> (Timer 2) generates periodic timer interrupts.</li>
+            <li><code>DMA</code> (Direct Memory Access) copies data between peripherals and RAM.</li>
+            <li><code>NVIC</code> (Nested Vectored Interrupt Controller) is a core block that prioritizes interrupts. Its registers begin at <code>0xE000E100</code>, inside the core region.</li>
+        </ul>
+        <p>In C, a pointer to a peripheral register block uses the arrow operator <code>-&gt;</code> to name one register at its fixed offset, such as <code>GPIOA-&gt;ODR</code> for Port A's Output Data Register.</p>
+        <div id="mcu-mmio-map"></div>
+    </div>
+
+    <div class="card">
+        <h3>Fixed-width types, volatile and bit masks</h3>
+        <p>Standard C types such as <code>int</code> change width across architectures. Bare-metal firmware includes <code>&lt;stdint.h&gt;</code> and uses exact-width unsigned types such as <code>uint32_t</code>, a 32-bit unsigned integer, so each register access has the width of the register.</p>
+        <p>Every MMIO pointer needs the <code>volatile</code> qualifier (<a href="#module-32/lesson-16">Lesson 32-16</a>). Without it, the compiler assumes that a value changes only when the program writes it. It may read a status register once, keep the copy inside the processor and test that copy forever. A loop that waits for the hardware, called a polling loop, then never ends.</p>
+        <p>Marking a pointer <code>volatile uint32_t *</code> forces every access to that register and keeps program order among <code>volatile</code> accesses. But <code>volatile</code> has limits. An <strong>atomic</strong> change is one that nothing can interrupt, and <code>volatile</code> does not make a change atomic. The compiler may also move ordinary RAM accesses to the other side of a <code>volatile</code> access. Lesson 32-33 uses the function <code>__DMB()</code> to keep the order before a DMA transfer starts.</p>
+        <p>Hardware registers pack multiple settings into one 32-bit word. In C, the left-shift operator <code>&lt;&lt;</code> slides a bit pattern left by <code>n</code> places, so <code>1U &lt;&lt; n</code> puts a single <code>1</code> at bit <code>n</code> and <code>0</code>s everywhere else. The bitwise operators <code>|</code> for OR, <code>&amp;</code> for AND, <code>^</code> for XOR and <code>~</code> for NOT work independently on all 32 bits, where <code>~</code> flips every bit. Shorthand assignments such as <code>reg |= mask</code> mean <code>reg = reg | mask</code>.</p>
+        <p>The <code>U</code> makes the constant unsigned. This matters for bit 31, because C does not define the result of the signed shift <code>1 &lt;&lt; 31</code>. These four bit-mask operations read or modify one bit without changing other bits in the register:</p>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr><th>Goal</th><th>C idiom</th><th>Effect on bit n</th><th>Other bits</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td>Set bit n</td><td><code>reg |= (1U &lt;&lt; n)</code></td><td>Forced to 1</td><td>Unchanged</td></tr>
+                    <tr><td>Clear bit n</td><td><code>reg &amp;= ~(1U &lt;&lt; n)</code></td><td>Forced to 0</td><td>Unchanged</td></tr>
+                    <tr><td>Toggle bit n</td><td><code>reg ^= (1U &lt;&lt; n)</code></td><td>Inverted</td><td>Unchanged</td></tr>
+                    <tr><td>Test bit n</td><td><code>(reg &amp; (1U &lt;&lt; n)) != 0U</code></td><td>Non-zero if 1</td><td>Masked out</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <p>These lines are for ordinary registers, marked <code>rw</code> in the manual. Status registers often work differently. Their bits are flags, which the hardware sets to report an event. In a write-1-to-clear register, <code>w1c</code> for short, you clear a flag by writing 1. ST calls this type <code>rc_w1</code>. In an <code>rc_w0</code> register you clear it by writing 0.</p>
+        <p>Never use <code>|=</code> or <code>&amp;=</code> on such a register, because they write all 32 bits back. On a <code>w1c</code> register this clears every flag that was pending. On an <code>rc_w0</code> register it clears a flag that arrives between the read and the write. Use a plain <code>=</code>. Check first whether the register also has <code>rw</code> bits, such as <code>INIT</code> in <code>RTC_ISR</code>. The same write must give them the right value.</p>
+        <p>The manual writes <code>GPIOA_MODER</code>, and C code usually writes <code>GPIOA-&gt;MODER</code>. Both names mean the same register. It holds 2 bits for the mode of each pin. <code>3U</code> is binary <code>11</code>, so <code>3U &lt;&lt; (2U * n)</code> covers both bits of pin <code>n</code>. Clear both bits first with <code>&amp;= ~(3U &lt;&lt; (2U * n))</code>, then OR in the 2-bit code: <code>00</code> for input, <code>01</code> for output, <code>10</code> for alternate function such as a timer or debug port, or <code>11</code> for analog.</p>
+        <p>Assigning a whole register overwrites every pin on the port. On STM32F4, <code>GPIOA_MODER</code> resets to <code>0xA8000000</code> so debug pins Port A 13 through 15 (<code>PA13</code> to <code>PA15</code>) stay active, and overwriting the entire register disconnects your debugger.</p>
+    </div>
+
+    <div class="card">
+        <h3>Read-modify-write hazards, atomic registers and critical sections</h3>
+        <div class="checkpoint" data-kind="predict" data-answer="b">
+            <p class="cp-q">Main code runs <code>GPIOA-&gt;ODR |= 1U &lt;&lt; 2</code> while an interrupt handler runs <code>GPIOA-&gt;ODR |= 1U &lt;&lt; 7</code> on the same port. Nothing protects either statement. What can go wrong?</p>
+            <ol class="cp-options">
+                <li data-k="a">Hardware rejects both writes with a bus fault on the second store.
+                    <div class="cp-why">The CPU executes one instruction at a time, so the two bus stores occur sequentially without triggering a bus fault.</div></li>
+                <li data-k="b">Main code can overwrite ODR with a stale value, clearing bit 7 back to 0.
+                    <div class="cp-why">If the interrupt runs after main loads ODR and before main stores the OR result back, main writes its old copy plus bit 2, erasing the bit 7 update.</div></li>
+                <li data-k="c">Both pins remain set at 1 once main and the interrupt finish running.
+                    <div class="cp-why">Main loaded ODR before the interrupt set bit 7. When main resumes and stores its old copy ORed with bit 2, it overwrites bit 7 back to 0.</div></li>
+            </ol>
+        </div>
+        <p>A statement like <code>GPIOA-&gt;ODR |= 1U &lt;&lt; 5</code> looks like one step. It becomes three machine instructions: load <code>ODR</code> into core register <code>R0</code>, OR bit 5, and store the result. As shown in <a href="#module-32/lesson-28">Lesson 32-28</a>, this <strong>read-modify-write</strong> (RMW) sequence is not atomic. Suppose an interrupt handler, also called an <strong>interrupt service routine</strong> (ISR), sets bit 6 on the same port between the load and the store. Main then writes back its old copy, and bit 6 is 0 again.</p>
+        <p>Many ARM microcontrollers avoid GPIO output races in hardware with a write-only <strong>bit set/reset register</strong> (<code>BSRR</code>). On STM32F4, bits 0 to 15 set pins, so writing <code>1</code> to bit <code>n</code> drives pin <code>n</code> high. Bits 16 to 31 reset pins, so writing <code>1</code> to bit <code>n + 16</code> drives pin <code>n</code> low. A <code>0</code> leaves its pin unchanged. Each pin update becomes one bus store, so no read step occurs and an interrupt cannot overwrite another pin.</p>
+        <div id="mcu-rmw-bsrr"></div>
+        <h4>Critical sections for everything else</h4>
+        <p>Hardware <code>BSRR</code> covers GPIO output pins only. Main code and an ISR can also share another register, such as <code>RCC-&gt;AHB1ENR</code> or <code>GPIOA-&gt;MODER</code>, or a variable of several words. Put every RMW of such shared data into a short <strong>critical section</strong>, code that only one side may run at a time (<a href="#module-32/lesson-28">Lesson 32-28</a>). Here, turn the interrupts off while it runs. In the Cortex-M register <code>PRIMASK</code>, 1 turns them off and 0 turns them on.</p>
+        <p>CMSIS, ARM's C headers for Cortex-M, has functions for this. Save <code>pm = __get_PRIMASK()</code>, call <code>__disable_irq()</code>, perform the RMW, then call <code>__set_PRIMASK(pm)</code>. Restoring the saved mask keeps outer critical sections active, whereas calling <code>__enable_irq()</code> would end them early.</p>
+        <h4>Interactive: 32-bit GPIO mask and atomic BSRR explorer</h4>
+        <section class="response-lab" data-clear-navigation aria-label="Inspect 32-bit bit masks and atomic BSRR words for GPIO pins 0 to 15">
+            <div class="lab-header"><span>Calculated register map · 32-bit STM32F4 GPIO word (bits 31 down to 0)</span><button type="button" id="study-32-32-reset">Reset</button></div>
+            <p>Select pin <code>n</code> (0 to 15) and an operation. Gold highlights the target set or reset bit, red marks the cleared 0 bit in an AND mask, and blue marks the remaining 1 bits in an AND mask.</p>
+            <div class="lab-drawing" id="study-32-32-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-32-32-a">GPIO pin n (0 to 15)</label><output class="range-value" id="study-32-32-a-val" for="study-32-32-a">5</output>
+                    <input type="range" id="study-32-32-a" min="0" max="15" step="1" value="5"></div>
+                <div><label for="study-32-32-b">Op (0=OR, 1=AND~, 2=BSRR set, 3=BSRR rst)</label><output class="range-value" id="study-32-32-b-val" for="study-32-32-b">2</output>
+                    <input type="range" id="study-32-32-b" min="0" max="3" step="1" value="2"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-32-32-result">Pin 5 · BSRR = 0x00000020 (bit 5) · Atomic 1-store write · MODER bits [11:10]</p>
+            <p>Predict the bit index and hexadecimal word written to <code>BSRR</code> to reset pin 5 low atomically, then switch Op to 3 to verify.</p>
+            <details><summary>Check your prediction</summary><p>Resetting pin 5 sets bit 5 + 16 = 21 in <code>BSRR</code>, which is <code>1U &lt;&lt; 21</code> = <code>0x00200000</code>. Because bit 21 drives pin 5 low while all 0 bits do nothing, one store updates pin 5 without reading <code>ODR</code>.</p></details>
+        </section>
+    </div>
+
+    <div class="card">
+        <h3>NVIC interrupt priority, stacking and latency budgets</h3>
+        <p>On ARM Cortex-M4, the <strong>Nested Vectored Interrupt Controller</strong> (NVIC) routes peripheral <strong>interrupt request</strong> lines, or IRQs, to the core. A lower numeric priority means a higher logical priority, with levels 0 to 15 stored in the upper 4 bits of each 8-bit Interrupt Priority Register byte (<code>NVIC_IPR</code>) on STM32F4.</p>
+        <p>An interrupt can <strong>preempt</strong> another one, which means that it interrupts a handler that is already running. The setting <code>PRIGROUP</code> splits the 4 bits into preemption priority and <strong>subpriority</strong>. With <code>PRIGROUP</code> from 0 to 3, all 4 bits are preemption priority, so priority 0 preempts priority 1. Interrupts with the same preemption priority never interrupt each other. If two of them are waiting, the one with the lower subpriority number runs first. If these numbers are equal too, the interrupt with the lower interrupt number runs first.</p>
+        <h4>Hardware stacking and tail-chaining</h4>
+        <p>For a peripheral interrupt to fire, three switches must be on. The first is the interrupt mask of the peripheral, such as <code>TIM2-&gt;DIER</code>, the DMA and Interrupt Enable Register. The second is the NVIC line, which <code>NVIC_EnableIRQ()</code> turns on. The third is <code>PRIMASK = 0</code>, which lets interrupts through. When an enabled interrupt arrives, Cortex-M4 hardware pushes 8 core registers, 32 bytes in total, onto the stack.</p>
+        <p>The stack is an area of RAM for temporary values. The stack pointer <code>SP</code> holds the address of its newest entry. The 8 registers are the general registers <code>R0</code> through <code>R3</code> and <code>R12</code>, link register <code>LR</code>, program counter <code>PC</code> and program status register <code>xPSR</code>. At the same time the hardware fetches the address of the handler from the vector table (<a href="#module-32/lesson-22">Lesson 32-22</a>).</p>
+        <p>ARM's word for interrupts and faults is <strong>exception</strong>. Exception entry takes 12 clock cycles, and so does the return (ARM Cortex-M4 TRM Section 3.9.1). Both numbers are for memory without extra waiting cycles and for code without floating-point math. If a second interrupt is already pending when the first handler ends, <strong>tail-chaining</strong> enters the second handler in 6 cycles without popping and re-pushing those 8 registers.</p>
+        <p>Real programs can need more stack or more cycles:</p>
+        <ul>
+            <li>The hardware keeps the stack aligned to 8 bytes. If <code>SP</code> is not a multiple of 8, it pushes 4 extra bytes, 36 in total.</li>
+            <li>If the interrupted code uses floating-point math, the frame grows from 32 to 104 bytes. The hardware fills the additional space only if the handler uses floating-point math too. This is called <strong>lazy stacking</strong>.</li>
+            <li>At 80 MHz and 3.3 V, a read from the flash of the STM32F4 needs 2 extra cycles, called wait states. They disappear if the code is in ST's flash cache (<code>ART</code>) or in SRAM.</li>
+        </ul>
+        <div id="mcu-nvic-stack"></div>
+        <h4>CPU budget and clearing peripheral flags</h4>
+        <p>Because an ISR blocks lower-priority interrupts and main code, calculate its CPU load. Each interrupt costs C<sub>body</sub> cycles for the C body and 24 fixed cycles for entry and exit. At the interrupt rate f<sub>irq</sub> and the CPU clock f<sub>cpu</sub>, this is the share of the CPU time that the ISR uses:</p>
+        <div class="formula">\[ U_{\mathrm{irq}} = \frac{f_{\mathrm{irq}}(C_{\mathrm{body}}+24)}{f_{\mathrm{cpu}}} \]</div>
+        <p>Clear the peripheral's pending flag inside the ISR. STM32 peripheral status flags hold their IRQ lines high until cleared, so an uncleared flag re-pends the NVIC and retriggers the ISR on return.</p>
+        <p>Look up in the reference manual how a flag is cleared. <code>TIM2_SR</code> is an <code>rc_w0</code> register, so writing <code>0</code> clears a flag and writing <code>1</code> leaves it unchanged. Write a direct constant that zeroes only bit 0, the Update Interrupt Flag <code>UIF</code>, with a 1 for every other flag: <code>TIM2_SR = 0x1E5EU</code>. This number has a 1 at bits 1 to 4, 6 and 9 to 12, where the other flags of this register are. Do not use <code>&amp;= ~1U</code>. It reads first, and it would erase a flag that arrives between the read and the write.</p>
+        <p>The clear does not arrive at once. <code>TIM2</code> is on a slower bus, <code>APB1</code>, behind a bridge. The bridge takes the write and passes it on a little later. By then the processor is already running the next instructions. This is called a <strong>posted write</strong>. If the handler returns first, the IRQ line can still be high, and the handler starts a second time. So read the status register back after the clear. The read has to wait until the write has arrived. Then <code>__DSB()</code> stops the processor until all its bus transfers are finished.</p>
+        <h4>Interactive: ISR CPU utilization and execution time</h4>
+        <section class="response-lab" data-clear-navigation aria-label="Explore how interrupt rate and ISR cycle count consume CPU load on an 80 MHz Cortex-M4">
+            <div class="lab-header"><span>Calculated CPU budget · 80 MHz Cortex-M4, 24 fixed entry/exit cycles (zero wait states, integer stack)</span><button type="button" id="study-32-32-isr-reset">Reset</button></div>
+            <p>The blue line plots interrupt CPU load versus interrupt rate from 0 kHz to 100 kHz for your chosen ISR body length. The faint dashed line is the starting body of 100 cycles. The dot marks your rate and turns red above the gold 50% line.</p>
+            <div class="lab-drawing" id="study-32-32-isr-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-32-32-isr-a">Interrupt rate f_irq (kHz)</label><output class="range-value" id="study-32-32-isr-a-val" for="study-32-32-isr-a">20</output>
+                    <input type="range" id="study-32-32-isr-a" min="1" max="100" step="1" value="20"></div>
+                <div><label for="study-32-32-isr-b">ISR body cycles</label><output class="range-value" id="study-32-32-isr-b-val" for="study-32-32-isr-b">100</output>
+                    <input type="range" id="study-32-32-isr-b" min="20" max="400" step="20" value="100"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-32-32-isr-result">20 kHz, 124 cyc/ISR (1.55 µs) · CPU load = 3.1% · 96.9% left for main</p>
+            <p>Estimate the CPU load if a 100 kHz interrupt runs a 400-cycle handler on this 80 MHz MCU, then slide both controls to their maxima to check.</p>
+            <details><summary>Check your prediction</summary><p>Each interrupt costs 400 + 24 = 424 cycles, or 5.3 µs at 80 MHz. Running 100,000 times per second consumes 42.4 million cycles/s, or 53% of the CPU, passing the 50% ceiling. Cutting the body back to 100 cycles lowers that 100 kHz load to 15.5%.</p></details>
+        </section>
+    </div>
+
+    <div class="card">
+        <h3>Worked example: bare-metal GPIO and timer ISR driver</h3>
+        <p>This driver sets STM32F4 Port A pin 5, <code>PA5</code>, as a push-pull output (<a href="#module-19/lesson-4">Lesson 19-4</a>) and toggles an LED inside a periodic <code>TIM2</code> interrupt handler. The setup of <code>TIM2</code> comes after this listing. Before writing <code>GPIOA</code> registers, <code>led_init</code> enables the port clock in <code>RCC_AHB1ENR</code> (Advanced High-performance Bus 1 enable register), because a peripheral without a clock ignores writes. It then reads <code>RCC_AHB1ENR</code> back, so that the write has arrived before the next line runs.</p>
+        <p>In C, <code>typedef struct</code> groups adjacent 32-bit registers in memory order, here from offset <code>0x00</code> to <code>0x18</code>. <code>MODER</code> sets the mode, <code>OTYPER</code> selects push-pull or open-drain output, <code>OSPEEDR</code> sets the slew speed and <code>PUPDR</code> sets pull-up or pull-down. <code>IDR</code> holds input data, <code>ODR</code> holds output data and <code>BSRR</code> sets and resets single bits.</p>
+        <p>After casting the base address to <code>(GPIO_TypeDef *)0x40020000U</code>, you can reach every register by name, as in <code>GPIOA-&gt;MODER</code>. For a single register, cast its address to <code>volatile uint32_t *</code> and put <code>*</code> in front. You can then read and write it like a variable. Writing <code>(void)RCC_AHB1ENR</code> performs a bus read while discarding the value so the compiler emits no unused-value warning.</p>
+        <pre class="code-block"><code>#include &lt;stdint.h&gt;
+#include "cmsis_compiler.h"  <span class="cmt">/* __DSB */</span>
+
+typedef struct {
+  volatile uint32_t MODER;   <span class="cmt">/* 0x00 */</span>
+  volatile uint32_t OTYPER;  <span class="cmt">/* 0x04 */</span>
+  volatile uint32_t OSPEEDR; <span class="cmt">/* 0x08 */</span>
+  volatile uint32_t PUPDR;   <span class="cmt">/* 0x0C */</span>
+  volatile uint32_t IDR;     <span class="cmt">/* 0x10 */</span>
+  volatile uint32_t ODR;     <span class="cmt">/* 0x14 */</span>
+  volatile uint32_t BSRR;    <span class="cmt">/* 0x18 */</span>
+} GPIO_TypeDef;
+
+#define RCC_AHB1ENR \
+  (*(volatile uint32_t *)0x40023830U)
+#define GPIOA \
+  ((GPIO_TypeDef *)0x40020000U)
+#define TIM2_SR \
+  (*(volatile uint32_t *)0x40000010U)
+#define PIN_LED 5U
+
+static volatile uint32_t tick_count = 0U;
+
+void led_init(void) {
+  RCC_AHB1ENR |= (1U &lt;&lt; 0);  <span class="cmt">/* GPIOAEN */</span>
+  (void)RCC_AHB1ENR;         <span class="cmt">/* sync bus */</span>
+
+  GPIOA-&gt;MODER  &amp;= ~(3U &lt;&lt; (2U * PIN_LED));
+  GPIOA-&gt;MODER  |=  (1U &lt;&lt; (2U * PIN_LED));
+  GPIOA-&gt;OTYPER &amp;= ~(1U &lt;&lt; PIN_LED);
+}
+
+void TIM2_IRQHandler(void) {
+  if ((TIM2_SR &amp; 1U) != 0U) {
+    TIM2_SR = 0x1E5EU;       <span class="cmt">/* clear UIF */</span>
+    (void)TIM2_SR;           <span class="cmt">/* drain APB */</span>
+    __DSB();                 <span class="cmt">/* sync exit */</span>
+    tick_count++;
+    if ((tick_count &amp; 1U) != 0U) {
+      GPIOA-&gt;BSRR = (1U &lt;&lt; PIN_LED);
+    } else {
+      GPIOA-&gt;BSRR = (1U &lt;&lt; (PIN_LED + 16U));
+    }
+  }
+}</code></pre>
+        <p>The handler needs a running timer. The prescaler register <code>PSC</code> divides the timer clock (<a href="#module-9/lesson-13">Lesson 9-13</a>). The auto-reload register <code>ARR</code> sets the last count before the timer starts over and raises <code>UIF</code>:</p>
+        <div class="formula">\[ f_{\mathrm{update}} = \frac{f_{\mathrm{TIM}}}{(\mathrm{PSC}+1)(\mathrm{ARR}+1)} \]</div>
+        <pre class="code-block"><code>#include "stm32f4xx.h"
+
+<span class="cmt">/* 80 MHz timer clock, 2 updates per s */</span>
+void tim2_init(void) {
+  RCC-&gt;APB1ENR |= (1U &lt;&lt; 0);  <span class="cmt">/* TIM2EN */</span>
+  (void)RCC-&gt;APB1ENR;
+  TIM2-&gt;PSC  = 8000U - 1U;    <span class="cmt">/* 10 kHz */</span>
+  TIM2-&gt;ARR  = 5000U - 1U;    <span class="cmt">/* 0.5 s */</span>
+  TIM2-&gt;EGR  = 1U;            <span class="cmt">/* load PSC */</span>
+  TIM2-&gt;SR   = 0U;            <span class="cmt">/* UIF = 0 */</span>
+  TIM2-&gt;DIER = 1U;            <span class="cmt">/* UIE */</span>
+  TIM2-&gt;CR1 |= 1U;            <span class="cmt">/* CEN */</span>
+  NVIC_EnableIRQ(TIM2_IRQn);
+}</code></pre>
+        <p>Here 80,000,000 / (8000 × 5000) = 2 updates per second. On STM32F4 the timer clock is twice the <code>APB1</code> clock, unless the <code>APB1</code> prescaler is 1. Keep this function in its own file, because <code>stm32f4xx.h</code> already defines some names of the first listing.</p>
+        <p>The handler has no loop, no division and no serial printing. Do slower work in <code>main()</code>, which can watch <code>tick_count</code>, or in a task of a real-time operating system (<a href="#module-32/lesson-34">Lesson 32-34</a>).</p>
+    </div>
+
+    <div class="card">
+        <h3>Practice</h3>
+        <div id="study-32-32-p1"></div>
+        <div id="study-32-32-p2"></div>
+        <div id="study-32-32-p3"></div>
+    </div>
+
+    <div class="card">
+        <h3>Further study</h3>
+        <p>Next, eliminate per-sample interrupt overhead with direct memory access in <a href="#module-32/lesson-33">Lesson 32-33</a>, then organize multi-task firmware with an RTOS in <a href="#module-32/lesson-34">Lesson 32-34</a>. Review lost-count races in <a href="#module-32/lesson-28">Lesson 32-28</a>, reset startup in <a href="#module-32/lesson-22">Lesson 32-22</a>, and GPIO electrical limits in <a href="#module-19/lesson-4">Lesson 19-4</a>.</p>
+        <p>Sources: <a href="https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-armbased-32bit-mcus-stmicroelectronics.pdf" target="_blank" rel="noopener">STMicroelectronics RM0090 Rev 23 (Memory Map pp. 64 to 68, Flash Wait States pp. 79 to 81, RCC_AHB1ENR p. 243, GPIO pp. 283 to 286, Timer Clock p. 218, TIM2 pp. 625 to 638)</a>, <a href="https://www.st.com/resource/en/programming_manual/pm0214-stm32-cortexm4-mcus-and-mpus-programming-manual-stmicroelectronics.pdf" target="_blank" rel="noopener">STMicroelectronics PM0214 Rev 10 (Memory Map and Ordering pp. 28 to 30, Exception Model pp. 37 to 45, NVIC pp. 209 to 217, AIRCR and CCR pp. 228 to 231)</a>, and <a href="https://users.ece.utexas.edu/~valvano/EE345L/Labs/Fall2011/CortexM4_TRM_r0p1.pdf" target="_blank" rel="noopener">ARM Cortex-M4 Technical Reference Manual DDI 0439C (Section 3.9.1 Exception Latency p. 3-23, Section 6.2.2 Level vs Pulse Interrupts p. 6-3)</a>.</p>
+    </div>
+</div>
+
+<script>
+(function(){
+    const A = GridArt, K = A.INK;
+    const box = (x, y, w, h, lines, opts = {}) => {
+        const stroke = opts.stroke || K.wire, fill = opts.fill || K.fill;
+        const lh = 13, top = y + h / 2 - ((lines.length - 1) * lh) / 2 + 4;
+        return A.rect(x, y, w, h, { color: stroke, fill, width: 1.8, r: 4 }) +
+            lines.map((t, i) => A.text(x + w / 2, top + i * lh, t, { size: opts.size || 10.5, color: opts.textColor || K.text })).join('');
+    };
+    const arrowH = (x1, x2, y, color = K.wire) =>
+        A.line(x1, y, x2, y, { color, width: 1.8 }) + A.head(x2, y, x2 > x1 ? 1 : -1, 0, color, 8);
+    const fmt = (v, d = 2) => String(Number(v.toFixed(d)));
+
+    // Visual 1: STM32F4 (Cortex-M4) address map + base-plus-offset register block
+    const mapSvg = A.svg(290, 178, 'STM32F4 Cortex-M4 32-bit address map separating flash, SRAM, peripherals and core NVIC registers',
+        box(12, 12, 152, 32, ['0xE0000000  Core / NVIC'], { stroke: K.warn, size: 9.8 }),
+        box(12, 52, 152, 36, ['0x40000000  Peripherals', 'RCC, GPIOA, TIM2, DMA'], { stroke: K.ok, size: 9.5 }),
+        box(12, 96, 152, 30, ['0x20000000  SRAM (RAM)'], { stroke: K.wire, size: 9.8 }),
+        box(12, 134, 152, 30, ['0x08000000  STM32 Flash'], { stroke: K.soft, size: 9.8 }),
+        arrowH(164, 198, 70, K.ok),
+        A.text(181, 61, 'base', { size: 9, color: K.ok }),
+        box(198, 48, 82, 44, ['GPIOA', '0x40020000'], { stroke: K.ok, size: 9.6 })
+    );
+    const offSvg = A.svg(290, 178, 'Peripheral register block layout showing base address plus fixed 4-byte offsets for GPIOA',
+        A.text(145, 18, 'GPIOA register block (base 0x40020000)', { size: 10.4, color: K.text }),
+        box(18, 30, 254, 30, ['+0x00  MODER   (pin mode, 2 bits/pin)'], { stroke: K.wire, size: 9.8 }),
+        box(18, 66, 254, 30, ['+0x04  OTYPER  (push-pull / open-drain)'], { stroke: K.wire, size: 9.8 }),
+        box(18, 102, 254, 30, ['+0x14  ODR     (output data bits 15..0)'], { stroke: K.warn, size: 9.8 }),
+        box(18, 138, 254, 30, ['+0x18  BSRR    (atomic set / reset)'], { stroke: K.ok, size: 9.8 })
+    );
+    GridArt.panels('mcu-mmio-map', [
+        { title: 'STM32F4 (Cortex-M4) address space', text: 'GPIOA starts 0x20000 bytes above the start of the peripheral region.', svg: mapSvg },
+        { title: 'Base address plus register offset', text: 'Base address plus offset gives the address of a register. For ODR that is 0x40020000 + 0x14 = 0x40020014. The picture leaves out the registers from 0x08 to 0x10.', svg: offSvg }
+    ], { min: 290 });
+
+    // Visual 2: RMW race on ODR vs atomic single-store BSRR
+    const rmwSvg = A.svg(290, 184, 'Read-modify-write race where an interrupt updates bit 6 between load and store on ODR',
+        A.text(145, 15, 'Main: ODR |= 0x20 (bit 5), ISR sets bit 6 (0x40)', { size: 9.6, color: '#ff8086' }),
+        box(12, 26, 74, 36, ['1. Load', 'ODR=0x00'], { stroke: K.wire, size: 9.5 }),
+        arrowH(86, 106, 44, K.wire),
+        box(106, 26, 78, 36, ['2. OR b5', 'R0=0x20'], { stroke: K.wire, size: 9.5 }),
+        box(204, 26, 74, 36, ['4. Store', 'ODR=0x20'], { stroke: '#ff8086', size: 9.5 }),
+        box(98, 104, 100, 40, ['3. ISR runs', 'sets b6 → 0x40'], { stroke: K.warn, size: 9.6 }),
+        A.path('M132 62 V104', { color: K.warn, width: 1.5, dash: '3 2' }),
+        A.head(132, 104, 0, 1, K.warn, 7),
+        A.text(84, 86, 'ISR preempts', { size: 9, color: K.warn }),
+        A.path('M198 124 H241 V62', { color: '#ff8086', width: 1.5, dash: '3 2' }),
+        A.head(241, 62, 0, -1, '#ff8086', 7),
+        A.text(241, 138, 'ISR returns', { size: 9, color: '#ff8086' }),
+        A.text(145, 168, 'Final store writes stale 0x20, erasing bit 6', { size: 10, color: '#ff8086' })
+    );
+    const atmSvg = A.svg(290, 184, 'Single atomic store to BSRR sets bit 5 without reading ODR so ISR bit 6 survives',
+        A.text(145, 15, 'GPIOA_BSRR: bits 31..16 reset low, 15..0 set high', { size: 9.5, color: K.ok }),
+        box(16, 30, 104, 38, ['Main 1 store', 'BSRR = 0x20'], { stroke: K.ok, size: 9.8 }),
+        arrowH(120, 164, 49, K.ok),
+        box(164, 30, 110, 38, ['Hardware sets', 'bit 5 only'], { stroke: K.ok, size: 9.8 }),
+        box(16, 86, 104, 38, ['ISR 1 store', 'BSRR = 0x40'], { stroke: K.warn, size: 9.8 }),
+        arrowH(120, 164, 105, K.warn),
+        box(164, 86, 110, 38, ['Hardware sets', 'bit 6 only'], { stroke: K.warn, size: 9.8 }),
+        A.text(145, 146, 'Writing 0 bits does nothing (no ODR read)', { size: 9.6, color: K.soft }),
+        A.text(145, 168, 'Result: ODR = 0x60 in either order', { size: 10, color: K.ok })
+    );
+    GridArt.panels('mcu-rmw-bsrr', [
+        { title: 'Non-atomic RMW on ODR', text: 'Step 3 runs between step 2 and step 4, so the final store writes 0x20 instead of 0x60.', svg: rmwSvg },
+        { title: 'Atomic single-store BSRR', text: 'Main and the ISR each change only their own pin, so bit 5 and bit 6 are both 1 at the end.', svg: atmSvg }
+    ], { min: 290 });
+
+    // Visual 3: Cortex-M4 hardware stack frame & tail-chaining
+    const stkSvg = A.svg(290, 175, 'Cortex-M4 hardware exception stack frame pushing 8 core registers totaling 32 bytes',
+        A.text(145, 16, 'Hardware auto-push (32 bytes, 12 cyc)', { size: 10.4, color: K.wire }),
+        box(18, 28, 126, 30, ['xPSR, PC (high addr)'], { stroke: K.wire, size: 9.6 }),
+        box(18, 62, 126, 30, ['LR, R12'], { stroke: K.wire, size: 9.8 }),
+        box(18, 96, 126, 30, ['R3, R2'], { stroke: K.wire, size: 9.8 }),
+        box(18, 130, 126, 30, ['R1, R0  ← SP (low)'], { stroke: K.ok, size: 9.6 }),
+        box(162, 44, 112, 92, ['The hardware', 'saves these.', 'The handler is', 'a C function.'], { stroke: K.soft, size: 10 })
+    );
+    const tcSvg = A.svg(290, 175, 'Cortex-M4 tail-chaining switching directly from IRQ A to pending IRQ B in 6 cycles',
+        A.text(145, 16, 'Back-to-back IRQs: tail-chaining saves 18 cyc', { size: 9.8, color: K.ok }),
+        box(12, 38, 44, 36, ['Push', '12 cyc'], { stroke: K.warn, size: 9.2 }),
+        box(60, 38, 60, 36, ['IRQ A', 'body'], { stroke: K.wire, size: 9.8 }),
+        box(124, 38, 42, 36, ['Tail', '6 cyc'], { stroke: K.ok, size: 9.2 }),
+        box(170, 38, 60, 36, ['IRQ B', 'body'], { stroke: K.wire, size: 9.8 }),
+        box(234, 38, 44, 36, ['Pop', '12 cyc'], { stroke: K.warn, size: 9.2 }),
+        arrowH(26, 264, 92, K.soft),
+        A.text(145, 108, 'Time', { size: 9.5, color: K.soft }),
+        A.text(145, 132, 'Normal pop + push = 12 + 12 = 24 cyc', { size: 10, color: K.soft }),
+        A.text(145, 154, 'Tail-chain skips pop and push → 6 cyc', { size: 10, color: K.ok })
+    );
+    GridArt.panels('mcu-nvic-stack', [
+        { title: 'Hardware exception frame', text: 'The stack grows toward low addresses. After the push, SP holds the address of the saved R0.', svg: stkSvg },
+        { title: 'NVIC tail-chaining', text: 'Cyc means clock cycles. IRQ B is already waiting when the body of A ends.', svg: tcSvg }
+    ], { min: 290 });
+
+    // Interactive Lab 1: 32-bit GPIO mask & BSRR explorer
+    EngineeringLab('study-32-32', (pin, op, g) => {
+        const bitIdx = op === 3 ? pin + 16 : pin;
+        let word;
+        if (op === 0 || op === 2) word = (1 << pin) >>> 0;
+        else if (op === 1) word = (~(1 << pin)) >>> 0;
+        else word = (1 << (pin + 16)) >>> 0;
+        const hex = '0x' + word.toString(16).toUpperCase().padStart(8, '0');
+        let svg = '';
+        const drawStrip = (y, hiBit, title) => {
+            svg += g.text(10, y - 6, title, g.ink, 'start', 11);
+            for (let k = 0; k < 16; k++) {
+                const b = hiBit - k;
+                const cx = 14 + k * 21;
+                const val = (word >>> b) & 1;
+                const isTarget = b === bitIdx;
+                let fill = 'none', edge = g.grid, tc = g.ink;
+                if (isTarget) {
+                    fill = op === 1 ? '#5c2430' : g.gold;
+                    edge = op === 1 ? '#ff8086' : g.gold;
+                    tc = op === 1 ? '#ff8086' : '#081628';
+                } else if (val === 1) {
+                    fill = '#17405c';
+                    edge = g.blue;
+                }
+                const showIdx = k % 4 === 0 || k === 15 || isTarget;
+                svg += g.rect(cx, y, 19, 24, fill, edge)
+                    + g.text(cx + 9.5, y + 16, String(val), tc, 'middle', 11)
+                    + (showIdx ? g.text(cx + 9.5, y + 36, String(b), isTarget ? (op === 1 ? '#ff8086' : g.gold) : g.ink, 'middle', 9.5) : '');
+            }
+        };
+        drawStrip(26, 31, op < 2 ? 'Bits 31 to 16 (ODR reserved upper half)' : 'Bits 31 to 16 (BSRR reset half: pin + 16)');
+        drawStrip(106, 15, op < 2 ? 'Bits 15 to 0 (ODR output mask)' : 'Bits 15 to 0 (BSRR set half: pin n)');
+        const modeNote = op < 2 ? 'Mask for 3-step RMW on ODR' : 'Word for 1-store BSRR write';
+        svg += g.text(180, 178, hex + '  ·  ' + modeNote, op < 2 ? '#ff8086' : g.green, 'middle', 11);
+        const opNames = ['ODR |= ' + hex, 'ODR &= ' + hex, 'BSRR = ' + hex, 'BSRR = ' + hex];
+        const atomTxt = op < 2 ? 'Non-atomic RMW (needs lock if shared)' : 'Atomic 1-store write';
+        const modStr = 'MODER bits [' + (2 * pin + 1) + ':' + (2 * pin) + ']';
+        return [svg, 'Pin ' + pin + ' · ' + opNames[op] + ' (bit ' + bitIdx + ') · ' + atomTxt + ' · ' + modStr, [bitIdx, op < 2 ? 0 : 1]];
+    }, '32-bit GPIO bit mask and atomic BSRR explorer');
+
+    // Interactive Lab 2: Interrupt CPU load budget @ 80 MHz (fixed 0..60% axis + labelled starting trace)
+    EngineeringLab('study-32-32-isr', (firq, body, g) => {
+        const fcpu = 80e6, cyc = body + 24, refCyc = 124;
+        const loadAt = (f, c) => (f * 1e3 * c / fcpu) * 100;
+        const pct = loadAt(firq, cyc);
+        const tUs = (cyc / fcpu) * 1e6;
+        const yMax = 60;
+        const { X, Y, gridLines, curve } = g.axes(0, 100, 0, yMax, [0, 25, 50, 75, 100], [0, 30, 60], ['CPU load (%)', 'IRQ rate (kHz)']);
+        const dotCol = pct > 50 ? '#ff8086' : g.green;
+        const dotY = Y(Math.min(yMax, pct));
+        const svg = gridLines
+            + g.line(X(0), Y(50), X(100), Y(50), g.gold, 1.5, true)
+            + curve(f => Math.min(yMax, loadAt(f, refCyc)), g.ink, true)
+            + curve(f => Math.min(yMax, loadAt(f, cyc)), g.blue)
+            + g.dot(X(firq), dotY, 4.5, dotCol)
+            + g.text(X(4), Y(55), 'Gold dashed: 50% limit', g.gold, 'start', 10)
+            + g.text(X(4), Y(44), 'Blue: ' + body + ' cyc (dot ' + fmt(pct, 1) + '%)', g.blue, 'start', 10)
+            + g.text(X(4), Y(35), 'Gray dashed: start (100 cyc)', g.ink, 'start', 10);
+        const rem = Math.max(0, 100 - pct);
+        const status = pct >= 100 ? 'CPU saturated' : pct > 50 ? 'Over 50% limit (' + fmt(rem, 1) + '% left)' : fmt(rem, 1) + '% left for main';
+        return [svg, firq + ' kHz, ' + cyc + ' cyc/ISR (' + fmt(tUs, 2) + ' µs) · CPU load = ' + fmt(pct, 1) + '% · ' + status, [cyc, pct]];
+    }, 'Interrupt CPU utilization vs rate on 80 MHz Cortex-M4');
+
+    new ExerciseWidget('study-32-32-p1', {
+        id: 'study-32-32-p1',
+        question: 'On an STM32F4 microcontroller, which single bit number (0 to 31) in the 32-bit GPIOA_BSRR register must you set to 1 to reset pin PA9 low atomically?',
+        expected: 25,
+        tolerance: 0.001,
+        unit: 'bit',
+        hint: 'Reset bits occupy the upper half of BSRR at bit position n + 16.',
+        solution: 'For pin n = 9, the atomic reset bit in BSRR is n + 16 = 9 + 16 = 25 (mask 1U << 25 = 0x02000000).'
+    });
+
+    new ExerciseWidget('study-32-32-p2', {
+        id: 'study-32-32-p2',
+        question: 'A 64 MHz Cortex-M4 runs an interrupt at 25 kHz. Each call takes 24 hardware entry/exit cycles plus 136 cycles in the C body. What percentage of CPU time does this interrupt consume?',
+        expected: 6.25,
+        tolerance: 0.005,
+        unit: '%',
+        hint: 'Multiply total cycles per interrupt by the interrupt rate in Hz, then divide by 64 MHz and convert to percent.',
+        solution: 'Each interrupt uses 24 + 136 = 160 cycles. At 25,000 interrupts per second, that is 25,000 × 160 = 4,000,000 cycles per second, or 4,000,000 / 64,000,000 = 0.0625 = 6.25%.'
+    });
+
+    new ExerciseWidget('study-32-32-p3', {
+        id: 'study-32-32-p3',
+        question: 'Two Cortex-M4 interrupts run back to back on zero-wait-state memory with tail-chaining active: IRQ A has a 90-cycle body and pending IRQ B has a 70-cycle body. How many clock cycles pass from the start of the first entry to the end of the final return?',
+        expected: 190,
+        tolerance: 0.001,
+        unit: 'cycles',
+        hint: 'Sum the initial entry, IRQ A body, tail-chain jump, IRQ B body and final return.',
+        solution: 'Total cycles = 12 + 90 + 6 + 70 + 12 = 190 cycles. Without tail-chaining, popping and re-pushing would add 18 extra cycles (208 cycles total).'
+    });
+})();
+</script>

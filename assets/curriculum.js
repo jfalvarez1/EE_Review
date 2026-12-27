@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 33 Modules, 517 Lessons, in teaching order, except module 33, which comes first.
+ * 33 Modules, 527 Lessons, in teaching order, except module 33, which comes first.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -319,6 +319,18 @@ const CURRICULUM = {
                     title: 'Why does the loop stop short of the target?',
                     description: 'Find the error that a proportional loop leaves, remove it with an integral part and see what a derivative part costs',
                     topics: ['PID control', 'Steady-state error', 'Integral time', 'Derivative and noise']
+                },
+                {
+                    id: 16,
+                    title: 'State-space control: matrices, pole placement and observers',
+                    description: 'Describe a system with four matrices, check that you can steer and see every state, place the poles and estimate the states that you do not measure',
+                    topics: ['State-space matrices', 'Reachability and observability', 'Pole placement', 'Luenberger observer']
+                },
+                {
+                    id: 17,
+                    title: 'The Kalman filter: combining a model with a noisy sensor',
+                    description: 'Predict with a model, correct with a measurement, choose Q and R and find the gain that the filter settles to',
+                    topics: ['Process and sensor noise', 'Predict and update', 'Joseph form', 'Steady-state gain']
                 }
             ]
         },
@@ -2944,6 +2956,10 @@ const CURRICULUM = {
                 {id: 11, title: 'Stackups, Vias and Assembly Constraints', description: 'Carry return paths through layers and release a manufacturable layout', topics: ['Reference changes', 'Microvias and laser drilling', 'Stacked versus staggered', '0201 DFM']
                 },
                 {id: 12, title: 'PC, Server and Aerospace Power Implementation', description: 'Apply TLVR, multiphase modules, LDOs and power-domain load switches', topics: ['Phase transitions', 'Modular current sharing', 'Load-switch inrush', 'Application qualification']
+                },
+                {id: 13, title: 'From layout to assembled board: Gerber files, surface finishes and reflow', description: 'Send out complete manufacturing files, choose a surface finish and size the stencil openings', topics: ['Gerber X2 and drill files', 'Solder mask and finishes', 'Stencil area ratio', 'Thermal pads and reflow']
+                },
+                {id: 14, title: 'Testing and debugging a board: inspection, test points, JTAG and SWD', description: 'Find assembly faults with cameras, X-rays and probes, and reach the chips through a debug connector', topics: ['Optical and X-ray inspection', 'Flying probe and in-circuit test', 'JTAG boundary scan', 'SWD debug port']
                 }
             ]
         },
@@ -3300,6 +3316,42 @@ const CURRICULUM = {
                     title: 'Why does a counter lose counts when an interrupt writes to it too?',
                     description: 'Find how often a shared counter loses a count, and close the gap with a short critical section',
                     topics: ['Lost update', 'Torn read', 'volatile', 'Critical section', 'Mutex and deadlock']
+                },
+                {
+                    id: 29,
+                    title: 'Synthesizable Verilog: modules, assignments and latch traps',
+                    description: 'Write Verilog that behaves the same in simulation and in hardware, with the right assignment, enough bits and no accidental latch',
+                    topics: ['Modules and ports', 'Blocking vs nonblocking', 'Event queue', 'Latch inference', 'Bit-width truncation']
+                },
+                {
+                    id: 30,
+                    title: 'Finite-state machines and datapaths in Verilog',
+                    description: 'Split a design into a state machine and a datapath, keep glitches off its outputs and choose between binary and one-hot states',
+                    topics: ['Control and datapath', 'Two-always vs three-always FSM', 'Mealy vs Moore vs registered', 'State encodings', 'Named ports']
+                },
+                {
+                    id: 31,
+                    title: 'Self-checking testbenches and verification',
+                    description: 'Write a testbench that drives a design, checks every output by itself and counts the errors, and find how many random tests a rare bug needs',
+                    topics: ['Self-checking testbench', 'Clock and negedge drive', 'Case equality ===', 'Directed vs random tests', 'Assertions and coverage']
+                },
+                {
+                    id: 32,
+                    title: 'Bare-metal C: memory-mapped registers, bit masks and interrupts',
+                    description: 'Switch a pin by writing a register, keep an interrupt from undoing the change and work out how much CPU time interrupts take',
+                    topics: ['Memory-mapped I/O', 'volatile and stdint.h', 'Bit masks and BSRR', 'NVIC priority and tail-chaining']
+                },
+                {
+                    id: 33,
+                    title: 'Direct memory access (DMA): circular buffers, throughput and cache coherency',
+                    description: 'Let hardware copy samples while the CPU works, check that each half of the buffer is processed in time and keep the CPU cache from hiding new data',
+                    topics: ['DMA streams and BusMatrix', 'Circular ping-pong HT/TC', 'Processing deadline', 'D-cache clean and invalidate']
+                },
+                {
+                    id: 34,
+                    title: 'First RTOS steps: tasks, queues, mutexes and ISR handoff',
+                    description: 'Split firmware into tasks that wait without using the CPU, pass data from an interrupt to a task, share a bus safely and size each stack',
+                    topics: ['Task states and preemption', 'Queues and FromISR', 'Priority inheritance mutex', 'Task stack words and watermark']
                 }
             ]
         },
@@ -4413,7 +4465,8 @@ const Router = {
             fab.style.visibility = visible.size ? 'hidden' : '';
         });
         this.figureObserver = observer;
-        panels.forEach(panel => observer.observe(panel));
+        // A slider draws its chart again. The box around the chart stays, so watch that one.
+        panels.forEach(panel => observer.observe(panel.matches('.ga-scope') && panel.parentElement.closest('[id]') || panel));
     },
 
     updateNextFab(module, lesson) {

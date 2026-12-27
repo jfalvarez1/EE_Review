@@ -99,6 +99,12 @@ for (const [index,id] of ['ldo','buck','boost','fly'].entries()){
             assert.equal(run(),null);assert(!el(id+'-scope').innerHTML.includes('<svg'));e.value=orig;
         }
     }
+    // The fixed scale and Auto fit are two drawings. Look at each one by itself.
+    const clean=(html,what)=>{
+        const views=html.match(/<svg\b[\s\S]*?<\/svg>/g);
+        assert.equal(views.length,html.includes('class="ga-scope-near"')?2:1,what+' views');
+        for(const view of views)assert.deepStrictEqual(faults(view),[],what);
+    };
     for(const [e,key,...values] of controls)for(const v of values){
         e.value=v;
         e._listeners.get('input').forEach(fn=>fn());
@@ -106,7 +112,7 @@ for (const [index,id] of ['ldo','buck','boost','fly'].entries()){
         const model=run();
         if(key==='ldo-reject'){
             close(parseFloat(el('ldo-residual').textContent),Number((50/10**(Number(v)/20)).toPrecision(3)));
-            assert.deepStrictEqual(faults(el('ldo-psrr').innerHTML),[]);
+            clean(el('ldo-psrr').innerHTML,'ldo-psrr '+v);
         }
         if(index===0){
             const get=k=>Number(el('ldo-'+k).value);
@@ -123,7 +129,7 @@ for (const [index,id] of ['ldo','buck','boost','fly'].entries()){
         if(model){
             const out=el(id+'-scope').innerHTML;
             assert(out.includes('data-mark="output"') && !/undefined|NaN|Infinity/.test(out));
-            assert.deepStrictEqual(faults(out),[],key+' '+v);
+            clean(out,key+' '+v);
         }
     }
 }

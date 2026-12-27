@@ -1,0 +1,505 @@
+<div class="lesson-content" data-module="32" data-lesson="29">
+    <div class="card">
+        <h2>Synthesizable Verilog: modules, assignments and latch traps</h2>
+        <p><a href="#module-32/lesson-6">Lesson 32-6</a> introduced a three-line majority voter in Verilog. Real digital blocks hold hundreds of gates and flip-flops, and small coding mistakes can make a simulator disagree with the built hardware.</p>
+        <p>Unlike C or Python, Verilog describes hardware blocks that all run in parallel. Verilog is <strong>synthesizable</strong> if a synthesis tool can turn it into gates and flip-flops. Such code is usually written at the <strong>register-transfer level</strong> (RTL), which means that it describes the registers and the combinational logic between them.</p>
+        <p>An <code>always</code> block is a group of statements that runs again each time its trigger occurs. The trigger is written after <code>@</code>. With <code>@(*)</code> it is any change of an input, and with <code>@(posedge clk)</code> it is the rising clock edge. In a clocked block, <code>q &lt;= d</code> does not compare two values as in C. It stores <code>d</code> in <code>q</code> at the edge. The words <code>begin</code> and <code>end</code> do the job of the curly braces in C.</p>
+        <p>In the three diagrams below, FF is a flip-flop. MUX is a multiplexer, a switch that passes on one of its inputs. The expression <code>sel ? b : a</code> picks <code>b</code> when <code>sel = 1</code> and <code>a</code> when <code>sel = 0</code>.</p>
+        <div id="vrtl-hw-map"></div>
+    </div>
+
+    <div class="card">
+        <h3>Modules, ports, vectors and sized literals</h3>
+        <p>A Verilog <strong>module</strong> defines a hardware block with named input and output ports. Using Verilog-2001 port headers puts direction, type and bit width in one place.</p>
+        <p>Two signal types appear in Verilog-2001. A <code>wire</code> carries a continuously driven signal from an <code>assign</code> statement or a submodule output. Any signal that an <code>always</code> block assigns is declared <code>reg</code>, even when the block builds only gates and no flip-flop.</p>
+        <p>Declare multi-bit buses from most-significant bit to least-significant bit, such as <code>[7:0]</code> for an 8-bit word. Braces join signals by concatenation, as in <code>{hi, lo}</code>, and nested braces repeat bits, as in <code>{4{sign}}</code>. <code>`default_nettype none</code> at the top of a file makes an undeclared signal name a compile error. Without it, the tool silently creates a 1-bit wire. Input ports then need the word <code>wire</code>. Pair it with <code>`default_nettype wire</code> at the bottom of the file so later files keep the default.</p>
+        <p>Bitwise operators <code>&amp;</code>, <code>|</code>, XOR <code>^</code> and NOT <code>~</code> act bit by bit across a bus. Logical operators <code>&amp;&amp;</code>, <code>||</code> and <code>!</code> return one 1-bit truth value, and unary reduction operators <code>&amp;a</code>, <code>|a</code> and <code>^a</code> fold every bit of a bus into one bit.</p>
+        <p>Write explicit widths on constants using <code>&lt;width&gt;'&lt;radix&gt;&lt;value&gt;</code>, where radix is <code>b</code> for binary, <code>d</code> for decimal or <code>h</code> for hexadecimal. Adding <code>s</code> before the radix marks a signed two's-complement constant (<a href="#module-32/lesson-1">Lesson 32-1</a>). Unsized integers are at least 32 bits wide (32 bits in most tools), are illegal inside concatenations, and can cause lost bits or width warnings on narrower signals.</p>
+        <h4>Signed and unsigned signals</h4>
+        <p>Declare a signed signal with <code>reg signed [7:0]</code>, or convert one with <code>$signed()</code>. Do not mix signed and unsigned signals in one expression. One unsigned operand makes Verilog treat the whole expression as unsigned, so a signed 4-bit −1 then has the value 15. A slice such as <code>a[3:0]</code> and a concatenation are always unsigned, even when they come from a signed signal.</p>
+        <p>To shift a signed number to the right and keep its sign, use <code>&gt;&gt;&gt;</code> on a signed operand. The shift count on the right does not take part in the rule above. Verilog always reads it as unsigned.</p>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr><th>Part</th><th>Verilog-2001</th><th>SystemVerilog</th><th>Hardware</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td>Signal type</td><td><code>wire</code> / <code>reg</code></td><td><code>logic</code></td><td>Gates, latch or flip-flop from context</td></tr>
+                    <tr><td>Gates only</td><td><code>always @(*)</code></td><td><code>always_comb</code></td><td>Gates and MUX</td></tr>
+                    <tr><td>Clocked</td><td><code>always @(posedge clk)</code></td><td><code>always_ff @(posedge clk)</code></td><td>Flip-flops</td></tr>
+                    <tr><td>Hex value</td><td><code>8'hA5</code></td><td><code>8'hA5</code></td><td>Fixed 8-bit constant 10100101</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <p>This lesson and the next two use Verilog-2001 syntax, which SystemVerilog tools also read. SystemVerilog (the third column above) is stricter. A <code>logic</code> variable can have only one continuous driver, so <code>wire</code> remains for bidirectional <code>inout</code> ports and nets with several drivers. In an <code>always_comb</code> block, many tools warn if the code would build a latch.</p>
+    </div>
+
+    <div class="card">
+        <h3>Blocking and nonblocking assignments</h3>
+        <p>Verilog provides two procedural assignment operators. A <strong>blocking assignment</strong> uses <code>=</code> and updates its left-hand side (LHS) before the next line runs. A <strong>nonblocking assignment</strong> (NBA) uses <code>&lt;=</code>. It evaluates every right-hand side (RHS) first, then updates all left-hand sides together later in the same simulation time step.</p>
+        <p>A simulator cannot do everything at once. At each time step it lets time stand still and works through lists of jobs, called queues, in a fixed order. The Verilog standard IEEE 1364 calls this the <strong>stratified event queue</strong>. The active queue comes first. It runs every <code>=</code> and <code>assign</code>, reads the right-hand sides of <code>&lt;=</code> and prints with <code>$display</code>. The standard does not fix the order of separate <code>always</code> blocks within this queue.</p>
+        <p>Later the nonblocking update queue writes all left-hand sides of <code>&lt;=</code>. If this changes an input of other logic, the active queue runs again. When nothing is left to do, the monitor queue prints the settled values with <code>$strobe</code>. The inactive queue in between is only for <code>#0</code> delays, which you should avoid.</p>
+        <div id="vrtl-queue-pipe"></div>
+        <p>Four assignment rules prevent simulation-to-hardware mismatches:</p>
+        <ul>
+            <li>Use blocking <code>=</code> inside combinational <code>always @(*)</code> blocks so intermediate values flow top to bottom in one pass.</li>
+            <li>Use nonblocking <code>&lt;=</code> inside sequential <code>always @(posedge clk)</code> blocks (except local <code>for</code>-loop index updates) so every flip-flop samples old values simultaneously.</li>
+            <li>Never mix <code>=</code> and <code>&lt;=</code> on driven signals inside the same <code>always</code> block.</li>
+            <li>Never drive the same signal from two different <code>always</code> blocks.</li>
+        </ul>
+        <pre class="code-block"><code><span class="cmt">// Wrong: blocking (=) leaves only 1 FF</span>
+always @(posedge clk) begin
+  q1 = d;
+  q2 = q1;
+  q3 = q2;
+end
+
+<span class="cmt">// Right: nonblocking (&lt;=) builds 3 FFs</span>
+always @(posedge clk) begin
+  q1 &lt;= d;
+  q2 &lt;= q1;
+  q3 &lt;= q2;
+end</code></pre>
+        <h4>Interactive: blocking vs nonblocking pipeline</h4>
+        <section class="response-lab" data-clear-navigation aria-label="Compare blocking and nonblocking assignments in a three-stage shift register">
+            <div class="lab-header"><span>Calculated simulation trace · Three-stage shift register over 8 rising clock edges (initial q1 = q2 = q3 = 0)</span><button type="button" id="study-32-29-reset">Reset</button></div>
+            <p>A six-bit word feeds input <code>d</code> most-significant bit first on edges 1 to 6, followed by two zeros on edges 7 and 8. Compare the selected assignment style against the true three-register pipeline. A gold border marks every edge where simulated <code>q3</code> disagrees with a three-stage shift register. A wrong 1 in <code>q3</code> is also red.</p>
+            <div class="lab-drawing" id="study-32-29-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-32-29-a">Six-bit word</label><output class="range-value" id="study-32-29-a-val" for="study-32-29-a">45</output>
+                    <input type="range" id="study-32-29-a" min="0" max="63" step="1" value="45"></div>
+                <div><label for="study-32-29-b">Mode (0=block, 1=NBA)</label><output class="range-value" id="study-32-29-b-val" for="study-32-29-b">0</output>
+                    <input type="range" id="study-32-29-b" min="0" max="1" step="1" value="0"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-32-29-result">Word 101101 · Blocking =: 1 FF, collapses pipeline · q3 mismatches 4 of 8 edges: 1, 4, 5, 8</p>
+            <p>Before changing Mode from 0 to 1, trace which rising edge first brings the leading 1 of word 45 (binary 101101) to <code>q3</code> in a true three-stage pipeline. Then switch to Mode 1 to check.</p>
+            <details><summary>Check your prediction</summary><p>With nonblocking <code>&lt;=</code>, edge 1 loads 1 into <code>q1</code>, edge 2 shifts it into <code>q2</code>, and edge 3 shifts it into <code>q3</code>. Blocking <code>=</code> pushes that 1 straight through to <code>q3</code> on edge 1, producing 4 wrong edges out of 8.</p></details>
+        </section>
+        <div class="checkpoint" data-kind="predict" data-answer="a">
+            <p class="cp-q">Two separate clocked blocks run on <code>posedge clk</code>: block A writes <code>q1 = d;</code> and block B writes <code>q2 = q1;</code> using blocking assignments. What happens in simulation?</p>
+            <ol class="cp-options">
+                <li data-k="a">A race condition occurs because the simulator may run block A or block B first on the clock edge.
+                    <div class="cp-why">IEEE 1364 allows active blocks triggered at the same time to run in any order. Running A first copies new d into q2 immediately, while running B first captures old q1.</div></li>
+                <li data-k="b">Block A always runs before block B because it appears earlier in the Verilog source file.
+                    <div class="cp-why">Source order holds only inside one begin-end block. Across separate always blocks, execution order on the same clock edge is undefined.</div></li>
+                <li data-k="c">The simulator reports an error because Verilog does not let a second always block read q1.
+                    <div class="cp-why">Reading one register in another always block is normal hardware wiring. Synthesis often builds two flip-flops, so the hardware can behave differently from a simulation with this race.</div></li>
+            </ol>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Unintended latches, resets and bit-width traps</h3>
+        <p>Inside a combinational <code>always @(*)</code> block, every output must receive a value along every path. An <code>if</code> without <code>else</code> leaves a path without a value. So does a <code>case</code> if a binary pattern is missing. It works like <code>switch</code> in C, but it needs no <code>break</code>. Without a default assignment before it, synthesis then inserts a level-sensitive <strong>transparent latch</strong> (<a href="#module-32/lesson-5">Lesson 32-5</a>).</p>
+        <p>While enabled, a latch passes input glitches to the output without waiting for a clock edge, which breaks edge-to-edge timing checks. Even when all binary <code>case</code> items are listed, include <code>default</code> so simulation matches synthesis on unknown <code>x</code> or undriven <code>z</code> bits.</p>
+        <div id="vrtl-latch-trap"></div>
+        <p>Prevent latches by assigning a default value, such as 0, to every combinational output at the top of <code>always @(*)</code> before any <code>if</code> or <code>case</code>. In a state machine (<a href="#module-32/lesson-7">Lesson 32-7</a>), the default for <code>next_state</code> is the present <code>state</code>, which comes from a flip-flop. Never write <code>y = y</code> as the default, because it keeps the old value and builds the latch again. An <code>always @(*)</code> block that reads no signal may never run in simulation, so use <code>assign</code> for a constant.</p>
+        <p>Keep one reset style per clocked module so reset release stays uniform. Synchronous reset checks <code>rst</code> inside <code>always @(posedge clk)</code>. Asynchronous active-low reset adds <code>or negedge rst_n</code> (falling edge) to the <code>@(...)</code> trigger list, called the <strong>sensitivity list</strong>, and checks <code>if (!rst_n)</code> first. On real hardware, synchronize the release of an asynchronous reset to the clock to prevent metastability.</p>
+        <pre class="code-block"><code><span class="cmt">// Flip-flop with asynchronous reset</span>
+always @(posedge clk or negedge rst_n) begin
+  if (!rst_n) q &lt;= 1'b0;
+  else        q &lt;= d;
+end</code></pre>
+        <h4>Silent bit-width truncation</h4>
+        <p>Adding two w-bit unsigned numbers can reach 2<sup>w+1</sup> − 2, which requires w + 1 bits to hold the carry (<a href="#module-32/lesson-3">Lesson 32-3</a>). Assigning <code>a + b</code> into a w-bit target drops bit w without a compiler error, wrapping the sum modulo 2<sup>w</sup>. Zero-extending both operands with <code>{1'b0, a} + {1'b0, b}</code> preserves the carry bit. A target of w + 1 bits, or <code>{co, sum} = a + b</code>, keeps it as well.</p>
+        <p>Verilog does the addition in the width of the widest operand or of the target, whichever is larger. If <code>a</code>, <code>b</code> and <code>y</code> all have 4 bits, <code>y = (a + b) &gt;&gt; 1</code> loses the carry before the shift. For 11 and 9 it gives 2. The form <code>({1'b0, a} + {1'b0, b}) &gt;&gt; 1</code> gives 10.</p>
+        <h4>Interactive: four-bit carry truncation</h4>
+        <section class="response-lab" data-clear-navigation aria-label="Compare four-bit truncated addition against five-bit carry-preserving addition">
+            <div class="lab-header"><span>Calculated hardware bit map · Unsigned 4-bit operands A and B</span><button type="button" id="study-32-29-w-reset">Reset</button></div>
+            <p>Each box shows one bit from bit 4 down to bit 0. Empty boxes are 0 and filled boxes are 1. Blue is an input, green is a valid sum and gold is bit 4. If the 4-bit sum wraps, it turns red and bit 4 is marked <code>drop</code>.</p>
+            <div class="lab-drawing" id="study-32-29-w-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-32-29-w-a">Operand A</label><output class="range-value" id="study-32-29-w-a-val" for="study-32-29-w-a">11</output>
+                    <input type="range" id="study-32-29-w-a" min="0" max="15" step="1" value="11"></div>
+                <div><label for="study-32-29-w-b">Operand B</label><output class="range-value" id="study-32-29-w-b-val" for="study-32-29-w-b">9</output>
+                    <input type="range" id="study-32-29-w-b" min="0" max="15" step="1" value="9"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-32-29-w-result">11 + 9 = 20 (5'b10100) · 4-bit sum = 4, 4'b0100 · Carry dropped</p>
+            <p>Predict the exact 5-bit sum and wrapped 4-bit value for A = 15, B = 15 and for A = 7, B = 8, then check both pairs with the sliders.</p>
+            <details><summary>Check your prediction</summary><p>At 15 + 15 = 30, binary 11110, dropping bit 4 leaves 14, binary 1110. At 7 + 8 = 15, binary 01111, bit 4 is 0 so both widths match at 15 with no overflow.</p></details>
+        </section>
+    </div>
+
+    <div class="card">
+        <h3>Worked design: parameterized 8-bit saturating accumulator</h3>
+        <p>Build an unsigned accumulator of configurable width <code>WIDTH</code> (default 8 bits, range 0 to 255) with synchronous reset <code>rst</code> and clock enable <code>en</code>. When an enabled addition would exceed 255, hold <code>acc</code> at 255 and set <code>sat</code> to 1 instead of wrapping modulo 256. A cycle without overflow clears <code>sat</code> again. Two overflows in a row keep it at 1, as in cycles 5 and 6 of the table.</p>
+        <ol>
+            <li>Declare <code>parameter WIDTH = 8</code> in the <code>#( )</code> list after the module name. Another module can then choose a different width. Extend both operands to <code>WIDTH + 1</code> bits so bit <code>WIDTH</code> captures unsigned carry-out. The expression <code>sum_ext[WIDTH-1:0]</code> slices the low <code>WIDTH</code> bits.</li>
+            <li>Compute combinational <code>next_acc</code> and <code>next_sat</code> in one <code>always @(*)</code> block using blocking assignments and default values at the top so no latch is inferred.</li>
+            <li>Store <code>acc</code> and <code>sat</code> in a clocked <code>always @(posedge clk)</code> block using nonblocking assignments.</li>
+        </ol>
+        <pre class="code-block"><code>`default_nettype none
+module sat_accum #(
+  parameter WIDTH = 8
+) (
+  input  wire             clk,
+  input  wire             rst,
+  input  wire             en,
+  input  wire [WIDTH-1:0] din,
+  output reg  [WIDTH-1:0] acc,
+  output reg              sat
+);
+  reg [WIDTH:0]   sum_ext;
+  reg [WIDTH-1:0] next_acc;
+  reg             next_sat;
+
+  always @(*) begin
+    sum_ext  = {1'b0, acc} + {1'b0, din};
+    next_acc = acc;
+    next_sat = 1'b0;
+    if (en) begin
+      if (sum_ext[WIDTH]) begin
+        next_acc = {WIDTH{1'b1}};
+        next_sat = 1'b1;
+      end else begin
+        next_acc = sum_ext[WIDTH-1:0];
+      end
+    end
+  end
+
+  always @(posedge clk) begin
+    if (rst) begin
+      acc &lt;= {WIDTH{1'b0}};
+      sat &lt;= 1'b0;
+    end else begin
+      acc &lt;= next_acc;
+      sat &lt;= next_sat;
+    end
+  end
+endmodule
+`default_nettype wire</code></pre>
+        <p>Check the design cycle by cycle for <code>WIDTH = 8</code>. Before the Cycle 1 reset edge, <code>acc</code> is uninitialized (<code>x</code>), so <code>sum_ext</code> is <code>x</code> as well. The reset branch does not use it. On Cycle 5, <code>sum_ext</code> reaches 300 (0x12C, bit 8 high), so <code>acc</code> clamps to 255, or 0xFF, and <code>sat</code> rises to 1.</p>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr><th>Cycle</th><th>rst / en</th><th>din</th><th>sum_ext before edge (9-bit)</th><th>acc after edge</th><th>sat</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td>1</td><td>1 / 0</td><td>0</td><td>x (ignored by rst)</td><td>0 (0x00)</td><td>0</td></tr>
+                    <tr><td>2</td><td>0 / 1</td><td>120</td><td>120 (0x078)</td><td>120 (0x78)</td><td>0</td></tr>
+                    <tr><td>3</td><td>0 / 0</td><td>90</td><td>210 (ignored)</td><td>120 (0x78)</td><td>0</td></tr>
+                    <tr><td>4</td><td>0 / 1</td><td>100</td><td>220 (0x0DC)</td><td>220 (0xDC)</td><td>0</td></tr>
+                    <tr><td>5</td><td>0 / 1</td><td>80</td><td>300 (0x12C)</td><td>255 (0xFF)</td><td>1</td></tr>
+                    <tr><td>6</td><td>0 / 1</td><td>10</td><td>265 (0x109)</td><td>255 (0xFF)</td><td>1</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>A memory with 256 bytes</h3>
+        <p>A <strong>RAM</strong> holds many words, each at its own address. In Verilog it is an array of registers. In the line <code>reg [7:0] mem [0:255]</code>, the first range gives the bits of one word, and the second one gives the addresses:</p>
+        <pre class="code-block"><code>module ram256 (
+  input  wire       clk,
+  input  wire       we,
+  input  wire [7:0] addr,
+  input  wire [7:0] din,
+  output reg  [7:0] dout
+);
+  reg [7:0] mem [0:255];
+
+  always @(posedge clk) begin
+    if (we) mem[addr] &lt;= din;
+    dout &lt;= mem[addr];
+  end
+endmodule</code></pre>
+        <div id="vrtl-ram"></div>
+        <p>The word appears at <code>dout</code> after the next rising edge. An FPGA has ready-made memories, called <strong>block RAM</strong>, that can be read only in this clocked way. If you write <code>assign dout = mem[addr];</code> instead, the tool has to build the memory from lookup tables or flip-flops.</p>
+        <p>In the table, <code>we</code> (write enable) is 1 on edges 1 and 3. Both nonblocking assignments read the old values, so <code>dout</code> still gets the old word on the edge that writes the new one:</p>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr><th>Edge</th><th>we</th><th>addr</th><th>din</th><th>mem[5] after</th><th>dout after</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td>1</td><td>1</td><td>5</td><td>42</td><td>42</td><td>x</td></tr>
+                    <tr><td>2</td><td>0</td><td>5</td><td>0</td><td>42</td><td>42</td></tr>
+                    <tr><td>3</td><td>1</td><td>5</td><td>17</td><td>17</td><td>42</td></tr>
+                    <tr><td>4</td><td>0</td><td>5</td><td>0</td><td>17</td><td>17</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <p>Nothing was written to address 5 before edge 1, so the first read gives <code>x</code>. To start with known contents, load a file of hexadecimal numbers with <code>initial $readmemh("data.hex", mem);</code>.</p>
+    </div>
+
+    <div class="card">
+        <h3>Practice</h3>
+        <div id="study-32-29-p1"></div>
+        <div id="study-32-29-p2"></div>
+        <div id="study-32-29-p3"></div>
+    </div>
+
+    <div class="card">
+        <h3>Further study</h3>
+        <p>Next, organize complex controllers and data paths in <a href="#module-32/lesson-30">Lesson 32-30</a>, then verify them with automated testbenches in <a href="#module-32/lesson-31">Lesson 32-31</a>. Review lookup tables in <a href="#module-32/lesson-6">Lesson 32-6</a>, flip-flops and latches in <a href="#module-32/lesson-5">Lesson 32-5</a>, and overflow flags in <a href="#module-32/lesson-3">Lesson 32-3</a>.</p>
+        <p>Sources: <a href="https://web.mit.edu/6.111/www/f2017/handouts/L03.pdf" target="_blank" rel="noopener">MIT 6.111 Lecture 3, Intro to Verilog (pp. 4 to 12)</a>, <a href="https://courses.cs.washington.edu/courses/cse369/26sp/verilog/Verilog_Tutorial.pdf" target="_blank" rel="noopener">S. Hauck et al., UW CSE 369 SystemVerilog Tutorial (pp. 2 to 12)</a>, <a href="https://github.com/lowRISC/style-guides/blob/master/VerilogCodingStyle.md" target="_blank" rel="noopener">lowRISC Verilog Coding Style Guide (Signal Widths, Blocking/Non-blocking, Latches)</a>, and Clifford E. Cummings, <em>Nonblocking Assignments in Verilog Synthesis, Coding Styles That Kill!</em> (SNUG San Jose 2000, Sections 1 to 15). The memory follows the <a href="https://yosyshq.readthedocs.io/projects/yosys/en/latest/using_yosys/synthesis/memory.html" target="_blank" rel="noopener">Yosys documentation on memory mapping</a>.</p>
+    </div>
+</div>
+
+<script>
+(function(){
+    const A = GridArt, K = A.INK;
+    const box = (x, y, w, h, lines, opts = {}) => {
+        const stroke = opts.stroke || K.wire, fill = opts.fill || K.fill;
+        const lh = 13, top = y + h / 2 - ((lines.length - 1) * lh) / 2 + 4;
+        return A.rect(x, y, w, h, { color: stroke, fill, width: 1.8, r: 4 }) +
+            lines.map((t, i) => A.text(x + w / 2, top + i * lh, t, { size: opts.size || 11, color: opts.textColor || K.text })).join('');
+    };
+    const arrowH = (x1, x2, y, color = K.wire) =>
+        A.line(x1, y, x2, y, { color, width: 1.8 }) + A.head(x2, y, x2 > x1 ? 1 : -1, 0, color, 8);
+    const arrowV = (x, y1, y2, color = K.wire) =>
+        A.line(x, y1, x, y2, { color, width: 1.8 }) + A.head(x, y2, 0, y2 > y1 ? 1 : -1, color, 8);
+
+    // Visual 1: Three RTL constructs -> exact hardware built
+    const pAssign = A.svg(270, 145, 'Continuous assign statement synthesizing directly into combinational gates',
+        A.text(135, 16, 'assign y = a & b', { size: 12, color: K.wire }),
+        A.text(28, 60, 'a', { size: 12, color: K.text }),
+        A.text(28, 98, 'b', { size: 12, color: K.text }),
+        arrowH(40, 88, 56), arrowH(40, 88, 94),
+        box(88, 42, 84, 66, ['AND', 'gate'], { stroke: K.wire }),
+        arrowH(172, 224, 75),
+        A.text(242, 79, 'y', { size: 12, color: K.ok }),
+        A.text(135, 134, 'No clock, no storage', { size: 10.5, color: K.soft })
+    );
+    const pComb = A.svg(270, 145, 'Complete always star block synthesizing into a 2-to-1 multiplexer',
+        A.text(135, 16, 'always @(*) y = sel ? b : a', { size: 11.5, color: K.wire }),
+        A.text(24, 54, 'a', { size: 12, color: K.text }),
+        A.text(24, 88, 'b', { size: 12, color: K.text }),
+        arrowH(36, 88, 50), arrowH(36, 88, 84),
+        box(88, 36, 84, 62, ['2:1', 'MUX'], { stroke: K.ok }),
+        A.text(97, 54, '0', { size: 10, color: K.soft }),
+        A.text(97, 88, '1', { size: 10, color: K.soft }),
+        arrowV(130, 120, 98, K.warn),
+        A.text(154, 118, 'sel', { size: 11, color: K.warn }),
+        arrowH(172, 224, 67),
+        A.text(242, 71, 'y', { size: 12, color: K.ok }),
+        A.text(135, 138, 'reg target, still pure gates', { size: 10.5, color: K.soft })
+    );
+    const pFF = A.svg(270, 145, 'Clocked always posedge clk block synthesizing into a D flip-flop',
+        A.text(135, 16, 'always @(posedge clk) q <= d', { size: 11.5, color: K.wire }),
+        A.text(24, 60, 'd', { size: 12, color: K.text }),
+        arrowH(36, 88, 56),
+        box(88, 38, 84, 68, ['FF'], { stroke: K.warn }),
+        A.text(99, 60, 'D', { size: 11, color: K.text }),
+        A.text(161, 60, 'Q', { size: 11, color: K.ok }),
+        A.path('M88 86 L97 92 L88 98', { color: K.warn, width: 1.5 }),
+        A.text(20, 96, 'clk', { size: 11, color: K.warn }),
+        arrowH(36, 88, 92, K.warn),
+        arrowH(172, 224, 56),
+        A.text(242, 60, 'q', { size: 12, color: K.ok }),
+        A.text(135, 134, 'Updates only on rising clk', { size: 10.5, color: K.soft })
+    );
+    GridArt.panels('vrtl-hw-map', [
+        { title: '1. Continuous assign', text: 'The gates update y whenever a or b changes.', svg: pAssign },
+        { title: '2. Combinational always @(*)', text: 'Builds multiplexers and gates when every branch assigns an output.', svg: pComb },
+        { title: '3. Clocked always @(posedge clk)', text: 'Infers edge-triggered flip-flops that hold state between clock edges.', svg: pFF }
+    ], { min: 255 });
+
+    // Visual 2: Event queue (4 IEEE 1364 queues + feedback loop) + 3-stage pipeline
+    const qSvg = A.svg(290, 226, 'IEEE 1364 stratified event queue with active, inactive, nonblocking update feedback loop, and monitor queues',
+        A.text(145, 15, 'One simulation time step (IEEE 1364)', { size: 11, color: K.soft }),
+        box(16, 26, 212, 38, ['1. Active: run =, read RHS, $display'], { stroke: K.wire, size: 9.8 }),
+        arrowV(122, 64, 78, K.wire),
+        box(16, 78, 212, 28, ['2. Inactive: #0 delays (avoid)'], { stroke: K.soft, size: 9.8 }),
+        arrowV(122, 106, 120, K.soft),
+        box(16, 120, 212, 36, ['3. Update: write LHS of every <='], { stroke: K.ok, size: 9.8 }),
+        // Feedback loop from NBA update back to Active
+        A.path('M228 138 H248 V45 H228', { color: K.ok, width: 1.5 }),
+        A.head(228, 45, -1, 0, K.ok, 7),
+        A.text(269, 96, 'loop', { size: 9.5, color: K.ok }),
+        arrowV(122, 156, 174, K.warn),
+        box(16, 174, 212, 36, ['4. Monitor: $strobe prints settled'], { stroke: K.warn, size: 9.8 })
+    );
+    const pipeSvg = A.svg(290, 226, 'Blocking collapses three sequential assignments into one flip-flop while nonblocking builds three flip-flops',
+        A.text(145, 22, 'Blocking (=) collapses to 1 flip-flop:', { size: 11, color: '#ff8086' }),
+        A.text(22, 62, 'd', { size: 11.5, color: K.text }),
+        arrowH(34, 92, 58, '#ff8086'),
+        box(92, 38, 80, 42, ['1 FF', 'q1=q2=q3'], { stroke: '#ff8086', size: 10.5 }),
+        arrowH(172, 240, 58, '#ff8086'),
+        A.text(260, 62, 'q3', { size: 11.5, color: '#ff8086' }),
+        A.line(18, 102, 272, 102, { color: K.faint, width: 1, dash: '4 4' }),
+        A.text(145, 124, 'Nonblocking (<=) builds 3 flip-flops:', { size: 11, color: K.ok }),
+        A.text(16, 164, 'd', { size: 11.5, color: K.text }),
+        arrowH(26, 48, 160, K.ok),
+        box(48, 140, 48, 42, ['FF1', 'q1'], { stroke: K.ok, size: 10.5 }),
+        arrowH(96, 122, 160, K.ok),
+        box(122, 140, 48, 42, ['FF2', 'q2'], { stroke: K.ok, size: 10.5 }),
+        arrowH(170, 196, 160, K.ok),
+        box(196, 140, 48, 42, ['FF3', 'q3'], { stroke: K.ok, size: 10.5 }),
+        arrowH(244, 266, 160, K.ok),
+        A.text(277, 164, 'q3', { size: 11.5, color: K.ok }),
+        A.text(145, 206, 'All three share one rising clk edge', { size: 10.5, color: K.soft })
+    );
+    GridArt.panels('vrtl-queue-pipe', [
+        { title: 'Stratified event queue', text: 'Read from top to bottom. The green loop goes back to step 1 as often as needed, and step 4 comes after the last loop.', svg: qSvg },
+        { title: 'Synthesized pipeline hardware', text: 'Top: q1, q2 and q3 are three names for one flip-flop. Bottom: a bit moves one flip-flop to the right at each edge.', svg: pipeSvg }
+    ], { min: 295 });
+
+    // Visual 3: Accidental latch vs complete combinational default
+    const latchBad = A.svg(280, 155, 'Incomplete if statement inside always star infers a transparent D latch',
+        A.text(140, 18, 'if (en) y = d  (no else)', { size: 11.5, color: '#ff8086' }),
+        A.text(24, 62, 'd', { size: 12, color: K.text }),
+        arrowH(36, 86, 58),
+        box(86, 40, 96, 68, ['D-Latch', 'holds old y'], { stroke: '#ff8086', size: 11 }),
+        A.text(20, 96, 'en', { size: 11.5, color: K.warn }),
+        arrowH(36, 86, 92, K.warn),
+        arrowH(182, 234, 64, '#ff8086'),
+        A.text(252, 68, 'y', { size: 12, color: '#ff8086' }),
+        A.text(140, 138, 'Passes glitches while en = 1', { size: 10.5, color: K.soft })
+    );
+    const latchGood = A.svg(280, 155, 'Default assignment before if builds pure combinational logic with no latch',
+        A.text(140, 18, 'default y = 0, then if (en) y = d', { size: 11, color: K.ok }),
+        A.text(24, 60, 'd', { size: 12, color: K.text }),
+        A.text(24, 94, '0', { size: 12, color: K.soft }),
+        arrowH(36, 86, 56), arrowH(36, 86, 90),
+        box(86, 38, 96, 66, ['2:1 MUX', 'no storage'], { stroke: K.ok, size: 11 }),
+        A.text(95, 60, '1', { size: 10, color: K.soft }),
+        A.text(95, 94, '0', { size: 10, color: K.soft }),
+        arrowV(134, 126, 104, K.warn),
+        A.text(158, 123, 'en', { size: 11, color: K.warn }),
+        arrowH(182, 234, 71, K.ok),
+        A.text(252, 75, 'y', { size: 12, color: K.ok }),
+        A.text(140, 146, 'Every path assigns y', { size: 10.5, color: K.soft })
+    );
+    GridArt.panels('vrtl-latch-trap', [
+        { title: 'Incomplete branch: inferred latch', text: 'Omitting else forces synthesis to add a latch that holds y while en is low.', svg: latchBad },
+        { title: 'Default at top: pure mux', text: 'A default y = 0 turns the branch into a 2:1 mux with no storage.', svg: latchGood }
+    ], { min: 280 });
+
+    // The RAM at edge 3 of the table: the old word goes to dout while the new one goes into the array.
+    const row = (y, address, word, color) => A.text(118, y + 4, address, { size: 11, color: K.soft }) + A.rect(136, y - 10, 56, 20, { color: color || K.faint, width: 1.4, r: 2 }) + A.text(164, y + 4, word, { size: 11, color: color || K.soft });
+    document.getElementById('vrtl-ram').innerHTML = A.svg(340, 212, 'Rising edge 3 of the table. The new word 17 from din goes into address 5, and the old word 42 goes to the output register dout',
+        A.text(164, 18, 'mem, 256 words', { size: 11.5 }),
+        A.rect(98, 28, 106, 128, { color: K.wire, fill: K.fill, width: 1.8, r: 4 }),
+        row(46, '0', 'x'), row(70, '…', '…'), row(94, '5', '42', K.ok), row(118, '…', '…'), row(142, '255', 'x'),
+        A.text(38, 50, 'we = 1', { size: 11, color: K.warn }), arrowH(64, 98, 46, K.warn),
+        A.text(34, 98, 'addr = 5', { size: 11 }), arrowH(64, 98, 94),
+        A.text(34, 146, 'din = 17', { size: 11 }), arrowH(64, 98, 142),
+        arrowH(204, 236, 94, K.ok), A.text(220, 86, '42', { size: 11, color: K.ok }),
+        box(236, 72, 50, 44, ['8 FFs'], { stroke: K.warn }),
+        arrowH(286, 314, 94, K.ok), A.text(306, 84, 'dout', { size: 11, color: K.ok }),
+        A.line(151, 184, 261, 184, { color: K.warn, width: 1.6 }), arrowV(151, 184, 156, K.warn), arrowV(261, 184, 116, K.warn),
+        A.text(206, 202, 'clk, rising edge 3', { size: 11, color: K.warn })
+    );
+
+    // Interactive Lab 1: Blocking (=) vs Nonblocking (<=) 3-stage shift register
+    EngineeringLab('study-32-29', (word, mode, g) => {
+        const bits = [];
+        for (let i = 5; i >= 0; i--) bits.push((word >> i) & 1);
+        bits.push(0, 0);
+        const q1 = [], q2 = [], q3 = [], ref3 = [];
+        let r1 = 0, r2 = 0, r3 = 0, t1 = 0, t2 = 0, t3 = 0;
+        const bad = [];
+        for (let i = 0; i < 8; i++) {
+            const d = bits[i];
+            const nt1 = d, nt2 = t1, nt3 = t2;
+            t1 = nt1; t2 = nt2; t3 = nt3;
+            ref3.push(t3);
+            if (mode === 0) {
+                r1 = d; r2 = r1; r3 = r2;
+            } else {
+                const n1 = d, n2 = r1, n3 = r2;
+                r1 = n1; r2 = n2; r3 = n3;
+            }
+            q1.push(r1); q2.push(r2); q3.push(r3);
+            if (r3 !== t3) bad.push(i + 1);
+        }
+        let svg = '';
+        const x0 = 56, dx = 34;
+        const rows = [
+            ['Edge', null, g.ink],
+            ['d', bits, g.ink],
+            ['q1', q1, g.blue],
+            ['q2', q2, g.blue],
+            ['q3', q3, mode === 1 ? g.green : '#ff8086']
+        ];
+        rows.forEach((r, ri) => {
+            const y = 24 + ri * 34;
+            svg += g.text(10, y + 4, r[0], r[2], 'start', 13);
+        });
+        for (let i = 0; i < 8; i++) {
+            const cx = x0 + i * dx;
+            const diff = q3[i] !== ref3[i];
+            if (diff) svg += g.rect(cx - 14, 8, 28, 166, '#2f2414', g.gold);
+            svg += g.text(cx, 28, String(i + 1), diff ? g.gold : g.ink, 'middle', 13);
+            [bits[i], q1[i], q2[i], q3[i]].forEach((v, ri) => {
+                const cy = 58 + ri * 34;
+                const fill = v ? (ri === 3 ? (diff ? '#ff8086' : g.green) : g.blue) : 'none';
+                svg += g.rect(cx - 11, cy - 12, 22, 23, fill, g.grid)
+                    + g.text(cx, cy + 4, String(v), v ? '#081628' : g.ink, 'middle', 13);
+            });
+        }
+        svg += g.text(180, 194, 'Blue = 1 · Green = matching q3 · Gold/Red = mismatch', g.ink, 'middle', 10.5);
+        const bin6 = word.toString(2).padStart(6, '0');
+        const msg = mode === 0
+            ? 'Word ' + bin6 + ' · Blocking =: 1 FF, collapses pipeline · q3 mismatches ' + bad.length + ' of 8 edges' + (bad.length ? ': ' + bad.join(', ') : '')
+            : 'Word ' + bin6 + ' · Nonblocking <=: 3 FFs · q3 matches true 3-cycle pipeline on all 8 edges';
+        return [svg, msg, [bad.length, ...q3]];
+    }, 'Blocking vs nonblocking 3-stage shift register');
+
+    // Interactive Lab 2: 4-bit carry truncation vs 5-bit carry-preserving addition
+    EngineeringLab('study-32-29-w', (a, b, g) => {
+        const s5 = a + b, s4 = s5 & 15, ovf = s5 > 15;
+        let svg = '';
+        const colX = bit => 96 + (4 - bit) * 44;
+        for (let bit = 4; bit >= 0; bit--) {
+            svg += g.text(colX(bit), 20, 'b' + bit, bit === 4 ? g.gold : g.ink, 'middle', 12);
+        }
+        const drawRow = (y, label, val, width, hiColor, badCarry) => {
+            svg += g.text(10, y + 5, label, g.ink, 'start', 13);
+            for (let bit = 4; bit >= 0; bit--) {
+                const cx = colX(bit);
+                if (bit >= width) {
+                    if (badCarry && bit === 4) {
+                        svg += g.rect(cx - 16, y - 13, 32, 26, '#3a1a1f', '#ff8086')
+                            + g.text(cx, y + 4, 'drop', '#ff8086', 'middle', 10);
+                    }
+                    continue;
+                }
+                const v = (val >> bit) & 1;
+                const fill = v ? (bit === 4 ? g.gold : hiColor) : 'none';
+                svg += g.rect(cx - 14, y - 13, 28, 26, fill, g.grid)
+                    + g.text(cx, y + 5, String(v), v ? '#081628' : g.ink, 'middle', 13);
+            }
+            svg += g.text(312, y + 5, '= ' + val, hiColor, 'start', 13);
+        };
+        drawRow(50, 'A [3:0]', a, 4, g.blue, false);
+        drawRow(86, 'B [3:0]', b, 4, g.blue, false);
+        svg += g.line(74, 108, 345, 108, g.grid, 1.4);
+        drawRow(128, '5-bit sum', s5, 5, g.green, false);
+        drawRow(166, '4-bit sum', s4, 4, ovf ? '#ff8086' : g.green, ovf);
+        const msg = a + ' + ' + b + ' = ' + s5 + " (5'b" + s5.toString(2).padStart(5, '0') + ") · 4-bit sum = " + s4 + ", 4'b" + s4.toString(2).padStart(4, '0') + ' · ' + (ovf ? 'Carry dropped' : 'No overflow');
+        return [svg, msg, [s5, s4, ovf ? 1 : 0]];
+    }, 'Four-bit truncation vs five-bit sum');
+
+    new ExerciseWidget('study-32-29-p1', {
+        id: 'study-32-29-p1',
+        question: 'A Verilog module sums four unsigned 8-bit sensor readings into one register without overflow. What is the minimum register width in bits?',
+        expected: 10,
+        tolerance: 0.001,
+        unit: 'bits',
+        hint: 'Find the largest possible sum of four 8-bit unsigned numbers, then pick the smallest w with 2^w − 1 at least that large.',
+        solution: 'Each 8-bit unsigned sample reaches 255, so four samples reach 4 × 255 = 1020. Nine bits hold at most 511, while 10 bits hold 0 to 1023, so 10 bits is the minimum width.'
+    });
+
+    new ExerciseWidget('study-32-29-p2', {
+        id: 'study-32-29-p2',
+        question: 'A 6-bit unsigned accumulator holds 50 and adds 25 on one enabled clock edge, storing the result back into a 6-bit register without saturation. What decimal value does the register hold after that edge?',
+        expected: 11,
+        tolerance: 0.001,
+        unit: 'decimal',
+        hint: 'Add the two decimal numbers first, then take the remainder modulo 2^6 = 64 because bit 6 is truncated.',
+        solution: 'The exact sum is 50 + 25 = 75, or binary 1001011. Storing 75 into a 6-bit register drops bit 6, which has weight 64, leaving 75 − 64 = 11 (binary 001011).'
+    });
+
+    new ExerciseWidget('study-32-29-p3', {
+        id: 'study-32-29-p3',
+        question: 'A 5-stage nonblocking shift register (q1 through q5) starts cleared to 0. Input d is 1 only on rising edge 3 and 0 on every other edge. On which rising edge number does output q5 first become 1?',
+        expected: 7,
+        tolerance: 0.001,
+        unit: 'edge',
+        hint: 'Edge 3 captures 1 into q1, and each following rising edge advances the bit by one flip-flop stage.',
+        solution: 'Rising edge 3 loads 1 into q1, edge 4 shifts it to q2, edge 5 to q3, edge 6 to q4, and edge 7 to q5. The bit appears at q5 on rising edge 7 (3 + 5 − 1 = 7).'
+    });
+})();
+</script>

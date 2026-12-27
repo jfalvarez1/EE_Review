@@ -24,7 +24,7 @@
 
     <div class="card">
         <h3>Interactive: LDO Design</h3>
-        <p>Set the input to 4 V and leave the target at 3.3 V. Watch the output dip when the input falls below the target plus the assumed dropout. Raise the input to 4.5 V to restore regulation.</p>
+        <p>Press Auto fit under the chart, because the dip you will see is small. Then set the input to 4 V and leave the target at 3.3 V. Watch the output dip when the input falls below the target plus the assumed dropout. Raise the input to 4.5 V to restore regulation.</p>
 
         <div class="controls">
             <div class="c3">
@@ -54,7 +54,7 @@
             <div class="ga-figure" id="ldo-scope"></div>
         </div>
         <p id="ldo-state" class="results" aria-live="polite"></p>
-        <p>Dashed violet shows the start when a trace changes. In this model, changing load affects power and temperature. Dropout changes the waveform only when headroom runs out.</p>
+        <p>Dashed violet shows the start when a trace changes. The fixed scales both run from 0 to 25 V, so you can compare supply and output. Press Auto fit to see the ripple and any dips in the output. Each trace then has its own scale, which may not start at zero. In this model, changing load affects power and temperature. Dropout changes the waveform only when headroom runs out.</p>
         <p>Use the top trace as a slow 100 Hz input with 0.5 V peak ripple. The lower trace is the smaller of the target and input minus the assumed dropout.</p>
         <p>DC readings ignore ripple, divider and ground current, protection and self-heating. The 50 °C/W rise estimate assumes constant thermal resistance. Check component ratings and the actual board before drawing thermal conclusions.</p>
 
@@ -125,6 +125,7 @@
             <span class="range-value" id="ldo-reject-val">40 dB</span>
         </div>
         <div class="ga-figure" id="ldo-psrr"></div>
+        <p>On the fixed scales, each millivolt of output ripple is drawn ten times taller than a millivolt of input ripple. Auto fit enlarges the output ripple further, except at 20 dB, where it already fills the chart. Near 80 dB the output ripple still looks almost flat beside the starting trace, so read the number below.</p>
         <p id="ldo-residual"></p>
         <div class="notice">
             <strong>Post-Regulator Application:</strong> When using an LDO after a switching regulator to clean up ripple, check the PSRR at the switcher's frequency. A 40&nbsp;dB PSRR at 500&nbsp;kHz turns 50&nbsp;mVpp ripple into 0.5&nbsp;mVpp.
@@ -290,15 +291,7 @@
     };
     const print=(k,v)=>{el(k).textContent=v;};
     let originalSupply,originalOutput,originalRipple;
-    function row(label,unit,points,reference){
-        if(!reference||unit!=='V')return {label,unit,points,reference};
-        // Keep the 100 Hz ripple readable when only the DC level shifts.
-        const values=[...reference,...points].map(p=>p[1]);
-        const low=Math.min(...values), high=Math.max(...values);
-        const margin=Math.max(0.1,0.05*(high-low));
-        const range=[Math.max(0,Math.floor((low-margin)*10)/10),Math.ceil((high+margin)*10)/10];
-        return {label,unit,points,reference,range};
-    }
+    const row=(label,unit,range,points,reference)=>({label,unit,range,points,reference});
     el('circuit').innerHTML=ComponentModels.diagram({
         width: 366, height: 324,
         title: 'PMOS regulator with feedback to plus and reference to minus',
@@ -343,7 +336,7 @@
         const low=cap(vin-0.5);
         const status=low>=set-1e-9?'Regulated throughout':regulated?'Dropout at ripple troughs':'DC target unavailable';
         el('scope').innerHTML=GridArt.scope('Slow supply ripple and approximate PMOS output','Time   0 to 20 ms',
-            [row('Supply','V',input,originalSupply),row('Output','V',output,originalOutput)]);
+            [row('Supply','V',[0,25],input,originalSupply),row('Output','V',[0,25],output,originalOutput)],{fit:true});
         print('state',status+' · DC output '+actual.toFixed(2)+' V · Minimum '+low.toFixed(2)+' V');
         return {actual,regulated,pout,pdiss,eff};
     }
@@ -353,7 +346,7 @@
         const wave=a=>Array.from({length:161},(_,i)=>[i/160,a*Math.sin(2*Math.PI*500e3*8e-6*i/160)]);
         originalRipple ??= wave(peak);
         el('psrr').innerHTML=GridArt.scope('Effect of PSRR on 500 kHz supply ripple','Time   0 to 8 µs',
-            [row('Input ripple','mV',wave(25)),row('Output ripple','mV',wave(peak),originalRipple)]);
+            [row('Input ripple','mV',[-25,25],wave(25)),row('Output ripple','mV',[-2.5,2.5],wave(peak),originalRipple)],{fit:true});
         print('residual',(2*peak).toPrecision(3)+' mV peak to peak');
     }
     for(const key of ['vin','vout','iload','dropout']) el(key).addEventListener('input',update);

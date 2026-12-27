@@ -58,7 +58,9 @@ function common(L, hosts) {
     assert.doesNotMatch(L.html, /new SchematicSVG\(/, `${L.rel}: an old SchematicSVG sketch is left`);
     assert.doesNotMatch(L.html, /monospace/, `${L.rel}: typewriter text is left`);
     hosts.forEach(id => assert.match(L.inner(id), /<svg\b/, `${L.rel}: #${id} holds no picture`));
-    for(const id of hosts) assert.strictEqual((L.inner(id).match(/<svg\b/g)||[]).length,2,'use paired panels for '+id);
+    // A scope with Auto fit counts once. It holds a second drawing, and the page shows one of the two.
+    const count=(id,mark)=>(L.inner(id).match(mark)||[]).length;
+    for(const id of hosts) assert.strictEqual(count(id,/<svg\b/g)-count(id,/class="ga-scope-near"/g),2,'use paired panels for '+id);
     L.sweep();
     assert(L.seen.size >= 2*hosts.length, `${L.rel}: only ${L.seen.size} pictures were drawn`);
     const wrong = [];
@@ -252,7 +254,7 @@ assert.strictEqual(count,56);
 {
     const page=open(10), art=page.context.GridArt, drawScope=art.scope;
     let tracks;
-    art.scope=(title,time,data)=>{ tracks=data; return drawScope(title,time,data); };
+    art.scope=(title,time,data,view)=>{ tracks=data; return drawScope(title,time,data,view); };
     page.set('ac-f',200);
     const [input,output]=tracks;
     const sampleAt=(points,t)=>points.find(([x])=>Math.abs(x-t)<1e-8)[1];
@@ -268,9 +270,9 @@ assert.strictEqual(count,56);
 {
     const page=open(3), art=page.context.GridArt, drawScope=art.scope;
     let raw;
-    art.scope=(title,time,data)=>{
+    art.scope=(title,time,data,view)=>{
         if(data[0].label==='Unfiltered') raw=data[0].points;
-        return drawScope(title,time,data);
+        return drawScope(title,time,data,view);
     };
     for(const khz of [1,2,5,9,10,20,100]){
         page.set('chop-freq',khz);

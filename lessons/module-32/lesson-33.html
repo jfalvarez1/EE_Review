@@ -1,0 +1,427 @@
+<div class="lesson-content" data-module="32" data-lesson="33">
+    <div class="card">
+        <h2>Direct memory access (DMA): circular buffers, throughput and cache coherency</h2>
+        <p><a href="#module-32/lesson-32">Lesson 32-32</a> showed how high-rate interrupts consume CPU time. Moving one 16-bit analog-to-digital converter (ADC) sample inside an ISR takes about 60 cycles: 24 for entry and exit plus 36 to clear the flag, copy 2 bytes and update a pointer. At 500 kilo-samples per second (ksps) on an 80 MHz processor, that copy overhead alone uses 37.5% of the CPU before filtering starts.</p>
+        <p>A <strong>Direct Memory Access</strong> (DMA) controller, introduced in <a href="#module-32/lesson-19">Lesson 32-19</a>, is a dedicated hardware copy block on the system bus. Software configures source address, destination address, transfer width and item count once. Each time the peripheral raises a hardware request, the DMA controller moves the data directly between peripheral and SRAM. Meanwhile the CPU runs other code or sleeps. DMA wakes it only after a full block has arrived.</p>
+        <div id="dma-offload"></div>
+    </div>
+
+    <div class="card">
+        <h3>Streams, channels, bus arbitration and circular ping-pong buffering</h3>
+        <p>On STM32F4, each DMA controller provides 8 independent <strong>streams</strong>, and each stream selects one hardware request <strong>channel</strong> (for example, <code>DMA2</code> Stream 0 Channel 0 serves <code>ADC1</code>). When two streams request a transfer simultaneously, the one with the higher software priority goes first. There are four levels, from Low to Very High. With equal levels the lower stream number goes first.</p>
+        <p>Inside the chip, a set of switches called the <strong>BusMatrix</strong> connects <strong>bus masters</strong> to <strong>slaves</strong> over the Advanced High-performance Bus (AHB). Several pairs can be connected at the same time. The masters, which start the transfers, include the CPU instruction bus <code>I-Bus</code>, the CPU data bus, <code>DMA1</code> and <code>DMA2</code>. The slaves, which answer, include Flash, SRAM1, SRAM2 and the peripheral bus bridges.</p>
+        <p>While the CPU fetches instructions from Flash, DMA can move ADC samples into SRAM without stalling. If both want the same slave in the same cycle, they take turns, and one of them waits.</p>
+        <p>Some memory is out of reach for <code>DMA1</code> and <code>DMA2</code>, so never place one of their buffers there. On the STM32F4 this is the Core-Coupled Memory, the <code>CCM</code> RAM at <code>0x10000000</code>. On the STM32H7 it is the Data Tightly Coupled Memory. The STM32H7 has a separate controller, <code>MDMA</code>, that can reach it.</p>
+        <div id="dma-bus-matrix"></div>
+        <h4>Circular ping-pong buffering</h4>
+        <p>To stream audio, motor currents or sensor data without dropping samples, enable <strong>circular mode</strong>, <code>CIRC</code>. Also turn on two interrupts, one for half of the buffer and one for the whole. DMA reports them with two flags, <strong>half-transfer</strong> <code>HTIF</code> and <strong>transfer-complete</strong> <code>TCIF</code>. Split one array of total length N = 2 × N<sub>half</sub> samples into Half A and Half B. When DMA fills Half A and raises <code>HTIF</code>, hardware continues filling Half B while the CPU processes Half A. When DMA fills Half B and raises <code>TCIF</code>, hardware wraps back to index 0 while the CPU processes Half B.</p>
+        <div id="dma-pingpong"></div>
+        <p>This <strong>ping-pong</strong> buffer avoids dropped samples whenever the CPU finishes processing N<sub>half</sub> samples before DMA fills the other half. At sample rate f<sub>s</sub>, the available window per half-buffer is:</p>
+        <div class="formula">\[ T_{\mathrm{half}} = \frac{N_{\mathrm{half}}}{f_s} \]</div>
+        <p>If CPU processing time t<sub>proc</sub> exceeds T<sub>half</sub>, the CPU falls further behind with every half. Then DMA overwrites samples that the CPU has not read yet. This is a <strong>buffer overrun</strong>.</p>
+        <h4>Interactive: single-sample IRQ vs circular DMA CPU load</h4>
+        <section class="response-lab" data-clear-navigation aria-label="Compare CPU load between per-sample interrupt transfers and circular DMA half-buffer interrupts">
+            <div class="lab-header"><span>Calculated CPU overhead · 80 MHz Cortex-M4 (60 cyc/sample ISR vs 80 cyc/DMA half-buffer IRQ)</span><button type="button" id="study-32-33-reset">Reset</button></div>
+            <p>The red line shows the CPU time that a 60-cycle ISR per sample spends on copying. The green line shows circular DMA. We assume one interrupt of 80 cycles for every N<sub>half</sub> samples. The gray dashed line is DMA at the starting N<sub>half</sub> = 64.</p>
+            <div class="lab-drawing" id="study-32-33-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-32-33-a">Sample rate f_s (ksps)</label><output class="range-value" id="study-32-33-a-val" for="study-32-33-a">200</output>
+                    <input type="range" id="study-32-33-a" min="10" max="500" step="10" value="200"></div>
+                <div><label for="study-32-33-b">Half-buffer N_half (samples)</label><output class="range-value" id="study-32-33-b-val" for="study-32-33-b">64</output>
+                    <input type="range" id="study-32-33-b" min="16" max="256" step="16" value="64"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-32-33-result">200 ksps, N_half = 64 · Per-sample IRQ = 15% · DMA = 0.3125% · 1/48 of the time spent handling individual sample interrupts</p>
+            <details id="dma-detail">
+                <summary>Zoom in on DMA load</summary>
+                <p>This chart shows the two DMA lines on a scale that ends at 3.2%. The green line uses your buffer setting, and the dot marks your sample rate. The dashed line shows the starting load at 64 samples per half, where the two lines overlap.</p>
+                <div class="lab-drawing" id="dma-detail-view"></div>
+                <p>Keep the rate at 200 ksps and raise the count from 64 to 256 samples per half. Each interrupt then covers four times as many samples, so the CPU load falls from 0.3125% to about 0.07813%.</p>
+            </details>
+            <p>Predict the per-sample IRQ load, circular DMA load and reduction factor at 400 ksps with N<sub>half</sub> = 256, then set both sliders to check.</p>
+            <details><summary>Check your prediction</summary><p>At 400 ksps, per-sample interrupts run 400,000 × 60 = 24 million cycles/s, or 30% of an 80 MHz CPU. With N<sub>half</sub> = 256, circular DMA fires 400,000 / 256 = 1562.5 times/s, taking 125,000 cycles/s or 0.15625% CPU. Dividing 60 × 256 = 15,360 cycles by 80 cycles gives a 192× reduction.</p></details>
+        </section>
+        <h4>Interactive: circular ping-pong deadline checker</h4>
+        <section class="response-lab" data-clear-navigation aria-label="Check whether CPU processing finishes inside the circular DMA half-buffer fill time">
+            <div class="lab-header"><span>Calculated real-time window · 250 ksps ADC into circular DMA on an 80 MHz CPU (80 cyc fixed IRQ overhead)</span><button type="button" id="study-32-33-pp-reset">Reset</button></div>
+            <p>Compare the time that DMA needs to fill half the buffer with the time that the CPU needs to process it.</p>
+            <p>Let \(C\) be the number of CPU cycles spent processing one sample. Each interrupt adds 80 cycles.</p>
+            <div class="formula">\[ T_{\mathrm{half}} = \frac{N_{\mathrm{half}}}{250\,000\,\mathrm{s}^{-1}} \]</div>
+            <div class="formula">\[ t_{\mathrm{proc}} = \frac{80+N_{\mathrm{half}} C}{80\,\mathrm{MHz}} \]</div>
+            <p>The top blue bar shows T<sub>half</sub>, the bottom bar shows CPU time t<sub>proc</sub>, and the gray tick marks the starting 129 µs load. If the bottom bar crosses the gold deadline line, the CPU falls further behind with every half, until DMA overwrites unread samples.</p>
+            <div class="lab-drawing" id="study-32-33-pp-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-32-33-pp-a">Half-buffer N_half (samples)</label><output class="range-value" id="study-32-33-pp-a-val" for="study-32-33-pp-a">128</output>
+                    <input type="range" id="study-32-33-pp-a" min="32" max="256" step="32" value="128"></div>
+                <div><label for="study-32-33-pp-b">CPU cycles per sample</label><output class="range-value" id="study-32-33-pp-b-val" for="study-32-33-pp-b">80</output>
+                    <input type="range" id="study-32-33-pp-b" min="20" max="360" step="20" value="80"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-32-33-pp-result">N_half = 128 · T_half = 512 µs · t_proc = 129 µs (25.2% of window) · Safe margin</p>
+            <p>Divide the 80 MHz CPU clock by the 250 ksps sample rate to find the steady-state cycle budget per sample. Test that value and 340 cycles/sample with the slider to check when the 80-cycle interrupt overhead causes an overrun.</p>
+            <details><summary>Check your prediction</summary><p>80 MHz / 250 ksps = 320 cycles/sample. At 320 cycles/sample, sample math fills 100% of the 512 µs window, and the extra 80-cycle DMA interrupt pushes t<sub>proc</sub> to 513 µs, which is 1 µs too long. This delay adds up with every half until DMA overwrites unread samples. At 340 cycles/sample each half is 33 µs too long. Increasing N<sub>half</sub> shrinks the fixed IRQ share per sample, yet never beats the 320-cycle steady-state ceiling.</p></details>
+        </section>
+    </div>
+
+    <div class="card">
+        <h3>Alignment, burst boundaries and Cortex-M7 D-cache coherency</h3>
+        <p>DMA transfers bypass the CPU core. On Cortex-M0, M3 and M4 microcontrollers with no data cache, DMA and the CPU read the same bytes in SRAM. Chips with a Cortex-M7 core, such as STM32F7 and STM32H7, add a data cache, or D-cache.</p>
+        <p>A <strong>cache</strong> is a small, fast memory next to the processor that keeps copies of recently used RAM (<a href="#module-32/lesson-13">Lesson 32-13</a>). It copies blocks of 32 bytes, called lines. The cache and the RAM can then hold different values for the same address. Keeping them equal is called <strong>cache coherency</strong>.</p>
+        <p>In <strong>Write-Back</strong> mode, a CPU write changes only the cache at first. The changed 32-byte line is then called <strong>dirty</strong>. SRAM keeps the old bytes until the cache writes this line back. DMA accesses SRAM without <strong>snooping</strong> (checking) the D-cache. CMSIS, ARM's Cortex Microcontroller Software Interface Standard, has System Control Block (<code>SCB</code>) calls that make the cache and SRAM agree again. <strong>Clean</strong> writes dirty cache lines to SRAM. <strong>Invalidate</strong> discards cache lines, so the next CPU read loads from SRAM.</p>
+        <div class="checkpoint" data-kind="predict" data-answer="c">
+            <p class="cp-q">On a Cortex-M7 with Write-Back D-cache enabled, firmware fills a 64-byte transmit buffer in SRAM and starts a universal asynchronous receiver-transmitter (UART) DMA send. The oscilloscope shows bytes from the previous message instead of the new one. What step was missed?</p>
+            <ol class="cp-options">
+                <li data-k="a">Calling SCB_InvalidateDCache_by_Addr on the transmit buffer right before starting DMA.
+                    <div class="cp-why">Invalidating discards the new data stored in D-cache without writing it to SRAM, erasing the message you wanted to send.</div></li>
+                <li data-k="b">Enabling circular mode CIRC on the UART transmit stream before writing the buffer.
+                    <div class="cp-why">Circular mode repeats the same SRAM buffer continuously and does not write dirty lines out of the CPU data cache.</div></li>
+                <li data-k="c">Calling SCB_CleanDCache_by_Addr on the transmit buffer before starting DMA.
+                    <div class="cp-why">Cleaning flushes dirty cache lines out to physical SRAM so the DMA controller reads the newly written message instead of old SRAM contents.</div></li>
+            </ol>
+        </div>
+        <div id="dma-cache-trap"></div>
+        <p>The calls that you need depend on the direction of the transfer:</p>
+        <ul>
+            <li>For DMA receive from peripheral to RAM, two things can go wrong. During the transfer the cache can write an old dirty line over the fresh samples. So call <code>SCB_CleanInvalidateDCache_by_Addr</code> on the buffer before starting DMA. The cache can also hold a copy of the buffer from before the end of the transfer, and the CPU would then read old samples. So call <code>SCB_InvalidateDCache_by_Addr</code> after DMA finishes and before the CPU reads the buffer.</li>
+            <li>For DMA transmit from RAM to peripheral, CPU writes stay in D-cache while DMA reads older bytes from SRAM. Call <code>SCB_CleanDCache_by_Addr</code> on the transmit buffer before starting DMA so dirty lines flush to SRAM first.</li>
+        </ul>
+        <p>Cache maintenance operates on whole 32-byte lines, so every DMA buffer must start at a multiple of 32 bytes. In GCC and Clang, <code>__attribute__</code> with <code>aligned(32)</code> does this. Also pad the length of the buffer to a multiple of 32 bytes. If an unrelated variable shares a cache line with a receive buffer, invalidating that line discards uncommitted CPU writes to that variable. You can avoid manual cache calls by marking a dedicated DMA SRAM region non-cacheable in the Memory Protection Unit (MPU).</p>
+        <p>Check bus alignment separately. The addresses of the peripheral and of the buffer must be multiples of the transfer width. That is 2 bytes for 16-bit items and 4 bytes for 32-bit items. The DMA controller can also collect several items in a small memory, its <code>FIFO</code>, and send them as one group, called a burst. Place the buffer so that no burst crosses an address that is a multiple of 1 KiB, which is 1,024 bytes. Crossing it causes a bus error that no flag reports (RM0090 Section 10.3.11).</p>
+    </div>
+
+    <div class="card">
+        <h3>Worked example: STM32F4 circular ADC DMA capture driver</h3>
+        <p>The driver follows the stream-setup sequence in RM0090 Section 10.3.17 and uses the STM32F4 CMSIS header <code>stm32f4xx.h</code>. The step numbers match the comments in the code.</p>
+        <ol>
+            <li>Clear the stream enable bit <code>EN</code> and wait until it reads 0.</li>
+            <li>Write <code>0x3DU</code> to the Low Interrupt Flag Clear Register <code>DMA2-&gt;LIFCR</code>. Writing 1 to bits 5, 4, 3, 2 and 0 clears all five flags of Stream 0.</li>
+            <li>Fill four registers:
+                <ul>
+                    <li>The Peripheral Address Register <code>PAR</code> gets <code>adc_dr</code>, the address of the data register of the ADC.</li>
+                    <li>The Memory 0 Address Register <code>M0AR</code> gets the address of the buffer.</li>
+                    <li>The Number of Data Items Register <code>NDTR</code> gets the number of items in the whole buffer.</li>
+                    <li>The FIFO Control Register <code>FCR</code> gets 0. The stream then runs in direct mode, which passes on each item at once and does not collect several in the FIFO.</li>
+                </ul>
+            </li>
+            <li>In the control register <code>CR</code>, set the channel and the 16-bit widths <code>PSIZE</code> and <code>MSIZE</code>. With <code>MINC</code> set, the memory address advances by one item after each transfer. With <code>CIRC</code> set, it returns to the start of the buffer after the last item. <code>HTIE</code> and <code>TCIE</code> enable the half-transfer and transfer-complete interrupts. Set <code>EN = 1</code> last.</li>
+        </ol>
+        <p>The casts go through <code>uintptr_t</code>, an unsigned type as wide as a pointer, so that the compiler does not warn about turning a 32-bit address into a number.</p>
+        <pre class="code-block"><code>#include &lt;stdint.h&gt;
+#include "stm32f4xx.h"
+
+#define HALF_N 128U
+#define BUF_N  (2U * HALF_N)
+
+<span class="cmt">/* 32-byte aligned (512 B = 16 lines) */</span>
+static volatile uint16_t adc_buf[BUF_N]
+  __attribute__((aligned(32)));
+
+static volatile uint32_t ht_count = 0U;
+static volatile uint32_t tc_count = 0U;
+static volatile uint32_t ovr_count = 0U;
+
+void adc_dma_init(
+    volatile uint32_t *adc_dr) {
+  RCC-&gt;AHB1ENR |= (1U &lt;&lt; 22); <span class="cmt">/* DMA2EN */</span>
+  (void)RCC-&gt;AHB1ENR;
+
+  <span class="cmt">/* 1. Disable Stream 0, wait EN == 0 */</span>
+  DMA2_Stream0-&gt;CR &amp;= ~1U;
+  while ((DMA2_Stream0-&gt;CR &amp; 1U) != 0U) {}
+
+  <span class="cmt">/* 2. Clear Stream 0 w1c flags */</span>
+  DMA2-&gt;LIFCR = 0x3DU;
+
+  <span class="cmt">/* 3. Addresses, count and direct mode */</span>
+  DMA2_Stream0-&gt;PAR =
+    (uint32_t)(uintptr_t)adc_dr;
+  DMA2_Stream0-&gt;M0AR =
+    (uint32_t)(uintptr_t)adc_buf;
+  DMA2_Stream0-&gt;NDTR = BUF_N;
+  DMA2_Stream0-&gt;FCR  = 0U;    <span class="cmt">/* DMDIS=0 */</span>
+
+  <span class="cmt">/* 4. Configure CR and enable stream */</span>
+  DMA2_Stream0-&gt;CR =
+    (0U &lt;&lt; 25) | <span class="cmt">/* CHSEL=0 (ADC1) */</span>
+    (1U &lt;&lt; 13) | <span class="cmt">/* MSIZE=16-bit */</span>
+    (1U &lt;&lt; 11) | <span class="cmt">/* PSIZE=16-bit */</span>
+    (1U &lt;&lt; 10) | <span class="cmt">/* MINC=1 */</span>
+    (1U &lt;&lt; 8)  | <span class="cmt">/* CIRC=1 */</span>
+    (1U &lt;&lt; 4)  | <span class="cmt">/* TCIE=1 */</span>
+    (1U &lt;&lt; 3);   <span class="cmt">/* HTIE=1 */</span>
+  __DMB();
+  DMA2_Stream0-&gt;CR |= 1U;     <span class="cmt">/* EN=1 */</span>
+}
+
+void DMA2_Stream0_IRQHandler(void) {
+  uint32_t sr = DMA2-&gt;LISR;
+  if ((sr &amp; (3U &lt;&lt; 4)) == (3U &lt;&lt; 4)) {
+    ovr_count++;              <span class="cmt">/* both set */</span>
+  }
+  if ((sr &amp; (1U &lt;&lt; 4)) != 0U) {
+    DMA2-&gt;LIFCR = (1U &lt;&lt; 4);  <span class="cmt">/* HTIF0 */</span>
+    ht_count++;
+  }
+  if ((sr &amp; (1U &lt;&lt; 5)) != 0U) {
+    DMA2-&gt;LIFCR = (1U &lt;&lt; 5);  <span class="cmt">/* TCIF0 */</span>
+    tc_count++;
+  }
+  (void)DMA2-&gt;LISR;         <span class="cmt">/* drain bus */</span>
+  __DSB();
+}</code></pre>
+        <p>The handler reads its flags from <code>LISR</code>, the Low Interrupt Status Register. If both flags are set, the handler came too late, and <code>ovr_count</code> goes up by 1.</p>
+        <p>The counters <code>ht_count</code> and <code>tc_count</code> only go up. With a single flag byte, <code>main()</code> would have to read it and then clear it, and an interrupt between those two steps would be lost. The counters also show whether the CPU keeps up. While the CPU works on Half A, <code>tc_count</code> must not move. If it moves, DMA has already started to overwrite Half A. While the CPU works on Half B, <code>ht_count</code> must not move:</p>
+        <pre class="code-block"><code>void process(const volatile uint16_t *half);
+static volatile uint32_t late = 0U;
+
+int main(void) {
+  uint32_t done = 0U;
+  adc_dma_init(&amp;ADC1-&gt;DR);
+  <span class="cmt">/* ADC and NVIC setup: see below */</span>
+  for (;;) {
+    while (ht_count == done) {}
+    process(&amp;adc_buf[0]);       <span class="cmt">/* Half A */</span>
+    if (tc_count != done) { late++; }
+    while (tc_count == done) {}
+    process(&amp;adc_buf[HALF_N]);  <span class="cmt">/* Half B */</span>
+    done++;
+    if (ht_count != done) { late++; }
+  }
+}</code></pre>
+        <p>A jump of 2 in one counter also shows an overrun, but too late. Suppose t<sub>proc</sub> is 1.5 times T<sub>half</sub>. The check above counts the first late half after 2.5 half times. The CPU reads the first overwritten samples after about 4 half times. The jump shows up only after 7 half times.</p>
+        <p>On a Cortex-M7 core with D-cache enabled, call <code>SCB_CleanInvalidateDCache_by_Addr(adc_buf, sizeof(adc_buf))</code> before setting <code>EN = 1</code> so that no dirty line is written back during the capture. <code>sizeof(adc_buf)</code> is the size of the array in bytes. After each half finishes, call <code>SCB_InvalidateDCache_by_Addr</code> on 256 bytes before reading samples, passing <code>&amp;adc_buf[0]</code> for Half A and <code>&amp;adc_buf[HALF_N]</code> for Half B.</p>
+        <h4>If no data arrives</h4>
+        <p>Go through these points:</p>
+        <ul>
+            <li>Enable the DMA stream before the DMA request of the peripheral.</li>
+            <li>Look at the Transfer Error flag <code>TEIF</code>. It is set when the stream uses an address that DMA cannot reach, such as CCM RAM. The stream then stops. The listing leaves <code>TEIE</code>, bit 2 of <code>CR</code>, at 0, so no interrupt reports this.</li>
+            <li>Look at <code>OVR</code>, bit 5 of <code>ADC1-&gt;SR</code>. The ADC sets it when a sample is lost, and then DMA gets no more requests. Set up the stream again, clear <code>OVR</code> and restart the conversion (RM0090 p. 402).</li>
+            <li>The FIFO Error flag <code>FEIF</code> does not stop this stream. It shows that the stream had to wait too long for the memory bus (RM0090 Section 10.3.18).</li>
+            <li>Clearing <code>EN</code> on a running stream sets <code>TCIF</code>. Clear that flag before you start the stream again.</li>
+        </ul>
+        <p>The function <code>adc_dma_init()</code> sets up only the DMA stream. In <code>ADC1-&gt;CR2</code>, also set bit 8, <code>DMA</code>, and bit 9, <code>DDS</code>. While <code>DDS</code> is 0, the ADC sends no new DMA request after the last item of the buffer, so circular capture stops after one round. Call <code>NVIC_EnableIRQ(DMA2_Stream0_IRQn)</code> too, or the handler never runs.</p>
+    </div>
+
+    <div class="card">
+        <h3>Practice</h3>
+        <div id="study-32-33-p1"></div>
+        <div id="study-32-33-p2"></div>
+        <div id="study-32-33-p3"></div>
+    </div>
+
+    <div class="card">
+        <h3>Further study</h3>
+        <p>Next, hand completed DMA buffers to an RTOS processing task using interrupt-safe primitives in <a href="#module-32/lesson-34">Lesson 32-34</a>. Review bare-metal register masks in <a href="#module-32/lesson-32">Lesson 32-32</a>, ring buffers in <a href="#module-32/lesson-16">Lesson 32-16</a>, and caches in <a href="#module-32/lesson-13">Lesson 32-13</a>.</p>
+        <p>Sources: <a href="https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-armbased-32bit-mcus-stmicroelectronics.pdf" target="_blank" rel="noopener">STMicroelectronics RM0090 Rev 23 (CCM RAM p. 59, DMA Request Mapping p. 310, Alignment and 1 KiB Burst Rule pp. 311 and 318, Stream Setup pp. 324 to 335, ADC DMA Requests pp. 402 and 421)</a>, <a href="https://www.st.com/resource/en/application_note/an4031-using-the-stm32f2-stm32f4-and-stm32f7-series-dma-controller-stmicroelectronics.pdf" target="_blank" rel="noopener">STMicroelectronics AN4031 Rev 3 (BusMatrix Arbitration pp. 17 to 25, Enable Order and D-Cache Coherency pp. 31 to 35)</a>, <a href="https://www.st.com/resource/en/application_note/an4839-level-1-cache-on-stm32f7-series-and-stm32h7-series-stmicroelectronics.pdf" target="_blank" rel="noopener">STMicroelectronics AN4839 Rev 2 (L1 Cache and DMA Coherency pp. 4 to 8)</a>, and <a href="https://github.com/ARM-software/CMSIS_5/blob/develop/CMSIS/Core/Include/cachel1_armv7.h" target="_blank" rel="noopener">ARM CMSIS-Core (cachel1_armv7.h: SCB_CleanDCache_by_Addr, SCB_InvalidateDCache_by_Addr, SCB_CleanInvalidateDCache_by_Addr)</a>.</p>
+    </div>
+</div>
+
+<script>
+(function(){
+    const A = GridArt, K = A.INK;
+    const box = (x, y, w, h, lines, opts = {}) => {
+        const stroke = opts.stroke || K.wire, fill = opts.fill || K.fill;
+        const lh = 13, top = y + h / 2 - ((lines.length - 1) * lh) / 2 + 4;
+        return A.rect(x, y, w, h, { color: stroke, fill, width: 1.8, r: 4 }) +
+            lines.map((t, i) => A.text(x + w / 2, top + i * lh, t, { size: opts.size || 10.5, color: opts.textColor || K.text })).join('');
+    };
+    const arrowH = (x1, x2, y, color = K.wire) =>
+        A.line(x1, y, x2, y, { color, width: 1.8 }) + A.head(x2, y, x2 > x1 ? 1 : -1, 0, color, 8);
+    const fmt = (v, d = 2) => String(Number(v.toFixed(d)));
+
+    // Visual 1 (Card 1): IRQ-per-sample vs DMA offload
+    const pathSvg = A.svg(310, 172, 'Per-sample interrupt copies through the CPU every sample while DMA copies directly from ADC to SRAM',
+        A.text(155, 16, 'Per-sample IRQ (CPU wakes every sample):', { size: 10, color: '#ff8086' }),
+        box(18, 28, 66, 34, ['ADC'], { stroke: '#ff8086', size: 10 }),
+        arrowH(84, 122, 45, '#ff8086'),
+        box(122, 28, 68, 34, ['CPU ISR'], { stroke: '#ff8086', size: 10 }),
+        arrowH(190, 228, 45, '#ff8086'),
+        box(228, 28, 64, 34, ['SRAM'], { stroke: '#ff8086', size: 10 }),
+        A.line(18, 78, 292, 78, { color: K.faint, width: 1, dash: '4 4' }),
+        A.text(155, 96, 'DMA (CPU runs other code until block done):', { size: 10, color: K.ok }),
+        box(18, 110, 66, 36, ['ADC'], { stroke: K.ok, size: 10 }),
+        arrowH(84, 122, 128, K.ok),
+        box(122, 110, 68, 36, ['DMA2'], { stroke: K.ok, size: 10 }),
+        arrowH(190, 228, 128, K.ok),
+        box(228, 110, 64, 36, ['SRAM'], { stroke: K.ok, size: 10 }),
+        A.text(155, 162, 'Interrupt fires once per full block', { size: 10, color: K.soft })
+    );
+    GridArt.panels('dma-offload', [
+        { title: 'CPU copy vs DMA offload', text: 'Top red path routes every sample through the CPU core. Bottom green path hands copying to DMA2.', svg: pathSvg }
+    ], { min: 300 });
+
+    // Visual 2 (Card 2): Multi-layer AHB BusMatrix (placed right below BusMatrix prose)
+    const matSvg = A.svg(310, 172, 'Multi-layer AHB BusMatrix letting CPU read Flash while DMA writes SRAM in parallel',
+        box(18, 24, 80, 40, ['CPU Core', 'I-Bus'], { stroke: K.wire, size: 10 }),
+        box(18, 92, 80, 40, ['DMA2', 'Master'], { stroke: K.ok, size: 10 }),
+        box(122, 20, 68, 116, ['AHB', 'Bus', 'Matrix'], { stroke: K.warn, size: 10 }),
+        box(214, 24, 78, 40, ['Flash', 'Code'], { stroke: K.wire, size: 10 }),
+        box(214, 92, 78, 40, ['SRAM1', 'Buffer'], { stroke: K.ok, size: 10 }),
+        arrowH(98, 122, 44, K.wire), arrowH(190, 214, 44, K.wire),
+        arrowH(98, 122, 112, K.ok), arrowH(190, 214, 112, K.ok),
+        A.text(155, 158, 'Separate slaves run in parallel without stalls', { size: 10, color: K.soft })
+    );
+    GridArt.panels('dma-bus-matrix', [
+        { title: 'Multi-layer AHB BusMatrix', text: 'Blue lane carries CPU instruction fetches from Flash while green lane carries DMA writes to SRAM1.', svg: matSvg }
+    ], { min: 300 });
+
+    // Visual 3: Circular ping-pong buffer (Phase 1 HT -> Phase 2 TC)
+    const pp1 = A.svg(290, 152, 'Phase 1 of circular ping-pong DMA where DMA fills Half A and CPU processes Half B',
+        A.text(145, 16, 'Phase 1: DMA fills Half A [0..N/2−1]', { size: 10.4, color: K.wire }),
+        box(20, 32, 120, 50, ['Half A', 'DMA writing'], { stroke: K.wire, fill: '#152b44', size: 10.4 }),
+        box(150, 32, 120, 50, ['Half B', 'CPU reading'], { stroke: K.ok, fill: '#153b2c', size: 10.4 }),
+        A.text(145, 108, 'End of Half A → HTIF interrupt fires', { size: 10.2, color: K.warn }),
+        A.text(145, 132, 'DMA advances into Half B without stopping', { size: 10, color: K.soft })
+    );
+    const pp2 = A.svg(290, 152, 'Phase 2 of circular ping-pong DMA where DMA fills Half B and CPU processes Half A',
+        A.text(145, 16, 'Phase 2: DMA fills Half B [N/2..N−1]', { size: 10.4, color: K.wire }),
+        box(20, 32, 120, 50, ['Half A', 'CPU reading'], { stroke: K.ok, fill: '#153b2c', size: 10.4 }),
+        box(150, 32, 120, 50, ['Half B', 'DMA writing'], { stroke: K.wire, fill: '#152b44', size: 10.4 }),
+        A.text(145, 108, 'End of Half B → TCIF fires, wraps to 0', { size: 10.2, color: K.warn }),
+        A.text(145, 132, 'Safe whenever CPU time < T half', { size: 10, color: K.ok })
+    );
+    GridArt.panels('dma-pingpong', [
+        { title: 'Phase 1: Half A fills', text: 'Blue marks the half that DMA fills, and green marks the half that the CPU reads. In the very first round Half B is still empty, so the CPU waits.', svg: pp1 },
+        { title: 'Phase 2: Half B fills', text: 'This phase begins when HTIF reports that Half A is full. At the end of Half B the DMA hardware sets TCIF and starts again at index 0.', svg: pp2 }
+    ], { min: 290 });
+
+    // Visual 4: Cortex-M7 D-cache coherency trap (RX 2-step & TX 1-step)
+    const rxSvg = A.svg(290, 174, 'Cortex-M7 DMA receive coherency trap where CPU reads stale data from D-cache instead of fresh SRAM',
+        A.text(145, 15, 'DMA RX: cache not synced with SRAM', { size: 10, color: '#ff8086' }),
+        box(12, 30, 58, 42, ['CPU', 'reads'], { stroke: '#ff8086', size: 9.8 }),
+        arrowH(96, 70, 51, '#ff8086'),
+        box(96, 30, 74, 42, ['D-Cache', 'old data'], { stroke: '#ff8086', size: 9.8 }),
+        A.line(170, 51, 210, 51, { color: '#ff8086', width: 1.4, dash: '3 2' }),
+        A.text(190, 44, '×', { size: 11, color: '#ff8086' }),
+        box(210, 30, 68, 42, ['SRAM', 'new data'], { stroke: K.ok, size: 9.8 }),
+        box(210, 94, 68, 30, ['DMA RX'], { stroke: K.ok, size: 9.8 }),
+        A.path('M244 94 V72', { color: K.ok, width: 1.8 }),
+        A.head(244, 72, 0, -1, K.ok, 7),
+        A.text(145, 144, '1. Clean+Invalidate before DMA start', { size: 9.6, color: K.ok }),
+        A.text(145, 162, '2. Invalidate after DMA before CPU read', { size: 9.6, color: K.ok })
+    );
+    const txSvg = A.svg(290, 174, 'Cortex-M7 DMA transmit coherency trap where DMA sends stale SRAM instead of dirty D-cache data',
+        A.text(145, 15, 'DMA TX: dirty cache not flushed to SRAM', { size: 10, color: '#ff8086' }),
+        box(12, 30, 58, 42, ['CPU', 'writes'], { stroke: K.wire, size: 9.8 }),
+        arrowH(70, 96, 51, K.wire),
+        box(96, 30, 74, 42, ['D-Cache', 'new data'], { stroke: K.wire, size: 9.8 }),
+        A.line(170, 51, 210, 51, { color: '#ff8086', width: 1.4, dash: '3 2' }),
+        A.text(190, 44, '×', { size: 11, color: '#ff8086' }),
+        box(210, 30, 68, 42, ['SRAM', 'old data'], { stroke: '#ff8086', size: 9.8 }),
+        box(210, 94, 68, 30, ['DMA TX'], { stroke: '#ff8086', size: 9.8 }),
+        A.path('M244 72 V94', { color: '#ff8086', width: 1.8 }),
+        A.head(244, 94, 0, 1, '#ff8086', 7),
+        A.text(145, 148, 'Fix: SCB_CleanDCache_by_Addr()', { size: 9.8, color: K.ok }),
+        A.text(145, 164, 'before starting the DMA TX stream', { size: 9.6, color: K.soft })
+    );
+    GridArt.panels('dma-cache-trap', [
+        { title: 'Receive coherency (2-step)', text: 'The new samples are in SRAM, and the CPU still reads the old copy in D-cache. The red × marks the missing link.', svg: rxSvg },
+        { title: 'Transmit coherency (Clean)', text: 'The new message is in D-cache, and DMA sends the old bytes from SRAM.', svg: txSvg }
+    ], { min: 290 });
+
+    // Interactive Lab 1: Per-sample IRQ vs Circular DMA CPU load @ 80 MHz (fixed 0..40% scale + start ref)
+    const dmaPct = (f, n) => ((f * 1e3 / n) * 80 / 80e6) * 100;
+    const dmaLabel = load => String(Number(load.toPrecision(4)));
+    EngineeringLab('study-32-33', (fsK, nhalf, g) => {
+        const fcpu = 80e6;
+        const irqPct = f => (f * 1e3 * 60 / fcpu) * 100;
+        // Both views use the same calculated load.
+        const pIrq = irqPct(fsK), pDma = dmaPct(fsK, nhalf);
+        const factor = pIrq / pDma;
+        const { X, Y, gridLines, curve } = g.axes(0, 500, 0, 40, [0, 100, 200, 300, 400, 500], [0, 20, 40], ['CPU load (%)', 'Sample rate (ksps)']);
+        const dmaStr = dmaLabel(pDma);
+        const svg = gridLines
+            + curve(f => dmaPct(f, 64), g.ink, true)
+            + curve(f => irqPct(f), '#ff8086')
+            + curve(f => dmaPct(f, nhalf), g.green)
+            + g.dot(X(fsK), Y(pIrq), 4.5, '#ff8086')
+            + g.dot(X(fsK), Y(pDma), 4.5, g.green)
+            + g.text(X(14), Y(35.5), 'Red: per-sample IRQ (' + fmt(pIrq, 2) + '%, 80 MHz)', '#ff8086', 'start', 10)
+            + g.text(X(14), Y(29.5), 'Green: DMA (' + nhalf + ' samp, ' + dmaStr + '%)', g.green, 'start', 10)
+            + g.text(X(14), Y(23.8), 'Gray dashed: start (64 samp)', g.ink, 'start', 9.5);
+        const msg = fsK + ' ksps, N_half = ' + nhalf + ' · Per-sample IRQ = ' + fmt(pIrq, 2) + '% · DMA = ' + dmaStr + '% · 1/' + fmt(factor, 1) + ' of the time spent handling individual sample interrupts';
+        return [svg, msg, [pIrq, pDma, factor]];
+    }, 'Per-sample IRQ vs circular DMA CPU load');
+
+    // Keep the overview and compare small DMA loads at a fixed 12.5 times magnification.
+    const dmaRate = document.getElementById('study-32-33-a');
+    const dmaCount = document.getElementById('study-32-33-b');
+    function drawDmaDetail() {
+        const g = window.StudyPlot;
+        const f = Number(dmaRate.value), n = Number(dmaCount.value);
+        const { X, Y, gridLines, curve } = g.axes(0, 500, 0, 3.2,
+            [0, 100, 200, 300, 400, 500], [0, 0.8, 1.6, 2.4, 3.2], ['CPU load (%)', 'Sample rate (ksps)']);
+        const label = 'DMA CPU load at ' + f + ' ksps with ' + n + ' samples per half is '
+            + dmaLabel(dmaPct(f, n)) + '%. ' + (n === 64 ? 'The curves overlap.' :
+                'At 64 samples it is ' + dmaLabel(dmaPct(f, 64)) + '%.');
+        const detail = gridLines + curve(v => dmaPct(v, n), g.green)
+            + curve(v => dmaPct(v, 64), g.ink, true) + g.dot(X(f), Y(dmaPct(f, n)), 4, g.green);
+        document.getElementById('dma-detail-view').innerHTML = GridArt.svg(360, 212, label, '<g transform="translate(0 8)">' + detail + '</g>');
+    }
+    for (const slider of [dmaRate, dmaCount]) slider.addEventListener('input', drawDmaDetail);
+    document.getElementById('study-32-33-reset').addEventListener('click', drawDmaDetail);
+    drawDmaDetail();
+
+    // Interactive Lab 2: Ping-pong deadline checker @ 250 ksps, 80 MHz (fixed 0..1200 us axis!)
+    EngineeringLab('study-32-33-pp', (nhalf, cSamp, g) => {
+        const tHalf = (nhalf / 250e3) * 1e6;
+        const tProc = ((80 + nhalf * cSamp) / 80e6) * 1e6;
+        const pct = (tProc / tHalf) * 100;
+        const over = tProc > tHalf;
+        const maxUs = 1200;
+        const px = us => 18 + (Math.min(maxUs, us) / maxUs) * 316;
+        const dLine = px(tHalf);
+        const refX = px(129);
+        const procW = Math.max(2, px(tProc) - 18);
+        const ovrExtra = over ? Math.max(5, px(tProc) - dLine) : 0;
+        let ticks = '';
+        for (let u = 0; u <= 1200; u += 300) {
+            const tx = px(u);
+            ticks += g.line(tx, 138, tx, 144, g.grid, 1) + g.text(tx, 158, u + ' µs', g.ink, u === 0 ? 'start' : u === 1200 ? 'end' : 'middle', 9.5);
+        }
+        const ovrNote = over && (tProc - tHalf) < 15 ? ' (drawn wider)' : '';
+        let svg = g.text(18, 22, 'DMA fills Half B: T half = ' + fmt(tHalf, 0) + ' µs', g.blue, 'start', 11)
+            + g.text(334, 22, 'Gold line: deadline', g.gold, 'end', 10)
+            + g.rect(18, 30, Math.max(2, dLine - 18), 28, '#17405c', g.blue)
+            + g.line(dLine, 28, dLine, 60, g.gold, 2, true)
+            + g.text(18, 82, 'CPU time on Half A: ' + fmt(tProc, 1) + ' µs (gray tick: 129 µs)', over ? '#ff8086' : g.green, 'start', 10.6)
+            + g.rect(18, 92, procW, 28, over ? '#5c2430' : '#1d4a3a', over ? '#ff8086' : g.green)
+            + (over ? g.rect(dLine, 92, Math.min(334 - dLine, ovrExtra), 28, '#8a2334', '#ff8086') : '')
+            + g.line(refX, 90, refX, 124, g.ink, 1.4, true)
+            + g.line(dLine, 90, dLine, 124, g.gold, 2, true)
+            + g.line(18, 138, 334, 138, g.grid, 1)
+            + ticks
+            + g.text(180, 184, over ? 'Each half takes ' + fmt(tProc - tHalf, 1) + ' µs too long' + ovrNote : 'Safe margin: ' + fmt(tHalf - tProc, 1) + ' µs before swap', over ? '#ff8086' : g.green, 'middle', 10.5);
+        const status = over ? 'Too slow, the delay adds up' : pct > 85 ? 'Over 85% of the window used' : 'Safe margin';
+        return [svg, 'N_half = ' + nhalf + ' · T_half = ' + fmt(tHalf, 0) + ' µs · t_proc = ' + fmt(tProc, 1) + ' µs (' + fmt(pct, 1) + '% of window) · ' + status, [tHalf, tProc, over ? 1 : 0]];
+    }, 'Circular DMA half-buffer processing deadline');
+
+    new ExerciseWidget('study-32-33-p1', {
+        id: 'study-32-33-p1',
+        question: 'A 16-bit ADC samples continuously at 400 ksps into a circular ping-pong DMA buffer holding 640 total samples. How many microseconds elapse between consecutive half-transfer and transfer-complete interrupts?',
+        expected: 800,
+        tolerance: 0.0005,
+        unit: 'µs',
+        hint: 'Divide the total buffer length by 2 to get samples per half-buffer, then divide by the 400,000 samples/s rate.',
+        solution: 'Each half-buffer holds 640 / 2 = 320 samples. At 400,000 samples per second, filling 320 samples takes 320 / 400,000 = 0.0008 s = 800 µs.'
+    });
+
+    new ExerciseWidget('study-32-33-p2', {
+        id: 'study-32-33-p2',
+        question: 'Copying bytes one at a time via interrupt takes 90 CPU cycles per byte. Switching to circular DMA triggers one 120-cycle interrupt every 64 bytes. By what factor does DMA reduce CPU interrupt cycles?',
+        expected: 48,
+        tolerance: 0.002,
+        unit: '×',
+        hint: 'Compare total CPU cycles spent over 64 bytes under per-byte interrupts versus one DMA block interrupt.',
+        solution: 'For 64 bytes, per-byte interrupts spend 64 × 90 = 5,760 cycles, whereas DMA spends 120 cycles. The reduction factor is 5,760 / 120 = 48.'
+    });
+
+    new ExerciseWidget('study-32-33-p3', {
+        id: 'study-32-33-p3',
+        question: 'A Cortex-M7 microcontroller has 32-byte D-cache lines. Firmware allocates a DMA receive buffer for 50 samples of type uint16_t (2 bytes each). What is the smallest buffer size in bytes that is a whole multiple of the cache-line size?',
+        expected: 128,
+        tolerance: 0.001,
+        unit: 'bytes',
+        hint: 'The buffer is the smallest multiple of 32 bytes that holds all samples, at 2 bytes each.',
+        solution: 'Fifty 16-bit samples need 50 × 2 = 100 bytes. Three cache lines hold only 96 bytes, so rounding up to four 32-byte lines gives 4 × 32 = 128 bytes.'
+    });
+})();
+</script>

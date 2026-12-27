@@ -1,0 +1,448 @@
+<div class="lesson-content" data-module="32" data-lesson="34">
+    <div class="card">
+        <h2>First RTOS steps: tasks, queues, mutexes and ISR handoff</h2>
+        <p>A program without an operating system often runs all its jobs one after another in <code>while (1)</code>. This is called a superloop. It meets its timing only when the sum of all job runtimes stays below the shortest deadline. Once firmware must run a fast control loop, log sensor frames to flash and answer network messages at the same time, one slow function stalls every other job in the loop.</p>
+        <p>A <strong>real-time operating system</strong> (RTOS) such as FreeRTOS splits firmware into independent C functions called <strong>tasks</strong>, each with its own stack and priority. As introduced in <a href="#module-32/lesson-13">Lesson 32-13</a>, its <strong>scheduler</strong> switches to the highest-priority ready task in bounded time.</p>
+        <p>Every FreeRTOS task is in one of four states. On a single core only one task is <strong>Running</strong> at any instant. A task in the <strong>Ready</strong> state could run at once, but another task has the processor. A preemptive scheduler always gives the processor to the Ready task with the highest priority, even if it has to stop another task. If time slicing is on, Ready tasks of equal priority take turns. Each runs for one tick, the time unit in which FreeRTOS counts.</p>
+        <p>A task is <strong>Blocked</strong> while it waits for a delay such as <code>vTaskDelayUntil</code>, for a queue item or for a <strong>binary semaphore</strong>, a 0-or-1 signal flag that wakes a waiting task. It uses no CPU time until the event or a timeout arrives. Calling <code>vTaskSuspend</code> puts a task in the <strong>Suspended</strong> state until another task calls <code>vTaskResume</code>.</p>
+        <div id="rtos-states"></div>
+    </div>
+
+    <div class="card">
+        <h3>Queues, deferred ISR processing and Cortex-M priorities</h3>
+        <p>Never share raw global buffers between tasks without synchronization (<a href="#module-32/lesson-28">Lesson 32-28</a>). A FreeRTOS <strong>queue</strong> created with <code>xQueueCreate</code> passes fixed-size items by copy in first-in, first-out (FIFO) order. A consumer calling <code>xQueueReceive</code> blocks while the queue is empty and wakes when a producer sends an item, removing busy polling loops.</p>
+        <p>Keep hardware ISRs short by moving filtering, formatting or flash writes into a high-priority handler task, a pattern called <strong>deferred interrupt processing</strong>. An ISR is not a task, so it cannot enter the Blocked state. It also must not call the normal FreeRTOS functions such as <code>xSemaphoreGive</code>, not even those that never wait.</p>
+        <p>Call only the variants that end in <code>FromISR</code>, such as <code>xSemaphoreGiveFromISR</code> or <code>xQueueSendToBackFromISR</code>. Give them the address of a local flag, <code>BaseType_t woken = pdFALSE</code>. The function sets the flag to <code>pdTRUE</code> if it woke a task with a higher priority than the interrupted one.</p>
+        <p>At the end of the ISR, call <code>portYIELD_FROM_ISR(woken)</code>. If the flag is set, this requests <strong>PendSV</strong>, an exception that switches tasks and has the lowest priority. The woken task then runs as soon as the ISR ends. When an ISR wakes a single task, a <strong>direct-to-task notification</strong> such as <code>xTaskNotifyFromISR</code> does it without RAM for a queue.</p>
+        <div id="rtos-isr"></div>
+        <h4>Cortex-M NVIC priorities and FreeRTOS syscalls</h4>
+        <p>A frequent Cortex-M FreeRTOS bug comes from reversed priority numbering. In FreeRTOS, task priority <code>0</code> is the lowest (used by the built-in Idle task that runs when no other task is Ready) and <code>configMAX_PRIORITIES − 1</code> is the highest. On the Cortex-M NVIC, numeric priority <code>0</code> is the highest interrupt priority and the hardware reset default (<a href="#module-32/lesson-32">Lesson 32-32</a>).</p>
+        <p>While FreeRTOS changes its own lists, it switches off all interrupts from a chosen priority number upward. This number is the threshold <code>configMAX_SYSCALL_INTERRUPT_PRIORITY</code>. An interrupt that calls a <code>FromISR</code> function must be among those that are switched off. So its priority number must be equal to the threshold or larger, and never the reset default <code>0</code>. Otherwise it can interrupt FreeRTOS in the middle of a change and destroy the lists. This is the rule for Cortex-M3 and larger cores. The Cortex-M0 port has no such threshold.</p>
+        <p>Watch the bit shift: <code>configMAX_SYSCALL_INTERRUPT_PRIORITY</code> uses the shifted 8-bit register format, such as <code>5 &lt;&lt; 4 = 0x50</code> on a 4-bit STM32 NVIC. The CMSIS call <code>NVIC_SetPriority(irq, prio)</code> takes the plain value from <code>0</code> to <code>15</code> and shifts it left by 4 itself.</p>
+        <p>Passing <code>0x50</code> directly to <code>NVIC_SetPriority()</code> gives priority <code>0</code>. The shift turns it into <code>0x500</code>, and the 8-bit register keeps only <code>0x00</code>. Before starting the scheduler, also call <code>NVIC_SetPriorityGrouping(0)</code>, so that all priority bits are preemption bits. Define <code>configASSERT()</code> too, a debug macro that halts when its condition is false. It stops the program at the first <code>FromISR</code> call with an invalid priority.</p>
+        <div class="checkpoint" data-kind="predict" data-answer="a">
+            <p class="cp-q">An ADC DMA interrupt handler tries to signal a waiting filter task by calling <code>xSemaphoreGive(adc_sem)</code> instead of <code>xSemaphoreGiveFromISR(adc_sem, &amp;woken)</code>. Why is this unsafe?</p>
+            <ol class="cp-options">
+                <li data-k="a">Non-FromISR calls use task-level critical sections and can corrupt kernel state in an ISR.
+                    <div class="cp-why">The task version assumes that a task calls it. Its critical section is not made for an ISR, and it does not return the flag that tells the ISR to switch tasks on exit.</div></li>
+                <li data-k="b">Non-FromISR calls wake the filter task too late, at the next FreeRTOS system tick.
+                    <div class="cp-why">The damage goes beyond a delay of one tick. Inside an interrupt, the task version can corrupt kernel lists or trigger configASSERT().</div></li>
+                <li data-k="c">Binary semaphores cannot wake a task from an ISR, so only a mutex may be given inside an ISR.
+                    <div class="cp-why">The opposite holds: binary semaphores and task notifications are built for ISR-to-task signaling via FromISR calls, while mutexes are forbidden inside ISRs.</div></li>
+            </ol>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Mutexes, priority inversion and priority inheritance</h3>
+        <p>Binary semaphores synchronize an ISR or task to an event, whereas a <strong>mutex</strong> (<code>xSemaphoreCreateMutex</code>) guards a shared resource such as an SPI bus or flash driver. A mutex enforces ownership: the task that takes it must give it back, and mutexes may never be taken or given inside an ISR.</p>
+        <p>Guarding a shared bus with a plain binary semaphore risks <strong>unbounded priority inversion</strong>. Suppose a low-priority task L holds the lock, a high-priority task H wakes and blocks waiting for that lock, and an unrelated medium-priority task M wakes up. Because M outranks L, M preempts L and delays H by all of M's runtime plus any other medium-priority tasks that arrive before L finishes.</p>
+        <p>FreeRTOS mutexes include <strong>priority inheritance</strong> (PI): the moment H blocks on a mutex held by L, the scheduler temporarily raises L's priority to match H. Medium-priority M can no longer preempt L, so L finishes its work on the shared resource, releases the mutex and drops back to its base priority. Then H runs. With priority inheritance, H waits only as long as L still needs the mutex.</p>
+        <div id="rtos-pi"></div>
+        <p>Two tasks that need the same two mutexes can end in a <strong>deadlock</strong>, as in <a href="#module-32/lesson-28">Lesson 32-28</a>. To prevent it, every task must lock them in the same order.</p>
+        <p>A few lines that change shared data need no mutex. Put them between <code>taskENTER_CRITICAL()</code> and <code>taskEXIT_CRITICAL()</code>. FreeRTOS calls this a <strong>basic critical section</strong>. On Cortex-M3 and larger cores, this switches off the interrupts from the threshold number upward. Neither these interrupts nor another task can then run before the section ends, so keep it very short. Inside an ISR, save the value that <code>taskENTER_CRITICAL_FROM_ISR()</code> returns, and pass it to <code>taskEXIT_CRITICAL_FROM_ISR()</code>. For a slow device such as a flash chip, take a mutex.</p>
+        <h4>Interactive: unbounded priority inversion vs mutex priority inheritance</h4>
+        <section class="response-lab" data-clear-navigation aria-label="Compare high-priority task completion under binary semaphore priority inversion versus mutex priority inheritance">
+            <div class="lab-header"><span>Calculated RTOS Gantt trace · Task L holds lock 3 ms from t = 0, H wakes at 1 ms for 2 ms, M wakes at 2 ms</span><button type="button" id="study-32-34-reset">Reset</button></div>
+            <p>Each block is 1 ms on a single processor. Blue marks highest-priority Task H, gold marks medium-priority Task M (which does not need the lock), and green marks lowest-priority Task L holding the lock. Blue-bordered green blocks labeled <code>H</code> on Task L's row mark priority inheritance while L runs at Task H's priority, and red marks inversion delay where M preempts L while H waits.</p>
+            <div class="lab-drawing" id="study-32-34-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-32-34-a">Medium-task runtime C_M (ms)</label><output class="range-value" id="study-32-34-a-val" for="study-32-34-a">5</output>
+                    <input type="range" id="study-32-34-a" min="1" max="8" step="1" value="5"></div>
+                <div><label for="study-32-34-b">Lock (0=Binary, 1=Mutex PI)</label><output class="range-value" id="study-32-34-b-val" for="study-32-34-b">0</output>
+                    <input type="range" id="study-32-34-b" min="0" max="1" step="1" value="0"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-32-34-result">Binary lock (no PI) · H waits 7 ms, finishes at 10 ms · M adds 5 ms inversion delay</p>
+            <p>The trace above shows Task H finishing at 10 ms under a binary lock for C<sub>M</sub> = 5 ms. Before switching Lock to 1, predict when Task H finishes with a priority-inheritance mutex, then toggle Lock to check.</p>
+            <details><summary>Check your prediction</summary><p>With a priority-inheritance mutex, Task L inherits H's priority at t = 1 ms. Task M therefore stays Ready at t = 2 ms, and Task L releases the lock at 3 ms. Task H finishes at 5 ms regardless of C<sub>M</sub>.</p></details>
+        </section>
+    </div>
+
+    <div class="card">
+        <h3>Per-task stacks, context-switch frames and watermarking</h3>
+        <p>Each task uses a private RAM stack and a <strong>Task Control Block</strong> (TCB) storing its stack pointer and priority. Watch the units in <code>xTaskCreate</code>: the <code>usStackDepth</code> argument specifies stack size in <strong>words</strong>, not bytes. Newer kernels call it <code>uxStackDepth</code>. One word is one <code>StackType_t</code>. On the Cortex-M ports this is <code>uint32_t</code>, or 4 bytes, so passing <code>192</code> allocates 192 × 4 = 768 bytes of stack RAM. Check your port, because ESP-IDF for the ESP32 counts in bytes instead.</p>
+        <p>The <strong>context</strong> of a task is the set of processor registers whose values it needs when it runs again. In a <strong>context switch</strong>, FreeRTOS saves the context of one task on its stack and loads the context of another. Cortex-M has two stack pointers. Tasks use <code>PSP</code> and ISRs use <code>MSP</code>, so the ISRs have a stack of their own.</p>
+        <p>In a context switch on a Cortex-M4F, hardware first saves 8 integer registers on the stack of the task, which takes 32 bytes. <code>PendSV</code> then saves <code>R4</code> through <code>R11</code> and a return code, <code>EXC_RETURN</code>, another 36 bytes. Together that is 68 bytes, or 17 words.</p>
+        <p>The F in Cortex-M4F stands for a floating-point unit (FPU). If a task uses it, the context frame adds 128 bytes for <code>S0</code> through <code>S31</code>, 4 bytes for <code>FPSCR</code> and one 4-byte hardware reserved alignment word. Those 136 extra bytes raise the frame to 204 bytes, or 51 words. Hardware 8-byte stack alignment (<code>CCR.STKALIGN</code>) can add 4 bytes more. When watermark tracking is enabled, FreeRTOS prefills each new stack with <code>0xA5</code> bytes (<a href="#module-32/lesson-18">Lesson 32-18</a>) so <code>uxTaskGetStackHighWaterMark()</code> reports the minimum free words remaining during tests.</p>
+        <div id="rtos-stack"></div>
+        <h4>Interactive: RTOS task stack budget (words to bytes)</h4>
+        <section class="response-lab" data-clear-navigation aria-label="Size a Cortex-M4F FreeRTOS task stack in 32-bit words with and without active FPU context saving">
+            <div class="lab-header"><span>Calculated RAM budget · 32-bit Cortex-M4F task with 280 B worst-case call-tree stack depth</span><button type="button" id="study-32-34-stk-reset">Reset</button></div>
+            <p>The functions of the task call other functions. At its deepest point, this call tree needs 280 bytes of stack. Both bars show amounts from 0 to 2,048 bytes. They do not show addresses, so the call tree is on the left here and on the right in the picture above.</p>
+            <p>The top bar shows the allocated RAM (4 × words), up to the dashed stack limit. The bottom bar shows the actual use: blue for the call tree and gold for the context frame, which takes 68 bytes without the FPU and 204 bytes with it. A red bracket marks any bytes past the limit.</p>
+            <div class="lab-drawing" id="study-32-34-stk-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-32-34-stk-a">usStackDepth (32-bit words)</label><output class="range-value" id="study-32-34-stk-a-val" for="study-32-34-stk-a">192</output>
+                    <input type="range" id="study-32-34-stk-a" min="64" max="512" step="32" value="192"></div>
+                <div><label for="study-32-34-stk-b">FPU active (0=No, 1=Yes)</label><output class="range-value" id="study-32-34-stk-b-val" for="study-32-34-stk-b">0</output>
+                    <input type="range" id="study-32-34-stk-b" min="0" max="1" step="1" value="0"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-32-34-stk-result">192 words = 768 B · Used = 348 B · Calculated reserve = 420 B (105 words) · At least 25% free</p>
+            <p>Predict whether a 96-word stack (384 bytes) is large enough without the FPU and with it, then set both sliders to check.</p>
+            <details><summary>Check your prediction</summary><p>Without FPU, 280 + 68 = 348 bytes fits inside 384 bytes with 36 bytes left. Enabling FPU adds 136 extra bytes (32 FPU registers, FPSCR and the hardware alignment word) to reach 484 bytes, overflowing the 384-byte stack by 100 bytes and corrupting neighboring RAM.</p></details>
+        </section>
+    </div>
+
+    <div class="card">
+        <h3>Worked example: FreeRTOS DMA handoff and mutex-guarded logger</h3>
+        <p>This example links the circular DMA ISR from <a href="#module-32/lesson-33">Lesson 32-33</a> to a high-priority filter task through a FreeRTOS queue. A second task with low priority, <code>status_task</code>, writes a heartbeat to the log. Both tasks write to the same SPI flash, so a mutex guards it.</p>
+        <p><code>filter_task</code> waits up to 50 ms for that mutex. This is safe only if one half of the buffer lasts longer than the wait, the processing and the write together. At 250 ksps, 128 samples last only 0.512 ms. At such a rate, let a low-priority task write the log.</p>
+        <p>In <code>status_task</code>, <code>vTaskDelayUntil</code> starts the work every 100 ms. It counts from the last planned start, so the period does not drift as it does with <code>vTaskDelay</code>. FreeRTOS counts time in ticks, and <code>configTICK_RATE_HZ</code> sets the number of ticks per second.</p>
+        <p>In <code>main()</code>, the DMA interrupt gets the plain level 6, valid for a threshold at level 5 (<code>5U &lt;&lt; 4</code>). It is enabled only after the queue, the mutex and the tasks exist.</p>
+        <p>Put this listing into one source file with <code>adc_buf</code> and <code>adc_dma_init()</code> from Lesson 32-33. Leave out the handler, the counters and the <code>main()</code> of that lesson, because the code below replaces them. The ADC still needs the setup described there. The functions <code>spi_write_summary</code> and <code>spi_write_heartbeat</code> stand for your own SPI flash driver.</p>
+        <p>The code uses these names:</p>
+        <ul>
+            <li><code>xTaskCreate(fn, name, stack_words, arg, priority, handle)</code> creates a task, and <code>vTaskStartScheduler()</code> starts FreeRTOS.</li>
+            <li><code>xQueueCreate(length, item_bytes)</code> creates a queue. The C operator <code>sizeof</code> gives the size of one item.</li>
+            <li><code>for (;;)</code> is a loop that runs forever, and <code>(void)arg</code> stops the compiler warning about an unused parameter.</li>
+            <li><code>pdPASS</code> means success.</li>
+            <li><code>portMAX_DELAY</code> means wait without a time limit. It needs <code>INCLUDE_vTaskSuspend</code> set to 1 in <code>FreeRTOSConfig.h</code>.</li>
+            <li><code>pdMS_TO_TICKS(ms)</code> converts milliseconds to ticks and rounds down, and <code>xTaskGetTickCount()</code> reads the tick counter.</li>
+        </ul>
+        <pre class="code-block"><code>#include "FreeRTOS.h"
+#include "task.h"
+#include "queue.h"
+#include "semphr.h"
+#include "stm32f4xx.h"
+
+static QueueHandle_t     dma_q;
+static SemaphoreHandle_t spi_mtx;
+static volatile uint32_t q_drops = 0U;
+
+<span class="cmt">/* From Lesson 32-33 and your SPI driver */</span>
+void adc_dma_init(
+  volatile uint32_t *adc_dr);
+void spi_write_summary(uint8_t id);
+void spi_write_heartbeat(void);
+
+void DMA2_Stream0_IRQHandler(void) {
+  BaseType_t woken = pdFALSE;
+  uint32_t sr = DMA2-&gt;LISR;
+  uint8_t id;
+
+  if ((sr &amp; (1U &lt;&lt; 4)) != 0U) {
+    DMA2-&gt;LIFCR = (1U &lt;&lt; 4);
+    id = 1U;
+    if (xQueueSendToBackFromISR(
+          dma_q, &amp;id, &amp;woken) != pdPASS) {
+      q_drops++; <span class="cmt">/* queue full */</span>
+    }
+  }
+  if ((sr &amp; (1U &lt;&lt; 5)) != 0U) {
+    DMA2-&gt;LIFCR = (1U &lt;&lt; 5);
+    id = 2U;
+    if (xQueueSendToBackFromISR(
+          dma_q, &amp;id, &amp;woken) != pdPASS) {
+      q_drops++; <span class="cmt">/* queue full */</span>
+    }
+  }
+  (void)DMA2-&gt;LISR;
+  __DSB();
+  portYIELD_FROM_ISR(woken);
+}
+
+static void filter_task(void *arg) {
+  uint8_t id;
+  (void)arg;
+  for (;;) {
+    if (xQueueReceive(dma_q, &amp;id,
+        portMAX_DELAY) == pdPASS) {
+      <span class="cmt">/* Process adc_buf half 1 or 2 */</span>
+      if (xSemaphoreTake(spi_mtx,
+          pdMS_TO_TICKS(50)) == pdPASS) {
+        spi_write_summary(id);
+        xSemaphoreGive(spi_mtx);
+      }
+    }
+  }
+}
+
+static void status_task(void *arg) {
+  TickType_t wake = xTaskGetTickCount();
+  (void)arg;
+  for (;;) {
+    vTaskDelayUntil(&amp;wake,
+                    pdMS_TO_TICKS(100));
+    if (xSemaphoreTake(spi_mtx,
+        pdMS_TO_TICKS(20)) == pdPASS) {
+      spi_write_heartbeat();
+      xSemaphoreGive(spi_mtx);
+    }
+  }
+}
+
+int main(void) {
+  BaseType_t ok1, ok2;
+  NVIC_SetPriorityGrouping(0U);
+  NVIC_SetPriority(DMA2_Stream0_IRQn, 6U);
+
+  dma_q = xQueueCreate(1, sizeof(uint8_t));
+  spi_mtx = xSemaphoreCreateMutex();
+  configASSERT(dma_q != NULL);
+  configASSERT(spi_mtx != NULL);
+
+  ok1 = xTaskCreate(filter_task, "flt", 256,
+                    NULL, 3, NULL);
+  ok2 = xTaskCreate(status_task, "sts", 192,
+                    NULL, 1, NULL);
+  configASSERT(ok1 == pdPASS);
+  configASSERT(ok2 == pdPASS);
+
+  adc_dma_init(&amp;ADC1-&gt;DR);
+  NVIC_EnableIRQ(DMA2_Stream0_IRQn);
+  vTaskStartScheduler();
+  for (;;) {}
+}</code></pre>
+        <p>The queue has only one slot on purpose. The buffer has two halves, so the task can process one half while the other one waits. When a third message arrives, DMA has already overwritten the half that the task is processing, and <code>q_drops</code> must count that. A longer queue would hide the loss.</p>
+        <p>When dynamic heap allocation is banned, set <code>configSUPPORT_STATIC_ALLOCATION</code> to 1. Then use <code>xTaskCreateStatic</code>, <code>xQueueCreateStatic</code> and <code>xSemaphoreCreateMutexStatic</code>. You pass in the memory for each object. The idle task needs memory too, so also write the function <code>vApplicationGetIdleTaskMemory()</code>. The linker then verifies at build time that all RAM fits (<a href="#module-32/lesson-18">Lesson 32-18</a>). During bring-up, enable <code>configCHECK_FOR_STACK_OVERFLOW</code> to trap overflows at context-switch time and read <code>uxTaskGetStackHighWaterMark()</code> to catch tight stacks before they overflow.</p>
+    </div>
+
+    <div class="card">
+        <h3>Practice</h3>
+        <div id="study-32-34-p1"></div>
+        <div id="study-32-34-p2"></div>
+        <div id="study-32-34-p3"></div>
+    </div>
+
+    <div class="card">
+        <h3>Further study</h3>
+        <p>Review rate-monotonic response-time analysis in <a href="#module-32/lesson-13">Lesson 32-13</a>, stack watermarking and static RAM reports in <a href="#module-32/lesson-18">Lesson 32-18</a>, race conditions in <a href="#module-32/lesson-28">Lesson 32-28</a>, and DMA buffering in <a href="#module-32/lesson-33">Lesson 32-33</a>.</p>
+        <p>Sources: <a href="https://github.com/FreeRTOS/FreeRTOS-Kernel-Book" target="_blank" rel="noopener">Richard Barry, FreeRTOS Kernel Book, Chapters 4, 5, 7, 8 and 12</a>, <a href="https://github.com/FreeRTOS/FreeRTOS-Kernel/blob/main/portable/GCC/ARM_CM4F/port.c" target="_blank" rel="noopener">FreeRTOS Kernel Source ARM_CM4F/port.c</a>, <a href="https://github.com/ARM-software/CMSIS_5/blob/develop/CMSIS/Core/Include/core_cm4.h" target="_blank" rel="noopener">ARM CMSIS-Core core_cm4.h</a>, and <a href="https://www.st.com/resource/en/programming_manual/pm0214-stm32-cortexm4-mcus-and-mpus-programming-manual-stmicroelectronics.pdf" target="_blank" rel="noopener">STMicroelectronics PM0214 Rev 10 (Exception Model pp. 37 to 45, AIRCR and CCR pp. 228 to 231)</a>.</p>
+    </div>
+</div>
+
+<script>
+(function(){
+    const A = GridArt, K = A.INK;
+    const box = (x, y, w, h, lines, opts = {}) => {
+        const stroke = opts.stroke || K.wire, fill = opts.fill || K.fill;
+        const lh = 13, top = y + h / 2 - ((lines.length - 1) * lh) / 2 + 4;
+        return A.rect(x, y, w, h, { color: stroke, fill, width: 1.8, r: 4 }) +
+            lines.map((t, i) => A.text(x + w / 2, top + i * lh, t, { size: opts.size || 10.5, color: opts.textColor || K.text })).join('');
+    };
+    const arrowH = (x1, x2, y, color = K.wire) =>
+        A.line(x1, y, x2, y, { color, width: 1.8 }) + A.head(x2, y, x2 > x1 ? 1 : -1, 0, color, 8);
+    const arrowV = (x, y1, y2, color = K.wire) =>
+        A.line(x, y1, x, y2, { color, width: 1.8 }) + A.head(x, y2, 0, y2 > y1 ? 1 : -1, color, 8);
+
+    // Visual 1: FreeRTOS 4 task states (fixed unblock -> Ready, added resume) + Superloop vs Blocked
+    const stSvg = A.svg(290, 178, 'FreeRTOS four task states showing transitions among Running, Ready, Blocked and Suspended',
+        box(14, 20, 82, 40, ['Running', '(on CPU)'], { stroke: K.ok, size: 10.2 }),
+        box(178, 20, 98, 40, ['Ready', '(wants CPU)'], { stroke: K.wire, size: 10.2 }),
+        box(14, 118, 82, 40, ['Blocked', '(event/delay)'], { stroke: K.warn, size: 9.6 }),
+        box(178, 118, 98, 40, ['Suspended', '(paused)'], { stroke: K.soft, size: 9.8 }),
+        arrowH(96, 178, 32, K.wire),
+        A.text(137, 24, 'preempt', { size: 9, color: K.wire }),
+        arrowH(178, 96, 50, K.ok),
+        A.text(137, 63, 'dispatch', { size: 9, color: K.ok }),
+        arrowV(55, 60, 118, K.warn),
+        A.text(28, 92, 'wait', { size: 9, color: K.warn }),
+        A.path('M96 138 H150 V84 H194 V60', { color: K.wire, width: 1.6 }),
+        A.head(194, 60, 0, -1, K.wire, 7),
+        A.text(124, 150, 'unblock', { size: 9, color: K.wire }),
+        arrowV(222, 60, 118, K.soft),
+        A.text(204, 96, 'susp', { size: 8.8, color: K.soft }),
+        arrowV(258, 118, 60, K.ok),
+        A.text(274, 92, 'res', { size: 8.8, color: K.ok })
+    );
+    const slSvg = A.svg(290, 178, 'Comparison of bare-metal superloop busy polling versus RTOS blocked sleep',
+        A.text(145, 16, 'Superloop: slow task stalls fast task', { size: 10, color: '#ff8086' }),
+        box(16, 26, 52, 28, ['Fast'], { stroke: K.wire, size: 10 }),
+        box(72, 26, 138, 28, ['Slow flash write'], { stroke: '#ff8086', size: 9.8 }),
+        box(214, 26, 58, 28, ['Late!'], { stroke: '#ff8086', size: 10 }),
+        A.line(16, 68, 274, 68, { color: K.faint, width: 1, dash: '4 4' }),
+        A.text(145, 86, 'Preemptive RTOS: Fast interrupts Slow', { size: 10, color: K.ok }),
+        box(16, 98, 50, 28, ['Fast'], { stroke: K.ok, size: 10 }),
+        box(70, 98, 68, 28, ['Slow (1)'], { stroke: K.wire, size: 9.8 }),
+        box(142, 98, 50, 28, ['Fast'], { stroke: K.ok, size: 10 }),
+        box(196, 98, 76, 28, ['Slow (2)'], { stroke: K.wire, size: 9.8 }),
+        arrowH(26, 264, 142, K.soft),
+        A.text(145, 156, 'Time (Blocked Fast task uses no CPU)', { size: 9.5, color: K.soft })
+    );
+    GridArt.panels('rtos-states', [
+        { title: 'FreeRTOS task states', text: 'Dispatch means that the scheduler gives a task the processor. Susp and res stand for suspend and resume.', svg: stSvg },
+        { title: 'Superloop vs preemptive RTOS', text: 'Time moves left to right. Preemption splits the slow flash write so the fast task meets its period.', svg: slSvg }
+    ], { min: 290 });
+
+    // Visual 2 (Card 2): Deferred ISR handoff alone (no forward-ref to mutexes)
+    const isrSvg = A.svg(310, 138, 'Deferred interrupt processing handing off from a short DMA ISR via queue to a high-priority filter task',
+        box(12, 34, 72, 44, ['DMA ISR', '(short)'], { stroke: K.warn, size: 10 }),
+        arrowH(84, 122, 56, K.warn),
+        A.text(103, 47, 'push', { size: 9, color: K.warn }),
+        box(122, 34, 72, 44, ['Queue', 'FromISR'], { stroke: K.wire, size: 10 }),
+        arrowH(194, 230, 56, K.ok),
+        A.text(212, 47, 'wakes', { size: 9, color: K.ok }),
+        box(230, 34, 68, 44, ['Filter', 'Task'], { stroke: K.ok, size: 10 }),
+        A.text(155, 106, 'portYIELD_FROM_ISR() requests PendSV', { size: 9.8, color: K.wire }),
+        A.text(155, 126, 'ISR exits straight into high-priority Filter Task', { size: 9.8, color: K.ok })
+    );
+    GridArt.panels('rtos-isr', [
+        { title: 'Deferred ISR processing', text: 'Arrows trace one half-buffer ID from the ISR through the queue to Filter Task via PendSV.', svg: isrSvg }
+    ], { min: 300 });
+
+    // Visual 3 (Card 3): Mutex priority inheritance (now inside Card 3 after PI prose)
+    const piSvg = A.svg(310, 170, 'Priority inheritance boosting Task L to match waiting Task H so Task M cannot preempt it',
+        A.text(155, 18, 'Binary lock: M preempts L while H waits', { size: 10, color: '#ff8086' }),
+        box(16, 30, 54, 28, ['L lock'], { stroke: K.ok, size: 9.5 }),
+        box(74, 30, 134, 28, ['Task M delays H!'], { stroke: '#ff8086', size: 10 }),
+        box(212, 30, 36, 28, ['L'], { stroke: K.ok, size: 9.5 }),
+        box(252, 30, 42, 28, ['H'], { stroke: K.wire, size: 9.5 }),
+        A.line(16, 74, 294, 74, { color: K.faint, width: 1, dash: '4 4' }),
+        A.text(155, 92, 'Mutex PI: L inherits H priority, keeps M Ready', { size: 10, color: K.ok }),
+        box(16, 104, 88, 28, ['L (at prio H)'], { stroke: K.wire, fill: '#1d4a3a', size: 9.6 }),
+        box(108, 104, 54, 28, ['H runs'], { stroke: K.wire, size: 9.8 }),
+        box(166, 104, 128, 28, ['Task M runs after H'], { stroke: K.warn, size: 9.8 }),
+        A.text(155, 154, 'H waits only until L releases the mutex', { size: 9.8, color: K.soft })
+    );
+    GridArt.panels('rtos-pi', [
+        { title: 'Mutex priority inheritance', text: 'Time runs from left to right, and L holds the lock at the start. L is green, H is blue and M is gold. Red means that M runs while H waits for the lock.', svg: piSvg }
+    ], { min: 300 });
+
+    // Visual 4 (Card 4): Per-task RAM stack layout (SP arrow routed cleanly to Context boundary!)
+    const ramSvg = A.svg(330, 164, 'Per-task FreeRTOS RAM showing TCB and private stack with SP pointing to saved context frame',
+        box(12, 46, 62, 62, ['TCB', 'SP, prio'], { stroke: K.wire, size: 10 }),
+        A.path('M43 46 V24 H172 V46', { color: K.wire, width: 1.8 }),
+        A.head(172, 46, 0, 1, K.wire, 7),
+        A.text(108, 13, 'SP (top of saved frame)', { size: 9.2, color: K.wire }),
+        box(98, 46, 74, 62, ['Free stack', '0xA5 fill', 'watermark'], { stroke: K.ok, size: 9.6 }),
+        box(172, 46, 72, 62, ['Context', '68 B or', '204 B FPU'], { stroke: K.warn, size: 9.5 }),
+        box(244, 46, 74, 62, ['Call tree', 'locals &', 'returns'], { stroke: K.wire, size: 9.6 }),
+        A.text(98, 124, 'Low addr', { size: 9, color: K.soft, anchor: 'start' }),
+        A.text(318, 124, 'High addr', { size: 9, color: K.soft, anchor: 'end' }),
+        A.text(165, 148, 'Stack grows toward low addresses (←)', { size: 10, color: K.soft })
+    );
+    GridArt.panels('rtos-stack', [
+        { title: 'Per-task Control Block and private stack', text: 'TCB holds SP pointing to the saved context boundary while unused RAM below holds 0xA5 fill bytes.', svg: ramSvg }
+    ], { min: 310 });
+
+    // Interactive Lab 1: Priority inversion vs Mutex PI Gantt timeline
+    EngineeringLab('study-32-34', (cm, pi, g) => {
+        const end = 14, at = t => 54 + t * 20;
+        const slots = [];
+        let hDone, invDelay;
+        if (pi === 0) {
+            for (let t = 0; t < end; t++) {
+                if (t === 0 || t === 1) slots.push('L');
+                else if (t >= 2 && t < 2 + cm) slots.push('M_inv');
+                else if (t === 2 + cm) slots.push('L');
+                else if (t >= 3 + cm && t < 5 + cm) slots.push('H');
+                else slots.push('-');
+            }
+            hDone = 5 + cm;
+            invDelay = cm;
+        } else {
+            for (let t = 0; t < end; t++) {
+                if (t === 0) slots.push('L');
+                else if (t === 1 || t === 2) slots.push('L_pi');
+                else if (t === 3 || t === 4) slots.push('H');
+                else if (t >= 5 && t < 5 + cm) slots.push('M');
+                else slots.push('-');
+            }
+            hDone = 5;
+            invDelay = 0;
+        }
+        let svg = '';
+        for (let t = 0; t <= end; t += 2) {
+            svg += g.line(at(t), 28, at(t), 156, g.grid, 1) + g.text(at(t), 174, String(t), g.ink, 'middle', 11);
+        }
+        svg += g.text(6, 50, 'Task H', g.blue, 'start', 11.5)
+            + g.text(6, 94, 'Task M', g.gold, 'start', 11.5)
+            + g.text(6, 138, 'Task L', g.green, 'start', 11.5)
+            + g.text(at(7), 193, 'Time (ms)', g.ink, 'middle', 11.5);
+        slots.forEach((s, t) => {
+            if (s === 'H') svg += g.rect(at(t), 34, 20, 26, '#17405c', g.blue);
+            else if (s === 'M') svg += g.rect(at(t), 78, 20, 26, '#5a4517', g.gold);
+            else if (s === 'M_inv') svg += g.rect(at(t), 78, 20, 26, '#5c2430', '#ff8086');
+            else if (s === 'L') svg += g.rect(at(t), 122, 20, 26, '#1d4a3a', g.green);
+            else if (s === 'L_pi') svg += g.rect(at(t), 122, 20, 26, '#1d4a3a', g.blue)
+                + g.text(at(t) + 10, 139, 'H', g.blue, 'middle', 10.5);
+        });
+        svg += g.line(at(1), 24, at(1), 64, g.blue, 1.5, true)
+            + g.text(at(1), 16, 'H wakes', g.blue, 'middle', 9.5)
+            + g.line(at(2), 70, at(2), 108, g.gold, 1.3, true)
+            + g.text(at(2) + 4, 71, 'M wakes', g.gold, 'start', 9.8)
+            + g.line(at(hDone), 24, at(hDone), 64, pi ? g.green : '#ff8086', 2, true)
+            + g.text(at(hDone), 16, 'H done ' + hDone + ' ms', pi ? g.green : '#ff8086', hDone > 11 ? 'end' : 'middle', 9.8);
+        const hWait = hDone - 3;
+        const msg = pi === 0
+            ? 'Binary lock (no PI) · H waits ' + hWait + ' ms, finishes at ' + hDone + ' ms · M adds ' + invDelay + ' ms inversion delay'
+            : 'Mutex PI · H waits ' + hWait + ' ms, finishes at ' + hDone + ' ms · M stays Ready until H finishes';
+        return [svg, msg, [hWait, hDone, invDelay]];
+    }, 'Priority inversion vs mutex priority inheritance timeline');
+
+    // Interactive Lab 2: Task stack budget (Cortex-M4F 68 B vs 204 B, fixed 0..2048 B scale, two-bar layout!)
+    EngineeringLab('study-32-34-stk', (words, fpu, g) => {
+        const totalB = words * 4;
+        const appB = 280;
+        const frameB = fpu ? 204 : 68;
+        const usedB = appB + frameB;
+        const freeB = totalB - usedB;
+        const ovf = freeB < 0;
+        const maxB = 2048;
+        const xOf = b => 18 + (Math.min(maxB, b) / maxB) * 316;
+        const limX = xOf(totalB);
+        const appW = xOf(appB) - 18;
+        const frmW = xOf(usedB) - xOf(appB);
+        let ticks = '';
+        for (let b = 0; b <= 2048; b += 512) {
+            const tx = xOf(b);
+            ticks += g.line(tx, 128, tx, 134, g.grid, 1) + g.text(tx, 146, b + ' B', g.ink, b === 0 ? 'start' : b === 2048 ? 'end' : 'middle', 9.5);
+        }
+        let ovrMark = '';
+        if (ovf) {
+            const ovX = xOf(usedB);
+            ovrMark = g.line(limX, 118, ovX, 118, '#ff8086', 2.5)
+                + g.line(limX, 114, limX, 122, '#ff8086', 1.8)
+                + g.line(ovX, 114, ovX, 122, '#ff8086', 1.8)
+                + g.text(Math.min(324, ovX + 6), 121, 'Overflow +' + (-freeB) + ' B', '#ff8086', 'start', 10);
+        }
+        let svg = g.text(18, 22, 'Allocated: ' + words + ' words × 4 = ' + totalB + ' B', ovf ? '#ff8086' : g.green, 'start', 11)
+            + g.text(334, 22, 'Dashed line: limit', ovf ? '#ff8086' : g.ink, 'end', 9.8)
+            + g.rect(18, 30, Math.max(2, limX - 18), 26, ovf ? '#3a1c24' : '#1d4a3a', ovf ? '#ff8086' : g.green)
+            + g.line(limX, 28, limX, 58, ovf ? '#ff8086' : g.ink, 1.8, true)
+            + g.text(18, 76, 'Used: 280 B call tree + ' + frameB + ' B ' + (fpu ? 'FPU' : 'CM4F') + ' frame = ' + usedB + ' B', g.ink, 'start', 10.6)
+            + g.rect(18, 84, appW, 26, '#17405c', g.blue)
+            + g.rect(18 + appW, 84, frmW, 26, '#5a4517', g.gold)
+            + g.line(limX, 82, limX, 114, ovf ? '#ff8086' : g.ink, 1.8, true)
+            + ovrMark
+            + g.line(18, 128, 334, 128, g.grid, 1)
+            + ticks
+            + g.text(18, 168, 'Blue: 280 B call tree', g.blue, 'start', 10.2)
+            + g.text(146, 168, 'Gold: ' + frameB + ' B context frame', g.gold, 'start', 10.2)
+            + g.text(18, 186, ovf ? 'Red bracket: OVERFLOW by ' + (-freeB) + ' B past stack limit' : 'Up to the dashed line: ' + freeB + ' B free (' + Math.floor(freeB / 4) + ' words), calculated', ovf ? '#ff8086' : g.green, 'start', 10.2);
+        const status = ovf ? 'Stack overflow!' : freeB < totalB * 0.25 ? 'Low margin (<25%)' : 'At least 25% free';
+        const freeTxt = ovf ? 'Overflow by ' + (-freeB) + ' B' : 'Calculated reserve = ' + freeB + ' B (' + Math.floor(freeB / 4) + ' words)';
+        return [svg, words + ' words = ' + totalB + ' B · Used = ' + usedB + ' B · ' + freeTxt + ' · ' + status, [totalB, usedB, freeB]];
+    }, 'RTOS task stack allocation and context frame budget');
+
+    new ExerciseWidget('study-32-34-p1', {
+        id: 'study-32-34-p1',
+        question: 'On a 32-bit ARM Cortex-M microcontroller, firmware calls xTaskCreate with usStackDepth set to 256. How many bytes of RAM does FreeRTOS allocate for that task stack?',
+        expected: 1024,
+        tolerance: 0.0004,
+        unit: 'bytes',
+        hint: 'FreeRTOS specifies usStackDepth in StackType_t words, which are 4 bytes wide on a 32-bit processor.',
+        solution: 'On a 32-bit Cortex-M core, each stack word is 4 bytes, so 256 words allocate 256 × 4 = 1024 bytes.'
+    });
+
+    new ExerciseWidget('study-32-34-p2', {
+        id: 'study-32-34-p2',
+        question: 'A FreeRTOS queue is created with xQueueCreate(12, 20) to pass 20-byte sensor records by copy. How many bytes of payload storage does the queue buffer reserve?',
+        expected: 240,
+        tolerance: 0.001,
+        unit: 'bytes',
+        hint: 'Multiply the queue length (item slots) by the byte size of each item.',
+        solution: 'Storing 12 items of 20 bytes each requires 12 × 20 = 240 bytes of queue payload RAM (plus the queue control structure).'
+    });
+
+    new ExerciseWidget('study-32-34-p3', {
+        id: 'study-32-34-p3',
+        question: 'Task L holds a plain binary semaphore with 4 ms of work left when high-priority Task H wakes at t = 2 ms needing that semaphore (Task H itself needs 3 ms). Before L finishes, an unrelated medium-priority Task M preempts L and runs for 7 ms. How many milliseconds does Task H stay blocked waiting for the semaphore?',
+        expected: 11,
+        tolerance: 0.001,
+        unit: 'ms',
+        hint: 'Without priority inheritance, Task H must wait for both the remaining lock work of Task L and the entire runtime of preempting Task M.',
+        solution: 'Task H waits 4 ms for Task L to finish its locked section plus 7 ms while Task M preempts Task L, totaling 4 + 7 = 11 ms of blocking delay before Task H starts running.'
+    });
+})();
+</script>

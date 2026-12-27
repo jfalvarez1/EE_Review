@@ -1,0 +1,426 @@
+<div class="lesson-content" data-module="29" data-lesson="14">
+    <div class="card">
+        <h2>Testing and debugging a board: inspection, test points, JTAG and SWD</h2>
+        <p>A board from the reflow oven of <a href="#module-29/lesson-13">Lesson 29-13</a> can have cold joints, solder bridges, rotated parts, or voids that are hidden under a chip. The factory must find these faults before the boards reach a customer. The same faults cost you time in bring-up, when you switch on a new board for the first time and check it part by part. Plan test pads and debug headers in the layout. If one is missing on the finished board, you have to make a new version of the board.</p>
+        <h4>Staged inspection: bare e-test, SPI, AOI and X-ray</h4>
+        <ul>
+            <li>Bare-board electrical test (e-test) probes every copper net before assembly to catch opens and shorts against the CAD netlist from Lesson 29-13.</li>
+            <li>Solder Paste Inspection (SPI) measures the volume of the printed paste in 3D before the parts are placed. It has nothing to do with the SPI serial bus. Automated Optical Inspection (AOI) uses 2D or 3D cameras after reflow. It flags missing or rotated parts, bridges and lifted leads. It also finds tombstoning, where a chip part stands upright on one pad. Cameras cannot see the joints under a QFN or BGA.</li>
+            <li>Automated X-ray Inspection (AXI) sends X-rays through the board. Dense solder weakens the beam, so bridges and missing solder under a QFN or BGA show up, and voids in a thermal pad do too (TI SLUA271C p. 14). In a 2D image from straight above, a BGA ball hides a flat gap below it. A head-in-pillow joint, where the ball rests on the paste without fusing, is easy to miss too. Parts on the two sides of the board can cover each other. Such cases need an X-ray at an oblique angle or 3D computed tomography.</li>
+        </ul>
+        <div id="fault-photo"></div>
+        <p class="fig-note">AI-made illustration, much larger than the real parts.</p>
+        <h4>Flying Probe, In-Circuit Test and Functional Test</h4>
+        <p>The electrical tests come next. Without power they find shorts, measure resistors and capacitors, and check the diode junctions in the chips. A <strong>Flying Probe</strong> (FP) tester moves motorized needles from pad to pad. It costs little to set up, so it suits prototypes and small runs. But one board takes longer than on a fixture that touches all pads at once.</p>
+        <p>An <strong>In-Circuit Test</strong> (ICT) presses the board onto a bed of nails. This is a custom fixture whose spring pins touch test pads on one side of the PCB. Extra drive signals keep parallel parts from changing the measured resistance or capacitance. This is called guarding. With the supply rails on, ICT can also check regulators and run digital test patterns. The fixture is a high one-time cost, called non-recurring engineering (NRE), but each board takes only seconds.</p>
+        <div id="tester-photos"></div>
+        <p class="fig-note">AI-made illustrations. They show the principle, not a real machine.</p>
+        <p>After ICT or Flying Probe, the powered <strong>Functional Circuit Test</strong> (FCT) checks that the program in the chip starts and that the peripherals and the analog circuits work.</p>
+        <p>The number of boards decides which method is cheaper. At the start you pay C<sub>fix,ICT</sub> for the ICT fixture, or C<sub>setup,FP</sub> to set up the Flying Probe. Each board then costs c<sub>ICT</sub> or c<sub>FP</sub>. At the break-even volume N<sub>cross</sub> both methods cost the same in total:</p>
+        <div class="derivation">
+            <div class="drv-step">
+                \[ N_{\text{cross}} = \frac{C_{\text{fix,ICT}} - C_{\text{setup,FP}}}{c_{\text{FP}} - c_{\text{ICT}}} \]
+                <span class="drv-why">Upper line: how much more the fixture costs at the start. Lower line: how much each board then saves. With a fixture for $6,000, a setup for $300, and $6 against $1 per board, it is 5,700 / 5 = 1,140 boards.</span>
+            </div>
+        </div>
+        <p>A board revision that moves test pads needs another fixture, so the break-even volume rises. Keep large ICT test pads off high-speed traces with controlled impedance. There they act as stubs.</p>
+        <div id="test-flow-compare"></div>
+        <h4>Interactive: Flying Probe vs ICT production cost crossover</h4>
+        <section class="response-lab" data-clear-navigation aria-label="Compare illustrative total test cost of Flying Probe versus In-Circuit Test bed-of-nails fixture across production volume">
+            <div class="lab-header"><span>Illustrative cost model · Flying Probe ($300 setup) vs ICT ($1/board test time) over 0 to 4,000 boards</span><button type="button" id="study-29-14-reset">Reset</button></div>
+            <p>Both methods cost the same at the gold dot, the break-even volume N<sub>cross</sub>. The prices are an example. A real quote depends on the number of nets on the board and on the region.</p>
+            <div class="lab-drawing" id="study-29-14-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-29-14-a">ICT fixture NRE ($)</label><output class="range-value" id="study-29-14-a-val" for="study-29-14-a">6000</output>
+                    <input type="range" id="study-29-14-a" min="2000" max="12000" step="1000" value="6000"></div>
+                <div><label for="study-29-14-b">Flying Probe $/board</label><output class="range-value" id="study-29-14-b-val" for="study-29-14-b">6</output>
+                    <input type="range" id="study-29-14-b" min="4" max="10" step="1" value="6"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-29-14-result">ICT $6,000 NRE vs FP $6/board · Break-even = 1,140 boards ($7,140) · FP cheaper below 1,140</p>
+            <p>A denser board raises the price of the ICT fixture to $10,000. Flying Probe stays at $6 per board. Work out the new break-even volume, then check it with the fixture slider.</p>
+            <details><summary>Check your prediction</summary><p>ICT saves $6 − $1 = $5 on each board. The fixture now costs $10,000 and the Flying Probe setup still $300. The break-even volume rises to (10,000 − 300) / 5 = 1,940 boards. Both methods then cost $11,940.</p></details>
+        </section>
+    </div>
+
+    <div class="card">
+        <h3>IEEE 1149.1 JTAG: signals, TAP state machine and boundary scan</h3>
+        <p>No needle can reach the joints under a QFN or a BGA. Some chips can test the joints themselves. Between each digital pin and the inside of such a chip sits a small circuit, a <strong>boundary-scan cell</strong>. It holds a test bit, and it can read the pin or drive it. The data sheet says whether a chip has these cells.</p>
+        <p>Say that a trace runs from a pin of IC 1 to a pin of IC 2. Let the cell in IC 1 drive a 1, then a 0, and read the cell in IC 2 each time. If it does not follow, the connection is faulty. It can be open, or shorted to the supply, to ground or to a neighbor. Nobody has touched the board with a needle.</p>
+        <p>A chip has hundreds of such cells, but only a few wires can lead to them. So the cells form one long chain, the <strong>Boundary-Scan Register</strong> or BSR. It is a shift register: with each clock every bit moves one place further. New bits go in at one end while the old ones come out at the other. The standard for this is <strong>IEEE Std 1149.1</strong>. Most people call it <strong>JTAG</strong>, after the Joint Test Action Group (TI SSYA002D pp. 27 to 40). <a href="#module-32/lesson-10">Lesson 32-10</a> shows the same idea inside a chip.</p>
+        <p>Here is such a test for three traces. One of them has a break. A small box at your computer, the <strong>JTAG probe</strong>, sends the bits in at <code>TDI</code> and gets the copied values back at <code>TDO</code>:</p>
+        <div id="scan-open"></div>
+        <h4>The pins of JTAG</h4>
+        <p>A JTAG chip has four pins for the test: Test Clock <code>TCK</code>, Test Mode Select <code>TMS</code>, Test Data Input <code>TDI</code> and Test Data Output <code>TDO</code>. A fifth pin, Test Reset <code>TRST*</code>, is optional and works when it is low. The chip reads <code>TMS</code> and <code>TDI</code> on the <strong>rising</strong> edge of <code>TCK</code>. It changes <code>TDO</code> on the <strong>falling</strong> edge. So the next chip has read a bit half a clock cycle before the bit changes (TI SSYA002D p. 31).</p>
+        <p>When nothing drives them, <code>TMS</code>, <code>TDI</code> and <code>TRST*</code> must read as high. <code>TDO</code> is switched off, or high-impedance, except while the chip shifts (IEEE Std 1149.1-2001 Sections 4.3 to 4.6). The standard sets no level for an open <code>TCK</code>, so follow the chip maker. The STM32F4 microcontrollers from ST have a pull-down on <code>TCK</code> inside (ST RM0090 p. 1677). For its TM4C12x parts, TI asks for a 10 kΩ pull-up (SPMA075 p. 7).</p>
+        <h4>The 16-state TAP controller and core instructions</h4>
+        <p>The <strong>Test Access Port</strong> (TAP) controller in each chip is a state machine with 16 states. On every rising edge of <code>TCK</code> it reads <code>TMS</code> and goes to the next state. Five edges with <code>TMS = 1</code> lead to <code>Test-Logic-Reset</code> from any state, also without <code>TRST*</code>. With <code>TMS = 0</code> the controller then goes to <code>Run-Test/Idle</code> and waits there. From there <code>TMS = 1</code> leads to <code>Select-DR-Scan</code>.</p>
+        <p>From <code>Select-DR-Scan</code> two paths lead down, the blue and the gold column in the next picture. <code>TMS = 0</code> leads into the column of the <strong>Data Register</strong>, DR, which holds test data such as the BSR. A second <code>TMS = 1</code> leads to <code>Select-IR-Scan</code> and the column of the <strong>Instruction Register</strong>, IR, which holds the command for the chip. A third <code>TMS = 1</code> returns to <code>Test-Logic-Reset</code> (IEEE Std 1149.1-2001 Section 6.1.2 pp. 19 to 23).</p>
+        <p>Both columns have the same steps. <code>Capture</code> copies the present values into the register, in the BSR those of the pins. <code>Shift</code> moves the bits one place with each clock. The last bit moves on the clock with <code>TMS</code> = 1, which also leads to <code>Exit1</code>. <code>Update</code> puts all new bits to work at once, on the falling edge. Until then the pins hold their old values. Two more states, <code>Pause</code> and <code>Exit2</code>, let the probe stop in the middle of a shift.</p>
+        <div id="jtag-tap-flow"></div>
+        <p>To select an instruction, the probe shifts a binary <strong>opcode</strong> into the IR. IEEE 1149.1-2001 and later define four mandatory instructions. <code>IDCODE</code> is a common optional one:</p>
+        <ul>
+            <li><code>BYPASS</code> (mandatory, opcode all 1s) puts a register of only 1 bit between <code>TDI</code> and <code>TDO</code>. A chip that you are not testing then adds only 1 clock.</li>
+            <li><code>SAMPLE</code> and <code>PRELOAD</code> are both mandatory. <code>SAMPLE</code> copies the values of the pins into the BSR while the chip runs. <code>PRELOAD</code> fills the BSR with safe values before the cells take over the pins. They have been separate instructions since IEEE 1149.1-2001, but often share one opcode.</li>
+            <li><code>EXTEST</code> (mandatory) runs the test of the three traces above. It disconnects the inside of the chip from its pins. The BSR then drives the traces, and the cells of the neighboring chips read them. This finds open joints and bridges. The opcode was once all 0s. Since the 2001 version the chip maker chooses it. All 0s is still allowed but not recommended, because a <code>TDI</code> line that is stuck at 0 could then start this test by accident. The data file of the part, described below, tells you the opcode.</li>
+            <li><code>IDCODE</code> (optional, 32-bit DR) shifts out a fixed <code>1</code> in bit 0, an 11-bit JEDEC manufacturer ID, a 16-bit part number and a 4-bit version. A test program can check with it that the right chips are there and that the chain is complete. After <code>Test-Logic-Reset</code>, each chip selects <code>IDCODE</code> by itself, or <code>BYPASS</code> if it has no ID register. Reading this register right after reset is therefore the first check of a new chain (TI SSYA002D p. 35).</li>
+        </ul>
+        <p>Chip vendors publish each part's IR width, opcodes, <code>IDCODE</code> and pin-to-cell order in a <strong>Boundary-Scan Description Language</strong> (BSDL) file. Multiple ICs share one JTAG header in a <strong>daisy chain</strong>: <code>TCK</code> and <code>TMS</code> wire in parallel to every IC, while <code>TDO</code> of one chip feeds <code>TDI</code> of the next.</p>
+        <div id="jtag-tap-chain"></div>
+        <p>One round through the data column is a DR scan. The bits that it loads are one <strong>vector</strong>. Count its clocks for a register of L bits, from <code>Run-Test/Idle</code> and back. Three clocks lead through <code>Select-DR-Scan</code> and <code>Capture-DR</code> into <code>Shift-DR</code>. Then L clocks shift L bits, and the last of them also leads to <code>Exit1-DR</code>. Two more clocks lead through <code>Update-DR</code> to <code>Run-Test/Idle</code>. Together these are <strong>L + 5</strong> clocks. Here is such a scan for L = 4, with 9 clocks:</p>
+        <div id="dr-scan-strip"></div>
+        <p>If the next scan follows at once, you skip <code>Run-Test/Idle</code> and need <strong>L + 4</strong> clocks. Before the first test you load <code>PRELOAD</code>, fill the cells with one scan, and then load <code>EXTEST</code>. Each of the two instructions takes L<sub>IR</sub> + 6 clocks. L<sub>IR</sub> is the length of all instruction registers in the chain together. Some chips contain two TAPs in series, for example the STM32F4. In bypass each of them adds one bit (ST RM0090 p. 1678). All chips share the <code>TCK</code> wire, so the slowest TAP limits the clock frequency.</p>
+        <h4>Interactive: JTAG daisy-chain scan time and BYPASS speedup</h4>
+        <section class="response-lab" data-clear-navigation aria-label="Compare JTAG data-register scan time with all chips in boundary-scan mode versus BYPASS mode">
+            <div class="lab-header"><span>Calculated JTAG DR scan · Target 300-bit BSR + M other 200-bit ICs, 200 vectors (L + 5 clocks/vector)</span><button type="button" id="study-29-14-jtag-reset">Reset</button></div>
+            <p>The red line is the total scan time when the M other ICs keep their 200-bit BSRs in the path. The green line is the time when they load <code>BYPASS</code> and add only 1 bit each.</p>
+            <div class="lab-drawing" id="study-29-14-jtag-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-29-14-jtag-a">Other ICs in chain M (200-bit BSR)</label><output class="range-value" id="study-29-14-jtag-a-val" for="study-29-14-jtag-a">4</output>
+                    <input type="range" id="study-29-14-jtag-a" min="0" max="8" step="1" value="4"></div>
+                <div><label for="study-29-14-jtag-b">JTAG clock f<sub>TCK</sub> (MHz)</label><output class="range-value" id="study-29-14-jtag-b-val" for="study-29-14-jtag-b">2</output>
+                    <input type="range" id="study-29-14-jtag-b" min="1" max="10" step="1" value="2"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-29-14-jtag-result">M = 4 other ICs @ 2 MHz · All-BSR 1,100 bits: 110.5 ms · BYPASS 304 bits: 30.9 ms · 3.58× faster</p>
+            <p>How many bits long is the chain with 8 other ICs, and how long does the test take at 1 MHz? Work out both, with and without <code>BYPASS</code>. Then set M = 8 and f<sub>TCK</sub> = 1 MHz.</p>
+            <details><summary>Check your prediction</summary><p>Without BYPASS, L = 300 + 8 × 200 = 1,900 bits, so 200 vectors take 200 × 1,905 = 381,000 clocks, or 381 ms at 1 MHz. With BYPASS, L shrinks to 300 + 8 = 308 bits, taking 200 × 313 = 62,600 clocks, or 62.6 ms (6.09× faster).</p></details>
+        </section>
+    </div>
+
+    <div class="card">
+        <h3>ARM Serial Wire Debug (SWD), SWO trace and board bring-up</h3>
+        <p>A microcontroller is a small processor with memory and input and output pins on one chip. The program in its memory is the <strong>firmware</strong>. To load it, and to stop it and look inside, you connect a <strong>debug probe</strong>. This is a small box between your computer and a row of pins on the board, the debug header.</p>
+        <p>JTAG would take four or five pins of the chip. The <strong>Serial Wire Debug</strong> of ARM, or SWD, needs only <strong>two</strong>: the clock <code>SWCLK</code>, and <code>SWDIO</code>, which carries data in both directions. On STM32 chips these are the pins <code>PA14</code> and <code>PA13</code> after a reset (ST AN4989 p. 40). The firmware can give them another job later.</p>
+        <p>On a new board, start with the first steps of <a href="#module-10/lesson-9">Lesson 10-9</a>. They check for shorts and use a supply with a current limit. Connect the probe when the supply voltages are right.</p>
+        <div class="checkpoint" data-kind="predict" data-answer="c">
+            <p class="cp-q">New firmware on an STM32 switches all pins to analog mode right after the start, to save current in sleep. PA13 and PA14 are among them. From then on the debug probe no longer finds the chip. What gets you back in?</p>
+            <ol class="cp-options">
+                <li data-k="a">Keep the two SWD wires and lower the clock of the probe to 100 kHz.
+                    <div class="cp-why">A slower clock helps when the wiring picks up noise. Here PA13 and PA14 are in analog mode, so the signals do not reach the debug port at any speed.</div></li>
+                <li data-k="b">Keep the two SWD wires and send a reset command from the debugger.
+                    <div class="cp-why">The command travels over the same two wires, and they no longer lead to the debug port.</div></li>
+                <li data-k="c">Add a wire to the reset pin and connect while the probe holds it low.
+                    <div class="cp-why">While the reset pin <code>NRST</code> is low, no firmware runs, and PA13 and PA14 are still debug pins. The probe connects, asks the chip to stop right after reset, and then lets go of <code>NRST</code>. This setting is called Connect Under Reset.</div></li>
+            </ol>
+        </div>
+        <p>Many ARM chips offer JTAG and SWD on the same pins and start in JTAG mode. The probe then sends a fixed pattern of bits that switches them to SWD (ST RM0090 p. 1675). The first thing that it reads after this is the ID code of the chip (p. 1683). You do not have to do this yourself. Through SWD the probe writes the firmware into the flash memory, reads memory and registers, and stops the program at a breakpoint.</p>
+        <h4>SWO trace, header wiring and Connect Under Reset</h4>
+        <p>A third pin is optional, the <strong>Serial Wire Output</strong> <code>SWO</code>. On it the chip sends messages while the program runs, for example text from the C function <code>printf</code>. A program on your computer, the Serial Wire Viewer or SWV, shows them. Inside the chip a block called <code>ITM</code> does the sending. On STM32 chips whose processor core is a Cortex-M3, M4 or M7, <code>SWO</code> is pin <code>PB3</code>. The smaller cores M0 and M0+ do not have it. JTAG uses the same pin as <code>TDO</code>, so <code>SWO</code> works <strong>only in SWD mode</strong> (ST AN4989 p. 71).</p>
+        <p>SWD normally connects one probe to one chip. Only its newer version, SWDv2, can address several chips on the same wires. SWD also cannot run the <code>EXTEST</code> test between chips. For that you need the four wires of JTAG. The same is true for an FPGA, a chip whose digital circuit you load like a program. Before wiring a JTAG daisy chain, check whether the debug probe supports multi-device chains, since probes such as STLINK-V3SET do not (ST UM2448 p. 19).</p>
+        <p>Use the standard debug connector with 10 pins at a pitch of 1.27 mm. Most probes have a cable for it (ST UM2448 Table 6 p. 24, and TI SPMA075 Table 1 p. 6 for the JTAG pins):</p>
+        <ul>
+            <li>Pin 1 <code>VTRef</code> tells the probe the logic voltage of your board, so that it uses the same voltage for its signals. It does not power the board. Pins 3 and 5 tie to <code>GND</code>, and pin 9 <code>GNDDetect</code> normally ties to <code>GND</code> too. Its use depends on the probe. Some probes read it to see whether a target is connected. The STLINK-V3SET grounds it, so the target can detect the probe.</li>
+            <li>Pin 2 carries <code>SWDIO</code> or <code>TMS</code>, pin 4 <code>SWCLK</code> or <code>TCK</code>, and pin 6 <code>SWO</code> or <code>TDO</code>. Pin 8 is <code>TDI</code> in JTAG mode and is not connected (<code>NC</code>) in SWD mode. Pin 7, <code>KEY</code>, is left out on many headers. If hole 7 of the plug is closed, the plug fits in only one direction. Other headers have a notch for this.</li>
+            <li>Pin 10 is the reset line <code>nRESET</code>, called <code>NRST</code> on STM32 chips. A low level holds the chip in reset. The probe needs this pin for <strong>Connect Under Reset</strong> (ST AN4989 p. 42). That setting also gets you back into a chip in deep sleep, or into one whose firmware overwrites <code>GPIOA_MODER</code>, the pin-mode register of port A (<a href="#module-32/lesson-32">Lesson 32-32</a>).</li>
+            <li>For the STM32F405 and STM32F407, ST recommends 0.1 µF from <code>NRST</code> to <code>GND</code> against unwanted resets (DS8626 p. 121). With the internal pull-up of about 40 kΩ, the pin rises with a time constant of 4 ms after a reset. A larger capacitor makes this start slower.</li>
+        </ul>
+        <div id="swd-jtag-header"></div>
+        <div id="header-photo"></div>
+        <p class="fig-note">AI-made illustration, much larger than the real part.</p>
+    </div>
+
+    <div class="card">
+        <h3>Worked example: planning testability and debug on an MCU + FPGA board</h3>
+        <p>Plan the tests for an industrial controller on four layers. It carries an STM32F4 microcontroller (MCU), a small FPGA and inputs for analog sensors. You expect to build 500 boards in the first year:</p>
+        <ol>
+            <li>Choose the tests. The fabricator runs the e-test on the bare boards against the IPC-D-356 netlist. The assembly house runs SPI before it places the parts, and AOI after reflow. It also takes X-ray pictures of the QFN and BGA joints on some of the boards. For 500 boards use Flying Probe, because the ICT fixture for $6,000 pays off only above 1,140 boards. The powered FCT comes last.</li>
+            <li>Put test pads for the power rails, ground, reset and the analog nodes on the bottom side. Then you can change to an ICT fixture later without a new version of the board. Leave the high-speed differential traces free, because a pad there acts as a stub.</li>
+            <li>Give the STM32F4 its own keyed SWD header with 10 pins at a pitch of 1.27 mm. Connect <code>VTRef</code>, <code>SWDIO</code> on <code>PA13</code>, <code>SWCLK</code> on <code>PA14</code>, <code>SWO</code> on <code>PB3</code>, <code>GND</code> and <code>NRST</code>. With this header you load the firmware, see the trace messages and can use Connect Under Reset.</li>
+            <li>Give the FPGA its own JTAG header with <code>TCK</code>, <code>TMS</code>, <code>TDI</code>, <code>TDO</code>, <code>VTRef</code> and <code>GND</code>. It can run <code>EXTEST</code> between the FPGA and other JTAG chips. The STM32 does not take part while it is in SWD mode, because its boundary scan is then off (ST RM0090 p. 1678). If you want to test its joints as well, lead its JTAG pins to test pads or add jumpers that put it into the chain.</li>
+        </ol>
+    </div>
+
+    <div class="card">
+        <h3>Practice</h3>
+        <div id="study-29-14-p1"></div>
+        <div id="study-29-14-p2"></div>
+        <div id="study-29-14-p3"></div>
+    </div>
+
+    <div class="card">
+        <h3>Further study</h3>
+        <p>To see how firmware can disconnect its own debug pins, and how to avoid it, read <a href="#module-32/lesson-32">Lesson 32-32</a>. The TI primer SSYA002D in the list below has more on boundary scan.</p>
+        <h4>Sources</h4>
+        <ul>
+            <li><a href="https://standards.ieee.org/ieee/1149.1/4484/" target="_blank" rel="noopener">IEEE Std 1149.1-2013</a>, the edition that replaced IEEE Std 1149.1-2001. IEEE has listed it as inactive since March 2024. Section and page numbers in this lesson belong to the 2001 edition (TAP Controller Figure 6-1, Section 6.1.2 pp. 18 to 23, and 2001 instruction revisions p. iv).</li>
+            <li><a href="https://www.ti.com/lit/an/ssya002d/ssya002d.pdf" target="_blank" rel="noopener">Texas Instruments SSYA002D</a> (JTAG Testability Primer: TCK Edges, BSR, BYPASS and IDCODE, pp. 21 to 40).</li>
+            <li><a href="https://www.ti.com/lit/an/spma075/spma075.pdf" target="_blank" rel="noopener">Texas Instruments SPMA075</a> (JTAG Daisy Chain and 10-Pin Header JTAG Pinout, pp. 2 to 7).</li>
+            <li><a href="https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-armbased-32bit-mcus-stmicroelectronics.pdf" target="_blank" rel="noopener">STMicroelectronics RM0090 Rev 23</a> (SWJ-DP Reset State, 0xE79E Switch and Dual TAPs, pp. 1675 to 1678).</li>
+            <li><a href="https://www.st.com/resource/en/datasheet/stm32f407vg.pdf" target="_blank" rel="noopener">STMicroelectronics DS8626 Rev 12</a> (NRST pull-up and capacitor, Table 51 and Figure 38 p. 121).</li>
+            <li><a href="https://www.st.com/resource/en/application_note/an4989-stm32-microcontroller-debug-toolbox-stmicroelectronics.pdf" target="_blank" rel="noopener">STMicroelectronics AN4989 Rev 4</a> (SWD PA13/PA14, Connect Under Reset and SWO/SWV Trace, pp. 40 to 44 and 71 to 75).</li>
+            <li><a href="https://www.st.com/resource/en/user_manual/um2448-stlinkv3set-debuggerprogrammer-for-stm8-and-stm32-stmicroelectronics.pdf" target="_blank" rel="noopener">STMicroelectronics UM2448 Rev 9</a> (STLINK-V3SET Daisy-Chain Limit p. 19 and ARM10/STDC14 Pinout Table 6 p. 24).</li>
+        </ul>
+    </div>
+</div>
+
+<script>
+(function(){
+    const A = GridArt, K = A.INK;
+    const box = (x, y, w, h, lines, opts = {}) => {
+        const stroke = opts.stroke || K.wire, fill = opts.fill || K.fill;
+        const lh = 13.5, top = y + h / 2 - ((lines.length - 1) * lh) / 2 + 4;
+        return A.rect(x, y, w, h, { color: stroke, fill, width: 1.8, r: 4 }) +
+            lines.map((t, i) => A.text(x + w / 2, top + i * lh, t, { size: opts.size || 10, color: opts.textColor || K.text })).join('');
+    };
+    const arrowH = (x1, x2, y, color = K.wire) =>
+        A.line(x1, y, x2, y, { color, width: 1.8 }) + A.head(x2, y, x2 > x1 ? 1 : -1, 0, color, 8);
+    const arrowBiH = (x1, x2, y, color = K.ok) =>
+        A.line(x1, y, x2, y, { color, width: 1.8 }) + A.head(x1, y, -1, 0, color, 7) + A.head(x2, y, 1, 0, color, 7);
+    const arrowV = (x, y1, y2, color = K.wire) =>
+        A.line(x, y1, x, y2, { color, width: 1.8 }) + A.head(x, y2, 0, y2 > y1 ? 1 : -1, color, 7);
+    const fmt = (v, d = 2) => String(Number(v.toFixed(d)));
+    // AI-made picture of a board, with names that the page draws on top
+    const photo = (file, title, ...names) => A.svg(360, 270, title, '<image href="assets/figures/board/' + file + '.jpg" width="360" height="270"/>',
+        names.map(([x, y, words, anchor, ...to]) => [to.length ? A.line(...to, { color: K.warn, width: 1.6, arrow: 'end' }) : '', A.text(x, y, words, { size: 14, anchor })]));
+
+    // Visual 1: Factory test stages + Flying Probe vs ICT
+    const stgSvg = A.svg(290, 178, 'Staged PCB factory test pipeline from bare-board e-test through SPI, placement, reflow, AOI, X-ray, ICT and FCT',
+        box(12, 16, 78, 42, ['Bare PCB', 'e-test'], { stroke: K.wire, size: 10 }),
+        arrowH(90, 108, 37, K.wire),
+        box(108, 16, 76, 42, ['SPI, Place', '& Reflow'], { stroke: K.warn, size: 10 }),
+        arrowH(184, 202, 37, K.warn),
+        box(202, 16, 76, 42, ['AOI +', 'X-ray'], { stroke: K.ok, size: 10 }),
+        A.path('M240 58 V86 H52 V108', { color: K.ok, width: 1.6 }),
+        A.head(52, 108, 0, 1, K.ok, 7),
+        box(12, 108, 120, 48, ['Flying Probe', 'or ICT fixture'], { stroke: K.wire, size: 10 }),
+        arrowH(132, 158, 132, K.wire),
+        box(158, 108, 120, 48, ['JTAG, SWD', '& FCT'], { stroke: K.ok, size: 10 })
+    );
+    const fpiSvg = A.svg(290, 178, 'Comparison of moving robotic Flying Probe needles attached to a gantry versus fixed bed-of-nails ICT spring-pin fixture',
+        A.text(145, 14, 'Flying Probe: moving needles (low NRE)', { size: 10, color: '#ff8086' }),
+        A.rect(44, 22, 202, 14, { color: '#ff8086', fill: '#5c2430', width: 1.4, r: 2 }),
+        A.text(145, 32, 'Robotic probe gantry (a few needles)', { size: 9.8, color: '#ff8086' }),
+        [52, 98, 145, 192, 238].map(x => A.rect(x - 7, 58, 14, 4, { color: K.warn, fill: '#d6a438', width: 1, r: 1 })),
+        A.line(84, 36, 97, 57, { color: '#ff8086', width: 2.4 }), A.line(206, 36, 193, 57, { color: '#ff8086', width: 2.4 }),
+        A.rect(22, 62, 246, 18, { color: K.ok, fill: '#153b2c', width: 1.4 }),
+        A.text(145, 74, 'PCB under test', { size: 10, color: K.ok }),
+        A.line(16, 90, 274, 90, { color: K.faint, width: 1, dash: '4 4' }),
+        A.text(145, 105, 'ICT: bed-of-nails fixture (high NRE)', { size: 10, color: K.wire }),
+        A.rect(22, 114, 246, 18, { color: K.ok, fill: '#153b2c', width: 1.4 }),
+        A.text(145, 126, 'PCB with bottom test pads', { size: 10, color: K.ok }),
+        A.rect(22, 154, 246, 18, { color: K.wire, fill: '#173049', width: 1.4 }),
+        A.text(145, 166, 'Custom spring-pin fixture', { size: 10, color: K.wire }),
+        [52, 98, 145, 192, 238].map(x => A.rect(x - 7, 132, 14, 4, { color: K.warn, fill: '#d6a438', width: 1, r: 1 }) +
+            A.line(x, 154, x, 142, { color: K.wire, width: 5 }) + A.line(x, 142, x, 137, { color: K.wire, width: 2 }))
+    );
+    GridArt.panels('tester-photos', [
+        { title: 'Inside a Flying Probe tester', text: 'This tester has four motorized arms. Each one presses a needle onto a gold test pad. One of them must then move to the fifth pad, so a board takes longer here than on a bed of nails.', svg: photo('flying-probe', 'Four slanted needles touch round gold pads on a green board that is held in a frame. A fifth gold pad is free',
+            [176, 30, 'needle', 'middle', 164, 36, 131, 60], [120, 232, 'free test pad', 'middle', 132, 219, 161, 196], [36, 211, 'frame', 'middle']) },
+        { title: 'A board above its bed of nails', text: 'The guide posts line up the board, and springs hold it clear of the pins. When the tester presses the board down, each pin hits its pad on the underside.', svg: photo('bed-of-nails', 'A green board on four steel posts with springs, above a gray block with many upright gold pins',
+            [200, 24, 'board under test', 'middle', 214, 30, 226, 58], [320, 26, 'guide post', 'middle', 314, 32, 304, 46], [160, 236, 'spring pin', 'middle', 163, 223, 172, 170]) }
+    ], { min: 290 });
+    GridArt.panels('header-photo', [
+        { title: 'The connector for SWD and JTAG', text: 'The plug has a raised block, its key, that fits into the notch of the housing. So the cable goes in one way only. This header has all ten pins. On many others pin 7 is missing, as in the drawing above. The red wire usually marks pin 1.', svg: photo('swd-header', 'Black connector with two rows of five gold pins on a green board. Next to it lies the plug of a gray ribbon cable with one red wire',
+            [196, 200, 'notch', 'middle', 188, 187, 133, 132], [276, 28, 'red wire', 'middle', 284, 34, 310, 74], [292, 232, 'key of the plug', 'middle', 284, 219, 264, 146]) }
+    ], { min: 290 });
+    GridArt.panels('fault-photo', [
+        { title: 'One good part and two faults', text: 'Three capacitors after reflow. On the left, solder joins each end to its own pad. The tombstone touches only one pad, so the circuit is open. The bridge joins both pads and shorts the capacitor.', svg: photo('solder-faults', 'Three small capacitors on a green board. The first lies flat with solder at both ends, the second stands upright on one pad, and at the third a bridge of solder runs from pad to pad',
+            [62, 184, 'good joint', 'middle', 68, 171, 86, 144], [180, 210, 'tombstone', 'middle', 184, 197, 191, 141], [272, 226, 'solder bridge', 'middle', 275, 213, 281, 190]) }
+    ], { min: 290 });
+    GridArt.panels('test-flow-compare', [
+        { title: 'Staged factory test flow', text: 'JTAG and SWD, in the last box, are explained further down.', svg: stgSvg },
+        { title: 'Flying Probe vs ICT fixture', text: 'Gold marks the test pads. Top: a few red needles move from pad to pad. Bottom: the board is pressed onto the blue spring pins, one for each pad, so all pads have contact at once. NRE is the cost that you pay once, before the first board.', svg: fpiSvg }
+    ], { min: 290 });
+
+    // Visual 2: JTAG daisy chain (ZERO crossings, TCK/TMS on top, TDO return on bottom) + valid IEEE 1149.1 TAP flow
+    const chnSvg = A.svg(290, 186, 'JTAG daisy chain with parallel TCK and TMS bus along top and serial TDI through IC 1 and IC 2 returning TDO along bottom',
+        A.text(145, 14, 'Gold: clock and TMS for all. Green: the data', { size: 10, color: K.text }),
+        // Gold TCK & TMS bus connected directly from top of Probe to top of IC 1 and IC 2 (ZERO crossings!)
+        A.path('M35 60 V26 H234 V56', { color: K.warn, width: 1.6 }),
+        A.path('M124 26 V56', { color: K.warn, width: 1.6 }),
+        '<circle cx="124" cy="26" r="3.2" fill="' + K.warn + '"/>',
+        A.head(124, 56, 0, 1, K.warn, 6), A.head(234, 56, 0, 1, K.warn, 6),
+        A.text(179, 44, 'TCK & TMS bus', { size: 9.8, color: K.warn }),
+        box(10, 60, 50, 48, ['JTAG', 'Probe'], { stroke: K.warn, size: 10 }),
+        arrowH(60, 86, 82, K.ok),
+        A.text(73, 75, 'TDI', { size: 10, color: K.ok }),
+        box(86, 56, 76, 56, ['IC 1', 'BSR /', '1-bit BYP'], { stroke: K.wire, size: 10 }),
+        arrowH(162, 196, 82, K.ok),
+        A.text(179, 75, 'TDO', { size: 9.8, color: K.ok }),
+        box(196, 56, 76, 56, ['IC 2', 'BSR /', '1-bit BYP'], { stroke: K.wire, size: 10 }),
+        A.path('M272 92 H282 V132 H35 V108', { color: K.ok, width: 1.6 }),
+        A.head(35, 108, 0, -1, K.ok, 7),
+        A.text(160, 146, 'TDO return to probe', { size: 10, color: K.ok }),
+        A.text(145, 168, 'TCK rises: read TMS and TDI. It falls: change TDO', { size: 9.8, color: K.soft })
+    );
+    const tapSvg = A.svg(302, 186, 'Simplified IEEE 1149.1 TAP state flow showing Reset, Run-Test/Idle, Select-DR-Scan branching to DR column or Select-IR-Scan, and returns',
+        box(12, 10, 108, 28, ['Test-Logic-Reset'], { stroke: '#ff8086', size: 9.8 }),
+        arrowH(120, 146, 24, K.ok),
+        A.text(133, 19, '0', { size: 9.8, color: K.ok }),
+        box(146, 10, 114, 28, ['Run-Test/Idle'], { stroke: K.ok, size: 10 }),
+        // Single TMS=1 path from Run-Test/Idle down to Select-DR-Scan
+        A.path('M174 38 V52 H74 V58', { color: K.wire, width: 1.6 }),
+        A.head(74, 58, 0, 1, K.wire, 6),
+        A.text(133, 49, 'TMS=1', { size: 9.8, color: K.wire }),
+        box(14, 58, 120, 24, ['Select-DR-Scan'], { stroke: K.wire, size: 10 }),
+        // TMS=1 horizontal from Select-DR-Scan to Select-IR-Scan
+        arrowH(134, 156, 70, K.warn),
+        A.text(145, 64, '1', { size: 9.8, color: K.warn }),
+        box(156, 58, 112, 24, ['Select-IR-Scan'], { stroke: K.warn, size: 10 }),
+        // TMS=1 from Select-IR-Scan back to Test-Logic-Reset along outer right/top
+        A.path('M268 70 H296 V4 H66 V10', { color: '#ff8086', width: 1.3 }),
+        A.head(66, 10, 0, 1, '#ff8086', 5),
+        A.text(286, 65, '1', { size: 9.8, color: '#ff8086' }),
+        // TMS=0 down into DR and IR columns
+        arrowV(74, 82, 96, K.wire),
+        A.text(83, 92, '0', { size: 9.8, color: K.wire }),
+        arrowV(212, 82, 96, K.warn),
+        A.text(221, 92, '0', { size: 9.8, color: K.warn }),
+        box(14, 96, 120, 52, ['Capture-DR', 'Shift-DR', 'Exit1 → Update-DR'], { stroke: K.wire, size: 9.8 }),
+        box(156, 96, 112, 52, ['Capture-IR', 'Shift-IR', 'Exit1 → Update-IR'], { stroke: K.warn, size: 9.8 }),
+        // Return arrow from Update-DR/IR back to Run-Test/Idle (TMS=0) cleanly inside red outer return
+        A.path('M74 148 V160 H276 V24 H260', { color: K.ok, width: 1.3, dash: '4 3' }),
+        A.path('M212 148 V160', { color: K.ok, width: 1.3, dash: '4 3' }),
+        '<circle cx="212" cy="160" r="2.8" fill="' + K.ok + '"/>',
+        A.text(284, 125, '0', { size: 9.8, color: K.ok }),
+        A.head(260, 24, -1, 0, K.ok, 6),
+        A.text(145, 178, 'Pause and Exit2 are left out here', { size: 9.8, color: K.soft })
+    );
+    GridArt.panels('jtag-tap-chain', [
+        { title: 'JTAG daisy chain', text: 'BYP is the bypass register. The instruction in each IC selects the long BSR or this single bit.', svg: chnSvg }
+    ], { min: 290 });
+    GridArt.panels('jtag-tap-flow', [
+        { title: 'Simplified TAP state flow', text: 'Each digit is the value of TMS that leads along its arrow at the next clock. Blue is the data column and gold is the instruction column. The chip stays in Shift as long as TMS is 0. The green dashed line leads back to Idle. Five clocks with TMS = 1 lead to Reset from anywhere. Lines that cross without a dot are not connected.', svg: tapSvg }
+    ], { min: 290 });
+
+    // Steps: boundary scan finds an open joint
+    const rows = [58, 94, 130];
+    const scanPicture = (step, title) => {
+        const out = step === 3 ? '0' : '1', live = step === 1 || step === 2 || step === 3;
+        const lineInk = step === 3 ? K.wire : K.warn;
+        const cell = (x, y, bit, color) => A.rect(x, y - 10, 20, 20, { color, fill: K.fill, width: 1.6, r: 2 }) + (bit ? A.text(x + 10, y + 4, bit, { size: 11.5, color, plain: true }) : '');
+        return A.svg(300, 196, title,
+            A.rect(14, 34, 92, 122, { color: K.steel, fill: '#1a2434', width: 1.5, r: 4 }), A.rect(194, 34, 92, 122, { color: K.steel, fill: '#1a2434', width: 1.5, r: 4 }),
+            A.text(44, 98, 'IC 1', { size: 11.5 }), A.text(256, 98, 'IC 2', { size: 11.5 }),
+            A.path('M90 16 V174 H210 V16', { color: K.ok, width: 1.5 }), A.head(90, 33, 0, 1, K.ok, 7), A.head(210, 17, 0, -1, K.ok, 7),
+            A.text(82, 14, 'TDI', { size: 10.5, color: K.ok, anchor: 'end' }), A.text(218, 14, 'TDO', { size: 10.5, color: K.ok, anchor: 'start' }), A.text(150, 190, 'scan chain through all cells', { size: 10, color: K.ok }),
+            rows.map((y, i) => {
+                const broken = i === 1, ink = live ? lineInk : K.soft;
+                return A.line(100, y, broken ? 170 : 200, y, { color: ink, width: 2.4 }) + (broken ? A.line(186, y, 200, y, { color: K.faint, width: 2.4 }) + A.line(174, y - 5, 182, y + 5, { color: '#ff8086', width: 2 }) + A.line(174, y + 5, 182, y - 5, { color: '#ff8086', width: 2 }) : '') +
+                    (live ? A.text(136, y - 6, out, { size: 11.5, color: lineInk }) : '') +
+                    cell(80, y, out, step === 3 ? K.wire : K.warn) +
+                    cell(200, y, step === 2 ? '1' : step === 3 ? (broken ? '1' : '0') : '', step === 3 && broken ? '#ff8086' : step >= 2 ? (step === 3 ? K.wire : K.warn) : K.soft);
+            }),
+            A.text(178, rows[1] - 10, 'gap', { size: 10, color: '#ff8086' }));
+    };
+    GridArt.steps('scan-open', [
+        { title: 'Shift in 1 1 1', text: 'The probe moves three 1s along the green chain into the cells of IC 1.', svg: scanPicture(0, 'Two chips joined by three traces. The cells of IC 1 hold three ones, and the middle trace has a gap') },
+        { title: 'Drive', text: 'The cells of IC 1 put the 1s on the three traces. On the middle trace the signal ends at the gap.', svg: scanPicture(1, 'The three traces carry a one, but the middle one ends at the gap') },
+        { title: 'Read', text: 'The cells of IC 2 copy their pins. The middle pin has a pull-up resistor in the chip, so it reads 1 without any signal. Nothing looks wrong yet.', svg: scanPicture(2, 'All three cells of IC 2 read a one') },
+        { title: 'Try again with 0 0 0', text: 'The outer pins of IC 2 now read 0. The middle one still reads 1. It does not follow, so this connection is faulty. Here the trace is open. A short to the supply would read the same.', svg: scanPicture(3, 'The outer cells of IC 2 read zero, but the middle one still reads one') }
+    ]);
+
+    // One DR scan, clock by clock, for L = 4
+    const clocks = [['Select', 1, ''], ['Capture', 0, ''], ['Shift', 0, ''], ['Shift', 0, 'b0'], ['Shift', 0, 'b1'], ['Shift', 0, 'b2'], ['Exit1', 1, 'b3'], ['Update', 1, ''], ['Idle', 0, '']];
+    GridArt.panels('dr-scan-strip', [
+        { title: 'One DR scan of 4 bits', text: 'Each box is one clock. It shows the state that this clock leads to, the value of TMS and the bit that moves, b0 to b3. Gold boxes move a bit. The names stand for Select-DR-Scan, Capture-DR and so on.',
+          svg: A.svg(300, 178, 'Nine clocks of a data register scan with the state, the value of TMS and the shifted bit',
+            clocks.map(([name, tms, bit], i) => { const x = 8 + (i % 5) * 58, y = i < 5 ? 10 : 96, ink = bit ? K.warn : K.steel; return A.rect(x, y, 52, 72, { color: ink, fill: K.fill, width: 1.5, r: 4 }) + A.text(x + 26, y + 14, String(i + 1), { size: 10, color: K.soft, plain: true }) + A.text(x + 26, y + 31, name, { size: 11, plain: true }) + A.text(x + 26, y + 47, 'TMS ' + tms, { size: 10, color: K.wire, plain: true }) + (bit ? A.text(x + 26, y + 64, bit, { size: 11.5, color: K.warn, plain: true }) : ''); })) }
+    ], { min: 290 });
+
+    // Visual 3: ARM 10-pin 1.27 mm Cortex Debug Header (top view) + SWD vs JTAG with exact signal directions & TDO return
+    const hdrSvg = A.svg(290, 184, 'Standard ARM 10-pin 1.27 mm Cortex Debug Connector top-view pinout from pin 1 VTRef to pin 10 nRESET',
+        A.text(145, 15, 'ARM 10-pin 1.27 mm header (top view)', { size: 10.2, color: K.text }),
+        box(12, 26, 128, 25, ['1  VTRef (sense)'], { stroke: K.warn, size: 10 }),
+        box(150, 26, 128, 25, ['2  SWDIO / TMS'], { stroke: K.ok, size: 10 }),
+        box(12, 55, 128, 25, ['3  GND'], { stroke: K.soft, size: 10 }),
+        box(150, 55, 128, 25, ['4  SWCLK / TCK'], { stroke: K.ok, size: 10 }),
+        box(12, 84, 128, 25, ['5  GND'], { stroke: K.soft, size: 10 }),
+        box(150, 84, 128, 25, ['6  SWO / TDO'], { stroke: K.wire, size: 10 }),
+        box(12, 113, 128, 25, ['7  KEY (no pin)'], { stroke: K.soft, size: 10 }),
+        box(150, 113, 128, 25, ['8  NC / TDI'], { stroke: K.wire, size: 10 }),
+        box(12, 142, 128, 25, ['9  GNDDetect'], { stroke: K.soft, size: 10 }),
+        box(150, 142, 128, 25, ['10 nRESET (NRST)'], { stroke: '#ff8086', size: 10 })
+    );
+    const cmpSvg = A.svg(290, 184, 'Six wires between a debug probe and an STM32: SWCLK, SWDIO, SWO, NRST, VTRef and GND',
+        box(10, 12, 66, 160, ['Debug', 'probe'], { stroke: K.wire, size: 10.5 }),
+        box(192, 12, 88, 160, [], { stroke: K.wire }),
+        A.text(238, 28, 'STM32', { size: 10.5 }),
+        arrowH(76, 192, 46, K.ok), A.text(134, 40, 'SWCLK', { size: 10.2, color: K.ok }), A.text(198, 50, 'PA14', { size: 10, color: K.ok, anchor: 'start' }),
+        arrowBiH(76, 192, 70, K.ok), A.text(134, 64, 'SWDIO', { size: 10.2, color: K.ok }), A.text(198, 74, 'PA13', { size: 10, color: K.ok, anchor: 'start' }),
+        arrowH(192, 76, 94, K.wire), A.text(134, 88, 'SWO', { size: 10.2, color: K.wire }), A.text(198, 98, 'PB3', { size: 10, color: K.wire, anchor: 'start' }),
+        arrowH(76, 192, 118, '#ff8086'), A.text(134, 112, 'NRST', { size: 10.2, color: '#ff8086' }), A.text(198, 122, 'reset pin', { size: 10, color: '#ff8086', anchor: 'start' }),
+        arrowH(192, 76, 142, K.warn), A.text(134, 136, 'VTRef', { size: 10.2, color: K.warn }), A.text(198, 146, 'board supply', { size: 10, color: K.warn, anchor: 'start' }),
+        A.line(76, 162, 192, 162, { color: K.soft, width: 1.8 }), A.text(134, 157, 'GND', { size: 10.2, color: K.soft })
+    );
+    GridArt.panels('swd-jtag-header', [
+        { title: '10-pin 1.27 mm Cortex header', text: 'Where a slash separates two names, the first is for SWD and the second for JTAG. NC means not connected.', svg: hdrSvg },
+        { title: 'The wires of SWD', text: 'The two green wires do the debugging. SWO sends messages, and NRST lets the probe hold the chip in reset. VTRef and GND tell the probe the voltage of the board.', svg: cmpSvg }
+    ], { min: 290 });
+
+    // Interactive Lab 1: Flying Probe vs ICT total cost crossover (fixed 0..4000 boards, 0..40 $k, all states on-axis)
+    EngineeringLab('study-29-14', (cFix, cFp, g) => {
+        const cSetup = 300, cIct = 1;
+        const fpAt = n => (cSetup + cFp * n) / 1000;
+        const ictAt = (n, fix) => (fix + cIct * n) / 1000;
+        const nCross = (cFix - cSetup) / (cFp - cIct);
+        const costCross = cSetup + cFp * nCross;
+        const { X, Y, gridLines, curve } = g.axes(0, 4000, 0, 40, [0, 1000, 2000, 3000, 4000], [0, 20, 40], ['Total cost ($k)', 'Volume (boards)']);
+        const showDot = nCross >= 0 && nCross <= 4000 && costCross / 1000 <= 40;
+        const nRounded = Math.round(nCross);
+        const cRounded = Math.round(costCross);
+        const svg = gridLines
+            + curve(n => Math.min(40, fpAt(n)), '#ff8086')
+            + curve(n => Math.min(40, ictAt(n, cFix)), g.blue)
+            + curve(n => Math.min(40, ictAt(n, 6000)), g.ink, true)
+            + (showDot ? g.dot(X(nCross), Y(costCross / 1000), 5, g.gold) : '')
+            + g.text(X(90), Y(37.4), 'Red: FP ($300 + $' + cFp + '/board)', '#ff8086', 'start', 10.5)
+            + g.text(X(90), Y(33.2), 'Blue: ICT ($' + (cFix / 1000) + 'k + $1/board)', g.blue, 'start', 10.5)
+            + g.text(X(90), Y(29.0), 'Gray: start ($6k ICT)', g.ink, 'start', 10.5)
+            + g.text(X(90), Y(24.8), showDot ? 'Gold: ' + nRounded.toLocaleString('en-US') + ' boards' : 'Break-even > 4,000 boards', g.gold, 'start', 10.5);
+        const msg = 'ICT $' + cFix.toLocaleString('en-US') + ' NRE vs FP $' + cFp + '/board · Break-even = ' + nRounded.toLocaleString('en-US') + ' boards ($' + cRounded.toLocaleString('en-US') + ') · FP cheaper below ' + nRounded.toLocaleString('en-US');
+        return [svg, msg, [nRounded, cRounded]];
+    }, 'Flying Probe vs In-Circuit Test cost crossover');
+
+    // Interactive Lab 2: JTAG chain shift time and BYPASS speedup (fixed 0..8 ICs, 0..400 ms, default 2 MHz)
+    EngineeringLab('study-29-14-jtag', (M, fMhz, g) => {
+        const tFull = (m, f) => (200 * (300 + 200 * m + 5)) / (f * 1e6) * 1e3;
+        const tByp = (m, f) => (200 * (300 + m + 5)) / (f * 1e6) * 1e3;
+        const lFull = 300 + 200 * M, lByp = 300 + M;
+        const tf = tFull(M, fMhz), tb = tByp(M, fMhz);
+        const speedup = tf / tb;
+        const { X, Y, gridLines, curve } = g.axes(0, 8, 0, 400, [0, 2, 4, 6, 8], [0, 200, 400], ['Time, 200 vectors (ms)', 'Other ICs M']);
+        const svg = gridLines
+            + curve(m => Math.min(400, tFull(m, fMhz)), '#ff8086')
+            + curve(m => Math.min(400, tFull(m, 2)), g.ink, true)
+            + curve(m => Math.min(400, tByp(m, fMhz)), g.green)
+            + g.dot(X(M), Y(Math.min(400, tf)), 4.5, '#ff8086')
+            + g.dot(X(M), Y(Math.min(400, tb)), 4.5, g.green)
+            + g.text(X(0.22), Y(372), 'Red: All-BSR (' + fmt(tf, 1) + ' ms)', '#ff8086', 'start', 10.5)
+            + g.text(X(0.22), Y(324), 'Green: BYPASS (' + fmt(tb, 1) + ' ms)', g.green, 'start', 10.5)
+            + g.text(X(0.22), Y(276), 'Gray: start All-BSR (2 MHz)', g.ink, 'start', 10.5);
+        const speedText = M === 0 ? 'no speedup (single IC)' : fmt(speedup, 2) + '× faster';
+        const msg = 'M = ' + M + ' other ICs @ ' + fMhz + ' MHz · All-BSR ' + lFull.toLocaleString('en-US') + ' bits: ' + fmt(tf, 1) + ' ms · BYPASS ' + lByp + ' bits: ' + fmt(tb, 1) + ' ms · ' + speedText;
+        return [svg, msg, [lFull, lByp, tf, tb]];
+    }, 'JTAG daisy-chain scan time with and without BYPASS');
+
+    new ExerciseWidget('study-29-14-p1', {
+        id: 'study-29-14-p1',
+        question: 'A factory quotes Flying Probe at $400 setup plus $8 per board, and an ICT bed-of-nails fixture at $7,600 upfront plus $2 per board. At what number of boards do both methods cost the same in total?',
+        expected: 1200,
+        tolerance: 0.0004,
+        unit: 'boards',
+        hint: 'Divide the upfront cost difference, $7,600 minus $400, by the per-board savings, $8 minus $2.',
+        solution: 'Upfront difference = $7,600 − $400 = $7,200. Per-board savings = $8 − $2 = $6. Break-even quantity = 7,200 / 6 = 1,200 boards (where both methods cost $10,000).'
+    });
+
+    new ExerciseWidget('study-29-14-p2', {
+        id: 'study-29-14-p2',
+        question: 'Three chips share a JTAG daisy chain with Boundary-Scan Register lengths of 180, 240 and 320 bits. To run EXTEST on the 240-bit chip while placing the other two chips in 1-bit BYPASS mode, how many bits long is the active data scan path from TDI to TDO?',
+        expected: 242,
+        tolerance: 0.001,
+        unit: 'bits',
+        hint: 'Add the active 240-bit BSR plus 1 bypass bit for each of the other two chips.',
+        solution: 'Each bypassed device contributes 1 bit to the data shift chain, so total path length = 1 + 240 + 1 = 242 bits (down from 740 bits if all three BSRs were scanned).'
+    });
+
+    new ExerciseWidget('study-29-14-p3', {
+        id: 'study-29-14-p3',
+        question: 'A JTAG DR scan shifts 495 data bits at a TCK clock of 5 MHz. It starts in Run-Test/Idle and ends there. How many microseconds does the whole scan take?',
+        expected: 100,
+        tolerance: 0.002,
+        unit: 'µs',
+        hint: 'Count the clocks that lead into Shift-DR and back out again, and add them to the shifted bits. Then divide by 5,000,000 Hz.',
+        solution: 'Total clocks = 495 + 5 = 500 clocks. At 5 MHz (0.2 µs per clock), one DR scan takes 500 / 5,000,000 = 0.0001 s = 100 µs.'
+    });
+})();
+</script>

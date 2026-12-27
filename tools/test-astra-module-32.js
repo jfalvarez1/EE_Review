@@ -8,7 +8,7 @@ const shows=(tests,rule,n)=>Array.from({length:n},(_,i)=>i).every(i=>tests.some(
 // When two panels overlap the viewport, keep the floating link clear of
 // both. A queued delivery from a previous lesson must not hide navigation.
 {
-    const fab={style:{},hidden:false},panels=[{},{}];
+    const plain=()=>({matches:()=>false}),fab={style:{},hidden:false},panels=[plain(),plain()];
     const globals={window:{},document:{getElementById:()=>fab},
         IntersectionObserver:class {
             constructor(callback){this.callback=callback;this.panels=[]}
@@ -29,6 +29,11 @@ const shows=(tests,rule,n)=>Array.from({length:n},(_,i)=>i).every(i=>tests.some(
     show(1,true);
     assert.equal(observer.panels.length,0);
     assert.equal(fab.style.visibility,'');
+    // A slider replaces the chart inside its box. Watch the box, or the link covers the chart after the first move.
+    const box={},chart={matches:s=>s==='.ga-scope',parentElement:{closest:s=>s==='[id]'?box:null}};
+    fab.hidden=false;router.clearLessonFigures({querySelectorAll:()=>[chart]});
+    assert.equal(router.figureObserver.panels.length,1);
+    assert.equal(router.figureObserver.panels[0],box);
 }
 // Exactly six directed transitions for three states and a binary input.
 {

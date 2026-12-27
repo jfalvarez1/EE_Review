@@ -1,0 +1,512 @@
+<div class="lesson-content" data-module="32" data-lesson="30">
+    <div class="card">
+        <h2>Finite-state machines and datapaths in Verilog</h2>
+        <p><a href="#module-32/lesson-7">Lesson 32-7</a> designed a three-state sequence detector by hand. Larger digital blocks separate a compact <strong>controller</strong> (the finite-state machine, or FSM) from a wider <strong>datapath</strong> made of registers, counters, adders and multiplexers.</p>
+        <p>Splitting control from datapath keeps counters and data values out of the state table so the state count stays small. The FSM tracks operating modes and drives narrow control signals such as <code>en</code> and <code>clr</code> to the datapath, while the datapath returns single-bit status flags such as <code>done</code>.</p>
+        <p>Streaming blocks connect across modules with a <strong>valid/ready handshake</strong>. Data transfers on a rising clock edge only when <code>valid</code> is high, meaning the sender has data, and <code>ready</code> is high, meaning the receiver can accept it. Holding <code>ready</code> low, called <strong>backpressure</strong>, pauses the sender. Two rules prevent lost bytes and a deadlock, in which both sides wait for each other forever. Once <code>valid</code> is high, the sender must keep it high and the data steady until a rising edge with <code>ready = 1</code>. The sender must also never wait for <code>ready</code> before it raises <code>valid</code>.</p>
+        <div id="vfsm-ctrl-dp"></div>
+    </div>
+
+    <div class="card">
+        <h3>Two-always vs three-always FSM coding styles</h3>
+        <p>Synthesizable Verilog FSMs separate flip-flop storage from combinational next-state logic (<a href="#module-32/lesson-29">Lesson 32-29</a>). Block 1 stores <code>state</code> in a clocked <code>always @(posedge clk)</code> block with nonblocking <code>&lt;=</code>. Block 2 computes <code>next_state</code> in <code>always @(*)</code> with blocking <code>=</code>, starting with <code>next_state = state;</code> and ending with a <code>default</code> branch inside <code>case ... endcase</code> so no latch can form.</p>
+        <p>There are four ways to make the outputs. The first two use gates only. A <strong>Mealy</strong> combinational output depends on the present state and the current inputs. It responds within the same cycle, but an input glitch reaches the output. A <strong>Moore</strong> combinational output depends only on the present state, so an input glitch cannot reach it. The gates that decode the state bits into the output can still glitch when several state bits switch at once.</p>
+        <p>The third way is a third clocked block that stores the next outputs in flip-flops. The outputs then have no glitches, and the decode delay no longer adds to the path into the next module (<a href="#module-32/lesson-8">Lesson 32-8</a>). The fourth way suits an FSM with few outputs. Pick state bit patterns whose bits drive the output pins directly. No extra output flip-flops are needed.</p>
+        <div id="vfsm-styles"></div>
+        <p>In the three-always 101 sequence detector below, <code>S0</code>, <code>S1</code> and <code>S2</code> are state constants defined via <code>localparam</code> (next section), <code>==</code> tests equality, and <code>&amp;&amp;</code> is logical AND.</p>
+        <pre class="code-block"><code><span class="cmt">// S0, S1, S2 defined via localparam below</span>
+<span class="cmt">// Block 1: state register (nonblocking &lt;=)</span>
+always @(posedge clk) begin
+  if (rst) state &lt;= S0;
+  else     state &lt;= next_state;
+end
+
+<span class="cmt">// Block 2: next state, blocking =</span>
+always @(*) begin
+  next_state = state;
+  case (state)
+    S0: next_state = x ? S1 : S0;
+    S1: next_state = x ? S1 : S2;
+    S2: next_state = x ? S1 : S0;
+    default: next_state = S0;
+  endcase
+end
+
+<span class="cmt">// Block 3: registered glitch-free output</span>
+always @(posedge clk) begin
+  if (rst) hit &lt;= 1'b0;
+  else     hit &lt;= (state == S2) &amp;&amp; x;
+end</code></pre>
+        <h4>Interactive: Mealy, Moore and registered 101 detector</h4>
+        <section class="response-lab" data-clear-navigation aria-label="Compare Mealy, Moore and registered outputs on a 101 sequence detector">
+            <div class="lab-header"><span>Calculated FSM trace · Overlapping 101 detector with a mid-cycle input glitch in cycle 3</span><button type="button" id="study-32-30-reset">Reset</button></div>
+            <p>Each column is one clock cycle from 1 to 6, reading the six-bit input word most-significant bit first. Style 0 is the Mealy output, shown during the cycle. Style 1 is the Moore output and Style 2 is the registered output. Both are shown after the clock edge.</p>
+            <p>The Moore machine needs a fourth state. M0 remembers nothing, M1 the suffix 1, M2 the suffix 10 and M3 the complete 101. The codes of the four states are 00, 01, 10 and 11. The red spike in cycle 3 means that <code>x</code> jumps to its other value for a moment and back.</p>
+            <div class="lab-drawing" id="study-32-30-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-32-30-a">Six-bit word</label><output class="range-value" id="study-32-30-a-val" for="study-32-30-a">43</output>
+                    <input type="range" id="study-32-30-a" min="0" max="63" step="1" value="43"></div>
+                <div><label for="study-32-30-b">Style (0=Mealy, 1=Moore, 2=Reg)</label><output class="range-value" id="study-32-30-b-val" for="study-32-30-b">0</output>
+                    <input type="range" id="study-32-30-b" min="0" max="2" step="1" value="0"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-32-30-result">Word 101011 · Mealy comb: 3 states, 2 FFs · Hits in cycles 3, 5 (during cycle) · Passes mid-cycle input glitch</p>
+            <p>Before moving Style from 0 to 1 and 2, predict which cycles show <code>hit = 1</code> for word 43 (binary 101011) under each style and which style is completely glitch-free.</p>
+            <details><summary>Check your prediction</summary><p>The Mealy output is 1 during cycles 3 and 5, before the clock edge. In state S2 it also passes a glitch on <code>x</code> to <code>hit</code>. The Moore design has 4 states in 2 state FFs, and the registered design has 3 states and 3 FFs. Both set <code>hit = 1</code> after rising edges 3 and 5, and both block a mid-cycle input glitch.</p><p>Only the registered-output design is completely glitch-free. In the Moore design both state bits switch when code 01 of M1 changes to code 10 of M2. One bit is always a little faster, so for a moment the bits can read 11, the code of M3. Then <code>hit</code> shows a short false 1.</p></details>
+        </section>
+        <div class="checkpoint" data-kind="predict" data-answer="c">
+            <p class="cp-q">The state register of an FSM has settled after a rising clock edge. In the middle of the clock cycle, one output pin of the FSM toggles briefly and settles back. Which coding choice causes that mid-cycle toggle?</p>
+            <ol class="cp-options">
+                <li data-k="a">Using nonblocking assignments in the state register block so state bits update at different times inside one clock cycle.
+                    <div class="cp-why">All nonblocking left-hand updates in a single clock edge commit together at the clock edge, never in the middle of the cycle.</div></li>
+                <li data-k="b">Driving the output directly from a dedicated output flip-flop clocked on the same rising clock edge.
+                    <div class="cp-why">A flip-flop output changes only after the active clock edge and holds steady for the rest of the cycle.</div></li>
+                <li data-k="c">Computing the output with gates from the state register and an input pin, with no flip-flop behind the gates.
+                    <div class="cp-why">A combinational Mealy path connects the input pin to the output pin through gates, so any mid-cycle transition on that input reaches the output.</div></li>
+            </ol>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>State encodings: binary, one-hot and Gray</h3>
+        <p>Define state constants with <code>localparam</code> so callers cannot accidentally override internal encodings from outside the module. Three encodings trade the number of flip-flops against the gates that recognize a state. Binary encoding numbers the states. One-hot encoding gives every state its own flip-flop, and exactly one of them is 1 at a time. Gray encoding numbers the states so that neighbors differ in one bit. If the number of states N is even, this can also hold for the step from the last state back to the first. The sign ⌈ ⌉ in the table means round up.</p>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr><th>Encoding</th><th>Flip-flops</th><th>Decode logic</th><th>Trade-off</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td>Binary</td><td>w = ⌈log<sub>2</sub> N⌉</td><td>w-input comparator per state</td><td>Fewest flip-flops, but gates for every check</td></tr>
+                    <tr><td>One-hot</td><td>N (1 hot bit)</td><td>1 wire per state, no gates</td><td>Fastest check, but more flip-flops and unused patterns</td></tr>
+                    <tr><td>Gray</td><td>w = ⌈log<sub>2</sub> N⌉</td><td>w-input comparator per state</td><td>1 bit changes between neighboring codes, a jump can change more (<a href="#module-9/lesson-10">Lesson 9-10</a>)</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div id="vfsm-enc-pair"></div>
+        <p>Include a <code>default</code> case that routes unused bit patterns back to the reset state. A 6-state one-hot FSM uses 6 flip-flops with 2<sup>6</sup> = 64 total patterns, leaving 64 − 6 = 58 unused patterns. In simulation, the <code>default</code> branch returns them to reset. In hardware this is not certain.</p>
+        <p>A synthesis tool may assume that the unused patterns never occur. It then checks one wire per state and drops the recovery that you wrote. In Vivado, the design tool for AMD FPGAs, the attribute <code>FSM_SAFE_STATE</code> asks for a recovery. The tool then adds logic that looks for illegal patterns in all state bits. A tool may also replace the encoding in your code with a different one.</p>
+        <h4>Interactive: state encoding resource explorer</h4>
+        <section class="response-lab" data-clear-navigation aria-label="Compare binary and one-hot flip-flop counts and unused encodings as state count grows">
+            <div class="lab-header"><span>Calculated hardware budget · Binary vs one-hot FSM registers and state-decode LUTs</span><button type="button" id="study-32-30-enc-reset">Reset</button></div>
+            <p>The blue curve plots binary flip-flops ⌈log<sub>2</sub> N⌉ and the gold curve plots one-hot flip-flops N across state counts 2 to 24. The dashed green vertical segment shows the extra flip-flops one-hot encoding uses at your chosen N. For k = 3 or 4, the red dashed marker on the binary curve marks the largest state count N = 2<sup>k</sup> that decodes inside one k-input lookup table (<a href="#module-32/lesson-6">Lesson 32-6</a>).</p>
+            <div class="lab-drawing" id="study-32-30-enc-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-32-30-enc-a">FSM states N</label><output class="range-value" id="study-32-30-enc-a-val" for="study-32-30-enc-a">6</output>
+                    <input type="range" id="study-32-30-enc-a" min="2" max="24" step="1" value="6"></div>
+                <div><label for="study-32-30-enc-b">FPGA LUT inputs k</label><output class="range-value" id="study-32-30-enc-b-val" for="study-32-30-enc-b">4</output>
+                    <input type="range" id="study-32-30-enc-b" min="3" max="6" step="1" value="4"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-32-30-enc-result">N = 6 states · Binary: 3 FFs, 2 unused, 1 LUT4/decode · One-hot: 6 FFs, 58 unused, 0 LUTs (1 wire, normal states)</p>
+            <p>Estimate how many flip-flops and unused encodings a 12-state FSM has with binary and with one-hot encoding. Then test N = 20 with 4-input and 6-input LUTs. When does binary state decoding need a second LUT?</p>
+            <details><summary>Check your prediction</summary><p>At N = 12, binary needs ⌈log<sub>2</sub> 12⌉ = 4 flip-flops with 16 − 12 = 4 unused codes, while one-hot needs 12 flip-flops with 4096 − 12 = 4084 unused patterns. At N = 20, binary needs 5 state bits. A full 5-bit decode takes 2 LUT4s per state. The first LUT4 combines 4 bits. Each further one takes the result before it and up to 3 more bits, here only the fifth. One LUT6 can take all 5 bits. If synthesis treats the 12 unused codes as don't-cares, 16 of the 20 states need only one LUT4.</p></details>
+        </section>
+    </div>
+
+    <div class="card">
+        <h3>Parameterized modules and named port connections</h3>
+        <p>Reusable blocks expose widths and counts through <code>parameter</code> declarations in the module header, while keeping internal state codes locked as <code>localparam</code>. The code below places one copy of a module inside a larger design. This is called an instantiation. The module is <code>byte_framer</code> from the next card, and <code>u_framer</code> is the name of this copy. <code>#(...)</code> sets the parameter values. In <code>.port(wire)</code> the name after the dot is a port of the module, and the name in parentheses is a wire of the larger design.</p>
+        <pre class="code-block"><code><span class="cmt">// Named parameters and explicit named ports</span>
+byte_framer #(
+  .DATA_W(8),
+  .SUM_W (10)
+) u_framer (
+  .clk      (sys_clk),
+  .rst      (sys_rst),
+  .in_valid (rx_valid),
+  .in_data  (rx_byte),
+  .in_ready (rx_ready),
+  .out_valid(pkt_valid),
+  .out_sum  (pkt_sum),
+  .out_ready(pkt_ready)
+);</code></pre>
+        <p>Positional port lists miswire signals without a compile error if someone later inserts or reorders a port in the submodule. Named connections raise a compile error on misspelled port names and place each port next to its connected wire for review.</p>
+    </div>
+
+    <div class="card">
+        <h3>Worked design: 3-byte valid/ready checksum framer</h3>
+        <p>Design a streaming block that accepts three unsigned bytes through <code>in_valid</code> and <code>in_ready</code> and sums them without overflow. It holds the registered checksum on <code>out_sum</code> with <code>out_valid = 1</code> until the receiver raises <code>out_ready</code>. The parameters default to <code>DATA_W = 8</code> and <code>SUM_W = 10</code>.</p>
+        <ol>
+            <li>Size the sum register: three 8-bit bytes sum to at most 3 × 255 = 765. Nine bits reach only 511, so <code>out_sum</code> requires 10 bits (0 to 1023). <code>PAD_W</code> is the number of zeros that the code puts in front of a byte to make it as wide as the sum. If you change <code>DATA_W</code>, set <code>SUM_W</code> to <code>DATA_W</code> + 2 or more. The module does not check this, and a smaller <code>SUM_W</code> gives wrong sums.</li>
+            <li>Choose states: three states fit in 2 binary flip-flops. State <code>S_IDLE</code> waits for byte 0, <code>S_ACCUM</code> collects bytes 1 and 2, and <code>S_SEND</code> holds the finished sum. The counter <code>cnt</code> counts the received bytes up to 2. The third byte moves the FSM to <code>S_SEND</code>. Set <code>in_ready = (state == S_IDLE) || (state == S_ACCUM)</code> so neither <code>S_SEND</code> nor the unused state <code>2'b11</code> accepts a byte.</li>
+            <li>Count flip-flops: 2 state bits + 2 counter bits + 10 sum bits + 1 registered <code>out_valid</code> bit = 15 flip-flops total.</li>
+            <li>Compare the code with the first picture. To stay short, it keeps control and datapath in one clocked block. <code>in_valid</code> replaces <code>en</code>, the test <code>cnt == 2'd2</code> replaces <code>done</code>, and the lines in <code>S_SEND</code> that write zeros replace <code>clr</code>.</li>
+        </ol>
+        <pre class="code-block"><code>`default_nettype none
+module byte_framer #(
+  parameter DATA_W = 8,
+  parameter SUM_W  = 10
+) (
+  input  wire              clk,
+  input  wire              rst,
+  input  wire              in_valid,
+  input  wire [DATA_W-1:0] in_data,
+  output wire              in_ready,
+  output reg               out_valid,
+  output reg  [SUM_W-1:0]  out_sum,
+  input  wire              out_ready
+);
+  localparam [1:0] S_IDLE  = 2'd0,
+                   S_ACCUM = 2'd1,
+                   S_SEND  = 2'd2;
+  localparam PAD_W = SUM_W - DATA_W;
+
+  reg [1:0] state, next_state;
+  reg [1:0] cnt;
+
+  assign in_ready = (state == S_IDLE) ||
+                    (state == S_ACCUM);
+
+  always @(*) begin
+    next_state = state;
+    case (state)
+      S_IDLE:  if (in_valid)
+                 next_state = S_ACCUM;
+      S_ACCUM: if (in_valid &amp;&amp; cnt == 2'd2)
+                 next_state = S_SEND;
+      S_SEND:  if (out_ready)
+                 next_state = S_IDLE;
+      default: next_state = S_IDLE;
+    endcase
+  end
+
+  always @(posedge clk) begin
+    if (rst) begin
+      state     &lt;= S_IDLE;
+      cnt       &lt;= 2'd0;
+      out_sum   &lt;= {SUM_W{1'b0}};
+      out_valid &lt;= 1'b0;
+    end else begin
+      state &lt;= next_state;
+      case (state)
+        S_IDLE: if (in_valid) begin
+          out_sum &lt;=
+            {{PAD_W{1'b0}}, in_data};
+          cnt     &lt;= 2'd1;
+        end
+        S_ACCUM: if (in_valid) begin
+          out_sum &lt;= out_sum +
+            {{PAD_W{1'b0}}, in_data};
+          if (cnt == 2'd2)
+            out_valid &lt;= 1'b1;
+          else
+            cnt &lt;= cnt + 2'd1;
+        end
+        S_SEND: if (out_ready) begin
+          out_valid &lt;= 1'b0;
+          cnt       &lt;= 2'd0;
+          out_sum   &lt;= {SUM_W{1'b0}};
+        end
+        default: begin
+          out_valid &lt;= 1'b0;
+          cnt       &lt;= 2'd0;
+          out_sum   &lt;= {SUM_W{1'b0}};
+        end
+      endcase
+    end
+  end
+endmodule
+`default_nettype wire</code></pre>
+        <p><code>in_ready</code> stays low during <code>S_SEND</code>, so this framer accepts at most 3 bytes in 4 clock cycles, a peak rate of 75%. In return, <code>in_ready</code> depends only on the state register and never waits for <code>out_ready</code> in the same cycle. That keeps the timing path short. A second register for the finished sum raises the peak to 100% with the same short path, because the next frame can start while the old sum waits.</p>
+        <p>Trace the framer below across an idle input cycle on Cycle 3 and downstream backpressure on Cycle 6. Inputs and <code>in_ready (before)</code> show values sampled just before each rising edge.</p>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr><th>Cycle</th><th>in_<wbr>valid / in_<wbr>data</th><th>in_<wbr>ready (before)</th><th>out_<wbr>ready</th><th>State (after)</th><th>out_valid / out_sum (after)</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td>1 (rst)</td><td>0 / 0</td><td>x (1 after rst)</td><td>0</td><td>S_IDLE</td><td>0 / 0</td></tr>
+                    <tr><td>2</td><td>1 / 40</td><td>1</td><td>1</td><td>S_<wbr>ACCUM</td><td>0 / 40</td></tr>
+                    <tr><td>3 (idle)</td><td>0 / 99</td><td>1</td><td>1</td><td>S_<wbr>ACCUM</td><td>0 / 40 (99 ignored)</td></tr>
+                    <tr><td>4</td><td>1 / 85</td><td>1</td><td>1</td><td>S_<wbr>ACCUM</td><td>0 / 125</td></tr>
+                    <tr><td>5</td><td>1 / 130</td><td>1</td><td>0</td><td>S_SEND</td><td>1 / 255</td></tr>
+                    <tr><td>6 (hold)</td><td>1 / 77</td><td>0</td><td>0</td><td>S_SEND</td><td>1 / 255 (77 paused)</td></tr>
+                    <tr><td>7 (send)</td><td>1 / 77</td><td>0</td><td>1</td><td>S_IDLE</td><td>0 / 0 (was 1 / 255, sent)</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Practice</h3>
+        <div id="study-32-30-p1"></div>
+        <div id="study-32-30-p2"></div>
+        <div id="study-32-30-p3"></div>
+    </div>
+
+    <div class="card">
+        <h3>Further study</h3>
+        <p>Next, write an automated self-checking testbench for <code>byte_framer</code> in <a href="#module-32/lesson-31">Lesson 32-31</a>. Review sequence detection in <a href="#module-32/lesson-7">Lesson 32-7</a>, setup and hold timing in <a href="#module-32/lesson-8">Lesson 32-8</a>, and Verilog assignment rules in <a href="#module-32/lesson-29">Lesson 32-29</a>.</p>
+        <p>Sources: <a href="https://web.eecs.utk.edu/~dbouldin/courses/551/fsm.pdf" target="_blank" rel="noopener">Clifford E. Cummings, Coding and Scripting Techniques for FSM Designs with Synthesis-Optimized, Glitch-Free Outputs (SNUG Boston 2000, pp. 2 to 11)</a>, <a href="https://web.mit.edu/6.111/www/f2017/handouts/L06.pdf" target="_blank" rel="noopener">MIT 6.111 Lecture 6, Finite State Machines (pp. 2 to 12)</a>, <a href="https://courses.cs.washington.edu/courses/cse369/26sp/verilog/Verilog_Tutorial.pdf" target="_blank" rel="noopener">UW CSE 369 SystemVerilog Tutorial (pp. 4, 8 to 11)</a>, and <a href="https://github.com/lowRISC/style-guides/blob/master/VerilogCodingStyle.md" target="_blank" rel="noopener">lowRISC Verilog Coding Style Guide (Module Instantiation and Sequential Logic)</a>.</p>
+    </div>
+</div>
+
+<script>
+(function(){
+    const A = GridArt, K = A.INK;
+    const box = (x, y, w, h, lines, opts = {}) => {
+        const stroke = opts.stroke || K.wire, fill = opts.fill || K.fill;
+        const lh = 13, top = y + h / 2 - ((lines.length - 1) * lh) / 2 + 4;
+        return A.rect(x, y, w, h, { color: stroke, fill, width: 1.8, r: 4 }) +
+            lines.map((t, i) => A.text(x + w / 2, top + i * lh, t, { size: opts.size || 11, color: opts.textColor || K.text })).join('');
+    };
+    const arrowH = (x1, x2, y, color = K.wire) =>
+        A.line(x1, y, x2, y, { color, width: 1.8 }) + A.head(x2, y, x2 > x1 ? 1 : -1, 0, color, 8);
+
+    // Visual 1: Control vs Datapath & valid/ready handshake
+    const ctrlSvg = A.svg(295, 165, 'Control FSM driving narrow control signals to a wider datapath and reading back status flags',
+        box(18, 18, 102, 54, ['Control FSM', '(2-bit state)'], { stroke: K.warn }),
+        box(168, 18, 108, 54, ['Datapath', 'cnt, adder, sum'], { stroke: K.wire }),
+        arrowH(120, 168, 34, K.warn),
+        A.text(144, 27, 'en, clr', { size: 9.5, color: K.warn }),
+        arrowH(168, 120, 56, K.ok),
+        A.text(144, 69, 'done', { size: 9.5, color: K.ok }),
+        A.text(148, 102, 'in_valid, out_ready -> Control FSM', { size: 10.2, color: K.soft }),
+        A.text(148, 122, 'in_data [7:0] -> Datapath -> out_sum [9:0]', { size: 10, color: K.soft }),
+        A.text(148, 144, 'Control FSM -> in_ready, out_valid', { size: 10.2, color: K.text })
+    );
+    const hsSvg = A.svg(295, 165, 'Valid and ready handshake showing transfer only when both are high on rising clock edge',
+        A.text(24, 32, 'clk', { size: 11, color: K.soft }),
+        A.text(24, 66, 'valid', { size: 11, color: K.wire }),
+        A.text(24, 100, 'ready', { size: 11, color: K.warn }),
+        A.text(24, 134, 'event', { size: 11, color: K.ok }),
+        A.text(50, 58, '1', { size: 9.5, color: K.soft }),
+        A.text(50, 74, '0', { size: 9.5, color: K.soft }),
+        // 4 clock cycles: rising edges at 60, 114, 168, 222
+        A.path('M60 36 V20 H87 V36 H114 V20 H141 V36 H168 V20 H195 V36 H222 V20 H249 V36 H276', { color: K.soft, width: 1.6 }),
+        // valid: 0 in c1, 1 in c2..c4
+        A.path('M60 72 H114 V54 H276', { color: K.wire, width: 2 }),
+        // ready: 1 in c1, 0 in c2 (stall), 1 across rising edge x=222 (drops slightly after at x=227)
+        A.path('M60 88 H114 V106 H168 V88 H227 V106 H276', { color: K.warn, width: 2 }),
+        A.line(222, 16, 222, 142, { color: K.ok, width: 1.4, dash: '3 3' }),
+        A.rect(170, 120, 48, 20, { color: K.ok, fill: '#153b2c', width: 1.4, r: 3 }),
+        A.text(194, 134, 'BYTE', { size: 10, color: K.ok }),
+        A.text(141, 134, 'stall', { size: 10, color: '#ff8086' }),
+        A.text(148, 156, 'Sampled on rising clk: valid = ready = 1', { size: 10, color: K.soft })
+    );
+    GridArt.panels('vfsm-ctrl-dp', [
+        { title: 'Control vs datapath split', text: 'The FSM sends en (count and add now) and clr. The signal clr sets the datapath back to 0, and done reports the last byte. The three lines below the boxes name the signals of the worked design in this lesson.', svg: ctrlSvg },
+        { title: 'Valid/ready handshake', text: 'The dashed line marks the rising edge at which the byte moves. At the edge before it, ready was still 0, so the sender kept valid and the data unchanged.', svg: hsSvg }
+    ], { min: 295 });
+
+    // Visual 2: Two-always vs Three-always vs Output-encoded FSM architectures (zero wire crossings, in and out arrows on all 3)
+    const twoSvg = A.svg(270, 155, 'Two-always FSM with input arrow, state flip-flops, and combinational output block',
+        A.text(14, 65, 'in', { size: 10, color: K.text }),
+        arrowH(24, 42, 61),
+        box(42, 38, 52, 46, ['Next', 'comb'], { stroke: K.wire, size: 10 }),
+        arrowH(94, 114, 61),
+        box(114, 38, 52, 46, ['State', 'FFs'], { stroke: K.warn, size: 10 }),
+        arrowH(166, 186, 61),
+        box(186, 38, 52, 46, ['Output', 'comb'], { stroke: '#ff8086', size: 10 }),
+        arrowH(238, 256, 61, '#ff8086'),
+        A.text(262, 65, 'y', { size: 10.5, color: '#ff8086' }),
+        A.circle(176, 61, 2.8, { fill: K.wire }),
+        A.path('M176 61 V112 H68 V84', { color: K.wire, width: 1.5 }),
+        A.head(68, 84, 0, -1, K.wire, 7),
+        A.text(135, 140, 'Output gates can glitch and cut setup margin', { size: 10, color: '#ff8086' })
+    );
+    const threeSvg = A.svg(270, 155, 'Three-always FSM with registered output flip-flops and non-crossing top state feedback path',
+        A.text(14, 69, 'in', { size: 10, color: K.text }),
+        arrowH(24, 44, 65),
+        box(44, 42, 62, 46, ['Next +', 'Out comb'], { stroke: K.wire, size: 10 }),
+        arrowH(106, 134, 53),
+        arrowH(106, 134, 79),
+        box(134, 34, 60, 32, ['State FF'], { stroke: K.warn, size: 10 }),
+        box(134, 72, 60, 32, ['Out FF'], { stroke: K.ok, size: 10 }),
+        arrowH(194, 240, 88, K.ok),
+        A.text(254, 92, 'out', { size: 10.5, color: K.ok }),
+        // Feedback routes UP and over the top -> zero wire crossings
+        A.path('M194 50 H212 V16 H75 V42', { color: K.wire, width: 1.5 }),
+        A.head(75, 42, 0, 1, K.wire, 7),
+        A.text(135, 140, 'Glitch-free outputs directly from FFs', { size: 10, color: K.ok })
+    );
+    const encOutSvg = A.svg(270, 155, 'Output-encoded FSM driving outputs directly from state register bits',
+        A.text(14, 65, 'in', { size: 10, color: K.text }),
+        arrowH(24, 44, 61),
+        box(44, 38, 66, 46, ['Next', 'comb'], { stroke: K.wire, size: 10 }),
+        arrowH(110, 134, 61),
+        box(134, 38, 72, 46, ['State FF', 'bits=out'], { stroke: K.ok, size: 10 }),
+        arrowH(206, 242, 61, K.ok),
+        A.text(255, 65, 'out', { size: 10.5, color: K.ok }),
+        A.circle(218, 61, 2.8, { fill: K.wire }),
+        A.path('M218 61 V112 H77 V84', { color: K.wire, width: 1.5 }),
+        A.head(77, 84, 0, -1, K.wire, 7),
+        A.text(135, 140, 'No extra output FFs or decode gates', { size: 10, color: K.soft })
+    );
+    GridArt.panels('vfsm-styles', [
+        { title: 'Two-always (comb outputs)', text: 'Comb is short for combinational logic. The picture shows a Moore output. A Mealy output needs one more wire, from in straight to the output logic.', svg: twoSvg },
+        { title: 'Three-always (registered outputs)', text: 'Dedicated output flip-flops block glitches and remove output decode delay.', svg: threeSvg },
+        { title: 'Output-encoded state bits', text: 'Maps state register bits directly to output pins when output count is small.', svg: encOutSvg }
+    ], { min: 255 });
+
+    // Visual 3: 4-state Binary vs One-Hot hardware
+    const binSvg = A.svg(280, 145, 'Four-state binary encoding using two flip-flops and a 2-bit decoder driving four state lines',
+        box(18, 28, 52, 34, ['FF q1'], { stroke: K.wire, size: 10.5 }),
+        box(18, 76, 52, 34, ['FF q0'], { stroke: K.wire, size: 10.5 }),
+        arrowH(70, 110, 45), arrowH(70, 110, 93),
+        box(110, 24, 78, 92, ['2-bit', 'decoder', '4 states'], { stroke: K.warn, size: 10.5 }),
+        arrowH(188, 228, 34, K.warn), arrowH(188, 228, 58, K.warn),
+        arrowH(188, 228, 82, K.warn), arrowH(188, 228, 106, K.warn),
+        A.text(252, 38, 'is_S0', { size: 10, color: K.text }),
+        A.text(252, 62, 'is_S1', { size: 10, color: K.text }),
+        A.text(252, 86, 'is_S2', { size: 10, color: K.text }),
+        A.text(252, 110, 'is_S3', { size: 10, color: K.text }),
+        A.text(140, 136, '2 FFs, 0 unused, needs decode gates', { size: 10.5, color: K.soft })
+    );
+    const ohSvg = A.svg(280, 145, 'Four-state one-hot encoding using four flip-flops with direct one-wire state outputs',
+        box(22, 16, 46, 22, ['S0'], { stroke: K.ok, size: 10 }),
+        box(22, 44, 46, 22, ['S1'], { stroke: K.ok, size: 10 }),
+        box(22, 72, 46, 22, ['S2'], { stroke: K.ok, size: 10 }),
+        box(22, 100, 46, 22, ['S3'], { stroke: K.ok, size: 10 }),
+        arrowH(68, 224, 27, K.ok), arrowH(68, 224, 55, K.ok),
+        arrowH(68, 224, 83, K.ok), arrowH(68, 224, 111, K.ok),
+        A.text(250, 31, 'is_S0', { size: 10, color: K.text }),
+        A.text(250, 59, 'is_S1', { size: 10, color: K.text }),
+        A.text(250, 87, 'is_S2', { size: 10, color: K.text }),
+        A.text(250, 115, 'is_S3', { size: 10, color: K.text }),
+        A.text(140, 138, '4 FFs, 12 unused, 1-wire state check', { size: 10.5, color: K.soft })
+    );
+    GridArt.panels('vfsm-enc-pair', [
+        { title: 'Binary encoding (4 states)', text: 'Two flip-flops feed a 2-bit decoder to identify all four states.', svg: binSvg },
+        { title: 'One-hot encoding (4 states)', text: 'Four flip-flops expose is_S0 through is_S3 on separate wires with no decoder.', svg: ohSvg }
+    ], { min: 280 });
+
+    // Interactive Lab 1: Mealy vs Moore vs Registered 101 detector
+    EngineeringLab('study-32-30', (word, style, g) => {
+        const bits = [];
+        for (let i = 5; i >= 0; i--) bits.push((word >> i) & 1);
+        let sm = 0, smo = 0;
+        const stRow = [], outRow = [], hits = [];
+        let glitchLeaked = false;
+        for (let i = 0; i < 6; i++) {
+            const x = bits[i];
+            const mHit = (sm === 2 && x === 1) ? 1 : 0;
+            const nsm = x ? 1 : (sm === 1 ? 2 : 0);
+            let nsmo = 0;
+            if (smo === 0) nsmo = x ? 1 : 0;
+            else if (smo === 1) nsmo = x ? 1 : 2;
+            else if (smo === 2) nsmo = x ? 3 : 0;
+            else nsmo = x ? 1 : 2;
+            const moHit = nsmo === 3 ? 1 : 0;
+            if (style === 0) {
+                stRow.push('S' + sm);
+                outRow.push(mHit);
+                if (mHit) hits.push(i + 1);
+                if (i === 2 && sm === 2) glitchLeaked = true;
+            } else if (style === 1) {
+                stRow.push('M' + nsmo);
+                outRow.push(moHit);
+                if (moHit) hits.push(i + 1);
+            } else {
+                stRow.push('S' + nsm);
+                outRow.push(mHit);
+                if (mHit) hits.push(i + 1);
+            }
+            sm = nsm;
+            smo = nsmo;
+        }
+        let svg = '';
+        const x0 = 104, dx = 42;
+        ['Cycle', 'Input x', style === 0 ? 'Now state' : 'Next state', style === 0 ? 'hit (now)' : 'hit (after)'].forEach((lbl, r) => {
+            svg += g.text(6, 28 + r * 42, lbl, r === 3 ? g.green : g.ink, 'start', 12);
+        });
+        for (let i = 0; i < 6; i++) {
+            const cx = x0 + i * dx;
+            svg += g.text(cx, 28, String(i + 1), g.ink, 'middle', 13);
+            svg += g.rect(cx - 13, 52, 26, 26, bits[i] ? g.blue : 'none', g.grid)
+                + g.text(cx, 70, String(bits[i]), bits[i] ? '#081628' : g.ink, 'middle', 13);
+            if (i === 2) {
+                svg += g.path([[cx + 15, 76], [cx + 18, 52], [cx + 21, 76]], '#ff8086');
+            }
+            svg += g.rect(cx - 15, 94, 30, 26, 'none', g.grid)
+                + g.text(cx, 112, stRow[i], g.ink, 'middle', 12);
+            const h = outRow[i];
+            svg += g.rect(cx - 13, 136, 26, 26, h ? g.gold : 'none', g.grid)
+                + g.text(cx, 154, String(h), h ? '#081628' : g.ink, 'middle', 13);
+            if (i === 2 && glitchLeaked) {
+                svg += g.path([[cx + 15, 160], [cx + 18, 136], [cx + 21, 160]], '#ff8086');
+            }
+        }
+        const footTxt = style === 0
+            ? (glitchLeaked ? 'Red spike in cycle 3 reaches Mealy hit' : 'State is not S2 in cycle 3 (try a 10xxxx word)')
+            : style === 1
+                ? 'Input spike blocked, post-edge 2-FF decode can glitch'
+                : 'Input spike blocked and output FF prevents decode glitches';
+        const footCol = style === 0 ? (glitchLeaked ? '#ff8086' : g.ink) : style === 1 ? g.gold : g.green;
+        svg += g.text(180, 188, footTxt, footCol, 'middle', 10.5);
+        const bin6 = word.toString(2).padStart(6, '0');
+        const names = ['Mealy comb: 3 states, 2 FFs', 'Moore comb: 4 states, 2 FFs', 'Registered output: 3 states, 3 FFs'];
+        const when = style === 0 ? 'during cycle' : 'after edge';
+        const hitStr = hits.length ? 'Hits in cycles ' + hits.join(', ') + ' (' + when + ')' : 'No 101 hits';
+        const gStr = style === 0
+            ? (glitchLeaked ? 'Passes mid-cycle input glitch' : 'Input glitch masked in this state')
+            : style === 1
+                ? 'Blocks input glitch, post-edge decode can still glitch'
+                : 'Glitch-free registered hit';
+        return [svg, 'Word ' + bin6 + ' · ' + names[style] + ' · ' + hitStr + ' · ' + gStr, [hits.length, glitchLeaked ? 1 : 0, ...outRow]];
+    }, 'Mealy, Moore and registered 101 detector');
+
+    // Interactive Lab 2: State encoding resource explorer
+    EngineeringLab('study-32-30-enc', (N, k, g) => {
+        const wBin = Math.max(1, Math.ceil(Math.log2(N)));
+        const uBin = Math.pow(2, wBin) - N;
+        const uOh = Math.pow(2, N) - N;
+        const lutsBin = wBin <= 1 ? 0 : (wBin <= k ? 1 : Math.ceil((wBin - 1) / (k - 1)));
+        const { X, Y, gridLines } = g.axes(2, 24, 0, 24, [2, 6, 12, 18, 24], [0, 12, 24], ['Flip-flops', 'States N']);
+        let ptsBin = [], ptsOh = [];
+        for (let n = 2; n <= 24; n++) {
+            if (n > 2) ptsBin.push([X(n), Y(Math.ceil(Math.log2(n - 1)))]);
+            ptsBin.push([X(n), Y(Math.ceil(Math.log2(n)))]);
+            ptsOh.push([X(n), Y(n)]);
+        }
+        const lutCap = Math.min(24, Math.pow(2, k));
+        const capMark = lutCap < 24
+            ? g.line(X(lutCap), Y(0), X(lutCap), Y(k), '#ff8086', 1.8, true)
+                + g.dot(X(lutCap), Y(k), 4, '#ff8086')
+                + g.text(X(2.6), Y(14.8), 'Red: binary 1-LUT cap', '#ff8086', 'start', 10.5)
+            : '';
+        const svg = gridLines
+            + capMark
+            + g.line(X(N), Y(wBin), X(N), Y(N), g.green, 1.6, true)
+            + g.path(ptsOh, g.gold)
+            + g.path(ptsBin, g.blue)
+            + g.dot(X(N), Y(N), 4.5, g.gold)
+            + g.dot(X(N), Y(wBin), 4.5, g.blue)
+            + g.text(X(2.6), Y(22.0), 'Gold: one-hot (N)', g.gold, 'start', 10.5)
+            + g.text(X(2.6), Y(19.6), 'Blue: binary', g.blue, 'start', 10.5)
+            + g.text(X(2.6), Y(17.2), 'Green dashed: chosen N', g.green, 'start', 10.5);
+        const uOhTxt = uOh >= 1000000 ? (uOh / 1000000).toFixed(2) + 'M' : String(uOh);
+        const binLutTxt = lutsBin === 0 ? '0 LUTs (1 wire)' : lutsBin + ' LUT' + k + '/decode';
+        const msg = 'N = ' + N + ' states · Binary: ' + wBin + (wBin === 1 ? ' FF, ' : ' FFs, ') + uBin + ' unused, ' + binLutTxt + ' · One-hot: ' + N + ' FFs, ' + uOhTxt + ' unused, 0 LUTs (1 wire, normal states)';
+        return [svg, msg, [wBin, N, uBin, uOh, lutsBin]];
+    }, 'Binary vs one-hot FSM flip-flop count');
+
+    new ExerciseWidget('study-32-30-p1', {
+        id: 'study-32-30-p1',
+        question: 'A 7-state finite-state machine uses one-hot encoding. How many unused bit patterns exist in its state register?',
+        expected: 121,
+        tolerance: 0.001,
+        unit: 'patterns',
+        hint: 'One-hot encoding uses one flip-flop per state, so 7 flip-flops have 2^7 total patterns.',
+        solution: 'Seven flip-flops encode 2^7 = 128 distinct bit patterns. Subtracting the 7 legal one-hot states leaves 128 − 7 = 121 unused patterns.'
+    });
+
+    new ExerciseWidget('study-32-30-p2', {
+        id: 'study-32-30-p2',
+        question: 'A binary-encoded 256-state finite-state machine is mapped onto an FPGA built from 4-input lookup tables (LUT4s). How many LUT4s are needed to decode one state?',
+        expected: 3,
+        tolerance: 0.001,
+        unit: 'LUT4s',
+        hint: 'Find the binary state register width w = ⌈log2 256⌉ first, then compute how many 4-input LUTs combine w inputs down to 1 output.',
+        solution: 'A 256-state binary FSM uses w = 8 flip-flops with zero unused codes, so every state decode depends on all 8 bits. Each 4-input LUT reduces 4 inputs to 1 output (a net reduction of 3 inputs per LUT), so decoding 8 bits requires ⌈7 / 3⌉ = 3 LUT4s.'
+    });
+
+    new ExerciseWidget('study-32-30-p3', {
+        id: 'study-32-30-p3',
+        question: 'A module contains a binary-encoded 10-state FSM, one 12-bit accumulator, one 4-bit counter and one 1-bit registered valid output. How many flip-flops does the module require in total?',
+        expected: 21,
+        tolerance: 0.001,
+        unit: 'flip-flops',
+        hint: 'Three bits give only 8 codes, which is too few for 10 states. The other three registers add their own widths.',
+        solution: 'Ten states require ⌈log2 10⌉ = 4 binary flip-flops (2^3 = 8 < 10 ≤ 16). Adding the datapath and output registers gives 4 + 12 + 4 + 1 = 21 flip-flops.'
+    });
+})();
+</script>

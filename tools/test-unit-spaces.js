@@ -12,7 +12,7 @@
  */
 const fs = require('fs'), path = require('path'), assert = require('node:assert/strict');
 const root = path.join(__dirname, '..'), read = f => fs.readFileSync(path.join(root, f), 'utf8');
-const { join } = require('../assets/unit-spaces.js');
+const { join, arrow } = require('../assets/unit-spaces.js');
 
 // ~ stands for the non-breaking space.
 for (const [text, want] of [
@@ -29,10 +29,17 @@ for (const [text, want] of [['Slew rate (V/µs)', 'Slew rate (V/_µs)'], ['5 nV/
     assert.equal(join(join(text)), join(text), 'a second pass changes nothing in ' + text);
 }
 
+// The C arrow of short code must not break after its hyphen. Listings and long code may.
+for (const [textContent, listing, want] of [['SCB->AIRCR', null, 'nowrap'], ['a - b', null, undefined], ['SCB->AIRCR', {}, undefined], ['p->' + 'x'.repeat(40), null, undefined]]) {
+    const code = { textContent, style: {}, closest: () => listing };
+    arrow(code);
+    assert.equal(code.style.whiteSpace, want, textContent);
+}
+
 // Every value in the lessons, found with another list of units.
 const VALUE = /\d\s+((?:[kMGTmµμunpf]?(?:V|A|Ω|[Oo]hms?|Hz|W|F|H|s|S|J|m|g|VA|VAR|Wh|Ah|bps|Bd|SPS|C|T|rad)|°C|dB[a-zA-Z]*|ppm|mil|oz|LSBs?|bits?|pu|ft|KB|aF|UI|FIT|AWG|inch(?:es)?|lbs?|lm|lux|psi|pf)(?![A-Za-z0-9]))/g;
 // A slash, a Greek letter or a capital in second place looks like a unit. These are known and are none.
-const LOOKS = /\d\s+((?:[A-Za-z]*[Ωµμ°√²³][A-Za-zΩµμ°√²³/]*|[A-Za-z]+\/[A-Za-z√]+|[A-Za-z][A-Z][a-z]?)(?![A-Za-z0-9]))/g, NO_UNIT = new Set('RC VT UL US DC HS IC ICs IB CT CTs PTs TQ CM FB √'.split(' '));
+const LOOKS = /\d\s+((?:[A-Za-z]*[Ωµμ°√²³][A-Za-zΩµμ°√²³/]*|[A-Za-z]+\/[A-Za-z√]+|[A-Za-z][A-Z][a-z]?)(?![A-Za-z0-9]))/g, NO_UNIT = new Set('RC NC VT UL US DC HS IC ICs IB CT CTs PTs TQ CM FB √'.split(' '));
 const letters = { '&deg;': '°', '&Omega;': 'Ω', '&micro;': 'µ', '&mu;': 'μ', '&nbsp;': '\u00a0', '&minus;': '−' };
 let values = 0; const left = [];
 for (const module of fs.readdirSync(path.join(root, 'lessons'))) for (const lesson of fs.readdirSync(path.join(root, 'lessons', module))) {

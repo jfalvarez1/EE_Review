@@ -783,7 +783,7 @@ async function checkHome(live) {
             // A career path opens its own lessons, and "More on" opens the subject of the career.
             await open('#study/role/motion');
             assert.deepEqual(await p.locator('.path-lessons .chapter-link').evaluateAll(all => all.map(a => a.getAttribute('href'))),
-                ['3/lesson-3', '3/lesson-4', '3/lesson-10', '3/lesson-15', '3/lesson-14', '26/lesson-8'].map(x => '#module-' + x));
+                ['3/lesson-3', '3/lesson-4', '3/lesson-15', '3/lesson-16', '3/lesson-17', '26/lesson-8'].map(x => '#module-' + x));
             assert.equal((await p.locator('.emain .etrail').first().innerText()).trim(), 'Career paths', 'a path opened by link names a category that it does not belong to');
             await p.locator('.path-lessons button').click(); await at('#study/field/6');
             assert.equal(await p.locator('.emain h1').innerText(), 'Control systems');

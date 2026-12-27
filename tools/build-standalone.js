@@ -65,7 +65,7 @@ fs.readdirSync(ldir).sort().forEach(m => {
             const encoded=Buffer.from(read(file),'utf8').toString('base64');
             return 'href="data:text/plain;base64,'+encoded+'" download="'+path.basename(file)+'"';
         });
-        body = body.replace(/\b(src|href)="(assets\/figures\/(?:pdn|protocol|grid)\/[a-z0-9-]+\.(svg|jpg))"/g, (_, attr, file, ext) =>
+        body = body.replace(/\b(src|href)="(assets\/figures\/(?:pdn|protocol|grid|board)\/[a-z0-9-]+\.(svg|jpg))"/g, (_, attr, file, ext) =>
             attr + '="data:image/'+(ext==='svg'?'svg+xml':'jpeg')+';base64,' + fs.readFileSync(path.join(ROOT,file)).toString('base64') + '"');
         body = body.replace(/href="(docs\/data\/(?:pdn|protocol)\/[a-z0-9-]+\.(?:csv|json|txt))"(?: download(?:="[^"]*")?)?/g, (_, file) =>
             'href="data:text/plain;base64,' + Buffer.from(read(file),'utf8').toString('base64') + '" download="'+path.basename(file)+'"');
