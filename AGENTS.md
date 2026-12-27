@@ -10,8 +10,12 @@ These rules come from mistakes that were on the site once. Each rule in the tabl
 | Use the symbols in assets/component-models.js, the right way around. Use its ground symbol too. | A curved plate on the plus side, a reversed diode | `test-symbol-shapes`, `test-polarized-capacitor`, `test-diode-direction`, `test-circuit-connections` |
 | Wire straight, with few bends and crossings. Turn or flip a part before you bend a wire. | Zigzags and S-shaped wires | `test-wiring-style` |
 | Look at a new or changed circuit first. Then put its connections on record with `node tools/test-circuit-connections.js`. Use `--new` for a new drawing, and `--accept` with its name for a changed one. | A drawing that shows another circuit than the text | `test-circuit-connections` |
+| Keep signal lab scales and the starting trace fixed during a slider sweep. Offer Auto fit separately where small signals need it. Check the drawn height at each step. | A growing waveform looks smaller when the vertical limits double | `test-astra-response-labs` |
+| Show the source, input and load on the same time and voltage scales when teaching signal loss. Use the exact divider for each stage. | An approximate input loss exceeds 100% and identical waves hide the attenuation | `test-op-amp-lessons-a` |
+| Give each subject step a direct lesson or activity and each expanded career skill a way to practice. Check the links on the rendered pages. | Students open a question with no explanation or next step | `test-astra-module-00` |
 | Keep curves inside their axes and give every line a name. The level part of a curve has to stay in view at both ends of every slider. | Cut-off, stretched or wrongly scaled curves, dashed lines without a meaning | `test-chart-curves`, `test-drawn-charts`, `test-lesson-plots` |
 | Keep the letters in a picture file readable on a phone: at least 9 pixels when the picture is 340 pixels wide. Do not put a wide picture into a box that scrolls. Draw charts of simulation results with `node tools/draw-result-charts.js`. The check reads SVG files only, so look at a photo or a screenshot yourself. | Letters 4 pixels high, charts that a phone cuts off | `check-picture-lettering`, `draw-result-charts --check` |
+| Use MathJax for displayed equations. Typeset fractions, roots and parallel combinations. Check the rendered math at all three widths. | A formula looks like code even when the page fits | `test-astra-module-21` |
 | Give a long formula a line of its own. Inside a sentence it can make the whole lesson scroll sideways on a phone. | Pages that slide to the side | `figure-browser-audit` |
 | Keep a value on one line with its unit. The page does this by itself with assets/unit-spaces.js. Add a new unit there. | 50 at the end of a line and Ω at the start of the next | `test-unit-spaces` |
 | Look at a page on a phone from its first line to its last, not only at its figures. A formula must begin inside its box, a period stays with the formula in front of it, a formula that scrolls must say so, and no table row is higher than 600 pixels. The browser audit measures this. | A formula without its first symbol, a row 900 pixels high with two words in each line | `figure-browser-audit`, `check-css` |
@@ -51,6 +55,13 @@ These four points have no check at all:
 2. **Reviews.** Three separate readers go through every new or changed lesson before it is published. The first looks for technical errors, the second for text that sounds machine-made, and the third reads as a newcomer. They can be people or AI agents, but none of them wrote the text. Fix what they find and have the fixes read again.
 3. **Look at the page.** Open every changed page at 390, 1043 and 1280 CSS pixels.
 4. **Other copies.** When you find a mistake, search the whole course for the same mistake and fix every one. Then add a check, prove with a planted mistake that it fails, and add the rule to the table above. Never loosen a limit, drop a test or add an exception to get a release through.
+
+## Review of lesson links and controls
+
+1. Open each subject step and career skill as a student. Answer the opening question in plain language. Put the next lesson, lab, example or project in that step. Show what the link teaches and add a diagram when direction, timing or connections matter. A list at the bottom alone leaves a student guessing. Check that each link opens the intended material.
+2. For a signal slider, choose the starting condition and show a named reference trace. Hold voltage and time scales fixed during the comparison when practical. A larger amplitude must look larger. Let a change in damping show up in ringing and settling. Test the actual trace at the start, middle and both ends, including values on either side of any old scale change.
+3. If one range hides small effects, provide a clearly labeled zoom or Auto fit. Keep the original and current signals visible on the same axes. Explain any deliberate change in scale. Check the results and captions at all three widths with floating navigation visible. Verify it moves clear of the controls.
+4. Include these points in handoffs. Release desktop control as soon as the interactive step ends. Run unattended checks in an isolated browser profile.
 
 ## Figure review
 

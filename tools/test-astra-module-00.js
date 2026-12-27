@@ -475,9 +475,21 @@ console.log('Verified the four exam maps, 202 objective entries, course targets 
     }
 }
 
+// A separate catalog cannot replace a link inside an expanded study step.
+const steps = vm.runInNewContext('(' + source.match(/const studySteps=(\{[\s\S]*?\n\});/)[1] + ')');
+for (const [i, [, , names]] of subjects.entries()) {
+    if (i === 1) continue; // First Circuits uses its own six linked rows.
+    assert.equal(steps[i]?.length, names.length, 'Study order for subject '+i);
+    for (const [j, [keys, answer]] of steps[i].entries()) {
+        assert(keys && answer.trim().length > 20, 'Missing answer or link for '+names[j]);
+        for (const key of keys.split(' ')) checkLink(key);
+    }
+}
+assert.equal(steps[4][0][0].split(' ')[0], '4.4', 'Carrier transport starts with drift and diffusion');
+const careerLists = vm.runInNewContext('(' + source.match(/const pathLessons=(\{[\s\S]*?\n\});/)[1] + ')');
 // Each career path names six different lessons that exist, and no two paths name the same six.
 {
-    const block = source.match(/const pathLessons=(\{[\s\S]*?\n\});/), lists = vm.runInNewContext('(' + block[1] + ')');
+    const lists = careerLists;
     const ids = [...source.matchAll(/^ \["([a-z]+)","[^"]+","(?:car|compute|consumer|factory|flight|med|rail|sea|semi|space|telecom|utility)[ "]/gm)].map(m => m[1])
         .concat(Object.keys(vm.runInNewContext('(' + source.match(/const variants=(\{[\s\S]*?\});/)[1] + ')')));
     assert(ids.length >= 65 && new Set(ids).size === ids.length, ids.length + ' career paths found');
@@ -720,6 +732,37 @@ async function checkHome(live) {
             assert.equal((await p.locator('.emain .etrail').first().innerText()).trim(), 'Career paths', 'a path opened by link names a category that it does not belong to');
             await p.locator('.path-lessons button').click(); await at('#study/field/6');
             assert.equal(await p.locator('.emain h1').innerText(), 'Control systems');
+            // Open every study panel in the browser. A broken handler can pass a catalog check.
+            const destinations = subjects.map((_,i) => 'field/'+(i+1)).concat(Object.keys(careerLists).map(id=>'role/'+id));
+            for (const dest of destinations) {
+                const previous = await p.locator('.emain h1').innerText();
+                await p.evaluate(d => { location.hash = '#study/'+d; }, dest);
+                await p.waitForFunction(h => {
+                    const el=document.querySelector('.emain h1');
+                    return el && el.innerText!==h;
+                }, previous, {timeout:5000});
+                const faults = await p.evaluate(dest => {
+                    const root=document.querySelector('.emain'), errors=[];
+                    const panels=root.querySelectorAll('.unitWrap details');
+                    if(dest.startsWith('role/')&&root.querySelectorAll('.path-lessons a').length!==6)errors.push('lesson count');
+                    if(dest.startsWith('field/')&&!panels.length&&!root.querySelector('.eunit a'))errors.push('missing study steps');
+                    for (const d of panels) {
+                        d.open=true;
+                        const target=d.querySelector('a.chapter-link,button[data-action]');
+                        if(!target||!target.getClientRects().length)errors.push(d.querySelector('summary').innerText);
+                    }
+                    for (const link of root.querySelectorAll('a.chapter-link')) {
+                        const m=link.hash.match(/^#module-(\d+)\/lesson-(\d+)$/);
+                        if(!m||!CURRICULUM.getLesson(+m[1],+m[2]))errors.push(link.hash);
+                    }
+                    if(root.scrollWidth>root.clientWidth+2)errors.push('horizontal overflow');
+                    return errors;
+                }, dest);
+                assert.deepEqual(faults, [], dest+' at '+width+' px');
+            }
+            await open('#study/field/5');
+            await p.locator('.subject-steps details').first().locator('a.chapter-link').first().click();
+            await p.locator('.lesson-content[data-module="4"][data-lesson="4"]').waitFor();
             // Search finds the pages of the menu by the names the menu gives them.
             for (const [name, hash] of [['Interviews', '#study/interviews'], ['Projects', '#study/projects'], ['Learning path', '#path'], ['Career paths', '#study/paths'], ['Practice', '#study/practice']]) {
                 await open('#study/search');

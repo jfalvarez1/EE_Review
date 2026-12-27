@@ -14,6 +14,18 @@ const number = s => parseFloat(String(s).replace('−', '-').replace(/,/g, ''));
 const close = (got, want, tol, what) => assert(Math.abs(got - want) <= tol, `${what}: got ${got}, expected ${want} ± ${tol}`);
 const label = svg => (attr(svg.match(/<svg\b[^>]*>/)[0], 'aria-label') || '').slice(0, 60);
 
+// A plain paragraph can pass layout checks even when the math was never typeset.
+const tuned = fs.readFileSync('lessons/module-21/lesson-17.html', 'utf8');
+const paragraphs = Array.from(tuned.matchAll(/<p\b([^>]*)>([\s\S]*?)<\/p>/gi));
+assert(!paragraphs.some(([,attrs,body]) => /\bmono\b/.test(attrs) && /[=√∥]/.test(body)),
+    '21-17: use display math for equations, not a monospace paragraph');
+const displays = Array.from(tuned.matchAll(/\\\[([\s\S]*?)\\\]/g), m => m[1].replace(/\s+|\\[,!]/g, ''));
+assert(displays.length >= 20, '21-17: missing a displayed equation');
+for (const equation of [
+    'f_c=\\frac{1}{2\\pi(R_D\\parallel r_o\\parallel R_L)C}',
+    'f_0=\\frac{1}{2\\pi\\sqrt{LC}}'
+]) assert(displays.some(d => d.includes(equation.replace(/ /g, ''))), '21-17: missing typeset formula ' + equation);
+
 /* Open a lesson: run its scripts and keep every picture it draws. */
 function open(n) {
     const rel = `lessons/module-21/lesson-${String(n).padStart(2, '0')}.html`, html = unrounded(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
@@ -50,6 +62,37 @@ function open(n) {
     const text = id => { const el = document.getElementById(id); assert(!el.__virtual, `${rel}: no element #${id}`); return String(el.textContent || String(el.innerHTML || '').replace(/<[^>]+>/g, '')); };
     const inner = id => { const el = document.getElementById(id); assert(!el.__virtual, `${rel}: no element #${id}`); return String(el.innerHTML || ''); };
     return { rel, html, context, document, seen, set, reset, sweep, text, inner };
+}
+
+// Measure the actual two plotted intersections, using the divider response
+// at each frequency instead of the closed form used by the implementation.
+{
+    const stage = open(17), id = 'study-21-17-bank-';
+    const center = 1e-3 / (2 * Math.PI * Math.sqrt(10e-6 * 160e-12));
+    let fixed;
+    for (let n = 1; n <= 4; ++n) {
+        stage.set(id+'a', n);
+        for (let q = 8; q <= 25; ++q) {
+            stage.set(id+'b', q);
+            const svg = stage.inner(id+'view');
+            const curves = svg.match(/<polyline\b[^>]*>/g), dots = svg.match(/<circle\b[^>]*>/g);
+            assert.strictEqual(curves.length, 2);
+            assert.strictEqual(dots.length, 2);
+            if (!fixed) fixed = curves[0];
+            assert.strictEqual(curves[0], fixed, '21-17: moving single stage reference');
+            const edges = dots.map(dot => center - 400 + 800 * (+attr(dot,'cx')-46) / 294);
+            const gain = f => (1 + (q * (f/center - center/f)) ** 2) ** (-n/2);
+            for (const f of edges) close(gain(f), Math.SQRT1_2, 1e-8, '21-17: incorrect half power edge');
+            const width = edges[1] - edges[0], result = stage.text(id+'result');
+            close(number(result.split('Combined ')[1]), width, .051, '21-17: combined bandwidth');
+            assert.strictEqual(result.includes('Meets width target'), width >= 180);
+            const points = attr(curves[1], 'points').split(' ').map(p => p.split(',').map(Number));
+            for (const [x,y] of points) {
+                const f = center - 400 + 800 * (x - 46) / 294;
+                close((169 - y)*1.1/152, gain(f), 1e-8, '21-17: normalized cascade trace');
+            }
+        }
+    }
 }
 
 /* What every redrawn lesson must satisfy, whatever it teaches. */

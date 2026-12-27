@@ -64,6 +64,52 @@ for(const [key,a,b] of [['gain',3,0.2],['sense',10,10],['lp',2,8],['pwm',400,2]]
     assert.equal(pathFor(base,'output'),pathFor(moved,'reference-output'),key+' lost the initial scale');
     assert.notEqual(pathFor(moved,'output'),pathFor(moved,'reference-output'),key+' rescaled the signal away');
 }
+// Sweep each slider while the other is at its starting value. Compare actual SVG
+// heights, since a changing scale can reverse the apparent direction of a change.
+function trackHeight(svg,mark){
+    const values=pathFor(svg,mark).match(/-?[\d.]+/g).map(Number).filter((n,i)=>i%2);
+    return Math.max(...values)-Math.min(...values);
+}
+let settings=0;
+for(const key of routes){
+    const {inputs}=api.examples[key];
+    const split=['ce','cs','cb','cg','diff'].includes(key);
+    const base=inputs.map(x=>x[4]);
+    const initial=api.trace(key,...base,split);
+    for(const [i,[name,min,max,step]] of inputs.entries()){
+        let prior;
+        for(let n=0;n<=Math.round((max-min)/step);n++){
+            const args=base.slice();
+            args[i]=Number((min+n*step).toFixed(8));
+            const result=api.trace(key,...args,split);
+            const where=key+' '+name+' at '+args[i];
+            assert.deepStrictEqual(result.bounds,initial.bounds,where+' moved the scale');
+            const peak=Math.max(...result.output),trough=Math.min(...result.output);
+            const [lo,hi]=result.bounds[1];
+            assert(peak<=hi+1e-8&&trough>=lo-1e-8,where+' clipped');
+            const pp=peak-trough,h=trackHeight(result.svg,'output');
+            if(prior)assert((pp-prior.pp)*(h-prior.h)>=-1e-5,where+' reversed the apparent amplitude');
+            if(result.svg.includes('data-mark="reference-output"'))
+                assert.equal(pathFor(result.svg,'reference-output'),pathFor(initial.svg,'output'),where+' moved the starting trace');
+            prior={pp,h};settings++;
+        }
+    }
+}
+for(const [key,a,b] of [['tia',16,24],['ring',14,50]]){
+    const result=api.trace(key,a,b);
+    const peak=Math.max(...result.output);
+    if(key==='tia'){
+        assert.equal(result.output[50],-384);
+        assert(Math.abs(peak-384)<1e-8);
+        assert(Math.abs(trackHeight(result.svg,'output')/trackHeight(api.trace(key,8,24).svg,'output')-2)<.01);
+    }else{
+        const decay=14/(2*100e-6),wd=Math.sqrt(1/(100e-6*50e-9)-decay**2);
+        assert(Math.abs(peak-(1+Math.exp(-Math.PI*decay/wd)))<.003);
+        assert.deepEqual([...result.bounds[1]],[0,2]);
+        assert(result.svg.includes('>1</text>')&&result.readout.includes('60.78%'));
+    }
+}
+console.log(settings+' signal settings held their scale and starting trace');
 const near=(a,b,e=1e-5)=>assert(Math.abs(a-b)<e,a+' vs '+b);
 const peak=(...args)=>Math.max(...api.trace(...args).output);
 near(peak('gain',2,0.5),1);

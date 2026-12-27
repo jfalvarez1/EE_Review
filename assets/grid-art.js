@@ -305,6 +305,7 @@
         let changed=false;
         for(const [i,series] of tracks.entries()){
             const {points,label,unit,reference,range}=series;
+            const height=70+(series.extraHeight||0);
             const color=i?INK.wire:INK.warn, top=36+i*124;
             const values=points.map(p=>p[1]);
             for(const samples of reference?[points,reference]:[points]){
@@ -314,13 +315,18 @@
             const [lo,hi]=range || (reference?scopeRange(reference.map(p=>p[1]),values):
                 [Math.min(...values),Math.max(...values)]);
             const span=hi-lo || Math.max(Math.abs(lo)*0.05,0.01);
-            const y=v=>top+37-70*(v-(lo+hi)/2)/span;
+            const y=v=>top+2+height*(.5-(v-(lo+hi)/2)/span);
             const fmt=v=>Number(v.toPrecision(4)).toString();
             layers.push(text(16,top-12,label+' ('+unit+')',{anchor:'start',size:14,color,bold:true}));
-            for(let j=0;j<=4;j++) layers.push(line(65+58*j,top,65+58*j,top+74,{width:1,color:INK.faint}));
+            for(let j=0;j<=4;j++) layers.push(line(65+58*j,top,65+58*j,top+height+4,{width:1,color:INK.faint}));
             for(const v of hi===lo?[lo]:[lo,hi]) layers.push(
                 text(56,y(v)+4,fmt(v),{anchor:'end',size:13}),line(65,y(v),297,y(v),{width:1,color:INK.faint}));
             if(lo<0 && hi>0)layers.push(line(65,y(0),297,y(0),{width:1,color:INK.steel,dash:'2 4'}));
+            if(series.level!=null){
+                const at=y(series.level);
+                layers.push(text(56,at+4,fmt(series.level),{anchor:'end',size:13}),
+                    line(65,at,297,at,{width:1,color:INK.steel,dash:'2 4'}));
+            }
             const channel=i?'output':'input';
             const map=samples=>samples.map(([t,v])=>[65+232*t,y(v)]);
             const live=map(points);
@@ -333,14 +339,15 @@
             }
             layers.push(poly(live,{color,width:2.2,mark:channel}));
         }
+        const extra=tracks[1].extraHeight||0;
         const compare=tracks.some(tr=>tr.reference);
         const note=changed?'Starting waveform':'Traces match the start';
         if(compare){
-            if(changed)layers.push(line(63,285,96,285,{color:INK.violet,width:2,dash:'5 4'}));
-            layers.push(text(changed?175:158,289,note,{size:14,color:changed?INK.violet:INK.soft}));
+            if(changed)layers.push(line(63,285+extra,96,285+extra,{color:INK.violet,width:2,dash:'5 4'}));
+            layers.push(text(changed?175:158,289+extra,note,{size:14,color:changed?INK.violet:INK.soft}));
         }
-        return svg(316,compare?305:273,title+' · '+duration+(compare?' · '+note:''),layers,
-            text(181,260,duration,{size:13,color:INK.soft}));
+        return svg(316,(compare?305:273)+extra,title+' · '+duration+(compare?' · '+note:''),layers,
+            text(181,260+extra,duration,{size:13,color:INK.soft}));
     }
 
     // Two linear capacitor-current intervals per period. Integrate charge exactly

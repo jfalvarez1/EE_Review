@@ -74,6 +74,33 @@ assert(iaErr > 0.01 && iaErr < 0.05, `the chosen settings give ${iaErr} %`);
 close(number(text(ia, 'ia-err')), iaErr, 0.001, '1-1 loading interactive: total error, %');
 assert.doesNotMatch(text(ia, 'ia-note'), /About 0\.1%/, `1-1 loading interactive: ${iaErr.toFixed(3)} % is called about 0.1 %`);
 assert.match(text(ia, 'ia-note'), /At most 0\.1%/, '1-1 loading interactive: the 0.01-0.1 % verdict must be an upper bound');
+const traces = () => {
+    const svg = ia.document.getElementById('ia-waves').innerHTML;
+    const result = {};
+    for (const [,d,name] of svg.matchAll(/<path d="([^"]+)"[^>]*data-mark="([^"]+)"/g)) {
+        const y = Array.from(d.matchAll(/[ML] [\d.]+ ([\d.]+)/g), m => +m[1]);
+        result[name] = y;
+    }
+    return result;
+};
+const before = traces();
+function verifyLoading(values) {
+    ['rs','zin','zout','rl'].forEach((key,i) => change(ia,'ia-'+key,values[i]));
+    const [source,input,out,load] = values.map(v => 10**v);
+    const vin = 1/(1 + source/input), vl = vin/(1 + out/load);
+    const wave = traces();
+    for (const k of ['source','input-start','load-start']) assert.deepStrictEqual(wave[k],before[k],'1-1 moving reference');
+    for (const [row,name,ratio] of [[0,'source',1],[1,'input',vin],[2,'load',vl]]) {
+        assert.strictEqual(wave[name].length,241);
+        wave[name].forEach((y,j) => close(y,67+108*row-33*ratio*Math.sin(4*Math.PI*j/240),.0051,'1-1 fixed scale '+name));
+    }
+}
+verifyLoading([5.95,5.85,1.7,4]);
+assert.match(text(ia,'ia-note'),/55\.731%|55\.73%/);
+assert.doesNotMatch(text(ia,'ia-note'),/≈|estimated input loss/);
+verifyLoading([7,2,4,1]);
+assert.doesNotMatch(text(ia,'ia-note'),/100%/);
+for (const settings of [[4,4,3,3],[1,13,-1,6],[5,6,1.7,4],[3,4,2,3]]) verifyLoading(settings);
 });
 
 // ---------------------------------------------------------------- lesson 1-2

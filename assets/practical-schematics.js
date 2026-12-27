@@ -701,7 +701,7 @@ AD.parallelPair = function () {
     register('invert',"8-10 18-4 25-1 28-3",'invert','Inverting gain','Track the polarity of the first peak as you change the resistor ratio.',
         'The output is −Rf/Rin times the input with an illustrative ±5 V swing limit. Assume negligible input current and adequate bandwidth.',
         [op,amp],voltage,(a,b)=>sinusoid(-a,b,5));
-    register('tia',"2-1 17-7 17-12",'tia','Current to voltage','Increase Rf while keeping the current fixed. Which way does the output move?',
+    register('tia',"2-1 17-7 17-12",'tia','Current to voltage','Keep peak current fixed and increase Rf. What happens to the output at the positive peak of the input current?',
         'Positive current enters the summing node. Vo = −I × Rf for an ideal amplifier with a virtual ground. Capacitance at the input and swing limits are omitted.',
         [['Rf (kΩ)',1,50,1,10],['Peak current (µA)',1,60,1,20]],['Current','µA','Output','mV'],(a,b)=>sinusoid(-a,b,1e6));
     register('diode',"4-1 4-2",'diode','Half-wave conduction','Lower the input peak toward the assumed forward drop.',
@@ -1418,7 +1418,32 @@ AD.parallelPair = function () {
             id==='delay'?[A.line(263,99,290,99),A.line(290,99,290,19),A.line(290,19,131,19),
                 A.line(131,19,131,83,{arrow:'end',color:C.warn}),A.text(192,42,'Return',{color:C.warn})]:[]);
     }
-    function trace(key,a,b,separate=false){
+    // Each pair bounds the full two-control sweep, including the startup traces.
+    // Signed pairs share zero. The temperature example keeps its DC operating point.
+    const symmetric=peak=>[-peak,peak], positive=peak=>[0,peak];
+    const fixedScales={
+        gain:[symmetric(2),symmetric(5)], invert:[symmetric(2),symmetric(5)],
+        tia:[symmetric(60),symmetric(3000)], // 60 µA × 50 kΩ
+        diode:[symmetric(5),positive(5)], peak:[symmetric(5),positive(5)],
+        hold:[symmetric(2),symmetric(2)], compare:[symmetric(1),positive(5)],
+        lp:[symmetric(1),symmetric(1)], hp:[symmetric(1),symmetric(1)],
+        edge:[positive(3.3),positive(3.3)], pull:[positive(1),positive(3.3)],
+        rise:[positive(1),positive(1)], decay:[positive(5),positive(5)],
+        bjt:[positive(5),positive(5)], sw:[positive(5),positive(5)],
+        sense:[positive(100),positive(25000)], // 100 mA × 250 Ω
+        ring:[positive(2),positive(2)], // A passive second order step peaks below twice the final value.
+        droop:[positive(200),[-400,0]], // 200 mA × 10 µs / 5 µF
+        clip:[symmetric(5),symmetric(5)], divider:[symmetric(1),symmetric(1)],
+        diff:[symmetric(180),symmetric(1000)], mirror:[positive(5),positive(5)],
+        pair:[symmetric(5),symmetric(5)], quant:[positive(1),positive(1)],
+        pwm:[positive(1),positive(3.3)], led:[positive(5),positive(20)],
+        delay:[positive(1),symmetric(1)], bridge:[symmetric(5),symmetric(65)],
+        log:[positive(2),[-600,-200]], window:[positive(3),positive(3.3)],
+        band:[[-20,70],[900,1600]]
+    };
+    for(const key of ['ce','cs','cb','cg'])fixedScales[key]=[symmetric(1),symmetric(150)];
+    for(const key of ['follower','mf'])fixedScales[key]=[symmetric(10),symmetric(10)];
+    function trace(key,a,b,separate=false,auto=false){
         const m=examples[key], [x0,y0]=m.inputs.map(row=>row[4]);
         const start=m.evaluate(x0,y0), live=m.evaluate(a,b);
         const [il,iu,ol,ou]=m.units;
@@ -1452,15 +1477,27 @@ AD.parallelPair = function () {
             channel(input,originalIn,il,iu,['edge','pull','rise','sw','bjt','droop','ring','led','delay'].includes(key)),
             channel(output,originalOut,ol,ou,['hold','compare','quant','pwm','window','led','sw','bjt','delay'].includes(key))
         ];
-        if(iu===ou && !separate){
-            const limits=root.GridArt.scopeRange([...originalIn,...originalOut,0],[...input,...output,0]);
-            for(const tr of tracks)tr.range=limits;
-        }
+        const bounds=auto?tracks.map(({points,reference})=>{
+            const values=[...points,...reference].map(p=>p[1]);
+            const lo=Math.min(...values),hi=Math.max(...values);
+            if(lo<0 && hi>0)return symmetric(Math.max(-lo,hi));
+            if(hi===lo)return [lo-0.5,hi+0.5];
+            return [lo,hi];
+        }):fixedScales[key];
+        const shared=[Math.min(bounds[0][0],bounds[1][0]),Math.max(bounds[0][1],bounds[1][1])];
+        tracks.forEach((tr,i)=>{tr.range=iu===ou&&!separate?shared:bounds[i];});
+        if(key==='ring')tracks[1].level=1;
+        if(['tia','sense','bridge','ce','cs','cb','cg','droop','ring'].includes(key))tracks[1].extraHeight=74;
         const graph=root.GridArt.scope(m.name+' · '+il+' and '+ol,start.time,tracks);
         const fmt=value=>String(Number(value.toPrecision(4)));
         const min=Math.min(...output),max=Math.max(...output);
-        const readout=ol+'   '+fmt(min)+' to '+fmt(max)+' '+ou+'   ·   '+fmt(max-min)+' '+ou+' peak to peak';
-        return {svg:graph,output,readout};
+        let readout=ol+'   '+fmt(min)+' to '+fmt(max)+' '+ou+'   ·   '+fmt(max-min)+' '+ou+' peak to peak';
+        if(key==='ring'){
+            const zeta=a/2*Math.sqrt(b*1e-9/1e-4);
+            const overshoot=zeta<1?100*Math.exp(-Math.PI*zeta/Math.sqrt(1-zeta*zeta)):0;
+            readout+=' · Overshoot '+(overshoot>0&&overshoot<0.01?'<0.01':fmt(overshoot))+'% above 1 V';
+        }
+        return {svg:graph,output,readout,bounds:tracks.map(t=>t.range)};
     }
     function mount(host,moduleId,lessonId){
         const key=pages.get(moduleId+'-'+lessonId);
@@ -1471,36 +1508,49 @@ AD.parallelPair = function () {
         const card=document.createElement('section');
         card.className='card response-lab';
         card.dataset.example=key;
-        const canZoom=m.units[1]===m.units[3];
+        card.setAttribute('data-clear-navigation','');
+        const [left,right]=fixedScales[key];
+        const canZoom=m.units[1]===m.units[3] && left.some((v,i)=>v!==right[i]);
+        const canFit=['tia','sense','droop','bridge','log','band','ce','cs','cb','cg','diff','gain','invert'].includes(key);
+        let auto=false;
         let separate=['ce','cs','cb','cg','diff'].includes(key);
-        card.innerHTML='<div class="lab-header"><span>Signal lab</span><div>'+(canZoom?'<button class="lab-zoom" type="button"></button>':'')+'<button class="lab-reset" type="button">Reset</button></div></div>'+
+        card.innerHTML='<div class="lab-header"><span>Signal lab</span><div>'+(canFit?'<button class="lab-fit" type="button">Auto fit</button>':'')+(canZoom?'<button class="lab-zoom" type="button"></button>':'')+'<button class="lab-reset" type="button">Reset</button></div></div>'+
             '<h3>'+m.name+'</h3><p>'+m.prompt+'</p>'+
             '<div class="response-pair"><div class="lab-drawing">'+circuit(key)+'</div><div class="ga-figure lab-plot"></div></div>'+
             '<div class="lab-sliders">'+m.inputs.map(([label,min,max,step,value],i)=>
                 '<div><label for="response-var-'+i+'">'+label+'</label><output for="response-var-'+i+'"></output>'+
                 '<input id="response-var-'+i+'" type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'"></div>').join('')+'</div>'+
-            `<p class="lab-result"></p><p class="figure-caption">Solid traces show the current setting. Dashed violet marks the start. Time stays fixed and the vertical limits expand in steps when needed. ${m.scope}</p>`;
+            `<p class="lab-result"></p><p class="figure-caption"><span class="lab-scale"></span> Solid traces show the current setting. When a trace changes, its original shape appears in dashed violet. ${m.scope}</p>`;
         const fields=[...card.querySelectorAll('input')],values=card.querySelectorAll('output');
         function refresh(){
             const args=fields.map((field,i)=>{
                 values[i].textContent=field.value;
                 return Number(field.value);
             });
-            const data=trace(key,...args,separate);
+            const data=trace(key,...args,separate,auto);
             if(canZoom){
                 const button=card.querySelector('.lab-zoom');
-                button.textContent=separate?'Match scales':'Fit each trace';
+                button.textContent=separate?'Match scales':'Split scales';
                 button.title=separate?'Using separate vertical scales':'Using one vertical scale';
             }
+            if(canFit){
+                const button=card.querySelector('.lab-fit');
+                button.textContent=auto?'Use fixed scale':'Auto fit';
+                button.title=auto?'Restore the full slider range':'Magnify small signals by adjusting the axes as you move the sliders';
+            }
+            card.querySelector('.lab-scale').textContent=auto?'Auto fit adjusts the vertical limits. Time stays fixed.':
+                key==='ring'?'Both axes stay fixed. The middle line marks the final value of 1 V.':'Time and vertical limits stay fixed.';
             card.querySelector('.lab-plot').innerHTML=data.svg;
             card.querySelector('.lab-result').textContent=data.readout;
         }
         for(const e of fields)e.addEventListener('input',refresh);
+        if(canFit)card.querySelector('.lab-fit').addEventListener('click',()=>{auto=!auto;refresh();});
         if(canZoom)card.querySelector('.lab-zoom').addEventListener('click',()=>{
             separate=!separate;
             refresh();
         });
         card.querySelector('.lab-reset').addEventListener('click',()=>{
+            auto=false;
             separate=['ce','cs','cb','cg','diff'].includes(key);
             for(const field of fields)field.value=field.defaultValue;
             refresh();

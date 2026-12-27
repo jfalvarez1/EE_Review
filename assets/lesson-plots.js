@@ -287,7 +287,33 @@
         const key = [+route[1], +route[2], canvas.id].join('-');
         if (!titles[key]) return null;
         const pen = new OffscreenCanvas(1,1).getContext('2d');
-        const state = {key, canvas, pen, paint};
+        // One division and the center line, in physical units. Hold both through
+        // a sweep so a changing amplitude cannot disappear into the grid.
+        const divisions={
+            '1-2-oa-canvas':[3.25,0], '1-3-int-canvas':[2.75,0],
+            '1-3-diff-canvas':[2.75,0], '1-3-wavegen-canvas':[4,0],
+            '1-4-sr-canvas':[2.75,0], '5-6-ce-canvas':[2.75,0],
+            '13-15-ci-canvas':[75,50]
+        };
+        const state = {key, canvas, pen, paint, fixed:divisions[key], fit:false};
+        if(state.fixed || ['5-11-dp-canvas','6-8-cs-canvas','7-1-classa-canvas',
+            '14-4-boost-canvas','14-6-fb-canvas','17-2-adc-canvas','19-11-gd-canvas','27-0-ac-canvas'].includes(key)){
+            const scale=document.createElement('button');
+            scale.type='button';
+            scale.className='plot-range';
+            scale.setAttribute('aria-controls',canvas.id);
+            scale.textContent='Auto fit';
+            scale.title='Adjust vertical limits to see small signals';
+            canvas.setAttribute('data-clear-navigation','');
+            scale.setAttribute('data-clear-navigation','');
+            scale.addEventListener('click',()=>{
+                state.fit=!state.fit;
+                scale.textContent=state.fit?'Use fixed scale':'Auto fit';
+                scale.title=state.fit?'Restore the full vertical range':'Adjust vertical limits to see small signals';
+                request();
+            });
+            canvas.after(scale);
+        }
         canvas.style.setProperty('width','100%','important');
         canvas.style.setProperty('min-width','0','important');
         canvas.style.setProperty('max-width','100%','important');
@@ -551,13 +577,22 @@
         }
         function scope() {
             const a=s.scope,b=s.reference;
-            const span=scopeRange(a.div,b.div), dt=a.dt||1;
+            const dt=a.dt||1;
+            let [span,offset]=s.fixed||[scopeRange(a.div,b.div),a.offset];
+            if(s.fit){
+                // Include the original samples even when the live DC bias has shifted.
+                let lo=Infinity,hi=-Infinity;
+                for(const channel of [...a.samples,...b.samples]){
+                    for(const v of channel){lo=Math.min(lo,v);hi=Math.max(hi,v);}
+                }
+                if(hi>lo){offset=(hi+lo)/2;span=(hi-lo)*1.12/8;}
+            }
             const duration=dt;
             const paths=[],names=[];
             for(const [i,values] of a.samples.entries()){
                 const orig=b.samples[i] || [];
                 const different=b.dt!==a.dt || orig.length!==values.length || values.some((v,j)=>v!==orig[j]);
-                const points=(arr,time)=>arr.map((v,j)=>[time*j/((arr.length-1)*duration),.5-(v-a.offset)/(8*span)]);
+                const points=(arr,time)=>arr.map((v,j)=>[time*j/((arr.length-1)*duration),.5-(v-offset)/(8*span)]);
                 if (different && orig.length && (b.dt||dt)/duration>=.15 && (b.dt||dt)/duration<=3) paths.push({points:points(orig,b.dt||dt),c:'#8fa5be',dashed:true});
                 paths.push({points:points(values,dt),c:palette[i]});
                 names.push({t:a.names[i]||'Channel '+(i+1),c:palette[i]});
@@ -574,7 +609,7 @@
             series(w<460?190:255,paths.sort((a,b)=>Number(!!b.dashed)-Number(!!a.dashed)));
             const fmt=(v,u)=>win.AD.fmtUnit(v,u);
             keyRows([{t:'One square: '+fmt(span,a.unit)+' high'+(a.dt?', '+fmt(duration,'s')+' wide':'')},...(a.dt?[]:[{t:'Three cycles'}]),
-                ...(a.offset?[{t:'Middle line: '+fmt(a.offset,a.unit)}]:[]),{t:a.label}]);
+                ...(offset?[{t:'Middle line: '+fmt(offset,a.unit)}]:[]),{t:a.label}]);
         }
         // Map the source plot rectangle onto the available column. Axis
         // positions follow the same transform as the series. Tick labels are
@@ -1205,7 +1240,8 @@
             const count=budget?4:3;
             compared(Array.from({length:count},(_,i)=>{
                 const a=start+2*i;
-                return [t[a],t[a+1],si(t[a+1])];
+                const reading = t[a+1];
+                return [t[a], reading, si(key === '1-1-ia-canvas' ? reading.replace(/^>/, '') : reading)];
             }),budget?6.5:key==='1-1-ia-canvas'?100:.01,budget?5:0);
             notes(t.at(-1));
             if(budget) keyRows([{t:'White line · '+t[0],c:ink,bar:true}]);
@@ -1290,7 +1326,10 @@
             const tri=p=>p<duty?p/duty:1-(p-duty)/(1-duty);
             const primary=p=>!boost&&p>=duty?0:dcm?peak*p/duty:mean*(1+ripple*(tri(p)-.5));
             const other=p=>p<duty?0:boost?vo:dcm?peak*ratio*Math.max(0,1-(p-duty)/off):ratio*mean*(1+ripple*(tri(p)-.5));
-            const a=Math.max(boost?2.5:.8,peak*1.1),b=Math.max(boost?15:8,(boost?vo:peak*ratio)*1.1);
+            // At 90% duty, 2 A output and 50% ripple the boost peak is 25 A.
+            // The flyback secondary peaks below 74 A at 100 W into 3 V.
+            const a=s.fit?Math.max(boost?2.5:.8,peak*1.1):boost?26:7;
+            const b=s.fit?Math.max(boost?15:8,(boost?vo:peak*ratio)*1.1):boost?50:75;
             tracks([[boost?'Inductor current':'Primary current','0 to '+fmt(a,'A'),x=>.96-.92*primary(phase(x))/a],
                 [boost?'Switch node':'Secondary current','0 to '+fmt(b,boost?'V':'A'),x=>.96-.92*other(phase(x))/b]],
                 fmt(span,'s')+' across · '+fmt(fs,'Hz')+' switching');
@@ -1350,7 +1389,7 @@
         case '5-11-dp-canvas': {
             const tail=number('dp-itail'),r=number('dp-rc'),marker=(number('dp-vdiff')+150)/300;
             const f=x=>Math.tanh((x*300-150)/52);
-            const imax=Math.max(1,tail),vmax=Math.max(5,r*tail);
+            const imax=s.fit?Math.max(1,tail):5,vmax=s.fit?Math.max(5,r*tail):100;
             const pin={c:amber,points:[[marker,.02],[marker,.98]],dashed:true};
             names('Collector 1','Collector 2','Selected input');
             series(150,[curve(cyan,x=>.96-.46*tail*(1+f(x))/imax),curve(green,x=>.96-.46*tail*(1-f(x))/imax),pin]);
@@ -1440,7 +1479,7 @@
             const bias=vdd-id*rd,overdrive=Math.sqrt(id/k),gm=2*Math.sqrt(id*k);
             const vin=x=>.05*Math.sin(x*6*Math.PI);
             const out=x=>clamp(bias-vin(x)*gm*rd,0,vdd);
-            const scale=Math.max(12,vdd)*1.05;
+            const scale=s.fit?Math.max(12,vdd)*1.05:20;
             tracks([['Gate signal','±50 mV',x=>.5-8*vin(x)],['Drain voltage','0 to '+fmt(scale,'V'),x=>.96-.92*out(x)/scale,
                 x=>.96-.92*(8-vin(x)*2*Math.sqrt(.002*.01)*2000)/scale]],
                 'Three cycles · dashed drain trace at the initial bias');
@@ -1452,7 +1491,7 @@
         case '7-1-classa-canvas': {
             const v=number('classa-vcc'),i=number('classa-ibias'),a=number('classa-swing')/100;
             const f=x=>a*Math.sin(6*Math.PI*x);
-            const imax=Math.max(200,2*i),vmax=Math.max(12,v);
+            const imax=s.fit?Math.max(200,2*i):1000,vmax=s.fit?Math.max(12,v):30;
             tracks([['Collector current','0 to '+imax+' mA',x=>.95-.9*i*(1+f(x))/imax],
                 ['Collector voltage','0 to '+vmax+' V',x=>.95-.45*v*(1-f(x))/vmax]],'Three cycles · current and voltage swing in opposite directions');
             break;
@@ -1502,7 +1541,7 @@
             const v=number('adc-vref'),n=2**number('adc-bits'),f=number('adc-freq'),span=clamp(2.5/Math.sqrt(5*f),1/f,6/f);
             const sine=x=>.5+.45*Math.sin(2*Math.PI*f*span*x);
             const q=x=>(Math.floor(sine(x)*n)+.5)/n;
-            const scale=Math.max(v,3.3),y=a=>.97-.94*a*v/scale;
+            const scale=s.fit?Math.max(v,3.3):5,y=a=>.97-.94*a*v/scale;
             names('Analog input','Midpoint of each code');
             series(180,[curve(cyan,x=>y(sine(x))),curve(green,x=>y(q(x)),true)]);
             notes('0 to '+fmt(scale,'V'),fmt(span,'s')+' across');
@@ -1527,7 +1566,7 @@
         case '19-11-gd-canvas': {
             const v=number('gd-vdrv'),vt=number('gd-vth'),q=number('gd-qg')*1e-9;
             const current=Math.min(number('gd-idrv')*.001,v/number('gd-rg'));
-            const ton=q/current,full=Math.max(ton*1.35,5e-6),scale=Math.max(v,vt,3.3)*1.1;
+            const ton=q/current,full=Math.max(ton*1.35,5e-6),scale=s.fit?Math.max(v,vt,3.3)*1.1:16;
             const y=a=>.96-.92*a/scale;
             keyRows([{t:'Gate voltage',c:cyan},{t:'Threshold',c:green},{t:'Dashed · initial drive',c:muted}]);
             series(189,[curve(muted,x=>y(3.3*Math.min(1,x*full/3e-6)),true),
@@ -1542,8 +1581,8 @@
         }
         case '27-0-ac-canvas': {
             const v=number('ac-v'),i=number('ac-i'),p=number('ac-phi')*Math.PI/180;
-            const theta=x=>4*Math.PI*x,vr=Math.max(240,v)*1.5,ir=Math.max(20,i)*1.5;
-            const scale=Math.max(4800,v*i)*2.1,average=v*i*Math.cos(p);
+            const theta=x=>4*Math.PI*x,vr=s.fit?Math.max(240,v)*1.5:720,ir=s.fit?Math.max(20,i)*1.5:150;
+            const scale=s.fit?Math.max(4800,v*i)*2.1:100000,average=v*i*Math.cos(p);
             const power=x=>2*v*i*Math.cos(theta(x))*Math.cos(theta(x)-p);
             names('Voltage ±'+fmt(vr,'V'),'Current ±'+fmt(ir,'A'));
             series(145,[curve(cyan,x=>.5-.5*Math.SQRT2*v*Math.cos(theta(x))/vr),
