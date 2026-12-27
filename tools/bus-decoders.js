@@ -79,4 +79,119 @@ function i2c({ SCL, SDA }) {
     return { messages, stray, pulses };
 }
 
-module.exports = { uart, spi, shiftin, i2c };
+/* CAN, read from the bus alone. Each falling edge sets the clock of the receiver again, and each bit is read in its middle.
+   The check bits are the remainder of a long division on paper, not a shift register. */
+function can(bus, bitTime) {
+    const bits = [], first = bus.findIndex((v, t) => t > 0 && v === 0 && bus[t - 1] === 1), frames = [];
+    for (let edge = first, k = 0, last = first; first >= 0; k++) {
+        const t = Math.floor(edge + (k + 0.5) * bitTime);
+        for (let s = last + 1; s <= t && s < bus.length; s++) if (bus[s] === 0 && bus[s - 1] === 1) { edge = s; k = 0; }
+        const at = Math.floor(edge + (k + 0.5) * bitTime);
+        if (at >= bus.length) break;
+        bits.push(bus[at]); last = at;
+    }
+    const number = list => list.reduce((a, b) => a * 2 + b, 0);
+    const remainder = list => {
+        const work = [...list, ...Array(15).fill(0)], divisor = [15, 14, 10, 8, 7, 4, 3, 0].reduce((d, p) => { d[15 - p] = 1; return d; }, Array(16).fill(0));
+        for (let i = 0; i < list.length; i++) if (work[i]) divisor.forEach((d, j) => { work[i + j] ^= d; });
+        return number(work.slice(list.length));
+    };
+    for (let i = 0; i < bits.length; ) {
+        if (bits[i] !== 0) { i++; continue; }
+        const frame = { start: i, stuffed: [] }, plain = [];
+        let need = 19, equal = 0, before = null;
+        // One bit more than needed is looked at, because five equal bits at the very end are followed by a stuff bit too.
+        for (; i < bits.length && (plain.length < need || equal === 5); i++) {
+            const b = bits[i];
+            if (equal === 5) {
+                if (b === before) { frame.error = 'stuff'; break; }
+                frame.stuffed.push(i); equal = 1; before = b;
+                continue;
+            }
+            equal = b === before ? equal + 1 : 1; before = b;
+            plain.push(b);
+            if (plain.length === 19) need = 34 + 8 * Math.min(8, number(plain.slice(15)));
+        }
+        frames.push(frame);
+        if (plain.length < need) { frame.error = frame.error || 'cut'; while (i < bits.length && bits[i] === 0) i++; continue; }
+        Object.assign(frame, { id: number(plain.slice(1, 12)), remote: plain[12] === 1, long: plain[13] === 1, length: number(plain.slice(15, 19)), data: [], crc: number(plain.slice(-15)) });
+        for (let k = 19; k < need - 15; k += 8) frame.data.push(number(plain.slice(k, k + 8)));
+        frame.good = remainder(plain.slice(0, -15)) === frame.crc;
+        frame.delimiter = bits[i]; frame.acked = bits[i + 1] === 0;
+        i += 2;
+        const from = i;
+        while (i < bits.length && bits[i] === (frame.acked ? 1 : 0)) i++;
+        if (frame.acked) frame.rest = i - from; else frame.flag = i - from;
+        if (!frame.acked) { const again = i; while (i < bits.length && bits[i] === 1) i++; frame.rest = i - again; }
+    }
+    return { bits, frames };
+}
+
+module.exports = { can, uart, spi, shiftin, i2c };
+
+/* The level just before every rising edge of a clock, and the time of that edge. */
+function clocked(clock, wire) {
+    const out = [];
+    for (let t = 1; t < clock.length; t++) if (clock[t - 1] === 0 && clock[t] === 1) out.push({ t, v: wire[t - 1] });
+    return out;
+}
+
+/* SWD: everything counts in rising edges of SWCLK. A recording with real levels has no null, so gaps are only counted here. */
+function swd({ SWCLK, SWDIO }) {
+    const list = clocked(SWCLK, SWDIO), requests = [], errors = [];
+    const v = i => i < list.length ? list[i].v : null, odd = (from, n) => { let ones = 0; for (let i = from; i < from + n; i++) if (v(i) === 1) ones++; return ones % 2; };
+    let i = 0;
+    while (i < list.length) {
+        if (v(i) !== 1) { i++; continue; }
+        const r = { start: i, at: list[i].t, port: v(i + 1) ? 'AP' : 'DP', read: v(i + 2) === 1, address: 4 * v(i + 3) + 8 * v(i + 4), byte: 0, open: [v(i + 8)] };
+        for (let k = 0; k < 8; k++) r.byte += v(i + k) * 2 ** k;
+        if (odd(i + 1, 5)) errors.push('request parity');
+        if (v(i + 6) !== 0) errors.push('stop');
+        if (v(i + 7) !== 1) errors.push('park');
+        const code = [v(i + 9), v(i + 10), v(i + 11)];
+        r.ack = code.includes(null) ? 'none' : { 100: 'OK', '010': 'WAIT', '001': 'FAULT' }[code.join('')] || 'protocol error';
+        i += 12;
+        if (r.ack === 'OK') {
+            if (!r.read) r.open.push(v(i++));
+            r.data = 0;
+            for (let k = 0; k < 32; k++) r.data += v(i + k) * 2 ** k;
+            r.parityOk = odd(i, 33) === 0;
+            i += 33;
+            if (r.read) r.open.push(v(i++));
+        } else if (r.ack === 'WAIT' || r.ack === 'FAULT') r.open.push(v(i++));
+        else i = list.length;
+        r.clocks = i - r.start;
+        requests.push(r);
+    }
+    return { requests, errors };
+}
+
+/* JTAG: the state is followed with the rules of the two columns. A start that nobody knows is the list of all states. */
+const ROW0 = { capture: 'shift', shift: 'shift', exit1: 'pause', pause: 'pause', exit2: 'shift' }, ROW1 = { capture: 'exit1', shift: 'exit1', exit1: 'update', pause: 'exit2', exit2: 'update' };
+function nextState(s, tms) {
+    if (s === 'reset') return tms ? 'reset' : 'idle';
+    if (s === 'idle') return tms ? 'DR select' : 'idle';
+    const [column, row] = s.split(' ');
+    if (row === 'select') return !tms ? column + ' capture' : column === 'DR' ? 'IR select' : 'reset';
+    if (row === 'update') return tms ? 'DR select' : 'idle';
+    return column + ' ' + (tms ? ROW1 : ROW0)[row];
+}
+const EVERY_STATE = ['reset', 'idle', ...['DR', 'IR'].flatMap(c => ['select', 'capture', 'shift', 'exit1', 'pause', 'exit2', 'update'].map(r => c + ' ' + r))];
+function jtag({ TCK, TMS, TDI, TDO }, start) {
+    const tms = clocked(TCK, TMS), tdi = clocked(TCK, TDI), tdo = clocked(TCK, TDO), scans = [], states = [], stray = [];
+    let could = start ? [start] : EVERY_STATE.slice(), scan = null, known = start ? 0 : null;
+    tms.forEach((k, n) => {
+        const here = could.length === 1 ? could[0] : '?', shifting = / shift$/.test(here);
+        if (shifting) {
+            if (!scan) { scan = { register: here.slice(0, 2), in: [], out: [], first: n }; scans.push(scan); }
+            scan.in.push(tdi[n].v); scan.out.push(tdo[n].v);
+        } else if (here !== '?') { if (/ update$/.test(here)) scan = null; if (tdo[n].v !== null) stray.push(n); }
+        could = [...new Set(could.map(s => nextState(s, k.v)))];
+        if (known === null && could.length === 1) known = n + 1;
+        states.push(could.length === 1 ? could[0] : '?');
+    });
+    return { scans, states, stray, known };
+}
+const number = bits => bits.reduce((sum, b, i) => sum + b * 2 ** i, 0);
+
+Object.assign(module.exports, { swd, jtag, nextState, number });

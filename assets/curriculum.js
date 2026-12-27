@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 33 Modules, 531 Lessons, in teaching order, except module 33, which comes first.
+ * 33 Modules, 534 Lessons, in teaching order, except module 33, which comes first.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -2057,6 +2057,24 @@ const CURRICULUM = {
                     title: 'I2C: who holds the wire during each of the nine clocks?',
                     description: 'Follow a temperature reading and see which chip pulls each wire low',
                     topics: ['START and STOP', 'Acknowledge', 'Repeated START', 'Arbitration']
+                },
+                {
+                    id: 18,
+                    title: 'SWD: what happens during the 46 clocks of one read?',
+                    description: 'Follow a debug probe as it reads the ID code of a microcontroller over two wires',
+                    topics: ['Request and ACK', 'Turnaround', 'Parity', 'Read-out protection']
+                },
+                {
+                    id: 19,
+                    title: 'JTAG: how does one wire steer a chip to its ID code?',
+                    description: 'Walk through the 16 states of the TAP and read an ID code out of a chain',
+                    topics: ['TAP states', 'ID code', 'Instructions', 'Chain and BYPASS']
+                },
+                {
+                    id: 20,
+                    title: 'CAN: how do many nodes share two wires without a master?',
+                    description: 'Follow one frame bit by bit, let two nodes start together and see what a missing answer looks like',
+                    topics: ['Frame', 'Bit stuffing', 'Arbitration', 'Error flags']
                 }
             ]
         },

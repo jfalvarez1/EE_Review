@@ -139,6 +139,26 @@ function inspect() {
                 if (dx>3 && dy>4) problems.push([name, 'overlap', text, labels[k].text]);
             }
         }
+        // The page enlarges small letters on a phone. A label that then no longer has room in its box stands across the edge.
+        if (e.localName !== 'svg' || e.closest('.bv-panel')) continue;
+        const boxes = [...e.querySelectorAll('rect')].filter(r => !r.closest('defs,marker,clipPath')).map(r => ({a:r.getBoundingClientRect(), css:getComputedStyle(r)}))
+            .filter(({a, css}) => a.width >= 24 && a.height >= 11 && css.visibility !== 'hidden' && Number(css.opacity) > 0.2);
+        const edged = ({css}) => css.stroke !== 'none' && parseFloat(css.strokeWidth) > 0, filled = ({css}) => css.fill !== 'none' && !/, 0\)$/.test(css.fill);
+        for (const {box:c, text} of labels) {
+            // Letters fill about the middle half of the height of a label.
+            const top = c.top + c.height*0.22, bottom = c.bottom - c.height*0.22;
+            for (const [i, one] of boxes.entries()) {
+                const {a} = one;
+                if (!edged(one) || Math.min(c.right,a.right) - Math.max(c.left,a.left) <= 2 || Math.min(bottom,a.bottom) - Math.max(top,a.top) <= 1.5) continue;
+                const over = Math.max(a.left-c.left, c.right-a.right, a.top-top, bottom-a.bottom);
+                if (over <= 2) continue;
+                // A smaller box in front may hold the label, and a name may stand in the middle of a dashed line.
+                if (boxes.slice(i+1).some(b => filled(b) && b.a.left <= c.left+2 && b.a.right >= c.right-2 && b.a.top <= top+2 && b.a.bottom >= bottom-2)) continue;
+                const x = (c.left+c.right)/2, y = (c.top+c.bottom)/2;
+                if (one.css.strokeDasharray !== 'none' && Math.min(Math.abs(x-a.left), Math.abs(x-a.right), Math.abs(y-a.top), Math.abs(y-a.bottom)) <= 3) continue;
+                problems.push([name, 'label across a box', text, +over.toFixed(1)]);
+            }
+        }
     }
     // A heading is one line of text. As a flex or grid box it would set each subscript and formula apart.
     for (const h of root.querySelectorAll('h1,h2,h3,h4,h5'))
@@ -344,7 +364,8 @@ async function run(browser, results) {
                 if (w === 390) {
                     await page.setViewportSize({width:360,height:844});
                     await page.waitForTimeout(200);
-                    view.problems.push(...await page.evaluate(sideways), ...await page.evaluate(stickingOut), ...await page.evaluate(cutHints));
+                    view.problems.push(...await page.evaluate(sideways), ...await page.evaluate(stickingOut), ...await page.evaluate(cutHints),
+                        ...(await page.evaluate(inspect)).problems.filter(p => p[1] === 'label across a box').map(([name, what, ...rest]) => [name, what + ' at 360 px', ...rest]));
                 }
                 results.push({m,l,w,...view,errors:errors.slice()});
             }

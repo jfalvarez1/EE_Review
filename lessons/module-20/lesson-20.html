@@ -1,0 +1,277 @@
+<div class="lesson-content" data-module="20" data-lesson="20">
+    <div class="card">
+        <h2>CAN: how do many nodes share two wires without a master?</h2>
+        <p>Two control units in a car start to send at the same instant, on the same two wires. One of the two messages arrives undamaged, and the other one follows a moment later. No third unit decides who may go first.</p>
+        <p>CAN stands for controller area network. Every unit on the bus is a <strong>node</strong>. A master would be a node that tells the others when to send. CAN has none. Any node may send when the bus is free, and all the others listen.</p>
+        <h3>A 0 wins over a 1</h3>
+        <p>The two wires are called CANH and CANL. To send a 0, a node drives them to different voltages. To send a 1, it does not drive them at all. So the bus is at 0 as soon as one node sends a 0, and at 1 only when none does. The 0 is called <strong>dominant</strong> and the 1 <strong>recessive</strong>. <a href="#module-20/lesson-6">Lesson 20-6</a> explains the voltages and the resistors at the ends of the cable.</p>
+        <div id="can-cases"></div>
+        <div class="checkpoint" data-kind="predict" data-answer="b">
+            <p class="cp-q">A node also reads the bus while it sends. At one moment node A sends a 0 and node B sends a 1. Which node notices that another node is sending?</p>
+            <ol class="cp-options">
+                <li data-k="a">Node A, which sends the 0
+                    <div class="cp-why">Node A reads a 0, exactly what it sent. It sees no difference.</div></li>
+                <li data-k="b">Node B, which sends the 1
+                    <div class="cp-why">Node B leaves the bus alone and expects a 1. It reads a 0, so another node must be driving the bus.</div></li>
+                <li data-k="c">Both of them
+                    <div class="cp-why">The two bits do not mix. The bus is at a clean 0, and only the node that sent a 1 reads a different level.</div></li>
+                <li data-k="d">Neither of them
+                    <div class="cp-why">Each node compares every single bit with the bus. The difference shows up at once.</div></li>
+            </ol>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>One message, bit by bit</h3>
+        <p>A message on CAN is called a <strong>frame</strong>. The one below carries a single byte. Press Next and follow it, or press Play. The top row shows the bus, and the rows below it show what each node sends. In all rows a low line is a 0. The voltages are in the second picture.</p>
+        <p>The frame is too long for one picture, so the player shows it in pieces and moves on by itself. The title above the bus names the piece. ID-10 to ID-0 are the 11 bits of the identifier, and ID-10 is sent first. DEL is a delimiter, a bit that separates two parts. The table "The parts of the frame" explains the other names.</p>
+        <p>A number that begins with 0x is hexadecimal. <a href="#module-20/lesson-14">Lesson 20-14</a> shows how to read it.</p>
+        <div id="can-player"></div>
+        <h3>The parts of the frame</h3>
+        <p>This lesson follows classical CAN with identifiers of 11 bits. The newer CAN FD carries up to 64 data bytes and can send its data part at a higher bit rate.</p>
+        <div class="table-scroll"><table>
+            <thead><tr><th>Part</th><th>Bits</th><th>Meaning</th></tr></thead>
+            <tbody>
+                <tr><td>SOF</td><td>1</td><td>Start of frame, always 0</td></tr>
+                <tr><td>Identifier</td><td>11</td><td>A number that stands for the content, such as engine speed</td></tr>
+                <tr><td>RTR</td><td>1</td><td>Remote transmission request, 0 when the frame carries data and 1 when it asks another node to send the data</td></tr>
+                <tr><td>IDE</td><td>1</td><td>Identifier extension, 0 for an identifier of 11 bits and 1 for one of 29 bits</td></tr>
+                <tr><td>r0</td><td>1</td><td>Reserved, sent as 0</td></tr>
+                <tr><td>Data length</td><td>4</td><td>Number of data bytes, from 0 to 8</td></tr>
+                <tr><td>Data</td><td>0&nbsp;to&nbsp;64</td><td>The bytes, each with its highest bit first</td></tr>
+                <tr><td>CRC</td><td>15</td><td>Check bits, worked out from all the bits before</td></tr>
+                <tr><td>CRC delimiter</td><td>1</td><td>Always 1</td></tr>
+                <tr><td>ACK</td><td>1</td><td>The sender sends a 1, and the receivers answer with a 0</td></tr>
+                <tr><td>ACK delimiter</td><td>1</td><td>Always 1</td></tr>
+                <tr><td>End of frame</td><td>7</td><td>Always 1</td></tr>
+            </tbody>
+        </table></div>
+        <p>Without data, these parts add up to 44 bits. A frame with one data byte has 44 + 8 = 52 bits. After each frame comes a pause of three bits. Only then may a node start the next one.</p>
+        <p>No part of the frame names a receiver. The identifier says what the data is, and each node decides whether it needs that data. Any number of nodes may use the same frame.</p>
+    </div>
+
+    <div class="card">
+        <h3>Extra bits for the receivers' clocks</h3>
+        <p>CAN has no clock wire. Each receiver has its own clock and corrects it when the bus falls from 1 to 0. During a long run of equal bits, there is nothing to correct it with. So after five equal bits, the sender inserts one bit of the opposite level. This is called <strong>bit stuffing</strong>.</p>
+        <p>The receivers count too, and they remove the bit that comes after five equal bits. The rule holds from SOF to the last bit of the CRC. The new count begins with the stuff bit itself.</p>
+        <div id="can-stuffing"></div>
+        <p>The button below sends a frame with five stuff bits. The first one is a 1, and four more bits of 1 follow it. That makes five equal bits, so a second stuff bit comes after them. Open "The whole message as a table" under the player to see all five in brackets.</p>
+        <p><button type="button" class="bp-button" data-player="can-player" data-preset="Many stuff bits">Send many equal bits</button></p>
+        <h3>Check bits and the ACK bit</h3>
+        <p>The 15 check bits are a <strong>CRC</strong>, short for cyclic redundancy check. The sender works them out from all bits since SOF, without the stuff bits. Every receiver repeats the calculation. If the two results agree, it sends a 0 in the ACK bit, where the sender leaves the bus alone. This 0 is the <strong>acknowledge</strong> (ACK).</p>
+        <details><summary>How to work out the CRC</summary>
+            <p>Start with a register r of 15 bits, all 0. Take the bits of the frame from SOF to the end of the data, one after the other. Do this for each of them:</p>
+            <ol>
+                <li>Compare the bit with the highest bit of r. Remember whether they differ.</li>
+                <li>Shift r by one place to the left. The highest bit drops out, and a 0 comes in on the right.</li>
+                <li>If the two bits were different, flip those bits of r where 0x4599 has a 1. This number is fixed by the CAN specification. In binary it is 100&nbsp;0101&nbsp;1001&nbsp;1001.</li>
+            </ol>
+            <p>What is left in r at the end is the CRC. For the first frame in the player it is 0x040C.</p></details>
+        <div class="checkpoint" data-kind="choose" data-answer="c">
+            <p class="cp-q">Node A has sent a frame and reads a 0 in the ACK bit. What does it know now?</p>
+            <ol class="cp-options">
+                <li data-k="a">The node that needs the data has received it
+                    <div class="cp-why">Every node that has read the frame without an error answers, even when it has no use for the data. Node A cannot tell who sent the 0.</div></li>
+                <li data-k="b">Every other node on the bus has received the frame
+                    <div class="cp-why">Node A cannot see in this bit that another node has read a wrong CRC, because a single 0 is enough to set the bus to 0. The node with the wrong CRC sends an error flag two bits later.</div></li>
+                <li data-k="c">At least one other node has received the frame
+                    <div class="cp-why">One node is enough to bring the bus to 0. Node A learns no more than that.</div></li>
+                <li data-k="d">Only one node on the bus has received the frame
+                    <div class="cp-why">Several nodes may send their 0 at the same time. On the bus this looks the same as a single 0.</div></li>
+            </ol>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Two nodes start together</h3>
+        <p>Node A sends a frame with the identifier 0x123. Node B has one with 0x127 ready. In binary these are 001&nbsp;0010&nbsp;0011 and 001&nbsp;0010&nbsp;0111. Both nodes find the bus free and start at the same instant. At which bit is the contest over, and who wins?</p>
+        <p><button type="button" class="bp-button" data-player="can-player" data-preset="Two nodes start together">Start both nodes</button></p>
+        <details><summary>Check your answer</summary>
+            <p>Node A wins at ID-2, the ninth bit of the identifier. SOF and bits ID-10 to ID-3 are equal in both frames, so each node reads what it sends. At ID-2, node B sends a 1 and reads a 0. It stops sending.</p>
+            <div id="can-contest"></div>
+            <p>From then on, node B is a receiver. It checks the frame of node A and acknowledges it like any other node. After the pause of three bits, node B starts its own frame again.</p></details>
+        <p>This contest is called <strong>arbitration</strong>. <a href="#module-20/lesson-17">Lesson 20-17</a> shows it between two controllers on I2C. Between two identifiers of the same length, the lower one always wins, because it has a 0 at the first place where the two numbers differ. So the identifier is also the priority of the message. No bus time is lost, since the winning frame goes through without a break.</p>
+        <p>The button below opens the settings. Type 0x122 as the identifier of node B and press Enter. Which node stops now, and at which bit? The line below the settings shows the answer.</p>
+        <p><button type="button" class="bp-button" data-player="can-player" data-preset="Two nodes start together" data-settings>Change the identifiers</button></p>
+        <h3>How long can an urgent message wait?</h3>
+        <p>No other message can interrupt a frame that has won. Even the message with the lowest identifier has to wait until the bus is free again.</p>
+        <p>The longest frame with an 11-bit identifier carries 8 bytes, which makes 44 + 64 = 108 bits. Bit stuffing covers 98 of them, from SOF to the end of the CRC. In the worst case, the first stuff bit comes after five bits. Each stuff bit already counts as the first of the next five, so another one comes after every four bits. The 93 bits after the first five have room for 23 more, so there are never more than 24 stuff bits.</p>
+        <div id="can-wait"></div>
+        <p>With the pause, the bus is busy for at most 108 + 24 + 3 = 135 bit times. At 500 kbit/s, one bit lasts 2 µs. So the most urgent message waits at most 135 × 2 = 270 µs. An error on the bus or a frame with a 29-bit identifier makes the wait longer.</p>
+    </div>
+
+    <div class="card">
+        <h3>Faults, and what they look like</h3>
+        <h4>A node on its own</h4>
+        <p>Your first CAN node is on the desk, and no other node is connected to the bus. What happens after the check bits?</p>
+        <p><button type="button" class="bp-button" data-player="can-player" data-preset="No other node on the bus">Remove the other nodes</button></p>
+        <details><summary>Check your answer</summary><p>Nobody sends a 0 in the ACK bit. Node A treats this as an error, sends six bits of 0 and starts the same frame again. An oscilloscope shows this frame over and over. After 16 attempts, about 2 ms for this short frame at 500 kbit/s, node A sends six bits of 1 instead of the six bits of 0. The part about the two counters below explains why.</p>
+            <p>The node itself may be fine. Connect a second node, switch it on and set both to the same bit rate. The second node must not be in silent mode, because it then sends no ACK.</p></details>
+        <h4>Every node reports errors</h4>
+        <p>The six bits of 0 are an <strong>error flag</strong>. They break the stuffing rule or put a 0 where a 1 has to be, so every other node detects an error too and discards the frame. The sender then repeats it. A node sends an error flag in five cases:</p>
+        <ul>
+            <li>It reads a level that differs from the one it sent. A 1 that reads as 0 during arbitration or in the ACK bit is not an error.</li>
+            <li>It finds six equal bits in a row between SOF and the end of the CRC.</li>
+            <li>Its own CRC differs from the one in the frame.</li>
+            <li>A bit that must always be 1, such as a delimiter, is 0.</li>
+            <li>It has sent a frame, and the ACK bit stays at 1.</li>
+        </ul>
+        <h4>A faulty node takes itself off the bus</h4>
+        <p>A faulty node could destroy every frame with its error flags. So each node keeps two counters. The transmit error counter goes up by 8 when an attempt to send fails, and down by 1 when a frame gets through. Losing arbitration is not a failure. The receive error counter goes up by 1 or more with each error, and down again with good frames. Neither counter falls below 0.</p>
+        <p>At 128, either of them makes the node error passive. Only the transmit error counter leads to bus off.</p>
+        <div class="table-scroll"><table>
+            <thead><tr><th>Counters</th><th>State</th><th>What the node does after an error</th></tr></thead>
+            <tbody>
+                <tr><td>Both 0 to 127</td><td>Error active</td><td>It sends six bits of 0.</td></tr>
+                <tr><td>One of them 128 or more</td><td>Error passive</td><td>It sends six bits of 1, which cannot harm the frame of another node.</td></tr>
+                <tr><td>Transmit error counter 256 or more</td><td>Bus off</td><td>It no longer drives the bus. It may return after it has read 11 bits of 1 in a row, 128 times.</td></tr>
+            </tbody>
+        </table></div>
+        <p>A node becomes error passive after 128 / 8 = 16 failed attempts in a row. From then on, a missing ACK no longer raises its counter. So a node without a partner never reaches bus off. It keeps repeating its frame.</p>
+        <h4>Two other faults</h4>
+        <div id="can-faults"></div>
+        <p>To find a node that holds the bus at 0, disconnect the nodes one at a time. Leave the resistors at both ends of the cable in place. When the bus returns to 1, the node that you removed last is the faulty one.</p>
+        <p>If a bus fails as soon as a new node joins, check the bit rate of that node. All nodes have to use the same bit rate.</p>
+    </div>
+
+    <div class="card">
+        <h3>Practice</h3>
+        <div id="study-20-20-p1"></div>
+        <div id="study-20-20-p2"></div>
+        <div id="study-20-20-p3"></div>
+        <h3>Mistakes people make</h3>
+        <ul>
+            <li>Two nodes use the same identifier with different data. If they ever start at the same instant, both get through arbitration, and the first bit that differs causes an error.</li>
+            <li>The identifier is taken for the address of a receiver, and the same data is sent once for each receiver. One frame is enough, because every node reads it.</li>
+            <li>An ACK is taken as proof that the right node has the data. If you need this proof, let the right node answer with a frame of its own.</li>
+            <li>A message that is not urgent gets a very low identifier. It then delays the urgent messages, which have higher identifiers.</li>
+            <li>The stuff bits are forgotten when a frame is read by hand. Every bit after the first stuff bit is then read in the wrong place.</li>
+        </ul>
+        <h3>At the bench</h3>
+        <p>Measure CANH and CANL with two channels and let the oscilloscope show the difference, CANH minus CANL. It is about 2 V for a 0 and about 0 V for a 1, so a 0 is high on the screen. Invert the difference to compare it with the bus in the other pictures.</p>
+        <div id="can-bench"></div>
+        <p>In classical CAN, the shortest pulse of a frame lasts one bit, which is about 2 µs at 500 kbit/s. If yours is clearly longer or shorter, the node runs at a different bit rate.</p>
+        <h3>Decode it yourself</h3>
+        <p>This calculated recording shows one frame at 500 kbit/s. A low line is a 0. The frame has 11 identifier bits and begins where the line falls for the first time. The small marks are one bit apart.</p>
+        <ol>
+            <li>Write down one level for each bit.</li>
+            <li>Up to the last check bit, cross out each bit that follows five equal bits. Such a run can begin in one picture and end in the next.</li>
+            <li>Split the rest with the table "The parts of the frame".</li>
+        </ol>
+        <div id="can-capture"></div>
+        <div id="study-20-20-d1"></div>
+        <div id="study-20-20-d2"></div>
+    </div>
+
+    <div class="card">
+        <h3>Further study</h3>
+        <p><a href="#module-20/lesson-6">Lesson 20-6</a> shows how the length of the cable limits the bit rate.</p>
+        <p>Sources: <a href="http://esd.cs.ucr.edu/webres/can20.pdf" target="_blank" rel="noopener">Bosch CAN Specification 2.0</a> with its printed page numbers, part A (nodes and priority pp. 6 to 8, frame pp. 10 to 14, error flag p. 16, pause p. 19, stuff bits p. 22, kinds of errors p. 23, counters pp. 24 to 26, clock correction p. 30) and part B (IDE, r0 and identifiers of both lengths pp. 44 to 46), <a href="https://www.ti.com/lit/an/sloa101b/sloa101b.pdf" target="_blank" rel="noopener">TI SLOA101B</a> (priority pp. 3 to 5, bus voltages and resistors p. 7, ACK p. 8), the <a href="https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-armbased-32bit-mcus-stmicroelectronics.pdf" target="_blank" rel="noopener">STM32F4 reference manual</a> (silent mode pp. 1074 and 1075, counters p. 1085) and <a href="https://www.can-cia.org/can-knowledge/can-fd-the-basic-idea" target="_blank" rel="noopener">CAN in Automation on CAN FD</a>.</p>
+    </div>
+</div>
+
+<script>
+(function(){
+    const A = GridArt, K = A.INK;
+    const cell = (x, y, w, s, o = {}) => A.rect(x, y, w, 20, { fill: o.fill || 'none', color: o.edge || K.faint, width: o.edge ? 1.8 : 1, r: 0 }) + (s === '' ? '' : A.text(x + w / 2, y + 14.5, s, { size: 12, plain: true, color: o.color }));
+    // A trace from a list of levels. Each level lasts w units.
+    const wave = (x, y, w, bits, color) => A.path(bits.map((b, i) => `${i ? 'L' : 'M'} ${x + i * w} ${b ? y : y + 22} L ${x + (i + 1) * w} ${b ? y : y + 22}`).join(' '), { color, width: 2.2 });
+
+    // Two senders and the bus in four bit times.
+    const a = [0, 0, 1, 1], b = [0, 1, 0, 1], both = a.map((v, i) => v && b[i]);
+    const cases = A.svg(320, 156, 'Four bit times. Node A sends 0, 0, 1, 1. Node B sends 0, 1, 0, 1. The bus shows 0, 0, 0, 1',
+        [1, 2, 3].map(i => A.line(66 + i * 61, 10, 66 + i * 61, 146, { color: K.faint, width: 1, dash: '3 4' })),
+        [['node A', a, K.wire], ['node B', b, K.ok], ['bus', both, K.text]].map(([name, bits, color], r) => A.text(58, 34 + r * 48, name, { size: 11.5, anchor: 'end', bold: r === 2 }) + wave(66, 18 + r * 48, 61, bits, color) +
+            bits.map((v, i) => A.text(66 + 61 * (i + 0.5), 34 + r * 48, v, { size: 12, bold: r === 2 }))));
+    A.panels('can-cases', [{ title: 'One sender is enough for a 0', text: 'Each column is one bit time, which is how long a single bit lasts. All nodes read the last row.', svg: cases }], { min: 300 });
+
+    // Six zeros and a one, before and after stuffing.
+    const w = 27, x0 = 92, plain = [0, 0, 0, 0, 0, 0, 1], sent = [0, 0, 0, 0, 0, 1, 0, 1];
+    const stuffing = A.svg(320, 152, 'The bits 0 0 0 0 0 0 1 become 0 0 0 0 0 1 0 1 on the bus. The sixth one is a stuff bit',
+        A.text(84, 34, 'in the frame', { size: 11.5, anchor: 'end' }), A.text(84, 104, 'on the bus', { size: 11.5, anchor: 'end' }),
+        plain.map((v, i) => cell(x0 + i * w, 20, w, v)), sent.map((v, i) => i === 5 ? '' : cell(x0 + i * w, 90, w, v)), cell(x0 + 5 * w, 90, w, 1, { fill: K.fill, edge: K.steel }),
+        [5, 6].map(i => A.line(x0 + (i + 0.5) * w, 44, x0 + (i + 1.5) * w, 86, { color: K.soft, width: 1.4, arrow: 'end' })),
+        A.line(x0 + 2.5 * w, 44, x0 + 2.5 * w, 86, { color: K.soft, width: 1.4, arrow: 'end' }), A.text(x0 + 2.5 * w - 8, 69, 'five zeros', { size: 11, anchor: 'end', color: K.soft }),
+        A.text(x0 + 5.5 * w, 130, 'stuff bit', { size: 11.5 }));
+    A.panels('can-stuffing', [{ title: 'One extra bit after five equal bits', text: 'RTR, IDE, r0 and the four bits of the data length in the first frame.', svg: stuffing }], { min: 300 });
+
+    // The contest of 0x123 and 0x127.
+    const bits = v => Array.from({ length: 11 }, (_, i) => v >> (10 - i) & 1), first = bits(0x123), second = bits(0x127), W = 23, X = 58;
+    const contest = A.svg(320, 142, 'The identifiers 0x123 and 0x127 bit by bit. They differ at ID-2, where node B stops. The bus shows 0x123',
+        A.text(50, 21, 'bit ID-', { size: 10.5, anchor: 'end', color: K.soft }), first.map((_, i) => A.text(X + (i + 0.5) * W, 21, 10 - i, { size: 10.5, color: i === 8 ? K.warn : K.soft })),
+        [['node A', first], ['node B', second], ['bus', first]].map(([name, list], r) => A.text(50, 45 + r * 32, name, { size: 11.5, anchor: 'end' }) + list.map((v, i) => i === 8 ? '' : cell(X + i * W, 30 + r * 32, W, r === 1 && i > 8 ? '' : v)) + cell(X + 8 * W, 30 + r * 32, W, list[8], { edge: K.warn })),
+        A.text(X + 8.5 * W, 132, 'node B stops here', { size: 11, color: K.warn }));
+    A.panels('can-contest', [{ title: 'The first difference decides', text: 'The identifiers 0x123 and 0x127, bit by bit.', svg: contest }], { min: 300 });
+
+    // The longest wait: 108 bits of the frame, at most 24 stuff bits and 3 bits of pause, drawn to scale.
+    const unit = 300 / 135, at = [10, 10 + 108 * unit, 10 + 132 * unit, 310];
+    const wait = A.svg(320, 106, 'Time line of the longest wait. An urgent message gets ready when a frame of 108 bits has just started. Up to 24 stuff bits and 3 bits of pause follow before the urgent message can start',
+        [[0, K.wire], [1, K.steel], [2, K.faint]].map(([i, color]) => A.rect(at[i], 42, at[i + 1] - at[i], 26, { fill: i === 2 ? 'none' : K.fill, color, width: 1.4, r: 0 })),
+        A.text((at[0] + at[1]) / 2, 60, '108 bits of the frame', { size: 12, plain: true }), A.text((at[1] + at[2]) / 2, 60, '24', { size: 12, plain: true }),
+        A.text((at[1] + at[2]) / 2 - 4, 84, 'stuff bits', { size: 11 }), A.line((at[2] + at[3]) / 2, 70, (at[2] + at[3]) / 2, 89, { color: K.soft, width: 1.2 }), A.text(314, 101, '3 bits of pause', { size: 11, anchor: 'end' }),
+        A.text(8, 14, 'urgent message is ready', { size: 11, anchor: 'start', color: K.warn }), A.line(10, 20, 10, 40, { color: K.warn, width: 1.6, arrow: 'end' }), A.text(314, 14, 'it can start', { size: 11, anchor: 'end', color: K.warn }), A.line(310, 20, 310, 40, { color: K.warn, width: 1.6, arrow: 'end' }));
+    A.panels('can-wait', [{ title: 'The bus is busy with another frame', text: 'Drawn to scale, 135 bit times in all. On the bus the stuff bits are spread over the frame. Here they are drawn as one block.', svg: wait }], { min: 300 });
+
+    BusPlayer.mount('can-player', { protocol: 'can', controls: ['id', 'byte', 'second', 'rival', 'alone'], presets: ['One frame', 'Many stuff bits', 'Two nodes start together', 'No other node on the bus'] });
+
+    // Two faults: a bus that stays at 0, and a node that reads twice per bit.
+    const stuck = A.svg(320, 108, 'The bus shows some bits of a frame. Then it falls to 0 and stays there',
+        A.text(40, 48, 'bus', { size: 11.5, anchor: 'end' }), wave(48, 32, 13, [1, 1, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], K.wire), A.text(236, 80, 'no more edges', { size: 11, color: K.warn }));
+    const run = [1, 0, 0, 0, 1, 0], S = 43, L = 56, reads = (n, y, color) => run.flatMap((v, i) => Array.from({ length: n }, (_, k) => A.circle(L + (i + (k + 0.5) / n) * S, y - 12, 2.4, { fill: color }) + A.text(L + (i + (k + 0.5) / n) * S, y + 4, v, { size: 11, color })));
+    const twice = A.svg(320, 108, 'The bus shows 1 0 0 0 1 0. A node with twice the bit rate reads 1 1 0 0 0 0 0 0 1 1 0 0',
+        A.text(48, 26, 'bus', { size: 11.5, anchor: 'end' }), wave(L, 10, S, run, K.wire), A.text(48, 62, 'node B', { size: 11, anchor: 'end' }), A.text(48, 96, 'node C', { size: 11, anchor: 'end' }), reads(1, 62, K.ok), reads(2, 96, K.violet));
+    A.panels('can-faults', [
+        { title: 'A node that holds the bus at 0', text: 'Its output is stuck. No other node can send a 1 any more.', svg: stuck },
+        { title: 'A node with twice the bit rate', text: 'Each dot is one reading. Node B has the right bit rate. Node C reads twice as often, so three bits of 0 look like six. This breaks the stuffing rule, and node C sends an error flag.', svg: twice }
+    ], { min: 290, cols: 2 });
+
+    // The two wires on an oscilloscope, their difference, and the difference turned over.
+    const six = [1, 0, 0, 1, 0, 1], step = 36, left = 62, levels = (high, low, o) => A.path(six.map((b, i) => `${i ? 'L' : 'M'} ${left + i * step} ${b ? high : low} L ${left + (i + 1) * step} ${b ? high : low}`).join(' '), Object.assign({ width: 2.2 }, o));
+    const bench = A.svg(320, 212, 'Six bits, 1 0 0 1 0 1. CANH goes from 2.5 V to 3.5 V for a 0, and CANL from 2.5 V to 1.5 V. The difference is 2 V for a 0 and 0 V for a 1. Turned over, it looks like the bus in the other pictures',
+        [1, 2, 3, 4, 5].map(i => A.line(left + i * step, 8, left + i * step, 186, { color: K.faint, width: 1, dash: '3 4' })),
+        levels(39, 20, { color: K.wire }), levels(42, 61, { color: K.violet }), levels(118, 92, { color: K.text }), levels(146, 172, { color: K.ok }),
+        [['CANH', 24, K.wire], ['CANL', 65, K.violet], ['difference', 109, K.text], ['inverted', 163, K.ok], ['bit', 204, K.soft]].map(([name, y, color]) => A.text(56, y, name, { size: 10.5, anchor: 'end', color })),
+        [['3.5 V', 24], ['2.5 V', 45], ['1.5 V', 65], ['2 V', 96], ['0 V', 122], ['0 V', 150], ['−2 V', 176]].map(([v, y]) => A.text(286, y, v, { size: 10.5, anchor: 'start', color: K.soft })),
+        six.map((v, i) => A.text(left + (i + 0.5) * step, 204, v, { size: 12, bold: true })));
+    A.panels('can-bench', [{ title: 'Six bits with ideal levels', text: 'For a 0, CANH rises by 1 V and CANL falls by 1 V, so the difference is 2 V.', svg: bench }], { min: 300 });
+
+    const recording = BusPlayer.capture('can', { id: 0x17D, byte: 0x57 }, { tick: 0.5, unit: 'µs', every: 10, minor: 2, names: { bus: 'bus' } });
+    A.panels('can-capture', recording.map((svg, i) => ({ title: ['0 µs to 30 µs', '30 µs to 60 µs', '60 µs to 90 µs', '90 µs to 116 µs'][i], text: ['The bus is free at first.', '', '', 'After the frame, the bus is free again.'][i], svg })), { min: 290, cols: 2 });
+
+    new ExerciseWidget('study-20-20-p1', {
+        id: 'study-20-20-p1',
+        question: 'A frame with an identifier of 11 bits carries 4 data bytes. The sender inserts 3 stuff bits. The bit rate is 250 kbit/s. For how many microseconds is the bus busy, including the pause after the frame?',
+        expected: 328, tolerance: 0.01, unit: 'µs',
+        hint: 'Start with the 44 bits of a frame without data. Do not forget the pause.',
+        solution: '44 + 4 × 8 = 76 bits. With 3 stuff bits and 3 bits of pause, the total is 76 + 3 + 3 = 82 bits. At 250 kbit/s, 250 bits take 1000 µs, so one bit lasts 1000 / 250 = 4 µs. 82 × 4 = 328 µs.'
+    });
+    new ExerciseWidget('study-20-20-p2', {
+        id: 'study-20-20-p2',
+        question: 'Three nodes start at the same instant with the identifiers 0x2C4, 0x2D1 and 0x2C1. How many identifier bits have been sent when only one node is left?',
+        expected: 9, tolerance: 0.05, unit: '',
+        hint: 'Write the three numbers in binary, one below the other. The first digit gives only three bits. Go from left to right and cross out a node when it sends a 1 while another node sends a 0.',
+        solution: '0x2C4 is 010&nbsp;1100&nbsp;0100, 0x2D1 is 010&nbsp;1101&nbsp;0001 and 0x2C1 is 010&nbsp;1100&nbsp;0001. The node with 0x2D1 drops out at the seventh bit. The node with 0x2C4 drops out at the ninth bit, so 0x2C1 is the only one left after 9 bits. If you got 7, you stopped at the first node that drops out.'
+    });
+    new ExerciseWidget('study-20-20-p3', {
+        id: 'study-20-20-p3',
+        question: 'The transmit error counter of a node stands at 0. The node tries to send 80 times. The first of every four attempts fails, and the other three succeed. Where does the counter stand at the end?',
+        expected: 100, tolerance: 0.01, unit: '',
+        hint: 'Work out how much the counter changes during four attempts.',
+        solution: 'Four attempts change the counter by 8 − 3 = +5. There are 80 / 4 = 20 such groups, and 20 × 5 = 100. The node is still error active. 160 is the result if the successful attempts do not subtract 1.'
+    });
+    new ExerciseWidget('study-20-20-d1', {
+        id: 'study-20-20-d1',
+        question: 'Which identifier does the frame in the recording have? Give it as a decimal number.',
+        expected: 381, tolerance: 0.002, unit: '',
+        hint: 'The first 0 is SOF. Read twelve more bits. There is a stuff bit among them, right after five bits of 1.',
+        solution: 'After SOF the bus shows 0010 1111 1001. The 0 after the five ones is a stuff bit. Without it, 001 0111 1101 is left. That is 0x17D = 256 + 7 × 16 + 13 = 381. With the stuff bit left in, you would get 380 and lose the last bit of the identifier.'
+    });
+    new ExerciseWidget('study-20-20-d2', {
+        id: 'study-20-20-d2',
+        question: 'Which data byte does the frame in the recording carry? Give it as a decimal number.',
+        expected: 87, tolerance: 0.01, unit: '',
+        hint: 'After the identifier come RTR, IDE, r0 and four bits of data length. Watch for five zeros in a row there.',
+        solution: 'After the identifier the bus shows 0000 0101. The 1 after the five zeros is a stuff bit. So RTR, IDE and r0 are 0, and the data length is 0001. The next eight bits are 0101 0111, or 0x57 = 5 × 16 + 7 = 87. If you got 171, you kept the stuff bit.'
+    });
+})();
+</script>

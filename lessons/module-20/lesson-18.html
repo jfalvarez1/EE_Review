@@ -1,0 +1,224 @@
+<div class="lesson-content" data-module="20" data-lesson="18">
+    <div class="card">
+        <h2>SWD: what happens during the 46 clocks of one read?</h2>
+        <p>A debug probe is connected to a microcontroller. Before it can load a program, it has to ask the chip for an ID code. This takes 46 clock pulses and a single data wire. Both sides send on that wire, one after the other.</p>
+        <p>SWD stands for serial wire debug. The <strong>probe</strong> is the small box between your computer and the board. The chip at the other end is the <strong>target</strong>. In this lesson it is an STM32F4 microcontroller.</p>
+        <h3>Two wires and a change of direction</h3>
+        <p>SWCLK, the serial wire clock, always comes from the probe in this lesson. SWDIO stands for serial wire data input and output. It carries the data in both directions. If both sides drove it at the same time, their outputs would fight. So one side lets go of the wire before the other side begins. The clock in between is called a <strong>turnaround</strong>. Nobody drives SWDIO then.</p>
+        <div id="swd-start"></div>
+        <h3>The eight bits of a request</h3>
+        <p>Every message begins with a <strong>request</strong> from the probe. This is the request for the ID code, which is in the DPIDR register, short for debug port identification register:</p>
+        <div class="table-scroll"><table>
+            <thead><tr><th>Bit</th><th>Level</th><th>Meaning</th></tr></thead>
+            <tbody>
+                <tr><td>1, start</td><td>1</td><td>Always 1. It ends the idle time.</td></tr>
+                <tr><td>2, port</td><td>0</td><td>0 for the debug port (DP), 1 for an access port (AP)</td></tr>
+                <tr><td>3, direction</td><td>1</td><td>1 for a read, 0 for a write</td></tr>
+                <tr><td>4, A2</td><td>0</td><td>Address bit with the value 4</td></tr>
+                <tr><td>5, A3</td><td>0</td><td>Address bit with the value 8</td></tr>
+                <tr><td>6, parity</td><td>1</td><td>Makes the number of ones in bits 2 to 6 even</td></tr>
+                <tr><td>7, stop</td><td>0</td><td>Always 0</td></tr>
+                <tr><td>8, park</td><td>1</td><td>Leaves the wire high before the probe lets go</td></tr>
+            </tbody>
+        </table></div>
+        <p>A <strong>register</strong> is a small memory with an address. The registers of the <strong>debug port</strong> control the connection itself. An <strong>access port</strong> sits behind the debug port and leads to the memory of the chip. The addresses are multiples of four, so bits A0 and A1 are always 0 and are not sent.</p>
+        <p>SWD sends the lowest bit first. To write a request as a number, read its bits backwards. The CTRL/STAT register holds control bits and status bits, such as the error flags. Its address is 4, and its request is 1, 0, 1, 1, 0, 0, 0, 1 on the wire. Read backwards, this is 1000 1101, or 0x8D. The request for the ID code reads the same backwards, 1010 0101 or 0xA5.</p>
+        <h3>The answer and the data</h3>
+        <p>After the turnaround the target answers with three bits, the <strong>acknowledge</strong> (ACK). On the wire, 1, 0, 0 means OK. Manuals also write this answer as 001, with the highest bit first.</p>
+        <div class="checkpoint" data-kind="predict" data-answer="c">
+            <p class="cp-q">The probe has sent a read request, and the target has just answered OK. Who drives SWDIO at the next clock?</p>
+            <ol class="cp-options">
+                <li data-k="a">The probe, because it has asked for the data
+                    <div class="cp-why">The probe let go of SWDIO after its request. In a read, the data has to come from the target.</div></li>
+                <li data-k="b">Nobody, because a turnaround follows the ACK
+                    <div class="cp-why">A turnaround is needed when the other side takes over the wire. In a read, the sender of the ACK is also the sender of the data.</div></li>
+                <li data-k="c">The target, because it goes on with data bit 0
+                    <div class="cp-why">The target sent the ACK and it also has the data, so it keeps the wire. In a write a turnaround comes here, because the probe sends the data.</div></li>
+            </ol>
+        </div>
+        <p>In a read, the target sends 32 data bits after the ACK, again with the lowest bit first. Together they are a <strong>word</strong>. A parity bit comes after them. It is 1 when the data contains an odd number of ones. The probe counts the ones in the data and checks whether the parity bit matches.</p>
+        <div id="swd-phases"></div>
+    </div>
+
+    <div class="card">
+        <h3>Watch the probe read the ID code</h3>
+        <p>Press Next and follow one bit at a time. The probe in this player changes SWDIO at the falling edge of SWCLK, and the target reads it at the rising edge. The target changes SWDIO at the rising edge, and the probe reads it just before the next one. So in the picture, each bit of the target begins half a clock earlier than a bit of the probe would. For the same reason, the first turnaround looks shorter than one clock and the last one looks longer.</p>
+        <div id="swd-player"></div>
+        <h3>How long the read takes</h3>
+        <p>The request takes 8 clocks, the turnaround 1, the ACK 3, the data 32, the parity bit 1 and the second turnaround 1. That makes 8 + 1 + 3 + 32 + 1 + 1 = 46 clocks. At 4 MHz one clock lasts 0.25 µs, so the read takes 46 × 0.25 = 11.5 µs.</p>
+        <h3>From 32 bits to an ID code</h3>
+        <p>The first four data bits are 1, 1, 1, 0. Read backwards they are 0111, the digit 7. Eight groups of four bits give the digits from right to left. The result is 0x2BA01477.</p>
+        <ul>
+            <li>The last three digits, 477, name Arm as the designer.</li>
+            <li>The 1 in front of them is the version of the debug port.</li>
+            <li>The 0 in front of the 1 means that this is not the simplified version of the debug port.</li>
+            <li>The digits BA are the part number, and the 2 at the beginning is the revision.</li>
+        </ul>
+        <p>This code describes the debug port. The type of the microcontroller is stored at the memory address 0xE0042000. The probe reads it there later, through an access port.</p>
+        <h3>Before the first request</h3>
+        <p>After power-up, the debug pins of an STM32F4 expect the signals of <a href="#module-20/lesson-19">JTAG</a>. The probe switches them to SWD in four steps:</p>
+        <ol>
+            <li>It holds SWDIO high for more than 50 clocks.</li>
+            <li>It sends the 16 bits 0111 1001 1110 0111 in this order.</li>
+            <li>It holds SWDIO high for more than 50 clocks again.</li>
+            <li>It holds SWDIO low for at least two idle clocks.</li>
+        </ol>
+        <p>The long high level is called a <strong>line reset</strong>. No normal message keeps the wire high for that long. The first request after a line reset has to read the ID code.</p>
+    </div>
+
+    <div class="card">
+        <h3>Four ways a read can fail</h3>
+        <h4>A busy target</h4>
+        <p>An access port needs time to fetch data. If the probe asks too early, the target answers 0, 1, 0, which means WAIT. The player shows this answer for RDBUFF, the register of the debug port that holds the last result from an access port. How many clocks does such a message take, from the start bit to the last turnaround?</p>
+        <p><button type="button" class="bp-button" data-player="swd-player" data-preset="A busy target">Show the WAIT answer</button></p>
+        <details><summary>Check your answer</summary><p>It takes 8 + 1 + 3 + 1 = 13 clocks. The target has not carried out the request, so no data follows. The probe normally sends the same request again. The debug port also has a setting called overrun detection. While this setting is on, the clocks for the data and the parity bit follow every answer, even WAIT. It is off after power-up.</p></details>
+        <h4>An error from an earlier message</h4>
+        <p>On the wire, 0, 0, 1 means FAULT. Do not confuse it with the 001 for OK in a manual. An earlier message has gone wrong, and the target has set an <strong>error flag</strong>. This is a bit that stays 1 until the probe clears it with a write to the ABORT register. The probe can still read the ID code and CTRL/STAT, where the error flags are. To see a FAULT, press "A busy target" above the player, open "Change the settings" and set "Answer of the target" to FAULT.</p>
+        <h4>A flipped bit</h4>
+        <p>In this example, noise on the wire flips data bit 9. Press the button, jump to the part "data 0x16" in the player and step to the end. How does the probe find out?</p>
+        <p><button type="button" class="bp-button" data-player="swd-player" data-preset="A flipped bit">Show the flipped bit</button></p>
+        <details><summary>Check your answer</summary><p>The data now contains 15 ones, and the parity bit is 0. The total is odd, so the probe rejects the data and reads again. Two flipped bits would pass this test, because the total would be even.</p></details>
+        <h4>No answer</h4>
+        <p>The chip may have no power, or the two wires may be swapped. A program in the chip may also use the debug pins for something else. What does the probe read in place of the ACK?</p>
+        <p><button type="button" class="bp-button" data-player="swd-player" data-preset="No target">Show the missing target</button></p>
+        <details><summary>Check your answer</summary><p>In this example it reads 1, 1, 1. The park bit has left the wire high, and nobody pulls it low. With swapped wires, the probe can also read 0, 0, 0. Neither is one of the three answers. The probe leaves the wire alone for as long as the data would take, and then it sends a line reset.</p></details>
+        <h3>A wrong bit in a write</h3>
+        <p>In a write, the probe sends the data after a second turnaround. The example in the player writes 0xF0 to the SELECT register. SELECT chooses the access port and a group of four registers in it. The value 0xF0 stands for access port 0 and the group with its ID register.</p>
+        <p><button type="button" class="bp-button" data-player="swd-player" data-preset="Write a register">Show a write</button></p>
+        <div class="checkpoint" data-kind="choose" data-answer="b">
+            <p class="cp-q">The probe writes a word to the chip. The target answers OK, but then one of the data bits arrives wrong. What does the target do?</p>
+            <ol class="cp-options">
+                <li data-k="a">It answers the same write with FAULT
+                    <div class="cp-why">In a write the ACK comes before the data. The target has already answered OK when the wrong bit arrives.</div></li>
+                <li data-k="b">It drops the word and sets an error flag
+                    <div class="cp-why">The parity check fails, so the target does not store the word. It answers later requests with FAULT, which tells the probe about the error.</div></li>
+                <li data-k="c">It sends the word back for a comparison
+                    <div class="cp-why">SWD has no echo. A probe that has to be sure can read the same address after the write.</div></li>
+                <li data-k="d">It repairs the bit with the parity bit
+                    <div class="cp-why">One parity bit shows that a bit is wrong. It cannot show which of the 32 bits it is.</div></li>
+            </ol>
+        </div>
+        <h3>Results that come one message later</h3>
+        <p>Reads from an access port are <strong>posted</strong>, which means that each result arrives one message late. The first read only starts a fetch, and the data in it is meaningless. The second read returns word 1 and starts the next fetch. For the last word, the probe reads the RDBUFF register of the debug port. Two words therefore take three messages.</p>
+        <div id="swd-posted"></div>
+        <h3>How the probe reads one word of memory</h3>
+        <p>This example reads the word at address 0x08000000, where the flash memory of the STM32F4 begins. The debug circuits already have power. Five messages are enough:</p>
+        <ol>
+            <li>A write to the SELECT register of the debug port chooses the access port and the group with the registers CSW, TAR and DRW.</li>
+            <li>A write to CSW, the control register of the access port, sets the size of each transfer to 32 bits.</li>
+            <li>A write to TAR, the transfer address register, sends the address 0x08000000.</li>
+            <li>A read of DRW, the data register, starts the fetch.</li>
+            <li>A read of RDBUFF returns the word.</li>
+        </ol>
+        <p>For another word, the probe does not have to repeat the first two messages.</p>
+        <h3>Read-out protection</h3>
+        <p>Through the debug port, a probe can read and change the memory of a chip. A maker who wants to protect a program turns on the <strong>read-out protection</strong> before the product is sold. On the STM32F4, Level 1 blocks the flash memory while a debugger is connected. Level 2 shuts off SWD and JTAG, and this can never be undone. Connect a probe only to boards that you own or have permission to work on.</p>
+    </div>
+
+    <div class="card">
+        <h3>Practice</h3>
+        <div id="study-20-18-p1"></div>
+        <div id="study-20-18-p2"></div>
+        <div id="study-20-18-p3"></div>
+        <h3>Mistakes people make</h3>
+        <ul>
+            <li>The bits are read in the order of the wire. The first four are 1, 1, 1, 0, which looks like an E. They are the last digit, 7.</li>
+            <li>A program treats the first WAIT as a failure. It should send the same request again.</li>
+            <li>On the STM32F4, SWDIO is pin PA13 and SWCLK is pin PA14. The firmware uses one of them as an ordinary output, and the probe finds no target. Use the setting "Connect Under Reset" from <a href="#module-29/lesson-14">Lesson 29-14</a>. It holds the chip in reset while the probe connects.</li>
+            <li>After a line reset, the probe asks for another register first. The target has to see idle clocks and a read of the ID code before anything else.</li>
+        </ul>
+        <h3>At the bench</h3>
+        <p>Connect a logic analyzer to SWCLK, SWDIO and ground. Find the long high level and the request after it. The bits 1, 0, 1, 0, 0, 1, 0, 1 ask for the ID code. Then look at the three bits after the turnaround. If they are 1, 1, 1 or 0, 0, 0, check the supply, the ground and the order of the two wires.</p>
+        <h3>Decode it yourself</h3>
+        <p>The probe has read the ID code and has asked the chip to turn on its debug circuits. Now it reads a register to see whether this has worked. This calculated recording begins with two idle clocks. Read SWDIO just before each rising edge of SWCLK. In this recording the wire keeps its last level during a turnaround.</p>
+        <div id="swd-capture"></div>
+        <div id="study-20-18-d1"></div>
+        <div id="study-20-18-d2"></div>
+    </div>
+
+    <div class="card">
+        <h3>Further study</h3>
+        <p><a href="#module-20/lesson-19">Lesson 20-19</a> reads an ID code from the same chip over JTAG. <a href="#module-29/lesson-14">Lesson 29-14</a> shows the connector on the board. <a href="#module-32/lesson-12">Lesson 32-12</a> explains parity and stronger ways to find errors.</p>
+        <p>Sources: <a href="https://support.arm.com/documentation/ihi0031/g/" target="_blank" rel="noopener">Arm IHI 0031G</a> (ID code pp. 64 and 65, power bits p. 56, SELECT p. 71, turnaround and parity pp. 107 and 108, request p. 110, answers pp. 111 to 115, posted reads p. 112, data phase p. 115, clock edges, pull-up and line reset p. 122, registers of the access port p. 149), <a href="https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-armbased-32bit-mcus-stmicroelectronics.pdf" target="_blank" rel="noopener">ST RM0090 Rev 23</a> (flash memory p. 75, read protection p. 93, change from JTAG to SWD p. 1675, pins p. 1676, pull-up and pull-down p. 1677, address of the chip type p. 1678, ID code p. 1683).</p>
+        <p>The effect of Level 2 on SWD and JTAG is described in <a href="https://www.st.com/resource/en/application_note/an4989-stm32-microcontroller-debug-toolbox-stmicroelectronics.pdf" target="_blank" rel="noopener">ST AN4989</a> (p. 56). All page numbers are those of the PDF files.</p>
+    </div>
+</div>
+
+<script>
+(function(){
+    const A = GridArt, K = A.INK;
+
+    // One message as a strip in time. The color shows who drives SWDIO. While nobody drives, a dashed line runs at half height, as in the player.
+    const P = K.wire, T = K.violet, N = K.soft;
+    const parts = (y, list) => {
+        let x = 12;
+        const ends = [x], drawn = list.map(([name, clocks, w, color], i) => {
+            const a = x, b = x += w, m = (a + b) / 2, quiet = color === N;
+            ends.push(b);
+            return (quiet ? A.line(a, y + 19, b, y + 19, { color, width: 1.6, dash: '4 3' }) : A.line(a, y, b, y, { color, width: 2 }) + A.line(a, y + 38, b, y + 38, { color, width: 2 })) +
+                A.text(m, y + (quiet ? 11 : 17), name, { size: 10.5 }) + (clocks ? A.text(m, y + (quiet ? 33 : 31), String(clocks), { size: 10.5 }) : '');
+        });
+        return drawn.join('') + ends.map(e => A.line(e, y, e, y + 38, { color: K.steel, width: 1.2 })).join('');
+    };
+    const key = y => A.rect(12, y, 12, 10, { color: P, width: 1.8, r: 0 }) + A.text(29, y + 9, 'probe drives', { size: 10.5, anchor: 'start' }) + A.rect(112, y, 12, 10, { color: T, width: 1.8, r: 0 }) + A.text(129, y + 9, 'target drives', { size: 10.5, anchor: 'start' }) + A.line(212, y + 5, 228, y + 5, { color: N, width: 1.8, dash: '4 3' }) + A.text(232, y + 9, 'nobody drives', { size: 10.5, anchor: 'start' });
+    const start = A.svg(320, 88, 'Start of an SWD message: the probe sends a request of 8 clocks, nobody drives for 1 clock, and the target answers with an ACK of 3 clocks',
+        parts(8, [['Request', 8, 108, P], ['turnaround', 1, 72, N], ['ACK', 3, 54, T]]), A.text(254, 31, 'and then?', { size: 10.5, color: K.soft, anchor: 'start' }), key(66));
+    A.panels('swd-start', [{ title: 'Every message begins like this', text: 'The numbers are clocks. ACK is short for acknowledge, the answer of the target.', svg: start }], { min: 300 });
+    const phases = A.svg(320, 176, 'Parts of an SWD read and of an SWD write with the number of clocks in each part',
+        A.text(12, 16, 'Read', { size: 12, anchor: 'start', bold: true }), parts(24, [['Request', 8, 66, P], ['turn', 1, 34, N], ['ACK', 3, 44, T], ['Data', 32, 72, T], ['Parity', 1, 46, T], ['turn', 1, 34, N]]),
+        A.text(12, 86, 'Write', { size: 12, anchor: 'start', bold: true }), parts(94, [['Request', 8, 66, P], ['turn', 1, 34, N], ['ACK', 3, 44, T], ['turn', 1, 34, N], ['Data', 32, 72, P], ['Parity', 1, 46, P]]),
+        key(153));
+    A.panels('swd-phases', [{ title: 'Both directions take 46 clocks', text: 'The numbers are clocks, and the widths are not to scale. The second turnaround comes where the wire changes hands again.', svg: phases }], { min: 300 });
+
+    // Posted reads: three messages in a row, and the message in which each word arrives.
+    const arrow = (pts, tip) => A.poly(pts, { color: K.warn, width: 1.6 }) + A.head(...pts[pts.length - 1], 0, tip, K.warn, 6);
+    const posted = A.svg(320, 126, 'Three messages in a row. The first read brings nothing useful. Its word arrives with the second read, and the word of the second read arrives with the read of RDBUFF',
+        [['Read 1', 'invalid'], ['Read 2', 'word 1'], ['RDBUFF', 'word 2']].map(([ask, data], i) => {
+            const x = 12 + 99 * i;
+            return A.rect(x, 44, 50, 34, { color: P, width: 1.6, r: 0 }) + A.rect(x + 50, 44, 49, 34, { color: T, width: 1.6, r: 0 }) + A.text(x + 25, 65, ask, { size: 10.5 }) + A.text(x + 74.5, 65, data, { size: 10.5, color: i ? K.text : K.soft });
+        }), arrow([[37, 78], [37, 98], [185, 98], [185, 80]], -1), arrow([[136, 44], [136, 26], [284, 26], [284, 42]], 1),
+        A.text(111, 114, 'fetches word 1', { size: 10.5, color: K.warn }), A.text(210, 18, 'fetches word 2', { size: 10.5, color: K.warn }));
+    A.panels('swd-posted', [{ title: 'Where each word arrives', text: 'Blue is the request, violet the data in the same message. Turnaround and ACK are left out.', svg: posted }], { min: 300 });
+
+    BusPlayer.mount('swd-player', { protocol: 'swd', controls: ['register', 'answer', 'flip', 'present'], presets: ['Read the ID code', 'A busy target', 'A flipped bit', 'No target', 'Write a register'] });
+
+    const recording = BusPlayer.capture('swd', { register: 'CTRL/STAT', value: 0x70000000 }, { tick: 0.0625, unit: 'µs', every: 1 });
+    A.panels('swd-capture', recording.map((svg, i) => ({ title: ['Clocks 1 to 14', 'Clocks 15 to 26', 'Clocks 27 to 38', 'Clocks 39 to 52'][i], svg })), { min: 290, cols: 2 });
+
+    new ExerciseWidget('study-20-18-p1', {
+        id: 'study-20-18-p1',
+        question: 'A probe reads 8 words from an access port, one directly after the other. Every request is answered with OK, and there are no idle clocks between the messages. How many clocks do all the messages take, including the last turnaround?',
+        expected: 414, tolerance: 0.002, unit: '',
+        hint: 'The first read returns no word. How many messages does the probe need?',
+        solution: 'The first read returns no useful data, and the last word comes with a read of RDBUFF. That makes 8 + 1 = 9 messages. Each has 46 clocks, so 9 × 46 = 414.'
+    });
+    new ExerciseWidget('study-20-18-p2', {
+        id: 'study-20-18-p2',
+        question: 'The probe reads the register at address 0xC of an access port. Which byte does it send as the request? Give it as a decimal number.',
+        expected: 159, tolerance: 0.002, unit: '',
+        hint: 'Write the eight bits in the order of the wire first. The parity covers the port, the direction and the two address bits.',
+        solution: 'The bits on the wire are 1, 1, 1, 1, 1, 0, 0, 1. Port, direction and address contain four ones, so the parity bit is 0. Read backwards, the request is 1001 1111, or 0x9F. 9 × 16 + 15 = 159. This is the DRW register. If you got 249, you did not read the bits backwards.'
+    });
+    new ExerciseWidget('study-20-18-p3', {
+        id: 'study-20-18-p3',
+        question: 'SWCLK runs at 2 MHz. After power-up the probe sends 52 clocks with SWDIO high, the 16 bits that switch the pins to SWD, 52 more clocks with SWDIO high and 2 idle clocks. Then it asks for the ID code. How many microseconds do all the clocks take, up to and including the last bit of the ACK?',
+        expected: 67, tolerance: 0.004, unit: 'µs',
+        hint: 'Go through the parts of a read. One of them lies between the request and the ACK.',
+        solution: '52 + 16 + 52 + 2 = 122 clocks come before the request. The request, the turnaround and the ACK add 8 + 1 + 3 = 12 clocks. 122 + 12 = 134 clocks, and at 2 MHz each lasts 0.5 µs. 134 × 0.5 = 67 µs.'
+    });
+    new ExerciseWidget('study-20-18-d1', {
+        id: 'study-20-18-d1',
+        question: 'Which register address does the probe read in the recording? Give it as a decimal number.',
+        expected: 4, tolerance: 0.05, unit: '',
+        hint: 'Skip the two idle clocks. The eight bits of the request follow, and A2 comes before A3. The bits A1 and A0 are 0.',
+        solution: 'The request is 1, 0, 1, 1, 0, 0, 0, 1. A2 is 1 and A3 is 0, so the address is 0100, or 4. This is the CTRL/STAT register of the debug port.'
+    });
+    new ExerciseWidget('study-20-18-d2', {
+        id: 'study-20-18-d2',
+        question: 'What is the number of the highest data bit that is 1 in the recording?',
+        expected: 30, tolerance: 0.01, unit: '',
+        hint: 'In a read, data bit 0 follows directly after the ACK. The title of each part gives its first clock.',
+        solution: 'Data bit 0 is at clock 15, so data bit 28 is at clock 43. The wire is 1 at clocks 43, 44 and 45. These are data bits 28, 29 and 30, and all others are 0. The next high level is the parity bit at clock 47. The probe set bit 28 to ask for power for the debug circuits, and bit 29 confirms it. It set bit 30 to ask for power for the system. Bit 31 would confirm that, but it is still 0. So the probe has to read the register again.'
+    });
+})();
+</script>

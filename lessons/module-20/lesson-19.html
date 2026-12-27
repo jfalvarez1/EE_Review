@@ -1,0 +1,231 @@
+<div class="lesson-content" data-module="20" data-lesson="19">
+    <div class="card">
+        <h2>JTAG: how does one wire steer a chip to its ID code?</h2>
+        <p>A probe has to read the ID code of a microcontroller over JTAG. A JTAG message has no address and no start bit. What happens to each bit depends on the <strong>state</strong> of a small circuit in the chip. The probe moves this circuit from state to state with a single wire.</p>
+        <p>The circuit is called the <strong>TAP</strong>, short for test access port. <a href="#module-29/lesson-14">Lesson 29-14</a> uses it to test a finished board. This lesson follows its signals clock by clock.</p>
+        <h3>Four wires</h3>
+        <ul>
+            <li>TCK is the test clock. It comes from the probe.</li>
+            <li>TMS, test mode select, chooses the next state.</li>
+            <li>TDI, test data in, carries bits into the chip.</li>
+            <li>TDO, test data out, carries bits out of the chip.</li>
+        </ul>
+        <p>Some chips have a fifth wire, TRST, that resets the TAP.</p>
+        <p>The chip reads TMS and TDI when TCK rises. It changes TDO when TCK falls. So TDO is steady at the next rising edge, when the probe in this lesson reads it.</p>
+        <h3>Two ways out of every state</h3>
+        <p>The TAP has 16 states. Two arrows lead out of each of them, one for TMS = 0 and one for TMS = 1.</p>
+        <div id="jtag-map"></div>
+        <p>In <strong>Test-Logic-Reset</strong> the test circuits are off, and the chip works normally. <strong>Run-Test/Idle</strong> is a place to wait. The other fourteen states form two columns with the same seven steps.</p>
+        <p>The left column works on a <strong>data register</strong> (DR), such as the one with the ID code. The right column works on the <strong>instruction register</strong> (IR). Both are shift registers between TDI and TDO. The instruction decides which data register is connected there.</p>
+        <ul>
+            <li><strong>Select</strong> is the entrance to a column. TMS = 0 enters it, and TMS = 1 skips it.</li>
+            <li><strong>Capture</strong> loads the register with the value that the probe will read.</li>
+            <li><strong>Shift</strong> moves one bit out on TDO and one bit in from TDI with every clock.</li>
+            <li><strong>Exit1</strong> ends the shifting. TMS = 1 then leads to Update, and TMS = 0 leads to <strong>Pause</strong>, where the TAP can wait. <strong>Exit2</strong> leads from Pause back to Shift or on to Update.</li>
+            <li><strong>Update</strong> puts the new bits into effect.</li>
+        </ul>
+        <p>One pass through a column is called a <strong>scan</strong>.</p>
+        <details><summary>Table of all 16 states</summary>
+        <div class="table-scroll"><table>
+            <thead><tr><th>State</th><th>TMS = 0 leads to</th><th>TMS = 1 leads to</th></tr></thead>
+            <tbody>
+                <tr><td>Test-Logic-Reset</td><td>Run-Test/Idle</td><td>Test-Logic-Reset</td></tr>
+                <tr><td>Run-Test/Idle</td><td>Run-Test/Idle</td><td>Select-DR</td></tr>
+                <tr><td>Select-DR</td><td>Capture-DR</td><td>Select-IR</td></tr>
+                <tr><td>Capture-DR</td><td>Shift-DR</td><td>Exit1-DR</td></tr>
+                <tr><td>Shift-DR</td><td>Shift-DR</td><td>Exit1-DR</td></tr>
+                <tr><td>Exit1-DR</td><td>Pause-DR</td><td>Update-DR</td></tr>
+                <tr><td>Pause-DR</td><td>Pause-DR</td><td>Exit2-DR</td></tr>
+                <tr><td>Exit2-DR</td><td>Shift-DR</td><td>Update-DR</td></tr>
+                <tr><td>Update-DR</td><td>Run-Test/Idle</td><td>Select-DR</td></tr>
+                <tr><td>Select-IR</td><td>Capture-IR</td><td>Test-Logic-Reset</td></tr>
+                <tr><td>Capture-IR</td><td>Shift-IR</td><td>Exit1-IR</td></tr>
+                <tr><td>Shift-IR</td><td>Shift-IR</td><td>Exit1-IR</td></tr>
+                <tr><td>Exit1-IR</td><td>Pause-IR</td><td>Update-IR</td></tr>
+                <tr><td>Pause-IR</td><td>Pause-IR</td><td>Exit2-IR</td></tr>
+                <tr><td>Exit2-IR</td><td>Shift-IR</td><td>Update-IR</td></tr>
+                <tr><td>Update-IR</td><td>Run-Test/Idle</td><td>Select-DR</td></tr>
+            </tbody>
+        </table></div>
+        </details>
+        <div class="checkpoint" data-kind="predict" data-answer="a">
+            <p class="cp-q">The TAP is in Shift-DR. The probe has read all bits of the ID code except the last one. Which level does TMS need at the next rising edge of TCK?</p>
+            <ol class="cp-options">
+                <li data-k="a">High, because the TAP has to leave with the last bit
+                    <div class="cp-why">The same rising edge that brings the last bit also moves the TAP. With TMS = 1 it goes on to Exit1-DR, and the scan has the right length.</div></li>
+                <li data-k="b">Low, because the last bit still has to be shifted
+                    <div class="cp-why">The probe would read the last bit, but the TAP would stay in Shift-DR and shift one bit too many at the following clock.</div></li>
+                <li data-k="c">Either one, because TMS only counts between scans
+                    <div class="cp-why">The TAP reads TMS at every rising edge of TCK, even in the middle of a scan. Only TMS = 1 ends the shifting.</div></li>
+            </ol>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Watch the TAP walk to the ID code</h3>
+        <p>Press Next and follow one clock at a time.</p>
+        <div id="jtag-player"></div>
+        <h3>The TMS levels of the whole read</h3>
+        <ol>
+            <li>The probe holds TMS high for five clocks. This leads to Test-Logic-Reset from any state. The reset also selects the ID code as the data register. A TAP without an ID code selects a register with a single bit instead.</li>
+            <li>TMS = 0, 1, 0, 0 leads through Run-Test/Idle, Select-DR and Capture-DR to Shift-DR.</li>
+            <li>The next 32 clocks bring the ID code out on TDO, lowest bit first. TMS is 1 with the last bit.</li>
+            <li>TMS = 1, 0 leads through Update-DR back to Run-Test/Idle.</li>
+        </ol>
+        <p>That is 5 + 4 + 32 + 2 = 43 clocks.</p>
+        <h3>What the ID code says</h3>
+        <p>The probe has read 0x4BA00477. Bit 0 of an ID code is always 1. Bits 1 to 11 name the maker and bits 12 to 27 the part. The top four bits are the version. Here the version is 4, the part is 0xBA00 and the maker is Arm, who designed the debug port of the STM32F4. Over <a href="#module-20/lesson-18">SWD</a> the same chip returns a different code, because it has a separate debug port for each connection.</p>
+        <h3>An instruction before the data</h3>
+        <p>For any other data register, the probe first loads an instruction in the right column of the map. The STM32F4 has two TAPs, and this lesson follows the one for debugging. Its instructions have four bits. IDCODE is 1110. BYPASS is 1111 and connects the register with a single bit.</p>
+        <p>The button below loads IDCODE, although the reset has already selected it. The probe sends the lowest bit first, so 0, 1, 1, 1 goes into TDI. At the same time 1, 0, 0, 0 comes out of TDO. This is the pattern 0001, which the TAP has loaded in Capture-IR. In every JTAG chip the two lowest bits of this pattern are 01. A probe can use them to test its wiring.</p>
+        <p><button type="button" class="bp-button" data-player="jtag-player" data-preset="Load an instruction first">Load an instruction in the player</button></p>
+    </div>
+
+    <div class="card">
+        <h3>Several TAPs in one chain</h3>
+        <p>TDO of one TAP can lead to TDI of the next. All of them get the same TCK and TMS, so they walk through the states together. Their registers form one long shift register. A TAP in BYPASS adds only one bit to a data scan, and this bit is 0 at the start.</p>
+        <p>This lets a program explore an unknown chain. It resets all TAPs and shifts out the data registers. A 1 begins an ID code of 32 bits, and a single 0 stands for a TAP without an ID code.</p>
+        <p>To count the TAPs, the program loads BYPASS into all of them and sends a single 1 into TDI. The number of clocks until this 1 is on TDO is the number of TAPs.</p>
+        <p>The STM32F4 has such a chain inside one chip. The first TAP is for the <strong>boundary scan</strong>, a test that reads and drives the pins of a chip to find bad solder joints. Its instructions have five bits. The second one is the debug TAP.</p>
+        <div id="jtag-chain"></div>
+        <p>The player uses a simpler chain of two identical chips with one TAP each. Chip 2 is next to TDO. The probe sends both instructions in one scan, IDCODE for chip 1 and BYPASS for chip 2. Which one does it have to send first?</p>
+        <p><button type="button" class="bp-button" data-player="jtag-player" data-preset="Two chips in a chain">Show two chips in a chain</button></p>
+        <details><summary>Check your answer</summary><p>The instruction for chip 2 goes first. The first bits travel farthest, through the register of chip 1 and into chip 2.</p><div id="jtag-order"></div></details>
+        <h3>When the ID code is wrong</h3>
+        <h4>A chip that nobody counted</h4>
+        <p>A probe expects 0x4BA00477 and reads 0x974008EE. How can it tell that this is not an ID code?</p>
+        <details><summary>Check your answer</summary><p>The last digit is E, or 1110, so bit 0 is 0. In an ID code, bit 0 is always 1. A TAP in BYPASS sits between the chip and the probe, and its 0 arrives first. Every other bit moves up by one place, which doubles the number.</p></details>
+        <h4>Probe and chip in different states</h4>
+        <p>Noise on TCK can look like an extra edge. In Shift-DR, the TAP then shifts one bit too many. In other states it may move on to a state that the probe does not expect. To recover, the probe holds TMS high for five clocks and starts over. During these clocks, the TAP can pass through Update-DR or Update-IR, which puts a wrong value into effect.</p>
+        <p>From some states, fewer clocks are enough. Press the button and choose a state under "Walk to this state". The player goes there and back to Test-Logic-Reset, and the line below the settings counts the clocks. Find a state from which it takes exactly three clocks.</p>
+        <p><button type="button" class="bp-button" data-player="jtag-player" data-preset="Walk to a state" data-settings>Walk through the map</button></p>
+        <details><summary>Check your answer</summary><p>It takes exactly three clocks from Run-Test/Idle, Update-DR and Update-IR. TMS = 1 leads from each of them to Select-DR, then to Select-IR and then to Test-Logic-Reset. Select-DR needs two clocks, and Select-IR needs one.</p></details>
+        <h4>Only ones or only zeros</h4>
+        <div class="checkpoint" data-kind="choose" data-answer="d">
+            <p class="cp-q">A probe tries to read one ID code and gets 0xFFFFFFFF. Which of these reasons fits?</p>
+            <ol class="cp-options">
+                <li data-k="a">The chip is in BYPASS and only passes bits along
+                    <div class="cp-why">A bypass register begins with a 0. So bit 0 of the number would be 0.</div></li>
+                <li data-k="b">The probe has put the bits together in reverse order
+                    <div class="cp-why">Reversing the order does not change the number of zeros. The ID code contains zeros, so the probe would still read some.</div></li>
+                <li data-k="c">The flash memory of the chip has just been erased
+                    <div class="cp-why">On the STM32F4, erased flash memory does read as ones. The ID code does not come from the flash memory, so it stays the same.</div></li>
+                <li data-k="d">The chip does not drive TDO, and a resistor pulls it up
+                    <div class="cp-why">Only the chip can pull TDO low. Without power, or with a broken wire, the resistor keeps TDO high and every bit reads as 1.</div></li>
+            </ol>
+        </div>
+        <p>TDO is switched off outside the two shift states. The probe also gets no signal when the chip has no power or a wire is broken. If a resistor is connected to TDO, it sets the level that the probe reads. Without one, the level is random.</p>
+        <h3>SWD and JTAG compared</h3>
+        <p>The STM32F4 has both ports, and they share two pins. A probe uses one port at a time.</p>
+        <div class="table-scroll"><table>
+            <thead><tr><th>Question</th><th>SWD</th><th>JTAG</th></tr></thead>
+            <tbody>
+                <tr><td>How many signal wires?</td><td>2</td><td>4, or 5 with TRST</td></tr>
+                <tr><td>Several chips on the same wires?</td><td>only with SWD version 2</td><td>yes, in a chain</td></tr>
+                <tr><td>Boundary scan of the board?</td><td>no</td><td>yes</td></tr>
+            </tbody>
+        </table></div>
+        <p>JTAG reaches the same memory as SWD. <a href="#module-20/lesson-18">Lesson 20-18</a> explains how a maker can block this access. Connect a probe only to boards that you own or have permission to work on.</p>
+    </div>
+
+    <div class="card">
+        <h3>Practice</h3>
+        <div id="study-20-19-p1"></div>
+        <div id="study-20-19-p2"></div>
+        <div id="study-20-19-p3"></div>
+        <h3>Mistakes people make</h3>
+        <ul>
+            <li>TDI and TDO are crossed like the two wires of a UART. Both names describe the side of the chip, so the probe sends on TDI and reads on TDO.</li>
+            <li>A program expects one TAP per chip. One STM32F4 already has two.</li>
+            <li>The firmware of an STM32F4 uses PA15 or PB3 as an ordinary pin. JTAG needs them for TDI and TDO. PB4 carries the reset of the TAP, and JTAG works without it. SWD needs none of the three.</li>
+        </ul>
+        <h3>At the bench</h3>
+        <p>Connect a logic analyzer to all four wires and ground. Find at least five clocks with TMS high, and then TMS = 0, 1, 0, 0. After that, TDO should show the ID code. If TDO stays flat, check the supply and the connector. If the code changes from one try to the next, look at TCK with an oscilloscope. Reflections on the wire can cause a false clock edge. <a href="#module-20/lesson-2">Lesson 20-2</a> deals with reflections on a clock wire.</p>
+        <h3>Decode it yourself</h3>
+        <p>This calculated recording shows a data scan on an STM32F407. The debug TAP, which is next to TDO, has the BYPASS instruction. The boundary-scan TAP has IDCODE. The scan starts in Run-Test/Idle. Follow TMS with the picture "The map of the 16 states", and read TDO at the rising edges of TCK. While TDO is off, the recording shows its last level.</p>
+        <div id="jtag-capture"></div>
+        <div id="study-20-19-d1"></div>
+        <div id="study-20-19-d2"></div>
+    </div>
+
+    <div class="card">
+        <h3>Further study</h3>
+        <p><a href="#module-29/lesson-14">Lesson 29-14</a> uses the TAP for a boundary scan and shows the connector. <a href="#module-32/lesson-7">Lesson 32-7</a> explains how such a circuit with states is designed.</p>
+        <p>Sources: <a href="https://www.ti.com/lit/an/ssya002d/ssya002d.pdf" target="_blank" rel="noopener">TI SSYA002D</a> (states and clock edges p. 31, five clocks with TMS high p. 32, pattern 01 p. 35, BYPASS and ID code p. 37), <a href="https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-armbased-32bit-mcus-stmicroelectronics.pdf" target="_blank" rel="noopener">ST RM0090 Rev 23</a> (pins p. 1676, chain p. 1678, ID codes and instructions pp. 1679 and 1680) and <a href="https://support.arm.com/documentation/ihi0031/g/" target="_blank" rel="noopener">Arm IHI 0031G</a> (instruction scan p. 89, instructions p. 92, BYPASS p. 96, several chips over SWD p. 107). All page numbers are those of the PDF files.</p>
+    </div>
+</div>
+
+<script>
+(function(){
+    const A = GridArt, K = A.INK;
+
+    // The two TAPs inside an STM32F4, from TDI to TDO.
+    const arrow = (x1, y1, x2, y2, color) => A.line(x1, y1, x2, y2, { color, width: 1.8 }) + A.head(x2, y2, x2 - x1, y2 - y1, color, 6);
+    const chain = A.svg(320, 158, 'Chain in the STM32F4: TDI leads to the boundary-scan TAP, then to the debug TAP and to TDO. TCK and TMS lead to both',
+        A.rect(38, 12, 244, 96, { color: K.steel, r: 4, width: 1.2 }), A.text(160, 29, 'STM32F4', { size: 11, color: K.soft }),
+        A.box(54, 40, 94, 50, ['Boundary scan', '5-bit instruction'], { size: 10 }), A.box(172, 40, 94, 50, ['Debug TAP', '4-bit instruction'], { size: 10 }),
+        A.text(18, 53, 'TDI', { size: 11 }), arrow(8, 65, 54, 65, K.wire), arrow(148, 65, 172, 65, K.violet), arrow(266, 65, 312, 65, K.violet), A.text(302, 53, 'TDO', { size: 11 }),
+        A.line(101, 130, 219, 130, { color: K.wire, width: 1.8 }), arrow(101, 130, 101, 90, K.wire), arrow(219, 130, 219, 90, K.wire), A.text(160, 148, 'TCK and TMS from the probe', { size: 11 }));
+    A.panels('jtag-chain', [{ title: 'Two TAPs in one microcontroller', svg: chain }], { min: 300 });
+
+    // The map of all states with both ways out of each, 1.36 times as tall as the one in the player, so that all digits have room.
+    // Capture-IR gets its digit higher up, away from the one of Shift-DR.
+    const tall = 1.36, big = 12.6;
+    const lead = (s, v) => {
+        const { pts, at } = BusModels.wayOut(s, v), a = pts[pts.length - 2], z = pts[pts.length - 1], color = v ? K.wire : K.soft, spot = v && s === 'Capture-IR' ? [211, 103] : at;
+        return A.poly(pts.map(([x, y]) => [x, y * tall]), { color, width: 1.4 }) + A.head(z[0], z[1] * tall, z[0] - a[0], z[1] - a[1], color, 5.5) + A.text(spot[0], (spot[1] - 4) * tall + 4.4, v, { size: big, color, plain: true });
+    };
+    const map = A.svg(320, 286 * tall, 'The 16 states of the TAP with the level of TMS on each arrow', BusModels.STATES.map(s => lead(s, 0) + lead(s, 1)),
+        BusModels.STATES.map(s => { const [x, y, w] = BusModels.stateBox(s); return A.rect(x, y * tall, w, 18 * tall, { fill: K.fill, color: K.steel, r: 2, width: 1.1 }) + A.text(x + w / 2, (y + 9) * tall + 4.4, s, { size: s.length > 14 ? 12.2 : big, plain: true }); }));
+    A.panels('jtag-map', [{ title: 'The map of the 16 states', text: 'Each digit is the level of TMS that leads along its arrow at the next clock. Blue is 1 and gray is 0. A blue line and a gray line that cross are not connected.', svg: map }], { min: 300 });
+
+    // Two instructions on their way through two registers.
+    const cells = (x, y, bits, color) => [...bits].map((b, i) => A.rect(x + i * 20, y, 20, 20, { color, width: 1.4, r: 0 }) + A.text(x + i * 20 + 10, y + 14.5, b, { size: 12, plain: true, color }));
+    const moved = (y, label, one, two, c1, c2) => [A.text(12, y - 8, label, { size: 11, anchor: 'start' }), arrow(12, y + 10, 50, y + 10, K.soft), cells(50, y, one, c1), arrow(130, y + 10, 180, y + 10, K.soft), cells(180, y, two, c2), arrow(260, y + 10, 300, y + 10, K.soft)];
+    const order = A.svg(320, 158, 'After 4 clocks chip 1 holds 1111. After 8 clocks chip 1 holds 1110 and chip 2 holds 1111',
+        [['TDI', 28], ['chip 1', 90], ['chip 2', 220], ['TDO', 284]].map(([s, x]) => A.text(x, 14, s, { size: 11, bold: /chip/.test(s) })),
+        moved(46, 'after 4 clocks', '1111', '0001', K.ok, K.soft), moved(108, 'after 8 clocks', '1110', '1111', K.wire, K.ok), A.text(90, 146, 'IDCODE', { size: 11, color: K.wire }), A.text(220, 146, 'BYPASS', { size: 11, color: K.ok }));
+    A.panels('jtag-order', [{ title: 'The first four bits end up in chip 2', text: 'All bits move to the right. The gray 0001 is the pattern that chip 1 had loaded. After 4 clocks it is in chip 2, and then it leaves on TDO.', svg: order }], { min: 300 });
+
+    BusPlayer.mount('jtag-player', { protocol: 'jtag', controls: ['goal', 'chips'], presets: ['Read the ID after a reset', 'Load an instruction first', 'Two chips in a chain', 'Walk to a state'] });
+
+    const recording = BusPlayer.capture('jtag', { kind: 'bypassed', id: 0x06413041 }, { tick: 0.0625, unit: 'µs', every: 1 });
+    A.panels('jtag-capture', recording.map((svg, i) => ({ title: ['Clocks 1 to 13', 'Clocks 14 to 25', 'Clocks 26 to 39'][i], svg })), { min: 290, cols: 3 });
+
+    new ExerciseWidget('study-20-19-p1', {
+        id: 'study-20-19-p1',
+        question: 'The two TAPs of an STM32F4 have instruction registers with five and four bits. Both TAPs wait in Run-Test/Idle. How many clocks does it take to load both instructions and to come back to Run-Test/Idle?',
+        expected: 15, tolerance: 0.02, unit: '',
+        hint: 'Count the clocks to Shift-IR, the bits and the way back. The clock with the last bit already leaves Shift-IR.',
+        solution: 'TMS = 1, 1, 0, 0 leads to Shift-IR. Then 5 + 4 = 9 bits follow, and the last of them leads to Exit1-IR. Two more clocks lead through Update-IR to Run-Test/Idle. 4 + 9 + 2 = 15.'
+    });
+    new ExerciseWidget('study-20-19-p2', {
+        id: 'study-20-19-p2',
+        question: 'The TAP is in Shift-DR. What is the smallest number of clocks that leads to Shift-IR?',
+        expected: 6, tolerance: 0.05, unit: '',
+        hint: 'Write down the state after each clock. The way does not pass through Run-Test/Idle.',
+        solution: 'TMS = 1, 1, 1, 1, 0, 0 leads through Exit1-DR, Update-DR, Select-DR, Select-IR and Capture-IR to Shift-IR. That is 6 clocks.'
+    });
+    new ExerciseWidget('study-20-19-p3', {
+        id: 'study-20-19-p3',
+        question: 'A probe reads 32 bits from a chain and gets 0x2E8011DC. One chip in the chain has sent the ID code 0x4BA00477. All chips between this chip and TDO are in BYPASS. How many are there?',
+        expected: 2, tolerance: 0.05, unit: '',
+        hint: 'Write the last digit as four bits. Where is the lowest 1?',
+        solution: 'The last digit C is 1100. The two lowest bits are 0, and each of them comes from a bypass register. The 1 after them is bit 0 of the ID code. So 2 chips are in BYPASS.'
+    });
+    new ExerciseWidget('study-20-19-d1', {
+        id: 'study-20-19-d1',
+        question: 'How many bits does the probe shift in this scan?',
+        expected: 33, tolerance: 0.01, unit: '',
+        hint: 'Begin with the first rising edge at which the TAP is already in Shift-DR. The clock with TMS = 1 at the end counts too.',
+        solution: 'The title of each part names its first clock. TMS = 0, 1, 0, 0 leads to Shift-DR. Then TMS is 0 for 32 clocks, from clock 5 to clock 36, and 1 at clock 37. That makes 33 bits, one from the BYPASS register and 32 from the ID code.'
+    });
+    new ExerciseWidget('study-20-19-d2', {
+        id: 'study-20-19-d2',
+        question: 'Leave out the bit from the BYPASS register. Which number do bits 12 to 23 of the ID code form? Give it as a decimal number.',
+        expected: 1043, tolerance: 0.0005, unit: '',
+        hint: 'Bit 0 of the ID code is the second bit of the scan. Every four bits give one digit, with the lowest bit first.',
+        solution: 'Bit 0 of the ID code is at clock 6, so bit 12 is at clock 18. Bits 12 to 15 are 1, 1, 0, 0. Read backwards, this is 0011, the digit 3. Then come 1, 0, 0, 0 for the digit 1 and 0, 0, 1, 0 for the digit 4. The lowest digit came first, so the number is 0x413 = 4 × 256 + 1 × 16 + 3 = 1043. The manual gives 0x413 as the device number of the STM32F407. The whole ID code is 0x06413041.'
+    });
+})();
+</script>

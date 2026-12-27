@@ -907,7 +907,7 @@ if (pages['13']) {
     });
     run('27-13 miles in each market', () => {
         const words = wordsOf(p.svg('aep-map')).join('|');
-        for (const [name, miles, share] of [['PJM', 21980, 25], ['SPP', 8304, 11], ['ERCOT', 10718, 19]]) figures(words, new RegExp(`AEP in ${name}: ([\\d,]+) miles, (\\d+)% of ${name}'s`), miles, share);
+        for (const [name, miles, share] of [['PJM', 21980, 25], ['SPP', 8304, 11], ['ERCOT', 10718, 19]]) figures(words, new RegExp(`AEP in ${name}: ([\\d,]+) miles, (\\d+)%(?:\\||$)`), miles, share); has(t, /Each percentage is AEP's share of the line-miles in that market/);
         assert(21980 + 8304 + 10718 > 38406); has(t, /include joint-venture lines/, /Texas appears twice/);
     });
     run('27-13 companies drawn', () => {
