@@ -692,7 +692,7 @@
         profile, sequence,
         installSymbolGuide, symbolGuide, textScale, redraw, prediction, scopeRange, scope, switchScope,
         INK, text, head, line, path, poly, rect, circle, dim, box, ground, water, hang, insulator, strain,
-        truck, person, loco, boat, sailboat, mast, tower, phases, shields, earth, flatPlug, svg, panels, steps, parts, partsSvg
+        truck, person, loco, boat, sailboat, mast, tower, phases, shields, earth, flatPlug, svg, panels, steps, roomFor, parts, partsSvg
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     root.GridArt = api;

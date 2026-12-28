@@ -90,6 +90,7 @@ const GATING = [
     ['circuit-transistor.js', 'the solver for circuits with transistors agrees with known formulas at rest, in saturation and over time'],
     ['test-design-faults.js', 'Design tasks tried with every value and fault exercises solved for every cause, then each of their numbers changed once'],
     ['test-module-33.js', 'First Circuits: every printed sum, the list of values each lesson uses, every drawing solved from its labels, every question, and three labs at each setting'],
+    ['test-live-circuits.js', 'live circuits at every position of their sliders and switches: read back from the picture and solved again with exact fractions, and planted mistakes'],
     ['test-engineering-labs.js', 'digital control, channel capacity, motor starting, hazardous areas, code sizing and field test labs at every setting'],
     ['test-course-storage.js', 'saved learning records survive storage failures and deletion stays scoped to the course'],
     ['check-structure.js',

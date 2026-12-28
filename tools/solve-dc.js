@@ -31,6 +31,8 @@
  * is reported as such rather than as a number.
  *
  * Parsing lives in netlist.js, shared with solve-ac, so the two cannot drift.
+ * The equations live in assets/live-circuit.js, shared with the live circuits
+ * of the lessons.
  *
  *   node tools/solve-dc.js                        summary across every lesson
  *   node tools/solve-dc.js --list                 one line per table
@@ -43,6 +45,7 @@
 const fs = require('fs');
 const path = require('path');
 const N = require('./netlist');
+const { nodal } = require('../assets/live-circuit.js');
 
 const ROOT = path.dirname(__dirname);
 const LESSONS = path.join(ROOT, 'lessons');
@@ -50,29 +53,6 @@ const args = process.argv.slice(2);
 const LIST = args.includes('--list');
 const VERBOSE = args.includes('--verbose');
 const TARGET = args.find(a => !a.startsWith('--'));
-
-/**
- * Solve Ax = b by Gauss-Jordan with partial pivoting.
- * Returns null when the matrix is singular, which for these circuits means the
- * question had no single answer rather than that something went wrong.
- */
-function solve(A, b) {
-    const n = b.length;
-    const M = A.map((row, i) => row.concat([b[i]]));
-    for (let col = 0; col < n; col++) {
-        let piv = col;
-        for (let r = col + 1; r < n; r++) if (Math.abs(M[r][col]) > Math.abs(M[piv][col])) piv = r;
-        if (Math.abs(M[piv][col]) < 1e-12) return null;
-        [M[col], M[piv]] = [M[piv], M[col]];
-        for (let r = 0; r < n; r++) {
-            if (r === col) continue;
-            const f = M[r][col] / M[col][col];
-            if (f === 0) continue;
-            for (let c = col; c <= n; c++) M[r][c] -= f * M[col][c];
-        }
-    }
-    return M.map((row, i) => row[n] / row[i]);
-}
 
 /** Build and solve one table. */
 function analyse(rows) {
@@ -86,42 +66,7 @@ function analyse(rows) {
     const size = nn + branches.length;
     if (size === 0 || size > 200) return { ok: false, why: 'no unknowns' };
 
-    const A = Array.from({ length: size }, () => new Array(size).fill(0));
-    const rhs = new Array(size).fill(0);
-    const at = n => (N.isGround(n) ? -1 : idx.get(n));
-    const G = (r, c, v) => { if (r >= 0 && c >= 0) A[r][c] += v; };
-    const col = (r, c, v) => { if (r >= 0) A[r][c] += v; };
-    const rowS = (r, c, v) => { if (c >= 0) A[r][c] += v; };
-
-    let bi = 0;
-    for (const q of parts) {
-        const a = at(q.n[0]), b = at(q.n[1]);
-        if (q.type === 'R') {
-            const g = 1 / q.v;
-            G(a, a, g); G(b, b, g); G(a, b, -g); G(b, a, -g);
-        } else if (q.type === 'I') {
-            // "from A to B": the source pushes current out at B and takes it at A.
-            if (b >= 0) rhs[b] += q.v;
-            if (a >= 0) rhs[a] -= q.v;
-        } else if (q.type === 'V' || q.type === 'short') {
-            const k = nn + bi++;
-            col(a, k, 1); col(b, k, -1);
-            rowS(k, a, 1); rowS(k, b, -1);
-            rhs[k] = q.type === 'V' ? q.v : 0;
-        } else if (q.type === 'E') {
-            const k = nn + bi++;
-            col(a, k, 1); col(b, k, -1);
-            rowS(k, a, 1); rowS(k, b, -1);
-            rowS(k, at(q.n[2]), -q.v); rowS(k, at(q.n[3]), q.v);
-        } else if (q.type === 'OA') {
-            // Nullor: output carries a free current, inputs are forced equal.
-            const k = nn + bi++;
-            col(at(q.n[2]), k, 1);
-            rowS(k, at(q.n[0]), 1); rowS(k, at(q.n[1]), -1);
-        }
-    }
-
-    const x = solve(A, rhs);
+    const x = nodal(parts, nn, n => (N.isGround(n) ? -1 : idx.get(n)));
     if (!x) return { ok: false, why: 'singular - no unique operating point (an amplifier with no feedback, or a floating section)' };
     if (x.some(v => !isFinite(v))) return { ok: false, why: 'no finite solution' };
 

@@ -2446,6 +2446,14 @@ const ComponentModels = (() => {
             ['line', -8.5, 8.5, 8.5, -8.5],
             ['line', 12, 0, 25, 0]
         ],
+        // pressed: true draws the lamp lit.
+        pressedOps: [
+            ['line', -25, 0, -12, 0],
+            ['circle', 0, 0, 12, { fill: '#8a6414' }],
+            ['line', -8.5, -8.5, 8.5, 8.5],
+            ['line', -8.5, 8.5, 8.5, -8.5],
+            ['line', 12, 0, 25, 0]
+        ],
         params: [
             { key: 'V', label: 'Rated voltage', unit: 'V', typ: '12' },
             { key: 'P', label: 'Power', unit: 'W', typ: '5' }
@@ -3497,10 +3505,11 @@ const ComponentModels = (() => {
         }
 
         // Wires first, so symbol bodies paint over any stub that runs under them.
-        for (const pts of wires) {
+        // wireColors: a color for single wires, in the order of the wires.
+        for (const [i, pts] of wires.entries()) {
             if (!pts || pts.length < 2) continue;
             const d = pts.map((p, i) => `${i ? 'L' : 'M'} ${n(p[0])} ${n(p[1])}`).join(' ');
-            body.push(`<path d="${d}" fill="none" stroke="${wireColor}" ` +
+            body.push(`<path d="${d}" fill="none" stroke="${(s.wireColors || [])[i] || wireColor}" ` +
                       `stroke-width="${STROKE}" stroke-linecap="round" ` +
                       `stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`);
         }
@@ -3547,9 +3556,9 @@ const ComponentModels = (() => {
         }
 
         // Arrows: the direction of a current, drawn on the wire it flows in.
-        // dir is the way the arrow points: 'N', 'S', 'E' or 'W'.
+        // dir is the way the arrow points: 'N', 'S', 'E' or 'W'. size: 2 draws it twice as large.
         for (const a of (s.arrows || [])) {
-            const [ux, uy] = { E: [1, 0], W: [-1, 0], N: [0, -1], S: [0, 1] }[a.dir];
+            const [ux, uy] = { E: [1, 0], W: [-1, 0], N: [0, -1], S: [0, 1] }[a.dir].map(v => v * (a.size || 1));
             const pts = [[a.x + ux * 6, a.y + uy * 6], [a.x - ux * 6 - uy * 5, a.y - uy * 6 + ux * 5], [a.x - ux * 6 + uy * 5, a.y - uy * 6 - ux * 5]];
             body.push(`<polygon points="${polyPoints(pts)}" fill="${COLORS.signal}" stroke="none"/>`);
         }
