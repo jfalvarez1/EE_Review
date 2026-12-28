@@ -568,6 +568,123 @@ for (const id of Object.keys(careerLists)) {
     }
 }
 
+// The comparison of grid careers shows five teams in the order of one project. It once showed two of them.
+const gridTeams = ['dist', 't2', 'sub', 'line', 't1'];
+// The names that utilities use for these teams lead to the right career path.
+const teamWords = {
+    dist: ['distribution planning'],
+    t1: ['protection and control', 'protection and controls', 'protection and control engineering', 'protection and controls engineering', 'P&C engineering', 'PCE'],
+    t2: ['transmission planning'],
+    sub: ['station engineering', 'substation engineering'],
+    line: ['transmission line engineering', 'transmission line design', 'line design']
+};
+{
+    const link = (act, text) => '[' + act + ']' + text;
+    const page = {title: t => '<h1>' + t + '</h1>', foot: (a, b) => a + b, go: link, btn: link, ico: () => '', GridArt: require('../assets/grid-art.js')};
+    vm.runInNewContext(source.match(/const gridTeams=\[[\s\S]*?\nfunction gridCompare\(\)\{[\s\S]*?\nconst firstJob=\{[\s\S]*?\n\};/)[0].replace('const firstJob=', 'var firstJob='), page);
+    const view = page.gridCompare(), items = view.match(/<li data-group="[a-z0-9]+"><h2>[\s\S]*?<\/li>/g) || [];
+    const paragraphs = html => [...html.matchAll(/<p(?: [^>]*)?>(.*?)<\/p>/g)].map(m => m[1]);
+    assert.deepEqual(items.map(item => (item.match(/\[open-([a-z0-9]+)\]/) || [])[1]), gridTeams, 'The comparison of grid careers needs its five teams in order, each with a link to its path');
+    // Each team hands its work to somebody, and the page says to whom.
+    const receivers = {dist: ['transmission planning'], t2: ['the three design teams'], sub: ['the line team', 'protection and control', 'the construction contractor'], line: ['the construction contractor', 'protection and control'], t1: ['the test crew']};
+    const names = items.map(item => item.match(/<h2>(.*?)<\/h2>/)[1]);
+    for (const [i, item] of items.entries()) {
+        const id = gridTeams[i], [question] = paragraphs(item), rows = [...item.matchAll(/<dt>(.*?)<\/dt><dd>(.*?)<\/dd>/g)].map(m => [m[1], paragraphs(m[2])]);
+        assert(careerLists[id], 'The comparison links to a career path that does not exist: ' + id);
+        assert(item.startsWith('<li data-group="' + id + '">'), id + ' has no place that its line below the drawing can jump to');
+        assert.deepEqual(rows.map(row => row[0]), ['In this project', 'Passes on'], id + ' needs its part of the project and what it passes on');
+        assert(rows.every(row => row[1].length && row[1].every(text => text.length > 40)), id + ' has a row without a text');
+        assert(question.endsWith('?') && question.length > 40, id + ' has no question in the comparison');
+        assert.deepEqual(rows[1][1].map(text => (text.match(/^To ([^:]+): /) || [])[1]), receivers[id], id + ' does not say who gets its work');
+        assert((page.firstJob[id] || '').split(/\s+/).length <= 100 && /posting|posted/.test(page.firstJob[id]) && !/[;–—]/.test(page.firstJob[id]), id + ' needs a short text on the first job that names a posting');
+        // Each text names its employer and says for whom the job is, because not every posting is for beginners.
+        assert(/Entergy|National Grid|American Electric Power/.test(page.firstJob[id]) && /open to beginners|New engineers|not for beginners/.test(page.firstJob[id]), id + ' does not say whose posting it is, or for whom');
+    }
+    // The drawing: five numbers for five teams, one line below it for each, and the values of the text.
+    {
+        const lines = [...view.match(/<ol class="grid-lines">(.*?)<\/ol>/)[1].matchAll(/<li>\[jump-([a-z0-9]+)\](.*?)<\/li>/g)];
+        assert.deepEqual(lines.map(m => m[1]), gridTeams, 'The lines below the drawing do not lead to the five teams');
+        lines.forEach((m, i) => assert(m[2].startsWith(names[i] + ' '), 'Line ' + (i + 1) + ' below the drawing does not begin with ' + names[i]));
+        const map = page.gridMap(), marked = name => [...map.matchAll(new RegExp('data-mark="' + name + '"[^>]*>([^<]*)', 'g'))].map(m => m[1]);
+        assert(view.includes(map), 'The comparison does not show its drawing');
+        assert.deepEqual(marked('team').sort(), ['1', '2', '3', '4', '5', '5'], 'The drawing does not number the five teams');
+        assert.equal(marked('breaker').length, 2, 'The new line needs a circuit breaker at each end');
+        const plan = paragraphs(items[0]).join(' '), limit = +plan.match(/carry (\d+) megavolt-amperes/)[1], peak = +plan.match(/town draws (\d+) MVA/)[1], growth = +plan.match(/grows (\d+)% a year/)[1];
+        const after = years => peak * (1 + growth / 100) ** years, [, sum] = plan.match(/After six years it is [^=]*= ([\d.]+) MVA/);
+        assert.equal((+map.match(/>(\d+)% full</)[1]) / 100, peak / limit, 'The drawing and the text give different loads for the old substation');
+        assert(after(5) < limit && after(6) > limit && after(6).toFixed(1) === sum, 'The old substation is full in another year');
+        assert(map.includes('>4 miles<') && items[3].includes('four miles away'), 'The new line has two lengths');
+    }
+    assert(/\(AEP\) uses the letters PCE for its <a [^>]*href="https:\/\/docs\.aep\.com\//.test(items[4]) && items[4].includes('protection and controls engineering'), 'Protection and control needs its other names, and PCE its source');
+    assert(items[2].includes('station engineering') && /In Texas, the Public Utility Commission usually decides[^.]*route/.test(items[3]));
+    // The line of the example is so short that Texas law has an exception for it.
+    {
+        const [, most] = items[3].match(/A line of up to (\w+) miles to a substation like this one can do without this step if every affected landowner agrees in writing and the utility has bought all the land rights/) || [], count = ['zero', 'one', 'two', 'three', 'four', 'five', 'six'];
+        assert(most === 'five' && count.indexOf(items[3].match(/is (\w+) miles away/)[1]) <= 5, 'The exception for short lines in Texas is missing or does not fit the line');
+        assert(/growing town in Texas/.test(view), 'The introduction does not say why Texas rules apply');
+    }
+    // A rule in the text needs its source in the list below.
+    for (const [rule, url] of [['FAC-002', 'fac-002-4.pdf'], ['TPL-001', 'tpl-001-5.1.pdf'], ['only line that feeds them', 'nerc.com/glossary-of-terms'], ['Public Utility Commission', 'UT.37.htm'], ['ERCOT', 'Nodal.docx']])
+        assert(view.includes(rule) && [...view.matchAll(/<li><a [^>]*href="([^"]*)"/g)].some(m => m[1].endsWith(url)), 'The comparison names ' + rule + ' without its source');
+    // The end of the page offers one lesson for each team, and the career path of the team has it too.
+    {
+        const end = view.match(/<p class="grid-choice">(.*?)<\/p>/)[1], links = [...end.matchAll(/<a href="#module-27\/lesson-(\d+)">27\.(\d+)<\/a>/g)];
+        assert.equal(links.length, gridTeams.length, 'The end of the comparison needs one lesson for each team');
+        links.forEach((m, i) => assert(m[1] === m[2] && careerLists[gridTeams[i]].split(' ').includes('27.' + m[1]), 'Lesson 27.' + m[2] + ' at the end of the comparison is not in the path ' + gridTeams[i]));
+    }
+    assert(/In the United States, reliability standard FAC-002 requires larger distribution utilities/.test(view), 'FAC-002 does not bind every distribution utility');
+    assert.equal(source.split('"How five grid teams share a project"').length - 1, 3, 'The page, the search and the menu need the same name for the comparison');
+    for (const text of paragraphs(view)) assert(text.split(/\s+/).length <= 100, 'A text of the comparison is too long: ' + text.slice(0, 60));
+    assert(!/[;–—]/.test(view.replace(/ (?:href|style)="[^"]*"/g, '')), 'The comparison has unsupported punctuation');
+    assert(view.includes('Where the two planning teams meet'));
+    assert(/\["dist",[^\n]*Work with transmission planning when/.test(source), 'Distribution planning says when it works with transmission');
+    const words = JSON.parse(source.match(/const alias=(\{.*?\});/)[1]);
+    // The answers of the two questions, worked out again.
+    {
+        const has = (id, i, ...parts) => parts.forEach(part => assert(careerCases[id][i].includes(part), id + ' question, part ' + i + ': ' + part + ' is missing'));
+        const [span, sag, hold, clear] = [500, 10, 55, 23], long = sag * (2 * span / span) ** 2;
+        has('line', 1, span + ' ft apart', 'sag is ' + sag + ' ft', hold + ' ft above', 'at least ' + clear + ' ft');
+        has('line', 2, 2 * span / 1000 + ',000 ft long', '4 × 10 = ' + long + ' ft', '55 − 40 = ' + (hold - long) + ' ft', clear - (hold - long) + ' ft too low', 'treats one span as a whole line');
+        has('line', 4, 'Yes, ', '55 − 23 = ' + (hold - clear) + ' ft', '40 / 32 = ' + long / (hold - clear) + ' times', (span / 2 + span) / span + ' times as much wire');
+        // A ring with breakers between the lines 1-2, 2-3, 3-4 and 4-1. Lines that are joined by closed breakers stay connected.
+        const joined = (open, fault) => { const next = {1: [2, 4], 2: [1, 3], 3: [2, 4], 4: [3, 1]}, closed = (a, b) => ![a, b].includes(fault) && !open.includes([a, b].sort().join('')); return [1, 2, 3, 4].filter(line => line !== fault && next[line].some(other => closed(line, other))).sort(); };
+        assert.deepEqual([joined([], 1), joined(['12'], 1), joined(['12'], 3)], [[2, 3, 4], [2, 3, 4], [1, 4]]);
+        has('sub', 4, 'A fault on line 1 leaves lines 2, 3 and 4 connected', 'A fault on line 3 opens the breakers on both sides', 'Only lines 4 and 1 stay connected');
+    }
+    // The lab of the line path: one setting solves it, and its example gives the same sag as the formula.
+    {
+        const lab = vm.runInNewContext('({' + source.match(/^ sag:\[.*\],$/m)[0] + '})').sag, [, xmin, xmax, xstep, xstart] = lab[9], [, ymin, ymax, ystep, ystart] = lab[10], solved = [];
+        const real = (x, y) => 1.094 * x * x / (8 * y);
+        for (let x = xmin; x <= xmax; x += xstep) for (let y = ymin; y <= ymax; y += ystep) {
+            const [value, limit, top, unit, , ok, note] = lab[11](x, y);
+            assert(Math.abs(value - real(x, y)) <= .0501 && value < top && unit === 'ft' && limit === 55 - 23 && note === 'Height above the ground = ' + (55 - value).toFixed(1) + ' ft.', 'The sag lab is wrong at ' + x + ' ft and ' + y + ' lb');
+            if (ok) solved.push([x, y]);
+        }
+        assert.equal(solved.length, 1); const [[x, y]] = solved;
+        assert(x === 1000 && real(x, y) <= 32 && real(x, y - ystep) > 32, 'The sag lab accepts another tension than the lowest one');
+        assert(xstart === 500 && lab[4].includes('= ' + real(xstart, ystart).toFixed(1) + ' ft') && lab[4].includes('it is ' + real(1000, ystart).toFixed(1) + ' ft') && lab[6][lab[7]] === 'Four times as large');
+        assert(/^ \["line","Transmission line engineering","utility","sag",/m.test(source), 'The line path has a lab of another team');
+        assert(lab[3].includes('<a href="#module-27/lesson-16">Lesson 27.16</a>'), 'The sag lab does not link to its lesson');
+        // The drawing has one scale for all settings, and the wire hangs as low as its number says.
+        const draw = vm.runInNewContext('(' + source.match(/function sagWire\([\s\S]*?\n\}/)[0] + ')', {GridArt: require('../assets/grid-art.js')}), first = lab[11](xstart, ystart)[0];
+        const curve = (svg, name) => svg.match(new RegExp('<path d="M ([\\d.]+) ([\\d.]+) Q ([\\d.]+) ([\\d.]+) ([\\d.]+) ([\\d.]+)"[^>]*stroke="([^"]*)"[^>]*data-mark="' + name + '"')).slice(1), level = (svg, name) => +svg.match(new RegExp('<line [^>]*y1="([\\d.]+)"[^>]*data-mark="' + name + '"'))[1];
+        const fixed = new Set();
+        for (let x = xmin; x <= xmax; x += xstep) for (let y = ymin; y <= ymax; y += ystep) {
+            const [value] = lab[11](x, y), svg = draw(x, value, xstart, first), [x1, y1, , cy, x2, y2, color] = curve(svg, 'wire').map((v, i) => i < 6 ? +v : v);
+            const earth = level(svg, 'ground'), foot = (earth - level(svg, 'limit')) / 23, high = (earth - (y1 + 2 * cy + y2) / 4) / foot, at = ' at ' + x + ' ft and ' + y + ' lb';
+            assert(Math.abs(high - (55 - value)) < .02 && y1 === y2 && Math.abs((earth - y1) / foot - 55) < .01, 'The drawn wire of the sag lab has another height than its number' + at);
+            assert(svg.includes('>sag ' + value.toFixed(1) + ' ft<') && svg.includes('>span ' + x.toLocaleString('en-US') + ' ft<') && svg.includes((55 - value).toFixed(1) + ' ft above the ground'), 'The labels of the sag drawing do not fit' + at);
+            assert.equal(color === '#fb7185', value > 32, 'The wire has the wrong color' + at);
+            fixed.add([((x2 - x1) / x).toFixed(4), foot, earth, svg.match(/viewBox="[^"]*"/)[0], curve(svg, 'start').join(' ')].join(' | '));
+        }
+        assert.equal(fixed.size, 1, 'The scales or the starting wire of the sag drawing change with the sliders');
+        const [a, b, , d, e] = curve(draw(xstart, first, xstart, first), 'wire'), s = curve(draw(1000, 40, xstart, first), 'start');
+        assert.deepEqual([s[0], s[1], s[3], s[4]], [a, b, d, e], 'The starting wire is not the wire of the initial settings');
+    }
+    for (const [id, names] of Object.entries(teamWords)) for (const name of names)
+        assert.equal(words[name.toLowerCase().replace('&', ' and ')], 'open-' + id, 'The search for ' + name + ' does not lead to its career path');
+}
+
 // Opening a lesson clears the old timers of the page, and with them the one that waitForFunction uses.
 // So this test asks the page again and again from the outside.
 function waitOutside(page) {
@@ -951,6 +1068,57 @@ async function checkHome(live) {
                 const first = p.locator('#eed-results > button').first();
                 assert((await first.innerText()).startsWith(name), name + ' is not the first result');
                 await first.click(); await at(hash);
+            }
+            // Each team of the comparison opens its career path, and the paths lead back to the comparison.
+            await open('#study/compare');
+            const teams = p.locator('.grid-teams > li');
+            assert.equal(await teams.count(), gridTeams.length);
+            assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.grid-map svg, .grid-lines button, .grid-teams, .grid-teams dd, .grid-teams button')].filter(e => e.scrollWidth > e.clientWidth + 2 || e.getBoundingClientRect().right > innerWidth).map(e => e.textContent.slice(0, 40))), [], 'A text of the comparison is too wide at ' + width + ' px');
+            for (const [i, id] of gridTeams.entries()) {
+                await open('#study/compare');
+                await teams.nth(i).locator('button').click(); await at('#study/role/' + id);
+                assert.equal(await p.locator('.path-lessons a.chapter-link').count(), 6, id + ' shows no lessons');
+                assert(await p.locator('.path-section h3').filter({hasText: 'What job postings list'}).isVisible(), id + ' does not say what job postings list');
+                // Back goes to the paths of power systems. It once went to the first group of the list, silicon engineering.
+                await p.locator('.efoot .eback').click(); await at('#study/family/grid');
+                await open('#study/role/' + id);
+                await p.locator('[data-action="compare"]').click(); await at('#study/compare');
+                // A name below the drawing jumps to its team, and the address stays the same.
+                const before = await p.evaluate(() => { document.querySelector('.grid-lines').scrollIntoView({block: 'center'}); return scrollY; });
+                await p.locator('.grid-lines button').nth(i).click();
+                const jumped = await p.evaluate(() => { const e = document.activeElement, y = e.getBoundingClientRect().top; return [location.hash, e.tagName, e.parentElement.dataset.group, y >= 0 && y < innerHeight]; });
+                assert.deepEqual(jumped, ['#study/compare', 'H2', id, true], 'Line ' + (i + 1) + ' below the drawing does not jump to ' + id);
+                // Back returns to the drawing first, and then to the page before.
+                await p.goBack();
+                await p.waitForFunction(y => location.hash === '#study/compare' && Math.abs(scrollY - y) < 5, before, {timeout: 5000}).catch(() => { throw new Error('Back after a jump to ' + id + ' does not return to the drawing at ' + width + ' px'); });
+                await p.goBack(); await at('#study/role/' + id);
+                // The cases below the interview question say which team they come from.
+                await open('#study/prep/' + id);
+                const own = ['t1', 't2'].includes(id), note = await p.locator('#interview26 > p').innerText();
+                assert.equal(/The list opens with .*, the closest topic for this path\./.test(note), !own, id + ' does not say where its cases come from');
+            }
+            // The lab of the line path belongs to this path and can be solved.
+            await open('#study/role/line');
+            await p.locator('.module-link').click(); await at('#study/sample/sag');
+            await p.locator('[data-action="predict-1"]').click();
+            // The drawn height at both ends of the sliders, measured on the page. The frame of the drawing stays the same.
+            {
+                const drawn = async (x, y) => { for (const [knob, value] of [['x', x], ['y', y]]) await p.locator('[data-knob="' + knob + '"]').fill(String(value)); return p.evaluate(() => { const svg = document.querySelector('.sag-view svg'), wire = svg.querySelector('[data-mark="wire"]'), box = svg.getBoundingClientRect(), k = wire.getScreenCTM().d, level = name => svg.querySelector('[data-mark="' + name + '"]').getBBox().y * k; return {foot: (level('ground') - level('limit')) / 23, sag: wire.getBBox().height * k, start: svg.querySelector('[data-mark="start"]').getBBox().height * k, frame: [box.width, box.height].map(Math.round).join(), small: Math.min(...[...svg.querySelectorAll('text')].map(t => parseFloat(getComputedStyle(t).fontSize) * k)), names: document.querySelectorAll('.sag-view .bus-key span').length}; }); };
+                const all = []; for (const [x, y] of [[400, 6000], [500, 3400], [1000, 6000], [1000, 3000]]) all.push([1.094 * x * x / (8 * y), await drawn(x, y)]);
+                // One foot on the screen is a part of the distance between the ground and the line at 23 ft.
+                const [, one] = all[1];
+                for (const [sag, seen] of all) assert(seen.foot > 1 && Math.abs(seen.sag / seen.foot - sag) < .1 && Math.abs(seen.start - one.sag) < .01 && seen.frame === one.frame && seen.small >= 9 && seen.names === 3, 'The drawn wire of the sag lab is wrong for ' + sag.toFixed(1) + ' ft at ' + width + ' px: ' + JSON.stringify(seen));
+            }
+            for (const [knob, value] of [['x', '1000'], ['y', '4300']]) await p.locator('[data-knob="' + knob + '"]').fill(value);
+            await p.locator('.defend [data-action="reason-1"]').click();
+            assert((await p.locator('.defend .lab-note').innerText()).includes('A cold wire is shorter'), 'The hint of the sag lab says nothing on the cold wire');
+            await p.locator('.defend [data-action="reason-0"]').click();
+            await p.locator('.defend .lab-note.success').waitFor();
+            assert((await p.locator('.read-result').innerText()).includes('31.8'), 'The sag lab shows another result');
+            for (const [id, names] of Object.entries(teamWords)) for (const name of names) {
+                await open('#study/search'); await p.locator('.efind input').fill(name);
+                assert.equal(await p.locator('#eed-results > button').first().getAttribute('data-action'), 'open-' + id, 'The search for ' + name + ' starts with another entry');
+                if (id === 'dist') assert.equal(await p.locator('#eed-results > button').nth(1).getAttribute('data-action'), 'compare', 'The comparison is not the second result for ' + name);
             }
             // A plural finds at least the lessons that the singular finds. The first results are topics and lessons.
             for (const [one, many, topic] of [['mosfet', 'MOSFETs', 6], ['power supply', 'power supplies', 9], ['battery', 'batteries', 14], ['bus', 'buses'], ['switch', 'switches'], ['loss', 'losses']]) {

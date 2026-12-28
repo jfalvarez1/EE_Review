@@ -11,11 +11,16 @@
 // I3C and SPMI too. On I3C every part of a message has to be in the right mode, open drain or push-pull.
 // The box of a chip has to say the same as the marked digit in its cells. Where noise flips a bit, the box and
 // the cells of the sender show what it has sent, and the wire and the receiver show the other level.
+// USB is read from its two levels. Every sentence of the player is compared with what the wires do in that step.
+// An edge that a sentence names has to stand in the picture of its step, in every player.
 // node tools/test-bus-player.js --browser also moves the player in a real browser at three widths.
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert/strict');
 const read = require('./bus-decoders'), { faults, labels } = require('./test-grid-figures');
 
 const FILE = path.join(__dirname, '../assets/bus-player.js'), SOURCE = fs.readFileSync(FILE, 'utf8').replace(/\r\n/g, '\n');
+// Every player in the lessons, with the settings that its page gives it.
+const LESSONS = path.join(__dirname, '../lessons'), MOUNTS = fs.readdirSync(LESSONS).flatMap(dir => fs.readdirSync(path.join(LESSONS, dir)).flatMap(file => [...fs.readFileSync(path.join(LESSONS, dir, file), 'utf8').matchAll(/BusPlayer\.mount\('([^']+)', (\{.*\})\);/g)].map(m => [dir + '/' + file, new Function('BusPlayer', 'return ' + m[2])])));
+assert(MOUNTS.length >= 10, 'only ' + MOUNTS.length + ' players found in the lessons');
 function load(source) {
     const module = { exports: {} }, sandbox = { module, exports: module.exports, require: name => require(path.join(__dirname, '../assets', name)), console };
     vm.runInNewContext(source, sandbox, { filename: 'bus-player.js' });
@@ -25,7 +30,7 @@ function load(source) {
 const plain = v => JSON.parse(JSON.stringify(v)), same = (a, b, why = 'another result than expected') => assert.deepEqual(plain(a), plain(b), why);
 
 function check(source, { quick = false } = {}) {
-    const { BusModels: M, BusPlayer: P } = load(source), count = { messages: 0, steps: 0, boxes: 0, flipped: 0 };
+    const { BusModels: M, BusPlayer: P } = load(source), count = { messages: 0, steps: 0, boxes: 0, flipped: 0, edges: 0 };
     const wires = tl => Object.fromEntries(tl.wires.map(w => [w.key, plain(M.levels(tl, w.key))]));
     const driver = (tl, wire, t) => plain(M.resolve(tl, wire, t).by);
     const every = quick ? 17 : 1;
@@ -381,6 +386,146 @@ function check(source, { quick = false } = {}) {
         same(spmi({ sid, own: sid, bytes: Array.from({ length: sid + 1 }, (_, i) => i * 17) }).m.data, Array.from({ length: sid + 1 }, (_, i) => i * 17));
     }
 
+    // ----- USB -----
+    /* An answer of the keyboard, or the whole exchange. The decoder sees two rows of levels. */
+    const CODES = { '': 0, A: 4, C: 6, D: 7, E: 8, Q: 20, S: 22, W: 26, X: 27, Z: 29, F6: 63 };          // HID Usage Tables 1.7, page 90
+    const FIRST = ['left Ctrl', 'left Shift', 'left Alt', 'left GUI', 'right Ctrl', 'right Shift', 'right Alt', 'right GUI'];
+    function usb(o) {
+        const tl = P.build('usb', Object.assign({}, P.DEFAULTS.usb, { key: '' }, o)), name = 'USB ' + JSON.stringify(o), w = sound(tl, name), packets = read.usb(w, 4), answer = packets.find(p => p.start > 0 && /DATA/.test(p.name));
+        same(packets.map(p => [p.name, p.sync, p.fits, p.good, p.errors, p.low, p.after]), (o.whole ? ['IN', o.name || 'DATA1', 'ACK'] : [o.name || 'DATA1']).map(k => [k, '00000001', true, true, [], 2, 'J']), name);
+        same(answer.data, o.report || [o.shift ? 2 : 0, 0, CODES[o.key || ''], 0, 0, 0, 0, 0], name);
+        same([tl.result.bytes, tl.result.added], [answer.data, answer.extra.length], name + ': the page names other bytes');
+        // The marks under the wires: every bit that the receiver reads, and the extra zeros where it removes them.
+        const marks = packets.flatMap(p => Array.from({ length: p.bits.length + p.extra.length }, (_, i) => p.start + 4 * i + 2)), extra = packets.flatMap(p => p.extra.map(i => p.start + 4 * i + 2));
+        same(tl.marks.map(m => m.t), marks, name + ': marks at other places than the bits');
+        same(tl.marks.filter(m => m.stuff).map(m => m.t), extra, name + ': the marked zeros are not the ones that a receiver removes');
+        same(tl.marks.filter(m => !m.stuff).map(m => Number(m.text)), packets.flatMap(p => p.bits), name + ': other digits than on the wires');
+        // Between two packets nobody drives, for at least 2 and at most 7.5 bit times after the end of the packet (7.1.18.1).
+        packets.forEach((p, i) => {
+            const next = packets[i + 1], who = p.name.startsWith('DATA') ? 'tgt' : 'ctl';
+            for (let t = p.start; t < p.end + 4; t++) for (const wire of ['D+', 'D−']) same(driver(tl, wire, t), [who], name + ': the wrong side drives ' + wire + ' at ' + t);
+            for (let t = p.end + 4; t < (next ? next.start : tl.ticks); t++) for (const wire of ['D+', 'D−']) same(driver(tl, wire, t), [], name + ': somebody drives ' + wire + ' in the pause');
+            if (next) assert((next.start - p.end) / 4 >= 2 && (next.start - p.end) / 4 <= 7.5, name + ': a pause of ' + (next.start - p.end) / 4 + ' bit times');
+        });
+        return { tl, packets, answer, w };
+    }
+    /* What the page says about a step has to fit what the wires do from the end of the step before to the end of this one. */
+    function told(o) {
+        const { tl, packets, answer, w } = usb(o), name = 'USB ' + JSON.stringify(o), COUNT = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'], all = tl.steps.map((s, i) => P.sentence(tl, i));
+        // Every bit with its place: the packet, the byte of the report from 1 to 8, and the value of the bit in it.
+        const bits = packets.flatMap(p => { let n = -1; return Array.from({ length: p.bits.length + p.extra.length }, (_, i) => { const stuff = p.extra.includes(i); if (!stuff) n++; return { t: p.start + 4 * i + 2, p, stuff, v: stuff ? 0 : p.bits[n], n, byte: p === answer && !stuff && n >= 16 && n < 80 ? (n - 16 >> 3) + 1 : 0, at: n % 8 }; }); });
+        const list = s => s.split(/, | and /).filter(Boolean), pair = t => [w['D+'][t], w['D−'][t]].join(), swap = t => pair(t) !== pair(t - 4);
+        tl.steps.forEach((s, i) => {
+            const say = all[i], here = bits.filter(b => b.t <= s.t && (i === 0 || b.t > tl.steps[i - 1].t)), where = `${name}, step ${i + 1}: ${say}`, last = here[here.length - 1], left = P.frame(tl, i, 1).left;
+            if (last && !o.whole) {
+                assert.equal(left.includes('>no swap, so the bit is 1<'), !swap(last.t), 'the picture at ' + where);
+                assert.equal(left.includes('>a swap, so the bit is 0<'), swap(last.t) && !last.stuff, 'the picture at ' + where);
+                assert.equal(left.includes('>a swap, but this 0 is extra<'), last.stuff, 'the picture at ' + where);
+            }
+            const zeros = /^(One|Two|Three|Four|Five|Six|Seven|Eight) swaps?, so (\w+) (?:zeros|0)\./.exec(say), ones = /^The levels stay as they are(?: for (\w+) bit times)?, so (?:(\w+) ones come in|this bit is 1)\./.exec(say);
+            if (zeros) { assert.equal(COUNT.indexOf(zeros[1].toLowerCase()), here.length, where); assert.equal(zeros[2], COUNT[here.length], where); assert(here.every(b => swap(b.t) && b.v === 0), where); }
+            if (ones) { assert.equal(ones[1] ? COUNT.indexOf(ones[1]) : 1, here.length, where); assert.equal(ones[1], ones[2], where); assert(here.every(b => !swap(b.t) && b.v === 1), where); }
+            assert.equal(!!(zeros || ones), !o.whole && here.length > 0 && here.every(b => !b.stuff && b.byte && (b.byte !== 2 || answer.data[1])) && !/ free /.test(say), 'the rule is missing at ' + where);
+            const worth = /(?:They add|It adds) ([\d, and]+) to the byte\./.exec(say), not = /The bits? worth ([\d, and]+) adds? nothing\./.exec(say);
+            for (const [m, v] of [[worth, 1], [not, 0]]) if (m) same(list(m[1]).map(Number), here.map(b => { assert.equal(b.v, v, where); return 2 ** b.at; }), where);
+            // The keys of the first byte. In the whole exchange, the sentence names those that are pressed.
+            const down = /([\w ,]+) (?:is|are) pressed\./.exec(say), up = /([\w ,]+) (?:is|are) not pressed\./.exec(say), lower = s2 => list(s2.trim()).map(k => k[0].toLowerCase() + k.slice(1));
+            if (up) same(lower(up[1]), here.map(b => { assert(b.byte === 1 && b.v === 0, where); return FIRST[b.at]; }), where);
+            else if (down && !/^ ?(None|No)/.test(down[1])) same(lower(down[1]), here.filter(b => b.byte === 1 && b.v).map(b => FIRST[b.at]), where);
+            else if (down) assert(here.every(b => b.byte === 1 && !b.v), where);
+            const value = /byte is(?: not used, so it is)? ([0-9A-F]{2})\b(?:, the code of (\w+))?/.exec(say);
+            if (value) { const v = answer.data[last.byte - 1]; assert.equal(parseInt(value[1], 16), v, where); if (value[2]) assert.equal(CODES[value[2]], v, where); }
+            else assert(!(!o.whole && last && last.byte && last.at === 7 && answer.data[last.byte - 1]), 'the value of a finished byte is missing at ' + where);
+            // In the exchange, a step ends at a bit or at the end mark. Its boxes show the bits of the part that came last.
+            if (o.whole && last) {
+                const shown = [...left.matchAll(/<text x="[\d.]+" y="85"[^>]*>([01])</g)].map(m => m[1]).join(''), sent = bits.filter(b => b.p === last.p && !b.stuff && b.t <= last.t).map(b => b.v).join('');
+                assert([4, 5, 7, 8, 16].includes(shown.length) && sent.endsWith(shown) && !left.includes('>no bits<'), `the boxes hold "${shown}" at ${where}`);
+            }
+            const free = /^Places? (\d)(?: and (\d))? (?:is|are) free/.exec(say);
+            if (free) same([...new Set(here.map(b => { assert.equal(b.v, 0, where); return b.byte - 2; }))], free.slice(1).filter(Boolean).map(Number), where);
+            const code = /The next four bits are ([01]{4})\. This is the name (\w+)\.|The opposites of these four bits follow, ([01]{4})\./.exec(say);
+            if (code) { assert.equal(code[1] || code[3], here.map(b => b.v).join(''), where); if (code[2]) assert.equal(code[2], answer.name, where); }
+            const named = /the name (IN|DATA[01]|ACK)\b/.exec(say);
+            if (named && last) assert.equal(named[1], last.p.name, where);
+            if (/extra 0/.test(say)) assert(here.length === 1 && last.stuff, where);
+            else if (!o.whole) assert(!here.some(b => b.stuff), 'an extra 0 without a word at ' + where);
+        });
+        // Two keys may share a sentence, but the settings of the page allow one.
+        const once = o.report ? [] : all.filter((_, i) => tl.steps[i].kind !== 'stuff');
+        assert.equal(new Set(once).size, once.length, 'a sentence comes twice in ' + name);
+        return { tl, packets, answer };
+    }
+    for (const key of Object.keys(CODES)) for (const shift of [false, true]) for (const name of ['DATA0', 'DATA1']) for (const whole of quick ? [false] : [false, true]) told({ key, shift, name, whole });
+    if (quick) told({ key: 'E', whole: true });
+    // Other reports: any keys of the first byte, any codes in the six places.
+    for (let n = 0; n < 256; n += quick ? 51 : 1) told({ report: [n, 0, 255 - n, n * 7 & 255, n & 1 ? 0xFF : 0, 0, n * 31 & 255, 0], name: n % 2 ? 'DATA0' : 'DATA1' });
+    for (let address = 1; address < 128; address += quick ? 9 : 1) for (let endpoint = 0; endpoint < 16; endpoint += quick ? 5 : 1) {
+        const { packets: [q] } = usb({ whole: true, address, endpoint, key: 'E' });
+        same([q.address, q.endpoint, q.length], [address, endpoint, 16], 'the question for ' + address + ', ' + endpoint);
+    }
+    // The bytes of the names as they stand in the specification, Table 8-1: 1001, 1011 and 0010, each with its opposite.
+    {
+        const { packets, answer, tl } = usb({ key: 'E', shift: true, whole: true }), long = packets.map(p => p.bits.length + p.extra.length + 3);
+        same(packets.map(p => p.byte), [0x69, 0x4B, 0xD2]);
+        same(long, [35, 100, 19], 'bit times of the three packets');
+        assert.equal(answer.bits.length + 3, 99, 'bit times of the answer without the extra 0');
+        long.forEach(n => assert(P.frame(tl, 0, 1).left.includes('>' + n + '<'), n + ' bit times are missing in the picture'));
+        // The limit runs from the moment when D− goes high (7.1.18.1), and one bit time of it is already in the message.
+        assert(tl.steps.some((s, i) => P.sentence(tl, i).includes(`begin its answer within ${7.5 - 1} bit times`)), 'the limit for the answer');
+        assert.equal(usb({ key: 'F6' }).answer.extra[0], 16 + 16 + 6, 'the extra 0 of F6 stands after its sixth one');
+    }
+
+    // ----- Named edges -----
+    // A window that begins exactly at an edge draws two flat lines, and a reader looks for the edge that the sentence names.
+    // Each line: the words, and the edges that they name as [wire, level after it, 'last' up to this step or 'next']. '*' stands for any wire or level.
+    const EDGES = [
+        [/(until |when )?\b(SCK|SCL|SWCLK|SCLK|TCK|CLK|LATCH) (rises|falls|rose)\b/gi, m => [[m[2], m[3] === 'falls' ? 0 : 1, m[1] ? 'next' : 'last']]],
+        [/(?<!not )\braises (LATCH)\b/g, m => [[m[1], 1, 'last']]],
+        [/\b(CS|SDATA) goes (low|high)\b/g, m => [[m[1], m[2] === 'low' ? 0 : 1, 'last']]],
+        [/\bfirst edge of (SCK)\b/g, m => [[m[1], '*', 'next']]],
+        [/\bThe line falls\b/g, () => [['TX', 0, 'last']]],
+        [/\bwaits for it to fall\b/g, () => [['TX', 0, 'next']]],
+        [/\bpulls? SDA low (?:at the same time )?while SCL is high\b/g, () => [['SDA', 0, 'last']]],
+        [/\blets? go of SDA while SCL is high\b/g, () => [['SDA', 1, 'last']]],
+        [/\bdrives SDA high and then low\b/g, () => [['SDA', 1, 'last'], ['SDA', 0, 'last']]],
+        [/\bsets D− high\b/g, () => [['D−', 1, 'last']]],
+        [/\b[Bb]oth wires (?:are|go) low\b/g, () => [['*', 0, 'last']]]
+    ], SWAPS = [[/\b(One|Two|Three|Four|Five|Six|Seven|Eight) (?:more )?swaps?\b/, m => m[1]], [/\blevels swap (eight) times\b/, m => m[1]], [/\blevels swap[,.]/, () => 'one'], [/\bevery bit is a swap\b/, () => 'all']], NUMBER = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
+    function seen(tl, i, f, where) {
+        const s = tl.steps[i], page = tl.pages[s.page], before = i ? tl.steps[i - 1].t : -1, levels = Object.fromEntries(tl.wires.map(w => [w.key, plain(M.levels(tl, w.key))])), changes = key => levels[key].flatMap((l, t) => t && l !== levels[key][t - 1] ? [[key, t, l]] : []);
+        const want = [], find = (key, level, which) => {
+            const list = (key === '*' ? Object.keys(levels) : [key]).flatMap(changes).filter(([, t, l]) => (level === '*' || l === level) && (which === 'next' ? t > s.t : t > before && t <= s.t)).sort((a, b) => a[1] - b[1]);
+            assert(list.length, `${where}: "${f.sentence}" names an edge of ${key} that does not happen`);
+            want.push(which === 'next' ? list[0] : list[list.length - 1]);
+        };
+        for (const [words, edges] of EDGES) for (const m of f.sentence.matchAll(words)) edges(m).forEach(e => find(...e));
+        for (const [words, number] of SWAPS) {
+            const m = words.exec(f.sentence); if (!m) continue;
+            for (const key of ['D+', 'D−']) {
+                const list = changes(key).filter(([, t]) => t > before && t <= s.t), n = number(m).toLowerCase();
+                assert(n === 'all' ? list.length >= 8 : list.length === NUMBER.indexOf(n), `${where}: "${f.sentence}" and ${list.length} swaps of ${key}`);
+                want.push(...list);
+            }
+            break;
+        }
+        assert(want.length || !/\b(rises|rising|rose|falls?|fell|swaps?|raises|edges?|goes (?:low|high))\b/.test(f.sentence), `${where}: this test cannot read which edge "${f.sentence}" names`);
+        if (!want.length) return;
+        // The upright pieces of the drawn lines, and the rows of the wires by their names.
+        const upright = [...f.right.matchAll(/<line x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)" y2="([\d.]+)"/g)].map(m => m.slice(1, 5).map(Number)).filter(([a, b, c, d]) => a === c && Math.abs(b - d) >= 11), names = [...f.right.matchAll(/<text x="40" y="([\d.]+)"[^>]*>([^<]+)</g)];
+        for (const [key, t] of want) {
+            const x = 46 + (t - page.t0) * 270 / (page.t1 - page.t0), y = Number(names.find(m => m[2] === key)[1]);
+            assert(upright.some(([a, b, , d]) => Math.abs(a - x) < 0.6 && Math.min(b, d) > y - 17 && Math.max(b, d) < y + 9), `${where}: the edge of ${key} in "${f.sentence}" is not in the picture`);
+            count.edges++;
+        }
+    }
+
+    // ----- The buttons of a page -----
+    // A page lays a preset over the start values of its player. The message must still be the one that the button names.
+    for (const [where, spec] of MOUNTS) {
+        const { protocol, inputs, presets } = spec(P), shown = more => { const tl = P.build(protocol, Object.assign({}, P.DEFAULTS[protocol], more)); return JSON.stringify([tl.result.text, tl.steps.map((_, i) => P.frame(tl, i, 1))]); };
+        for (const name of inputs && presets || []) assert(shown(Object.assign({}, inputs, P.PRESETS[protocol][name])) === shown(P.PRESETS[protocol][name]), `${where}: "${name}" keeps a setting from the start of the player`);
+    }
+
     // ----- Pictures and sentences -----
     const cases = [];
     cases.push(['swd', { register: 'CTRL/STAT', value: 0x70000000 }], ['jtag', { kind: 'bypassed', id: 0x06413041 }]);
@@ -388,7 +533,7 @@ function check(source, { quick = false } = {}) {
     cases.push(['uart', { byte: 0x4B, parity: 'even', follow: true, error: -6 }], ['uart', { byte: 0x4B, error: 6 }], ['spi', { out: [0x9F], back: [0xEF], mode: 1 }], ['spi', { out: [0x9F], back: [0xEF], mode: 2 }], ['spi', { out: [0x9F], back: [0xEF], mode: 3, lsb: true }],
         ['shiftin', { pressed: Array.from(M.BUTTONS) }], ['i2c', { address: 0x48, kind: 'write', pointer: 1, data: 0x60 }], ['i2c', { address: 0x48, kind: 'read2', bytes: [0xE7, 0], stretch: 3 }], ['i2c', { address: 0x77, sensor: 0x77, kind: 'regread', tempC: -39.5 }]);
     // Every setting that a preset leaves on the screen, in pairs. The byte of SPI ends a preset, so the plain exchange covers it.
-    const TRY = { id: [0, 0x7EF], rival: [1, 0x7EE], data: [0, 0xFF], known: [false], count: [1, 3], give: [8, 61], other: [0x10, 0x13, 0x92], sid: [0, 3, 14], place: [0, 0xFF], second: [true], alone: [true], register: ['CTRL/STAT', 'RDBUFF', 'SELECT'], answer: ['WAIT', 'FAULT'], flip: [true], goal: Array.from(M.STATES.slice(1)), chips: [1, 2], byte: [0, 0xFF], error: [-8, 5.5], parity: ['even', 'odd'], follow: [true], mode: [0, 1, 2, 3], lsb: [true], pressed: [[], Array.from(M.BUTTONS)], address: [8, 0x48, 119], tempC: [-40, 125], present: [false], stretch: [1, 3] };
+    const TRY = { id: [0, 0x7EF], rival: [1, 0x7EE], data: [0, 0xFF], known: [false], count: [1, 3], give: [8, 61], other: [0x10, 0x13, 0x92], sid: [0, 3, 14], place: [0, 0xFF], second: [true], alone: [true], register: ['CTRL/STAT', 'RDBUFF', 'SELECT'], answer: ['WAIT', 'FAULT'], flip: [true], goal: Array.from(M.STATES.slice(1)), chips: [1, 2], byte: [0, 0xFF], error: [-8, 5.5], parity: ['even', 'odd'], follow: [true], mode: [0, 1, 2, 3], lsb: [true], pressed: [[], Array.from(M.BUTTONS)], shift: [false, true], key: ['', 'Z', 'F6'], address: [8, 0x48, 119], tempC: [-40, 125], present: [false], stretch: [1, 3] };
     for (const p of Object.keys(P.CONTROLS)) for (const preset of [{}, ...Object.values(P.PRESETS[p])]) {
         const from = Object.assign({}, P.DEFAULTS[p], preset), hidden = plain(P.unused(p, from)), shown = Object.keys(P.CONTROLS[p]).filter(c => !hidden.includes(c) && c !== 'out0' && c !== 'back0');
         assert(shown.every(c => TRY[c]), p + ': a setting without values to try: ' + shown);
@@ -454,6 +599,7 @@ function check(source, { quick = false } = {}) {
             const pieces = (f.right.match(/<rect\b[^>]*data-mark="cursor"[^>]*>/g) || []).map(tag => ['x', 'y', 'width', 'height'].map(k => Number(new RegExp(` ${k}="([-\\d.]+)"`).exec(tag)[1])));
             assert(pieces.reduce((a, p) => a + p[3], 0) > 20, `${where}: the time marker does not reach the wires`);
             for (const [cx, cy, cw, ch] of pieces) assert.deepEqual(plain(labels(f.right).filter(l => cx + cw > l.x1 + 1 && cx < l.x2 - 1 && cy + ch > l.y1 + 1 && cy < l.y2 - 1).map(l => l.s)), [], `${where}: the time marker runs through a label`);
+            seen(tl, i, f, where);
             assert(f.sentence && f.sentence.length <= 220 && !/undefined|NaN|null|[;–—]/.test(f.sentence), `${where}: "${f.sentence}"`);
             assert(!/undefined|NaN/.test(P.frame(tl, i, 0.5).left + P.frame(tl, i, 0.5).right), where + ' while moving');
             heights.add(/viewBox="0 0 320 ([\d.]+)"/.exec(f.right)[1] + '/' + /viewBox="0 0 320 ([\d.]+)"/.exec(f.left)[1]);
@@ -464,6 +610,7 @@ function check(source, { quick = false } = {}) {
         assert.equal(shots.length, tl.pages.length);
         shots.forEach(s => { assert.deepEqual(plain(faults(s)), [], p + ' capture'); assert(!/data-mark="sample"|>(ACK|START|STOP|D0)</.test(s), 'a capture gives the answer away'); });
     }
+    assert(count.edges > (quick ? 4000 : 7500), `only ${count.edges} named edges were looked for`);
     assert(count.boxes > (quick ? 6000 : 12000) && count.flipped > 20, `only ${count.boxes} boxes and ${count.flipped} flipped bits were compared`);
     same(['4B', '0x4b', 'K', '0', 'zz', '123'].map(P.parseByte), [75, 75, 75, 0, null, null]);
     return count;
@@ -674,7 +821,32 @@ if (require.main === module) (async () => {
         ['return [raw >> 4, (raw & 15) << 4];', 'return [(raw & 15) << 4, raw >> 4];', 'swapped temperature bytes'],
         ["page(t - 16, 'The target holds SCL low');", "page(t - 16, 'The target holds SCL low'); tl.pages[tl.pages.length - 1].t1 += 4 * stretch;", 'a page that gets longer with the setting'],
         ["letterOf(tl, r), { size: 10", "letterOf(tl, r), { size: 8", 'letters that are too small for a phone'],
-        ['end = y - 5;', 'end = y + 20;', 'a time marker behind the names'],
+        ["if (run === 6) send(0, { part, n, stuff: true });", "if (run === 7) send(0, { part, n, stuff: true });", 'an extra 0 after seven ones'],
+        ["if (run === 6) send(0, { part, n, stuff: true });", "if (run === 6) send(0, { part, n });", 'an extra 0 without a mark'],
+        ["if (!v) state = state === 'J' ? 'K' : 'J';", "if (v) state = state === 'J' ? 'K' : 'J';", 'a 1 that swaps the levels'],
+        ["lowFirst = (v, n) => range(n).map(i => bit(v, i));", "lowFirst = (v, n) => range(n).map(i => bit(v, n - 1 - i));", 'the highest bit first'],
+        ["return range(n).map(i => bit(end ^ top, n - 1 - i));", "return range(n).map(i => bit(end, n - 1 - i));", 'check bits that are not inverted'],
+        ["return range(n).map(i => bit(end ^ top, n - 1 - i));", "return range(n).map(i => bit(end ^ top, i));", 'check bits with the lowest one first'],
+        ["return flip ? r ^ poly : r; }, top);", "return flip ? r ^ poly : r; }, 0);", 'check bits that start from zeros'],
+        ["['SE0', 'SE0', 'J'].forEach(", "['SE0', 'J', 'J'].forEach(", 'an end mark of one bit time'],
+        ["STATE = { J: [0, 1], K: [1, 0], SE0: [0, 0] }", "STATE = { J: [1, 0], K: [0, 1], SE0: [0, 0] }", 'swapped levels'],
+        ["{ key: 'D+', rest: 0 }, { key: 'D−', rest: 1 }", "{ key: 'D+', rest: 1 }, { key: 'D−', rest: 0 }", 'the resistor on the wrong wire'],
+        ["DATA1: 0x4B,", "DATA1: 0xBB,", 'a name without its opposite'],
+        ["checkBits(where, 5, 0x05)", "checkBits(where, 5, 0x09)", 'a wrong divisor for the question'],
+        ["E: 0x08, Q: 0x14,", "E: 0x14, Q: 0x08,", 'swapped codes of two keys'],
+        ["o.shift ? 2 : 0", "o.shift ? 32 : 0", 'the Shift key of the other hand'],
+        ["FIRST_BYTE = ['left Ctrl', 'left Shift',", "FIRST_BYTE = ['left Shift', 'left Ctrl',", 'swapped names in the first byte'],
+        ["COUNT = ['no', 'one', 'two', 'three', 'four',", "COUNT = ['no', 'one', 'two', 'four', 'three',", 'a wrong number of swaps in a sentence'],
+        ["worth = places.map(i => 2 ** i)", "worth = places.map(i => 2 ** (7 - i))", 'a sentence with the values from the other end'],
+        ["places = s.bytes.map(b => b - 2)", "places = s.bytes.map(b => b - 1)", 'a wrong number of a free place'],
+        ["c.v ? 'no swap, so the bit is 1' : 'a swap, so the bit is 0'", "c.v ? 'a swap, so the bit is 1' : 'no swap, so the bit is 0'", 'a picture with the rule upside down'],
+        ["fill(whole ? 'pause 2' : 'pause');", "", 'a receipt without a pause before it'],
+        ["{ shift: false, key: 'F6' }", "{ key: 'F6' }", 'a button that keeps Shift pressed'],
+        ["if (again) page(t - 4, '', t + 4); else page(t, '');", "page(t, '');", 'a window of I3C that begins at the edge of its START', /the edge of SDA in .* is not in the picture/],
+        ["starts.push(cells.length - 1 + (part ? packet.findIndex(c => c.part === part) : 0));", "starts.push(cells.length + (part ? packet.findIndex(c => c.part === part) : -1));", 'a window of USB that begins at the first swap of its part', /the edge of D. in .* is not in the picture/],
+        ["'SCK falls for the last time.", "'SCK rises for the last time.", 'a sentence that names the wrong edge', /names an edge of SCK that does not happen/],
+        ["if (step.whole) while (tl.bits[end].part === 'end') end--;", "", 'boxes that are empty at the end mark', /the boxes hold/],
+        ["its answer within 6.5 bit times.", "its answer within 7.5 bit times.", 'a pause that counts one bit time twice', /the limit for the answer/],        ['end = y - 5;', 'end = y + 20;', 'a time marker behind the names'],
         ['if (near) gaps.push([here + 3, here + 18]);', '', 'a time marker behind the digit that was read'],
         ['This NACK means that no chip has answered.', 'This NACK comes from undefined.', 'a sentence with a hole'],
         ['const present = !absent && o.address === own', 'const present = !absent', 'a sensor that answers to every address'],
@@ -691,14 +863,14 @@ if (require.main === module) (async () => {
         ["put(tl, 'SCL', 'ctl', 0, down, hold ? down + 2 : up);", "put(tl, 'SCL', 'ctl', 0, down, up);", 'a controller that holds SCL during the wait of the target']
     ];
     let refused = 0;
-    for (const [from, to, why] of planted) {
+    for (const [from, to, why, told] of planted) {
         assert.equal(SOURCE.split(from).length, 2, 'planted mistake not found once: ' + from);
         if (why === null && to === '[]') { assert(plain(load(SOURCE).BusPlayer.unused('spi', load(SOURCE).BusPlayer.PRESETS.spi['Read the ID of a flash chip'])).includes('lsb'), 'a flash chip has a fixed bit order'); continue; }
         if (why === null) { same(load(SOURCE.replace(from, () => to)).BusModels.BUTTONS.slice(2, 4), ['Start', 'Select']); assert.match(SOURCE, /'A', 'B', 'Select', 'Start', 'Up', 'Down', 'Left', 'Right'/, 'order of the buttons'); continue; }
-        assert.throws(() => check(SOURCE.replace(from, () => to), { quick: true }), undefined, 'not refused: ' + why);
+        assert.throws(() => check(SOURCE.replace(from, () => to), { quick: true }), told, 'not refused: ' + why);
         refused++;
     }
-    console.log(`Bus player: ${count.messages} messages read back by separate decoders, ${count.steps} steps drawn and described, ${count.boxes} boxes compared with their cells, ${refused} planted mistakes refused`);
+    console.log(`Bus player: ${count.messages} messages read back by separate decoders, ${count.steps} steps drawn and described, ${count.boxes} boxes compared with their cells, ${count.edges} named edges found in their pictures, ${refused} planted mistakes refused`);
     if (process.argv.includes('--browser')) await browser();
 })().catch(e => { console.error('FAIL - ' + e.message); process.exit(1); });
 module.exports = { check };

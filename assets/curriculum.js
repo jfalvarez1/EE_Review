@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 35 Modules, 551 Lessons, in teaching order, except module 33, which comes first.
+ * 35 Modules, 552 Lessons, in teaching order, except module 33, which comes first.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -3510,6 +3510,12 @@ const CURRICULUM = {
                     title: 'What do a keyboard and a mouse tell the computer?',
                     description: 'Hold keys down and read the eight bytes that a keyboard sends, then the three bytes of a mouse',
                     topics: ['The 8-byte report of a keyboard', 'Key codes and Shift', 'Hexadecimal digits', 'The 3-byte report of a mouse', 'Negative numbers in a byte']
+                },
+                {
+                    id: 8,
+                    title: 'How does an E travel through two wires?',
+                    description: 'Turn a byte into swaps on D+ and D−, and follow a whole USB message bit by bit',
+                    topics: ['USB data wires D+ and D−', 'A swap for every 0', 'Bit stuffing', 'Start pattern, check bits and end', 'Question, answer and ACK']
                 }
             ]
         },

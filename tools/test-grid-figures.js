@@ -237,6 +237,18 @@ if (require.main === module) {
         }
         if (wanted.length) console.log(`27-${id}: ${result.seen.size} figures`);
     }
+    // The map of the five grid teams stands on a page of study.js and not in a lesson.
+    if (!wanted.length) {
+        const code = /function gridMap\(\)\{[\s\S]*?\n\}/.exec(fs.readFileSync(path.join(path.dirname(__dirname), 'assets', 'study.js'), 'utf8').replace(/\r\n/g, '\n'));
+        if (!code) { wrong++; console.error('assets/study.js has no gridMap()'); }
+        else { figures++; faults(new Function('GridArt', code[0] + '\nreturn gridMap();')(require('../assets/grid-art.js'))).forEach(f => { wrong++; console.error('map of the five grid teams: ' + f); }); }
+    }
+    // The wire of the sag lab, at the ends and in the middle of both sliders.
+    if (!wanted.length) {
+        const code = /function sagWire\([\s\S]*?\n\}/.exec(fs.readFileSync(path.join(path.dirname(__dirname), 'assets', 'study.js'), 'utf8').replace(/\r\n/g, '\n'));
+        if (!code) { wrong++; console.error('assets/study.js has no sagWire()'); }
+        else { const draw = new Function('GridArt', code[0] + '\nreturn sagWire;')(require('../assets/grid-art.js')); for (const span of [400, 500, 700, 1000]) for (const pull of [3000, 3400, 4300, 6000]) { figures++; faults(draw(span, Math.round(1.094 * span * span / (8 * pull) * 10) / 10, 500, 10.1)).forEach(f => { wrong++; console.error(`wire of the sag lab, ${span} ft and ${pull} lb: ${f}`); }); } }
+    }
     // The kit has to be loaded by the site, the offline build and the test harness.
     // A chart 720 wide shown 340 wide shrinks its text to less than half: the kit says how much larger to draw it.
     const { textScale } = require('../assets/grid-art.js');

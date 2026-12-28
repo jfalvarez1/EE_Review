@@ -204,6 +204,10 @@ for (const name of ['ExerciseWidget', 'CircuitExerciseWidget']) {
         for (const typed of [wrong, '0x' + wrong]) if (answer({ hex: true, expected: byte }, typed).includes(`${wrong.toUpperCase()} stands for the bits ${bits.slice(0, 4)} ${bits.slice(4)}.`)) bad++; else check('the byte ' + typed + ' for ' + digits, false);
     }
     check('every byte in every spelling', good === 256 * 10 + 32 && bad === 512, good + ', ' + bad);
+    // The digits of a byte that was read from the wrong end get a sentence of their own, and only they.
+    const back = v => parseInt(v.toString(2).padStart(8, '0').split('').reverse().join(''), 2), said = (want, typed) => answer({ hex: true, expected: want }, typed.toString(16).padStart(2, '0')), turned = [...Array(256).keys()];
+    check('a byte that is backward', turned.every(v => back(v) === v ? /Correct!/.test(said(v, back(v))) : /These are the right bits, but backward\./.test(said(v, back(v)))));
+    check('a byte that is only wrong', turned.filter(typed => /backward/.test(said(0x17, typed))).join() === String(0xE8));
     for (const typed of ['', '0001 0010', '112', '1G', '12.0', '12..', '.', 'hex', '12 hexes', '-12', '12 V']) check(`"${typed}" is not a byte`, /Type two hexadecimal digits/.test(answer({ hex: true, expected: 0x12 }, typed)));
     check('a decimal number is not the byte', !/Correct!/.test(answer({ hex: true, expected: 0x12 }, '18')));
     check('other boxes read 12 as twelve', /Correct!/.test(answer({ expected: 12 }, '12')) && /decimal number/.test(answer({ expected: 0x12 }, '12')));

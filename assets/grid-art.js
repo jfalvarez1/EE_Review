@@ -169,6 +169,18 @@
     /* Earth symbol: the IEC three-bar ground, for pictures of equipment. */
     const earth = (x, y, o = {}) => `<g data-art="earth">${[10, 6.5, 3].map((w, i) => line(x - w, y + i * 4, x + w, y + i * 4, { color: o.color || INK.ok, width: 1.8 })).join('')}</g>`;
 
+    /* The wide flat USB plug from above, with the top of its shell left out and the opening at the bottom.
+       Places and lengths in millimeters come from the drawing on p. 99 of the USB 2.0 specification. */
+    function flatPlug() {
+        const mm = 15, middle = 160, base = 72, shell = 6 * mm, mouth = base + 8.65 * mm;
+        const contacts = [['ground', -3.5, 7.41], ['D+', -1, 6.41], ['D−', 1, 6.41], ['5 V', 3.5, 7.41]];
+        return svg(320, 232, 'The wide flat USB plug from above. From left to right its contacts are ground, D+, D− and 5 V. The two outer ones reach closer to the opening.',
+            rect(middle - 104, 6, 208, 26, { fill: INK.fill, color: INK.steel, width: 1.4 }), text(middle, 24, 'grip and cable', { size: 12.5, color: INK.soft }),
+            rect(middle - shell, 32, 2 * shell, base - 32, { fill: '#24364f', color: 'none', r: 0 }), rect(middle - shell, base, 2 * shell, mouth - base - 4, { fill: INK.fill, color: 'none', r: 0, mark: 'shell' }),
+            [-shell, shell].map(x => line(middle + x, 32, middle + x, mouth, { color: INK.steel, width: 3 })),
+            contacts.map(([name, x, length]) => rect(middle + (x - 0.5) * mm, base, mm, length * mm, { fill: '#c9d7e6', color: INK.steel, width: 1, r: 0, mark: 'contact' }) + text(middle + x * mm, mouth + 19, name, { size: 12.5, plain: true, bold: true, mark: 'contact-name' })));
+    }
+
     // ---------- Frames ----------
     /* A complete figure. title is read out by screen readers, so say what the
        picture shows, not what it is called. max is its widest size on screen. */
@@ -680,7 +692,7 @@
         profile, sequence,
         installSymbolGuide, symbolGuide, textScale, redraw, prediction, scopeRange, scope, switchScope,
         INK, text, head, line, path, poly, rect, circle, dim, box, ground, water, hang, insulator, strain,
-        truck, person, loco, boat, sailboat, mast, tower, phases, shields, earth, svg, panels, steps, parts, partsSvg
+        truck, person, loco, boat, sailboat, mast, tower, phases, shields, earth, flatPlug, svg, panels, steps, parts, partsSvg
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     root.GridArt = api;

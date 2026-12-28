@@ -422,6 +422,12 @@ attempt('16', () => {
     figures('16', t, /half an inch of ice gives ([\d.]+) ft at 0 °C, against ([\d.]+) ft bare at 100 °C/, hang(900, 6300, 0, loaded(0.5)).sag, hang(900, 6300, 100).sag);
     figures('16', t, /48,000 = ([\d.]+) ft/, 1.094 * 800 ** 2 / 48000); figures('16', t, /so 4×: ([\d.]+) ft/, 1.094 * 1600 ** 2 / 48000);
     gone('16', html, /0&ndash;750 V/, /15\.5 ft/, /~23 ft|~31 ft|~20 ft/, /\* 0\.35/, /2\.3 ft/, /23&times;10/, /Math\.max\(500/, /AD\.fmt\([^)]*, ?0\)/);
+    // The calculator works with one span. Between two anchors, spans of different length share one tension, that of the ruling span.
+    has('16 single span', t, /treats the span as a line of its own\. In a row of shorter spans, the same span sags more when the wire is hot\./);
+    for (const others of [1, 4, 40]) for (const hot of [50, 100]) {
+        const ruling = Math.sqrt((others * 500 ** 3 + 1000 ** 3) / (others * 500 + 1000)), alone = hang(1000, 6300, hot).sag, row = 1.094 * 1000 ** 2 / (8 * hang(ruling, 6300, hot).T);
+        checked++; if (!(row > alone + 0.5)) wrong.push(`16 single span: ${row} ft in a row of ${others} against ${alone} ft alone`);
+    }
     has('16', t, /over 750 V to 22 kV/, /line-to-line voltage by mistake/);
     const page = c => run(html, c).shown;
 

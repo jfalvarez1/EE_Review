@@ -256,3 +256,52 @@ function spmi({ SCLK, SDATA }) {
 }
 
 Object.assign(module.exports, { i3c, spmi });
+
+/* USB at low speed, from chapters 7 and 8 of the USB 2.0 specification. It sees the two levels and nothing else.
+   A packet begins when the pair leaves J, and every change of the pair sets the clock of the receiver again.
+   The check bits are the remainder of a long division on paper, in which the first bits are inverted. A packet
+   without errors leaves 01100 for a question and 1000000000001101 for data (8.3.5.1 and 8.3.5.2). */
+function usb(wires, bitTime) {
+    const plus = wires['D+'], minus = wires['D−'], n = plus.length, packets = [];
+    const pair = t => plus[t] === 0 && minus[t] === 1 ? 'J' : plus[t] === 1 && minus[t] === 0 ? 'K' : plus[t] === 0 && minus[t] === 0 ? 'SE0' : 'bad';
+    const remainder = (list, divisor) => {
+        const size = divisor.length - 1, work = [...list, ...Array(size).fill(0)].map((b, i) => i < size ? 1 - b : b);
+        for (let i = 0; i < list.length; i++) if (work[i]) divisor.forEach((d, j) => { work[i + j] ^= d; });
+        return work.slice(list.length).join('');
+    };
+    for (let t = 1; t < n; ) {
+        if (!(pair(t - 1) === 'J' && pair(t) === 'K')) { t++; continue; }
+        const p = { start: t, bits: [], extra: [], errors: [] };
+        let before = 'J', edge = t, k = 0, ones = 0;
+        for (;;) {
+            let at = Math.floor(edge + (k + 0.5) * bitTime);
+            for (let s = edge + 1; s <= at && s < n; s++) if (pair(s) !== pair(s - 1)) { edge = s; k = 0; at = Math.floor(edge + 0.5 * bitTime); break; }
+            if (at >= n) { p.errors.push('cut'); t = n; break; }
+            const now = pair(at);
+            if (now === 'SE0') {
+                let from = at, to = at;
+                while (pair(from - 1) === 'SE0') from--;
+                while (to < n && pair(to) === 'SE0') to++;
+                p.low = (to - from) / bitTime; p.after = pair(to); p.end = to; t = to + bitTime;
+                break;
+            }
+            if (now === 'bad') { p.errors.push('levels'); t = at; break; }
+            const b = now === before ? 1 : 0, place = p.bits.length + p.extra.length;
+            if (ones === 6) { if (b) { p.errors.push('seven ones'); t = at; break; } p.extra.push(place); ones = 0; }
+            else { p.bits.push(b); ones = b ? ones + 1 : 0; }
+            before = now; k++;
+        }
+        const lowest = (from, size) => p.bits.slice(from, from + size).reduce((sum, b, i) => sum + b * 2 ** i, 0);
+        p.sync = p.bits.slice(0, 8).join('');
+        p.byte = lowest(8, 8); p.fits = lowest(8, 4) + lowest(12, 4) === 15;
+        p.name = { 1: 'OUT', 9: 'IN', 13: 'SETUP', 3: 'DATA0', 11: 'DATA1', 2: 'ACK', 10: 'NAK', 14: 'STALL' }[lowest(8, 4)] || '?';
+        const rest = p.bits.slice(16);
+        if (/IN|OUT|SETUP/.test(p.name)) { p.address = lowest(16, 7); p.endpoint = lowest(23, 4); p.length = rest.length; p.good = remainder(rest, [1, 0, 0, 1, 0, 1]) === '01100'; }
+        else if (/DATA/.test(p.name)) { p.data = Array.from({ length: Math.floor((rest.length - 16) / 8) }, (_, i) => lowest(16 + 8 * i, 8)); p.length = rest.length; p.good = remainder(rest, [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1]) === '1000000000001101'; }
+        else { p.length = rest.length; p.good = rest.length === 0; }
+        packets.push(p);
+    }
+    return packets;
+}
+
+Object.assign(module.exports, { usb });

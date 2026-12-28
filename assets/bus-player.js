@@ -1,5 +1,5 @@
 /* bus-player.js - serial bus messages, one bit at a time (Lessons 20-14 to 20-22, and 35-1 for the I2C bus in an HDMI cable).
-   SWD and JTAG belong to Lessons 20-18 and 20-19. I3C and SPMI belong to Lessons 20-21 and 20-22.
+   SWD and JTAG belong to Lessons 20-18 and 20-19. I3C and SPMI belong to Lessons 20-21 and 20-22. USB belongs to Lesson 35-8.
 
    BusModels works out who drives which wire and when. It has no access to the
    page, so tools/test-bus-player.js can hand its wire levels to decoders that
@@ -666,7 +666,7 @@
         let t = 0;
         tl.modes = [];
         const mode = (push, length) => { const last = tl.modes[tl.modes.length - 1]; if (last && last.push === push) last.t1 += length; else tl.modes.push({ push, t0: t, t1: t + length }); };
-        const page = (from, label) => tl.pages.push({ t0: from, t1: from + 44, label });
+        const page = (from, label, cut) => tl.pages.push({ t0: from, t1: from + 44, label, cut });
         const field = (label, bits, by, length) => tl.fields.push({ label, bits, by, t0: t, t1: t + length });
         const name = (text, from, to, low) => tl.names.push({ text, t0: t + from, t1: t + to, low });
         const step = more => tl.steps.push(Object.assign({ page: tl.pages.length - 1, field: tl.fields.length - 1, wire: 'SDA', push: false, senders: [], readers: [], cells: { ctl: blank, tgt: blank, two: blank }, hot: {} }, more));
@@ -674,7 +674,8 @@
         const clock = level => { high.push([t + 1, t + 3]); tl.cells.push({ wire: 'SDA', t0: t, t1: t + 4, text: String(level) }); tl.samples.push({ wire: 'SDA', t: t + 1 }); };
         const title = words => { const last = tl.pages[tl.pages.length - 1]; if (last.label === '') last.label = words; else page(t - 4, words); };
         function begin(again) {
-            page(t, ''); field(again ? 'START again' : 'START', '', 'ctl', 4); name('START', 0, 4, 1); mode(again, 4);
+            if (again) page(t - 4, '', t + 4); else page(t, '');                    // SDA goes high at t, so this window begins before it
+            field(again ? 'START again' : 'START', '', 'ctl', 4); name('START', 0, 4, 1); mode(again, 4);
             high.push([again ? t + 1 : 0, t + 3]);
             if (again) put(tl, 'SDA', 'ctl', 1, t, t + 2);
             put(tl, 'SDA', 'ctl', 0, t + 2, t + 4);
@@ -755,6 +756,7 @@
             begin(true);
             header(address, read, true, 'Address byte, ' + (read ? 'read' : 'write'), 'address');
             if (lost) {
+                title('No answer');                                             // the STOP no longer fits into the window of the address
                 ninth(1, [], false, 'NACK', 'missing', { address });
                 r.bytes = [0xFC, w]; r.errors = ['nack'];
                 r.text = `The header 0x7E gets an ACK, but nobody answers at address ${hex(address)}. The target does not have this address.`;
@@ -875,6 +877,110 @@
 
 Object.assign(BusModels, { i3c, spmi, NUMBERS });
 
+    // ---------- USB ----------
+    /* A slow keyboard on D+ and D−. Four ticks are one bit time, and the receiver reads in the middle of a bit.
+       A 0 swaps the two levels and a 1 leaves them alone. After six ones in a row the sender adds a 0.
+       When nobody sends, resistors hold D− high and D+ low. The standard calls this state J, the swapped one K,
+       and both wires low SE0. The page does not use these names. */
+    const STATE = { J: [0, 1], K: [1, 0], SE0: [0, 0] };
+    const USB_KEYS = { A: 0x04, C: 0x06, D: 0x07, E: 0x08, Q: 0x14, S: 0x16, W: 0x1A, X: 0x1B, Z: 0x1D, F6: 0x3F };
+    const FIRST_BYTE = ['left Ctrl', 'left Shift', 'left Alt', 'left GUI', 'right Ctrl', 'right Shift', 'right Alt', 'right GUI'];
+    const PACKETS = { IN: 0x69, DATA0: 0xC3, DATA1: 0x4B, ACK: 0xD2 };        // four bits and their opposites
+    const bare = v => v.toString(16).toUpperCase().padStart(2, '0'), lowFirst = (v, n) => range(n).map(i => bit(v, i));
+    /* The check bits: a shift register that starts with ones. Its result is sent inverted, highest bit first. */
+    const checkBits = (bits, n, poly) => {
+        const top = 2 ** n - 1, end = bits.reduce((r, b) => { const flip = b ^ bit(r, n - 1); r = (r << 1) & top; return flip ? r ^ poly : r; }, top);
+        return range(n).map(i => bit(end ^ top, n - 1 - i));
+    };
+    /* One packet as a list of bit times. parts: [[part, bits], …] after the start pattern. */
+    function usbPacket(by, packet, parts) {
+        const out = [];
+        let state = 'J', run = 0;
+        const send = (v, more) => { if (!v) state = state === 'J' ? 'K' : 'J'; run = v ? run + 1 : 0; out.push(Object.assign({ v, by, packet, state, run }, more)); };
+        [['start', [0, 0, 0, 0, 0, 0, 0, 1]], ...parts].forEach(([part, bits]) => bits.forEach((v, n) => {
+            send(v, { part, n });
+            if (run === 6) send(0, { part, n, stuff: true });
+        }));
+        ['SE0', 'SE0', 'J'].forEach((s, n) => out.push({ by, packet, state: s, part: 'end', n }));
+        return out;
+    }
+    /* Neighbors with the same key as one piece. to is the first place after it. */
+    const pieces = (list, key) => list.reduce((out, c, i) => { const k = key(c, i), last = out[out.length - 1]; if (last && last.k === k) last.to = i + 1; else out.push({ k, from: i, to: i + 1 }); return out; }, []);
+    const ORDINAL = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'];
+
+    function usb(o) {
+        const B = 4, WIDE = 22, whole = !!o.whole, name = o.name || 'DATA1', address = o.address === undefined ? 3 : o.address, endpoint = o.endpoint === undefined ? 1 : o.endpoint;
+        const report = o.report || [o.shift ? 2 : 0, 0, USB_KEYS[o.key] || 0, 0, 0, 0, 0, 0], keyOf = v => Object.keys(USB_KEYS).find(k => USB_KEYS[k] === v) || bare(v);
+        const tl = timeline('usb', WIDE * B, [{ key: 'ctl', label: 'Computer', letter: 'C' }, { key: 'tgt', label: 'Keyboard', letter: 'K' }], [{ key: 'D+', rest: 0 }, { key: 'D−', rest: 1 }]);
+        const where = [...lowFirst(address, 7), ...lowFirst(endpoint, 4)], data = report.flatMap(v => lowFirst(v, 8));
+        const question = usbPacket('ctl', 0, [['IN', lowFirst(PACKETS.IN, 8)], ['address', where.slice(0, 7)], ['endpoint', where.slice(7)], ['check5', checkBits(where, 5, 0x05)]]);
+        const answer = usbPacket('tgt', 1, [[name, lowFirst(PACKETS[name], 8)], ...report.map((v, i) => ['b' + (i + 1), lowFirst(v, 8)]), ['check16', checkBits(data, 16, 0x8005)]]);
+        const receipt = usbPacket('ctl', 2, [['ACK', lowFirst(PACKETS.ACK, 8)]]);
+
+        // The bit times of the page. A window begins one bit before its part, because a bit is only known from the levels before it. A pause fills the rest of its window.
+        const cells = tl.bits = [], starts = [], labels = [], rest = (part, n) => range(n).forEach(k => cells.push({ by: null, state: 'J', part, n: k }));
+        const fill = part => rest(part, Math.max(1, starts[starts.length - 1] + WIDE - cells.length));          // the end part already has one bit time of the pause
+        const add = (packet, who, list) => {
+            list.forEach(([words, part]) => { starts.push(cells.length - 1 + (part ? packet.findIndex(c => c.part === part) : 0)); labels.push(who + words); });
+            cells.push(...packet);
+        };
+        rest('idle', 1);
+        if (whole) { add(question, 'The computer asks: ', [['start and name'], ['address and endpoint', 'address']]); fill('pause 1'); }
+        add(answer, whole ? 'The keyboard answers: ' : 'The keyboard sends: ', [['start and name'], ['bytes 1 and 2', 'b1'], ['bytes 3 and 4', 'b3'], ['bytes 5 and 6', 'b5'], ['bytes 7 and 8', 'b7'], ['check bits and end', 'check16']]);
+        fill(whole ? 'pause 2' : 'pause');
+        if (whole) { add(receipt, 'The computer confirms: ', [['start and name']]); fill('idle again'); }
+        tl.ticks = cells.length * B;
+        starts.forEach((s, i) => tl.pages.push({ t0: s * B, t1: (s + WIDE) * B, label: labels[i] }));
+        tl.cuts = starts.map((s, i) => (s + (i && /start/.test(labels[i]) ? 1 : 0)) * B);          // a recording is cut there too, but not in front of a start pattern
+
+        // The levels, and the bits that the receiver reads.
+        cells.forEach((c, i) => {
+            const t0 = i * B, t1 = t0 + B;
+            c.byte = /^b\d$/.test(c.part) ? Number(c.part[1]) : 0;
+            c.free = c.byte > 2 && report[c.byte - 1] === 0;
+            if (c.by) STATE[c.state].forEach((level, k) => put(tl, tl.wires[k].key, c.by, level, t0, t1));
+            if (c.stuff) tl.wires.forEach(w => tl.cells.push({ wire: w.key, t0, t1, text: '', stuff: true, quiet: true }));
+            if (c.v !== undefined) tl.marks.push({ stuff: !!c.stuff, t: t0 + 2, text: String(c.v) });
+        });
+        const LABEL = { address: 'address ' + address, endpoint: 'endpoint ' + endpoint, check5: 'check', check16: 'check bits', b1: 'first byte', b2: 'not used' };
+        const labelOf = c => c.free ? 'free' : c.byte > 2 ? keyOf(report[c.byte - 1]) : LABEL[c.part] || c.part;
+        const spans = pieces(cells, c => c.part + (c.packet === undefined ? '' : c.packet));
+        starts.forEach((s, page) => spans.forEach(p => {
+            const from = Math.max(p.from, s), to = Math.min(p.to, s + WIDE), c = cells[p.from], words = labelOf(c), text = [words, words.replace(/ .*/, '')].find(t => t.length * 5.5 + 5 < (to - from) * 270 / WIDE) || '';
+            if (c.by && to > from) tl.frames.push({ t0: from * B, t1: to * B, text, page, steady: true, open: [from > p.from, to < p.to] });
+        }));
+
+        // The parts for the table and the buttons. In the view of the whole exchange, start and end belong to the part beside them.
+        const joined = c => !c.by ? c.part : whole && c.packet === 2 ? 'ACK' : whole && /^(start|IN|DATA[01])$/.test(c.part) ? 'head' + c.packet : whole && /^(check\d+|end)$/.test(c.part) ? 'tail' + c.packet : c.part;
+        const fields = pieces(cells, c => c.free ? 'free' : joined(c));
+        fields.forEach(p => {
+            const list = cells.slice(p.from, p.to), main = list.find(c => c.part !== 'start') || list[0], n = list.filter(c => !c.stuff).length / 8;
+            const bits = pieces(list, c => c.part).map(q => list.slice(q.from, q.to).map(c => c.v === undefined ? '' : c.stuff ? `(${c.v})` : String(c.v)).join('')).filter(Boolean).join(' ');
+            const label = main.free ? (n === 1 ? 'free place' : n + ' free places') : main.part === 'check5' ? '5 check bits' : main.part === 'check16' ? '16 check bits' : labelOf(main);
+            tl.fields.push({ label: label + (whole && main.part.startsWith('check') ? ', end' : ''), part: main.part, t0: p.from * B, t1: p.to * B, by: main.by || 'nobody', bits });
+        });
+
+        // One step for each stretch in which the same thing happens. Free places are taken together as far as a window reaches.
+        const freeOnes = c => 'free' + (c.byte + 1 >> 1), spanOf = i => spans.find(p => i >= p.from && i < p.to);
+        const same = c => c.stuff ? 'stuff' : !c.by ? c.part : c.free ? freeOnes(c) : c.part === 'start' ? c.part + (c.n === 0 ? 0 : c.n < 7 ? 1 : 2) : c.part === name ? name + (c.n >> 2) : c.part === 'end' ? c.state : c.byte === 1 || c.byte > 2 || c.byte && report[1] ? c.part + c.v : c.part;
+        pieces(cells, c => whole ? (c.free ? freeOnes(c) : joined(c)) : same(c)).forEach(p => {
+            const a = cells[p.from], list = cells.slice(p.from, p.to), main = list.find(c => c.part !== 'start') || a, last = a.part.startsWith('pause') && !whole ? p.from : p.to - 1, z = cells[last];
+            const kind = whole ? 'part' : a.stuff ? 'stuff' : a.part === name ? 'name' : a.part === 'check16' ? 'check' : a.part === 'end' ? a.state : a.free ? 'free' : a.byte === 2 && !report[1] ? 'unused' : a.byte ? 'bits' : a.part;
+            const from = spanOf(p.from).from, to = spanOf(p.to - 1).to, value = main.byte ? report[main.byte - 1] : null;
+            tl.steps.push({
+                t: last * B + 2, kind, part: main.part, wire: 'D−', page: starts.findIndex(s => from >= s && to <= s + WIDE), field: fields.findIndex(f => p.from >= f.from && p.from < f.to), by: a.by, packet: whole && a.packet !== undefined ? a.packet : null,
+                v: a.v, n: a.n, last: z.n, count: list.length, byte: main.byte, value, key: value ? keyOf(value) : '', bytes: [...new Set(list.map(c => c.byte))], free: main.free, done: !!main.byte && z.n === 7, bits: list.map(c => c.v === undefined ? '' : c.v).join(''), report, name, address, endpoint, whole, packets: whole ? [question, answer, receipt].map(q => q.length) : null
+            });
+        });
+        const added = answer.filter(c => c.stuff).length, down = [...FIRST_BYTE.filter((_, i) => bit(report[0], i)), ...report.slice(2).filter(Boolean).map(keyOf)];
+        tl.result = { bytes: report, errors: [], added, text: `The keyboard sends ${report.map(bare).join(' ')}. ${pressed(down)} ${added === 0 ? 'There is no extra 0 in this message.' : added === 1 ? 'The keyboard adds one extra 0.' : `The keyboard adds ${added} extra zeros.`}` };
+        return tl;
+    }
+    const those = list => list.length < 2 ? list.join('') : list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1];
+    const pressed = list => list.length ? `${cap(those(list))} ${list.length === 1 ? 'is' : 'are'} pressed.` : 'No key is pressed.';
+    Object.assign(BusModels, { usb, USB_KEYS });
+
+
     // ---------- Sentences ----------
     const who = (tl, key) => { const s = tl.nodes.find(x => x.key === key).label.replace(/ 0x.*/, ''); return /^Controller [AB]$/.test(s) ? 'controller ' + s.slice(-1) : 'the ' + s.toLowerCase(); };
     const cap = s => s[0].toUpperCase() + s.slice(1);
@@ -980,7 +1086,7 @@ Object.assign(BusModels, { i3c, spmi, NUMBERS });
                 s.k === 7 ? 'The eighth bit is 0. It means write.' : onSda(s, 'Address') + (s.k === 0 ? ' The pull-up is on here, because a target may also pull SDA low in this byte.' : s.k === 6 ? ' Together, the seven bits are 0x7E. This address calls all I3C targets.' : ''),
             address: s => s.k === 7 ? `The eighth bit is ${s.b}. It means ${s.b ? 'read' : 'write'}.` : onSda(s, 'Address') + (s.k === 0 ? ' The pull-up is off now.' : s.k === 6 ? ` Together, the seven bits are ${hex(s.value >> 1)}.` : ''),
             ack: s => s.again ? 'Both targets answer this header too, and the controller again reads a single 0.' : s.senders.length > 1 ? 'The controller lets go of SDA, and both targets pull it low. The controller reads a single 0 and cannot count the answers.' : s.all ? 'The controller lets go of SDA, and the target pulls it low. This ACK means that at least one I3C target is on the bus.' : `The pull-up is on for this one bit. The target with the address ${hex(s.address)} pulls SDA low. This is its ACK.`,
-            missing: s => `The controller lets go of SDA, and nobody pulls it low. This NACK means that no target has the address ${hex(s.address)}.`,
+            missing: s => `The controller lets go of SDA, and nobody pulls it low. This NACK means that no target answers at the address ${hex(s.address)}.`,
             data: s => s.flipped ? `Data bit ${7 - s.k} reads as ${s.b}. The controller has sent ${1 - s.b}, but noise has flipped the bit.` : onSda(s, 'Data') + (s.k === 0 && s.first ? ' From now on the target sends.' : s.k === 7 ? ` The byte is ${hex(parseInt(s.seen.join(''), 2))}.` : ''),
             command: () => 'The controller sends 0x07, the command ENTDAA. It is short for "enter dynamic address assignment".',
             parity: s => `The controller also sends the ninth bit, a ${s.b}. ` + (s.good ? `Together with it, the byte has ${some(s.ones + s.b, 'one')}, an odd number.` : `The target has read ${s.ones + s.b} ones, an even number, so a bit is wrong. It cannot report this now, because the controller drives SDA.`),
@@ -1011,6 +1117,49 @@ Object.assign(BusModels, { i3c, spmi, NUMBERS });
             free: s => (s.senders.length ? 'The power chip drives SDATA low for half a clock and lets go. ' : 'Nobody drives SDATA during the last clock either. ') + 'Then the clock stops, and the bus is idle again.'
         }
     });
+    /* USB. A sentence says first what the two wires do, and then what that means. */
+    const COUNT = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
+    const stretch = s => s.v ? (s.count === 1 ? 'The levels stay as they are, so this bit is 1.' : `The levels stay as they are for ${COUNT[s.count]} bit times, so ${COUNT[s.count]} ones come in.`) : s.count === 1 ? 'One swap, so one 0.' : `${cap(COUNT[s.count])} swaps, so ${COUNT[s.count]} zeros.`;
+    const FREE = s => {
+        const places = s.bytes.map(b => b - 2), one = places.length === 1;
+        if (places[0] < 3) return `${one ? `Place ${places[0]} is` : 'Places 1 and 2 are'} free. A free place is sent as 00 and not left out.`;
+        if (places[0] < 5) return `${one ? `Place ${places[0]} is` : 'Places 3 and 4 are'} free too. Here every bit is a swap, so the computer can correct its clock at each one.`;
+        return `${one ? `Place ${places[0]} is` : 'Places 5 and 6 are'} free as well. This report always has eight bytes, even for a single key.`;
+    };
+    BusText.usb = {
+        idle: () => 'Nobody sends. A resistor in the keyboard holds D− high, and D+ is low.',
+        start: s => ['The keyboard begins with the start pattern. The two levels swap, and a swap means 0.', 'Six more swaps, six more zeros. The computer sets its clock by them.', 'This time the levels stay as they are, and that means 1. The start pattern is over.'][s.n === 0 ? 0 : s.n < 7 ? 1 : 2],
+        name: s => s.n < 4 ? `The next four bits are ${s.bits}. This is the name ${s.name}. It says that data follows.` : `The opposites of these four bits follow, ${s.bits}. All four are right, so the computer accepts the name.`,
+        bits: s => {
+            const places = range(s.last - s.n + 1).map(i => s.n + i), worth = places.map(i => 2 ** i), keys = places.map(i => FIRST_BYTE[i]), one = places.length === 1;
+            const means = s.byte !== 1 ? (s.v ? `${one ? 'It adds' : 'They add'} ${those(worth)} to the byte.` : `The bit${one ? '' : 's'} worth ${those(worth)} ${one ? 'adds' : 'add'} nothing.`)
+                : s.v ? pressed(keys) : s.count === 8 ? 'None of the eight keys in the first byte is pressed.' : s.done && !one ? 'No other key of the first byte is pressed.' : `${cap(those(keys))} ${one ? 'is' : 'are'} not pressed.`;
+            return `${stretch(s)} ${means}` + (!s.done ? '' : s.byte === 1 ? ` The byte is ${bare(s.value)}.` : ` The byte is ${bare(s.value)}` + (s.key === bare(s.value) ? '.' : `, the code of ${s.key}.`));
+        },
+        unused: () => 'The second byte is not used, so the keyboard sends 00. The levels swap eight times.',
+        free: FREE,
+        check: s => s.n === 0 ? 'The keyboard has worked out 16 check bits from its eight bytes. The computer works them out too and compares the results.' : 'The rest of the check bits follows.',
+        stuff: () => 'That was the sixth 1 in a row, so the keyboard adds an extra 0, and the levels swap. The computer throws this 0 away.',
+        SE0: () => 'Both wires are low for two bit times. Neither a 0 nor a 1 looks like this, so the computer knows that the message is over.',
+        J: () => 'The keyboard sets D− high for one more bit time and lets go of the wires.',
+        pause: () => 'Nobody sends, and the resistor holds D− high again. The computer will confirm the message, which this view leaves out.',
+        part: s => s.free ? FREE(s) : ({
+            idle: 'Nobody sends. The keyboard has a report ready and waits until the computer asks for it.',
+            IN: 'The computer sends the start pattern and the name IN. It wants data from a device.',
+            address: `The question is for the device with address ${s.address}. When the keyboard was plugged in, the computer gave it this number.`,
+            endpoint: `Endpoint ${s.endpoint} is the place in the keyboard where a new report waits for the computer.`,
+            check5: 'Five check bits protect the address and the endpoint. Then both wires go low as the end mark.',
+            'pause 1': 'The computer has let go of the wires. The keyboard has to begin its answer within 6.5 bit times.',
+            DATA1: 'The keyboard sends the start pattern and the name DATA1. Its next new report will be called DATA0, so the computer can tell a new report from a repeated one.',
+            DATA0: 'The keyboard sends the start pattern and the name DATA0. Its next new report will be called DATA1, so the computer can tell a new report from a repeated one.',
+            b1: `The first byte is ${bare(s.report[0])}. ${pressed(FIRST_BYTE.filter((_, i) => bit(s.report[0], i))).replace('No key', 'No key of this byte')}`,
+            b2: `The second byte is not used, so it is ${bare(s.report[1])}.`,
+            check16: 'Sixteen check bits protect the eight bytes. The end mark follows.',
+            'pause 2': 'The keyboard has let go of the wires. The computer compares the check bits with its own result.',
+            ACK: 'The computer sends the name ACK. The keyboard now knows that it does not have to send this report again.',
+            'idle again': 'Nobody sends. The keyboard waits for the next question.'
+        })[s.part] || `The ${ORDINAL[s.byte - 1]} byte is ${bare(s.value)}` + (s.key === bare(s.value) ? '.' : `, the code of ${s.key}.`)
+    };
     const small2 = name => name.replace(/^T/, 't');
     const sentence = (tl, i) => { const s = tl.steps[i]; return BusText[tl.protocol][s.kind](s, tl); };
 
@@ -1197,6 +1346,51 @@ Object.assign(BusModels, { i3c, spmi, NUMBERS });
         return svg(320, 172, `${said.join('. ')}. The bus is at ${now.level}, which is ${driven ? 'dominant' : 'recessive'}.`, parts);
     }
 
+    /* USB: computer and keyboard, and between them the two levels as the ends of a beam that tips at every 0. Below stand
+       the count of ones and the bits of the part that is on its way. In the whole exchange, three boxes show whose turn it is.
+       Everything follows the time marker of the chart, so that the beam moves with the wires. */
+    function usbPair(tl, step, before, phase) {
+        const { svg, rect, line, text, circle, INK } = A(), parts = [], from = before && before.page === step.page ? before.t : tl.pages[step.page].t0, now = from + (step.t - from) * phase;
+        const at = Math.max(0, Math.min(tl.bits.length - 1, Math.floor((now - 2) / 4 + 1e-6))), c = tl.bits[at], t = at * 4 + 2, [left, right] = tl.nodes, sender = tl.nodes.find(n => n.key === c.by), color = sender ? colorOf(tl, sender.key) : INK.soft;
+        const said = [], levels = tl.wires.map(w => resolve(tl, w.key, t).level), ys = levels.map(v => v ? 140 : 188), seat = (y, words) => parts.push(text(6, y + 13, words, { size: 11, anchor: 'start', color: INK.soft }));
+        parts.push(text(160, 106, sender ? `the ${sender.label.toLowerCase()} sends` : 'nobody sends', { size: 11.5, bold: true }));
+        [[left, 4], [right, 224]].forEach(([node, x]) => {
+            const says = !sender ? 'waits' : node === sender ? 'sends' : 'reads';
+            parts.push(rect(x, 118, 92, 92, { fill: INK.fill, color: colorOf(tl, node.key), r: 2, width: 1.4 }), text(x + 46, 158, node.label, { size: 12, plain: true, bold: true }), text(x + 46, 178, says, { size: 11, plain: true, color: node === sender ? color : INK.soft }));
+            said.push(`${node.label} ${says}`);
+        });
+        parts.push(line(108, 140, 212, 140, { color: INK.faint, width: 1, dash: '3 3' }), line(108, 188, 212, 188, { color: INK.faint, width: 1, dash: '3 3' }), text(160, 134, 'high', { size: 10.5, color: INK.soft }), text(160, 201, 'low', { size: 10.5, color: INK.soft }));
+        parts.push(line(126, ys[0], 194, ys[1], { color, width: 2.4 }), ...tl.wires.map((w, i) => circle(126 + 68 * i, ys[i], 5.5, { fill: INK.bg, color, width: 2, mark: 'level ' + w.key })), ...tl.wires.map((w, i) => text(126 + 68 * i, 209, w.key, { size: 11.5, bold: true })));
+        if (step.whole) {
+            const total = step.packets.reduce((a, b) => a + b, 0), names = ['question', 'answer', 'receipt'];
+            let x = 88;
+            seat(11, 'message');
+            seat(30, 'bit times');
+            step.packets.forEach((n, i) => {
+                const w = n / total * 222, on = c.packet === i, own = i === 1 ? INK.violet : INK.wire;
+                parts.push(i === 2 ? text(x + w, 24, names[i], { size: 11, anchor: 'end', color: on ? own : INK.soft, bold: on }) : text(x + w / 2, 24, names[i], { size: 11, color: on ? own : INK.soft, bold: on }), rect(x, 30, w, 18, { color: on ? INK.warn : INK.faint, width: on ? 2 : 1, r: 0 }), text(x + w / 2, 43, String(n), { size: 11, plain: true, color: on ? INK.text : INK.soft }));
+                x += w + 3;
+            });
+        } else {
+            parts.push(text(88, 18, c.stuff ? 'a swap, but this 0 is extra' : c.v === undefined ? (c.state === 'SE0' ? 'both low, so the message ends' : 'no bit') : c.v ? 'no swap, so the bit is 1' : 'a swap, so the bit is 0', { size: 11.5, anchor: 'start', bold: true }));
+            seat(5, 'this bit');
+            seat(30, 'ones in a row');
+            const run = c.v === undefined ? 0 : c.run;
+            parts.push(row(range(6).map(i => i < run ? '1' : ''), 88, 30, 18, run ? run - 1 : null, INK.text));
+            if (run === 6) parts.push(text(204, 43, 'now a 0 is added', { size: 11, anchor: 'start' }));
+        }
+        // The bits of this part so far, the first one on the left. In a byte, each box says what a 1 is worth there.
+        // In the view of the whole exchange, a step ends at the end mark. The boxes then keep the bits before it.
+        let end = at;
+        if (step.whole) while (tl.bits[end].part === 'end') end--;
+        const d = tl.bits[end], size = { address: 7, endpoint: 4, check5: 5, check16: 16 }[d.part] || 8, w = Math.min(27.5, 222 / size), got = [];
+        for (let i = end; i >= 0 && d.v !== undefined && tl.bits[i].part === d.part && tl.bits[i].packet === d.packet; i--) if (!tl.bits[i].stuff) got.unshift(String(tl.bits[i].v));
+        seat(72, !got.length ? 'no bits' : d.byte ? ORDINAL[d.byte - 1] + ' byte' : d.part.startsWith('check') ? 'check bits' : /^(address|endpoint)$/.test(d.part) ? d.part : d.part === 'start' ? 'start pattern' : 'name');
+        parts.push(row(range(size).map(i => i < got.length ? got[i] : ''), 88, 72, w, got.length && !d.stuff && d === c ? got.length - 1 : null, INK.text));
+        if (d.byte) range(8).forEach(i => parts.push(text(88 + (i + 0.5) * w, 67, String(2 ** i), { size: 10, color: INK.soft })));
+        return svg(320, 218, `${said.join('. ')}. ${tl.wires.map((q, i) => `${q.key} is ${levels[i] ? 'high' : 'low'}`).join(', ')}.${c.v === undefined ? '' : c.stuff ? ' An extra 0.' : ` The bit is ${c.v}.`}`, parts);
+    }
+
     const X0 = 46, WIDTH = 270;
     /* One trace. Later parts are fainter than the part that has already happened. */
     function trace(tl, key, page, y, now, plain) {
@@ -1217,7 +1411,7 @@ Object.assign(BusModels, { i3c, spmi, NUMBERS });
     /* The wires over time, one page. */
     function chart(tl, step, before, phase) {
         const { svg, line, rect, text, circle, head, poly, INK } = A(), page = tl.pages[step.page], X = t => X0 + (t - page.t0) * WIDTH / (page.t1 - page.t0), inside = (a, b) => a >= page.t0 && b <= page.t1;
-        const from = before && before.page === step.page ? before.t : page.t0, now = from + (step.t - from) * phase, parts = [], gaps = [], data = tl.protocol === 'uart' ? [] : tl.wires.map(w => w.key).filter(k => tl.cells.some(c => c.wire === k));
+        const from = before && before.page === step.page ? before.t : page.t0, now = from + (step.t - from) * phase, parts = [], gaps = [], data = tl.protocol === 'uart' ? [] : tl.wires.map(w => w.key).filter(k => tl.cells.some(c => c.wire === k && !c.quiet));
         let y = 34;
         const top = 24;
         parts.push(text(X0, 13, page.label, { size: 12, anchor: 'start', bold: true }));
@@ -1256,10 +1450,15 @@ Object.assign(BusModels, { i3c, spmi, NUMBERS });
             y += 18;
         }
         if (tl.marks.length) {
-            parts.push(text(X0 - 6, y + 12, 'receiver', { size: 10, anchor: 'end', color: INK.warn }));
+            parts.push(text(X0 - 6, y + 12, tl.protocol === 'usb' ? 'bit' : 'receiver', { size: 10, anchor: 'end', color: INK.warn }));
             // The marks show where the receiver will read. A digit appears when it has been read, and a bracket when the byte is complete.
-            tl.marks.filter(m => m.t >= page.t0 && m.t < page.t1).forEach(m => parts.push(line(X(m.t), y - 3, X(m.t), y + 2, { color: INK.warn, width: 1.6 }), m.t <= now + 1e-6 ? text(X(m.t), y + 14, m.text, { size: 10.5, color: INK.warn }) : ''));
-            tl.frames.filter(f => inside(f.t0, f.t1) && f.t1 <= now + 1e-6).forEach(f => parts.push(poly([[X(f.t0) - 4, y + 19], [X(f.t0) - 4, y + 24], [X(f.t1) + 4, y + 24], [X(f.t1) + 4, y + 19]], { color: INK.warn, width: 1.3 }), text((X(f.t0) + X(f.t1)) / 2, y + 37, f.text, { size: 10.5, color: INK.warn })));
+            tl.marks.filter(m => m.t >= page.t0 && m.t < page.t1).forEach(m => parts.push(m.stuff ? rect(X(m.t - 2), y + 3, X(m.t + 2) - X(m.t - 2), 15, { fill: INK.fill, color: INK.steel, width: 1.2, r: 2, mark: 'stuff' }) : '', line(X(m.t), y - 3, X(m.t), y + 2, { color: INK.warn, width: 1.6 }), m.t <= now + 1e-6 ? text(X(m.t), y + 14, m.text, { size: 10.5, color: INK.warn }) : ''));
+            tl.frames.filter(f => !f.steady && inside(f.t0, f.t1) && f.t1 <= now + 1e-6).forEach(f => parts.push(poly([[X(f.t0) - 4, y + 19], [X(f.t0) - 4, y + 24], [X(f.t1) + 4, y + 24], [X(f.t1) + 4, y + 19]], { color: INK.warn, width: 1.3 }), text((X(f.t0) + X(f.t1)) / 2, y + 37, f.text, { size: 10.5, color: INK.warn })));
+            // USB: the names of the parts stand there from the beginning. A part that goes on outside the window has no end there.
+            tl.frames.filter(f => f.steady && f.page === step.page).forEach(f => {
+                const a = X(f.t0) + (f.open[0] ? 0 : 2), b = X(f.t1) - (f.open[1] ? 0 : 2);
+                parts.push(poly([...(f.open[0] ? [] : [[a, y + 20]]), [a, y + 25], [b, y + 25], ...(f.open[1] ? [] : [[b, y + 20]])], { color: INK.steel, width: 1.3 }), f.text ? text((a + b) / 2, y + 38, f.text, { size: 10.5, color: INK.soft }) : '');
+            });
             y += 42;
         }
         const level = tl.wires.map(w => { const r = resolve(tl, w.key, step.t); return `${w.key} is ${r.state === 'floating' ? 'not driven' : r.level ? 'high' : 'low'}`; }).join(', ');
@@ -1272,7 +1471,7 @@ Object.assign(BusModels, { i3c, spmi, NUMBERS });
     function frame(tl, i, phase = 1) {
         const step = tl.steps[i];
         return {
-            left: tl.protocol === 'i3c' || tl.protocol === 'spmi' ? bench(tl, step, phase) : tl.protocol === 'can' ? canPair(tl, step, phase) : tl.protocol === 'jtag' ? tapMap(tl, step, phase) : tl.protocol === 'spi' ? ring(tl, step, phase, tl.lsb) : link(tl, step, phase), right: chart(tl, step, tl.steps[i - 1], phase),
+            left: tl.protocol === 'i3c' || tl.protocol === 'spmi' ? bench(tl, step, phase) : tl.protocol === 'usb' ? usbPair(tl, step, tl.steps[i - 1], phase) : tl.protocol === 'can' ? canPair(tl, step, phase) : tl.protocol === 'jtag' ? tapMap(tl, step, phase) : tl.protocol === 'spi' ? ring(tl, step, phase, tl.lsb) : link(tl, step, phase), right: chart(tl, step, tl.steps[i - 1], phase),
             sentence: sentence(tl, i), field: step.field, page: step.page
         };
     }
@@ -1293,7 +1492,7 @@ Object.assign(BusModels, { i3c, spmi, NUMBERS });
         runs(tl, key, 0, tl.ticks).forEach(r => { if (r.level === null) tl.drive[key].push({ by: 'ctl', level: last, t0: r.t0, t1: r.t1 }); else last = r.level; });
     }
     function capture(protocol, inputs, o) {
-        const { svg, line, text, INK } = A(), tl = build(protocol, inputs), cut = tl.cuts || tl.pages.map((p, i) => p.t0 + (i ? LEAD[protocol] : 0));
+        const { svg, line, text, INK } = A(), tl = build(protocol, inputs), cut = tl.cuts || tl.pages.map((p, i) => p.cut !== undefined ? p.cut : p.t0 + (i ? LEAD[protocol] : 0));
         settle(tl);
         const end = tl.pages.map((p, i) => i + 1 < cut.length ? cut[i + 1] : Math.min(p.t1, tl.ticks)), width = Math.max(...end.map((e, i) => e - cut[i]));
         return cut.map((t0, i) => {
@@ -1379,6 +1578,12 @@ Object.assign(BusModels, { i3c, spmi, NUMBERS });
         i3c: v => v.kind === 'daa' ? ['data', 'flip', 'count', 'known'] : ['other', 'give', ...(v.kind === 'read' ? ['data', 'flip'] : ['count']), ...(v.known === false ? ['data', 'flip', 'count'] : [])],
         spmi: v => v.sid === POWER_CHIP ? [] : ['flip']
     });
+    Object.assign(CONTROLS, {
+        usb: {
+            shift: { label: 'Left Shift is pressed', type: 'check' },
+            key: { label: 'Other key', type: 'choice', options: [['', 'none'], ...Object.keys(USB_KEYS).map(k => [k, `${k}, code ${bare(USB_KEYS[k])}`])] }
+        }
+    });
     /* Settings without a meaning for the message on screen are not shown. */
     const unused = (protocol, v) => protocol === 'can' ? (v.second ? ['alone'] : v.alone ? ['second', 'rival'] : ['rival']) : HIDDEN[protocol] ? HIDDEN[protocol](v) : protocol === 'spi' ? (v.names ? ['back0', 'lsb'] : []) : protocol !== 'i2c' ? [] :
         v.kind === 'arbitrate' ? ['address', 'tempC', 'present', 'stretch'] : v.chip === 'Target' ? ['present'] : ['stretch'];
@@ -1455,6 +1660,18 @@ Object.assign(BusModels, { i3c, spmi, NUMBERS });
         }
     });
     Object.assign(DEFAULTS, { i3c: { kind: 'write', data: 0x0F, flip: false, count: 2, known: true, other: 0x15, give: 0x09 }, spmi: { sid: POWER_CHIP, place: 0x41, data: 0x34, two: false, flip: false } });
+    Object.assign(PRESETS, {
+        usb: {
+            'Left Shift and E': { shift: true, key: 'E' },
+            'The F6 key': { shift: false, key: 'F6' },
+            'Question, answer, receipt': { shift: true, key: 'E', whole: true, legend: 'exchange' }
+        }
+    });
+    Object.assign(DEFAULTS, { usb: { shift: false, key: 'E', whole: false } });
+    Object.assign(LEGEND, {
+        usb: [['tgt', 'the keyboard sends'], ['free', 'nobody sends, resistors hold the levels'], ['mark', 'the computer reads a bit'], ['stuff', 'an extra 0']],
+        exchange: [['ctl', 'the computer sends'], ['tgt', 'the keyboard sends'], ['free', 'nobody sends, resistors hold the levels'], ['mark', 'the other side reads a bit'], ['stuff', 'an extra 0']]
+    });
     const TWO_MODES = [['push', 'push-pull: one chip drives 0 and 1'], ['open', 'open drain: a chip can only pull low'], ['read', 'a chip reads here']];
     Object.assign(LEGEND, {
         i3c: [['ctl', 'C: the controller'], ['tgt', 'T: the target'], ['free', 'R: nobody drives, the resistor holds the wire high'], ...TWO_MODES],
@@ -1467,11 +1684,12 @@ Object.assign(BusModels, { i3c, spmi, NUMBERS });
         i3c: ['Who drives SDA', 'The controller always drives SCL. The resistor on SDA is on in open drain and off in push-pull.'],
         spmi: ['Who drives SDATA', 'Here the processor drives SCLK only while a message runs. Each wire has a resistor to ground, which holds it low when no chip drives it.']
     });
-    const OVER = { i3c: 'The bar below the bits shows the mode of SDA. All bits are drawn equally wide.' };
+    Object.assign(TITLES, { usb: ['What the two wires do', 'The lower row of boxes fills with the bits of one part, the first bit on the left. In a byte, the number above a box is what a 1 is worth there. The circles show the levels of D+ and D−. At every 0, the beam between them tips the other way.'] });
+    const OVER = { usb: 'Each picture begins one bit early, so that you see the first swap. The brackets show the parts of the message.', i3c: 'The bar below the bits shows the mode of SDA. All bits are drawn equally wide.' };
     const MOMENT = [['now', 'the step you are looking at'], ['later', 'pale: still to come']];
     function legend(key) {
-        const { svg, line, circle, head, INK } = A(), c = { ctl: INK.wire, tgt: INK.violet, two: INK.ok, free: INK.soft, none: INK.steel, later: INK.wire };
-        return LEGEND[key].concat(MOMENT).map(([k, words]) => `<span class="bp-key">${svg(26, 12, 'Line style: ' + words, k === 'push' || k === 'open' ? A().rect(3, 1.5, 20, 9, { fill: k === 'push' ? INK.fill : 'none', color: k === 'push' ? INK.wire : INK.steel, width: 1.2, r: 0, dash: k === 'push' ? '' : '3 3' }) : k === 'stuff' ? A().rect(7, 0.8, 12, 10.4, { fill: INK.fill, color: INK.steel, width: 1.2, r: 2 }) : k === 'read' ? circle(13, 6, 3.4, { fill: INK.bg, color: INK.warn, width: 1.8 }) : k === 'now' ? line(13, 0, 13, 12, { color: INK.warn, width: 2, opacity: 0.8 }) + head(13, 7, 0, 1, INK.warn, 7) : line(2, 6, 24, 6, { color: c[k], width: k === 'free' || k === 'none' ? 1.6 : 2.8, opacity: k === 'later' ? 0.5 : 1 }))}${words}</span>`).join('');
+        const { svg, line, circle, head, INK } = A(), c = { ctl: INK.wire, tgt: INK.violet, two: INK.ok, free: INK.soft, none: INK.steel, later: key === 'usb' ? INK.violet : INK.wire };
+        return LEGEND[key].concat(MOMENT).map(([k, words]) => `<span class="bp-key">${svg(26, 12, 'Line style: ' + words, k === 'push' || k === 'open' ? A().rect(3, 1.5, 20, 9, { fill: k === 'push' ? INK.fill : 'none', color: k === 'push' ? INK.wire : INK.steel, width: 1.2, r: 0, dash: k === 'push' ? '' : '3 3' }) : k === 'stuff' ? A().rect(7, 0.8, 12, 10.4, { fill: INK.fill, color: INK.steel, width: 1.2, r: 2 }) : k === 'mark' ? line(13, 3, 13, 9, { color: INK.warn, width: 1.8 }) : k === 'read' ? circle(13, 6, 3.4, { fill: INK.bg, color: INK.warn, width: 1.8 }) : k === 'now' ? line(13, 0, 13, 12, { color: INK.warn, width: 2, opacity: 0.8 }) + head(13, 7, 0, 1, INK.warn, 7) : line(2, 6, 24, 6, { color: c[k], width: k === 'free' || k === 'none' ? 1.6 : 2.8, opacity: k === 'later' ? 0.5 : 1 }))}${words}</span>`).join('');
     }
 
     /* host: an element or its id. spec: { protocol, inputs, controls: [names], presets: [names] }.
@@ -1555,6 +1773,7 @@ Object.assign(BusModels, { i3c, spmi, NUMBERS });
             left.innerHTML = f.left; right.innerHTML = f.right;
             return f;
         }
+        const slower = () => Math.max(1, (tl.steps[at].count || 1) * 0.38);      // about 170 ms for each bit
         function go(i, moving) {
             at = Math.max(0, Math.min(tl.steps.length - 1, i));
             if (tween !== null) { root.cancelAnimationFrame(tween); tween = null; }
@@ -1565,7 +1784,7 @@ Object.assign(BusModels, { i3c, spmi, NUMBERS });
             scrub.value = String(at);
             back.disabled = at === 0; next.disabled = at === tl.steps.length - 1;
             if (moving && !still() && root.requestAnimationFrame) {
-                const long = Math.min(450, 600 / Number(speed.value)), begin = root.performance.now();
+                const long = Math.min(450, 600 / Number(speed.value)) * slower(), begin = root.performance.now();
                 const run = now => {
                     if (el.isConnected === false) { stop(); return; }
                     const p = Math.min(1, (now - begin) / long);
@@ -1583,7 +1802,7 @@ Object.assign(BusModels, { i3c, spmi, NUMBERS });
             const beat = () => {
                 if (el.isConnected === false || !visible) { stop(); return; }
                 go(at + 1, true);
-                if (at === tl.steps.length - 1) stop(); else timer = root.setTimeout(beat, 1000 / Number(speed.value));
+                if (at === tl.steps.length - 1) stop(); else timer = root.setTimeout(beat, (550 + 450 * slower()) / Number(speed.value));
             };
             timer = root.setTimeout(beat, 250);
         }
@@ -1613,7 +1832,7 @@ Object.assign(BusModels, { i3c, spmi, NUMBERS });
             room.textContent = tl.steps.map((_, k) => frame(tl, k, 1).sentence).reduce((a, b) => b.length > a.length ? b : a, '') + ' and so on';
             keys.innerHTML = legend(inputs.kind === 'daa' ? 'daa' : inputs.kind === 'arbitrate' ? 'arbitrate' : inputs.legend || protocol);
             const name = by => by.includes(' ') ? by : by === 'both' ? 'both' : by === 'nobody' ? 'nobody' : tl.nodes.find(x => x.key === by).label;
-            table.innerHTML = '<table><thead><tr><th>Part</th><th>Bits in the order sent' + (protocol === 'can' ? ', stuff bits in brackets' : '') + '</th><th>Who drives it</th></tr></thead><tbody>' + tl.fields.map(f => `<tr><td>${f.label}</td><td>${f.bits || 'no data'}</td><td>${name(f.by)}</td></tr>`).join('') + '</tbody></table>';
+            table.innerHTML = '<table><thead><tr><th>Part</th><th>Bits in the order sent' + (protocol === 'can' ? ', stuff bits in brackets' : protocol === 'usb' ? ', extra zeros in brackets' : '') + '</th><th>' + (protocol === 'usb' ? 'Who sends' : 'Who drives it') + '</th></tr></thead><tbody>' + tl.fields.map(f => `<tr><td>${f.label}</td><td>${f.bits || 'no data'}</td><td>${name(f.by)}</td></tr>`).join('') + '</tbody></table>';
             go(i === Infinity ? tl.steps.length - 1 : i);
         }
         renew(0);
@@ -1626,7 +1845,10 @@ Object.assign(BusModels, { i3c, spmi, NUMBERS });
             if (b.dataset.step) go(Number(b.dataset.step) - 1);
             const open = b.dataset.settings !== undefined;
             if (open) settings.open = true;
-            (open ? settings : pictures.previousElementSibling || pictures).scrollIntoView({ block: 'start', behavior: still() ? 'auto' : 'smooth' });
+            // On a phone, the pictures of USB stand one below the other. Without the legend, the counts in the second one are on the screen too.
+            const low = protocol === 'usb' && chipsNow.figure.offsetTop > over.figure.offsetTop;
+            if (low) pictures.style.scrollMarginTop = '12px';
+            (open ? settings : low ? pictures : pictures.previousElementSibling || pictures).scrollIntoView({ block: 'start', behavior: still() ? 'auto' : 'smooth' });
             (open ? settings.querySelector('summary') : next).focus({ preventScroll: true });
         }));
         if (typeof root.IntersectionObserver === 'function') new root.IntersectionObserver(e => { visible = e[0].intersectionRatio > 0.25 || e[0].intersectionRect.height > 260; if (!visible) stop(); }, { threshold: [0, 0.25, 0.5] }).observe(panel);

@@ -350,8 +350,8 @@ class ExerciseWidget extends BaseWidget {
     checkByte(raw) {
         const byte = ExerciseWidget.readByte(raw), two = v => v.toString(16).toUpperCase().padStart(2, '0');
         if (Number.isNaN(byte)) return { ok: false, msg: 'Type two hexadecimal digits, for example 4F.' };
-        const bits = byte.toString(2).padStart(8, '0');
-        return { ok: byte === Number(this.expected), msg: `${two(byte)} stands for the bits ${bits.slice(0, 4)} ${bits.slice(4)}.` };
+        const bits = byte.toString(2).padStart(8, '0'), want = Number(this.expected), backward = byte !== want && parseInt([...bits].reverse().join(''), 2) === want;
+        return { ok: byte === want, msg: `${two(byte)} stands for the bits ${bits.slice(0, 4)} ${bits.slice(4)}.` + (backward ? ' These are the right bits, but backward.' : '') };
     }
 
     // Does the text give a number that the answer box would accept?

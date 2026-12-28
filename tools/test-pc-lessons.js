@@ -1,5 +1,5 @@
 'use strict';
-// Module 35, lessons 3 to 7: from the button to the screen, the worn stick, the key matrix, the mouse and the reports of both.
+// Module 35, lessons 3 to 8: from the button to the screen, the worn stick, the key matrix, the mouse, the reports of both and the wires of USB.
 // 1. The delay lab of 35-3 at all 2,880 settings, against 4,000 single presses that go from tick to tick. Every bar is measured. VRR never saves more than half a refresh.
 // 2. One press on three clocks: the clocks are read from the drawing, and the press is walked through them again at all 33 positions.
 // 3. The two lamps: the late lamp never lights early, the printed time is the drawn one, and the blind test counts right answers only, for the delay that the screen drew.
@@ -11,7 +11,8 @@
 // 6. The mouse of 35-6 at all 25 moves, matched again from the gray values in the drawing. The line of pixels, the rays through the lens, the counts of the hand and the pointer one by one at all 16 settings.
 //    The pointer at every place of the hand, before and after twice the counts at half the speed.
 // 7. The reports of 35-7: the 8 bytes of the keyboard for all 4,096 sets of keys, the three bytes of the mouse, and the two reports of the last question.
-// 8. The other pictures, the wiring of the circuits, tables, links, answers, and the right option of each choice question.
+// 8. The wires of 35-8: all 256 bytes are read back from the two drawn lines. The bit times on the page come from the messages of the player.
+// 9. The other pictures, the wiring of the circuits, tables, links, answers, and the right option of each choice question.
 // Planted mistakes have to be refused.
 // node tools/test-pc-lessons.js --browser also uses the labs in a real browser at three widths.
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert/strict');
@@ -37,7 +38,7 @@ function open(html) {
     for (const script of extractScripts(html)) vm.runInContext(script, context);
     let now = 1000;
     return {
-        tasks, shown, circuits, host, chance, frames, lists,
+        tasks, shown, circuits, host, chance, frames, lists, run: code => vm.runInContext(code, context),
         picture: id => host(id).innerHTML, said: id => host(id).textContent, click: (id, type = 'click', more = {}) => host(id).dispatchEvent({ type, target: host(id), ...more }),
         set(id, value) { const el = host(id); el.value = String(value); el.dispatchEvent({ type: 'input', target: el }); },
         /* One new picture of the screen, a given time after the last one. */
@@ -105,8 +106,8 @@ const total = s => { const m = model({ hold: 0, row: 0.5, vrr: false, ...s }); r
 function convert(top, bottom, bits = 12) { let code = 0; for (let bit = 2 ** (bits - 1); bit >= 1; bit /= 2) if ((code + bit) * bottom <= top * 2 ** bits) code += bit; return code; }
 const TILT = 34;   // degrees at the stop, in the drawings of the stick
 
-const RIGHT = { 3: [/^about 17 ms$/, /^by 3\.5 ms$/], 4: [/^1\.65 V$/, /^It walks at 20% of full speed$/], 5: [/^Each key sits where two of the wires cross$/, /^E, D, A and Q$/], 6: [/^It moves to the left$/, /^The mouse picks up smaller movements$/], 7: [/^The letter y$/, /^Released left Shift$/] };
-const frame60 = 1000 / 60, count = { delays: 0, sticks: 0, drawings: 0, answers: 0, links: 0, lamps: 0, scans: 0, reports: 0, moves: 0 };
+const RIGHT = { 3: [/^about 17 ms$/, /^by 3\.5 ms$/], 4: [/^1\.65 V$/, /^It walks at 20% of full speed$/], 5: [/^Each key sits where two of the wires cross$/, /^E, D, A and Q$/], 6: [/^It moves to the left$/, /^The mouse picks up smaller movements$/], 7: [/^The letter y$/, /^Released left Shift$/], 8: [/^Counting the zeros$/, /^It drops the whole report$/] };
+const frame60 = 1000 / 60, count = { delays: 0, sticks: 0, drawings: 0, answers: 0, links: 0, lamps: 0, scans: 0, reports: 0, moves: 0, bytes: 0 };
 const checks = {
     3: (page, html, quick) => {
         const { picture, said } = page, names = Object.keys(LIST), text = { poll: v => v + ' ms', game: v => v + ' pictures', display: v => v + ' Hz', hold: v => v === 1 ? '1 refresh' : v + ' refreshes', row: v => ['the top row', 'one quarter down', 'the middle', 'three quarters down', 'the bottom row'][v * 4], vrr: v => v ? 'on' : 'off' };
@@ -498,6 +499,50 @@ const checks = {
         for (const line of [`The byte is ${two(2 + 16)}, or 0x${two(2 + 16)}. As a decimal number, that is 1 × 16 + 2 = ${2 + 16}.`, `There are 1000 ÷ 8 = ${1000 / 8} reports in one second`, `${1000 / 8} reports × 127 counts = ${125 * 127} counts per second`, `if the computer asks for a report every 8 ms, it gets only ${1000 / 8} reports per second`, `it has also moved ${right} counts to the right`, `<td>Length</td><td>${[1, 1, 1, 1, 1, 1, 1, 1].length} bytes</td><td>${words(page.shown['bytes-steps'][0].svg, 'byte').length} bytes</td>`]) assert(html.includes(line), 'not on the page: ' + line);
         assert.equal(page.tasks['study-35-7-p1'].hex, true, 'the box for the byte does not read hexadecimal digits'); assert.equal(page.circuits.length, 0);
         return { 'study-35-7-p1': 2 + 16, 'study-35-7-p2': up, 'study-35-7-p3': 127 / 0.008 / 1600 };
+    },
+    8: (page, html, quick) => {
+        const { picture, said } = page, first = id => new RegExp(`id="${id}">([^<]*)<`).exec(html)[1], two = v => v.toString(16).toUpperCase().padStart(2, '0'), svgs = id => [...picture(id).matchAll(/<svg[\s\S]*?<\/svg>/g)].map(m => m[0]);
+        // A receiver reads the bits from the two drawn lines. It knows only the rule: a swap is a 0, no swap is a 1, and the 0 after six ones is thrown away.
+        const wire = (svg, name) => { const pts = pathPoints(marked(svg, name, 'path')[0]), top = Math.min(...pts.map(p => p[1])); return x => { const at = pts.slice(1).map((p, i) => [pts[i], p]).filter(([a, b]) => a[1] === b[1] && a[0] < x && x < b[0]); assert.equal(at.length, 1, `${name} has no single level at ${x}`); return at[0][0][1] === top ? 1 : 0; }; };
+        const read = (svg, places) => { const plus = wire(svg, 'D\\+'), minus = wire(svg, 'D−'), levels = [places[0] - 30, ...places].map(x => { assert.notEqual(plus(x), minus(x), 'the two wires are not opposite'); return plus(x); }); return levels.slice(1).map((v, i) => v === levels[i] ? 1 : 0); };
+        const without = bits => { const out = [], extra = []; let ones = 0; bits.forEach((b, i) => { if (ones === 6) { assert.equal(b, 0, 'no extra 0 after six ones'); extra.push(i); ones = 0; return; } out.push(b); ones = b ? ones + 1 : 0; }); assert(ones < 6, 'the extra 0 at the end is missing'); return { out, extra }; }, value = bits => bits.reduce((sum, b, i) => sum + b * 2 ** i, 0);
+        const NAMES = [...[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890'].map((k, i) => [i + 4, k]), ...Array.from({ length: 12 }, (_, i) => [58 + i, 'F' + (i + 1)])], keyOf = new Map(NAMES), textX = (svg, name) => marked(svg, name, 'text').map(t => Number(attr(t, 'x')));
+        const look = (byte, where) => {
+            const svg = picture('byte-view'), bits = read(svg, textX(svg, 'word')), { out, extra } = without(bits), swaps = bits.filter(b => !b).length;
+            assert.deepEqual([out.length, value(out)], [8, byte], `${where}: the byte on the wires`); assert.deepEqual([...svg.matchAll(/>(\d+)<\/text>/g)].map(m => Number(m[1])).filter(v => v > 1).sort((a, b) => a - b), [2, 4, 8, 16, 32, 64, 128], where + ': what the bits are worth'); assert.deepEqual(words(svg, 'bit'), out.map(String), where + ': the bits below the wires'); assert.equal(words(svg, 'extra').length, extra.length, where + ': the extra 0'); assert.deepEqual(words(svg, 'word'), bits.map(b => b ? 'stay' : 'swap'), where + ': swap or stay');
+            assert.equal(said('byte-result'), `The byte is ${two(byte)}${keyOf.has(byte) ? ', the code of ' + keyOf.get(byte) : ''}. The levels swap ${swaps === 1 ? 'once' : swaps + ' times'}.` + (extra.length ? ' One 0 is extra.' : ''), where); assert.deepEqual(faults(svg), [], where); inside(svg, where); count.bytes++; return swaps;
+        };
+        const buttons = page.host('byte-bits').children, flip = i => buttons[i].dispatchEvent({ type: 'click', target: buttons[i] }); page.click('byte-reset'); look(8, 'the start of the byte'); assert.equal(said('byte-result'), first('byte-result'), 'the first byte is not in the HTML'); assert.deepEqual(Array.from(buttons, b => Number(b.textContent)), Array.from({ length: 8 }, (_, i) => 2 ** i));
+        const seen = {}; let byte = 8; for (let g = 1; g <= 256; g++) { const i = Math.min(7, Math.log2(g & -g)); flip(i); byte ^= 2 ** i; if (!quick || keyOf.has(byte) || byte === 0 || byte === 255) seen[byte] = look(byte, 'the byte ' + two(byte)); assert.equal(buttons[i].getAttribute('aria-pressed'), String(!!(byte >> i & 1)), 'the state of button ' + 2 ** i); }
+        assert(html.includes(`With eight zeros, the levels swap ${seen[0]} times. With eight ones, they swap ${seen[255] === 1 ? 'once' : seen[255] + ' times'}, and the extra 0 after the sixth one makes them swap.`), 'the answer below the byte');
+
+        // The two clocks. Reading n of the slow clock comes after n − 0.5 of its own bits, and each of them is 1.5% longer.
+        svgs('drift-view').forEach((svg, k) => { const start = [1, 37][k], zero = boxes(svg, 'zero'), arrows = lines(svg, 'read'); assert.deepEqual([zero.length, arrows.length], [4, 4]); arrows.forEach((a, i) => { const n = start + i, t = start - 1 + (a.x1 - zero[0].x) / zero[0].width; assert(Math.abs(t - (n - 0.5) * 1.015) < 0.001, 'the time of reading ' + n); assert.equal(Math.ceil(t), k ? n + 1 : n, 'the zero that reading ' + n + ' hits'); }); assert.deepEqual([...svg.matchAll(/<text[^>]*>(\d+)</g)].map(m => Number(m[1])).sort((a, b) => a - b), [0, 0, 1, 1, 2, 2, 3, 3].map(i => start + i), 'the numbers of the zeros'); });
+        assert(html.includes(`about 40 × 1.5% = ${tenth(40 * 0.015)} of a bit late`) && /runs 1\.5% slower/.test(html), 'how late the computer is');
+
+        // The messages of the player. Their bit times are counted, and the extra zeros apart from them.
+        // A button lays its preset over the settings that the page gives the player at the start.
+        const start = /BusPlayer\.mount\('usb-player', \{ protocol: 'usb', inputs: ([^\]]+\])/.exec(html)[1], PRESETS = page.run('BusPlayer.PRESETS.usb'), cells = name => Array.from(page.run(`BusPlayer.build('usb', Object.assign({}, BusPlayer.DEFAULTS.usb, ${start}, BusPlayer.PRESETS.usb[${JSON.stringify(name)}]))`).bits), all = cells('Question, answer, receipt'), sizes = [0, 1, 2].map(k => all.filter(c => c.packet === k).length);
+        const parts = [...html.matchAll(/<tr><td>([^<]+)<\/td><td>(\d+)<\/td>/g)].map(m => [m[1], Number(m[2])]), kind = c => c.part === 'start' ? 'Start pattern' : /^DATA/.test(c.part) ? 'Name' : /^b\d$/.test(c.part) ? 'Report' : c.part === 'check16' ? 'Check bits' : 'End', shiftE = cells('Left Shift and E').filter(c => c.by);
+        assert.deepEqual(parts, ['Start pattern', 'Name', 'Report', 'Check bits', 'End'].map(name => [name, shiftE.filter(c => !c.stuff && kind(c) === name).length]), 'the table of the parts'); const bare = add(parts.map(p => p[1])); assert.equal(shiftE.length, sizes[1]);
+        // The 7.5 bit times run from the moment when D− goes high at the end of a message, and the end part already has one of them.
+        const pauses = sum => { const each = 7.5 - 1, most = sum + 2 * each; return [`which take ${sum} ÷ 1.5 = ${three(sum / 1.5)} µs`, `each pause adds at most ${each}. The total is at most ${sum} + ${2 * each} = ${most} bit times, or ${most} ÷ 1.5 = ${three(most / 1.5)} µs`, ...[sum, most].map(n => `busy for about ${Math.round(n / 1.5 / 10000 * 100)}% of the time`), `adds only ${tenth(3 / 1.5 / 1000 * 100)}%`, `take up to 0.3 µs, which is ${Math.round(0.3 * 1.5 * 100)}% of a bit time`]; };
+        const sum = add(sizes); for (const line of [`The parts add up to ${bare} bit times`, `so ${sizes[1]} bit times take ${sizes[1]} ÷ 1.5 = ${three(sizes[1] / 1.5)} µs`, `The three messages have ${sizes.join(' + ')} = ${sum} bit times`, ...pauses(sum)]) assert(html.includes(line), 'not on the page: ' + line);
+        const extra = cells('The F6 key').filter(c => c.stuff && /^b\d$/.test(c.part)); assert.deepEqual(extra.map(c => [c.part, c.n]), [['b3', 5]], 'the extra 0 of F6'); assert(html.includes(`It comes in the ${['', 'first', 'second', 'third', 'fourth'][extra[0].part[1]]} byte`) && html.includes(`In bits, 3F is ${[3, 15].map(v => v.toString(2).padStart(4, '0')).join(' ')}.`) && keyOf.get(0x3F) === 'F6', 'the answer about F6');
+        for (const [, name] of html.matchAll(/data-player="usb-player" data-preset="([^"]+)"/g)) assert(PRESETS[name] && html.includes(`'${name}'`), 'no preset ' + name);
+
+        // The flat plug against its drawing and its table in the standard (USB 2.0, p. 99 and 94): places from the middle and lengths in millimeters, contact 4 on the left.
+        for (const id of ['flat-plug', 'bench-plug']) {
+            const [svg] = svgs(id), [shell] = boxes(svg, 'shell'), mm = shell.width / 12, middle = shell.x + shell.width / 2, metal = boxes(svg, 'contact').sort((a, b) => a.x - b.x), names = [...svg.matchAll(/<text x="([\d.]+)"[^>]*data-mark="contact-name"[^>]*>([^<]*)</g)].map(m => [m[2], Number(m[1])]).sort((a, b) => a[1] - b[1]);
+            assert.deepEqual(names.map(n => n[0]), ['ground', 'D+', 'D−', '5 V'], id + ': the order of the contacts'); assert.equal(metal.length, 4);
+            metal.forEach((c, i) => { const at = c.x + c.width / 2; near(at, names[i][1], id + ': a name beside its contact'); near((at - middle) / mm, [-3.5, -1, 1, 3.5][i], id + ': the place of a contact'); near(c.width / mm, 1, id + ': the width of a contact'); near(c.height / mm, [7.41, 6.41, 6.41, 7.41][i], id + ': the length of a contact'); });
+        }
+
+        // The recording, read like the wires above, and the two sums.
+        const [svg] = svgs('wire-recording'), places = [...svg.matchAll(/<text x="([\d.]+)"[^>]*>([1-8])</g)].map(m => Number(m[1])), got = without(read(svg, places)).out; assert.equal(places.length, 8);
+        const task = page.tasks['study-35-8-p1']; assert.equal(task.hex, true); assert(task.solution.includes(`The bits arrive as ${got.join(', ')}.`) && task.solution.includes(`The byte is ${two(value(got))}, the code of ${keyOf.get(value(got))}.`), 'the words below the recording');
+        let long = 0, ones = 0; for (let i = 0; i < 16; i++) { long++; if (++ones === 6) { long++; ones = 0; } }
+        return { 'study-35-8-p1': value(got), 'study-35-8-p2': long, 'study-35-8-p3': bare / 12 };
     }
 };
 
@@ -515,7 +560,7 @@ function check(n, html = lesson(n), quick = false) {
 module.exports = { open, nets, check, lesson };
 if (require.main !== module) return;
 
-for (const n of [3, 4, 5, 6, 7]) check(n);
+for (const n of [3, 4, 5, 6, 7, 8]) check(n);
 const all = { ...count };
 
 let refused = 0;
@@ -642,6 +687,34 @@ broken(7, 'Its next report is 00 00 08', 'Its next report is 02 00 00', /the key
 broken(7, 'the code 1C on an American', 'the code 1D on an American', /right of T/);
 broken(7, 'expected: 9.92,', 'expected: 79.4,', /study-35-7-p3/);
 broken(7, '<td>8 bytes</td><td>3 bytes</td>', '<td>8 bytes</td><td>4 bytes</td>', /not on the page/);
+broken(8, 'const LIMIT = 6;', 'const LIMIT = 5;', /extra 0|the byte on the wires/);
+broken(8, 'const LIMIT = 6;', 'const LIMIT = 7;', /no extra 0|the extra 0|the byte on the wires/);
+broken(8, 'levels.push(b.v ? levels[levels.length - 1] : 1 - levels[levels.length - 1]);', 'levels.push(b.v);', /no single level|the byte on the wires|extra 0/);
+broken(8, 'const v = byte >> i & 1;', 'const v = byte >> 7 - i & 1;', /the byte on the wires/);
+broken(8, '((row ? 1 - v : v) ? HIGH : LOW)', '(v ? HIGH : LOW)', /not opposite/);
+broken(8, "b.v ? 'stay' : 'swap'", "b.v ? 'swap' : 'stay'", /swap or stay/);
+broken(8, 'String.fromCharCode(61 + v)', 'String.fromCharCode(60 + v)', /the start of the byte/);
+broken(8, "'F' + (v - 0x39)", "'F' + (v - 0x3A)", /the byte 3/);
+broken(8, 'String((v - 0x1D) % 10)', 'String(v - 0x1D)', /the byte 27/);
+broken(8, 'SLOW = 1.015,', 'SLOW = 1.0015,', /the time of reading/);
+broken(8, 'svg: view(37)', 'svg: view(36)', /the time of reading/);
+broken(8, 'about 40 × 1.5% = 0.6', 'about 40 × 1.5% = 0.06', /how late/);
+broken(8, 'The levels swap 7 times.</p>', 'The levels swap 8 times.</p>', /not in the HTML/);
+broken(8, '<td>Check bits</td><td>16</td>', '<td>Check bits</td><td>5</td>', /the table of the parts/);
+broken(8, '35 + 100 + 19 = 154', '35 + 99 + 19 = 153', /not on the page/);
+broken(8, 'It comes in the third byte', 'It comes in the fourth byte', /the answer about F6/);
+broken(8, 'data-preset="The F6 key"', 'data-preset="The key F6"', /no preset/);
+broken(8, 'at most 154 + 13 = 167 bit times', 'at most 154 + 15 = 169 bit times', /not on the page/);
+broken(8, "in the middle.', svg: A.flatPlug()", "in the middle.', svg: A.flatPlug().replace('>D+<', '>D−<')", /the order of the contacts/);
+broken(8, "in the middle.', svg: A.flatPlug()", "in the middle.', svg: A.flatPlug().replace('height=\"111.15\"', 'height=\"96.15\"')", /the length of a contact/);
+broken(8, "b.extra ? 'extra' : String(b.worth)", "b.extra ? 'extra' : String(129 - b.worth)", /what the bits are worth/);
+broken(8, 'expected: 8.25, tolerance: 0.007', 'expected: 8.33, tolerance: 0.007', /study-35-8-p3/);
+broken(8, 'onWire([0x17])', 'onWire([0x16])', /the words below the recording/);
+broken(8, 'expected: 0x17, tolerance', 'expected: 0xE8, tolerance', /study-35-8-p1/);
+broken(8, 'expected: 18, tolerance', 'expected: 19, tolerance', /study-35-8-p2/);
+broken(8, 'expected: 8.25,', 'expected: 5.33,', /study-35-8-p3/);
+broken(8, 'data-kind="predict" data-answer="b"', 'data-kind="predict" data-answer="c"', /the right option of question 1/);
+broken(8, 'data-kind="choose" data-answer="d"', 'data-kind="choose" data-answer="b"', /the right option of question 2/);
 
 // ---------------------------------------------------------------- a real browser
 async function browser() {
@@ -656,10 +729,10 @@ async function browser() {
     /* Every drawing on the page: letters of 9 pixels, and no letter outside its drawing. */
     const drawings = (page, where) => page.evaluate(() => [...document.querySelectorAll('.lesson-content svg')].filter(s => s.viewBox.baseVal && s.viewBox.baseVal.width && s.getBoundingClientRect().width).flatMap(s => { const box = s.getBoundingClientRect(); return [...s.querySelectorAll('text')].filter(t => t.textContent.trim()).flatMap(t => { const r = t.getBoundingClientRect(), high = parseFloat(getComputedStyle(t).fontSize) * box.width / s.viewBox.baseVal.width; return high < 9 ? [t.textContent + ' is ' + high.toFixed(1) + ' px high'] : r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1 ? [t.textContent + ' stands outside its drawing'] : []; }); })).then(bad => assert.deepEqual(bad, [], where));
     try {
-        for (const width of [390, 1043, 1280]) for (const n of [3, 4, 5, 6, 7]) {
+        for (const width of [390, 1043, 1280]) for (const n of [3, 4, 5, 6, 7, 8]) {
             const page = await app.newPage({ viewport: { width, height: 844 } }), where = `35-${n} at ${width} px`, errors = []; page.on('pageerror', e => errors.push(e.message));
             await page.goto(`http://127.0.0.1:${server.address().port}/index.html#module-35/lesson-${n}`);
-            await page.waitForSelector({ 3: '#light-view svg', 4: '#worn-walk svg', 5: '#diode-view svg', 6: '#way-view svg', 7: '#report-view svg' }[n]); await page.waitForTimeout(500);
+            await page.waitForSelector({ 3: '#light-view svg', 4: '#worn-walk svg', 5: '#diode-view svg', 6: '#way-view svg', 7: '#report-view svg', 8: '#usb-player svg' }[n]); await page.waitForTimeout(500);
             assert(await sideways(page) <= 0, where + ': the page scrolls sideways'); await drawings(page, where);
             // Every slider at both ends.
             for (const id of await page.evaluate(() => [...document.querySelectorAll('.lesson-content input[type=range]')].map(e => e.id))) {
@@ -709,6 +782,16 @@ async function browser() {
                 for (const [typed, says] of [['21', /21 stands for the bits 0010 0001\./], ['0001 0010', /Type two hexadecimal digits/], ['12 hex', /Correct!/]]) { await page.fill('#study-35-7-p1-answer', typed); await page.click('#study-35-7-p1 .exercise-check'); const got = await text('study-35-7-p1-feedback'); assert(says.test(got), `${where}: ${typed} gives ${got}`); }
                 for (let i = 1; i < 3; i++) { await page.click('#bytes-steps .ga-step-next'); await drawings(page, `${where}, bytes-steps ${i + 1}`); presses++; }
                 assert(await sideways(page) <= 0, where + ': the used page scrolls sideways');
+            } else if (n === 8) {
+                const text = id => page.evaluate(id => document.getElementById(id).textContent.replace(/[\s\u2060]+/g, ' '), id);
+                for (const i of [0, 1, 2, 4, 5, 6, 7]) { await page.click('#byte-bit-' + i); presses++; } assert.equal(await text('byte-result'), 'The byte is FF. The levels swap once. One 0 is extra.', where + ': eight ones'); await drawings(page, where + ', eight ones');
+                // The two buttons in the text change the player, and it shows every step.
+                for (const [name, says] of [['The F6 key', /The keyboard sends 00 00 3F 00 00 00 00 00\. F6 is pressed\./], ['Question, answer, receipt', /The keyboard sends 02 00 08 00 00 00 00 00\. Left Shift and E are pressed\./]]) {
+                    await page.click(`button[data-player="usb-player"][data-preset="${name}"]`); await page.waitForTimeout(700); assert(says.test(await text('usb-player')), where + ': ' + name);
+                    const next = page.locator('#usb-player button', { hasText: /^Next$/ }); const steps = Number(/Step 1 of (\d+)/.exec(await text('usb-player'))[1]); let shown = 1; while (await next.isEnabled()) { await next.click(); shown++; assert(shown < 60); } assert(steps > 8 && shown === steps, `${where}: ${name} has ${shown} steps and says ${steps}`); await drawings(page, where + ', ' + name); presses += shown;
+                }
+                await page.fill('#study-35-8-p1-answer', '17'); await page.click('#study-35-8-p1 .exercise-check'); assert(/Correct!/.test(await text('study-35-8-p1-feedback')), where + ': the byte 17');
+                await page.evaluate(() => document.querySelectorAll('.lesson-content details').forEach(d => { d.open = true; })); await drawings(page, where + ', everything open'); assert(await sideways(page) <= 0, where + ': the used page scrolls sideways');
             } else {
                 const head = () => page.evaluate(() => Number(document.querySelector('#worn-walk [data-mark="head"]').getAttribute('cx'))), rest = () => page.waitForTimeout(700);
                 await page.locator('#worn-walk').scrollIntoViewIfNeeded(); await rest(); const a = await head(); await rest(); const b = await head(); assert(b > a && b - a < 40, `${where}: the character moves from ${a} to ${b}`);
@@ -727,5 +810,5 @@ async function browser() {
     console.log(`PASS - in a browser at 3 widths: ${sliders} sliders moved to both ends, ${presses} presses watched, the character and the dots start, pause and stop out of sight.`);
 }
 
-console.log(`PASS - lessons 35-3 to 35-7: ${all.delays} settings of the delay lab, ${all.sticks} of the worn stick, ${all.lamps} delays of the lamps, ${all.scans} scans of the key matrix, ${all.reports} reports, ${all.moves} settings of the hand, ${all.drawings} drawings, ${all.answers} answers worked out again, ${all.links} links. ${refused} planted mistakes refused.`);
+console.log(`PASS - lessons 35-3 to 35-8: ${all.delays} settings of the delay lab, ${all.sticks} of the worn stick, ${all.lamps} delays of the lamps, ${all.scans} scans of the key matrix, ${all.reports} reports, ${all.moves} settings of the hand, ${all.bytes} bytes read back from two wires, ${all.drawings} drawings, ${all.answers} answers worked out again, ${all.links} links. ${refused} planted mistakes refused.`);
 if (process.argv.includes('--browser')) browser().catch(e => { console.error('FAIL - ' + e.message); process.exit(1); });
