@@ -553,7 +553,8 @@ if (pages['11']) {
     });
     run('27-11 queue bars', () => {
         const s = p.svg('queue-bars'), v = scaleOf(s, 'mw-tick', [0, 50000, 100000, 150000]);
-        has(wordsOf(s).join('|'), /160,098 MW asked/); bars(s, 'asked', v, [160098, 155782, 94431, 50813], 0); bars(s, 'running', v, [FLEET.storage, FLEET.solar, FLEET.gas, FLEET.wind], 0);
+        has(wordsOf(s).join('|'), /160,098 MW\|asked to connect\|/);
+        { const bar = marked(s, 'asked', 4)[0], label = labelsOf(s).find(x => x.text === 'asked to connect'); checked++; assert(label.x > bar.x && label.x + 16 * 14 * 0.6 < bar.x + bar.width && label.y > bar.y && label.y < bar.y + bar.height, 'the name of the purple bars does not stand in the first one'); } bars(s, 'asked', v, [160098, 155782, 94431, 50813], 0); bars(s, 'running', v, [FLEET.storage, FLEET.solar, FLEET.gas, FLEET.wind], 0);
     });
     run('27-11 large loads', () => {
         const s = p.svg('load-queue'), v = scaleOf(s, 'mw-tick', [0, 100000, 200000, 300000, 400000]); bars(s, 'load', v, [474000, 180072, PEAK], 0);
@@ -576,7 +577,12 @@ if (pages['11']) {
         gone(p.html, /congestion \+ loss/, /ORDC does this/, /2,800 MW/, /2 h duration/, /around 10 a\.m\./);
     });
     run('27-11 queues', () => {
-        has(t, /1,855 active requests totaling 465,774 MW/, /30 November 2026/, /4\.7% of wind/, /344 large loads totaling 180,072 MW/);
+        has(t, /1,855 active requests totaling 465,774 MW/, /30 November 2026/, /4\.7% of wind/, /ERCOT studies large loads in groups\. On 10 December 2026, the first group study included 344 large\s+loads with 180,072 MW/, /withdraw or reduce their loads until 29 January 2027, so these numbers may still fall/, /For new plants, ERCOT's Planning Guide still\s+describes a study for each project/);
+        // ERCOT, report of 10 December 2026, table 1: 51 loads connected before March 2022 with 9,022 MW and 59 by July 2026 with 15,496 MW needed no check.
+        figures(t, /first group study included ([\d,]+) large\s+loads with ([\d,]+) MW/, 234 + 51 + 59, 180072);
+        figures(t, /Of these, (\d+) were connected by July 2026, and ERCOT did not check them\. It\s+checked (\d+) others/, 51 + 59, 252);
+        figures(t, /accepted (\d+)\s+of them with ([\d,]+) MW and turned down the other (\d+), so they are not among the (\d+)/, 344 - 110, 155555, 252 - 234, 344);
+        close(180072 - 9022 - 15496, 155555, 1.5, 'the loads that ERCOT checked');
         assert(160098 + 155782 + 94431 + 50813 <= 465774, 'fuel split is larger than the queue');
         for (const mw of ['160,098', '155,782', '94,431', '50,813']) has(t, new RegExp(mw));
     });
@@ -841,6 +847,11 @@ if (pages['13']) {
     const TOWER = { one765: [150, 200], two345: [175, 150], one345: [125, 150] };
     run('27-13 names spelled out', () => has(t, /three regional transmission organizations \(RTOs\)/, /PJM in the east, the Southwest Power Pool \(SPP\) and ERCOT/, /return on equity \(ROE\)/, /rate base is the value of the property/, /Southwestern Electric Power Company \(SWEPCO\)/,
         /counts as two circuit-miles/, /right-of-way, the strip of land/, /Public Utility Commission of Texas \(PUCT\)/, /Corona \(the air at the wire breaking down\)/));
+    run('27-13 who works for ETT and who sells the power', () => has(t, /ETT has no employees of its own/, /Transmission-only utility: ETT Owns high-voltage lines and stations and sells no electricity\. It bills utilities such as AEP Texas at rates set by the PUCT/,
+        /Power generation company Sells its electricity at wholesale\. It owns no lines except its connection/, /Retail electric provider \(REP\) Buys at wholesale, sells to customers and sends the bill\. It may not own power plants/, /Qualified scheduling entity \(QSE\) Represents power plants and REPs in the ERCOT market\. It submits their bids and offers, and it settles the payments with ERCOT/, /The transmission-only utility ETT and the qualified scheduling entity \(QSE\) are only in the table/, /ERCOT Operates the grid and the market\. The wires belong to the utilities/,
+        /Who sells the electricity that flows over an ETT line\?\s*Neither ETT nor AEP Texas/, /50\/50 joint venture/));
+    // Two long cells in one row push a table past the edge of a phone. The page gives a cell with more than 70 characters a wider column.
+    run('27-13 table of the companies fits a phone', () => { const rows = rowsOf(p.html, 'The Texas TDU model').filter(r => r.length === 2); assert.strictEqual(rows.length, 6, 'six kinds of companies'); rows.forEach(r => { checked++; assert(r[0].length <= 70, r[0]); }); });
     run('27-13 mileage drawn', () => {
         const s = p.svg('aep-miles'), order = ['765', '500', '345', '230', '161', '138', '115', '69', '46']; sized(s, 'miles', order.map(k => MILES[k]));
         has(wordsOf(s).join(' | '), ...order.map(k => new RegExp(MILES[k].toLocaleString('en-US') + '( |$)')));
@@ -920,7 +931,7 @@ if (pages['13']) {
         const near = (x, y) => BOX.map(k => { const b = at[k], dx = Math.max(b.x - x, 0, x - b.x - b.width), dy = Math.max(b.y - y, 0, y - b.y - b.height); return [Math.hypot(dx, dy), k]; }).sort((a, b) => a[0] - b[0])[0][1];
         const flows = name => marked(s, name).map(l => { const q = l.pts || [[l.x1, l.y1], [l.x2, l.y2]], z = q[q.length - 1]; return near(...q[0]) + '>' + near(...z); }).sort().join(); checked += 2;
         assert.strictEqual(flows('power'), 'gen>tdu,tdu>user', 'power'); assert.strictEqual(flows('money'), 'ercot>gen,rep>ercot,rep>tdu,user>rep', 'money');
-        has(t, /own no generation/, /make no retail sales/, /AEP Texas, Oncor, CenterPoint, Texas-New Mexico Power/, /every REP passes through/, /wires belong to the utilities/, /Blue arrows: power\. Yellow arrows: money\./);
+        has(t, /TDU stands for transmission and distribution utility/, /It owns no power plants and may not sell electricity/, /AEP Texas, Oncor, CenterPoint, Texas-New Mexico Power/, /The PUCT approves its delivery charge, and every REP passes this charge on to the customer/, /wires belong to the utilities/, /Blue arrows: power\. Yellow arrows: money\./);
         assert(wordsOf(s).includes('pays') && !wordsOf(s).includes('is paid'), 'ERCOT pays the generators, it is not paid'); checked++;
         const bill = p.svg('tdu-bill'), d = marked(bill, 'delivery', 2), e = marked(bill, 'energy', 2); checked += 2;
         assert(d[0].width === d[1].width, 'the delivery charge is the same'); assert(e[0].width !== e[1].width, 'the energy charge is not');

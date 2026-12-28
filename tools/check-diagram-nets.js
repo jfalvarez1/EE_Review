@@ -421,7 +421,7 @@ function checkDrawings(file, specs) {
             // distinct nets. Output-to-minus feedback is valid for a follower.
             const bipolar = part.key === 'npn' || part.key === 'pnp';
             if (!bipolar && !['resistor','capacitor','inductor','diode','opamp','battery','lamp','vsource','acsource','isource',
-                'capacitor_pol','zener','schottky','led','tvs','fuse','motor','crystal'].includes(part.key)) continue;
+                'capacitor_pol','zener','schottky','led','tvs','fuse','motor','crystal','stray_contact'].includes(part.key)) continue;
             const roots = pins.map(pin => uf.find(key(pin.x,pin.y)));
             // A collector-base tie makes a diode. An emitter shunt defeats the stage.
             const pairs = bipolar ? [['emitter','base'],['emitter','collector']] :

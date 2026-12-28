@@ -314,7 +314,12 @@ const named = (p, id, i, ...words) => { const t = said(picture(p, id, i)).join('
     gone(p, /125(&ndash;|-)150%/, /10(&ndash;|-)20% of the phase/, /Load is balanced/, /2(&ndash;|-)3(&times;|×)\s+normal/, /more outages are caused/,
         /most common cause of a breaker/, /entire\s+reason breaker-failure/, /most common and most consequential/, /fuse melt-time scatter/);
     links(p, 'https://store.gegridsolutions.com/faq/Documents/735_737/GET-6450.pdf', 'https://selinc.com/api/download/6387',
-        'https://www.nerc.com/pa/RAPA/PA/Performance%20Analysis%20DL/NERC_SOR_2025_Technical_Assessment.pdf');
+        'https://www.nerc.com/globalassets/programs/rapa/pa/nerc_sor_2026_technical_assessment.pdf');
+    // NERC, 2026 State of Reliability, page 48: the four parts of the misoperations that people caused in 2025.
+    figures(p, /In\s+2025, people caused (\d+)% of\s+them/, 22 + 11 + 5 + 4);
+    figures(p, /(\d+)% came from incorrect settings, (\d+)% from errors left behind after\s+work, (\d+)% from logic\s+errors and (\d+)% from design errors/, 22, 11, 5, 4);
+    // The same report, figure 3.9 on page 37, column 2025.
+    figures(p, /Another (\d+)% came from relays that failed or\s+malfunctioned/, 15);
 }
 
 // ---------- 27-08 distance, differential, breaker failure ----------

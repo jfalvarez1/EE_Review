@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 35 Modules, 553 Lessons, in teaching order, except module 33, which comes first.
+ * 35 Modules, 561 Lessons, in teaching order, except module 33, which comes first.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -331,6 +331,12 @@ const CURRICULUM = {
                     title: 'The Kalman filter: combining a model with a noisy sensor',
                     description: 'Predict with a model, correct with a measurement, choose Q and R and find the gain that the filter settles to',
                     topics: ['Process and sensor noise', 'Predict and update', 'Joseph form', 'Steady-state gain']
+                },
+                {
+                    id: 18,
+                    title: 'The loop keeps swinging. Is it the tuning or the valve?',
+                    description: 'Watch a sticking valve make a loop swing, see that no gain ends it, and use three tests to tell the valve from the tuning and from a cause outside the loop',
+                    topics: ['Sticking valve', 'A swing that no gain ends', 'Manual test', 'Time in automatic']
                 }
             ]
         },
@@ -1241,6 +1247,30 @@ const CURRICULUM = {
                     title: 'Trade Studies and Requirements',
                     description: 'Write testable requirements, score the options and test the decision',
                     topics: ['Testable requirements', 'Mandatory criteria first', 'Weighted scoring', 'Sensitivity of the decision']
+                },
+                {
+                    id: 17,
+                    title: 'How does a system fail safely?',
+                    description: 'Break the parts of an oven one by one and see which faults stay hidden',
+                    topics: ['Hazard and safe state', 'Hidden faults', 'Two channels', 'Common causes']
+                },
+                {
+                    id: 18,
+                    title: 'Which combination of faults leads to the accident?',
+                    description: 'Break the parts of a fault tree, find the single part that is enough, and compare three designs',
+                    topics: ['Fault tree', 'AND and OR gates', 'Smallest combinations', 'FMEA']
+                },
+                {
+                    id: 19,
+                    title: 'How long may a hidden fault wait?',
+                    description: 'Test three ovens, change the time between two tests, and see what a second limiter is worth',
+                    topics: ['Proof test', 'Probability of failure on demand', 'Test interval', 'Common causes']
+                },
+                {
+                    id: 20,
+                    title: 'Do parts fail early, by chance or from wear?',
+                    description: 'Watch 100 fans fail, and read the kind of failure from ten test results',
+                    topics: ['Weibull distribution', 'Bathtub curve', 'Weibull plot', 'Mean life']
                 }
             ]
         },
@@ -2892,6 +2922,12 @@ const CURRICULUM = {
                     title: 'Where does the power go between the terminals and the shaft?',
                     description: 'Follow the power of an induction motor across the air gap and find the heat that slip costs',
                     topics: ['Air-gap power', 'Rotor heat from slip', 'Torque from field speed', 'Efficiency']
+                },
+                {
+                    id: 42,
+                    title: 'Who Decides on a New Power Line?',
+                    description: 'Follow a new line in Texas from the plan to its first day in service, and find out how early to ask for an outage',
+                    topics: ['ERCOT and the PUCT', 'Six steps to a new line', 'Outage requests', 'A real case in South Texas']
                 }
             ]
         },
@@ -3406,6 +3442,18 @@ const CURRICULUM = {
                     title: 'First RTOS steps: tasks, queues, mutexes and ISR handoff',
                     description: 'Split firmware into tasks that wait without using the CPU, pass data from an interrupt to a task, share a bus safely and size each stack',
                     topics: ['Task states and preemption', 'Queues and FromISR', 'Priority inheritance mutex', 'Task stack words and watermark']
+                },
+                {
+                    id: 35,
+                    title: 'The plant is built. Why not just press Start?',
+                    description: 'See why a Stop button is wired closed, find four errors between the devices and the screen, and learn from a temporary change that was forgotten',
+                    topics: ['Normally closed Stop', 'Signal check', 'Fault bands of 4 to 20 mA', 'Temporary changes']
+                },
+                {
+                    id: 36,
+                    title: 'You press Stop. What if the contact is stuck?',
+                    description: 'Weld a contact in a drawn circuit, see the second contactor stop the motor, and see why the safety relay refuses the next start',
+                    topics: ['Two contactors in series', 'Linked contacts', 'Feedback', 'Safety relay']
                 }
             ]
         },

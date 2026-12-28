@@ -622,6 +622,7 @@ const teamWords = {
         const [, most] = items[3].match(/A line of up to (\w+) miles to a substation like this one can do without this step if every affected landowner agrees in writing and the utility has bought all the land rights/) || [], count = ['zero', 'one', 'two', 'three', 'four', 'five', 'six'];
         assert(most === 'five' && count.indexOf(items[3].match(/is (\w+) miles away/)[1]) <= 5, 'The exception for short lines in Texas is missing or does not fit the line');
         assert(/growing town in Texas/.test(view), 'The introduction does not say why Texas rules apply');
+        assert(view.includes('See <a href="#module-27/lesson-42">Lesson 27.42</a> for who decides on a new line') && read('lessons/module-27/lesson-42.html').includes('<h2>Who Decides on a New Power Line?</h2>'), 'The comparison does not lead to the lesson on who decides');
     }
     // A rule in the text needs its source in the list below.
     for (const [rule, url] of [['FAC-002', 'fac-002-4.pdf'], ['TPL-001', 'tpl-001-5.1.pdf'], ['only line that feeds them', 'nerc.com/glossary-of-terms'], ['Public Utility Commission', 'UT.37.htm'], ['ERCOT', 'Nodal.docx']])
@@ -1097,6 +1098,43 @@ async function checkHome(live) {
                 const own = ['t1', 't2'].includes(id), note = await p.locator('#interview26 > p').innerText();
                 assert.equal(/The list opens with .*, the closest topic for this path\./.test(note), !own, id + ' does not say where its cases come from');
             }
+            // Below the drawing, a link leads to the lesson on who decides on a new line. Its figure answers each tap in the same view, also on a small phone.
+            await open('#study/compare');
+            await p.locator('a[href="#module-27/lesson-42"]').first().click(); await at('#module-27/lesson-42');
+            await p.setViewportSize({width, height: width === 390 ? 664 : 900}); await p.locator('#line-steps svg').waitFor(); await p.waitForTimeout(400);
+            const stepsInView = () => p.evaluate(() => {
+                const frame = document.querySelector('#line-steps .ga-steps'), say = frame.querySelector('.ga-step-text'), on = frame.querySelector('[aria-pressed="true"]');
+                const seen = e => { const r = e.getBoundingClientRect(); return [r.top + 3, r.bottom - 3].every(y => { const hit = y >= 0 && y < innerHeight && document.elementFromPoint(r.left + r.width / 2, y); return !!hit && (e.contains(hit) || hit.contains(e)); }); };
+                const words = document.createRange(); words.selectNodeContents(say); const end = words.getBoundingClientRect();
+                return {step: +on.dataset.step + 1, says: say.innerText, marker: seen(on), text: seen(say) && end.bottom <= innerHeight, focus: document.activeElement === on};
+            });
+            // A reader comes from above and taps a number as soon as it is in view: at the lower edge, and 40 and 80 pixels higher, where the round arrow to the next lesson has its place.
+            for (const above of [2, 40, 80]) for (const [i, says] of [[2, 'usually decides whether the line is needed'], [1, 'It is not a permit'], [3, 'does not own or build lines'], [4, 'switched off on purpose'], [5, 'written approval from ERCOT'], [0, 'which problem the line solves']]) {
+                await p.evaluate(([i, above]) => {
+                    // The lesson scrolls in its own column and not in the window.
+                    const dot = document.querySelector('#line-steps [data-step="' + i + '"] circle'); let column = dot.closest('#line-steps').parentElement;
+                    while (column.parentElement && !(/auto|scroll/.test(getComputedStyle(column).overflowY) && column.scrollHeight > column.clientHeight)) column = column.parentElement;
+                    column.scrollTop = 0; column.scrollTop = Math.max(0, dot.getBoundingClientRect().bottom - innerHeight + above);
+                }, [i, above]);
+                await p.waitForTimeout(150);
+                const finger = await p.evaluate(i => { const row = document.querySelector('#line-steps [data-step="' + i + '"]'), r = row.querySelector('circle').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, hit = document.elementFromPoint(x, y); return {x, y, own: row.contains(hit), hit: hit && (hit.id || hit.closest('[id]')?.id || hit.tagName)}; }, i);
+                assert(finger.own, 'At ' + width + ' px, number ' + (i + 1) + ' of the six steps lies under ' + finger.hit);
+                if (i === 4) { await p.evaluate(() => document.querySelector('#line-steps [data-step="4"]').focus({preventScroll: true})); await p.keyboard.press('Enter'); } else await p.mouse.click(finger.x, finger.y);
+                await p.waitForTimeout(60);
+                assert.equal(await p.evaluate(() => location.hash), '#module-27/lesson-42', 'A tap on number ' + (i + 1) + ' leaves the lesson');
+                const now = await stepsInView();
+                assert(now.step === i + 1 && now.says.replace(/[\u00a0\u2060\u200b]/g, c => c === '\u00a0' ? ' ' : '').includes(says), 'A tap on step ' + (i + 1) + ' shows ' + JSON.stringify(now));
+                assert(now.marker && now.text, 'Step ' + (i + 1) + ' and its sentence are not in view together after a tap at ' + width + ' px: ' + JSON.stringify(now));
+                if (i === 4) assert(now.focus, 'The keyboard loses its place in the six steps');
+            }
+            // The calendar: the example of the text, moved with the keys of the two sliders.
+            await p.locator('#outage-length').fill('60');
+            assert((await p.locator('#outage-result').innerText()).startsWith('Too late.'), 'The calendar accepts 60 days with 5 days of notice');
+            await p.locator('#outage-notice').focus(); for (let i = 0; i < 4; i++) await p.keyboard.press('ArrowRight');
+            assert((await p.locator('#outage-result').innerText()).startsWith('In time.'), 'The calendar rejects 60 days with 9 days of notice');
+            await p.locator('#outage-reset').click();
+            assert.deepEqual(await p.evaluate(() => ['outage-length', 'outage-notice', 'outage-length-val'].map(id => document.getElementById(id).value)), ['5', '5', '5'], 'Reset does not bring back the first outage');
+            await p.setViewportSize({width, height: 900});
             // The lab of the line path belongs to this path and can be solved.
             await open('#study/role/line');
             await p.locator('.module-link').click(); await at('#study/sample/sag');

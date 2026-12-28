@@ -219,6 +219,117 @@ check('Texas station loading and the event log', () => {
         assert(l.inner('tx-replay').includes(flow));
     }
 });
+check('27-21 leads to the lesson on who decides', () => {
+    const l=open(21);
+    assert(l.html.includes('See <a href="#module-27/lesson-42">who decides on a new line</a>.')&&l.html.includes('<h3>Who acts when, from years to seconds?</h3>'));
+    assert(!l.html.includes('id="tx-case"'),'the picture of the real line stands in two lessons');
+});
+check('27-42 the six steps and the one who acts', () => {
+    const l=open(42),host=l.document.getElementById('line-steps'),[picture,say]=host.children[0].children;
+    const text=l.html.replace(/<script>[\s\S]*/,'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
+    const want=[['Utility',/proposes the line\.<.*which problem the line solves/],
+        ['ERCOT',/compares the line with other solutions\. A project of \$200 million or more usually also needs a vote of ERCOT’s board\. ERCOT’s yes is called an endorsement\. It is not a permit\. ERCOT normally does not review a line that only feeds one new substation/],
+        ['PUCT',/usually decides whether the line is needed and which route it takes\..*Some lines of up to five miles to a substation can do without this decision if the utility has bought all the land rights and every affected landowner agrees in writing/],
+        ['Utility',/buys the land or the right to use it\. ERCOT does not own or build lines/],
+        ['ERCOT',/may have to be switched off on purpose while the new line is connected.*ERCOT has to approve it first/],
+        ['ERCOT',/Before the new line goes into service, the utility needs written approval from ERCOT/]];
+    // Step 1 is open at first, and nothing above or in it answers the question of the opening.
+    assert(!/permit|endorse|not yet/i.test(text.slice(0,text.indexOf('Decide first'))+say.innerHTML),'the opening gives its answer away');
+    assert(/aria-pressed="true" aria-label="Step 1,/.test(picture.innerHTML)&&picture.innerHTML.includes('role="group"'));
+    for(const i of [1,2,3,4,5,0]){
+        const row={getAttribute:()=>String(i)};
+        host._listeners.get('click').forEach(f=>f({type:'click',target:{closest:()=>row},preventDefault(){}}));
+        const drawing=picture.innerHTML,on=[...drawing.matchAll(/data-step="(\d)" aria-pressed="true"/g)].map(m=>+m[1]);
+        assert.deepStrictEqual(on,[i],'a tap on step '+(i+1));
+        assert(want[i][1].test(say.innerHTML),'step '+(i+1)+' says '+say.innerHTML);
+        const names=[...drawing.matchAll(/<text x="([\d.]+)"[^>]*>(Utility|ERCOT|PUCT)</g)].map(m=>[m[2],+m[1]]),column=Object.fromEntries(names);
+        assert(names.length===3&&column.Utility<column.ERCOT&&column.ERCOT<column.PUCT,'three columns');
+        const rows=[...drawing.matchAll(/<g role="button"[^>]*aria-label="Step (\d), (\w+): ([^"]*)"[^>]*>(.*?)<\/g>/g)];
+        assert.deepStrictEqual(rows.map(m=>[+m[1],m[2]]),want.map(([who],k)=>[k+1,who]),'who acts');
+        const dots=rows.map(m=>{const dot=/<circle\b[^>]*data-mark="step"[^>]*>/.exec(m[4])[0];assert(m[4].includes('>'+m[1]+'</text>')&&m[4].includes('>'+m[3]+'</text>'),'number and name of step '+m[1]);return [+attr(dot,'cx'),+attr(dot,'cy')];});
+        dots.forEach(([x,y],k)=>assert(x===column[want[k][0]]&&(!k||y>dots[k-1][1]),'step '+(k+1)+' does not stand below '+want[k][0]));
+        // The line goes from each step to the next one and bends only between their two rows.
+        const ways=[...drawing.matchAll(/<path d="M ([^"]+)"[^>]*data-mark="way"/g)].map(m=>m[1].split(' L ').map(q=>q.split(' ').map(Number)));
+        assert.equal(ways.length,5);
+        ways.forEach((way,k)=>{const a=way[0],b=way[way.length-1];assert(a[0]===dots[k][0]&&b[0]===dots[k+1][0]&&a[1]>dots[k][1]&&b[1]<dots[k+1][1]&&way.every(([,y])=>y>=a[1]&&y<=b[1]),'the way from step '+(k+1));});
+    }
+    const changes=want.filter(([who],k)=>k&&who!==want[k-1][0]).length;
+    assert(changes===4&&text.includes('The work changes hands four times.'),'the work changes hands '+changes+' times');
+});
+check('27-42 the real line in South Texas', () => {
+    const l=open(42),steps=l.inner('tx-case'),months=['June 2023','September 2023','April 2024','December 2024','March 2025','May 2026'].map(d=>{assert(steps.includes('>'+d+'<'),d);const t=new Date('1 '+d+' UTC');return 12*t.getUTCFullYear()+t.getUTCMonth();});
+    // The steps stand as far apart as their dates.
+    const dots=[...steps.matchAll(/<circle\b[^>]*data-mark="step"[^>]*>/g)].map(m=>m[0]),ys=dots.map(d=>+attr(d,'cy'));
+    assert.equal(ys.length,6);
+    ys.forEach((y,i)=>close((y-ys[0])/(ys[5]-ys[0]),(months[i]-months[0])/(months[5]-months[0]),0.002,'date '+(i+1)));
+    // Two steps had happened by the order of September 2023, and the caption says what the two colors mean.
+    const color=dots.map(d=>attr(d,'fill'));
+    assert(color[0]===color[1]&&color.slice(2).every(x=>x===color[2])&&color[0]!==color[2],'colors of the steps');
+    assert(/Dates for the line from Frontera to Del Sol, with the step numbers of the first figure\. The gray part was done when the commission signed its order in September 2023\. The yellow part shows the plan at that time/.test(l.html));
+    // Docket 55001: filed on 2 June 2023, signed on 28 September 2023. Section 37.057 of the Utilities Code allows 180 days.
+    const took=(Date.UTC(2023,8,28)-Date.UTC(2023,5,2))/864e5,said=/has (\d+) days to decide\. Here it took (\d+)\./.exec(l.html).slice(1).map(Number);
+    assert.deepStrictEqual(said,[180,took]);
+    // Two dates name the step of the figure above them.
+    const named=[...steps.matchAll(/>([a-z ]+) \(step (\d)\)</g)].map(m=>[m[1],+m[2]]),who=[...l.html.matchAll(/^        \['(?:Utility|ERCOT|PUCT)','([^']*)'/gm)].map(m=>m[1]);
+    assert.deepStrictEqual(named,[['route approved',1+who.indexOf('decides need and route')],['land acquired',1+who.indexOf('buys land, builds')]],'steps named in the real line');
+    assert(l.html.includes('ERCOT had recommended it (step '+(1+who.indexOf('studies the need'))+')'));
+    assert(/offered 24 routes/.test(l.html)&&/It is 36\.06 miles long/.test(l.html));
+});
+check('27-42 the calendar of an outage', () => {
+    const l=open(42);
+    // ERCOT's Protocols, 3.1.5.3, edition of December 2026: notice from and to, longest outage, latest answer. Days are calendar days (section 1.7).
+    const RULES=[[3,3,7,2],[4,8,7,3],[9,45,90,4],[46,90,180,30],[91,Infinity,Infinity,75]];
+    const table=l.html.slice(l.html.indexOf('The limits in a table')),rows=[...table.slice(0,table.indexOf('</table>')).matchAll(/<tr><td>(.*?)<\/td><td>(.*?)<\/td><td>(.*?)<\/td><\/tr>/g)].map(m=>m.slice(1).map(s=>(s.match(/\d+/g)||[]).map(Number)));
+    assert.deepStrictEqual(rows,[[[3],[7],[2]],[[4,8],[7],[3]],[[9,45],[90],[4]],[[46,90],[180],[30]],[[90],[180],[75]]],'table of the limits');
+    const row=notice=>RULES.find(r=>notice>=r[0]&&notice<=r[1]),needed=length=>{let n=3;while(row(n)[2]<length)n++;return n;};
+    const say=n=>n+(n===1?' day':' days');
+    const [a,b]=['outage-length','outage-notice'].map(id=>{const tag=new RegExp('<input type="range" id="'+id+'"[^>]*>').exec(l.html)[0];return ['min','max','value'].map(k=>+attr(tag,k));});
+    assert.deepStrictEqual([a,b],[[1,200,5],[3,91,5]]);
+    // The page opens with values that the calendar would give itself.
+    const opening=l.html.slice(l.html.indexOf('id="outage-result">')+19);
+    assert.equal(opening.slice(0,opening.indexOf('<')),l.text('outage-result'));
+    let grid='',late=0,settings=0;
+    for(let notice=b[0];notice<=b[1];notice++){
+        l.set('outage-notice',notice);
+        for(let length=a[0];length<=a[1];length++){
+            l.seen.clear();l.set('outage-length',length);settings++;
+            const drawing=l.inner('outage-calendar'),ok=row(notice)[2]>=length,least=needed(length),what=length+' days, asked '+notice+' days before';
+            const start=+attr(/<line\b[^>]*data-mark="start"[^>]*>/.exec(drawing)[0],'x1'),boxes=[...drawing.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)"[^>]*?fill="([^"]+)"[^>]*data-mark="(\w+)"/g)];
+            assert.equal(boxes.length,294,what);
+            // One box is one day and one column is one week. The first day of the outage is the top box to the right of the white line.
+            const top=Math.min(...boxes.slice(0,7).map(m=>+m[2])),step=+boxes[1][2]-boxes[0][2],days={};
+            for(const m of boxes)if(m[5]!=='day')(days[m[5]]=days[m[5]]||[]).push(7*Math.round((+m[1]+m[3]/2-start)/step-.5)+Math.round((m[2]-top)/step));
+            assert.deepStrictEqual(days.request,[-notice],what);
+            assert.deepStrictEqual(days.answer,ok?[-row(notice)[3]]:undefined,what+': the answer');
+            assert.deepStrictEqual(days.limit,ok?undefined:[-least],what+': the last day to ask');
+            assert(days.outage.length===length&&days.outage.every((d,i)=>d===i),what+': the outage');
+            assert(boxes.filter(m=>m[5]==='outage').every(m=>(m[4]!=='none')===ok),what+': a rejected outage is not filled');
+            const at=boxes.map(m=>m[1]+' '+m[2]).join();if(!grid)grid=at;assert.equal(at,grid,'the scale of the calendar moves');
+            assert.equal(l.text('outage-result'),(ok?'In time. ':'Too late. ')+'An outage of '+say(length)+' needs at least '+least+' days of notice.',what);
+            for(const words of ok?['You ask '+notice+' days before the start.','ERCOT answers at least '+row(notice)[3]+' days before.','The outage lasts '+say(length)+'.']:['You ask '+notice+' days before the start.','Last day to ask: '+least+' days before the start.','The outage would last '+say(length)+'.'])
+                assert(drawing.includes('>'+words+'<'),what+': '+words);
+            if(!ok)late++;
+        }
+    }
+    assert(settings===200*89&&late>0&&late<settings,'settings of the calendar');
+    // The numbers in the text come from the same rules.
+    assert(l.html.includes('The calendar opens with an outage of 5 days and 5 days of notice. That is in time.')&&row(5)[2]>=5&&row(5)[2]<60);
+    const short=needed(60)-1;
+    assert(l.html.includes('Now ask only '+short+' days before the start. How long may the outage be? Move the first slider until the request is in time.')&&l.html.includes('<p>'+row(short)[2]+' days at most. With one more day of notice, it may last up to '+row(short+1)[2]+' days.'),'the question on 8 days of notice');
+    // The drawing does not print this answer while the outage still has the 60 days from the paragraph above.
+    const print=(length,notice)=>{l.set('outage-notice',notice);l.set('outage-length',length);return (l.inner('outage-calendar')+' '+l.text('outage-result')).replace(/<[^>]+>/g,' ');};
+    const printed=print(60,short);
+    assert(printed.includes('Too late.')&&!new RegExp('\\b('+row(short)[2]+'|'+row(short+1)[2]+') days').test(printed),'the calendar prints the answer to the question below it');
+    // The second question asks for the difference between two settings. Neither of them prints it, whether the outage has 60 days or the 7 from the first answer.
+    const later=row(46)[3]-row(45)[3];
+    assert(l.html.includes('Now ask 46 days before the start, and then only 45 days before. How many days later may the answer come?')&&l.html.includes('<p>'+later+' days. With 46 days of notice, ERCOT has to answer at least '+row(46)[3]+' days before the start. With 45 days of notice, '+row(45)[3]+' days before the start is enough.'),'the question on 46 days of notice');
+    for(const length of [60,row(short)[2]])for(const notice of [46,45]){const shown=print(length,notice);assert(shown.includes('ERCOT answers at least '+row(notice)[3]+' days before.')&&!new RegExp('\\b'+later+'\\b').test(shown),'the calendar prints the answer to its second question');}
+    const said=/an outage of (\d+) days needs at least (\d+) days of notice, and one of (\d+) days needs at least (\d+)/.exec(l.html).slice(1).map(Number);
+    assert.deepStrictEqual([said[1],said[3]],[needed(said[0]),needed(said[2])],'notice in the interview answer');
+    assert(/ERCOT may reject a request, for example to protect the grid when another line is already out/.test(l.html)&&/All days are calendar days\. ERCOT can allow a longer outage\. Urgent repairs and some simple outages need less notice/.test(l.html));
+    const typed=[...l.html.matchAll(/expected:(\d+)/g)].map(m=>+m[1]);
+    assert.deepStrictEqual(typed,[needed(10),75-row(75)[3],154+27+46],'answers of the practice questions');
+});
 check('TPL-001-5.1 parallel circuits and event sequence', () => {
     const l = open(5);
     for (let i = 0; i <= 7; i++) assert(l.html.includes('<strong>P' + i + '</strong>'));
@@ -253,6 +364,13 @@ check('TPL-001-5.1 parallel circuits and event sequence', () => {
 });
 check('planning, protection and signed telemetry', () => {
     const plan=open(22),relay=open(23),station=open(24);
+    const amps=[...plan.html.matchAll(/<div class="v">([\d,]+) A<\/div>/g)].map(m=>number(m[1]));
+    assert(plan.html.includes('The model says '+amps[0].toLocaleString('en-US')+' A for this line')&&plan.html.includes('The CT limits the line to '+Math.min(...amps)+' A'),'the question on the rating uses the values of the example');
+    // A new current transformer raises the line only to the next lowest part.
+    const oldCt=Math.min(...amps),newCt=number(/A new CT for ([\d,]+) A replaces/.exec(plan.html)[1]),after=Math.min(newCt,...amps.filter(a=>a!==oldCt));
+    assert(newCt>oldCt&&plan.html.includes('It is '+after+' A, because the far-end switch now has the lowest rating. The new CT adds only '+(after-oldCt)+' A, although the conductor can carry '+amps[0].toLocaleString('en-US')+' A'),'the next limit after the new CT');
+    assert(/FAC-008-5, part 8\.2, the owner has 30 calendar days/.test(plan.html),'the time for the next limit');
+    assert(plan.html.includes('If the ratio of the new CT is different, the protection team has to change the relay settings too.'),'a new ratio needs new relay settings');
     for(let mw=120; mw<=220; mw++){
         plan.set('predict-22-x',mw);
         const i=number(plan.text('predict-22-answer'));

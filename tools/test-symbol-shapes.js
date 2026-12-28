@@ -110,6 +110,27 @@ const light = key => head(ops(key)).slice(-2);
 const lightFaults = (key, arrows = light(key)) => arrows.length === 2 && arrows.every(a => leaves(a, 0, 0) === (key === 'led')) ? [] : [key + ': the light arrows point the wrong way'];
 for (const key of ['led', 'photodiode', 'phototransistor']) assert.deepEqual(lightFaults(key), []);
 
+/** Does the moving bar of a push button join its two contacts? The bar is the wide level line that ends at no pin. */
+function joins(steps) {
+    const bar = steps.find(o => o[0] === 'line' && o[2] === o[4] && Math.abs(o[3] - o[1]) >= 24 && o[2] !== 0), dots = steps.filter(o => o[0] === 'dot');
+    assert.ok(bar && dots.length === 2, 'a push button needs a bar and two contacts');
+    return dots.every(d => Math.min(bar[1], bar[3]) <= d[1] && Math.max(bar[1], bar[3]) >= d[1] && Math.abs(bar[2] - d[2]) <= 4);
+}
+// The blade of a switch starts at one contact. It ends at the other one only when the switch is closed.
+for (const [steps, closed] of [[ops('switch_spst'), false], [CM.get('switch_spst').pressedOps, true]]) {
+    const [a, b] = steps.filter(o => o[0] === 'dot'), blade = steps.find(o => o[0] === 'line' && o[1] === a[1] && o[2] === a[2]);
+    assert.ok(blade, 'switch: no blade starts at the first contact');
+    assert.equal(blade[3] === b[1] && blade[4] === b[2], closed, 'switch: the blade is in the wrong place');
+}
+for (const [key, closed] of [['pushbutton', false], ['pushbutton_nc', true]]) {
+    assert.equal(joins(ops(key)), closed, `${key} at rest`);
+    assert.equal(joins(CM.get(key).pressedOps), !closed, `${key} pressed`);
+    // Pressed, the plunger moves toward the contacts and takes the bar with it. The leads stay.
+    const [rest, held] = [ops(key), CM.get(key).pressedOps].map(s => s.map(o => JSON.stringify(o)));
+    assert.deepEqual(rest.slice(0, 4), held.slice(0, 4), `${key}: the leads move`);
+    for (const i of [4, 5, 6]) assert.ok(CM.get(key).pressedOps[i][2] > ops(key)[i][2], `${key}: a part of the plunger does not go down`);
+}
+
 // The older library draws straight onto the page, facing either way.
 const { Schematic } = context.AD.Schematic;
 function older(kind, ...args) {
@@ -148,6 +169,16 @@ const facing = steps => { const h = humps(steps); return h.length === 8 && h.sli
 assert.ok(facing(ops('transformer')), 'transformer windings curve away from the core');
 // Current transformer: two humps of a winding, beside the conductor and clear of it.
 assert.ok(humps(ops('ct')).length === 2 && ops('ct').filter(o => o[0] === 'arc').every(o => trace(o).every(p => p[0] >= 2.5)), 'ct');
+// Unwanted contact: both wire ends reach the dot, so there is no gap as in a switch or a break. One filled flash points at the dot. Nothing else is drawn.
+const touches = steps => {
+    const dots = steps.filter(o => o[0] === 'dot'), wires = steps.filter(o => o[0] === 'line'), flash = head(steps);
+    if (steps.length !== 4 || dots.length !== 1 || wires.length !== 2 || flash.length !== 1) return false;
+    const at = [dots[0][1], dots[0][2]], far = p => Math.hypot(p[0] - at[0], p[1] - at[1]);
+    return CM.get('stray_contact').pins.every(p => wires.some(o => near([o[1], o[2]], [p.x, p.y]) && near([o[3], o[4]], at))) && Math.min(...flash[0].map(far)) <= 6 && flash[0].every(p => p[1] <= at[1] - 4);
+};
+assert.ok(touches(ops('stray_contact')), 'stray_contact');
+assert.deepEqual([...CM.keys()].filter(k => CM.get(k).color), ['stray_contact'], 'only a fault has a color of its own');
+assert.ok(CM.draw('stray_contact', {}).markup.includes(`stroke="${CM.COLORS.fault}"`) && !CM.draw('switch_spst', {}).markup.includes(CM.COLORS.fault), 'the color of a fault');
 // Triac: two triangles side by side, facing opposite ways, each with its tip on the other bar.
 const triac = steps => {
     const [a, b] = head(steps), tip = t => t.find(p => t.filter(q => q[0] === p[0]).length === 1), base = t => t.find(p => t.filter(q => q[0] === p[0]).length === 2);
@@ -197,6 +228,9 @@ assert.ok(!bubble(ops('xnor_gate').filter(o => o[0] !== 'circle')), 'an XNOR wit
 assert.ok(!secondLine(ops('xnor_gate').filter(o => o[0] !== 'path' || /Z/.test(o[1]))), 'an XNOR without its second line');
 assert.ok(!clockMark(swap('dff', o => o[0] === 'poly', o => ['poly', o[1].map(([x, y]) => [-40 - x, y]), o[2]])), 'a clock triangle outside the box');
 assert.ok(!clockMark(swap('dff', o => o[0] === 'poly', o => ['poly', o[1].map(([x, y]) => [x, y - 20]), o[2]])), 'a clock triangle at the D pin');
+assert.ok(!touches(ops('switch_spst')) && !touches(CM.get('switch_spst').pressedOps) && !touches(ops('fuse')) && !touches(ops('resistor')), 'another part in place of an unwanted contact');
+assert.ok(!touches(swap('stray_contact', o => o[0] === 'line', o => ['line', o[1], o[2], Math.sign(o[1]) * 6, 0])), 'an unwanted contact with a gap');
+assert.ok(!touches(ops('stray_contact').filter(o => o[0] !== 'poly')), 'an unwanted contact without its flash');
 assert.ok(!triac(swap('triac', o => o[0] === 'poly', o => ['poly', o[1][0][0] < 0 && o[1][1][0] < 0 ? [[-10, -12], [-10, 12], [2, 0]] : [[10, -12], [10, 12], [-2, 0]], o[2]])), 'the bow tie');
 
 console.log(`PASS - ${CM.keys().length} symbols have no loose lead, and arrows, windings, gates and thyristors are drawn the right way round in both libraries.`);

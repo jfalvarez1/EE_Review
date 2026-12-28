@@ -100,6 +100,7 @@ const ComponentModels = (() => {
         vcc: '#34d399',
         signal: '#fbbf24',
         highlight: '#ff6b6b',
+        fault: '#fb7185',
         annotation: '#9fb0c0'
     };
 
@@ -2187,6 +2188,13 @@ const ComponentModels = (() => {
             ['dot', 12, 0],
             ['line', 12, 0, 25, 0]
         ],
+        pressedOps: [
+            ['line', -25, 0, -12, 0],
+            ['dot', -12, 0],
+            ['line', -12, 0, 12, 0],
+            ['dot', 12, 0],
+            ['line', 12, 0, 25, 0]
+        ],
         params: [
             { key: 'I', label: 'Contact rating', unit: 'A', typ: '1' },
             { key: 'Rc', label: 'Contact resistance', unit: 'ohm', typ: '50m' },
@@ -2202,6 +2210,33 @@ const ComponentModels = (() => {
                 'DC contact ratings are far lower than AC ratings, because there is no zero crossing to quench the arc.',
                 'Dry-circuit (low current) switching needs gold contacts; silver contacts need some current to stay clean.'
             ]
+        }
+    });
+
+    // Two wires that touch where they should not. The wire ends meet at the dot,
+    // so current can pass. The flash and the color say that nobody wanted this.
+    define({
+        key: 'stray_contact',
+        name: 'Unwanted contact',
+        category: 'Electromechanical',
+        refdes: '',
+        color: COLORS.fault,
+        aliases: ['stray wire', 'short circuit', 'fault'],
+        pins: [
+            { name: 'a', x: -25, y: 0, dir: 'W' },
+            { name: 'b', x: 25, y: 0, dir: 'E' }
+        ],
+        body: { x: -10, y: -24, w: 20, h: 28 },
+        ops: [
+            ['line', -25, 0, 0, 0],
+            ['line', 25, 0, 0, 0],
+            ['dot', 0, 0],
+            ['poly', [[6, -24], [-4.5, -14], [1.5, -14], [-1, -5], [9.5, -16.5], [3.5, -16.5]], { fill: true }]
+        ],
+        study: {
+            what: 'Two wires touch here that should not. Current can pass.',
+            remember: ['It is a fault and not a part that somebody chose.'],
+            gotchas: ['A plain wire in its place joins the same points, but it does not show where the fault is.']
         }
     });
 
@@ -2258,6 +2293,15 @@ const ComponentModels = (() => {
             ['line', 0, -8, 0, -16],
             ['line', -7, -16, 7, -16]
         ],
+        pressedOps: [
+            ['line', -25, 0, -12, 0],
+            ['dot', -12, 0],
+            ['dot', 12, 0],
+            ['line', 12, 0, 25, 0],
+            ['line', -14, -4, 14, -4],
+            ['line', 0, -4, 0, -12],
+            ['line', -7, -12, 7, -12]
+        ],
         params: [
             { key: 'bounce', label: 'Bounce time', unit: 's', typ: '5m' },
             { key: 'life', label: 'Cycle life', unit: '', typ: '100k' }
@@ -2269,6 +2313,47 @@ const ComponentModels = (() => {
             what: 'A momentary contact, closed only while it is pressed.',
             remember: ['Pull-up plus switch-to-ground is the standard arrangement: the idle state is defined and noise-immune.'],
             gotchas: ['Without a pull-up (or the MCU internal one enabled) the input floats and reads randomly.']
+        }
+    });
+
+    define({
+        key: 'pushbutton_nc',
+        name: 'Pushbutton (normally closed)',
+        category: 'Electromechanical',
+        refdes: 'SW',
+        aliases: ['stop button', 'break contact'],
+        pins: [
+            { name: 'a', x: -25, y: 0, dir: 'W' },
+            { name: 'b', x: 25, y: 0, dir: 'E' }
+        ],
+        body: { x: -12, y: -18, w: 24, h: 24 },
+        ops: [
+            ['line', -25, 0, -12, 0],
+            ['dot', -12, 0],
+            ['dot', 12, 0],
+            ['line', 12, 0, 25, 0],
+            ['line', -14, 4, 14, 4],
+            ['line', 0, 4, 0, -16],
+            ['line', -7, -16, 7, -16]
+        ],
+        pressedOps: [
+            ['line', -25, 0, -12, 0],
+            ['dot', -12, 0],
+            ['dot', 12, 0],
+            ['line', 12, 0, 25, 0],
+            ['line', -14, 11, 14, 11],
+            ['line', 0, 11, 0, -9],
+            ['line', -7, -9, 7, -9]
+        ],
+        params: [
+            { key: 'bounce', label: 'Bounce time', unit: 's', typ: '5m' },
+            { key: 'life', label: 'Cycle life', unit: '', typ: '100k' }
+        ],
+        equations: [],
+        study: {
+            what: 'A momentary contact that is closed until somebody presses it.',
+            remember: ['Stop buttons use it, because a broken wire then looks like a press of Stop.'],
+            gotchas: ['It cannot show that its two wires touch each other. The input then reads 1 even while the button is pressed.']
         }
     });
 
@@ -2304,6 +2389,21 @@ const ComponentModels = (() => {
             ['line', 16, -20, 35, -20],
             // The arm swings toward the upper contact and stops short of it: open.
             ['line', 16, 20, 26, -13]
+        ],
+        pressedOps: [
+            ['line', -35, -20, -14, -20],
+            ['line', -14, -20, -14, -12],
+            ['rect', -22, -12, 16, 24],
+            ['line', -14, 12, -14, 20],
+            ['line', -35, 20, -14, 20],
+            ['line', -4, 0, 2, 0],
+            ['line', 6, 0, 12, 0],
+            ['dot', 16, 20],
+            ['line', 16, 20, 35, 20],
+            ['dot', 16, -20],
+            ['line', 16, -20, 35, -20],
+            // The arm reaches the upper contact: closed.
+            ['line', 16, 20, 16, -20]
         ],
         params: [
             { key: 'Vcoil', label: 'Coil voltage', unit: 'V', typ: '12' },
@@ -3204,7 +3304,7 @@ const ComponentModels = (() => {
         if (!model) return null;
         const o = Object.assign({
             x: 0, y: 0, rotate: 0, mirror: false, scale: 1,
-            color: COLORS.component, label: '', value: '', labelPos: 'auto'
+            color: model.color || COLORS.component, label: '', value: '', labelPos: 'auto'
         }, options || {});
 
         const parts = [];
@@ -3213,7 +3313,8 @@ const ComponentModels = (() => {
         // device number, and drawing 51 on a distance element states the wrong
         // function. Any text op written as '$name' takes its value from the
         // placement's `name` option, falling back to the model's default.
-        for (const op of model.ops) {
+        // pressed: true draws a push button while somebody holds it down, and a switch while it is closed.
+        for (const op of (o.pressed && model.pressedOps) || model.ops) {
             let drawOp = op;
             if (op[0] === 'text' && typeof op[3] === 'string' && op[3].charAt(0) === '$') {
                 const field = op[3].slice(1);
@@ -3319,7 +3420,7 @@ const ComponentModels = (() => {
         const model = get(key);
         if (!model) return '';
         const o = Object.assign({
-            width: 120, height: 100, color: COLORS.component,
+            width: 120, height: 100, color: model.color || COLORS.component,
             label: '', value: '', showPins: false, padding: 14
         }, options || {});
 

@@ -26,7 +26,10 @@
  *   5. No op amp or comparator has its two inputs joined, and no two-pin part
  *      has both ends on one net. The instrumentation amplifier in 02-02 ran
  *      both of U3's inputs down one line for as long as it was published. No
- *      two contacts of a changeover switch are joined either.
+ *      two contacts of a changeover switch are joined either. A lesson about
+ *      a stray wire draws the fault as a part, stray_contact. A plain wire
+ *      around a switch is refused there too, because it does not show where
+ *      the fault is.
  *   6. No switch, when it closes, joins the two ends of a battery or voltage
  *      source. The balancer in 15-02 was drawn with S2 across Cell 2.
  *
@@ -230,6 +233,18 @@ const cell = partsOf({ spec: balancer }).find(p => p.type === 'battery').termina
 const across = { key: 'switch_spst', x: cell.plus.x - 60, y: (cell.plus.y + cell.minus.y) / 2, rotate: 90 };
 assert.equal(shorting({ spec: { ...balancer, parts: [...balancer.parts, across], wires: [...balancer.wires, [[across.x, cell.plus.y], [cell.plus.x, cell.plus.y]], [[across.x, cell.minus.y], [cell.minus.x, cell.minus.y]]] } }).length, 1, 'a switch across a cell was not detected');
 assert.equal(bypassed({ spec: { ...balancer, wires: [...balancer.wires, [[s1.no.x, s1.no.y], [s1.nc.x, s1.nc.y]]] } }).some(p => p.type === 'switch_spdt'), true, 'joined switch contacts were not detected');
+
+// The stray wire in 11-18 is a part with two ends, so the drawings pass. A plain wire around K1 does not, beside the contact or in its place.
+const stray = [...new Set([...render('lessons/module-11/lesson-18.html', undefined, true).figures.values()].map(f => f.spec))].filter(s => s && s.parts.some(p => p.key === 'stray_contact'));
+const joinsK1 = spec => bypassed({ spec }).some(p => p.label === 'K1');
+assert.equal(stray.length, 2, 'the two drawings of a stray wire in 11-18');
+const inPlace = stray.map(spec => {
+    const [k1, contact] = [p => p.label === 'K1', p => p.type === 'stray_contact'].map(f => partsOf({ spec }).find(f).terminals), wire = (a, b, up) => [[a.x, a.y], [a.x, a.y - up], [b.x, b.y - up], [b.x, b.y]];
+    assert.equal(bypassed({ spec }).length, 0, 'a stray wire drawn as a part was refused');
+    assert(joinsK1({ ...spec, wires: [...spec.wires, wire(k1.a, k1.b, 20)] }), 'a plain wire around K1 was not detected');
+    return joinsK1({ ...spec, parts: spec.parts.filter(p => p.key !== 'stray_contact'), wires: [...spec.wires, wire(contact.a, contact.b, 0)] });
+});
+assert.deepEqual(inPlace, [false, true], 'a plain wire in place of the unwanted contact around K1 was not detected');
 
 // A transistor drawn in the older format is refused, because no lesson is listed for one.
 assert(census(new Map(found).set('lessons/new.html#older', olderSample())).some(w => /older format that the register does not name/.test(w)), 'an older-format transistor drawing was accepted');

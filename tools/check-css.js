@@ -344,6 +344,29 @@ if (!dropped.length && !unsure.length) ok.push('no grid rule that a browser drop
 else findings.push({ id: 'RULE THE BROWSER DROPS', detail: unsure.length ? 'The search is wrong about: ' + unsure.join(' | ') : dropped.join(' | ') });
 
 // ---------------------------------------------------------------------------
+// 14. A phone keeps :hover on the button that was touched last. When :hover has
+//     the same background as the chosen button, a button that does nothing looks
+//     as if it were on. Such a :hover has to stand in @media (hover: hover).
+//     A link is left out, because a touch opens it and it is then the chosen one.
+// ---------------------------------------------------------------------------
+const CHOSEN = /(?:\[(?:aria-(?:pressed|selected|checked|current)|data-on)(?:="[a-z]+")?\]|\.(?:active|is-active|is-on|selected))$/;
+function touched(css) {
+    let rest = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    for (let at; (at = rest.search(/@media[^{]*\(hover:\s*hover\)[^{]*\{/)) >= 0;) {
+        let i = rest.indexOf('{', at) + 1;
+        for (let depth = 1; depth && i < rest.length; i++) depth += rest[i] === '{' ? 1 : rest[i] === '}' ? -1 : 0;
+        rest = rest.slice(0, at) + rest.slice(i);
+    }
+    const looks = rulesOf(rest).flatMap(([names, body]) => { const m = /(?:^|;)\s*background(?:-color)?\s*:\s*([^;]+)/.exec(body); return m ? names.split(',').map(s => [s.trim(), m[1].replace(/\s+/g, '')]) : []; });
+    const chosen = looks.filter(([name]) => CHOSEN.test(name)).map(([name, look]) => name.replace(CHOSEN, '') + '|' + look);
+    return looks.filter(([name, look]) => name.endsWith(':hover') && !/(?:^|[\s>+~])a:hover$/.test(name) && chosen.includes(name.slice(0, -6) + '|' + look)).map(([name]) => name);
+}
+const LIT = ['.a button:hover, .a button[aria-pressed="true"] { background: rgba(1, 2, 3, .1); }', '.b:hover{color:red;background:#123}.b.active { background: #123 }'], UNLIT = ['.a button[data-on="true"] { background: #123 } @media (hover: hover) { .a button:hover { background: #123; } }', '.b:hover { background: #111 } .b.active { background: #123 }', '.c:hover { background: #123 } .d.active { background: #123 }', '.e a[aria-current], .e a:hover { background: #123 }'];
+const unlit = LIT.filter(x => !touched(x).length).concat(UNLIT.filter(x => touched(x).length)), lit = [SHEET, ...OTHERS].flatMap(touched);
+if (!lit.length && !unlit.length) ok.push('no button that looks chosen because it was touched');
+else findings.push({ id: 'LIT AFTER A TOUCH', detail: unlit.length ? 'The search is wrong about: ' + unlit.join(' | ') : lit.join(' | ') });
+
+// ---------------------------------------------------------------------------
 
 console.log(ok.length + ' layout invariants hold');
 ok.forEach(o => console.log('    ' + o));
