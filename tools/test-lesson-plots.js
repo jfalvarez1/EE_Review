@@ -179,7 +179,6 @@ async function verifyTraces() {
         [28,5,'pa-canvas','pa-ta','pa-n','pa-degen','pa-cdom'],
         [28,6,'cd-canvas','cd-p','cd-rl','cd-rds','cd-dt'],
         [28,7,'hp-canvas','hp-zout','hp-swing'],
-        [29,2,'st-canvas','st-tr'],
         [29,3,'im-canvas','im-len'],
         [1,2,'oa-canvas','oa-vin','oa-freq'],
         [1,3,'int-canvas','int-vin','int-freq'],
@@ -243,7 +242,7 @@ async function verifyTraces() {
         '5-2 ds-canvas':['Dashed gray: the bias current','Dot: the bias point','Dashed green: true current at a bias of 1 mA'], '5-5 loadline-canvas':['Light blue curve: the base current you chose','Gray curves: 0.5, 1.5 and 2 times that current'],
         '5-1 beta-ic-canvas':['β of an example transistor'], '5-5 beta-sensitivity-canvas':['Voltage divider, stiff'], '6-1 mos-canvas':['ID = K(VGS − Vth)², and 0 below Vth'], '5-15 bode-canvas':['Dashed yellow: 3 dB below the top','Dashed blue: fL','Dashed red: fH'], '4-1 pn-canvas':['Yellow dot: the current you chose'], '5-6 loadline-canvas':['Light blue curve: the base current at Q','Gray curves: 0.5, 1.5 and 2 times that current, as far as they fit'],
         '2-10 win-canvas':['Green area: the window','Orange bands: hysteresis','Blue dot: your input voltage'], '2-13 mult-canvas':['Vout = Vx × Vy ÷ 10, with Vy = 3.0 V','Blue dot: your Vx'],
-        '3-3 bd-canvas':['Dashed red, level: −180°, the phase margin is measured from here'], '12-9 thermal-canvas':['Tj at each power','Green area: up to 150 °C'], '27-15 cd-canvas':['Drake: ampacity in a wind of 2.0 ft/s'],
+        '3-3 bd-canvas':['Dashed red, level: −180°, the phase margin is measured from here'], '12-9 thermal-canvas':['Line: Tj = 150 °C','Green area: below 150 °C','Dot: your power and your θJA'], '5-25 lc-beta-curve':['Model with your β scale','Dashed gray: the start, a β scale of 200','Blue dot: your collector current'], '27-15 cd-canvas':['Drake: ampacity in a wind of 2.0 ft/s'],
         '30-5 cb-decay':['Dashed yellow: what arrives at your loss'], '5-1 early-canvas':['IB = 5 µA','IB = 25 µA'],
         '27-13 corr-canvas':['6-conductor bundles, about 150 ft tall','twin bundles, up to two circuits, about 175 ft tall'], '27-14 mad-canvas':['Closest approach to a live overhead line, horizontal distances to scale'],
         '27-6 sw-canvas':['Dashed red: at these frequencies relays shed load. The percentages are the totals so far']

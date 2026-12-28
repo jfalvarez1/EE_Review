@@ -378,6 +378,7 @@
         const input = document.getElementById(id + '-x');
         const output = document.getElementById(id + '-answer');
         const host = document.getElementById(id + '-graph');
+        host.setAttribute('data-clear-navigation', '');   // the round next-lesson button would cover the end of the axis
         const samples = Array.from({ length: 121 }, (_, i) => evaluate(lo + (hi - lo) * i / 120));
         const bottom = Math.min(0, ...samples), top = Math.max(0, ...samples);
         const X = x => 64 + 214 * (x - lo) / (hi - lo);
@@ -396,7 +397,7 @@
             document.getElementById(id + '-x-val').textContent = String(x);
             output.textContent = answer;
             host.innerHTML = svg(304, 202, axis + ' at ' + x + ' gives ' + answer,
-                ticks, line(64, 42, 64, 150, { color: INK.soft, width: 1 }),
+                ticks, line(64, 42, 64, 150, { color: INK.soft, width: 1 }), text(54, 22, unit, { anchor: 'end', mark: 'unit' }),
                 text(64, 170, String(lo)), text(278, 170, String(hi)), text(171, 192, axis),
                 text(152, 20, x + ' → ' + answer, { color: INK.warn, bold: true, size: 15 }),
                 line(X(x), Y(y), X(x), 150, { color: INK.warn, dash: '3 4' }), curve,

@@ -538,6 +538,35 @@ const dB = v => 20 * Math.log10(v), deg = 180 / Math.PI;
     for (const [oz, copper] of [[0.5, 0.0175], [1, 0.035], [2, 0.07]]) for (let h = 3; h <= 60; h++) if (h / 100 >= 4 * copper) { page.set({ 'im-type': 'strip', 'im-h': h, 'im-t': oz }); const width = parseFloat(page.text('im-w50')); page.set({ 'im-w': Math.max(3, Math.round(width * 100)) }); ok(!/rule of thumb is \d+% off/.test(page.text('im-note')), `29-03 the rule for a stripline fits with h = ${h / 100} mm and ${oz} oz`); }
 }
 
+// 05-25. The gain curve follows the β scale, the dashed start stays, and the red area ends at ten times the leakage.
+{
+    const page = open('05', '25'), model = (ua, top) => top / (1 + (8 / ua) ** 0.38) / (1 + ua / 50000);
+    for (const [top, ua, warm] of [[200, 1, 25], [50, 0.01, -20], [500, 100, 125], [290, 10, 85]]) {
+        page.set({ 'lc-beta-peak': top, 'lc-ic': ua, 'lc-temp': warm }); const c = page.chart('lc-beta-curve'), y = c.y(), what = `05-25 β scale ${top}, ${ua} µA, ${warm} °C: `;
+        ok(c.curves.length === 2 && !c.curves[0].dash && c.curves[1].dash, what + 'a solid and a dashed curve');
+        for (const [curve, scale] of [[c.curves[0], top], [c.curves[1], 200]]) for (const [px, py] of curve.points.filter((_, i) => i % 8 === 0)) close(y(py) / model(c.x(px) * 1e6, scale), 1, 0.02, what + 'gain at ' + c.x(px).toPrecision(2) + ' A');
+        close(c.x(c.dots[0][0]) * 1e6 / ua, 1, 0.02, what + 'place of the dot'); close(y(c.dots[0][1]) / model(ua, top), 1, 0.02, what + 'height of the dot'); close(parseFloat(page.text('lc-beta')), model(ua, top), 0.06, what + 'printed gain');
+        const area = page.document.getElementById('lc-beta-curve').getContext('2d').operations.map(o => /^fillRect\((.*)\)$/.exec(o)).filter(Boolean).at(-1)[1].split(',').map(Number);
+        close(c.x(area[0] + area[2]) / Math.min(0.1, 10 * 15e-9 * 2 ** ((warm - 25) / 10)), 1, 0.03, what + 'end of the red area');
+    }
+    // The answer in the text: at 1 µA the area passes the middle of the dot at 55 °C and not at 50 °C.
+    for (const [warm, over] of [[50, false], [55, true]]) { page.set({ 'lc-beta-peak': 200, 'lc-ic': 1, 'lc-temp': warm }); ok(parseFloat(page.text('lc-leak-ratio')) > 10 === over, `05-25 leakage at ${warm} °C`); }
+}
+
+// 12-09. The limit is 150 °C with air at 25 °C. The dot, the ring and the line stay inside the axes at both ends of both sliders.
+{
+    const page = open('12', '09');
+    for (const [watts, theta] of [[10, 25], [1, 5], [1, 100], [50, 5], [50, 100], [10, 12], [10, 13], [2, 70]]) {
+        page.set({ 'power-slider': watts, 'theta-slider': theta }); const c = page.chart('thermal-canvas'), y = c.y(), [box] = c.frames, what = `12-09 ${watts} W, ${theta} °C/W: `;
+        ok(c.curves.length >= 1 && c.dots.length === 2, what + 'a line, a ring and a dot'); for (const [px, py] of c.curves.at(-1).points) close(y(py) * c.x(px) / 125, 1, 0.02, what + 'limit at ' + c.x(px).toFixed(0) + ' °C/W');
+        for (const [x, h] of [...c.curves.at(-1).points, ...c.dots]) ok(x >= box.left - 0.5 && x <= box.right + 0.5 && h >= box.top - 0.5 && h <= box.bottom + 0.5, what + 'something leaves the axes');
+        const [ring, dot] = c.dots; for (const p of [ring, dot]) close(c.x(p[0]) / theta, 1, 0.02, what + 'place'); close(y(ring[1]) / (125 / theta), 1, 0.02, what + 'height of the ring'); close(y(dot[1]) / watts, 1, 0.02, what + 'height of the dot');
+        close(parseFloat(page.text('tj-display')), 25 + watts * theta, 0.51, what + 'junction'); ok(page.text('margin-display').endsWith(25 + watts * theta > 150 ? 'too hot' : 'of margin'), what + 'side of the limit');
+        // Two decimals, never more than the limit itself.
+        const most = parseFloat(page.text('pmax-display')); ok(/^\d+\.\d\d W$/.test(page.text('pmax-display').replace(/\u00a0/g, ' ')) && most <= 125 / theta + 1e-9 && most > 125 / theta - 0.01, what + 'highest power ' + most);
+    }
+}
+
 // ---- The axis tools themselves ----
 {
     const { AD } = open('14', '08').context, round = v => { const m = Math.abs(v) / 10 ** Math.floor(Math.log10(Math.abs(v)) + 1e-9); return [1, 2, 2.5, 5, 10].some(r => Math.abs(m / r - 1) < 1e-6); };

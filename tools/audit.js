@@ -190,6 +190,8 @@ const GATING = [
      'a figure the markup promises, with a caption, that no code ever draws into, or a box with nothing in it'],
     ['check-slider-starts.js',
      'a slider that opens on another value than its lesson, because the browser moves it to the nearest step, and a result box that shows an old value first'],
+    ['check-operable.js',
+     'a lesson without a figure to operate, or with more than 1,000 words between two figures, that is not on record. The record can only get shorter'],
     ['check-choice-questions.js',
      'a choice question without a right answer or without a reason under an option, and answers that can be guessed'],
     ['check-build-nets.js',

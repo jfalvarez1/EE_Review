@@ -49,7 +49,7 @@ function run(html, change = {}, width = 720) {
         get value() { return values[id]; }, set value(v) { values[id] = String(v); },
         set textContent(t) { shown[id] = t; }, set innerHTML(t) { shown[id] = t; }, get innerHTML() { return shown[id] || ''; },
         width: 720, height: 300, get clientWidth() { return view.width; }, on: {}, addEventListener(k, f) { (this.on[k] = this.on[k] || []).push(f); },
-        querySelector: () => null, getContext: canvas.has(id) ? () => ctx : undefined
+        querySelector: () => null, setAttribute() {}, getContext: canvas.has(id) ? () => ctx : undefined
     } : null;
     const AD = {
         TEK_COLORS: {}, num: id => { assert(id in values, 'no control ' + id); return Number(values[id]); },

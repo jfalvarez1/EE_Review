@@ -167,6 +167,7 @@ for (const [n, points] of cases.entries()) {
             close(+attr(mark, 'cx'), 64 + 214 * (x - points[0][0]) / (points[2][0] - points[0][0]), 0.01, 'horizontal position');
             close(+attr(mark, 'cy'), 150 - 108 * (y - bottom) / (top - bottom), 0.015, 'vertical position');
             assert(picture.includes(line) && !/NaN|undefined|Infinity/.test(picture), 'graph and output must agree');
+            assert.strictEqual(/data-mark="unit"[^>]*>([^<]+)</.exec(picture)?.[1], line.replace(/^[−\d.]+\s?/, ''), 'unit above the axis');
         }
     });
 }
@@ -388,7 +389,9 @@ check('planning, protection and signed telemetry', () => {
         station.set('predict-24-x',ma);
         const mw=number(station.text('predict-24-answer'));
         close((mw+100)/200,(ma-4)/16,1e-8,'signed fraction of range');
-        assert(station.text('std-24-note').endsWith('error '+((100-mw)/2).toFixed(3)+' MW.'));
+        const line=station.text('std-24-note').replace(/\u00a0/g,' '), said=/^([\d.]+) V at the receiver\. Correct range: (−?[\d.]+) MW\. Range of 0 to \+100 MW: ([\d.]+) MW\. Error: ([\d.]+) MW\.$/.exec(line);
+        assert(said,'27-24 at '+ma+' mA: '+line);
+        assert.deepStrictEqual(said.slice(1).map(number),[ma/4,mw,(mw+100)/2,(100-mw)/2],'27-24 at '+ma+' mA');
     }
 });
 if (failures.length) {

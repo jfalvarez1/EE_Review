@@ -168,7 +168,7 @@ const RULES = [
     { label: 'ground lead inductance per inch',
       re: /(\d+(?:\.\d+)?)\s*nH\s*\/\s*(?:inch|in\b)/gi,
       expect: 22, tol: 0.35,
-      // A 50 Ω line is 8.3 nH/inch and that is correct - the rule is about the
+      // A 50 Ω line has 8.3 nH/inch inside FR-4 and 7.6 on its surface - the rule is about the
       // probe's ground lead, not about every inductance quoted per inch.
       onlyNear: /ground (?:lead|wire|clip|spring)|probe lead/i,
       note: '20-25 nH per inch of thin wire' },

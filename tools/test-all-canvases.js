@@ -28,10 +28,11 @@ const builtByScript = { 'lessons/module-05/lesson-01.html': /^calc-(ic|vce|temp)
 const numbered = html => [...html.matchAll(/id="([\w-]{4,})\$\{\w+\}([\w-]*)"/g)].map(([, before, after]) => new RegExp('^' + before + '\\d+' + after + '$'));
 
 // Never delete a name from fixtures/reviewed-canvases.json alone. Move it here and name the text that took its place.
-// Pictures that held nothing but text. The words are in the lesson now, so each one names a sentence that must stay there.
+// Pictures that held nothing but text, and one that is an SVG drawing now. Each one names a sentence that must stay in the lesson.
 const turnedIntoText = {
     'lessons/module-17/lesson-18.html#testing-methodology-canvas': 'The histogram cannot show this, because it counts the codes and forgets their order.',
-    'lessons/module-17/lesson-18.html#design-checklist-canvas': 'Test the codes where many bits change at once,'
+    'lessons/module-17/lesson-18.html#design-checklist-canvas': 'Test the codes where many bits change at once,',
+    'lessons/module-29/lesson-02.html#st-canvas': 'Each arrow starts at a signal layer and ends at the plane that carries its return current.'
 };
 const CANVASES = 240;
 

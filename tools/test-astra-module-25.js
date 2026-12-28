@@ -132,6 +132,7 @@ for (let n = 1; n <= reference.length; n++) {
                 assert(result.endsWith((/^[%°]$/.test(unit)?'':' ')+unit) && !result.endsWith(' %') && !result.endsWith(' °'));
                 const graph = inner(id+'-graph');
                 assert(graph.includes(result) && !/NaN|undefined|Infinity/.test(graph), 'plotted readout');
+                assert.strictEqual(/data-mark="unit"[^>]*>([^<]+)</.exec(graph)?.[1], unit, 'unit above the axis');
                 const dot = graph.match(/<circle [^>]*data-mark="answer"[^>]*>/)[0];
                 close(+attr(dot,'cx'),64+214*(x-min)/(max-min),0.01,'marker position');
                 assert(+attr(dot,'cy') >= 42 && +attr(dot,'cy') <= 150);

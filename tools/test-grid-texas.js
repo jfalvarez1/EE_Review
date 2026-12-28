@@ -54,6 +54,7 @@ function page(name) {
         const tag = m[0], el = { id: m[2], textContent: '', innerHTML: '', style: {}, on: {}, ops: [], words: [], lines: [], boxes: [] };
         el.getAttribute = key => attr(tag, key);
         el.appendChild = () => {};
+        el.setAttribute = () => {};
         el.addEventListener = (type, fn) => { (el.on[type] = el.on[type] || []).push(fn); };
         el.value = attr(tag, 'value') || '';
         if (m[1] === 'select') {

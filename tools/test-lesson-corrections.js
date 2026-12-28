@@ -1028,7 +1028,7 @@ assert(/<td>250 nA<\/td><td>85 typ \/ 65 min dB<\/td>/.test(sheet), '01-07: tabl
         const loss = 200 / beta(1); assert(loss > 2.5 && loss < 4, '05-25: a 2N3906 loses about three times at 1 µA, the page says ' + loss.toFixed(1));
         assert.equal(text(page, 'lc-status'), 'OK', '05-25 status at 1 µA');
         close(200 / beta(0.1), 6, 0.35, '05-25 loss at 100 nA'); holds(file, 'about 6× at 100 nA in this model', 'At 1 µA it keeps about a third of its peak β, 62 of 171.', 'stay flat down to 1 µA');
-        const src = read(file); assert.equal(src.split('Math.pow(0.008 / icMa, 0.38)').length, 3, '05-25: curve and calculator must share one model'); assert(!src.includes('0.1 / icMa)'), '05-25 still has the old curve');
+        const src = read(file); assert.equal(src.split('Math.pow(0.008 / icMa, 0.38)').length, 2, '05-25: curve and calculator must share one model'); assert(src.split('gain(').length > 5, '05-25: the model has to be used by the curves, the dot and the calculator'); assert(!src.includes('0.1 / icMa)'), '05-25 still has the old curve');
         assert.match(src, /<input type="text" id="lc-ic" min="0\.01" max="100" value="1">/, '05-25: the current is typed, so a reader can set the values the page names');
     }
 
@@ -2208,7 +2208,7 @@ assert.deepEqual([+stated[1], +stated[2]],
         assert.match(read('module-05/lesson-25.html'), /id="lc-temp" min="-20" max="125"/);
         close(stored('05', '25', 'M5L25-3').expected, 15e-9 * 2 ** 6 / 5e-6 * 100, 1e-9, '05-25 M5L25-3');
         // The left scale of the β plot: 1, 10 and 100 at their logarithmic heights. The caption compares 1 µA with the peak.
-        axisNumbers(page, 'lc-beta-curve', { 1: 240 + 4, 10: 240 - 220 * Math.log(10) / Math.log(300) + 4, 100: 240 - 220 * Math.log(100) / Math.log(300) + 4 }, '05-25');
+        axisNumbers(page, 'lc-beta-curve', Object.fromEntries([1, 10, 100].map(v => [v, 295 - 275 * Math.log(v) / Math.log(500) + 4])), '05-25');
         const top = Math.max(...Array.from({ length: 5000 }, (_, i) => beta(100 + i * 2, 200))); close(beta(1, 200), 62, 0.5, '05-25 β at 1 µA'); says('05', '25', 'about a third of its peak β, 62 of ' + Math.round(top) + '.'); close(beta(1, 200) / top, 1 / 3, 0.04, '05-25 a third');
     }
 
@@ -3031,5 +3031,114 @@ assert.deepEqual([+stated[1], +stated[2]],
         assert(drawn.includes('Rs = ' + name(rs) + '.') && drawn.includes('RL = ' + name(rl) + ' ') && drawn.includes('gets ' + m[2] + ' V'), '19-4: the title of the circuit with ' + what);
     }));
     assert.equal(seen.size, 3, '19-4: the sliders do not reach all three states');
+}
+// 25-17. While the switch conducts, the diode must block. So the dotted end of the primary sits at the plus of the supply, and the diode starts at the end of the secondary without a dot.
+{
+    const spec = render('lessons/module-25/lesson-17.html', undefined, true).figures.get('circuit-picture').spec, part = name => spec.parts.find(p => p.label === name);
+    const texts = spec.texts || [], dots = texts.filter(t => t.text === '●'), sign = s => texts.find(t => t.text === s), up = (name, dot) => dot.y < part(name).y;
+    assert.equal(dots.length, 2, '25-17: two winding dots'); const [first, second] = ['Lp', 'Ls'].map(n => [...dots].sort((a, b) => Math.hypot(a.x - part(n).x, a.y - part(n).y) - Math.hypot(b.x - part(n).x, b.y - part(n).y))[0]);
+    assert(up('Lp', first) && !up('Ls', second), '25-17: the dots stand at opposite ends, the one of the primary at the plus of Vin');
+    assert(!part('D').mirror && !part('D').rotate && part('Ls').x < part('D').x && part('D').x < part('Load').x && part('D').y < part('Load').y, '25-17: D points from the secondary to the top of the load');
+    assert(sign('+').y < part('Load').y && sign('−').y > part('Load').y, '25-17: the top of the load is positive');
+}
+// 27-22. The highest transfer within 700 A at 131.1 kV and 60 MVAr, in whole megawatts.
+{
+    const amps = mw => Math.hypot(mw, 60) * 1e3 / (Math.sqrt(3) * 131.1), most = Array.from({ length: 101 }, (_, i) => 120 + i).filter(mw => amps(mw) <= 700).at(-1), html = read('module-27/lesson-22.html');
+    assert(html.includes('<p>' + most + ' MW. The lower rating decides.'), '27-22: the highest transfer is ' + most + ' MW'); assert(!/will 170 MW clear both ratings/.test(html), '27-22: the question names the value for the slider');
+}
+// 27-22 to 27-24. The slider and its graph stand open. Only the answer is folded.
+for (const n of ['22', '23', '24']) {
+    const html = read('module-27/lesson-' + n + '.html').replace(/<details\b[\s\S]*?<\/details>/g, ' ');
+    for (const id of ['x', 'x-val', 'answer', 'graph']) assert(html.includes('id="predict-' + n + '-' + id + '"'), '27-' + n + ': predict-' + n + '-' + id + ' is hidden in a disclosure');
+    assert(read('module-27/lesson-' + n + '.html').includes('<details class="qa" id="predict-' + n + '">'), '27-' + n + ': the answer is folded');
+}
+// 29-2. The arrows of the return current. Every plane, every distance and every share is found again from the names of the layers.
+{
+    const page = render('lessons/module-29/lesson-02.html'), at = id => page.document.getElementById(id), planes = new Set();
+    for (const [key, names] of Object.entries({ '4-default': 'SGPS', '4-hartley': 'SGGS', '4-bad': 'SSGP', '6-good': 'SGSSGS', '6-power': 'SGSPGS', '8-good': 'SGSGPSGS' })) for (const thick of [8, 16, 24]) for (const pre of [3, 10, 20]) {
+        at('st-pick').value = key; change(page, 'st-thick', thick); change(page, 'st-pre', pre); change(page, 'st-pick', key, 'change');
+        const what = '29-2 ' + key + ', ' + thick / 10 + ' mm, ' + pre / 100 + ' mm', n = names.length, svg = at('st-picture').innerHTML;
+        // Heights of the copper from the top of the board, in mm: thin sheets outside, the rest in the middle.
+        const middle = n / 2 - 1, core = Math.max(pre / 100, thick / 10 - 0.035 * n - (n - 2) * pre / 100), sheet = i => i === middle ? core : pre / 100;
+        const distance = (i, j) => { let mm = 0; for (let k = Math.min(i, j); k < Math.max(i, j); k++) mm += sheet(k); return mm; };
+        const said = [...svg.matchAll(/Return of layer (\d): ([^.]*)\./g)], signals = [...names].flatMap((c, i) => c === 'S' ? [i] : []); assert.deepEqual(said.map(m => m[1] - 1), signals, what);
+        for (const [, layer, list] of said) {
+            const i = layer - 1, above = names.slice(0, i).split('').findLastIndex(c => c !== 'S'), below = [...names].findIndex((c, k) => k > i && c !== 'S'), ends = [above, below].filter(k => k >= 0);
+            const shares = [...list.matchAll(/(\d+)% in layer (\d)/g)].map(m => [m[2] - 1, +m[1]]); assert.deepEqual(shares.map(s => s[0]).sort(), [...ends].sort(), what + ': planes of layer ' + layer);
+            for (const [k, percent] of shares) { const other = ends.find(e => e !== k), want = other === undefined ? 100 : 100 * distance(i, other) / (distance(i, k) + distance(i, other)); close(percent, want, 0.501, what + ': layer ' + layer + ' to ' + (k + 1)); planes.add(names[k]); }
+        }
+        const arrows = [...svg.matchAll(/data-mark="return"/g)].length; assert.equal(arrows, said.reduce((s, m) => s + m[2].split(',').length, 0), what + ': one arrow for each share');
+        const printed = [...svg.matchAll(/>([\d.]+) mm<\/text>/g)].map(m => +m[1]); assert.equal(printed.length, n, what + ': distances and total');
+        close(printed.at(-1), names.length * 0.035 + distance(0, n - 1), 0.0051, what + ': printed thickness');
+        const bad = signals.filter(i => ![i - 1, i + 1].some(k => names[k] === 'G' && distance(i, k) <= 1.5 * pre / 100 + 1e-9)).map(i => i + 1); assert.equal(at('st-rule').textContent, bad.length ? 'FAIL: layer' + (bad.length > 1 ? 's ' : ' ') + bad.join(' and ') : 'PASS: every signal layer has ground ' + (pre / 100).toFixed(2) + ' mm away', what);
+        // The box names the ground layer that is nearest to the power plane, and the capacitance belongs to this distance.
+        const power = names.indexOf('P'), cap = at('st-cap').textContent.replace(/\u00a0/g, ' '), near = /^([\d.]+) (nF|pF) over 100 mm × 100 mm, ([\d.]+) mm to layer (\d)$/.exec(cap);
+        if (power < 0) assert.equal(cap, 'no power plane in this stackup');
+        else {
+            assert(near, what + ': ' + cap); const mm = distance(power, near[4] - 1); assert.equal(names[near[4] - 1], 'G', what);
+            assert([...names].every((c, k) => c !== 'G' || distance(power, k) >= mm - 1e-9), what + ': another ground layer is nearer'); close(near[3], mm, 0.0051, what); close(near[1] * (near[2] === 'nF' ? 1 : 1e-3), 8.854e-3 * 4.3 * 10 / mm, 0.006 * 8.854e-3 * 43 / mm, what + ': capacitance');
+        }
+        // The note says once what a large distance does, and it names the condition for every change of the plane.
+        const note = at('st-note').textContent, count = t => note.split(t).length - 1;
+        assert(!/arrives there/.test(note), what + ': ' + note); assert.equal(count('The field fills'), Number(/ is [\d.]+ mm from its plane/.test(note)), what + ': ' + note); assert.equal(count('from a layer next to a ground plane'), count('in the power plane'), what + ': ' + note);
+    }
+    assert.equal(planes.size, 2, '29-2: ground and power planes both carry return current');
+    // The question names the 8 layers, so that nobody has to open the list first.
+    assert(read('module-29/lesson-02.html').includes('The 8 layer stackup in the list is ' + [...'SGSGPSGS'].map(c => ({ S: 'signal', G: 'ground', P: 'power' })[c]).join(', ') + '. Which planes carry'), '29-2: the order of the 8 layers');
+    // Inductance of a trace over a plane from its impedance in air (Hammerstad and Jensen). It grows more slowly than the height, and 50 Ω means the same inductance at every height.
+    const inductance = (w, h) => { const u = w / h, f = 6 + (2 * Math.PI - 6) * Math.exp(-((30.666 / u) ** 0.7528)); return 60 * Math.log(f / u + Math.sqrt(1 + 4 / (u * u))) / 299.792458; };
+    close(inductance(0.2, 0.71) / inductance(0.2, 0.1), 2.26, 0.01, '29-2: inductance at 0.71 mm'); close(inductance(1.4, 0.7), inductance(0.2, 0.1), 1e-9, '29-3: two traces of 50 Ω'); assert(inductance(0.2, 0.1) / inductance(0.2, 0.2) > 0.6 && inductance(20, 0.1) / inductance(20, 0.2) < 0.52, '29-1: a narrow and a wide trace');
+    // 29-1, the split plane. Its loop of 45 mm by 20 mm has 57 nH. The same 45 mm over a solid plane have 12.1 nH with copper of 0.035 mm (their correction for the thickness) and 13.5 nH with the 0.30 nH per mm that the lesson uses for 50 Ω. The answer says about 13 nH, which lies between the two.
+    const thick = (w, h, t) => inductance(w + t / Math.PI * Math.log(1 + 4 * Math.E * Math.tanh(Math.sqrt(6.517 * w / h)) ** 2 * h / t), h), split = 4e-7 * Math.PI * 45e-3 * 20e-3 / 20e-3 * 1e9, solid = 45 * thick(0.2, 0.1, 0.035);
+    close(thick(0.2, 0.1, 0.035), 0.269, 0.002, '29-1: nH per mm'); close(solid, 12.1, 0.05, '29-1: 45 mm over a solid plane'); assert.deepEqual([split, 45 * 20 / (45 * 0.1)].map(Math.round), [57, 200], '29-1: split and solid plane');
+    { const s = read('module-29/lesson-01.html'); for (const t of ['= 57 nH.', 'so its area is 200x smaller. Its inductance falls less, to about ']) assert(s.includes(t), '29-1 lost: ' + t); const said = /falls less, to about ([\d.]+) nH for a trace of 0\.2 mm\./.exec(s); assert(said && +said[1] >= solid && +said[1] <= 45 * 0.30, '29-1: the inductance over the solid plane lies between 12.1 and 13.5 nH'); assert(!s.includes('and the bounce with it'), '29-1: the bounce does not follow the area'); }
+    for (const n of ['01', '02', '03']) assert(!/loop inductance (?:goes as h|and (?:the )?radiated field (?:are|with it))/i.test(read('module-29/lesson-' + n + '.html')), '29-' + +n + ': the inductance does not grow as fast as the area');
+}
+// The inductance of a 50 Ω line is 50 Ω times its delay. A trace on the surface of FR-4 has 0.30 nH per mm. 0.33 (8.3 nH per inch) belongs to a line inside the board. Both include the return in the plane.
+{
+    const perMm = eff => 50 * Math.sqrt(eff) / 299.792458, clean = s => s.replace(/&nbsp;|\u00a0/g, ' ').replace(/&Omega;/g, 'Ω').replace(/&times;/g, '×').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+    for (const er of [4, 4.3, 4.5]) {   // Hammerstad: the width for 50 Ω, then the effective permittivity
+        const eff = u => (er + 1) / 2 + (er - 1) / 2 / Math.sqrt(1 + 12 / u), ohms = u => 376.73 / Math.sqrt(eff(u)) / (u + 1.393 + 0.667 * Math.log(u + 1.444)); let lo = 1, hi = 5; for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (ohms(m) > 50) lo = m; else hi = m; }
+        close(lo, 2, 0.12, 'width of a 50 Ω microstrip in heights'); close(perMm(eff(lo)), 0.30, 0.01, 'nH per mm of a 50 Ω microstrip at εr ' + er);
+    }
+    close(perMm(4), 0.334, 0.001, 'nH per mm inside FR-4'); close(8.3 / 25.4, perMm(4), 0.01, '8.3 nH per inch belongs to a line inside FR-4'); close(50 * 6.0e-3, 0.30, 1e-9, '29-3: impedance times delay');
+    // Every value per length in the course. What lies near 0.33 must say in the same breath that the line runs inside the board.
+    const wrong = html => [...clean(html).matchAll(/(\d+(?:\.\d+)?) ?nH ?(?:\/|per|for (?:a|each|every)) ?(mm|millimeter|inch|in\b)(.{0,50})/g)].filter(m => { const v = m[1] / (/^in/.test(m[2]) ? 25.4 : 1); return v > 0.315 && v < 0.37 && !/^[^,.]*inside FR4|^\W*\(0\.33 nH\/mm\) inside FR4/.test(m[3]); }).map(m => m[0]);
+    for (const f of fs.readdirSync(path.join(ROOT, 'lessons'), { recursive: true }).map(String).filter(f => f.endsWith('.html'))) assert.deepEqual(wrong(read(f)), [], f + ': 0.33 nH per mm is not a microstrip');
+    assert.deepEqual(wrong(fs.readFileSync(path.join(ROOT, 'assets/study.js'), 'utf8')), [], 'study.js: 0.33 nH per mm is not a microstrip');
+    for (const bad of ['about 0.33&nbsp;nH/mm for a microstrip', '8.3 nH per inch for a 50 Ω trace', '<strong>8.3 nH/inch</strong> (0.33 nH/mm)</td>']) assert(wrong(bad).length, 'not refused: ' + bad);
+    const holds = (f, ...parts) => { const t = clean(read(f)); for (const p of parts) assert(t.includes(p), f + ' does not say: ' + p); };
+    holds('module-29/lesson-01.html', 'about 0.30 nH/mm for 50 Ω microstrip, so 15 nH over 50 mm.');
+    holds('module-29/lesson-03.html', '8.3 nH/inch (0.33 nH/mm) inside FR4, 7.6 nH/inch (0.30 nH/mm) for a microstrip', '3.3 pF/inch (0.13 pF/mm) inside FR4, 3.1 pF/inch (0.12 pF/mm) for a microstrip', '50 Ω × 6.0 ps/mm = 0.30 nH/mm.');
+    close(perMm(3.27) * 25.4, 7.6, 0.07, '29-3: microstrip per inch'); close(perMm(3.27) / 2.5 * 25.4, 3.1, 0.05, '29-3: capacitance of a microstrip per inch');
+    holds('module-22/lesson-02.html', '(0.30 nH per mm)', '50 Ω × √3.3 / c = 0.30 nH per mm');
+    // The lab of 29-1, without a slot: the line over a solid plane.
+    { const page = render('lessons/module-29/lesson-01.html'); for (const mm of [5, 50, 200]) { change(page, 'rc-len', mm); const said = /line: ([\d.]+) nH/.exec(text(page, 'rc-l')); assert(said, '29-1 lab: ' + text(page, 'rc-l')); close(+said[1], 0.30 * mm, 0.006 * mm, '29-1 lab at ' + mm + ' mm'); } }
+    // The lab of 29-6. The trace counts once, because its return in the plane is part of the 0.30 nH per mm.
+    { const page = render('lessons/module-29/lesson-06.html'), via = mm => 5.08 * mm / 25.4 * (Math.log(4 * mm / 0.3) + 1);
+      // Each name in the menu says what the lab calculates with. The length of the vias comes from the slider, so no name may set it.
+      const names = Object.fromEntries([...read('module-29/lesson-06.html').matchAll(/<option value="(ideal|good|ok|bad)"[^>]*>([^<]*)</g)].map(m => [m[1], m[2]]));
+      assert.deepEqual(names, { ideal: 'Via-in-pad, both vias', good: 'Vias at the pads, short traces', ok: '2 mm of trace, own vias', bad: '6 mm of trace, shared ground via' }); 
+      // The voltage along the loop of one capacitor, for a current of 1 from each. Its power via carries 1, and a ground via carries the sum of all that use it.
+      const count = currents => 1 + currents.reduce((a, b) => a + b, 0), own = count([1]), shared = count([1, 1]); assert.equal(shared / own, 1.5); assert.equal(count([1, 0]), own, '29-6: a quiet neighbor costs nothing');
+      holds('module-29/lesson-06.html', 'Two equal capacitors that work at the same moment send twice the current through it, so each of them sees ' + (own - 1) + ' + ' + (shared - 1) + ' = ' + shared + ' vias instead of ' + own + '.', 'If the other capacitor is quiet, the shared via is no worse than one of its own.');
+      // What the lab leaves out: the pair formula of 22-2 for the same two vias.
+      close(0.4 * 1.6 * Math.log(2 * 1 / 0.3), 1.2, 0.05, '29-6: pair of vias, as in 22-2'); close(2 * via(1.6), 2.6, 0.05, '29-6: the same pair in the lab'); holds('module-22/lesson-02.html', '0.3 mm vias 1 mm apart and 1.6 mm long: about 1.2 nH');
+      holds('module-29/lesson-06.html', 'The lab and exercise 1 leave out the coupling between the vias.', 'For two vias 1 mm apart in a 1.6 mm board, Lesson 22-2 calculates about 1.2 nH. The lab counts 2.6 nH for them.');
+      for (const [place, mm, vias] of [['ideal', 0, own], ['good', 0.6, own], ['ok', 2, own], ['bad', 6, shared]]) for (const h of [4, 16, 24]) {
+          change(page, 'dc-h', h); change(page, 'dc-place', place, 'change'); const total = 0.6 + 0.30 * mm + vias * via(h / 10), what = '29-6 lab, ' + place + ' at ' + h / 10 + ' mm', where = /trace (\d+)%/.exec(text(page, 'dc-where'));
+          close(parseFloat(text(page, 'dc-l')), total, 0.006 * total, what); close(+where[1], 100 * 0.30 * mm / total, 0.51, what + ', share of the trace');
+      }
+      // Its advice at every setting: placement for a long trace or a shared via, then the vias, and the package only where it is the largest part.
+      const seen = {}; for (const [place, mm, vias] of [['ideal', 0, own], ['good', 0.6, own], ['ok', 2, own], ['bad', 6, shared]]) for (const esl of ['0.3', '0.45', '0.6', '0.9']) for (let h = 4; h <= 24; h++) {
+          change(page, 'dc-pkg', esl, 'change'); change(page, 'dc-place', place, 'change'); change(page, 'dc-h', h); const v = via(h / 10), all = +esl + 0.30 * mm + vias * v, note = text(page, 'dc-note'), what = '29-6 advice, ' + place + ', ' + esl + ' nH, ' + h / 10 + ' mm: ' + note;
+          const pads = /The trace is (\d+)% of the loop(, and the ground via is shared)?\. With its own vias at its pads, this capacitor would have a loop of ([\d.]+) nH instead of ([\d.]+) nH\./.exec(note), kind = pads ? 'place' : /The vias dominate at/.test(note) ? 'vias' : /Package ESL dominates/.test(note) ? 'package' : ''; seen[kind] = (seen[kind] || 0) + 1; assert(kind, what);
+          if (place === 'bad') assert(pads && pads[2], what); if (pads) { assert(mm >= 2 && !pads[2] === (place !== 'bad'), what); close(+pads[1], 30 * mm / all, 0.51, what); close(+pads[3], +esl + 0.18 + own * v, 0.006 * all, what); close(+pads[4], all, 0.006 * all, what); assert(+pads[3] < 0.9 * pads[4], what); }
+          if (kind === 'vias') assert(vias * v >= +esl - 1e-9 && vias * v > 0.30 * mm, what); if (kind === 'package') assert(mm < 2 && +esl > vias * v && +esl > 0.30 * mm, what);
+      }
+      assert.equal(Object.keys(seen).length, 3, '29-6: each advice appears'); assert.equal(seen.place + seen.vias + seen.package, 336);
+      const f = nH => 1 / (2 * Math.PI * Math.sqrt(nH * 1e-9 * 100e-9)) / 1e6, one = 1.29, sum = 0.45 + 7 * 0.30 + shared * one, less = 0.45 + 3 * 0.30 + own * one; close(via(1.6), one, 0.011, '29-6 ex1, one via');
+      close(sum, 6.42, 1e-9, '29-6 ex1'); close(f(sum), 6.3, 0.05, '29-6 ex1'); close(2 * Math.PI * 0.1 * sum, 4.0, 0.05, '29-6 ex1'); assert.deepEqual([0.45, 2.1, shared * one].map(x => Math.round(100 * x / sum)), [7, 33, 60]); close(less, 3.93, 1e-9, '29-6 ex1'); close(f(less), 8.0, 0.05, '29-6 ex1'); close(1 - less / sum, 0.39, 0.005, '29-6 ex1');
+      holds('module-29/lesson-06.html', '7 x 0.30 = 2.1 nH', 'That makes 1 + 2 = 3 vias instead of 2, and 3 x 1.29 = 3.87 nH.', '0.45 + 2.1 + 3.87 = 6.42 nH. Breakdown: package 7%, trace 33%, vias 60%.', '= 6.3 MHz. Above 6.3 MHz', '6.42e-9 = 4.0 ohm', '3 x 0.30 = 0.9 nH', '2 x 1.29 = 2.58 nH', '0.45 + 0.9 + 2.58 = 3.93 nH. That is about 39% less, and the resonance moves to 8.0 MHz.', 'shared with an equal capacitor. Both work at the same moment.', 'so for each of them it counts double', 'so count each millimeter once'); assert(!/out[- ]and[- ]back/.test(read('module-29/lesson-06.html')), '29-6 counts the return twice'); }
 }
 console.log('PASS - loop compensation, CMRR, bias current, knee frequency, SRF, jitter, LM358 figures and corrected sources.');

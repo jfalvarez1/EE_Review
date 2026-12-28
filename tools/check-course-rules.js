@@ -30,8 +30,9 @@ const body = html => html.replace(/<style[\s\S]*?<\/style>|<!--[\s\S]*?-->|<svg[
 const pageText = html => plain(body(html).replace(/<script\b[\s\S]*?<\/script>/g, ' ').replace(/<\/h\d>/g, ' ¦ ').replace(/<\/(?:p|li|td|th|div|summary|label|option|button|figcaption|dt|dd)>/g, ' \n').replace(/<br\s*\/?>/g, ' '));
 const scripts = html => [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map(m => m[1]);
 const scriptText = html => scripts(html).flatMap(whole).map(plain).join(' ¦ ');
-// Words that a script writes into a drawing one at a time: text(86, 25, 'Serializer').
-const drawn = html => scripts(html).flatMap(js => [...js.matchAll(/\b(?:fillText|strokeText|text|label)\s*\((?:[^'"()]*,)?\s*(['"])([^'"\s\\]+)\1/g)].map(m => m[2])).join(' ¦ ');
+// Words that a script writes into a drawing one at a time: text(86, 25, 'Serializer'), or a list of them: ['magnetize', 'demagnetize'].
+const LIST = /\[\s*(?:(?:'[^'\\\n]*'|"[^"\\\n]*")\s*,?\s*)+\]/g;
+const drawn = html => scripts(html).flatMap(js => [...js.matchAll(/\b(?:fillText|strokeText|text|label)\s*\((?:[^'"()]*,)?\s*(['"])([^'"\s\\]+)\1/g)].map(m => m[2]).concat([...js.matchAll(LIST)].flatMap(m => literals(m[0])).filter(w => !/[\s/]/.test(w)))).join(' ¦ ');
 const labels = html => [...body(html).matchAll(/\b(?:alt|aria-label|title|placeholder)="([^"]*)"/g)].map(m => plain(m[1])).join(' ¦ ');
 
 // ---------------------------------------------------------------- 1. spelling
@@ -87,7 +88,7 @@ planted('<p>The colour of the wire</p>', /British/); planted('<p>Analyse the loo
 planted("<script>say('The behaviour changes')</script>", /British/); planted('<p>an aluminium case</p>', /British/); planted('<p>an over-equalised link</p>', /British/); planted("<script>draw({ label: 'Serialiser' })</script>", /British/);
 planted('<p>Pro tip: check the pins</p>', /canned/); planted('<p>It is important to note the sign</p>', /canned/); planted("<script>x = 'Note that it drops'</script>", /canned/); planted('<p>This is crucial.</p>', /canned/);
 planted('<p>Understanding the loop gain is essential for stable circuits.</p>', /canned/); planted('<p>Choosing the right capacitor is critical.</p>', /canned/); planted('<p>Mastering these skills helps.</p>', /canned/); planted('<h3>What bites you</h3>', /canned/); planted('<strong>Design Tip:</strong> keep it short', /canned/); planted("<script>x = 'the workhorse of power'</script>", /canned/);
-planted('<p>The analogue input</p>', /British/); planted('<p>Prioritise the loop</p>', /British/); planted("<script>GridArt.text(86, 25, 'Serialiser')</script>", /British/); planted('<p>Pro-tip: check it</p>', /canned/); planted('<p>It should be noted: it drops</p>', /canned/); planted("<script>x = 'It is worth ' +\n 'noting: it drops'</script>", /canned/);
+planted('<p>The analogue input</p>', /British/); planted('<p>Prioritise the loop</p>', /British/); planted("<script>GridArt.text(86, 25, 'Serialiser')</script>", /British/); planted('<script>const links = ["charge","demagnetise"];</script>', /British/); planted('<p>Pro-tip: check it</p>', /canned/); planted('<p>It should be noted: it drops</p>', /canned/); planted("<script>x = 'It is worth ' +\n 'noting: it drops'</script>", /canned/);
 planted('<div class="notice">' + 'word '.repeat(101) + '</div>', /101 words/); planted('<dl><dd>' + 'word '.repeat(101) + '</dd></dl>', /101 words/); planted(('<p>' + 'word '.repeat(90) + '</p><div></div>').repeat(4), /360 words/);
 planted('<p>' + 'word '.repeat(101) + '</p>', /101 words/); planted(('<p>' + 'word '.repeat(90) + '</p>').repeat(4), /360 words/);
 const clean = '<p>One way</p><p>Round-trip</p><p>An analysis of the center. The aluminum gauge is earthed. Two analyses agree, and the promised noise is precise. The proper value is 5 V. An accurate meter is on loan. A master clock drives the chain, and the tip is hot.</p><p>' + 'word '.repeat(100) + '</p><h3>x</h3><ul><li><span class="from">' + 'word '.repeat(150) + "</span></li></ul><script>const colour = 'grey', id = 'centre-line'; // the colour</script>";
@@ -113,7 +114,7 @@ for (const dir of fs.readdirSync(path.join(ROOT, 'lessons'))) for (const file of
     // The reading list names books and pages on a topic. That does not teach it.
     pages[id] = pageText(html.replace(/<h\d[^>]*>\s*(?:Sources?|References?|Further (?:reading|study))\b[\s\S]*?(?=<h\d|<script|$)/gi, ' ')) + ' ' + scriptText(html);
 }
-assert(lessons >= 565, `only ${lessons} lessons were read`);
+assert(lessons >= 566, `only ${lessons} lessons were read`);
 for (const file of fs.readdirSync(path.join(ROOT, 'assets')).filter(f => f.endsWith('.js'))) { const html = `<script>${read('assets/' + file).replace(/<\/script>/g, '')}</script>`; faults.push(...writing('assets/' + file, html)); weigh('assets/' + file, html); }
 for (const file of ['index.html', 'components.html']) { faults.push(...writing(file, read(file))); weigh(file, read(file)); }
 for (const id of Object.keys(record.marks)) if (!now[id] && !notes.includes(id)) notes.push(id);

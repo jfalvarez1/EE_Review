@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 36 Modules, 565 Lessons, in teaching order, except module 33, which comes first.
+ * 36 Modules, 566 Lessons, in teaching order, except module 33, which comes first.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -1143,6 +1143,12 @@ const CURRICULUM = {
                     title: 'Who owns your design?',
                     description: 'See how a public demo starts the patent clock and compare four kinds of protection',
                     topics: ['Patents and filing dates', 'Copyright', 'Trademarks', 'Trade secrets']
+                },
+                {
+                    id: 16,
+                    title: 'How much current can a connector carry?',
+                    description: 'Find out why 40 contacts carry less than ten times the current of 4, and read the limit in a data sheet',
+                    topics: ['Current per contact', 'Supply and return contacts', 'Heating above the air', 'Matings of a connector']
                 }
             ]
         },

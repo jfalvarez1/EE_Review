@@ -306,7 +306,7 @@ tests[2] = () => {
 
     // --- the mounted capacitor: three inductances in series with C and a fixed ESR
     const H_TOP = 0.2, PITCH = 1.0, DRILL = 0.3, ESR = 0.02;       // mm, mm, mm, ohms: the board the lesson states
-    const mounted = (esl, trace, vias) => esl + trace * 8.3 / 25.4 + 0.4 * H_TOP * Math.log(2 * PITCH / DRILL) / vias;   // nH
+    const mounted = (esl, trace, vias) => esl + trace * (50 * Math.sqrt(3.25) / 299.792458).toFixed(2) + 0.4 * H_TOP * Math.log(2 * PITCH / DRILL) / vias;   // nH
     const zmag = (f, l, c) => Math.hypot(ESR, 2 * Math.PI * f * l * 1e-9 - 1 / (2 * Math.PI * f * c));
     const l0 = mounted(1, 5, 1);
     close(digits(L.text('total-ind')), l0, 0.02, 'mounted inductance as opened');

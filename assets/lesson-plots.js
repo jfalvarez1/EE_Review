@@ -150,7 +150,7 @@
         "12-7-lc-resonance-canvas": "LC resonance",
         "12-8-adc-transfer-canvas": "Quantizer transfer",
         "12-8-sampling-canvas": "Sampling",
-        "12-9-thermal-canvas": "Junction temperature",
+        "12-9-thermal-canvas": "Highest power for each θJA",
         "12-10-filter-atten-canvas": "Filter rejection",
         "12-11-bjt-canvas": "Bias and load line",
         "12-11-bjt-regions-canvas": "Transistor regions",
@@ -223,7 +223,6 @@
         "28-6-cd-canvas": "Reconstruction filter",
         "28-7-hp-canvas": "Headphone drive",
         "29-1-rc-canvas": "Return path",
-        "29-2-st-canvas": "Layer stack",
         "29-3-im-canvas": "Controlled impedance",
         "29-4-cc-canvas": "Insulation spacing",
         "29-5-tw-canvas": "Width needed",
@@ -685,7 +684,8 @@
             '2-10-win-canvas':[['rgba(110,231,255,0.9)','Blue dot: your input voltage','dot']],
             '6-10-m5l10-vtc':[['#00bfff','Blue dot: your input voltage','dot']],
             '10-1-rt-error-canvas':[['#32cd32','Green dots: 3, 5 and 10 times the signal bandwidth','dot']],
-            '12-9-thermal-canvas':['#32cd32','#ff6b6b'].map(c=>[c,'Dot: your power and the junction temperature it gives','dot']),
+            '5-25-lc-beta-curve':[['#b9cadd','Dashed gray: the start, a β scale of 200'],['#00bfff','Blue dot: your collector current','dot']],
+            '12-9-thermal-canvas':['#34d399','#ff6b6b'].map(c=>[c,'Dot: your power and your θJA','dot']),
             '12-11-bjt-canvas':['#ff8399','#34d399','#b9cadd'].map(c=>[c,'Dot: the operating point','dot']),
             '27-15-cd-canvas':['#34d399','#fb7185'].map(c=>[c,'Dot: your ambient temperature','dot']),
             '10-1-scope-canvas':[['rgba(255,100,100,0.55)','Red arrow and dashed red line: trigger level']],
@@ -1375,17 +1375,6 @@
             cards([['Spokes clockwise from the top',t.slice(0,6).join(' → ')]]);
             keyRows(s.labels.slice(6));
             break;
-        case '29-2-st-canvas': {
-            chart({labels:[]});
-            cards([['Top to bottom',...t]]);
-            const rise=number('st-tr')/10;
-            const edge=(x,tr)=>.06+.88*Math.exp(-8*x*Math.log(9)/tr);
-            names('10–90% rise · '+rise+' ns','0.5 ns reference · dashed');
-            series(142,[curve(green,x=>edge(x,.5),true),curve(cyan,x=>edge(x,rise))]);
-            keyRows([{t:'0 to 8 ns · normalized one-pole step. A faster edge needs more bandwidth. The stackup stays fixed.'}]);
-            break;
-        }
-
         case '5-11-dp-canvas': {
             const tail=number('dp-itail'),r=number('dp-rc'),marker=(number('dp-vdiff')+150)/300;
             const f=x=>Math.tanh((x*300-150)/52);

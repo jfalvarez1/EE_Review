@@ -173,7 +173,13 @@
         <p>The capacitor value is the part everyone specifies and the part that
         matters least above a few megahertz. What decides the impedance at high
         frequency is the <em>loop</em>: package ESL plus the vias plus the trace.
-        Change the placement and watch where the capacitor stops helping.</p>
+        Each millimeter of trace over a nearby plane adds about 0.30&nbsp;nH, and
+        this already includes its return current in the plane.</p>
+
+        <p>A shared ground via counts double here. Two equal capacitors that work at the same
+        moment send twice the current through it, so each of them sees 1 + 2 = 3 vias
+        instead of 2. If the other capacitor is quiet, the shared via is no worse than
+        one of its own. Change the placement and watch where the capacitor stops helping.</p>
 
         <div class="controls">
             <div class="c4">
@@ -198,10 +204,10 @@
             <div class="c4">
                 <label for="dc-place">Via and trace arrangement</label>
                 <select id="dc-place">
-                    <option value="ideal">Via-in-pad, both vias, 0.10 mm stackup</option>
+                    <option value="ideal">Via-in-pad, both vias</option>
                     <option value="good" selected>Vias at the pads, short traces</option>
-                    <option value="ok">2 mm of trace to shared vias</option>
-                    <option value="bad">6 mm of trace, one shared ground via</option>
+                    <option value="ok">2 mm of trace, own vias</option>
+                    <option value="bad">6 mm of trace, shared ground via</option>
                 </select>
             </div>
             <div class="c4">
@@ -224,6 +230,11 @@
             <div class="box"><div class="k">Compared with the best case</div><div class="v mono" id="dc-vs">&mdash;</div></div>
         </div>
         <p class="fig-note" id="dc-note"></p>
+
+        <p>The lab and exercise 1 leave out the coupling between the vias. The two vias of a
+        loop carry opposite currents, and this lowers the real inductance. For two vias
+        1&nbsp;mm apart in a 1.6&nbsp;mm board, <a href="#module-22/lesson-2">Lesson 22-2</a>
+        calculates about 1.2&nbsp;nH. The lab counts 2.6&nbsp;nH for them.</p>
     </div>
 
     <!-- ================================================================= -->
@@ -331,7 +342,7 @@
                     </tr>
                     <tr>
                         <td><strong>Decoupling capacitors placed 1 mm from the pin but sharing one ground via 5 mm away</strong></td>
-                        <td>The loop is not 1 mm; it is 1 mm out, 5 mm along the trace to the via, down the via, and back through the plane. Loop inductance is perhaps 4 nH rather than 1 nH, so the self-resonance of a 100 nF part drops from about 16 MHz to 8 MHz, and its impedance at 100 MHz is four times higher.</td>
+                        <td>The loop is not 1 mm; it is 1 mm out, 5 mm along the trace to the via, down the via, and back through the plane. On a 0.8 mm board, the loop inductance is about 4 nH instead of 2 nH. The self-resonance of a 100 nF part drops from about 11 MHz to 8 MHz, and its impedance at 100 MHz doubles.</td>
                         <td><strong>The layout looks textbook-correct in the CAD tool and performs badly.</strong> The capacitor's <em>own</em> via at its <em>own</em> pad is worth more than moving it closer to the pin. This is the most common decoupling mistake and it is invisible unless you deliberately trace the return.</td>
                     </tr>
                     <tr>
@@ -411,10 +422,10 @@
 
     // Trace loop inductance contributions, per arrangement.
     var PLACE = {
-        ideal: { trace_mm: 0,   vias: 2, label: 'via-in-pad, both vias' },
-        good:  { trace_mm: 0.6, vias: 2, label: 'vias at the pads' },
-        ok:    { trace_mm: 2.0, vias: 2, label: '2 mm of trace' },
-        bad:   { trace_mm: 6.0, vias: 1, label: '6 mm of trace, one shared via' }
+        ideal: { trace_mm: 0,   sharing: 1, label: 'via-in-pad, both vias' },
+        good:  { trace_mm: 0.6, sharing: 1, label: 'vias at the pads' },
+        ok:    { trace_mm: 2.0, sharing: 1, label: '2 mm of trace' },
+        bad:   { trace_mm: 6.0, sharing: 2, label: '6 mm of trace, one shared via' }
     };
 
     function viaL(h_mm, d_mm) {
@@ -433,13 +444,13 @@
 
         AD.setText('dc-h-val', h_mm.toFixed(1) + ' mm');
 
-        // Trace inductance: about 0.33 nH/mm for a trace over a nearby plane,
-        // but a decoupling stub is a loop out and back, so count both sides.
-        var Ltrace = place.trace_mm * 2 * 0.33e-9;
-        // A single shared via must carry the return for the whole loop, so the
-        // via inductance is not divided.
-        var Lvia = viaL(h_mm, 0.3) * (place.vias === 2 ? 2 : 2);
-        if (place.vias === 1) Lvia = viaL(h_mm, 0.3) * 2 * 1.6;   // shared: worse
+        // Trace inductance: about 0.30 nH/mm for a trace over a nearby plane.
+        // The return in the plane is part of this value, so each mm counts once.
+        var Ltrace = place.trace_mm * 0.30e-9;
+        // One via to the power pin and one to ground. Equal capacitors that work at the
+        // same moment add their currents in a shared ground via, so for each of them it
+        // counts once per capacitor.
+        var Lvia = viaL(h_mm, 0.3) * (1 + place.sharing);
 
         var Ltot = esl + Ltrace + Lvia;
 
@@ -524,12 +535,15 @@
 
         // ---- verdict ------------------------------------------------------
         var verdict;
-        if (Ltrace / Ltot > 0.4) {
-            verdict = 'The trace is ' + (Ltrace / Ltot * 100).toFixed(0) + '% of the loop — ' +
-                      'more than the capacitor package itself. Moving the part closer, or ' +
-                      'putting its vias at its own pads, is worth more than any change of ' +
-                      'value or dielectric.';
-        } else if (Lvia / Ltot > 0.5) {
+        // The same part with its own vias at its pads.
+        var Lpads = esl + PLACE.good.trace_mm * 0.30e-9 + viaL(h_mm, 0.3) * 2;
+        if (place.sharing > 1 || (place.trace_mm >= 2 && Ltrace / Ltot > 0.25)) {
+            verdict = 'The trace is ' + (Ltrace / Ltot * 100).toFixed(0) + '% of the loop' +
+                      (place.sharing > 1 ? ', and the ground via is shared' : '') +
+                      '. With its own vias at its pads, this capacitor would have a loop of ' +
+                      (Lpads * 1e9).toFixed(2) + '\u00a0nH instead of ' + (Ltot * 1e9).toFixed(2) +
+                      '\u00a0nH. No other value or dielectric can do that.';
+        } else if (Lvia >= esl) {
             verdict = 'The vias dominate at ' + (Lvia / Ltot * 100).toFixed(0) +
                       '% of the loop. A thinner board, or a decoupling plane closer to the ' +
                       'surface, shortens them. This is a STACKUP fix, not a placement one — ' +
@@ -586,14 +600,14 @@
                 {
                     id: 'ex1',
                     title: 'Where does the inductance actually live?',
-                    problem: 'A 100 nF 0402 (ESL 0.45 nH) decouples an IC on a 1.6 mm board. It sits 3 mm from the power pin, and its ground connects through 4 mm of trace to a via shared with another capacitor. Estimate the total loop inductance, break it down by contributor, and compute the self-resonant frequency. Then say which single change helps most.',
+                    problem: 'A 100 nF 0402 (ESL 0.45 nH) decouples an IC on a 1.6 mm board. It sits 3 mm from the power pin, and its ground connects through 4 mm of trace to a via shared with an equal capacitor. Both work at the same moment. Estimate the total loop inductance, break it down by contributor, and compute the self-resonant frequency. Then say which single change helps most.',
                     hints: [
-                        'Trace inductance over a plane is about 0.33 nH/mm, and a decoupling stub is a loop out and back',
+                        'A trace over a nearby plane has about 0.30 nH/mm. This already includes its return current in the plane, so count each millimeter once',
                         'Via inductance: L = 5.08 h [ln(4h/d) + 1] nH with h and d in inches, 1.6 mm = 0.063 in, 0.3 mm drill = 0.012 in',
-                        'A shared via carries both capacitors returns, so it is worse than a dedicated one',
+                        'Two equal capacitors at the same moment send twice the current through the shared via, so for each of them it counts double',
                         'f = 1/(2 pi sqrt(LC))'
                     ],
-                    answer: 'Contributions: package ESL 0.45 nH. Trace: 3 mm to the power pin plus 4 mm of ground trace is 7 mm of loop path, and treating it as an out-and-back loop at roughly 0.33 nH/mm gives about 2.3 nH - though it depends on the enclosed area, so call it 2-3 nH. Vias: one via is 5.08 x 0.063 x (ln(4x0.063/0.012) + 1) = 5.08 x 0.063 x (ln 21 + 1) = 5.08 x 0.063 x 4.045 = 1.29 nH; the loop needs a power via and a ground via, so 2.6 nH, and because the ground via is shared with another capacitor its effective contribution is worse still - call the via total 3-4 nH. Total is roughly 6-7 nH. Breakdown: package 7%, trace 35%, vias 55-58%. Self-resonance: f = 1/(2 pi sqrt(6.5e-9 x 100e-9)) = 1/(2 pi x 2.55e-8) = 6.2 MHz. Above 6.2 MHz this "decoupling capacitor" is an inductor. At 100 MHz its impedance is 2 pi x 1e8 x 6.5e-9 = 4.1 ohm, which is doing essentially nothing. Which change helps most: give it its OWN ground via, placed at its own pad. That removes the 4 mm of ground trace and un-shares the via, taking the total to roughly 0.45 + 0.7 + 2.6 = 3.7 nH, nearly halving it and moving resonance to 8.3 MHz. Note what does NOT help: changing the value, adding a parallel 1 nF, or moving the part 1 mm closer to the pin. The loop is the thing.'
+                    answer: 'Contributions: package ESL 0.45 nH. Trace: 3 mm to the power pin plus 4 mm of ground trace is 7 mm. Over a nearby plane, a trace has roughly 0.30 nH/mm, and this already includes its return current in the plane. So the trace adds about 7 x 0.30 = 2.1 nH. Vias: one via is 5.08 x 0.063 x (ln(4x0.063/0.012) + 1) = 5.08 x 0.063 x (ln 21 + 1) = 5.08 x 0.063 x 4.045 = 1.29 nH. The loop has a power via of its own and the shared ground via. The shared one carries the current of both capacitors, so for each of them it counts double. That makes 1 + 2 = 3 vias instead of 2, and 3 x 1.29 = 3.87 nH. The total is 0.45 + 2.1 + 3.87 = 6.42 nH. Breakdown: package 7%, trace 33%, vias 60%. Self-resonance: f = 1/(2 pi sqrt(6.42e-9 x 100e-9)) = 1/(2 pi x 2.53e-8) = 6.3 MHz. Above 6.3 MHz this "decoupling capacitor" is an inductor. At 100 MHz its impedance is 2 pi x 1e8 x 6.42e-9 = 4.0 ohm, which is doing essentially nothing. Which change helps most: give it its OWN ground via, placed at its own pad. That removes the 4 mm of ground trace, and no via counts double any more. The 3 mm to the power pin stay, with 3 x 0.30 = 0.9 nH. The two vias have 2 x 1.29 = 2.58 nH, so the total is 0.45 + 0.9 + 2.58 = 3.93 nH. That is about 39% less, and the resonance moves to 8.0 MHz. Note what does NOT help: changing the value, adding a parallel 1 nF, or moving the part 1 mm closer to the pin. The loop is the thing.'
                 },
                 {
                     id: 'ex2',

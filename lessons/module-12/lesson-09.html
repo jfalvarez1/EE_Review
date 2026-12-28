@@ -14,29 +14,33 @@
 
     <div class="card">
         <h3>Interactive: Thermal Resistance Calculator</h3>
-        <canvas id="thermal-canvas" width="600" height="260" style="width: 100%; max-width: 600px; background: #1a1a2e; border-radius: 8px;"></canvas>
-        <div class="controls" style="margin-top: 10px;">
-            <label>Power: <span id="power-val">10</span>&nbsp;W
-                <input type="range" id="power-slider" min="1" max="50" value="10" step="0.5">
-            </label>
-            <label>θJA: <span id="theta-val">25</span>&nbsp;°C/W
-                <input type="range" id="theta-slider" min="5" max="100" value="25" step="1">
-            </label>
-        </div>
-        <div class="kv" style="margin-top: 10px;">
-            <div class="box">
-                <div class="k">Tj (Ta=25&nbsp;°C)</div>
-                <div class="v" id="tj-display">275&nbsp;°C</div>
+        <section class="response-lab" data-clear-navigation aria-label="Change the power and the thermal resistance and see whether the junction stays below 150 °C">
+            <div class="lab-header"><span>Calculated · Air at 25&nbsp;°C</span><button type="button" id="thermal-reset">Reset</button></div>
+            <p>The two sliders are the two axes of the chart. On the line, the junction is at exactly 150&nbsp;°C, the highest temperature allowed in this example. Your part gives off 10&nbsp;W. How low must θ<sub>JA</sub> be? Calculate it, then move the θ<sub>JA</sub> slider until the dot is in the green area.</p>
+            <canvas id="thermal-canvas" width="600" height="300" aria-label="Power against thermal resistance, with the limit for a junction temperature of 150 °C and your point"></canvas>
+            <div class="controls lab-sliders">
+                <div><label for="power-slider">Power</label><output class="range-value" id="power-val" for="power-slider">10.0&nbsp;W</output>
+                    <input type="range" id="power-slider" min="1" max="50" step="0.5" value="10"></div>
+                <div><label for="theta-slider">θ<sub>JA</sub></label><output class="range-value" id="theta-val" for="theta-slider">25&nbsp;°C/W</output>
+                    <input type="range" id="theta-slider" min="5" max="100" step="1" value="25"></div>
             </div>
-            <div class="box">
-                <div class="k">Compared with Tj,max (150&nbsp;°C)</div>
-                <div class="v" id="margin-display">OVER TEMP!</div>
+            <div class="kv">
+                <div class="box">
+                    <div class="k">Junction temperature T<sub>j</sub></div>
+                    <div class="v" id="tj-display">275&nbsp;°C</div>
+                </div>
+                <div class="box">
+                    <div class="k">Compared with 150&nbsp;°C</div>
+                    <div class="v" id="margin-display">125&nbsp;°C too hot</div>
+                </div>
+                <div class="box">
+                    <div class="k">Highest power at this θ<sub>JA</sub></div>
+                    <div class="v" id="pmax-display">5.00&nbsp;W</div>
+                </div>
             </div>
-            <div class="box">
-                <div class="k">Max Safe Power</div>
-                <div class="v" id="pmax-display">5.0 W</div>
-            </div>
-        </div>
+            <details><summary>Check your answer</summary><p>(150 − 25) / 10 = 12.5&nbsp;°C/W or less. The slider moves in steps of 1, so the dot is in the green area at 12&nbsp;°C/W and below. There the junction is at 25 + 10 × 12 = 145&nbsp;°C.</p></details>
+            <p>With both sliders at the right end, the formula gives 5025&nbsp;°C, because it has no upper limit. A real part fails long before that.</p>
+        </section>
     </div>
 
     <div class="card">
@@ -86,135 +90,59 @@
 <script>
 (function() {
     // ===== Thermal Resistance Canvas =====
-    const thermalCanvas = document.getElementById('thermal-canvas');
-    if (thermalCanvas && typeof AD !== 'undefined') {
-        const ctx = thermalCanvas.getContext('2d');
-        const TEK = AD.TEK_COLORS;
-        const powerSlider = document.getElementById('power-slider');
-        const thetaSlider = document.getElementById('theta-slider');
+    const get = id => document.getElementById(id), canvas = get('thermal-canvas'), powerSlider = get('power-slider'), thetaSlider = get('theta-slider');
+    const TA = 25, TJ_MAX = 150;   // °C
 
-        function drawThermal() {
-            const W = thermalCanvas.width, H = thermalCanvas.height;
-            const power = parseFloat(powerSlider.value);
-            const theta = parseFloat(thetaSlider.value);
-            const Ta = 25;  // Ambient temperature
-            const TjMax = 150;  // Maximum junction temperature
-
-            ctx.clearRect(0, 0, W, H);
-            ctx.fillStyle = '#1a1a2e';
-            ctx.fillRect(0, 0, W, H);
-
-            const margin = { left: 60, right: 30, top: 30, bottom: 40 };
-            const plotW = W - margin.left - margin.right;
-            const plotH = H - margin.top - margin.bottom;
-
-            // Draw axes
-            ctx.strokeStyle = '#444';
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(margin.left, margin.top);
-            ctx.lineTo(margin.left, H - margin.bottom);
-            ctx.lineTo(W - margin.right, H - margin.bottom);
-            ctx.stroke();
-
-            // Labels
-            ctx.fillStyle = '#888';
-            ctx.font = '12px monospace';
-            ctx.fillText('Power Dissipation (W)', W/2 - 60, H - 5);
-            ctx.save();
-            ctx.translate(15, H/2);
-            ctx.rotate(-Math.PI/2);
-            ctx.fillText('Junction Temp (°C)', 0, 0);
-            ctx.restore();
-
-            // Axis markers
-            ctx.font = '10px monospace';
-            for (let p = 0; p <= 50; p += 10) {
-                const x = margin.left + (p / 50) * plotW;
-                ctx.fillText(p.toString(), x - 5, H - margin.bottom + 15);
-            }
-            for (let t = 0; t <= 300; t += 50) {
-                const y = H - margin.bottom - (t / 300) * plotH;
-                ctx.fillText(t.toString(), margin.left - 30, y + 4);
-            }
-
-            // Draw Tj vs Power curve (Tj = Ta + P × θJA)
-            AD.clipTo(ctx, margin.left, margin.top, plotW, plotH);
-            ctx.strokeStyle = TEK.cyan;
-            ctx.lineWidth = 2.5;
-            ctx.beginPath();
-            for (let i = 0; i <= 100; i++) {
-                const p = (i / 100) * 50;
-                const tj = Ta + p * theta;
-                const x = margin.left + (p / 50) * plotW;
-                const y = H - margin.bottom - tj / 300 * plotH;
-
-                if (i === 0) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
-            }
-            ctx.stroke();
-            ctx.restore();
-
-            // Draw Tj,max limit line
-            ctx.strokeStyle = TEK.red;
-            ctx.setLineDash([5, 5]);
-            ctx.lineWidth = 2;
-            const yMax = H - margin.bottom - (TjMax / 300) * plotH;
-            ctx.beginPath();
-            ctx.moveTo(margin.left, yMax);
-            ctx.lineTo(W - margin.right, yMax);
-            ctx.stroke();
-            ctx.setLineDash([]);
-            ctx.fillStyle = TEK.red;
-            ctx.font = '11px monospace';
-            ctx.fillText('Tj,max = 150 °C', W - 120, yMax - 8);
-
-            // Mark current operating point
-            const tj = Ta + power * theta;
-            const xOp = margin.left + (power / 50) * plotW;
-            const yOp = H - margin.bottom - tj / 300 * plotH;
-
-            ctx.fillStyle = tj > TjMax ? TEK.red : TEK.green;
-            if (tj <= 300) {
-                ctx.beginPath();
-                ctx.arc(xOp, yOp, 6, 0, 2 * Math.PI);
-                ctx.fill();
-            } else ctx.fillText('Your point is off the scale at ' + tj.toFixed(0) + ' °C', margin.left + 10, margin.top + 15);
-
-            // Draw safe operating area
-            const pMax = (TjMax - Ta) / theta;
-            const xPmax = margin.left + (pMax / 50) * plotW;
-            ctx.fillStyle = 'rgba(52, 211, 153, 0.1)';
-            ctx.fillRect(margin.left, yMax, Math.min(xPmax - margin.left, plotW), H - margin.bottom - yMax);
-
-            ctx.fillStyle = TEK.cyan;
-            ctx.fillText('Tj at each power', margin.left + 10, margin.top + 30);
-            ctx.fillStyle = 'rgba(52, 211, 153, 0.9)';
-            ctx.fillText('Green area: up to 150 °C', margin.left + 10, margin.top + 45);
-
-            // Update display
-            document.getElementById('power-val').textContent = power.toFixed(1);
-            document.getElementById('theta-val').textContent = theta.toFixed(0);
-            document.getElementById('tj-display').textContent = tj.toFixed(0) + ' °C';
-
-            if (tj > TjMax) {
-                const margin = tj - TjMax;
-                document.getElementById('margin-display').textContent = `OVER by ${margin.toFixed(0)} °C`;
-                document.getElementById('margin-display').style.color = TEK.red;
-            } else {
-                const margin = TjMax - tj;
-                document.getElementById('margin-display').textContent = `${margin.toFixed(0)} °C margin`;
-                document.getElementById('margin-display').style.color = TEK.green;
-            }
-
-            document.getElementById('pmax-display').textContent = pMax.toFixed(1) + ' W';
-        }
-
-        [powerSlider, thetaSlider].forEach(el => {
-            if (el) el.addEventListener('input', drawThermal);
+    // Both axes cover exactly the range of their slider, so the dot and the line never leave the chart.
+    function drawThermal() {
+        const power = parseFloat(powerSlider.value), theta = parseFloat(thetaSlider.value);
+        const tj = TA + power * theta, most = t => (TJ_MAX - TA) / t, hot = tj > TJ_MAX, color = hot ? '#ff6b6b' : '#34d399';
+        const ctx = canvas.getContext('2d'), axes = AD.drawAxes(ctx, canvas.width, canvas.height, {
+            xMin: 5, xMax: 100, xLog: true, xLabel: 'θJA (°C/W) · log scale', xUnit: '',
+            yMin: 1, yMax: 50, yLog: true, yLabel: 'Power (W) · log scale', yUnit: '', margin: { left: 60, right: 25, top: 20, bottom: 45 }
         });
-        drawThermal();
+        const line = Array.from({ length: 41 }, (_, i) => 5 * Math.pow(20, i / 40));
+
+        ctx.fillStyle = 'rgba(52, 211, 153, 0.12)';
+        ctx.beginPath();
+        ctx.moveTo(axes.left, axes.top + axes.height);
+        for (const t of line) { const p = axes.toCanvas(t, most(t)); ctx.lineTo(p.x, p.y); }
+        ctx.lineTo(axes.left + axes.width, axes.top + axes.height);
+        ctx.fill();
+        AD.plotData(ctx, axes, line, line.map(most), { color: '#fbbf24', lineWidth: 2.5 });
+
+        const limit = axes.toCanvas(theta, most(theta)), dot = axes.toCanvas(theta, power);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(limit.x, limit.y, 7, 0, 2 * Math.PI);
+        ctx.stroke();
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(dot.x, dot.y, 7, 0, 2 * Math.PI);
+        ctx.fill();
+
+        ctx.font = '12px ui-sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillText('Line: Tj = 150 °C', axes.left + 250, axes.top + 30);
+        ctx.fillStyle = '#34d399';
+        ctx.fillText('Green area: below 150 °C', axes.left + 250, axes.top + 50);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText('Ring: highest power at your θJA', axes.left + 250, axes.top + 70);
+
+        get('power-val').textContent = power.toFixed(1) + ' W';
+        get('theta-val').textContent = theta.toFixed(0) + ' °C/W';
+        get('tj-display').textContent = tj.toFixed(0) + ' °C';
+        get('margin-display').textContent = hot ? (tj - TJ_MAX).toFixed(0) + ' °C too hot' : (TJ_MAX - tj).toFixed(0) + ' °C of margin';
+        get('margin-display').style.color = color;
+        // A limit is never rounded up.
+        get('pmax-display').textContent = (Math.floor(most(theta) * 100 + 1e-6) / 100).toFixed(2) + ' W';
     }
+
+    for (const slider of [powerSlider, thetaSlider]) slider.addEventListener('input', drawThermal);
+    get('thermal-reset').addEventListener('click', () => { powerSlider.value = 10; thetaSlider.value = 25; drawThermal(); });
+    drawThermal();
 
     // Level 1: Basic Thermal Resistance
     new ExerciseWidget('exercise-9-1', {

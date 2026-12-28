@@ -46,10 +46,10 @@ const ranges = [
         ['loop-height', '0.1 mm|1.5 mm|5.0 mm', 'loop-area', '5 mm²|75 mm²|250 mm²'],
         ['loop-current', '1 mA|10 mA|100 mA', 'e-field', '10.4 dB|30.4 dB|50.4 dB'],
         ['loop-freq', '1 MHz|100 MHz|1 GHz', 'class-b', 'none below|43.5 dB|54.0 dB'],
-        ['cap-val', '1 nF|100 nF|10 μF', 'srf', '95.4 MHz|9.54 MHz|954 kHz'],
-        ['cap-esl', '0.1 nH|1.0 nH|5.0 nH', 'total-ind', '1.89 nH|2.79 nH|6.79 nH'],
-        ['cap-trace', '0 mm|5 mm|20 mm', 'total-ind', '1.15 nH|2.79 nH|7.69 nH'],
-        ['via-count', '1|1|4', 'total-ind', '2.79 nH|2.79 nH|2.67 nH'],
+        ['cap-val', '1 nF|100 nF|10 μF', 'srf', '97.7 MHz|9.77 MHz|977 kHz'],
+        ['cap-esl', '0.1 nH|1.0 nH|5.0 nH', 'total-ind', '1.75 nH|2.65 nH|6.65 nH'],
+        ['cap-trace', '0 mm|5 mm|20 mm', 'total-ind', '1.15 nH|2.65 nH|7.15 nH'],
+        ['via-count', '1|1|4', 'total-ind', '2.65 nH|2.65 nH|2.54 nH'],
         ['ret-freq', '1 kHz|10 MHz|1 GHz', 'ret-path', 'Spread|Directly|Directly']
     ], [
         ['cm-imp', '100 Ω|500 Ω|2000 Ω', 'cm-l', '1.59 μH|7.96 μH|31.8 μH'],
