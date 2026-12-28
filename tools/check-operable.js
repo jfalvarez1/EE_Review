@@ -43,7 +43,7 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), path = re
 const ROOT = path.resolve(__dirname, '..'), record = require('./fixtures/operable.json');
 process.chdir(ROOT);   // the simulated page loads the libraries from here
 
-const LISTED = { still: 49, unseen: 56, walls: 31, exempt: 13 }, WORDS = 1000;
+const LISTED = { still: 48, unseen: 54, walls: 31, exempt: 13 }, WORDS = 1000;
 const REASONS = ['interview page', 'problem set', 'selection guide', 'placement quiz'];
 const QUIZ = '.checkpoint, .exercise, .exercise-slot, .design-brief, .fault-find, .sim-check, .checklist, #sim-labs-container, [id^="exercise"], .ga-part-quiz';
 
@@ -142,8 +142,9 @@ function withoutBrowser() {
     for (const [id, what, change] of [NUMBERS_ONLY, QUIZ_ONLY, NO_CIRCUIT]) { assert(seen(id), id + ' has to pass as it is'); const answer = seen(id, change); assert.equal(answer, null, `Not seen in ${id}: ${what}. ${answer} counted as an answer`); }
     const wrong = []; let found = 0;
     for (const id of lessons) {
-        if (exempt.includes(id) || record.still.includes(id)) continue;
+        if (exempt.includes(id)) continue;
         const answer = seen(id), listed = record.unseen.includes(id); if (answer) found++;
+        if (record.still.includes(id)) { if (answer) wrong.push(`${id} has a figure to operate now (${answer}). Take it off the list "still"`); continue; }
         if (answer && listed) wrong.push(`${id} has a figure to operate now (${answer}). Take it off the list "unseen"`);
         if (!answer && !listed) wrong.push(`${id}: no figure answers a control. Give the lesson a slider or a button that changes a drawing${missing.filter(s => s.startsWith(id + ' ')).slice(0, 2).map(s => '. Not simulated: ' + s.slice(0, 120)).join('')}`);
     }

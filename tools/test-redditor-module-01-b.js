@@ -241,7 +241,7 @@ check('1-9 #2 hot FET inputs do not beat CMOS', () => {
 });
 
 check('1-9 #3 Ios is small only without bias cancellation', () => {
-    const box = plain(/<h4>Why This Works<\/h4>([\s\S]*?)<\/div>\s*<\/div>\s*<\/div>/.exec(l9.html)[1]);
+    const box = plain(/<h4>When the Resistor Helps<\/h4>([\s\S]*?)<\/div>\s*<\/div>\s*<\/div>/.exec(l9.html)[1]);
     assert.match(box, /Holds when/); assert.match(box, /Breaks when/);
     assert.match(box, /cancel/, 'bias-cancelled parts are the case where it breaks');
     assert.doesNotMatch(row(l9.html, 'Precision instrumentation').join(' '), /Low I OS/, 'selection table');

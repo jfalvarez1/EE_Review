@@ -54,16 +54,18 @@ function render(file, mutate = s => s, includeModels = false) {
     };
     applyControlDefaults(html, document);
     for (const script of extractScripts(html)) new vm.Script(script, { filename: file }).runInContext(context);
+    // A live circuit lays a broad line under the wires of the finished drawing. It is still the same drawing.
+    const drawn = svg => String(svg).replace(/(<svg\b[^>]*>)((?:<path\b[^>]*data-mark="way"[^>]*>)+)/,'$1');
     if (drawings.size) for (const [id,el] of document._byId) {
-        const spec = drawings.get(el.innerHTML);
+        const spec = drawings.get(drawn(el.innerHTML));
         if (spec) figures.set(id,{spec,svg:el.innerHTML});
     }
     for (const el of made) {
-        const spec = drawings.get(el.innerHTML);
+        const spec = drawings.get(drawn(el.innerHTML));
         if (spec) figures.set(nameOf(el),{spec,svg:el.innerHTML});
     }
     // A drawing inside a larger panel has no host of its own. Name it by its title.
-    const hosted = new Set([...figures.values()].map(f => f.svg));
+    const hosted = new Set([...figures.values()].map(f => drawn(f.svg)));
     for (const [svg,spec] of drawings) if (!hosted.has(svg)) {
         const name = '~' + String(spec.title || 'untitled').toLowerCase().replace(/[^a-z0-9]+/g,'-').split('-').filter(Boolean).slice(0,6).join('-');
         let n = 1;

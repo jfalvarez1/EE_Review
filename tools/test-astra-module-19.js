@@ -2,13 +2,15 @@
 
 // Public lesson views, including panels that stack on a phone.
 {
-    const panels = require('./check-study-figures').studyFigures(19, {"1":[2],"2":[2,1],"3":[1,1,1],"4":[1,1],"5":[1,1,1],"6":[1,2,1],"7":[1,1],"8":[2,1],"9":[1,1,1],"10":[1,1]});
+    const panels = require('./check-study-figures').studyFigures(19, {"1":[2],"2":[2,1],"3":[1,1],"4":[1,1],"5":[1,1,1],"6":[1,2,1],"7":[1,1],"8":[2,1],"9":[1,1,1],"10":[1,1]});
     const verify = require('assert');
     const parts=id=>panels.get('19-'+id+'-1').spec.parts;
     verify.equal(parts('2-1').filter(p=>p.key==='resistor').length,2);
     verify.equal(parts('2-2').find(p=>p.key==='nmos').rotate,90);
     verify(parts('3-1').some(p=>p.key==='pmos'&&p.mirror&&p.rotate===180));
-    verify.equal(parts('3-3').filter(p=>p.key==='nmos').length,3);
+    // Lesson 19-3 opens with two push-pull outputs on one wire. tools/test-live-circuits.js solves all of its states.
+    const wire=require('./test-diagram-geometry').render(require('path').join(__dirname,'../lessons/module-19/lesson-03.html'),undefined,true).figures.get('wire-live-view').spec.parts;
+    for(const key of ['pmos','nmos']) verify.equal(wire.filter(p=>p.key===key).length,2);
     for(const id of ['4-2','5-2','5-3']) verify.equal(parts(id).filter(p=>p.key==='diode'&&p.rotate===270).length,2);
     for(const id of ['6-3','9-2']) verify(parts(id).some(p=>p.key==='schmitt'));
     verify(parts('10-2').some(p=>p.key==='optocoupler'));

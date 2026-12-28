@@ -56,7 +56,7 @@ console.log('PASS - SOA labels, gate charge units, separate drive loss, device h
 
 // Public lesson views, including panels that stack on a phone.
 {
-    const panels = require('./check-study-figures').studyFigures(7, {"5":[1],"6":[1,1],"7":[2,1],"8":[1,1],"9":[1],"10":[2,1],"12":[2,1,1],"14":[1,1,1,2]});
+    const panels = require('./check-study-figures').studyFigures(7, {"5":[1],"6":[0,1],"7":[2,1],"8":[1,1],"9":[1],"10":[2,1],"12":[2,1,1],"14":[1,1,1,2]});
     const verify = require('assert');
     const circuit=key=>panels.get(key).spec;
     const stage=circuit('7-5-1-1');
@@ -71,7 +71,9 @@ console.log('PASS - SOA labels, gate charge units, separate drive loss, device h
         verify(stage.wires.some(wire=>wire.some(p=>String(p)===String(emitter)) &&
             wire.some(p=>ends.some(end=>String(p)===String(end)))),q+' emitter must feed '+resistor);
     }
-    const bridge=circuit('7-6-1-1');
+    // The bridge of Lesson 7-6 answers to taps. tools/test-live-circuits.js solves all of its states.
+    const bridge=require('./test-diagram-geometry').render('lessons/module-07/lesson-06.html',undefined,true).figures.get('hb-live-view').spec;
+    verify.deepStrictEqual(require('./check-diagram-nets').checkDrawings('bridge',[bridge]).findings,[]);
     verify.equal(bridge.parts.filter(p=>p.key==='nmos').length,4);
     verify(bridge.parts.some(p=>p.key==='motor'));
     verify.equal(circuit('7-8-1-1').parts.find(p=>p.key==='nmos').rotate,90);

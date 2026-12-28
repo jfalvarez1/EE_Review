@@ -47,7 +47,8 @@ function checkBuckFilter(html, config){
 for (const [index,id] of ['ldo','buck','boost','fly'].entries()){
     const html=fs.readFileSync('lessons/module-13/lesson-0'+(index+1)+'.html','utf8');
     assert(!/createElementNS|<canvas|pmosLdo\(/.test(html),'Retire the legacy drawing '+id);
-    assert(html.includes('response-pair'));
+    // The first two circuits stand beside their response. The other two answer to a slider at the top of the lesson.
+    assert(html.includes(index<2?'response-pair':'LiveCircuit.mount('));
     const {context,document}=createLessonContext(html);
     vm.runInContext(fs.readFileSync('assets/component-models.js','utf8'),context);
     const el=k=>document.getElementById(k);
@@ -55,6 +56,12 @@ for (const [index,id] of ['ldo','buck','boost','fly'].entries()){
     if(id==='buck')context.SimCheckWidget=function(_,options){filterCheck=options;};
     const draw=context.ComponentModels.diagram;
     context.ComponentModels.diagram=d=>{const svg=draw(d);drawn.push({spec:d,svg});return svg};
+    let live;
+    if(index>1){
+        vm.runInContext(fs.readFileSync('assets/live-circuit.js','utf8'),context);
+        const mount=context.LiveCircuit.mount;
+        context.LiveCircuit.mount=(host,x)=>{live=x;return mount(host,x);};
+    }
     const controls=[];
     for(const [tag] of html.matchAll(/<input [^>]*type="range"[^>]*>/g)){
         const get=k=>tag.match(new RegExp(k+'="([^"]+)"'))[1],e=el(get('id'));
@@ -94,6 +101,13 @@ for (const [index,id] of ['ldo','buck','boost','fly'].entries()){
         if(index===1)close(m.pp,1/(8*500000*47e-6));
         if(index===2)close(m.avg,1.2);
         if(index===3){close(m.peak,1); close(m.vds,240)}
+        if(live){
+            // The live circuit runs through the period of the calculator at its first setting.
+            const same=(x,y)=>assert(Math.abs(x-y)<1e-3,id+': the live circuit has '+x+' and the calculator '+y);
+            const amps=context.LiveCircuit.ramp(live).map(c=>c[1]),[on,end]=live.cycle.ends;
+            same(on/end,m.d);same(1000/end,index===2?Number(el('boost-fsw').value):100);
+            same(Math.max(...amps),m.peak);same(amps[2],amps[0]);same(amps[0],index===2?m.avg/2:0);
+        }
         if(index<3){
             const e=el(id+'-vout'),orig=e.value;e.value=el(id+'-vin').value;
             assert.equal(run(),null);assert(!el(id+'-scope').innerHTML.includes('<svg'));e.value=orig;

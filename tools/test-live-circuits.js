@@ -22,7 +22,9 @@
  *   - the sentence for screen readers, and the results known from the lesson. It has to
  *     fit whatever the reader changed last: a number that rises must not be said to fall,
  *     and a product in it has to come out from the printed numbers
- *   - the drawn switches, which have to react to a tap like their buttons
+ *   - the drawn switches and transistors, which have to react to a tap like their buttons
+ *   - the broad line below everything that carries a current, and its color above the limit of a part
+ *   - the current ramp of a coil and the scale of a bar, against the values worked out here by hand
  *
  * At the end it plants mistakes and requires that each of them is found.
  *
@@ -32,7 +34,7 @@
  */
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 process.chdir(path.dirname(__dirname));
-const { createLessonContext, extractScripts } = require('./validate-schematics');
+const { applyControlDefaults, createLessonContext, extractScripts } = require('./validate-schematics');
 const { issues } = require('./test-diagram-geometry');
 const { faults, labels } = require('./test-grid-figures');
 const read = f => fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
@@ -47,14 +49,24 @@ const round = (x, d) => +x.toFixed(d);
      amps     the currents are printed in amperes, with this many decimals
      asks     what stands in the drawing in the place of the numbers that the reader has to guess
      free     the reader can try everything before any question
+     later    how many numbers appear only with the answer
      go       the button below the answer, which says what to try
+     from     the state that this button sets first
+     printsAs the units of the currents and voltages in the drawing, with the digits and decimals at most
+     coil     the current in the coil by hand, as a fraction
+     bias     the currents into the − input and the + input of the op-amp
+     unlocks  what an answer sets free
+     loop     the states in which a turning motor brakes through its own switches
+     signs    the words at a part that carries too much
+     has      states that the text of the lesson speaks of
+     ramp     the corners of the coil current, and gauge the amount that a bar stands for
      facts    the results by hand, from the state s and the circuit c as it was read from the picture. V in volts,
               currents in milliamperes */
 const both = (a, b) => a * b / (a + b);     // two resistances in parallel
 const RED = '#ff6b6b', GRAY = '#9fb0c0';    // the two leads of a voltmeter
 const LESSONS = {
     '33-1': {
-        host: 'fc1-live', states: 4, start: { place: 'before', closed: true }, moves: ['place'], known: { Battery: '9', Lamp: '45' }, amps: 2, asks: ['reads ?'], go: 'Go back up and put S1 after the lamp',
+        host: 'fc1-live', states: 4, start: { place: 'before', closed: true }, moves: ['place'], known: { Battery: '9', Lamp: '45' }, amps: 2, asks: ['reads ? A'], go: 'Go back up and put S1 after the lamp',
         facts(s, c) {
             const mA = s.closed ? 200 : 0, reads = s.closed ? '0.20 A' : '0 A';
             for (const p of ['A1', 'S1', 'Lamp', 'A2']) c.is('the current through ' + p, Math.abs(c.through(p)), mA);
@@ -110,7 +122,7 @@ const LESSONS = {
         }
     },
     '33-8': {
-        host: 'fc8-live', states: 4, start: { load: 5 }, asks: ['Vout = ?'], go: 'Go back up and try both loads',
+        host: 'fc8-live', states: 4, start: { load: 5 }, asks: ['Vout = ? V'], later: 3, go: 'Go back up and try both loads',
         facts(s, c) {
             // The full way of the lesson, and its shorter way with the source resistance of 5 kΩ.
             const low = both(10, s.load), out = 9 * low / (10 + low);
@@ -124,6 +136,129 @@ const LESSONS = {
         }
     }
 };
+const names = (s, keys) => keys.filter(k => s[k]).map(k => k.toUpperCase()), PERIOD = 10 / 3, ON = PERIOD * 7 / 12;
+/* The most decimals that leave no more than so many digits. */
+const text = (x, digits, decimals) => {
+    for (let d = decimals; d >= 0; d--) { const s = String(Math.round(Math.abs(x) * 10 ** d + 1e-9) / 10 ** d); if (s.replace(/^0?\.?0*|\./g, '').length <= digits) return (x < 0 && s !== '0' ? '−' : '') + s; }
+    return String(Math.round(x / 100) * 100).replace(/^(\d)(\d{3})$/, '$1,$2');
+};
+Object.assign(LESSONS, {
+    '7-6': {
+        host: 'hb-live', states: 16, start: { q1: false, q2: false, q3: false, q4: false }, free: true, way: true, limit: 100, spin: 'motor', go: 'Go back up and turn on Q2', from: { q1: true, q2: false, q3: false, q4: true },
+        // Each transistor has 10 mΩ when it is on. The motor takes the 5 A of the lesson: 24 V / 5 A = 4.8 Ω, less the two transistors.
+        known: { Q1: '0.01', Q2: '0.01', Q3: '0.01', Q4: '0.01', motor: '4.78' }, printsAs: { amps: ['A', 1, 3, 2], volts: ['V', 1, 3, 2] },
+        // The motor is short-circuited when both its ends are at the supply, or both at ground, and the other switches are off.
+        loop: s => s.q1 === s.q3 && s.q2 === s.q4 && s.q1 !== s.q2,
+        signs: s => [s.q1 && s.q2, s.q3 && s.q4].filter(Boolean).map(() => 'short'),
+        facts(s, c) {
+            const on = names(s, ['q1', 'q2', 'q3', 'q4']), left = s.q1 && s.q2, right = s.q3 && s.q4;
+            // A leg that shorts the supply holds its middle at 12 V, behind 5 mΩ.
+            const M = left && right ? 0 : left ? (s.q4 ? 1 : s.q3 ? -1 : 0) * 12 / 4.795 : right ? (s.q1 ? 1 : s.q2 ? -1 : 0) * 12 / 4.795 : s.q1 && s.q4 ? 5 : s.q2 && s.q3 ? -5 : 0;
+            const shorts = 24 / 0.02 * ((left ? 1 : 0) + (right ? 1 : 0)), supply = shorts + Math.abs(M) * (left || right ? 0.5 : 1);
+            c.is('the motor', c.through('motor'), M * 1000); c.is('the supply', c.arrow(0), supply * 1000);
+            const all = text(supply, 3, 2) + ' A', motor = text(Math.abs(M), 3, 2) + ' A';
+            assert.deepEqual(c.printed, [all, this.loop(s) ? 'brakes' : motor]);
+            if (left !== right) assert.equal(all, '1,200 A');
+            assert(c.title.endsWith(on.length ? on.join(', ') + (on.length > 1 ? ' are on.' : ' is on.') : 'All four are off.'), c.title);
+            c.says(left && right ? 'Both legs short the supply, so 2,400 A flows past the motor and none through it.'
+                : left || right ? `${left ? 'Q1 and Q2' : 'Q3 and Q4'} short the supply, so 1,200 A flows from it, and the motor gets ${M ? 'only 2.5 A' : 'nothing'}.`
+                : M ? `${M > 0 ? 'Q1 and Q4' : 'Q3 and Q2'} are on, so 5 A flows through the motor from ${M > 0 ? 'left to right' : 'right to left'}.`
+                : on.length === 2 ? `${on.join(' and ')} join the two ends of the motor, so a motor that still turns drives a current through them and brakes.`
+                : `${on.length ? 'Only ' + on[0] + ' is on' : 'All four transistors are off'}, so there is no closed loop and no current flows.`);
+        }
+    },
+    '13-3': {
+        host: 'boost-live', states: 34, start: { t: 1 }, way: true, hide: true, known: { C: '12' }, printsAs: { amps: ['A', 1, 3, 2], volts: ['V', 1, 4, 3] }, asks: ['? V'], later: 1, go: 'Go back up and move through the period',
+        // V / L is 5 V / 8.1 µH = 50/81 A per microsecond while Q is on, and −7 V / 8.1 µH after 35/18 µs.
+        coil(s) { const t = exact(String(s.t)), end = frac(35n, 18n); return s.t < ON ? plus([3n, 5n], mul([50n, 81n], t)) : minus(plus([3n, 5n], mul([50n, 81n], end)), mul([70n, 81n], minus(t, end))); },
+        ramp: { key: 't', corners: [[0, 0.6], [ON, 0.6 + ON * 50 / 81], [PERIOD, 0.6]], top: 2, names: ['Q on', 'Q off'] },
+        facts(s, c) {
+            const on = s.t < ON, i = real(this.coil(s));
+            c.is('the load', c.arrow(4), 500); c.is('L', c.through('L'), i * 1000); c.is('Q', c.arrow(1), on ? i * 1000 : 0); c.is('D1', c.arrow(2), on ? 0 : i * 1000);
+            c.is('C', c.arrow(3), on ? -500 : i * 1000 - 500); c.is('the switch node', c.at([165, 50]), on ? 0 : 12); c.is('the output', c.at([300, 50]), 12);
+            assert.deepEqual(c.printed, on ? ['0.5 A', '0.5 A', '0 V', '12 V'] : [text(i - 0.5, 3, 2) + ' A', '0.5 A', '12 V', '12 V']);
+            assert(c.title.startsWith(`A boost converter at ${s.t} µs.`) && c.title.endsWith(on ? 'Q is on.' : 'Q is off.'), c.title);
+            c.says(on ? `At ${s.t} µs Q is on, so D1 blocks and the capacitor alone feeds the load with 0.5 A.` : `At ${s.t} µs Q is off, so the source and L feed the load through D1 with 0.5 A and charge the capacitor with ${c.printed[0]}.`);
+        }
+    },
+    '13-4': {
+        host: 'fly-live', states: 19, start: { t: 1 }, free: true, way: true, go: 'Go back up and compare 4.5 and 5 µs', from: { t: 4.5 }, known: { C: '12' }, printsAs: { amps: ['A', 1, 3, 2], volts: ['V', 1, 3, 2] },
+        // 120 V / 600 µH = 0.2 A per microsecond for 5 µs, and the same slope down with 12 V × 10 across the primary.
+        coil: s => mul([1n, 5n], s.t < 5 ? exact(String(s.t)) : minus([10n, 1n], exact(String(s.t)))),
+        gauge: { min: 0, max: 300, unit: 'µJ', most: [3, 0], of: s => 300 * (Math.min(s.t, 10 - s.t) / 5) ** 2 },
+        facts(s, c) {
+            const on = s.t < 5, i = Math.min(s.t, 10 - s.t) / 5, energy = text(300 * i * i, 3, 0);
+            c.is('the primary', c.arrow(0), on ? i * 1000 : 0); c.is('the secondary', c.arrow(1), on ? 0 : i * 10000); c.is('the load', c.arrow(4), 2500); c.is('C', c.arrow(5), on ? -2500 : i * 10000 - 2500);
+            assert.deepEqual(c.printed, on ? [text(i, 3, 2) + ' A', '0 A', '2.5 A'] : ['0 A', text(i * 10, 3, 2) + ' A', '2.5 A']);
+            assert(c.title.startsWith(`A flyback converter at ${s.t} µs.`) && c.title.endsWith(on ? 'Q is on.' : 'Q is off.'), c.title);
+            c.says(`At ${s.t} µs Q is ${on ? 'on, so the primary' : 'off, so the secondary'} carries ${c.printed[on ? 0 : 1]} ${on ? 'while D1 blocks' : 'through D1'}, and the gap holds ${energy} µJ.`);
+        }
+    },
+    '19-3': {
+        host: 'wire-live', states: 8, start: { kind: 'push', a: 'high', b: 'low' }, moves: ['kind'], changes: true, way: true, hide: true, limit: 0.024, unlocks: 'buttons', asks: ['? mA', '? V'], go: 'Go back up and change to open drain',
+        known: { Q1: '25', Q2: '25', Q3: '25', Q4: '25' }, printsAs: { amps: ['mA', 1000, 3, 2], volts: ['V', 1, 3, 2] },
+        signs: s => s.kind === 'push' && s.a !== s.b ? ['conflict'] : [],
+        facts(s, c) {
+            const push = s.kind === 'push', low = [s.a, s.b].filter(v => v === 'low').length;
+            // Two transistors of 25 Ω in a row, or one or both of them below 2.2 kΩ.
+            const mA = push ? (low === 1 ? 3300 / 50 : 0) : low ? 3300 / (2200 + 25 / low) : 0, volts = push ? 3.3 * (2 - low) / 2 : 3.3 - mA * 2.2;
+            c.is('the supply', c.arrow(0), mA); c.is('the wire', c.at([90, 157]), volts); c.is('the other end of the wire', c.at([240, 157]), volts);
+            assert.deepEqual(c.printed, [text(mA, 3, 2) + ' mA', text(volts, 3, 2) + ' V']);
+            if (s.kind === 'push' && low === 1) assert.deepEqual(c.printed, ['66 mA', '1.65 V']);
+            const does = v => push ? v : v === 'high' ? 'lets go' : 'pulls low', words = c.drawn.texts.map(t => t.text);
+            for (const [name, v, x] of [['Output A', s.a, 46], ['Output B', s.b, 284]]) assert(c.drawn.texts.some(t => t.text === name && t.x === x) && c.drawn.texts.some(t => t.text === does(v) && t.x === x), 'the words at ' + name + ': ' + words);
+            assert(c.title.startsWith(push ? 'Two push-pull outputs' : 'Two open-drain outputs') && c.title.endsWith(push ? `Output A is ${s.a} and output B is ${s.b}.` : `Output A ${does(s.a)} and output B ${does(s.b)}.`), c.title);
+            const ending = `${c.printed[0]} flows through ${push ? 'both' : 'Rp'} and the wire is at ${c.printed[1]}.`;
+            c.says(push ? low === 1 ? `${s.a === 'high' ? 'Q1 pulls the wire up and Q4' : 'Q3 pulls the wire up and Q2'} pulls it down, so ${ending}` : `Both outputs are ${s.a}, so the wire is at ${c.printed[1]} and no current flows.`
+                : !low ? 'Both outputs let go, so Rp holds the wire at 3.3 V and no current flows.' : `${low === 2 ? 'Both outputs pull the wire low' : s.a === 'low' ? 'A pulls the wire low and B lets go' : 'B pulls the wire low and A lets go'}, so ${ending}`);
+        }
+    },
+    '1-9': {
+        host: 'bias-live', states: 63, start: { r: 0, ib: 100 }, has: [{ r: 9.09, ib: 100 }, { r: 9.09, ib: 80 }], unlocks: 'slider', go: 'Go back up and change Rcomp', printsAs: { amps: ['nA', 1e9, 3, 0], volts: ['mV', 1000, 4, 2] },
+        bias: s => [[1n, 10n ** 7n], frac(BigInt(s.ib), 10n ** 9n)],
+        gauge: { min: -20, max: 20, unit: 'mV', most: [4, 2], of: s => 10 - 0.011 * s.ib * s.r },
+        facts(s, c) {
+            // IB− × RF upward, and IB+ × Rcomp × (1 + RF / R1) downward.
+            const out = 100e-9 * 100e3 - s.ib * 1e-9 * s.r * 1e3 * 11;
+            c.is('the output', c.at([262, 120]), out); c.is('the + input', c.at([125, 157]), -s.ib * s.r / 1e6);
+            assert.deepEqual(c.printed, ['100 nA', s.ib + ' nA', text(-s.ib * s.r / 1000, 4, 2) + ' mV', text(out * 1000, 4, 2) + ' mV']);
+            // The reader can subtract the two printed numbers. With three digits, 10 - 25.08 gave 15.1.
+            assert(Math.abs(10 - Number(text(s.ib * s.r * 0.011, 4, 2)) - Number(c.printed[3].replace('−', '-').replace(' mV', ''))) < 0.006, 'the printed sum does not come out: ' + c.printed[3]);
+            if (s.r === 9.09) assert.equal(c.printed[3], { 80: '2 mV', 100: '0 mV', 120: '−2 mV' }[s.ib]);
+            assert(c.title.includes(`Rcomp of ${s.r} kΩ`), c.title);
+            const amount = c.printed[3].replace('−', '');
+            c.says(`IB− adds 10 mV at the output and IB+ takes away ${text(s.ib * s.r * 0.011, 4, 2)} mV, so the output is ${amount === '0 mV' ? 'at 0 mV, as it should be' : amount + ' too ' + (out > 0 ? 'high' : 'low')}.`);
+        }
+    }
+});
+
+/* An amount as a bar. The printed ends of the scale say how long it has to be, and it begins at zero. */
+function readGauge(bar, { min, max, unit, most }, amount, where) {
+    const words = textsIn(bar), at = x => words.find(t => t.x === x && t.y > 40), number = t => parseFloat(t.text.replace('−', '-'));
+    assert(at(10) && at(300) && number(at(10)) === min && number(at(300)) === max, `${where}: the ends of the scale are ${[10, 300].map(x => at(x) && at(x).text)}`);
+    const m = /<rect x="([-\d.]+)"[^>]*? width="([-\d.]+)"[^>]*data-mark="amount"/.exec(bar), scale = x => min + (x - 10) / 290 * (max - min);
+    assert(m, where + ': the bar is empty');
+    const ends = [scale(+m[1]), scale(+m[1] + +m[2])], wanted = [0, amount].sort((a, b) => a - b), fine = (max - min) / 290 * 0.02;
+    ends.forEach((v, i) => assert(Math.abs(v - wanted[i]) < fine, `${where}: the bar goes from ${ends.map(v => round(v, 2)).join(' to ')} instead of ${wanted.map(v => round(v, 2)).join(' to ')} ${unit}`));
+    const [, shown] = words.filter(t => t.y < 20);
+    rounded(shown.text, amount, unit, where + ', the bar', 0, most);
+    if (min < 0) assert(at(round(10 + 290 * -min / (max - min), 2)).text === '0', where + ': the zero of the scale');
+}
+
+/* The current ramp of a coil: its corners, the mark at the chosen time and the names of the two parts of the period. */
+function readRamp(bar, { key, corners, top, names }, s, amps, where) {
+    const words = textsIn(bar), wide = corners[corners.length - 1][0], level = t => words.find(q => q.x < 44 && q.text === t);
+    assert(level('0 A') && level(top + ' A'), where + ': the ends of the scale');
+    const zero = level('0 A').y, one = level(top + ' A').y;
+    const value = ([x, y]) => [(x - 44) / 252 * wide, (zero - 4 - y) / (zero - one) * top], near = (p, q, what) => assert(Math.abs(p[0] - q[0]) < 0.01 && Math.abs(p[1] - q[1]) < 0.01, `${where}: ${what} stands at ${p.map(v => round(v, 3))} instead of ${q.map(v => round(v, 3))}`);
+    const line = /<path d="([^"]+)"[^>]*data-mark="ramp"/.exec(bar)[1].split(/[ML]/).filter(q => q.trim()).map(q => value(q.trim().split(/\s+/).map(Number)));
+    assert.equal(line.length, corners.length, where + ': the corners of the ramp');
+    line.forEach((p, i) => near(p, corners[i], 'a corner of the ramp'));
+    const mark = /<circle cx="([-\d.]+)" cy="([-\d.]+)"[^>]*data-mark="now"/.exec(bar);
+    near(value([+mark[1], +mark[2]]), [s[key], amps], 'the mark');
+    rounded(words.find(t => t.x === 296 && t.y < 20).text, amps, 'A', where + ', the ramp', 0, [3, 2]);
+    names.forEach((n, i) => { const x = value([words.find(t => t.text === n).x, 0])[0]; assert(x > corners[i][0] && x < corners[i + 1][0], `${where}: "${n}" stands in the wrong part of the period`); });
+}
 
 // ---------- Exact fractions ----------
 const gcd = (a, b) => { while (b) [a, b] = [b, a % b]; return a < 0n ? -a : a; };
@@ -148,8 +283,9 @@ const attr = (tag, name) => { const m = new RegExp(`\\s${name}="([^"]*)"`).exec(
 const unescape = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 const textsIn = svg => [...svg.matchAll(/(<text\b[^>]*>)([^<]*)<\/text>/g)].map(m => ({ x: +attr(m[1], 'x'), y: +attr(m[1], 'y'), text: unescape(m[2]), color: attr(m[1], 'fill') }));
 /* Where a symbol ends, before it is turned. The plus end of a battery is the side with the plus sign. */
-const ENDS = { battery: [[0, -25], [0, 25]], ground: [[0, -10]] }, LEVEL = [[-25, 0], [25, 0]];
-const PALE = '#5d6f86', LIT = '#8a6414';
+const LEGS = [[15, -35], [15, 35], [-25, 0]];   // drain, source and gate
+const ENDS = { battery: [[0, -25], [0, 25]], ground: [[0, -10]], vcc: [[0, 10]], motor: [[0, -25], [0, 25]], nmos: LEGS, pmos: LEGS, opamp: [[-35, -10], [-35, 10], [35, 0]] }, LEVEL = [[-25, 0], [25, 0]];
+const PALE = '#5d6f86', LIT = '#8a6414', WAY = '#7a5f17', TOO_MUCH = '#b23346', TURNING = '#6a57b5';
 function scan(svg) {
     const parts = [], rest = svg.replace(/<g class="cm-symbol cm-(\w+)" transform="([^"]*)" stroke="([^"]*)"[^>]*>([\s\S]*?)<\/g>(?:<g class="cm-label">([\s\S]*?)<\/g>)?/g, (_, key, move, color, body, label = '') => {
         const m = /^translate\(([-\d.]+) ([-\d.]+)\)(?: rotate\(([-\d.]+)\))?( scale\(-1 1\))?$/.exec(move);
@@ -173,7 +309,7 @@ function scan(svg) {
 
 /* Solves what was read. cuts: [{ at: [x, y], way: [x, y] }], places on the wires where the current is wanted. */
 const UNIT = { V: ONE, mV: [1n, 1000n], 'Ω': ONE, 'kΩ': [1000n, 1n], 'MΩ': [1000000n, 1n] };
-function solve(drawn, cuts, known = {}) {
+function solve(drawn, cuts, { known = {}, coil, bias, spin } = {}) {
     const parent = new Map(), find = a => { if (!parent.has(a)) parent.set(a, a); while (parent.get(a) !== a) a = parent.get(a); return a; }, join = (a, b) => parent.set(find(a), find(b)), spot = p => p.map(v => round(v, 1)).join();
     const points = [...drawn.parts.flatMap(p => p.ends), ...drawn.wires.flatMap(w => [w.points[0], w.points[w.points.length - 1]]), ...drawn.dots];
     const on = (p, a, b) => Math.abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) < 0.5 && p[0] >= Math.min(a[0], b[0]) - 0.01 && p[0] <= Math.max(a[0], b[0]) + 0.01 && p[1] >= Math.min(a[1], b[1]) - 0.01 && p[1] <= Math.max(a[1], b[1]) + 0.01;
@@ -201,10 +337,41 @@ function solve(drawn, cuts, known = {}) {
         else if (p.key === 'resistor' || p.key === 'lamp') branches.push({ of: p, type: 'R', v: value(p, ['Ω', 'kΩ', 'MΩ']), n });
         else if (p.key === 'switch_spst') branches.push({ of: p, type: p.closed ? 'short' : 'open', n });
         else if (p.key === 'meter') branches.push({ of: p, type: p.letter === 'A' ? 'short' : 'open', n });
+        else if (p.key === 'vcc') branches.push({ of: p, type: 'V', v: spin ? ZERO : value(p, ['V']), n: [n[0], grounds[0]] });
+        else if (p.key === 'capacitor') branches.push({ of: p, type: 'V', v: value(p, ['V']), n });
+        else if (p.key === 'nmos' || p.key === 'pmos') {
+            assert(p.words.includes('on') !== p.words.includes('off'), `${p.name} is neither on nor off`);
+            branches.push({ of: p, n: n.slice(0, 2), ...(p.words.includes('off') ? { type: 'open' } : known[p.name] ? { type: 'R', v: value(p, ['Ω']) } : { type: 'short' }) });
+        }
+        // A motor that turns by itself is a source with a resistance.
+        else if (p.key === 'motor') branches.push({ of: p, type: 'R', v: value(p, ['Ω']), n, emf: p.name === spin && ONE });
+        else if (p.key === 'diode') branches.push({ of: p, type: 'diode', n });
+        else if (p.key === 'opamp') branches.push({ of: p, type: 'short', n: n.slice(0, 2), flow: [n[2], grounds[0]] }, { type: 'I', v: bias[0], n: [n[0], grounds[0]] }, { type: 'I', v: bias[1], n: [n[1], grounds[0]] });
+        else if (p.key === 'inductor') branches.push({ of: p, type: 'I', v: coil, n });
         else assert.fail('no rule for ' + p.key);
     }
-    const nodes = [...new Set(branches.flatMap(b => b.n.map(find)))], island = new Map(nodes.map(n => [n, n])), home = n => { while (island.get(n) !== n) n = island.get(n); return n; };
-    for (const b of branches) if (b.type !== 'open') island.set(home(find(b.n[0])), home(find(b.n[1])));
+    /* Two windings on one core. Their voltages have the ratio of the turns, seen from the ends with a dot, and their ampere-turns
+       together make those of the magnetizing current. */
+    const windings = branches.filter(b => b.of && b.of.key === 'inductor');
+    if (windings.length === 2) {
+        const marks = drawn.texts.filter(t => t.text === '●'), turns = drawn.texts.map(t => /^(\d+) : (\d+)$/.exec(t.text)).find(Boolean);
+        assert(marks.length === 2 && turns, 'two windings need two dots and the ratio of their turns');
+        const [first, second] = windings, ratio = frac(BigInt(turns[1]), BigInt(turns[2]));
+        for (const b of windings) {
+            const far = e => Math.min(...marks.map(t => Math.hypot(t.x - e[0], t.y - 4 - e[1])));
+            const [a, z] = b.of.ends.map(far);
+            assert(Math.min(a, z) < 20 && Math.max(a, z) > Math.min(a, z) + 10, `the dot of ${b.of.name} stands at none of its ends`);
+            if (z < a) b.n = b.n.slice().reverse();
+        }
+        Object.assign(first, { type: 'pair', second: second.n, ratio });
+        Object.assign(second, { type: 'turns', first, ratio });
+    }
+    const all = branches;
+    /* One guess for the diodes: which of them conduct. */
+    const settle = conducts => {
+    const branches = all.map(b => b.type === 'diode' ? { ...b, type: conducts(b) ? 'short' : 'open' } : b);
+    const nodes = [...new Set(branches.flatMap(b => [...b.n, ...b.flow || []].map(find)))], island = new Map(nodes.map(n => [n, n])), home = n => { while (island.get(n) !== n) n = island.get(n); return n; };
+    for (const b of branches) if (b.type !== 'open') { const [p, q] = b.flow || b.n; island.set(home(find(p)), home(find(q))); }
     const zero = find(grounds[0] || branches.find(b => b.type === 'V').n[1]), bases = new Map([[home(zero), zero]]);
     for (const n of nodes) if (!bases.has(home(n))) bases.set(home(n), n);
     // One row for each part, one for each node: a base is at 0 V, and at every other node the currents add up to nothing.
@@ -212,29 +379,43 @@ function solve(drawn, cuts, known = {}) {
     branches.forEach((b, k) => {
         const r = Array(size + 1).fill(ZERO);
         if (b.type === 'open') r[N + k] = ONE;
-        else { r[col(b.n[0])] = plus(r[col(b.n[0])], ONE); r[col(b.n[1])] = minus(r[col(b.n[1])], ONE); if (b.type === 'R') r[N + k] = minus(ZERO, b.v); if (b.type === 'V') r[size] = b.v; }
+        else if (b.type === 'I') { r[N + k] = ONE; r[size] = b.v; }
+        else if (b.type === 'turns') { r[N + k] = ONE; r[N + branches.indexOf(b.first)] = b.ratio; r[size] = mul(b.ratio, coil); }
+        else if (b.type === 'pair') { r[col(b.n[0])] = ONE; r[col(b.n[1])] = minus(ZERO, ONE); r[col(b.second[0])] = plus(r[col(b.second[0])], minus(ZERO, b.ratio)); r[col(b.second[1])] = plus(r[col(b.second[1])], b.ratio); }
+        else { r[col(b.n[0])] = plus(r[col(b.n[0])], ONE); r[col(b.n[1])] = minus(r[col(b.n[1])], ONE); if (b.type === 'R') r[N + k] = minus(ZERO, b.v); if (b.type === 'V') r[size] = b.v; if (b.emf) r[size] = b.emf; }
         rows.push(r);
     });
     nodes.forEach((n, i) => {
         const r = Array(size + 1).fill(ZERO);
         if (bases.get(home(n)) === n) r[i] = ONE;
-        else branches.forEach((b, k) => { if (find(b.n[0]) === n) r[N + k] = plus(r[N + k], ONE); if (find(b.n[1]) === n) r[N + k] = minus(r[N + k], ONE); });
+        else branches.forEach((b, k) => { const [p, q] = b.flow || b.n; if (find(p) === n) r[N + k] = plus(r[N + k], ONE); if (find(q) === n) r[N + k] = minus(r[N + k], ONE); });
         rows.push(r);
     });
     const x = eliminate(rows, size), level = n => home(find(n)) === home(zero) ? real(x[col(n)]) : null;
+    const wrong = all.some((b, k) => b.type === 'diode' && (conducts(b) ? real(x[N + k]) < 0 : real(minus(x[col(b.n[0])], x[col(b.n[1])])) > 0));
     const part = name => { const k = branches.findIndex(b => b.of && b.of.name === name); assert(k >= 0, 'the picture has no ' + name); return k; };
-    return { cuts: cuts.map((_, k) => real(x[N + k])), at: p => level(spot(p)), same: (p, q) => find(spot(p)) === find(spot(q)), through: name => real(x[N + part(name)]),
+    // An arrow cuts its wire in two for the solution. It is still one wire.
+    const wire = new Map(), whole = a => { while (wire.has(a)) a = wire.get(a); return a; }, same = (p, q) => whole(find(spot(p))) === whole(find(spot(q)));
+    for (const b of branches) if (!b.of && b.type === 'short') { const [a, z] = b.n.map(n => whole(find(n))); if (a !== z) wire.set(a, z); }
+    return { wrong, cuts: cuts.map((_, k) => real(x[N + k])), same, at: p => level(spot(p)), through: name => real(x[N + part(name)]),
         across: name => { const [a, b] = branches[part(name)].n.map(level); return a === null || b === null ? null : a - b; } };
+    };
+    // Of all guesses for the diodes, exactly one fits: current only forward, and no forward voltage at one that blocks.
+    const diodes = all.filter(b => b.type === 'diode'), found = [];
+    for (let set = 0; set < 2 ** diodes.length; set++) try { const r = settle(b => set >> diodes.indexOf(b) & 1); if (!r.wrong) found.push(r); } catch (e) { if (!diodes.length || !/no single solution/.test(e.message)) throw e; }
+    assert.equal(found.length, 1, `${found.length} states of the diodes fit the drawn circuit`);
+    return found[0];
 }
 
 /* A printed number has to be the rounded value, with no more digits than needed and no fewer than allowed. */
-function rounded(text, value, unit, where, zeros) {
-    const m = /^(−?)(\d+)(?:\.(\d+))? (\S+)$/.exec(text);
+function rounded(text, value, unit, where, zeros, most = [4, 3]) {
+    const m = /^(−?)(\d+)(?:\.(\d+))? (\S+)$/.exec(text.replace(/^(−?\d),(?=\d{3} )/, '$1')), [top, last] = most;
     assert(m && m[4] === unit, `${where}: "${text}" is not a number of ${unit}`);
-    const shown = (m[1] ? -1 : 1) * +(m[2] + '.' + (m[3] || '0')), decimals = (m[3] || '').length, digits = (m[2] + (m[3] || '')).replace(/^0+/, '').length;
-    assert(Math.abs(shown - value) <= 0.5 * 10 ** -decimals + 1e-9, `${where}: ${text} is printed, but it is ${value} ${unit}`);
-    assert(digits <= 4 && decimals <= 3, `${where}: ${text} has too many digits`);
-    assert(Math.abs(shown - value) < 1e-9 || digits === 4 || decimals === 3 || decimals === zeros, `${where}: ${text} is rounded too much`);
+    const shown = (m[1] ? -1 : 1) * +(m[2] + '.' + (m[3] || '0')), decimals = (m[3] || '').length, whole = m[3] ? 0 : Math.max(0, m[2].length - top), digits = (m[2] + (m[3] || '')).replace(/^0+/, '').length - whole;
+    if (value >= 1000 && most[0] < 4) assert(/^\d,\d{3} /.test(text), `${where}: ${text} has no comma after the thousands`);
+    assert(Math.abs(shown - value) <= 0.5 * 10 ** (whole - decimals) + 1e-9, `${where}: ${text} is printed, but it is ${value} ${unit}`);
+    assert(digits <= top && decimals <= last, `${where}: ${text} has too many digits`);
+    assert(Math.abs(shown - value) < 1e-9 || digits === top || decimals === last || decimals === zeros || Math.abs(shown - +(+value.toPrecision(top)).toFixed(last)) < 1e-9, `${where}: ${text} is rounded too much`);
     if (!zeros) assert(!/\.\d*0$/.test(text.split(' ')[0]), `${where}: ${text} ends in a zero`);
 }
 
@@ -254,7 +435,8 @@ function change(a, b, where) {
 }
 /* Runs the script of a lesson and catches what it hands to LiveCircuit.mount(). */
 function open(html, kit) {
-    const { context } = createLessonContext(html), mounted = [];
+    const { context, document } = createLessonContext(html), mounted = [];
+    applyControlDefaults(html, document);
     vm.runInContext(MODELS, context);
     vm.runInContext(kit, context);
     const mount = context.LiveCircuit.mount;
@@ -272,25 +454,28 @@ function inspect(lesson, { html = read(fileOf(lesson)), kit = KIT } = {}) {
     assert.equal(host, want.host, lesson);
     assert.deepEqual(plain(live.start), want.start, lesson + ': the start');
     assert.equal(live.go && spaced(live.go), want.go, lesson + ': the button below the answer');
+    assert.deepEqual(live.from && plain(live.from), want.from, lesson + ': the state that this button sets');
     for (const c of live.controls) {
-        assert(!c.part || c.button, `${lesson}: ${c.part} belongs to a control without a button`);
-        assert(c.label || c.button, `${lesson}: the control ${c.key} has no name`);
+        assert(!c.part || c.button || c.toggle || c.tap, `${lesson}: ${c.part} belongs to a control without a button`);
+        assert(c.label || c.button || c.toggle, `${lesson}: the control ${c.key} has no name`);
+        if (c.values) assert(c.values.includes(live.start[c.key]) && c.values.every((v, i) => !i || v > c.values[i - 1]), `${lesson}: the slider ${c.key} does not start on a step`);
         if (c.step) { const n = (live.start[c.key] - c.min) / c.step; assert(live.start[c.key] >= c.min && live.start[c.key] <= c.max && Math.abs(n - Math.round(n)) < 1e-9, `${lesson}: the slider ${c.key} does not start on a step`); }
     }
     const all = plain(L.states(live)), arrowsSeen = [];
     assert.equal(all.length, want.states, lesson + ': number of states');
     assert.equal(new Set(all.map(s => JSON.stringify(s))).size, all.length, lesson + ': a state twice');
     assert(all.some(s => JSON.stringify(s) === JSON.stringify(want.start)), lesson + ': the start is one of the states');
-    const moves = want.moves || [], places = new Map(), said = [], results = [];
+    for (const s of [...(want.has || []), ...(want.from ? [want.from] : [])]) assert(all.some(q => JSON.stringify(q) === JSON.stringify(s)), lesson + ': a state that the lesson speaks of is missing: ' + JSON.stringify(s));
+    const moves = want.moves || [], places = new Map(), said = [], results = [], touchable = new Set(), present = new Set();
     for (const s of all) {
-        const where = lesson + ' ' + JSON.stringify(s), { spec, words, bar } = L.picture(live, s), svg = context.ComponentModels.diagram(spec), drawn = scan(svg), d = live.circuit(s, false);
+        const where = lesson + ' ' + JSON.stringify(s), { spec, words, bar, band, loop } = L.picture(live, s), svg = context.ComponentModels.diagram(spec), drawn = scan(svg), d = live.circuit(s, false);
         const wrong = [...issues({ spec, svg: grown(svg) }).map(f => f.type + ' ' + f.message), ...faults(grown(svg)), ...(bar ? faults(bar) : [])];
         assert.deepEqual(wrong, [], where);
         // Where each number stands, and what it is about.
         const find = (x, y) => { const t = drawn.texts.find(q => q.x === x && q.y === y); assert(t, `${where}: nothing is written at ${x}, ${y}`); return t; };
         const near = (t, list) => list.map(e => ({ e, d: Math.hypot(e.at[0] - t.x, e.at[1] - t.y) })).sort((a, b) => a.d - b.d)[0].e;
         const cuts = (d.arrows || []).map(a => ({ at: [a.x, a.y], way: { E: [1, 0], W: [-1, 0], N: [0, -1], S: [0, 1] }[a.dir] }));
-        const c = solve(drawn, cuts, want.known), printed = [], unit = want.amps ? 'A' : 'mA', scale = want.amps ? 1 : 1000, isLead = w => [RED, GRAY].includes(w.color);
+        const given = { known: want.known, coil: want.coil && want.coil(s), bias: want.bias && want.bias(s) }, c = solve(drawn, cuts, given), printed = [], { amps: [unit, scale, ...fine], volts: [volt, high, ...sharp] } = want.printsAs || { amps: want.amps ? ['A', 1, 4, 3] : ['mA', 1000, 4, 3], volts: ['V', 1, 4, 3] }, isLead = w => [RED, GRAY].includes(w.color);
         const legs = drawn.wires.flatMap((w, k) => w.points.slice(1).map((b, i) => ({ k, a: w.points[i], b })));
         (d.arrows || []).forEach((a, i) => {
             const amps = c.cuts[i], arrow = drawn.arrows.find(q => Math.hypot(q.at[0] - a.x, q.at[1] - a.y) < 0.3);
@@ -302,27 +487,40 @@ function inspect(lesson, { html = read(fileOf(lesson)), kit = KIT } = {}) {
                 for (const p of drawn.parts) for (const e of p.ends) assert(e[0] <= arrow.box.x1 + 0.01 || e[0] >= arrow.box.x2 - 0.01 || e[1] <= arrow.box.y1 || e[1] >= arrow.box.y2, `${where}: arrow ${i + 1} reaches into ${p.name}`);
             }
             if (!a.text) return;
-            const t = find(a.text[0], a.text[1]);
+            const t = find(a.text[0], a.text[1]), shown = t.text.slice((a.before || '').length);
+            assert(t.text.startsWith(a.before || ''), where);
             if (drawn.arrows.length) assert(arrow ? near(t, drawn.arrows) === arrow && Math.hypot(t.x - a.x, t.y - a.y) < 40 : true, `${where}: ${t.text} stands next to another arrow`);
-            rounded(t.text, Math.abs(amps) * scale, unit, where, amps ? want.amps : 0);
-            printed.push(t.text); count.numbers++;
+            // Beyond a junction the current is another one, so the number stands on one side of it.
+            const flat = /[EW]/.test(a.dir) ? 0 : 1, own = labels(grown(svg)).find(q => q.s === t.text && q.x1 <= t.x + 0.1 && q.x2 >= t.x - 0.1 && q.y1 < t.y && q.y2 > t.y - 8), range = flat ? [own.y1, own.y2] : [own.x1, own.x2];
+            assert(!drawn.dots.some(q => q[1 - flat] === [a.x, a.y][1 - flat] && q[flat] > range[0] && q[flat] < range[1]), `${where}: ${t.text} stands above a junction`);
+            rounded(shown, Math.abs(amps) * scale, unit, where, amps ? want.amps : 0, fine);
+            printed.push(shown); count.numbers++;
         });
         assert.equal(drawn.arrows.length, c.cuts.filter(a => Math.abs(a) > 1e-9).length, where + ': number of arrows');
         for (const o of d.numbers || []) {
             const t = find(o.x, o.y), text = t.text.slice((o.before || '').length);
             assert(t.text.startsWith(o.before || ''), where);
             if (o.across || o.through) assert.equal(near(t, drawn.parts).name, o.across || o.through, `${where}: ${t.text} stands next to another part`);
-            if (o.across) rounded(text, near(t, drawn.parts).letter === 'V' ? c.across(o.across) : Math.abs(c.across(o.across)), 'V', where);
-            else if (o.through) rounded(text, Math.abs(c.through(o.through)) * scale, unit, where, Math.abs(c.through(o.through)) > 1e-9 ? want.amps : 0);
+            if (o.loop && loop) assert.equal(text, o.loop, where);
+            else if (o.across) rounded(text, high * (near(t, drawn.parts).letter === 'V' ? c.across(o.across) : Math.abs(c.across(o.across))), volt, where, 0, sharp);
+            else if (o.through) rounded(text, Math.abs(c.through(o.through)) * scale, unit, where, Math.abs(c.through(o.through)) > 1e-9 ? want.amps : 0, fine);
             else {
                 // The voltage of a point stands beside a wire that belongs to this point.
-                const mark = labels(grown(svg)).find(q => q.s === t.text), away = ({ a, b }) => Math.hypot(Math.max(0, Math.min(a[0], b[0]) - mark.x2, mark.x1 - Math.max(a[0], b[0])), Math.max(0, Math.min(a[1], b[1]) - mark.y2, mark.y1 - Math.max(a[1], b[1])));
+                const mark = labels(grown(svg)).filter(q => q.s === t.text && q.x1 <= t.x + 0.1 && q.x2 >= t.x - 0.1 && q.y1 < t.y && q.y2 > t.y - 8)[0], away = ({ a, b }) => Math.hypot(Math.max(0, Math.min(a[0], b[0]) - mark.x2, mark.x1 - Math.max(a[0], b[0])), Math.max(0, Math.min(a[1], b[1]) - mark.y2, mark.y1 - Math.max(a[1], b[1])));
                 const [closest] = legs.map(leg => ({ leg, d: away(leg) })).sort((p, q) => p.d - q.d);
                 assert(closest.d < 14 && c.same(closest.leg.a, o.at), `${where}: ${t.text} stands beside another wire`);
-                rounded(text, c.at(o.at), 'V', where);
+                rounded(text, high * c.at(o.at), volt, where, 0, sharp);
             }
             printed.push(text); count.numbers++;
         }
+        // A word such as "short" stands beside a part that carries too much, and nowhere else.
+        assert.equal(live.limit, want.limit, lesson + ': the largest current of a part');
+        for (const o of d.signs || []) {
+            const t = drawn.texts.find(q => q.x === o.x && q.y === o.y), here = d.signs.filter(q => q.x === o.x && q.y === o.y);
+            assert.equal(t && t.text, here.some(q => Math.abs(c.through(q.part)) > want.limit) ? o.text : undefined, `${where}: the word "${o.text}" beside ${here.map(q => q.part).join(' and ')}`);
+        }
+        if (want.signs) assert.deepEqual(drawn.texts.filter(t => (d.signs || []).some(o => o.x === t.x && o.y === t.y)).map(t => t.text), want.signs(s), where + ': the words at a part that carries too much');
+        assert.equal(!!loop, !!(want.loop && want.loop(s)), where + ': the loop in which the motor brakes');
         // Pale means that no current flows there. A cut in each stretch of a wire, from one junction to the next, tells.
         // The stretch that ends at a ground symbol keeps its color, because the symbol only marks the 0 V.
         const ground = drawn.parts.filter(p => p.key === 'ground').map(p => p.ends[0].join());
@@ -332,8 +530,17 @@ function inspect(lesson, { html = read(fileOf(lesson)), kit = KIT } = {}) {
             const stops = [0, ...knots.filter(p => Math.abs((p[0] - a[0]) * way[1] - (p[1] - a[1]) * way[0]) < 0.1 && along(p) > 0.1 && along(p) < long - 0.1).map(along).sort((p, q) => p - q), long];
             return stops.slice(1).flatMap((to, i) => { const from = stops[i], half = from + (to - from) * 0.47, tip = d => [a[0] + way[0] * d, a[1] + way[1] * d].map(v => round(v, 3)).join(); return to - from < 0.2 || ground.includes(tip(from)) || ground.includes(tip(to)) ? [] : [{ k, at: [a[0] + way[0] * half, a[1] + way[1] * half], way }]; });
         });
-        const flows = solve(drawn, middles, want.known).cuts;
+        const answer = solve(drawn, middles, loop ? { ...given, spin: want.spin } : given), flows = answer.cuts;
         middles.forEach(({ k, at }, i) => { const w = drawn.wires[k]; assert.equal(w.color === PALE || isLead(w), Math.abs(flows[i]) < 1e-9, `${where}: the wire at ${at.map(v => round(v, 0))} is ${w.color} and carries ${flows[i]} A`); });
+        // The broad line lies below everything that carries a current, and below nothing else. It stays clear of the words.
+        const lanes = [...band.matchAll(/<path d="([^"]+)" fill="none" stroke="([^"]+)" stroke-width="([\d.]+)"[^>]*data-mark="way"/g)].flatMap(m => m[1].split('M ').filter(Boolean).map(q => { const [a, b] = q.split(' L ').map(p => p.trim().split(' ').map(Number)); return { a, b, color: m[2], half: m[3] / 2 }; }));
+        assert.equal(!!live.way, !!want.way, lesson + ': the broad line');
+        const below = p => lanes.filter(({ a, b }) => Math.abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) < 0.5 && p[0] >= Math.min(a[0], b[0]) - 0.1 && p[0] <= Math.max(a[0], b[0]) + 0.1 && p[1] >= Math.min(a[1], b[1]) - 0.1 && p[1] <= Math.max(a[1], b[1]) + 0.1);
+        const shade = (p, amps, what) => assert.deepEqual([...new Set(below(p).map(q => q.color))], want.way && Math.abs(amps) > 1e-9 ? [loop ? TURNING : Math.abs(amps) > want.limit ? TOO_MUCH : WAY] : [], `${where}: the broad line below ${what}, which carries ${amps} A`);
+        middles.forEach(({ at }, i) => shade(at, flows[i], `the wire at ${at.map(v => round(v, 0))}`));
+        for (const p of drawn.parts) if (p.ends.length > 1 && p.key !== 'opamp') { const [a, b] = p.ends; shade([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], answer.through(p.name), p.name); }
+        const outside = grown(svg).replace(/<g class="cm-symbol[\s\S]*?<\/g>/g, g => g.replace(/<text[\s\S]*?<\/text>/g, ''));
+        for (const t of labels(outside)) for (const { a, b, half } of lanes) assert(Math.max(a[0], b[0]) + half < t.x1 || Math.min(a[0], b[0]) - half > t.x2 || Math.max(a[1], b[1]) + half < t.y1 || Math.min(a[1], b[1]) - half > t.y2, `${where}: the broad line touches "${t.s}"`);
         // Two wires cross only at a dot, where they join.
         legs.forEach((p, i) => legs.slice(i + 1).forEach(q => {
             const [flat, tall] = p.a[1] === p.b[1] ? [p, q] : [q, p];
@@ -342,14 +549,20 @@ function inspect(lesson, { html = read(fileOf(lesson)), kit = KIT } = {}) {
             assert(!(between(x, flat.a[0], flat.b[0]) && between(y, tall.a[1], tall.b[1])) || drawn.dots.some(d => d[0] === x && d[1] === y), `${where}: two wires cross at ${x}, ${y}`);
         }));
         // A drawn switch reacts to a tap, and each part that a control names is there once.
-        assert.equal(live.controls.filter(q => q.part).map(q => q.part).sort().join(), drawn.parts.filter(p => p.key === 'switch_spst').map(p => p.name).sort().join(), where + ': the switches that a tap reaches');
+        const reached = live.controls.filter(q => q.part).flatMap(q => q.part), switches = drawn.parts.filter(p => /^(switch_spst|nmos|pmos)$/.test(p.key)).map(p => p.name);
+        assert.equal((want.changes ? reached.filter(n => switches.includes(n)) : reached).sort().join(), switches.sort().join(), where + ': the switches that a tap reaches');
+        reached.forEach(n => touchable.add(n)); switches.forEach(n => present.add(n));
         for (const p of drawn.parts) {
-            if (['battery', 'ground'].includes(p.key) || p.letter === 'V') continue;
-            const amps = Math.abs(c.through(p.name));
+            if (['battery', 'ground', 'vcc', 'opamp'].includes(p.key) || p.letter === 'V') continue;
+            // A transistor shows with its color whether it is on.
+            if (p.key === 'nmos' || p.key === 'pmos') { assert.equal(p.color === PALE, p.words.includes('off'), `${where}: ${p.name} is ${p.color} and ${p.words[1]}`); continue; }
+            const amps = Math.abs(answer.through(p.name));
             assert.equal(p.color === PALE, amps < 1e-9, `${where}: ${p.name} is ${p.color} and carries ${amps} A`);
             if (p.key === 'lamp') assert.equal(p.lit, amps > 1e-9, `${where}: the lamp is ${p.lit ? 'lit' : 'dark'} at ${amps} A`);
         }
-        if (bar) {
+        if (want.gauge) readGauge(bar, want.gauge, want.gauge.of(s), where);
+        else if (want.ramp) readRamp(bar, want.ramp, s, real(given.coil), where);
+        else if (bar) {
             const pieces = [...bar.matchAll(/<rect x="([\d.]+)"[^>]*? width="([\d.]+)"[^>]*data-mark="share"/g)].map(m => [+m[1], +m[2]]), volts = live.share.map(n => Math.abs(c.across(n))), sum = volts.reduce((a, b) => a + b);
             assert.equal(pieces.length, volts.length, where + ': pieces of the bar');
             pieces.forEach(([x, w], i) => { assert(Math.abs(w - 290 * volts[i] / sum) < 0.02, `${where}: the bar gives ${live.share[i]} ${w} of 290`); assert(Math.abs(x - 10 - pieces.slice(0, i).reduce((a, p) => a + p[1], 0)) < 0.03, where + ': the bar has a gap'); });
@@ -359,7 +572,7 @@ function inspect(lesson, { html = read(fileOf(lesson)), kit = KIT } = {}) {
             assert(Math.abs(live.share.reduce((a, n) => a + parseFloat(shown.find(q => q.startsWith(n + ': ')).slice(n.length + 2)), 0) - 9) < 1e-9, `${where}: the printed shares do not add up to 9 V`);
         }
         // Only a control that is meant to move something does so.
-        const rest = JSON.stringify(Object.entries(s).filter(([k]) => moves.includes(k))), layout = JSON.stringify([drawn.parts.map(p => p.place), drawn.wires.map(w => w.points), drawn.texts.map(t => [t.x, t.y])]);
+        const rest = JSON.stringify(Object.entries(s).filter(([k]) => moves.includes(k))), layout = JSON.stringify([drawn.parts.map(p => p.place), drawn.wires.map(w => w.points), drawn.texts.filter(t => !(d.signs || []).some(o => o.x === t.x && o.y === t.y)).map(t => [t.x, t.y])]);
         if (!places.has(rest)) places.set(rest, layout);
         assert.equal(layout, places.get(rest), where + ': something moves');
         assert(/^[A-Z][^.]*(?:\d\.\d[^.]*)*\.$/.test(words), `${where}: one sentence, but it says "${words}"`);
@@ -372,23 +585,35 @@ function inspect(lesson, { html = read(fileOf(lesson)), kit = KIT } = {}) {
     }
     for (const a of said) for (const b of said) if (a !== b) change(a, b, lesson + ' ' + b.name);
     results.forEach(f => f());
-    // The size of an arrow follows the current, on one scale for the whole lesson.
+    assert.deepEqual([...touchable].sort(), [...present].sort(), lesson + ': the switches that a tap reaches');
+    // The size of an arrow follows the current, on one scale for the whole lesson. Above the largest arrow it stays there.
+    for (const a of arrowsSeen) if (want.limit && a[0] > live.full) a[0] = live.full;
     arrowsSeen.sort((a, b) => a[0] - b[0]);
     const step = ([a, s], [b, t]) => (t - s) / (b - a), [low, high] = [arrowsSeen[0], arrowsSeen[arrowsSeen.length - 1]];
     for (const a of arrowsSeen) if (high[0] - low[0] > 1e-9 && a[0] - low[0] > 1e-9) assert(step(low, high) > 0 && Math.abs(step(low, a) / step(low, high) - 1) < 0.02, `${lesson}: an arrow of ${a[1]} for ${a[0]} A does not follow the scale`);
     assert(high[0] <= live.full * 1.0001, `${lesson}: ${high[0]} A is more than the largest arrow stands for`);
     // Before the question is answered, a number that the reader has to guess is a question mark.
-    const early = L.picture(live, live.start, true).spec, late = L.picture(live, live.start).spec, shown = scan(context.ComponentModels.diagram(early)).texts.map(t => t.text);
+    const first = L.picture(live, live.start, true), early = first.spec, late = L.picture(live, live.start).spec, shown = scan(context.ComponentModels.diagram(early)).texts.map(t => t.text);
     assert.deepEqual(shown.filter(t => t.includes('?')), want.asks || [], lesson + ': the open question in the picture');
     assert.deepEqual([early.width, early.height, plain(early.wires)], [late.width, late.height, plain(late.wires)], lesson + ': the drawing changes with the answer');
+    // Where the way of the current is the question, nothing shows it before the answer.
+    if (live.hide) {
+        const sight = scan(context.ComponentModels.diagram(early));
+        assert.deepEqual([first.band, sight.arrows.length, sight.wires.filter(w => w.color === PALE).length], ['', 0, 0], lesson + ': the way of the current before the answer');
+        assert.deepEqual(sight.parts.filter(p => p.color === PALE && !p.words.includes('off')).map(p => p.name), [], lesson + ': a pale part before the answer');
+    }
+    assert.equal(!!live.hide, !!want.hide, lesson);
     // What the drawing shows from the start, a screen reader says from the start.
     if (live.wait && !want.asks) for (const t of said.find(q => q.name === JSON.stringify(want.start)).printed) assert(/^0 /.test(t) || early.title.includes(t), `${lesson}: the description at the start does not say ${t}`);
-    if (want.asks) assert(!early.title.includes('?') && early.texts.length <= late.texts.length, lesson);
+    if (want.asks) assert(!early.title.includes('?'), lesson);
+    // A number that points at the answer appears together with the answer.
+    assert.equal(late.texts.length - early.texts.length, (want.later || 0) + (want.signs ? want.signs(want.start).length : 0), lesson + ': the numbers that wait for the answer');
     const card = html.slice(html.indexOf(`id="${host}"`)).split('<div class="card">')[0];
+    if (want.go) assert(/<div class="checkpoint"[\s\S]*<div class="cp-then">/.test(card), lesson + ': no question below the drawing, or nothing to try after it');
     if (want.free) assert(!live.wait && /<details>/.test(card), lesson + ': the explanation is missing below the drawing');
     else {
-        assert.equal(live.wait, `Pick an answer below to unlock the ${live.controls.some(c => c.step) ? 'slider' : moves.length ? 'switch' : 'buttons'}.`, lesson + ': the words for a reader who has not answered yet');
-        assert(/<div class="checkpoint" data-kind="predict"[\s\S]*<div class="cp-then">/.test(card), lesson + ': no question below the drawing, or nothing to try after it');
+        assert.equal(live.wait, `Pick an answer below to unlock the ${want.unlocks || (live.controls.some(c => c.step) ? 'slider' : moves.length ? 'switch' : 'buttons')}.`, lesson + ': the words for a reader who has not answered yet');
+        assert(/<div class="checkpoint" data-kind="predict"/.test(card), lesson + ': no question below the drawing');
     }
     return { said, count: { states: all.length, ...count } };
 }
@@ -399,26 +624,38 @@ function operate(lesson, said, { html = read(fileOf(lesson)), kit = KIT } = {}) 
     const { context, mounted } = open(html, kit), { host, live } = mounted[0], L = context.LiveCircuit;
     const [frame] = context.document.getElementById(host).children, [view, side] = frame.children, [, bars, say] = side.children;
     const shows = (state, what) => {
-        const { spec, words } = L.picture(live, state);
-        assert.equal(view.innerHTML, context.ComponentModels.diagram({ ...spec, title: spec.title + ' ' + words }), `${lesson}: ${what} does not redraw the circuit`);
+        const now = L.picture(live, state), { spec, words } = now;
+        assert.equal(view.innerHTML, L.markup(now, spec.title + ' ' + words), `${lesson}: ${what} does not redraw the circuit`);
         assert.equal(say.textContent, words, `${lesson}: ${what} does not change the sentence`);
     };
     assert.equal(say.getAttribute('aria-live'), 'polite', lesson + ': a screen reader is not told about a change');
     shows(live.start, 'the start');
     // From every state to every other one. The sentence belongs to the new state, whatever the old one was.
-    const now = { ...live.start }, click = e => e._listeners.get('click').forEach(f => f());
+    // Several switches share one row.
+    const places = [], now = { ...live.start }, click = e => e._listeners.get('click').forEach(f => f());
+    let rows = -1;
+    live.controls.forEach((c, i) => { const same = c.toggle && i && live.controls[i - 1].toggle; if (!same) rows++; places.push({ row: bars.children[rows], n: same ? places[i - 1].n + 1 : 0 }); });
+    assert.equal(bars.children.length, rows + 1, lesson + ': the rows of controls');
     const set = state => live.controls.forEach((c, i) => {
-        const row = bars.children[i], v = state[c.key];
+        const { row, n } = places[i], v = state[c.key];
         if (now[c.key] === v) return;
         now[c.key] = v;
-        if (c.step) { row.children[2].value = String(v); row.children[2]._listeners.get('input').forEach(f => f()); }
-        else click(row.children[c.button ? 0 : c.choices.findIndex(q => q[0] === v) + 1]);
+        if (c.step || c.values) { row.children[2].value = String(c.values ? c.values.indexOf(v) : v); row.children[2]._listeners.get('input').forEach(f => f()); }
+        else click(row.children[c.button || c.toggle ? n : c.choices.findIndex(q => q[0] === v) + 1]);
     });
-    for (const a of said) for (const b of said) if (a !== b) { set(a.state); set(b.state); assert.equal(spaced(say.textContent), b.words, `${lesson}: the sentence after a change from ${a.name} to ${b.name}`); shows(b.state, 'a change from ' + a.name); }
+    // With many states: from the first one to each other one and back, and from each to the next.
+    const close = (a, b) => said.length <= 20 || a === said[0] || b === said[0] || Math.abs(said.indexOf(a) - said.indexOf(b)) === 1;
+    for (const a of said) for (const b of said) if (a !== b && close(a, b)) { set(a.state); set(b.state); assert.equal(spaced(say.textContent), b.words, `${lesson}: the sentence after a change from ${a.name} to ${b.name}`); shows(b.state, 'a change from ' + a.name); }
     set(live.start);
     live.controls.forEach((c, i) => {
-        const row = bars.children[i], state = { ...live.start };
-        if (c.step) {
+        const { row, n: own } = places[i], state = { ...live.start };
+        if (c.values) {
+            const input = row.children[2], list = c.values;
+            assert.deepEqual(['type', 'min', 'max', 'step', 'value'].map(k => input.getAttribute(k)), ['range', 0, list.length - 1, 1, list.indexOf(live.start[c.key])].map(String), lesson + ': the slider');
+            assert.equal(row.children[0].getAttribute('for'), input.id, lesson + ': the slider has no name');
+            for (const v of [list[list.length - 1], list[9], live.start[c.key]]) { input.value = String(list.indexOf(v)); input._listeners.get('input').forEach(f => f()); shows({ ...state, [c.key]: v }, `${c.key} = ${v}`); assert.equal(input.getAttribute('aria-valuetext'), `${v} ${c.unit}`); assert.equal(row.children[1].textContent, `${v} ${c.unit}`); assert.equal(String(input.value), String(list.indexOf(v)), lesson + ': the knob of the slider'); }
+        } else if (c.toggle) for (const v of [!live.start[c.key], live.start[c.key]]) { click(row.children[own]); shows({ ...state, [c.key]: v }, 'the button ' + c.key); assert.deepEqual([row.children[own].textContent, row.children[own].getAttribute('aria-pressed')], [c.toggle, String(v)], lesson + ': the button ' + c.key); }
+        else if (c.step) {
             const input = row.children[2], fire = v => { input.value = v; input._listeners.get('input').forEach(f => f()); };
             assert.deepEqual(['type', 'min', 'max', 'step', 'value'].map(k => input.getAttribute(k)), ['range', c.min, c.max, c.step, live.start[c.key]].map(String), lesson + ': the slider');
             assert.equal(row.children[0].getAttribute('for'), input.id, lesson + ': the slider has no name');
@@ -438,6 +675,12 @@ function solver(kit = KIT) {
     const air = L.operate([{ type: 'V', v: 9, n: ['p', '0'] }, { type: 'open', n: ['p', 'x'] }, { type: 'R', v: 1000, n: ['x', 'y'] }, { type: 'open', n: ['y', '0'] }], '0');
     assert.deepEqual([air.volts('p'), air.volts('x'), air.volts('y')], [9, null, null]); near(air.amps[2], 0);
     assert.throws(() => L.operate([{ type: 'I', v: 0.001, n: ['0', 'a'] }], '0'), /way back/);
+    // Coupled windings 3 : 1 with 9 V on the first and 1.5 Ω at the second: 3 V, 2 A there and 2/3 A here.
+    const turns = L.operate([{ type: 'V', v: 9, n: ['p', '0'] }, { type: 'T', v: 3, n: ['p', '0', 's', 't'] }, { type: 'R', v: 1.5, n: ['s', 't'] }], '0');
+    near(turns.between('s', 't'), 3); near(turns.amps[2], 2); near(turns.amps[0], -2 / 3); assert.equal(turns.between('p', 's'), null);
+    // An op-amp with a gain of −5, and an output that takes its current from the supply.
+    const gain = L.operate([{ type: 'V', v: 0.4, n: ['in', '0'] }, { type: 'R', v: 1000, n: ['in', 'x'] }, { type: 'R', v: 5000, n: ['x', 'out'] }, { type: 'OA', n: ['0', 'x', 'out'] }, { type: 'R', v: 100, n: ['out', '0'] }], '0');
+    near(gain.volts('out'), -2); near(gain.volts('x'), 0);
     assert.throws(() => L.operate([{ type: 'V', v: 9, n: ['a', '0'] }, { type: 'short', n: ['a', '0'] }], '0'), /no single solution/);
     assert.deepEqual([0.1 + 0.2, 9 / 11, 12.3456, 1000, -0.0004, -2.5].map(L.number), ['0.3', '0.818', '12.35', '1000', '0', '−2.5']);
     // A value that is not there must not turn into "0".
@@ -445,15 +688,15 @@ function solver(kit = KIT) {
 }
 
 // ---------- Planted mistakes ----------
-const swap = (from, to) => text => { assert.equal(text.split(from).length, 2, 'the planted mistake no longer fits: ' + from); return text.replace(from, () => to); };
+const swap = (from, to) => text => { assert.equal(text.split(from).length, 2, 'the planted mistake no longer fits: ' + from); assert.notEqual(from, to, 'the planted mistake changes nothing: ' + from); return text.replace(from, () => to); };
 function plant() {
     const kit = (what, lesson, from, to, reason) => [what, lesson, { kit: swap(from, to)(KIT) }, reason], page = (what, lesson, from, to, reason) => [what, lesson, { html: swap(from, to)(read(fileOf(lesson))) }, reason];
     const list = [
         kit('a resistor 10% off its label', '33-4', "resistor: p => ['R', printed(p, OHMS)]", "resistor: p => ['R', printed(p, OHMS) * 1.1]"),
         kit('a battery the wrong way around', '33-4', "battery: p => ['V', p.volts || printed(", "battery: p => ['V', p.volts || -printed("),
         kit('amperes printed as milliamperes', '33-4', "number(a * 1000) + ' mA'", "number(a) + ' mA'"),
-        kit('five digits', '33-4', '.toPrecision(4)).toFixed(3)', '.toPrecision(5)).toFixed(4)'),
-        kit('a number rounded to one decimal', '33-4', '.toFixed(3)', '.toFixed(1)'),
+        kit('five digits', '33-4', 'cut(x, 4, 3)', 'cut(x, 5, 4)'),
+        kit('a number rounded to one decimal', '33-4', 'cut(x, 4, 3)', 'cut(x, 4, 1)'),
         kit('arrows of one size', '33-4', '1.1 * Math.min(1, Math.abs(amps) / live.full)', '1.1'),
         kit('an arrow that does not turn with the current', '33-4', 'dir: amps > 0 ? a.dir : turned[a.dir]', 'dir: turned[a.dir]'),
         kit('live wires drawn pale', '33-4', "idle(a) ? PALE : ''", "idle(a) ? '' : PALE"),
@@ -479,7 +722,7 @@ function plant() {
         page('the red lead in the other socket', '33-2', "'#ff6b6b','#9fb0c0'", "'#9fb0c0','#ff6b6b'"),
         page('two leads that cross', '33-2', '250-over', 'over'),
         page('points B and C exchanged', '33-2', 'C:[225,50], B:[225,200]', 'B:[225,50], C:[225,200]'),
-        kit('a branch without current that is not pale', '33-7', "idle(r.parts[k]) && p.key !== 'battery'", 'false'),
+        kit('a branch without current that is not pale', '33-7', 'idle(r.parts[k]) ? { ...p, color: PALE } : p;', 'p;'),
         page('a wire that is half without current', '33-7', '[258,225],[140,225]], [[140,225],[45,225]', '[258,225],[45,225]'),
         page('the output voltage beside the wire of R3', '33-7', 'x: 149, y: 115, anchor', 'x: 266, y: 135, anchor'),
         page('R3 around its switch', '33-7', '[[140,125],[183,125]]', '[[140,125],[183,125]], [[183,125],[183,100],[233,100],[233,125]]'),
@@ -496,7 +739,61 @@ function plant() {
         page('a drawn switch that belongs to no button', '33-1', "part: 'S1', ", '', /the switches that a tap reaches/),
         page('a part that is not in the drawing', '33-7', "part: 'S1', ", "part: 'S2', ", /the switches that a tap reaches/),
         page('a button below the answer without the task', '33-4', "go: 'Go back up and change R2',", '', /the button below the answer/),
-        page('a description without the numbers of the drawing', '33-4', '${waiting?\' The current is 3 mA. The voltage is 3 V across R1 and 6 V across R2.\':\'\'}', '', /the description at the start/)
+        page('a description without the numbers of the drawing', '33-4', '${waiting?\' The current is 3 mA. The voltage is 3 V across R1 and 6 V across R2.\':\'\'}', '', /the description at the start/),
+        kit('a transistor that conducts while it is off', '7-6', "p.value === 'off' ? ['open'] :", "p.value === 'on' ? ['open'] :"),
+        kit('a short circuit without its word', '7-6', 'Math.abs(r.through(o.part)) > live.limit', 'Math.abs(r.through(o.part)) > 2000', /the word "short"/),
+        kit('a short circuit in the color of every current', '7-6', 'filter(w => !loop && w.amps > live.limit), TOO_MUCH)', 'filter(w => !loop && w.amps > live.limit), WAY)', /the broad line below/),
+        kit('a broad line below wires without a current', '7-6', 'live.way && !hidden ? r.ways.filter(w => !idle(w.amps))', 'live.way && !hidden ? r.ways.filter(w => true)', /the broad line below|the loop in which/),
+        kit('no broad line through the parts', '13-3', 'pins[k].length !== 2 ? []', 'pins[k].length !== 9 ? []', /the broad line below/),
+        kit('a broad line as wide as the words beside it', '7-6', '{ color, width: 9, mark', '{ color, width: 40, mark', /the broad line touches/),
+        kit('a brake that is not shown', '7-6', 'if (live.spin && !ways.length)', 'if (false)', /the loop in which the motor brakes/),
+        kit('pale wires in the loop that brakes', '7-6', '(loop || r).wires', 'r.wires', /and carries/),
+        page('Q3 between the motor and ground', '7-6', "mosfet('q3',245,108,true), mosfet('q4',245,228,true)", "mosfet('q4',245,108,true), mosfet('q3',245,228,true)"),
+        page('a motor that takes 3 A', '7-6', 'ohms: 4.78', 'ohms: 7.98'),
+        page('a transistor of 10 Ω', '7-6', 'ohms: 0.01', 'ohms: 10'),
+        page('a right leg without its word', '7-6', "text: 'short', part: 'Q3'", "text: 'short', part: 'Q1'", /the words at a part that carries too much/),
+        page('a direction the wrong way around', '7-6', "M>0?'left to right':'right to left'", "M<0?'left to right':'right to left'"),
+        page('a transistor that no tap reaches', '7-6', 'toggle: label, part: label', 'toggle: label', /the switches that a tap reaches/),
+        kit('a button that does not say whether it is on', '7-6', "setAttribute('aria-pressed', String(state[c.key])); lock(b); });\n                row.appendChild(b);\n            } else if (c.button)", "setAttribute('aria-pressed', 'false'); lock(b); });\n                row.appendChild(b);\n            } else if (c.button)", /the button q1/),
+        kit('a diode that conducts backward', '13-3', 'r.amps[parts.indexOf(p)] >= -NONE : !(r.between(...p.n) > 1e-9)', 'r.amps[parts.indexOf(p)] <= NONE : !(r.between(...p.n) < -1e-9)'),
+        kit('a coil current that grows too fast', '13-3', '(end - t) * 1e-6', '(end - t) * 1.1e-6'),
+        kit('a mark beside the ramp', '13-3', 'circle(x(t), y(amps), 4,', 'circle(x(t), y(amps * 0.9), 4,', /the mark stands at/),
+        page('a chart that ends below the peak of the current', '13-3', 'top: 2,', 'top: 1.5,', /the ends of the scale/),
+        kit('the way of the current before the question', '13-3', 'const hidden = !!(waiting && live.hide)', 'const hidden = false', /before the answer/),
+        page('D1 turned around', '13-3', "{ key: 'diode', x: 200, y: 50,", "{ key: 'diode', x: 200, y: 50, rotate: 180,"),
+        page('an output of 14 V', '13-3', "labelPos: 'left', volts: 12", "labelPos: 'left', volts: 14"),
+        page('Q off too late', '13-3', 'ends: [onTime,period]', 'ends: [onTime+0.2,period]', /instead of/),
+        page('a coil of 9 µH', '13-3', "value: '8.1 µH'", "value: '9 µH'", /instead of/),
+        page('the answer in the drawing before the question', '13-3', "text: waiting?null:[244,77,'end']", "text: [244,77,'end']", /the numbers that wait for the answer/),
+        kit('a question mark without its unit', '13-3', "words.replace(/^.* /, '? ')", "'?'", /the open question in the picture/),
+        page('the voltage of the source at the output', '13-3', '{ x: 300, y: 36, at: [255,50] }', '{ x: 300, y: 36, at: [85,50] }', /stands beside another wire/),
+        page('a sentence that forgets the source', '13-3', 'so the source and L feed', 'so L alone feeds'),
+        page('a load without its current', '13-4', ", text: [311,71,'start'] }, { x: 266", ' }, { x: 266'),
+        page('a current that stands in the loop of the load', '13-4', "text: [258,24,'end']", 'text: [262,24]', /stands above a junction/),
+        page('a free lesson without a way back', '13-4', "go: 'Go back up and compare 4.5 and 5 µs',", '', /the button below the answer/),
+        page('a way back to a state that does not fit the task', '7-6', 'from: { q1: true, q2: false, q3: false, q4: true }', 'from: { q1: true, q2: false, q3: false, q4: false }', /the state that this button sets/),
+        page('the voltage of the + input without its sign', '1-9', "anchor: 'end', at: [125,157] }", "anchor: 'end', across: 'Rcomp' }"),
+        page('a sentence with the error at the + input in the place of the output', '1-9', "Math.abs(r.across('Rcomp')) * 11000", "Math.abs(r.across('Rcomp')) * 1000"),
+        page('a capacitor that is charged with the whole current', '13-3', "${amps(r.through('C'))}", "${amps(r.through('L'))}"),
+        kit('windings with the ratio upside down', '13-4', 'v: words[1] / words[2]', 'v: words[2] / words[1]'),
+        kit('windings whose dots do not count', '13-4', 'near[0] < near[1] ? pins[k]', 'true ? pins[k]'),
+        kit('a bar that is a fifth too long', '13-4', 'rect(from, 22, to - from, 14,', 'rect(from, 22, (to - from) * 1.2, 14,', /the bar goes from/),
+        page('a dot at the wrong end', '13-4', "{ x: 188, y: 104, text: '●'", "{ x: 188, y: 64, text: '●'"),
+        page('the energy without the square', '13-4', 'energy=(s,r,now)=>300*now*now', 'energy=(s,r,now)=>300*now', /the bar goes from/),
+        page('turns of 5 : 1', '13-4', "text: '10 : 1'", "text: '5 : 1'"),
+        page('a secondary that is said to carry the current of the primary', '13-4', "digits(Math.abs(r.through('Ns')))", "digits(Math.abs(now))"),
+        page('a pull-up of 22 kΩ', '19-3', "value: '2.2 kΩ'", "value: '22 kΩ'"),
+        page('transistors of 50 Ω', '19-3', 'ohms: 25', 'ohms: 50'),
+        page('a conflict without its word', '19-3', "signs: push?['Q1','Q3']", "signs: push?['Q2','Q3']", /the words at a part that carries too much/),
+        page('an output that is said to let go while it pulls', '19-3', "v==='high'?'lets go':'pulls low'", "v==='low'?'lets go':'pulls low'", /the words at Output A/),
+        page('a limit above the current of the conflict', '19-3', 'limit: 0.024', 'limit: 0.24', /the largest current of a part/),
+        kit('bias currents that flow out of the inputs', '1-9', "{ type: 'I', v: p.bias[1], n: [plus, ZERO] }", "{ type: 'I', v: p.bias[1], n: [ZERO, plus] }"),
+        kit('a bar that begins at the left end', '1-9', '[from, to] = [x(0), x(amount)]', '[from, to] = [x(g.min), x(amount)]', /the bar goes from/),
+        kit('a slider that writes its place instead of its value', '1-9', 'c.values ? c.values[+input.value] : +input.value', '+input.value'),
+        page('R1 of 20 kΩ', '1-9', "x: 80, y: 110, label: 'R1', value: '10 kΩ'", "x: 80, y: 110, label: 'R1', value: '20 kΩ'"),
+        page('a list that leaves out 9.09 kΩ', '1-9', '8,9.09,10', '8,9,10', /a state that the lesson speaks of/),
+        page('an error with the wrong direction in words', '1-9', "(mV > 0 ? 'high' : 'low')", "(mV < 0 ? 'high' : 'low')"),
+        page('the two bias currents exchanged', '1-9', 'bias: [100e-9, s.ib * 1e-9]', 'bias: [s.ib * 1e-9, 100e-9]')
     ];
     for (const [what, lesson, change, reason] of list) {
         let found = null;
@@ -521,6 +818,10 @@ async function visit(app, address, lesson, [width, height]) {
     try {
         page.on('pageerror', e => errors.push(e.message));
         await page.goto(`${address}/index.html#module-${m}/lesson-${l}`);
+        // Which row a control stands in, and its place there. Several switches share a row.
+        const spots = [];
+        live.controls.forEach((c, i) => { const same = c.toggle && i && live.controls[i - 1].toggle, last = spots[i - 1]; spots.push(same ? { k: last.k, n: last.n + 1 } : { k: i ? last.k + 1 : 0, n: 0 }); });
+        spots.forEach(p => { p.row = page.locator('.lc .lc-row').nth(p.k); });
         const frame = page.locator('.lc'), question = page.locator('.checkpoint').first(), rest = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
         const at = async (x, y) => { await (touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)); await page.waitForTimeout(60); await rest(); };
         const hit = async e => { await e.scrollIntoViewIfNeeded(); const b = await e.boundingBox(); await at(b.x + b.width / 2, b.y + b.height / 2); };
@@ -572,6 +873,13 @@ async function visit(app, address, lesson, [width, height]) {
             if (!numbers.length) out.push('the drawing has no numbers');
             for (const e of numbers) { const p = new DOMPoint(+e.getAttribute('x'), +e.getAttribute('y')), [a, b] = [e, e.parentNode].map(q => p.matrixTransform(q.getScreenCTM())), far = Math.hypot(a.x - b.x, a.y - b.y); if (far > 4) out.push(`"${e.textContent}" stands ${Math.round(far)} px beside its place`); }
             texts.forEach((t, i) => { if (t.px < 11.95) out.push(`"${t.s}" is ${t.px.toFixed(1)} px high`); texts.slice(i + 1).forEach(u => { if (Math.min(t.b[2], u.b[2]) - Math.max(t.b[0], u.b[0]) > 1 && Math.min(t.b[3], u.b[3]) - Math.max(t.b[1], u.b[1]) > 3) out.push(`"${t.s}" lies on "${u.s}"`); }); });
+            // The knob of a slider that sets the time stands below the mark of the chart.
+            const mark = f.querySelector('[data-mark="now"]');
+            if (mark) {
+                const e = f.querySelector('input'), style = getComputedStyle(e), [a, , c] = box(e), [l, r] = [a + parseFloat(style.paddingLeft), c - parseFloat(style.paddingRight)], knob = innerWidth <= 760 ? 26 : 16, [p, , q] = box(mark);
+                const far = (p + q) / 2 - l - knob / 2 - (r - l - knob) * (e.value - e.min) / (e.max - e.min);
+                if (Math.abs(far) > 1.5) out.push(`the mark of the chart stands ${far.toFixed(1)} px beside the knob`);
+            }
             const targets = [...f.querySelectorAll('button, input')].map(e => ({ e, b: box(e) }));
             targets.forEach(({ e, b: [a, b, c, d] }, i) => {
                 if (d - b < 40 || c - a < 40) out.push(`a target of ${Math.round(c - a)} by ${Math.round(d - b)} px`);
@@ -579,16 +887,36 @@ async function visit(app, address, lesson, [width, height]) {
                 targets.slice(i + 1).forEach(({ b: [p, q, r, s] }) => { if (Math.min(c, r) > Math.max(a, p) + 0.5 && Math.min(d, s) > Math.max(b, q) + 0.5) out.push('two controls lie on each other'); });
             });
             // A row with a name and its buttons takes one line.
-            for (const e of f.querySelectorAll('.lc-row[role="group"]')) if (new Set([...e.querySelectorAll('button')].map(b => Math.round(box(b)[1]))).size > 1 || box(e.firstChild)[3] - box(e.firstChild)[1] > 30) out.push(`"${e.textContent}" takes more than one line`);
+            for (const e of f.querySelectorAll('.lc-row[role="group"], .lc-toggles')) if (new Set([...e.querySelectorAll('button')].map(b => Math.round(box(b)[1]))).size > 1 || !e.firstChild.matches("button") && box(e.firstChild)[3] - box(e.firstChild)[1] > 30) out.push(`"${e.textContent}" takes more than one line`);
             if (document.documentElement.scrollWidth > innerWidth) out.push('the page scrolls sideways');
             const [x, y] = box(f);
             return { out, height: Math.round(f.getBoundingClientRect().height), top: Math.round(y), places: [...f.querySelectorAll('.cm-symbol')].map(e => { const m = e.getScreenCTM(); return [m.e - x, m.f - y].map(Math.round).join(); }), words: plain(f.querySelector('.lc-say').textContent),
+                // The same words at the same place of the drawing also have to stand at the same place on the screen.
+                labels: Object.fromEntries([...f.querySelectorAll('.lc-view text')].map(e => { const [a, b, c, d] = box(e); return [[plain(e.textContent), e.getAttribute('x'), e.getAttribute('y'), e.parentNode.getAttribute('transform')].join('|'), [(a + c) / 2 - x, (b + d) / 2 - y]]; })),
                 texts: [...f.querySelectorAll('.lc-view text')].map(e => plain(e.textContent)), values: [...f.querySelectorAll('input')].map(e => e.value) };
         });
+        /* The button below the answer leads back to the drawing, and sets the state from which the reader takes the next step. */
+        const back = async () => {
+            const { go: name, from } = LESSONS[lesson], go = await question.evaluate(q => { const e = q.querySelector('.lc-go'), r = e && e.getBoundingClientRect(); return e && { words: e.textContent, after: e.previousElementSibling.matches('.cp-then'), lines: Math.round((r.height - 20) / 20), fits: e.scrollWidth <= e.clientWidth + 1 && r.right <= q.getBoundingClientRect().right }; });
+            assert(go, where + ': no button below the task');
+            assert(go.after, where + ': the button does not stand directly below the task');
+            assert(go.fits && go.lines <= 1, `${where}: the button below the task takes more than one line`);
+            assert.equal(clean(go.words), name, where);
+            await hit(question.locator('.lc-go'));
+            await page.waitForTimeout(400);
+            assert(await page.evaluate(() => document.activeElement.matches('.lc input, .lc button')), where + ': the button does not lead to the first control');
+            Object.assign(state, from);
+            assert.equal((await look()).words, clean(context.LiveCircuit.picture(live, state).words), where + ': the state behind the button');
+        };
         await toFrame();
         const before = await look();
         assert.deepEqual(before.out, [], where + ', before anything is touched');
-        if (free) assert.equal(await frame.locator('[aria-disabled="true"]').count(), 0, where + ': a control is locked');
+        if (free) {
+            assert.equal(await frame.locator('[aria-disabled="true"]').count(), 0, where + ': a control is locked');
+            assert.equal(before.words, clean(context.LiveCircuit.picture(live, state).words), where + ': the sentence at the start');
+            assert.equal(await question.locator('.lc-go').count(), 0, where + ': a button below a task that is not there yet');
+            if (LESSONS[lesson].go) { await hit(question.locator('.cp-options li').first()); await back(); }
+        }
         else {
             assert.equal(before.words, live.wait, where);
             const locked = frame.locator('input, button');
@@ -619,12 +947,12 @@ async function visit(app, address, lesson, [width, height]) {
             // Many readers slide at once. The mouse is released beside the frame, so that no click follows.
             for (const [i, c] of live.controls.entries()) {
                 await toFrame();
-                const [f, b] = [await frame.boundingBox(), await frame.locator('.lc-row').nth(i).locator(c.step ? 'input' : 'button').first().boundingBox()];
+                const [f, b] = [await frame.boundingBox(), await spots[i].row.locator(c.step || c.values ? 'input' : 'button').nth(spots[i].n).boundingBox()];
                 await slide(b.x + 30, b.y + b.height / 2, touch ? b.x + 150 : f.x + f.width + 20);
                 await led('a slide on ' + c.key);
                 await page.waitForTimeout(500);
             }
-            for (const { part } of live.controls.filter(c => c.part)) {
+            for (const part of live.controls.filter(c => c.part).flatMap(c => c.part).filter(n => context.LiveCircuit.picture(live, state, true).spec.parts.some(p => p.label === n))) {
                 await toFrame();
                 const p = await symbol(part);
                 if (!touch) assert.equal(await cursor(p), 'pointer', `${where}: the cursor on the locked ${part}`);
@@ -652,15 +980,9 @@ async function visit(app, address, lesson, [width, height]) {
             } else await hit(answer);
             // The answer unlocks the controls, and a button leads back to the drawing.
             assert.equal(await frame.locator('[aria-disabled="true"]').count(), 0, where + ': the controls stay locked');
-            const go = await question.evaluate(q => { const e = q.querySelector('.lc-go'), r = e.getBoundingClientRect(); return { words: e.textContent, after: e.previousElementSibling.matches('.cp-then'), lines: Math.round((r.height - 20) / 20), fits: e.scrollWidth <= e.clientWidth + 1 && r.right <= q.getBoundingClientRect().right }; });
-            assert(go.after, where + ': the button does not stand directly below the task');
-            assert(go.fits && go.lines <= 1, `${where}: the button below the task takes more than one line`);
-            assert.equal(clean(go.words), LESSONS[lesson].go, where);
-            await hit(question.locator('.lc-go'));
-            await page.waitForTimeout(400);
-            assert(await page.evaluate(() => document.activeElement.matches('.lc input, .lc button')), where + ': the button does not lead to the first control');
+            await back();
         }
-        const first = await look(), moves = LESSONS[lesson].moves || [];
+        const first = await look(), moves = LESSONS[lesson].moves || [], labels = new Map(Object.entries(first.labels));
         assert.deepEqual(first.places, before.places, where + ': a part moves with the answer');
         const agree = async what => {
             const now = await look(), { spec, words } = context.LiveCircuit.picture(live, state);
@@ -668,30 +990,37 @@ async function visit(app, address, lesson, [width, height]) {
             assert.equal(now.words, clean(words), `${where}, ${what}`);
             for (const t of spec.texts) assert(now.texts.includes(t.text), `${where}, ${what}: the drawing does not show ${t.text}`);
             assert.deepEqual([now.top, now.height], [first.top, first.height], `${where}, ${what}: the frame moves or changes its height`);
-            if (moves.every(k => state[k] === live.start[k])) assert.deepEqual(now.places, first.places, `${where}, ${what}: a part moves`);
+            if (moves.every(k => state[k] === live.start[k])) {
+                assert.deepEqual(now.places, first.places, `${where}, ${what}: a part moves`);
+                for (const [key, [x, y]] of Object.entries(now.labels)) {
+                    const old = labels.get(key) || labels.set(key, [x, y]).get(key), far = Math.hypot(x - old[0], y - old[1]);
+                    assert(far <= 1, `${where}, ${what}: the label "${key.split('|')[0]}" moves by ${far.toFixed(1)} px`);
+                }
+            }
             touched++;
         };
         await agree('the start');
         for (const [i, c] of live.controls.entries()) {
-            const row = frame.locator('.lc-row').nth(i), buttons = row.locator('button');
-            if (c.step) {
-                const input = row.locator('input'), b = await input.boundingBox(), knob = await page.evaluate(() => innerWidth <= 760 ? 26 : 16);
+            const { row, n: place } = spots[i], buttons = row.locator('button'), one = buttons.nth(place);
+            if (c.step || c.values) {
+                const { min, max, step } = c.values ? { min: 0, max: c.values.length - 1, step: 1 } : c, value = v => c.values ? c.values[v] : +v.toFixed(6), read = async () => value(Number(await input.inputValue()));
+                const input = row.locator('input'), b = await input.boundingBox(), knob = await page.evaluate(() => innerWidth <= 760 ? 26 : 16), [before, after] = await input.evaluate(e => ['paddingLeft', 'paddingRight'].map(k => parseFloat(getComputedStyle(e)[k])));
                 for (const part of [1, 0.75, 0.5, 0.25, 0]) {
-                    const want = c.min + Math.round((c.max - c.min) * part / c.step) * c.step;
-                    await at(b.x + knob / 2 + (b.width - knob) * (want - c.min) / (c.max - c.min), b.y + b.height / 2);
-                    state[c.key] = Number(await input.inputValue());
-                    assert(Math.abs(state[c.key] - want) <= c.step + 1e-9, `${where}: a touch at ${want} sets ${state[c.key]}`);
+                    const want = min + Math.round((max - min) * part / step) * step;
+                    await at(b.x + before + knob / 2 + (b.width - before - after - knob) * (want - min) / (max - min), b.y + b.height / 2);
+                    state[c.key] = await read();
+                    assert(Math.abs(Number(await input.inputValue()) - want) <= step + 1e-9, `${where}: a touch at ${want} sets ${state[c.key]}`);
                     await agree(`${c.key} = ${state[c.key]}`);
                 }
                 await input.focus();
-                for (const [key, want] of [['End', c.max], ['Home', c.min], ['ArrowRight', c.min + c.step]]) { await page.keyboard.press(key); await rest(); state[c.key] = Number(await input.inputValue()); assert(Math.abs(state[c.key] - want) < 1e-9, `${where}: the key ${key} sets ${state[c.key]}`); await agree('the key ' + key); }
+                for (const [key, want] of [['End', max], ['Home', min], ['ArrowRight', min + step]]) { await page.keyboard.press(key); await rest(); state[c.key] = await read(); assert(Math.abs(state[c.key] - value(want)) < 1e-9, `${where}: the key ${key} sets ${state[c.key]}`); await agree('the key ' + key); }
                 assert.equal(clean(await input.getAttribute('aria-valuetext')), `${state[c.key]} ${c.unit}`);
-            } else if (c.button) {
-                for (let n = 0; n < 2; n++) { await hit(buttons); state[c.key] = !state[c.key]; await agree(`the button ${c.key}`); }
-                await buttons.focus(); await page.keyboard.press('Space'); await rest(); state[c.key] = !state[c.key]; await agree('the space bar');
+            } else if (c.button || c.toggle) {
+                for (let n = 0; n < 2; n++) { await hit(one); state[c.key] = !state[c.key]; await agree(`the button ${c.key}`); }
+                await one.focus(); await page.keyboard.press('Space'); await rest(); state[c.key] = !state[c.key]; await agree('the space bar');
                 // The symbol works like the button, in the middle and in the corners of an area of 44 by 44 pixels.
                 for (const [dx, dy] of [[0, 0], [21, 21], [-21, -21], [21, -21], [-21, 21], [0, 0]]) { const [x, y] = await symbol(c.part); await at(x + dx, y + dy); state[c.key] = !state[c.key]; await agree(`a tap on ${c.part}, ${dx} and ${dy} beside its middle`); }
-                const battery = await page.evaluate(() => { const m = document.querySelector('.lc .cm-battery').getScreenCTM(); return [m.e, m.f]; });
+                const battery = await page.evaluate(() => { const m = document.querySelector('.lc .cm-battery, .lc .cm-ground').getScreenCTM(); return [m.e, m.f]; });
                 await at(...battery); await agree('a tap on the battery');
                 if (!touch) { assert.equal(await cursor(await symbol(c.part)), 'pointer', `${where}: the cursor on ${c.part}`); assert.notEqual(await cursor(battery), 'pointer', where + ': the cursor on the battery'); }
                 // With the drawing at the lower edge of the window, a tap on the symbol brings the whole answer into view.
@@ -718,15 +1047,78 @@ async function visit(app, address, lesson, [width, height]) {
                 }
                 await buttons.nth(1).focus(); await page.keyboard.press('Enter'); await rest(); state[c.key] = list[1][1][0]; await agree('the Enter key');
             }
+            // A tap on a drawn transistor moves this slider or this choice too.
+            const drawnNow = () => context.LiveCircuit.picture(live, state).spec.parts.map(p => p.label);
+            if (c.tap) for (const part of [].concat(c.part)) for (const [dx, dy] of [[0, 0], [21, 21], [-21, -21]]) {
+                if (!drawnNow().includes(part)) continue;
+                const [x, y] = await symbol(part);
+                await at(x + dx, y + dy); state[c.key] = c.tap(state[c.key]); await agree(`a tap on ${part}, ${dx} and ${dy} beside its middle`);
+                if (!touch) assert.equal(await cursor(await symbol(part)), 'pointer', `${where}: the cursor on ${part}`);
+            }
         }
-        // With two controls, every pair.
-        if (live.controls.length > 1) for (const s of context.LiveCircuit.states(live)) {
-            for (const [i, c] of live.controls.entries()) if (state[c.key] !== s[c.key]) { await hit(frame.locator('.lc-row').nth(i).locator('button').nth(c.button ? 0 : c.choices.findIndex(q => q[0] === s[c.key]))); state[c.key] = s[c.key]; }
+        // With two controls, every pair. A long slider is set to its two ends for that.
+        const ends = live.controls.filter(c => c.step || c.values).map(c => [c.key, c.values ? [c.values[0], c.values[c.values.length - 1]] : [c.min, c.max]]);
+        if (live.controls.length > 1) for (const s of context.LiveCircuit.states(live).filter(s => ends.every(([k, list]) => list.includes(s[k])))) {
+            for (const [i, c] of live.controls.entries()) if (state[c.key] !== s[c.key]) {
+                const { row, n } = spots[i];
+                if (c.step || c.values) { await row.locator('input').focus(); await page.keyboard.press(s[c.key] === ends[0][1][0] ? 'Home' : 'End'); await rest(); }
+                else await hit(row.locator('button').nth(c.button || c.toggle ? n : c.choices.findIndex(q => q[0] === s[c.key])));
+                state[c.key] = s[c.key];
+            }
             await agree(JSON.stringify(s));
         }
         assert.deepEqual(errors, [], where);
         return { touched, line: `  ${where}: ${touched} states, the frame is ${first.height} px high and begins at ${first.top} px` };
     } finally { await page.context().close(); }
+}
+
+const SMALL = [390, 664];
+/* The planted mistakes of the browser part, each with the changed text of its file. The part without a browser builds this list
+   too, so a line that is no longer in the file is noticed at once. */
+function pagePlants(get = read) {
+    const kit = 'assets/live-circuit.js', css = 'assets/styles.css';
+    const list = [
+        ['a locked slider that does not react to a finger', '33-4', kit, "bars.addEventListener('click', () => { if (waiting) lead(); });", '', /does not lead to the question/],
+        ['a locked slider that ignores the keys', '33-4', kit, 'if (waiting && /^(Arrow|Page|Home|End|Enter| )/.test(e.key)) { e.preventDefault(); lead(); }', 'if (waiting) e.preventDefault();', /does not lead to the question/],
+        ['a locked switch that works', '33-1', kit, 'if (!waiting) state[key] = value;', 'state[key] = value;', /a locked control changes the circuit/],
+        ['a question that comes into view without the focus', '33-7', kit, 'words.focus({ preventScroll: true });', '', /does not lead to the question/],
+        ['a question that gets the focus outside the window', '33-7', kit, "question.scrollIntoView({ block: 'nearest' });", '', /does not lead to the question/],
+        ['a second quick tap that answers the question', '33-1', kit, "question.addEventListener('click', early, true);", '', /the second one answers the question/],
+        ['controls that stay locked after the answer', '33-8', kit, 'waiting = false; show();', 'show();', /the controls stay locked/],
+        ['a button that does not lead back to the drawing', '33-8', kit, "frame.scrollIntoView({ block: 'start' });", '', /is outside the window/],
+        ['a frame that changes its height', '33-2', kit, "art().roomFor(frame, say, ", '(() => {})(frame, say, ', /the frame moves or changes its height/],
+        ['a slider 30 px high', '33-4', css, 'height: 44px; margin: 0; padding: 19px 0;', 'height: 30px; margin: 0; padding: 12px 0;', /a target of \d+ by 30 px/],
+        ['a sentence below the window', '33-7', css, '.lc { display: grid; gap: 6px 32px;', '.lc { display: grid; gap: 190px 32px;', /is outside the window/],
+        ['a choice that looks like the others', '33-8', css, '[aria-pressed="true"] { background: var(--accent);', '[aria-pressed="true"] {', /cannot be told from the others/],
+        ['letters that are too small', '33-2', 'assets/schematic-normalize.js', '(svg.dataset.figureStyle ? 13 : 12)/pixels', '9/pixels', /px high/],
+        ['numbers without room, which are moved away', '33-7', kit, 'texts.push({ x: o.x, y: o.y,', 'texts.push({ x: 100, y: 100,', /px beside its place/],
+        ['labels that lie on each other', '33-7', 'assets/schematic-normalize.js', 'const labels = [], boxes = [], moving = [];', "for (const e of svg.querySelectorAll('.cm-label text')) e.setAttribute('y', 100);\n        return;", / lies on /],
+        ['a drawn switch that ignores a tap', '33-1', kit, 'change(c.key, c.tap ? c.tap(state[c.key]) : !state[c.key]);\n', '\n', /a tap on S1, 0 and 0/],
+        ['a drawn switch with a small tap area', '33-7', kit, 'q.x <= Math.max(28, 30 * m.a) && q.y <= 28', 'q.x <= 18 && q.y <= 18', /a tap on S1, 21 and 21/],
+        ['a drawn switch that also reacts beside its symbol', '33-1', kit, 'q.x <= Math.max(28, 30 * m.a) && q.y <= 28', 'q.x <= 200 && q.y <= 200', /a tap on the battery/],
+        ['a locked drawn switch without an effect', '33-1', kit, 'if (waiting) { lead(); return; }', 'if (waiting) return;', /on the drawn S1: it does not lead to the question/],
+        ['a tap on the symbol whose answer is below the window', '33-1', kit, "frame.scrollIntoView({ block: 'nearest' });", '{};', /is outside the window/],
+        ['a locked slider that does not react to a slide', '33-4', kit, '{ asked = true; lead(); }', '{ asked = true; }', /a slide on r2: it does not lead to the question/],
+        ['a locked slider that does not react to a slide of the mouse', '33-4', kit, '{ asked = true; lead(); }', '{ asked = true; }', /a slide on r2: it does not lead to the question/, [1280, 800]],
+        ['a quick slide that swallows the next tap', '33-4', kit, ' && sideways(e.touches[0])) e.preventDefault();', ' && sideways(e.touches[0])) e;', /the tap after a quick slide is lost/],
+        ['the same on a row of buttons', '33-8', kit, ' && sideways(e.touches[0])) e.preventDefault();', ' && sideways(e.touches[0])) e;', /the tap after a quick slide is lost/],
+        ['a locked control that stops the page from scrolling', '33-4', kit, ' && sideways(e.touches[0])) e.preventDefault();', ') e.preventDefault();', /does not scroll the page/],
+        ['a drawn switch without a pointer', '33-7', kit, "under(e) ? 'pointer' : ''", "''", /the cursor on the locked S1/, [1280, 800]],
+        ['a button far below its task', '33-8', kit, "question.querySelector('.cp-then').after(go);", 'question.appendChild(go);', /does not stand directly below the task/],
+        ['a button with too long a name', '33-7', kit, "'ga-step-button lc-go', live.go", "'ga-step-button lc-go', live.go + ' whether the output stays where it was'", /takes more than one line/],
+        ['a drawing that grows with its letters after the page has scrolled', '7-6', kit, 'requestAnimationFrame(() => requestAnimationFrame(whole));', '', /is outside the window/],
+        ['a drawn transistor that ignores a tap', '13-3', kit, 'c.tap ? c.tap(state[c.key]) :', 'c.tap ? state[c.key] :', /a tap on Q, 0 and 0/],
+        ['a second transistor that ignores a tap', '19-3', kit, '[].concat(c.part).map(', '[].concat(c.part).slice(0, 1).map(', /the drawn Q2/],
+        ['four buttons on two lines', '7-6', css, '.lc-toggles .ga-step-button { flex: 1; }', '.lc-toggles .ga-step-button { flex: 1 0 45%; }', /takes more than one line/],
+        ['an open lesson without a way back', '7-6', kit, '(live.wait || live.go) && el.parentNode', 'live.wait && el.parentNode', /no button below the task/],
+        ['a way back that leaves the switches as they were', '7-6', kit, 'Object.assign(state, live.from); show();', '', /the state behind the button/],
+        ['a knob beside the mark of the chart', '13-3', css, 'padding-left: calc(50% - var(--wide) * .3581 - var(--knob) / 2);', '', /px beside the knob/],
+        ['the same with the knob of a phone on a large screen', '13-3', css, '.lc-slider { --knob: 16px;', '.lc-slider { --knob: 26px;', /px beside the knob/, [1043, 800]],
+        ['a slider that is wider than its chart', '13-3', css, '--wide: min(100%, 430px);', '--wide: 100%;', /px beside the knob/, [900, 800]],
+        ['a caption that a large arrow pushes away', '13-4', 'lessons/module-13/lesson-04.html', "{ x: 240, y: 226, text: 'Output side'", "{ x: 240, y: 223, text: 'Output side'", /the label "Output side" moves/],
+        ['a knob that springs back', '1-9', kit, 'input.value = place();', 'input.value = 0;', /a touch at \d+ sets 0/]
+    ];
+    return list.map(([what, lesson, file, from, to, reason, size = SMALL]) => ({ what, lesson, file, text: swap(from, to)(get(file)), reason, size }));
 }
 
 async function browser() {
@@ -739,43 +1131,13 @@ async function browser() {
         a.end(served.get(name.slice(1)) || fs.readFileSync(f));
     });
     await new Promise(done => server.listen(0, '127.0.0.1', done));
-    const app = await chromium.launch({ channel: process.env.BROWSER_CHANNEL }), address = `http://127.0.0.1:${server.address().port}`, SMALL = [390, 664];
+    const app = await chromium.launch({ channel: process.env.BROWSER_CHANNEL }), address = `http://127.0.0.1:${server.address().port}`;
     let touched = 0;
-    const kit = 'assets/live-circuit.js', css = 'assets/styles.css';
-    const list = [
-        ['a locked slider that does not react to a finger', '33-4', kit, "bars.addEventListener('click', () => { if (waiting) lead(); });", '', /does not lead to the question/],
-        ['a locked slider that ignores the keys', '33-4', kit, 'if (waiting && /^(Arrow|Page|Home|End|Enter| )/.test(e.key)) { e.preventDefault(); lead(); }', 'if (waiting) e.preventDefault();', /does not lead to the question/],
-        ['a locked switch that works', '33-1', kit, 'if (!waiting) state[key] = value;', 'state[key] = value;', /a locked control changes the circuit/],
-        ['a question that comes into view without the focus', '33-7', kit, 'words.focus({ preventScroll: true });', '', /does not lead to the question/],
-        ['a question that gets the focus outside the window', '33-7', kit, "question.scrollIntoView({ block: 'nearest' });", '', /does not lead to the question/],
-        ['a second quick tap that answers the question', '33-1', kit, "question.addEventListener('click', early, true);", '', /the second one answers the question/],
-        ['controls that stay locked after the answer', '33-8', kit, "waiting = false;\n            question", 'question', /the controls stay locked/],
-        ['a button that does not lead back to the drawing', '33-8', kit, "frame.scrollIntoView({ block: 'start' });", '', /is outside the window/],
-        ['a frame that changes its height', '33-2', kit, "art().roomFor(frame, say, ", '(() => {})(frame, say, ', /the frame moves or changes its height/],
-        ['a slider 30 px high', '33-4', css, 'height: 44px; margin: 0; padding: 19px 0;', 'height: 30px; margin: 0; padding: 12px 0;', /a target of \d+ by 30 px/],
-        ['a sentence below the window', '33-7', css, '.lc { display: grid; gap: 6px 32px;', '.lc { display: grid; gap: 190px 32px;', /is outside the window/],
-        ['a choice that looks like the others', '33-8', css, '[aria-pressed="true"] { background: var(--accent);', '[aria-pressed="true"] {', /cannot be told from the others/],
-        ['letters that are too small', '33-2', 'assets/schematic-normalize.js', '(svg.dataset.figureStyle ? 13 : 12)/pixels', '9/pixels', /px high/],
-        ['numbers without room, which are moved away', '33-7', kit, 'texts.push({ x: o.x, y: o.y,', 'texts.push({ x: 100, y: 100,', /px beside its place/],
-        ['labels that lie on each other', '33-7', 'assets/schematic-normalize.js', 'const labels = [], boxes = [], moving = [];', "for (const e of svg.querySelectorAll('.cm-label text')) e.setAttribute('y', 100);\n        return;", / lies on /],
-        ['a drawn switch that ignores a tap', '33-1', kit, 'change(c.key, !state[c.key]);\n', '\n', /a tap on S1, 0 and 0/],
-        ['a drawn switch with a small tap area', '33-7', kit, 'q.x <= Math.max(28, 30 * m.a) && q.y <= 28', 'q.x <= 18 && q.y <= 18', /a tap on S1, 21 and 21/],
-        ['a drawn switch that also reacts beside its symbol', '33-1', kit, 'q.x <= Math.max(28, 30 * m.a) && q.y <= 28', 'q.x <= 200 && q.y <= 200', /a tap on the battery/],
-        ['a locked drawn switch without an effect', '33-1', kit, 'if (waiting) { lead(); return; }', 'if (waiting) return;', /on the drawn S1: it does not lead to the question/],
-        ['a tap on the symbol whose answer is below the window', '33-1', kit, "frame.scrollIntoView({ block: 'nearest' });", '', /is outside the window/],
-        ['a locked slider that does not react to a slide', '33-4', kit, '{ asked = true; lead(); }', '{ asked = true; }', /a slide on r2: it does not lead to the question/],
-        ['a locked slider that does not react to a slide of the mouse', '33-4', kit, '{ asked = true; lead(); }', '{ asked = true; }', /a slide on r2: it does not lead to the question/, [1280, 800]],
-        ['a quick slide that swallows the next tap', '33-4', kit, ' && sideways(e.touches[0])) e.preventDefault();', ' && sideways(e.touches[0])) e;', /the tap after a quick slide is lost/],
-        ['the same on a row of buttons', '33-8', kit, ' && sideways(e.touches[0])) e.preventDefault();', ' && sideways(e.touches[0])) e;', /the tap after a quick slide is lost/],
-        ['a locked control that stops the page from scrolling', '33-4', kit, ' && sideways(e.touches[0])) e.preventDefault();', ') e.preventDefault();', /does not scroll the page/],
-        ['a drawn switch without a pointer', '33-7', kit, "under(e) ? 'pointer' : ''", "''", /the cursor on the locked S1/, [1280, 800]],
-        ['a button far below its task', '33-8', kit, "question.querySelector('.cp-then').after(go);", 'question.appendChild(go);', /does not stand directly below the task/],
-        ['a button with too long a name', '33-7', kit, "'ga-step-button lc-go', live.go", "'ga-step-button lc-go', live.go + ' whether the output stays where it was'", /takes more than one line/]
-    ];
+    const list = pagePlants();
     try {
         for (const size of [SMALL, [390, 844], [1043, 800], [1280, 800]]) for (const lesson of Object.keys(LESSONS)) { const got = await visit(app, address, lesson, size); touched += got.touched; console.log(got.line); }
-        for (const [what, lesson, file, from, to, reason, size = SMALL] of list) {
-            served.set(file, swap(from, to)(read(file)));
+        for (const { what, lesson, file, text, reason, size } of list) {
+            served.set(file, text);
             let found = null;
             try { await visit(app, address, lesson, size); } catch (e) { found = e; }
             assert(found, `planted and not found in the browser: ${what} in ${lesson}`);
@@ -795,7 +1157,9 @@ if (require.main === module) (async () => {
     for (const [file, what] of [['index.html', /assets\/live-circuit\.js\?v=/], ['tools/build-standalone.js', /'assets\/live-circuit\.js'/], ['tools/validate-schematics.js', /'live-circuit\.js'/], ['tools/solve-dc.js', /require\('\.\.\/assets\/live-circuit\.js'\)/], ['assets/styles.css', /\.lc \.cm-label text \{ font-size: 14px;/]]) assert(what.test(read(file)), `${file} does not name live-circuit.js or its styles`);
     const total = { states: 0, numbers: 0, arrows: 0 };
     for (const lesson of Object.keys(LESSONS)) { const { said, count } = inspect(lesson); for (const k in total) total[k] += count[k]; operate(lesson, said); }
-    const planted = plant(), page = process.argv.includes('--browser') && await browser();
-    console.log(`PASS - live circuits in ${users.length} lesson(s): ${total.states} states read from the picture and solved again with fractions, ${total.numbers} printed numbers and ${total.arrows} arrows agree. ${planted} planted mistakes are all found.` + (page ? ` In the browser ${page.touched} states were set by touch, mouse and keyboard, with the answer in view, and ${page.planted} planted mistakes are all found.` : ' The browser part needs --browser.'));
+    const planted = plant(), waiting = pagePlants().length;
+    assert.throws(() => pagePlants(f => read(f).replace('const labels = ', 'const words = ')), /no longer fits: const labels = /);
+    const page = process.argv.includes('--browser') && await browser();
+    console.log(`PASS - live circuits in ${users.length} lesson(s): ${total.states} states read from the picture and solved again with fractions, ${total.numbers} printed numbers and ${total.arrows} arrows agree. ${planted} planted mistakes are all found, and ${waiting} more for the browser part still fit their files.` + (page ? ` In the browser ${page.touched} states were set by touch, mouse and keyboard, with the answer in view, and ${page.planted} planted mistakes are all found.` : ' The browser part needs --browser.'));
 })().catch(e => { console.error('FAIL - ' + e.message); process.exit(1); });
 module.exports = { inspect, scan, solve, LESSONS };

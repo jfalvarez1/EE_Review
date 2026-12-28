@@ -1562,6 +1562,9 @@ AD.parallelPair = function () {
         if(first)first.after(card);
         else if(before)before.before(card);
         else page.appendChild(card);
+        // Words in this attribute become the first line of the lab.
+        const lead=first&&first.getAttribute('data-lab-after');
+        if(lead)card.querySelector('h3 + p').prepend(lead+' ');
         refresh();
     }
     root.ResponseLabs={examples,pages,circuit,trace,mount};

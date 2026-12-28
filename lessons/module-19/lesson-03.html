@@ -4,22 +4,89 @@
         <h2>Push-Pull vs Open-Drain Outputs</h2>
         <p>A push-pull output (also called totem-pole) drives a line both high and low. An open-drain output (open-collector with a bipolar transistor) can only pull the line low, and a resistor pulls it up again. That is slower, but several outputs can share one line.</p>
         <details><summary>Recall first: an I²C input reads high above 0.7 × its supply. Which voltage is that at 3.3 V?</summary><p>0.7 × 3.3 = 2.31 V. <a href="#module-19/lesson-1">Lesson 19-1</a> lists the levels of other logic families. On this page a resistor has to lift the line past this voltage in time.</p></details>
+        <p>Here two push-pull outputs, A and B, share one wire. Each has a P-channel MOSFET to the 3.3&nbsp;V supply and an N-channel MOSFET to ground. One of the two is always on. The open circles are gates.</p>
+        <div id="wire-live"></div>
+        <div class="checkpoint" data-kind="predict" data-answer="c">
+            <p class="cp-q">A drives the wire high while B drives it low. What is the voltage on the shared wire?</p>
+            <ol class="cp-options">
+                <li data-k="a">3.3&nbsp;V, the level of A
+                    <div class="cp-why">Q1 pulls the wire up, and Q4 pulls it down just as hard.</div></li>
+                <li data-k="b">0&nbsp;V, the level of B
+                    <div class="cp-why">That would fit two open-drain outputs, because they never pull the wire up. Here Q1 pulls it up at the same time.</div></li>
+                <li data-k="c">1.65&nbsp;V, halfway between
+                    <div class="cp-why">Q1 and Q4 form a path from the supply to ground. Both have the same resistance here, so each takes half of the 3.3&nbsp;V. One input may read 1.65&nbsp;V as high and another one as low.</div></li>
+            </ol>
+            <div class="cp-then"><p>Q1 and Q4 now carry 66&nbsp;mA. This can damage both outputs, so never connect ordinary push-pull outputs like this. The data sheet of the <a href="https://www.ti.com/lit/ds/symlink/sn74lvc1g04.pdf" target="_blank" rel="noopener noreferrer">SN74LVC1G04</a>, a small logic chip, allows 50&nbsp;mA at most.</p><p>Change both outputs to open drain and try all four combinations. Each output then has only the lower transistor. An output that is set to high turns it off and lets go of the wire.</p></div>
+        </div>
+        <details><summary>What does the drawing leave out?</summary><p>A transistor that is on counts as a resistor of 25&nbsp;Ω. <a href="#module-19/lesson-8">Lesson 19-8</a> works out the highest resistance from the data sheet of the SN74LVC1G04. It is 22.9&nbsp;Ω for a low output and 29.2&nbsp;Ω for a high one, at 24&nbsp;mA. The real values are lower. At a higher current a transistor also stops acting like a fixed resistor. So the 66&nbsp;mA is only an estimate, and the real current can be larger.</p><p>The low level of the open drain is almost 0&nbsp;V here. The calculator below uses 0.4&nbsp;V, the highest low level that the I²C rules allow. At 0.4&nbsp;V the 2.2&nbsp;kΩ resistor carries 1.32&nbsp;mA, a little less than the 1.48&nbsp;mA in the drawing.</p></details>
+    </div>
 
+    <div class="card">
         <h3>Output Stage Comparison</h3>
         <table class="data-table">
             <thead>
                 <tr><th>Characteristic</th><th>Push-Pull</th><th>Open-Drain</th></tr>
             </thead>
             <tbody>
-                <tr><td>Active HIGH drive</td><td>Yes (low impedance)</td><td>No (requires pull-up)</td></tr>
-                <tr><td>Active LOW drive</td><td>Yes (low impedance)</td><td>Yes (low impedance)</td></tr>
                 <tr><td>Wired-OR/AND possible</td><td>No (one can drive high while another drives low)</td><td>Yes</td></tr>
                 <tr><td>Different voltage levels</td><td>No (fixed to VCC)</td><td>Yes (via pull-up voltage)</td></tr>
                 <tr><td>Rise time</td><td>Fast (driven)</td><td>Slow (RC limited)</td></tr>
                 <tr><td>Power consumption</td><td>Low (static)</td><td>Higher (pull-up current when LOW)</td></tr>
             </tbody>
         </table>
+        <p><strong>Three outputs on one bus.</strong> A line that several parts share is also called a bus. The bus is high only if all three let go. This is called a wired AND. If a low bus means a request, any one of them can make it. This is called a wired OR. Never connect ordinary push-pull outputs this way.</p>
     </div>
+    <script>
+    (function() {
+        if (!window.LiveCircuit) return;
+        const volts=v=>LiveCircuit.cut(v,3,2), amps=a=>LiveCircuit.cut(Math.abs(a)*1000,3,2), flip=v=>v==='high'?'low':'high';
+        const side=(key,part)=>({ key, label: 'Output '+key.toUpperCase(), choices: [['high','high'],['low','low']], part, tap: flip });
+        LiveCircuit.mount('wire-live',{
+            start: { kind: 'push', a: 'high', b: 'low' },
+            controls: [ { key: 'kind', label: 'Both are', choices: [['push','push-pull'],['open','open drain']] }, side('a',['Q1','Q2']), side('b',['Q3','Q4']) ],
+            wait: 'Pick an answer below to unlock the buttons.',
+            hide: true,
+            go: 'Go back up and change to open drain',
+            full: 0.066,
+            limit: 0.024,
+            way: true,
+            units: { volts: v=>volts(v)+' V', amps: a=>amps(a)+' mA' },
+            circuit: (s,waiting)=>{
+                const push=s.kind==='push', does=v=>push?v:v==='high'?'lets go':'pulls low';
+                const q=(label,on,right,y)=>({ key: y<150?'pmos':'nmos', x: right?255:75, y, rotate: y<150?180:0, mirror: right!==y<150, label, value: on?'on':'off', labelPos: right?'left':'right', ohms: 25 });
+                const gate=(right,y)=>right?[[280,y],[294,y]]:[[36,y],[50,y]];
+                return {
+                    width: 330, height: 296,
+                    title: `Two ${push?'push-pull':'open-drain'} outputs on one wire, with a supply of 3.3 V. ${push?'Q1 and Q3 lead from the supply to the wire, and Q2 and Q4 from the wire to ground.':'Q2 and Q4 lead from the wire to ground, and the pull-up Rp of 2.2 kΩ from the supply to the wire.'} Output A ${push?'is ':''}${does(s.a)} and output B ${push?'is ':''}${does(s.b)}.`,
+                    parts: [
+                        { key: 'vcc', x: 165, y: 18, value: '3.3 V', labelPos: 'right' },
+                        ...(push?[q('Q1',s.a==='high',false,100),q('Q3',s.b==='high',true,100)]:[{ key: 'resistor', x: 165, y: 90, rotate: 90, label: 'Rp', value: '2.2 kΩ', labelPos: 'right' }]),
+                        q('Q2',s.a==='low',false,215), q('Q4',s.b==='low',true,215),
+                        { key: 'ground', x: 165, y: 284 }
+                    ],
+                    wires: [
+                        ...(push?[ [[165,28],[165,50]], [[165,50],[90,50],[90,65]], [[165,50],[240,50],[240,65]], [[90,135],[90,157]], [[240,135],[240,157]], gate(false,100), gate(true,100), [[90,157],[240,157]] ]
+                            :[ [[165,28],[165,65]], [[165,115],[165,157]], [[165,157],[90,157]], [[165,157],[240,157]] ]),
+                        [[90,157],[90,180]], [[240,157],[240,180]], [[90,250],[90,264],[165,264]], [[240,250],[240,264],[165,264]], [[165,264],[165,274]], gate(false,215), gate(true,215)
+                    ],
+                    opens: [...(push?[[36,100],[294,100]]:[]),[36,215],[294,215]],
+                    dots: push?[[165,50],[90,157],[240,157],[165,264]]:[[165,157],[165,264]],
+                    arrows: [ { x: 165, y: 40, dir: 'S', text: [152,42,'end'], ask: waiting }, { x: 122, y: 157, dir: 'E' }, { x: 206, y: 157, dir: 'E' }, { x: 122, y: 264, dir: 'E' }, { x: 206, y: 264, dir: 'W' } ],
+                    numbers: [ { x: 128, y: 143, at: [90,157], ask: waiting } ],
+                    signs: push?['Q1','Q3'].map(part=>({ x: 202, y: 143, text: 'conflict', part })):[],
+                    texts: [ ['Output A',does(s.a),46], ['Output B',does(s.b),284] ].flatMap(([name,what,x])=>[ { x, y: 22, text: name, size: 14 }, { x, y: 40, text: what, size: 14, color: '#e6edf3' } ]).concat({ x: 165, y: 180, text: 'shared wire', size: 14 })
+                };
+            },
+            say: (s,r)=>{
+                const I=amps(r.arrows[0])+'\u00a0mA', V=volts(r.at(90,157))+'\u00a0V', lows=[s.a,s.b].filter(v=>v==='low').length;
+                if(s.kind==='push') return s.a!==s.b?`${s.a==='high'?'Q1 pulls the wire up and Q4 pulls it down':'Q3 pulls the wire up and Q2 pulls it down'}, so ${I} flows through both and the wire is at ${V}.`
+                    :`Both outputs are ${s.a}, so the wire is at ${V} and no current flows.`;
+                return !lows?`Both outputs let go, so Rp holds the wire at ${V} and no current flows.`
+                    :`${lows===2?'Both outputs pull the wire low':s.a==='low'?'A pulls the wire low and B lets go':'B pulls the wire low and A lets go'}, so ${I} flows through Rp and the wire is at ${V}.`;
+            }
+        });
+    })();
+    </script>
 
     <div class="card">
         <h3>Push-Pull Output Stage (CMOS)</h3>
@@ -57,7 +124,7 @@
     <div class="card">
         <h3>Open-Drain Output Stage</h3>
         <div data-study="19-3-2">
-            <p>Rp is an external pull-up. An open drain can sink current or release the line.</p>
+            <p>Rp is an external pull-up.</p>
             <div class="ga-panels" style="--ga-min:325px;--ga-cols:1">
                 <figure class="ga-panel">
                     <div id="study-19-3-2-1"></div>
@@ -82,45 +149,6 @@
                     ],
                     wires: [[[64,177],[121,177]],[[161,48],[161,65]],[[161,115],[161,142]],[[161,132],[263,132]],[[161,212],[161,222]]],
                     dots: [[161,132]]
-                });
-            })();
-        </script>
-    </div>
-
-    <div class="card">
-        <h3>Wired-AND/OR with Open-Drain</h3>
-        <div data-study="19-3-3">
-            <p>A, B and C drive the transistor gates. A high gate turns its transistor on, and this pulls the bus low. The three drain connections share one pull-up.</p>
-            <div class="ga-panels" style="--ga-min:325px;--ga-cols:1">
-                <figure class="ga-panel">
-                    <div id="study-19-3-3-1"></div>
-                    <figcaption><strong>All three must release for a high</strong>The bus is high only if all three let go. This is called a wired AND. If a low bus means a request, any one of them can make it. This is called a wired OR. Never tie ordinary push-pull outputs this way.</figcaption>
-                </figure>
-            </div>
-        </div>
-        <script>
-            (function () {
-                if (!window.ComponentModels) return;
-                document.getElementById('study-19-3-3-1').innerHTML = ComponentModels.diagram({
-                    width: 320,
-                    height: 250,
-                    title: "All three must release for a high. The bus is high only if all three let go. This is called a wired AND. If a low bus means a request, any one of them can make it. This is called a wired OR. Never tie ordinary push-pull outputs this way.",
-                    parts: [
-                        {key:"resistor",x:165,y:84,rotate:90,label:"Rp",labelDx:7,labelDy:8,labelPos:"right"},
-                        {key:"vcc",x:165,y:33,label:"Vcc",labelDy:10,labelPos:"top"},
-                        {key:"port",x:301,y:126,label:"Bus",labelDy:10,labelPos:"top"},
-                        {key:"port",x:20,y:174,rotate:180,label:"A",labelDy:10,labelPos:"top"},
-                        {key:"nmos",x:65,y:174},
-                        {key:"ground",x:80,y:228},
-                        {key:"port",x:120,y:174,rotate:180,label:"B",labelDy:10,labelPos:"top"},
-                        {key:"nmos",x:165,y:174},
-                        {key:"ground",x:180,y:228},
-                        {key:"port",x:220,y:174,rotate:180,label:"C",labelDy:10,labelPos:"top"},
-                        {key:"nmos",x:265,y:174},
-                        {key:"ground",x:280,y:228}
-                    ],
-                    wires: [[[165,43],[165,59]],[[165,109],[165,126]],[[80,126],[286,126]],[[35,174],[40,174]],[[80,126],[80,139]],[[80,209],[80,218]],[[135,174],[140,174]],[[180,126],[180,139]],[[180,209],[180,218]],[[235,174],[240,174]],[[280,126],[280,139]],[[280,209],[280,218]]],
-                    dots: [[165,126],[180,126],[280,126]]
                 });
             })();
         </script>
