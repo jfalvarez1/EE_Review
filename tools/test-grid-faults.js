@@ -933,7 +933,7 @@ function faults(x1, x2, x0, r) {
     {
         const p = pages[3], t = prose(3), one = p.panel('tx-diagram', 0);
         named(one.svg, 'substation parts', /^breaker \(52-H\)$/, /^disconnect \(89\)$/, /^current transformer$/, /^\(CT\) 600:5$/); told(caption(one), /the breaker opens first and stops the current/, /5 A for every 600 A/, /both buses are live/); told(t, /52 and 89 are the standard device numbers of a breaker and a disconnect/); gone(t, [/\(51N\)/], '27-03, before lesson 4 explains it,');
-        told(t, /AI-made illustration/, /oil conservator is a tank that gives the oil room to expand as it warms\. The neutral bushing is not shown\./, /Zero-sequence current is three equal currents in phase/);
+        told(t, /AI-made illustration/, /The picture leaves out the neutral bushing, the ground leads, the surge arresters and the gas relay/, /Zero-sequence current is three equal currents in phase/);
         told(p.panel('tx-curve', 0).title, /^Too low: more fault current, bigger breakers$/); told(p.panel('tx-curve', 1).title, /^Too high: the voltage sags under load$/); named(p.panel('tx-curve', 0).svg, 'both axes', /^fault current$/, /^impedance %Z$/); named(p.panel('tx-curve', 1).svg, 'both axes', /^voltage at the load$/, /^impedance %Z$/);
         told(caption(p.steps('vg-steps')[0]), /high-voltage \(HV\) coils are in delta, the low-voltage \(LV\) coils in wye/, /Coils with the same number sit on the same leg of the core/); named(p.steps('vg-steps')[0].svg, 'the two sides', /^delta$/, /^wye$/); told(caption(p.panel('vg-gsu', 0)), /triplen harmonics \(the 3rd, 9th, 15th and so on\)/);
         figures(caption(p.panel('fd-asym', 0)), /symmetrical fault current, ([\d.]+) kA RMS in the example above/, 100 / (ROOT3 * 12.47) / 0.45);

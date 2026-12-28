@@ -8,6 +8,9 @@
 // 5. Every step of every preset has two readable pictures and a sentence of at most 220 characters.
 // 6. Planted mistakes have to be refused.
 // SWD and JTAG follow the same rules. In JTAG the map of the 16 states is measured too.
+// I3C and SPMI too. On I3C every part of a message has to be in the right mode, open drain or push-pull.
+// The box of a chip has to say the same as the marked digit in its cells. Where noise flips a bit, the box and
+// the cells of the sender show what it has sent, and the wire and the receiver show the other level.
 // node tools/test-bus-player.js --browser also moves the player in a real browser at three widths.
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert/strict');
 const read = require('./bus-decoders'), { faults, labels } = require('./test-grid-figures');
@@ -22,7 +25,7 @@ function load(source) {
 const plain = v => JSON.parse(JSON.stringify(v)), same = (a, b, why = 'another result than expected') => assert.deepEqual(plain(a), plain(b), why);
 
 function check(source, { quick = false } = {}) {
-    const { BusModels: M, BusPlayer: P } = load(source), count = { messages: 0, steps: 0 };
+    const { BusModels: M, BusPlayer: P } = load(source), count = { messages: 0, steps: 0, boxes: 0, flipped: 0 };
     const wires = tl => Object.fromEntries(tl.wires.map(w => [w.key, plain(M.levels(tl, w.key))]));
     const driver = (tl, wire, t) => plain(M.resolve(tl, wire, t).by);
     const every = quick ? 17 : 1;
@@ -66,6 +69,12 @@ function check(source, { quick = false } = {}) {
     same(uart({ byte: 0x4B, error: 6 }).seen, { bytes: [], errors: ['framing'] });
     same(uart({ byte: 0x4B, double: true }).seen.bytes, [0x9E, 0x98], 'K at double speed');
     same(uart({ byte: 0x4B, double: true }).tl.result.bytes, [0x9E, 0x98]);
+    // After its last stop bit the sender is done, however long the receiver goes on reading.
+    for (const [o, late] of [[{ byte: 0x41, double: true }, 5], [{ byte: 0x4B, follow: true, error: -5.5 }, 2]]) {
+        const { tl } = uart(o), end = 100 * (1 + 10 * tl.sent.length), after = tl.steps.map((s, i) => [s, P.sentence(tl, i)]).filter(([s]) => s.kind === 'data' && s.t >= end);
+        assert.equal(after.length, late, 'reads after the end of ' + JSON.stringify(o));
+        for (const [s, said] of after) assert(s.hot.ctl === null && said.endsWith('The sender has finished its eight bits.'), `a UART sender that goes on after its last byte: "${said}"`);
+    }
 
     // ----- SPI -----
     const spi = o => { const tl = P.build('spi', o), good = o.mode === 0 || o.mode === 3 || o.mode === undefined, w = sound(tl, 'spi ' + JSON.stringify(o), !good); return { tl, w, mosi: read.spi(w, 0, o.lsb, 'MOSI'), miso: read.spi(w, o.mode || 0, o.lsb, 'MISO') }; };
@@ -285,6 +294,93 @@ function check(source, { quick = false } = {}) {
         assert.equal(tl.pages[tl.pages.length - 1].t1, tl.ticks);
     }
 
+    // ----- I3C -----
+    const ones = v => v.toString(2).replace(/0/g, '').length;
+    /* Which parts of a message are open drain: AN5879, Figure 8 and Figure 12, and 37.2.6.2 of the PIC18-Q20 data sheet for the address assignment. */
+    const OPEN = [[/^START$|^STOP$|^N?ACK$|^ID byte|^BCR$|^DCR$|^PAR |^address /, () => true], [/^START again$|^T |data$|ENTDAA$/, () => false], [/header$|write$|read$/, f => f.t0 === 4]];
+    function i3c(o) {
+        const tl = P.build('i3c', Object.assign({}, P.DEFAULTS.i3c, o)), name = 'I3C ' + JSON.stringify(o), w = sound(tl, name), seen = read.i3c(w), mode = t => tl.modes.find(m => t >= m.t0 && t < m.t1);
+        same(seen.stray, [], name + ': SDA changes inside a byte while SCL is high');
+        tl.modes.forEach((m, i) => assert(i === 0 ? m.t0 === 0 : m.t0 === tl.modes[i - 1].t1 && m.push !== tl.modes[i - 1].push, name + ': the bar of the modes has a gap'));
+        assert.equal(tl.modes[tl.modes.length - 1].t1, tl.ticks, name + ': the bar of the modes ends too early');
+        for (let t = 0; t < tl.ticks; t++) {
+            const by = driver(tl, 'SDA', t);
+            assert(mode(t).push ? by.length === 1 : by.length === 0 || w.SDA[t] === 0, name + ': ' + by.length + ' chips drive a ' + w.SDA[t] + ' at tick ' + t + ' in ' + (mode(t).push ? 'push-pull' : 'open drain'));
+            same(driver(tl, 'SCL', t), ['ctl'], name + ': SCL');
+        }
+        for (const s of tl.drive.SDA) if (s.level === 1) assert(mode(s.t0).push && mode(s.t1 - 1).push, name + ': ' + s.by + ' drives a 1 in open drain');
+        for (const f of tl.fields) { const rule = OPEN.find(([like]) => like.test(f.label)); assert(rule, name + ': unknown part ' + f.label); assert.equal(!mode(f.t0).push, rule[1](f), name + ': ' + f.label + ' is in the wrong mode'); }
+        for (const [i, s] of tl.steps.entries()) {
+            const who = { ack: o.kind === 'daa' ? ['tgt', 'two'] : ['tgt'], missing: [], parity: ['ctl'], more: ['tgt'], par: s.b ? [] : ['ctl'], taken: [s.winner], next: [s.loser] }[s.kind];
+            if (who) same(driver(tl, 'SDA', s.t).sort(), who.slice().sort(), name + ': the wrong chip drives SDA at ' + s.kind);
+            const left = P.frame(tl, i, 1).left;
+            assert.equal(/the pull-up is off/.test(left), mode(s.t).push, name + ': the resistor in the picture at step ' + (i + 1));
+            assert.equal(/>push-pull: one chip drives 0 and 1</.test(left), mode(s.t).push, name + ': the title of the picture at step ' + (i + 1));
+        }
+        return { tl, seen, w };
+    }
+    const CALL = { bytes: [], ninth: [], good: [], address: 0x7E, read: false, acked: true };
+    for (let v = 0; v < 256; v += every) for (const flip of [false, true]) {
+        const { tl, seen } = i3c({ kind: 'write', data: v, flip }), got = flip ? v ^ 8 : v, bit = (ones(v) + 1) % 2;
+        same(seen, { parts: [CALL, { bytes: [got], ninth: [bit], good: [!flip], address: 9, read: false, acked: true }], stray: [], stopped: true }, 'I3C write ' + v);
+        same([tl.result.bytes, tl.result.errors], [[0xFC, 0x12, got], flip ? ['parity'] : []]);
+        const told = P.sentence(tl, tl.steps.findIndex(s => s.kind === 'parity')), n = Number(/(\d+) ones?/.exec(told)[1]);
+        same([n, /an odd number/.test(told), /cannot report/.test(told)], [ones(got) + bit, !flip, flip], 'the sentence about the parity: ' + told);
+    }
+    // AN5879, page 4: the parity bit of 0x0F is 1 and that of 0xF2 is 0.
+    same([0x0F, 0xF2].map(data => i3c({ kind: 'write', data }).seen.parts[1].ninth[0]), [1, 0], 'the two examples of the application note');
+    for (let address = 8; address <= 61; address += quick ? 13 : 1) {
+        const bytes = [address, 255 - address, 0xA5];
+        same(i3c({ kind: 'write', address, bytes }).seen.parts[1], { bytes, ninth: bytes.map(v => (ones(v) + 1) % 2), good: [true, true, true], address, read: false, acked: true });
+        same(i3c({ kind: 'read', address, bytes }).seen.parts[1], { bytes, ninth: [1, 1, 0], good: [], address, read: true, acked: true });
+        for (const kind of ['write', 'read']) { const none = i3c({ kind, address, known: false }); same([none.seen.parts, none.seen.stopped, none.tl.result.errors], [[CALL, { bytes: [], ninth: [], good: [], address, read: kind === 'read', acked: false }], true, ['nack']]); }
+    }
+    for (const count of [1, 2, 3]) same(i3c({ kind: 'read', count }).seen.parts[1].ninth, [1, 1, 0].slice(3 - count), 'the ninth bits of a read');
+    for (let other = 0; other < 256; other += every) for (const give of quick ? [9] : [8, 9 + other % 53, 61]) {
+        if (other === 0x12) { assert.throws(() => i3c({ kind: 'daa', other, give }), /same first byte/); continue; }
+        const { tl, seen } = i3c({ kind: 'daa', other, give }), first = other < 0x12, lost = tl.steps.filter(s => s.kind === 'lost'), next = tl.steps[tl.steps.length - 1], loser = first ? 'tgt' : 'two';
+        const twelve = first ? other * 2 ** 40 + 0x3456789ABD : 0x123456789ABC;
+        same(seen, { parts: [Object.assign({}, CALL, { bytes: [7], ninth: [0], good: [true] }), Object.assign({}, CALL, { read: true, assigned: { number: twelve, bcr: 6, dcr: 0x44, address: give, good: true, taken: true } }), Object.assign({}, CALL, { read: true })], stray: [], stopped: false }, 'I3C address ' + other + ' ' + give);
+        assert.equal(lost.length, 1); assert.equal(7 - lost[0].k, Math.floor(Math.log2(other ^ 0x12)), other + ': the wrong bit decides');
+        assert(!tl.drive.SDA.some(s => s.by === loser && s.t1 > lost[0].t - 1 && s.t0 < next.t - 1), other + ': the target that lost still sends');
+        assert(tl.result.text.startsWith('Target ' + (first ? 'B' : 'A')), tl.result.text);
+        assert.match(P.sentence(tl, tl.steps.indexOf(lost[0])), new RegExp('At bit ' + (7 - lost[0].k) + ', target ' + (first ? 'B sends a 0 and target A' : 'A sends a 0 and target B') + ' sends a 1'));
+    }
+
+    // ----- SPMI -----
+    function spmi(o) {
+        const tl = P.build('spmi', Object.assign({}, P.DEFAULTS.spmi, o)), name = 'SPMI ' + JSON.stringify(o), w = sound(tl, name), { messages } = read.spmi(w);
+        assert.equal(messages.length, 1, name + ': ' + messages.length + ' messages');
+        // Figure 8-49 of the TPS6594-Q1 data sheet draws SCLK dotted before the pulse on SDATA, which means that only the resistor holds it.
+        const pulse = w.SDATA.indexOf(1), over = w.SCLK.lastIndexOf(1) + 3;
+        for (let t = 0; t < tl.ticks; t++) same(driver(tl, 'SCLK', t), t >= pulse && t < over ? ['ctl'] : [], name + ': the wrong driver of SCLK at tick ' + t);
+        assert(pulse > 0 && over < tl.ticks, name + ': the bus is never idle');
+        for (let t = 1; t < tl.ticks; t++) {
+            const [now] = driver(tl, 'SDATA', t), [was] = driver(tl, 'SDATA', t - 1);
+            assert(!(now && was && now !== was), name + ': SDATA goes from ' + was + ' to ' + now + ' without a bus park');
+            // Only the pulse at the start changes SDATA without a clock.
+            if (w.SDATA[t] !== w.SDATA[t - 1]) assert(t < 12 ? w.SCLK[t] === 0 && w.SCLK[t - 1] === 0 : w.SCLK[t] === 1 && w.SCLK[t - 1] === 0, name + ': SDATA changes at tick ' + t);
+        }
+        for (const s of tl.steps) {
+            const who = { park: [['ctl'], []], ack: [['tgt'], ['tgt']], nack: [['tgt'], ['tgt']], silent: [[], []], free: [s.here ? ['tgt'] : [], []], rest: [[], []] }[s.kind];
+            if (who) same([driver(tl, 'SDATA', s.t - 1), driver(tl, 'SDATA', s.t)], who, name + ': the wrong chip drives SDATA at ' + s.kind);
+        }
+        return { tl, m: messages[0] };
+    }
+    for (let v = 0; v < 256; v += every) for (const flip of [false, true]) for (const two of [false, true]) {
+        const place = (v * 5 + 7) % 256, { tl, m } = spmi({ data: v, place, flip, two }), got = [flip ? v ^ 8 : v, ...(two ? [0x5A] : [])];
+        same(m, { target: 3, command: two ? 1 : 0, data: got, parity: [true, true, !flip, ...(two ? [true] : [])], clocks: two ? 43 : 34, kind: 'extended write', register: place, answer: flip ? 0 : 1, rest: 3 }, 'SPMI ' + v);
+        same([tl.result.ack, tl.result.errors, tl.result.bytes], [!flip, flip ? ['parity'] : [], [3, two ? 1 : 0, place, ...got]]);
+        tl.steps.forEach((s, i) => { if (s.kind === 'parity') { const told = P.sentence(tl, i); same([Number(/(\d+) ones?/.exec(told)[1]) % 2 === 1, /odd/.test(told)], [s.good, s.good], told); } });
+    }
+    for (let sid = 0; sid < 16; sid++) for (const flip of [false, true]) {
+        const { tl, m } = spmi({ sid, flip }), here = sid === 3;
+        same([m.target, m.answer, m.parity, m.data], [sid, here && !flip ? 1 : 0, [true, true, !(here && flip)], [here && flip ? 0x3C : 0x34]], 'SPMI target ' + sid);
+        assert.equal(tl.steps.some(s => s.kind === 'silent'), !here);
+        assert(here || !tl.drive.SDATA.some(s => s.by === 'tgt'), 'a chip with another address drives SDATA');
+        same(spmi({ sid, own: sid, bytes: Array.from({ length: sid + 1 }, (_, i) => i * 17) }).m.data, Array.from({ length: sid + 1 }, (_, i) => i * 17));
+    }
+
     // ----- Pictures and sentences -----
     const cases = [];
     cases.push(['swd', { register: 'CTRL/STAT', value: 0x70000000 }], ['jtag', { kind: 'bypassed', id: 0x06413041 }]);
@@ -292,7 +388,7 @@ function check(source, { quick = false } = {}) {
     cases.push(['uart', { byte: 0x4B, parity: 'even', follow: true, error: -6 }], ['uart', { byte: 0x4B, error: 6 }], ['spi', { out: [0x9F], back: [0xEF], mode: 1 }], ['spi', { out: [0x9F], back: [0xEF], mode: 2 }], ['spi', { out: [0x9F], back: [0xEF], mode: 3, lsb: true }],
         ['shiftin', { pressed: Array.from(M.BUTTONS) }], ['i2c', { address: 0x48, kind: 'write', pointer: 1, data: 0x60 }], ['i2c', { address: 0x48, kind: 'read2', bytes: [0xE7, 0], stretch: 3 }], ['i2c', { address: 0x77, sensor: 0x77, kind: 'regread', tempC: -39.5 }]);
     // Every setting that a preset leaves on the screen, in pairs. The byte of SPI ends a preset, so the plain exchange covers it.
-    const TRY = { id: [0, 0x7EF], rival: [1, 0x7EE], second: [true], alone: [true], register: ['CTRL/STAT', 'RDBUFF', 'SELECT'], answer: ['WAIT', 'FAULT'], flip: [true], goal: Array.from(M.STATES.slice(1)), chips: [1, 2], byte: [0, 0xFF], error: [-8, 5.5], parity: ['even', 'odd'], follow: [true], mode: [0, 1, 2, 3], lsb: [true], pressed: [[], Array.from(M.BUTTONS)], address: [8, 0x48, 119], tempC: [-40, 125], present: [false], stretch: [1, 3] };
+    const TRY = { id: [0, 0x7EF], rival: [1, 0x7EE], data: [0, 0xFF], known: [false], count: [1, 3], give: [8, 61], other: [0x10, 0x13, 0x92], sid: [0, 3, 14], place: [0, 0xFF], second: [true], alone: [true], register: ['CTRL/STAT', 'RDBUFF', 'SELECT'], answer: ['WAIT', 'FAULT'], flip: [true], goal: Array.from(M.STATES.slice(1)), chips: [1, 2], byte: [0, 0xFF], error: [-8, 5.5], parity: ['even', 'odd'], follow: [true], mode: [0, 1, 2, 3], lsb: [true], pressed: [[], Array.from(M.BUTTONS)], address: [8, 0x48, 119], tempC: [-40, 125], present: [false], stretch: [1, 3] };
     for (const p of Object.keys(P.CONTROLS)) for (const preset of [{}, ...Object.values(P.PRESETS[p])]) {
         const from = Object.assign({}, P.DEFAULTS[p], preset), hidden = plain(P.unused(p, from)), shown = Object.keys(P.CONTROLS[p]).filter(c => !hidden.includes(c) && c !== 'out0' && c !== 'back0');
         assert(shown.every(c => TRY[c]), p + ': a setting without values to try: ' + shown);
@@ -325,6 +421,32 @@ function check(source, { quick = false } = {}) {
             const f = P.frame(tl, i, 1), where = `${p} ${JSON.stringify(inputs)} step ${i + 1}`;
             same(P.frame(tl, i, 1), f, where + ': not the same picture twice');
             for (const side of ['left', 'right']) assert.deepEqual(plain(faults(f[side])), [], `${where}, ${side} picture`);
+            // The box of a chip and the marked digit in its cells. The console of the game controller stores a 1 for a button that pulls the wire to 0.
+            const told = /aria-label="([^"]*)"/.exec(f.left)[1].replace(/\.$/, '').split('. ');
+            for (const node of tl.nodes) {
+                const at = (s.hot || {})[node.key], cell = at === undefined || at === null ? '' : s.cells[node.key][at];
+                assert(at === undefined || at === null || cell !== '' && cell !== undefined, `${where}: ${node.label} has a mark on an empty cell`);
+                if (cell !== '0' && cell !== '1' || s.kind === 'open') continue;              // 'open' marks the first button while the gamepad still reads LATCH
+                const box = told.filter(q => q.startsWith(node.label + ' ') && (!/ on [A-Z]+$/.test(q) || q.endsWith(' on ' + s.wire))).join('. '), m = /(drives|reads) ([01])|(pulls low)|(lets go)/.exec(box), wire = String(M.resolve(tl, s.wire, s.t).level);
+                assert(m, `${where}: the box of ${node.label} does not say what it does: "${box}"`);
+                const says = m[2] || (m[3] ? '0' : '1');
+                if (m[1] === 'reads') assert.equal(says, wire, `${where}: ${node.label} reads ${says} from a wire at ${wire}`);
+                else if (m[1] === 'drives') assert.equal(says !== wire, !!s.flipped, `${where}: ${node.label} drives ${says}, and the wire is at ${wire}`);
+                // At 'lost', the cell shows the own 1 of a chip that now reads a 0. This is the step in which it drops out.
+                if (s.kind !== 'lost') assert.equal(says, p === 'shiftin' && m[1] === 'reads' ? String(1 - cell) : cell, `${where}: the box of ${node.label} says "${m[0]}", but the marked cell has ${cell}`);
+                count.boxes++;
+            }
+            // A bit that noise flips leaves the sender with one level and arrives with the other.
+            if (s.flipped) {
+                const digit = phase => /r="7\.5"[^>]*\/><text[^>]*>([01])</.exec(P.frame(tl, i, phase).left)[1], wire = M.resolve(tl, s.wire, s.t).level;
+                assert.deepEqual([digit(0.25), digit(0.75)], [String(1 - wire), String(wire)], where + ': the moving bit does not flip on its way');
+                count.flipped++;
+            }
+            if (p === 'spmi') {
+                const [clock] = driver(tl, 'SCLK', s.t), [data] = driver(tl, 'SDATA', s.t), title = data ? `the ${data === 'ctl' ? 'processor' : 'power chip'} drives SDATA` : clock ? 'nobody drives SDATA' : 'nobody drives the two wires';
+                assert(labels(f.left).some(l => l.s === title), `${where}: the picture does not say "${title}"`);
+                assert.equal((f.left.match(/data-mark="pulldown"/g) || []).length, 6, where + ': each of the two wires needs a resistor to ground');
+            }
             // Two names in one row need a visible space between them.
             const words = labels(f.right).filter(l => /[a-z]{2}/i.test(l.s));
             for (const a of words) for (const b of words) if (a !== b && Math.abs(a.y1 - b.y1) < 1 && b.x1 >= a.x1) assert(b.x1 - a.x2 >= 3, `${where}: "${a.s}" and "${b.s}" run together`);
@@ -342,6 +464,7 @@ function check(source, { quick = false } = {}) {
         assert.equal(shots.length, tl.pages.length);
         shots.forEach(s => { assert.deepEqual(plain(faults(s)), [], p + ' capture'); assert(!/data-mark="sample"|>(ACK|START|STOP|D0)</.test(s), 'a capture gives the answer away'); });
     }
+    assert(count.boxes > (quick ? 6000 : 12000) && count.flipped > 20, `only ${count.boxes} boxes and ${count.flipped} flipped bits were compared`);
     same(['4B', '0x4b', 'K', '0', 'zz', '123'].map(P.parseByte), [75, 75, 75, 0, null, null]);
     return count;
 }
@@ -351,7 +474,7 @@ async function browser() {
     const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png', '.woff2': 'font/woff2' };
     const server = http.createServer((q, a) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html')); if (!f.startsWith(root) || !fs.existsSync(f)) { a.writeHead(404); a.end(); return; } a.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(a); });
     await new Promise(done => server.listen(0, '127.0.0.1', done));
-    const app = await chromium.launch({ channel: process.env.BROWSER_CHANNEL }), lessons = [15, 16, 17, 18, 19, 20];
+    const app = await chromium.launch({ channel: process.env.BROWSER_CHANNEL }), lessons = [15, 16, 17, 18, 19, 20, 21, 22];
     try {
         // The page enlarges small letters and moves names apart. Each name on the TAP map has to stay in its box, at every step and also on a narrow phone.
         const { BusModels, BusPlayer } = load(SOURCE), states = plain(BusModels.STATES), out = []; let maps = 0;
@@ -427,20 +550,24 @@ async function browser() {
             await page.goto(`http://127.0.0.1:${server.address().port}/index.html#module-20/lesson-${lesson}`);
             await page.waitForSelector('.bp .bp-play');
             for (let n = 0; n < await page.locator('[data-player]').count(); n++) {
-                const button = page.locator('[data-player]').nth(n), id = await button.getAttribute('data-player'), preset = await button.getAttribute('data-preset'), at = `20-${lesson} at ${width} px, button ${n + 1}`;
+                const button = page.locator('[data-player]').nth(n), id = await button.getAttribute('data-player'), preset = await button.getAttribute('data-preset'), step = await button.getAttribute('data-step') || '1', at = `20-${lesson} at ${width} px, button ${n + 1}`;
                 await button.scrollIntoViewIfNeeded(); await button.click(); await page.waitForTimeout(900);
+                // From the end of a long lesson, the smooth way up takes longer than that. Look when the page stands still.
+                for (let last, still = 0, k = 0; still < 3 && k < 40; k++) { const top = await page.evaluate(id => document.getElementById(id).getBoundingClientRect().top, id); still = top === last ? still + 1 : 0; last = top; await page.waitForTimeout(100); }
                 const seen = await page.evaluate(id => { const b = document.getElementById(id), r = b.querySelector('.bp-stage').getBoundingClientRect(), s = b.querySelector('.bp-settings'), t = s && s.getBoundingClientRect(); return { stage: r.top >= 0 && r.top < innerHeight - 100, open: !!s && s.open, settings: !!t && t.top >= 0 && t.top < innerHeight - 100 }; }, id);
-                assert(preset ? seen.stage : seen.open && seen.settings, `${at}: the player is not in view ${JSON.stringify(seen)}`);
+                assert(await button.getAttribute('data-settings') !== null ? seen.open && seen.settings : seen.stage, `${at}: the player is not in view ${JSON.stringify(seen)}`);
                 if (preset) {
-                    const box = page.locator('#' + id), message = async () => [await box.locator('.bp-result').innerText(), await box.locator('.bp-count').innerText(), await box.locator('.bp-strip').innerText()].join(' '), shown = await message();
+                    const box = page.locator('#' + id), count = () => box.locator('.bp-count').innerText(), message = async () => [await box.locator('.bp-result').innerText(), (await count()).replace(/^Step \d+/, ''), await box.locator('.bp-strip').innerText()].join(' '), shown = await message();
+                    assert((await count()).startsWith('Step ' + step + ' of '), `${at}: it opens at "${await count()}", not at step ${step}`);
                     await box.getByRole('button', { name: preset, exact: true }).click();
                     assert.equal(shown, await message(), at + ': another message');
+                    assert((await count()).startsWith('Step 1 of '), at + ': the preset of the player does not begin at step 1');
                 }
                 buttons++;
             }
             await page.close();
         }
-        assert(buttons >= 6 + 16, 'only ' + buttons + ' buttons in the lessons were tried');
+        assert(buttons >= 6 + 16 + 16, 'only ' + buttons + ' buttons in the lessons were tried');
         // A preset starts from the first settings again, also when the setting that was changed is hidden now.
         for (const [lesson, first, second] of [[16, 'One byte each way', 'Read the ID of a flash chip'], [17, 'A slow target', 'Read the temperature']]) {
             const page = await app.newPage({ viewport: { width: 1043, height: 844 } });
@@ -473,12 +600,39 @@ async function browser() {
         await page.close();
         }
     } finally { await app.close(); server.close(); }
-    console.log('Browser: six lessons at 390, 1043 and 1280 px: size, places of the parts, buttons, Play, keys, pause off screen, reduced motion');
+    console.log('Browser: eight lessons at 390, 1043 and 1280 px: size, places of the parts, buttons, Play, keys, pause off screen, reduced motion');
 }
 
 if (require.main === module) (async () => {
     const count = check(SOURCE);
     const planted = [
+        ["level: wire.rest, by };      // a resistor", "level: 1 - wire.rest, by };      // a resistor", 'a resistor that goes to the wrong side'],
+        ['oddBit = list => 1 - countOnes(list) % 2', 'oddBit = list => countOnes(list) % 2', 'an even parity on I3C and SPMI'],
+        ["ninth(i + 1 < bytes.length ? 1 : 0, ['tgt']", "ninth(i + 1 < bytes.length ? 0 : 1, ['tgt']", 'a ninth bit that announces the end too early'],
+        ["winner = first.two < first.tgt ?", "winner = first.two > first.tgt ?", 'an address for the higher number'],
+        ['key === winner || k < lostAt)', 'key === winner || k <= lostAt + 2)', 'a target that goes on after it has lost'],
+        ["ninth(1, [], false, 'NACK', 'missing'", "ninth(1, [], true, 'NACK', 'missing'", 'an answer bit in push-pull that nobody drives'],
+        ["ninth(0, ['tgt'], false, 'ACK', 'ack', { address });", "ninth(0, ['ctl'], false, 'ACK', 'ack', { address });", 'an ACK that the controller gives itself'],
+        ["header(address, read, true, 'Address byte, '", "header(address, read, false, 'Address byte, '", 'a second header in open drain'],
+        ["if (push || !level) put(tl, 'SDA', key", "put(tl, 'SDA', key", 'a chip that drives a 1 in open drain'],
+        ['par = oddBit(seven);', 'par = 1 - oddBit(seven);', 'a wrong parity bit behind the new address'],
+        ['level, t, t + 4); });', 'level, t + 2, t + 6); });', 'SDA changes in the middle of a clock'],
+        ['off = up && step.push,', 'off = up && !step.push,', 'a resistor that is drawn on in push-pull'],
+        ['command = bytes.length - 1;', 'command = bytes.length;', 'a wrong byte count in the SPMI command'],
+        ['const level = here && good ? 1 : 0;', 'const level = here ? 1 : 0;', 'an ACK for a frame with a wrong parity'],
+        ["if (by) put(tl, 'SDATA', by, 0, t, t + 2);", "if (by) put(tl, 'SDATA', by, 0, t, t + 4);", 'a bus park that does not let go'],
+        ["put(tl, 'SCLK', 'ctl', 1, t, t + 2); put(tl, 'SCLK', 'ctl', 0, t + 2, t + 4);", "put(tl, 'SCLK', 'ctl', 0, t, t + 2); put(tl, 'SCLK', 'ctl', 1, t + 2, t + 4);", 'a clock that is upside down'],
+        ['here = o.sid === own,', 'here = true,', 'a power chip that answers to every address'],
+        ['t += 4; frame = [];', 't += 4;', 'a parity over more than one frame'],
+        ["(s.good ? 'an odd number.' :", "(!s.good ? 'an odd number.' :", 'a sentence that calls an even number odd'],
+        ["put(tl, 'SCLK', 'ctl', 0, 4, 12);", "put(tl, 'SCLK', 'ctl', 0, 0, 12);", 'a processor that drives SCLK on an idle bus'],
+        ["field('idle', '', 'nobody', 4); t += 4;", "field('idle', '', 'nobody', 4); put(tl, 'SCLK', 'ctl', 0, t, t + 4); t += 4;", 'a processor that holds SCLK after the message'],
+        ["[[14, yc, hold(C)], [px, yd, holds]].forEach(", '[[px, yd, holds]].forEach(', 'a picture of SPMI without the resistor of SCLK'],
+        ["`drives ${step.flipped ? 1 - D.level : D.level}`", '`drives ${D.level}`', 'a box that says the flipped level for the sender'],
+        ["ctl: pad(list.map(String))", "ctl: pad(bits.map(String))", 'cells of the sender with the flipped bit'],
+        ["step.flipped && phase < 0.5 ? 1 - D.level : D.level", 'D.level', 'a bit that has flipped before it leaves'],
+        ["place >= 0 && place < 8 ? 7 : null", '7', 'a UART sender that marks a data bit during its start bit'],
+        ['place = t < (1 + size * sent.length) * B ? Math.floor(t / B - 1) % size - 1 : 8;', 'place = Math.floor(t / B - 1) % size - 1;', 'a UART sender that goes on after its last byte'],
         ['return flip ? r ^ 0x4599 : r;', 'return flip ? r ^ 0x4591 : r;', 'a CRC with a wrong divisor'],
         ['if (run === 5) { last = 1 - last; run = 1; out.push(', 'if (run === 6) { last = 1 - last; run = 1; out.push(', 'a stuff bit after six equal bits'],
         ['if (run === 5) { last = 1 - last; run = 1; out.push(', 'if (run === 5) { last = 1 - last; run = 0; out.push(', 'a stuff bit that does not count for the next run'],
@@ -544,7 +698,7 @@ if (require.main === module) (async () => {
         assert.throws(() => check(SOURCE.replace(from, () => to), { quick: true }), undefined, 'not refused: ' + why);
         refused++;
     }
-    console.log(`Bus player: ${count.messages} messages read back by separate decoders, ${count.steps} steps drawn and described, ${refused} planted mistakes refused`);
+    console.log(`Bus player: ${count.messages} messages read back by separate decoders, ${count.steps} steps drawn and described, ${count.boxes} boxes compared with their cells, ${refused} planted mistakes refused`);
     if (process.argv.includes('--browser')) await browser();
 })().catch(e => { console.error('FAIL - ' + e.message); process.exit(1); });
 module.exports = { check };

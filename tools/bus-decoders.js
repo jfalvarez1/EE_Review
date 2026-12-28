@@ -195,3 +195,64 @@ function jtag({ TCK, TMS, TDI, TDO }, start) {
 const number = bits => bits.reduce((sum, b, i) => sum + b * 2 ** i, 0);
 
 Object.assign(module.exports, { swd, jtag, nextState, number });
+
+/* The highest bit comes first on I3C and SPMI. */
+const highFirst = bits => bits.reduce((sum, b) => 2 * sum + b, 0), oddOnes = bits => bits.reduce((sum, b) => sum + b, 0) % 2 === 1;
+
+/* I3C, from ST AN5879, pages 4, 13, 14 and 17. START and STOP are those of I2C, and every bit is read when SCL rises.
+   The place decides about the ninth bit: ACK after an address, odd parity after a written byte, "more follows" after
+   a read byte. After the command 0x07 and a header 0x7E with read come 64 bits without a ninth one, then the new
+   address, its parity and an ACK. */
+function i3c({ SCL, SDA }) {
+    const parts = [], stray = [];
+    let now = null, bits = [], assigning = false, stopped = false;
+    for (let t = 1; t < SCL.length; t++) {
+        if (SCL[t] === 1 && SCL[t - 1] === 1 && SDA[t] !== SDA[t - 1]) {
+            if (bits.length > 1) stray.push(t);
+            bits = [];
+            if (SDA[t] === 0) { now = { stage: 'address', bytes: [], ninth: [], good: [] }; parts.push(now); } else { stopped = true; assigning = false; now = null; }
+            continue;
+        }
+        if (!now || SCL[t - 1] !== 0 || SCL[t] !== 1) continue;
+        bits.push(SDA[t]);
+        if (now.stage === 'over' || bits.length < (now.stage === 'assign' ? 73 : 9)) continue;
+        if (now.stage === 'address') {
+            now.address = highFirst(bits.slice(0, 7)); now.read = bits[7] === 1; now.acked = bits[8] === 0;
+            now.stage = !now.acked ? 'over' : !now.read ? 'write' : assigning && now.address === 0x7E ? 'assign' : 'read';
+        } else if (now.stage === 'assign') {
+            now.assigned = { number: highFirst(bits.slice(0, 48)), bcr: highFirst(bits.slice(48, 56)), dcr: highFirst(bits.slice(56, 64)), address: highFirst(bits.slice(64, 71)), good: oddOnes(bits.slice(64, 72)), taken: bits[72] === 0 };
+            now.stage = 'over';
+        } else {
+            now.bytes.push(highFirst(bits.slice(0, 8))); now.ninth.push(bits[8]);
+            if (now.stage === 'write') { now.good.push(oddOnes(bits)); if (now.address === 0x7E && now.bytes.length === 1) assigning = now.bytes[0] === 0x07; }
+            else if (bits[8] === 0) now.stage = 'over';
+        }
+        bits = [];
+    }
+    parts.forEach(p => { delete p.stage; });
+    return { parts, stray, stopped };
+}
+
+/* SPMI, from Figure 8-49 of the TPS6594-Q1 data sheet and the command codes in spmi.h of Linux. A message starts with
+   a pulse on SDATA while SCLK stays low. Every bit is read at the moment when SCLK falls. */
+function spmi({ SCLK, SDATA }) {
+    const messages = [];
+    let now = null;
+    for (let t = 1; t < SCLK.length; t++) {
+        if (SCLK[t] === 0 && SCLK[t - 1] === 0 && SDATA[t - 1] === 1 && SDATA[t] === 0) { now = []; messages.push(now); }
+        else if (now && SCLK[t - 1] === 1 && SCLK[t] === 0) now.push(SDATA[t - 1]);
+    }
+    return { messages: messages.map(bits => {
+        const command = highFirst(bits.slice(4, 12)), m = { target: highFirst(bits.slice(0, 4)), command, data: [], parity: [oddOnes(bits.slice(0, 13))], clocks: bits.length };
+        let i = 13, count;
+        const frame = () => { const nine = bits.slice(i, i + 9); i += 9; m.parity.push(nine.length === 9 && oddOnes(nine)); return highFirst(nine.slice(0, 8)); };
+        if (command < 0x10) { m.kind = 'extended write'; m.register = frame(); count = command % 16 + 1; }
+        else if (command >= 0x40 && command < 0x60) { m.kind = 'write'; m.register = command % 32; count = 1; }
+        else { m.kind = 'other'; count = 0; }
+        while (count-- > 0) m.data.push(frame());
+        m.answer = bits[i + 1]; m.rest = bits.length - i;           // bus park, answer, bus park
+        return m;
+    }) };
+}
+
+Object.assign(module.exports, { i3c, spmi });

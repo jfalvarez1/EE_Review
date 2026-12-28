@@ -1,5 +1,5 @@
 /* bus-player.js - serial bus messages, one bit at a time (Lessons 20-14 to 20-20).
-   SWD and JTAG belong to Lessons 20-18 and 20-19.
+   SWD and JTAG belong to Lessons 20-18 and 20-19. I3C and SPMI belong to Lessons 20-21 and 20-22.
 
    BusModels works out who drives which wire and when. It has no access to the
    page, so tools/test-bus-player.js can hand its wire levels to decoders that
@@ -36,6 +36,7 @@
     /* What a wire shows at time t, and why. */
     function resolve(tl, key, t) {
         const wire = tl.wires.find(w => w.key === key), on = tl.drive[key].filter(s => t >= s.t0 && t < s.t1), by = on.map(s => s.by);
+        if (!on.length && wire.rest !== undefined) return { state: 'released', level: wire.rest, by };      // a resistor holds a wire that nobody drives
         if (!on.length) return wire.open ? { state: 'released', level: 1, by } : { state: 'floating', level: null, by };
         if (on.some(s => s.level !== on[0].level)) return { state: 'fight', level: null, by };
         return { state: 'driven', level: on[0].level, by };
@@ -103,18 +104,18 @@
             got = [];
             step(edge * B, 'edge', { real });
             range(stopAt + 1).forEach(n => {
-                const t = at(n), v = level(t), data = n > 0 && n < 9;
+                const t = at(n), v = level(t), data = n > 0 && n < 9, place = t < (1 + size * sent.length) * B ? Math.floor(t / B - 1) % size - 1 : 8;      // place: the data bit that the sender is on, -1 for its start bit, 8 after its last byte
                 if (t < tl.ticks) { tl.samples.push({ wire: 'TX', t }); tl.marks.push({ t, text: String(v) }); }
                 if (data) got.push(v);
                 const value = got.reduce((a, b, i) => a + (b << i), 0), more = { n, v };
-                if (data) more.hot = { ctl: 7, tgt: 0 };
+                if (data) more.hot = { ctl: place >= 0 && place < 8 ? 7 : null, tgt: 0 };
                 if (n === 9 && withParity) more.good = (got.reduce((a, b) => a + b, 0) + v + (parity === 'odd' ? 1 : 0)) % 2 === 0;
                 if (n === 9 && withParity && !more.good) tl.result.errors.push('parity');
                 if (n === stopAt) {
                     more.byte = value;
                     if (v) tl.result.bytes.push(value); else tl.result.errors.push('framing');
                 }
-                more.sender = Math.floor(t / B - 1) % size - 1;
+                more.sender = place;
                 step(Math.min(t, tl.ticks - 1), n === 0 ? 'begin' : data ? 'data' : n === stopAt ? 'stop' : 'parity', more);
             });
             const last = tl.steps[tl.steps.length - 1];
@@ -646,9 +647,232 @@
         return tl;
     }
 
+    // ---------- I3C ----------
+    /* The grid is that of I2C: four ticks are one clock, and SCL is high from tick 1 to tick 3 of each bit.
+       The controller always drives SCL. This holds for SDR, the basic mode of I3C. SDA has two modes. In open drain a chip may only pull it low, and a 1
+       comes from the resistor. In push-pull one chip drives both levels, and the resistor is off.
+       Two things are simplified. A real open-drain bit lasts longer than a push-pull bit, but all bits are drawn
+       equally wide. And one driver follows the other at the border between two bits, because the public
+       documents do not show the exact moment. */
+    const countOnes = list => list.reduce((a, b) => a + b, 0), oddBit = list => 1 - countOnes(list) % 2;
+    /* Six bytes of the 48-bit number, then the registers BCR and DCR. All of them are made up. */
+    const NUMBERS = { tgt: [0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC, 0x06, 0x44], two: [0x15, 0x34, 0x56, 0x78, 0x9A, 0xBD, 0x06, 0x44] };
+    const NOISE_AT = 4;                                                        // the place of the bit that noise flips, counted in the order sent
+    function i3c(o) {
+        const daa = o.kind === 'daa', address = o.address === undefined ? 0x09 : o.address, lost = o.known === false, others = daa ? ['tgt', 'two'] : ['tgt'], blank = range(8).map(() => '');
+        const tl = timeline('i3c', 44, [{ key: 'ctl', label: 'Controller', letter: 'C' }].concat(daa ? [{ key: 'tgt', label: 'Target A', letter: 'A' }, { key: 'two', label: 'Target B', letter: 'B' }] : [{ key: 'tgt', label: 'Target', letter: 'T' }]), [{ key: 'SCL' }, { key: 'SDA', rest: 1 }]);
+        const high = [];
+        let t = 0;
+        tl.modes = [];
+        const mode = (push, length) => { const last = tl.modes[tl.modes.length - 1]; if (last && last.push === push) last.t1 += length; else tl.modes.push({ push, t0: t, t1: t + length }); };
+        const page = (from, label) => tl.pages.push({ t0: from, t1: from + 44, label });
+        const field = (label, bits, by, length) => tl.fields.push({ label, bits, by, t0: t, t1: t + length });
+        const name = (text, from, to, low) => tl.names.push({ text, t0: t + from, t1: t + to, low });
+        const step = more => tl.steps.push(Object.assign({ page: tl.pages.length - 1, field: tl.fields.length - 1, wire: 'SDA', push: false, senders: [], readers: [], cells: { ctl: blank, tgt: blank, two: blank }, hot: {} }, more));
+        const send = (by, level, push) => by.forEach(key => { if (push || !level) put(tl, 'SDA', key, level, t, t + 4); });
+        const clock = level => { high.push([t + 1, t + 3]); tl.cells.push({ wire: 'SDA', t0: t, t1: t + 4, text: String(level) }); tl.samples.push({ wire: 'SDA', t: t + 1 }); };
+        const title = words => { const last = tl.pages[tl.pages.length - 1]; if (last.label === '') last.label = words; else page(t - 4, words); };
+        function begin(again) {
+            page(t, ''); field(again ? 'START again' : 'START', '', 'ctl', 4); name('START', 0, 4, 1); mode(again, 4);
+            high.push([again ? t + 1 : 0, t + 3]);
+            if (again) put(tl, 'SDA', 'ctl', 1, t, t + 2);
+            put(tl, 'SDA', 'ctl', 0, t + 2, t + 4);
+            step({ t: t + 2, kind: again ? 'again' : 'start', push: again, senders: ['ctl'], readers: others });
+            t += 4;
+        }
+        function finish() {
+            field('STOP', '', 'ctl', 4); name('STOP', 0, 4, 1); mode(false, 4);
+            put(tl, 'SDA', 'ctl', 0, t, t + 2); high.push([t + 1, t + 4]);
+            step({ t: t + 2, kind: 'stop', senders: ['ctl'], readers: others });
+            t += 4;
+        }
+        /* Eight bits from one chip. brief: one step for the whole byte. */
+        function eight(v, by, push, label, words, kind, more) {
+            const o = more || {}, sent = msbFirst(v), bits = sent.map((b, k) => k === o.flip ? 1 - b : b), readers = by === 'ctl' ? others : ['ctl'], full = bits.map(String);
+            title(words);
+            if (o.join) { const last = tl.fields[tl.fields.length - 1]; last.t1 += 32; last.bits += ' ' + bits.join(''); } else field(label, bits.join(''), by, 32);
+            if (o.names) o.names.forEach(q => name(...q)); else name(o.name || hex(v), 0, 32, 0);
+            mode(push, 32);
+            bits.forEach((b, k) => {
+                clock(b); send([by], b, push);
+                const cells = { ctl: blank, tgt: blank, two: blank };
+                readers.forEach(key => { cells[key] = full.map((s, j) => j <= k ? s : ''); });
+                cells[by] = sent.map(String);
+                if (!o.brief || k === 7) step(Object.assign({ t: t + 1, kind, by, push, senders: [by], readers, k, b, value: v, seen: bits, flipped: k === o.flip, cells, hot: o.brief ? {} : Object.fromEntries([by, ...readers].map(key => [key, k])) }, o.tell));
+                t += 4;
+            });
+            return bits;
+        }
+        function ninth(level, by, push, label, kind, more) {
+            field(label + (kind === 'parity' || kind === 'more' ? ' bit ' + level : ''), String(level), by.length > 1 ? 'both targets' : by[0] || 'nobody', 4); name(label + (label === 'T' ? ' bit' : ''), 0, 4, 0); mode(push, 4);
+            clock(level); send(by, level, push);
+            step(Object.assign({ t: t + 1, kind, b: level, push, by: by[0], senders: by.length ? by : ['ctl'], readers: by[0] === 'ctl' ? others : ['ctl'] }, more));
+            t += 4;
+        }
+        const header = (a, reads, push, words, kind, more) => eight(a << 1 | (reads ? 1 : 0), 'ctl', push, hex(a << 1 | (reads ? 1 : 0)) + (a === 0x7E ? ' header' : reads ? ' read' : ' write'), words, kind, Object.assign({ names: [['address ' + hex(a), 0, 28, 0], [reads ? 'read' : 'write', 28, 32, 1]] }, more));
+        const r = tl.result;
+        begin(false);
+        header(0x7E, false, false, 'Header 0x7E, write', 'header', { brief: daa });
+        ninth(0, others, false, 'ACK', 'ack', { all: true });
+        if (daa) {
+            const give = o.give, first = { tgt: NUMBERS.tgt[0], two: o.other }, winner = first.two < first.tgt ? 'two' : 'tgt', loser = winner === 'tgt' ? 'two' : 'tgt';
+            if (first.two === first.tgt) throw new Error('two targets with the same first byte');
+            eight(0x07, 'ctl', true, '0x07 ENTDAA', 'Command 0x07', 'command', { brief: true });
+            ninth(oddBit(msbFirst(0x07)), ['ctl'], true, 'T', 'parity', { ones: 3, good: true });
+            begin(true);
+            header(0x7E, true, true, 'Header 0x7E, read', 'header', { brief: true });
+            ninth(0, others, false, 'ACK', 'ack', { all: true, again: true });
+            // Both targets send their first byte at once. The one that sends a 1 and reads a 0 stops.
+            const a = msbFirst(first[winner]), b = msbFirst(first[loser]), lostAt = a.findIndex((v, k) => v !== b[k]), number = [first[winner], ...NUMBERS[winner].slice(1)];
+            title('First byte of the two numbers'); field('ID byte 1', a.join(''), 'both targets', 32); name('ID byte 1', 0, 32, 0); mode(false, 32);
+            a.forEach((v, k) => {
+                clock(v); send(others.filter(key => key === winner || k < lostAt), v, false);
+                step({ t: t + 1, kind: k < lostAt ? 'race' : k === lostAt ? 'lost' : 'idbit', b: v, k, by: winner, winner, loser, after: k === lostAt + 1, senders: k <= lostAt ? others : [winner], readers: ['ctl'],
+                    cells: { ctl: a.map((x, j) => j <= k ? String(x) : ''), [winner]: a.map(String), [loser]: b.map(String) }, hot: Object.assign({ ctl: k, [winner]: k }, k <= lostAt ? { [loser]: k } : {}) });
+                t += 4;
+            });
+            const part = i => i < 6 ? 'ID byte ' + (i + 1) : i === 6 ? 'BCR' : 'DCR';
+            for (let i = 1; i < 8; i++) eight(number[i], winner, false, i === 1 ? 'ID bytes 2 to 6' : part(i), part(i) + ' of ' + (winner === 'tgt' ? 'target A' : 'target B'), 'idbyte', { brief: true, join: i > 1 && i < 6, name: part(i) + ', ' + hex(number[i]), tell: { i } });
+            const seven = msbFirst(give << 1).slice(0, 7), par = oddBit(seven);
+            title('The new address'); field('address ' + hex(give), seven.join(''), 'ctl', 28); name('new address ' + hex(give), 0, 28, 0); mode(false, 32);
+            [...seven, par].forEach((v, k) => {
+                if (k === 7) { field('PAR ' + par, String(par), 'ctl', 4); name('PAR', 0, 4, 1); }
+                clock(v); send(['ctl'], v, false);
+                const list = [...seven, par], cells = { ctl: list.map(String), tgt: blank, two: blank };
+                cells[winner] = list.map((x, j) => j <= k ? String(x) : '');
+                step({ t: t + 1, kind: k === 7 ? 'par' : 'give', b: v, k, by: 'ctl', give, ones: countOnes(seven), senders: ['ctl'], readers: [winner], cells, hot: { ctl: k, [winner]: k } });
+                t += 4;
+            });
+            ninth(0, [winner], false, 'ACK', 'taken', { give, winner });
+            begin(true);
+            header(0x7E, true, true, 'Header 0x7E, second round', 'header', { brief: true, tell: { round: 2 } });
+            ninth(0, [loser], false, 'ACK', 'next', { winner, loser });
+            r.bytes = [0xFC, 0x07, 0xFD, ...number, give << 1 | par, 0xFD];
+            r.text = `Target ${winner === 'tgt' ? 'A' : 'B'} has the lower number and gets the address ${hex(give)}. Target ${winner === 'tgt' ? 'B' : 'A'} is next.`;
+        } else {
+            const read = o.kind === 'read', w = address << 1 | (read ? 1 : 0);
+            begin(true);
+            header(address, read, true, 'Address byte, ' + (read ? 'read' : 'write'), 'address');
+            if (lost) {
+                ninth(1, [], false, 'NACK', 'missing', { address });
+                r.bytes = [0xFC, w]; r.errors = ['nack'];
+                r.text = `The header 0x7E gets an ACK, but nobody answers at address ${hex(address)}. The target does not have this address.`;
+            } else {
+                ninth(0, ['tgt'], false, 'ACK', 'ack', { address });
+                if (read) {
+                    const bytes = o.bytes || [0x3A, 0xC5, 0x71].slice(0, o.count || 2);
+                    bytes.forEach((v, i) => { eight(v, 'tgt', true, hex(v) + ' data', 'Data byte ' + (i + 1), 'data', { tell: { first: i === 0 } }); ninth(i + 1 < bytes.length ? 1 : 0, ['tgt'], true, 'T', 'more', {}); });
+                    r.bytes = [0xFC, w, ...bytes];
+                    r.text = `The target sends ${bytes.map(hex).join(', ').replace(/, ([^,]*)$/, ' and $1')}. After the last byte it sends T = 0.`;
+                } else {
+                    const list = o.bytes || [o.data];
+                    list.forEach((v, i) => {
+                        const flip = o.flip && i === 0 ? NOISE_AT : undefined, seen = eight(v, 'ctl', true, hex(v) + ' data', 'Data byte' + (list.length > 1 ? ' ' + (i + 1) : ''), 'data', { flip }), p = oddBit(msbFirst(v)), good = flip === undefined;
+                        ninth(p, ['ctl'], true, 'T', 'parity', { ones: countOnes(seen), good });
+                        r.bytes.push(parseInt(seen.join(''), 2));
+                        if (!good) r.errors.push('parity');
+                    });
+                    const got = hex(r.bytes[0]);
+                    r.bytes = [0xFC, w, ...r.bytes];
+                    r.text = o.flip ? `The target reads ${got} instead of ${hex(list[0])}, and the number of ones is even. The controller gets no error message.` : `The controller writes ${list.map(hex).join(', ')} to the target at address ${hex(address)}.`;
+                }
+            }
+            finish();
+        }
+        tl.ticks = t;
+        high.forEach(([up, down], i) => { const next = i + 1 < high.length ? high[i + 1][0] : t; put(tl, 'SCL', 'ctl', 1, up, down); put(tl, 'SCL', 'ctl', 0, down, next); });
+        return tl;
+    }
+
+    // ---------- SPMI ----------
+    /* Four ticks are one clock, and SCLK is high in the first half. SDATA changes when SCLK rises, as in Figure 8-49
+       of the TPS6594-Q1 data sheet, so it is steady when SCLK falls. A resistor holds each wire low when nobody drives it.
+       The dotted line in that figure shows that nobody drives SCLK before the start.
+       The message is an extended register write. The low half of its command is the number of data bytes minus one. */
+    const nibble = v => '0x' + v.toString(16).toUpperCase();
+    const POWER_CHIP = 0x3;
+    function spmi(o) {
+        const own = o.own === undefined ? POWER_CHIP : o.own, bytes = o.bytes || (o.two ? [o.data, 0x5A] : [o.data]), here = o.sid === own, blank = range(8).map(() => '');
+        const tl = timeline('spmi', 64, [{ key: 'ctl', label: 'Processor', letter: 'C' }, { key: 'tgt', label: 'Power chip ' + nibble(own), letter: 'T' }], [{ key: 'SCLK', rest: 0 }, { key: 'SDATA', rest: 0 }]);
+        let t = 0, frame = [];
+        tl.deep = 5; tl.cuts = [0];
+        const page = (from, label) => tl.pages.push({ t0: from, t1: from + 64, label });
+        const field = (label, bits, by, length) => tl.fields.push({ label, bits, by, t0: t, t1: t + length });
+        const name = (text, length, low) => tl.names.push({ text, t0: t, t1: t + length, low });
+        const step = more => tl.steps.push(Object.assign({ page: tl.pages.length - 1, field: tl.fields.length - 1, wire: 'SDATA', senders: [], readers: [], here, sid: o.sid, cells: { ctl: blank, tgt: blank }, hot: {} }, more));
+        const tick = () => { put(tl, 'SCLK', 'ctl', 1, t, t + 2); put(tl, 'SCLK', 'ctl', 0, t + 2, t + 4); };
+        const listens = kind => here || kind === 'sid' ? ['tgt'] : [];
+        /* A group of bits inside a frame, highest bit first. */
+        function group(list, kind, label, words, flip) {
+            const bits = list.map((b, k) => k === flip ? 1 - b : b), readers = listens(kind), pad = all => blank.map((_, j) => j < all.length ? all[j] : '');
+            field(label, bits.join(''), 'ctl', 4 * bits.length); name(words, 4 * bits.length, 0);
+            bits.forEach((b, k) => {
+                tick(); put(tl, 'SDATA', 'ctl', b, t, t + 4);
+                tl.cells.push({ wire: 'SDATA', t0: t, t1: t + 4, text: String(b) }); tl.samples.push({ wire: 'SDATA', t: t + 2 });
+                step({ t: t + 2, kind, by: 'ctl', b, k, n: bits.length, flipped: k === flip, value: parseInt(bits.join(''), 2), senders: ['ctl'], readers,
+                    cells: { ctl: pad(list.map(String)), tgt: readers.length ? pad(bits.map((x, j) => j <= k ? String(x) : '')) : blank }, hot: readers.length ? { ctl: k, tgt: k } : { ctl: k } });
+                t += 4;
+            });
+            frame = frame.concat(bits);
+            return bits;
+        }
+        function parity(p) {
+            const all = countOnes(frame) + p, good = all % 2 === 1;
+            field('parity ' + p, String(p), 'ctl', 4); name('P', 4, 0);
+            tick(); put(tl, 'SDATA', 'ctl', p, t, t + 4);
+            tl.cells.push({ wire: 'SDATA', t0: t, t1: t + 4, text: String(p) }); tl.samples.push({ wire: 'SDATA', t: t + 2 });
+            step({ t: t + 2, kind: 'parity', by: 'ctl', b: p, ones: all, good, senders: ['ctl'], readers: listens('') });
+            t += 4; frame = [];
+            return good;
+        }
+        const binary = (v, n) => range(n).map(i => bit(v, n - 1 - i));
+        const cut = label => { tl.cuts.push(t); page(t - 12, label); };
+
+        page(0, 'Start and command frame');
+        put(tl, 'SCLK', 'ctl', 0, 4, 12);
+        field('idle', '', 'nobody', 4); name('idle', 4, 0); step({ t: 2, kind: 'rest' }); t = 4;
+        field('start', '', 'ctl', 8); name('start', 8, 1);
+        put(tl, 'SDATA', 'ctl', 1, 4, 8); step({ t: 6, kind: 'up', senders: ['ctl'], readers: ['tgt'] });
+        put(tl, 'SDATA', 'ctl', 0, 8, 12); step({ t: 10, kind: 'down', senders: ['ctl'], readers: ['tgt'] });
+        t = 12;
+        const sid = binary(o.sid, 4), command = bytes.length - 1;
+        group(sid, 'sid', 'target ' + nibble(o.sid), 'target ' + nibble(o.sid));
+        group(binary(command, 8), 'command', 'command ' + hex(command), 'command ' + hex(command));
+        let good = parity(oddBit([...sid, ...binary(command, 8)]));
+        cut('Address frame');
+        group(binary(o.place, 8), 'place', 'register ' + hex(o.place), 'register ' + hex(o.place));
+        good = parity(oddBit(binary(o.place, 8))) && good;
+        const got = bytes.map((v, i) => {
+            const flip = o.flip && here && i === 0 ? NOISE_AT : undefined, last = i === bytes.length - 1;
+            cut((bytes.length > 1 ? ['First', 'Second', 'Third', 'Fourth'][i] + ' data frame' : 'Data frame') + (last ? ' and answer' : ''));
+            const bits = group(binary(v, 8), 'data', 'data ' + hex(v), 'data ' + hex(v), flip);
+            good = parity(oddBit(binary(v, 8))) && good;
+            return parseInt(bits.join(''), 2);
+        });
+        // Bus park: the driver pulls the wire to 0 for half a clock and lets go. Then the other side may drive it.
+        const park = (by, kind) => { field('bus park', by ? '0' : '', by || 'nobody', 4); name('park', 4, 1); tick(); if (by) put(tl, 'SDATA', by, 0, t, t + 2); step({ t: t + 2, kind, senders: by ? [by] : [] }); t += 4; };
+        const level = here && good ? 1 : 0;
+        park('ctl', 'park');
+        field(level ? 'ACK' : 'NACK', String(level), here ? 'tgt' : 'nobody', 4); name(level ? 'ACK' : 'NACK', 4, 0);
+        tick(); if (here) put(tl, 'SDATA', 'tgt', level, t, t + 4);
+        tl.cells.push({ wire: 'SDATA', t0: t, t1: t + 4, text: String(level) }); tl.samples.push({ wire: 'SDATA', t: t + 2 });
+        step({ t: t + 2, kind: level ? 'ack' : here ? 'nack' : 'silent', by: here ? 'tgt' : null, senders: here ? ['tgt'] : [], readers: ['ctl'] });
+        t += 4;
+        park(here ? 'tgt' : null, 'free');
+        field('idle', '', 'nobody', 4); t += 4;
+        tl.ticks = t;
+        tl.result = { bytes: [o.sid, command, o.place, ...got], ack: level === 1, errors: !here ? ['no answer'] : good ? [] : ['parity'], text:
+            !here ? `No chip has the address ${nibble(o.sid)}. Nobody drives the answer bit, so the processor reads 0, a NACK.` :
+            !good ? `The power chip reads ${hex(got[0])} instead of ${hex(bytes[0])} and finds a wrong parity. It answers with 0, a NACK.` :
+            `The processor writes ${bytes.map(hex).join(' and ')} to the power chip, starting at register ${hex(o.place)}. The chip answers with 1, an ACK.`.replace(bytes.length > 1 ? /^$/ : ', starting at', ' at') };
+        return tl;
+    }
+
     const BusModels = { can, uart, spi, shiftin, i2c, resolve, levels, runs, temperature, temperatureBytes, BUTTONS, hex };
 
     Object.assign(BusModels, { swd, jtag, STATES: Object.keys(TAP), stateBox, wayOut });
+
+Object.assign(BusModels, { i3c, spmi, NUMBERS });
 
     // ---------- Sentences ----------
     const who = (tl, key) => { const s = tl.nodes.find(x => x.key === key).label.replace(/ 0x.*/, ''); return /^Controller [AB]$/.test(s) ? 'controller ' + s.slice(-1) : 'the ' + s.toLowerCase(); };
@@ -743,6 +967,50 @@
         }
     });
     const move = s => `TCK rises with TMS = ${s.tms}. ` + (s.from === s.to ? `The TAP stays in ${s.to}.` : `The TAP goes from ${s.from} to ${s.to}.`);
+    const chipName = (tl, key) => tl.nodes.find(x => x.key === key).label;
+    const some = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+    /* The bit and what its sender does with SDA. */
+    const onSda = (s, name) => `${name} bit ${(name === 'Data' ? 7 : 6) - s.k} is ${s.b}. ` + (s.push ? `The ${s.by === 'ctl' ? 'controller' : 'target'} drives SDA ${s.b ? 'high' : 'low'}.` : s.b ? 'The resistor holds SDA high.' : 'The controller pulls SDA low.');
+    Object.assign(BusText, {
+        i3c: {
+            start: () => 'The controller pulls SDA low while SCL is high. This START opens a message, as on I2C.',
+            again: () => 'The controller drives SDA high and then low while SCL is high. This second START begins a new header without a STOP before it.',
+            header: s => s.k === 7 && s.hot.ctl === undefined ? (s.round === 2 ? 'The controller sends 0x7E with a read bit once more. This opens the second round.' : s.b ? 'The controller sends 0x7E again, now with a read bit.' : 'The controller sends 0x7E with a write bit. This address calls all I3C targets at once.') :
+                s.k === 7 ? 'The eighth bit is 0. It means write.' : onSda(s, 'Address') + (s.k === 0 ? ' The pull-up is on here, because a target may also pull SDA low in this byte.' : s.k === 6 ? ' Together, the seven bits are 0x7E. This address calls all I3C targets.' : ''),
+            address: s => s.k === 7 ? `The eighth bit is ${s.b}. It means ${s.b ? 'read' : 'write'}.` : onSda(s, 'Address') + (s.k === 0 ? ' The pull-up is off now.' : s.k === 6 ? ` Together, the seven bits are ${hex(s.value >> 1)}.` : ''),
+            ack: s => s.again ? 'Both targets answer this header too, and the controller again reads a single 0.' : s.senders.length > 1 ? 'The controller lets go of SDA, and both targets pull it low. The controller reads a single 0 and cannot count the answers.' : s.all ? 'The controller lets go of SDA, and the target pulls it low. This ACK means that at least one I3C target is on the bus.' : `The pull-up is on for this one bit. The target with the address ${hex(s.address)} pulls SDA low. This is its ACK.`,
+            missing: s => `The controller lets go of SDA, and nobody pulls it low. This NACK means that no target has the address ${hex(s.address)}.`,
+            data: s => s.flipped ? `Data bit ${7 - s.k} reads as ${s.b}. The controller has sent ${1 - s.b}, but noise has flipped the bit.` : onSda(s, 'Data') + (s.k === 0 && s.first ? ' From now on the target sends.' : s.k === 7 ? ` The byte is ${hex(parseInt(s.seen.join(''), 2))}.` : ''),
+            command: () => 'The controller sends 0x07, the command ENTDAA. It is short for "enter dynamic address assignment".',
+            parity: s => `The controller also sends the ninth bit, a ${s.b}. ` + (s.good ? `Together with it, the byte has ${some(s.ones + s.b, 'one')}, an odd number.` : `The target has read ${s.ones + s.b} ones, an even number, so a bit is wrong. It cannot report this now, because the controller drives SDA.`),
+            more: s => s.b ? 'The target drives the ninth bit high. This 1 means that another byte follows.' : 'The target drives the ninth bit low. This 0 means that it has sent its last byte.',
+            race: s => (s.k ? '' : 'Both targets now send their own 48-bit numbers, and the controller only makes the clock. ') + `Bit ${7 - s.k} is ${s.b} in both numbers, and both targets read ${s.b}.`,
+            lost: (s, tl) => (s.k ? '' : 'Both targets start to send their numbers. ') + `At bit ${7 - s.k}, ${small2(chipName(tl, s.winner))} sends a 0 and ${small2(chipName(tl, s.loser))} sends a 1. The wire is at 0. ${chipName(tl, s.loser)} reads a 0 instead of its own 1 and stops.`,
+            idbit: (s, tl) => `Bit ${7 - s.k} is ${s.b}. It comes from ${small2(chipName(tl, s.by))} alone.` + (s.after ? ` ${chipName(tl, s.loser)} only listens now.` : s.k === 7 ? ' The first byte is complete.' : ''),
+            idbyte: (s, tl) => s.i === 6 ? `BCR, the bus characteristics register, is ${hex(s.value)}. It tells the controller what the chip can do on the bus.` : s.i === 7 ? `DCR, the device characteristics register, is ${hex(s.value)}. It tells the controller what kind of chip this is.` : `${chipName(tl, s.by)} sends byte ${s.i + 1} of its 48-bit number, ${hex(s.value)}.`,
+            give: s => (s.k ? '' : 'The controller sends the new address. ') + `Bit ${6 - s.k} is ${s.b}.` + (s.k === 6 ? ` The seven bits are ${hex(s.give)}.` : ''),
+            par: s => `The parity bit PAR is ${s.b}. The address has ${some(s.ones, 'one')}, so the total is ${s.ones + s.b}, an odd number.`,
+            taken: (s, tl) => `${chipName(tl, s.winner)} pulls SDA low. The parity was right, and from now on the chip answers at the address ${hex(s.give)}.`,
+            next: (s, tl) => `Only ${small2(chipName(tl, s.loser))} pulls SDA low, because ${small2(chipName(tl, s.winner))} already has its address. In this round, ${small2(chipName(tl, s.loser))} sends its number alone and gets the next address.`,
+            stop: () => 'The controller lets go of SDA while SCL is high. This STOP ends the message, and the resistor holds SDA high.'
+        },
+        spmi: {
+            rest: () => 'The bus is idle. Nobody drives the two wires, and a resistor holds each of them at 0.',
+            up: () => 'Now the processor drives both wires. SDATA goes high while SCLK stays low.',
+            down: () => 'SDATA goes low again, still without a clock. This pulse is the start of a message.',
+            sid: s => `Bit ${3 - s.k} of the target address is ${s.b}.` + (s.k === 0 ? ' SDATA changed when SCLK rose. Now SCLK falls, and SDATA is steady, so it can be read.' : s.k < 3 ? '' : s.here ? ` The address is ${nibble(s.sid)}, so the power chip keeps reading.` : ` The address is ${nibble(s.sid)}. The power chip has a different address and ignores the rest.`),
+            command: s => `Bit ${7 - s.k} of the command is ${s.b}.` + (s.k === 3 ? ' The first four bits, 0000, mean extended register write.' : s.k === 7 ? ` The last four bits give ${s.value}, the number of data bytes minus one.` : ''),
+            parity: s => `The parity bit is ${s.b}. Together with it, the frame has ${some(s.ones, 'one')}, ` + (s.good ? 'an odd number.' : 'an even number, so at least one bit is wrong.'),
+            place: s => `Bit ${7 - s.k} of the register number is ${s.b}.` + (s.k === 7 ? ` The first data byte goes to register ${hex(s.value)}.` : ''),
+            data: s => s.flipped ? `Data bit ${7 - s.k} reads as ${s.b}. The processor has sent ${1 - s.b}, but noise has flipped the bit.` : `Data bit ${7 - s.k} is ${s.b}.` + (s.k === 7 ? ` The byte is ${hex(s.value)}.` : ''),
+            park: () => 'The processor drives SDATA low for half a clock and lets go. After this bus park, another chip may drive the wire.',
+            ack: () => 'The power chip drives SDATA high. The processor reads this 1 as an ACK. The message has arrived without an error.',
+            nack: () => 'The power chip does not raise SDATA. The processor reads this 0 as a NACK and has to send the message again.',
+            silent: s => `Nobody drives SDATA, because no chip has the address ${nibble(s.sid)}. The resistor holds the wire at 0, and the processor reads a NACK.`,
+            free: s => (s.senders.length ? 'The power chip drives SDATA low for half a clock and lets go. ' : 'Nobody drives SDATA during the last clock either. ') + 'Then the clock stops, and the bus is idle again.'
+        }
+    });
+    const small2 = name => name.replace(/^T/, 't');
     const sentence = (tl, i) => { const s = tl.steps[i]; return BusText[tl.protocol][s.kind](s, tl); };
 
     // ---------- Pictures ----------
@@ -801,7 +1069,7 @@
             });
             if (phase < 1 && phase > 0 && step.wire === w.key && step.reader && step.kind !== 'edge' && now.level !== null) {
                 const from = now.state === 'released' ? px : now.by[0] === step.left ? L : R, to = step.reader === step.left ? L : R;
-                parts.push(traveler([[from, y], [to, y]], phase, now.level, style.color));
+                parts.push(traveler([[from, y], [to, y]], phase, step.flipped && phase < 0.5 ? 1 - now.level : now.level, style.color));
             }
         });
         return svg(320, bottom + 6, said.join('. ') + '.', parts);
@@ -826,6 +1094,38 @@
             if (step.back !== null) parts.push(traveler(miso, phase, step.back, INK.violet));
         }
         return svg(320, 202, `The controller register holds ${step.cells.ctl.map(q => q.s).join('')}, the target register holds ${step.cells.tgt.map(q => q.s).join('')}. CS is ${cs ? 'high' : 'low'}, SCK is ${sck ? 'high' : 'low'}.`, parts);
+    }
+
+    /* I3C and SPMI: the chips above their two wires. On I3C the resistor of SDA stands on the right. It pulls up and
+       can be switched off. On SPMI each wire has a resistor to ground, SCLK on the left and SDATA on the right. */
+    function bench(tl, step, phase) {
+        const { svg, rect, line, text, circle, INK } = A(), up = tl.protocol === 'i3c', [clock, data] = tl.wires.map(w => w.key), parts = [], said = [], three = tl.nodes.length > 2;
+        const C = resolve(tl, clock, step.t), D = resolve(tl, data, step.t), wide = three ? 84 : 100, at = i => three ? 46 + 92 * i : 54 + 164 * i, yc = 124, yd = 156, px = 308, off = up && step.push, style = look(tl, D);
+        const hold = r => ({ color: off ? INK.faint : r.state === 'released' ? INK.text : INK.steel, width: 1.5, dash: off ? '3 3' : '' }), holds = hold(D), idle = !D.by.length && !C.by.length;
+        parts.push(text(138, 14, up ? (off ? 'push-pull: one chip drives 0 and 1' : 'open drain: a chip can only pull low') : idle ? 'nobody drives the two wires' : D.state === 'released' ? 'nobody drives SDATA' : `the ${D.by[0] === 'ctl' ? 'processor' : 'power chip'} drives SDATA`, { size: 11.5, bold: true }));
+        parts.push(line(14, yc, 262, yc, look(tl, C)), line(up ? 14 : 40, yd, px, yd, style));
+        if (up) parts.push(line(297, 36, 319, 36, { color: INK.warn, width: 1.6 }), text(300, 29, 'supply', { size: 10.5, color: INK.warn }), line(px, 36, px, 62, holds), resistor(px, 76, 0.56, holds), line(px, 90, px, yd, holds), text(298, 80, off ? 'off' : 'on', { size: 10.5, anchor: 'end', color: off ? INK.soft : INK.text }));
+        else [[14, yc, hold(C)], [px, yd, holds]].forEach(([x, y, o]) => {
+            parts.push(line(x, y, x, yd + 8, o), resistor(x, yd + 22, 0.56, o), line(x, yd + 36, x, yd + 44, o), circle(x, y, 2.6, { fill: o.color }));
+            symbols().get('ground').ops.slice(1).forEach(op => parts.push(line(x + op[1] * 0.8, yd + 44 + op[2] * 0.8, x + op[3] * 0.8, yd + 44 + op[4] * 0.8, { color: INK.steel, width: 1.5, mark: 'pulldown' })));
+        });
+        if (up) parts.push(circle(px, yd, 2.6, { fill: holds.color }));
+        const stub = key => at(tl.nodes.findIndex(x => x.key === key)) + 12;
+        tl.nodes.forEach((node, i) => {
+            const x = at(i), key = node.key, own = colorOf(tl, key), drives = D.by.includes(key), reads = step.readers.includes(key), sends = step.senders.includes(key), loses = step.kind === 'lost' && step.loser === key, clocks = C.by.includes(key);
+            // The box says what the chip drives. When noise flips the bit, the wire shows the other level.
+            const says = drives ? (up && !step.push ? 'pulls low' : `drives ${step.flipped ? 1 - D.level : D.level}`) : loses ? 'lost, reads 0' : sends ? 'lets go' : reads ? `reads ${D.level}` : 'listens';
+            parts.push(line(x - 12, 100, x - 12, yc, { color: clocks ? own : INK.steel, width: clocks ? 2.4 : 1.4 }), line(x + 12, 100, x + 12, yd, { color: drives ? own : INK.steel, width: drives ? 2.4 : 1.4 }), circle(x - 12, yc, 2.6, { fill: clocks ? own : INK.steel }), circle(x + 12, yd, 2.6, { fill: drives ? own : INK.steel }));
+            parts.push(rect(x - wide / 2, 24, wide, 76, { fill: INK.fill, color: own, r: 2, width: 1.4 }), text(x, 41, node.label, { size: 12, plain: true, bold: true }), text(x, 59, says, { size: 11, plain: true, color: drives ? own : loses ? INK.hot : INK.soft }), row(step.cells[key], x - 38, 72, 9.5, step.hot[key], INK.text));
+            said.push(`${node.label} ${says}`);
+        });
+        const words = three ? 92 : 136;
+        parts.push(text(words, yc - 6, `${clock} = ${C.level}`, { size: 11 }), text(words, yd - 6, `${data} = ${D.level}`, { size: 11, bold: true }));
+        if (phase > 0 && phase < 1 && !['start', 'again', 'stop', 'rest', 'up', 'down', 'park', 'free'].includes(step.kind)) step.readers.filter(key => !D.by.includes(key)).forEach(key => {
+            const from = D.by.length ? [[stub(D.by[0]), 100], [stub(D.by[0]), yd]] : [[px, up ? 90 : yd + 8], [px, yd]];
+            parts.push(traveler([...from, [stub(key), yd], [stub(key), 100]], phase, step.flipped && phase < 0.5 ? 1 - D.level : D.level, style.color));
+        });
+        return svg(320, up ? 172 : 214, `${said.join('. ')}. ${clock} is ${C.level ? 'high' : 'low'}, ${data} is ${D.level ? 'high' : 'low'}${idle ? ', and nobody drives them' : ''}${up ? off ? ', the pull-up is off' : ', the pull-up is on' : ''}.`, parts);
     }
 
     /* JTAG: the 16 states, with the present one filled. The two ways out of it carry their TMS digits. */
@@ -946,6 +1246,14 @@
         const stagger = tl.names.some(q => q.low), end = y - 5;                  // the marker ends above the names
         const feet = tl.names.filter(q => (q.page === undefined || q.page === step.page) && inside(q.t0, q.t1)).map(q => text(X((q.t0 + q.t1) / 2), y + 8 + (q.low ? 12 : 0) + (tl.deep ? 4 : 0) + (q.low && tl.deep || 0), q.text, { size: 10, color: INK.soft }));
         if (tl.names.length) { parts.push(text(X0 - 6, y + 8, tl.protocol === 'spi' ? 'bit' : tl.protocol === 'uart' ? 'sender' : '', { size: 10, anchor: 'end', color: INK.soft })); y += stagger ? 30 : 18; if (tl.deep) y += tl.deep + 4; }
+        // I3C: a bar under the bits, filled in push-pull and dashed in open drain.
+        if (tl.modes) {
+            tl.modes.filter(m => m.t1 > page.t0 && m.t0 < page.t1).forEach(m => {
+                const a = X(Math.max(m.t0, page.t0)) + 1, b = X(Math.min(m.t1, page.t1)) - 1;
+                parts.push(rect(a, y, b - a, 14, { fill: m.push ? INK.fill : 'none', color: m.push ? INK.wire : INK.steel, width: 1.2, r: 0, dash: m.push ? '' : '3 3', mark: 'mode' }), b - a > 62 ? text((a + b) / 2, y + 10.5, m.push ? 'push-pull' : 'open drain', { size: 10, plain: true }) : '');
+            });
+            y += 18;
+        }
         if (tl.marks.length) {
             parts.push(text(X0 - 6, y + 12, 'receiver', { size: 10, anchor: 'end', color: INK.warn }));
             // The marks show where the receiver will read. A digit appears when it has been read, and a bracket when the byte is complete.
@@ -963,7 +1271,7 @@
     function frame(tl, i, phase = 1) {
         const step = tl.steps[i];
         return {
-            left: tl.protocol === 'can' ? canPair(tl, step, phase) : tl.protocol === 'jtag' ? tapMap(tl, step, phase) : tl.protocol === 'spi' ? ring(tl, step, phase, tl.lsb) : link(tl, step, phase), right: chart(tl, step, tl.steps[i - 1], phase),
+            left: tl.protocol === 'i3c' || tl.protocol === 'spmi' ? bench(tl, step, phase) : tl.protocol === 'can' ? canPair(tl, step, phase) : tl.protocol === 'jtag' ? tapMap(tl, step, phase) : tl.protocol === 'spi' ? ring(tl, step, phase, tl.lsb) : link(tl, step, phase), right: chart(tl, step, tl.steps[i - 1], phase),
             sentence: sentence(tl, i), field: step.field, page: step.page
         };
     }
@@ -975,6 +1283,7 @@
     const LEAD = { can: 0, uart: 100, spi: 4, i2c: 4, shiftin: 0 };
     /* A wire that nobody drives keeps its last level in a recording. These two protocols let go of a wire in the middle of a message. */
     Object.assign(LEAD, { swd: 8, jtag: 8 });
+    Object.assign(LEAD, { i3c: 4, spmi: 12 });
     const KEEPS = { swd: 'SWDIO', jtag: 'TDO' };
     function settle(tl) {
         const key = KEEPS[tl.protocol];
@@ -1049,6 +1358,26 @@
         swd: v => [...(alwaysOk(v.register) || v.present === false ? ['answer'] : []), ...(!REGISTERS[v.register].read || v.present === false || !alwaysOk(v.register) && v.answer !== 'OK' ? ['flip'] : [])],
         jtag: v => v.kind === 'walk' ? ['chips'] : v.kind === 'instruction' ? ['goal'] : ['goal', 'chips']
     };
+    Object.assign(CONTROLS, {
+        i3c: {
+            data: { label: 'Byte to write (hexadecimal)', type: 'byte' },
+            flip: { label: 'Data bit 3 flips on the way', type: 'check' },
+            count: { label: 'Bytes that the target sends', type: 'choice', number: true, options: [[1, '1'], [2, '2'], [3, '3']] },
+            known: { label: 'The target has the address 0x09', type: 'check' },
+            other: { label: 'First ID byte of target B', type: 'choice', number: true, options: [0x10, 0x13, 0x15, 0x92].map(v => [v, hex(v)]) },
+            give: { label: 'Address that the controller gives out', type: 'range', min: 8, max: 61, step: 1, show: hex }
+        },
+        spmi: {
+            sid: { label: 'Address that the processor calls', type: 'range', min: 0, max: 14, step: 1, show: nibble },
+            place: { label: 'Register number (hexadecimal)', type: 'byte' },
+            data: { label: 'Data byte (hexadecimal)', type: 'byte' },
+            flip: { label: 'Data bit 3 flips on the way', type: 'check' }
+        }
+    });
+    Object.assign(HIDDEN, {
+        i3c: v => v.kind === 'daa' ? ['data', 'flip', 'count', 'known'] : ['other', 'give', ...(v.kind === 'read' ? ['data', 'flip'] : ['count']), ...(v.known === false ? ['data', 'flip', 'count'] : [])],
+        spmi: v => v.sid === POWER_CHIP ? [] : ['flip']
+    });
     /* Settings without a meaning for the message on screen are not shown. */
     const unused = (protocol, v) => protocol === 'can' ? (v.second ? ['alone'] : v.alone ? ['second', 'rival'] : ['rival']) : HIDDEN[protocol] ? HIDDEN[protocol](v) : protocol === 'spi' ? (v.names ? ['back0', 'lsb'] : []) : protocol !== 'i2c' ? [] :
         v.kind === 'arbitrate' ? ['address', 'tempC', 'present', 'stretch'] : v.chip === 'Target' ? ['present'] : ['stretch'];
@@ -1106,12 +1435,39 @@
         swd: [['ctl', 'P: the probe drives'], ['tgt', 'T: the target drives'], ['none', 'nobody drives, drawn at half height'], ['read', 'the other side reads here']],
         jtag: [['ctl', 'P: the probe drives'], ['tgt', 'T: the target drives'], ['none', 'TDO is off, drawn at half height'], ['read', 'a chip or the probe reads here']]
     });
+    Object.assign(PRESETS, {
+        i3c: {
+            'Write one byte': { kind: 'write' },
+            'Read two bytes': { kind: 'read' },
+            'Give out an address': { kind: 'daa' },
+            'A flipped bit': { kind: 'write', flip: true },
+            'A target without its address': { kind: 'write', known: false }
+        },
+        spmi: {
+            'Write one register': {},
+            'Two bytes at once': { two: true },
+            'A flipped bit': { flip: true },
+            'No chip at this address': { sid: 0x5 }
+        }
+    });
+    Object.assign(DEFAULTS, { i3c: { kind: 'write', data: 0x0F, flip: false, count: 2, known: true, other: 0x15, give: 0x09 }, spmi: { sid: POWER_CHIP, place: 0x41, data: 0x34, two: false, flip: false } });
+    const TWO_MODES = [['push', 'push-pull: one chip drives 0 and 1'], ['open', 'open drain: a chip can only pull low'], ['read', 'a chip reads here']];
+    Object.assign(LEGEND, {
+        i3c: [['ctl', 'C: the controller'], ['tgt', 'T: the target'], ['free', 'R: nobody drives, the resistor holds the wire high'], ...TWO_MODES],
+        daa: [['ctl', 'C: the controller'], ['tgt', 'A: target A'], ['two', 'B: target B'], ['tgt', 'AB: both targets pull low'], ['free', 'R: nobody drives, the resistor holds the wire high'], ...TWO_MODES],
+        spmi: [['ctl', 'C: the processor, as controller'], ['tgt', 'T: the power chip, as target'], ['free', 'R: nobody drives, the resistor holds the wire low'], ['read', 'SDATA is steady and can be read']]
+    });
     /* Title and caption of the left picture. */
     const TITLES = { swd: ['Who drives the wires', 'The boxes show up to eight bits in the order of the wire. The yellow box is the bit being read.'], jtag: ['The 16 states of the TAP', 'The current state is yellow. The digits 0 and 1 are the levels of TMS, and each arrow shows where that level leads at the next clock. The gray text shows TMS, TDI and TDO at the clock that led to this state.'] };
+    Object.assign(TITLES, {
+        i3c: ['Who drives SDA', 'The controller always drives SCL. The resistor on SDA is on in open drain and off in push-pull.'],
+        spmi: ['Who drives SDATA', 'Here the processor drives SCLK only while a message runs. Each wire has a resistor to ground, which holds it low when no chip drives it.']
+    });
+    const OVER = { i3c: 'The bar below the bits shows the mode of SDA. All bits are drawn equally wide.' };
     const MOMENT = [['now', 'the step you are looking at'], ['later', 'pale: still to come']];
     function legend(key) {
         const { svg, line, circle, head, INK } = A(), c = { ctl: INK.wire, tgt: INK.violet, two: INK.ok, free: INK.soft, none: INK.steel, later: INK.wire };
-        return LEGEND[key].concat(MOMENT).map(([k, words]) => `<span class="bp-key">${svg(26, 12, 'Line style: ' + words, k === 'stuff' ? A().rect(7, 0.8, 12, 10.4, { fill: INK.fill, color: INK.steel, width: 1.2, r: 2 }) : k === 'read' ? circle(13, 6, 3.4, { fill: INK.bg, color: INK.warn, width: 1.8 }) : k === 'now' ? line(13, 0, 13, 12, { color: INK.warn, width: 2, opacity: 0.8 }) + head(13, 7, 0, 1, INK.warn, 7) : line(2, 6, 24, 6, { color: c[k], width: k === 'free' || k === 'none' ? 1.6 : 2.8, opacity: k === 'later' ? 0.5 : 1 }))}${words}</span>`).join('');
+        return LEGEND[key].concat(MOMENT).map(([k, words]) => `<span class="bp-key">${svg(26, 12, 'Line style: ' + words, k === 'push' || k === 'open' ? A().rect(3, 1.5, 20, 9, { fill: k === 'push' ? INK.fill : 'none', color: k === 'push' ? INK.wire : INK.steel, width: 1.2, r: 0, dash: k === 'push' ? '' : '3 3' }) : k === 'stuff' ? A().rect(7, 0.8, 12, 10.4, { fill: INK.fill, color: INK.steel, width: 1.2, r: 2 }) : k === 'read' ? circle(13, 6, 3.4, { fill: INK.bg, color: INK.warn, width: 1.8 }) : k === 'now' ? line(13, 0, 13, 12, { color: INK.warn, width: 2, opacity: 0.8 }) + head(13, 7, 0, 1, INK.warn, 7) : line(2, 6, 24, 6, { color: c[k], width: k === 'free' || k === 'none' ? 1.6 : 2.8, opacity: k === 'later' ? 0.5 : 1 }))}${words}</span>`).join('');
     }
 
     /* host: an element or its id. spec: { protocol, inputs, controls: [names], presets: [names] }.
@@ -1128,7 +1484,7 @@
 
         const panel = make('div', 'bp'), form = make('div', 'bp-inputs'), result = make('p', 'bp-result'), strip = make('div', 'bp-strip'), pictures = make('div', 'bp-stage'), settings = make('details', 'bp-settings'), say = make('p', 'bp-say'), room = make('p', 'bp-say bp-room'), words = make('div', 'bp-words'), bar = make('div', 'bp-bar'), keys = make('div', 'bp-keys'), more = make('details', 'bp-table'), table = make('div', 'table-scroll');
         const picture = (title, words) => { const f = make('figure', 'ga-panel'), box = make('div'), c = make('figcaption'); add(c, make('strong', '', title)); if (words) add(c, make('span', '', words)); add(f, box, c); return { box, figure: f }; };
-        const over = protocol === 'can' ? picture('The bus and what each node sends', 'The line of a node that only listens stays high. Two letters, such as AB, mean that two nodes send the 0.') : picture(protocol === 'uart' ? 'The wire over time' : 'The wires over time', protocol === 'swd' || protocol === 'jtag' ? 'The numbers in the bottom rows count the bits. They are not levels. A name such as hex 7 is the digit that four bits make.' : undefined), chipsNow = protocol === 'can' ? picture('Who drives the bus', 'CANH and CANL are the two wires. The five boxes count equal bits in a row. After five of them, the sender adds an extra bit, the stuff bit.') : TITLES[protocol] ? picture(...TITLES[protocol]) : protocol === 'spi' ? picture('The two shift registers', 'Blue bits started in the controller, violet bits in the target. In clock mode 0, which the player starts with, the bits move by one cell when SCK rises, and the wires change when SCK falls. A dash stands for a bit that no chip drove, and a question mark for a bit that nobody can trust.') : picture(protocol === 'i2c' ? 'Who drives the wires' : 'Inside the two chips');
+        const over = OVER[protocol] ? picture('The wires over time', OVER[protocol]) : protocol === 'can' ? picture('The bus and what each node sends', 'The line of a node that only listens stays high. Two letters, such as AB, mean that two nodes send the 0.') : picture(protocol === 'uart' ? 'The wire over time' : 'The wires over time', protocol === 'swd' || protocol === 'jtag' ? 'The numbers in the bottom rows count the bits. They are not levels. A name such as hex 7 is the digit that four bits make.' : undefined), chipsNow = protocol === 'can' ? picture('Who drives the bus', 'CANH and CANL are the two wires. The five boxes count equal bits in a row. After five of them, the sender adds an extra bit, the stuff bit.') : TITLES[protocol] ? picture(...TITLES[protocol]) : protocol === 'spi' ? picture('The two shift registers', 'Blue bits started in the controller, violet bits in the target. In clock mode 0, which the player starts with, the bits move by one cell when SCK rises, and the wires change when SCK falls. A dash stands for a bit that no chip drove, and a question mark for a bit that nobody can trust.') : picture(protocol === 'i2c' ? 'Who drives the wires' : 'Inside the two chips');
         const right = over.box, left = chipsNow.box;
         say.setAttribute('aria-live', 'polite');
         room.setAttribute('aria-hidden', 'true');      // holds the height of the longest sentence, so the buttons stay in place
@@ -1251,18 +1607,19 @@
             strip.innerHTML = ''; if (strip.replaceChildren) strip.replaceChildren(); add(strip, make('span', 'bp-label', 'Jump to'), ...chips);
             scrub.setAttribute('max', String(tl.steps.length - 1));
             room.textContent = tl.steps.map((_, k) => frame(tl, k, 1).sentence).reduce((a, b) => b.length > a.length ? b : a, '') + ' and so on';
-            keys.innerHTML = legend(inputs.kind === 'arbitrate' ? 'arbitrate' : protocol);
+            keys.innerHTML = legend(inputs.kind === 'daa' ? 'daa' : inputs.kind === 'arbitrate' ? 'arbitrate' : protocol);
             const name = by => by.includes(' ') ? by : by === 'both' ? 'both' : by === 'nobody' ? 'nobody' : tl.nodes.find(x => x.key === by).label;
             table.innerHTML = '<table><thead><tr><th>Part</th><th>Bits in the order sent' + (protocol === 'can' ? ', stuff bits in brackets' : '') + '</th><th>Who drives it</th></tr></thead><tbody>' + tl.fields.map(f => `<tr><td>${f.label}</td><td>${f.bits || 'no data'}</td><td>${name(f.by)}</td></tr>`).join('') + '</tbody></table>';
             go(i === Infinity ? tl.steps.length - 1 : i);
         }
         renew(0);
-        /* A button in the text of the lesson: data-player names the player, data-preset its preset, data-settings opens the settings. */
+        /* A button in the text of the lesson: data-player names the player, data-preset its preset, data-step the step to begin with, counted from 1, data-settings opens the settings. */
         const wayBack = button('bp-button bp-back', 'Return to the text', () => { const to = wayBack.from; wayBack.remove(); to.scrollIntoView({ block: 'center', behavior: still() ? 'auto' : 'smooth' }); to.focus({ preventScroll: true }); });
         document.querySelectorAll('[data-player="' + id + '"]').forEach(b => b.addEventListener('click', () => {
             wayBack.from = b;
             bar.appendChild(wayBack);
             if (b.dataset.preset) choose(b.dataset.preset);
+            if (b.dataset.step) go(Number(b.dataset.step) - 1);
             const open = b.dataset.settings !== undefined;
             if (open) settings.open = true;
             (open ? settings : pictures.previousElementSibling || pictures).scrollIntoView({ block: 'start', behavior: still() ? 'auto' : 'smooth' });

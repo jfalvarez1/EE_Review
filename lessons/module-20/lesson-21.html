@@ -1,0 +1,283 @@
+<div class="lesson-content" data-module="20" data-lesson="21">
+    <div class="card">
+        <h2>I3C: what changed on the two wires of I2C?</h2>
+        <p>You turn your phone, and the picture turns with it. A motion sensor measures the turn. Suppose it sends the result to the processor over two wires. With I2C in Fast-mode Plus, these wires carry up to one million bits per second. With I3C, the same two wires carry up to 12.5 million. What does I3C do differently?</p>
+        <p>I3C stands for improved inter-integrated circuit. Its two wires are still called SCL, for the clock, and SDA, for the data. The <strong>controller</strong> makes the clock and starts the messages. A <strong>target</strong> is a chip that it calls, such as the sensor. <a href="#module-20/lesson-17">Lesson 20-17</a> explains I2C, and this lesson builds on it.</p>
+        <h3>A resistor takes time</h3>
+        <p>On I2C, chips only pull SDA low. A resistor has to bring the wire up again, and it charges the wires and pins slowly. Suppose the resistor is 1 kΩ and the wires and pins act like a 50 pF capacitor. The time constant is 1 kΩ × 50 pF = 50 ns. After this time, the wire has reached 63% of the supply voltage.</p>
+        <div id="i3c-slow"></div>
+        <p>At 12.5 MHz, one clock lasts 1 / 12.5 MHz = 80 ns. SCL is high for only 40 ns of it, and the bit has to be readable during that time.</p>
+        <div class="checkpoint" data-kind="predict" data-answer="d">
+            <p class="cp-q">The clock runs at 12.5 MHz, and the next bit on SDA is a 1. How can the wire be clearly high in time?</p>
+            <ol class="cp-options">
+                <li data-k="a">The clock waits until the wire has risen
+                    <div class="cp-why">Then every 1 would slow the bus down, and the speed would be that of I2C again.</div></li>
+                <li data-k="b">A larger resistor brings the wire up faster
+                    <div class="cp-why">A larger resistor lets less current through. The wire would rise even more slowly.</div></li>
+                <li data-k="c">The receiver reads the wire a little earlier
+                    <div class="cp-why">The wire is lower at an earlier moment. The receiver would be more likely to read a 0.</div></li>
+                <li data-k="d">The sender connects the wire to the supply
+                    <div class="cp-why">A transistor to the supply raises the wire much faster than the resistor. I3C uses this in most of its bits.</div></li>
+            </ol>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Two ways to send a bit</h3>
+        <p>An I3C bus switches between two modes in the middle of a message. In <strong>open drain</strong>, a chip can only pull SDA low, and the resistor makes the 1. In <strong>push-pull</strong>, one chip drives both levels, and the controller switches the resistor off.</p>
+        <p>Push-pull is safe only while a single chip sends. If one chip drove a 1 and another one a 0, their outputs would fight. So I3C keeps open drain for the places where a second chip may pull the wire low.</p>
+        <div id="i3c-modes"></div>
+        <p>Many I2C chips have a filter that ignores pulses shorter than 50 ns. The clock pulses of I3C are high for only 40 ns, so the filter removes them. This is how both kinds of chips can share one bus. With an I2C chip on the bus, the high time has to stay this short even at a slower clock.</p>
+        <p>This lesson covers SDR, short for single data rate. It is the basic way to send data on I3C. In SDR, only the controller drives SCL. I3C also has faster ways, and in some of them a target drives SCL while it sends data.</p>
+        <h3>One message, bit by bit</h3>
+        <p>In the player below, the controller writes one byte to a target. A number that begins with 0x is hexadecimal. <a href="#module-20/lesson-14">Lesson 20-14</a> shows how to read it. Bits are numbered downward, so bit 0 is the last one of a byte. The first message in the player has three bytes:</p>
+        <ul>
+            <li>0xFC is the first <strong>header</strong>, the address byte after a START. It holds the address 0x7E, which calls all I3C targets at once, and a 0 for write.</li>
+            <li>0x12 is the second header, with the address 0x09 of a single target and a 0 for write.</li>
+            <li>0x0F is the data byte. The section "What the ninth bit means" explains the T bit that follows it.</li>
+        </ul>
+        <p>Press Next to go through the bits, or press Play. The bar under the bits shows the mode, and the letters show which chip drives SDA. The player shows one byte at a time and moves on by itself.</p>
+        <div id="i3c-player"></div>
+        <h3>The parts of the message</h3>
+        <div class="table-scroll"><table>
+            <thead><tr><th>Part</th><th>Sender</th><th>Mode</th><th>Meaning</th></tr></thead>
+            <tbody>
+                <tr><td>START</td><td>Controller</td><td>Open drain</td><td>SDA falls while SCL is high</td></tr>
+                <tr><td>Header 0x7E and write</td><td>Controller</td><td>Open drain</td><td>Calls all I3C targets at once</td></tr>
+                <tr><td>ACK</td><td>Every I3C target</td><td>Open drain</td><td>A 0 says that at least one target is there</td></tr>
+                <tr><td>START again</td><td>Controller</td><td>Push-pull</td><td>A new header follows, without a STOP</td></tr>
+                <tr><td>Address byte</td><td>Controller</td><td>Push-pull</td><td>Seven address bits, then 0 for write or 1 for read</td></tr>
+                <tr><td>ACK</td><td>The called target</td><td>Open drain</td><td>A 0 says that this target is there</td></tr>
+                <tr><td>Data byte</td><td>Controller or target</td><td>Push-pull</td><td>Eight bits, the highest one first</td></tr>
+                <tr><td>T bit, the ninth bit</td><td>The sender of the byte</td><td>Push-pull</td><td>A check bit or an end mark. The controller can end a read here</td></tr>
+                <tr><td>STOP</td><td>Controller</td><td>Open drain</td><td>SDA rises while SCL is high</td></tr>
+            </tbody>
+        </table></div>
+        <p>No ordinary I2C chip has the address 0x7E, because I2C reserves it.</p>
+        <details><summary>More about the first header, the STOP and the player</summary>
+            <p>The first header after power-up is sent slowly. That way, it passes the 50 ns filter that some I3C targets have, and these targets can switch the filter off.</p>
+            <p>A message may also leave out the first header and call its target directly after the START. Some controllers can send the STOP at the speed of push-pull.</p>
+            <p>The sources below do not say exactly when one chip lets go of SDA and the next one takes over. The player puts this moment on the border between two bits.</p></details>
+    </div>
+
+    <div class="card">
+        <h3>What the ninth bit means</h3>
+        <p>On I2C, the receiver of a byte answers in the ninth bit. I3C keeps this only for address bytes. After a data byte, the ninth bit comes from the sender, and it is called the <strong>T bit</strong>.</p>
+        <p>When the controller writes, the T bit is a <strong>parity bit</strong>. It makes the number of ones odd. The byte 0x0F has four ones, so its T bit is 1. The byte 0xF2 is 1111&nbsp;0010 and has five ones, so its T bit is 0.</p>
+        <p>When a target sends data, its T bit announces what comes next. A 1 means that another byte follows, and a 0 marks the last one. The next message has two data bytes. The button leads to the first T bit, and the second one is at step 38.</p>
+        <p><button type="button" class="bp-button" data-player="i3c-player" data-preset="Read two bytes" data-step="29">Read two bytes</button></p>
+        <p>The controller can also stop the target. A target that sends a T bit of 1 first sets SDA high and then watches the wire. If the controller pulls SDA low, the target stops sending.</p>
+        <div class="checkpoint" data-kind="choose" data-answer="a">
+            <p class="cp-q">The controller writes a data byte, and noise flips one bit on the way. The target finds that the parity is wrong. What can it do on the bus during the ninth bit?</p>
+            <ol class="cp-options">
+                <li data-k="a">It reads the bit and can send nothing back
+                    <div class="cp-why">The sender of the byte drives the T bit. The target can only read it, so the controller gets no answer here.</div></li>
+                <li data-k="b">It leaves SDA high, which means NACK as on I2C
+                    <div class="cp-why">On I2C the receiver answers in the ninth bit. On I3C the controller drives SDA after a byte that it has written.</div></li>
+                <li data-k="c">It pulls SDA low to ask for the same byte again
+                    <div class="cp-why">In push-pull, the controller may be driving a 1 at this moment. Two outputs would fight.</div></li>
+                <li data-k="d">It holds SCL low until the controller corrects the byte
+                    <div class="cp-why">In SDR, only the controller drives SCL. A target has no way to stop the clock.</div></li>
+            </ol>
+        </div>
+        <p>To make sure that a value has arrived, let the program read it back. The controller can also ask the target for its status with the command GETSTATUS. One bit of the answer reports an error in an earlier message, such as a wrong parity bit.</p>
+    </div>
+
+    <div class="card">
+        <h3>Where does a target get its address?</h3>
+        <p>An I2C chip leaves the factory with its address, and some chips have pins that let you choose between a few. Two identical chips on one bus can therefore end up with the same address. An I3C target gets a <strong>dynamic address</strong> from the controller each time the power comes on.</p>
+        <p>The controller sends 0x7E and then the command 0x07. Its name is ENTDAA, short for "enter dynamic address assignment". Every target without an address now sends 64 bits that describe it:</p>
+        <ul>
+            <li>a number of 48 bits that identifies the chip, called ID in the player</li>
+            <li>BCR, the bus characteristics register, which lists what the chip can do on the bus</li>
+            <li>DCR, the device characteristics register, which gives the type of chip</li>
+        </ul>
+        <p>All targets send at the same time, in open drain. A target that sends a 1 and reads a 0 stops, just like a controller that loses arbitration on I2C. At the end, only the target with the lowest number is still sending. It gets the first address.</p>
+        <p>In the player, the numbers of target A and target B are made up. They begin with 0x12 and 0x15. Which target wins, and at which bit of the first byte does the other one stop? Write both bytes down and decide before you press the button.</p>
+        <p><button type="button" class="bp-button" data-player="i3c-player" data-preset="Give out an address">Give out an address</button></p>
+        <details><summary>Check your answer</summary>
+            <p>Target A wins. 0x12 is 0001&nbsp;0010 and 0x15 is 0001&nbsp;0101. The first five bits are equal. At the sixth bit, which is bit 2, target A sends a 0 and target B sends a 1.</p></details>
+        <p>The controller answers with seven address bits and a parity bit called PAR, which makes the number of ones odd. For 0x09 the seven bits are 000&nbsp;1001. They contain two ones, so PAR is 1. If the parity is right, the target sends an ACK and keeps the address.</p>
+        <p>Then the next round begins with the targets that are left. The player ends at that point. Now give target B a number that begins with 0x10. Who wins this time?</p>
+        <p><button type="button" class="bp-button" data-player="i3c-player" data-preset="Give out an address" data-settings>Change the numbers</button></p>
+        <details><summary>What happens with two chips of the same type?</summary>
+            <p>The contest works only if all numbers differ. In two chips of the same type, a pin, a fuse or a small memory has to set some bits of the number differently. Otherwise both send the same bits and take the same address.</p>
+            <p>A chip that also has a fixed I2C address may skip the contest. The command SETAASA turns this address into its dynamic address, but not every chip supports it. Two chips with the same fixed address would still collide.</p></details>
+    </div>
+
+    <div class="card">
+        <h3>A target can ask for attention</h3>
+        <p>A motion sensor detects that someone has picked up the device. On I2C it cannot report this, because only a controller starts a message. Such a chip often gets an extra wire to the processor. On I3C it can use SDA to ask for attention. This is called an <strong>in-band interrupt</strong>, because the request stays on the wires of the bus itself.</p>
+        <div id="i3c-interrupt"></div>
+        <p>The pictures show the order of an interrupt without the single bits. A target can also ask while the controller sends the first header. It then sends its own address at the same time. The number 0x7E is 111&nbsp;1110, so every target address has an earlier 0 and wins, as in the contest over the first address. If two targets ask at the same moment, the lower address wins. So the controller also sets the priority when it gives out the addresses.</p>
+        <h3>I2C and I3C side by side</h3>
+        <div class="table-scroll"><table>
+            <thead><tr><th>Question</th><th>I2C</th><th>I3C</th></tr></thead>
+            <tbody>
+                <tr><td>How fast can the clock be?</td><td>1 MHz in Fast-mode Plus</td><td>12.5 MHz</td></tr>
+                <tr><td>Where does a 1 on SDA come from?</td><td>The resistor</td><td>The resistor or the sender, depending on the mode</td></tr>
+                <tr><td>Where does the address come from?</td><td>The chip itself, sometimes set by its pins</td><td>The controller</td></tr>
+                <tr><td>Who sends the ninth bit after a data byte?</td><td>The receiver</td><td>The sender</td></tr>
+                <tr><td>May a target hold SCL low?</td><td>Yes, this is clock stretching</td><td>No</td></tr>
+                <tr><td>How does a target ask for attention?</td><td>With an extra wire</td><td>On SDA</td></tr>
+            </tbody>
+        </table></div>
+        <p>An I2C chip can stay on an I3C bus if it has the 50 ns filter and never stretches the clock. The controller calls it with ordinary I2C messages, and only these are slow.</p>
+        <details><summary>What about a chip without the filter?</summary>
+            <p>Without the filter, the whole bus has to run at the speed of that chip. ST describes this case, but MIPI, the group that wrote the I3C standard, does not support it.</p></details>
+    </div>
+
+    <div class="card">
+        <h3>Faults, and what they look like</h3>
+        <h4>The sensor stops answering</h4>
+        <p>A program has worked for an hour. Then the supply of the sensor drops out for a moment, and the next message fails. Which bit of the message shows the fault? Decide first, then press the button.</p>
+        <p><button type="button" class="bp-button" data-player="i3c-player" data-preset="A target without its address">Send the next message</button></p>
+        <details><summary>Check your answer</summary>
+            <p>The header 0x7E still gets an ACK, because the sensor is on the bus. The ACK bit after the address byte stays high. The sensor has lost its dynamic address and does not react to 0x09. The program has to give out the addresses again.</p>
+            <p>The player shows a sensor without a 50 ns filter. A sensor that has one turns it on again at power-up and does not see the short clock pulses. Then the ACK bit after 0x7E stays high too, unless another target answers. The controller has to send one slow header first.</p></details>
+        <h4>A written byte arrives wrong</h4>
+        <p>The controller sends 0x0F, and noise flips data bit 3 on the way.</p>
+        <p><button type="button" class="bp-button" data-player="i3c-player" data-preset="A flipped bit" data-step="25">Show the flipped bit</button></p>
+        <p>In the player, count the ones in the byte and in its T bit. An even number means that a bit is wrong. One target from Microchip, for example, sets an error flag in this case and waits for the next START or STOP. Without a recording, you only see that the chip does not react.</p>
+        <h4>Two faults on the wires</h4>
+        <div id="i3c-faults"></div>
+    </div>
+
+    <div class="card">
+        <h3>Practice</h3>
+        <div id="study-20-21-p1"></div>
+        <div id="study-20-21-p2"></div>
+        <div id="study-20-21-p3"></div>
+        <h3>Mistakes people make</h3>
+        <ul>
+            <li>The dynamic address is written into the program as a fixed number. After the next power-up, the same chip may have a different address. Recognize a chip by its 48-bit number.</li>
+            <li>The T bit after a data byte looks like an ACK or a NACK. A decoder that is set to I2C reads it that way and reports errors in a good message.</li>
+        </ul>
+        <h3>At the bench</h3>
+        <p>Start the recording at the first START and look at the ACK bit after the first header. If it is high, no I3C target is awake, SDA does not reach the targets, or their 50 ns filters are still on. If it is low, look at the ACK bit after the second header.</p>
+        <p>A logic analyzer with 100 million samples per second takes one sample every 10 ns. At 12.5 MHz, that makes four samples while SCL is high. On an oscilloscope, you can tell the two modes apart by the edges. In open drain, SDA rises in a curve. In push-pull, its rising edges are about as steep as the falling ones.</p>
+        <h3>Decode it yourself</h3>
+        <p>This calculated recording shows a controller that reads two bytes from a target. The clock runs at 1 MHz from start to end, so every bit has the same width. Its long pulses are no problem, because no I2C chip is on this bus. Go through it in this order:</p>
+        <ol>
+            <li>Find the two START edges, where SDA falls while SCL is high.</li>
+            <li>After each START, read SDA every time SCL is high. Split the bits into groups of nine. Do not count a high level in which SDA changes. That is a START or the STOP.</li>
+            <li>Take the address from the second header, and check the T bit after each data byte.</li>
+        </ol>
+        <div id="i3c-capture"></div>
+        <div id="study-20-21-d1"></div>
+        <div id="study-20-21-d2"></div>
+    </div>
+
+    <div class="card">
+        <h3>Further study</h3>
+        <p><a href="#module-20/lesson-11">Lesson 20-11</a> compares who drives which wire on six buses. <a href="#module-20/lesson-22">Lesson 20-22</a> follows a message to a power chip on SPMI, a third bus with two wires.</p>
+        <p>Sources: <a href="https://www.st.com/resource/en/application_note/an5879-introduction-to-i3c-for-stm32h5-series-mcu-stmicroelectronics.pdf" target="_blank" rel="noopener">ST AN5879 Rev 7</a> (clock rates and spike filter p. 3, T bit p. 4, comparison with I2C p. 6, pull-up in the two modes p. 8, bus capacitance p. 10, address assignment pp. 13 and 14, commands pp. 16 and 17, messages p. 17, interrupts and I2C chips p. 18, clock times p. 26, parts of the 48-bit number p. 33) and <a href="https://www.nxp.com/docs/en/application-note/AN13952.pdf" target="_blank" rel="noopener">NXP AN13952 Rev. 1</a> (modes of the two headers p. 3, ninth bit p. 4, interrupts p. 5, short clock pulses p. 7, STOP p. 13).</p>
+        <p>More sources: <a href="https://www.mipi.org/resources/i3c-frequently-asked-questions" target="_blank" rel="noopener">MIPI's questions and answers on I3C</a> (who drives SCL, first header, end of a read, chips with equal numbers, I2C chips without the filter), <a href="https://onlinedocs.microchip.com/oxy/GUID-20DC4AC0-78C3-43D4-B405-15D8B752B254-en-US-5/GUID-079D8CDB-0AEC-4AB8-B7DC-FB1DE0D763E7.html" target="_blank" rel="noopener">Microchip on the address assignment of the PIC18-Q20</a> (modes), <a href="https://ww1.microchip.com/downloads/aemDocuments/documents/MCU08/ApplicationNotes/ApplicationNotes/TB3340-Using-I3C_TargetModule-8-bit-PIC-MCU-DS90003340.pdf" target="_blank" rel="noopener">Microchip TB3340</a> (end of a read pp. 9 and 11, reaction to a wrong parity p. 13) and <a href="https://www.nxp.com/docs/en/user-guide/UM10204.pdf" target="_blank" rel="noopener">NXP UM10204 Rev. 7.0</a> (clock stretching p. 12, reserved addresses p. 16).</p>
+    </div>
+</div>
+
+<script>
+(function(){
+    const A = GridArt, K = A.INK, range = n => Array.from({ length: n }, (_, i) => i);
+    const name = (y, s) => A.text(40, y, s, { size: 11.5, anchor: 'end' });
+
+    // SDA rises through 1 kΩ into 50 pF.
+    const px = t => 58 + t * 3, py = v => 134 - v * 108, tau = 50, part = t => 1 - Math.exp(-t / tau);
+    const slow = A.svg(320, 178, 'SDA rises in a curve after the last chip lets go. After 40 ns it has reached 55% of the supply voltage, and after 80 ns 80%',
+        [0, 0.5, 1].map(v => A.line(58, py(v), 298, py(v), { color: K.faint, width: 1 }) + A.text(52, py(v) + 4, 100 * v + '%', { size: 11, anchor: 'end', color: K.soft })),
+        [0, 20, 40, 60, 80].map(t => A.line(px(t), 134, px(t), 139, { color: K.soft, width: 1 }) + A.text(px(t), 152, t, { size: 11, color: K.soft })),
+        A.text(178, 171, 'time in ns after the last chip lets go', { size: 11 }), A.text(58, 15, 'SDA in % of the supply voltage', { size: 11, anchor: 'start' }),
+        A.path(range(41).map(i => `${i ? 'L' : 'M'} ${px(2 * i)} ${py(part(2 * i)).toFixed(2)}`).join(' '), { color: K.wire, width: 2.4 }),
+        A.line(px(40), py(part(40)), px(40), 134, { color: K.warn, width: 1.4, dash: '4 3' }), A.circle(px(40), py(part(40)), 3.6, { fill: K.warn }), A.text(px(40) + 9, py(part(40)) + 17, '55% after 40 ns', { size: 11.5, anchor: 'start', color: K.warn }));
+    A.panels('i3c-slow', [{ title: 'The resistor is slow', text: 'Calculated for 1 kΩ and 50 pF.', svg: slow }], { min: 300 });
+
+    // One bit in open drain and the push-pull bits that fit into the same time, to scale.
+    const s = 256 / 384, x = t => 50 + t * s;
+    const box = (list, y) => A.path(list.map(([t, v], i) => `${i ? 'L' : 'M'} ${x(t).toFixed(1)} ${v ? y : y + 22}`).join(' '), { color: K.wire, width: 2.2 });
+    const square = list => list.flatMap(([a, b, v]) => [[a, v], [b, v]]);
+    const rise = (from, to, y) => range(41).map(i => from + (to - from) * i / 40).map((t, i) => `${i ? 'L' : 'M'} ${x(t).toFixed(1)} ${(y + 22 - 22 * part(t - from)).toFixed(2)}`).join(' ');
+    const fast = [1, 0, 1, 1];
+    const modes = A.svg(320, 252, 'Drawn to scale. In open drain, SCL is low for 344 ns and high for 40 ns while SDA rises in a curve. In push-pull, SCL is low for 40 ns and high for 40 ns, so more than four bits fit into the same time',
+        A.text(50, 16, 'open drain, one bit', { size: 12, anchor: 'start', bold: true }), name(46, 'SCL'), box(square([[0, 344, 0], [344, 384, 1]]), 30), name(84, 'SDA'), A.path(rise(0, 384, 68), { color: K.wire, width: 2.2 }),
+        A.text(x(172), 45, '344 ns', { size: 11 }), A.text(x(364), 25, '40 ns', { size: 11 }),
+        A.text(50, 124, 'push-pull, the same time', { size: 12, anchor: 'start', bold: true }), name(158, 'SCL'), box(square(range(5).flatMap(i => i < 4 ? [[80 * i, 80 * i + 40, 0], [80 * i + 40, 80 * i + 80, 1]] : [[320, 360, 0], [360, 384, 1]])), 142), name(196, 'SDA'), box(square([...fast.map((v, i) => [80 * i, 80 * i + 80, v]), [320, 384, 0]]), 180),
+        fast.map((v, i) => A.text(x(80 * i + 60), 218, v, { size: 11.5 })), A.line(x(80), 232, x(160), 232, { color: K.steel, width: 1.4, arrow: 'both' }), A.text(x(120), 247, '80 ns', { size: 11 }));
+    A.panels('i3c-modes', [{ title: 'The same 384 ns in both modes', text: 'Drawn to scale for the clock times that ST uses as an example. One bit in open drain takes 344 + 40 = 384 ns, and one in push-pull takes 40 + 40 = 80 ns.', svg: modes }], { min: 300 });
+
+    BusPlayer.mount('i3c-player', { protocol: 'i3c', controls: ['data', 'flip', 'count', 'known', 'other', 'give'], presets: ['Write one byte', 'Read two bytes', 'Give out an address', 'A flipped bit', 'A target without its address'] });
+
+    // The order of an in-band interrupt. Each picture adds one part.
+    const bar = (a, b, y, words, color) => A.rect(a, y, b - a, 22, { fill: K.fill, color, width: 1.4, r: 0 }) + A.text((a + b) / 2, y + 15, words, { size: 11, plain: true });
+    const order = n => {
+        const out = [name(47, 'SCL'), name(97, 'SDA')];
+        out.push(A.line(50, 32, n ? 128 : 92, 32, { color: K.wire, width: 2.2 }), A.line(50, 82, 92, 82, { color: K.steel, width: 1.4 }));
+        const later = [[92, 92], [128, 128], [176, 128], [218, 218]][n];
+        if (later) out.push(later.map((from, i) => A.line(from + 4, 43 + 50 * i, 312, 43 + 50 * i, { color: K.faint, width: 1.2, dash: '3 4' })), A.text(312, 72, 'dashed: still to come', { size: 11, anchor: 'end', color: K.soft }));
+        if (n >= 1) out.push(A.path('M 92 82 L 92 104 L 128 104', { color: K.violet, width: 2.4 }), A.text(94, 124, 'target pulls low', { size: 11, color: K.violet }));
+        if (n >= 2) out.push(bar(128, n === 2 ? 176 : n === 3 ? 218 : 312, 32, 'clock', K.wire));
+        if (n >= 3) out.push(bar(128, 218, 82, 'its address', K.violet));
+        if (n >= 4) out.push(bar(218, 256, 82, 'ACK', K.wire), bar(256, 312, 82, 'data', K.violet));
+        return A.svg(320, 134, ['Both wires are high', 'The target pulls SDA low', 'The controller starts the clock', 'The target sends its address', 'The controller answers, and data may follow'][n], out);
+    };
+    A.steps('i3c-interrupt', [
+        { title: 'The bus is idle.', text: 'SCL and SDA are both high.', svg: order(0) },
+        { title: 'The target pulls SDA low.', text: 'The clock stands still. The falling edge tells the controller that a target has a request.', svg: order(1) },
+        { title: 'The controller starts the clock.', text: 'Only the controller can do this.', svg: order(2) },
+        { title: 'The target sends its own address.', text: 'Now the controller can tell which chip has asked.', svg: order(3) },
+        { title: 'The controller answers.', text: 'After an ACK the target may send data, such as the reason for its request. The controller can also refuse with a NACK.', svg: order(4) }
+    ]);
+
+    // Two faults on the wires. The left one is a sketch, the right one is calculated for 10 kΩ and 50 pF.
+    const pulses = [[50, 0], [66, 0], [66, 1], [82, 1], [82, 0], [98, 0], [98, 1], [114, 1], [114, 0], [130, 0]], clash = A.svg(320, 118, 'SCL shows two clean pulses. Then its high level reaches only a value between low and high',
+        name(56, 'SCL'), A.path(pulses.map(([a, v], i) => `${i ? 'L' : 'M'} ${a} ${v ? 34 : 70}`).join(' ') + ' L 130 54 L 146 54 L 146 70 L 162 70 L 162 54 L 178 54 L 178 70 L 194 70 L 194 54 L 210 54 L 210 70 L 226 70', { color: K.wire, width: 2.2 }),
+        A.line(50, 34, 300, 34, { color: K.faint, width: 1, dash: '3 4' }), A.line(226, 70, 300, 70, { color: K.faint, width: 1, dash: '3 4' }), A.text(304, 26, 'high', { size: 11, anchor: 'end', color: K.soft }), A.text(304, 86, 'low', { size: 11, anchor: 'end', color: K.soft }), A.text(170, 106, 'two outputs fight here', { size: 11, color: K.warn }));
+    const q = 250 / 1152, qx = t => 50 + t * q, weak = t => 1 - Math.exp(-t / 500);
+    const lazy = A.svg(320, 150, 'SCL shows three clock pulses. SDA rises so slowly that it has reached only half of the supply voltage at the first one',
+        name(40, 'SCL'), A.path(range(3).flatMap(i => [[384 * i, 0], [384 * i + 344, 0], [384 * i + 344, 1], [384 * i + 384, 1]]).concat([[1152, 0]]).map(([t, v], i) => `${i ? 'L' : 'M'} ${qx(t).toFixed(1)} ${v ? 24 : 46}`).join(' '), { color: K.wire, width: 2.2 }),
+        name(98, 'SDA'), A.line(50, 72, 300, 72, { color: K.faint, width: 1, dash: '3 4' }), A.path(range(61).map(i => 1152 * i / 60).map((t, i) => `${i ? 'L' : 'M'} ${qx(t).toFixed(1)} ${(112 - 40 * weak(t)).toFixed(2)}`).join(' '), { color: K.wire, width: 2.2 }),
+        A.circle(qx(344), 112 - 40 * weak(344), 3.6, { fill: K.warn }), A.text(qx(344) + 8, 112 - 40 * weak(344) + 18, '50% at the first pulse', { size: 11, anchor: 'start', color: K.warn }), A.text(175, 140, 'three clocks of 384 ns', { size: 11, color: K.soft }));
+    A.panels('i3c-faults', [
+        { title: 'A chip stretches the clock', text: 'An old I2C chip pulls SCL low while the controller drives it high. The level ends up between high and low. This drawing is a sketch.', svg: clash },
+        { title: 'The resistor is too large', text: 'With 10 kΩ and 50 pF, the first 1 of the header is not clearly high when SCL rises. The dashed line is the supply voltage. Calculated for a clock of 384 ns.', svg: lazy }
+    ], { min: 290, cols: 2 });
+
+    const recording = BusPlayer.capture('i3c', { kind: 'read', address: 0x2D, bytes: [0x1C, 0x96] }, { tick: 0.25, unit: 'µs', every: 2, minor: 1 });
+    A.panels('i3c-capture', recording.map((svg, i) => ({ title: ['0 µs to 11 µs', '11 µs to 20 µs', '20 µs to 29 µs', '29 µs to 39 µs'][i], svg })), { min: 290, cols: 2 });
+
+    new ExerciseWidget('study-20-21-p1', {
+        id: 'study-20-21-p1',
+        question: 'A target sends 64 data bytes in push-pull. The clock runs at 12.5 MHz. How many microseconds do these bytes take, including the T bit after each of them?',
+        expected: 46.08, tolerance: 0.02, unit: 'µs',
+        hint: 'How many bits does one byte need on the wire? One bit lasts 80 ns.',
+        solution: 'Each byte takes 8 + 1 = 9 bits. 64 × 9 = 576 bits. One bit lasts 80 ns = 0.08 µs, and 576 × 0.08 µs = 46.08 µs. If you got 40.96 µs, the T bits are missing.'
+    });
+    new ExerciseWidget('study-20-21-p2', {
+        id: 'study-20-21-p2',
+        question: 'During the address assignment, the controller gives out the address 0x2B. The seven address bits and PAR together make eight bits on the wire. Which byte is this? Give it as a decimal number.',
+        expected: 87, tolerance: 0.005, unit: '',
+        hint: 'Write 0x2B with seven bits and count the ones. PAR comes last and makes their number odd.',
+        solution: '0x2B is 010&nbsp;1011 in seven bits. It has four ones, so PAR is 1. On the wire this gives 0101&nbsp;0111, or 0x57 = 5 × 16 + 7 = 87. If you got 86, you used even parity.'
+    });
+    new ExerciseWidget('study-20-21-p3', {
+        id: 'study-20-21-p3',
+        question: 'The controller writes 4 data bytes in a message like the first one in the player. A bit in open drain takes 384 ns, and a bit in push-pull takes 80 ns. How many microseconds do all the bits take? Leave out START, the second START and STOP.',
+        expected: 7.36, tolerance: 0.015, unit: 'µs',
+        hint: 'Count the bits of each mode with the table "The parts of the message". Both ACK bits are in open drain.',
+        solution: 'Open drain: 8 bits of the header 0x7E and two ACK bits make 10 bits, and 10 × 384 = 3840 ns. Push-pull: 8 bits of the address byte and 4 × 9 = 36 bits of data make 44 bits, and 44 × 80 = 3520 ns. Together this is 3840 + 3520 = 7360 ns = 7.36 µs. The 10 slow bits take more time than the 44 fast ones.'
+    });
+    new ExerciseWidget('study-20-21-d1', {
+        id: 'study-20-21-d1',
+        question: 'Which dynamic address does the controller call in the recording? Give it as a decimal number.',
+        expected: 45, tolerance: 0.01, unit: '',
+        hint: 'The first header is 0x7E and calls all targets. The address comes after the second START. It has seven bits.',
+        solution: 'After the second START, the bits are 0101&nbsp;1011. The first seven are 010&nbsp;1101, or 0x2D = 2 × 16 + 13 = 45. The eighth bit is 1 and means read. With all eight bits you would get 91.'
+    });
+    new ExerciseWidget('study-20-21-d2', {
+        id: 'study-20-21-d2',
+        question: 'What is the last data byte that the target sends? Give it as a decimal number.',
+        expected: 150, tolerance: 0.002, unit: '',
+        hint: 'Read nine bits at a time. The T bit after the last byte is 0.',
+        solution: 'The first byte is 0001&nbsp;1100 with T = 1, so another one follows. The second byte is 1001&nbsp;0110 with T = 0, which marks the end. It is 0x96 = 9 × 16 + 6 = 150.'
+    });
+})();
+</script>

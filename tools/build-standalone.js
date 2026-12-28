@@ -65,10 +65,14 @@ fs.readdirSync(ldir).sort().forEach(m => {
             const encoded=Buffer.from(read(file),'utf8').toString('base64');
             return 'href="data:text/plain;base64,'+encoded+'" download="'+path.basename(file)+'"';
         });
-        body = body.replace(/\b(src|href)="(assets\/figures\/(?:pdn|protocol|grid|board)\/[a-z0-9-]+\.(svg|jpg))"/g, (_, attr, file, ext) =>
-            attr + '="data:image/'+(ext==='svg'?'svg+xml':'jpeg')+';base64,' + fs.readFileSync(path.join(ROOT,file)).toString('base64') + '"');
+        // A path stands in src="…", in href="…" or as a text of its own in a script, such as image: '…' for GridArt.parts.
+        body = body.replace(/(["'])(assets\/figures\/(?:[a-z0-9-]+\/)+[a-z0-9-]+\.(svg|jpg))\1/g, (_, quote, file, ext) =>
+            quote + 'data:image/'+(ext==='svg'?'svg+xml':'jpeg')+';base64,' + fs.readFileSync(path.join(ROOT,file)).toString('base64') + quote);
         body = body.replace(/href="(docs\/data\/(?:pdn|protocol)\/[a-z0-9-]+\.(?:csv|json|txt))"(?: download(?:="[^"]*")?)?/g, (_, file) =>
             'href="data:text/plain;base64,' + Buffer.from(read(file),'utf8').toString('base64') + '" download="'+path.basename(file)+'"');
+        // A path that a script puts together from pieces cannot be replaced, and its picture would be missing without a message.
+        const left = body.match(/assets\/figures\/[^"'`\s<]*/);
+        if (left) throw new Error(m + '/' + f + ' still points to a file outside: ' + left[0] + '. Write the whole path of a picture in one piece.');
         lessons[m + '/' + f.replace(/\.html$/, '')] = body;
         lessonBytes += Buffer.byteLength(body);
     });

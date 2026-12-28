@@ -19,6 +19,7 @@
 //   node tools/test-grid-figures.js 16 19      some lessons
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const { createLessonContext, extractScripts } = require('./validate-schematics');
+const { creditFaults } = require('./test-part-pictures');
 const DIR = path.join(path.dirname(__dirname), 'lessons', 'module-27');
 const SYMBOLS = fs.readFileSync(path.join(path.dirname(__dirname), 'assets', 'component-models.js'), 'utf8');
 const PHONE = 330, MIN_PHONE_TEXT = 9;
@@ -173,12 +174,19 @@ function drawings(file) {
     new vm.Script(SYMBOLS).runInContext(context);          // the shared harness leaves the circuit symbols out
     const keep = s => { if (!seen.has(s)) seen.set(s, setting); return s; };
     if (context.GridArt) {
-        const { svg, steps, panels } = context.GridArt;
+        const { svg, steps, panels, parts, partsSvg } = context.GridArt;
         context.GridArt.svg = (...a) => keep(svg(...a));
         // Circuits from ComponentModels.diagram() shown in a panel or a step are measured as well.
         const circuit = s => { if (/class="circuit-diagram"/.test(s || '')) keep(s); };
         context.GridArt.steps = (host, list, o) => { list.forEach((s, i) => { said.push(s.title, s.text); circuit(s.svg); if (!s.title || !s.svg) bad.push(`step ${i + 1} has no title or picture`); }); return steps(host, list, o); };
         context.GridArt.panels = (host, list, o) => { list.forEach(p => { said.push(p.title, p.text); circuit(p.svg); if (!p.svg) bad.push(`panel "${p.title}" has no picture`); }); return panels(host, list, o); };
+        // A photo with numbered parts: untouched, with each part chosen and at each step of the walk.
+        context.GridArt.parts = (host, spec) => {
+            keep(partsSvg(spec));
+            spec.parts.forEach((p, i) => { said.push(p.name, p.does, p.spot, p.fails); keep(partsSvg(spec, { picked: i + 1 })); });
+            (spec.path || []).forEach((k, i) => keep(partsSvg(spec, { picked: k, steps: i + 1 })));
+            return parts(host, spec);
+        };
     }
     const controls = [];
     for (const m of html.matchAll(/<input\b[^>]*type="range"[^>]*>/g)) controls.push([attr(m[0], 'id'), attr(m[0], 'value'), [attr(m[0], 'min'), attr(m[0], 'max')]]);
@@ -222,8 +230,9 @@ if (require.main === module) {
                 if (!/^assets\/figures\/grid\/[a-z0-9-]+\.jpg$/.test(src)) add('is not a file in assets/figures/grid');   // the offline build packs only those
                 else if (!fs.existsSync(file)) add('is missing');
                 else if (fs.statSync(file).size > 250 * 1024) add(`is ${Math.round(fs.statSync(file).size / 1024)} KB, over 250`);
-                if (labels(svg).length < 3) add('names fewer than three of its parts');
-                if (!/AI-made illustration/.test(fs.readFileSync(path.join(DIR, `lesson-${id}.html`), 'utf8'))) add('is not marked as an AI-made illustration');
+                // The numbers of GridArt.parts() stand for the names in its list, which tools/test-part-pictures.js checks. Loose numbers name nothing.
+                if (labels(svg).filter(t => svg.includes('data-marker="') || !/^\d+$/.test(t.s)).length < 3) add('names fewer than three of its parts');
+                creditFaults(path.basename(src), fs.readFileSync(path.join(DIR, `lesson-${id}.html`), 'utf8')).forEach(add);
             }
         }
         if (wanted.length) console.log(`27-${id}: ${result.seen.size} figures`);
@@ -235,7 +244,9 @@ if (require.main === module) {
         if (textScale({ width, clientWidth }) !== want) { wrong++; console.error(`chart text scale at ${width} shown ${clientWidth}: ${textScale({ width, clientWidth })}, not ${want}`); }
     for (const [file, what] of [['index.html', /assets\/grid-art\.js\?v=/], ['tools/build-standalone.js', /'assets\/grid-art\.js'/], ['tools/validate-schematics.js', /'grid-art\.js'/]])
         if (!what.test(fs.readFileSync(path.join(path.dirname(__dirname), file), 'utf8'))) { wrong++; console.error(`${file} does not load assets/grid-art.js`); }
-    if (pictures && !/pdn\|protocol\|grid/.test(fs.readFileSync(path.join(__dirname, 'build-standalone.js'), 'utf8'))) { wrong++; console.error('tools/build-standalone.js does not pack assets/figures/grid'); }
+    const builder = fs.readFileSync(path.join(__dirname, 'build-standalone.js'), 'utf8'), packer = builder.match(/body\.replace\(\/(.*figures.*)\/g, \(_, quote, file, ext\)/);
+    const packs = text => packer && new RegExp(packer[1]).test(text);
+    if (!packs('"assets/figures/grid/a-b.jpg"') || !packs("'assets/figures/link-power/a.svg'") || packs("'assets/figures/grid/' + name") || !builder.includes('still points to a file outside')) { wrong++; console.error('tools/build-standalone.js does not pack every folder below assets/figures, or does not stop at a path that is left over'); }
     if (wrong) { console.error(`FAIL - ${wrong} faults in ${figures} figures.`); process.exit(1); }
     if (!figures) { console.error('FAIL - no figures found.'); process.exit(1); }
     console.log(`PASS - ${figures} grid figures: labels inside, apart, clear of lines and readable on a phone.`);

@@ -1,5 +1,5 @@
 'use strict';
-// Lessons 20-14 to 20-20: the map of the serial buses, UART, SPI, I2C, SWD, JTAG and CAN.
+// Lessons 20-14 to 20-22: the map of the serial buses, UART, SPI, I2C, SWD, JTAG, CAN, I3C and SPMI.
 // 1. The recordings are read back from the drawn lines, as a student does it, and have to give the answers of the page.
 // 2. Every practice answer against a formula written here. A neighbor of a decoded number is refused.
 // 3. The two outputs on one wire at every setting, against a resistor network.
@@ -26,7 +26,7 @@ function open(html) {
 
 /* Levels of each wire, taken from the height of the horizontal lines, and the time of one sample from the numbers below. */
 function recording(html, names) {
-    const wires = Object.fromEntries(names.map(n => [n, []]));
+    const wires = Object.fromEntries(names.map(n => [n, []])), spans = [];
     let step = null;
     for (const [svg] of html.matchAll(/<svg[\s\S]*?<\/svg>/g)) {
         const lines = [...svg.matchAll(/<line x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)" y2="([\d.]+)"[^>]*stroke-width="1\.8"/g)].map(m => m.slice(1, 5).map(Number)).filter(l => l[1] === l[3]);
@@ -46,8 +46,9 @@ function recording(html, names) {
         const [a, b] = [marks[0], marks[marks.length - 1]], here = (b[1] - a[1]) / (b[0] - a[0]) / FINE;
         if (step !== null) near(here, step, 'time scale of the parts', 1e-3);
         step = here;
+        spans.push([LEFT, stop].map(x => a[1] + (x - a[0]) * here * FINE));
     }
-    return { wires, step };
+    return { wires, step, spans };
 }
 const pulse = wire => { let best = Infinity, last = null; for (let i = 1; i < wire.length; i++) if (wire[i] !== wire[i - 1]) { if (last !== null) best = Math.min(best, i - last); last = i; } return best; };
 const signed = (hi, lo) => { const n = hi * 16 + (lo >> 4); return (n >= 2048 ? n - 4096 : n) / 16; };
@@ -138,6 +139,102 @@ const TEXTS = {
 };
 DECODED.push('study-20-18-p1', 'study-20-18-p2', 'study-20-18-d1', 'study-20-18-d2', 'study-20-19-p1', 'study-20-19-p2', 'study-20-19-p3', 'study-20-19-d1', 'study-20-19-d2');
 
+/* The titles over a recording give the time span of each part, such as "11 µs to 20 µs" or "Clocks 16 to 25". */
+const titled = (html, spans, name) => {
+    const said = [...html.matchAll(/>(?:Clocks )?(\d+)(?: µs)? to (\d+)(?: µs)?</g)].map(m => [Number(m[1]), Number(m[2])]);
+    assert.equal(said.length, spans.length, name + ': the parts of the recording have no time span');
+    said.forEach((s, i) => s.forEach((v, k) => assert(Math.abs(v - spans[i][k]) < 0.05, `${name}: the time span of part ${i + 1} is ${spans[i].map(t => t.toFixed(2)).join(' to ')}, and the title says ${s.join(' to ')}`)));
+};
+/* Odd parity over a string of binary digits. */
+const oddBit = s => ([...s].filter(c => c === '1').length + 1) % 2, bin = (v, n) => v.toString(2).padStart(n, '0'), nbsp = s => s.replace(/(.{4})(?=.)/g, '$1&nbsp;');
+Object.assign(answers, {
+    21: page => {
+        const { wires, step, spans } = recording(page.host('i3c-capture').innerHTML, ['SCL', 'SDA']), { parts, stray, stopped } = decode.i3c(wires);
+        assert.deepEqual([parts.length, stray.length, stopped], [2, 0, true], '20-21: the recording is not one clean message');
+        const [call, m] = parts;
+        assert.deepEqual([call.address, call.read, call.acked, call.bytes.length, m.read, m.acked, m.ninth], [0x7E, false, true, 0, true, true, [1, 0]], '20-21: not a header and a reading of two bytes');
+        // The text says 1 MHz: the nine rising edges of SCL in the first header are eight clocks apart.
+        const up = wires.SCL.map((v, i) => i && v && !wires.SCL[i - 1] ? i : 0).filter(Boolean);
+        near((up[8] - up[0]) / 8 * step, 1, '20-21: the clock of the recording', 5e-3);
+        titled(page.host('i3c-capture').innerHTML, spans, '20-21');
+        const clock = 1000 / 12.5, slow = 8 + 1 + 1, quick = 8 + 4 * (8 + 1);
+        return { 'study-20-21-p1': 64 * (8 + 1) * clock / 1000, 'study-20-21-p2': parseInt(bin(0x2B, 7) + oddBit(bin(0x2B, 7)), 2), 'study-20-21-p3': (slow * (344 + 40) + quick * clock) / 1000, 'study-20-21-d1': m.address, 'study-20-21-d2': m.bytes[1] };
+    },
+    22: page => {
+        const { wires, step, spans } = recording(page.host('spmi-capture').innerHTML, ['SCLK', 'SDATA']), { messages } = decode.spmi(wires);
+        titled(page.host('spmi-capture').innerHTML, spans, '20-22');
+        assert.equal(messages.length, 1, '20-22: the recording is not one message');
+        const [m] = messages, clocks = n => (4 + 8 + 1) + (8 + 1) + n * (8 + 1) + 3;
+        assert.deepEqual([m.kind, m.data.length, m.parity, m.answer, m.clocks], ['extended write', 1, [true, true, true], 1, clocks(1)], '20-22: not a clean write of one byte');
+        assert.equal(m.register, 44, '20-22: the register number in the solution');
+        // The numbers of the marks that the page names: the first bit and the data byte begin where SCLK rises for the 1st and the 23rd time.
+        const up = wires.SCLK.map((v, i) => i && v && !wires.SCLK[i - 1] ? i * step : -1).filter(t => t >= 0), first = Number((/the first bit begins at mark (\d+)/.exec(lesson(22)) || [])[1]), data = Number((/so this is mark (\d+)/.exec(page.tasks['study-20-22-d2'].solution) || [])[1]);
+        assert(Math.abs(first - up[0]) < 0.05 && Math.abs(data - up[13 + 9]) < 0.05, `20-22: the marks of the recording, ${first} and ${data} on the page, ${up[0].toFixed(2)} and ${up[22].toFixed(2)} in the drawing`);
+        // Three tries and three times "no". The figure for a group is turned around, so a digit would be wrong for one of the two cases.
+        const tries = [...page.host('spmi-faults').innerHTML.matchAll(/<svg[\s\S]*?<\/svg>/g)][0][0], words = [...tries.matchAll(/<text[^>]*>([^<]+)</g)].map(w => w[1]);
+        assert.deepEqual([words.filter(w => /^try \d$/.test(w)), words.filter(w => w === 'no').length, words.filter(w => /^[01]$/.test(w)).length], [['try 1', 'try 2', 'try 3'], 3, 0], '20-22: the answers in the drawing of the repeated message');
+        return { 'study-20-22-p1': clocks(4), 'study-20-22-p2': 0x40 + 0x0D, 'study-20-22-p3': 16 * clocks(1) - clocks(16), 'study-20-22-d1': m.target, 'study-20-22-d2': m.data[0] };
+    }
+});
+Object.assign(TEXTS, {
+    21: html => {
+        const says = (words, why) => assert(html.includes(words), '20-21: ' + why);
+        // The curve of the resistor and the drawing to scale.
+        const reached = t => Math.round(100 * (1 - Math.exp(-t / (1000 * 50e-12 * 1e9))));
+        says(reached(40) + '% after 40 ns', 'the resistor reaches ' + reached(40) + '% after 40 ns'); says('and after 80 ns ' + reached(80) + '%', 'the resistor after 80 ns');
+        says(Math.round(100 * (1 - Math.exp(-344 / (10e3 * 50e-12 * 1e9)))) + '% at the first pulse', 'the fault with 10 kΩ');
+        for (const [byte, name] of [[0x0F, 'The byte 0x0F has four ones'], [0xF2, 'The byte 0xF2 is ' + nbsp(bin(0xF2, 8)) + ' and has five ones']]) says(name + ', so its T bit is ' + oddBit(bin(byte, 8)) + '.', 'the parity of ' + byte);
+        const [a, b] = [0x12, 0x15].map(v => bin(v, 8)), k = [...a].findIndex((c, i) => c !== b[i]);
+        says('0x12 is ' + nbsp(a) + ' and 0x15 is ' + nbsp(b) + '.', 'the two numbers'); assert.equal(k, 5); assert.equal(7 - k, 2); assert(a < b);
+        says('The first five bits are equal. At the sixth bit, which is bit 2, target A sends a 0 and target B sends a 1.', 'the bit that decides');
+        const seven = bin(9, 7); says('For 0x09 the seven bits are ' + seven.slice(0, 3) + '&nbsp;' + seven.slice(3) + '. They contain two ones, so PAR is ' + oddBit(seven) + '.', 'the parity of the address');
+        says('64 bits that describe it', 'the length of the description'); assert.equal(48 + 8 + 8, 64);
+        says('the wire has reached ' + Math.round(100 * (1 - Math.exp(-1))) + '% of the supply voltage', 'the meaning of the time constant');
+        // The three bytes of the first message, and the address that every target wins against.
+        const hex = v => '0x' + v.toString(16).toUpperCase().padStart(2, '0');
+        says(`<li>${hex(0x7E * 2)} is the first <strong>header</strong>`, 'the byte of the first header'); says(`<li>${hex(0x09 * 2)} is the second header`, 'the byte of the second header');
+        says('The number 0x7E is ' + bin(0x7E, 7).slice(0, 3) + '&nbsp;' + bin(0x7E, 7).slice(3) + ', so every target address has an earlier 0', 'the bits of 0x7E');
+        for (let v = 8; v < 0x7E; v++) assert(bin(v, 7) < bin(0x7E, 7), '20-21: 0x7E wins against ' + v);
+        // Facts that a reviewer had to add: MIPI's questions and answers on I3C, AN5879 pp. 13, 18 and 34, TB3340 pp. 9 and 11.
+        // MIPI, questions and answers on I3C: a target with a filter needs a slow header after each power-up, SETAASA is optional, and GETSTATUS reports a parity error.
+        says('A sensor that has one turns it on again at power-up', 'the filter after a power loss'); says('but not every chip supports it. Two chips with the same fixed address would still collide.', 'the limits of SETAASA'); says('One bit of the answer reports an error in an earlier message, such as a wrong parity bit.', 'what GETSTATUS shows');
+        says('This lesson covers SDR', 'the mode in which only the controller drives SCL'); says('The controller can also stop the target.', 'the end of a read by the controller'); says('The contest works only if all numbers differ.', 'two chips with equal numbers');
+        says('The controller can also refuse with a NACK.', 'an interrupt that is refused'); says('The first header after power-up is sent slowly.', 'the first header');
+        assert(!/disturb/i.test(html), '20-21: noise flips a bit, it does not disturb it');
+    },
+    22: html => {
+        const says = (words, why) => assert(html.includes(words), '20-22: ' + why);
+        // The table of the parts: every clock counts once, and the start has none.
+        const table = html.slice(html.indexOf('<h3>The parts of the message</h3>')), rows = [...table.slice(0, table.indexOf('</table>')).matchAll(/<tr><td>[^<]+<\/td><td>(\d)(?: \+ (\d))?<\/td>/g)].map(m => Number(m[1]) + Number(m[2] || 0));
+        assert.equal(rows.reduce((x, y) => x + y, 0), 34, '20-22: the table adds up to ' + rows);
+        // The codes against the list of the Linux kernel, include/linux/spmi.h.
+        const codes = [[0x00, 0x0F, 'Extended register write'], [0x10, 0x13, 'Reset, Sleep, Shutdown, Wakeup'], [0x20, 0x2F, 'Extended register read'], [0x30, 0x37, 'Extended register write long'], [0x38, 0x3F, 'Extended register read long'], [0x40, 0x5F, 'Register write'], [0x60, 0x7F, 'Register read'], [0x80, 0xFF, 'Register 0 write']];
+        const hex = v => '0x' + v.toString(16).toUpperCase().padStart(2, '0'), list = [...html.matchAll(/<tr><td>(0x[^<]+)<\/td><td>([^<]+)<\/td>/g)].map(m => m.slice(1, 3));
+        assert.deepEqual(list, codes.map(([a, b, name]) => [a === b ? hex(a) : hex(a) + ' to ' + hex(b), name]), '20-22: the table of the command codes');
+        says('starts with 010 and has the register number in its last five bits', 'the register write'); assert.equal(bin(0x40, 8).slice(0, 3), '010'); assert.equal(bin(0x5F, 8).slice(0, 3), '010');
+        says('1.8 × 400 / (400 + 4.7) = ' + (1.8 * 400 / 404.7).toFixed(2) + ' V', 'the divider');
+        says('So 4 + 8 + 8 + 8 = 28 bits', 'the bits in the CRC');
+        // x^8 + x^2 + x + 1 finds every pair of wrong bits in the 28 bits and the 8 bits of the CRC itself.
+        const rest = [...Array(36).keys()].map(k => { let r = 1; for (let i = 0; i < k; i++) r = r & 0x80 ? r * 2 % 256 ^ 0x07 : r * 2; return r; });
+        says('If two of these bits flip, the CRC no longer matches', 'the pairs of wrong bits'); assert.equal(new Set(rest).size, 36, '20-22: two wrong bits that the CRC misses');
+        // The drawing of the message with two bytes: its parts have 43 clocks, and the filled ones 28 bits.
+        const parts = Function('return ' + /parts = (\[\[4, 1[\s\S]*?\]\]);/.exec(html)[1])();
+        assert.deepEqual([parts.reduce((s, p) => s + p[0], 0), parts.reduce((s, p) => s + (p[1] === 1 ? p[0] : 0), 0), parts.filter(p => p[1] === 2).length], [43, 28, 4], '20-22: the drawing of the check byte');
+        // The answer of a group is turned around (patents US 11,360,916 B2 and US 12,164,460 B2), and it came with SPMI 2.0 (MIPI's overview, slides 4 and 5).
+        says('After a message to a group of chips, a 1 means that at least one of them has found an error.', 'the rule for groups'); says('Here the answer bit works the other way around.', 'the answer to the message of the TPS6594-Q1');
+        says('The answer bit came with version 2.0 of SPMI, and only some commands have it.', 'chips without an answer bit'); says('A chip that follows SPMI 1.0 never answers', 'a chip of version 1.0');
+        // MIPI's overview, slides 4 and 5, and Tektronix 48W-61436-0, p. 3.
+        says('The clock of the slow one runs at 32 kHz to 15 MHz, and the fast one goes up to 26 MHz. A 1 is 1.2 V or 1.8 V, and a wire may have up to 50 pF. Up to four controllers can share one bus.', 'speeds, levels, load and controllers');
+        // Only zeros are an even number of ones, so a read without an answer fails the test of the odd parity.
+        says('All bits of the data frame are 0, and so is the parity bit.', 'a read from a missing chip'); assert.notEqual(oddBit('00000000'), 0);
+        says('Some controllers keep driving a wire low between two messages.', 'the clock of an idle bus');
+        assert(!/disturb/i.test(html), '20-22: noise flips a bit, it does not disturb it');
+    }
+});
+DECODED.push('study-20-21-p2', 'study-20-21-d1', 'study-20-21-d2', 'study-20-22-p1', 'study-20-22-p2', 'study-20-22-p3', 'study-20-22-d1', 'study-20-22-d2');
+/* Every drawing of the two lessons, without a label that touches another one. */
+const DRAWN = { 21: ['i3c-slow', 'i3c-modes', 'i3c-interrupt', 'i3c-faults', 'i3c-capture'], 22: ['spmi-commands', 'spmi-crc', 'spmi-faults', 'spmi-capture'] };
+
 function check(n, html = lesson(n)) {
     const page = open(html), wanted = answers[n](page), count = { answers: 0, settings: 0, reasons: 0, links: 0, buttons: 0 };
     assert.deepEqual(Object.keys(page.tasks).sort(), Object.keys(wanted).sort(), `20-${n}: questions and checks do not match`);
@@ -156,9 +253,20 @@ function check(n, html = lesson(n)) {
         assert(mount, `20-${n}: a button for a player that does not exist: ${id}`);
         const spec = mount.slice(0, mount.indexOf(');'));
         if (preset) assert(spec.includes(`'${preset}'`), `20-${n}: no preset "${preset}" in ${id}`); else assert(/ data-settings/.test(tag) && /controls: \['/.test(spec), `20-${n}: a button that does nothing`);
+        // A button with a step leads to the bit that the text speaks of: one that noise has flipped, or a T bit.
+        const begin = (/data-step="(\d+)"/.exec(tag) || [])[1];
+        if (begin) {
+            const { BusPlayer } = require('../assets/bus-player.js'), kind = id.replace('-player', ''), at = BusPlayer.build(kind, Object.assign({}, BusPlayer.DEFAULTS[kind], BusPlayer.PRESETS[kind][preset])).steps[begin - 1];
+            assert(at && (/flipped/.test(preset) ? at.flipped : at.kind === 'more'), `20-${n}: "${preset}" does not begin at the right bit`);
+        }
         count.buttons++;
     }
     if (TEXTS[n]) TEXTS[n](html);
+    for (const id of DRAWN[n] || []) {
+        const { faults } = require('./test-grid-figures'), svgs = [...page.host(id).innerHTML.matchAll(/<svg[\s\S]*?<\/svg>/g)];
+        assert(svgs.length || id === 'i3c-interrupt', '20-' + n + ': nothing drawn in ' + id);
+        for (const [svg] of svgs) assert.deepEqual(faults(svg), [], '20-' + n + ': a label in ' + id);
+    }
     if (n === 20) {
         const picture = id => page.host(id).innerHTML, digits = svg => [...svg.matchAll(/<text x="([\d.]+)" y="([\d.]+)"[^>]*>([01])</g)].map(m => [Number(m[2]), Number(m[1]), m[3]]);
         const rows = svg => { const by = {}; digits(svg).sort((a, b) => a[0] - b[0] || a[1] - b[1]).forEach(([y, , d]) => { by[y] = (by[y] || '') + d; }); return Object.values(by); };
@@ -225,7 +333,7 @@ function check(n, html = lesson(n)) {
 }
 
 const total = { answers: 0, settings: 0, reasons: 0, links: 0, buttons: 0 };
-for (const n of [14, 15, 16, 17, 18, 19, 20]) for (const [k, v] of Object.entries(check(n))) total[k] += v;
+for (const n of [14, 15, 16, 17, 18, 19, 20, 21, 22]) for (const [k, v] of Object.entries(check(n))) total[k] += v;
 
 let refused = 0;
 const broken = (n, from, to, why) => { const html = lesson(n); assert.equal(html.split(from).length, 2, 'planted mistake not placed: ' + from); assert.throws(() => check(n, html.replace(from, () => to)), why, 'accepted: ' + to); refused++; };
@@ -262,4 +370,40 @@ broken(20, 'sent = [0, 0, 0, 0, 0, 1, 0, 1]', 'sent = [0, 0, 0, 0, 0, 0, 1, 1]',
 broken(20, "r === 1 && i > 8 ? '' : v", "r === 2 && i > 8 ? '' : v", /picture of the contest/);
 broken(20, 'it is 0x040C.', 'it is 0x040D.', /CRC of the first frame/);
 broken(20, 'never more than 24 stuff bits', 'never more than 19 stuff bits', /longest wait/);
-console.log(`PASS - lessons 20-14 to 20-20: ${total.answers} answers worked out again, seven recordings read from their drawings, ${total.settings} settings of two outputs, ${total.reasons} reasons, ${total.links} links, ${total.buttons} buttons that move a player. ${refused} planted mistakes refused.`);
+broken(21, 'address: 0x2D, bytes', 'address: 0x2C, bytes', /study-20-21-d1/);
+broken(21, 'bytes: [0x1C, 0x96]', 'bytes: [0x1C, 0x97]', /study-20-21-d2/);
+broken(21, 'tick: 0.25, unit', 'tick: 0.5, unit', /the clock of the recording/);
+broken(21, 'expected: 7.36, tolerance', 'expected: 7.06, tolerance', /study-20-21-p3/);
+broken(21, 'expected: 87, tolerance', 'expected: 86, tolerance', /study-20-21-p2/);
+broken(21, 'expected: 150, tolerance: 0.002', 'expected: 150, tolerance: 0.02', /accepts the number next/);
+broken(21, 'five ones, so its T bit is 0.', 'five ones, so its T bit is 1.', /the parity of 242/);
+broken(21, 'At the sixth bit, which is bit 2,', 'At the fifth bit, which is bit 3,', /the bit that decides/);
+broken(21, "'55% after 40 ns'", "'63% after 40 ns'", /the resistor reaches/);
+broken(21, 'data-preset="A target without its address"', 'data-preset="A lost target"', /no preset/);
+broken(21, 'two ones, so PAR is 1.', 'two ones, so PAR is 0.', /the parity of the address/);
+broken(21, "'11 µs to 20 µs'", "'11 µs to 19 µs'", /time span of part 2/);
+broken(21, '<li>0xFC is the first', '<li>0x7E is the first', /byte of the first header/);
+broken(21, 'The number 0x7E is 111&nbsp;1110', 'The number 0x7E is 111&nbsp;1101', /the bits of 0x7E/);
+broken(21, 'has reached 63% of', 'has reached 50% of', /the time constant/);
+broken(21, '<p>The contest works only if all numbers differ.', '<p>The contest always has a winner.', /two chips with equal numbers/);
+broken(22, 'sid: 0xA, own: 0xA, place', 'sid: 0xA, own: 0x3, place', /not a clean write/);
+broken(22, 'data: 0xB6 }', 'data: 0xB7 }', /study-20-22-d2/);
+broken(22, 'place: 0x2C', 'place: 0x2D', /the register number in the solution/);
+broken(22, 'expected: 61, tolerance', 'expected: 57, tolerance', /study-20-22-p1/);
+broken(22, 'expected: 77, tolerance: 0.005', 'expected: 77, tolerance: 0.02', /accepts the number next/);
+broken(22, 'expected: 375, tolerance', 'expected: 384, tolerance', /study-20-22-p3/);
+broken(22, '<tr><td>0x30 to 0x37</td>', '<tr><td>0x30 to 0x3F</td>', /the command codes/);
+broken(22, '<tr><td>Command</td><td>8</td>', '<tr><td>Command</td><td>9</td>', /the table adds up/);
+broken(22, "[1, 2], [3, 0, '']]", "[1, 1], [3, 0, '']]", /the drawing of the check byte/);
+broken(22, '(400 + 4.7) = 1.78 V', '(400 + 4.7) = 1.87 V', /the divider/);
+broken(22, 'data-preset="Two bytes at once"', 'data-preset="Two bytes"', /no preset/);
+broken(22, "'Clocks 16 to 25'", "'Clocks 17 to 25'", /time span of part 2/);
+broken(22, 'so this is mark 25', 'so this is mark 22', /the marks of the recording/);
+broken(22, 'A.text(x + 54, 47, \'no\'', 'A.text(x + 54, 47, \'0\'', /drawing of the repeated message/);
+broken(22, 'of chips, a 1 means that', 'of chips, a 0 means that', /the rule for groups/);
+broken(21, 'data-preset="A flipped bit" data-step="25"', 'data-preset="A flipped bit" data-step="24"', /begin at the right bit/);
+broken(21, 'data-step="29"', 'data-step="28"', /begin at the right bit/);
+broken(22, 'data-step="30"', 'data-step="31"', /begin at the right bit/);
+broken(22, 'goes up to 26 MHz', 'goes up to 25 MHz', /speeds, levels/);
+broken(22, '<p>The first four bits are the target address.', '<p>Look for disturbed bits. The first four bits are the target address.', /noise flips a bit/);
+console.log(`PASS - lessons 20-14 to 20-22: ${total.answers} answers worked out again, nine recordings read from their drawings, ${total.settings} settings of two outputs, ${total.reasons} reasons, ${total.links} links, ${total.buttons} buttons that move a player. ${refused} planted mistakes refused.`);

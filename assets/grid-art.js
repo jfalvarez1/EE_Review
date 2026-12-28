@@ -186,12 +186,29 @@
         el.innerHTML = `<div class="ga-panels" style="--ga-min:${o.min || 250}px;--ga-cols:${cols}">` + list.map(p =>
             `<figure class="ga-panel">${p.svg}<figcaption>${p.title ? `<strong>${p.title}</strong>` : ''}${p.text || ''}</figcaption></figure>`).join('') + '</div>';
     }
+    const make = (tag, cls, txt) => { const e = document.createElement(tag); e.className = cls; if (txt) e.textContent = txt; return e; };
+    /* Room in say for the longest of these texts at the present width, so that a longer text does not push the buttons down. */
+    function roomFor(frame, say, texts) {
+        if (typeof ResizeObserver === 'undefined') return;
+        let width = 0;
+        function settle() {
+            if (!say.clientWidth) return;
+            const probe = say.cloneNode(false);
+            probe.removeAttribute('aria-live');
+            probe.style.cssText = `position:absolute;visibility:hidden;min-height:0;width:${say.clientWidth}px`;
+            frame.appendChild(probe);
+            const tallest = Math.max(...texts().map(t => { probe.innerHTML = t; return probe.offsetHeight; }));
+            probe.remove();
+            say.style.minHeight = tallest + 'px';
+        }
+        new ResizeObserver(() => { if (say.clientWidth !== width) { width = say.clientWidth; settle(); } }).observe(frame);
+        root.document.fonts?.ready.then(settle);
+    }
     /* One picture that advances a step at a time.
        list: [{ title, text, svg }]. Returns a function that shows step i. */
     function steps(host, list, o = {}) {
         const el = hostOf(host);
         if (!el) return () => {};
-        const make = (tag, cls, txt) => { const e = document.createElement(tag); e.className = cls; if (txt) e.textContent = txt; return e; };
         const frame = make('div', 'ga-steps'), pic = make('div', 'ga-step-picture'), bar = make('div', 'ga-step-bar'), say = make('div', 'ga-step-text');
         const back = make('button', 'ga-step-button', 'Back'), next = make('button', 'ga-step-button ga-step-next', 'Next'), where = make('span', 'ga-step-count');
         back.type = next.type = 'button';
@@ -199,17 +216,6 @@
         say.setAttribute('aria-live', 'polite');
         let at = 0;
         const caption = s => `<strong>${s.title}</strong> ${s.text || ''}`;
-        // Room for the longest caption at this width, so that a longer caption does not push the button down.
-        function settle() {
-            if (!say.clientWidth) return;
-            const probe = say.cloneNode(false);
-            probe.removeAttribute('aria-live');
-            probe.style.cssText = `position:absolute;visibility:hidden;min-height:0;width:${say.clientWidth}px`;
-            frame.appendChild(probe);
-            const tallest = Math.max(...list.map(s => { probe.innerHTML = caption(s); return probe.offsetHeight; }));
-            probe.remove();
-            say.style.minHeight = tallest + 'px';
-        }
         function show(i) {
             at = Math.max(0, Math.min(list.length - 1, i));
             const s = list[at];
@@ -227,12 +233,106 @@
         el.innerHTML = '';
         el.appendChild(frame);
         show(0);
-        if (typeof ResizeObserver !== 'undefined') {
-            let width = 0;
-            new ResizeObserver(() => { if (say.clientWidth !== width) { width = say.clientWidth; settle(); } }).observe(frame);
-            root.document.fonts?.ready.then(settle);
-        }
+        roomFor(frame, say, () => list.map(caption));
         return show;
+    }
+
+    // ---------- A picture with numbered parts ----------
+    /* The markers, and the route as far as the reader has walked. picked is the number of the chosen part, 0 for none. */
+    function partMarks(spec, { picked = 0, steps = 0 } = {}) {
+        const walk = (spec.path || []).slice(0, steps), place = k => spec.parts[k - 1].at;
+        const toward = (p, q, d) => { const k = d / Math.hypot(q[0] - p[0], q[1] - p[1]); return p.map((v, i) => v + (q[i] - v) * k); };
+        // A leg begins and ends beside a marker, so that no line runs through a number.
+        const legs = walk.slice(1).map((to, i) => {
+            const run = [place(walk[i]), ...((spec.via || {})[to] || []), place(to)], end = run[run.length - 1], before = run[run.length - 2], tip = toward(end, before, 16), way = [end[0] - before[0], end[1] - before[1]];
+            const line = [toward(run[0], run[1], 13), ...run.slice(1, -1), toward(end, before, 21)];
+            return poly(line, { color: INK.bg, width: 7, mark: 'route' }) + head(...toward(end, before, 14), ...way, INK.bg, 16) + poly(line, { color: INK.warn, width: 3 }) + head(...tip, ...way, INK.warn, 11);
+        });
+        return legs.join('') + spec.parts.map(({ at: [x, y] }, i) => {
+            const on = i + 1 === picked;
+            return `<g data-marker="${i + 1}">` + circle(x, y, 18, { fill: 'transparent' }) + '<g class="ga-part-dot">' +
+                circle(x, y, 11, on ? { fill: INK.bg, color: INK.warn, width: 3 } : { fill: '#fff', color: INK.bg, width: 1.6 }) +
+                text(x, y + 5.4, i + 1, { size: 15, bold: true, plain: true, color: on ? '#fff' : INK.bg }) + '</g></g>';
+        }).join('');
+    }
+    const partsSvg = (spec, state) => svg(480, 320, spec.alt, `<image href="${esc(spec.image)}" width="480" height="320"/>`, `<g data-mark="parts">${partMarks(spec, state)}</g>`);
+
+    /* A photo or an AI picture of equipment with numbered markers, the list of its parts, an explanation of the chosen part, a walk and a quiz.
+       spec: { image, alt, credit, parts: [{ name, at: [x, y], does, spot, fails }], path, via, quiz }, plain values only.
+       A part's number is its place in the list, and the picture is 480 by 320 units. path: part numbers in the order
+       of the current. via: { 4: [[x, y]] }, bends on the way to part 4. credit: { kind: 'ai' } or { kind: 'photo', id },
+       which tools/test-part-pictures.js compares with the record of the picture. The lesson writes the credit under it. */
+    function parts(host, spec) {
+        const el = hostOf(host);
+        if (!el) return;
+        const list = spec.parts, walk = spec.path || [], capital = s => s[0].toUpperCase() + s.slice(1);
+        const frame = make('div', 'ga-parts'), pic = make('div', 'ga-part-picture'), say = make('div', 'ga-part-about'), bar = make('div', 'ga-step-bar ga-part-bar'), names = make('ol', 'ga-part-list');
+        const back = make('button', 'ga-step-button', 'Back'), where = make('span', 'ga-step-count'), next = make('button', 'ga-step-button ga-step-next', 'Next'), ask = make('button', 'ga-step-button ga-part-quiz');
+        const hint = make('p', 'ga-part-hint', 'Choose a number in the picture or a name in the list.');
+        const title = words => `<p class="ga-part-title">${esc(words)}</p>`;
+        const about = p => title(capital(p.name)) + '<dl>' + [['Purpose', p.does], ['What to look for', p.spot], ['What can go wrong', p.fails]].map(([what, words]) => `<dt>${what}</dt><dd>${esc(words)}</dd>`).join('') + '</dl>';
+        // The quiz asks for each part once, in a fixed order that does not follow the numbers.
+        const order = list.map((_, i) => i + 1).sort((a, b) => a * 5 % 13 - b * 5 % 13);
+        let picked = 0, step = 0, quiz = null;
+
+        pic.innerHTML = partsSvg(spec);
+        const marks = pic.querySelector('[data-mark="parts"]');   // the photo stays, only the marks are drawn again on it
+        const rows = list.map((p, i) => {
+            const item = make('li', ''), row = make('button', 'ga-part-row');
+            row.appendChild(make('span', 'ga-part-number', String(i + 1)));
+            row.appendChild(make('span', 'ga-part-name', capital(p.name)));
+            row.addEventListener('click', () => choose(i + 1));
+            item.appendChild(row);
+            names.appendChild(item);
+            return row;
+        });
+        function show(words) {
+            marks.innerHTML = partMarks(spec, { picked, steps: step });
+            say.innerHTML = words;
+            frame.className = quiz ? 'ga-parts is-quiz' : 'ga-parts';
+            rows.forEach((row, i) => row.setAttribute('aria-current', String(i + 1 === picked)));
+            where.textContent = quiz ? `Question ${quiz.at + 1} of ${list.length}` : (spec.walk || 'Follow the current') + '\n' + (step ? `Step ${step} of ${walk.length}` : `${walk.length} steps`);
+            back.hidden = !!quiz || !walk.length;
+            where.hidden = next.hidden = !quiz && !walk.length;
+            back.disabled = step < 2;
+            next.disabled = quiz ? !quiz.right : step === walk.length;
+            next.textContent = quiz || step ? 'Next' : 'Start';      // for a part outside the walk, the button begins it
+            ask.textContent = quiz ? 'End the quiz' : 'Quiz me';
+            hint.textContent = quiz ? 'Choose a number in the picture or in the list.' : 'Choose a number in the picture or a name in the list.';
+        }
+        function go(i) { step = i; picked = walk[i - 1]; show(about(list[picked - 1])); }
+        function question(answer) { show(title(`Find the ${list[order[quiz.at] - 1].name}.`) + (answer ? `<p>${esc(answer)}</p>` : '')); }
+        function choose(i) {
+            const p = list[i - 1];
+            if (!quiz) { step = i === walk[0] ? 1 : 0; picked = i; show(about(p)); return; }   // the first part of the walk is its first step
+            if (quiz.right) return;
+            picked = i;
+            if (i === order[quiz.at]) { quiz.right = true; quiz.first += !quiz.missed; question(`Right. ${p.does}`); }
+            else { quiz.missed = true; question(`You chose the ${p.name}. ${p.spot}`); }
+        }
+        function ahead() {
+            if (!quiz) { go(step + 1); return; }
+            picked = 0;
+            if (quiz.at + 1 < list.length) { quiz = { at: quiz.at + 1, first: quiz.first }; question(); return; }
+            const score = `You found ${quiz.first} of ${list.length} on the first try.`;
+            quiz = null;
+            show(title(score));
+        }
+        const start = () => choose(walk[0] || 1);
+        back.addEventListener('click', () => go(step - 1));
+        next.addEventListener('click', ahead);
+        ask.addEventListener('click', () => { quiz = quiz ? null : { at: 0, first: 0 }; step = picked = 0; if (quiz) question(); else start(); });
+        pic.addEventListener('click', e => { const m = e.target.closest('[data-marker]'); if (m) choose(Number(m.getAttribute('data-marker'))); });
+
+        [back, next, ask, ...rows].forEach(b => { b.type = 'button'; });
+        [bar, names].forEach(e => e.setAttribute('data-clear-navigation', ''));   // the round next-lesson button makes room for them
+        say.setAttribute('aria-live', 'polite');
+        [back, where, next, ...(spec.quiz ? [ask] : [])].forEach(e => bar.appendChild(e));
+        [pic, say, ...(walk.length || spec.quiz ? [bar] : []), hint, names].forEach(e => frame.appendChild(e));
+        el.innerHTML = '';
+        el.appendChild(frame);
+        start();
+        roomFor(frame, say, () => list.map(about));
     }
 
     /**
@@ -580,7 +680,7 @@
         profile, sequence,
         installSymbolGuide, symbolGuide, textScale, redraw, prediction, scopeRange, scope, switchScope,
         INK, text, head, line, path, poly, rect, circle, dim, box, ground, water, hang, insulator, strain,
-        truck, person, loco, boat, sailboat, mast, tower, phases, shields, earth, svg, panels, steps
+        truck, person, loco, boat, sailboat, mast, tower, phases, shields, earth, svg, panels, steps, parts, partsSvg
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     root.GridArt = api;

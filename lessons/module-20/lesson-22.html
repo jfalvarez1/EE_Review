@@ -1,0 +1,240 @@
+<div class="lesson-content" data-module="20" data-lesson="22">
+    <div class="card">
+        <h2>SPMI: how does a processor command its power chip?</h2>
+        <p>You press the power button on your phone, and the screen goes dark. The processor now needs less power, so one of its supply voltages can drop. The processor cannot change this voltage itself, because another chip makes it. Two wires join the two chips, and a message of 34 clock pulses is enough. What does it say?</p>
+        <p>The other chip is the power chip, or PMIC, short for power management integrated circuit. It makes the supply voltages of the whole device. The processor controls it through <strong>registers</strong>, numbered places of one byte each. Writing a new number to a register can change a voltage or switch a supply off.</p>
+        <p>SPMI stands for system power management interface. The processor is the <strong>controller</strong>, and the power chip is a <strong>target</strong>. One bus can have up to 16 target addresses. Power chips also use SPMI among themselves. In a system with the TPS6594-Q1 from TI, one power chip commands up to five others.</p>
+        <h3>Two wires and a weak resistor</h3>
+        <p>SCLK carries the clock. Only the controller drives it. SDATA carries the bits. One chip at a time drives it, and that chip drives both levels. A weak resistor connects each wire to ground, 400 kΩ in the TPS6594-Q1.</p>
+        <div class="checkpoint" data-kind="predict" data-answer="b">
+            <p class="cp-q">The processor calls the address 0x5, but no chip on the bus has it. At the end of the message, the processor lets go of SDATA and waits for an answer bit. What does it read?</p>
+            <ol class="cp-options">
+                <li data-k="a">A 1, like an idle data wire on I2C
+                    <div class="cp-why">On I2C the resistor leads to the supply, so an idle wire is high. On SPMI it leads to ground.</div></li>
+                <li data-k="b">A 0, because nothing raises the wire
+                    <div class="cp-why">The processor sets the wire to 0 before it lets go, and the resistor to ground keeps it there.</div></li>
+                <li data-k="c">The last data bit, since the wire keeps it
+                    <div class="cp-why">The processor sets the wire to 0 after the last bit. The old level is gone before the answer bit begins.</div></li>
+                <li data-k="d">A level between 0 and 1, as nobody drives it
+                    <div class="cp-why">A wire without any resistor could drift to such a level. Here the resistor holds it at a clear 0.</div></li>
+            </ol>
+        </div>
+        <p>So on SPMI, a missing answer reads as a 0. A chip that has read the message without an error drives SDATA high. This 1 is the <strong>ACK</strong>, short for acknowledge. A 0 is a <strong>NACK</strong>. On I2C the two levels have the opposite meaning.</p>
+        <p>A message to a group of chips uses the two levels differently, as the section "A second check for the whole message" shows. The answer bit came with version 2.0 of SPMI, and only some commands have it.</p>
+    </div>
+
+    <div class="card">
+        <h3>One command, bit by bit</h3>
+        <p>In the player, the processor writes the byte 0x34 into register 0x41 of the power chip. Both numbers are made up. <a href="#module-20/lesson-14">Lesson 20-14</a> shows how to read such hexadecimal numbers. The last bit of a number is always bit 0.</p>
+        <p>The player shows one <strong>frame</strong> at a time. A frame is a group of bits that ends with its own <strong>parity bit</strong>, marked P. This bit makes the number of ones in the frame odd.</p>
+        <p>Press Next to go through the bits, or press Play. The letters under SDATA show which chip drives it. The player shows an idle bus that nobody drives. Some controllers keep driving a wire low between two messages. The level is the same.</p>
+        <div id="spmi-player"></div>
+        <h3>The parts of the message</h3>
+        <div class="table-scroll"><table>
+            <thead><tr><th>Part</th><th>Clocks</th><th>Driver of SDATA</th><th>Meaning</th></tr></thead>
+            <tbody>
+                <tr><td>Start</td><td>0</td><td>Processor</td><td>A pulse on SDATA while SCLK stays low</td></tr>
+                <tr><td>Target address</td><td>4</td><td>Processor</td><td>The chip that is called, 0x0 to 0xF</td></tr>
+                <tr><td>Command</td><td>8</td><td>Processor</td><td>What the chip should do</td></tr>
+                <tr><td>Parity</td><td>1</td><td>Processor</td><td>End of the command frame</td></tr>
+                <tr><td>Address frame</td><td>8 + 1</td><td>Processor</td><td>The number of the first register, then its parity bit</td></tr>
+                <tr><td>Data frame</td><td>8 + 1</td><td>Processor</td><td>One data byte, then its parity bit</td></tr>
+                <tr><td>Bus park</td><td>1</td><td>Processor</td><td>A 0 for half a clock, then nobody drives</td></tr>
+                <tr><td>Answer</td><td>1</td><td>Power chip</td><td>1 for ACK, 0 for NACK</td></tr>
+                <tr><td>Bus park</td><td>1</td><td>Power chip</td><td>As above, and the bus is idle again</td></tr>
+            </tbody>
+        </table></div>
+        <p>The command frame has 4 + 8 + 1 = 13 bits. With one data byte, the message takes <span style="white-space:nowrap">13 + 9 + 9 + 3 = 34</span> clocks. Each extra byte adds 9 clocks and goes into the next register.</p>
+        <p><button type="button" class="bp-button" data-player="spmi-player" data-preset="Two bytes at once">Send two bytes</button></p>
+        <p>The <strong>bus park</strong> prevents a fight between two outputs. Before one chip takes over SDATA from the other, nobody drives it for half a clock.</p>
+    </div>
+
+    <div class="card">
+        <h3>What the command byte says</h3>
+        <p>The message in the player is called an <strong>extended register write</strong>. Its command starts with 0000. The last four bits hold the number of data bytes minus one, so 0000 means one byte and 1111 means 16.</p>
+        <p>Other commands pack more into the same eight bits. A <strong>register write</strong> starts with 010 and has the register number in its last five bits. It saves the address frame, but it reaches only the registers 0 to 31.</p>
+        <div id="spmi-commands"></div>
+        <details><summary>Table of the command bytes</summary><p>The table follows the list in the source code of Linux and leaves out a few special commands.</p><div class="table-scroll"><table>
+            <thead><tr><th>Command byte</th><th>Name</th><th>What it does</th></tr></thead>
+            <tbody>
+                <tr><td>0x00 to 0x0F</td><td>Extended register write</td><td>1 to 16 bytes, register number with 8 bits</td></tr>
+                <tr><td>0x10 to 0x13</td><td>Reset, Sleep, Shutdown, Wakeup</td><td>Change the state of the chip, without a register number or data</td></tr>
+                <tr><td>0x20 to 0x2F</td><td>Extended register read</td><td>1 to 16 bytes, register number with 8 bits</td></tr>
+                <tr><td>0x30 to 0x37</td><td>Extended register write long</td><td>1 to 8 bytes, register number with 16 bits</td></tr>
+                <tr><td>0x38 to 0x3F</td><td>Extended register read long</td><td>1 to 8 bytes, register number with 16 bits</td></tr>
+                <tr><td>0x40 to 0x5F</td><td>Register write</td><td>One byte, register number in the command</td></tr>
+                <tr><td>0x60 to 0x7F</td><td>Register read</td><td>One byte, register number in the command</td></tr>
+                <tr><td>0x80 to 0xFF</td><td>Register 0 write</td><td>Seven data bits in the command</td></tr>
+            </tbody>
+        </table></div></details>
+        <h3>The limits of the bus</h3>
+        <p>SPMI has two speed classes. The clock of the slow one runs at 32 kHz to 15 MHz, and the fast one goes up to 26 MHz. A 1 is 1.2 V or 1.8 V, and a wire may have up to 50 pF. Up to four controllers can share one bus. This lesson leaves out the exact timing of the start and the way controllers take turns.</p>
+    </div>
+
+    <div class="card">
+        <h3>Which errors does the parity bit find?</h3>
+        <p>Suppose noise flips data bit 3 on the way. The power chip counts the ones in the frame and gets an even number. Which bit of the message tells the processor about it?</p>
+        <p><button type="button" class="bp-button" data-player="spmi-player" data-preset="A flipped bit" data-step="30">Show the flipped bit</button></p>
+        <details><summary>Check your answer</summary>
+            <p>The answer bit does. SDATA stays at 0 in that clock, which is a NACK. The processor has to send the message again.</p></details>
+        <div class="checkpoint" data-kind="choose" data-answer="c">
+            <p class="cp-q">Now noise flips two bits of the same data frame. What does the power chip do?</p>
+            <ol class="cp-options">
+                <li data-k="a">It finds the error and answers with a NACK
+                    <div class="cp-why">The parity changes with the first flipped bit and changes back with the second one. The frame passes the test.</div></li>
+                <li data-k="b">It corrects both bits and answers with an ACK
+                    <div class="cp-why">A parity bit only says that something is wrong. It cannot say which bit, so the chip can correct nothing.</div></li>
+                <li data-k="c">It stores a wrong byte and answers with an ACK
+                    <div class="cp-why">Two flipped bits leave the number of ones odd. For the power chip, the frame looks right.</div></li>
+                <li data-k="d">It drops the message and gives no answer bit
+                    <div class="cp-why">The frame still has nine bits and an odd number of ones. The chip has no reason to drop it.</div></li>
+            </ol>
+        </div>
+        <h3>A second check for the whole message</h3>
+        <p>A wrong byte in a power chip can switch a supply off at the wrong moment. The TPS6594-Q1 uses a second check. When the supplies of the system have to change, the power chip in charge sends an extended register write with two data bytes to the address 0xF. All power chips listen to this group address.</p>
+        <p>Here the answer bit works the other way around. After a message to a group of chips, a 1 means that at least one of them has found an error. A chip that has found none leaves SDATA alone. TI's data sheet does not state these levels. They come from a patent in the list of sources.</p>
+        <p>The first data byte says what happens next. The second one is a <strong>CRC</strong>, a check byte worked out from all the bits before it. <a href="#module-20/lesson-20">Lesson 20-20</a> shows the method on CAN. The rule for the calculation is written as a polynomial. TI uses <em>x</em><sup>8</sup> + <em>x</em><sup>2</sup> + <em>x</em> + 1 and leaves the parity bits out.</p>
+        <div id="spmi-crc"></div>
+        <p>So 4 + 8 + 8 + 8 = 28 bits go into the calculation. If two of these bits flip, the CRC no longer matches, even when the parity still does. The data sheet does not state the start value of the calculation for SPMI, so there is no worked example here.</p>
+    </div>
+
+    <div class="card">
+        <h3>Faults, and what they look like</h3>
+        <h4>Nobody answers</h4>
+        <p>The program uses the address 0x5, but the power chip has 0x3. How does this message differ from one that a chip rejects because of a wrong parity?</p>
+        <p><button type="button" class="bp-button" data-player="spmi-player" data-preset="No chip at this address">Call a missing chip</button></p>
+        <details><summary>Check your answer</summary>
+            <p>The levels do not differ. In both cases the answer bit is 0. Read the target address in the command frame first. If it is right, look at how often the answer is 0:</p>
+            <ul>
+                <li>If it is 0 every time, check that the power chip has power. A chip that follows SPMI 1.0 never answers, so the processor has to ignore the answer bit.</li>
+                <li>If it is 0 only now and then, look for noise on the wires.</li>
+            </ul>
+            <p>Reading from a missing chip looks different. All bits of the data frame are 0, and so is the parity bit. An odd parity needs at least one 1, so the processor finds a parity error.</p></details>
+        <h4>Two faults on the wires</h4>
+        <div id="spmi-faults"></div>
+        <p>After a NACK, the TPS6594-Q1 sends the message again. One of its registers sets a limit for the attempts. After the last one, the chip sets the error bit SPMI_ERR_INT and shuts the supplies down in sequence. So a bus fault can look like a power failure.</p>
+        <p>I2C needs pull-up resistors, but on SPMI they cause a fault. Suppose a 4.7 kΩ resistor connects SDATA to a 1.8 V supply. With the 400 kΩ to ground, the idle wire sits at <span style="white-space:nowrap">1.8 × 400 / (400 + 4.7) = 1.78 V</span>. On a slow clock, a missing chip then seems to answer with a 1. On a fast one, the wire may not rise in time.</p>
+    </div>
+
+    <div class="card">
+        <h3>Practice</h3>
+        <div id="study-20-22-p1"></div>
+        <div id="study-20-22-p2"></div>
+        <div id="study-20-22-p3"></div>
+        <h3>Mistakes people make</h3>
+        <ul>
+            <li>A 0 in the answer bit is read as an ACK, as on I2C. After a message to a single SPMI chip, it says that the message has failed or that nobody is there.</li>
+            <li>A program puts the number of bytes into the command and forgets to subtract one. The chip then expects one more data frame than the processor sends.</li>
+            <li>Counting the parity bit as a data bit shifts every bit after the command frame.</li>
+            <li>An ACK does not prove that the supply has changed. It only says that the message has arrived. Measure the voltage, or read the status register of the power chip.</li>
+        </ul>
+        <h3>At the bench</h3>
+        <p>Trigger the logic analyzer when SDATA rises while SCLK is low. Within one message, this happens only at the start. Then read SDATA at each falling edge of SCLK. In TI's figure, it changes at the rising edge, so it is steady by then. The sources below do not say which edge the chips use.</p>
+        <p>The first four bits are the target address. The answer is in the next-to-last clock of the message.</p>
+        <p>Only listen at first. A wrong number in a register can raise a supply voltage so far that it destroys the processor. Write to a power chip only when you know the register from its data sheet.</p>
+        <h3>Decode it yourself</h3>
+        <p>This calculated recording shows one extended register write with a single data byte. The target is not the chip from the player. The marks below the recording count clocks, and the first bit begins at mark 3. Work through it in three steps:</p>
+        <ol>
+            <li>Find the pulse on SDATA while SCLK stays low. The message begins after it.</li>
+            <li>Read SDATA at each falling edge of SCLK.</li>
+            <li>Split the bits with the table "The parts of the message" and check each parity bit.</li>
+        </ol>
+        <div id="spmi-capture"></div>
+        <div id="study-20-22-d1"></div>
+        <div id="study-20-22-d2"></div>
+    </div>
+
+    <div class="card">
+        <h3>Further study</h3>
+        <p><a href="#module-20/lesson-11">Lesson 20-11</a> compares SPMI with other buses on a real board. <a href="#module-20/lesson-21">Lesson 20-21</a> shows how I3C lets several chips use one data wire.</p>
+        <p>Sources: <a href="https://www.ti.com/lit/ds/symlink/tps6594-q1.pdf" target="_blank" rel="noopener">TI TPS6594-Q1 data sheet SLVSEA7B</a> (resistors p. 12, power chips on one bus and CRC p. 149, all parts of the message p. 150, errors p. 151), the Linux kernel with its <a href="https://github.com/torvalds/linux/blob/master/include/linux/spmi.h" target="_blank" rel="noopener">list of command codes</a>, the <a href="https://github.com/torvalds/linux/blob/master/drivers/spmi/spmi.c" target="_blank" rel="noopener">limits of each command</a> and a <a href="https://github.com/torvalds/linux/blob/master/drivers/spmi/spmi-pmic-arb.c" target="_blank" rel="noopener">driver for a power chip</a> (number of bytes minus one), and <a href="https://patents.google.com/patent/US11360916B2/en" target="_blank" rel="noopener">patent US 11,360,916 B2</a> (meaning of the answer bit).</p>
+        <p>The speeds, the levels and the odd parity are in <a href="https://www.mipi.org/hubfs/MIPI_SPM_Interface_Overview_r01.pdf" target="_blank" rel="noopener">MIPI's overview of SPMI</a> (slides 4 and 5) and in a <a href="https://download.tek.com/document/Debugging-SPMI_App-Note_48W-61436-0_02.pdf" target="_blank" rel="noopener">Tektronix application note</a> (p. 3), which also describes a read without an answer. <a href="https://patents.google.com/patent/US12164460B2/en" target="_blank" rel="noopener">Patent US 12,164,460 B2</a> explains the answers of a group. <a href="https://patents.google.com/patent/US11366508B1/en" target="_blank" rel="noopener">Patent US 11,366,508 B1</a> describes a controller that holds SCLK at 0 on the idle bus. The full SPMI specification is available only to members of the MIPI Alliance.</p>
+    </div>
+</div>
+
+<script>
+(function(){
+    const A = GridArt, K = A.INK, range = n => Array.from({ length: n }, (_, i) => i);
+    const name = (x, y, s) => A.text(x, y, s, { size: 11.5, anchor: 'end' });
+    const trace = (list, color) => A.path(list.map(([x, y], i) => `${i ? 'L' : 'M'} ${x} ${y}`).join(' '), { color: color || K.wire, width: 2.2 });
+
+    BusPlayer.mount('spmi-player', { protocol: 'spmi', controls: ['sid', 'place', 'data', 'flip'], presets: ['Write one register', 'Two bytes at once', 'A flipped bit', 'No chip at this address'] });
+
+    // Three command bytes. The first bits name the command, the rest carries a number.
+    const W = 28, X = 60, rows = [
+        ['Extended register write', '0000', 'number of bytes − 1', 26],
+        ['Register write', '010', 'register number', 102],
+        ['Register 0 write', '1', 'data', 178]
+    ];
+    const split = A.svg(320, 240, 'Extended register write: 0000 and four bits with the number of bytes minus one. Register write: 010 and five bits with the register number. Register 0 write: 1 and seven data bits',
+        rows.map(([title, fixed, rest, y]) => A.text(X, y - 9, title, { size: 12, anchor: 'start', bold: true }) +
+            range(8).map(i => A.rect(X + i * W, y, W, 24, { fill: i < fixed.length ? K.fill : 'none', color: i < fixed.length ? K.wire : K.steel, width: 1.4, r: 0 }) + (i < fixed.length ? A.text(X + (i + 0.5) * W, y + 16.5, fixed[i], { size: 12.5, plain: true }) : '')) +
+            A.text(X + (fixed.length + (8 - fixed.length) / 2) * W, y + 39, rest, { size: 11 }) + (fixed.length > 1 ? A.text(X + fixed.length * W / 2, y + 39, 'command', { size: 11, color: K.soft }) : '')));
+    A.panels('spmi-commands', [{ title: 'Eight bits, used in three ways', text: 'Filled boxes name the command. The empty boxes carry a number.', svg: split }], { min: 300 });
+
+    // The message of the TPS6594-Q1 with two data bytes: 43 clocks to scale. Filled parts go into the CRC.
+    const u = 304 / 43, left = 8, parts = [[4, 1, '0xF'], [8, 1, 'command'], [1, 2], [8, 1, 'register'], [1, 2], [8, 1, 'data 1'], [1, 2], [8, 0, 'CRC'], [1, 2], [3, 0, '']];
+    let at = 0;
+    const blocks = parts.map(([n, kind, words]) => { const x = left + at * u; at += n; return A.rect(x, 48, n * u, 30, { fill: kind === 1 ? K.fill : 'none', color: kind === 1 ? K.wire : kind === 2 ? K.warn : K.steel, width: 1.3, r: 0 }) + (words ? A.text(x + n * u / 2, 67, words, { size: 10.5, plain: true }) : ''); });
+    const mark = [12.5, 21.5, 30.5, 39.5].map(n => left + n * u);
+    const crc = A.svg(320, 118, 'A message with two data bytes takes 43 clocks. The target address, the command, the register number and the first data byte have 28 bits together, and the CRC in the second data byte is worked out from them. The parity bits are left out',
+        blocks, A.text(mark[0], 18, 'parity bits, not in the CRC', { size: 11, anchor: 'start', color: K.warn }), mark.map(x => A.line(x, 25, x, 46, { color: K.warn, width: 1.2 })),
+        A.line(left, 92, left + 30 * u, 92, { color: K.wire, width: 1.6 }), A.line(left + 30 * u, 92, left + 35 * u, 92, { color: K.wire, width: 1.6 }), A.line(left + 35 * u, 92, left + 35 * u, 81, { color: K.wire, width: 1.6, arrow: 'end' }),
+        A.text(left + 15 * u, 110, 'the 28 bits in the filled boxes', { size: 11 }), A.text(312, 110, 'answer', { size: 11, anchor: 'end' }), A.line(left + 41.5 * u, 81, left + 41.5 * u, 98, { color: K.soft, width: 1.2 }));
+    A.panels('spmi-crc', [{ title: 'Which bits the CRC covers', text: 'Drawn to scale, with the first bit on the left. The whole message takes 43 clocks.', svg: crc }], { min: 300 });
+
+    // Two faults: a message that fails again and again, and a pull-up that turns a missing answer into a 1.
+    const again = A.svg(320, 134, 'The same message appears three times, and the answer is no each time. Then the supply voltage falls to zero',
+        name(52, 47, 'SDATA'), [58, 122, 186].map((x, i) => A.rect(x, 30, 44, 26, { fill: K.fill, color: K.wire, width: 1.4, r: 0 }) + A.text(x + 22, 47, 'try ' + (i + 1), { size: 11, plain: true }) + A.text(x + 54, 47, 'no', { size: 11, bold: true, color: K.hot })),
+        A.text(180, 16, 'the answer is no each time', { size: 11, color: K.hot }), name(52, 104, 'supply'), trace([[58, 90], [252, 90], [276, 120], [310, 120]]), A.text(306, 104, 'off', { size: 11, anchor: 'end', color: K.warn }));
+    const c = 50, x0 = 74, clock = range(4).flatMap(i => [[x0 + i * c, 48], [x0 + i * c, 24], [x0 + (i + 0.5) * c, 24], [x0 + (i + 0.5) * c, 48]]).concat([[x0 + 4 * c, 48]]);
+    const wrong = A.svg(320, 196, 'The last four clocks of a message to a missing chip. With the resistor to ground, SDATA stays at 0 in the answer clock. With an added resistor to the supply, SDATA rises and is read as 1',
+        range(5).map(i => A.line(x0 + i * c, 10, x0 + i * c, 164, { color: K.faint, width: 1, dash: '3 4' })), name(66, 41, 'SCLK'), trace([[x0, 48], ...clock.slice(1)]),
+        name(66, 87, 'no pull-up'), trace([[x0, 70], [x0 + c, 70], [x0 + c, 94], [x0 + 4 * c, 94]]), name(66, 141, 'pull-up'), trace([[x0, 124], [x0 + c, 124], [x0 + c, 148], [x0 + 1.5 * c, 148], ...range(21).map(i => [x0 + 1.5 * c + i * 6.25, +(148 - 24 * (1 - Math.exp(-i / 4))).toFixed(2)])], K.hot),
+        A.circle(x0 + 2.5 * c, 94, 3.4, { fill: K.wire }), A.circle(x0 + 2.5 * c, +(148 - 24 * (1 - Math.exp(-2))).toFixed(2), 3.4, { fill: K.hot }), A.text(x0 + 2.5 * c + 9, 88, '0', { size: 12, anchor: 'start', bold: true }), A.text(x0 + 2.5 * c + 9, 142, '1', { size: 12, anchor: 'start', bold: true, color: K.hot }),
+        ['P', 'park', 'answer', 'park'].map((s, i) => A.text(x0 + (i + 0.5) * c, 184, s, { size: 11, color: K.soft })));
+    A.panels('spmi-faults', [
+        { title: 'The same message again and again', text: 'This sketch shows three attempts as an example.', svg: again },
+        { title: 'Pull-up resistors added by mistake', text: 'SDATA at the end of a message to a missing chip. Without a pull-up, the resistor to ground holds it at 0. The slow rise with the pull-up is a sketch for a slow clock.', svg: wrong }
+    ], { min: 290, cols: 2 });
+
+    const recording = BusPlayer.capture('spmi', { sid: 0xA, own: 0xA, place: 0x2C, data: 0xB6 }, { tick: 0.25, unit: 'clocks', every: 4, minor: 1 });
+    A.panels('spmi-capture', recording.map((svg, i) => ({ title: ['Clocks 0 to 16', 'Clocks 16 to 25', 'Clocks 25 to 38'][i], svg })), { min: 290, cols: 2 });
+
+    new ExerciseWidget('study-20-22-p1', {
+        id: 'study-20-22-p1',
+        question: 'An extended register write carries 4 data bytes. How many clocks does the message take from the first bit of the target address to the last bus park?',
+        expected: 61, tolerance: 0.01, unit: '',
+        hint: 'The message in the player has 34 clocks and one data byte. How many clocks does each extra byte add?',
+        solution: 'The command frame has 13 bits and the address frame 9. Four data frames have 4 × 9 = 36 bits. Bus park, answer and bus park take 3 clocks. 13 + 9 + 36 + 3 = 61. If you got 57, you left out the parity bits of the data frames.'
+    });
+    new ExerciseWidget('study-20-22-p2', {
+        id: 'study-20-22-p2',
+        question: 'A processor uses the short register write for register 0x0D. Which command byte does it send? Give it as a decimal number.',
+        expected: 77, tolerance: 0.005, unit: '',
+        hint: 'The command starts with 010. The register number fills the last five bits.',
+        solution: '0x0D is 0&nbsp;1101 in five bits. After 010, this gives 0100&nbsp;1101, or 0x4D = 4 × 16 + 13 = 77.'
+    });
+    new ExerciseWidget('study-20-22-p3', {
+        id: 'study-20-22-p3',
+        question: 'A program has to write 16 neighboring registers. It can send 16 messages with one data byte each, or a single message with all the bytes. Each message is an extended register write. How many clocks does the single message save?',
+        expected: 375, tolerance: 0.002, unit: '',
+        hint: 'Work out both totals. The single message has one command frame, one address frame and one answer.',
+        solution: '16 messages take 16 × 34 = 544 clocks. The single message has 16 × 9 = 144 bits of data frames, so it takes 13 + 9 + 144 + 3 = 169 clocks. It saves 544 − 169 = 375 clocks. The drawback is that a single ACK covers all 16 bytes.'
+    });
+    new ExerciseWidget('study-20-22-d1', {
+        id: 'study-20-22-d1',
+        question: 'Which target address does the processor call in the recording? Give it as a decimal number.',
+        expected: 10, tolerance: 0.02, unit: '',
+        hint: 'Skip the pulse at the beginning. Read SDATA at the first four falling edges of SCLK.',
+        solution: 'The first four bits are 1010. That is 0xA = 8 + 2 = 10. The eight zeros after them are the command, an extended register write with one data byte.'
+    });
+    new ExerciseWidget('study-20-22-d2', {
+        id: 'study-20-22-d2',
+        question: 'Which byte does the processor write in the recording? Give it as a decimal number.',
+        expected: 182, tolerance: 0.002, unit: '',
+        hint: 'The command frame has 13 bits, and the address frame has 9. The data byte comes after them.',
+        solution: 'The data byte comes after 13 + 9 = 22 clocks. The first bit begins at mark 3, so this is mark 25. From there, the bits are 1011&nbsp;0110, and the parity bit is 0. The byte is 0xB6 = 11 × 16 + 6 = 182. It has five ones, so the parity bit is right. The 44 before it is the register number, 0010&nbsp;1100.'
+    });
+})();
+</script>

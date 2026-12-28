@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 34 Modules, 539 Lessons, in teaching order, except module 33, which comes first.
+ * 34 Modules, 541 Lessons, in teaching order, except module 33, which comes first.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -2075,6 +2075,18 @@ const CURRICULUM = {
                     title: 'CAN: how do many nodes share two wires without a master?',
                     description: 'Follow one frame bit by bit, let two nodes start together and see what a missing answer looks like',
                     topics: ['Frame', 'Bit stuffing', 'Arbitration', 'Error flags']
+                },
+                {
+                    id: 21,
+                    title: 'I3C: what changed on the two wires of I2C?',
+                    description: 'Watch SDA switch between two modes, let two targets compete for an address and read a recording',
+                    topics: ['Push-pull and open drain', 'T bit', 'Dynamic address', 'In-band interrupt']
+                },
+                {
+                    id: 22,
+                    title: 'SPMI: how does a processor command its power chip?',
+                    description: 'Follow a register write bit by bit, flip one bit and see why a missing answer reads as 0',
+                    topics: ['Command frame', 'Parity', 'Bus park', 'ACK and NACK']
                 }
             ]
         },
@@ -3679,8 +3691,8 @@ const Navigation = {
     bindSearch() {
         const input = document.getElementById('search-input');
         if (!input) return;
-        // A title holds 48 V with an unbreakable space, and a reader types an ordinary one.
-        const plain = text => text.toLowerCase().replace(/\s+/g, ' ').trim();
+        // A title holds 48 V with an unbreakable space and 4-20 mA with an invisible mark after the hyphen. A reader types neither.
+        const plain = text => text.toLowerCase().replace(/\u2060/g, '').replace(/\s+/g, ' ').trim();
         let open = null; // the modules that were open before the search
 
         input.addEventListener('input', () => {

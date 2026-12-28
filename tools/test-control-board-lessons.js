@@ -150,7 +150,10 @@ const picture = (html, svg) => {
 const pictures = Object.entries(shown).flatMap(([host, list]) => list.filter(s => s.svg.includes('<image ')).map(s => [['29-13', '29-14'].find(l => lesson(l).includes('id="' + host + '"')), s.svg]));
 const used = pictures.map(([l, svg]) => picture(lesson(l), svg));
 assert.deepEqual([...used].sort(), fs.readdirSync('assets/figures/board').map(f => 'assets/figures/board/' + f).sort(), 'a board picture is not used exactly once');
-assert.match(fs.readFileSync('tools/build-standalone.js', 'utf8'), /pdn\|protocol\|grid\|board/, 'the offline build does not pack assets/figures/board');
+// The offline build replaces only a path that stands in one piece between quotes. It stops by itself when one is left over.
+const inOnePiece = html => (html.match(/(["'])assets\/figures\/(?:[a-z0-9-]+\/)+[a-z0-9-]+\.(?:svg|jpg)\1/g) || []).length === (html.match(/assets\/figures\//g) || []).length;
+for (const m of fs.readdirSync('lessons')) for (const f of fs.readdirSync('lessons/' + m)) assert(inOnePiece(fs.readFileSync('lessons/' + m + '/' + f, 'utf8')), m + '/' + f + ' puts the path of a picture together from pieces, and the offline build would miss it');
+assert(!inOnePiece("'<image href=\"assets/figures/board/' + file + '.jpg\"/>'"), 'a path made of pieces passes');
 assert.throws(() => picture(lesson(pictures[0][0]).replace(/AI-made/g, 'Real'), pictures[0][1]), /AI-made/);
 
 // Planted mistakes.

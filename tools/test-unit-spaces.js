@@ -23,9 +23,18 @@ for (const [text, want] of [
     ['\\(5 V\\) or 5 V', '\\(5 V\\) or 5~V'], ['\\[ 10 kHz \\]', '\\[ 10 kHz \\]'], ['$$2 A$$', '$$2 A$$'], ['3 × 4 = 12', '3 × 4 = 12'], ['no number V', 'no number V']
 ]) assert.equal(join(text).replace(/\u00a0/g, '~').replace(/\u2060/g, ''), want, JSON.stringify(text));
 assert.equal(join(join('50 Ω')), join('50 Ω'), 'a second pass changes nothing');
+// The menu search has to find each title as a reader types it, although the page has changed its spaces and hyphens.
+{
+    const source = require('fs').readFileSync(require('path').join(__dirname, '../assets/curriculum.js'), 'utf8');
+    const search = /const plain = (text => .+);/.exec(source), titles = [...source.matchAll(/^\s+title: '((?:[^'\\]|\\.)*)'/gm)].map(m => m[1].replace(/\\(.)/g, '$1'));
+    assert(search && titles.length > 500, 'the menu search or the titles were not found');
+    const missed = code => { const plain = new Function('return ' + code)(); return titles.filter(t => plain(join(t)) !== t.toLowerCase().replace(/\s+/g, ' ').trim()); };
+    assert.deepEqual(missed(search[1]), [], 'the menu search does not find these titles');
+    assert(missed(search[1].replace(".replace(/\\u2060/g, '')", '')).length >= 2, 'a search that trips over the invisible mark was accepted');
+}
 // A browser may end a line after a slash when a Greek letter or a root follows. _ stands for the mark that forbids it.
 for (const [text, want] of [['Slew rate (V/µs)', 'Slew rate (V/_µs)'], ['5 nV/√Hz', '5~nV/_√Hz'], ['100 A/μs', '100~A/_μs'], ['3 V/s and/or', '3~V/s and/or'], ['\\(V/µ\\)', '\\(V/µ\\)'],
-    ['See Lesson 32-5.', 'See Lesson 32-_5.'], ['Lessons 20-15 and 20-16', 'Lessons 20-_15 and 20-_16'], ['a 2-input gate', 'a 2-input gate'], ['\\(3-2\\)', '\\(3-2\\)']]) {
+    ['See Lesson 32-5.', 'See Lesson 32-_5.'], ['Industrial 4-20 mA Loop', 'Industrial 4-_20~mA Loop'], ['Lessons 20-15 and 20-16', 'Lessons 20-_15 and 20-_16'], ['a 2-input gate', 'a 2-input gate'], ['\\(3-2\\)', '\\(3-2\\)']]) {
     assert.equal(join(text).replace(/\u00a0/g, '~').replace(/\u2060/g, '_'), want, JSON.stringify(text));
     assert.equal(join(join(text)), join(text), 'a second pass changes nothing in ' + text);
 }
