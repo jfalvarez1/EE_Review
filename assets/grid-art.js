@@ -661,14 +661,16 @@
 
     // Axes are in lesson units. Provide exact corners for switching edges
     // or a function of x for a smooth response. Never clamp bad samples.
-    function profile(title, xLabel, yLabel, xs, ys, traces, band) {
+    // names: other words for the numbers below the x axis. more: a function that draws on the chart, with the two scales.
+    // note: a second line for the name of the last trace.
+    function profile(title, xLabel, yLabel, xs, ys, traces, band, { names = xs, more, note } = {}) {
         const scale = (ticks, a, b) => v => a + (b-a)*(v-ticks[0])/(ticks[ticks.length-1]-ticks[0]);
         const X = scale(xs,48,292), Y = scale(ys,174,40);
         const marks = [text(16,22,yLabel,{ anchor:'start', bold:true, size:14 }),
             text(170,217,xLabel,{ bold:true, size:14 })];
         if (band) marks.push(rect(X(band[0]),40,X(band[1])-X(band[0]),134,{fill:INK.warn,opacity:0.16,r:0,mark:'interval'}));
-        for (const x of xs) marks.push(line(X(x),40,X(x),174,{color:x===0?INK.soft:INK.faint,width:1}),
-            text(X(x),194,x,{size:14}));
+        xs.forEach((x, i) => marks.push(line(X(x),40,X(x),174,{color:x===0?INK.soft:INK.faint,width:1}),
+            text(X(x),194,names[i],{size:14})));
         for (const y of ys) marks.push(line(48,Y(y),292,Y(y),{color:y===0?INK.soft:INK.faint,width:1}),
             text(39,Y(y)+5,y,{anchor:'end',size:14}));
         traces.forEach(([name, samples], i) => {
@@ -686,11 +688,31 @@
                 line(24,y,54,y,{color,dash,width:2.5}),
                 text(64,y+5,name,{anchor:'start',size:14,color,bold:true}));
         });
-        return svg(320,232+21*traces.length,title,marks);
+        if (more) marks.push(more(X, Y));
+        if (note) marks.push(text(64,245+21*traces.length,note,{anchor:'start',size:14,color:[INK.wire,INK.warn,INK.ok,INK.violet][traces.length-1],bold:true}));
+        return svg(320,232+21*(traces.length+(note?1:0)),title,marks);
+    }
+
+    /* A chart that follows the sliders of a lesson. The axes never move. Trace 0 is the curve as the sliders are now,
+       trace 1 the same curve as it was at the start, and trace 2 the line that the curve is compared with. A dot marks at
+       on the curve. The gap between the dot and trace 2 is drawn, and the words of gap name it. mark is a place on the
+       axis with a name. An arrow says that it lies beyond the end. A curve that leaves the axes ends at their edge. */
+    function follow(title, xLabel, yLabel, xs, ys, { now, start, base, at, gap, mark: place, names }) {
+        const lo = xs[0], hi = xs[xs.length - 1], low = ys[0], high = ys[ys.length - 1], y = now[1](at), foot = base[1](at);
+        const fits = v => v >= low - 1e-9 && v <= high + 1e-9;      // a curve that ends on an edge is still inside
+        const within = ([name, f]) => [name, Array.from({ length: 241 }, (_, j) => lo + (hi - lo) * j / 240).map(x => [x, f(x)]).filter(([, v]) => fits(v))];
+        const seen = at >= lo && at <= hi && fits(y), end = Math.max(low, Math.min(high, foot));
+        return profile(title, xLabel, yLabel, xs, ys, [now, start, base].map(within), undefined, { names, more: (X, Y) => {
+            const [where, name] = place || [lo, ''], right = where > (lo + hi) / 2, inside = place && where >= lo && where <= hi;
+            return (inside ? line(X(where), 40, X(where), 174, { color: INK.soft, dash: '2 4', mark: 'place' }) : '') +
+                (name ? text(right ? X(Math.min(where, hi)) - 5 : X(Math.max(where, lo)) + 5, 168, where > hi ? name + ' →' : where < lo ? '← ' + name : name, { anchor: right ? 'end' : 'start', color: INK.soft, mark: 'place-name' }) : '') +
+                (seen ? line(X(at), Y(end), X(at), Y(y), { color: INK.violet, width: 4, mark: 'gap' }) + circle(X(at), Y(y), 5, { color: INK.bg, fill: INK.violet, mark: 'dot' }) : '') +
+                text(292, 22, gap, { anchor: 'end', bold: true, size: 14, color: INK.violet, mark: 'gap-name' });
+        } });
     }
 
     const api = {
-        profile, sequence,
+        profile, follow, sequence,
         installSymbolGuide, symbolGuide, textScale, redraw, prediction, scopeRange, scope, switchScope,
         INK, text, head, line, path, poly, rect, circle, dim, box, ground, water, hang, insulator, strain,
         truck, person, loco, boat, sailboat, mast, tower, phases, shields, earth, flatPlug, svg, panels, steps, roomFor, parts, partsSvg

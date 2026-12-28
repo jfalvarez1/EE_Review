@@ -141,29 +141,43 @@
 
     <div class="card">
         <h3>PSRR Calculator</h3>
+        <p>Raise the noise gain from 10 to 100. The rejection at 1&nbsp;kHz falls by 20&nbsp;dB, as the formula above says. Guess first where the corner goes.</p>
+        <div class="ga-figure" id="psrr-curve" data-clear-navigation></div>
         <div class="calculator-section">
+            <div class="input-group">
+                <label for="noise-gain">Noise Gain:</label>
+                <input type="number" id="noise-gain" value="10" oninput="calcPsrr()" min="1" max="1000">
+                <input type="range" id="noise-gain-slide" min="0" max="2" step="0.1" value="1" aria-label="Noise gain">
+            </div>
+            <div class="input-group">
+                <label for="psrr-f">Ripple frequency (kHz):</label>
+                <input type="number" id="psrr-f" value="1" min="0.001" oninput="calcPsrr()">
+                <input type="range" id="psrr-f-slide" min="-2" max="4" step="0.1" value="0" aria-label="Ripple frequency">
+            </div>
             <div class="input-group">
                 <label for="psrr-ol">Datasheet PSRR at the ripple frequency (dB):</label>
                 <input type="number" id="psrr-ol" value="100" oninput="calcPsrr()">
             </div>
             <div class="input-group">
-                <label for="noise-gain">Noise Gain:</label>
-                <input type="number" id="noise-gain" value="10" oninput="calcPsrr()" min="1" max="1000">
-            </div>
-            <div class="input-group">
-                <label for="supply-ripple">Supply Ripple (mV<sub>pp</sub>):</label>
-                <input type="number" id="supply-ripple" value="20" oninput="calcPsrr()">
-            </div>
-            <div class="input-group">
-                <label for="psrr-f">Ripple frequency (kHz):</label>
-                <input type="number" id="psrr-f" value="1" min="0.001" oninput="calcPsrr()">
-            </div>
-            <div class="input-group">
                 <label for="psrr-gbw">Op-amp GBW (MHz):</label>
                 <input type="number" id="psrr-gbw" value="10" min="0.01" oninput="calcPsrr()">
+                <input type="range" id="psrr-gbw-slide" min="0" max="2" step="0.1" value="1" aria-label="GBW of the op-amp">
             </div>
             <div id="psrr-result" class="result-box"></div>
         </div>
+        <p class="fig-note">The purple line is the noise gain at your ripple frequency. The corner is at GBW / noise gain. From there to GBW, the noise gain falls as fast as the rejection of the op-amp, so the curve of the circuit is flat. Well above GBW the noise gain is almost 1, and the circuit rejects nearly as much as the op-amp alone. With a noise gain of 1 the two curves are the same everywhere.</p>
+        <p class="fig-note">The op-amp in the chart loses 20&nbsp;dB of rejection per decade, like the OPA211 in the table. So the frequency slider changes the PSRR field too. Some curves in data sheets are flat or fall faster, such as V+ of the OPA2277. For those, move the slider first and then type the value from the data sheet.</p>
+        <h4>The ripple at the supply and at the output</h4>
+        <div class="ga-figure" id="psrr-waves" data-clear-navigation></div>
+        <div class="calculator-section">
+            <div class="input-group">
+                <label for="supply-ripple">Supply Ripple (mV<sub>pp</sub>):</label>
+                <input type="number" id="supply-ripple" value="20" oninput="calcPsrr()">
+                <input type="range" id="supply-ripple-slide" min="1" max="100" step="1" value="20" aria-label="Supply ripple">
+            </div>
+        </div>
+        <p><button type="button" class="ga-step-button" id="psrr-enlarge" aria-pressed="false">Enlarge the output</button></p>
+        <p class="fig-note">On the same scale as the supply, a small output is a flat line at 0, so enlarge it. The phase shift between the two curves is left out.</p>
     </div>
 
     <div class="card">
@@ -513,6 +527,32 @@
         })();
 
         // PSRR calculator
+        /* Its two charts. Frequencies are drawn as their logarithm, from 10 Hz to 10 MHz. */
+        const own = (psrr, f) => x => psrr - 20 * (x - Math.log10(f));   // the op-amp alone
+        // The noise gain at f. It is ng below the corner at gbw / ng, then falls, and reaches 1 near gbw, because a data sheet measures PSRR with a follower.
+        const gainAt = (ng, gbw, f) => ng * Math.hypot(1, f / gbw) / Math.hypot(1, f * ng / gbw);
+        const whole = (psrr, f, ng, gbw) => x => own(psrr, f)(x) - 20 * Math.log10(gainAt(ng, gbw, 10 ** x));
+        // The numbers 1, 2, 5, 10, 20, 50 and so on. enlarged is the place in this row, or -1 for the scale of the supply.
+        const row = k => [1, 2, 5][k % 3] * 10 ** Math.floor(k / 3), fits = size => size <= 100 * (1 + 1e-9);
+        let enlarged = -1;
+        function drawPsrr(psrr, ng, ripple, f, gbw, output) {
+            const fcl = gbw / ng, loss = 20 * Math.log10(gainAt(ng, gbw, f)), gap = 'Noise gain ' + loss.toFixed(1).replace('-', '−') + ' dB';
+            document.getElementById('psrr-curve').innerHTML = GridArt.follow('Supply rejection against the ripple frequency. The circuit rejects ' + (psrr - loss).toFixed(1) + ' dB, and the op-amp alone ' + psrr + ' dB.',
+                'Ripple frequency (Hz)', 'Rejection (dB)', [1, 2, 3, 4, 5, 6, 7], [0, 40, 80, 120, 160], {
+                    now: ['The circuit now', whole(psrr, f, ng, gbw)], start: ['The circuit at the start', whole(100, 1e3, 10, 1e7)], base: ['The op-amp alone', own(psrr, f)],
+                    at: Math.log10(f), gap, mark: [Math.log10(fcl), 'corner'], names: ['10', '100', '1k', '10k', '100k', '1M', '10M'] });
+            // The button sets how many times the output is enlarged, so that a sweep of the noise gain from 1 to 100 keeps one scale.
+            // Another slider lowers that number only while the curve would leave the chart.
+            let factor = enlarged;
+            while (factor > 0 && !fits(output * row(factor))) factor--;
+            const wave = size => t => size / 2 * Math.sin(2 * Math.PI * t), times = factor < 0 ? 1 : row(factor);
+            const drawn = times > 1 ? 'drawn ' + times.toLocaleString('en-US') + ' times larger' : 'on the same scale', size = AD.fmtUnit(output / 1e3, 'V') + 'pp';
+            const host = document.getElementById('psrr-waves'), empty = !(ripple > 0) || !fits(ripple) || !fits(output);
+            host.style.minHeight = empty && host.offsetHeight ? host.offsetHeight + 'px' : '';      // the page below stays in its place
+            host.innerHTML = empty ? '<p>This chart has room for up to 100&nbsp;mV<sub>pp</sub>. Enter a smaller supply ripple, but more than 0.</p>'
+                : GridArt.profile('Two periods of the ripple, ' + ripple + ' mVpp at the supply and ' + size + ' at the output, ' + drawn + '.', 'Time (periods)', 'Voltage (mV)', [0, 0.5, 1, 1.5, 2], [-50, -25, 0, 25, 50],
+                    [['Supply: ' + ripple + ' mVpp', wave(ripple)], ['Output: ' + size + ',', wave(output * times)]], undefined, { note: drawn });
+        }
         window.calcPsrr = function() {
             const psrrOl = AD.num('psrr-ol');
             const noiseGain = AD.num('noise-gain');
@@ -524,13 +564,13 @@
                 return;
             }
 
-            // The stage multiplies the input-referred ripple by its noise gain only inside
-            // its closed-loop bandwidth GBW/NG; single-pole roll-off above it.
+            // The stage multiplies the ripple by its noise gain, which falls above the closed-loop bandwidth GBW/NG.
             const fcl = gbw / noiseGain;
-            const ngAtF = noiseGain / Math.sqrt(1 + Math.pow(f / fcl, 2));
+            const ngAtF = gainAt(noiseGain, gbw, f);
             const psrrCl = psrrOl - 20 * Math.log10(ngAtF);
             const attenuation = Math.pow(10, psrrCl / 20);
             const outputRipple = (ripple / 1000) / attenuation * 1e6;  // in µV
+            drawPsrr(psrrOl, noiseGain, ripple, f, gbw, outputRipple / 1e3);
 
             document.getElementById('psrr-result').innerHTML = `
                 <p><strong>Noise gain at this frequency:</strong> ${ngAtF.toFixed(2)} (closed-loop bandwidth GBW/NG = ${AD.fmtUnit(fcl, 'Hz')})</p>
@@ -543,6 +583,27 @@
         };
 
         calcPsrr();
+        // Each slider moves its number field, and the field moves the slider. Gain and frequencies move in steps of a tenth of a decade.
+        const kHz = document.getElementById('psrr-f'), rejection = document.getElementById('psrr-ol');
+        let at1k = 100;   // the PSRR of the op-amp at 1 kHz, so that the frequency slider stays on one curve
+        [['noise-gain', true], ['psrr-f', true], ['psrr-gbw', true], ['supply-ripple', false]].forEach(([id, log]) => {
+            const field = document.getElementById(id), slide = document.getElementById(id + '-slide');
+            slide.addEventListener('input', () => {
+                field.value = log ? +(10 ** +slide.value).toPrecision(2) : slide.value;
+                if (field === kHz) rejection.value = +(at1k - 20 * Math.log10(+kHz.value)).toFixed(1);
+                calcPsrr();
+            });
+            field.addEventListener('input', () => { slide.value = log ? Math.log10(+field.value) : field.value; });
+        });
+        [kHz, rejection].forEach(field => field.addEventListener('input', () => { const level = +rejection.value + 20 * Math.log10(+kHz.value); if (isFinite(level)) at1k = level; }));
+        const enlarge = document.getElementById('psrr-enlarge');
+        enlarge.addEventListener('click', () => {
+            const f = +kHz.value * 1e3, gbw = document.getElementById('psrr-gbw').value * 1e6, most = document.getElementById('supply-ripple').value * gainAt(100, gbw, f) / 10 ** (rejection.value / 20);
+            const larger = enlarged < 0;
+            enlarged = larger ? 0 : -1;
+            while (larger && enlarged < 30 && fits(most * row(enlarged + 1))) enlarged++;
+            enlarge.setAttribute('aria-pressed', String(larger)); enlarge.textContent = larger ? 'Same scale for both' : 'Enlarge the output'; calcPsrr();
+        });
 
         // Exercises
         const exercises = [

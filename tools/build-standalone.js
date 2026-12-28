@@ -147,6 +147,7 @@ assetBytes += inlineStylesheet('assets/study.css');
     'assets/bus-player.js',
     'assets/chip-lab.js',
     'assets/live-circuit.js',
+    'assets/meter-panel.js',
     'assets/usb-plugs.js',
     'assets/checkpoints.js',
     'assets/board-viewer.js',

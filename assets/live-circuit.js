@@ -320,7 +320,7 @@
             line(44, 78, 296, 78, { width: 1 }), line(44, 20, 44, 78, { width: 1 }), [0, top].map(a => text(38, y(a) + 4, say(a), { size: 13, anchor: 'end', color: INK.soft })),
             ends.slice(0, -1).map(e => line(x(e), 20, x(e), 78, { color: INK.faint, width: 1, dash: '3 3' })), names.map((s, i) => text((x(parts[i]) + x(ends[i])) / 2, 93, s, { size: 13, color: INK.soft })),
             poly(corners.map(c => [x(c[0]), y(c[1])]), { color: INK.wire, width: 2, mark: 'ramp' }), line(x(t), 20, x(t), 78, { color: CURRENT, width: 1.2 }), circle(x(t), y(amps), 4, { fill: CURRENT, mark: 'now' }),
-            text(44, 12, `Current in ${coil}`, { size: 14, bold: true, anchor: 'start' }), text(296, 12, say(amps), { size: 14, bold: true, anchor: 'end', color: CURRENT }));
+            text(44, 14, `Current in ${coil}`, { size: 14, bold: true, anchor: 'start' }), text(296, 14, say(amps), { size: 14, bold: true, anchor: 'end', color: CURRENT }));
     }
 
     /* Every state that the reader can set. */

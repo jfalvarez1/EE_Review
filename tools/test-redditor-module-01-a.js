@@ -476,13 +476,13 @@ check(() => {
     assert.match(joined(l6.html), /needed 46&nbsp;dB/, '1-6 [11]: SimCheck uses the new shortfall');
 });
 check(() => {
-    // [10] [30] Noise gain at f: NG / sqrt(1 + (f NG / GBW)^2).
+    // [10] [30] Noise gain at f against the follower of a data sheet: NG * sqrt(1 + (f / GBW)^2) / sqrt(1 + (f NG / GBW)^2). It falls toward 1.
     assert.match(/<label for="psrr-ol">([\s\S]*?)<\/label>/.exec(l6.html)[1], /ripple frequency/, '1-6 [30]: not "open-loop"');
     assert.doesNotMatch(l6.html, /on one rail\. It is referred/, '1-6 [30]: the table figure moves both rails');
     const put = (id, v) => { l6.el(id).value = String(v); };
     put('psrr-ol', 40); put('noise-gain', 100); put('supply-ripple', 20); put('psrr-f', 500); put('psrr-gbw', 1);
     l6.context.calcPsrr();
-    const mult = 100 / Math.sqrt(1 + (500e3 * 100 / 1e6) ** 2);
+    const mult = 100 * Math.hypot(1, 500e3 / 1e6) / Math.hypot(1, 500e3 * 100 / 1e6);
     close(si(plain(l6.text('psrr-result')).split('Output ripple')[1], 'V'), 20e-3 / 100 * mult, 1e-6, '1-6 [10]: output ripple, NG 100 at 500 kHz on 1 MHz');
     put('noise-gain', 10); put('psrr-f', 1); put('psrr-gbw', 10);
     l6.context.calcPsrr();

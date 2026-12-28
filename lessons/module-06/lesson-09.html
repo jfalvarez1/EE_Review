@@ -46,22 +46,14 @@
     <div class="card">
         <h3>Interactive: Mirror Error from &Delta;V<sub>DS</sub></h3>
         <p>Even with perfectly matched devices, different V<sub>DS</sub> in the reference and output devices causes current error through channel-length modulation.</p>
+        <p>Where does the curve cross the I<sub>ref</sub> line after you raise &lambda; from 0.020 to 0.100? Guess, then try it. After that, lower V<sub>DS,out</sub> to 0.1&nbsp;V.</p>
+        <div class="ga-figure" id="m5l7-curve" data-clear-navigation></div>
 
         <div class="controls">
-            <div class="c3">
-                <label for="m5l7-id">I<sub>D</sub> (&micro;A)</label>
-                <input type="range" id="m5l7-id" min="10" max="2000" step="10" value="200">
-                <span id="m5l7-id-val" class="mono">200 &micro;A</span>
-            </div>
             <div class="c3">
                 <label for="m5l7-lam">&lambda; (1/V)</label>
                 <input type="range" id="m5l7-lam" min="0.005" max="0.200" step="0.005" value="0.020">
                 <span id="m5l7-lam-val" class="mono">0.020</span>
-            </div>
-            <div class="c3">
-                <label for="m5l7-vdsref">V<sub>DS,ref</sub> (V)</label>
-                <input type="range" id="m5l7-vdsref" min="0.1" max="5" step="0.1" value="1.5">
-                <span id="m5l7-vdsref-val" class="mono">1.5 V</span>
             </div>
             <div class="c3">
                 <label for="m5l7-vdsout">V<sub>DS,out</sub> (V)</label>
@@ -69,28 +61,40 @@
                 <span id="m5l7-vdsout-val" class="mono">2.0 V</span>
             </div>
             <div class="c3">
+                <label for="m5l7-vdsref">V<sub>DS,ref</sub> (V)</label>
+                <input type="range" id="m5l7-vdsref" min="0.7" max="5" step="0.1" value="1.5">
+                <span id="m5l7-vdsref-val" class="mono">1.5 V</span>
+            </div>
+            <div class="c3">
                 <label for="m5l7-vov">V<sub>ov</sub> (V)</label>
                 <input type="range" id="m5l7-vov" min="0.05" max="0.60" step="0.05" value="0.20">
                 <span id="m5l7-vov-val" class="mono">0.20 V</span>
             </div>
+            <div class="c3">
+                <label for="m5l7-id">I<sub>D</sub> (&micro;A)</label>
+                <input type="range" id="m5l7-id" min="10" max="2000" step="10" value="200">
+                <span id="m5l7-id-val" class="mono">200 &micro;A</span>
+            </div>
         </div>
+        <p class="fig-note">This is the simple mirror. The purple line is the mirror error. At the start it is too short to see. Raise &lambda; and move V<sub>DS,out</sub> to 5&nbsp;V, or read the number above the chart. The I<sub>D</sub> slider changes r<sub>o</sub>, but not this curve. V<sub>ov</sub> stays at the value of its own slider. V<sub>DS,ref</sub> is also V<sub>GS</sub> of M1, so it is always above V<sub>ov</sub>.</p>
+        <details><summary>Check your answer</summary><p>The curve crosses the line where V<sub>DS,out</sub> equals V<sub>DS,ref</sub>, and here that is 1.5&nbsp;V. Both transistors then have the same voltage, whatever &lambda; is. At 0.1&nbsp;V, M2 has left saturation. For small changes it acts like a resistor of about 1.1&nbsp;k&Omega;, not like the 50&nbsp;k&Omega; in the r<sub>o</sub> box.</p></details>
 
         <div class="kv">
             <div class="box">
-                <div class="k">r<sub>o</sub> (single device)</div>
-                <div class="v mono" id="m5l7-ro">-</div>
+                <div class="k">r<sub>o</sub> of M2 in saturation</div>
+                <div class="v mono" id="m5l7-ro">250 k&Omega;</div>
             </div>
             <div class="box">
                 <div class="k">I<sub>out</sub>/I<sub>ref</sub></div>
-                <div class="v mono" id="m5l7-ratio">-</div>
+                <div class="v mono" id="m5l7-ratio">1.0097</div>
             </div>
             <div class="box">
                 <div class="k">Mirror error</div>
-                <div class="v mono" id="m5l7-err">-</div>
+                <div class="v mono" id="m5l7-err">0.97%</div>
             </div>
             <div class="box">
                 <div class="k">V<sub>out,min</sub> (simple / cascode)</div>
-                <div class="v mono" id="m5l7-comp">-</div>
+                <div class="v mono" id="m5l7-comp">0.20 V / 0.40 V</div>
             </div>
         </div>
     </div>
@@ -194,6 +198,9 @@
     const vdsOutEl = document.getElementById('m5l7-vdsout');
     const vovEl = document.getElementById('m5l7-vov');
     if (!idEl || !lamEl || !vdsRefEl || !vdsOutEl || !vovEl) return;
+    // The current of M2 as a share of the reference current. Below Vov, M2 is in the triode region.
+    const share = (lam, vdsRef, vov) => v => (v < vov ? (2 - v / vov) * v / vov : 1) * (1 + lam * v) / Math.max(1 + lam * vdsRef, 1e-9);
+    const atStart = share(0.020, 1.5, 0.20);
 
     function updateCalc() {
         const idUa = parseFloat(idEl.value);
@@ -211,13 +218,18 @@
         const idA = idUa * 1e-6;
         const ro = 1 / Math.max(lam * Math.max(idA, 1e-12), 1e-12);
 
-        const ratio = (1 + lam * vdsOut) / Math.max((1 + lam * vdsRef), 1e-9);
+        const now = share(lam, vdsRef, vov), ratio = now(vdsOut);
         const errPct = (ratio - 1) * 100;
 
         document.getElementById('m5l7-ro').textContent = AD.fmtUnit(ro, '\u03a9');
         document.getElementById('m5l7-ratio').textContent = ratio.toFixed(4);
         document.getElementById('m5l7-err').textContent = errPct.toFixed(2) + '%';
         document.getElementById('m5l7-comp').textContent = vov.toFixed(2) + ' V / ' + (2 * vov).toFixed(2) + ' V';
+
+        const error = 'Error ' + (errPct < 0 ? '−' : '+') + Math.abs(errPct).toFixed(2) + '%';
+        document.getElementById('m5l7-curve').innerHTML = GridArt.follow('Output current of the mirror against its output voltage. ' + error + ' at VDS,out = ' + vdsOut.toFixed(1) + ' V.',
+            'VDS,out (V)', 'Iout / Iref', [0, 1, 2, 3, 4, 5], [0, 0.5, 1, 1.5, 2], {
+                now: ['Iout now', now], start: ['Iout at the start', atStart], base: ['Equal to Iref', () => 1], at: vdsOut, gap: error, mark: [vov, 'Vov'] });
     }
 
     [idEl, lamEl, vdsRefEl, vdsOutEl, vovEl].forEach(el => el.addEventListener('input', updateCalc));
@@ -254,7 +266,7 @@
             type: 'numeric',
             question: 'If \u03bb = 0.02 1/V, VDS,ref = 1.0 V and VDS,out = 2.0 V, what is Iout/Iref (matched devices)?',
             hint: 'I \u221d (1 + \u03bbVDS)',
-            expected: 1.0198,
+            expected: 1.0196,
             tolerance: 0.01,
             unit: '',
             solution: 'Ratio = (1+0.02*2)/(1+0.02*1) = 1.04/1.02 \u2248 1.0196'
