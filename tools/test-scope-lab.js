@@ -17,7 +17,7 @@ const path = require('path');
 const vm = require('vm');
 const ROOT = path.join(__dirname, '..');
 const FILE = path.join(ROOT, 'assets', 'scope-panel.js');
-const SOURCE = fs.readFileSync(FILE, 'utf8');
+const SOURCE = fs.readFileSync(FILE, 'utf8').replace(/\r\n/g, '\n'); // a Windows checkout has CRLF
 
 /** Load the panel, with one planted mistake if a pair of texts is given. */
 function load(from, to) {

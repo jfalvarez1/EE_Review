@@ -313,6 +313,7 @@ class ExerciseWidget extends BaseWidget {
         this.tolerance = options.tolerance || 0.05;
         this.unit = options.unit || '';
         this.choices = options.choices || [];
+        this.hex = options.hex === true;
 
         // Nothing to check against means nothing to type into.
         const checkable = this.expected !== undefined || this.choices.length > 0;
@@ -338,8 +339,24 @@ class ExerciseWidget extends BaseWidget {
         this.init();
     }
 
+    // A question that asks for a byte in hexadecimal digits sets `hex: true`. There, 12, 0x12
+    // and 12h all mean the byte 0001 0010, and 12 never means twelve.
+    static readByte(raw) {
+        const digits = /^(?:0x)?([0-9a-f]{1,2})(?:h| ?hex)?\.?$/i.exec(String(raw).replace(/\u2060/g, '').trim());
+        return digits ? parseInt(digits[1], 16) : NaN;
+    }
+
+    // The two digits say nothing about how far off a wrong byte is, but its bits do.
+    checkByte(raw) {
+        const byte = ExerciseWidget.readByte(raw), two = v => v.toString(16).toUpperCase().padStart(2, '0');
+        if (Number.isNaN(byte)) return { ok: false, msg: 'Type two hexadecimal digits, for example 4F.' };
+        const bits = byte.toString(2).padStart(8, '0');
+        return { ok: byte === Number(this.expected), msg: `${two(byte)} stands for the bits ${bits.slice(0, 4)} ${bits.slice(4)}.` };
+    }
+
     // Does the text give a number that the answer box would accept?
     namesResult() {
+        if (this.hex) return (`${this.solution} ${this.explanation}`.replace(/<[^>]+>/g, ' ').match(/\b(?:0x)?[0-9a-f]{2}h?\b/gi) || []).some(found => this.checkByte(found).ok);
         const text = `${this.solution} ${this.explanation}`.replace(/<[^>]+>/g, ' ').replace(/(\d),(?=\d{3}\b)/g, '$1');
         const fraction = ExerciseWidget.toleranceFraction(this.expected, this.tolerance);
         return (text.match(/[−-]?\d+(?:\.\d+)?(?:e[−-]?\d+)?(?:\s*[a-zA-ZµμΩ%°][^\s,;:()=]*)?/g) || []).some(found =>
@@ -349,6 +366,7 @@ class ExerciseWidget extends BaseWidget {
 
     // The stored answer with as few digits as the tolerance allows, at least three.
     resultText() {
+        if (this.hex) return '0x' + Number(this.expected).toString(16).toUpperCase().padStart(2, '0');
         const want = Number(this.expected), slack = Math.abs(want) * ExerciseWidget.toleranceFraction(want, this.tolerance) / 10;
         let short = want;
         for (let digits = 3; digits < 10; digits++) {
@@ -517,7 +535,7 @@ class ExerciseWidget extends BaseWidget {
 
         if (this.type === 'numeric') {
             const typed = document.getElementById(`${this.exerciseId}-answer`).value;
-            const result = AD.checkAnswerText(typed, this.unit, this.expected, ExerciseWidget.toleranceFraction(this.expected, this.tolerance));
+            const result = this.hex ? this.checkByte(typed) : AD.checkAnswerText(typed, this.unit, this.expected, ExerciseWidget.toleranceFraction(this.expected, this.tolerance));
             correct = result.ok;
 
             if (correct) {

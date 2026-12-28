@@ -191,6 +191,27 @@ for (const name of ['ExerciseWidget', 'CircuitExerciseWidget']) {
     }
 }
 
+// A question about a byte. 12, 0x12, 12h and 12 hex are the same byte there, and only there. A period after it does no harm. A wrong byte is shown in bits.
+{
+    const page = {}, host = { innerHTML: '', querySelector: () => ({ style: {}, classList: { add() {} }, addEventListener() {} }), querySelectorAll: () => [] }, old = sandbox.document.getElementById;
+    sandbox.document.getElementById = id => page[id] || null;
+    sandbox.AD = { ...sandbox.AD, checkAnswerText: (typed, unit, want) => ({ ok: Number(typed) === want, msg: 'read as a decimal number' }), incrementExerciseAttempts: () => 1, setExerciseSolved: () => {} };
+    const answer = (options, typed) => { page['b-answer'] = { value: typed }; page['b-feedback'] = { innerHTML: '' }; page['b-hint'] = { style: {} }; const w = new EW(host, { id: 'b', type: 'numeric', question: 'Q', solution: 'The byte is 12.', ...options }); w.showSolvedState = () => {}; w.exerciseId = 'b'; w.checkAnswer(); return page['b-feedback'].innerHTML; };
+    let good = 0, bad = 0;
+    for (let byte = 0; byte < 256; byte++) {
+        const digits = byte.toString(16).padStart(2, '0'), wrong = (byte ^ 0x11).toString(16).padStart(2, '0'), bits = (byte ^ 0x11).toString(2).padStart(8, '0');
+        for (const typed of [digits, digits.toUpperCase(), '0x' + digits, '0X' + digits.toUpperCase(), digits + 'h', digits + ' hex', digits + 'hex', digits + '.', '0x' + digits + '.', ' ' + digits + ' ', ...(byte < 16 ? [digits[1], '0x' + digits[1]] : [])]) if (/Correct!/.test(answer({ hex: true, expected: byte }, typed))) good++; else check('the byte ' + typed + ' is refused', false);
+        for (const typed of [wrong, '0x' + wrong]) if (answer({ hex: true, expected: byte }, typed).includes(`${wrong.toUpperCase()} stands for the bits ${bits.slice(0, 4)} ${bits.slice(4)}.`)) bad++; else check('the byte ' + typed + ' for ' + digits, false);
+    }
+    check('every byte in every spelling', good === 256 * 10 + 32 && bad === 512, good + ', ' + bad);
+    for (const typed of ['', '0001 0010', '112', '1G', '12.0', '12..', '.', 'hex', '12 hexes', '-12', '12 V']) check(`"${typed}" is not a byte`, /Type two hexadecimal digits/.test(answer({ hex: true, expected: 0x12 }, typed)));
+    check('a decimal number is not the byte', !/Correct!/.test(answer({ hex: true, expected: 0x12 }, '18')));
+    check('other boxes read 12 as twelve', /Correct!/.test(answer({ expected: 12 }, '12')) && /decimal number/.test(answer({ expected: 0x12 }, '12')));
+    const solution = options => new EW(host, { id: 'b', type: 'numeric', question: 'Q', hex: true, expected: 0x12, ...options }).solution;
+    check('the solution shows the byte', solution({}) === '0x12.' && solution({ solution: 'Add the bits.' }) === '0x12. Add the bits.' && solution({ solution: 'The byte is 12.' }) === 'The byte is 12.', solution({}) + ' ' + solution({ solution: 'Add the bits.' }));
+    sandbox.document.getElementById = old;
+}
+
 // A worked problem shows its short answer, unless the solution already names it.
 {
     const shown = options => { const c = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] }; new EW(c, { id: 'w', question: 'Q', ...options }); return /class="exercise-solution-text"[^>]*>([\s\S]*?)<\/div>/.exec(c.innerHTML)[1]; };

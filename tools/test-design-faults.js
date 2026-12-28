@@ -125,6 +125,7 @@ function design(o, spec, c) {
             // 2.85 V next to "2.85 V to 3.15 V" must not carry a cross.
             const range = w.want.match(RANGE), most = w.want.match(/^([\d.]+)(?: ?[^\d\s.]\S*)? or less$/), least = w.want.match(/^([\d.]+)(?: ?[^\d\s.]\S*)? or more$/), printed = parseFloat(plain(r.got).replace(/^less than /, ''));
             if (range || most || least) assert.equal(range ? printed >= +range[1] && printed <= +range[2] : most ? printed <= +most[1] : printed >= +least[1], w.pass, `${where}: "${r.name}" prints ${r.got} for ${w.want} and says ${r.pass ? 'met' : 'not met'}`);
+            else if (/^\d+$/.test(w.want)) assert.equal(printed === +w.want, w.pass, `${where}: "${r.name}" prints ${r.got} for exactly ${w.want} and says ${r.pass ? 'met' : 'not met'}`);
             else assert(/E24/.test(w.want), where + ': a limit that cannot be read: ' + w.want);
             // The reader sees one of the two, never both.
             const say = r.pass ? r.note : r.why;

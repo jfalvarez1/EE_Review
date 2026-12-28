@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 35 Modules, 548 Lessons, in teaching order, except module 33, which comes first.
+ * 35 Modules, 551 Lessons, in teaching order, except module 33, which comes first.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -3492,6 +3492,24 @@ const CURRICULUM = {
                     title: 'Why does a worn stick make your character walk by itself?',
                     description: 'Turn the voltage of a thumbstick into the speed of a character, and see what wear, a dead zone and a magnet change',
                     topics: ['A stick is two voltage dividers', 'From voltage to a number', 'Wear and the dead zone', 'Hall sensor sticks']
+                },
+                {
+                    id: 5,
+                    title: 'How can three pressed keys make a fourth one appear?',
+                    description: 'Scan a key matrix, catch its ghost key and block it with diodes',
+                    topics: ['Key matrix and scan', 'Ghost keys', 'Diodes in a matrix', 'Wiring without ghosts']
+                },
+                {
+                    id: 6,
+                    title: 'How does a mouse know that it has moved?',
+                    description: 'Compare tiny pictures of the desk to work out a movement, and see what counts per inch and pointer speed do',
+                    topics: ['Optical mouse sensor', 'Finding a movement from two pictures', 'Counts per inch and pointer speed']
+                },
+                {
+                    id: 7,
+                    title: 'What do a keyboard and a mouse tell the computer?',
+                    description: 'Hold keys down and read the eight bytes that a keyboard sends, then the three bytes of a mouse',
+                    topics: ['The 8-byte report of a keyboard', 'Key codes and Shift', 'Hexadecimal digits', 'The 3-byte report of a mouse', 'Negative numbers in a byte']
                 }
             ]
         },

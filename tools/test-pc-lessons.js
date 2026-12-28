@@ -1,11 +1,17 @@
 'use strict';
-// Module 35, lessons 3 and 4: from the button to the screen, and the worn stick.
+// Module 35, lessons 3 to 7: from the button to the screen, the worn stick, the key matrix, the mouse and the reports of both.
 // 1. The delay lab of 35-3 at all 2,880 settings, against 4,000 single presses that go from tick to tick. Every bar is measured. VRR never saves more than half a refresh.
 // 2. One press on three clocks: the clocks are read from the drawing, and the press is walked through them again at all 33 positions.
 // 3. The two lamps: the late lamp never lights early, the printed time is the drawn one, and the blind test counts right answers only, for the delay that the screen drew.
 // 4. The stick of 35-4: codes from a converter that tries one bit after the other. The worn stick at every setting of its three sliders.
 //    The character walks as fast as the page says and never leaves its frame. The worn track is added up from a thousand slices.
-// 5. The other pictures, the wiring of the circuits, tables, links, answers, and the right option of each choice question.
+// 5. The key matrix of 35-5 with all 512 sets of keys, each column, with and without diodes. The keys that the chip reads come from the wires that the low column pulls down, round by round.
+//    Without diodes, the voltages of all wires also come from a network of resistors. A ghost key is marked in every column of the scan, for all 84 sets of three keys.
+//    The dots run on wires that carry current, and in the right direction. The two circuits are solved from their wires, and every arrow has to point the way of the current.
+// 6. The mouse of 35-6 at all 25 moves, matched again from the gray values in the drawing. The line of pixels, the rays through the lens, the counts of the hand and the pointer one by one at all 16 settings.
+//    The pointer at every place of the hand, before and after twice the counts at half the speed.
+// 7. The reports of 35-7: the 8 bytes of the keyboard for all 4,096 sets of keys, the three bytes of the mouse, and the two reports of the last question.
+// 8. The other pictures, the wiring of the circuits, tables, links, answers, and the right option of each choice question.
 // Planted mistakes have to be refused.
 // node tools/test-pc-lessons.js --browser also uses the labs in a real browser at three widths.
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert/strict');
@@ -44,8 +50,9 @@ const numbers = (keys, tags) => tags.map(t => Object.fromEntries(keys.map(k => [
 const boxes = (svg, name) => numbers(['x', 'y', 'width', 'height'], marked(svg, name, 'rect')), lines = (svg, name) => numbers(['x1', 'y1', 'x2', 'y2'], marked(svg, name, 'line')), circles = (svg, name) => numbers(['cx', 'cy', 'r'], marked(svg, name, 'circle'));
 const words = (svg, name) => [...svg.matchAll(new RegExp(`<text\\b[^>]*data-mark="${name}"[^>]*>([^<]*)<`, 'g'))].map(m => m[1]);
 const pathPoints = tag => [...attr(tag, 'd').matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(m => [Number(m[1]), Number(m[2])]);
-/* Nothing of a drawing may lie outside its frame. */
+/* Nothing of a drawing may lie outside its frame. A symbol from the parts library counts as a circle around it. */
 function inside(svg, where) {
+    svg = svg.replace(/<g class="cm-symbol[^>]*translate\(([\d.]+) ([\d.]+)\)[^>]*scale\(([\d.]+)\)[\s\S]*?<\/g>/g, (_, x, y, size) => `<circle cx="${x}" cy="${y}" r="${25 * size}"/>`);
     const [, W, H] = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg).map(Number);
     for (const [tag] of svg.matchAll(/<(?:rect|line|circle)\b[^>]*>/g)) {
         const v = k => Number(attr(tag, k) || 0), r = v('r');
@@ -98,8 +105,8 @@ const total = s => { const m = model({ hold: 0, row: 0.5, vrr: false, ...s }); r
 function convert(top, bottom, bits = 12) { let code = 0; for (let bit = 2 ** (bits - 1); bit >= 1; bit /= 2) if ((code + bit) * bottom <= top * 2 ** bits) code += bit; return code; }
 const TILT = 34;   // degrees at the stop, in the drawings of the stick
 
-const RIGHT = { 3: [/^about 17 ms$/, /^by 3\.5 ms$/], 4: [/^1\.65 V$/, /^It walks at 20% of full speed$/] };
-const frame60 = 1000 / 60, count = { delays: 0, sticks: 0, drawings: 0, answers: 0, links: 0, lamps: 0 };
+const RIGHT = { 3: [/^about 17 ms$/, /^by 3\.5 ms$/], 4: [/^1\.65 V$/, /^It walks at 20% of full speed$/], 5: [/^Each key sits where two of the wires cross$/, /^E, D, A and Q$/], 6: [/^It moves to the left$/, /^The mouse picks up smaller movements$/], 7: [/^The letter y$/, /^Released left Shift$/] };
+const frame60 = 1000 / 60, count = { delays: 0, sticks: 0, drawings: 0, answers: 0, links: 0, lamps: 0, scans: 0, reports: 0, moves: 0 };
 const checks = {
     3: (page, html, quick) => {
         const { picture, said } = page, names = Object.keys(LIST), text = { poll: v => v + ' ms', game: v => v + ' pictures', display: v => v + ' Hz', hold: v => v === 1 ? '1 refresh' : v + ' refreshes', row: v => ['the top row', 'one quarter down', 'the middle', 'three quarters down', 'the bottom row'][v * 4], vrr: v => v ? 'on' : 'off' };
@@ -272,6 +279,225 @@ const checks = {
 
         const worn = convert(1815, 3300), reading = Math.round((worn - 2048) / 2048 * 1e4) / 100, hall = convert(1650 + 20 * 15, 3300);
         return { 'study-35-4-p1': 3.3 / 10, 'study-35-4-p2': worn, 'study-35-4-p3': Math.round((reading - 5) / 95 * 1e4) / 100, 'study-35-4-p4': hall };
+    },
+    5: (page, html, quick) => {
+        const { picture, said } = page, ROWS = ['QWE', 'ASD', 'ZXC'], KEYS = ROWS.join(''), three3 = [0, 1, 2], named = (list, last = 'and') => list.length > 1 ? list.slice(0, -1).join(', ') + ` ${last} ` + list.at(-1) : list[0] || 'no key', first = id => new RegExp(`id="${id}">([^<]*)<`).exec(html)[1];
+        const press = (host, name) => { const b = page.host(host).children.find(x => (x.textContent || x.getAttribute('aria-label')) === name); assert(b, 'no button ' + name); b.dispatchEvent({ type: 'click', target: b }); return b; };
+        /* The wires that the column at 0 V pulls down, each with the round in which it is reached. Wires 0 to 2 are the rows, 3 to 5 the columns. With a diode at every key, a column can pull a row down, and a row can never pull a column down. */
+        const reach = (set, column, diodes) => {
+            const round = new Map([[3 + column, 0]]);
+            for (let n = 1, before = 0; before !== round.size; n++) { before = round.size; for (const k of set) { const r = Math.floor(KEYS.indexOf(k) / 3), c = 3 + KEYS.indexOf(k) % 3; for (const [from, to] of diodes ? [[c, r]] : [[c, r], [r, c]]) if (round.get(from) < n && !round.has(to)) round.set(to, n); } }
+            return round;
+        };
+        const readAt = (set, column, diodes) => { const round = reach(set, column, diodes); return three3.filter(r => round.has(r)).map(r => ROWS[r][column]); }, readAll = (set, diodes) => { const got = three3.map(c => readAt(set, c, diodes)); return [...KEYS].filter((k, i) => got[i % 3].includes(k)); };
+        // The same without a rule: 10 kΩ to 3.3 V at each row, 1 Ω for each closed contact, and 1 GΩ to 3.3 V at a column that is open.
+        const volts = (set, column) => {
+            const G = Array.from({ length: 6 }, (_, w) => { const row = Array(7).fill(0), g = w < 3 ? 1e-4 : 1e-9; row[w] = g; row[6] = 3.3 * g; return row; });
+            for (const k of set) { const r = Math.floor(KEYS.indexOf(k) / 3), c = 3 + KEYS.indexOf(k) % 3; G[r][r]++; G[c][c]++; G[r][c]--; G[c][r]--; }
+            G[3 + column] = Array.from({ length: 7 }, (_, w) => w === 3 + column ? 1 : 0);
+            for (let i = 0; i < 6; i++) { const p = G.slice(i).reduce((m, r) => Math.abs(r[i]) > Math.abs(m[i]) ? r : m); G.splice(G.indexOf(p), 1); G.splice(i, 0, p); for (const r of G) if (r !== p) { const f = r[i] / p[i]; if (f) for (let j = i; j < 7; j++) r[j] -= f * p[j]; } }
+            return G.map((r, i) => r[6] / r[i]);
+        };
+        if (!quick) for (let n = 0; n < 512; n++) for (const column of three3) { const set = [...KEYS].filter((_, i) => n >> i & 1), round = reach(set, column, false); volts(set, column).forEach((v, w) => assert(round.has(w) ? v < 0.01 : v > 3.29, `${set}, column ${column + 1}: wire ${w} is at ${v} V`)); }
+        const distinct = list => [...new Set(list)].sort((a, b) => a - b), onLine = ([x, y], l, eps = 0.03) => { const dx = l.x2 - l.x1, dy = l.y2 - l.y1, d = Math.hypot(dx, dy), t = ((x - l.x1) * dx + (y - l.y1) * dy) / d; return Math.abs((x - l.x1) * dy - (y - l.y1) * dx) / d < eps && t > -eps && t < d + eps; };
+        /* One drawing of the matrix with its dots. Returns the dots and the way on which each of them has to move. */
+        const look = (svg, flow, set, column, diodes, where) => {
+            const round = reach(set, column, diodes), free = reach(set, column, false), now = readAt(set, column, diodes), scan = readAll(set, diodes), held = three3.filter(r => free.has(r) && !round.has(r));
+            const caps = ['down', 'up', 'ghost'].flatMap(kind => boxes(svg, kind).map(b => ({ ...b, kind }))), xs = distinct(caps.map(c => c.x)), ys = distinct(caps.map(c => c.y)); assert.deepEqual([caps.length, xs.length, ys.length], [9, 3, 3], where + ': the nine keys');
+            const wires = new Map(), links = [], blocked = [];
+            for (const b of caps) {
+                const r = ys.indexOf(b.y), c = xs.indexOf(b.x), k = ROWS[r][c], [, x, y] = new RegExp(`<text x="([\\d.]+)" y="([\\d.]+)"[^>]*>${k}<`).exec(svg).map(Number); assert(x > b.x && x < b.x + b.width && y > b.y && y < b.y + b.height, `${where}: the letter ${k} is not on its key`);
+                assert.equal(b.kind, set.has(k) ? 'down' : scan.includes(k) ? 'ghost' : 'up', `${where}: the key ${k}`); const says = words(svg, 'says-' + k); if (says[0] === 'blocked') blocked.push(k); else assert.deepEqual(says, now.includes(k) ? [set.has(k) ? 'read' : 'wrong'] : [], `${where}: the word at ${k}`);
+                for (const tag of marked(svg, 'link', 'line')) { const [l] = numbers(['x1', 'y1', 'x2', 'y2'], [tag]); if (l.x1 > b.x - 1 && l.x1 < b.x + b.width && l.y1 > b.y - 1 && l.y1 < b.y + b.height) { links.push({ ...l, r, c, k }); assert.equal(attr(tag, 'stroke') === '#6ee7ff', round.has(r) && round.has(3 + c), `${where}: the color of the contact ${k}`); } }
+            }
+            assert.deepEqual(links.map(l => l.k).sort(), [...set].sort(), where + ': the closed contacts');
+            // The symbol of a diode points along its x axis. Turned by 45 degrees, it points from the row down to the column.
+            const signs = [...svg.matchAll(/cm-diode" transform="translate\(([\d.]+) ([\d.]+)\) rotate\((\d+)\)/g)].map(m => m.slice(1).map(Number)); assert(signs.length === (diodes ? 9 : 0) && signs.every(([x, y, turn], i) => { const b = caps.find(q => x > q.x && x < q.x + q.width && y > q.y && y < q.y + q.height); return turn === 45 && b && signs.findIndex(s => s[0] === x && s[1] === y) === i; }), where + ': the diodes at the keys');
+            for (const r of three3) { const [low] = lines(svg, 'low-r' + r); assert.equal(!!low, round.has(r), `${where}: the color of row ${r + 1}`); assert.deepEqual(words(svg, 'volts-' + r), [round.has(r) ? diodes ? '0.6 V' : '0 V' : '3.3 V'], `${where}: the voltage of row ${r + 1}`); if (low) wires.set(r, low); }
+            for (const c of three3) { const [low] = lines(svg, 'low-c' + c); if (low) wires.set(3 + c, low); assert.equal(!!low, round.has(3 + c), `${where}: the color of column ${c + 1}`); }
+            // A diode stops the current of a row where it would go from a column back to a row.
+            const stops = held.map(r => links.filter(a => a.r === r).flatMap(a => links.filter(b => b.c === a.c && b.r !== r && free.get(b.r) === free.get(r) - 2 && free.get(3 + a.c) === free.get(r) - 1)).map(b => b.k));
+            assert(stops.every(list => list.some(k => blocked.includes(k))) && blocked.every(k => stops.some(list => list.includes(k))), `${where}: blocked at ${blocked}`); assert.equal(marked(svg, 'stopped', 'path').length, held.length, where + ': the ways that end at a diode');
+            // Every dot is on a wire or a contact that carries current. Each wire leads to the key through which it was pulled down.
+            const exit = w => links.find(l => w < 3 ? l.r === w && round.get(3 + l.c) === round.get(w) - 1 : l.c === w - 3 && round.get(l.r) === round.get(w) - 1);
+            const dots = circles(flow, 'dot').map(({ cx, cy }) => {
+                const ways = []; for (const [w, l] of wires) if (onLine([cx, cy], l)) { const out = exit(w); ways.push(w === 3 + column ? [0, -1, cy - l.y1] : w < 3 ? [Math.sign(out.x1 - cx), 0, Math.abs(out.x1 - cx)] : [0, Math.sign(out.y2 - cy), Math.abs(out.y2 - cy)]); }
+                for (const l of links) if (onLine([cx, cy], l) && round.has(l.r) && round.has(3 + l.c) && (!diodes || l.c === column)) { const left = Math.hypot(l.x2 - cx, l.y2 - cy), down = round.get(l.r) > round.get(3 + l.c) ? 1 : -1; ways.push([down * Math.SQRT1_2, down * Math.SQRT1_2, down > 0 ? left : Math.hypot(l.x1 - cx, l.y1 - cy)]); }
+                assert(ways.length, `${where}: a dot at ${cx}, ${cy} is not on the way of the current`); return { at: [cx, cy], ways };
+            });
+            for (const r of three3) assert.equal(dots.some(d => wires.has(r) && Math.abs(d.at[1] - wires.get(r).y1) < 0.03 && d.at[0] < links[0]?.x1 + 200), round.has(r), `${where}: the current of row ${r + 1}`);
+            // A column that is low without a current has no dots. A dot that only crosses it runs along a row.
+            for (const c of three3) if (c !== column && wires.has(3 + c) && !three3.some(r => round.get(r) === round.get(3 + c) + 1)) assert(dots.every(d => !onLine(d.at, wires.get(3 + c)) || three3.some(r => wires.has(r) && onLine(d.at, wires.get(r)))), `${where}: dots in column ${c + 1}, where no current flows`);
+            return dots;
+        };
+        const lab = (id, diodes) => {
+            const set = new Set(['Q', 'W', 'S']); let column = 0, wrong = 0, bad = 0, safe = 0; page.click(id + '-reset'); assert.equal(said(id + '-result'), first(id + '-result'), id + ': the first result is not in the HTML'); look(picture(id + '-view'), picture(id + '-flow'), set, 0, false, id + ': the start');
+            if (diodes) { page.host(id + '-diodes').checked = true; page.click(id + '-diodes', 'change'); } for (const k of [...set]) { press(id + '-keys', k); set.delete(k); }
+            for (let g = 0; g < 512; g++) {
+                if (g) { const k = KEYS[Math.log2(g & -g)], b = press(id + '-keys', k); if (!set.delete(k)) set.add(k); assert.equal(b.getAttribute('aria-pressed'), String(set.has(k)), 'the state of the button ' + k); }
+                const all = readAll(set, diodes), ghosts = all.filter(k => !set.has(k)), corners = [...KEYS].filter((k, i) => !set.has(k) && [...set].some(a => [...set].some(b => { const p = KEYS.indexOf(a), q = KEYS.indexOf(b); return p !== i && q !== i && Math.floor(p / 3) === Math.floor(i / 3) && q % 3 === i % 3 && set.has(KEYS[Math.floor(q / 3) * 3 + p % 3]); })));
+                assert.equal(ghosts.length > 0, !diodes && corners.length > 0, 'the rule of the rectangle for ' + [...set]); if (ghosts.length) wrong++;
+                if (set.size === 3 && !diodes) { const cols = distinct([...set].map(k => KEYS.indexOf(k) % 3)).length, rows = distinct([...set].map(k => Math.floor(KEYS.indexOf(k) / 3))).length; if (ghosts.length) { bad++; assert.deepEqual([rows, cols, ghosts], [2, 2, corners], 'three corners and the fourth one'); } else { safe++; assert(rows !== 2 || cols !== 2, 'a safe set'); } }
+                if (quick && g % 5 && (set.size !== 3 || g % 3)) continue;
+                for (let i = 0; i < 3; i++) {
+                    const where = `${id}: keys ${[...set].join('') || 'none'}, column ${column + 1}${diodes ? ', diodes' : ''}`, now = readAt(set, column, diodes), free = reach(set, column, false), held = three3.filter(r => free.has(r) && !reach(set, column, diodes).has(r)).map(r => r + 1);
+                    assert.equal(said(id + '-result'), !set.size ? 'No key is pressed. All rows stay at 3.3 V.' : `Column ${column + 1} is at 0 V, and the chip reads ${named(now)}.${held.length ? ` ${held.length > 1 ? 'Rows' : 'Row'} ${named(held)} ${held.length > 1 ? 'stay' : 'stays'} at 3.3 V, because a diode blocks the detour.` : ''} One full scan reads ${named(all)}.${ghosts.length ? ` Nobody pressed ${named(ghosts, 'or')}.` : ''}`, where);
+                    if (set.size === 3) assert.deepEqual([boxes(picture(id + '-view'), 'ghost').length, / Nobody pressed \w\.$/.test(said(id + '-result'))], ghosts.length ? [1, true] : [0, false], where + ': the mark of the ghost key');
+                    const dots = look(picture(id + '-view'), picture(id + '-flow'), set, column, diodes, where);
+                    if (set.size <= 3) {
+                        assert.deepEqual(faults(picture(id + '-view')), [], where + ': labels'); inside(picture(id + '-view'), where); inside(picture(id + '-flow'), where); count.drawings++;
+                        // One picture of the screen later, each dot is a little farther on its way.
+                        page.tick(); const a = look(picture(id + '-view'), picture(id + '-flow'), set, column, diodes, where); page.tick(); const step = 40 / 60, b = circles(picture(id + '-flow'), 'dot');
+                        for (const { at, ways } of a) assert(ways.some(([dx, dy, left]) => left < step + 0.05 || b.some(p => Math.hypot(p.cx - at[0] - dx * step, p.cy - at[1] - dy * step) < 0.03)), `${where}: the dot at ${at} goes the wrong way`); assert(dots.length === 0 || a.length > 0, where);
+                    }
+                    page.click(id + '-next'); column = (column + 1) % 3; count.scans++;
+                }
+            }
+            assert.deepEqual(diodes ? [wrong] : [wrong, bad, safe], diodes ? [0] : [384, 36, 48], id + ': the number of bad sets');
+        };
+        lab('matrix', false); lab('diode', true); if (!quick) lab('diode', false);
+        page.click('matrix-reset'); press('matrix-keys', 'W'); assert(!/A/.test(said('matrix-result')) && html.includes('Without W, the chip no longer reads A.'), 'the answer below the first matrix');
+        page.click('diode-reset'); assert.equal(page.host('diode-diodes').checked, false, 'Reset keeps the diodes'); page.host('diode-diodes').checked = true; page.click('diode-diodes', 'change'); assert(words(picture('diode-view'), 'says-W')[0] === 'blocked' && words(picture('diode-view'), 'volts-1')[0] === '3.3 V' && html.includes('The detour ends at the diode next to W. Row 2 stays at 3.3 V, and the chip no longer reads A.'), 'the answer below the second matrix');
+        page.click('matrix-pause'); page.tick(); const rest = picture('matrix-flow'), moving = picture('diode-flow'); for (let i = 0; i < 5; i++) page.tick(); assert(picture('matrix-flow') === rest && picture('diode-flow') !== moving && said('matrix-pause') === 'Play', 'Pause'); page.click('matrix-pause'); for (let i = 0; i < 5; i++) page.tick(); assert(picture('matrix-flow') !== rest && said('matrix-pause') === 'Pause', 'Play');
+        const scan = page.shown['scan-steps']; assert.equal(scan.length, 3); scan.forEach((s, i) => { look(s.svg, s.svg, new Set(['S']), i, false, 'step ' + (i + 1)); assert.equal(s.title, `Column ${i + 1} is at 0 V.`); assert.equal(/The chip reads S/.test(s.text), i === 1); });
+
+        // The two circuits. Each diode is tried on and off, and the state that agrees with itself counts.
+        const settle = spec => {
+            const spots = spec.parts.flatMap(p => pinsOf(p).map(q => [q.x, q.y])), touch = spots.filter((a, i) => spots.some((b, k) => k > i && a[0] === b[0] && a[1] === b[1])), groups = nets({ ...spec, wires: [...spec.wires, ...touch.map(p => [p, p])] }), net = pin => { const i = groups.findIndex(g => `  ${g} `.includes(` ${pin} `)); assert(i >= 0, 'no net for ' + pin); return i; }, N = groups.length, parts = spec.parts.map(p => ({ ...p, name: p.label || p.key })), diodes = parts.filter(p => p.key === 'diode');
+            for (let state = 0; state < 2 ** diodes.length; state++) {
+                const G = Array.from({ length: N }, () => Array(N + 1).fill(0)), join = (a, b, g, emf = 0) => { G[a][a] += g; G[b][b] += g; G[a][b] -= g; G[b][a] -= g; G[a][N] += g * emf; G[b][N] -= g * emf; }; for (let i = 0; i < N; i++) G[i][i] += 1e-12;
+                for (const p of parts) if (p.key === 'resistor') join(net(p.name + '.a'), net(p.name + '.b'), 1 / (parseFloat(p.value) * 1000)); else if (p.key === 'pushbutton' && p.value === 'pressed') join(net(p.name + '.a'), net(p.name + '.b'), 1e3);
+                diodes.forEach((p, k) => { if (state >> k & 1) join(net(p.name + '.anode'), net(p.name + '.cathode'), 1e3, 0.6); }); for (const [pin, v] of [['9 V.vcc', 9], ['ground.gnd', 0]]) { const i = net(pin); G[i].fill(0); G[i][i] = 1; G[i][N] = v; }
+                for (let i = 0; i < N; i++) { const p = G.slice(i).reduce((m, r) => Math.abs(r[i]) > Math.abs(m[i]) ? r : m); G.splice(G.indexOf(p), 1); G.splice(i, 0, p); for (const r of G) if (r !== p) { const f = r[i] / p[i]; if (f) for (let k = i; k <= N; k++) r[k] -= f * p[k]; } }
+                const V = G.map((r, i) => r[N] / r[i]), drop = p => V[net(p.name + '.anode')] - V[net(p.name + '.cathode')]; if (!diodes.every((p, k) => state >> k & 1 ? drop(p) > 0.6 - 1e-9 : drop(p) < 0.6 + 1e-9)) continue;
+                // The current into a part at one of its pins.
+                const into = (p, pin) => { const [a, b] = p.key === 'diode' ? ['anode', 'cathode'] : ['a', 'b'], u = V[net(p.name + '.' + a)] - V[net(p.name + '.' + b)], i = p.key === 'resistor' ? u / parseFloat(p.value) / 1000 : p.key === 'pushbutton' ? p.value === 'pressed' ? u * 1e3 : 0 : state >> diodes.indexOf(p) & 1 ? (u - 0.6) * 1e3 : 0; return pin === a ? i : -i; };
+                return { V: pin => V[net(pin)], into, parts };
+            }
+            assert.fail('no state of the diodes agrees with itself');
+        };
+        const [bare, safe] = page.circuits, UNIT = { E: [1, 0], W: [-1, 0], S: [0, 1], N: [0, -1] }; assert.equal(page.circuits.length, 3);
+        for (const [spec, one, other] of [[bare, 0, 0], [safe, 0.6, 9]]) {
+            const real = settle(spec), pins = real.parts.flatMap(p => pinsOf(p).map(q => ({ p, pin: q.name, at: [q.x, q.y] }))), where = spec.title.slice(0, 30), texts = spec.texts.map(t => t.text); near(real.V('R1.b') + 1, one + 1, where + ': row 1', 1e-3); near(real.V('R2.b') + 1, other + 1, where + ': row 2', 1e-3); assert.equal(real.V('Q.a'), real.V('W.a')); near(real.V('ground.gnd') + 1, 1, where + ': 0 V'); assert(texts.includes(`row 1: ${one} V`) && texts.includes(`row 2: ${other} V`), where + ': the voltages in the drawing');
+            assert.equal(spec.parts.filter(p => p.key === 'pushbutton').map(p => p.label + ' ' + p.value).join(), 'Q pressed,W pressed,A open,S pressed', where); assert.equal(spec.arrows.length, spec === bare ? 8 : 3, where + ': the arrows');
+            // From each arrow, go along the wire in both directions to the next pin or dot. At a pin, the current has to go the way of the arrow.
+            for (const w of spec.arrows) {
+                const [dx, dy] = UNIT[w.dir]; let ends = 0;
+                for (const way of [1, -1]) {
+                    let at = [w.x, w.y], [ux, uy] = [dx * way, dy * way], stop = null;
+                    for (let hop = 0; hop < 6 && !stop; hop++) {
+                        const ahead = [...pins.map(q => ({ at: q.at, q })), ...spec.dots.map(d => ({ at: d, dot: true })), ...spec.wires.flat().map(c => ({ at: c, corner: true }))].filter(s => { const d = (s.at[0] - at[0]) * ux + (s.at[1] - at[1]) * uy; return d > 0 && Math.abs((s.at[0] - at[0]) * uy - (s.at[1] - at[1]) * ux) < 1e-6; }).sort((a, b) => Math.hypot(a.at[0] - at[0], a.at[1] - at[1]) - Math.hypot(b.at[0] - at[0], b.at[1] - at[1]))[0]; assert(ahead, where + ': an arrow beside the wires');
+                        const same = [...spec.dots.map(d => ({ at: d, dot: true })), ...pins.map(q => ({ at: q.at, q }))].find(s => s.at[0] === ahead.at[0] && s.at[1] === ahead.at[1]); if (same) { stop = same; break; }
+                        const wire = spec.wires.find(l => l.some(c => c[0] === ahead.at[0] && c[1] === ahead.at[1])), i = wire.findIndex(c => c[0] === ahead.at[0] && c[1] === ahead.at[1]), turn = [wire[i - 1], wire[i + 1]].filter(Boolean).find(c => (c[0] - ahead.at[0]) * ux + (c[1] - ahead.at[1]) * uy === 0); if (!turn) break; at = ahead.at; [ux, uy] = [Math.sign(turn[0] - at[0]), Math.sign(turn[1] - at[1])];
+                    }
+                    if (stop && stop.q && stop.q.p.key !== 'ground' && stop.q.p.key !== 'vcc') { ends++; assert(real.into(stop.q.p, stop.q.pin) * way > 1e-6, `${where}: the arrow at ${w.x}, ${w.y} points against the current of ${stop.q.p.name}`); }
+                    else if (stop && stop.q && stop.q.p.key === 'ground') { ends++; assert.equal(way, 1, where + ': an arrow comes out of 0 V'); }
+                }
+                assert(ends > 0, `${where}: no part near the arrow at ${w.x}, ${w.y}`);
+            }
+        }
+        const without = settle({ ...bare, parts: bare.parts.map(p => p.label === 'W' ? { ...p, value: 'open' } : p) }); near(without.V('R2.b'), 9, 'row 2 without the wire for W', 1e-3); near((9 - 0) / 10e3 * 1000, 0.9, 'the current at the bench');
+        const turned = new Set('EDA'), option = key => new RegExp(`<li data-k="${key}">([^<]*)`).exec(html.slice(html.indexOf('data-kind="choose"')))[1].trim(); assert.deepEqual(option('c').split(/, | and /).sort(), readAll(turned, false).sort(), 'the last question'); assert.deepEqual(option('a').split(/, | and /).sort(), [...turned].sort());
+
+        const pinsFor = keys => Math.min(...Array.from({ length: keys }, (_, i) => i + 1 + Math.ceil(keys / (i + 1))));
+        for (const line of [`That makes 6 + 17 = ${6 + 17} pins and 6 × 17 = ${6 * 17} crossings`, `with 23 pins, some pins would serve ${['no', 'one', 'two', 'three', 'four', 'five'][Math.ceil(102 / 23)]} keys. Five keys form ${2 ** 5} sets`, `reads ${8 * 10} keys with ${8 + 10} pins, because its 8 rows and 10 columns cross at ${8 * 10} places`, `0.3 × 3.3 V = ${three(0.99)} V`, `9 V ÷ 10 kΩ = ${tenth(9 / 10)} mA`, `With 4 rows you need ${64 / 4} columns, which makes ${4 + 64 / 4} pins`, `With 7 rows you need ${Math.ceil(64 / 7)} columns, and that is already ${7 + Math.ceil(64 / 7)} pins`]) assert(html.includes(line), 'not on the page: ' + line);
+        return { 'study-35-5-p1': pinsFor(64) };
+    },
+    6: (page, html) => {
+        const { picture, said } = page, first = id => new RegExp(`id="${id}">([^<]*)<`).exec(html)[1];
+        // The mouse from the side. The ray through the middle of the lens has to be straight, and all rays from the red dot have to meet on the chip.
+        const views = Array.from(page.shown['side-steps'], s => s.svg), rays = views.map(svg => marked(svg, 'ray', 'path').map(pathPoints)), chips = views.map(svg => boxes(svg, 'chip')[0]), dot = views.map(svg => circles(svg, 'point')[0]); assert.deepEqual([...rays.map(r => r.length)], [0, 3, 3]); assert.equal(dot[1].cx, dot[2].cx, 'the red dot leaves its place on the desk');
+        for (const i of [1, 2]) {
+            const [a, lens, b] = rays[i][1], [image] = circles(views[i], 'image'), middle = chips[i].x + chips[i].width / 2; assert(Math.abs((lens[0] - a[0]) * (b[1] - lens[1]) - (b[0] - lens[0]) * (lens[1] - a[1])) < 0.6, 'the ray through the middle of the lens is bent'); near(lens[0], middle, 'the lens under the chip'); for (const r of rays[i]) assert.deepEqual([r[0], r[2]], [a, b], 'the rays do not meet');
+            assert(image.cx === b[0] && b[0] > chips[i].x && b[0] < chips[i].x + chips[i].width && b[1] === chips[i].y + chips[i].height, 'the picture is not on the chip'); if (i === 2) assert(chips[2].x > chips[1].x && image.cx > middle, 'the third step');
+        }
+        for (const svg of views) { const [beam] = lines(svg, 'beam'), [lit] = marked(svg, 'lit', 'path').map(pathPoints), [chip] = boxes(svg, 'chip'), at = beam.x1 + (142 - beam.y1) / (beam.y2 - beam.y1) * (beam.x2 - beam.x1), middle = chip.x + chip.width / 2; assert(beam.x2 > lit[0][0] && beam.x2 < lit[1][0] && Math.abs(at - middle) < 20, 'the light does not go through the window'); }
+
+        // One line of pixels at four moves. Every number is read from the drawing.
+        const shade = v => `rgb(${[0, 0, 0].map(() => Math.round(28 + v / 15 * 212)).join()})`, fits = Array.from(page.shown['fit-steps'], (s, move) => {
+            const [one, two] = ['one', 'two'].map(name => boxes(s.svg, name).map((b, i) => { const v = Number(words(s.svg, name + '-value')[i]); assert.equal(attr(marked(s.svg, name, 'rect')[i], 'fill'), shade(v), `try ${move + 1}: the gray of ${v}`); return { x: b.x, v }; })), both = one.flatMap(a => two.filter(b => b.x === a.x).map(b => Math.abs(a.v - b.v))), sum = add(both);
+            assert.deepEqual([one.length, two.length, both.length], [8, 8, 8 - move], `try ${move + 1}: the pixels`); assert.deepEqual(words(s.svg, 'gap').map(Number), both, `try ${move + 1}: the differences`); assert(Number.isInteger(sum / both.length), 'an average that is hard to follow');
+            assert(sum ? s.text.endsWith(`add up to ${sum}, and the average is ${sum} ÷ ${both.length} = ${sum / both.length}.`) : s.text === `All ${both.length} differences are 0, so the average is 0 too. This move fits.`, `try ${move + 1}: ${s.text}`); assert(new RegExp(move ? `moved ${move} pixels? to the right` : 'stayed in its place').test(s.title)); return sum / both.length;
+        });
+        assert.deepEqual(fits.map(v => v === 0), [false, false, true, false], 'the move that fits');
+
+        // The mouse. The gray values are read back from the squares, and the shift is looked for point by point on the desk.
+        const grays = (svg, name) => marked(svg, name, 'rect').map(tag => { const v = (Number(/fill="rgb\((\d+),/.exec(tag)[1]) - 28) / 212 * 15; assert(Math.abs(v - Math.round(v)) < 0.04, 'a gray value of ' + v); return { x: Number(attr(tag, 'x')), y: Number(attr(tag, 'y')), v: Math.round(v) }; }), place = (v, a, b) => v ? `${Math.abs(v)} ${v > 0 ? a : b}` : ''; let lowest = Infinity;
+        for (const glass of [false, true]) for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) {
+            page.host('mouse-glass').checked = glass; page.click('mouse-glass', 'change'); page.set('mouse-side', dx); page.set('mouse-up', dy); const svg = picture('mouse-view'), map = picture('mouse-map'), where = `the mouse at ${dx}, ${dy}${glass ? ' on glass' : ''}`;
+            const desk = grays(svg, 'desk'), one = grays(svg, 'first'), next = grays(svg, 'second'), [a] = boxes(svg, 'window-1'), [b] = boxes(svg, 'window-2'), unit = desk[1].x - desk[0].x, at = (w, i, j) => desk.find(d => d.x === w.x + i * unit && d.y === w.y + j * unit).v; assert.deepEqual([desk.length, one.length, next.length], [256, 64, 64]);
+            assert.deepEqual([(b.x - a.x) / unit, (a.y - b.y) / unit], [dx, dy], where + ': the frames on the desk'); assert.deepEqual([a.width, b.width], [8 * unit, 8 * unit]); for (const [w, shot] of [[a, one], [b, next]]) shot.forEach((p, k) => assert.equal(p.v, at(w, k % 8, Math.floor(k / 8)), where + ': a picture does not show its piece of the desk'));
+            // Point (x, y) of the desk is seen in both pictures. If the mouse had moved by (u, v), it would be u to the left and v farther down in the second one.
+            const cells = []; for (let v = 2; v >= -2; v--) for (let u = -2; u <= 2; u++) { const both = []; for (let p = 0; p < 64; p++) { const x = p % 8 + u, y = (p >> 3) - v; if (x >= 0 && x < 8 && y >= 0 && y < 8) both.push(Math.abs(next[p].v - one[y * 8 + x].v)); } cells.push({ u, v, d: add(both) / both.length }); }
+            const shown = words(map, 'cell').map(Number); assert.equal(shown.length, 25); cells.forEach((c, i) => assert(Math.abs(shown[i] - c.d) < 0.00501, `${where}: the difference at ${c.u}, ${c.v}`)); const best = boxes(map, 'best'), zero = cells.filter(c => c.d === 0), others = cells.filter(c => c.d > 0).map(c => c.d);
+            assert.deepEqual(faults(svg), [], where); assert.deepEqual(faults(map), [], where); inside(svg, where); inside(map, where); count.drawings += 2;
+            if (glass) { assert.deepEqual([zero.length, best.length, boxes(svg, 'patch-1').length], [25, 0, 0], where); assert.equal(said('mouse-result'), 'The difference is 0 for every move. The sensor cannot tell whether the mouse has moved.'); continue; }
+            assert(zero.length === 1 && zero[0].u === dx && zero[0].v === dy && best.length === 1, where + ': the best fit'); lowest = Math.min(lowest, ...others);
+            for (const [name, axis] of [[place(dx, 'right', 'left'), 'x'], [place(dy, 'up', 'down'), 'y']]) if (name) { const v = Number(new RegExp(`<text x="([\\d.]+)" y="([\\d.]+)"[^>]*>${name}<`).exec(map)[axis === 'x' ? 1 : 2]); assert(v > best[0][axis] && v < best[0][axis] + best[0][axis === 'x' ? 'width' : 'height'], `${where}: the frame in the table is not at ${name}`); }
+            const [p1] = boxes(svg, 'patch-1'), [p2] = boxes(svg, 'patch-2'), size = one[1].x - one[0].x, spot = (p, shot) => shot.filter(q => q.x > p.x - 1 && q.x < p.x + p.width - 1 && q.y > p.y - 1 && q.y < p.y + p.height - 1).map(q => q.v); assert.equal(spot(p1, one).length, 9); assert.deepEqual(spot(p2, next), spot(p1, one), where + ': the yellow frames'); assert.deepEqual([Math.round((p2.x - next[0].x - p1.x + one[0].x) / size) + 0, Math.round((p2.y - next[0].y - p1.y + one[0].y) / size) + 0], [-dx + 0, dy], where + ': the move of the yellow frame');
+            const way = [place(dx, 'right', 'left'), place(dy, 'up', 'down')].filter(Boolean).join(' and '), [, printed] = /at least ([\d.]+) for all other moves\.$/.exec(said('mouse-result')); assert(said('mouse-result').startsWith(`The pictures fit best ${way ? 'at ' + way : 'without a move'}. The difference is 0 there`), where + ': ' + said('mouse-result')); assert(Math.abs(printed - Math.min(...others)) < 0.00501, where + ': the next best shift');
+        }
+        assert(lowest > 4, 'two shifts fit almost equally well'); assert(html.includes('The frame has moved 2 pixels to the left and 1 pixel down') && html.includes('is at 2 right and 1 up'), 'the answer below the mouse'); page.click('mouse-reset'); assert.equal(said('mouse-result'), first('mouse-result'), 'the first result of the mouse is not in the HTML');
+
+        // Hand and pointer: the counts one by one until the pointer has crossed the screen.
+        const CPI = [400, 800, 1600, 3200], STEP = [0.25, 0.5, 1, 2], walk = (screen, step) => { let n = 0; for (let x = 0; x < screen; x += step) n++; return n; }; assert.equal(said('way-result'), first('way-result'), 'the first result of the hand is not in the HTML');
+        CPI.forEach((cpi, i) => STEP.forEach((step, j) => {
+            page.set('way-cpi', i); page.set('way-px', j); const svg = picture('way-view'), where = `${cpi} counts per inch, ${step} pixels`, hand = walk(1920, step) / cpi, [bar] = boxes(svg, 'hand'), [scale] = lines(svg, 'scale'), stop = boxes(svg, 'stop'), all = [...stop, ...boxes(svg, 'skip')].sort((a, b) => a.x - b.x), ticks = lines(svg, 'count');
+            drawn(bar.width, hand * (scale.x2 - scale.x1) / 20, where + ': the bar of the hand'); assert.equal(bar.x, scale.x1); assert.deepEqual(faults(svg), [], where); inside(svg, where); count.drawings++; count.moves++; assert.equal(all.length, 12);
+            const pixelAt = x => all.findIndex(p => x > p.x && x < p.x + p.width); assert.deepEqual(ticks.map(t => pixelAt(t.x1)), Array.from({ length: Math.ceil(12 / step) }, (_, n) => Math.floor(n * step)), where + ': the counts above the pixels'); assert.deepEqual([...new Set(ticks.map(t => pixelAt(t.x1)))], stop.map(p => all.findIndex(q => q.x === p.x)), where + ': the places where the pointer can stop'); ticks.slice(1).forEach((t, n) => drawn(t.x1 - ticks[n].x1, step * all[0].width, where + ': the way of one count'));
+            assert.equal(said('way-result'), `Your hand moves ${three(hand)} inches, or ${three(hand * 25.4)} mm, while the pointer crosses the screen. ` + (step === 2 ? 'Each count moves the pointer by 2 pixels, so it skips every other pixel.' : `The pointer needs ${walk(1, step)} count${step < 1 ? 's' : ''} for 1 pixel.`), where); assert.deepEqual([said('way-cpi-val'), said('way-px-val')].map(String), [cpi, step].map(String));
+        }));
+        assert(html.includes(`At 1600 cpi, your hand moves only ${three(walk(1920, 1) / 1600)} inches. With 0.25 pixels for each count, it moves ${three(walk(1920, 0.25) / 1600)} inches again. But now the pointer needs ${walk(1, 0.25)} counts for 1 pixel.`) && walk(1920, 0.25) / 1600 === walk(1920, 1) / 400, 'the answer below the hand');
+        page.set('way-px', 3); { const svg = picture('way-view'), dark = boxes(svg, 'skip').map(b => b.x), all = [...boxes(svg, 'stop').map(b => b.x), ...dark].sort((a, b) => a - b); assert.deepEqual(all.filter((_, i) => i % 2), dark.sort((a, b) => a - b), 'every other pixel is dark'); } page.click('way-reset');
+        // The places of the pointer while the hand goes one inch, in steps of 1/6400 inch. With twice the counts and half the pixels, they change only where the pointer skipped pixels.
+        const places = (cpi, step) => Array.from({ length: 6400 }, (_, h) => Math.floor(Math.floor(h * cpi / 6400) * step)), stops = (cpi, step) => new Set(places(cpi, step)).size;
+        for (const cpi of [400, 800, 1600]) for (const step of [0.5, 1, 2]) { const was = places(cpi, step), is = places(2 * cpi, step / 2); if (step <= 1) assert.deepEqual(is, was, 'the pointer after the change'); else assert(stops(2 * cpi, step / 2) === 2 * stops(cpi, step), 'finer steps after pixels were skipped'); assert.equal(was.at(-1) <= is.at(-1) && is.at(-1) - was.at(-1) <= 1, true, 'the pointer goes as far as before'); }
+        assert(html.includes('The steps of the pointer get finer only if it skipped pixels before.') && html.includes('On the screen, the steps get finer only if the pointer skipped pixels before.'), 'the steps of the pointer');
+
+        const speed = 40 * 25.4 / 6469;
+        for (const line of [`the mouse moves 40 × 25.4 mm ÷ 6469 = ${three(speed)} mm from one picture to the next`, `25.4 mm ÷ 1600 = ${three(25.4 / 1600)} mm`, `your hand has to move 1920 ÷ 400 = ${1920 / 400} inches`, `3840 ÷ 0.5 = ${walk(3840, 0.5)} counts`]) assert(html.includes(line), 'not on the page: ' + line);
+        assert.equal(page.circuits.length, 1);
+        return { 'study-35-6-p1': Math.round(50 / 25.4 * 1600 / 10) * 10, 'study-35-6-p2': walk(3840, 0.5) / 800 };
+    },
+    7: (page, html, quick) => {
+        const { picture, said } = page, KEYS = 'QWEASDZXC', named = list => list.length > 1 ? list.slice(0, -1).join(', ') + ' and ' + list.at(-1) : list[0] || 'no key', first = id => new RegExp(`id="${id}">([^<]*)<`).exec(html)[1];
+        const press = (host, name) => { const b = page.host(host).children.find(x => x.textContent === name); assert(b, 'no button ' + name); b.dispatchEvent({ type: 'click', target: b }); return b; };
+        // The report. The code of a letter is its place in the alphabet, and A has the code 4.
+        const MORE = { 'left Shift': 2, 'left Ctrl': 1, 'right Alt': 64 }, offer = [...Object.keys(MORE), ...KEYS], two = v => v.toString(16).toUpperCase().padStart(2, '0'), codeOf = k => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.indexOf(k) + 4; let held = ['E', 'left Shift'];
+        const report = where => {
+            const letters = held.filter(k => k.length === 1), others = held.filter(k => k.length > 1), high = add(others.map(k => MORE[k])), bytes = [high, 0, 0, 0, 0, 0, 0, 0]; for (let i = 0; i < 6; i++) bytes[2 + i] = letters.length > 6 ? 1 : letters[i] ? codeOf(letters[i]) : 0;
+            const svg = picture('report-view'); bytes.forEach((v, i) => { assert.deepEqual(words(svg, 'byte-' + i), [two(v)], `${where}: byte ${i + 1}`); if (i > 1) assert.deepEqual(words(svg, 'under-' + i), [letters.length > 6 ? '?' : letters[i - 2] || 'free'], `${where}: the word under byte ${i + 1}`); }); for (let bit = 0; bit < 8; bit++) assert.deepEqual(words(svg, 'bit-' + bit), [String(high >> bit & 1)], `${where}: bit ${bit}`);
+            for (const [side, bits] of [['right', high >> 4], ['left', high & 15]]) assert(svg.includes(`>${side} keys: digit ${'0123456789ABCDEF'[bits]}<`), `${where}: the digit on the ${side}`);
+            assert.equal(said('report-result'), `The keyboard sends ${bytes.map(two).join(' ')}. ` + (letters.length > 6 ? `${letters.length} letters are down, and there are only 6 places.` : held.length ? `${named([...letters, ...others])} ${held.length > 1 ? 'are' : 'is'} down.` : 'No key is down.'), where); count.reports++;
+        };
+        page.click('report-reset'); report('the start of the report'); assert.equal(said('report-result'), first('report-result'), 'the first report is not in the HTML');
+        for (let g = 1; g < (quick ? 1024 : 4096); g++) { const name = offer[Math.log2(g & -g)], b = press(name.length === 1 ? 'report-letters' : 'report-others', name); held = held.includes(name) ? held.filter(k => k !== name) : [...held, name]; assert.equal(b.getAttribute('aria-pressed'), String(held.includes(name)), 'the state of the button ' + name); if (!quick || g % 5 === 0) report('the report with ' + held); }
+        {
+            const svg = picture('report-view'), place = list => [...svg.matchAll(/<text x="([\d.]+)" y="([\d.]+)"[^>]*>([^<]*)</g)].filter(m => list.includes(m[3])).map(m => [Number(m[1]), m[3], Number(m[2])]), under = place(['GUI', 'Alt', 'Shift', 'Ctrl']).sort((a, b) => a[0] - b[0]), bitX = Array.from({ length: 8 }, (_, bit) => Number(/ x="([\d.]+)"/.exec(marked(svg, 'bit-' + bit, 'text')[0])[1])), [right, left] = ['right', 'left'].map(side => Number(new RegExp(`<text x="([\\d.]+)"[^>]*>${side} keys: digit`).exec(svg)[1]));
+            assert.deepEqual(bitX.map((x, bit) => [under.find(u => Math.abs(u[0] - x) < 1)[1], Math.abs(x - right) < Math.abs(x - left) ? 'right' : 'left']), ['left', 'right'].flatMap(s => ['Ctrl', 'Shift', 'Alt', 'GUI'].map(k => [k, s])), 'the names of the bits');
+        }
+        assert(html.includes(`With left Shift down, the two groups of four bits are ${[2 >> 4, 2 & 15].map(v => v.toString(2).padStart(4, '0')).join(' and ')}, so the first byte is ${two(MORE['left Shift'])}.`) && html.includes(`The code of E is ${two(codeOf('E'))}.`), 'the example of a byte');
+        assert(html.includes(`The key to the right of T has the code ${two(codeOf('Y'))} on an American and on a German keyboard.`) && html.includes(`so ${two(codeOf('Y'))} is 1 × 16 + 12 = ${codeOf('Y')}.`) && html.includes(`sends the code ${two(codeOf('Y'))} both times`), 'the code of the key to the right of T');
+        // The picture of the two keyboards: the framed key is the third in both rows, right of T, and both arrows end at its code.
+        { const svg = picture('one-code'), letters = words(svg, 'letter'), same = boxes(svg, 'same-key'); assert.deepEqual([letters.slice(0, 4).join(''), letters.slice(4).join('')], ['RTYU', 'RTZU'], 'the two rows of keys'); assert(same.length === 2 && same[0].x === same[1].x && same.every(k => boxes(svg, 'key').filter(b => b.y === k.y && b.x < k.x).length === 2), 'the framed keys'); assert.deepEqual(words(svg, 'code'), [two(codeOf('Y'))], 'the code in the picture'); }
+        assert(html.includes(`Its Z is in the bottom row and has the code ${two(codeOf('Z'))}.`) && html.includes(`It sits next to T, so its code is ${two(codeOf('Y'))}.`), 'the two keys with a Z');
+        { const four = [MORE['left Shift'], MORE['left Ctrl']], sum = add(four); assert(html.includes(`the last four bits are ${sum.toString(2).padStart(4, '0')}, and ${four.join(' + ')} = ${sum}. So the first byte is ${two(sum)}.`) && html.includes(`So 0010 is ${0b0010}, and 1100 is 8 + 4 = ${0b1100}, or ${(0b1100).toString(16).toUpperCase()}.`), 'bits as a digit'); }
+        assert(html.includes('The code of E is 08 for a small e and for a capital E.') && html.includes(`so 10 stands for ${0x10}.`), 'the mistakes');
+
+        // The three reports. A processor reads the bytes, and the arrow has to point the way that they say.
+        const signed = v => String(v).replace('-', '−'), reports = Array.from(page.shown['bytes-steps'], s => { const [buttons, ...rest] = words(s.svg, 'byte').map(b => parseInt(b, 16)), [x, y] = Int8Array.from(rest), arrows = lines(s.svg, 'move'); assert.deepEqual(words(s.svg, 'number'), [x, y].map(signed), s.title); assert.equal(marked(s.svg, 'pressed', 'path').length, buttons & 1, s.title); assert.equal(arrows.length, [x, y].filter(Boolean).length, s.title); for (const a of arrows) assert.deepEqual([Math.sign(a.x2 - a.x1), Math.sign(a.y2 - a.y1)], [Math.sign(x), Math.sign(y)], s.title + ' The arrow'); const tips = [...s.svg.matchAll(/<polygon points="([\d.-]+),([\d.-]+) ([\d.-]+),([\d.-]+)/g)].map(m => m.slice(1).map(Number)), far = [x, y].filter(Boolean); assert.equal(tips.length, far.length); tips.forEach((t, i) => assert.equal(Math.sign(x && !i ? t[0] - t[2] : t[1] - t[3]), Math.sign(far[i]), s.title + ' The head')); return { s, buttons, x, y }; });
+        reports.forEach(({ s, buttons, x, y }) => { const way = x ? `${Math.abs(x)} counts to the ${x > 0 ? 'right' : 'left'}` : `${Math.abs(y)} count ${y > 0 ? 'down' : 'up'}`; assert(s.title.includes(way) && s.title.startsWith(buttons ? 'The left button is down' : 'The mouse has moved'), 'a report: ' + s.title); });
+        const byte = v => (new Uint8Array([v])[0]).toString(16).toUpperCase().padStart(2, '0'); assert(html.includes(`The positive numbers end at ${byte(127)}, which is ${parseInt(byte(127), 16)}.`) && html.includes(`count down from ${byte(-1)}, the largest byte. ${byte(-1)} stands for −1, ${byte(-2)} for −2, and so on down to ${byte(-127)} for −127`), 'the negative numbers'); assert(reports[1].s.text === `Left is negative. ${byte(-1)} is −1 and ${byte(-2)} is −2, so ${byte(-3)} is −3.` && /is −1, or FF\.$/.test(reports[2].s.text) && /^The second byte is 05\./.test(reports[0].s.text), 'the words beside the reports');
+
+        // The last question. The two reports are read, and the key that is only in one of them is the answer.
+        const NAMES = ['left Ctrl', 'left Shift', 'left Alt', 'left GUI', 'right Ctrl', 'right Shift', 'right Alt', 'right GUI'], sets = /A keyboard sends ((?:[0-9A-F]{2} ?){8})\. Its next report is ((?:[0-9A-F]{2} ?){8})\./.exec(html).slice(1).map(s => { const [mods, , ...rest] = s.split(' ').map(b => parseInt(b, 16)); return [...NAMES.filter((_, i) => mods >> i & 1), ...rest.filter(Boolean).map(v => `the ${String.fromCharCode(61 + v)} key`)]; });
+        const gone = sets[0].filter(k => !sets[1].includes(k)), come = sets[1].filter(k => !sets[0].includes(k)); assert.deepEqual([sets[0].length, gone.length, come.length], [2, 1, 0], 'the two reports of the last question');
+        const options = [...html.slice(html.indexOf('data-kind="choose"')).matchAll(/<li data-k="(\w)">([^<]*)/g)].map(m => [m[1], m[2].trim()]); assert.equal(options.find(o => o[1] === 'Released ' + gone[0])[0], /data-kind="choose" data-answer="(\w)"/.exec(html)[1], 'the key that was released');
+
+        const up = -new Int8Array([0xFC])[0], right = new Int8Array([0x07])[0];
+        for (const line of [`The byte is ${two(2 + 16)}, or 0x${two(2 + 16)}. As a decimal number, that is 1 × 16 + 2 = ${2 + 16}.`, `There are 1000 ÷ 8 = ${1000 / 8} reports in one second`, `${1000 / 8} reports × 127 counts = ${125 * 127} counts per second`, `if the computer asks for a report every 8 ms, it gets only ${1000 / 8} reports per second`, `it has also moved ${right} counts to the right`, `<td>Length</td><td>${[1, 1, 1, 1, 1, 1, 1, 1].length} bytes</td><td>${words(page.shown['bytes-steps'][0].svg, 'byte').length} bytes</td>`]) assert(html.includes(line), 'not on the page: ' + line);
+        assert.equal(page.tasks['study-35-7-p1'].hex, true, 'the box for the byte does not read hexadecimal digits'); assert.equal(page.circuits.length, 0);
+        return { 'study-35-7-p1': 2 + 16, 'study-35-7-p2': up, 'study-35-7-p3': 127 / 0.008 / 1600 };
     }
 };
 
@@ -289,7 +515,7 @@ function check(n, html = lesson(n), quick = false) {
 module.exports = { open, nets, check, lesson };
 if (require.main !== module) return;
 
-for (const n of [3, 4]) check(n);
+for (const n of [3, 4, 5, 6, 7]) check(n);
 const all = { ...count };
 
 let refused = 0;
@@ -345,6 +571,77 @@ broken(4, '= 333 hours', '= 300 hours', /not on the page/);
 broken(4, '1650 + 10 × 15 = 1800 mV', '1650 + 10 × 15 = 1700 mV', /not on the page/);
 broken(4, 'expected: 5.22,', 'expected: 9.96,', /study-35-4-p3/);
 broken(4, 'data-kind="predict" data-answer="b"', 'data-kind="predict" data-answer="a"', /the right option of question 1/);
+broken(5, 'return !!way && (!diodes || way.length === 2); };', 'return !!way && way.length === 2; };', /the start|matrix/);
+broken(5, 'return !!way && (!diodes || way.length === 2); };', 'return !!way; };', /diode/);
+broken(5, 'ghost = scan.includes(key) && !down;', 'ghost = read.includes(key) && !down;', /the key|the mark of the ghost key/);
+broken(5, 'low = lowWires(pressed, column, diodes);', "low = new Set(['c' + column, ...open.flat()]);", /the color of (?:column|the contact)/);
+broken(5, 'else if (at === row && !diodes) low.add(other);', 'else if (at === row) low.add(other);', /the color of (?:row|column|the contact)|the voltage of row/);
+broken(5, "on = down && low.has('r' + r) && low.has('c' + c),", "on = down && low.has('r' + r),", /the color of the contact/);
+broken(5, "list(ghosts.map(letter), 'or')", 'list(ghosts.map(letter))', /diode|matrix/);
+broken(5, 'ghosts = all.filter(key => !pressed.has(key)), blocked', 'ghosts = now.filter(key => !pressed.has(key)), blocked', /matrix/);
+broken(7, 'hex: true,', '', /hexadecimal digits/);
+broken(7, 'so the first byte is 02.', 'so the first byte is 20.', /example of a byte/);
+broken(7, 'hex(first)[0]', 'hex(first)[1]', /the digit on the right/);
+broken(7, "['R', 'T', 'Z', 'U']", "['R', 'Z', 'T', 'U']", /the two rows of keys/);
+broken(7, "85, '1C', {", "85, '1D', {", /the code in the picture/);
+broken(7, 'bottom row and has the code 1D', 'bottom row and has the code 1C', /two keys with a Z/);
+broken(7, 'So the first byte is 03.', 'So the first byte is 30.', /bits as a digit/);
+broken(7, 'end at 7F, which is 127', 'end at 80, which is 128', /the negative numbers/);
+broken(5, "LETTERS = ['QWE', 'ASD', 'ZXC']", "LETTERS = ['QWE', 'ASD', 'ZCX']", /the letter|matrix/);
+broken(5, "button.setAttribute('aria-label', letter(key));", "button.setAttribute('aria-label', letter(keyAt(c, r)));", /matrix|the state of the button/);
+broken(5, 'y: y + 22.5, rotate: 45,', 'y: y + 22.5, rotate: 225,', /the diodes at the keys/);
+broken(5, 'const pts = points(way, way.length), color', 'const pts = points(way, way.length).reverse(), color', /goes the wrong way/);
+broken(5, 'const flows = s => ALL.map(r => wayOf(s.pressed, r, s.column)).filter(way => way && (!s.diodes || way.length === 2));', 'const flows = s => ALL.map(r => wayOf(s.pressed, r, s.column)).filter(way => way && way.length === 2);', /row 2|blocked at W/);
+broken(5, 'keyAt(way[2][1], way[1][1])', 'keyAt(way[0][1], way[1][1])', /blocked/);
+broken(5, "low.has('r' + r) ? diodes ? '0.6 V' : '0 V' : '3.3 V'", "low.has('r' + r) ? '0 V' : '3.3 V'", /the voltage of row/);
+broken(5, 's.column = (s.column + 1) % 3;', 's.column = (s.column + 1) % 2;', /matrix/);
+broken(5, 'if (box) box.checked = false;', '', /Reset keeps the diodes/);
+broken(5, 'id="matrix-result">Column 1 is at 0 V, and the chip reads Q and A.', 'id="matrix-result">Column 1 is at 0 V, and the chip reads Q.', /first result/);
+broken(5, 'only(1) },', 'only(0) },', /step 2/);
+broken(7, "BITS = ['left Ctrl', 'left Shift',", "BITS = ['left Shift', 'left Ctrl',", /start of the report/);
+broken(7, "'right Shift', 'right Alt', 'right GUI']", "'right Alt', 'right Shift', 'right GUI']", /the report with|names of the bits/);
+broken(7, 'full = letters.length > PLACES,', 'full = letters.length > PLACES + 1,', /the report with/);
+broken(7, 'const bytes = [first, 0,', 'const bytes = [0, first,', /byte 1/);
+broken(7, 'Z: 0x1D,', 'Z: 0x1C,', /the report with/);
+broken(7, "under = i === 0 ? ['first', 'byte']", "under = i === 2 ? 'W' : i === 0 ? ['first', 'byte']", /the word under byte 3/);
+broken(6, 'desk(FROM + dx + i, FROM - dy + j)', 'desk(FROM + dx + i, FROM + dy + j)', /its piece of the desk/);
+broken(6, 'A.rect(X0 + (best[0].u + FAR) * CW,', 'A.rect(X0 + (FAR - best[0].u) * CW,', /the frame in the table/);
+broken(6, 'frame(P2 + (3 - dx) * P,', 'frame(P2 + (3 + dx) * P,', /yellow frame|label|leaves/);
+broken(6, '% 65537) % 16);', '% 65537) % 16 % 2);', /two shifts fit almost equally well/);
+broken(6, 'if (a >= 0 && b >= 0 && a < SIZE && b < SIZE)', 'if (a >= 0 && b >= 1 && a < SIZE && b < SIZE)', /the difference at/);
+broken(6, 'image = X(SPOT) + dx * (LENS', 'image = X(SPOT) - dx * (LENS', /the lens is bent|the third step/);
+broken(6, '[SPOT, DESK], [X(SPOT) + at, LENS]', '[X(SPOT), DESK], [X(SPOT) + at, LENS]', /the lens is bent/);
+broken(6, 'two = LINE.slice(WENT, WENT + SIZE)', 'two = LINE.slice(1, 1 + SIZE)', /try \d|the move that fits|hard to follow/);
+broken(6, 'Math.abs(v - two[i])', 'v - two[i]', /the differences/);
+broken(6, 'cells(two, move, 56,', 'cells(two, move + 1, 56,', /the pixels|leaves the drawing|a label in/);
+broken(6, 'hand = SCREEN / step / cpi', 'hand = SCREEN * step / cpi', /first result of the hand|the bar of the hand/);
+broken(6, 'A.rect(X0, 26, hand * k, 18,', 'A.rect(X0, 26, hand * 14, 18,', /the bar of the hand/);
+broken(6, 'stops.add(Math.floor(n * step));', 'stops.add(n);', /where the pointer can stop/);
+broken(6, '(n * step + Math.min(1, step) / 2) * PIXEL', '(n * step + 1) * PIXEL', /the counts above the pixels/);
+broken(6, '${1 / step} count', '${step} count', /pixels/);
+broken(7, 'x > 0 ? 118 : 42, 100, x > 0 ? 136 : 24, 100', 'x < 0 ? 118 : 42, 100, x < 0 ? 136 : 24, 100', /The arrow/);
+broken(7, 'A.head(80, y > 0 ? 158 : 8, 0, y,', 'A.head(80, y > 0 ? 158 : 8, 0, -y,', /The head/);
+broken(7, 'svg: report(true, 0, -1)', 'svg: report(true, 0, 1)', /a report/);
+broken(7, 'svg: report(true, 0, -1)', 'svg: report(false, 0, -1)', /a report/);
+broken(7, 'down to 81 for −127', 'down to 80 for −127', /the negative numbers/);
+broken(5, "{ key: 'diode', x: 225, y: 145, rotate: 90, label: 'D2'", "{ key: 'diode', x: 225, y: 145, rotate: 270, label: 'D2'", /row 2|against the current|agrees with itself/);
+broken(5, "{ x: 225, y: 135, dir: 'N' }", "{ x: 225, y: 135, dir: 'S' }", /points against the current of W/);
+broken(5, "{ x: 172, y: 70, dir: 'W' }", "{ x: 172, y: 70, dir: 'E' }", /points against the current of W/);
+broken(5, "{ key: 'pushbutton', x: 225, y: 225, rotate: 90, label: 'S', value: 'pressed', labelPos: 'left' },\n                { key: 'ground', x: 80, y: 180 }".replace(/ {16}/, '            '), "{ key: 'pushbutton', x: 225, y: 225, rotate: 90, label: 'S', value: 'open', labelPos: 'left' },\n            { key: 'ground', x: 80, y: 180 }", /row 2/);
+broken(5, '[[225,120],[225,200]]', '[[225,130],[225,200]]', /without a wire/);
+broken(7, 'expected: 0x12, tolerance', 'expected: 0x21, tolerance', /study-35-7-p1/);
+broken(6, '÷ 6469 = 0.157 mm', '÷ 6469 = 0.517 mm', /not on the page/);
+broken(6, '1 pixel down, because', '1 pixel up, because', /answer below the mouse/);
+broken(6, 'expected: 3150,', 'expected: 1240,', /study-35-6-p1/);
+broken(7, 'expected: 4, tolerance', 'expected: 252, tolerance', /study-35-7-p2/);
+broken(6, 'data-kind="predict" data-answer="b"', 'data-kind="predict" data-answer="c"', /the right option of question 1/);
+broken(5, 'data-kind="choose" data-answer="c"', 'data-kind="choose" data-answer="b"', /the right option of question 2/);
+broken(6, 'STEP = [0.25, 0.5, 1, 2], SCREEN', 'STEP = [0.25, 0.5, 1, 1.5], SCREEN', /pixels/);
+broken(7, 'data-kind="choose" data-answer="c"', 'data-kind="choose" data-answer="d"', /the key that was released/);
+broken(7, 'Its next report is 00 00 08', 'Its next report is 02 00 00', /the key that was released|the two reports/);
+broken(7, 'the code 1C on an American', 'the code 1D on an American', /right of T/);
+broken(7, 'expected: 9.92,', 'expected: 79.4,', /study-35-7-p3/);
+broken(7, '<td>8 bytes</td><td>3 bytes</td>', '<td>8 bytes</td><td>4 bytes</td>', /not on the page/);
 
 // ---------------------------------------------------------------- a real browser
 async function browser() {
@@ -359,10 +656,10 @@ async function browser() {
     /* Every drawing on the page: letters of 9 pixels, and no letter outside its drawing. */
     const drawings = (page, where) => page.evaluate(() => [...document.querySelectorAll('.lesson-content svg')].filter(s => s.viewBox.baseVal && s.viewBox.baseVal.width && s.getBoundingClientRect().width).flatMap(s => { const box = s.getBoundingClientRect(); return [...s.querySelectorAll('text')].filter(t => t.textContent.trim()).flatMap(t => { const r = t.getBoundingClientRect(), high = parseFloat(getComputedStyle(t).fontSize) * box.width / s.viewBox.baseVal.width; return high < 9 ? [t.textContent + ' is ' + high.toFixed(1) + ' px high'] : r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1 ? [t.textContent + ' stands outside its drawing'] : []; }); })).then(bad => assert.deepEqual(bad, [], where));
     try {
-        for (const width of [390, 1043, 1280]) for (const n of [3, 4]) {
+        for (const width of [390, 1043, 1280]) for (const n of [3, 4, 5, 6, 7]) {
             const page = await app.newPage({ viewport: { width, height: 844 } }), where = `35-${n} at ${width} px`, errors = []; page.on('pageerror', e => errors.push(e.message));
             await page.goto(`http://127.0.0.1:${server.address().port}/index.html#module-35/lesson-${n}`);
-            await page.waitForSelector(n === 3 ? '#light-view svg' : '#worn-walk svg'); await page.waitForTimeout(500);
+            await page.waitForSelector({ 3: '#light-view svg', 4: '#worn-walk svg', 5: '#diode-view svg', 6: '#way-view svg', 7: '#report-view svg' }[n]); await page.waitForTimeout(500);
             assert(await sideways(page) <= 0, where + ': the page scrolls sideways'); await drawings(page, where);
             // Every slider at both ends.
             for (const id of await page.evaluate(() => [...document.querySelectorAll('.lesson-content input[type=range]')].map(e => e.id))) {
@@ -382,6 +679,36 @@ async function browser() {
                 // The design task starts with the old settings, and one change is enough.
                 const lists = page.locator('#study-35-3-d1 select'); assert.deepEqual(await lists.evaluateAll(all => all.map(s => s.value)), ['8 ms', '60 pictures', '60 Hz', '2 refreshes'], where + ': the lists'); await lists.nth(3).selectOption('0 refreshes'); await page.click('#study-35-3-d1 .db-check'); assert(/This design works/.test(await page.textContent('#study-35-3-d1 .db-results')), where + ': one change is not enough');
                 await page.click('#press-play'); await page.waitForTimeout(700); assert.equal(await page.locator('#press-view [data-mark="light"]').count(), 0, where + ': the film is over at once'); await page.waitForSelector('#press-view [data-mark="light"]', { timeout: 9000 });
+            } else if (n === 5) {
+                // A real mouse clicks on each key where the drawing shows it. The invisible button there has to be the right one.
+                const down = (id, k) => page.getAttribute(`#${id}-key-${k}`, 'aria-pressed'), dots = id => page.evaluate(id => document.getElementById(id + '-flow').innerHTML, id), rest = () => page.waitForTimeout(500), text = id => page.evaluate(id => document.getElementById(id).textContent.replace(/[\s\u2060]+/g, ' '), id);
+                for (const id of ['matrix', 'diode']) {
+                    await page.locator(`#${id}-board`).evaluate(e => e.scrollIntoView({ block: 'center', behavior: 'instant' })); await rest();
+                    if (id === 'diode') { await page.click('label[for="diode-diodes"]'); assert(/Row 2 stays at 3\.3 V, because a diode blocks the detour\./.test(await text('diode-result')), where + ': the switch for the diodes'); }
+                    for (const k of 'QWEASDZXC') {
+                        const [x, y] = await page.evaluate(([id, k]) => { const svg = document.querySelector(`#${id}-view svg`), t = [...svg.querySelectorAll('text')].find(t => t.textContent === k).getBoundingClientRect(), cap = [...svg.querySelectorAll('[data-mark="up"],[data-mark="down"],[data-mark="ghost"]')].map(r => r.getBoundingClientRect()).find(r => t.left > r.left && t.right < r.right && t.top > r.top - 2 && t.bottom < r.bottom); return [(cap.left + cap.right) / 2, (cap.top + cap.bottom) / 2]; }, [id, k]);
+                        const was = await down(id, k); await page.mouse.click(x, y); assert.notEqual(await down(id, k), was, `${where}: a click on ${k} in ${id}`); presses++;
+                    }
+                    await drawings(page, where + ', ' + id); await page.click(`#${id}-reset`); const a = await dots(id); await rest(); assert.notEqual(await dots(id), a, `${where}: the dots of ${id} stand still`);
+                    await page.click(`#${id}-pause`); const b = await dots(id); await rest(); assert.equal(await dots(id), b, `${where}: Pause of ${id}`); await page.click(`#${id}-pause`); await rest(); assert.notEqual(await dots(id), b, `${where}: Play of ${id}`);
+                }
+                await page.evaluate(() => document.querySelector('.lesson-content h2').scrollIntoView({ behavior: 'instant' })); await rest(); const still = await dots('diode'); await rest(); assert.equal(await dots('diode'), still, where + ': the dots move while nobody sees them');
+                await page.evaluate(() => document.querySelectorAll('.lesson-content details').forEach(d => { d.open = true; })); await drawings(page, where + ', the bench'); assert(await sideways(page) <= 0, where + ': the open bench scrolls sideways');
+                const places = page.locator('#study-35-5-d1 select'); await places.nth(0).selectOption({ label: '6' }); await places.nth(1).selectOption({ label: '9' }); await page.click('#study-35-5-d1 .db-check'); assert(/This design works/.test(await page.textContent('#study-35-5-d1 .db-results')), where + ': places 6 and 9'); assert(await sideways(page) <= 0, where + ': the used page scrolls sideways');
+            } else if (n === 6) {
+                const text = id => page.evaluate(id => document.getElementById(id).textContent.replace(/[\s\u2060]+/g, ' '), id);
+                for (const [host, steps] of [['side-steps', 3], ['fit-steps', 4]]) for (let i = 1; i < steps; i++) { await page.click(`#${host} .ga-step-next`); await drawings(page, `${where}, ${host} ${i + 1}`); presses++; }
+                await page.click('label[for="mouse-glass"]'); assert(/The sensor cannot tell/.test(await text('mouse-result')), where + ': the glass'); await drawings(page, where + ', the glass');
+                // The keyboard reaches every setting of the two lists of values.
+                await page.focus('#way-px'); await page.keyboard.press('Home'); await page.focus('#way-cpi'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight'); assert(/^Your hand moves 4\.8 inches, or 122 mm, .* The pointer needs 4 counts for 1 pixel\.$/.test(await text('way-result')), where + ': the settings of the hand');
+                const lists = page.locator('#study-35-6-d1 select'); await lists.nth(0).selectOption({ label: '1600' }); await lists.nth(1).selectOption({ label: '0.25' }); await page.click('#study-35-6-d1 .db-check'); assert(/This design works/.test(await page.textContent('#study-35-6-d1 .db-results')), where + ': 1600 and 0.25'); assert(await sideways(page) <= 0, where + ': the used page scrolls sideways');
+            } else if (n === 7) {
+                const text = id => page.evaluate(id => document.getElementById(id).textContent.replace(/[\s\u2060]+/g, ' '), id);
+                for (const k of 'QWASDX') await page.click('#report-key-' + k); assert(/^The keyboard sends 02 00 01 01 01 01 01 01\. 7 letters are down/.test(await text('report-result')), where + ': seven letters'); await drawings(page, where + ', the full report');
+                // A byte may be typed in several ways. A wrong one is shown in bits.
+                for (const [typed, says] of [['21', /21 stands for the bits 0010 0001\./], ['0001 0010', /Type two hexadecimal digits/], ['12 hex', /Correct!/]]) { await page.fill('#study-35-7-p1-answer', typed); await page.click('#study-35-7-p1 .exercise-check'); const got = await text('study-35-7-p1-feedback'); assert(says.test(got), `${where}: ${typed} gives ${got}`); }
+                for (let i = 1; i < 3; i++) { await page.click('#bytes-steps .ga-step-next'); await drawings(page, `${where}, bytes-steps ${i + 1}`); presses++; }
+                assert(await sideways(page) <= 0, where + ': the used page scrolls sideways');
             } else {
                 const head = () => page.evaluate(() => Number(document.querySelector('#worn-walk [data-mark="head"]').getAttribute('cx'))), rest = () => page.waitForTimeout(700);
                 await page.locator('#worn-walk').scrollIntoViewIfNeeded(); await rest(); const a = await head(); await rest(); const b = await head(); assert(b > a && b - a < 40, `${where}: the character moves from ${a} to ${b}`);
@@ -397,8 +724,8 @@ async function browser() {
         assert.deepEqual([await x(), await calm.textContent('#worn-pause')], [still, 'Play'], 'a reader who asked for less motion sees a moving picture');
         await calm.click('#worn-pause'); await calm.waitForTimeout(600); assert(Number(await x()) > Number(still), 'Play after less motion');
     } finally { await app.close(); server.close(); server.closeAllConnections(); }
-    console.log(`PASS - in a browser at 3 widths: ${sliders} sliders moved to both ends, ${presses} presses watched, the character starts, pauses and stops out of sight.`);
+    console.log(`PASS - in a browser at 3 widths: ${sliders} sliders moved to both ends, ${presses} presses watched, the character and the dots start, pause and stop out of sight.`);
 }
 
-console.log(`PASS - lessons 35-3 and 35-4: ${all.delays} settings of the delay lab, ${all.sticks} of the worn stick, ${all.lamps} delays of the lamps, ${all.drawings} drawings, ${all.answers} answers worked out again, ${all.links} links. ${refused} planted mistakes refused.`);
+console.log(`PASS - lessons 35-3 to 35-7: ${all.delays} settings of the delay lab, ${all.sticks} of the worn stick, ${all.lamps} delays of the lamps, ${all.scans} scans of the key matrix, ${all.reports} reports, ${all.moves} settings of the hand, ${all.drawings} drawings, ${all.answers} answers worked out again, ${all.links} links. ${refused} planted mistakes refused.`);
 if (process.argv.includes('--browser')) browser().catch(e => { console.error('FAIL - ' + e.message); process.exit(1); });

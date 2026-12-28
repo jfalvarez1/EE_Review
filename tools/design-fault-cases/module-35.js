@@ -1,6 +1,7 @@
 'use strict';
 // Module 35. The time from press to light is taken from single presses that walk through three clocks, and the codes of
-// the stick come from a track that is followed place by place. No formula of the pages is used here.
+// the stick come from a track that is followed place by place. The keys of 35-5 are pressed in every combination, and the
+// low column pulls down whatever it can reach. No formula of the pages is used here.
 const assert = require('node:assert/strict');
 const num = (x, n = 3) => String(+x.toPrecision(n)), beside = (x, limit, n = 3) => { while ((+x.toPrecision(n) <= limit) !== (x <= limit)) n++; return num(x, n); }, ms = x => beside(x, 50) + ' ms';
 
@@ -26,6 +27,26 @@ const stick = s => {
     const pushes = bad.map(place => PLACES.map((code, i) => code + (i === place ? error : 0))), [first] = pushes, jump = Math.max(...first.slice(1).map((code, i) => Math.abs(code - first[i])));
     const rest = s.rest || [2050, 2046], apart = Math.max(...pushes.slice(1).flatMap(p => p.map((code, i) => Math.abs(code - first[i]))));
     return { rest: listed(Math.max(...rest.map(code => Math.abs(code - MIDDLE))), rest), sweep: listed(jump, first), again: Math.max(apart, NOISE) };
+};
+
+// 35-5. Four keys at places 1 to 9 of a matrix with 3 rows and 3 columns. Every set of them is held once, and every column is checked. A place is a ghost if its row goes low and nobody holds a key there.
+const KEEP = { W: 1, A: 2 }, FREE = [3, 4, 5, 6, 7, 8, 9], rowAt = p => Math.floor((Math.round(p) - 1) / 3), columnAt = p => (Math.round(p) - 1) % 3, setsOf = names => names.reduce((all, n) => all.concat(all.map(s => [...s, n])), [[]]);
+const ghostsOf = places => {
+    const found = [];
+    for (const column of [0, 1, 2]) {
+        const low = new Set(['c' + column]); for (let size = 0; size !== low.size;) { size = low.size; for (const p of places) { const ends = ['r' + rowAt(p), 'c' + columnAt(p)]; if (ends.some(e => low.has(e))) ends.forEach(e => low.add(e)); } }
+        for (const row of [0, 1, 2]) if (low.has('r' + row) && !places.some(p => rowAt(p) === row && columnAt(p) === column)) found.push(3 * row + column + 1);
+    }
+    return found;
+};
+// 35-6. A pointer that goes over a wide screen, one count after the other. Returns the number of counts.
+const WIDE = 2560, HAND = [6, 7], FINEST = 0.001, across = step => { let n = 0; for (let x = 0; x < WIDE; x += step) n++; return n; };
+/* Each ghost with all sets of three keys that make it. A larger set shows no ghost that none of its threes shows. */
+const ghostMap = v => {
+    const at = { ...KEEP, ...v }, out = new Map(), later = new Set();
+    for (const set of setsOf(Object.keys(at))) for (const g of ghostsOf(set.map(k => at[k]))) if (set.length === 3) out.set(g, [...(out.get(g) || []), set]); else later.add(g);
+    assert([...later].every(g => out.has(g) || Object.values(at).includes(g)), 'four keys show a ghost that three of them do not show');
+    return out;
 };
 
 module.exports = [{
@@ -70,6 +91,53 @@ module.exports = [{
             `The converter has 12 bits, so the middle is at code ${2 ** 12 / 2}. The game has a dead zone of 8%, which ends ${edge} steps from the middle.`, `Both codes are next to ${MIDDLE}, so the spring brings the stick back`, `The codes rise by ${step} each time. Only the fourth one does not fit. It should be ${w.sweep.list[at]}.`,
             `Here all pushes agree within ${NOISE} steps.`, `for example ${and(...s.rest.list)}. The codes of the slow push would still rise evenly.`, `the code jumps from ${codes[at - 1]} to ${codes[at]}. That is ${off} steps above the middle and outside the dead zone`, `would rise evenly by ${+z.sweep} and never jump by ${+f.sweep}`,
             `The jump from ${codes[at - 1]} to ${codes[at]} happens on the way through the middle.`, `All pushes agree within ${NOISE} steps, so the bad spot belongs to the track.`
+        ];
+    }
+}, {
+    lesson: '35-5', id: 'm35l05-four-keys', unit: '', picture: [], given: ['0', '0'], labels: ['row 1', 'row 2', 'row 3', 'column 1', 'column 2', 'column 3'],
+    grid: { S: FREE, D: FREE },
+    rows: v => {
+        const ghosts = new Map([...ghostMap(v)].sort((a, b) => a[0] - b[0])), shared = Math.round(v.S) === Math.round(v.D) ? 1 : 0, says = [...ghosts].map(([g, sets]) => sets.length === 1 ? `With ${sets[0][0]}, ${sets[0][1]} and ${sets[0][2]} down, the chip also reads place ${g}.` : `the chip also reads place ${g}.`);
+        return [
+            { name: 'Places that can show a ghost', value: ghosts.size, print: String, pass: ghosts.size === 0, want: '0', says: ghosts.size ? [...ghosts.values()].every(sets => sets.length === 1) ? [says.join(' ')] : says : ['No three of the keys lie at three corners of a rectangle.'], omits: ghosts.size ? [1, 2, ...FREE].filter(p => !ghosts.has(p)).map(p => `reads place ${p}.`) : [] },
+            { name: 'Places with two keys', value: shared, print: String, pass: shared === 0, want: '0', says: shared ? ['S and D cannot share a place.'] : [] }
+        ];
+    },
+    right: [{ S: 6, D: 9 }, { S: 9, D: 6 }], model: { S: 6, D: 9 },
+    traps: [[{ S: 4, D: 5 }, 'Places that can show a ghost'], [{ S: 5, D: 9 }, 'Places that can show a ghost'], [{ S: 3, D: 8 }, 'Places that can show a ghost'], [{ S: 6, D: 6 }, 'Places with two keys']],
+    says: () => {
+        // One key more beside W and A, then a fourth one.
+        const alone = FREE.filter(p => ghostsOf([1, 2, p]).length), safe = FREE.filter(p => !alone.includes(p)), next = safe.filter(p => FREE.some(q => q !== p && ghostMap({ S: p, D: q }).size === 0)), list = a => a.slice(0, -1).join(', ');
+        assert.deepEqual([safe, next], [[3, 6, 9], [6, 9]], 'the places that are left');
+        assert.deepEqual([...new Set(alone.map(p => columnAt(p) + 1))], [1, 2]); assert.deepEqual([rowAt(1), rowAt(2), rowAt(3), columnAt(6), columnAt(9)], [0, 0, 0, 2, 2]);
+        return [
+            'has nine keys, wired as 3 rows and 3 columns without diodes.', `W is already wired at place ${KEEP.W}, and A at place ${KEEP.A}.`, `The other ${['', '', '', '', '', 'five'][9 - 4]} keys will take the places that are left`, 'W and A already share row 1.', 'A ghost needs three keys at three corners of a rectangle.',
+            `W and A share row 1. A third key in column 1 or column 2 makes three corners of a rectangle, so S and D cannot go to places ${list(alone)} or ${alone.at(-1)}.`, 'Try place 3.', 'Then three keys share row 1, and the fourth key sits below one of them.',
+            `Places ${next.join(' and ')} are left. There, S and D share column 3 with no other key.`, `S goes to place ${next[0]} and D to place ${next[1]}, or the other way around.`
+        ];
+    }
+}, {
+    lesson: '35-6', id: 'm35l06-large-screen', unit: '', picture: [], given: [`${HAND.join(' inches to ')} inches`, `${FINEST} inches or less`], labels: ['counts', 'per inch', 'pixels for', 'each count', `${WIDE} pixels`],
+    grid: { cpi: [400, 800, 1600, 3200], px: [0.25, 0.5, 1, 2] },
+    rows: v => {
+        // The counts are added one by one until the pointer has crossed the screen.
+        const way = across(v.px) / v.cpi, one = 1 / v.cpi, inches = x => num(x) + ' inches', fits = way >= HAND[0] && way <= HAND[1];
+        return [
+            { name: 'Hand movement for the whole screen', value: way, print: inches, pass: fits, want: `${HAND.join(' inches to ')} inches`, says: [`= ${num(v.cpi * v.px, 5)} pixels for one inch`, `= ${num(way)}.`, ...(fits ? [] : [way > HAND[1] ? 'The hand has to move too far.' : 'The pointer is too fast for this hand.'])] },
+            { name: 'Hand movement for one count', value: one, print: inches, pass: one <= FINEST, want: `${FINEST} inches or less`, says: one <= FINEST ? [] : [`The mouse does not pick up ${FINEST} inches yet. It needs more counts per inch.`] }
+        ];
+    },
+    right: [{ cpi: 1600, px: 0.25 }], model: { cpi: 1600, px: 0.25 },
+    traps: [[{ cpi: 400, px: 1 }, 'Hand movement for one count'], [{ cpi: 1600, px: 1 }, 'Hand movement for the whole screen'], [{ cpi: 3200, px: 0.25 }, 'Hand movement for the whole screen']],
+    says: () => {
+        const pairs = [400, 800, 1600, 3200].flatMap(cpi => [0.25, 0.5, 1, 2].map(px => [cpi, px])).filter(([cpi, px]) => across(px) / cpi >= HAND[0] && across(px) / cpi <= HAND[1]), one = pairs.map(([cpi]) => 1 / cpi);
+        assert.deepEqual(one.map(x => x <= FINEST), [false, false, true], 'more than one pair works');
+        return [
+            `A screen is ${WIDE} pixels wide. The pointer should cross it while the hand moves between ${HAND.join(' and ')} inches.`, `also pick up a hand movement of ${FINEST} inches`, `${WIDE} ÷ ${HAND[1]} = ${num(WIDE / HAND[1])} and ${WIDE} ÷ ${HAND[0]} = ${num(WIDE / HAND[0])}.`,
+            `${pairs.slice(0, -1).map(p => p.join(' × ')).join(', ')} and ${pairs.at(-1).join(' × ')} all give ${pairs[0][0] * pairs[0][1]} pixels for one inch, and the hand moves ${WIDE} ÷ ${pairs[0][0] * pairs[0][1]} = ${num(across(1) / 400)} inches.`,
+            `One count stands for ${pairs.map(([cpi], i) => `1 ÷ ${cpi} = ${num(one[i])} inches`).join(', ').replace(/, (?=[^,]*$)/, ' or ')}.`, `The pointer needs ${across(0.25) / WIDE} counts for 1 pixel`,
+            `Take ${num((HAND[0] + HAND[1]) / 2)} inches for the hand. The pointer then has to go ${WIDE} ÷ ${num((HAND[0] + HAND[1]) / 2)} = ${num(WIDE / (HAND[0] + HAND[1]) * 2)} pixels for one inch.`, `One count stands for 1 inch ÷ counts per inch. Which settings bring that to ${FINEST} inches or less?`,
+            `The product of the two settings has to be between ${num(WIDE / HAND[1])} and ${num(WIDE / HAND[0])}.`, `Only the last one is below ${FINEST} inches.`, `${pairs.at(-1)[0]} counts per inch and ${pairs.at(-1)[1]} pixels for each count.`
         ];
     }
 }];
