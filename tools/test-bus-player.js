@@ -601,10 +601,13 @@ function check(source, { quick = false } = {}) {
             for (const [cx, cy, cw, ch] of pieces) assert.deepEqual(plain(labels(f.right).filter(l => cx + cw > l.x1 + 1 && cx < l.x2 - 1 && cy + ch > l.y1 + 1 && cy < l.y2 - 1).map(l => l.s)), [], `${where}: the time marker runs through a label`);
             seen(tl, i, f, where);
             assert(f.sentence && f.sentence.length <= 220 && !/undefined|NaN|null|[;–—]/.test(f.sentence), `${where}: "${f.sentence}"`);
-            const half = P.frame(tl, i, 0.5), moving = (half.left + half.right).match(/<g data-moving="">.*?<\/g>/g) || [];
+            const half = P.frame(tl, i, 0.5), moving = ((half.left + half.right).match(/<g data-moving="">.*?<\/g>/g) || []).filter(g => g.includes('r="7.5"'));
             assert(!/undefined|NaN/.test(half.left + half.right), where + ' while moving');
             // The page moves the names of a picture out of the way of each other. A bit on its way needs its mark, or the names jump away from it and the picture grows.
             assert(!(half.left + half.right).replace(/<g data-moving="">.*?<\/g>/g, '').includes('r="7.5"'), where + ': the moving bit has no data-moving');
+            assert(/data-mark="cursor"/.test(half.right) && !/data-mark="cursor"/.test(half.right.replace(/<g data-moving="">.*?<\/g>/g, '')), where + ': the time marker has no data-moving');
+            const fixed = svg => (svg.replace(/<g data-moving="">.*?<\/g>/g, '').match(/<line\b[^>]*>/g) || []).join('');
+            assert.equal(fixed(half.right), fixed(f.right), where + ': a wire that grows with the time marker has no data-moving');
             count.moving += moving.length;
             heights.add(/viewBox="0 0 320 ([\d.]+)"/.exec(f.right)[1] + '/' + /viewBox="0 0 320 ([\d.]+)"/.exec(f.left)[1]);
             count.steps++;
@@ -621,9 +624,9 @@ function check(source, { quick = false } = {}) {
     return count;
 }
 
-/* Runs in the page. While a bit moves, every drawing of it is a new picture, and the page places its names anew each time.
-   No picture may change its height on the way and no button may move. In the second picture, where the bit moves, a name that has one place before and after a step may not leave it in between.
-   (In the chart over time, the time marker may push a digit aside.)
+/* Runs in the page. While a bit and the time marker move, every drawing of them is a new picture, and the page places its digits and names anew each time.
+   No picture may change its height on the way and no button may move. A digit or a name keeps its place while they move, and also from one step to the next.
+   When the step is over, the time marker may not stand on a digit or a name.
    The clock of the page is in the hands of this check, 30 ms from one drawing to the next. So it sees the same drawings on every computer and in every run. */
 async function everyDrawing() {
     const own = [window.requestAnimationFrame, window.cancelAnimationFrame], queue = new Map(), out = [], count = { steps: 0, drawings: 0, names: 0 };
@@ -637,10 +640,20 @@ async function everyDrawing() {
         const sizes = () => [['the buttons', b.querySelector('.bp-bar').getBoundingClientRect().top - b.getBoundingClientRect().top], ...[...b.querySelectorAll('.ga-panel')].map((p, i) => [`picture ${i + 1}`, p.getBoundingClientRect().height])];
         const names = () => {
             const all = new Map();
-            const s = b.querySelectorAll('.ga-panel')[1].querySelector('svg'), r = s.getBoundingClientRect(), seen = {};
-            s.querySelectorAll('text').forEach(t => { const w = t.textContent; if (w.length < 2 || t.closest('[data-moving]')) return; seen[w] = (seen[w] || 0) + 1; const q = t.getBoundingClientRect(); all.set(`"${w}" (${seen[w]})`, [q.left - r.left, q.top - r.top]); });
+            // The place in the drawing tells two equal digits apart. In the chart, the title tells its parts apart. The place on the page is where the reader sees them.
+            // A name that turns bold gets wider. It stays at the end that its text-anchor holds.
+            b.querySelectorAll('.ga-panel svg').forEach((s, i) => {
+                const r = s.getBoundingClientRect(), part = i ? '' : ` of "${s.querySelector('text').textContent}"`;
+                s.querySelectorAll('text').forEach(t => {
+                    if (!t.textContent || t.closest('[data-moving]')) return;
+                    const q = t.getBoundingClientRect(), x = { start: q.left, end: q.right }[t.getAttribute('text-anchor')] ?? (q.left + q.right) / 2;
+                    all.set(`"${t.textContent}" at ${t.getAttribute('x')}, ${t.getAttribute('y')} in picture ${i + 1}${part}`, [x - r.left, q.top - r.top]);
+                });
+            });
             return all;
         };
+        // A letter fills the middle of its box. A quarter of the height above and below it stays empty.
+        const covered = () => { const texts = [...b.querySelectorAll('.ga-panel svg text')].filter(t => t.textContent && !t.closest('[data-moving]')).map(t => [t.textContent, t.getBoundingClientRect()]); return [...b.querySelectorAll('[data-mark="cursor"]')].flatMap(m => { const c = m.getBoundingClientRect(); return texts.filter(([, q]) => c.right > q.left + 0.5 && c.left < q.right - 0.5 && c.bottom > q.top + q.height / 4 && c.top < q.bottom - q.height / 4).map(([w]) => w); }); };
         const far = (p, q) => Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]));
         for (const preset of [null, ...b.querySelectorAll('.bp-presets button')]) {
             if (preset) preset.click();
@@ -659,7 +672,8 @@ async function everyDrawing() {
                 }
                 const where = `${b.parentElement.id}, ${preset ? preset.textContent : 'first message'}, ${step.textContent}`, after = drawings[drawings.length - 1];
                 worst.forEach((d, what) => out.push(`${where}: ${what} jump${what === 'the buttons' ? '' : 's'} by ${d} px while the bit moves`));
-                after.forEach((p, w) => { if (!before.has(w) || far(before.get(w), p) >= 1) return; count.names++; const off = Math.max(...drawings.map(d => d.has(w) ? far(d.get(w), p) : 0)); if (off >= 1) out.push(`${where}: the name ${w} leaves its place by ${off.toFixed(1)} px while the bit moves`); });
+                after.forEach((p, w) => { count.names++; const off = Math.max(...[before, ...drawings].map(d => d.has(w) ? far(d.get(w), p) : 0)); if (off >= 1) out.push(`${where}: ${w} moves by ${off.toFixed(1)} px`); });
+                covered().forEach(w => out.push(`${where}: the time marker stands on "${w}"`));
                 before = after; count.steps++;
             }
         }
@@ -690,8 +704,8 @@ async function browser() {
     try {
         const { out: jumps, sum } = await calm(app, `http://127.0.0.1:${server.address().port}`);
         assert.equal(jumps.length, 0, `${jumps.length} times something jumps while a bit moves: ` + jumps.slice(0, 8).join(' | '));
-        assert(sum.steps > 3000 && sum.names > 10000, `only ${sum.steps} steps and ${sum.names} names were watched`);
-        console.log(`Browser: ${sum.drawings} drawings of ${sum.steps} steps at three widths, and no picture, button or name jumps while a bit moves`);
+        assert(sum.steps > 3000 && sum.names > 150000, `only ${sum.steps} steps and ${sum.names} names were watched`);
+        console.log(`Browser: ${sum.drawings} drawings of ${sum.steps} steps at three widths, and no picture, button, digit or name jumps while a bit and the time marker move`);
         // The page enlarges small letters and moves names apart. Each name on the TAP map has to stay in its box, at every step and also on a narrow phone.
         const { BusModels, BusPlayer } = load(SOURCE), states = plain(BusModels.STATES), out = []; let maps = 0;
         for (const width of [345, 390, 1010, 1043]) {
@@ -823,6 +837,8 @@ if (require.main === module) (async () => {
     const count = check(SOURCE);
     const planted = [
         ['\'<g data-moving="">\' + circle(', "'<g>' + circle(", 'a moving bit that pushes the names of the picture away', /has no data-moving/],
+        ['\'<g data-moving="">\' + marker', "'<g>' + marker", 'a time marker that pushes the digits aside', /the time marker has no data-moving/],
+        ['\'<g data-moving="">\' + wire(', "'<g>' + wire(", 'a wire that pushes the digits aside while it grows', /a wire that grows with the time marker/],
         ["level: wire.rest, by };      // a resistor", "level: 1 - wire.rest, by };      // a resistor", 'a resistor that goes to the wrong side'],
         ['oddBit = list => 1 - countOnes(list) % 2', 'oddBit = list => countOnes(list) % 2', 'an even parity on I3C and SPMI'],
         ["ninth(i + 1 < bytes.length ? 1 : 0, ['tgt']", "ninth(i + 1 < bytes.length ? 0 : 1, ['tgt']", 'a ninth bit that announces the end too early'],

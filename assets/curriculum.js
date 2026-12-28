@@ -3907,6 +3907,13 @@ const Router = {
             try { sessionStorage.setItem('EE_places', JSON.stringify(this.places)); } catch (e) { /* storage is blocked */ }
         });
 
+        // A fold near the lower edge opened below the screen, and the tap seemed to do nothing.
+        document.getElementById('lesson-content').addEventListener('click', e => {
+            const summary = e.target.closest && e.target.closest('summary'), fold = summary && summary.parentElement;
+            // It opens after this event. A chart inside takes its size one frame later.
+            if (fold && !fold.open) requestAnimationFrame(() => requestAnimationFrame(() => { if (fold.open) this.showAnswer(summary, fold); }));
+        });
+
         // Clicking a link to the lesson you are ALREADY reading changes no
         // hash, so no hashchange fires and nothing above runs - the reader
         // clicks the highlighted sidebar entry and stays stranded wherever
@@ -4075,6 +4082,30 @@ const Router = {
     scrollerOf(root) {
         const pane = document.getElementById('content');
         return pane.contains(root) && getComputedStyle(pane).overflowY !== 'visible' ? pane : document.scrollingElement;
+    },
+
+    /**
+     * Bring the end of an answer into view after a tap, and move the page no further than that.
+     * Nothing moves if the whole answer is on the screen. The tapped element never leaves the screen at the top.
+     * Only where hints or other rows stand between the two, the first line of `verdict` counts more than the tapped element.
+     */
+    showAnswer(tapped, end, verdict) {
+        // In the next frame, because another part of the page can still add a button or a line to the answer.
+        requestAnimationFrame(() => {
+            const pane = this.scrollerOf(tapped), box = pane === document.scrollingElement ? null : pane.getBoundingClientRect();
+            const top = box ? Math.max(0, box.top) : 0, bottom = box ? Math.min(innerHeight, box.bottom) : innerHeight;
+            const last = end.getBoundingClientRect(), fab = document.getElementById('next-lesson-fab'), arrow = fab && !fab.hidden && fab.getBoundingClientRect();
+            // A page that has to move anyway also keeps the last lines above the round arrow.
+            const free = arrow && arrow.left < last.right ? Math.min(bottom, arrow.top) : bottom;
+            const by = this.answerDistance(tapped.getBoundingClientRect().top - top, last.bottom - top, bottom - top, free - top, verdict ? verdict.getBoundingClientRect().top - top + 48 : 0);
+            if (by > 0) pane.scrollBy({ top: by, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        });
+    },
+
+    // All in pixels from the top of the view: the tapped element, the end of the answer, the lower edge, the place above the round arrow, and the end of the first line.
+    answerDistance(tapped, end, edge, free, first = 0) {
+        const gap = 8;
+        return end <= edge ? 0 : Math.max(0, Math.min(end + gap - free, Math.max(tapped - gap, first + gap - free)));
     },
 
     landmarks(root) {
@@ -4668,8 +4699,6 @@ const Router = {
      * order. This keeps the next step one thumb away at all times, which
      * matters most on a phone where the sidebar is behind a hamburger.
      */
-    // Opt-in for figures with controls or answers at the bottom of a panel.
-    // Keep the regular previous/next links at the foot of every lesson.
     /** On a phone each table scrolls on its own. Mark those that are wider than their room, so the stylesheet can say so.
         A long formula first gets smaller letters, down to 13 px. */
     watchWideTables(content) {
@@ -4707,23 +4736,88 @@ const Router = {
         queue();
     },
 
+    // What can be tapped in a lesson. A formula listens for its own menu only.
+    CONTROL: 'a[href], button, input, select, textarea, summary, label, [role="button"], [tabindex]:not([tabindex="-1"], mjx-container)',
+
+    /**
+     * What would a finger reach if the round arrow were not there, with 8 pixels to spare? tools/figure-browser-audit.js asks this too.
+     * Comparing the boxes first is fast. Then a few places inside the overlap show whether the control is really there and not in a closed fold.
+     * A part of a drawing that reacts to a tap has a role, or it shows it with its mouse pointer.
+     */
+    controlUnderArrow(content = document.getElementById('lesson-content')) {
+        const fab = document.getElementById('next-lesson-fab'), arrow = fab.getBoundingClientRect();
+        for (const e of content.querySelectorAll(this.CONTROL + ', svg, canvas')) {
+            const box = e.getBoundingClientRect(), left = Math.max(box.left, arrow.left - 8), top = Math.max(box.top, arrow.top - 8);
+            const width = Math.min(box.right, arrow.right + 8) - left, height = Math.min(box.bottom, arrow.bottom + 8) - top;
+            if (width <= 0 || height <= 0) continue;
+            const drawing = !e.matches(this.CONTROL), columns = Math.ceil(width / 14), rows = Math.ceil(height / 14);
+            for (let i = 0.5; i < rows; i++) for (let k = 0.5; k < columns; k++) {
+                const under = document.elementsFromPoint(left + width * k / columns, top + height * i / rows).find(x => !fab.contains(x));
+                if (under && e.contains(under) && (!drawing || /pointer|grab|resize|move|crosshair/.test(getComputedStyle(under).cursor))) return true;
+            }
+        }
+        return false;
+    },
+
+    /**
+     * The round arrow lay on an answer field, and a tap there opened the next lesson.
+     * So it steps aside as long as something that can be tapped lies under it, or
+     * a figure with data-clear-navigation is on the screen, which stays free as a whole.
+     * The regular previous and next links stay at the foot of every lesson.
+     */
     clearLessonFigures(content) {
         const fab = document.getElementById('next-lesson-fab');
         if (!fab || fab.hidden || typeof IntersectionObserver === 'undefined') return;
-        const panels = content.querySelectorAll('[data-clear-navigation]');
-        if (!panels.length) return;
-        const visible = new Set();
+        const panels = content.querySelectorAll('[data-clear-navigation]'), visible = new Set(), boxes = new Set(), stop = new AbortController();
+        // The box around a chart can hold a table as well. Then the chart itself decides.
+        const onScreen = e => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };
+        const onFigure = () => [...visible].some(e => !boxes.has(e) || [...e.querySelectorAll('.ga-scope')].some(onScreen));
+        const onControl = () => this.controlUnderArrow(content);
+        let queued = false, back = 0;
+        const look = () => {
+            queued = false;
+            if (stop.signal.aborted) return;
+            if (onFigure() || onControl()) {
+                clearTimeout(back);
+                back = 0;
+                fab.classList.add('is-away');
+            } else if (!back && fab.classList.contains('is-away')) {
+                // It comes back when its place has been free for a moment. Otherwise it would blink while the page scrolls past a row of buttons.
+                back = setTimeout(() => { back = 0; if (!stop.signal.aborted && !onFigure() && !onControl()) fab.classList.remove('is-away'); }, 300);
+            }
+        };
+        const queue = () => { if (!queued) { queued = true; requestAnimationFrame(look); } };
+        // A running animation changes the lesson in every frame, and one look takes 3 milliseconds or more on a slow phone.
+        // So the page looks right after a change and then at most every 100 milliseconds. The last change is not lost.
+        let pause = 0, again = false;
+        const changed = () => {
+            if (pause) { again = true; return; }
+            queue();
+            pause = setTimeout(() => { pause = 0; if (again) { again = false; changed(); } }, 100);
+        };
         const observer = new IntersectionObserver(entries => {
             if (this.figureObserver !== observer) return;
             for (const entry of entries) {
                 if (entry.isIntersecting) visible.add(entry.target);
                 else visible.delete(entry.target);
             }
-            fab.style.visibility = visible.size ? 'hidden' : '';
+            queue();
         });
         this.figureObserver = observer;
+        // The lesson scrolls, the window changes, a formula or an opened box moves the lines, or a lab draws itself again.
+        document.addEventListener('scroll', queue, { capture: true, passive: true, signal: stop.signal });
+        window.addEventListener('resize', queue, { signal: stop.signal });
+        const size = new ResizeObserver(queue), change = new MutationObserver(changed);
+        size.observe(content);
+        change.observe(content, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'class', 'style'] });
+        this.freeArrow = () => { stop.abort(); clearTimeout(back); clearTimeout(pause); size.disconnect(); change.disconnect(); };
+        queue();
         // A slider draws its chart again. The box around the chart stays, so watch that one.
-        panels.forEach(panel => observer.observe(panel.matches('.ga-scope') && panel.parentElement.closest('[id]') || panel));
+        panels.forEach(panel => {
+            const box = panel.matches('.ga-scope') && panel.parentElement.closest('[id]');
+            if (box) boxes.add(box);
+            observer.observe(box || panel);
+        });
     },
 
     updateNextFab(module, lesson) {
@@ -4731,9 +4825,11 @@ const Router = {
             this.figureObserver.disconnect();
             this.figureObserver = null;
         }
+        if (this.freeArrow) this.freeArrow();
+        this.freeArrow = null;
         const fab = document.getElementById('next-lesson-fab');
         if (!fab) return;
-        fab.style.visibility = '';
+        fab.classList.remove('is-away');
         const next = module && lesson ? this.nextFrom(module, lesson) : null;
         if (!next) { fab.hidden = true; return; }
         fab.hidden = false;

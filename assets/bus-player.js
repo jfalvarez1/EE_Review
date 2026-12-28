@@ -477,7 +477,7 @@
             range(8).forEach(i => names.push({ text: String(8 * b + i), from: at + i, to: at + i + 1, low: 0 }));
             scan(range(8).map(i => ({ part: 'id', i: 8 * b + i })), b === 3);
         });
-        const home = () => run([1, 0], { name: 'to Idle', part: 'back to Idle' }, { part: 'home' });
+        const home = () => run([1, 0], { name: 'to Idle', part: 'back to Idle', low: 1 }, { part: 'home' });
         if (kind === 'walk') {
             const path = way(state, o.goal);
             run(path, { name: 'to ' + o.goal, low: 1 }, { part: 'walk' });
@@ -1396,17 +1396,18 @@ Object.assign(BusModels, { i3c, spmi, NUMBERS });
     /* One trace. Later parts are fainter than the part that has already happened. */
     function trace(tl, key, page, y, now, plain) {
         const { line, INK } = A(), X = t => X0 + (t - page.t0) * WIDTH / (page.t1 - page.t0), to = Math.min(page.end || page.t1, tl.ticks), Y = l => l === null ? y + 11 : l ? y : y + 22;
-        let s = '', last = null;
-        [[page.t0, Math.min(Math.max(now, page.t0), to), 1], [Math.min(Math.max(now, page.t0), to), to, 0.6]].forEach(([a, b, strength]) => {
-            if (b <= a) return;
-            runs(tl, key, a, b).forEach(r => {
+        const wire = (end, strength) => {
+            let s = '', last = null;
+            if (end > page.t0) runs(tl, key, page.t0, end).forEach(r => {
                 const level = plain && r.level === null ? 0 : r.level, o = plain ? { color: INK.wire, width: 1.8 } : Object.assign(look(tl, r), strength < 1 ? { opacity: strength } : {});
                 if (last !== null && last !== level) s += line(X(r.t0), Y(last), X(r.t0), Y(level), o);
                 s += line(X(r.t0), Y(level), X(r.t1), Y(level), o);
                 last = level;
             });
-        });
-        return s;
+            return s;
+        };
+        // The faint wire never changes. The bright one on top of it grows with the time marker, so it has data-moving, like the marker.
+        return plain ? wire(to, 1) : wire(to, 0.6) + '<g data-moving="">' + wire(Math.min(Math.max(now, page.t0), to), 1) + '</g>';
     }
 
     /* The wires over time, one page. */
@@ -1453,7 +1454,7 @@ Object.assign(BusModels, { i3c, spmi, NUMBERS });
         if (tl.marks.length) {
             parts.push(text(X0 - 6, y + 12, tl.protocol === 'usb' ? 'bit' : 'receiver', { size: 10, anchor: 'end', color: INK.warn }));
             // The marks show where the receiver will read. A digit appears when it has been read, and a bracket when the byte is complete.
-            tl.marks.filter(m => m.t >= page.t0 && m.t < page.t1).forEach(m => parts.push(m.stuff ? rect(X(m.t - 2), y + 3, X(m.t + 2) - X(m.t - 2), 15, { fill: INK.fill, color: INK.steel, width: 1.2, r: 2, mark: 'stuff' }) : '', line(X(m.t), y - 3, X(m.t), y + 2, { color: INK.warn, width: 1.6 }), m.t <= now + 1e-6 ? text(X(m.t), y + 14, m.text, { size: 10.5, color: INK.warn }) : ''));
+            tl.marks.filter(m => m.t >= page.t0 && m.t < page.t1).forEach(m => parts.push(m.stuff ? rect(X(m.t - 2), y + 3, X(m.t + 2) - X(m.t - 2), 15, { fill: INK.fill, color: INK.steel, width: 1.2, r: 2, mark: 'stuff' }) : '', line(X(m.t), y - 5, X(m.t), y, { color: INK.warn, width: 1.6 }), m.t <= now + 1e-6 ? text(X(m.t), y + 14, m.text, { size: 10.5, color: INK.warn }) : ''));
             tl.frames.filter(f => !f.steady && inside(f.t0, f.t1) && f.t1 <= now + 1e-6).forEach(f => parts.push(poly([[X(f.t0) - 4, y + 19], [X(f.t0) - 4, y + 24], [X(f.t1) + 4, y + 24], [X(f.t1) + 4, y + 19]], { color: INK.warn, width: 1.3 }), text((X(f.t0) + X(f.t1)) / 2, y + 37, f.text, { size: 10.5, color: INK.warn })));
             // USB: the names of the parts stand there from the beginning. A part that goes on outside the window has no end there.
             tl.frames.filter(f => f.steady && f.page === step.page).forEach(f => {
@@ -1465,7 +1466,8 @@ Object.assign(BusModels, { i3c, spmi, NUMBERS });
         const level = tl.wires.map(w => { const r = resolve(tl, w.key, step.t); return `${w.key} is ${r.state === 'floating' ? 'not driven' : r.level ? 'high' : 'low'}`; }).join(', ');
         let at = top;
         const marker = [...gaps, [end, end]].map(([a, b]) => { const s = a - at > 4 ? rect(X(now) - 0.9, at, 1.8, a - at, { fill: INK.warn, r: 0, opacity: 0.6, mark: 'cursor' }) : ''; at = b; return s; }).join('');
-        return svg(320, y + 4, `${page.label}. ${level}.`, marker + head(X(now), top + 1, 0, 1, INK.warn, 7), parts, body, feet);
+        // With data-moving, the digits and names stay where they are while the marker passes. The gaps above keep them readable where it stops.
+        return svg(320, y + 4, `${page.label}. ${level}.`, '<g data-moving="">' + marker + head(X(now), top + 1, 0, 1, INK.warn, 7) + '</g>', parts, body, feet);
     }
 
     /* Everything the page shows at step i. phase runs from 0 to 1 while a bit is moving. */

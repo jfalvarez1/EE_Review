@@ -75,6 +75,7 @@ const GATING = [
     ['test-grid-terms.js', 'every abbreviation in the grid lessons is spelled out where it is first used, or earlier'],
     ['test-opening-figures.js', 'the first lesson opens with the ideal op-amp, and its circuits have the right nets, signs and impedances'],
     ['test-astra-module-00.js', 'FE topic ranges, worked answers and study links to the live curriculum'],
+    ['test-lesson-taps.js', 'the round arrow to the next lesson makes room for whatever can be tapped, and an answer below the screen comes into view'],
     ['test-astra-module-31.js', 'Engineering Mathematics labs, all slider combinations and practice widgets'],
     ['test-bus-player.js', 'UART, SPI, I2C, SWD, JTAG, CAN, I3C, SPMI and gamepad animations: every message read back from its wires by separate decoders, drivers, pictures and sentences of every step'],
     ['test-bus-lessons.js', 'lessons 20-14 to 20-22: recordings read back from their drawn lines, practice answers, two outputs on one wire, and a reason for every choice of a bus'],

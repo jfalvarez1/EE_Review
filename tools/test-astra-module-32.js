@@ -8,8 +8,17 @@ const shows=(tests,rule,n)=>Array.from({length:n},(_,i)=>i).every(i=>tests.some(
 // When two panels overlap the viewport, keep the floating link clear of
 // both. A queued delivery from a previous lesson must not hide navigation.
 {
-    const plain=()=>({matches:()=>false}),fab={style:{},hidden:false},panels=[plain(),plain()];
-    const globals={window:{},document:{getElementById:()=>fab},
+    const plain=()=>({matches:()=>false}),away=new Set(),panels=[plain(),plain()];
+    const fab={hidden:false,getBoundingClientRect:()=>({left:314,top:588,right:366,bottom:640}),
+        classList:{add:c=>away.add(c),remove:c=>away.delete(c),contains:c=>away.has(c)}};
+    // The page looks in the next frame, and the link comes back after a wait. settle() lets all of that pass.
+    let jobs=[];
+    const later=run=>{const job={run};jobs.push(job);return job},quiet=class {observe(){} disconnect(){}};
+    const settle=()=>{while(jobs.length){const now=jobs;jobs=[];now.forEach(job=>job.run&&job.run())}};
+    const page=list=>({querySelectorAll:s=>s==='[data-clear-navigation]'?list:[]});
+    const globals={window:{addEventListener(){}},document:{getElementById:()=>fab,addEventListener(){}},
+        AbortController,ResizeObserver:quiet,MutationObserver:quiet,requestAnimationFrame:later,
+        setTimeout:later,clearTimeout:job=>{if(job)job.run=null},
         IntersectionObserver:class {
             constructor(callback){this.callback=callback;this.panels=[]}
             observe(panel){this.panels.push(panel)}
@@ -17,21 +26,22 @@ const shows=(tests,rule,n)=>Array.from({length:n},(_,i)=>i).every(i=>tests.some(
         }};
     require('node:vm').runInNewContext(fs.readFileSync('assets/curriculum.js','utf8'),globals);
     const router=globals.window.Router;
-    router.clearLessonFigures({querySelectorAll:()=>panels});
+    router.clearLessonFigures(page(panels));
     const observer=router.figureObserver;
     assert.deepEqual(observer.panels,panels);
-    const show=(i,on)=>observer.callback([{target:panels[i],isIntersecting:on}]);
-    show(0,true);show(1,true);show(0,false);
-    assert.equal(fab.style.visibility,'hidden');
+    const show=(i,on)=>{observer.callback([{target:panels[i],isIntersecting:on}]);settle()};
+    show(0,true);assert(away.has('is-away'));
+    show(1,true);show(0,false);
+    assert(away.has('is-away'),'the link covers the second figure');
     show(1,false);
-    assert.equal(fab.style.visibility,'');
+    assert(!away.has('is-away'),'the link does not come back');
     router.updateNextFab(null,null);
     show(1,true);
     assert.equal(observer.panels.length,0);
-    assert.equal(fab.style.visibility,'');
+    assert(!away.has('is-away'),'a message from the lesson before hides the link');
     // A slider replaces the chart inside its box. Watch the box, or the link covers the chart after the first move.
     const box={},chart={matches:s=>s==='.ga-scope',parentElement:{closest:s=>s==='[id]'?box:null}};
-    fab.hidden=false;router.clearLessonFigures({querySelectorAll:()=>[chart]});
+    fab.hidden=false;router.clearLessonFigures(page([chart]));
     assert.equal(router.figureObserver.panels.length,1);
     assert.equal(router.figureObserver.panels[0],box);
 }

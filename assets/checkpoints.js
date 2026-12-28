@@ -136,6 +136,10 @@
             if (correct) store.solved(id); else store.tried(id);
         }
 
+        // An answer from an earlier visit is filled in while the page loads. Then nothing scrolls.
+        let earlier = false;
+        const show = (tapped, end) => { if (!earlier && typeof Router !== 'undefined') Router.showAnswer(tapped, end); };
+
         // ---------------------------------------------------------- numeric
         if (kind === 'value') {
             const target = parseNum(el.dataset.answer);
@@ -171,6 +175,7 @@
                     feedback.hidden = false;
                     feedback.className = 'cp-feedback';
                     feedback.textContent = AD.unreadMessage(input.value, unit);
+                    show(row, feedback);
                     return;
                 }
                 const err = Math.min(...readings.map(v => Math.abs(v - target) / (Math.abs(target) || 1)));
@@ -180,13 +185,16 @@
                           (unit ? ' ' + unit : '') + '</strong>.'));
                 input.disabled = ok;
                 btn.disabled = ok;
+                show(row, feedback);
             };
             btn.addEventListener('click', check);
             input.addEventListener('keydown', e => { if (e.key === 'Enter') check(); });
 
             if (store.get(id) && store.get(id).solved) {
                 input.value = el.dataset.answer;
+                earlier = true;
                 check();
+                earlier = false;
             }
             return;
         }
@@ -241,6 +249,8 @@
                 if (li.hasAttribute('data-unsure')) settle(false, 'The right answer is marked, with its reason.', 'That is fine.');
                 else settle(correct, correct ? '' :
                     'Compare the reason under your choice with the reason under the right one.');
+                // The reason under the right option says it all. After a wrong choice, there are two reasons and the line below the options.
+                show(li, correct ? li : feedback);
             };
 
             li.addEventListener('click', pick);
@@ -256,7 +266,9 @@
         const st = store.get(id);
         if (st && st.solved) {
             const win = options.find(o => String(o.dataset.k || '').trim() === answer);
+            earlier = true;
             if (win) win.click();
+            earlier = false;
         } else if (st && st.attempts) {
             // Missed on an earlier visit and open again.
             el.classList.add('cp-missed');

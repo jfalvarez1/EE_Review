@@ -50,6 +50,12 @@
 (function () {
     'use strict';
 
+    // After a tap, the answer comes into view, at least with its first line. Hints or a list of results can stand between the button and the answer.
+    // Only a tap or the Enter key calls this. What the page fills in from an earlier visit moves nothing.
+    function show(tapped, answer) {
+        if (typeof Router !== 'undefined') Router.showAnswer(tapped, answer, answer);
+    }
+
     function esc(s) {
         return String(s == null ? '' : s)
             .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -247,19 +253,21 @@
             '<div class="db-results" aria-live="polite"></div>' +
             '<div class="db-approach-body" hidden></div>';
 
-        this.host.querySelector('.db-check')
-            .addEventListener('click', function () { self.check(); });
+        var checkBtn = this.host.querySelector('.db-check'), results = this.host.querySelector('.db-results');
+        checkBtn.addEventListener('click', function () { self.check(); show(checkBtn, results); });
 
         var hintBtn = this.host.querySelector('.db-hint');
-        if (hintBtn) hintBtn.addEventListener('click', function () { self.nextHint(); });
+        if (hintBtn) hintBtn.addEventListener('click', function () {
+            if (self.nextHint()) show(hintBtn, self.host.querySelector('.db-hints').lastElementChild);
+        });
 
-        this.host.querySelector('.db-approach')
-            .addEventListener('click', function () { self.showApproach(); });
+        var approachBtn = this.host.querySelector('.db-approach'), approach = this.host.querySelector('.db-approach-body');
+        approachBtn.addEventListener('click', function () { self.showApproach(); if (!approach.hidden) show(approachBtn, approach); });
 
         // Enter in any field checks, the way a calculator would.
         this.host.querySelectorAll('input.db-input').forEach(function (el) {
             el.addEventListener('keydown', function (e) {
-                if (e.key === 'Enter') { e.preventDefault(); self.check(); }
+                if (e.key === 'Enter') { e.preventDefault(); self.check(); show(el, results); }
             });
         });
 
@@ -296,7 +304,7 @@
 
     DesignBriefWidget.prototype.nextHint = function () {
         var hints = this.o.hints || [];
-        if (this.hintsShown >= hints.length) return;
+        if (this.hintsShown >= hints.length) return false;
         var box = this.host.querySelector('.db-hints');
         var i = this.hintsShown++;
         var d = document.createElement('div');
@@ -312,6 +320,7 @@
         // Not `disabled`: that would throw a keyboard reader back to the top of the page.
         if (left <= 0) { btn.setAttribute('aria-disabled', 'true'); btn.textContent = 'No more hints'; }
         else btn.querySelector('.db-hint-count').textContent = '(' + left + ')';
+        return true;
     };
 
     DesignBriefWidget.prototype.check = function (silent) {
@@ -531,13 +540,14 @@
                 : '');
 
         var cb = this.host.querySelector('.sc-check');
-        if (cb) cb.addEventListener('click', function () { self.compare(); });
+        var verdict = this.host.querySelector('.sc-verdict'), whys = this.host.querySelector('.sc-whys');
+        if (cb) cb.addEventListener('click', function () { self.compare(); show(cb, verdict); });
         var wb = this.host.querySelector('.sc-why');
-        if (wb) wb.addEventListener('click', function () { self.toggleWhy(); });
+        if (wb) wb.addEventListener('click', function () { self.toggleWhy(); if (!whys.hidden) show(wb, whys); });
 
         this.host.querySelectorAll('.sc-input').forEach(function (el) {
             el.addEventListener('keydown', function (e) {
-                if (e.key === 'Enter') { e.preventDefault(); self.compare(); }
+                if (e.key === 'Enter') { e.preventDefault(); self.compare(); show(el, verdict); }
             });
         });
     };
@@ -804,8 +814,8 @@
                 self.takeReading(parseInt(b.getAttribute('data-probe'), 10), b);
             });
         });
-        this.host.querySelector('.ff-commit')
-            .addEventListener('click', function () { self.commit(); });
+        var commitBtn = this.host.querySelector('.ff-commit'), verdict = this.host.querySelector('.ff-verdict');
+        commitBtn.addEventListener('click', function () { self.commit(); show(commitBtn, verdict); });
         this.host.querySelector('.ff-again')
             .addEventListener('click', function () { self.startAgain(); });
 

@@ -249,9 +249,31 @@ function inspect() {
     return {checked, problems, canvasLabels, title:root.querySelector('h1,h2,h3')?.textContent.slice(0,46)};
 }
 
-/** Bring each row of step buttons to the lower edge of the window. The round next-lesson button must make room, and come back later. */
-async function coveredSteps() {
-    const pane = document.getElementById('content'), fab = document.getElementById('next-lesson-fab'), problems = [];
+/**
+ * The round button to the next lesson must make room for whatever can be tapped and for a figure with data-clear-navigation. It must not be away without such a reason.
+ * Look at each row of step buttons at the lower edge of the window, at the top of the lesson after it, at three places on the way down, and where two controls and a figure pass the button.
+ */
+async function coveredSteps(places) {
+    const pane = document.getElementById('content'), root = document.getElementById('lesson-content'), fab = document.getElementById('next-lesson-fab'), problems = [];
+    const PLAIN = 'a[href],button,input,select,textarea,summary,label', free = [...document.querySelectorAll('[data-clear-navigation]')];
+    const near = (e, by) => { const f = fab.getBoundingClientRect(); return [...e.getClientRects()].some(r => f.left < r.right + by && f.right > r.left - by && f.top < r.bottom + by && f.bottom > r.top - by); };
+    const under = e => { const f = fab.getBoundingClientRect(); return near(e, 0) && [...e.getClientRects()].some(r => { const x = [Math.max(r.left, f.left), Math.min(r.right, f.right)], y = [Math.max(r.top, f.top), Math.min(r.bottom, f.bottom)]; return x[1] - x[0] > 2 && y[1] - y[0] > 2 && document.elementsFromPoint((x[0] + x[1]) / 2, (y[0] + y[1]) / 2).some(o => e.contains(o)); }); };
+    // The page asks Router.controlUnderArrow(). The audit asks it too, and it looks for itself. So a mistake in that function is still found.
+    const seen = () => [...root.querySelectorAll(PLAIN + ',[role="button"],[tabindex]')].some(e => near(e, 9)) || [...root.querySelectorAll('svg, svg *, canvas')].some(e => near(e, 9) && /pointer|grab|resize|move|crosshair/.test(getComputedStyle(e).cursor));
+    const arrow = async name => {
+        if (fab.hidden) return;
+        if (shown()) {
+            const covered = [...root.querySelectorAll(PLAIN)].find(under);
+            if (covered) problems.push([name,'next lesson covers a control',(covered.innerText || covered.id || covered.localName).slice(0,40)]);
+            if (free.some(e => near(e, 0))) problems.push([name,'next lesson covers a figure']);
+            return;
+        }
+        const reason = () => free.some(inView) || Router.controlUnderArrow() && seen();
+        if (reason()) return;
+        // It waits for a moment before it comes back.
+        for (let i = 0; i < 10 && !shown() && !reason(); i++) await new Promise(done => setTimeout(done, 50));
+        if (!shown() && !reason()) problems.push([name,'next lesson gone']);
+    };
     const bars = [...document.querySelectorAll('.lesson-content .ga-step-bar')];
     const shown = () => !fab.hidden && getComputedStyle(fab).visibility !== 'hidden';
     const settle = () => new Promise(done => setTimeout(() => requestAnimationFrame(() => setTimeout(done, 30)), 60));
@@ -268,8 +290,17 @@ async function coveredSteps() {
         }
         pane.scrollTo({top:0,behavior:'instant'});
         await settle();
-        if (!fab.hidden && !shown() && ![...document.querySelectorAll('[data-clear-navigation]')].some(inView)) problems.push([name,'next lesson gone']);
+        await arrow(name);
     }
+    // The button stays away for a moment after the last control. That moment must not hide a mistake at the next place, so it is put back before each move. Without a move, the page would not look again.
+    const go = async (y, name) => { const from = pane.scrollTop, last = fab.classList.contains('is-away'); fab.classList.remove('is-away'); pane.scrollTo({top:y,behavior:'instant'}); if (last && pane.scrollTop === from) fab.classList.add('is-away'); await settle(); await arrow(name); };
+    if (places) {
+        for (const part of [0, 0.5, 1]) await go((pane.scrollHeight - pane.clientHeight) * part, 'at ' + Math.round(100 * part) + '% of the way down');
+        const f = fab.getBoundingClientRect(), passes = e => { const r = e.getBoundingClientRect(); return r.height > 0 && r.left < f.right - 4 && r.right > f.left + 4; };
+        const controls = [...root.querySelectorAll(PLAIN)].filter(e => !e.closest('[data-clear-navigation]') && passes(e));
+        for (const e of new Set([controls[0], controls[controls.length >> 1], free.find(passes)])) if (e) { const r = e.getBoundingClientRect(); await go(pane.scrollTop + (r.top + r.bottom - f.top - f.bottom) / 2, 'where ' + (e.id || e.localName) + ' passes the round button'); }
+    }
+    pane.scrollTo({top:0,behavior:'instant'});
     return problems;
 }
 
@@ -359,7 +390,7 @@ async function run(browser, results) {
                 await page.setViewportSize({width:w,height:844});
                 await page.waitForTimeout(300);
                 const view = await page.evaluate(inspect);
-                view.problems.push(...await page.evaluate(coveredSteps), ...await page.evaluate(sideways));
+                view.problems.push(...await page.evaluate(coveredSteps, w !== 1043), ...await page.evaluate(sideways));
                 // Many phones are only 360 pixels wide.
                 if (w === 390) {
                     await page.setViewportSize({width:360,height:844});

@@ -445,7 +445,9 @@ async function browser() {
     const { chromium } = require('playwright'), http = require('http');
     const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png', '.woff2': 'font/woff2' };
     let planted = null;
-    const server = http.createServer((q, a) => { const f = path.join(ROOT, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html')); if (planted && f.endsWith('lesson-02.html')) { a.writeHead(200, { 'content-type': 'text/html' }); a.end(planted); return; } if (!f.startsWith(ROOT) || !fs.existsSync(f)) { a.writeHead(404); a.end(); return; } a.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(a); });
+    // The page brings the answer to a tap into view by itself. With "still", it does not.
+    let still = false;
+    const server = http.createServer((q, a) => { const f = path.join(ROOT, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html')); if (still && f.endsWith('checkpoints.js')) { const code = fs.readFileSync(f, 'utf8'), help = 'if (!earlier && typeof Router'; assert.equal(code.split(help).length, 2, 'planted mistake not placed: ' + help); a.writeHead(200, { 'content-type': 'text/javascript' }); a.end(code.replace(help, () => 'if (false && typeof Router')); return; } if (planted && f.endsWith('lesson-02.html')) { a.writeHead(200, { 'content-type': 'text/html' }); a.end(planted); return; } if (!f.startsWith(ROOT) || !fs.existsSync(f)) { a.writeHead(404); a.end(); return; } a.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(a); });
     await new Promise(done => server.listen(0, '127.0.0.1', done));
     const app = await chromium.launch({ channel: process.env.BROWSER_CHANNEL }); let presses = 0, places = 0, reasons = 0, least = Infinity;
     /* Letters of 9 pixels, no letter outside its drawing, and nothing that makes the page scroll sideways. */
@@ -505,8 +507,8 @@ async function browser() {
             assert.deepEqual(errors, [], where); await page.close();
             if (width === 390) assert.deepEqual(await reasonsBelow(n), [], `36-${n}: with the question at the top of the screen, a reason is not in view`);
         }
-        // A longer option makes a second line, and the last reason of the camera question then ends below the screen.
-        { const text = lesson(2), short = 'Copying only works one way up'; assert.equal(text.split(short).length, 2); planted = text.replace(short, () => 'Copying works with only one side of the plug up').replace('Both ways work just as before', () => 'Copying works both ways, and nothing is lost').replace('Charging only works one way up', () => 'Charging works with only one side of the plug up').replace('Copying works both ways, but slower', () => 'Copying works both ways, but at half the rate'); const [seen, room] = [reasons, least]; assert((await reasonsBelow(2)).length > 0, 'accepted: a reason below the screen'); planted = null; [reasons, least] = [seen, room]; }
+        // A longer option makes a second line, and the last reason of the camera question then ends below the screen, if the page does not bring it into view.
+        { const text = lesson(2), short = 'Copying only works one way up'; assert.equal(text.split(short).length, 2); planted = text.replace(short, () => 'Copying works with only one side of the plug up').replace('Both ways work just as before', () => 'Copying works both ways, and nothing is lost').replace('Charging only works one way up', () => 'Charging works with only one side of the plug up').replace('Copying works both ways, but slower', () => 'Copying works both ways, but at half the rate'); const [seen, room] = [reasons, least]; still = true; assert((await reasonsBelow(2)).length > 0, 'accepted: a reason below the screen'); planted = null; still = false; [reasons, least] = [seen, room]; }
         /* The page moves a name when it touches something. It measures the names as soon as the drawing changes. If the plug already turns at that moment, the names end up at the wrong contacts.
            So after two turns, every name has to be where it was at the start. */
         const turnTwice = async width => {

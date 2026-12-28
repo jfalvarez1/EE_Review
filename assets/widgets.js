@@ -505,13 +505,19 @@ class ExerciseWidget extends BaseWidget {
         // tolerate its absence rather than throwing and killing the rest of the
         // handler - which would take the hint and answer buttons with it.
         const checkBtn = this.container.querySelector('.exercise-check');
-        if (checkBtn) checkBtn.addEventListener('click', () => this.checkAnswer());
+        if (checkBtn) checkBtn.addEventListener('click', () => {
+            this.checkAnswer();
+            // A hint or two buttons can appear below the verdict with the same tap.
+            const end = ['.exercise-hint-text', '.exercise-actions', '.exercise-feedback'].map(c => this.container.querySelector(c)).find(e => e.style.display !== 'none');
+            this.showAnswer(this.type === 'numeric' ? checkBtn.parentElement : checkBtn, end);
+        });
 
         const hintBtn = this.container.querySelector('.exercise-hint');
         if (hintBtn) {
             hintBtn.addEventListener('click', () => {
                 const el = document.getElementById(`${this.exerciseId}-hint`);
                 el.style.display = el.style.display === 'none' ? 'block' : 'none';
+                if (el.style.display !== 'none') this.showAnswer(hintBtn, el, el);
             });
         }
 
@@ -520,6 +526,7 @@ class ExerciseWidget extends BaseWidget {
             solBtn.addEventListener('click', () => {
                 const el = document.getElementById(`${this.exerciseId}-solution`);
                 el.style.display = el.style.display === 'none' ? 'block' : 'none';
+                if (el.style.display !== 'none') this.showAnswer(solBtn, el, el);
             });
         }
 
@@ -580,6 +587,11 @@ class ExerciseWidget extends BaseWidget {
             AD.setExerciseSolved(this.progressKey());
             this.showSolvedState();
         }
+    }
+
+    // An answer below the screen comes into view after a tap. Some tests load this file without the router.
+    showAnswer(tapped, end, verdict) {
+        if (typeof Router !== 'undefined') Router.showAnswer(tapped, end, verdict);
     }
 
     showSolvedState() {
