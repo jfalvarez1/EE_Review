@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 36 Modules, 566 Lessons, in teaching order, except module 33, which comes first.
+ * 36 Modules, 567 Lessons, in teaching order, except module 33, which comes first.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -3576,6 +3576,12 @@ const CURRICULUM = {
                     title: 'Why can a cable with the right plug still be slow?',
                     description: 'Plug in three USB cables that look the same, see which wires they have, and use one timed copy to test a cable of your own',
                     topics: ['Wires of a USB cable', 'D+ and D− and the fast pairs', 'Charge only cables', 'Shortest time of a copy', 'Rate and length of a cable']
+                },
+                {
+                    id: 10,
+                    title: 'What shakes in the controller?',
+                    description: 'Turn a weight that is mounted off center on its shaft, set its speed with short pulses, and find the best frequency of a weight on springs',
+                    topics: ['Vibration motor', 'The voltage that a turning motor makes', 'Short pulses and the speed of a motor', 'Linear resonant actuator (LRA)']
                 }
             ]
         },

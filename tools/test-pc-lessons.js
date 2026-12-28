@@ -1,5 +1,5 @@
 'use strict';
-// Module 35, lessons 3 to 9: from the button to the screen, the worn stick, the key matrix, the mouse, the reports of both, the wires of USB and its cables.
+// Module 35, lessons 3 to 10: from the button to the screen, the worn stick, the key matrix, the mouse, the reports of both, the wires of USB and its cables, and what shakes in a controller.
 // 1. The delay lab of 35-3 at all 2,880 settings, against 4,000 single presses that go from tick to tick. Every bar is measured. VRR never saves more than half a refresh.
 // 2. One press on three clocks: the clocks are read from the drawing, and the press is walked through them again at all 33 positions.
 // 3. The two lamps: the late lamp never lights early, the printed time is the drawn one, and the blind test counts right answers only, for the delay that the screen drew.
@@ -13,7 +13,8 @@
 // 7. The reports of 35-7: the 8 bytes of the keyboard for all 4,096 sets of keys, the three bytes of the mouse, and the two reports of the last question.
 // 8. The wires of 35-8: all 256 bytes are read back from the two drawn lines. The bit times on the page come from the messages of the player.
 // 9. The three cables of 35-9 with three devices: each contact, wire and dot against the tables of the standard. The copy is followed to its end, and its time is compared with both limits at all 2,000 settings.
-// 10. The other pictures, the wiring of the circuits, tables, links, answers, and the right option of each choice question.
+// 10. The motor of 35-10: every place of its weight, the pull at every speed, each pulse against a simulation in small steps, and the weight on springs against a swing that starts from rest.
+// 11. The other pictures, the wiring of the circuits, tables, links, answers, and the right option of each choice question.
 // Planted mistakes have to be refused.
 // node tools/test-pc-lessons.js --browser also uses the labs in a real browser at three widths.
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert/strict');
@@ -21,7 +22,7 @@ const { createLessonContext, extractScripts } = require('./validate-schematics')
 const { faults } = require('./test-grid-figures');
 const { pinsOf } = require('./check-diagram-nets');
 
-const ROOT = path.join(__dirname, '..'), lesson = n => fs.readFileSync(path.join(ROOT, `lessons/module-35/lesson-0${n}.html`), 'utf8').replace(/\r/g, '');
+const ROOT = path.join(__dirname, '..'), lesson = n => fs.readFileSync(path.join(ROOT, `lessons/module-35/lesson-${String(n).padStart(2, '0')}.html`), 'utf8').replace(/\r/g, '');
 const near = (a, b, why, eps = 1e-6) => assert(Math.abs(a - b) <= eps * Math.max(1, Math.abs(b)), `${why}: ${a}, not ${b}`);
 /* Lengths in a drawing. The drawing kit rounds them to hundredths. */
 const drawn = (a, b, why) => assert(Math.abs(a - b) < 0.02, `${why}: drawn at ${a}, not ${b}`);
@@ -33,7 +34,7 @@ function open(html) {
     for (const [tag] of html.matchAll(/<input\b[^>]*type="range"[^>]*>/g)) { const el = host(/ id="([^"]+)"/.exec(tag)[1]); el.value = el.defaultValue = / value="([^"]+)"/.exec(tag)[1]; }
     Object.assign(context, { keepTask: (id, o) => { assert(!tasks[id], id + ' appears twice'); tasks[id] = o; }, keepSteps: (id, list) => { shown[id] = list; }, keepCircuit: spec => circuits.push(spec), chance });
     context.requestAnimationFrame = fn => frames.push(fn);
-    const lists = []; for (const [id] of html.matchAll(/study-35-\d-d1(?="><\/div>)/g)) host(id).querySelectorAll = what => { if (what !== 'select') return []; const own = [...host(id).innerHTML.matchAll(/<select[\s\S]*?<\/select>/g)].map(([tag]) => { const words = [...tag.matchAll(/<option[^>]*>([^<]*)</g)].map((m, i) => i ? m[1] : ''); return { words, selectedIndex: 0, get value() { return this.words[this.selectedIndex]; } }; }); lists.push(...own); return own; };
+    const lists = []; for (const [id] of html.matchAll(/study-35-\d+-d1(?="><\/div>)/g)) host(id).querySelectorAll = what => { if (what !== 'select') return []; const own = [...host(id).innerHTML.matchAll(/<select[\s\S]*?<\/select>/g)].map(([tag]) => { const words = [...tag.matchAll(/<option[^>]*>([^<]*)</g)].map((m, i) => i ? m[1] : ''); return { words, selectedIndex: 0, get value() { return this.words[this.selectedIndex]; } }; }); lists.push(...own); return own; };
     vm.runInContext(`ExerciseWidget = function (id, o) { keepTask(id, o); }; Math.random = () => chance.next();
         { const steps = GridArt.steps, diagram = ComponentModels.diagram; GridArt.steps = (host, list, o) => { keepSteps(host, list); return steps(host, list, o); }; ComponentModels.diagram = spec => { keepCircuit(spec); return diagram(spec); }; }`, context);
     for (const script of extractScripts(html)) vm.runInContext(script, context);
@@ -61,6 +62,13 @@ function inside(svg, where) {
         const [xs, ys] = tag.startsWith('<line') ? [[v('x1'), v('x2')], [v('y1'), v('y2')]] : tag.startsWith('<circle') ? [[v('cx') - r, v('cx') + r], [v('cy') - r, v('cy') + r]] : [[v('x'), v('x') + v('width')], [v('y'), v('y') + v('height')]];
         assert(Math.min(...xs) >= -0.01 && Math.max(...xs) <= W + 0.01 && Math.min(...ys) >= -0.01 && Math.max(...ys) <= H + 0.01, `${where}: a part leaves the drawing: ${tag}`);
     }
+}
+/* The axes of a chart, read from its own lines and numbers between two heights of the drawing. Returns what a place on the paper stands for. */
+function axes(svg, low, high, where) {
+    const all = [...svg.matchAll(/<line x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)" y2="([\d.]+)"/g)].map(m => m.slice(1).map(Number)).filter(l => l[1] >= low && l[1] <= high), names = [...svg.matchAll(/<text x="([\d.]+)" y="([\d.]+)"[^>]*>(−?\d+)(?: V|%| ms)?</g)].map(m => ({ x: Number(m[1]), y: Number(m[2]), v: Number(m[3].replace('−', '-')) }));
+    const rows = all.filter(l => l[1] === l[3] && l[2] - l[0] > 200).map(l => [l[1], names.find(t => t.x < l[0] && Math.abs(t.y - 4 - l[1]) < 0.6)]).filter(p => p[1]).map(p => [p[0], p[1].v]), columns = all.filter(l => l[0] === l[2] && l[3] - l[1] === 5).map(l => [l[0], names.find(t => Math.abs(t.x - l[0]) < 0.6 && t.y > l[3] && t.y < l[3] + 20)]).filter(p => p[1]).map(p => [p[0], p[1].v]);
+    const straight = pairs => { assert(pairs.length > 2, where + ': an axis without numbers'); const [a, b] = pairs[0], [c, d] = pairs.at(-1), k = (d - b) / (c - a); for (const [at, v] of pairs) assert(Math.abs(b + k * (at - a) - v) <= Math.abs(k) * 0.02, `${where}: the number ${v} on an axis`); return at => b + k * (at - a); };
+    return { y: straight(rows), x: columns.length ? straight(columns) : null, unit: Math.abs((rows.at(-1)[0] - rows[0][0]) / (rows.at(-1)[1] - rows[0][1])) };
 }
 /* The groups of pins that the wires of a circuit connect, as names like "R1.wiper". A point on a wire belongs to it. */
 function nets(spec) {
@@ -107,7 +115,7 @@ const total = s => { const m = model({ hold: 0, row: 0.5, vrr: false, ...s }); r
 function convert(top, bottom, bits = 12) { let code = 0; for (let bit = 2 ** (bits - 1); bit >= 1; bit /= 2) if ((code + bit) * bottom <= top * 2 ** bits) code += bit; return code; }
 const TILT = 34;   // degrees at the stop, in the drawings of the stick
 
-const RIGHT = { 3: [/^about 17 ms$/, /^by 3\.5 ms$/], 4: [/^1\.65 V$/, /^It walks at 20% of full speed$/], 5: [/^Each key sits where two of the wires cross$/, /^E, D, A and Q$/], 6: [/^It moves to the left$/, /^The mouse picks up smaller movements$/], 7: [/^The letter y$/, /^Released left Shift$/], 8: [/^Counting the zeros$/, /^It drops the whole report$/], 9: [/^Fewer wires for the data$/, /^480 Mbit\/s$/] };
+const RIGHT = { 3: [/^about 17 ms$/, /^by 3\.5 ms$/], 4: [/^1\.65 V$/, /^It walks at 20% of full speed$/], 5: [/^Each key sits where two of the wires cross$/, /^E, D, A and Q$/], 6: [/^It moves to the left$/, /^The mouse picks up smaller movements$/], 7: [/^The letter y$/, /^Released left Shift$/], 8: [/^Counting the zeros$/, /^It drops the whole report$/], 9: [/^Fewer wires for the data$/, /^480 Mbit\/s$/], 10: [/^It drops to a quarter$/, /^It rises$/] };
 const frame60 = 1000 / 60, count = { delays: 0, sticks: 0, drawings: 0, answers: 0, links: 0, lamps: 0, scans: 0, reports: 0, moves: 0, bytes: 0, cables: 0, copies: 0 };
 const checks = {
     3: (page, html, quick) => {
@@ -631,6 +639,109 @@ const checks = {
         // The first page says 4 and 20 minutes. Only the slow copy fits on D+ and D−.
         assert(/the copy takes 4 minutes\. With a cable from a drawer, it takes 20 minutes\./.test(html) && 4 * 60 < slow && 20 * 60 > slow);
         return { 'study-35-9-p1': 64e9 / (PART * 8000) / 60, 'study-35-9-p2': 12e9 / 40 / 1e6, 'study-35-9-p3': 8000 / Math.min(ten, 250) };
+    },
+    10: (page, html, quick) => {
+        const { picture, said } = page, first = id => new RegExp(`id="${id}">([^<]*)<`).exec(html)[1], TURN = 2 * Math.PI;
+        for (const [list, name] of [[['turn-side', 'turn-front', 'turn-result', 'turn-angle'], 'turn'], [['spin-view', 'spin-wave', 'spin-result', 'spin-speed'], 'spin'], [['pulse-view', 'pulse-result', 'pulse-share', 'pulse-still'], 'pulse'], [['swing-view', 'swing-chart', 'swing-result', 'swing-rate'], 'swing']]) {
+            const at = list.map(id => html.indexOf('id="' + id + '"')); assert(at.every((p, i) => p > (i ? at[i - 1] : 0)), 'the answer does not stand above the controls: ' + name); assert.equal(said(name + '-result'), first(name + '-result'), 'the first answer is not in the HTML: ' + name);
+        }
+        /* The half disk, read from its path. Its round side begins at the first point and goes with the clock. Returns the direction of its middle, with up as plus. */
+        const half = svg => { const [, x, y, r] = /d="M([\d.]+) ([\d.]+) A([\d.]+) [\d.]+ 0 0 1 [\d.]+ [\d.]+ Z"[^>]*data-mark="weight"/.exec(svg).map(Number), [hub] = circles(svg, 'shaft'), from = Math.atan2(y - hub.cy, x - hub.cx); near(Math.hypot(x - hub.cx, y - hub.cy), r, 'the flat side of the weight goes through the shaft', 1e-3); return { r, x: Math.cos(from + Math.PI / 2), y: -Math.sin(from + Math.PI / 2), from }; };
+
+        // One turn by hand. The arrow and the weight point the same way, the words follow the arrow, and the side view is as high as the half disk.
+        for (let degrees = 0; degrees <= 360; degrees += 15) {
+            page.set('turn-angle', degrees); const where = `the weight at ${degrees}°`, front = picture('turn-front'), side = picture('turn-side'), disk = half(front), [pull] = lines(front, 'pull'), long = Math.hypot(pull.x2 - pull.x1, pull.y2 - pull.y1), way = [(pull.x2 - pull.x1) / long, (pull.y1 - pull.y2) / long];
+            near(way[0], -Math.sin(degrees * TURN / 360), where + ': the pull', 1e-3); near(way[1], Math.cos(degrees * TURN / 360), where + ': the pull', 1e-3); near(disk.x, way[0], where + ': the pull and the weight', 1e-3); near(disk.y, way[1], where + ': the pull and the weight', 1e-3);
+            const names = [Math.abs(way[1]) < 0.01 ? '' : way[1] > 0 ? 'up' : 'down', Math.abs(way[0]) < 0.01 ? '' : way[0] > 0 ? 'to the right' : 'to the left'].filter(Boolean), at = { up: 'at the top', down: 'at the bottom', 'to the left': 'on the left', 'to the right': 'on the right' };
+            assert.equal(said('turn-result'), names.length === 2 ? `The weight pulls the motor ${names[0]} and ${names[1]}.` : `The weight is ${at[names[0]]} and pulls the motor ${names[0]}.`, where); assert.equal(said('turn-angle-val'), degrees + '°', where);
+            const [block] = boxes(side, 'block'), [rod] = lines(side, 'rod'), rim = Array.from({ length: 721 }, (_, i) => disk.r * Math.sin(disk.from + i * Math.PI / 720)); assert(Math.abs(rod.y1 - block.y - Math.max(0, -Math.min(...rim))) < 0.05 && Math.abs(block.y + block.height - rod.y1 - Math.max(0, ...rim)) < 0.05, where + ': the height from the side');
+            // Seen from the side, the right of the front view is the far side. A weight there lies behind the shaft, so it is drawn first.
+            if (Math.abs(way[0]) > 0.01) assert.equal(side.indexOf('data-mark="block"') < side.indexOf('data-mark="rod"'), way[0] > 0, where + ': before or behind the shaft');
+            const name = Number(/<text x="[\d.]+" y="([\d.]+)"[^>]*>weight</.exec(side)[1]); assert(name < block.y ? block.y - name < 16 : name - block.y - block.height < 20, where + ': the name of the weight'); assert.deepEqual([...faults(front), ...faults(side)], [], where); inside(front, where); inside(side, where); count.drawings += 2;
+        }
+        page.click('turn-reset'); assert.equal(said('turn-result'), first('turn-result'), 'Reset of the turn');
+
+        // The pull. The maker measures 7 g from peak to peak on a block of 100 g at 230 turns a second. That gives the way of the block, and the same weight pulls less at a lower speed.
+        const SHAKE = 3.5 * 9.81, way = SHAKE / (TURN * 230) ** 2, force = turns => 0.1 * way * (TURN * turns) ** 2; let longest = 0;
+        for (let speed = 230; speed >= 40; speed -= 5) {
+            if (quick && speed < 230 && speed % 3) continue; page.set('spin-speed', speed); const where = `the pull at ${speed} turns`, f = force(speed), svg = picture('spin-wave'), scale = axes(svg, 0, 196, where), wave = pathPoints(marked(svg, 'wave', 'path')[0]);
+            assert.equal(said('spin-result'), `At ${speed} turns a second, the pull is ${three(f)} N. That is enough to hold up ${three(f / 9.81 * 1000)} g.`, where); assert.equal(said('spin-speed-val'), String(speed));
+            assert(wave.length > 300 && wave.every(([x, y]) => Math.abs(scale.y(y) - f * Math.cos(TURN * speed * scale.x(x) / 1000)) < 0.003 + f * TURN * speed * 1e-6), where + ': the curve'); near(scale.x(wave.at(-1)[0]), 25, where + ': the end of the curve', 1e-3);
+            const arrow = () => { const [l] = lines(picture('spin-view'), 'pull'); return [l.x2 - l.x1, l.y1 - l.y2]; }, start = Math.hypot(...arrow()), round = Math.max(1, Math.floor(speed * 0.025 + 1e-9)) / speed * 1000; longest = longest || start; near(start / longest, f / force(230), where + ': the length of the arrow', 2e-3);
+            assert.deepEqual([...faults(svg), ...faults(picture('spin-view'))], [], where); inside(svg, where); inside(picture('spin-view'), where); count.drawings++;
+            // The picture moves 400 times slower, and the dot on the curve belongs to the arrow.
+            page.tick(20); const dot = () => ['cx', 'cy'].map(k => Number(page.host('spin-dot').getAttribute(k))), before = scale.x(dot()[0]);
+            for (let i = 1; i <= 12; i++) { page.tick(50); const [x, y] = dot(), [ax, ay] = arrow(), disk = half(picture('spin-view')); near((scale.x(x) - before + round) % round, 50 * i / 400, where + ': 400 times slower', 2e-3); assert(Math.abs(ax / longest * force(230) - scale.y(y)) < 0.003, where + ': the dot and the arrow'); if (f > 0.3) { near(ax / Math.hypot(ax, ay), disk.x, where + ': the arrow and the weight', 3e-3); near(ay / Math.hypot(ax, ay), disk.y, where + ': the arrow and the weight', 3e-3); } }
+        }
+        // The motor never stops and never jumps: over more than one round of the dot, each step turns the weight by the same angle, also when the dot goes back. A new speed does not move the weight either.
+        const place = () => { const disk = half(picture('spin-view')); return Math.atan2(disk.y, disk.x); }, turn = (a, b) => ((b - a) % TURN + 1.5 * TURN) % TURN - TURN / 2, dotAt = svg => Number(page.host('spin-dot').getAttribute('cx'));
+        for (const speed of quick ? [230] : [230, 165, 115, 45, 40]) {
+            const old = place(); page.set('spin-speed', speed); assert(Math.abs(turn(old, place())) < 2e-3, `the weight jumps when the speed becomes ${speed}`);
+            const step = turn(0, TURN * speed * 0.05 / 400), whole = axes(picture('spin-wave'), 0, 196, 'the dot'); let last = place(), back = 0, before = dotAt(), far = 0;
+            for (let i = 0; i < 230; i++) { page.tick(50); const now = place(), x = dotAt(); assert(Math.abs(turn(last, now) - step) < 3e-3, `the weight jumps or stops at ${speed} turns`); if (x < before) back++; far = Math.max(far, whole.x(x)); last = now; before = x; }
+            assert(back >= 1 && far <= 25.001 && far > 12, `the dot at ${speed} turns: ${back} times back, up to ${far.toFixed(1)} ms`);
+        }
+        page.click('spin-reset'); assert.equal(said('spin-result'), first('spin-result'), 'Reset of the speed');
+        assert(force(160) < force(230) / 2 && force(165) > force(230) / 2 && html.includes(`At 115 turns a second, the pull is ${three(force(115))} N, a quarter of the full pull. Between 160 and 165 turns a second, it is half of the full pull. That is about ${Math.round(Math.sqrt(0.5) * 10) * 10}% of 230`) && html.includes(`about ${tenth(force(230) / 2)} N.</p>`), 'the answer about half the pull'); assert(html.includes(`the block of 100 g moves only about ${(2000 * way).toFixed(2)} mm back and forth`), 'the way of the block'); assert(html.includes(`that takes a pull of 0.1 × 3.5 × 9.81 = ${three(0.1 * SHAKE)} N.`) && three(0.1 * SHAKE) === three(force(230)), 'the pull from the data sheet');
+
+        // The voltages of the motor at rest and at full speed.
+        const OHMS = 5.7, bars = picture('own-voltage').match(/<svg[\s\S]*?<\/svg>/g), volt = svg => { const x = [...svg.matchAll(/<text x="([\d.]+)" y="95"/g)].map(m => Number(m[1])); assert.equal(x.length, 4); return (x[3] - x[0]) / 3; }, long = (svg, mark) => boxes(svg, mark).reduce((a, b) => a + b.width, 0) / volt(svg);
+        near(long(bars[0], 'wire'), 3, 'the wire of a motor at rest', 1e-3); assert.equal(boxes(bars[0], 'own').length, 0); near(long(bars[1], 'own') + long(bars[1], 'wire'), 3, 'the two voltages', 1e-3); assert(0.12 < 3 / OHMS / 4 && html.includes('less than a quarter as large'), 'the current at full speed'); assert(Math.abs(long(bars[1], 'wire') - 0.12 * OHMS) < 0.05, 'the voltage of the wire'); assert(bars[0].includes(`current ${Math.round(3000 / OHMS)} mA`) && html.includes(`3 ÷ 5.7 = ${three(3 / OHMS)} A`), 'the current at rest');
+
+        // The circuit. The motor and the diode share both of their nets, and the diode points away from the switch.
+        const wired = nets(page.circuits[0]); assert.equal(page.circuits.length, 1); assert.deepEqual(wired, ['3 V.minus ground.gnd', '3 V.plus D1.cathode M1.a', 'D1.anode M1.b Q1.collector', 'Q1.base R1.b', 'Q1.emitter ground.gnd', 'R1.a pulses.a'], 'the wiring of the motor');
+
+        // The pulses, in steps of a tenth of a microsecond: coil, wire and the voltage of the turning motor. The needed current is my own reading of the maker's chart on p. 1, in mA for turns a second.
+        const COIL = 55, READ = [[0, 0], [40, 13], [88, 28], [134, 46], [176, 70], [212, 101], [230, 122.8]], needed = turns => { let i = 0; while (i < READ.length - 2 && READ[i + 1][0] < turns) i++; const [a, b] = READ[i], [c, d] = READ[i + 1]; return b * (c - turns) / (c - a) + d * (turns - a) / (c - a); };
+        const period = (on, own, whole = 1000) => {   // microseconds and volts, the current in mA
+            const STEP = 0.1, flow = [0], volts = [], slope = (i, u) => (u - own - OHMS * i / 1000) / COIL * 1000; let i = 0, charge = 0, area = 0;
+            for (let k = 0; k < whole / STEP; k++) { const t = (k + 0.5) * STEP, u = t < on ? 3 : i > 0 ? 0 : own, middle = i + slope(i, u) * STEP / 2, next = Math.max(0, i + slope(middle, u) * STEP); charge += (i + next) / 2 * STEP; area += u * STEP; i = next; flow.push(i); volts.push(u); }
+            return { flow: t => flow[Math.min(flow.length - 1, Math.round(t / STEP))], volts: t => volts[Math.min(volts.length - 1, Math.floor(t / STEP))], top: Math.max(...flow), mean: charge / whole, average: area / whole };
+        }, turnsAt = new Map(); let average = 0;
+        for (const still of [false, true]) {
+            page.host('pulse-still').checked = still; page.host('pulse-still').dispatchEvent({ type: 'change', target: page.host('pulse-still') });
+            for (let share = 5; share <= 100; share++) {
+                if (quick && share % 10 && ![12, 13, 25].includes(share)) continue; page.set('pulse-share', share); const where = `pulses of ${share}%` + (still ? ', the motor stands still' : ''), svg = picture('pulse-view'), up = axes(svg, 0, 130, where), down = axes(svg, 140, 270, where), room = 280, bar = boxes(svg, 'speed')[0], turns = bar ? bar.width / room * 230 : 0, own = turns / 100, on = share * 10;
+                turnsAt.set(share + (still ? ' still' : ''), turns); const full = share === 100, model = full ? { flow: () => (3 - own) / OHMS * 1000, volts: () => 3, top: (3 - own) / OHMS * 1000, mean: (3 - own) / OHMS * 1000 } : period(on, own);
+                if (still) assert.equal(turns, 0, where); else assert(Math.abs(model.mean - needed(turns)) < 0.02 * needed(turns) + 0.2, `${where}: ${turns.toFixed(1)} turns need ${needed(turns).toFixed(1)} mA, but the pulses bring ${model.mean.toFixed(1)} mA`);
+                const time = down.x, current = pathPoints(marked(svg, 'current', 'path')[0]), voltage = pathPoints(marked(svg, 'volts', 'path')[0]);
+                for (const [x, y] of current) { const t = time(x) * 1000 % 1000, i = down.y(y); assert(i > -0.5 && [t - 0.4, t, t + 0.4].some(v => Math.abs(model.flow(Math.max(0, v)) - i) < 5) || full || t < 0.5 || t > 999.5, `${where}: ${i.toFixed(0)} mA at ${t.toFixed(1)} µs, not ${model.flow(t).toFixed(0)}`); }
+                // The voltage between two corners is level, so one place in the middle of each level part is enough.
+                voltage.slice(1).forEach(([x, y], i) => { const [a, b] = voltage[i]; if (Math.abs(b - y) > 1e-6 || x - a < 0.3) return; const t = (time(x) + time(a)) / 2 * 1000 % 1000; assert(Math.abs(model.volts(t) - up.y(y)) < 0.03, `${where}: ${up.y(y).toFixed(2)} V at ${t.toFixed(0)} µs, not ${model.volts(t)}`); });
+                near(voltage[0][1], voltage.filter(p => Math.abs(time(p[0]) - 1) < 1e-3).at(-1)[1], where + ': both periods begin alike', 1e-3);
+                const says = said('pulse-result'), number = re => { const m = re.exec(says); assert(m, `${where}: ${says}`); return Number(m[1]); };
+                if (still) near(number(full ? /^The motor stands still and makes no voltage\. The current is ([\d.]+) mA\.$/ : /^The motor stands still and makes no voltage\. Each pulse reaches ([\d.]+) mA\.$/), model.top, where, 8e-3);
+                else { assert(Math.abs(number(/^The motor turns (\d+) times a second/) - turns) <= 0.51 && Math.abs(number(/which is (\d+)% of its full speed\./) - turns / 2.3) <= 0.51, where + ': the speed'); near(number(full ? /Q1 never opens, and the current is ([\d.]+) mA\.$/ : /Between two pulses, the voltage across it is ([\d.]+) V\.$/), full ? model.top : own, where + ': the last number', 8e-3); }
+                if (share === 25 && !still) average = model.average; if (share % 7 === 0 || share > 98) { assert.deepEqual(faults(svg), [], where); inside(svg, where); count.drawings++; }
+            }
+        }
+        page.click('pulse-reset'); assert.equal(said('pulse-result'), first('pulse-result'), 'Reset of the pulses'); assert.equal(page.host('pulse-still').checked, false, 'Reset of the box');
+        assert(turnsAt.get('12') < 115 && turnsAt.get('13') > 115 && html.includes('Between 12% and 13% of the time is enough for half. While Q1 is open, the voltage across the motor is still about 1.15 V'), 'the answer about half the speed'); { const part = Math.round(turnsAt.get('25') / 2.3); assert(html.includes(`At 25%, the motor reaches ${part}% of its full speed.`) && html.includes(`and the motor reaches ${part}%.</li>`) && average > 0.25 * 3 * 1.5, 'the speed at 25%: ' + part); }
+        // The same pulses at 20,000 a second, one period of 50 microseconds. The motor settles where they bring the current that it needs.
+        { let low = 1, high = 230; for (let i = 0; i < 30; i++) { const turns = (low + high) / 2; if (period(12.5, turns / 100, 50).mean > needed(turns)) low = turns; else high = turns; } const one = period(12.5, low / 100, 50); assert(one.flow(49) === 0 && one.top < 0.8 * (3 - low / 100) / OHMS * 1000, 'the current in a pulse of 12.5 microseconds'); assert(html.includes(`or higher. With 20,000, pulses for 25% of the time would give about ${Math.round(low / 2.3)}% of the full speed`), 'the speed at 20,000 pulses a second: ' + low / 2.3); }
+        // Pulses of 5% bring a motor that stands still only as much current as a steady 0.15 V. The data sheet gives 0.35 V as the typical start voltage (p. 4).
+        { const steady = period(50, 0).mean / 1000 * OHMS; near(steady, 0.15, 'the shortest pulses as a steady voltage', 0.005); assert(steady < 0.35 && html.includes('Very short pulses keep a turning motor going, but they may not start one that stands still.'), 'the start with very short pulses'); }
+
+        // The weight on springs, pushed from rest by a force that is equally strong at every frequency, in 60 steps for each swing. The case feels the acceleration of the weight.
+        const BEST = 175, SHARP = 30.85, own = TURN * BEST, swing = f => {
+            const w = TURN * f, h = 1 / f / 60, pull = (x, v, t) => Math.sin(w * t) - own / SHARP * v - own * own * x, rounds = Math.ceil(24 * SHARP / own * f); let x = 0, v = 0, sums = [0, 0, 0, 0];
+            for (let k = 0; k < (rounds + 1) * 60; k++) {
+                const t = k * h, a1 = pull(x, v, t); if (k >= rounds * 60) [a1, x].forEach((q, i) => { sums[2 * i] += q * Math.cos(w * t) / 30; sums[2 * i + 1] += q * Math.sin(w * t) / 30; });
+                const v2 = v + a1 * h / 2, a2 = pull(x + v * h / 2, v2, t + h / 2), v3 = v + a2 * h / 2, a3 = pull(x + v2 * h / 2, v3, t + h / 2), v4 = v + a3 * h, a4 = pull(x + v3 * h, v4, t + h); x += (v + 2 * v2 + 2 * v3 + v4) * h / 6; v += (a1 + 2 * a2 + 2 * a3 + a4) * h / 6;
+            }
+            return { shake: Math.hypot(sums[0], sums[1]), far: Math.hypot(sums[2], sums[3]) };
+        }, top = swing(BEST); page.set('swing-rate', BEST); const wide = lines(picture('swing-view'), 'far')[0], reach = (wide.x2 - wide.x1) / 2;
+        for (let f = 160; f <= 190; f += 0.5) {
+            if (quick && f % 5 && f !== 172.5 && f !== 177.5) continue; page.set('swing-rate', f); const where = `${f} Hz`, real = swing(f), chart = picture('swing-chart'), scale = axes(chart, 0, 196, where), [here] = circles(chart, 'here'), [far] = lines(picture('swing-view'), 'far'), part = 100 * real.shake / top.shake;
+            near(Number(/^At [\d.]+ Hz, the shaking is at ([\d.]+)% of its full strength\.$/.exec(said('swing-result'))[1]), part, where + ': the strength', 6e-3); assert.equal(said('swing-rate-val'), f + ' Hz'); near(scale.x(here.cx), f, where + ': the place on the chart', 1e-4); assert(Math.abs(scale.y(here.cy) - part) < 0.05, where + ': the height on the chart');
+            assert(Math.abs((far.x2 - far.x1) / 2 - reach * real.far / top.far) < 0.05, where + ': how far it swings'); if (f === 160) for (const [x, y] of pathPoints(marked(chart, 'curve', 'path')[0]).filter((_, i) => i % 10 === 0)) assert(Math.abs(scale.y(y) - 100 * swing(scale.x(x)).shake / top.shake) < 0.1, 'the curve at ' + scale.x(x).toFixed(1) + ' Hz');
+            assert.deepEqual([...faults(chart), ...faults(picture('swing-view'))], [], where); inside(chart, where); inside(picture('swing-view'), where); count.drawings++;
+        }
+        const left = f => three(100 * swing(f).shake / top.shake); assert(html.includes(`It swings best at 175 Hz. At 172.5 Hz, ${left(172.5)}% is left, and at 177.5 Hz it is ${left(177.5)}%. So 2.5 Hz is enough to lose about a quarter.`), `the answer about the springs: ${left(172.5)} and ${left(177.5)}`); assert(Math.abs((Number(left(172.5)) + Number(left(177.5))) / 2 - 75) < 1, 'a quarter less at 2.5 Hz');
+        // The weight swings 400 times slower, and the springs stay fixed to it.
+        page.set('swing-rate', 170); page.tick(20); { const mid = () => { const svg = picture('swing-view'), [m] = boxes(svg, 'magnet'), springs = marked(svg, 'spring', 'path').map(pathPoints); near(springs[0].at(-1)[0], m.x, 'the left spring', 1e-3); near(springs[1][0][0], m.x + 2 * m.width, 'the right spring', 1e-3); return m.x + m.width - 150; }, [l] = lines(picture('swing-view'), 'far'), wideNow = (l.x2 - l.x1) / 2, from = Math.asin(Math.max(-1, Math.min(1, mid() / wideNow))), seen = []; for (let i = 1; i <= 120; i++) { page.tick(50); seen.push(mid()); } assert([from, Math.PI - from].some(a => seen.every((x, i) => Math.abs(x - wideNow * Math.sin(a + TURN * 170 / 400 * 0.05 * (i + 1))) < 0.3)), 'the weight on springs does not swing 400 times slower'); }
+        page.click('swing-reset'); assert.equal(said('swing-result'), first('swing-result'), 'Reset of the springs');
+        return { 'study-35-10-p1': 3 - 0.08 * 10, 'study-35-10-p2': 3 / 10 * 1000, 'study-35-10-p3': force(92) };
     }
 };
 
@@ -648,7 +759,7 @@ function check(n, html = lesson(n), quick = false) {
 module.exports = { open, nets, check, lesson };
 if (require.main !== module) return;
 
-for (const n of [3, 4, 5, 6, 7, 8, 9]) check(n);
+for (const n of [3, 4, 5, 6, 7, 8, 9, 10]) check(n);
 const all = { ...count };
 
 let refused = 0;
@@ -845,6 +956,46 @@ broken(9, 'expected: 32, tolerance', 'expected: 6.6, tolerance', /study-35-9-p3/
 broken(9, 'data-kind="predict" data-answer="c"', 'data-kind="predict" data-answer="a"', /the right option of question 1/);
 broken(9, 'data-kind="choose" data-answer="c"', 'data-kind="choose" data-answer="a"', /the right option of question 2/);
 broken(9, "&& !(s.device === 'drive' && !has('fast')) ? K.ok", '? K.ok', /the color of the word/);
+check(10, lesson(10), true);   // the short form that the planted mistakes use has to accept the lesson as it is
+broken(10, 'const up = s > -1e-9 ? HIGH : HIGH * Math.abs(c),', 'const up = HIGH * Math.abs(c),', /the height from the side/);
+broken(10, 'c < -1e-9 ? shaft + block : block + shaft', 'block + shaft', /before or behind the shaft/);
+broken(10, '150 + 64 * c, Y - 64 * s', '150 - 64 * c, Y - 64 * s', /the pull/);
+broken(10, "flat(c) ? '' : c > 0 ? 'to the right' : 'to the left'", "flat(c) ? '' : c < 0 ? 'to the right' : 'to the left'", /the weight at 15°/);
+broken(10, "s > -1e-9 ? 24 : 127, 'weight'", "24, 'weight'", /the name of the weight/);
+broken(10, 'M${at(-q * s, -q * c)}', 'M${at(q * s, q * c)}', /the pull and the weight/);
+broken(10, 'MOST = 0.1 * 3.5 * 9.81', 'MOST = 0.1 * 3.4 * 9.81', /the first answer|the pull at/);
+broken(10, '(speed / FULL) ** 2', '(speed / FULL)', /the pull at/);
+broken(10, 'Y(f * Math.cos(TURN * speed * t))', 'Y(f * Math.cos(TURN * FULL * t))', /the curve/);
+broken(10, 'time + seconds / SLOWER)', 'time + seconds / 200)', /400 times slower/);
+broken(10, 'Y(f * Math.cos(angle)).toFixed(2)', 'Y(f * Math.sin(angle)).toFixed(2)', /the dot and the arrow/);
+broken(10, 'about 0.03 mm back and forth', 'about 0.3 mm back and forth', /the way of the block/);
+broken(10, '0.1 × 3.5 × 9.81 = 3.43 N', '0.1 × 7 × 9.81 = 6.87 N', /the pull from the data sheet/);
+broken(10, 'Between 160 and 165 turns', 'Between 110 and 115 turns', /half the pull/);
+broken(10, 'the pull is 0.858 N, a', 'the pull is 1.72 N, a', /half the pull/);
+broken(10, 'Math.floor(speed * END + 1e-9)', 'speed * END', /400 times slower|the weight jumps or stops/);
+broken(10, 'time = turned / speed % loop();', 'time = 0;', /the weight jumps when the speed/);
+broken(10, 'END = 0.025,', 'END = 0.02,', /the end of the curve/);
+broken(10, "bar(2.3, 'The motor turns", "bar(2, 'The motor turns", /the voltage of the wire/);
+broken(10, "{ key: 'diode', x: 200, y: 90, rotate: 270,", "{ key: 'diode', x: 200, y: 90, rotate: 90,", /the wiring of the motor/);
+broken(10, 'FADE = 55 / OHMS', 'FADE = 550 / OHMS', /pulses of|the first answer/);
+broken(10, 'pulse(on, turns / 100).mean > needs(turns)', 'pulse(on, turns / 130).mean > needs(turns)', /pulses of|the first answer/);
+broken(10, 'volts.push([off, 0], [done, 0], [done, own]', 'volts.push([off, own], [done, own], [done, own]', / V at /);
+broken(10, 'turns = still ? 0 : settle(on),', 'turns = settle(on),', /stands still/);
+broken(10, '(p.top + p.back) * Math.exp(-t / FADE) - p.back)', 'p.top * Math.exp(-t / FADE))', /mA at/);
+broken(10, 'Between 12% and 13% of the time', 'Between 49% and 50% of the time', /half the speed/);
+broken(10, 'and the motor reaches 69%.', 'and the motor reaches 64%.', /the speed at 25%/);
+broken(10, 'would give about 57% of', 'would give about 69% of', /20,000 pulses/);
+broken(10, 'but they may not start one', 'and they also start one', /the start with very short pulses/);
+broken(10, 'strength = f => f / BEST / Math.hypot(', 'strength = f => 1 / Math.hypot(', /the first answer|the strength/);
+broken(10, 'SHARP = 30.85', 'SHARP = 25', /the first answer|the strength/);
+broken(10, '* (BEST / rate) ** 2, x =', ', x =', /how far it swings/);
+broken(10, 'TURN * rate / SLOWER * seconds', 'TURN * rate / 200 * seconds', /does not swing 400 times slower/);
+broken(10, 'At 172.5 Hz, 73.7% is left', 'At 172.5 Hz, 75% is left', /the answer about the springs/);
+broken(10, 'expected: 2.2,', 'expected: 0.8,', /study-35-10-p1/);
+broken(10, 'expected: 300,', 'expected: 80,', /study-35-10-p2/);
+broken(10, 'expected: 0.549,', 'expected: 1.372,', /study-35-10-p3/);
+broken(10, 'data-kind="predict" data-answer="c"', 'data-kind="predict" data-answer="b"', /the right option of question 1/);
+broken(10, 'data-kind="choose" data-answer="b"', 'data-kind="choose" data-answer="a"', /the right option of question 2/);
 
 // ---------------------------------------------------------------- a real browser
 async function browser() {
@@ -858,11 +1009,23 @@ async function browser() {
         return Math.max(pane.scrollWidth - pane.clientWidth, document.documentElement.scrollWidth - innerWidth, ...[...root.querySelectorAll('.card svg')].map(s => Math.floor(s.getBoundingClientRect().right - s.closest('.card').getBoundingClientRect().right))); });
     /* Every drawing on the page: letters of 9 pixels, and no letter outside its drawing. */
     const drawings = (page, where) => page.evaluate(() => [...document.querySelectorAll('.lesson-content svg')].filter(s => s.viewBox.baseVal && s.viewBox.baseVal.width && s.getBoundingClientRect().width).flatMap(s => { const box = s.getBoundingClientRect(); return [...s.querySelectorAll('text')].filter(t => t.textContent.trim()).flatMap(t => { const r = t.getBoundingClientRect(), high = parseFloat(getComputedStyle(t).fontSize) * box.width / s.viewBox.baseVal.width; return high < 9 ? [t.textContent + ' is ' + high.toFixed(1) + ' px high'] : r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1 ? [t.textContent + ' stands outside its drawing'] : []; }); })).then(bad => assert.deepEqual(bad, [], where));
+    /* A short phone of 390 by 664 pixels: the reader scrolls only until a control is in view, taps it, and sees the whole drawing and the whole answer. The list holds the control and all that has to be in view. */
+    const shortPhone = async (page, where, list) => {
+        const { width, height } = page.viewportSize(); await page.setViewportSize({ width, height: 664 });
+        for (const [id, seen] of list) {
+            await page.evaluate(id => { const e = document.getElementById(id); let p = e; while (p && !(/auto|scroll/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 5)) p = p.parentElement; p = p || document.scrollingElement; p.scrollTop = 0; for (let i = 0; i < 4000; i++) { const r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.bottom - 2); if (r.bottom <= innerHeight - 4 && hit && e.contains(hit)) break; p.scrollTop += 20; } }, id); await page.waitForTimeout(200); await page.click('#' + id); presses++;
+            const hidden = await page.evaluate(list => list.filter(id => { const e = document.getElementById(id), r = e.getBoundingClientRect(); return [0.01, 0.5, 0.99].some(k => { const y = r.top + r.height * k, t = document.elementFromPoint(r.left + r.width / 2, y); return y < 0 || y > innerHeight || !t || !e.contains(t) && !t.contains(e); }); }), seen); assert.deepEqual(hidden, [], where + ', a short phone: not in view after a tap on ' + id);
+        }
+        await page.setViewportSize({ width, height });
+    };
+    /* A control stays where it is in its lab, whatever the answer above it says. */
+    const stays = async (page, where, id, tries) => { const at = []; for (const go of tries) { await go(); at.push(await page.evaluate(id => { const e = document.getElementById(id); return Math.round(e.getBoundingClientRect().top - e.closest('.response-lab').getBoundingClientRect().top); }, id)); } assert.equal(new Set(at).size, 1, where + ': ' + id + ' moves, ' + at.join(', ')); };
+    const slide = (page, id, v) => page.evaluate(([id, v]) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }, [id, v]);
     try {
-        for (const width of [390, 1043, 1280]) for (const n of [3, 4, 5, 6, 7, 8, 9]) {
+        for (const width of [390, 1043, 1280]) for (const n of [3, 4, 5, 6, 7, 8, 9, 10]) {
             const page = await app.newPage({ viewport: { width, height: 844 } }), where = `35-${n} at ${width} px`, errors = []; page.on('pageerror', e => errors.push(e.message));
             await page.goto(`http://127.0.0.1:${server.address().port}/index.html#module-35/lesson-${n}`);
-            await page.waitForSelector({ 3: '#light-view svg', 4: '#worn-walk svg', 5: '#diode-view svg', 6: '#way-view svg', 7: '#report-view svg', 8: '#usb-player svg', 9: '#cable-view svg' }[n]); await page.waitForTimeout(500);
+            await page.waitForSelector({ 3: '#light-view svg', 4: '#worn-walk svg', 5: '#diode-view svg', 6: '#way-view svg', 7: '#report-view svg', 8: '#usb-player svg', 9: '#cable-view svg', 10: '#swing-view svg' }[n]); await page.waitForTimeout(500);
             assert(await sideways(page) <= 0, where + ': the page scrolls sideways'); await drawings(page, where);
             // Every slider at both ends.
             for (const id of await page.evaluate(() => [...document.querySelectorAll('.lesson-content input[type=range]')].map(e => e.id))) {
@@ -933,20 +1096,25 @@ async function browser() {
                 assert.equal(await text('cable-result'), 'Cable 3 has 3 wires. None of them carries data, so the computer does not see the drive.', where + ': cable 3');
                 await page.click('#cable-1'); await rest(); const a = await done(); await rest(); const b = await done(); assert(b > a && a >= 0, `${where}: the copy goes from ${a} to ${b}`); await page.click('#cable-pause'); const c = await flow(); await rest(); assert.equal(await flow(), c, where + ': Pause'); await page.click('#cable-pause'); await rest(); assert.notEqual(await flow(), c, where + ': Play');
                 await page.evaluate(() => document.querySelector('.lesson-content h2').scrollIntoView({ behavior: 'instant' })); await rest(); if (width === 390) { const d = await flow(); await rest(); assert.equal(await flow(), d, where + ': the copy goes on while nobody sees it'); }
-                if (width === 390) {   // A short phone: the reader scrolls only until the control is in view, taps it, and sees the whole drawing and the whole answer.
-                    await page.setViewportSize({ width, height: 664 });
-                    for (const [id, drawing, answer] of [...['1', '2', '3', 'drive', 'controller', 'monitor'].map(k => ['cable-' + k, 'cable-board', 'cable-result']), ['limit-size', 'limit-view', 'limit-result'], ['limit-time', 'limit-view', 'limit-result']]) {
-                        await page.evaluate(id => { const e = document.getElementById(id); let p = e; while (p && !(/auto|scroll/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 5)) p = p.parentElement; p = p || document.scrollingElement; p.scrollTop = 0; for (let i = 0; i < 4000; i++) { const r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.bottom - 2); if (r.bottom <= innerHeight - 4 && hit && e.contains(hit)) break; p.scrollTop += 20; } }, id); await page.waitForTimeout(200); await page.click('#' + id); presses++;
-                        const hidden = await page.evaluate(list => list.filter(id => { const e = document.getElementById(id), r = e.getBoundingClientRect(); return [0.01, 0.5, 0.99].some(k => { const y = r.top + r.height * k, t = document.elementFromPoint(r.left + r.width / 2, y); return y < 0 || y > innerHeight || !t || !e.contains(t) && !t.contains(e); }); }), [drawing, answer]); assert.deepEqual(hidden, [], where + ', a short phone: not in view after a tap on ' + id);
-                    }
-                    await page.click('#limit-reset'); await page.setViewportSize({ width, height: 844 });
-                }
+                if (width === 390) { await shortPhone(page, where, [...['1', '2', '3', 'drive', 'controller', 'monitor'].map(k => ['cable-' + k, ['cable-board', 'cable-result']]), ['limit-size', ['limit-view', 'limit-result']], ['limit-time', ['limit-view', 'limit-result']]]); await page.click('#limit-reset'); }
                 // The longest answers leave the controls where they are.
-                const stays = async (id, tries) => { const at = []; for (const go of tries) { await go(); at.push(await page.evaluate(id => { const e = document.getElementById(id); return Math.round(e.getBoundingClientRect().top - e.closest('.response-lab').getBoundingClientRect().top); }, id)); } assert.equal(new Set(at).size, 1, where + ': ' + id + ' moves, ' + at.join(', ')); };
-                await stays('cable-1', ['drive', 'controller', 'monitor'].flatMap(d => [1, 2, 3].map(c => async () => { await page.click('#cable-' + d); await page.click('#cable-' + c); })));
-                await stays('limit-time', [[50, 0.5], [50, 4], [50, 20], [33, 10.5], [1, 0.5]].map(([a, b]) => () => page.evaluate(([a, b]) => { for (const [id, v] of [['limit-size', a], ['limit-time', b]]) { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); } }, [a, b]))); await page.click('#limit-reset');
+                await stays(page, where, 'cable-1', ['drive', 'controller', 'monitor'].flatMap(d => [1, 2, 3].map(c => async () => { await page.click('#cable-' + d); await page.click('#cable-' + c); })));
+                await stays(page, where, 'limit-time', [[50, 0.5], [50, 4], [50, 20], [33, 10.5], [1, 0.5]].map(([a, b]) => () => page.evaluate(([a, b]) => { for (const [id, v] of [['limit-size', a], ['limit-time', b]]) { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); } }, [a, b]))); await page.click('#limit-reset');
                 await page.focus('#limit-time'); for (let i = 0; i < 32; i++) await page.keyboard.press('ArrowLeft'); assert.equal(await text('limit-result'), 'Over D+ and D−, 50 GB takes at least 15 min 39 s. Your copy was faster, so this cable has the fast pairs.', where + ': a copy in 4 minutes');
                 for (const i of [1, 2, 3]) await page.locator('#study-35-9-d1 .ff-probe').nth(i).click(); await page.locator('#study-35-9-d1 .ff-cause').nth(3).click(); await page.click('#study-35-9-d1 .ff-commit'); assert(/The copy reaches 400 MB per second only when both are replaced/.test((await page.textContent('#study-35-9-d1 .ff-verdict')).replace(/[\s\u2060]+/g, ' ')), where + ': the cable and the port');
+                await page.evaluate(() => document.querySelectorAll('.lesson-content details').forEach(d => { d.open = true; })); await drawings(page, where + ', everything open'); assert(await sideways(page) <= 0, where + ': the used page scrolls sideways');
+            } else if (n === 10) {
+                const rest = () => page.waitForTimeout(500), view = id => page.evaluate(id => document.getElementById(id).innerHTML, id), text = id => page.evaluate(id => document.getElementById(id).textContent.replace(/[\s\u2060]+/g, ' '), id);
+                for (const id of ['spin', 'swing']) {
+                    await page.locator(`#${id}-view`).evaluate(e => e.scrollIntoView({ block: 'center', behavior: 'instant' })); await rest(); const a = await view(id + '-view'); await rest(); assert.notEqual(await view(id + '-view'), a, `${where}: the drawing of ${id} stands still`);
+                    await page.click(`#${id}-pause`); const b = await view(id + '-view'); await rest(); assert.equal(await view(id + '-view'), b, `${where}: Pause of ${id}`); await page.click(`#${id}-pause`); await rest(); assert.notEqual(await view(id + '-view'), b, `${where}: Play of ${id}`);
+                }
+                await page.evaluate(() => document.querySelector('.lesson-content h2').scrollIntoView({ behavior: 'instant' })); await rest(); const c = await view('swing-view'); await rest(); assert.equal(await view('swing-view'), c, where + ': the weight swings while nobody sees it');
+                if (width === 390) await shortPhone(page, where, [['turn-angle', ['turn-side', 'turn-front', 'turn-result']], ['spin-speed', ['spin-view', 'spin-wave', 'spin-result']], ['pulse-share', ['pulse-view', 'pulse-result']], ['pulse-still', ['pulse-view', 'pulse-result']], ['swing-rate', ['swing-view', 'swing-chart', 'swing-result']]]);
+                for (const id of ['turn', 'spin', 'pulse', 'swing']) await page.click(`#${id}-reset`);
+                await stays(page, where, 'turn-angle', Array.from({ length: 25 }, (_, i) => () => slide(page, 'turn-angle', i * 15))); await stays(page, where, 'spin-speed', [40, 45, 160, 225, 230].map(v => () => slide(page, 'spin-speed', v))); await stays(page, where, 'swing-rate', [160, 172.5, 175, 187.5, 190].map(v => () => slide(page, 'swing-rate', v)));
+                await stays(page, where, 'pulse-share', [false, true].flatMap(on => [5, 13, 25, 99, 100].map(v => async () => { await page.locator('#pulse-still').setChecked(on); await slide(page, 'pulse-share', v); }))); await drawings(page, where + ', the motor at rest'); await page.click('#pulse-reset');
+                await page.click('#turn-reset'); await page.focus('#turn-angle'); for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight'); assert.equal(await text('turn-result'), 'The weight is on the left and pulls the motor to the left.', where + ': a quarter of a turn with the keyboard');
                 await page.evaluate(() => document.querySelectorAll('.lesson-content details').forEach(d => { d.open = true; })); await drawings(page, where + ', everything open'); assert(await sideways(page) <= 0, where + ': the used page scrolls sideways');
             } else {
                 const head = () => page.evaluate(() => Number(document.querySelector('#worn-walk [data-mark="head"]').getAttribute('cx'))), rest = () => page.waitForTimeout(700);
@@ -966,9 +1134,11 @@ async function browser() {
         await calm.goto(`http://127.0.0.1:${server.address().port}/index.html#module-35/lesson-9`); await calm.waitForSelector('#cable-view svg'); await calm.locator('#cable-board').scrollIntoViewIfNeeded(); await calm.click('#cable-1'); await calm.waitForTimeout(400);
         const layer = () => calm.evaluate(() => document.getElementById('cable-flow').innerHTML), copied = await layer(); await calm.waitForTimeout(400); assert(await layer() === copied && /50\.0 of 50 GB/.test(copied) && await calm.textContent('#cable-pause') === 'Play', 'the copy moves for a reader who asked for less motion');
         await calm.click('#cable-pause'); await calm.waitForTimeout(500); assert(/>[0-9]\.\d of 50 GB/.test(await layer()), 'Play does not start the finished copy again');
+        await calm.goto(`http://127.0.0.1:${server.address().port}/index.html#module-35/lesson-10`); await calm.waitForSelector('#swing-view svg');
+        for (const id of ['spin', 'swing']) { await calm.locator(`#${id}-view`).evaluate(e => e.scrollIntoView({ block: 'center', behavior: 'instant' })); await calm.waitForTimeout(400); const seen = () => calm.evaluate(id => document.getElementById(id + '-view').innerHTML, id), rest = await seen(); await calm.waitForTimeout(400); assert(await seen() === rest && await calm.textContent(`#${id}-pause`) === 'Play', `35-10: ${id} moves for a reader who asked for less motion`); await calm.click(`#${id}-pause`); await calm.waitForTimeout(400); assert.notEqual(await seen(), rest, `35-10: Play of ${id} after less motion`); }
     } finally { await app.close(); server.close(); server.closeAllConnections(); }
     console.log(`PASS - in a browser at 3 widths: ${sliders} sliders moved to both ends, ${presses} presses watched, the character and the dots start, pause and stop out of sight.`);
 }
 
-console.log(`PASS - lessons 35-3 to 35-9: ${all.delays} settings of the delay lab, ${all.sticks} of the worn stick, ${all.lamps} delays of the lamps, ${all.scans} scans of the key matrix, ${all.reports} reports, ${all.moves} settings of the hand, ${all.bytes} bytes read back from two wires, ${all.cables} plugged cables, ${all.copies} copies, ${all.drawings} drawings, ${all.answers} answers worked out again, ${all.links} links. ${refused} planted mistakes refused.`);
+console.log(`PASS - lessons 35-3 to 35-10: ${all.delays} settings of the delay lab, ${all.sticks} of the worn stick, ${all.lamps} delays of the lamps, ${all.scans} scans of the key matrix, ${all.reports} reports, ${all.moves} settings of the hand, ${all.bytes} bytes read back from two wires, ${all.cables} plugged cables, ${all.copies} copies, ${all.drawings} drawings, ${all.answers} answers worked out again, ${all.links} links. ${refused} planted mistakes refused.`);
 if (process.argv.includes('--browser')) browser().catch(e => { console.error('FAIL - ' + e.message); process.exit(1); });

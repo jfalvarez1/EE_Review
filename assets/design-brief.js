@@ -848,7 +848,10 @@
         // Not `disabled`: that would throw a keyboard reader back to the top of the page.
         btn.setAttribute('aria-disabled', 'true');
         btn.classList.add('ff-taken');
-        if (noted) this.host.querySelector('.ff-reading-note[data-note="' + i + '"]').hidden = false;
+        if (noted) {
+            var note = this.host.querySelector('.ff-reading-note[data-note="' + i + '"]'); note.hidden = false;
+            if (aloud) show(btn, note);
+        }
         if (aloud) this.host.querySelector('.ff-said').innerHTML = p.label + ': ' + p.reading + '. ' +
             (p.healthy ? 'Working circuit: ' + p.healthy + '. ' : '') + (noted ? p.note : '');
     };
