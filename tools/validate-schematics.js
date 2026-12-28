@@ -603,7 +603,7 @@ function createLessonContext(html, { exact = false } = {}) {
   const schematicPath = path.join(process.cwd(), 'assets', 'schematic-svg.js');
   const schematicCode = fs.readFileSync(schematicPath, 'utf8');
   new vm.Script(schematicCode, { filename: schematicPath }).runInContext(context);
-  for (const lib of ['coupled-vr-model.js', 'rf-matching.js', 'practical-schematics.js', 'pdn-layout-model.js', 'link-power-model.js', 'grid-line-model.js', 'grid-art.js', 'bus-player.js', 'chip-lab.js', 'live-circuit.js']) { const code = fs.readFileSync(path.join(process.cwd(), 'assets', lib), 'utf8'); new vm.Script(exact && lib === 'grid-art.js' ? exactCharts(code) : code).runInContext(context); }
+  for (const lib of ['coupled-vr-model.js', 'rf-matching.js', 'practical-schematics.js', 'pdn-layout-model.js', 'link-power-model.js', 'grid-line-model.js', 'grid-art.js', 'bus-player.js', 'chip-lab.js', 'live-circuit.js', 'usb-plugs.js']) { const code = fs.readFileSync(path.join(process.cwd(), 'assets', lib), 'utf8'); new vm.Script(exact && lib === 'grid-art.js' ? exactCharts(code) : code).runInContext(context); }
 
   const curriculumPath = path.join(process.cwd(), 'assets', 'curriculum.js');
   if (fs.existsSync(curriculumPath)) {

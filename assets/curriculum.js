@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 35 Modules, 561 Lessons, in teaching order, except module 33, which comes first.
+ * 36 Modules, 565 Lessons, in teaching order, except module 33, which comes first.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -3570,6 +3570,37 @@ const CURRICULUM = {
                     title: 'Why can a cable with the right plug still be slow?',
                     description: 'Plug in three USB cables that look the same, see which wires they have, and use one timed copy to test a cable of your own',
                     topics: ['Wires of a USB cable', 'D+ and D− and the fast pairs', 'Charge only cables', 'Shortest time of a copy', 'Rate and length of a cable']
+                }
+            ]
+        },
+        {
+            id: 36,
+            title: 'USB, from the Plug to the Chip',
+            description: 'Plugs, contacts, names and rates of USB, and what the two ends say to each other',
+            lessons: [
+                {
+                    id: 1,
+                    title: 'Which plug is this, and what does each contact do?',
+                    description: 'Lay eight plugs over eight sockets, find the job of a marked contact and push a plug in to see which contacts touch first',
+                    topics: ['A and B plugs', 'Mini, Micro and the oval plug', 'Contacts and wire colors', 'Which plug fits which socket', 'The ID contact']
+                },
+                {
+                    id: 2,
+                    title: 'Why does the oval plug fit both ways?',
+                    description: 'Turn a flat and an oval plug over, see which contacts meet, and find out how two voltages show which side is up',
+                    topics: ['Contacts of the oval plug', 'What half a turn changes', 'CC1 and CC2', 'The switch for the fast pairs']
+                },
+                {
+                    id: 3,
+                    title: 'What do "USB 3.2 Gen 2x2" and the other names mean?',
+                    description: 'Choose the two ends of a cable, compare the rates behind twelve names and see what a port and a drive agree on',
+                    topics: ['What the plugs allow', 'Gen 1, Gen 2 and x2', 'One and two lanes', 'Bits, bytes and line codes', 'USB4']
+                },
+                {
+                    id: 4,
+                    title: 'How much current may the phone take?',
+                    description: 'Connect a phone to a charger, change the offer and read the voltage that stands for the current',
+                    topics: ['Two resistors as a divider', 'Default, 1.5 A and 3 A', 'The chip in a cable', 'The resistor in a cable with an A plug']
                 }
             ]
         },

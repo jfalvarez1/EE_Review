@@ -1446,7 +1446,7 @@ const topicModules=[
  [[11],"12.5 32.24"],
  [[10,12,24],"27.19 29.14"],
  [[18,23,25,26],"29.12"],
- [[35],"20.9 20.14 20.17 29.3"]
+ [[35,36],"20.9 20.14 20.17 29.3"]
 ];
 // The topic for the line above a lesson: the one whose page the reader opened last, if it lists the lesson, or else the topic of the module.
 let openTopic=-1;
