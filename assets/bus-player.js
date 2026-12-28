@@ -1182,7 +1182,8 @@ Object.assign(BusModels, { i3c, spmi, NUMBERS });
         let rest = p * long.reduce((a, b) => a + b, 0), i = 0;
         while (i < long.length - 1 && rest > long[i]) rest -= long[i++];
         const k = long[i] ? rest / long[i] : 0, x = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * k, y = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * k;
-        return circle(x, y, 7.5, { fill: INK.bg, color, width: 1.8 }) + text(x, y + 4, value, { size: 11, color, plain: true, bold: true });
+        // data-moving tells assets/schematic-normalize.js that the names of the picture stay where they are while the bit passes.
+        return '<g data-moving="">' + circle(x, y, 7.5, { fill: INK.bg, color, width: 1.8 }) + text(x, y + 4, value, { size: 11, color, plain: true, bold: true }) + '</g>';
     }
     const row = (cells, x, y, w, hot, color) => {
         const { rect, text, INK } = A();

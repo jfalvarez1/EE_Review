@@ -52,7 +52,44 @@
             <tr><td>Now in flash</td><td class="mono">0010 0100</td><td>0x24</td></tr></tbody></table>
         <p>To get a 1 back, you must erase. The smallest piece that you can erase is much larger than a byte. It is often called a <strong>segment</strong>. In one family of small chips from Texas Instruments, the program memory has segments of 512 bytes. A small extra memory, useful for settings, has segments of 64 bytes.</p>
         <p><strong>Decide.</strong> You want to change one setting of one byte. You could copy the segment, erase it and write it back. But a power failure in between loses all of it. A safer way uses two segments. Write each new value into the next free place and read the last valid one. When the segment is full, write the newest value into the other segment. Only then erase the full one.</p>
-        <p>Every erase wears the flash a little. Some chips also forbid a second write to the same place before an erase. Look in the data sheet for both.</p>
+        <p>Some chips forbid a second write to the same place before an erase. Look in the data sheet.</p>
+    </div>
+    <div class="card">
+        <h3>How long will the flash last?</h3>
+        <p>Every erase wears the cells a little. The data sheet says how many times a segment can be erased and written again. The <a href="https://www.ti.com/lit/ds/symlink/msp430g2553.pdf" target="_blank" rel="noopener noreferrer">TI MSP430G2553</a> promises at least 10,000 of these cycles and typically reaches 100,000 (2013, p.&nbsp;40). Plan with the smaller number, because the maker promises no more.</p>
+        <p>Suppose a device saves a counter every 5 minutes, day and night. One entry takes 16 bytes, so a segment of 512 bytes has room for 512 / 16 = 32 entries. The firmware can erase the segment at every save. Or it can fill the segment first and erase it only when it is full. The example starts with one segment. A real device needs at least two, because a power failure during the erase would lose the counter.</p>
+        <section class="response-lab" data-clear-navigation aria-label="Save again and again and compare how often the two ways erase the segment">
+            <div class="lab-header"><span>Step by step · One segment with 32 places</span><button type="button" id="study-32-23-fill-reset">Reset</button></div>
+            <p>The firmware erases the upper segment at every save and the lower one only when it is full. Both segments are erased at the start. Each box is a place for one entry. Which save is the first one that has to erase the lower segment? Decide, then press the buttons.</p>
+            <div class="lab-drawing" id="study-32-23-fill-view"></div>
+            <div class="build-actions" role="group" aria-label="Save">
+                <button type="button" id="study-32-23-fill-one">Save once</button>
+                <button type="button" id="study-32-23-fill-ten">Save 10 times</button>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-32-23-fill-result">Saves: 0 · Erases: 0 above, 0 below</p>
+            <details><summary>Check your prediction</summary><p>The 33rd save. The 32 places are full by then, so the firmware has to erase before it can write again. By that save, the firmware has already erased the upper segment 32 times.</p></details>
+        </section>
+        <section class="response-lab" data-clear-navigation aria-label="Change the time between two saves and the number of segments and see how long the flash lasts">
+            <div class="lab-header">Calculated example · Lifetime of the flash<button type="button" id="study-32-23-wear-reset">Reset</button></div>
+            <p>Each bar is a lifetime. The firmware uses the segments one after the other. The green line marks 10 years, the goal in this example. On this scale, the step from 1 year to 10 years is as long as the step from 10 years to 100 years.</p>
+            <div class="lab-drawing" id="study-32-23-wear-view"></div>
+            <div class="controls lab-sliders">
+                <div><label for="study-32-23-wear-a">Minutes between two saves</label><output class="range-value" id="study-32-23-wear-a-val" for="study-32-23-wear-a">5</output>
+                    <input type="range" id="study-32-23-wear-a" min="5" max="60" step="5" value="5"></div>
+                <div><label for="study-32-23-wear-b">Segments in use</label><output class="range-value" id="study-32-23-wear-b-val" for="study-32-23-wear-b">1</output>
+                    <input type="range" id="study-32-23-wear-b" min="1" max="8" step="1" value="1"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="study-32-23-wear-result">Erase at every save: 34.7 days · Erase when full: 3.04 years, with 3,285 erases of each segment per year</p>
+            <p>Keep 5 minutes between the saves. How many segments does the firmware need for 10 years?</p>
+            <details><summary>Check your prediction</summary><p>Four. With three segments the flash lasts 9.13 years, and with four it lasts 12.2 years.</p></details>
+        </section>
+        <p>Multiply the promised cycles by the segments, the entries in each segment and the time between two saves:</p>
+        <p class="mono">lifetime = cycles × segments × entries per segment × time between saves</p>
+        <p>With one segment, this gives 10,000 × 1 × 32 × 5 min = 1,600,000 min. A year of 365 days has 525,600 min, so the flash lasts 1,600,000 / 525,600 = 3.04 years.</p>
+        <p>Add up everything that writes to the same memory: settings, logs and updates of the firmware. If the result is too short, save less often, use more segments or make the entries smaller. Let the firmware count its erases too, so that you can compare the count with your plan.</p>
+        <h4>A recall because of worn flash</h4>
+        <p>In 2021, 134,951 cars were recalled in the United States because the flash memory of their center display can wear out. Then the screen can stay dark. The memory of 8&nbsp;GB was rated for 3,000 cycles, and a memory of 64&nbsp;GB replaced it. The maker recalled the cars voluntarily and did not agree that this is a defect (<a href="https://static.nhtsa.gov/odi/rcl/2021/RCLRPT-21V035-4682.PDF" target="_blank" rel="noopener noreferrer">recall report 21V-035</a>, pp.&nbsp;1 to 4).</p>
+        <p>The road safety agency used a figure of 1.4 cycles per day for each block, the unit that this memory erases at once (<a href="https://static.nhtsa.gov/odi/inv/2020/INCLA-EA20003-11955.pdf" target="_blank" rel="noopener noreferrer">EA20003</a>, p.&nbsp;2). That gives 3,000 / 1.4 = 2,143 days, or 5.9 years. The agency expects a car to last far longer.</p>
     </div>
     <div class="card">
         <h3>FE practice</h3>
@@ -65,6 +102,7 @@
         <h3>Interview practice</h3>
         <details><summary>DRAM needs one transistor for each bit and SRAM needs six. Why use SRAM at all?</summary><p>SRAM answers faster. It has no rows to open first and needs no refresh. So processors use a small SRAM as a cache for recent data and a large DRAM behind it. The program then waits for the DRAM only when the data is not in the cache.</p></details>
         <details><summary>A device loses all its settings about once in a thousand power cuts. What do you suspect?</summary><p>The firmware probably erases the settings and then writes the new ones. If the power fails between these two steps, nothing is left. I would keep the old copy until the new one is complete, and add a checksum, a number that shows whether the data is whole. After power-up the firmware takes the newest copy that passes this check.</p></details>
+        <details><summary>A logger saves 8 bytes every second. It fills 64 KB of flash from start to end and then begins again. The data sheet promises 10,000 cycles. How long does the flash last, and what would you change?</summary><p>One day has 86,400 seconds, so the logger writes 8 × 86,400 = 691,200 bytes per day. 64&nbsp;KB are 65,536 bytes. Each segment is therefore erased about 691,200 / 65,536 = 10.5 times per day. 10,000 / 10.5 = 952 days, or 2.6 years. I would collect the values in RAM and store only an average for each minute, if that is enough for the user. That makes the flash last 60 times as long. But a power failure then loses up to one minute of data.</p></details>
         <h3>Further study</h3>
         <p>See how a cache hides these waits in <a href="#module-32/lesson-13">Will the code finish in time?</a>, and what a small chip keeps in flash in <a href="#module-32/lesson-22">What runs before main?</a></p>
         <p>Ulrich Drepper: <a href="https://lwn.net/Articles/250967/" target="_blank" rel="noopener noreferrer">What every programmer should know about memory, part 1</a>. Texas Instruments: <a href="https://www.ti.com/lit/ug/slau144k/slau144k.pdf" target="_blank" rel="noopener noreferrer">MSP430x2xx user’s guide, flash memory</a></p>
@@ -87,6 +125,38 @@
             +g.rect(30,150,300,30,'none',g.grid)+g.rect(30,150,300*rate/6.4,30,'#1c5f86',g.blue);
         return [svg,'Data lines busy '+busy.toFixed(0)+'% of the time · '+rate.toFixed(2)+' GB per second · '+each.toFixed(2)+' ns for each word',[busy,rate,each]];
     },'Time slots and data rate');
+
+    EngineeringLab("study-32-23-wear",(minutes,segments,g)=>{
+        const CYCLES=10000,ENTRIES=32,YEAR=525600;
+        const each=CYCLES*segments*minutes/YEAR,filled=each*ENTRIES,erases=YEAR/minutes/ENTRIES/segments;
+        // The scale is logarithmic and begins at 1 day.
+        const X=years=>30+300*Math.log10(365*years)/5.6;
+        const life=y=>y<1?(365*y).toFixed(1)+' days':y<10?y.toFixed(2)+' years':y.toFixed(1)+' years';
+        const ticks=[[1/365,'1 day'],[1,'1 year'],[10,'10'],[100,'100 years']].map(([y,name],i)=>
+            [[34,72],[106,146]].map(([from,to])=>g.line(X(y),from,X(y),to,y===10?g.green:g.grid,y===10?2:1)).join('')+g.text(i?X(y):30,166,name,y===10?g.green:g.ink,i?'middle':'start',15)).join('');
+        const svg=ticks
+            +g.text(30,26,'Erase at every save',g.gold,'start',15)+g.rect(30,38,X(each)-30,30,'#6b5320',g.gold)
+            +g.text(30,98,'Erase when full',g.blue,'start',15)+g.rect(30,110,X(filled)-30,30,'#1c5f86',g.blue)
+            +g.text(180,192,'Lifetime (log scale)',g.ink,'middle',15);
+        return [svg,'Erase at every save: '+life(each)+' · Erase when full: '+life(filled)+', with '+Math.round(erases).toLocaleString('en-US')+' erases of each segment per year',[each,filled,erases]];
+    },'Lifetime of the flash');
+
+    // Two ways to save into one segment with 32 places. The first save of both finds an erased segment.
+    (function(){
+        const get=part=>document.getElementById('study-32-23-fill-'+part),g=StudyPlot,A=GridArt;
+        let saves=0;
+        const segment=(y,name,color,fill,used,erases)=>A.text(16,y,name,{size:15,anchor:'start',color})+A.text(302,y,'Erases: '+erases,{size:15,anchor:'end',color})
+            +Array.from({length:32},(_,i)=>A.rect(16+18*(i%16),y+10+19*Math.floor(i/16),16,16,{r:1,width:1.4,fill:i<used?fill:'none',color:i<used?color:'#4f6d8a',mark:i<used?'used':'free'})).join('');
+        function draw(){
+            const above=Math.max(0,saves-1),below=saves?Math.floor((saves-1)/32):0,used=saves?(saves-1)%32+1:0;
+            get('view').innerHTML=A.svg(320,164,'After '+saves+' saves. Erase at every save: '+above+' erases. Erase when full: '+below+' erases and '+used+' of 32 places used',
+                segment(22,'Erase at every save',g.gold,'#6b5320',Math.min(1,saves),above),segment(108,'Erase when full',g.blue,'#1c5f86',used,below));
+            get('result').textContent='Saves: '+saves+' · Erases: '+above+' above, '+below+' below';
+        }
+        for(const [part,more] of [['one',1],['ten',10]])get(part).addEventListener('click',()=>{saves+=more;draw()});
+        get('reset').addEventListener('click',()=>{saves=0;draw()});
+        draw();
+    })();
 
     new ExerciseWidget("study-32-23-fe",{
         "id":"study-32-23-fe",

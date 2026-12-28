@@ -49,6 +49,8 @@ const ghostMap = v => {
     return out;
 };
 
+// 35-9. A copy passes through the port, the cable and the drive. Each part takes the time for one piece of the file, and the slowest one decides when the next piece can follow. Rates in MB per second.
+const SLOW = 40, WRITES = 400, PIECES = 25, throughput = chain => { const ends = chain.map(() => 0); for (let i = 0; i < PIECES * 40; i++) chain.reduce((ready, rate, k) => (ends[k] = Math.max(ends[k], ready) + 1 / rate), 0); return Math.round(PIECES * 40 / ends.at(-1)); };
 module.exports = [{
     lesson: '35-3', id: 'm35l03-one-change', unit: { poll: 'ms', game: 'pictures', display: 'Hz', hold: 'refreshes' }, picture: [],
     grid: { poll: [8, 1], game: [60, 120], display: [60, 120], hold: [2, 0] }, given: ['50 ms or less', '1 or less'],
@@ -138,6 +140,25 @@ module.exports = [{
             `One count stands for ${pairs.map(([cpi], i) => `1 ÷ ${cpi} = ${num(one[i])} inches`).join(', ').replace(/, (?=[^,]*$)/, ' or ')}.`, `The pointer needs ${across(0.25) / WIDE} counts for 1 pixel`,
             `Take ${num((HAND[0] + HAND[1]) / 2)} inches for the hand. The pointer then has to go ${WIDE} ÷ ${num((HAND[0] + HAND[1]) / 2)} = ${num(WIDE / (HAND[0] + HAND[1]) * 2)} pixels for one inch.`, `One count stands for 1 inch ÷ counts per inch. Which settings bring that to ${FINEST} inches or less?`,
             `The product of the two settings has to be between ${num(WIDE / HAND[1])} and ${num(WIDE / HAND[0])}.`, `Only the last one is below ${FINEST} inches.`, `${pairs.at(-1)[0]} counts per inch and ${pairs.at(-1)[1]} pixels for each count.`
+        ];
+    }
+}, {
+    lesson: '35-9', id: 'm35l09-new-cable', parts: [], picture: [],
+    fault: { cable: SLOW, port: SLOW }, right: 'two', wrong: { cable: { cable: SLOW }, port: { port: SLOW }, drive: { drive: SLOW } },
+    worded: { cable: 'Only the cable is slow. It has no fast pairs.', port: 'Only the port is slow. It goes no faster than 480 Mbit/s.', drive: 'Only the drive is slow. It writes no faster than this.', two: 'The cable and the port are both slow. Neither goes faster than 480 Mbit/s.' },
+    probes: (spec, s) => {
+        assert.deepEqual(Array.from(spec.blocks, b => b.label), ['Computer', 'Drive'], 'the boxes of the picture');
+        const own = { port: s.port || 1212, cable: s.cable || 1212, drive: s.drive || WRITES }, copy = fresh => { const now = { ...own, ...fresh }; return throughput([now.port, now.cable, now.drive]); };
+        return { turned: copy({}), cable: copy({ cable: 1212 }), port: copy({ port: 1212 }), both: copy({ cable: 1212, port: 1212 }) };
+    },
+    print: (id, x) => `${num(x)} MB per second`,
+    says: ({ faulty: f, working: w, others: { drive: [d] } }) => {
+        assert.deepEqual([f.turned, f.cable, f.port, f.both, w.turned, d.both], [SLOW, SLOW, SLOW, WRITES, WRITES, SLOW], 'the copies');
+        // D+ and D− can carry this copy, so a port or a cable without the fast pairs explains it.
+        assert(SLOW * 1e6 < 13 * 512 * 8000 && WRITES * 1e6 > 13 * 512 * 8000, 'the slow copy does not fit on D+ and D−');
+        return [
+            `is rated to write ${w.turned} MB per second. With an old cable, it writes only ${f.turned} MB per second.`, 'with a new cable for 10 Gbit/s', `Then the new cable would bring the copy to ${w.turned} MB per second at the first computer.`, `would reach ${w.turned} MB per second with the old cable too.`,
+            `could bring the copy above ${d.both} MB per second.`, `The copy reaches ${f.both} MB per second only when both are replaced.`, `the drive reaches ${f.both} MB per second. So the drive is fine, and the other two are slow.`
         ];
     }
 }];

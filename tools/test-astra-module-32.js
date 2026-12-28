@@ -50,6 +50,36 @@ const shows=(tests,rule,n)=>Array.from({length:n},(_,i)=>i).every(i=>tests.some(
         ['0 / 0','1 / 0','0 / 0','1 / 0','0 / 0','1 / 1']);
 }
 const timing=lesson(8);
+// 32-23. Two ways to save into one segment. The flash is played save by save: a place takes one entry, and an erase empties all 32.
+{
+    const {createLessonContext,extractScripts}=require('./validate-schematics');
+    const source=lesson(23),{context,document}=createLessonContext(source);
+    context.EngineeringLab=()=>{};
+    context.ExerciseWidget=function(){};
+    require('node:vm').runInContext(extractScripts(source).join('\n'),context);
+    const at=part=>document.getElementById('study-32-23-fill-'+part),press=part=>at(part)._listeners.get('click').forEach(fn=>fn());
+    const flash=()=>({places:Array(32).fill(false),erases:0}),erase=f=>{f.places.fill(false);f.erases++};
+    let upper=flash(),lower=flash(),saves=0;
+    const save=()=>{
+        saves++;
+        if(upper.places.some(Boolean))erase(upper);
+        upper.places[0]=true;
+        if(lower.places.every(Boolean))erase(lower);
+        lower.places[lower.places.indexOf(false)]=true;
+    };
+    const look=()=>{
+        const svg=at('view').innerHTML,boxes=[...svg.matchAll(/<rect [^>]*data-mark="(used|free)"/g)].map(m=>m[1]==='used');
+        assert.deepEqual(boxes,[...upper.places,...lower.places],'32-23: places after '+saves+' saves');
+        assert.deepEqual([...svg.matchAll(/>Erases: (\d+)</g)].map(m=>+m[1]),[upper.erases,lower.erases],'32-23: erases in the drawing after '+saves+' saves');
+        assert.equal(at('result').textContent,'Saves: '+saves+' · Erases: '+upper.erases+' above, '+lower.erases+' below');
+    };
+    look();assert(source.includes('>'+at('result').textContent+'</p>'),'32-23: the page opens with another result');
+    let first=0;
+    for(let i=0;i<70;i++){press('one');save();look();if(!first&&lower.erases)first=saves}
+    assert(source.includes('<p>The '+first+'rd save. The 32 places are full by then')&&source.includes('the firmware has already erased the upper segment '+(first-1)+' times'),'32-23: first erase at save '+first);
+    for(let i=0;i<9;i++){press('ten');for(let k=0;k<10;k++)save();look()}
+    press('reset');upper=flash();lower=flash();saves=0;look();
+}
 for(const [d,s] of [[0.5,1],[0.5,0.875]]){
     const {createLessonContext,extractScripts}=require('./validate-schematics');
     const {context}=createLessonContext(timing);
@@ -554,6 +584,29 @@ verify(32,[
         return [chance,lost,gap];
     }
 ],1,{
+    // 32-23. Save after save into a ring of segments, until one of them has used up its cycles. A small budget is enough, the time grows with it.
+    'study-32-23-wear':(minutes,segments,image,result)=>{
+        const run=(entries,cycles)=>{
+            const worn=Array(segments).fill(0);let saves=0,at=0,used=entries;
+            for(;;){
+                if(used===entries){at=(at+1)%segments;if(worn[at]===cycles)return saves;worn[at]++;used=0}
+                used++;saves++;
+            }
+        };
+        const years=entries=>run(entries,20)*500*minutes/(60*24*365),each=years(1),filled=years(32);
+        const p=picture(image),X=y=>30+300*Math.log10(y*365)/5.6,right=color=>{const r=one(p.rects,q=>q.stroke===color,'bar');return r.x+r.width};
+        close(right(colors.gold),X(each),'erase at every save');close(right(colors.blue),X(filled),'full segments');
+        const goal=p.lines.filter(l=>l.stroke===colors.green);assert.equal(goal.length,2,'one piece of the line for each bar');
+        goal.forEach(l=>{close(l.x1,X(10),'10 years');close(l.x2,X(10),'10 years')});
+        const [,first,unit,second,unit2,times]=result.match(/^Erase at every save: ([\d.]+) (days|years) · Erase when full: ([\d.]+) (days|years), with ([\d,]+) erases of each segment per year$/);
+        // Off by half of the last digit at most, and days only below one year.
+        [[first,unit,each],[second,unit2,filled]].forEach(([shown,name,want])=>{
+            assert.equal(name,want<1?'days':'years');
+            assert(Math.abs(shown-want*(want<1?365:1))<=0.5*10**-shown.split('.')[1].length+1e-9,'lifetime in the text: '+shown+' '+name+' for '+want);
+        });
+        const erased=10000/filled;assert(Math.abs(Number(times.replaceAll(',',''))-erased)<=0.5+1e-6,'erases per year');
+        return [each,filled,erased];
+    },
     // The update runs second by second. The flash is a row of 12 blocks, and one more is written in each second.
     'study-32-22-update':(cut,trial,image,result)=>{
         const flash=Array(12).fill('old'),spare=Array(12).fill('empty');let record='old';

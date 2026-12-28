@@ -15,6 +15,7 @@
 // At the end every number in each exercise is changed, one at a time. A change that nothing notices fails the run.
 // Words are compared only where a case quotes them, and nothing here can see a cause that an exercise does not list.
 // Exercises without a case yet are counted, and the count may only go down.
+// node tools/test-design-faults.js --browser also taps every reading of every fault exercise on a short phone.
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 process.chdir(path.dirname(__dirname));
 const { createLessonContext, extractScripts, applyControlDefaults } = require('./validate-schematics');
@@ -309,6 +310,45 @@ for (const dir of fs.readdirSync('lessons').sort()) for (const f of fs.readdirSy
     const calls = (html.match(/new (?:window\.)?(?:DesignBrief|FaultFind|SimCheck)Widget\s*\(/g) || []).length;
     assert.equal(calls, [...names.values()].filter(x => x === dir + '/' + f).length, `${dir}/${f}: an exercise without a readable name`);
 }
+// Each reading in a real browser, with --browser. On a phone of 390 by 664 pixels, the reader scrolls only until a button is just in view and taps it. The reading has to be in view at that moment, and no button may move.
+async function browser() {
+    const { chromium } = require('playwright'), http = require('node:http'), root = process.cwd(), types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png', '.woff2': 'font/woff2' };
+    const server = http.createServer((q, a) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html')); if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { a.writeHead(404); a.end(); return; } a.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(a); });
+    await new Promise(done => server.listen(0, '127.0.0.1', done));
+    const lessons = [...new Set([...names].filter(([key]) => key.startsWith('FaultFind ')).map(([, file]) => file.match(/\d+/g).map(Number).join('/lesson-')))], clean = s => s.replace(/[\s\u2060]+/g, ' ').trim(), bad = []; let taps = 0, exercises = 0;
+    const app = await chromium.launch({ channel: process.env.BROWSER_CHANNEL });
+    try {
+        for (const [width, height] of [[390, 664], [1280, 844]]) for (const lesson of lessons) {
+            const visitor = await app.newContext({ viewport: { width, height }, hasTouch: width === 390 }), page = await visitor.newPage(), errors = []; page.on('pageerror', e => errors.push(e.message));
+            const open = async () => { await page.goto(`http://127.0.0.1:${server.address().port}/index.html#module-${lesson}`); await page.waitForSelector('.ff-probe'); await page.waitForTimeout(400); };
+            await open(); const boxes = page.locator('.fault-find');
+            for (let k = 0; k < await boxes.count(); k++) {
+                const box = boxes.nth(k), all = box.locator('.ff-probe'), n = await all.count(), noted = await box.locator('.ff-noted').count(); assert(n > 1, lesson); exercises++;
+                const places = () => all.evaluateAll(list => list.map(b => { const r = b.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(); }));
+                for (let i = 0; i < n; i++) {
+                    const button = all.nth(i), where = `${lesson} at ${width} px, button ${i + 1}`; assert.equal(await button.locator('.ff-reading-val:visible').count(), 0, where + ': the reading is there before the tap');
+                    await button.evaluate(e => { let p = e; while (p && !(/auto|scroll/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 5)) p = p.parentElement; p = p || document.scrollingElement; p.scrollTop = 0; for (let j = 0; j < 5000; j++) { const r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.bottom - 2); if (r.bottom <= innerHeight - 4 && hit && e.contains(hit)) break; p.scrollTop += 20; } }); await page.waitForTimeout(120);
+                    // The second button of each exercise is pressed with the keyboard.
+                    const before = await places(); if (i === 1) { await button.focus({ preventScroll: true }); await page.keyboard.press('Enter'); } else { const spot = await button.evaluate(e => { const r = e.getBoundingClientRect(); for (const q of [0.5, 0.3, 0.1]) { const x = r.left + r.width * q, y = r.top + r.height / 2; if (e.contains(document.elementFromPoint(x, y))) return [x, y]; } return null; }); assert(spot, where + ': no place to tap'); await (width === 390 ? page.touchscreen.tap(...spot) : page.mouse.click(...spot)); } await page.waitForTimeout(120); taps++;
+                    // Any new reading counts, wherever it stands. All of it has to be on the screen, with nothing on top of it.
+                    const got = await box.evaluate((box, i) => { const list = [...box.querySelectorAll('.ff-reading-val')].filter(e => getComputedStyle(e).visibility === 'visible' && !e.dataset.seen); list.forEach(e => { e.dataset.seen = '1'; });
+                        return { shown: list.map(e => { const own = e.parentElement, rows = [...own.getClientRects()], r = own.getBoundingClientRect(), hit = [0.02, 0.5, 0.98].map(q => document.elementFromPoint(r.left + 4, r.top + r.height * q)); return { text: e.textContent, all: own.textContent, out: Math.round(Math.max(0, r.bottom - innerHeight, -r.top)), covered: !rows.length || hit.some(h => !h || !own.contains(h) && !h.contains(own)) }; }), said: (box.querySelector('.ff-said') || { textContent: '' }).textContent, focus: document.activeElement === box.querySelectorAll('.ff-probe')[i] }; }, i);
+                    if (got.shown.length !== 1) { bad.push(`${where}: ${got.shown.length} new readings`); continue; } const [r] = got.shown;
+                    if (r.out || r.covered) bad.push(`${where}: "${clean(r.text)}" is ${r.out ? r.out + ' px outside the screen' : 'covered'}`);
+                    if (!clean(got.said).includes(clean(r.text))) bad.push(`${where}: a screen reader does not hear "${clean(r.text)}"`); if (!got.focus) bad.push(where + ': the button lost the focus');
+                    const after = await places(); if (!noted && after.join(' ') !== before.join(' ')) bad.push(`${where}: a button moved, ${before.join(' ')} became ${after.join(' ')}`);
+                }
+                // At the end every reading stands in its own button, also after a reload. "Start again" takes them all away.
+                const shown = () => box.locator('.ff-probe .ff-reading-val:visible').count(), end = await shown(); await open(); const later = await shown(); await box.locator('.ff-again').click(); const clear = await shown(); if (end !== n || later !== n || clear) bad.push(`${lesson} at ${width} px: ${end} of ${n} readings at the end, ${later} after a reload, ${clear} after Start again`);
+            }
+            assert.deepEqual(errors, [], lesson); await visitor.close();
+        }
+    } finally { await app.close(); server.close(); server.closeAllConnections(); }
+    assert.deepEqual(bad, [], `${bad.length} findings`); assert(taps > 100 && lessons.length > 15, 'only ' + taps + ' taps');
+    console.log(`PASS - in a browser at 390 and 1280 px: ${taps} readings taken in ${exercises} visits to the fault exercises of ${lessons.length} lessons. Each one was in view at once, and no button moved.`);
+}
+if (process.argv.includes('--browser')) browser().catch(e => { console.error('FAIL - ' + e.message); process.exit(1); });
+
 const first = places.filter(p => p === 0).length;
 assert(first <= places.length / 3, `the right cause comes first in ${first} of ${places.length} fault exercises`);
 assert(without.length <= WITHOUT_CASE, `${without.length} exercises have no case, and ${WITHOUT_CASE} are allowed: ${without.join(', ')}`);

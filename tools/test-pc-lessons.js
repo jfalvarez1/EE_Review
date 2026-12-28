@@ -1,5 +1,5 @@
 'use strict';
-// Module 35, lessons 3 to 8: from the button to the screen, the worn stick, the key matrix, the mouse, the reports of both and the wires of USB.
+// Module 35, lessons 3 to 9: from the button to the screen, the worn stick, the key matrix, the mouse, the reports of both, the wires of USB and its cables.
 // 1. The delay lab of 35-3 at all 2,880 settings, against 4,000 single presses that go from tick to tick. Every bar is measured. VRR never saves more than half a refresh.
 // 2. One press on three clocks: the clocks are read from the drawing, and the press is walked through them again at all 33 positions.
 // 3. The two lamps: the late lamp never lights early, the printed time is the drawn one, and the blind test counts right answers only, for the delay that the screen drew.
@@ -12,7 +12,8 @@
 //    The pointer at every place of the hand, before and after twice the counts at half the speed.
 // 7. The reports of 35-7: the 8 bytes of the keyboard for all 4,096 sets of keys, the three bytes of the mouse, and the two reports of the last question.
 // 8. The wires of 35-8: all 256 bytes are read back from the two drawn lines. The bit times on the page come from the messages of the player.
-// 9. The other pictures, the wiring of the circuits, tables, links, answers, and the right option of each choice question.
+// 9. The three cables of 35-9 with three devices: each contact, wire and dot against the tables of the standard. The copy is followed to its end, and its time is compared with both limits at all 2,000 settings.
+// 10. The other pictures, the wiring of the circuits, tables, links, answers, and the right option of each choice question.
 // Planted mistakes have to be refused.
 // node tools/test-pc-lessons.js --browser also uses the labs in a real browser at three widths.
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert/strict');
@@ -106,8 +107,8 @@ const total = s => { const m = model({ hold: 0, row: 0.5, vrr: false, ...s }); r
 function convert(top, bottom, bits = 12) { let code = 0; for (let bit = 2 ** (bits - 1); bit >= 1; bit /= 2) if ((code + bit) * bottom <= top * 2 ** bits) code += bit; return code; }
 const TILT = 34;   // degrees at the stop, in the drawings of the stick
 
-const RIGHT = { 3: [/^about 17 ms$/, /^by 3\.5 ms$/], 4: [/^1\.65 V$/, /^It walks at 20% of full speed$/], 5: [/^Each key sits where two of the wires cross$/, /^E, D, A and Q$/], 6: [/^It moves to the left$/, /^The mouse picks up smaller movements$/], 7: [/^The letter y$/, /^Released left Shift$/], 8: [/^Counting the zeros$/, /^It drops the whole report$/] };
-const frame60 = 1000 / 60, count = { delays: 0, sticks: 0, drawings: 0, answers: 0, links: 0, lamps: 0, scans: 0, reports: 0, moves: 0, bytes: 0 };
+const RIGHT = { 3: [/^about 17 ms$/, /^by 3\.5 ms$/], 4: [/^1\.65 V$/, /^It walks at 20% of full speed$/], 5: [/^Each key sits where two of the wires cross$/, /^E, D, A and Q$/], 6: [/^It moves to the left$/, /^The mouse picks up smaller movements$/], 7: [/^The letter y$/, /^Released left Shift$/], 8: [/^Counting the zeros$/, /^It drops the whole report$/], 9: [/^Fewer wires for the data$/, /^480 Mbit\/s$/] };
+const frame60 = 1000 / 60, count = { delays: 0, sticks: 0, drawings: 0, answers: 0, links: 0, lamps: 0, scans: 0, reports: 0, moves: 0, bytes: 0, cables: 0, copies: 0 };
 const checks = {
     3: (page, html, quick) => {
         const { picture, said } = page, names = Object.keys(LIST), text = { poll: v => v + ' ms', game: v => v + ' pictures', display: v => v + ' Hz', hold: v => v === 1 ? '1 refresh' : v + ' refreshes', row: v => ['the top row', 'one quarter down', 'the middle', 'three quarters down', 'the bottom row'][v * 4], vrr: v => v ? 'on' : 'off' };
@@ -543,6 +544,93 @@ const checks = {
         const task = page.tasks['study-35-8-p1']; assert.equal(task.hex, true); assert(task.solution.includes(`The bits arrive as ${got.join(', ')}.`) && task.solution.includes(`The byte is ${two(value(got))}, the code of ${keyOf.get(value(got))}.`), 'the words below the recording');
         let long = 0, ones = 0; for (let i = 0; i < 16; i++) { long++; if (++ones === 6) { long++; ones = 0; } }
         return { 'study-35-8-p1': value(got), 'study-35-8-p2': long, 'study-35-8-p3': bare / 12 };
+    },
+    9: (page, html, quick) => {
+        const { picture, said } = page, first = id => new RegExp(`id="${id}">([^<]*)<`).exec(html)[1], at = (svg, word) => [...svg.matchAll(/<text x="([\d.]+)" y="([\d.]+)"[^>]*>([^<]*)</g)].filter(m => m[3] === word).map(m => Number(m[1]));
+        // What stays for the file. USB 2.0, Table 5-10: 13 packets of 512 bytes in each of 8,000 parts of a second. At 5 Gbit/s, a byte travels as 10 bits.
+        const PART = 13 * 512, seconds = { old: bytes => Math.ceil(bytes / PART) / 8000, fast: bytes => bytes * 10 / 5e9 }, clock = s => { const all = Math.round(s), rest = all % 60, m = (all - rest) / 60; return !m ? rest + ' s' : m + ' min' + (rest ? ` ${rest} s` : ''); };
+        // The standard for the plug (Release 2.0, 2019): Table 3-6 has 15 wires, a cable for USB 2.0 leaves out the numbers 6 to 15 (p. 71), and a plug for power has CC, VBUS and GND (p. 31).
+        const ALL = ['power', 'power', 'power', 'D+', 'D−', '1', '1', '2', '2', '3', '3', '4', '4', 'side', 'side'], HAS = { 1: ALL, 2: ALL.slice(0, 5), 3: ALL.slice(0, 3) };
+        // One lane of the fast part has a pair for each direction (USB 3.2, p. 18). A picture takes all four pairs, and its slow line takes the side wires.
+        const NEEDS = { drive: has => has.includes('1') ? ['1', '2'] : has.includes('D+') ? ['D+', 'D−'] : [], controller: has => has.includes('D+') ? ['D+', 'D−'] : [], monitor: has => has.includes('1') ? ['1', '2', '3', '4', 'side'] : [] }, DEVICES = Object.keys(NEEDS);
+        const SAYS = { drive: { 1: '5 Gbit/s', 2: '480 Mbit/s', 3: 'no data' }, controller: { 1: 'works', 2: 'works', 3: 'no data' }, monitor: { 1: 'picture', 2: 'no picture', 3: 'no picture' } }, SIZE = 50e9, QUICKER = 20, FLOW = 'cable-flow', run = (n, ms = 100) => { for (let i = 0; i < n; i++) page.tick(ms); };
+        const places = svg => { const rows = new Map(); for (const [mark, there] of [['contact', true], ['open', false]]) for (const b of boxes(svg, mark)) { const y = b.y + b.height / 2; rows.set(y, [...(rows.get(y) || []), { x: b.x + b.width / 2, y, there }]); } return [...rows].sort((a, b) => a[0] - b[0]).map(([, row]) => row.sort((a, b) => a.x - b.x)); };
+        const wiresOf = (svg, where) => {
+            const [top, bottom] = places(svg); assert.deepEqual([places(svg).length, top.length, bottom.length], [2, 15, 15], where + ': two rows with 15 contacts'); top.forEach((c, i) => drawn(bottom[i].x, c.x, where + ': the rows'));
+            // The words above the contacts say which wire is which.
+            drawn(at(svg, 'D+')[0], top[3].x, where + ': D+'); drawn(at(svg, 'D−')[0], top[4].x, where + ': D−'); for (const p of [1, 2, 3, 4]) drawn(at(svg, String(p))[0], (top[3 + 2 * p].x + top[4 + 2 * p].x) / 2, `${where}: the number of pair ${p}`); drawn(at(svg, 'power and')[0], top[1].x, where + ': power'); drawn(at(svg, 'side')[0], (top[13].x + top[14].x) / 2, where + ': side');
+            const lead = ['busy', 'quiet'].flatMap(mark => lines(svg, mark).map(l => ({ ...l, busy: mark === 'busy' })));
+            return { top, bottom, wires: top.map((c, i) => { const own = lead.filter(l => Math.abs(l.x1 - c.x) < 0.1); assert(own.length <= 1 && own.every(l => l.x1 === l.x2 && Math.abs(l.y1 - top[i].y) <= 5.1 && Math.abs(l.y2 - bottom[i].y) <= 5.1), where + ': a wire ends beside its contact'); return { name: ALL[i], x: c.x, contacts: [c.there, bottom[i].there], line: own.length, busy: own.some(l => l.busy) }; }), count: lead.length };
+        };
+        // From one picture to the next, every dot moves a little along its wire. Returns 1 for a way to the device, −1 for a way to the computer.
+        const ways = (where, wires, top, bottom) => {
+            const before = circles(picture(FLOW), 'dot'); page.tick(20); const now = circles(picture(FLOW), 'dot'), out = new Map();
+            for (const d of now) assert(wires.some(w => w.busy && Math.abs(w.x - d.cx) < 0.1) && d.cy > top[0].y && d.cy < bottom[0].y, `${where}: a dot beside the wires in use`);
+            for (const [i, w] of wires.entries()) { const [a, b] = [before, now].map(all => all.filter(d => Math.abs(d.cx - w.x) < 0.1).map(d => d.cy)); if (!a.length || !b.length) continue; const moves = [1, -1].filter(s => a.some(y => b.some(z => Math.abs(z - y - s * 0.72) < 0.03 || Math.abs(z - y - s * 1.8) < 0.03))); if (!moves.length && /^(?:D|side)/.test(w.name)) continue;   // the ends change over in this very picture
+                assert.equal(moves.length, 1, `${where}: the dots of wire ${i + 1}`); out.set(i, moves[0]); }
+            return out;
+        };
+        const plugged = (cable, device) => {
+            page.click('cable-' + device); page.click('cable-' + cable); const where = `cable ${cable} with the ${device}`, svg = picture('cable-view'), has = HAS[cable], needs = NEEDS[device](has), { top, bottom, wires, count: lines } = wiresOf(svg, where);
+            wires.forEach((w, i) => { const there = has.includes(w.name) && i < has.length; assert.deepEqual(w.contacts, [there, there], `${where}: contact ${i + 1}`); assert.equal(w.line, there ? 1 : 0, `${where}: wire ${i + 1}`); assert.equal(w.busy, there && (w.name === 'power' || needs.includes(w.name)), `${where}: wire ${i + 1} in use`); }); assert.equal(lines, has.length, where + ': the wires');
+            assert.deepEqual(words(svg, 'says'), [SAYS[device][cable]], where + ': the word at the device'); const tone = new RegExp('<text[^>]*data-mark="says"[^>]*>').exec(svg)[0], bad = /^no |480/.test(SAYS[device][cable]); assert.equal(attr(tone, 'fill') === '#fbbf24', bad, where + ': the color of the word'); assert(said('cable-result').startsWith(`Cable ${cable} has ${has.length} wires. `), where); for (const id of [1, 2, 3, ...DEVICES]) assert.equal(page.host('cable-' + id).getAttribute('aria-pressed'), String(id === cable || id === device), `${where}: the button ${id}`);
+            // The ways of the dots, watched for four seconds.
+            const seen = new Map(); for (let i = 0; i < (quick ? 8 : 16); i++) { run(2); for (const [k, way] of ways(where, wires, top, bottom)) seen.set(k, [...(seen.get(k) || []), way]); } const always = k => new Set(seen.get(k)).size === 1 ? seen.get(k)[0] : 0, sum = k => (seen.get(k) || []).reduce((a, b) => a + b, 0);
+            assert.deepEqual([always(0), always(1), seen.has(2)], [1, -1, false], where + ': power goes there and back, and the control wire has no dots');
+            wires.forEach((w, i) => { if (i < 3) return; if (!w.busy) return assert(!seen.has(i), `${where}: dots on wire ${i + 1}`); if (/^[1-4]$/.test(w.name)) assert.equal(always(i), device === 'drive' && w.name === '2' ? -1 : 1, `${where}: the way on fast pair ${w.name}`); else assert(quick || always(i) === 0, `${where}: the ends take turns on ${w.name}`); });
+            if (wires[3].busy && !quick) { assert.deepEqual(seen.get(3), seen.get(4), where + ': D+ and D− go together'); assert(device === 'controller' ? sum(3) < 0 : sum(3) > 0, where + ': the main way on D+ and D−'); }
+            assert.deepEqual(faults(svg), [], where); assert.deepEqual(faults(picture(FLOW)), [], where + ', the moving layer'); inside(svg, where); inside(picture(FLOW), where); count.cables++; return has;
+        };
+        // The copy, step by step. One second of the drawing is 20 seconds of the copy.
+        const copy = (cable, kind) => {
+            page.click('cable-drive'); page.click('cable-' + cable); page.tick(0); const total = seconds[kind](SIZE), room = boxes(picture('cable-view'), 'room')[0], where = 'the copy with cable ' + cable; assert(said('cable-result').endsWith(`and takes at least ${clock(total)}.`), where + ': ' + said('cable-result'));
+            for (let t = 0.1; t < total / QUICKER + 2; t += 0.1) {
+                run(1); const flow = picture(FLOW), share = Math.min(1, t * QUICKER / total), bar = boxes(flow, 'file')[0]; assert(Math.abs(bar.width - room.width * share) < 0.05 && bar.x === room.x && bar.y === room.y && bar.height === room.height, `${where}: the bar after ${t.toFixed(1)} s is ${bar.width} long`);
+                assert(Math.abs(Number(/^([\d.]+) of 50 GB$/.exec(words(flow, 'copied')[0])[1]) - SIZE / 1e9 * share) < 0.051, `${where}: the size after ${t.toFixed(1)} s`); const after = words(flow, 'after')[0]; assert([0, 1e-6, -1e-6].some(e => after === 'after ' + clock(Math.min(total, t * QUICKER) + e)), `${where}: ${after} at ${t.toFixed(1)} s`);
+                const data = circles(flow, 'dot').some(d => d.cx > 80); if (Math.abs(share - 1) > 1e-6) assert(data, where + ': the data stand still'); else if (t > total / QUICKER + 0.05) assert(!data, where + ': data after the end');
+            }
+            return total;
+        };
+        // On a short phone, a reader sees what stands above the button, so each answer comes before its buttons and sliders.
+        for (const list of [['cable-view', 'cable-result', 'cable-1', 'cable-drive'], ['limit-view', 'limit-result', 'limit-size', 'limit-time']]) { const at = list.map(id => html.indexOf('id="' + id + '"')); assert(at.every((p, i) => p > (i ? at[i - 1] : 0)), 'the answer does not stand above the controls: ' + list.join(', ')); }
+        {   // At the start, three closed cables that differ in nothing but their number.
+            const svg = picture('cable-view'), y = lines(svg, 'jacket').map(l => l.y1), near1 = [...svg.matchAll(/<(?:rect|line)\b[^>]*>/g)].map(m => m[0]).filter(t => { const v = Number(attr(t, 'y') || attr(t, 'y1')) + Number(attr(t, 'height') || 0) / 2; return y.some(z => Math.abs(z - v) < 1); });
+            assert.equal(y.length, 3); const shape = k => near1.filter(t => Math.abs(Number(attr(t, 'y') || attr(t, 'y1')) - y[k]) < 15).map(t => t.replace(/ (y|y1|y2)="([\d.]+)"/g, (_, n, v) => ` ${n}="${(Number(v) - y[k]).toFixed(2)}"`)); assert(shape(0).length === 5, 'the parts of a closed cable'); assert.deepEqual(shape(1), shape(0)); assert.deepEqual(shape(2), shape(0));
+            assert.deepEqual([said('cable-result'), marked(svg, 'busy', 'line').length + marked(svg, 'quiet', 'line').length, circles(picture(FLOW), 'dot').length], [first('cable-result'), 0, 0], 'the start'); assert.deepEqual([page.host('cable-pause').style.visibility, words(svg, 'jacket').length, [1, 2, 3].map(n => at(svg, 'Cable ' + n).length)], ['hidden', 0, [1, 1, 1]], 'the start: the button and the names'); assert(places(svg).flat().every(c => c.there), 'a contact is missing before a cable is plugged in');
+        }
+        for (const device of DEVICES) for (const cable of [1, 2, 3]) plugged(cable, device);
+        const fast = copy(1, 'fast'), slow = copy(2, 'old'); page.click('cable-3'); run(5); assert.deepEqual([boxes(picture(FLOW), 'file').length, words(picture(FLOW), 'copied')[0]], [0, 'The computer does not see the drive.']);
+        // The stick is seen in the computer only if D+ and D− are there.
+        for (const cable of [1, 2, 3]) { page.click('cable-controller'); page.click('cable-' + cable); run(7); const flow = picture(FLOW), own = circles(flow, 'stick')[0], seen = circles(flow, 'seen'); assert.equal(seen.length, cable < 3 ? 1 : 0, 'the stick with cable ' + cable); if (seen.length) { drawn(seen[0].cx - 240, own.cx - 100, 'the stick in the computer'); drawn(seen[0].cy, own.cy, 'the stick in the computer'); } page.click('cable-monitor'); assert.equal(circles(picture(FLOW), 'sun').length, cable === 1 ? 1 : 0, 'the picture with cable ' + cable); }
+        page.click('cable-reset'); assert.equal(said('cable-result'), first('cable-result'), 'Reset of the cables'); assert.equal(page.host('cable-drive').getAttribute('aria-pressed'), 'true');
+        assert(html.includes(`The four fast pairs and the two side wires are missing, ${ALL.length - HAS[2].length} of the ${ALL.length} wires.`), 'the answer about cable 2');
+
+        // The time of a copy beside the two limits.
+        const limits = (size, minutes) => {
+            page.host('limit-size').value = String(size); page.set('limit-time', minutes); const where = `${size} GB in ${minutes} min`, svg = picture('limit-view'), took = minutes * 60, old = seconds.old(size * 1e9), quickest = seconds.fast(size * 1e9), axis = [...svg.matchAll(/<line x1="([\d.]+)" y1="160"/g)].map(m => Number(m[1])), long = s => (axis[4] - axis[0]) * s / 1200;
+            assert.equal(axis.length, 5, where); for (const [mark, s] of [['old', old], ['fast', quickest], ['yours', took], ['limit', old]]) { const [b] = boxes(svg, mark); drawn(b.x, axis[0], `${where}: ${mark}`); drawn(b.width, long(s), `${where}: ${mark}`); }
+            assert.deepEqual([said('limit-size-val'), said('limit-time-val')], [size + ' GB', clock(took)], where); assert(svg.includes(`>Over D+ and D−, at least ${clock(old)}<`) && svg.includes(`>Over a fast pair at 5 Gbit/s, at least ${clock(quickest)}<`) && svg.includes(`>Your copy, ${clock(took)}<`), where + ': the words above the bars');
+            const verdict = took > old || clock(took) === clock(old) ? 'Your copy was not faster, so it does not tell you which cable you have.' : took >= quickest ? 'Your copy was faster, so this cable has the fast pairs.' : 'Your copy was faster than 5 Gbit/s allows, so this cable carries more.';
+            const tone = new RegExp('<rect[^>]*data-mark="yours"[^>]*>').exec(svg)[0]; assert.equal(attr(tone, 'stroke') === '#fbbf24', verdict.startsWith('Your copy was not'), where + ': the color of your copy');
+            assert.equal(said('limit-result'), `Over D+ and D−, ${size} GB takes at least ${clock(old)}. ${verdict}`, where); if (size % 7 === 1) { assert.deepEqual(faults(svg), [], where); inside(svg, where); } count.copies++; return { old, took, quickest };
+        };
+        assert.equal(said('limit-result'), first('limit-result'), 'the first copy is not in the HTML'); const start = limits(50, 20); assert.equal(said('limit-result'), first('limit-result')); assert(start.took > start.old);
+        for (let size = 1; size <= 50; size++) for (let t = 1; t <= 40; t++) if (!quick || (size * 41 + t) % 37 === 0) limits(size, t / 2);
+        const box = limits(50, 4), film = limits(8, 3); page.click('limit-reset'); assert.equal(said('limit-result'), first('limit-result'), 'Reset of the copy');
+        assert(box.took < box.old / 2 && box.old > 15 * 60 && html.includes(`D+ and D− need more than 15 minutes for this file, so the file must have used the fast pairs. The limit of a fast pair is ${clock(box.quickest)}, so another part, perhaps the drive, was slower than the cable.`) && box.took > 50e9 / 450e6, 'the answer about the first copy'); assert(film.took > film.old && html.includes(`No. D+ and D− can carry 8 GB in ${clock(film.old)}, so`), 'the answer about the film');
+
+        // The sums in the text and the table, against Table 3-1 of the standard for the plug (p. 37).
+        const left = PART * 8000 / 1e6, ten = 10e9 * 128 / 132 / 8e6; assert(html.includes(`leaves at most ${left} MB per second for it.`) && html.includes(`every byte travels as 10 bits, so at most ${5e9 / 10 / 1e6} MB per second is left.`) && html.includes(`so ${480} Mbit/s would be ${480 / 8} MB per second. But not every bit`), 'what is left for the file');
+        near(fast, 100, 'the fast copy'); assert(html.includes(`50,000 ÷ 500 = ${Math.round(fast)} s.`) && html.includes(`50,000 ÷ ${left} = ${Math.round(slow)} s, which is more than 15 minutes.`) && slow > 15 * 60, 'the sums above the copy');
+        assert.deepEqual([...html.matchAll(/<tr><td>([^<]+)<\/td><td>([^<]+)<\/td><td>([\d,]+) MB per second<\/td><td>up to (\d) m<\/td><\/tr>/g)].map(m => m.slice(1, 5)), [['D+ and D− only', '480 Mbit/s', String(Math.floor(left)), '4'], ['all pairs', '5 Gbit/s', '500', '2'], ['all pairs', '10 Gbit/s', Math.floor(ten).toLocaleString('en-US'), '1']], 'the table of the cables');
+        assert(html.includes('132 bits on the wires carry 128 bits of data. At 5 Gbit/s, only 8 of 10 bits are data. So at 10 Gbit/s, the file gets almost two and a half times the rate that it gets at 5 Gbit/s.') && ten / 500 > 2.4 && ten / 500 < 2.5, 'the two rates');
+        // With packets, the standard expects 450 MB per second or less (USB 3.2, p. 49). That has to lie below the limit of the coding.
+        assert(html.includes('The standard expects 450 MB per second or less.') && 450e6 < 5e9 / 10, 'what the packets leave');
+        // The test of a cable by a division. Measured copies over D+ and D− reach 39 and 43.8 MB per second (Infineon AN61345, p. 20, and AN4053, p. 14), and the limit itself must not pass for a fast pair either.
+        const least = Number(/More than (\d+) MB per second is possible only over the fast pairs\./.exec(html)[1]); assert(html.includes(`A copy with more than ${least} MB per second used the fast pairs.`) && [39, 43.8].every(v => v < least) && Math.floor(left) === least, 'the test by a division'); assert(html.includes(`100 W says how much power the cable can carry. That is 5 A at ${100 / 5} V, and every cable in the table exists for 5 A,`) && html.includes('Divide by 8 first, because a byte has 8 bits.'), 'the sums in the last part');
+        // The first page says 4 and 20 minutes. Only the slow copy fits on D+ and D−.
+        assert(/the copy takes 4 minutes\. With a cable from a drawer, it takes 20 minutes\./.test(html) && 4 * 60 < slow && 20 * 60 > slow);
+        return { 'study-35-9-p1': 64e9 / (PART * 8000) / 60, 'study-35-9-p2': 12e9 / 40 / 1e6, 'study-35-9-p3': 8000 / Math.min(ten, 250) };
     }
 };
 
@@ -560,7 +648,7 @@ function check(n, html = lesson(n), quick = false) {
 module.exports = { open, nets, check, lesson };
 if (require.main !== module) return;
 
-for (const n of [3, 4, 5, 6, 7, 8]) check(n);
+for (const n of [3, 4, 5, 6, 7, 8, 9]) check(n);
 const all = { ...count };
 
 let refused = 0;
@@ -715,6 +803,48 @@ broken(8, 'expected: 18, tolerance', 'expected: 19, tolerance', /study-35-8-p2/)
 broken(8, 'expected: 8.25,', 'expected: 5.33,', /study-35-8-p3/);
 broken(8, 'data-kind="predict" data-answer="b"', 'data-kind="predict" data-answer="c"', /the right option of question 1/);
 broken(8, 'data-kind="choose" data-answer="d"', 'data-kind="choose" data-answer="b"', /the right option of question 2/);
+broken(9, "2: ['power', 'D'], 3: ['power'] }", "2: ['power', 'D', 'side'], 3: ['power'] }", /contact 14/);
+broken(9, "3: ['power'] }", "3: ['power', 'D'] }", /cable 3/);
+broken(9, "s.device === 'drive' && w.pair <= 2,", "s.device === 'drive',", /wire 10 in use/);
+broken(9, "D: s.device === 'controller' || s.device === 'drive' && !has('fast'),", "D: s.device !== 'monitor',", /wire 4 in use/);
+broken(9, "side: s.device === 'monitor' }", 'side: false }', /wire 14 in use/);
+broken(9, "s.device === 'drive' && w.pair === 2 ? -1 : 1;", '1;', /the way on fast pair 2/);
+broken(9, "['power', 40, -1]", "['power', 40, 1]", /power goes there and back/);
+broken(9, "['power', 59, 0]", "['power', 59, 1]", /power goes there and back/);
+broken(9, "const OLD = 53.248,", 'const OLD = 60,', /the copy with cable 2|the copy|not in the HTML/);
+broken(9, 'FAST = 500;', 'FAST = 625;', /the copy|cable 1|not in the HTML/);
+broken(9, 'QUICKER = 20,', 'QUICKER = 10,', /the bar after/);
+broken(9, '300 * done / GB, 16,', '290 * done / GB, 16,', /the bar after/);
+broken(9, 'over = done >= GB,', 'over = false,', /data after the end/);
+broken(9, 'works() ? A.circle(240 + x,', 'has(\'power\') ? A.circle(240 + x,', /the stick with cable 3/);
+broken(9, 'out.push(A.line(w.x, FROM, w.x, TO, busy(w)', 'out.push(A.line(w.x, FROM + 20, w.x, TO, busy(w)', /ends beside its contact/);
+broken(9, 'const change = next => { Object.assign(s, next, { t: still ? STILL : 0 }); draw(); };', 'const change = next => { Object.assign(s, next); draw(); };', /the bar after|the copy/);
+broken(9, "'no data' : good ? 'picture' : 'no picture';", "'no data' : 'picture';", /the word at the device/);
+broken(9, 'id="cable-result">No cable is plugged in.</p>', 'id="cable-result">Cable 1 is plugged in.</p>', /the start/);
+broken(9, 'are missing, 10 of the 15 wires.', 'are missing, 8 of the 15 wires.', /the answer about cable 2/);
+broken(9, 'const quick = Math.round(took) < Math.round(old),', 'const quick = took < 2 * old,', /not in the HTML|min/);
+broken(9, 'const quick = Math.round(took) < Math.round(old),', 'const quick = took < old,', /8 GB in 2\.5 min|16 GB in 5 min/);
+broken(9, 'More than 53 MB per second', 'More than 40 MB per second', /the test by a division/);
+broken(9, 'expects 450 MB per second', 'expects 550 MB per second', /what the packets leave/);
+broken(9, 'would be 60 MB per second. But', 'would be 48 MB per second. But', /what is left for the file/);
+broken(9, 'The limit of a fast pair is 1 min 40 s', 'The limit of a fast pair is 1 min 20 s', /the answer about the first copy/);
+broken(9, 'almost two and a half times', 'a little more than two times', /the two rates/);
+broken(9, "s.cable ? '' : 'hidden'", "''", /the button and the names/);
+broken(9, 'X(took) - LEFT, 16,', 'X(took), 16,', /: yours/);
+broken(9, "A.rect(LEFT, 123, X(old) - LEFT, 26,", "A.rect(LEFT, 123, X(fast) - LEFT, 26,", /: limit/);
+broken(9, 'took < fast ?', 'took < 2 * fast ?', /GB in/);
+broken(9, 'takes at least 15 min 39 s. Your copy was not faster', 'takes at least 13 min 53 s. Your copy was not faster', /not in the HTML/);
+broken(9, 'can carry 8 GB in 2 min 30 s', 'can carry 8 GB in 2 min 13 s', /the answer about the film/);
+broken(9, '50,000 ÷ 53.248 = 939 s', '50,000 ÷ 53.248 = 833 s', /the sums above the copy/);
+broken(9, '<td>500 MB per second</td><td>up to 2 m</td>', '<td>500 MB per second</td><td>up to 3 m</td>', /the table of the cables/);
+broken(9, '<td>1,212 MB per second</td>', '<td>1,250 MB per second</td>', /the table of the cables/);
+broken(9, 'That is 5 A at 20 V,', 'That is 3 A at 20 V,', /the sums in the last part/);
+broken(9, 'expected: 20.03,', 'expected: 17.78,', /study-35-9-p1/);
+broken(9, 'expected: 300,', 'expected: 2400,', /study-35-9-p2/);
+broken(9, 'expected: 32, tolerance', 'expected: 6.6, tolerance', /study-35-9-p3/);
+broken(9, 'data-kind="predict" data-answer="c"', 'data-kind="predict" data-answer="a"', /the right option of question 1/);
+broken(9, 'data-kind="choose" data-answer="c"', 'data-kind="choose" data-answer="a"', /the right option of question 2/);
+broken(9, "&& !(s.device === 'drive' && !has('fast')) ? K.ok", '? K.ok', /the color of the word/);
 
 // ---------------------------------------------------------------- a real browser
 async function browser() {
@@ -729,10 +859,10 @@ async function browser() {
     /* Every drawing on the page: letters of 9 pixels, and no letter outside its drawing. */
     const drawings = (page, where) => page.evaluate(() => [...document.querySelectorAll('.lesson-content svg')].filter(s => s.viewBox.baseVal && s.viewBox.baseVal.width && s.getBoundingClientRect().width).flatMap(s => { const box = s.getBoundingClientRect(); return [...s.querySelectorAll('text')].filter(t => t.textContent.trim()).flatMap(t => { const r = t.getBoundingClientRect(), high = parseFloat(getComputedStyle(t).fontSize) * box.width / s.viewBox.baseVal.width; return high < 9 ? [t.textContent + ' is ' + high.toFixed(1) + ' px high'] : r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1 ? [t.textContent + ' stands outside its drawing'] : []; }); })).then(bad => assert.deepEqual(bad, [], where));
     try {
-        for (const width of [390, 1043, 1280]) for (const n of [3, 4, 5, 6, 7, 8]) {
+        for (const width of [390, 1043, 1280]) for (const n of [3, 4, 5, 6, 7, 8, 9]) {
             const page = await app.newPage({ viewport: { width, height: 844 } }), where = `35-${n} at ${width} px`, errors = []; page.on('pageerror', e => errors.push(e.message));
             await page.goto(`http://127.0.0.1:${server.address().port}/index.html#module-35/lesson-${n}`);
-            await page.waitForSelector({ 3: '#light-view svg', 4: '#worn-walk svg', 5: '#diode-view svg', 6: '#way-view svg', 7: '#report-view svg', 8: '#usb-player svg' }[n]); await page.waitForTimeout(500);
+            await page.waitForSelector({ 3: '#light-view svg', 4: '#worn-walk svg', 5: '#diode-view svg', 6: '#way-view svg', 7: '#report-view svg', 8: '#usb-player svg', 9: '#cable-view svg' }[n]); await page.waitForTimeout(500);
             assert(await sideways(page) <= 0, where + ': the page scrolls sideways'); await drawings(page, where);
             // Every slider at both ends.
             for (const id of await page.evaluate(() => [...document.querySelectorAll('.lesson-content input[type=range]')].map(e => e.id))) {
@@ -792,6 +922,32 @@ async function browser() {
                 }
                 await page.fill('#study-35-8-p1-answer', '17'); await page.click('#study-35-8-p1 .exercise-check'); assert(/Correct!/.test(await text('study-35-8-p1-feedback')), where + ': the byte 17');
                 await page.evaluate(() => document.querySelectorAll('.lesson-content details').forEach(d => { d.open = true; })); await drawings(page, where + ', everything open'); assert(await sideways(page) <= 0, where + ': the used page scrolls sideways');
+            } else if (n === 9) {
+                const text = id => page.evaluate(id => document.getElementById(id).textContent.replace(/[\s\u2060]+/g, ' '), id), rest = () => page.waitForTimeout(500), flow = () => page.evaluate(() => document.getElementById('cable-flow').innerHTML), done = () => page.evaluate(() => Number((document.querySelector('#cable-flow [data-mark="file"]') || { getAttribute: () => 0 }).getAttribute('width')));
+                await page.locator('#cable-board').evaluate(e => e.scrollIntoView({ block: 'center', behavior: 'instant' }));
+                for (const device of ['controller', 'monitor', 'drive']) for (const cable of [1, 2, 3]) {
+                    await page.click('#cable-' + device); await page.click('#cable-' + cable); presses++; await drawings(page, `${where}, cable ${cable} with the ${device}`);
+                    // The moving layer lies exactly on the drawing below it.
+                    const off = await page.evaluate(() => { const [a, b] = ['cable-view', 'cable-flow'].map(id => document.querySelector(`#${id} svg`).getBoundingClientRect()); return Math.max(Math.abs(a.left - b.left), Math.abs(a.top - b.top), Math.abs(a.width - b.width), Math.abs(a.height - b.height)); }); assert(off < 1, `${where}: the moving layer is off by ${off} px`);
+                }
+                assert.equal(await text('cable-result'), 'Cable 3 has 3 wires. None of them carries data, so the computer does not see the drive.', where + ': cable 3');
+                await page.click('#cable-1'); await rest(); const a = await done(); await rest(); const b = await done(); assert(b > a && a >= 0, `${where}: the copy goes from ${a} to ${b}`); await page.click('#cable-pause'); const c = await flow(); await rest(); assert.equal(await flow(), c, where + ': Pause'); await page.click('#cable-pause'); await rest(); assert.notEqual(await flow(), c, where + ': Play');
+                await page.evaluate(() => document.querySelector('.lesson-content h2').scrollIntoView({ behavior: 'instant' })); await rest(); if (width === 390) { const d = await flow(); await rest(); assert.equal(await flow(), d, where + ': the copy goes on while nobody sees it'); }
+                if (width === 390) {   // A short phone: the reader scrolls only until the control is in view, taps it, and sees the whole drawing and the whole answer.
+                    await page.setViewportSize({ width, height: 664 });
+                    for (const [id, drawing, answer] of [...['1', '2', '3', 'drive', 'controller', 'monitor'].map(k => ['cable-' + k, 'cable-board', 'cable-result']), ['limit-size', 'limit-view', 'limit-result'], ['limit-time', 'limit-view', 'limit-result']]) {
+                        await page.evaluate(id => { const e = document.getElementById(id); let p = e; while (p && !(/auto|scroll/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 5)) p = p.parentElement; p = p || document.scrollingElement; p.scrollTop = 0; for (let i = 0; i < 4000; i++) { const r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.bottom - 2); if (r.bottom <= innerHeight - 4 && hit && e.contains(hit)) break; p.scrollTop += 20; } }, id); await page.waitForTimeout(200); await page.click('#' + id); presses++;
+                        const hidden = await page.evaluate(list => list.filter(id => { const e = document.getElementById(id), r = e.getBoundingClientRect(); return [0.01, 0.5, 0.99].some(k => { const y = r.top + r.height * k, t = document.elementFromPoint(r.left + r.width / 2, y); return y < 0 || y > innerHeight || !t || !e.contains(t) && !t.contains(e); }); }), [drawing, answer]); assert.deepEqual(hidden, [], where + ', a short phone: not in view after a tap on ' + id);
+                    }
+                    await page.click('#limit-reset'); await page.setViewportSize({ width, height: 844 });
+                }
+                // The longest answers leave the controls where they are.
+                const stays = async (id, tries) => { const at = []; for (const go of tries) { await go(); at.push(await page.evaluate(id => { const e = document.getElementById(id); return Math.round(e.getBoundingClientRect().top - e.closest('.response-lab').getBoundingClientRect().top); }, id)); } assert.equal(new Set(at).size, 1, where + ': ' + id + ' moves, ' + at.join(', ')); };
+                await stays('cable-1', ['drive', 'controller', 'monitor'].flatMap(d => [1, 2, 3].map(c => async () => { await page.click('#cable-' + d); await page.click('#cable-' + c); })));
+                await stays('limit-time', [[50, 0.5], [50, 4], [50, 20], [33, 10.5], [1, 0.5]].map(([a, b]) => () => page.evaluate(([a, b]) => { for (const [id, v] of [['limit-size', a], ['limit-time', b]]) { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); } }, [a, b]))); await page.click('#limit-reset');
+                await page.focus('#limit-time'); for (let i = 0; i < 32; i++) await page.keyboard.press('ArrowLeft'); assert.equal(await text('limit-result'), 'Over D+ and D−, 50 GB takes at least 15 min 39 s. Your copy was faster, so this cable has the fast pairs.', where + ': a copy in 4 minutes');
+                for (const i of [1, 2, 3]) await page.locator('#study-35-9-d1 .ff-probe').nth(i).click(); await page.locator('#study-35-9-d1 .ff-cause').nth(3).click(); await page.click('#study-35-9-d1 .ff-commit'); assert(/The copy reaches 400 MB per second only when both are replaced/.test((await page.textContent('#study-35-9-d1 .ff-verdict')).replace(/[\s\u2060]+/g, ' ')), where + ': the cable and the port');
+                await page.evaluate(() => document.querySelectorAll('.lesson-content details').forEach(d => { d.open = true; })); await drawings(page, where + ', everything open'); assert(await sideways(page) <= 0, where + ': the used page scrolls sideways');
             } else {
                 const head = () => page.evaluate(() => Number(document.querySelector('#worn-walk [data-mark="head"]').getAttribute('cx'))), rest = () => page.waitForTimeout(700);
                 await page.locator('#worn-walk').scrollIntoViewIfNeeded(); await rest(); const a = await head(); await rest(); const b = await head(); assert(b > a && b - a < 40, `${where}: the character moves from ${a} to ${b}`);
@@ -806,9 +962,13 @@ async function browser() {
         const x = () => calm.evaluate(() => document.querySelector('#worn-walk [data-mark="head"]').getAttribute('cx')), still = await x(); await calm.waitForTimeout(600);
         assert.deepEqual([await x(), await calm.textContent('#worn-pause')], [still, 'Play'], 'a reader who asked for less motion sees a moving picture');
         await calm.click('#worn-pause'); await calm.waitForTimeout(600); assert(Number(await x()) > Number(still), 'Play after less motion');
+        // A reader who asked for less motion sees a finished copy, and nothing moves before Play.
+        await calm.goto(`http://127.0.0.1:${server.address().port}/index.html#module-35/lesson-9`); await calm.waitForSelector('#cable-view svg'); await calm.locator('#cable-board').scrollIntoViewIfNeeded(); await calm.click('#cable-1'); await calm.waitForTimeout(400);
+        const layer = () => calm.evaluate(() => document.getElementById('cable-flow').innerHTML), copied = await layer(); await calm.waitForTimeout(400); assert(await layer() === copied && /50\.0 of 50 GB/.test(copied) && await calm.textContent('#cable-pause') === 'Play', 'the copy moves for a reader who asked for less motion');
+        await calm.click('#cable-pause'); await calm.waitForTimeout(500); assert(/>[0-9]\.\d of 50 GB/.test(await layer()), 'Play does not start the finished copy again');
     } finally { await app.close(); server.close(); server.closeAllConnections(); }
     console.log(`PASS - in a browser at 3 widths: ${sliders} sliders moved to both ends, ${presses} presses watched, the character and the dots start, pause and stop out of sight.`);
 }
 
-console.log(`PASS - lessons 35-3 to 35-8: ${all.delays} settings of the delay lab, ${all.sticks} of the worn stick, ${all.lamps} delays of the lamps, ${all.scans} scans of the key matrix, ${all.reports} reports, ${all.moves} settings of the hand, ${all.bytes} bytes read back from two wires, ${all.drawings} drawings, ${all.answers} answers worked out again, ${all.links} links. ${refused} planted mistakes refused.`);
+console.log(`PASS - lessons 35-3 to 35-9: ${all.delays} settings of the delay lab, ${all.sticks} of the worn stick, ${all.lamps} delays of the lamps, ${all.scans} scans of the key matrix, ${all.reports} reports, ${all.moves} settings of the hand, ${all.bytes} bytes read back from two wires, ${all.cables} plugged cables, ${all.copies} copies, ${all.drawings} drawings, ${all.answers} answers worked out again, ${all.links} links. ${refused} planted mistakes refused.`);
 if (process.argv.includes('--browser')) browser().catch(e => { console.error('FAIL - ' + e.message); process.exit(1); });

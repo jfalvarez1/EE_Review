@@ -718,6 +718,9 @@
      *       // and in a probe, healthy:'12.0 V' puts the value of a working circuit beside the reading
      *   });
      *
+     * Each reading appears in the button that asks for it, and its room is there from the start. A box below the
+     * buttons stood outside the screen of a phone, so the button seemed to do nothing.
+     *
      * With notes:'after' the `why` of a wrong cause has to say what that cause WOULD give, and never what a test
      * point shows. The reader sees it before taking every reading.
      */
@@ -757,8 +760,13 @@
         this.wrong = placesOf(o.causes, st.wrong);
 
         var probeBtns = (o.probes || []).map(function (p, i) {
-            return '<button type="button" class="ff-probe" data-probe="' + i + '">' +
-                   p.label + '</button>';
+            return '<div class="ff-test"><button type="button" class="ff-probe" data-probe="' + i + '">' +
+                   '<span class="ff-probe-what">' + p.label + '</span>' +
+                   '<span class="ff-reading"><span class="ff-reading-val">' + p.reading + '</span>' +
+                   (p.healthy ? ' <span class="ff-reading-healthy">working circuit: ' + p.healthy + '</span>' : '') +
+                   '</span></button>' +
+                   (p.note && o.notes !== 'after' ? '<div class="ff-reading-note" data-note="' + i + '" hidden>' + p.note + '</div>' : '') +
+                   '</div>';
         }).join('');
 
         var causeOpts = (o.causes || []).map(function (c, i) {
@@ -779,8 +787,8 @@
             '<h5 class="ff-sub">What do you measure?</h5>' +
             '<p class="ff-lead">Press a button to see the reading. Take as few readings as ' +
             'you can and still be sure.' + (o.about ? ' ' + o.about : '') + '</p>' +
-            '<div class="ff-probes">' + probeBtns + '</div>' +
-            '<div class="ff-readings" aria-live="polite"></div>' +
+            '<div class="ff-probes' + (o.notes === 'after' ? '' : ' ff-noted') + '">' + probeBtns + '</div>' +
+            '<div class="ff-said" aria-live="polite"></div>' +
             '<h5 class="ff-sub">What is the cause?</h5>' +
             '<div class="ff-causes">' + causeOpts + '</div>' +
             '<div class="ff-actions">' +
@@ -814,28 +822,25 @@
         if (this.used.indexOf(i) !== -1) return;
         // Once the answer is shown, every reading is on the page. A look at one more does not count.
         if (this.done) {
-            if (!this.host.querySelector('.ff-probe[data-probe="' + i + '"]').classList.contains('ff-taken')) this.showReading(i);
+            if (!this.host.querySelector('.ff-probe[data-probe="' + i + '"]').classList.contains('ff-taken')) this.showReading(i, true);
             return;
         }
         this.used.push(i);
-        this.showReading(i);
+        this.showReading(i, true);
         this.save();
         // The text under a wrong answer covers the new reading too.
         if (this.last != null) this.showVerdict(this.last);
     };
 
-    FaultFindWidget.prototype.showReading = function (i) {
-        var p = this.o.probes[i], btn = this.host.querySelector('.ff-probe[data-probe="' + i + '"]');
+    // `aloud` is for a reading that was just taken. A screen reader says it, but not the readings of an earlier visit.
+    FaultFindWidget.prototype.showReading = function (i, aloud) {
+        var p = this.o.probes[i], noted = p.note && this.o.notes !== 'after', btn = this.host.querySelector('.ff-probe[data-probe="' + i + '"]');
         // Not `disabled`: that would throw a keyboard reader back to the top of the page.
         btn.setAttribute('aria-disabled', 'true');
         btn.classList.add('ff-taken');
-        var d = document.createElement('div');
-        d.className = 'ff-reading';
-        d.innerHTML = '<span class="ff-reading-what">' + p.label + '</span>' +
-                      '<span class="ff-reading-val">' + p.reading + '</span>' +
-                      (p.healthy ? '<span class="ff-reading-healthy">working circuit: ' + p.healthy + '</span>' : '') +
-                      (p.note && this.o.notes !== 'after' ? '<div class="ff-reading-note">' + p.note + '</div>' : '');
-        this.host.querySelector('.ff-readings').appendChild(d);
+        if (noted) this.host.querySelector('.ff-reading-note[data-note="' + i + '"]').hidden = false;
+        if (aloud) this.host.querySelector('.ff-said').innerHTML = p.label + ': ' + p.reading + '. ' +
+            (p.healthy ? 'Working circuit: ' + p.healthy + '. ' : '') + (noted ? p.note : '');
     };
 
     FaultFindWidget.prototype.markTried = function (i) {

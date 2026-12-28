@@ -236,6 +236,58 @@
             <canvas id="pwr-derating-canvas" width="700" height="200"></canvas>
         </div>
         <p class="caption">Power dissipation limit vs ambient temperature</p>
+
+        <h4>A small resistor also has a voltage limit</h4>
+        <p>Besides the power rating, the data sheet gives a highest operating voltage for each size. The lower of the two limits applies:</p>
+        <div class="formula">\[ V_{\mathrm{allowed}} = \min\left( \sqrt{P_{\mathrm{rated}} \times R},\ V_{\mathrm{max}} \right) \]</div>
+        <p>Take a 0603 resistor of the Vishay D/CRCW series. In its standard operation mode it is rated for 0.1&nbsp;W, and the voltage across it must not exceed 75&nbsp;V (<a href="https://www.vishay.com/docs/20035/dcrcwe3.pdf" target="_blank" rel="noopener">data sheet of 2026, p.&nbsp;2</a>). This limit is for DC and for the RMS value of AC. For short pulses, the data sheet has separate curves (p.&nbsp;5). At 1&nbsp;MΩ, the power alone would allow 316&nbsp;V.</p>
+        <section class="response-lab" data-clear-navigation aria-label="Change the resistance and see which limit counts for three sizes">
+            <div class="lab-header">Calculated example · Voltage limit of a resistor<button type="button" id="r-limit-reset">Reset</button></div>
+            <div class="ga-panels" style="--ga-min:300px;--ga-cols:1">
+                <figure class="ga-panel">
+                    <div id="r-voltage-limit"></div>
+                    <figcaption><strong>Highest voltage across one resistor</strong>On the rising part the power sets the limit. On the level part the voltage rating does. The dashed line shows what the power alone would allow for the 0603 size. The dots follow the slider. The curves apply to the standard mode, to DC and to the RMS value of AC, up to 70&nbsp;°C.</figcaption>
+                </figure>
+            </div>
+            <div class="controls lab-sliders">
+                <div><label for="r-limit-ohms">Resistance</label><output class="range-value" id="r-limit-ohms-val" for="r-limit-ohms">10&nbsp;kΩ</output>
+                    <input type="range" id="r-limit-ohms" min="0" max="12" step="1" value="3"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="r-limit-result">0402: 25.1 V, power · 0603: 31.6 V, power · 0805: 35.4 V, power</p>
+            <p>Go up from 10&nbsp;kΩ. Between which two values does the voltage rating take over for the 0603 resistor? Then calculate the exact resistance.</p>
+            <details><summary>Check your answer</summary><p>Between 47&nbsp;kΩ and 100&nbsp;kΩ. At the corner, both limits are equal: 75² / 0.1 = 56,250&nbsp;Ω. Above about 56&nbsp;kΩ the voltage rating sets the limit.</p></details>
+        </section>
+        <p>This matters for voltage dividers. Suppose that a divider measures a DC supply of 200&nbsp;V and has 1&nbsp;MΩ at the top. One 0603 resistor would get only 200² / 1,000,000 = 0.04&nbsp;W, which looks harmless. But nearly the whole 200&nbsp;V is across it, and it allows only 75&nbsp;V. Use four resistors of 249&nbsp;kΩ in series. Each one then gets about 50&nbsp;V.</p>
+        <script>
+            (function () {
+                if (!window.GridArt) return;
+                const {INK:c,svg,text,line,poly,circle} = GridArt;
+                const X = r => 46 + 66 * Math.log10(r / 1e3), Y = v => 196 - v;   // four decades from 1 kΩ to 10 MΩ, one unit for 1 V
+                const sizes = [['0805', 0.125, 150, c.violet], ['0603', 0.1, 75, c.warn], ['0402', 0.063, 50, c.wire]];
+                const OHMS = [1e3, 2.2e3, 4.7e3, 1e4, 2.2e4, 4.7e4, 1e5, 2.2e5, 4.7e5, 1e6, 2.2e6, 4.7e6, 1e7], get = id => document.getElementById('r-limit-' + id);
+                const ohm = r => r < 1e6 ? r / 1e3 + ' kΩ' : r / 1e6 + ' MΩ', limit = (p, top, r) => Math.min(Math.sqrt(p * r), top);
+                function draw() {
+                const now = OHMS[Number(get('ohms').value)];
+                document.getElementById('r-voltage-limit').innerHTML = svg(326, 251, 'Allowed voltage against resistance for three sizes. Each curve rises and then stays level at 150 V, 75 V or 50 V. A dashed line shows that the power alone would allow more for the 0603 size',
+                    text(12, 18, 'Allowed voltage (V)', {"size":14,"anchor":"start"}),
+                    [0, 50, 100, 150].map(v => [line(46, Y(v), 310, Y(v), {"color":v ? c.faint : c.soft,"width":1}), text(39, Y(v) + 5, v, {"size":14,"anchor":"end"})]),
+                    [[1e3, '1 kΩ'], [1e4, '10 kΩ'], [1e5, '100 kΩ'], [1e6, '1 MΩ'], [1e7, '10 MΩ']].map(([r, name], i) => [line(X(r), 32, X(r), 196, {"color":c.faint,"width":1}), text(i === 4 ? 324 : X(r), 220, name, {"size":13,"anchor":i === 4 ? 'end' : 'middle'})]),
+                    text(178, 243, 'Resistance (log scale)', {"size":14}),
+                    // From the corner of the 0603 size, 75 V, up to the top edge of the chart at 164 V.
+                    poly(Array.from({length:61}, (_, i) => { const v = 75 + 89 * i / 60; return [X(v * v / 0.1), Y(v)]; }), {"color":c.warn,"width":2,"dash":"5 4","mark":"power-0603"}),
+                    text(181, 66, '0603, power alone', {"size":14,"anchor":"end","color":c.warn}),
+                    sizes.map(([name, p, top, color]) => [
+                        poly(Array.from({length:241}, (_, i) => { const r = 1e3 * 10 ** (i / 60); return [X(r), Y(limit(p, top, r))]; }), {"color":color,"width":2.6,"mark":"limit-" + name}),
+                        text(306, Y(top) - 7, name + ': ' + top + ' V', {"size":14,"anchor":"end","color":color})]),
+                    sizes.map(([name, p, top, color]) => circle(X(now), Y(limit(p, top, now)), 4, {"fill":color,"color":c.text,"width":1.4,"mark":"now-" + name})));
+                get('ohms-val').textContent = ohm(now); get('ohms').setAttribute('aria-valuetext', ohm(now));
+                get('result').textContent = sizes.slice().reverse().map(([name, p, top]) => name + ': ' + Number(limit(p, top, now).toPrecision(3)) + ' V, ' + (p * now >= top * top ? 'voltage rating' : 'power')).join(' · ');
+                }
+                get('ohms').addEventListener('input', draw);
+                get('reset').addEventListener('click', () => { get('ohms').value = get('ohms').defaultValue; draw(); });
+                draw();
+            })();
+        </script>
     </div>
 
     <div class="card">
@@ -342,7 +394,7 @@
             <li><strong>Frequency:</strong> Switching frequencies 1-10&nbsp;kHz or their harmonics fall in audible range</li>
             <li><strong>Worst offenders:</strong> Large case sizes (0805-1206) with high capacitance density</li>
             <li><strong>Solution 1:</strong> Use C0G dielectric (no piezoelectric effect) for feedback network</li>
-            <li><strong>Solution 2:</strong> Use flex-tolerant termination (soft-term) capacitors</li>
+            <li><strong>Solution 2:</strong> Use capacitors that stand on metal terminals or on a small carrier board, called an interposer. Less of the vibration then reaches the board (<a href="https://ti.com/lit/pdf/ssztb09" target="_blank" rel="noopener">TI SSZTB09, 2016, p.&nbsp;2</a>). A soft termination has another purpose. It protects against cracks when the board bends.</li>
             <li><strong>Solution 3:</strong> Change switching frequency above 20&nbsp;kHz</li>
         </ul>
         <p class="caption">Reference: Murata Application Note "Acoustic Noise from MLCC", TDK MLCC Application Manual</p>
@@ -374,13 +426,13 @@
 
         <h4>7. ESD Protection Capacitance Loading</h4>
         <p><strong>Application:</strong> USB 2.0 data line ESD protection</p>
-        <p>USB 2.0 high-speed mode requires &lt;75&nbsp;pF load capacitance per data line. Many TVS diodes add 5-50&nbsp;pF.</p>
+        <p>At full speed (12&nbsp;Mbit/s), a USB 2.0 port may have up to 75&nbsp;pF on each data line at the transceiver and the connector. High speed (480&nbsp;Mbit/s) allows far less. The specification recommends at most 10&nbsp;pF per line for the transceiver chip alone, and at most 1&nbsp;pF of difference between the two lines (<a href="https://www.usb.org/document-library/usb-20-specification" target="_blank" rel="noopener">USB 2.0, pp.&nbsp;142 and 144</a>). Many TVS diodes add 5-50&nbsp;pF.</p>
+        <p>Suppose that the connector adds 5&nbsp;pF to a line and the trace 3&nbsp;pF. A high-speed line has 45&nbsp;Ω to ground at both ends, so the capacitance sees 22.5&nbsp;Ω. The rise time is about 2.2RC.</p>
         <ul>
-            <li><strong>Wrong choice:</strong> Standard TVS array (20&nbsp;pF per line) + connector (5&nbsp;pF) + trace (3&nbsp;pF) = 28&nbsp;pF × 2 lines = failing margin</li>
-            <li><strong>Right choice:</strong> Low-capacitance TVS like NXP PESD5V0S2BT (&lt;1&nbsp;pF)</li>
-            <li><strong>Trade-off:</strong> Lower capacitance often means higher clamping voltage—verify against VBUS max ratings</li>
+            <li><strong>Wrong choice:</strong> A standard TVS array with 20&nbsp;pF per line. Not counting the chip, the line has 20 + 5 + 3 = 28&nbsp;pF. An edge then takes 2.2 × 22.5&nbsp;Ω × 28&nbsp;pF = 1.39&nbsp;ns, and a whole bit lasts only 2.08&nbsp;ns.</li>
+            <li><strong>Right choice:</strong> An array for fast lines, such as the TI TPD4E05U06 with typically 0.5&nbsp;pF per line (<a href="https://www.ti.com/lit/ds/symlink/tpd4e05u06.pdf" target="_blank" rel="noopener">data sheet, p.&nbsp;7</a>). With 8.5&nbsp;pF, the edge takes 0.42&nbsp;ns.</li>
+            <li><strong>Trade-off:</strong> Lower capacitance often means higher clamping voltage. Compare it with the voltage that the data pins of your chip survive.</li>
         </ul>
-        <p class="caption">Reference: ON Semiconductor AND9201, NXP Application Note AN10881</p>
 
         <h4>8. Overheated Power Resistors</h4>
         <p><strong>Scenario:</strong> A 1 W bleeder resistor in a power supply runs too hot and fails.</p>
@@ -500,7 +552,7 @@
         <ul>
             <li><strong>Working voltage:</strong> 5.5&nbsp;V (above USB VBUS max)</li>
             <li><strong>Clamping voltage:</strong> &lt;30&nbsp;V at 8&nbsp;kV contact discharge (protects USB PHY)</li>
-            <li><strong>Capacitance:</strong> &lt;5&nbsp;pF for data lines (USB 2.0 HS needs &lt;10&nbsp;pF total)</li>
+            <li><strong>Capacitance:</strong> As low as possible at high speed, for example 0.5&nbsp;pF per line. The transceiver chip alone may already have 10&nbsp;pF (see scenario 7).</li>
             <li><strong>Response time:</strong> &lt;1&nbsp;ns (TVS diodes are inherently fast)</li>
         </ul>
         <div class="warn">
@@ -555,12 +607,22 @@
             <tr><td>Capacitance stability</td><td>Good (±10%)</td><td>Poor (−50% at bias)</td></tr>
             <tr><td>ESR</td><td>50-200&nbsp;mΩ</td><td>2-10&nbsp;mΩ</td></tr>
             <tr><td>ESL</td><td>2-5&nbsp;nH</td><td>0.5-1&nbsp;nH</td></tr>
-            <tr><td>Failure mode</td><td>Short circuit (fire risk)</td><td>Open circuit</td></tr>
+            <tr><td>Failure mode</td><td>Short circuit (fire risk)</td><td>A crack often shows first as leakage or as lost capacitance. It can end as a short circuit (<a href="#module-10/lesson-12">Lesson 10-12</a>).</td></tr>
             <tr><td>Best use</td><td>Bulk energy, soft-start</td><td>High-frequency bypass</td></tr>
         </table>
         <div class="notice">
             For FPGA/CPU rails, use both: Tantalum for bulk energy storage + MLCC array for high-frequency filtering.
         </div>
+        <p>A tantalum capacitor needs a large voltage margin. The thin insulating layer inside can break down, most of all at the moment when the supply is switched on. For its types with manganese dioxide as electrolyte, Vishay recommends a working voltage of only 50% to 60% of the rated voltage (<a href="https://www.vishay.com/docs/40246/tantcapsvoltderautoindapp.pdf" target="_blank" rel="noopener">technical note of 2022, p.&nbsp;3</a>):</p>
+        <table class="table">
+            <tr><th>Supply</th><th>Rated voltage of the capacitor</th></tr>
+            <tr><td>3.3&nbsp;V</td><td>6.3&nbsp;V</td></tr>
+            <tr><td>5&nbsp;V</td><td>10&nbsp;V</td></tr>
+            <tr><td>12&nbsp;V</td><td>25&nbsp;V</td></tr>
+            <tr><td>24&nbsp;V</td><td>50&nbsp;V, or capacitors in series</td></tr>
+        </table>
+        <p>Above 85&nbsp;°C the limit itself goes down. At 125&nbsp;°C it is two thirds of the rated voltage (p.&nbsp;2).</p>
+        <p>Other types use a conductive polymer in place of the manganese dioxide. They need less margin. Up to 105&nbsp;°C, Vishay allows 90% of the rated voltage for ratings up to 10&nbsp;V and 80% above that (<a href="https://www.vishay.com/docs/40292/deratantcapsdeponcathsys.pdf" target="_blank" rel="noopener">white paper of 2024, p.&nbsp;4</a>). For a 12&nbsp;V supply, 12 / 0.8 = 15&nbsp;V, so a 16&nbsp;V type is enough. The paper also says that such a part does not burn when it fails, because the polymer releases no oxygen.</p>
 
         <h4>13. MOSFET Gate Driver Resistor Selection</h4>
         <p><strong>Application:</strong> Gate drive for synchronous buck converter MOSFET.</p>
@@ -681,6 +743,12 @@
                 <td>Component selection guides for power supplies</td>
             </tr>
         </table>
+    </div>
+
+    <div class="card">
+        <h3>Interview practice</h3>
+        <details><summary>The 12 V input of a board has a tantalum capacitor for 16 V directly behind the plug. On some boards it burns when the plug goes in. What went wrong, and what do you change?</summary><p>12&nbsp;V is 75% of the rated voltage. For types with manganese dioxide, Vishay recommends only 50% to 60%. The position behind the plug makes it worse. The plug joins the capacitor to a supply with very little resistance in between, so a large current flows in at once. That is when the insulating layer is most likely to break down, and the supply then feeds the short. I would use a part for 25&nbsp;V and limit the inrush current, or use an aluminum capacitor here.</p></details>
+        <details><summary>A 0402 resistor of 470 kΩ is rated for 0.063 W and 50 V. Can you connect it to 100 V DC permanently?</summary><p>No. The power would be 100² / 470,000 = 0.021&nbsp;W, a third of the rating. But 100&nbsp;V is twice the allowed voltage. I would put three or more resistors in series, or choose a size with a higher voltage rating.</p></details>
     </div>
 
     <div class="card">

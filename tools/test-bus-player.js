@@ -30,7 +30,7 @@ function load(source) {
 const plain = v => JSON.parse(JSON.stringify(v)), same = (a, b, why = 'another result than expected') => assert.deepEqual(plain(a), plain(b), why);
 
 function check(source, { quick = false } = {}) {
-    const { BusModels: M, BusPlayer: P } = load(source), count = { messages: 0, steps: 0, boxes: 0, flipped: 0, edges: 0 };
+    const { BusModels: M, BusPlayer: P } = load(source), count = { messages: 0, steps: 0, boxes: 0, flipped: 0, edges: 0, moving: 0 };
     const wires = tl => Object.fromEntries(tl.wires.map(w => [w.key, plain(M.levels(tl, w.key))]));
     const driver = (tl, wire, t) => plain(M.resolve(tl, wire, t).by);
     const every = quick ? 17 : 1;
@@ -601,7 +601,11 @@ function check(source, { quick = false } = {}) {
             for (const [cx, cy, cw, ch] of pieces) assert.deepEqual(plain(labels(f.right).filter(l => cx + cw > l.x1 + 1 && cx < l.x2 - 1 && cy + ch > l.y1 + 1 && cy < l.y2 - 1).map(l => l.s)), [], `${where}: the time marker runs through a label`);
             seen(tl, i, f, where);
             assert(f.sentence && f.sentence.length <= 220 && !/undefined|NaN|null|[;–—]/.test(f.sentence), `${where}: "${f.sentence}"`);
-            assert(!/undefined|NaN/.test(P.frame(tl, i, 0.5).left + P.frame(tl, i, 0.5).right), where + ' while moving');
+            const half = P.frame(tl, i, 0.5), moving = (half.left + half.right).match(/<g data-moving="">.*?<\/g>/g) || [];
+            assert(!/undefined|NaN/.test(half.left + half.right), where + ' while moving');
+            // The page moves the names of a picture out of the way of each other. A bit on its way needs its mark, or the names jump away from it and the picture grows.
+            assert(!(half.left + half.right).replace(/<g data-moving="">.*?<\/g>/g, '').includes('r="7.5"'), where + ': the moving bit has no data-moving');
+            count.moving += moving.length;
             heights.add(/viewBox="0 0 320 ([\d.]+)"/.exec(f.right)[1] + '/' + /viewBox="0 0 320 ([\d.]+)"/.exec(f.left)[1]);
             count.steps++;
         });
@@ -611,9 +615,70 @@ function check(source, { quick = false } = {}) {
         shots.forEach(s => { assert.deepEqual(plain(faults(s)), [], p + ' capture'); assert(!/data-mark="sample"|>(ACK|START|STOP|D0)</.test(s), 'a capture gives the answer away'); });
     }
     assert(count.edges > (quick ? 4000 : 7500), `only ${count.edges} named edges were looked for`);
+    assert(count.moving > 500, `only ${count.moving} moving bits were found`);
     assert(count.boxes > (quick ? 6000 : 12000) && count.flipped > 20, `only ${count.boxes} boxes and ${count.flipped} flipped bits were compared`);
     same(['4B', '0x4b', 'K', '0', 'zz', '123'].map(P.parseByte), [75, 75, 75, 0, null, null]);
     return count;
+}
+
+/* Runs in the page. While a bit moves, every drawing of it is a new picture, and the page places its names anew each time.
+   No picture may change its height on the way and no button may move. In the second picture, where the bit moves, a name that has one place before and after a step may not leave it in between.
+   (In the chart over time, the time marker may push a digit aside.)
+   The clock of the page is in the hands of this check, 30 ms from one drawing to the next. So it sees the same drawings on every computer and in every run. */
+async function everyDrawing() {
+    const own = [window.requestAnimationFrame, window.cancelAnimationFrame], queue = new Map(), out = [], count = { steps: 0, drawings: 0, names: 0 };
+    let clock = performance.now(), id = 0;
+    performance.now = () => clock;
+    window.requestAnimationFrame = f => { queue.set(++id, f); return id; };
+    window.cancelAnimationFrame = n => queue.delete(n);
+    const placed = async () => { for (let i = 0; i < 4; i++) await null; };      // the page places the names right after the new picture, before anything is shown
+    for (const b of document.querySelectorAll('.bp')) {
+        const next = [...b.querySelectorAll('.bp-bar button')].find(x => x.textContent === 'Next'), step = b.querySelector('.bp-count'), done = new Set();
+        const sizes = () => [['the buttons', b.querySelector('.bp-bar').getBoundingClientRect().top - b.getBoundingClientRect().top], ...[...b.querySelectorAll('.ga-panel')].map((p, i) => [`picture ${i + 1}`, p.getBoundingClientRect().height])];
+        const names = () => {
+            const all = new Map();
+            const s = b.querySelectorAll('.ga-panel')[1].querySelector('svg'), r = s.getBoundingClientRect(), seen = {};
+            s.querySelectorAll('text').forEach(t => { const w = t.textContent; if (w.length < 2 || t.closest('[data-moving]')) return; seen[w] = (seen[w] || 0) + 1; const q = t.getBoundingClientRect(); all.set(`"${w}" (${seen[w]})`, [q.left - r.left, q.top - r.top]); });
+            return all;
+        };
+        const far = (p, q) => Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]));
+        for (const preset of [null, ...b.querySelectorAll('.bp-presets button')]) {
+            if (preset) preset.click();
+            await placed();
+            const message = b.querySelector('.bp-result').textContent + step.textContent; if (done.has(message)) continue; done.add(message);
+            const rest = sizes(); let before = names();
+            while (!next.disabled) {
+                const drawings = [], worst = new Map();
+                next.click();
+                for (;;) {
+                    await placed();
+                    sizes().forEach(([what, v], i) => { const d = v - rest[i][1]; if (Math.abs(d) >= 1 && Math.abs(d) > Math.abs(worst.get(what) || 0)) worst.set(what, d); });
+                    drawings.push(names()); count.drawings++;
+                    if (!queue.size) break;
+                    clock += 30; const now = [...queue.values()]; queue.clear(); now.forEach(f => f(clock));
+                }
+                const where = `${b.parentElement.id}, ${preset ? preset.textContent : 'first message'}, ${step.textContent}`, after = drawings[drawings.length - 1];
+                worst.forEach((d, what) => out.push(`${where}: ${what} jump${what === 'the buttons' ? '' : 's'} by ${d} px while the bit moves`));
+                after.forEach((p, w) => { if (!before.has(w) || far(before.get(w), p) >= 1) return; count.names++; const off = Math.max(...drawings.map(d => d.has(w) ? far(d.get(w), p) : 0)); if (off >= 1) out.push(`${where}: the name ${w} leaves its place by ${off.toFixed(1)} px while the bit moves`); });
+                before = after; count.steps++;
+            }
+        }
+    }
+    [window.requestAnimationFrame, window.cancelAnimationFrame] = own; delete performance.now;
+    return { out, count };
+}
+async function calm(app, address, widths = [390, 1043, 1280], lessons = ['20/lesson-15', '20/lesson-16', '20/lesson-17', '20/lesson-18', '20/lesson-19', '20/lesson-20', '20/lesson-21', '20/lesson-22', '35/lesson-01', '35/lesson-08']) {
+    const out = [], sum = { steps: 0, drawings: 0, names: 0 };
+    await Promise.all(widths.map(async width => { for (const lesson of lessons) {
+        const page = await app.newPage({ viewport: { width, height: 844 } });
+        await page.goto(`${address}/index.html#module-${lesson}`);
+        await page.waitForSelector('.bp .bp-play'); await page.waitForTimeout(400);
+        const seen = await page.evaluate(everyDrawing);
+        assert(seen.count.drawings > seen.count.steps * 10, `${lesson} at ${width} px: only ${seen.count.drawings} drawings of ${seen.count.steps} steps were looked at`);
+        seen.out.forEach(s => out.push(`${width} px, ${s}`)); Object.keys(sum).forEach(k => { sum[k] += seen.count[k]; });
+        await page.close();
+    } }));
+    return { out, sum };
 }
 
 async function browser() {
@@ -623,6 +688,10 @@ async function browser() {
     await new Promise(done => server.listen(0, '127.0.0.1', done));
     const app = await chromium.launch({ channel: process.env.BROWSER_CHANNEL }), lessons = [15, 16, 17, 18, 19, 20, 21, 22];
     try {
+        const { out: jumps, sum } = await calm(app, `http://127.0.0.1:${server.address().port}`);
+        assert.equal(jumps.length, 0, `${jumps.length} times something jumps while a bit moves: ` + jumps.slice(0, 8).join(' | '));
+        assert(sum.steps > 3000 && sum.names > 10000, `only ${sum.steps} steps and ${sum.names} names were watched`);
+        console.log(`Browser: ${sum.drawings} drawings of ${sum.steps} steps at three widths, and no picture, button or name jumps while a bit moves`);
         // The page enlarges small letters and moves names apart. Each name on the TAP map has to stay in its box, at every step and also on a narrow phone.
         const { BusModels, BusPlayer } = load(SOURCE), states = plain(BusModels.STATES), out = []; let maps = 0;
         for (const width of [345, 390, 1010, 1043]) {
@@ -753,6 +822,7 @@ async function browser() {
 if (require.main === module) (async () => {
     const count = check(SOURCE);
     const planted = [
+        ['\'<g data-moving="">\' + circle(', "'<g>' + circle(", 'a moving bit that pushes the names of the picture away', /has no data-moving/],
         ["level: wire.rest, by };      // a resistor", "level: 1 - wire.rest, by };      // a resistor", 'a resistor that goes to the wrong side'],
         ['oddBit = list => 1 - countOnes(list) % 2', 'oddBit = list => countOnes(list) % 2', 'an even parity on I3C and SPMI'],
         ["ninth(i + 1 < bytes.length ? 1 : 0, ['tgt']", "ninth(i + 1 < bytes.length ? 0 : 1, ['tgt']", 'a ninth bit that announces the end too early'],
@@ -873,4 +943,4 @@ if (require.main === module) (async () => {
     console.log(`Bus player: ${count.messages} messages read back by separate decoders, ${count.steps} steps drawn and described, ${count.boxes} boxes compared with their cells, ${count.edges} named edges found in their pictures, ${refused} planted mistakes refused`);
     if (process.argv.includes('--browser')) await browser();
 })().catch(e => { console.error('FAIL - ' + e.message); process.exit(1); });
-module.exports = { check };
+module.exports = { check, calm };

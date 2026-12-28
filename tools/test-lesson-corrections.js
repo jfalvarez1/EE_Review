@@ -2903,4 +2903,133 @@ assert.deepEqual([+stated[1], +stated[2]],
     const run = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'check-choice-questions.js')], { encoding: 'utf8' });
     assert(run.stdout.includes(`All ${count(0)} lessons of the first semester and all ${count(1)} of the second have one.`), 'check-choice-questions covers other lessons than the first two semesters: ' + run.stdout.slice(0, 300));
 }
+// Round HW1. A current limit reduces damage and does not rule it out, a maker normally announces the end of a part, a cracked ceramic capacitor can leak,
+// and an exposed pad has the net of the data sheet. The old sentences are planted first, to prove that the patterns find them.
+{
+    const never = [
+        [/current[- ]limit\w*[^.<]{0,60}\bprotects? (?:everything|both[^.<]{0,60}damage|[^.<]{0,60}from damage)/i, ['Current limiting protects both the circuit and power supply from damage.', 'A current-limited supply protects everything;', 'Current limiting protects power supplies, loads, and wiring from damage during faults.']],
+        [/catastrophic damage/i, ['This prevents catastrophic damage from shorts or design errors.']],
+        [/obsolescence[^.<]{0,60}without warning|obsolete without warning/i, ['Parts go obsolete without warning.', 'Component obsolescence and supply chain issues happen without warning.']],
+        [/exposed pad[^.<]{0,60}internal ground planes/i, ['a path from the exposed pad through the PCB to internal ground planes or bottom copper']],
+        // USB: 75 pF belongs to full speed, a pair has 90 Ω, PD sends 300 kbit/s, and the two directions of USB 3 need no length match.
+        [/high-speed mode requires (?:&lt;|<) ?75|28(?:&nbsp;| )pF × 2 lines/i, ['USB 2.0 high-speed mode requires &lt;75&nbsp;pF load capacitance per data line.', '= 28&nbsp;pF × 2 lines = failing margin']],
+        [/100 ?(?:&nbsp;)?(?:ohm|Ω|&Omega;) differential USB|USB[^.<']{0,40}\b100 ?(?:&nbsp;)?(?:ohm|Ω|&Omega;) (?:differential|pair)/i, ['Boards arrive and a 100 ohm differential USB pair is measuring 118 ohm', 'a USB 3 link with a 100 Ω differential pair']],
+        [/300(?:&nbsp;| )?kHz BMC|MHz for CC decode/i, ['300 kHz BMC on CC line', '≥500 MHz for CC decode']],
+        [/\bTX and RX pairs should match/i, ['TX and RX pairs should match within 50 mils']]
+    ];
+    for (const [pattern, old] of never) for (const s of old) assert.match(s, pattern, 'the pattern misses the old sentence: ' + s);
+    const files = fs.readdirSync(path.join(ROOT, 'lessons'), { recursive: true }).map(String).filter(f => f.endsWith('.html'));
+    assert(files.length > 500, 'no lessons found');
+    for (const f of files) { const html = read(f); for (const [pattern] of never) assert.doesNotMatch(html, pattern, f + ' has an old sentence again'); }
+    const parts = read('module-10/lesson-02.html');
+    assert(!/Failure mode<\/td><td>[^<]*<\/td><td>Open circuit</.test(parts), '10-2: a cracked ceramic capacitor can also leak or short');
+    assert(/exposed pad[\s\S]{0,400}same net/.test(read('module-10/lesson-07.html')), '10-7 does not say that the vias need the net of the pad');
+    // The numbers of the four USB places, worked out again. Impedance of the pair in 29-2: grid solution of the field, 90.6 and 106.4 Ω.
+    { const near = (file, ...lines) => { const t = read(file).replace(/&nbsp;/g, ' '); for (const s of lines) assert(t.includes(s), file + ' does not say: ' + s); };
+      const edge = pF => (2.2 * 22.5 * pF / 1000).toFixed(2);
+      near('module-10/lesson-02.html', 'at most 10 pF per line for the transceiver chip alone', '28 pF = ' + edge(28) + ' ns', 'lasts only ' + (1000 / 480).toFixed(2) + ' ns', 'With ' + (0.5 + 5 + 3) + ' pF, the edge takes ' + edge(8.5) + ' ns');
+      near('module-10/lesson-01.html', '0.35 / 300 ns = ' + (0.35 / 0.3).toFixed(2) + ' MHz');
+      near('module-10/lesson-03.html', 'The TX pair and the RX pair need no length match');
+      near('module-29/lesson-02.html', '106/90 is an ' + Math.round((106 / 90 - 1) * 100) + '% error', '(106-90)/(106+90) = ' + (16 / 196).toFixed(3), 'about 90 ohm over 0.10 mm of dielectric and 106 ohm over 0.16 mm'); }
+    // An HBM or CDM level belongs to a chip, a level of IEC 61000-4-2 to a finished product. The old rows of 10-13 are planted first.
+    const mixed = html => [...html.matchAll(/<tr>(?:(?!<\/tr>)[\s\S])*<\/tr>/g)].map(m => m[0].replace(/<[^>]+>|&nbsp;/g, ' ')).filter(t => /\dV|\d +k?V/.test(t))
+        .filter(t => /Human Body Model|Charged Device Model/i.test(t) && !/\bchip\b/i.test(t) || /IEC 61000-4-2/.test(t) && !/\bproduct\b/i.test(t));
+    for (const old of ['<tr><td>HBM (Human Body Model)</td><td>±2&nbsp;kV to ±8&nbsp;kV</td></tr>', '<tr><td>CDM (Charged Device Model)</td><td>±500&nbsp;V to ±2&nbsp;kV</td></tr>', '<tr><td>IEC 61000-4-2 (System level)</td><td>±8&nbsp;kV contact</td><td>Discharge gun to enclosure</td></tr>'])
+        assert.equal(mixed(old).length, 1, 'the check misses the old row: ' + old);
+    for (const f of files) assert.deepEqual(mixed(read(f)), [], f + ' does not say whether an ESD level belongs to a chip or to a product');
+
+    // 10-2. The curves are read back with the scale that the numbers on the axes give.
+    const page = render('lessons/module-10/lesson-02.html'), svg = id => page.document.getElementById(id).innerHTML;
+    const words = s => [...s.matchAll(/<text\b([^>]*)>([^<]*)<\/text>/g)].map(([, a, t]) => ({ t, x: +/\bx="([-\d.]+)"/.exec(a)[1], y: +/\by="([-\d.]+)"/.exec(a)[1] }));
+    const scale = (ticks, at) => { assert(ticks.length > 3, '10-2: too few numbers on an axis'); const a = ticks[0], b = ticks.at(-1); return px => a.v + (px - at(a)) / (at(b) - at(a)) * (b.v - a.v); };
+    const curve = (s, mark) => { const d = new RegExp('<path d="([^"]+)"[^>]*data-mark="' + mark + '"').exec(s); assert(d, '10-2: no curve ' + mark); return [...d[1].matchAll(/[ML] ([-\d.]+) ([-\d.]+)/g)].map(m => [+m[1], +m[2]]); };
+    { const s = svg('r-voltage-limit'), all = words(s), Y = scale(all.filter(w => w.x === 39).map(w => ({ ...w, v: +w.t })), w => w.y - 5);
+      const ohms = { '1 kΩ': 3, '10 kΩ': 4, '100 kΩ': 5, '1 MΩ': 6 }, X = scale(all.filter(w => w.t in ohms).map(w => ({ ...w, v: ohms[w.t] })), w => w.x);
+      for (const [size, watts, volts] of [['0805', 0.125, 150], ['0603', 0.1, 75], ['0402', 0.063, 50]]) {
+          const points = curve(s, 'limit-' + size); assert(points.length > 200);
+          for (const [x, y] of points) { const r = 10 ** X(x), v = Y(y); assert(v * v / r <= watts * 1.03 && v <= volts + 0.1, size + ' above a limit at ' + r); assert(v * v / r >= watts * 0.97 || v >= volts - 0.1, size + ' below both limits at ' + r); }
+      }
+      // The dashed line starts at the corner of the 0603 size and follows its power up to the top of the chart.
+      const dashed = curve(s, 'power-0603').map(([x, y]) => [10 ** X(x), Y(y)]); close(dashed[0][1], 75, 0.1, '10-2 start of the dashed line'); assert(dashed.at(-1)[1] > 150, '10-2: the dashed line ends too early');
+      for (const [r, v] of dashed) close(v * v / r, 0.1, 0.003, '10-2 power on the dashed line'); }
+
+    // The sliders of 10-2. Every step gives the numbers of a separate calculation, and the dots and the ring sit at them.
+    const spot = (s, mark) => { const m = new RegExp('<circle cx="([-\\d.]+)" cy="([-\\d.]+)"[^>]*data-mark="' + mark + '"').exec(s); assert(m, '10-2: no mark ' + mark); return [+m[1], +m[2]]; };
+    const shown = id => page.document.getElementById(id).textContent, took = new Set();
+    for (let k = 0; k <= 12; k++) {
+        change(page, 'r-limit-ohms', k);
+        const name = shown('r-limit-ohms-val'), r = parseFloat(name) * (/MΩ/.test(name) ? 1e6 : 1e3), s = svg('r-voltage-limit'), all = words(s), result = shown('r-limit-result').split(' · ');
+        const Y = scale(all.filter(w => w.x === 39).map(w => ({ ...w, v: +w.t })), w => w.y - 5), ohms = { '1 kΩ': 3, '10 kΩ': 4, '100 kΩ': 5, '1 MΩ': 6 }, X = scale(all.filter(w => w.t in ohms).map(w => ({ ...w, v: ohms[w.t] })), w => w.x);
+        assert.equal(result.length, 3, '10-2: ' + result);
+        [['0402', 0.063, 50], ['0603', 0.1, 75], ['0805', 0.125, 150]].forEach(([size, watts, volts], i) => {
+            let v = volts, why = 'voltage rating';
+            if (volts * volts / r > watts) { why = 'power'; let low = 0; for (let n = 0; n < 60; n++) { const mid = (low + v) / 2; if (mid * mid / r > watts) v = mid; else low = mid; } }
+            const m = /^(\d{4}): ([\d.]+) V, (.*)$/.exec(result[i]); assert(m, '10-2: ' + result[i]); took.add(why);
+            assert.equal(m[1] + m[3], size + why, '10-2 limit at ' + name); close(+m[2], v, 0.005 * v, '10-2 voltage of ' + size + ' at ' + name);
+            const [x, y] = spot(s, 'now-' + size); close(X(x), Math.log10(r), 0.01, '10-2 dot at ' + name); close(Y(y), v, 0.6, '10-2 dot of ' + size + ' at ' + name);
+        });
+    }
+    assert.equal(took.size, 2, '10-2: the slider does not reach both limits');
+}
+// 10-12. The layout with the four capacitors. Distances are measured from the body of a part to the edges of the board, the break line and the head of the screw.
+{
+    const file = 'lessons/module-10/lesson-12.html', attr = (tag, name) => +new RegExp('\\b' + name + '="([-\\d.]+)"').exec(tag)[1];
+    const layout = mutate => {
+        const page = render(file, mutate), host = page.document.getElementById('flex-layout'), [pic, say, bar] = host.children.at(-1).children, [back, , next] = bar.children;
+        const go = button => button._listeners.get('click').forEach(fn => fn());
+        const tap = name => host._listeners.get('click').forEach(fn => fn({ type: 'click', detail: 1, target: { closest: css => css === '[data-cap]' ? { getAttribute: () => name } : null } }));
+        return { pic, say, tap, next: () => go(next), back: () => go(back) };
+    };
+    const UNIT = 8;   // 8 units of the drawing are 1 mm, which the scale arrow of 5 mm confirms
+    const spaces = svg => {
+        const scale = [...svg.matchAll(/<line [^>]*>/g)].map(m => m[0]).find(t => attr(t, 'y1') === 204 && attr(t, 'y2') === 204); assert(scale && /5 mm/.test(svg)); close(attr(scale, 'x2') - attr(scale, 'x1'), 5 * UNIT, 0.01, '10-12: the arrow of 5 mm');
+        const board = /<rect [^>]*>/.exec(svg)[0], [bx, by, bw, bh] = ['x', 'y', 'width', 'height'].map(k => attr(board, k)), line = [...svg.matchAll(/<line [^>]*stroke-dasharray="7 5"[^>]*>/g)][0][0], screw = [...svg.matchAll(/<circle [^>]*>/g)].map(m => m[0]).find(t => attr(t, 'r') === 24);
+        return ['C1', 'C2', 'C3', 'C4'].map(name => {
+            const tag = new RegExp('<rect [^>]*data-mark="' + name + '"').exec(svg)[0], [x, y, w, h] = ['x', 'y', 'width', 'height'].map(k => attr(tag, k)); close(Math.max(w, h) / UNIT, 3.2, 0.01, name + ' is 3.2 mm long');
+            const near = (v, a, b) => Math.max(a - v, 0, v - b), sx = attr(screw, 'cx'), sy = attr(screw, 'cy');
+            return { name, edge: Math.min(x - bx, y - by, by + bh - y - h, bx + bw - x - w) / UNIT, line: (attr(line, 'x1') - x - w) / UNIT, screw: (Math.hypot(near(sx, x, x + w), near(sy, y, y + h)) - attr(screw, 'r')) / UNIT };
+        });
+    };
+    // What is wrong with a layout that the lesson calls good. The numbers stand in the text of the last step.
+    const faults = svg => spaces(svg).flatMap(c => [c.edge < 5 && c.name + ' is ' + c.edge.toFixed(1) + ' mm from an edge', c.name !== 'C4' && c.line <= 10 && c.name + ' is ' + c.line.toFixed(1) + ' mm from the break line', c.name !== 'C4' && c.screw <= 10 && c.name + ' is ' + c.screw.toFixed(1) + ' mm from the screw', c.name === 'C4' && Math.min(c.line, c.screw) < 5 && 'C4 is in a red area']).filter(Boolean);
+    const good = layout(); good.next(); good.next(); assert(/more than 10 mm away from the break line and from the head of the screw, and at least 5 mm from every edge/.test(good.say.innerHTML), '10-12: the last step names other distances');
+    assert.deepEqual(faults(good.pic.innerHTML), [], '10-12: the better layout breaks its own rule');
+    // The places of the first version, and two more that are planted.
+    for (const [from, to, want] of [["cap(172, 141, 'C3'", "cap(172, 162, 'C3'", 'C3 is 2.5 mm from an edge'], ["cap(200, 65, 'C1'", "cap(200, 62, 'C1'", 'C1 is 4.7 mm from an edge'], ["cap(200, 100, 'C2'", "cap(205, 100, 'C2'", 'C2 is 9.8 mm from the break line'], ["cap(172, 141, 'C3'", "cap(160, 141, 'C3'", 'C3 is 9.2 mm from the screw']]) {
+        const bad = layout(s => { assert(s.includes(from), from); return s.replace(from, to); }); bad.next(); bad.next(); assert.deepEqual(faults(bad.pic.innerHTML), [want], '10-12: the check misses ' + to);
+    }
+    // In the first layout, exactly C1, C2 and C3 lie in a red area. A tap frames a part, a second tap takes the frame away, and the second step says what was found.
+    const first = spaces(layout().pic.innerHTML).filter(c => c.line < 5 || c.screw < 5).map(c => c.name); assert.deepEqual(first, ['C1', 'C2', 'C3']);
+    for (let bits = 0; bits < 16; bits++) {
+        const lab = layout(), set = ['C1', 'C2', 'C3', 'C4'].filter((_, i) => bits >> i & 1), framed = () => [...lab.pic.innerHTML.matchAll(/data-mark="chosen-(C\d)"/g)].map(m => m[1]).sort();
+        assert.equal((lab.pic.innerHTML.match(/<g role="button" tabindex="0" data-cap=/g) || []).length, 4); set.slice().reverse().forEach(lab.tap); assert.deepEqual(framed(), set);
+        for (const name of set) assert(new RegExp('data-cap="' + name + '" aria-pressed="true"').test(lab.pic.innerHTML)); assert(!set.length || /You chose /.test(lab.say.innerHTML));
+        lab.next(); assert.deepEqual(framed(), set, '10-12: the frames of the second step'); assert(!/data-cap=/.test(lab.pic.innerHTML), '10-12: a part can be tapped after the answer');
+        const said = lab.say.innerHTML, list = word => ((new RegExp('You ' + word + ' ([^.]*)\\.').exec(said) || [, ''])[1].match(/C\d/g) || []);
+        if (!set.length) assert(!/You found|You missed/.test(said));
+        else if (first.every(n => set.includes(n))) assert(/You found all three\. /.test(said) && !/You missed/.test(said));
+        else { assert.deepEqual(list('found'), first.filter(n => set.includes(n))); assert.deepEqual(list('missed'), first.filter(n => !set.includes(n))); }
+        assert.equal(/C4 can stay where it is/.test(said), set.includes('C4')); lab.back(); set.forEach(lab.tap); assert.deepEqual(framed(), []);
+    }
+}
+// 19-4. A signal feeds a supply line that is off. The voltage is found by halving the interval until the current through D1 and Rs equals the current through RL.
+{
+    const page = render('lessons/module-19/lesson-04.html'), at = id => page.document.getElementById('back-feed-' + id), seen = new Set();
+    const RS = [100, 220, 470, 1e3, 2.2e3, 4.7e3, 1e4, 2.2e4, 4.7e4, 1e5], RL = [1e3, 2.2e3, 4.7e3, 1e4, 2.2e4, 4.7e4, 1e5], name = r => r < 1e3 ? r + ' Ω' : r / 1e3 + ' kΩ';
+    RS.forEach((rs, i) => RL.forEach((rl, k) => {
+        change(page, 'back-feed-rs', i); change(page, 'back-feed-rl', k);
+        let low = 0, high = 3.3; for (let n = 0; n < 60; n++) { const v = (low + high) / 2; if ((3.3 - 0.7 - v) / rs > v / rl) low = v; else high = v; }
+        const m = /^Current: ([\d.]+) mA · Supply line: ([\d.]+) V · (.*)$/.exec(at('result').textContent), what = name(rs) + ' and ' + name(rl); assert(m, '19-4 result: ' + at('result').textContent);
+        close(+m[2], low, 0.0051, '19-4 supply line with ' + what); close(+m[1], 1000 * low / rl, 0.0051 * 1000 * low / rl, '19-4 current with ' + what);
+        const state = low < 1.35 ? 'held in reset' : low < 1.8 ? 'gets no reset' : 'can run'; assert(m[3].includes(state), '19-4 with ' + what + ': ' + m[3]); seen.add(state);
+        assert.equal(m[3].includes('more than its 2 mA'), low / rl > 0.002, '19-4 limit of D1 with ' + what);
+        const bar = /<rect\b[^>]*data-mark="rail"[^>]*>/.exec(at('rail').innerHTML)[0], ticks = [...at('rail').innerHTML.matchAll(/<text\b[^>]*\bx="([\d.]+)"[^>]*>([0-3])(?: V)?<\/text>/g)].map(t => [+t[1], +t[2]]);
+        assert.equal(ticks.length, 4, '19-4: numbers of the scale'); const unit = (ticks[3][0] - ticks[0][0]) / 3;
+        close(+/\bx="([\d.]+)"/.exec(bar)[1], ticks[0][0], 0.01, '19-4: the bar starts at 0 V'); close(+/\bwidth="([\d.]+)"/.exec(bar)[1] / unit, low, 0.005, '19-4: bar with ' + what);
+        const drawn = at('circuit').innerHTML, words = [...drawn.matchAll(/<text\b[^>]*>([^<]*)<\/text>/g)].map(t => t[1]);
+        for (const t of [name(rs), name(rl), 'Supply line: ' + m[2] + ' V', m[1] + ' mA']) assert(words.includes(t), '19-4: the circuit does not show ' + t + ' with ' + what);
+        assert(drawn.includes('Rs = ' + name(rs) + '.') && drawn.includes('RL = ' + name(rl) + ' ') && drawn.includes('gets ' + m[2] + ' V'), '19-4: the title of the circuit with ' + what);
+    }));
+    assert.equal(seen.size, 3, '19-4: the sliders do not reach all three states');
+}
 console.log('PASS - loop compensation, CMRR, bias current, knee frequency, SRF, jitter, LM358 figures and corrected sources.');

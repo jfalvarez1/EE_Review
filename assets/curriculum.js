@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 35 Modules, 552 Lessons, in teaching order, except module 33, which comes first.
+ * 35 Modules, 553 Lessons, in teaching order, except module 33, which comes first.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -3516,6 +3516,12 @@ const CURRICULUM = {
                     title: 'How does an E travel through two wires?',
                     description: 'Turn a byte into swaps on D+ and D−, and follow a whole USB message bit by bit',
                     topics: ['USB data wires D+ and D−', 'A swap for every 0', 'Bit stuffing', 'Start pattern, check bits and end', 'Question, answer and ACK']
+                },
+                {
+                    id: 9,
+                    title: 'Why can a cable with the right plug still be slow?',
+                    description: 'Plug in three USB cables that look the same, see which wires they have, and use one timed copy to test a cable of your own',
+                    topics: ['Wires of a USB cable', 'D+ and D− and the fast pairs', 'Charge only cables', 'Shortest time of a copy', 'Rate and length of a cable']
                 }
             ]
         },

@@ -128,14 +128,18 @@ assert(faultHost.innerHTML.includes('Solved with no readings'));
         const nodes = {}, node = s => nodes[s] ??= Object.assign(made(), { parentNode: made() }), causes = options.causes.map(made);
         const page = { classList: { toggle() {} }, querySelector: s => /:checked/.test(s) ? node.picked : s === '.ff-badge' ? badge : node(s), querySelectorAll: s => s === '.ff-cause' ? causes : [] };
         const w = new FaultFindWidget(page, { ...options, ...change });
-        return { w, html: () => page.innerHTML, taken: () => node('.ff-readings').children.map(x => x.innerHTML.match(/ff-reading-val">([^<]*)/)[1]), tried: i => node('.ff-cause input[value="' + i + '"]').disabled === true, verdict: () => node('.ff-verdict').innerHTML,
+        return { w, html: () => page.innerHTML, taken: () => (change.probes || options.probes).filter((p, i) => node('.ff-probe[data-probe="' + i + '"]').classes.has('ff-taken')).map(p => p.reading), said: () => node('.ff-said').innerHTML, tried: i => node('.ff-cause input[value="' + i + '"]').disabled === true, verdict: () => node('.ff-verdict').innerHTML,
             pick(i) { node.picked = { value: String(i) }; w.commit(); } };
     };
     const first = visit();
     first.w.takeReading(2); first.w.takeReading(0); first.w.takeReading(2); first.pick(2);
-    assert.deepEqual(first.taken(), ['3 V', '1 V']);
+    assert.deepEqual(first.taken(), ['1 V', '3 V']);
+    // Each button holds its own reading. A new one is said aloud, and the ones of an earlier visit are not.
+    assert.deepEqual([...first.html().matchAll(/data-probe="(\d)"><span class="ff-probe-what">([^<]*)<\/span><span class="ff-reading"><span class="ff-reading-val">([^<]*)</g)].map(m => m.slice(1)), [['0', 'A', '1 V'], ['1', 'B', '2 V'], ['2', 'C', '3 V']], 'a button without its reading');
+    assert.equal(first.said(), 'A: 1 V. ');
     const second = visit();
-    assert.deepEqual(second.taken(), ['3 V', '1 V'], 'the readings are gone after a reload');
+    assert.deepEqual(second.taken(), ['1 V', '3 V'], 'the readings are gone after a reload');
+    assert.equal(second.said(), '', 'an old reading is said aloud after a reload');
     assert.deepEqual([0, 1, 2].map(second.tried), [false, false, true], 'the wrong try is gone after a reload');
     assert.equal(second.verdict(), '', 'a wrong try must not show the answer after a reload');
     // The lesson may put its test points and causes in another order later.

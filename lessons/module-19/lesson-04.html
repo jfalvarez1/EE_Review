@@ -129,6 +129,140 @@
     </div>
 
     <div class="card">
+        <h3>A signal can feed a chip that is off</h3>
+        <p>To save energy, many products switch off the supply of a chip that they do not need at the moment. The other chips stay on, and one of them may still hold a line to this chip high. Then a current flows from the line through D1, the upper clamp diode, into the supply line that should be at 0&nbsp;V. This is called <strong>back-powering</strong>.</p>
+        <p>In the drawing, the signal has 3.3&nbsp;V. Rs is the resistor in its line, and RL stands for everything connected to the switched-off supply line, above all the chip itself. Assume that D1 takes 0.7&nbsp;V. The marks at 1.35&nbsp;V and 1.8&nbsp;V belong to the <a href="https://www.ti.com/lit/ds/symlink/msp430g2553.pdf" target="_blank" rel="noopener noreferrer">TI MSP430G2553</a>. Its reset circuit typically acts when the supply falls below 1.35&nbsp;V (2013, p.&nbsp;27), and programs may run at 1.8&nbsp;V and above (p.&nbsp;21).</p>
+        <section class="response-lab" data-clear-navigation aria-label="Change the resistor in the signal line and the load and see which voltage the switched-off supply line gets">
+            <div class="lab-header">Calculated example · Supply line that is off<button type="button" id="back-feed-reset">Reset</button></div>
+            <div class="ga-panels" style="--ga-min:300px;--ga-cols:2">
+                <figure class="ga-panel">
+                    <div id="back-feed-circuit"></div>
+                    <figcaption><strong>Path of the current</strong>The arrows show how the signal feeds the supply line through D1. RL stands for the chip and everything else on this line. No regulator delivers anything here.</figcaption>
+                </figure>
+                <figure class="ga-panel">
+                    <div id="back-feed-rail"></div>
+                    <figcaption><strong>Voltage of the supply line</strong>In the green range the chip is held in reset, and in the red range it can run. In the yellow range it gets no reset, and the data sheet does not promise that it works.</figcaption>
+                </figure>
+            </div>
+            <div class="controls lab-sliders">
+                <div><label for="back-feed-rs">Line resistor Rs</label><output class="range-value" id="back-feed-rs-val" for="back-feed-rs">1&nbsp;kΩ</output>
+                    <input type="range" id="back-feed-rs" min="0" max="9" step="1" value="3"></div>
+                <div><label for="back-feed-rl">Load RL</label><output class="range-value" id="back-feed-rl-val" for="back-feed-rl">10&nbsp;kΩ</output>
+                    <input type="range" id="back-feed-rl" min="0" max="6" step="1" value="3"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="back-feed-result">Current: 0.236 mA · Supply line: 2.36 V · The chip can run although it is switched off.</p>
+            <p>Leave RL at 10&nbsp;kΩ. What is the smallest Rs on the slider that holds the chip in reset? Then assume that the chip goes to sleep and takes much less current, so set RL to 100&nbsp;kΩ. Is this Rs still large enough?</p>
+            <details><summary>Check your prediction</summary><p>With 10&nbsp;kΩ in the signal line, 2.6&nbsp;V × 10 / 20 = 1.3&nbsp;V are left, and the chip is held in reset. With RL at 100&nbsp;kΩ, the same Rs gives 2.6&nbsp;V × 100 / 110 = 2.36&nbsp;V, and the chip can run again. So a resistor alone is not a safe solution.</p></details>
+        </section>
+        <p>For the first setting, the calculation goes like this:</p>
+        <ul>
+            <li>D1 takes 0.7&nbsp;V, so 3.3&nbsp;V − 0.7&nbsp;V = 2.6&nbsp;V are left for the two resistors.</li>
+            <li>The current is 2.6&nbsp;V / 11&nbsp;kΩ = 0.236&nbsp;mA.</li>
+            <li>The supply line gets 0.236&nbsp;mA × 10&nbsp;kΩ = 2.36&nbsp;V.</li>
+        </ul>
+        <p>A load of 10&nbsp;kΩ is realistic. The MSP430G2553 typically takes 230&nbsp;µA at 2.2&nbsp;V and 1&nbsp;MHz (p.&nbsp;22), as much as a resistor of 9.6&nbsp;kΩ.</p>
+        <p>But a chip does not always take the same current, so RL is a simplification. When this one stops its processor and keeps its clock running, it takes only about 56&nbsp;µA (p.&nbsp;23). With Rs = 10&nbsp;kΩ, the supply line then rises to 2.6&nbsp;V − 10&nbsp;kΩ × 56&nbsp;µA = 2.04&nbsp;V. This is enough to start a program, but the running processor takes more current and pulls the line down again.</p>
+
+        <h4>What goes wrong</h4>
+        <ul>
+            <li>The chip runs from its signal pin. It wastes energy and can drive its own outputs at the wrong time.</li>
+            <li>Switching the supply off and on may not restart the program, because the voltage does not fall far enough for a reset.</li>
+            <li>D1 can get too much current. The MSP430G2553 allows 2&nbsp;mA through such a diode (p.&nbsp;21). Set both sliders to the left to see more.</li>
+            <li>A signal of 5&nbsp;V would lift the same supply line to 4.3&nbsp;V × 10 / 11 = 3.91&nbsp;V. This chip is specified only up to 3.6&nbsp;V.</li>
+            <li>The supply line is also the output of a voltage regulator. When this output is higher than the input, many linear regulators conduct backward through a diode inside, and that can damage them (<a href="https://www.ti.com/lit/pdf/sszt658" target="_blank" rel="noopener noreferrer">TI SSZT658, 2018</a>, p.&nbsp;1).</li>
+        </ul>
+
+        <h4>How to prevent it</h4>
+        <ul>
+            <li>Let the firmware set every line to this chip to 0&nbsp;V before it switches the supply off. Do not forget lines that rest high, such as the line of a UART.</li>
+            <li>Connect pull-up resistors to the supply that is switched off. A pull-up to a supply that stays on feeds the chip just as Rs does here.</li>
+            <li>If a line has to stay active, put a buffer with a specified <strong>Ioff</strong> in this line, and power the buffer from the switched-off supply too. Ioff is the current that still flows into a pin when the chip has no supply. For the <a href="https://www.ti.com/lit/ds/symlink/sn74lvc1g125.pdf" target="_blank" rel="noopener noreferrer">TI SN74LVC1G125</a> it is at most 10&nbsp;µA (2026, p.&nbsp;6). Inside such chips, extra diodes block the way to the supply (<a href="https://www.ti.com/lit/an/scea026/scea026.pdf" target="_blank" rel="noopener noreferrer">TI SCEA026, 2002</a>, pp.&nbsp;5 and 6).</li>
+        </ul>
+        <p>Many chips have a diode like D1, but not all of them. On the Raspberry Pi Pico 2, a small board with a microcontroller, GPIO26 to GPIO29 have one, and GPIO0 to GPIO25 do not (<a href="https://datasheets.raspberrypi.com/pico/pico-2-datasheet.pdf" target="_blank" rel="noopener noreferrer">data sheet of 2026</a>, p.&nbsp;14). Look in the data sheet for the highest voltage at a pin. &ldquo;VCC + 0.3&nbsp;V&rdquo; is a sign that there is a diode to the supply. A chip without supply then allows only 0.3&nbsp;V at this pin.</p>
+        <script>
+            (function () {
+                if (!window.ComponentModels || !window.GridArt) return;
+                const {INK:c,svg,text,rect,line} = GridArt, get = id => document.getElementById('back-feed-' + id);
+                const RS = [100, 220, 470, 1000, 2200, 4700, 10000, 22000, 47000, 100000], RL = [1000, 2200, 4700, 10000, 22000, 47000, 100000];
+                const ohm = r => r < 1000 ? r + ' Ω' : r / 1000 + ' kΩ', SIGNAL = 3.3, DROP = 0.7, RESET = 1.35, RUN = 1.8, X = v => 24 + 82 * v;
+                // Drawn once with the values of the start. The sliders change only the four numbers in it.
+                const PICTURE = ComponentModels.diagram({
+                    width: 320, height: 238, title: 'The signal of 3.3 V reaches the pin through Rs = 1 kΩ. D1 leads from the pin to the supply line, which is off. The load RL = 10 kΩ leads from the supply line to ground. The supply line gets 2.36 V',
+                    parts: [
+                        { key: 'port', x: 27, y: 176, rotate: 180, label: '3.3 V', labelDy: 8, labelPos: 'top' },
+                        { key: 'resistor', x: 82, y: 176, label: 'Rs', value: '1 kΩ', labelPos: 'top' },
+                        { key: 'diode', x: 160, y: 100, rotate: 270, label: 'D1', value: 'in the chip', labelDx: -4, labelPos: 'left' },
+                        { key: 'resistor', x: 252, y: 100, rotate: 90, label: 'RL', value: '10 kΩ', labelPos: 'right' },
+                        { key: 'ground', x: 252, y: 186 }
+                    ],
+                    wires: [[[42,176],[57,176]], [[107,176],[160,176],[160,125]], [[160,75],[160,42],[252,42],[252,75]], [[252,125],[252,176]]],
+                    arrows: [{ x: 134, y: 176, dir: 'E' }, { x: 160, y: 60, dir: 'N' }, { x: 252, y: 60, dir: 'S' }],
+                    texts: [{ x: 206, y: 28, text: 'Supply line: 2.36 V', size: 14 }, { x: 134, y: 204, text: '0.236 mA', size: 14 }]
+                });
+                function draw() {
+                    const rs = RS[Number(get('rs').value)], rl = RL[Number(get('rl').value)], amps = (SIGNAL - DROP) / (rs + rl), volts = amps * rl;
+                    const mA = (amps * 1000).toPrecision(3), V = volts.toFixed(2);
+                    const now = { '1 kΩ': ohm(rs), '10 kΩ': ohm(rl), '2.36 V': V + ' V', '0.236 mA': mA + ' mA' };
+                    get('circuit').innerHTML = PICTURE.replace(/10 kΩ|1 kΩ|2\.36 V|0\.236 mA/g, old => now[old]);
+                    const color = volts < RESET ? c.ok : volts < RUN ? c.warn : c.hot;
+                    get('rail').innerHTML = svg(320, 150, 'The supply line has ' + V + ' V on a scale from 0 to 3.3 V. Below 1.35 V the chip is held in reset, and from 1.8 V on it can run',
+                        text(24, 20, V + ' V', {"size":16,"anchor":"start","color":color}),
+                        rect(X(0), 30, X(SIGNAL) - X(0), 26, {"color":c.soft,"r":0,"width":1.4}),
+                        rect(X(0), 30, X(volts) - X(0), 26, {"fill":color,"color":color,"r":0,"width":1,"mark":"rail"}),
+                        [0, 1, 2, 3].map(v => [line(X(v), 56, X(v), 62, {"color":c.soft,"width":1.4}), text(X(v), 78, v ? v : '0 V', {"size":14})]),
+                        [[RESET, 'Reset below 1.35 V', 'end', -6], [RUN, 'Can run from 1.8 V', 'start', 6]].map(([v, words, anchor, dx], i) => [line(X(v), 24, X(v), i ? 100 : 128, {"color":c.text,"width":1.6,"dash":"5 4"}), text(X(v) + dx, i ? 104 : 126, words, {"size":14,"anchor":anchor})]));
+                    for (const [id, r] of [['rs', rs], ['rl', rl]]) { get(id + '-val').textContent = ohm(r); get(id).setAttribute('aria-valuetext', ohm(r)); }
+                    get('result').textContent = 'Current: ' + mA + ' mA · Supply line: ' + V + ' V · ' + (volts < RESET ? 'The chip is held in reset.' : volts < RUN ? 'The chip gets no reset, and the data sheet does not promise that it works.' : 'The chip can run although it is switched off.') + (amps > 0.002 ? ' D1 carries more than its 2 mA.' : '');
+                }
+                for (const id of ['rs', 'rl']) get(id).addEventListener('input', draw);
+                get('reset').addEventListener('click', () => { for (const id of ['rs', 'rl']) get(id).value = get(id).defaultValue; draw(); });
+                draw();
+            })();
+        </script>
+    </div>
+
+    <div class="card">
+        <h3>Read the errata before you draw the schematic</h3>
+        <p>Chips are sold with known errors. The maker lists them in the <strong>errata</strong>, a separate document or a chapter of the data sheet. Each entry says what goes wrong, which versions of the chip are affected and how to work around it. Such a version is called a <strong>stepping</strong> or a revision. Read the list before you draw the schematic, because a workaround can need a part on your board.</p>
+        <p>The RP2350 microcontroller is an example. Its erratum 9 is about the pins of one group, called Bank 0. In version A2, such a pin leaks too much current while its input is switched on and its voltage lies between low and high. A weak pull-down resistor then cannot bring the pin to 0&nbsp;V. Version A3 and later versions no longer have this error, and mass production moved to A4 in July 2025 (<a href="https://pip.raspberrypi.com/categories/1263-pcn/documents/RP-008771-CC/RP235x-A4-stepping-PCN.pdf" target="_blank" rel="noopener noreferrer">Raspberry Pi, product change notice 28</a>, pp.&nbsp;2 to 4, and the <a href="https://www.raspberrypi.com/news/rp2350-a4-rp2354-and-a-new-hacking-challenge/" target="_blank" rel="noopener noreferrer">announcement of A4</a>).</p>
+        <div class="ga-panels" style="--ga-min:325px;--ga-cols:1">
+            <figure class="ga-panel">
+                <div id="errata-leak"></div>
+                <figcaption><strong>The button is open</strong>R1 should bring the pin to 0&nbsp;V. The leakage current comes out of the chip and pushes the voltage of the pin up.</figcaption>
+            </figure>
+        </div>
+        <p>How large may R1 be? Assume for this exercise that the pin leaks up to 120&nbsp;µA and that the chip reads a 0 only below 0.8&nbsp;V. For a real chip, take both values from its data sheet.</p>
+        <details><summary>Check your answer</summary><p>At 0.8&nbsp;V, R1 has to carry all of the 120&nbsp;µA. So it may have at most 0.8&nbsp;V / 120&nbsp;µA = 6.7&nbsp;kΩ, and 6.2&nbsp;kΩ is a standard value below that. A resistor of 100&nbsp;kΩ carries only 8&nbsp;µA at 0.8&nbsp;V. The other 112&nbsp;µA push the voltage up, and the pin never reads a 0. The small resistor costs current. While the button is pressed, 3.3&nbsp;V / 6.2&nbsp;kΩ = 0.53&nbsp;mA flows through it.</p><p>For version A2, the maker asks for 8.2&nbsp;kΩ or less (<a href="https://datasheets.raspberrypi.com/rp2350/rp2350-datasheet.pdf" target="_blank" rel="noopener noreferrer">data sheet of November 2026</a>, p.&nbsp;1358). The exercise gives a smaller value, because it assumes that the full leakage flows even at 0.8&nbsp;V.</p></details>
+        <script>
+            (function () {
+                if (!window.ComponentModels) return;
+                document.getElementById('errata-leak').innerHTML = ComponentModels.diagram({
+                    width: 305, height: 235, title: 'A button to 3.3 V and a pull-down resistor R1 at the input of a chip. The leakage current flows from the chip through R1 to ground',
+                    parts: [
+                        { key: 'vcc', x: 85, y: 20, label: '3.3 V', labelPos: 'right' },
+                        { key: 'pushbutton', x: 85, y: 65, rotate: 90, label: 'S1', value: 'open', labelPos: 'left' },
+                        { key: 'resistor', x: 85, y: 165, rotate: 90, label: 'R1', labelPos: 'left' },
+                        { key: 'ground', x: 85, y: 215 }
+                    ],
+                    blocks: [{ x: 245, y: 110, w: 90, h: 70, label: 'Chip', sub: 'input on' }],
+                    wires: [[[85,30],[85,40]], [[85,90],[85,140]], [[85,110],[200,110]], [[85,190],[85,205]]],
+                    dots: [[85,110]],
+                    arrows: [{ x: 142, y: 110, dir: 'W' }, { x: 85, y: 127, dir: 'S' }],
+                    texts: [{ x: 143, y: 97, text: 'leakage', size: 12 }]
+                });
+            })();
+        </script>
+
+        <h4>How to work with an errata sheet</h4>
+        <ol>
+            <li>Look for the newest one on the product page of the maker.</li>
+            <li>Find out which stepping you will get. On the RP2350, the end of the part number printed on the package shows it (p.&nbsp;4).</li>
+            <li>Read the entries for every part of the chip that you use. Decide for each one whether it needs nothing, other software or a part on the board.</li>
+            <li>Write the number of the erratum next to this part in the schematic. When a later stepping no longer has the error, somebody can find the part and decide whether it is still needed.</li>
+        </ol>
+    </div>
+
+    <div class="card">
         <h3>Exercises</h3>
         <div id="exercise-container"></div>
     </div>
@@ -137,6 +271,8 @@
         <h3>Interview practice</h3>
         <details><summary>The data sheet lists 40 mA as the absolute maximum for a pin. Can you run an LED at 30 mA from it?</summary><p>I would not. 40 mA is where damage may begin. The output voltage is promised only up to 20 mA, and the pins of a port share a limit. I would let the pin switch a transistor and take the LED current from the supply.</p></details>
         <details><summary>A 3.3 V sensor drives an input of a 5 V microcontroller with VIH = 0.6 × VCC. Does it work?</summary><p>Usually, but with little margin. The input needs 3.0 V and the sensor gives about 3.2 V at a light load. With a low 3.3 V supply or a high 5 V supply the margin is gone. If the microcontroller can run from 3.3 V too, its input needs only 1.98 V and the margin is 1.2 V. If not, I would add a level shifter.</p></details>
+        <details><summary>A sensor board hangs. You switch its supply off and on again, but its microcontroller stays stuck in the same state. With the supply off, you measure 2.4 V on its 3.3 V supply line. What do you suspect, and what do you do?</summary><p>I suspect that a signal line from another board feeds the chip through a protection diode. The supply never falls to the level at which the chip is reset, so the program does not start again. I would unplug the signal lines one by one and watch the supply voltage. It falls when I unplug a line that feeds the chip. There can be more than one. The other board should then set these lines to 0&nbsp;V before the supply goes off. If a line has to stay active, I would add a buffer with a specified Ioff.</p></details>
+        <details><summary>Your board has an extra resistor because of an erratum. The maker now announces a new stepping in which the error is fixed. Do you remove the resistor?</summary><p>Not yet. First I read the whole change notice, because a new stepping can change more than this one error. The notice for the RP2350, for example, also asks for a newer version of the software tools (p.&nbsp;3). Then I test the new stepping on our board. The resistor stays as long as chips of the old stepping can still arrive, if it does no harm with the new ones. I also check whether the firmware has a workaround of its own, and I write down which stepping is on which boards.</p></details>
         <h3>Further study</h3>
         <p><a href="https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-7810-Automotive-Microcontrollers-ATmega328P_Datasheet.pdf" target="_blank" rel="noopener noreferrer">Atmel, ATmega328P data sheet, automotive version (7810D)</a>. Sections 28.1 and 28.2 hold every value of the table. The notes below it give the limits for groups of pins.</p>
         <p><a href="https://www.ti.com/lit/ds/symlink/sn74lvc1g04.pdf" target="_blank" rel="noopener noreferrer">TI, SN74LVC1G04 data sheet (SCES214)</a>. Section 5.5 gives the output voltage at several currents.</p>

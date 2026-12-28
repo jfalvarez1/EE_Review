@@ -520,7 +520,7 @@
         const frame = svg.getBoundingClientRect(), matrix = svg.getScreenCTM();
         if (!frame.height || !matrix || !matrix.a || !matrix.d) return;
         const rect = r=>({x:r.left-frame.left,y:r.top-frame.top,w:r.width,h:r.height});
-        const labels = [], boxes = [];
+        const labels = [], boxes = [], moving = [];
         for (const el of svg.querySelectorAll('text')) {
             let b = rect(el.getBoundingClientRect());
             const m = el.getScreenCTM();
@@ -530,6 +530,14 @@
             const pixels = parseFloat(style.fontSize)*Math.hypot(m.c,m.d);
             if (!(pixels>0)) continue;
             const factor = Math.max(1,(svg.dataset.figureStyle ? 13 : 12)/pixels);
+            // A bit that moves through a picture passes over the names. If they made
+            // room for it, they and the height of the picture would jump for a moment.
+            if (el.closest('[data-moving]')) {
+                const middle = {x:frame.left+b.x+b.w/2,y:frame.top+b.y+b.h/2};
+                if (factor>1) applyLabel(el,middle,middle,factor);
+                moving.push(el);
+                continue;
+            }
             if (b.w*factor > width-6 && !m.b && !m.c && !el.closest('.bv-panel')) {
                 wrapCaption(el,(width-12)/(Math.abs(m.a)*factor));
                 b = rect(el.getBoundingClientRect());
@@ -541,6 +549,7 @@
             labels.push(el);
             boxes.push({x:b.x+(b.w-w)*at,y:b.y+(b.h-h)/2,w,h,rank,original:b,factor});
         }
+        labels.push(...moving);
         const state = {width,labels,authored:svg.getAttribute('viewBox'),ratio:svg.style.aspectRatio};
         measurements.set(svg,state);
         if (!boxes.length) return;
@@ -551,7 +560,7 @@
         const walls = [];
         if (!svg.closest('.bv-panel')) {
             for (const el of svg.querySelectorAll('line,rect,circle,polyline,polygon,path')) {
-                if (el.closest('defs,marker,clipPath')) continue;
+                if (el.closest('defs,marker,clipPath,[data-moving]')) continue;
                 const r = rect(el.getBoundingClientRect());
                 if (r.h<2 || r.w<2 || (r.w<26 && r.h<26)) walls.push(r);
             }
