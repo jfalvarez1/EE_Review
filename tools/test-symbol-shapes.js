@@ -164,6 +164,7 @@ assert.throws(() => older('currentSource', 'horizontal'), /vertical/, 'a sideway
 assert.throws(() => older('led', 'vertical'), /horizontal/, 'an upright LED used to draw a plain diode');
 
 // Transformer: the humps of each winding face the core.
+const swap = (key, test, now) => ops(key).map(o => test(o) ? now(o) : o);
 const humps = steps => steps.filter(o => o[0] === 'arc').map(o => { const p = trace(o); return p[180][0] - p[0][0]; });
 const facing = steps => { const h = humps(steps); return h.length === 8 && h.slice(0, 4).every(d => d > 3) && h.slice(4).every(d => d < -3); };
 assert.ok(facing(ops('transformer')), 'transformer windings curve away from the core');
@@ -179,6 +180,32 @@ const touches = steps => {
 assert.ok(touches(ops('stray_contact')), 'stray_contact');
 assert.deepEqual([...CM.keys()].filter(k => CM.get(k).color), ['stray_contact'], 'only a fault has a color of its own');
 assert.ok(CM.draw('stray_contact', {}).markup.includes(`stroke="${CM.COLORS.fault}"`) && !CM.draw('switch_spst', {}).markup.includes(CM.COLORS.fault), 'the color of a fault');
+// Breaker: the slash means closed. An open one is the same square with nothing in it.
+const slashed = steps => { const b = steps.find(o => o[0] === 'rect'); return steps.some(o => o[0] === 'line' && o[1] !== o[3] && o[2] !== o[4] && o[1] === b[1] && o[3] === b[1] + b[3]); };
+const breaker = (closed, open) => slashed(closed) && !slashed(open) && JSON.stringify(closed.filter(o => o[1] === 0 || o[0] === 'rect')) === JSON.stringify(open);
+assert.ok(breaker(ops('breaker'), CM.get('breaker').openOps), 'breaker, closed and open');
+assert.ok(!breaker(ops('breaker'), ops('breaker')) && !breaker(CM.get('breaker').openOps, ops('breaker')), 'an open breaker with its slash');
+assert.ok((CM.draw('breaker', {}).markup.match(/<line/g) || []).length === 3 && (CM.draw('breaker', { open: true }).markup.match(/<line/g) || []).length === 2, 'open: true has to change the drawing');
+// Transfer switch: the blade starts at the output and ends at one source, the normal one at rest and the other one when it has moved.
+const reaches = steps => {
+    const dots = steps.filter(o => o[0] === 'dot'), at = name => { const p = CM.get('transfer_switch').pins.find(q => q.name === name); return dots.find(d => d[1] === p.x); };
+    const blades = steps.filter(o => o[0] === 'line' && o[1] !== o[3]);
+    return ['normal', 'standby'].filter(name => blades.some(b => near([b[1], b[2]], [at('load')[1], at('load')[2]]) && near([b[3], b[4]], [at(name)[1], at(name)[2]])));
+};
+assert.deepEqual(reaches(ops('transfer_switch')), ['normal'], 'transfer switch at rest');
+assert.deepEqual(reaches(CM.get('transfer_switch').pressedOps), ['standby'], 'transfer switch on its second source');
+assert.deepEqual(loose('transfer_switch', CM.get('transfer_switch').pressedOps), [], 'transfer switch on its second source');
+// Delta-wye transformer: a closed triangle inside the circle of the high side, and three arms of one length, a third of a turn apart, inside the other.
+const windings = steps => {
+    const [high, low] = steps.filter(o => o[0] === 'circle').sort((a, b) => a[2] - b[2]), inside = (p, c) => Math.hypot(p[0] - c[1], p[1] - c[2]) < c[3];
+    const delta = steps.find(o => o[0] === 'poly' && o[2]?.close !== false), hub = [0, 12.5], arms = steps.filter(o => o[0] === 'line' && near([o[1], o[2]], hub, 0.1)).map(o => [o[3] - o[1], o[4] - o[2]]);
+    const turns = arms.map(([x, y]) => Math.atan2(y, x)).sort((a, b) => a - b), third = 2 * Math.PI / 3;
+    return !!delta && delta[1].length === 3 && delta[1].every(p => inside(p, high)) && arms.length === 3 && arms.every(([x, y]) => inside([hub[0] + x, hub[1] + y], low) && Math.abs(Math.hypot(x, y) - 6) < 0.1)
+        && Math.abs(turns[1] - turns[0] - third) < 0.05 && Math.abs(turns[2] - turns[1] - third) < 0.05;
+};
+assert.ok(windings(ops('xfmr_dy')), 'xfmr_dy');
+assert.ok(!windings(ops('xfmr_2w')) && !windings(ops('xfmr_dy').filter(o => o[0] !== 'poly')) && !windings(swap('xfmr_dy', o => o[0] === 'poly', o => ['poly', o[1].map(([x, y]) => [x, -y])])), 'a transformer without its delta, or with both marks in one circle');
+assert.ok(CM.draw('panelboard', { name: 'EM' }).markup.includes('>EM<') && !CM.draw('panelboard', { name: 'EM' }).markup.includes('>LP<'), 'a panelboard shows its own name');
 // Triac: two triangles side by side, facing opposite ways, each with its tip on the other bar.
 const triac = steps => {
     const [a, b] = head(steps), tip = t => t.find(p => t.filter(q => q[0] === p[0]).length === 1), base = t => t.find(p => t.filter(q => q[0] === p[0]).length === 2);
@@ -215,7 +242,6 @@ for (const key of ['led', 'photodiode', 'phototransistor']) {
 }
 
 // Each old drawing has to be refused.
-const swap = (key, test, now) => ops(key).map(o => test(o) ? now(o) : o);
 assert.deepEqual(arrowFaults([[2, 9], [12, 14], [12, 4]], END, BAR), ['the arrow is off its line'], 'the floating PNP arrow');
 assert.ok(arrowFaults([[102, 86], [102, 92], [108, 91]], [120, 80], [100, 92]).length, 'the older PNP arrow');
 assert.ok(arrowFaults([[16, 17], [6, 12], [6, 22]], BAR, END).includes('the arrow is off its line'), 'the NPN arrow beside its line');

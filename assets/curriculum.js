@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 36 Modules, 570 Lessons, in teaching order, except module 33, which comes first.
+ * 37 Modules, 574 Lessons, in teaching order, except module 33, which comes first.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -3631,6 +3631,37 @@ const CURRICULUM = {
                     title: 'How does the computer recognize a keyboard?',
                     description: 'Read the bytes in which five devices describe themselves, and find the numbers that choose the driver',
                     topics: ['Device and configuration descriptor', 'Interfaces and class numbers', 'Endpoint descriptors', 'Which driver Windows and Linux take', 'Several jobs in one device']
+                }
+            ]
+        },
+        {
+            id: 37,
+            title: 'Building Power',
+            description: 'Size and check the power system of a building: the load list, the one-line diagram, the study and the settings of the breakers',
+            lessons: [
+                {
+                    id: 1,
+                    title: 'How does a list of loads become a panel and a transformer?',
+                    description: 'Balance the three phases of a panel, find the demand of a small office building and choose its transformer',
+                    topics: ['Panel schedule', 'Phase balance', 'Demand factor', 'Transformer size']
+                },
+                {
+                    id: 2,
+                    title: 'What does a one-line diagram tell you, and what does it leave out?',
+                    description: 'Open the breakers of a building one by one and see which panels go dark',
+                    topics: ['One-line symbols', 'Transfer switch', 'Labels on a one-line', 'Single path']
+                },
+                {
+                    id: 3,
+                    title: 'What is in a power system study, and what can a different transformer do to it?',
+                    description: 'Change the impedance of a transformer and compare the fault current at two boards with their ratings',
+                    topics: ['Percent impedance', 'Fault current', 'Rating of a board', 'Parts of a study']
+                },
+                {
+                    id: 4,
+                    title: 'Why does a new breaker open every time a motor starts?',
+                    description: 'Read two trip curves, choose the settings and see which breaker opens in a fault',
+                    topics: ['Trip curve', 'Instantaneous pickup', 'Selective coordination', 'Table of settings']
                 }
             ]
         },

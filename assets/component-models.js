@@ -2923,6 +2923,11 @@ const ComponentModels = (() => {
             ['line', -12, -12, 12, 12],
             ['line', 0, 12, 0, 25]
         ],
+        openOps: [
+            ['line', 0, -25, 0, -12],
+            ['rect', -12, -12, 24, 24],
+            ['line', 0, 12, 0, 25]
+        ],
         params: [
             { key: 'V', label: 'Rated voltage', unit: 'kV', typ: '145' },
             { key: 'I', label: 'Continuous current', unit: 'A', typ: '2000' },
@@ -3203,6 +3208,119 @@ const ComponentModels = (() => {
         }
     });
 
+    // The same two circles with the winding marks inside: a triangle for delta, three arms for wye.
+    define({
+        key: 'xfmr_dy',
+        name: 'Power Transformer, delta-wye (one-line)',
+        category: 'Power Systems',
+        refdes: 'T',
+        aliases: ['delta-wye transformer', 'service transformer'],
+        pins: [
+            { name: 'hv', x: 0, y: -35, dir: 'N' },
+            { name: 'lv', x: 0, y: 35, dir: 'S' }
+        ],
+        body: { x: -16, y: -22, w: 32, h: 44 },
+        ops: [
+            ['line', 0, -35, 0, -22],
+            ['circle', 0, -10, 12],
+            ['circle', 0, 10, 12],
+            ['line', 0, 22, 0, 35],
+            ['poly', [[0, -19], [-5.5, -9.5], [5.5, -9.5]]],
+            ['line', 0, 12.5, 0, 18.5],
+            ['line', 0, 12.5, -5.2, 9.5],
+            ['line', 0, 12.5, 5.2, 9.5]
+        ],
+        study: {
+            what: 'Two overlapping circles are a transformer. The triangle means that its three windings are joined in a ring (delta). The three arms mean that they meet in one point (wye).',
+            remember: ['The neutral comes from the middle point of the wye.'],
+            gotchas: ['The marks say how the windings are connected. The voltages and the percent impedance have to stand beside the symbol.']
+        }
+    });
+
+    define({
+        key: 'utility',
+        name: 'Utility Supply',
+        category: 'Power Systems',
+        refdes: 'U',
+        aliases: ['grid', 'service'],
+        pins: [
+            { name: 'supply', x: 0, y: 25, dir: 'S' }
+        ],
+        body: { x: -15, y: -15, w: 30, h: 30 },
+        ops: [
+            ['rect', -15, -15, 30, 30],
+            ['line', -5, -15, -5, 15],
+            ['line', 5, -15, 5, 15],
+            ['line', -15, -5, 15, -5],
+            ['line', -15, 5, 15, 5],
+            ['line', 0, 15, 0, 25]
+        ],
+        study: {
+            what: 'The network of the utility, up to the point where the building begins.',
+            remember: ['Its fault current belongs on the drawing.'],
+            gotchas: ['It is not an ideal source. Its impedance limits the fault current, even if a study leaves that out.']
+        }
+    });
+
+    define({
+        key: 'transfer_switch',
+        name: 'Transfer Switch',
+        category: 'Power Systems',
+        refdes: 'ATS',
+        aliases: ['ats', 'automatic transfer switch'],
+        pins: [
+            { name: 'normal', x: -20, y: -25, dir: 'N' },
+            { name: 'standby', x: 20, y: -25, dir: 'N' },
+            { name: 'load', x: 0, y: 25, dir: 'S' }
+        ],
+        body: { x: -23, y: -15, w: 46, h: 30 },
+        ops: [
+            ['line', -20, -25, -20, -12],
+            ['dot', -20, -12],
+            ['line', 20, -25, 20, -12],
+            ['dot', 20, -12],
+            ['line', 0, 25, 0, 12],
+            ['dot', 0, 12],
+            ['line', 0, 12, -20, -12]
+        ],
+        pressedOps: [
+            ['line', -20, -25, -20, -12],
+            ['dot', -20, -12],
+            ['line', 20, -25, 20, -12],
+            ['dot', 20, -12],
+            ['line', 0, 25, 0, 12],
+            ['dot', 0, 12],
+            ['line', 0, 12, 20, -12]
+        ],
+        study: {
+            what: 'Connects one output to one of two sources. The usual kind opens one contact before it closes the other.',
+            remember: ['It protects the load only against the loss of a source. Everything after the switch is a single path.'],
+            gotchas: ['A generator must not feed back into the utility through it. A special kind joins both sources for a moment. It needs matched sources and the permission of the utility.']
+        }
+    });
+
+    define({
+        key: 'panelboard',
+        name: 'Panelboard',
+        category: 'Power Systems',
+        refdes: 'LP',
+        aliases: ['panel', 'distribution board'],
+        pins: [
+            { name: 'feed', x: 0, y: -20, dir: 'N' }
+        ],
+        body: { x: -28, y: -20, w: 56, h: 40 },
+        ops: [
+            ['rect', -28, -20, 56, 40],
+            ['text', 0, -3, '$name', { size: 14, weight: 'bold' }]
+        ],
+        opDefaults: { name: 'LP' },
+        study: {
+            what: 'A box with many small breakers. Each one feeds a circuit or another panel.',
+            remember: ['The letters are its name. The same name has to stand on the real panel.'],
+            gotchas: ['The box shows none of its breakers. They stand in the panel schedule.']
+        }
+    });
+
     // ===== PUBLIC API =====
 
     const KEYS = Object.keys(MODELS);
@@ -3321,8 +3439,9 @@ const ComponentModels = (() => {
         // device number, and drawing 51 on a distance element states the wrong
         // function. Any text op written as '$name' takes its value from the
         // placement's `name` option, falling back to the model's default.
-        // pressed: true draws a push button while somebody holds it down, and a switch while it is closed.
-        for (const op of (o.pressed && model.pressedOps) || model.ops) {
+        // pressed: true draws a push button while somebody holds it down, a switch while it is closed, and a transfer
+        // switch on its second source. open: true draws a breaker that is open. Its normal symbol is a closed one.
+        for (const op of (o.pressed && model.pressedOps) || (o.open && model.openOps) || model.ops) {
             let drawOp = op;
             if (op[0] === 'text' && typeof op[3] === 'string' && op[3].charAt(0) === '$') {
                 const field = op[3].slice(1);

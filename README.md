@@ -10,7 +10,7 @@ There is nothing to install and no account to make. It works on a phone too.
 
 ## What is in it
 
-36 modules and 570 lessons. The lessons use drawn circuits and examples worked through with numbers. Many add a calculator, practice questions or a lab.
+37 modules and 574 lessons. The lessons use drawn circuits and examples worked through with numbers. Many add a calculator, practice questions or a lab.
 
 | Subject | Modules |
 | --- | --- |
@@ -22,7 +22,7 @@ There is nothing to install and no account to make. It works on a phone too.
 | The hardware behind screens, PCs and games | 35, 36 |
 | RF, EMC, circuit boards, signal and power integrity | 21, 22, 29, 30 |
 | Troubleshooting and complete designs | 23 to 26 |
-| Power systems and the grid | 27 |
+| Power systems, the grid and power in buildings | 27, 37 |
 | Engineering mathematics | 31 |
 
 It also has:

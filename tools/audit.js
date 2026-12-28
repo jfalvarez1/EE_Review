@@ -72,6 +72,7 @@ const GATING = [
     ['test-grid-figures.js', 'labels in the grid drawings lie inside the picture, apart, clear of lines and readable on a phone, at every control setting'],
     ['test-part-pictures.js', 'photos with numbered parts: markers, texts, walk and quiz, a record with a checksum for every picture, and the credit on the page'],
     ['test-plant-lessons.js', 'lessons 32-35, 32-36 and 3-18: the Stop button in every state against the drawn circuit, the five signals with every row of readings and every answer against a second model, the fault bands at every current, the case, the 34 incidents that stay hidden until the reader guesses, the two contactors through every short series of presses, the linked contact, the valve that the reader moves by hand, its loop at every setting, the three loops with their tests, and the numbers of the practice questions'],
+    ['test-building-lessons.js', 'lessons 37-1 to 37-4: the panel after every swap, the one-line diagram in every state of its breakers, the fault current at each step of the slider, both trip curves read back from the chart, and the numbers of the practice questions'],
     ['test-grid-terms.js', 'every abbreviation in the grid lessons is spelled out where it is first used, or earlier'],
     ['test-opening-figures.js', 'the first lesson opens with the ideal op-amp, and its circuits have the right nets, signs and impedances'],
     ['test-astra-module-00.js', 'FE topic ranges, worked answers and study links to the live curriculum'],
