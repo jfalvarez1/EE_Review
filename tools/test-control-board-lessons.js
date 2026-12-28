@@ -4,9 +4,10 @@
 //    steps through the system or searches for the answer, so one wrong formula cannot confirm itself.
 // 2. The charts keep one scale and one starting trace at every setting.
 // 3. The step-by-step pictures: the numbers and the bits that they print.
-// Four planted mistakes have to be refused.
+// 4. The AI-made pictures of boards, and those of single parts in assets/figures/parts, which any lesson can use.
+// Planted mistakes have to be refused.
 const fs = require('fs'), vm = require('vm'), assert = require('assert/strict');
-const { createLessonContext, extractScripts } = require('./validate-schematics');
+const { applyControlDefaults, createLessonContext, extractScripts } = require('./validate-schematics');
 
 // One exact step of dx/dt = Ax + b, from the power series of the matrix exponential.
 function stepper(A, b, dt) {
@@ -136,20 +137,41 @@ shown['scan-open'].forEach((s, i) => {
 // The four panes of the stencil drawing: 1.9 mm in a pad of 4.6 mm.
 assert(shown['qfn-three'][2].text.includes((100 * 4 * 1.9 ** 2 / 4.6 ** 2).toFixed(1) + '%'));
 
-// AI-made pictures: the file is there and small, the page names its parts and says who made it, and the offline build packs it.
-const picture = (html, svg) => {
-    const src = /<image href="([^"]+)"/.exec(svg)[1];
-    assert.match(src, /^assets\/figures\/board\/[a-z0-9-]+\.jpg$/, src + ' is in another folder');
+// Width and height from the header of a JPEG.
+function jpegSize(b) {
+    for (let i = 2; i + 9 < b.length; i += 2 + b.readUInt16BE(i + 2)) if (b[i + 1] >= 0xc0 && b[i + 1] <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(b[i + 1])) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)];
+    throw Error('not a JPEG');
+}
+// AI-made pictures: the file is there and small, it is not stretched, the page names its parts and says who made it, and the offline build packs it.
+const picture = (html, svg, host = Object.keys(shown).find(id => shown[id].some(s => s.svg === svg)), folder = 'board') => {
+    const [, src, wide, high] = /<image href="([^"]+)" width="([\d.]+)" height="([\d.]+)"/.exec(svg);
+    assert(new RegExp('^assets/figures/' + folder + '/[a-z0-9-]+\\.jpg$').test(src), src + ' is in another folder');
     assert(fs.existsSync(src), src + ' is missing');
+    const [w, h] = jpegSize(fs.readFileSync(src));
+    assert(Math.abs(wide / high / (w / h) - 1) < 0.01, src + ' is stretched: ' + w + ' by ' + h + ' pixels in a frame of ' + wide + ' by ' + high);
     assert(fs.statSync(src).size <= 250 * 1024, src + ' is larger than 250 KB');
     assert((svg.match(/<text /g) || []).length >= 2, src + ' names fewer than two parts');
-    const host = Object.keys(shown).find(id => shown[id].some(s => s.svg === svg)), at = html.indexOf('id="' + host + '"');
+    const at = html.indexOf('id="' + host + '"');
     assert.match(html.slice(at, at + 200), /<\/div>\s*<p class="fig-note">AI-made illustration/, src + ' has no note that it is AI-made');
     return src;
 };
 const pictures = Object.entries(shown).flatMap(([host, list]) => list.filter(s => s.svg.includes('<image ')).map(s => [['29-13', '29-14'].find(l => lesson(l).includes('id="' + host + '"')), s.svg]));
 const used = pictures.map(([l, svg]) => picture(lesson(l), svg));
 assert.deepEqual([...used].sort(), fs.readdirSync('assets/figures/board').map(f => 'assets/figures/board/' + f).sort(), 'a board picture is not used exactly once');
+// Pictures of single parts. Each lesson that names the folder runs once, and its panels are collected.
+const partPictures = (html, found = []) => {
+    const { context, document } = createLessonContext(html), { panels } = context.GridArt;
+    applyControlDefaults(html, document);
+    context.GridArt.panels = (host, list, o) => { list.filter(s => s.svg.includes('<image ')).forEach(s => found.push([host, s.svg])); return panels(host, list, o); };
+    for (const script of extractScripts(html)) new vm.Script(script).runInContext(context);
+    return found.map(([host, svg]) => picture(html, svg, host, 'parts'));
+};
+const partLessons = fs.readdirSync('lessons').flatMap(m => fs.readdirSync('lessons/' + m).map(f => fs.readFileSync('lessons/' + m + '/' + f, 'utf8').replace(/\r/g, ''))).filter(html => html.includes('assets/figures/parts/'));
+assert.deepEqual(partLessons.flatMap(html => partPictures(html)).sort(), fs.readdirSync('assets/figures/parts').map(f => 'assets/figures/parts/' + f).sort(), 'a picture of a part is not used exactly once');
+const spoiled = (from, to, why) => { const html = partLessons.find(l => l.includes('solder-joints-tht')); assert.equal(html.split(from).length, 2, 'planted mistake not placed: ' + from); assert.throws(() => partPictures(html.replace(from, () => to)), why); };
+spoiled('AI-made illustration', 'Photo', /AI-made/);
+spoiled('width="360" height="175"/>', 'width="360" height="270"/>', /stretched/);
+spoiled('parts/solder-joints-tht.jpg', 'parts/solder-joints.jpg', /is missing/);
 // The offline build replaces only a path that stands in one piece between quotes. It stops by itself when one is left over.
 const inOnePiece = html => (html.match(/(["'])assets\/figures\/(?:[a-z0-9-]+\/)+[a-z0-9-]+\.(?:svg|jpg)\1/g) || []).length === (html.match(/assets\/figures\//g) || []).length;
 for (const m of fs.readdirSync('lessons')) for (const f of fs.readdirSync('lessons/' + m)) assert(inOnePiece(fs.readFileSync('lessons/' + m + '/' + f, 'utf8')), m + '/' + f + ' puts the path of a picture together from pieces, and the offline build would miss it');
@@ -167,4 +189,4 @@ broken('3-17', 'const { X, Y, gridLines } = g.axes(0, 30, 5, 30,', 'const { X, Y
 broken('29-13', 'g.dot(X(W), Y(Math.min(1.8, ar)), 4.5, dotCol)', 'g.dot(X(W), Y(Math.min(1.8, asp / 2)), 4.5, dotCol)', /dot 0 is not at/);
 assert.throws(() => strip([{ svg: shown['dr-scan-strip'][0].svg.replace('TMS 1', 'TMS 0') }]), /clock 1/);
 
-console.log('PASS - 8 labs at ' + settings.toLocaleString('en-US') + ' settings, ' + numbers.toLocaleString('en-US') + ' numbers, ' + charted.length + ' charts with fixed scales, one filter round, one scan of 4 bits and one open joint. 4 planted mistakes refused.');
+console.log('PASS - 8 labs at ' + settings.toLocaleString('en-US') + ' settings, ' + numbers.toLocaleString('en-US') + ' numbers, ' + charted.length + ' charts with fixed scales, one filter round, one scan of 4 bits and one open joint, ' + used.length + ' board pictures and ' + partLessons.length + ' lessons with pictures of parts. 7 planted mistakes refused.');

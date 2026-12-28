@@ -350,13 +350,16 @@ const dB = v => 20 * Math.log10(v), deg = 180 / Math.PI;
 }
 
 // 05-36. The derating lines fall by 1 W for every RθJA degrees and end at the highest junction temperature.
+// 357, 200 and 125 °C/W: Fairchild 2N3904 / MMBT3904 / PZT3904, Rev. 1.1.0, p. 2. 62.5 °C/W: onsemi TIP31, Rev. 17, p. 1. The 10 °C/W is a target that the page calls one.
 {
     const page = open('05', '36');
     for (const tj of [150, 175, 125]) {
-        page.set({ 'th-tj': tj }); const c = page.chart('th-canvas'), y = c.y(0, 3), names = c.words.map(w => /, (\d+) °C\/W$/.exec(w.text)).filter(Boolean).map(m => +m[1]);
-        assert.deepEqual(names, [300, 200, 125, 62, 10]);
+        page.set({ 'th-tj': tj }); const c = page.chart('th-canvas'), y = c.y(0, 3), names = c.words.map(w => /, ([\d.]+) °C\/W$/.exec(w.text)).filter(Boolean).map(m => +m[1]);
+        assert.deepEqual(names, [357, 200, 125, 62.5, 10]);
         for (const r of names) { const hit = c.paths.some(p => !p.dot && p.points.length >= 2 && (() => { const [a, b] = [p.points[0], p.points.at(-1)]; const t = [c.x(a[0]), c.x(b[0])], w = [y(a[1]), y(b[1])]; return Math.abs((t[1] - t[0]) / (w[0] - w[1]) / r - 1) < 0.03 && Math.abs(t[1] + w[1] * r - tj) < 1.5; })()); ok(hit, `05-36 no line with ${r} °C/W that ends at ${tj} °C`); }
     }
+    const caption = /The SOT-23 is about 3 mm long[^']*/.exec(fs.readFileSync('lessons/module-05/lesson-36.html', 'utf8'))[0];
+    for (const [r, where] of [[357, ' in the SOT-23'], [200, ' in the TO-92'], [62.5, ' in the bare TO-220'], [10, '.']]) ok(caption.includes(' ' + +((150 - 25) / r).toPrecision(3) + ' W' + where), `05-36 the picture gives another power than ${r} °C/W does`);
 }
 
 // 06-10. The square-law inverter: transfer curve, switching point and the numbers in the text.
