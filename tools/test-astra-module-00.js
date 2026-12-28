@@ -105,7 +105,7 @@ assert(caseTitles.size>=78);
 console.log('Checked %d interview cases, source labels, follow-ups and lesson links.',caseTitles.size);
 for (const key of links.flat()) checkLink(key);
 assert(links.flat().includes('27.0'));
-assert(subjects.length >= 18);
+assert(subjects.length >= 19);
 for (const subject of subjects) {
     for (const [key, title] of subject[3]) checkLink(key, title);
 }

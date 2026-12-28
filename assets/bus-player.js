@@ -1,4 +1,4 @@
-/* bus-player.js - serial bus messages, one bit at a time (Lessons 20-14 to 20-20).
+/* bus-player.js - serial bus messages, one bit at a time (Lessons 20-14 to 20-22, and 35-1 for the I2C bus in an HDMI cable).
    SWD and JTAG belong to Lessons 20-18 and 20-19. I3C and SPMI belong to Lessons 20-21 and 20-22.
 
    BusModels works out who drives which wire and when. It has no access to the
@@ -239,10 +239,10 @@
     /* The sensor answers to one address only. Every other address, and a sensor that is not connected, ends in NACK. */
     function i2c(o) {
         const two = o.kind === 'arbitrate', own = o.sensor === undefined ? 0x48 : o.sensor, absent = o.present === false, stretch = o.stretch || 0;
-        const chip = absent ? 'No sensor' : (o.chip || 'Sensor') + ' ' + hex(own);
+        const host = o.host || 'Controller', part = (o.host ? o.chip : 'sensor').toLowerCase(), place = o.place || 'register', chip = absent ? 'No ' + part : (o.chip || 'Sensor') + ' ' + hex(own);
         if (two && !(o.address === own && !absent && o.rival > o.address)) throw new Error('controller A has to call the sensor and to win');
-        const nodes = two ? [{ key: 'ctl', label: 'Controller A', letter: 'A' }, { key: 'two', label: 'Controller B', letter: 'B' }, { key: 'tgt', label: chip, letter: 'T' }] : [{ key: 'ctl', label: 'Controller', letter: 'C' }, { key: 'tgt', label: chip, letter: 'T', absent }];
-        const tl = timeline('i2c', 44, nodes, [{ key: 'SCL', open: true }, { key: 'SDA', open: true }]);
+        const nodes = two ? [{ key: 'ctl', label: 'Controller A', letter: 'A' }, { key: 'two', label: 'Controller B', letter: 'B' }, { key: 'tgt', label: chip, letter: 'T' }] : [{ key: 'ctl', label: host, letter: host[0] }, { key: 'tgt', label: chip, letter: o.host ? o.chip[0] : 'T', absent }];
+        const tl = Object.assign(timeline('i2c', 44, nodes, [{ key: 'SCL', open: true }, { key: 'SDA', open: true }]), { part, rail: o.rail });
         const high = [], held = [];
         let t = 0, lost = null;
         const empty = range(8).map(() => '');
@@ -318,7 +318,7 @@
             const read = o.kind === 'read2';
             if (!read) {
                 send(w, 'ctl', 'tgt', present, hex(w) + ' write', 'Address byte, write', 'address');
-                if (present) { send(o.pointer || 0, 'ctl', 'tgt', true, 'register ' + (o.pointer || 0), 'Register number'); begin(true); }
+                if (present) { send(o.pointer || 0, 'ctl', 'tgt', true, place + ' ' + (o.pointer || 0), cap(place) + ' number'); begin(true); }
             }
             if (read || present) {
                 send(w | 1, 'ctl', 'tgt', present, hex(w | 1) + ' read', 'Address byte, read', 'address');
@@ -329,10 +329,11 @@
                 }
             }
             const c = temperature(bytes[0], bytes[1]);
-            finish(present ? { temperature: c } : {});
+            finish(present && !o.result ? { temperature: c } : {});
             tl.result = present ? { bytes: [...(read ? [] : [w, o.pointer || 0]), w | 1, ...bytes], errors: [], text: `The ${(o.chip || 'Sensor').toLowerCase()} answers ${hex(bytes[0])} and ${hex(bytes[1])}. That is ${String(c).replace('-', '−')} °C.` }
                 : { bytes: [read ? w | 1 : w], errors: ['nack'], text: `No chip answers at address ${hex(o.address)}.` };
         }
+        if (o.result && present) tl.result.text = o.result;
         tl.ticks = t;
         // SCL is low between its high times. While the target holds it, the controller has already let go.
         high.slice(0, -1).forEach(([, down], i) => {
@@ -927,16 +928,16 @@ Object.assign(BusModels, { i3c, spmi, NUMBERS });
             button: s => `The console reads button ${s.name}. DATA is ${s.v ? 'high, so the button is not pressed.' : 'low, so the button is pressed.'}` + (s.k < 7 ? ' When CLK rises, the next button moves to DATA.' : '')
         },
         i2c: {
-            start: s => (s.two ? 'Both controllers pull SDA low at the same time while SCL is high.' : 'The controller pulls SDA low while SCL is high.') + ' After this START, every chip on the bus listens.',
-            again: () => 'The controller pulls SDA low while SCL is high and sends a second START. No STOP came before it, so the bus was never free.',
-            bit: (s, tl) => (s.b ? `${cap(who(tl, s.by))} lets go of SDA and the resistor pulls it high.` : `${cap(who(tl, s.by))} pulls SDA low.`) + (s.reader ? ` SCL rises and ${who(tl, s.reader)} reads ${s.b}.` : s.k ? ' SCL rises.' : ' SCL rises, but the sensor is not there to read the bit.') + (s.role === 'address' && s.k === 7 ? ` This eighth bit means ${s.b ? 'read' : 'write'}.` : '') + (s.joins ? ' The box on the right now shows the sensor.' : ''),
+            start: (s, tl) => (s.two ? 'Both controllers pull SDA low at the same time while SCL is high.' : `${cap(who(tl, 'ctl'))} pulls SDA low while SCL is high.`) + ' After this START, every chip on the bus listens.',
+            again: (s, tl) => `${cap(who(tl, 'ctl'))} pulls SDA low while SCL is high and sends a second START. No STOP came before it, so the bus was never free.`,
+            bit: (s, tl) => (s.b ? `${cap(who(tl, s.by))} lets go of SDA and the resistor pulls it high.` : `${cap(who(tl, s.by))} pulls SDA low.`) + (s.reader ? ` SCL rises and ${who(tl, s.reader)} reads ${s.b}.` : s.k ? ' SCL rises.' : ` SCL rises, but the ${tl.part} is not there to read the bit.`) + (s.role === 'address' && s.k === 7 ? ` This eighth bit means ${s.b ? 'read' : 'write'}.` : '') + (s.joins ? ' The box on the right now shows the sensor.' : ''),
             both: s => (s.b ? 'Both controllers let go of SDA and both read 1.' : 'Both controllers pull SDA low and both read 0.') + (s.k ? '' : ' Neither can tell that the other one is there.'),
             lost: () => 'Controller A pulls SDA low. Controller B sends a 1 but reads 0, so it has lost and stops at once.',
             ack: (s, tl) => `On the ninth pulse ${who(tl, s.by)} lets go of SDA and ${who(tl, s.to)} pulls it low. This ACK means that the byte has arrived.`,
-            missing: (s, tl) => 'On the ninth pulse the controller lets go of SDA and no chip pulls it low. This NACK means that no chip has answered.' + (s.own === null ? '' : ` ${cap(who(tl, 'tgt'))} has the address ${hex(s.own)}.`),
-            enough: (s, tl) => `On the ninth pulse the controller leaves SDA high. This NACK tells ${who(tl, 'tgt')} to stop sending.`,
+            missing: (s, tl) => `On the ninth pulse ${who(tl, 'ctl')} lets go of SDA and no chip pulls it low. This NACK means that no chip has answered.` + (s.own === null ? '' : ` ${cap(who(tl, 'tgt'))} has the address ${hex(s.own)}.`),
+            enough: (s, tl) => `On the ninth pulse ${who(tl, 'ctl')} leaves SDA high. This NACK tells ${who(tl, 'tgt')} to stop sending.`,
             held: (s, tl) => `The controller has let go of SCL, but ${who(tl, 'tgt')} still holds it low. The controller has to wait.`,
-            stop: s => (s.two ? 'Controller A' : 'The controller') + ' lets go of SDA while SCL is high. After this STOP the bus is free again.' + (s.temperature === undefined ? '' : ` The two bytes mean ${String(s.temperature).replace('-', '−')} °C.`)
+            stop: (s, tl) => (s.two ? 'Controller A' : cap(who(tl, 'ctl'))) + ' lets go of SDA while SCL is high. After this STOP the bus is free again.' + (s.temperature === undefined ? '' : ` The two bytes mean ${String(s.temperature).replace('-', '−')} °C.`)
         }
     };
     /* Four bits that have just arrived, lowest first, and the digit that they make. */
@@ -1052,7 +1053,7 @@ Object.assign(BusModels, { i3c, spmi, NUMBERS });
             parts.push(rect(x, 24, 114, bottom - 24, { fill: INK.fill, color: colorOf(tl, key), r: 2, width: 1.4 }), text(x + 57, 41, node(key).label, { size: 12, plain: true, bold: true }));
             parts.push(row(step.cells[key], x + 7, bottom - 26, 12.5, step.hot[key], INK.text));
         });
-        if (open) parts.push(line(130, 10, 190, 10, { color: INK.warn, width: 1.6 }), text(160, 24, '3.3 V', { size: 10.5, color: INK.warn }));
+        if (open) parts.push(line(130, 10, 190, 10, { color: INK.warn, width: 1.6 }), text(160, 24, tl.rail || '3.3 V', { size: 10.5, color: INK.warn }));
         tl.wires.forEach((w, i) => {
             const now = resolve(tl, w.key, step.t), style = look(tl, now), y = rows[i], px = i ? 190 : 130, shown = now.level !== null ? now.level : step.held === undefined ? '-' : step.held;
             if (open) {
@@ -1398,7 +1399,9 @@ Object.assign(BusModels, { i3c, spmi, NUMBERS });
             'Read the temperature': { address: 0x48, kind: 'regread', tempC: 25 },
             'Sensor missing': { address: 0x48, kind: 'regread', tempC: 25, present: false },
             'A slow target': { address: 0x48, kind: 'regread', tempC: 25, stretch: 2, chip: 'Target' },
-            'Two controllers start together': { address: 0x48, rival: 0x49, kind: 'arbitrate' }
+            'Two controllers start together': { address: 0x48, rival: 0x49, kind: 'arbitrate' },
+            'Read the EDID': { address: 0x50, sensor: 0x50, kind: 'regread', bytes: [0x00, 0xFF], host: 'Source', chip: 'Display', place: 'byte', rail: '5 V', legend: 'hdmi', result: 'The display answers 0x00 and 0xFF, the first two bytes of its list.' },
+            'No display answers': { address: 0x50, sensor: 0x50, kind: 'regread', present: false, host: 'Source', chip: 'Display', place: 'byte', rail: '5 V', legend: 'hdmi' }
         },
         shiftin: {}
     };
@@ -1413,6 +1416,7 @@ Object.assign(BusModels, { i3c, spmi, NUMBERS });
         spi: [['ctl', 'C: the controller drives'], ['tgt', 'T: the target drives'], ['none', 'nobody drives, drawn at half height'], ['read', 'a chip reads here']],
         shiftin: [['ctl', 'C: the console drives'], ['tgt', 'G: the gamepad drives'], ['read', 'the console reads here']],
         i2c: [['ctl', 'C: the controller pulls low'], ['tgt', 'T: the target pulls low'], ['free', 'R: nobody pulls, the resistor holds the wire high'], ['read', 'a chip reads here']],
+        hdmi: [['ctl', 'S: the source pulls low'], ['tgt', 'D: the display pulls low'], ['free', 'R: nobody pulls, the resistor holds the wire high'], ['read', 'the other side reads here']],
         arbitrate: [['ctl', 'A: controller A pulls low'], ['two', 'B: controller B pulls low'], ['tgt', 'T: the target pulls low'], ['free', 'R: the resistor holds the wire high'], ['read', 'a chip reads here']]
     };
     Object.assign(PRESETS, {
@@ -1607,7 +1611,7 @@ Object.assign(BusModels, { i3c, spmi, NUMBERS });
             strip.innerHTML = ''; if (strip.replaceChildren) strip.replaceChildren(); add(strip, make('span', 'bp-label', 'Jump to'), ...chips);
             scrub.setAttribute('max', String(tl.steps.length - 1));
             room.textContent = tl.steps.map((_, k) => frame(tl, k, 1).sentence).reduce((a, b) => b.length > a.length ? b : a, '') + ' and so on';
-            keys.innerHTML = legend(inputs.kind === 'daa' ? 'daa' : inputs.kind === 'arbitrate' ? 'arbitrate' : protocol);
+            keys.innerHTML = legend(inputs.kind === 'daa' ? 'daa' : inputs.kind === 'arbitrate' ? 'arbitrate' : inputs.legend || protocol);
             const name = by => by.includes(' ') ? by : by === 'both' ? 'both' : by === 'nobody' ? 'nobody' : tl.nodes.find(x => x.key === by).label;
             table.innerHTML = '<table><thead><tr><th>Part</th><th>Bits in the order sent' + (protocol === 'can' ? ', stuff bits in brackets' : '') + '</th><th>Who drives it</th></tr></thead><tbody>' + tl.fields.map(f => `<tr><td>${f.label}</td><td>${f.bits || 'no data'}</td><td>${name(f.by)}</td></tr>`).join('') + '</tbody></table>';
             go(i === Infinity ? tl.steps.length - 1 : i);

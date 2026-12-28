@@ -77,6 +77,8 @@ const GATING = [
     ['test-astra-module-31.js', 'Engineering Mathematics labs, all slider combinations and practice widgets'],
     ['test-bus-player.js', 'UART, SPI, I2C, SWD, JTAG, CAN, I3C, SPMI and gamepad animations: every message read back from its wires by separate decoders, drivers, pictures and sentences of every step'],
     ['test-bus-lessons.js', 'lessons 20-14 to 20-22: recordings read back from their drawn lines, practice answers, two outputs on one wire, and a reason for every choice of a bus'],
+    ['test-hdmi-lessons.js', 'module 35: an HDMI encoder and decoder of its own, all 108 settings of the rate calculator, pictures measured, recordings read from their lines, every answer worked out again'],
+    ['test-pc-lessons.js', 'lessons 35-3 and 35-4: every setting of the delay lab against a simulation of single presses, the blind test, the worn stick at every setting, drawings measured, every answer worked out again'],
     ['test-digital-lessons.js', 'Verilog and microcontroller labs against separate formulas, fixed chart scales and listings that fit a phone'],
     ['test-chip-flow.js', 'the map of the chip design flow: every box, its text, its link to a lesson that teaches it, its arrows and buttons'],
     ['test-chip-design.js', 'module 34: the counter in code and in gates, the nine-gate flip-flop, every lab setting and every answer, worked out a second time'],

@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 34 Modules, 541 Lessons, in teaching order, except module 33, which comes first.
+ * 35 Modules, 545 Lessons, in teaching order, except module 33, which comes first.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -3443,6 +3443,37 @@ const CURRICULUM = {
                     title: 'A flip-flop from nine NAND gates',
                     description: 'Build a latch, make a flip-flop from two of them and follow a clock edge through its gates to find setup and hold time',
                     topics: ['D latch from four NAND gates', 'Master and slave', 'Gate delays after a clock edge', 'Setup and hold time in the gates']
+                }
+            ]
+        },
+        {
+            id: 35,
+            title: 'The Hardware Behind Screens, PCs and Games',
+            description: 'What happens inside the cables and boxes of a computer, a screen and a game console, bit by bit',
+            lessons: [
+                {
+                    id: 1,
+                    title: 'What travels through an HDMI cable?',
+                    description: 'Follow a picture from the console to the TV: its border, its ten-bit code, the list that the TV sends back and the wire for commands',
+                    topics: ['Lanes, DDC, CEC and hot plug detect', 'Pixel clock and blanking', 'TMDS code', 'EDID read']
+                },
+                {
+                    id: 2,
+                    title: 'The box says HDMI 2.1. What does that promise?',
+                    description: 'Compare the versions from 1.0 to 2.2, calculate the rate of a picture and find out which part of the chain holds it back',
+                    topics: ['Versions and optional features', 'TMDS and FRL rates', 'Bits per color and color format', 'Cable names']
+                },
+                {
+                    id: 3,
+                    title: 'You press the button. When does the screen change?',
+                    description: 'Add up the waits between a button press and the new picture, and test with two lamps how small a delay you can see',
+                    topics: ['Polling interval', 'Frame time', 'Refresh and scan-out', 'What VRR and game mode change']
+                },
+                {
+                    id: 4,
+                    title: 'Why does a worn stick make your character walk by itself?',
+                    description: 'Turn the voltage of a thumbstick into the speed of a character, and see what wear, a dead zone and a magnet change',
+                    topics: ['A stick is two voltage dividers', 'From voltage to a number', 'Wear and the dead zone', 'Hall sensor sticks']
                 }
             ]
         },
