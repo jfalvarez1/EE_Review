@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 36 Modules, 567 Lessons, in teaching order, except module 33, which comes first.
+ * 36 Modules, 570 Lessons, in teaching order, except module 33, which comes first.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -3613,6 +3613,24 @@ const CURRICULUM = {
                     title: 'How much current may the phone take?',
                     description: 'Connect a phone to a charger, change the offer and read the voltage that stands for the current',
                     topics: ['Two resistors as a divider', 'Default, 1.5 A and 3 A', 'The chip in a cable', 'The resistor in a cable with an A plug']
+                },
+                {
+                    id: 5,
+                    title: 'What happens in the first second after you plug in?',
+                    description: 'Step through the first quarter of a second on D+ and D−, read the eight bytes of each request and see where a fault stops everything',
+                    topics: ['Attach, wait and reset', 'Chirps for 480 Mbit/s', 'Requests of eight bytes', 'Addresses', 'Current before and after the configuration']
+                },
+                {
+                    id: 6,
+                    title: 'How do a mouse, a drive, headphones and a camera share one cable?',
+                    description: 'Fill the rows of time on the cable with devices, see what is left for the drive and which device is refused',
+                    topics: ['Frames and microframes', 'Interrupt transfers', 'Isochronous transfers', 'Bulk transfers', 'Why a device is refused']
+                },
+                {
+                    id: 7,
+                    title: 'How does the computer recognize a keyboard?',
+                    description: 'Read the bytes in which five devices describe themselves, and find the numbers that choose the driver',
+                    topics: ['Device and configuration descriptor', 'Interfaces and class numbers', 'Endpoint descriptors', 'Which driver Windows and Linux take', 'Several jobs in one device']
                 }
             ]
         },

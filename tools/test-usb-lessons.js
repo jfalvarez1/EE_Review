@@ -405,7 +405,7 @@ broken(4, "{ key: 'resistor', x: 265, y: 96, value: '5.1 kΩ'", "{ key: 'resisto
 broken(4, 'turned ? [[[80, 96], [172, 96], [172, 148], [240, 148]], [[214, 96], [240, 96]]]', 'turned ? [[[80, 96], [240, 96]], [[214, 148], [240, 148]]]', /the voltage at|CC lab/);
 broken(4, 'on: found(cc1) || found(cc2)', 'on: true', /the switch/);
 broken(4, "{ key: 'switch_spst', x: 257, y: 48, mirror: true }, ", '', /the switch|findings|CC lab/);
-broken(4, "{ key: 'vcc', x: 295, y: 38, label: '5 V', labelPos: 'left', labelDx: 4 },", '', /the 5 V of the second charger|CC lab/);
+broken(4, "{ key: 'vcc', x: 295, y: 38, label: '5 V', labelPos: 'left', labelDx: 4, labelDy: 2 },", '', /the 5 V of the second charger|CC lab/);
 broken(4, 'gives at most 0.62 V, and a phone gives at least 0.88 V', 'gives at most 0.80 V, and a phone gives at least 0.85 V', /the text does not say/);
 broken(4, "middle: [22, '1.5 A', 0.713, 1.32]", "middle: [12, '1.5 A', 0.713, 1.32]", /the resistors of the charger/);
 broken(4, "[0.75, 1.16, '1.5 A']", "[0.98, 1.16, '1.5 A']", /the lit range|where a range begins/);
@@ -444,20 +444,20 @@ broken(3, 'data-kind="predict" data-answer="d"', 'data-kind="predict" data-answe
 async function browser() {
     const { chromium } = require('playwright'), http = require('http');
     const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png', '.woff2': 'font/woff2' };
-    let planted = null;
+    let planted = null, plantedIn = 'lesson-02.html';
     // The page brings the answer to a tap into view by itself. With "still", it does not.
     let still = false;
-    const server = http.createServer((q, a) => { const f = path.join(ROOT, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html')); if (still && f.endsWith('checkpoints.js')) { const code = fs.readFileSync(f, 'utf8'), help = 'if (!earlier && typeof Router'; assert.equal(code.split(help).length, 2, 'planted mistake not placed: ' + help); a.writeHead(200, { 'content-type': 'text/javascript' }); a.end(code.replace(help, () => 'if (false && typeof Router')); return; } if (planted && f.endsWith('lesson-02.html')) { a.writeHead(200, { 'content-type': 'text/html' }); a.end(planted); return; } if (!f.startsWith(ROOT) || !fs.existsSync(f)) { a.writeHead(404); a.end(); return; } a.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(a); });
+    const server = http.createServer((q, a) => { const f = path.join(ROOT, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html')); if (still && f.endsWith('checkpoints.js')) { const code = fs.readFileSync(f, 'utf8'), help = 'if (!earlier && typeof Router'; assert.equal(code.split(help).length, 2, 'planted mistake not placed: ' + help); a.writeHead(200, { 'content-type': 'text/javascript' }); a.end(code.replace(help, () => 'if (false && typeof Router')); return; } if (planted && f.endsWith(plantedIn)) { a.writeHead(200, { 'content-type': 'text/html' }); a.end(planted); return; } if (!f.startsWith(ROOT) || !fs.existsSync(f)) { a.writeHead(404); a.end(); return; } a.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(a); });
     await new Promise(done => server.listen(0, '127.0.0.1', done));
     const app = await chromium.launch({ channel: process.env.BROWSER_CHANNEL }); let presses = 0, places = 0, reasons = 0, least = Infinity;
-    /* Letters of 9 pixels, no letter outside its drawing, and nothing that makes the page scroll sideways. */
+    /* Letters of 9 pixels, no letter outside its drawing, and nothing that makes the page scroll sideways. The page pushes two names apart that would touch, so each name in a lab also has to stay where the lesson put it. */
     const looksRight = (page, where) => page.evaluate(() => {
         const root = document.querySelector('.lesson-content'), bad = []; let pane = root; while (pane && !(/auto|scroll/.test(getComputedStyle(pane).overflowY) && pane.scrollHeight > pane.clientHeight + 5)) pane = pane.parentElement; pane = pane || document.scrollingElement;
         if (Math.max(pane.scrollWidth - pane.clientWidth, document.documentElement.scrollWidth - innerWidth) > 0) bad.push('the page scrolls sideways');
         for (const s of root.querySelectorAll('svg')) {
             const box = s.getBoundingClientRect(); if (!s.viewBox.baseVal || !s.viewBox.baseVal.width || !box.width) continue;
             if (s.closest('.card') && box.right > s.closest('.card').getBoundingClientRect().right + 1) bad.push('a drawing is wider than its card');
-            for (const t of s.querySelectorAll('text')) { if (!t.textContent.trim()) continue; const r = t.getBoundingClientRect(), high = parseFloat(getComputedStyle(t).fontSize) * box.width / s.viewBox.baseVal.width; if (high < 9) bad.push(`"${t.textContent}" is ${high.toFixed(1)} px high`); if (r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1) bad.push(`"${t.textContent}" is partly outside its drawing`); }
+            for (const t of s.querySelectorAll('text')) { if (!t.textContent.trim()) continue; const r = t.getBoundingClientRect(), high = parseFloat(getComputedStyle(t).fontSize) * box.width / s.viewBox.baseVal.width; if (high < 9) bad.push(`"${t.textContent}" is ${high.toFixed(1)} px high`); if (r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1) bad.push(`"${t.textContent}" is partly outside its drawing`); if (s.closest('.lab-drawing')) { const b = t.getBBox(), at = { start: 0, middle: 0.5, end: 1 }[getComputedStyle(t).textAnchor], p = new DOMPoint(b.x + b.width * at, b.y + b.height / 2), from = p.matrixTransform(t.parentNode.getScreenCTM()), to = p.matrixTransform(t.getScreenCTM()), far = Math.hypot(from.x - to.x, from.y - to.y); if (far > 3) bad.push(`the page moved "${t.textContent}" by ${far.toFixed(1)} px`); } }
         }
         return [...new Set(bad)];
     }).then(bad => assert.deepEqual(bad, [], where));
@@ -509,6 +509,8 @@ async function browser() {
         }
         // A longer option makes a second line, and the last reason of the camera question then ends below the screen, if the page does not bring it into view.
         { const text = lesson(2), short = 'Copying only works one way up'; assert.equal(text.split(short).length, 2); planted = text.replace(short, () => 'Copying works with only one side of the plug up').replace('Both ways work just as before', () => 'Copying works both ways, and nothing is lost').replace('Charging only works one way up', () => 'Charging works with only one side of the plug up').replace('Copying works both ways, but slower', () => 'Copying works both ways, but at half the rate'); const [seen, room] = [reasons, least]; still = true; assert((await reasonsBelow(2)).length > 0, 'accepted: a reason below the screen'); planted = null; still = false; [reasons, least] = [seen, room]; }
+        // Two lines of a name with too little room between them.
+        { const text = lesson(1), room = 'y + i * 17, s,'; assert.equal(text.split(room).length, 2); planted = text.replace(room, () => 'y + i * 14, s,'); plantedIn = 'lesson-01.html'; const page = await app.newPage({ viewport: { width: 1043, height: 844 }, reducedMotion: 'reduce' }); await page.goto(`http://127.0.0.1:${server.address().port}/index.html#module-36/lesson-1`); await page.waitForSelector('#match-view svg'); await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(500); await assert.rejects(looksRight(page, 'planted'), /the page moved "Micro-B"/, 'accepted: a name that the page has moved'); await page.close(); planted = null; plantedIn = 'lesson-02.html'; }
         /* The page moves a name when it touches something. It measures the names as soon as the drawing changes. If the plug already turns at that moment, the names end up at the wrong contacts.
            So after two turns, every name has to be where it was at the start. */
         const turnTwice = async width => {

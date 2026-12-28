@@ -474,6 +474,29 @@ function check(source, { quick = false } = {}) {
         assert(tl.steps.some((s, i) => P.sentence(tl, i).includes(`begin its answer within ${7.5 - 1} bit times`)), 'the limit for the answer');
         assert.equal(usb({ key: 'F6' }).answer.extra[0], 16 + 16 + 6, 'the extra 0 of F6 stands after its sixth one');
     }
+    // A request of eight bytes to a new device (Lesson 36-5). The computer sends the first two messages, and the device sends the receipt.
+    // What the sentences say about the bytes is worked out from the levels of the wires with Tables 9-2 to 9-5 of the specification.
+    for (const more of [...Object.values(P.PRESETS.usb).filter(v => v.request), { request: [0x80, 6, 0, 2, 0, 0, 9, 0], address: 27 }, { request: [0x80, 6, 0, 2, 0, 0, 0x2C, 1], address: 127 }, { request: [0, 5, 0x7F, 0, 0, 0, 0, 0] }]) {
+        const o = Object.assign({}, P.DEFAULTS.usb, more), tl = P.build('usb', o), name = 'USB request ' + JSON.stringify(more), w = sound(tl, name), packets = read.usb(w, 4), [token, data, receipt] = packets;
+        same(packets.map(p => [p.name, p.byte, p.sync, p.fits, p.good, p.errors, p.low, p.after]), [['SETUP', 0x2D], ['DATA0', 0xC3], ['ACK', 0xD2]].map(k => [...k, '00000001', true, true, [], 2, 'J']), name);
+        same([token.address, token.endpoint, data.data], [more.address || 0, 0, more.request], name);
+        packets.forEach((p, i) => {
+            const next = packets[i + 1], who = i === 2 ? 'tgt' : 'ctl';
+            for (let t = p.start; t < p.end + 4; t++) for (const wire of ['D+', 'D−']) same(driver(tl, wire, t), [who], name + ': the wrong side drives ' + wire);
+            if (next) assert((next.start - p.end) / 4 >= 2 && (next.start - p.end) / 4 <= 7.5, name + ': the length of a pause');
+        });
+        const b = data.data, HEX = v => v.toString(16).toUpperCase().padStart(2, '0'), all = tl.steps.map((_, i) => P.sentence(tl, i)), most = b[6] + 256 * b[7], byte = n => { const found = all.filter(t => t.startsWith(`Byte ${n} is `)); assert.equal(found.length, 1, `${name}: byte ${n} has ${found.length} sentences`); assert(found[0].startsWith(`Byte ${n} is ${HEX(b[n - 1])}`), `${name}: ${found[0]}`); return found[0]; };
+        for (let n = 1; n < 9; n++) byte(n);
+        assert.equal(/go from the keyboard to the computer/.test(byte(1)), b[0] >= 128, name + ': the direction'); assert.equal(/asks for no bytes/.test(byte(1)), b[0] < 128 && !most, name + ': the direction');
+        assert(byte(2).includes({ 5: 'a new address', 6: 'reading a descriptor', 9: 'choosing a configuration' }[b[1]]), name + ': the code of the request');
+        assert(({ 5: /This is the new address/, 6: /number of the descriptor/, 9: new RegExp('chooses configuration ' + b[2] + '\\.') })[b[1]].test(byte(3)), name + ': byte 3');
+        if (b[1] === 6) assert(byte(4).includes(`Kind ${b[3]} describes ${b[3] === 1 ? 'the whole device' : 'a configuration'}`), name + ': byte 4');
+        assert(most ? byte(7).includes(`up to ${most} bytes`) : byte(7).includes('No bytes follow'), name + ': the number of bytes');
+        assert(all.some(t => more.address ? t.includes(`with address ${more.address}.`) : t.includes('address 0')), name + ': the address'); assert(tl.result.text.includes(b.map(HEX).join(' ') + ` to address ${more.address || 0}.`), name + ': the result');
+        // The boxes under the picture hold the bits of the byte in the order of the wire, and the brackets over the wires name each byte.
+        tl.steps.forEach((s, i) => { if (!s.byte) return; const shown = [...P.frame(tl, i, 1).left.matchAll(/<text x="[\d.]+" y="85"[^>]*>([01])</g)].map(m => m[1]).join(''); assert.equal(parseInt([...shown].reverse().join(''), 2), b[s.byte - 1], `${name}: the boxes at byte ${s.byte}`); assert(P.frame(tl, i, 1).right.includes(`>${HEX(b[s.byte - 1])}<`), `${name}: the bracket at byte ${s.byte}`); });
+        same(plain(P.unused('usb', o)).sort(), ['key', 'shift'], name + ': a setting of the keyboard is on the screen'); count.messages++;
+    }
 
     // ----- Named edges -----
     // A window that begins exactly at an edge draws two flat lines, and a reader looks for the edge that the sentence names.
@@ -681,7 +704,7 @@ async function everyDrawing() {
     [window.requestAnimationFrame, window.cancelAnimationFrame] = own; delete performance.now;
     return { out, count };
 }
-async function calm(app, address, widths = [390, 1043, 1280], lessons = ['20/lesson-15', '20/lesson-16', '20/lesson-17', '20/lesson-18', '20/lesson-19', '20/lesson-20', '20/lesson-21', '20/lesson-22', '35/lesson-01', '35/lesson-08']) {
+async function calm(app, address, widths = [390, 1043, 1280], lessons = ['20/lesson-15', '20/lesson-16', '20/lesson-17', '20/lesson-18', '20/lesson-19', '20/lesson-20', '20/lesson-21', '20/lesson-22', '35/lesson-01', '35/lesson-08', '36/lesson-05']) {
     const out = [], sum = { steps: 0, drawings: 0, names: 0 };
     await Promise.all(widths.map(async width => { for (const lesson of lessons) {
         const page = await app.newPage({ viewport: { width, height: 844 } });
@@ -836,6 +859,11 @@ async function browser() {
 if (require.main === module) (async () => {
     const count = check(SOURCE);
     const planted = [
+        ["const PACKETS = { IN: 0x69, SETUP: 0x2D,", "const PACKETS = { IN: 0x69, SETUP: 0xE1,", 'a request that begins with the name OUT', /USB request/],
+        ["usbPacket(request ? 'tgt' : 'ctl', 2,", "usbPacket('ctl', 2,", 'a request that the computer confirms itself', /the wrong side drives/],
+        ["6: 'the code for reading a descriptor'", "6: 'the code for choosing a configuration'", 'a request with the name of another one', /the code of the request/],
+        ['most = v[6] + 256 * v[7];', 'most = v[7] + 256 * v[6];', 'a number that is read with its high byte first', /the number of bytes/],
+        ["v[0] & 128 ? 'The bytes", "!(v[0] & 128) ? 'The bytes", 'an answer in the wrong direction', /the direction/],
         ['\'<g data-moving="">\' + circle(', "'<g>' + circle(", 'a moving bit that pushes the names of the picture away', /has no data-moving/],
         ['\'<g data-moving="">\' + marker', "'<g>' + marker", 'a time marker that pushes the digits aside', /the time marker has no data-moving/],
         ['\'<g data-moving="">\' + wire(', "'<g>' + wire(", 'a wire that pushes the digits aside while it grows', /a wire that grows with the time marker/],
