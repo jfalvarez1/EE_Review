@@ -81,7 +81,7 @@ const GATING = [
     ['test-pc-lessons.js', 'lessons 35-3 and 35-4: every setting of the delay lab against a simulation of single presses, the blind test, the worn stick at every setting, drawings measured, every answer worked out again'],
     ['test-digital-lessons.js', 'Verilog and microcontroller labs against separate formulas, fixed chart scales and listings that fit a phone'],
     ['test-chip-flow.js', 'the map of the chip design flow: every box, its text, its link to a lesson that teaches it, its arrows and buttons'],
-    ['test-chip-design.js', 'module 34: the counter in code and in gates, the nine-gate flip-flop, every lab setting and every answer, worked out a second time'],
+    ['test-chip-design.js', 'module 34: the counter in code and in gates, the nine-gate flip-flop, gates as switches, transistors and nets read out of every layout, the cell library, every lab setting and every answer, worked out a second time'],
     ['test-control-board-lessons.js', 'state space, Kalman, stencil and board test labs against separate calculations, fixed chart scales and the bits in the scan pictures'],
     ['test-astra-module-32.js', 'Digital Design labs, all slider combinations and practice widgets'],
     ['circuit-response.js', 'the solver behind the design and fault exercises agrees with known formulas over frequency and time'],

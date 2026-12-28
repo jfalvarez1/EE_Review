@@ -479,9 +479,12 @@ console.log('Verified the four exam maps, 202 objective entries, course targets 
 
 // A separate catalog cannot replace a link inside an expanded study step.
 const steps = vm.runInNewContext('(' + source.match(/const studySteps=(\{[\s\S]*?\n\});/)[1] + ')');
+const prompts = vm.runInNewContext(source.match(/const prompts=(\[\[[\s\S]*?\]\])/)[1]);
 for (const [i, [, , names]] of subjects.entries()) {
     if (i === 1) continue; // First Circuits uses its own six linked rows.
     assert.equal(steps[i]?.length, names.length, 'Study order for subject '+i);
+    assert.equal(prompts[i]?.length, names.length, 'Subject '+i+' has another number of opening questions than of steps');
+    for (const [j, question] of prompts[i].entries()) assert(question.length > 15 && question.trim().endsWith('?'), 'No opening question for '+names[j]);
     for (const [j, [keys, answer]] of steps[i].entries()) {
         assert(keys && answer.trim().length > 20, 'Missing answer or link for '+names[j]);
         for (const key of keys.split(' ')) checkLink(key);
@@ -565,6 +568,20 @@ for (const id of Object.keys(careerLists)) {
     }
 }
 
+// Opening a lesson clears the old timers of the page, and with them the one that waitForFunction uses.
+// So this test asks the page again and again from the outside.
+function waitOutside(page) {
+    page.waitForFunction = async (read, arg, {timeout = 12000} = {}) => {
+        const end = Date.now() + timeout;
+        const ask = () => page.evaluate(read, arg).catch(err => { if (/context was destroyed/.test(err.message)) return false; throw err; });
+        while (!await ask()) {
+            if (Date.now() > end) throw new Error('The page did not get there in ' + timeout + ' ms: ' + read + ' ' + JSON.stringify(arg));
+            await new Promise(done => setTimeout(done, 40));
+        }
+        await new Promise(done => setTimeout(done, 60)); // The address changes before the page is drawn.
+    };
+}
+
 // Optional end-to-end check in isolated browser contexts. Run with --browser,
 // or --live to verify the deployment. Never touches the reader's profile.
 async function checkHome(live) {
@@ -578,7 +595,7 @@ async function checkHome(live) {
             const p = await browser.newPage({viewport: {width, height: 900}});
             const errors = [];
             p.on('pageerror', err => errors.push(err.message));
-            p.setDefaultTimeout(12000);
+            p.setDefaultTimeout(12000); waitOutside(p);
             const serve = route => {
                 const u = new URL(route.request().url());
                 const file = path.resolve(root, '.' + u.pathname);
@@ -646,7 +663,7 @@ async function checkHome(live) {
             await home();
             // An answer in a lab is work too. A new visitor who gives one finds the lab on the home page.
             const guest = await browser.newPage({viewport: {width, height: 900}});
-            guest.setDefaultTimeout(12000);
+            guest.setDefaultTimeout(12000); waitOutside(guest);
             if (!live) await guest.route('**/*', serve);
             await guest.goto(base);
             await guest.locator('.arrival17 nav button').filter({hasText: 'Practice in a lab'}).click();
@@ -808,10 +825,12 @@ async function checkHome(live) {
                 await p.locator('.emain [data-action="jump-guide"]').click();
                 assert(await p.evaluate(() => { const y = document.querySelector('[data-group="guide"] h2').getBoundingClientRect().top; return y >= 0 && y < innerHeight; }), name + ': the link to the study guide does not reach it');
                 // A lesson opened from this list leads back to this list, also when its module belongs to another topic.
-                await p.locator('.emain .lesson-rows a').last().click();
-                await p.waitForFunction(() => document.querySelector('#breadcrumb a'));
+                const last = p.locator('.emain .lesson-rows a').last(), opened = await last.evaluate(a => a.hash);
+                await last.click(); await at(opened);
+                await p.waitForFunction(n => document.querySelector('#breadcrumb a')?.innerText === n, name).catch(() => {});
                 assert.equal(await p.locator('#breadcrumb a').innerText(), name, name + ': the line above its last lesson names another topic');
                 await p.locator('#breadcrumb a').click(); await at('#study/field/' + (i + 1));
+                await p.waitForFunction(n => document.querySelector('.emain h1')?.innerText === n && document.querySelector('.emain .lesson-rows'), name);
                 const back = p.locator('.emain [data-action="jump-top"]');
                 assert.equal(await back.count() > 0, await p.locator('.emain .topic-jumps').count() > 0, name + ': a long list needs a way back to its links');
                 if (await back.count()) {
@@ -846,7 +865,7 @@ async function checkHome(live) {
             // The old list was the open goal of the first reader. The second one had moved on to FE prep.
             for (const goal of ['courses', 'fe']) {
                 const reader = await browser.newPage({viewport: {width, height: 900}});
-                reader.setDefaultTimeout(12000);
+                reader.setDefaultTimeout(12000); waitOutside(reader);
                 if (!live) await reader.route('**/*', serve);
                 await reader.goto(base + '#module-5/lesson-7');
                 await reader.locator('#lesson-content .card').first().waitFor();

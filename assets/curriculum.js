@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 35 Modules, 545 Lessons, in teaching order, except module 33, which comes first.
+ * 35 Modules, 548 Lessons, in teaching order, except module 33, which comes first.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -3412,7 +3412,7 @@ const CURRICULUM = {
         {
             id: 34,
             title: 'Chip Design Flow',
-            description: 'How an idea becomes a chip: the steps from a specification to a list of gates, shown on one small counter',
+            description: 'How an idea becomes a chip: the steps from a specification to a list of gates, shown on one small counter, and then the transistors and the layout of a cell',
             lessons: [
                 {
                     id: 1,
@@ -3443,6 +3443,24 @@ const CURRICULUM = {
                     title: 'A flip-flop from nine NAND gates',
                     description: 'Build a latch, make a flip-flop from two of them and follow a clock edge through its gates to find setup and hold time',
                     topics: ['D latch from four NAND gates', 'Master and slave', 'Gate delays after a clock edge', 'Setup and hold time in the gates']
+                },
+                {
+                    id: 6,
+                    title: 'CMOS NAND and NOR at transistor level',
+                    description: 'Follow the closed path through four transistors for every input, and find out how wide each transistor has to be',
+                    topics: ['Pull-up and pull-down network', 'Transistors in series and in parallel', 'Transistor width and resistance', 'Input capacitance and gate delay']
+                },
+                {
+                    id: 7,
+                    title: 'Layout: layers, masks and a cell you can read',
+                    description: 'Build an inverter layer by layer, from above and in a cut through the chip, and then find your way around a NAND gate',
+                    topics: ['Five layers and their masks', 'Gate, diffusion and contact', 'W and L in a layout', 'From the layout back to the circuit']
+                },
+                {
+                    id: 8,
+                    title: 'Standard cells and the cell library',
+                    description: 'Line up cells of the same height in a row, read what a library says about them and pick an inverter that is strong enough for its load',
+                    topics: ['Rows and sites', 'Filler and tap cells', 'Drive strength and load', 'Delay tables of a real library']
                 }
             ]
         },

@@ -176,7 +176,10 @@ refuse('text}${facts(f)}`', 'text}`', /only a numbered box has the lines/);
     const text = /id: 'lvs'[\s\S]*?text: ('[^']+')/.exec(LAB)[1], own = /id: 'erc'[\s\S]*?text: ('[^']+')/.exec(LAB)[1];
     refuse(own, text, /repeats the text/);
 }
+refuse("lesson('34-7', 'Lesson 34-7 shows the layout", "lesson('29-7', 'Lesson 29-7 shows the layout", /link of layout/);
+refuse("lesson('34-8', 'Lesson 34-8 shows how cells", "lesson('34-8', 'Lesson 34-7 shows how cells", /the link of place names another lesson/);
 assert.throws(() => check(LAB, read(FIRST), { '32-10': 'A lesson about something else.' }), /does not mention "scan"/); planted++;
+assert.throws(() => check(LAB, read(FIRST), { '34-7': 'polysilicon, metal 1, a mask and the LVS check of a netlist' }), /does not mention "wafer"/); planted++;
 assert.throws(() => check(LAB, swap(read(FIRST), 'A pin is a point where a wire joins a cell, and a net', 'Pins join wires and cells, and a net')), /no sentence explains pin/); planted++;
 assert.throws(() => check(LAB, swap(swap(read(FIRST), '<div id="chip-words"></div>', ''), '<div id="chip-six-forms"></div>', '<div id="chip-words"></div><div id="chip-six-forms"></div>')), /the names come after the map/); planted++;
 
