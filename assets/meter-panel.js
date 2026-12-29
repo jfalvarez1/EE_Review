@@ -3,8 +3,8 @@
    The front has every control of a real handheld meter in the same arrangement
    and with the same labels: the display, eight buttons, a rotary switch with
    eight positions and four sockets. The set comes from the users manual of the
-   87V MAX (tables 1 to 4 and figure 8). The drawing is our own, without its logo
-   and without its housing.
+   87V MAX (tables 1 to 4 and figure 8). The drawing is our own, with a housing of our
+   own and without the name or the logo of the maker.
 
    The reader turns the switch, moves the red plug and puts the probes on a loop
    of a 9 V battery and a resistor of 1 kilohm. LiveCircuit solves the loop as it
@@ -206,7 +206,7 @@
             if (Math.abs(path.amps) < 1e-9) return out('aside', none, more);
             if (!s.dc) return out('acamps', none, more);
             const value = say(path.amps);
-            return out(value[0] === 'OL' ? 'micro' : path.amps < 0 ? 'ampsminus' : s.red === 'A' ? 'coarse' : 'amps', value, more);
+            return out(value[0] === 'OL' ? 'micro' : path.amps < 0 ? 'ampsminus' : s.red === 'A' ? 'coarse' : 'amps', value, { ...more, below: path.amps < 0 });
         }
         if (s.sw === 'ohm' || s.sw === 'diode') {
             const r = placed(s) ? ohms(s) : Infinity, touched = placed(s) && Math.abs(volts(s)) > 1e-9;
@@ -218,7 +218,7 @@
         }
         const v = placed(s) ? volts(s) : 0, value = s.sw === 'vac' ? show.v(0) : s.sw === 'mv' ? (Math.abs(v) > 0.6 ? ['OL', 'mV'] : [digits(v * 1000, 1), 'mV']) : show.v(v);
         if (wait) return out(!onward(0) ? wait : wait === 'place' ? 'next' : 'either', value, { kind });
-        if (value[0] === 'OL') return out('mv', value, { kind });
+        if (value[0] === 'OL') return out('mv', value, { kind, below: v < 0 });
         if (!s.battery) return out(onward(0) ? 'ready' : 'empty', value, { kind });
         if (s.sw === 'vac') return out('ac', value, { kind });
         if (Math.abs(v) < 1e-9) return out(ohms(s) === 0 ? 'same' : 'dead', value, { kind });
@@ -264,16 +264,32 @@
     const words = (s, r) => s.note || (s.turned && !['off', 'diode', 'hot'].includes(r.code) ? SWITCH.find(p => p.id === s.sw).say + '. ' : '') + r.words;
 
     // ---------- The picture ----------
-    const W = 356, H = 330, OX = 184, OY = 2;                      // the circuit begins at OX, OY
-    const HOUSING = '#25344a', EDGE = '#8aa0b8', PRINT = '#e6edf3', LCD = ['#aebbad', '#e4f0dc'], LCD_INK = '#10161d', YELLOW = '#f2c230', RED = '#f0525f', BLACK = '#10151c', PALE = '#5d6f86', BAND = '#fbbf24';
-    const CX = 92, CY = 194, JACK = { A: [30, 260], mA: [30, 299], V: [154, 260], COM: [154, 299] };
+    const W = 356, H = 346, OX = 184, OY = 2;                      // the circuit begins at OX, OY
+    const PRINT = '#edf2f6', SOFT = '#c4d0dc', LCD_INK = '#10160f', RED = '#ff7b86', PALE = '#5d6f86', BAND = '#fbbf24';
+    const CX = 92, CY = 209, KNOB = 35, JACK = { A: [30, 275], mA: [30, 314], V: [154, 275], COM: [154, 314] };
     // The place and the size of each label around the switch.
-    const AROUND = { off: [38, 220, 40, 24], vac: [28, 193, 42, 28], vdc: [32, 162, 30, 28], mv: [50, 135, 40, 28], ohm: [95, 131, 46, 24], diode: [135, 138, 30, 24], ma: [154, 168, 46, 38], ua: [154, 205, 46, 30] };
+    const AROUND = { off: [34, 236, 32, 20], vac: [28.5, 208, 39, 28], vdc: [32, 177, 30, 28], mv: [50, 150, 40, 28], ohm: [95, 146, 46, 24], diode: [135, 153, 30, 24], ma: [153, 183, 42, 38], ua: [155, 220, 39.5, 30] };
+
+    /* The colors of the materials, from the side of the light at the top left to the shadow. The housing is dark gray in a
+       holster of slate blue. A maker of multimeters has registered a dark face with a yellow border as its trademark, so
+       nothing here is yellow or orange but the function button and the band of the current. */
+    const PAINT = {
+        holster: ['#6a9bb0', '#3d6c82', '#22495a'], case: ['#4b5058', '#30343a', '#1b1e22'], edge: ['#8b939d', '#3a3f46', '#0c0e10'],
+        bezel: ['#07080a', '#15181c', '#262a30'], lcd: ['#97a48f', '#abb7a1', '#b6c1ab'], lit: ['#d3e6c3', '#e3f1d6', '#eef7e5'], dark: ['#59625a', '#69736a', '#717b72'],
+        rubber: ['#656d78', '#414851', '#2b3037'], yellow: ['#ffe07a', '#f2c230', '#c8940f'], knob: ['#59616b', '#2b2f36', '#121417'], dish: ['#1d2025', '#30353c', '#454c55'], grip: ['#a5aeb8', '#69727d', '#3b424b'],
+        red: ['#ff9ba3', '#d93845', '#7f1722'], black: ['#7d8791', '#343a42', '#0f1114'], metal: ['#ffffff', '#c5ced7', '#77818c']
+    };
+    // Across: the light comes from the left side of a part and not from its corner.
+    const paint = id => `url(#meter-${id})`, ACROSS = { red: ['', '-across'], black: ['', '-across'], metal: ['-across'] };
+    const defs = () => '<defs>' + Object.entries(PAINT).flatMap(([id, c]) => (ACROSS[id] || ['']).map(way =>
+        `<linearGradient id="meter-${id}${way}" x1="0" y1="0" x2="1" y2="${way ? 0 : 1}">${c.map((x, i) => `<stop offset="${[0, 0.42, 1][i]}" stop-color="${x}"/>`).join('')}</linearGradient>`)).join('') +
+        '<radialGradient id="meter-hole"><stop offset="0.35" stop-color="#000000"/><stop offset="1" stop-color="#2a2f35"/></radialGradient></defs>';
 
     const bar = (x, y, w, color = PRINT, width = 1.6) => art().line(x, y, x + w, y, { color, width });
     const dcSign = (x, y, w = 13) => bar(x, y - 2.5, w) + [0, 1, 2].map(k => bar(x + k * w / 2.6, y + 1.5, w / 5)).join('');
     const acSign = (x, y, w = 13) => art().path(`M ${x} ${y} q ${w / 4} -6 ${w / 2} 0 t ${w / 2} 0`, { color: PRINT, width: 1.6 });
-    const label = (x, y, s, o = {}) => art().text(x, y, s, { size: 12, bold: true, plain: true, color: PRINT, ...o });
+    /* wide: the letters fill this width, as on a real key, whatever font the device has. */
+    const label = (x, y, s, o = {}) => art().text(x, y, s, { size: 12, bold: true, plain: true, color: PRINT, ...o }).replace('<text ', o.wide ? `<text textLength="${o.wide}" lengthAdjust="spacingAndGlyphs" ` : '<text ');
     const waves = (x, y) => [0, 1, 2].map(k => art().path(`M ${x + k * 3.4} ${y - 2.5 - k} q ${1.6 + k * 0.5} ${2.5 + k} 0 ${5 + 2 * k}`, { color: PRINT, width: 1.3 })).join('');
     const cap = (x, y) => bar(x, y, 4) + bar(x + 7, y, 4) + art().line(x + 4, y - 4, x + 4, y + 4, { color: PRINT, width: 1.5 }) + art().line(x + 7, y - 4, x + 7, y + 4, { color: PRINT, width: 1.5 });
     const diode = (x, y) => bar(x, y, 18) + art().poly([[x + 5, y - 4.5], [x + 5, y + 4.5], [x + 12, y]], { close: true, fill: PRINT, color: PRINT, width: 1 }) + art().line(x + 12.5, y - 4.5, x + 12.5, y + 4.5, { color: PRINT, width: 1.6 });
@@ -293,77 +309,169 @@
         yellow: ['', 'Yellow button'], minmax: [['MIN', 'MAX'], 'MIN MAX'], range: ['RANGE', 'RANGE'], hold: [['Auto', 'HOLD'], 'AutoHOLD'],
         light: ['', 'Light of the display'], beep: ['', 'Beeper'], rel: ['REL Δ', 'REL Δ, relative mode'], hz: ['Hz %', 'Hz %, frequency']
     };
+    const WIDTH = { MIN: 21, MAX: 25, RANGE: 32, Auto: 24, HOLD: 29, 'REL Δ': 30, 'Hz %': 26 };
     /* The area that reacts to a finger, from left, top, right and bottom. Each one reaches halfway to its neighbor. */
     const REACH = {
-        'sw-off': [4, 207.5, 60, 234], 'sw-vac': [4, 177.5, 56, 207.5], 'sw-vdc': [4, 148.5, 56, 177.5], 'sw-mv': [4, 117.5, 71, 148.5], 'sw-ohm': [71, 117.5, 119, 151], 'sw-diode': [119, 117.5, 181, 149.5], 'sw-ma': [128, 149.5, 181, 188.5], 'sw-ua': [128, 188.5, 181, 227],
-        'plug-A': [4, 234, 57, 272.5], 'plug-mA': [4, 272.5, 55, 316], 'plug-V': [128, 227, 181, 272.5], com: [128, 272.5, 181, 316],
+        'sw-off': [4, 222.5, 60, 249], 'sw-vac': [4, 192.5, 56, 222.5], 'sw-vdc': [4, 163.5, 56, 192.5], 'sw-mv': [4, 132.5, 71, 163.5], 'sw-ohm': [71, 132.5, 119, 166], 'sw-diode': [119, 132.5, 181, 164.5], 'sw-ma': [128, 164.5, 181, 203.5], 'sw-ua': [128, 203.5, 181, 242],
+        'plug-A': [4, 249, 57, 287.5], 'plug-mA': [4, 287.5, 55, 331], 'plug-V': [128, 242, 181, 287.5], com: [128, 287.5, 181, 331],
         'point-3': [181, 118, 222, 166], 'point-1': [270, 118, 306, 166], 'point-2': [306, 118, 350, 166],
-        ...Object.fromEntries(BUTTONS.map((id, k) => [id, [6 + (k % 4) * 43, k < 4 ? 58 : 88.5, 49 + (k % 4) * 43, k < 4 ? 88.5 : 117.5]]))
+        ...Object.fromEntries(BUTTONS.map((id, k) => [id, [6 + (k % 4) * 43, k < 4 ? 73 : 103.5, 49 + (k % 4) * 43, k < 4 ? 103.5 : 132.5]]))
     };
     function key(id, name, marks, pressed) {
         const [x, y, right, bottom] = REACH[id], w = right - x, h = bottom - y;
         return `<g role="button" tabindex="0" data-id="${id}" aria-label="${name}"${pressed === undefined ? '' : ` aria-pressed="${pressed}"`} style="cursor:pointer">${marks}${art().rect(x, y, w, h, { fill: 'transparent', mark: 'hit' })}</g>`;
     }
 
+    /* The outline of the holster and of the housing: round shoulders and a slight waist. x is the left edge at the corners. */
+    function shell(x, waist, top, bottom, r) {
+        const s = r * 0.42, side = (a, b, up) => up ? `V 250 C ${a} 232 ${b} 226 ${b} 206 V 128 C ${b} 100 ${a} 96 ${a} 74` : `V 74 C ${a} 96 ${b} 100 ${b} 128 V 206 C ${b} 226 ${a} 232 ${a} 250`, R = 184 - x;
+        return `M ${x + r} ${top} H ${R - r} C ${R - s} ${top} ${R} ${top + s} ${R} ${top + r} ${side(R, 184 - waist)} V ${bottom - r} C ${R} ${bottom - s} ${R - s} ${bottom} ${R - r} ${bottom} H ${x + r} C ${x + s} ${bottom} ${x} ${bottom - s} ${x} ${bottom - r} ${side(x, waist, true)} V ${top + r} C ${x} ${top + s} ${x + s} ${top} ${x + r} ${top} Z`;
+    }
+    // The holster is thicker at its four corners, where the meter lands when it falls.
+    const HOLSTER = [
+        'M 92 3.4 H 120 C 126 3.4 126 0.6 132 0.6 H 155 C 173 0.6 183.4 11 183.4 29 V 50 C 183.4 57 179.8 57 179.8 64',      // the top and the right shoulder
+        'C 179.8 92 178.6 100 178.6 130 V 206 C 178.6 236 179.8 244 179.8 266 C 179.8 273 183.4 273 183.4 280 V 306',
+        'C 183.4 324 173 334.6 155 334.6 H 132 C 126 334.6 126 332.4 120 332.4 H 64 C 58 332.4 58 334.6 52 334.6 H 29',
+        'C 11 334.6 0.6 324 0.6 306 V 280 C 0.6 273 4.2 273 4.2 266 C 4.2 244 5.4 236 5.4 206 V 130',
+        'C 5.4 100 4.2 92 4.2 64 C 4.2 57 0.6 57 0.6 50 V 29 C 0.6 11 11 0.6 29 0.6 H 52 C 58 0.6 58 3.4 64 3.4 Z'
+    ].join(' ');
+    function housing() {
+        const { path } = art(), bends = 'M 4.4 44 V 28 C 4.4 12 12 4.4 28 4.4 H 46 M 138 4.4 H 156 C 172 4.4 179.6 12 179.6 28 V 44 M 179.6 286 V 307 C 179.6 323 172 330.8 156 330.8 H 138 M 46 330.8 H 28 C 12 330.8 4.4 323 4.4 307 V 286', groove = (color, width, move) => `<path d="${bends}" fill="none" stroke="${color}" stroke-width="${width}" stroke-dasharray="1.3 4" stroke-dashoffset="${move}" opacity="0.6"/>`;
+        return '<g data-mark="housing">' + `<g transform="translate(0 1.4)">${path(HOLSTER, { fill: '#10232c', color: '#10232c', width: 0.8 })}</g>` + path(HOLSTER, { fill: paint('holster'), color: '#86b0c1', width: 0.6 }) + groove('#132c38', 4.4, 0) + groove('#a9cbd8', 4.4, 1.2).replace('1.3 4', '0.5 4.8').replace('0.6', '0.45') +
+            path(shell(7.4, 8, 7.2, 328.6, 18), { fill: '#08090b', color: '#08090b', width: 1.6 }) + path(shell(8.4, 9, 8.2, 327.6, 17), { fill: paint('case'), color: paint('edge'), width: 1.2 }) + '</g>';
+    }
+
+    // ---------- The display ----------
+    /* Seven segments: a on top, then clockwise to f, and g in the middle. */
+    const SEGMENTS = { 0: 'abcdef', 1: 'bc', 2: 'abdeg', 3: 'abcdg', 4: 'bcfg', 5: 'acdfg', 6: 'acdefg', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', O: 'abcdef', L: 'def', E: 'adefg', A: 'abcefg', d: 'bcdeg' };
+    const DIGIT = { x: 35, y: 18.6, w: 15.5, h: 26.5, step: 23.4, t: 3.5 };
+    function segment(name, k) {
+        const { x, y, w, h, step, t } = DIGIT, q = t / 2, at = { a: [q, q], b: [w - q, q], c: [w - q, h / 2], d: [q, h - q], e: [q, h / 2], f: [q, q], g: [q, h / 2] }[name], flat = 'adg'.includes(name), long = (flat ? w : h / 2 + q) - t - 0.5;
+        const pts = [[0, 0], [q, -q], [long - q, -q], [long, 0], [long - q, q], [q, q]].map(([u, v]) => flat ? [at[0] + 0.25 + u, at[1] + v] : [at[0] - v, at[1] + 0.25 + u]);
+        return 'M ' + pts.map(([u, v]) => `${(x + k * step + u + (h - v) * 0.09).toFixed(1)} ${(y + v).toFixed(1)}`).join(' L ') + ' Z';
+    }
+    const point = k => `M ${(DIGIT.x + k * DIGIT.step + DIGIT.w + 1.9).toFixed(1)} ${DIGIT.y + DIGIT.h - 3.5} h 3.4 v 3.5 h -3.4 Z`, MINUS = 'M 18.5 30.2 h 10 v 3.4 h -10 Z';
+    /* The end of the scale below the digits. It is the range that the meter picks for this reading: 6000 counts, and the number of
+       digits after the point tells which one. For OL it is the end of the last range of the setting. */
+    const fullScale = r => !r.number || r.number === 'LEAd' ? 0 : r.number === 'OL' ? { 'MΩ': 50, V: 2, mV: 600, 'µA': 6000 }[r.unit] : 6000 / 10 ** (r.number.split('.')[1] || '').length;
+    /* 33 segments, as the manual says: the lit ones are to all of them as the reading is to the end of the scale. OL is past the end. */
+    const BARS = 33, barPath = n => Array.from({ length: n }, (_, i) => `M ${25 + i * 4} 49 h 3 v 6 h -3 Z`).join(' ');
+    const lit = r => r.number === 'OL' ? BARS : fullScale(r) ? Math.round(BARS * Math.abs(Number(r.number.replace('−', '-'))) / fullScale(r)) : 0;
+    function display(s, r) {
+        const { rect, line, text } = art(), off = s.sw === 'off', ink = { color: LCD_INK, plain: true }, ghost = d => `<path d="${d}" fill="${LCD_INK}" opacity="0.07"/>`, on = (d, mark) => `<path d="${d}" fill="${LCD_INK}" data-mark="${mark}"/>`, out = [];
+        out.push(rect(10, 9.6, 164, 63, { fill: paint('bezel'), color: '#59616b', width: 1, r: 9 }), rect(14.5, 13.8, 155, 55.8, { fill: paint(off ? 'dark' : s.light ? 'lit' : 'lcd'), color: '#050607', width: 1.4, r: 4, mark: 'display' }));
+        // A faint reflection, below the digits, so that it makes none of them paler.
+        out.push(`<path d="M 112 14.5 H 137 L 101 69 H 76 Z M 143 14.5 H 150 L 114 69 H 107 Z" fill="#ffffff" opacity="${off ? 0.07 : 0.12}"/>`);
+        if (!off) {
+            const chars = [...r.number.replace(/[−.]/g, '')], first = 4 - chars.length, full = fullScale(r), minus = r.number.startsWith('−'), dot = r.number.indexOf('.') - (minus ? 1 : 0), n = lit(r);
+            out.push(ghost([0, 1, 2, 3].map(k => [...'abcdefg'].map(c => segment(c, k)).join(' ')).join(' ')).replace('/>', ' data-mark="unlit"/>'), ghost([0, 1, 2].map(point).join(' ') + MINUS), ghost(barPath(BARS)));
+            chars.forEach((c, i) => out.push(on([...SEGMENTS[c]].map(name => segment(name, first + i)).join(' '), 'digit')));
+            if (dot > 0) out.push(on(point(first + dot - 1), 'point'));
+            if (minus) out.push(on(MINUS, 'minus'));
+            // The bar shows the sign of the input, also when the number is OL.
+            if (minus || r.below) out.push(on('M 17 51.2 h 5 v 1.8 h -5 Z', 'minus-bar'));
+            if (n) out.push(on(barPath(n), 'bar'));
+            // The scale in quarters, as the manual describes it for 60 V: 0, 15, 30, 45 and 60.
+            if (full) for (let i = 0; i < 5; i++) {
+                const x = 24.5 + i * 33, end = i === 4 && full >= 100;
+                out.push(line(x, 56, x, 57.4, { color: LCD_INK, width: 1 }), text(end ? 167 : x, 67.2, String(full * i / 4), { ...ink, size: 12, anchor: end ? 'end' : 'middle', mark: 'scale' }));
+            }
+            out.push(text(129, 44.3, r.unit, { ...ink, bold: true, size: 16, anchor: 'start', mark: 'unit' }), text(129, 26, r.kind || '', { ...ink, bold: true, size: 12, anchor: 'start', mark: 'kind' }));
+        }
+        // The window lies deeper than its frame, so the upper and the left edge throw a shadow on it.
+        out.push(`<path d="M 16 68 V 18.5 Q 16 15.3 19.2 15.3 H 168" fill="none" stroke="#000000" stroke-width="2" opacity="${s.light && !off ? 0.16 : 0.3}"/>`);
+        return `<g role="img" aria-label="Display: ${off ? 'off' : [r.number || 'no number', r.unit, r.kind].filter(Boolean).join(' ')}" data-mark="reading">${out.join('')}</g>`;
+    }
+
+    // ---------- The front ----------
+    /* A key of rubber in its opening. The part with the mark face moves when it is pressed. */
+    function rubber(id, k) {
+        const { rect, circle, line } = art(), x = [10.5, 52, 93.7, 135.3][k % 4], y = k < 4 ? 75 : 104.8, mx = x + 19, my = y + 13.2, rows = [].concat(FACES[id][0] || []), round = id === 'light';
+        const well = round ? circle(mx, my, 14, { fill: '#0a0b0d', color: '#565e68', width: 0.8 }) : rect(x - 0.6, y - 0.6, 39.2, 27.8, { fill: '#0a0b0d', color: '#565e68', width: 0.8, r: 7.5 });
+        const fill = paint(id === 'yellow' ? 'yellow' : 'rubber'), top = id === 'yellow' ? '#fff3c4' : '#a3acb7';
+        const body = round ? circle(mx, my, 12.4, { fill }) + `<path d="M ${mx - 10.6} ${my + 3.4} A 11.2 11.2 0 0 1 ${mx + 3.4} ${my - 10.6}" fill="none" stroke="${top}" stroke-width="1" stroke-linecap="round" opacity="0.8"/>`
+            : rect(x + 0.9, y + 0.7, 36.2, 25, { fill, r: 6.4 }) + `<path d="M ${x + 1.6} ${y + 18} V ${y + 7.2} Q ${x + 1.6} ${y + 1.4} ${x + 7.4} ${y + 1.4} H ${x + 29}" fill="none" stroke="${top}" stroke-width="0.8" stroke-linecap="round" opacity="0.8"/>`;
+        const sun = () => circle(mx, my, 3.5, { color: PRINT, width: 1.4 }) + Array.from({ length: 8 }, (_, i) => { const [c, q] = [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]; return line(mx + 5.8 * c, my + 5.8 * q, mx + 8.2 * c, my + 8.2 * q, { color: PRINT, width: 1.3 }); }).join('');
+        return `${well}<g data-mark="face">${body}${round ? sun() : id === 'beep' ? waves(mx - 4, my) : rows.map((t, i) => label(mx, my + (rows.length > 1 ? 13.2 * i - 2.4 : 4.2), t, { size: 11.5, wide: WIDTH[t] })).join('')}</g>`;
+    }
+    /* The rotary switch. The light stays at the top left while the grip turns. */
+    function knob(angle) {
+        const { circle, line } = art(), a = angle * Math.PI / 180, sin = Math.sin(a), cos = Math.cos(a), at = (u, v, move = 0) => [CX + u * sin + v * cos + move, CY - u * cos + v * sin + move * 1.3];
+        const grip = move => 'M ' + [[-26, -6.5], [14, -6.5], [28, -2.5], [28, 2.5], [14, 6.5], [-26, 6.5]].map(([u, v]) => at(u, v, move).map(n => n.toFixed(1)).join(' ')).join(' L ') + ' Z', sunny = cos + sin < 0 ? 1 : -1;
+        const shape = (d, color, more = '') => `<path d="${d}" fill="${color}" stroke="${color}" stroke-width="5" stroke-linejoin="round"${more}/>`;
+        return circle(CX + 1, CY + 1.6, KNOB + 1.8, { fill: '#0a0b0d' }) + circle(CX, CY, KNOB, { fill: paint('knob'), color: '#707984', width: 0.8 }) +
+            `<circle cx="${CX}" cy="${CY}" r="${KNOB - 2.4}" fill="none" stroke="#08090b" stroke-width="3.4" stroke-dasharray="1.6 1.9" opacity="0.75"/>` + circle(CX, CY, KNOB - 5.4, { fill: paint('dish'), color: '#0d0f12', width: 1 }) +
+            shape(grip(2.2), '#08090b', ' opacity="0.6"') + shape(grip(0), paint('grip')) + [-22, -18, -14, -10, -6, -2, 2, 6].map(u => [-1, 1].map(v => line(...at(u, v * 4.6), ...at(u, v * 8), { color: '#15181c', width: 1.7 })).join('')).join('') +
+            line(...at(-24, 8.9 * sunny), ...at(13, 8.9 * sunny), { color: '#d5dbe2', width: 0.8 }) + line(...at(13, 0), ...at(28.5, 0), { color: '#ffffff', width: 4, mark: 'pointer' });
+    }
     function front(s, r) {
-        const { rect, circle, line, text, path } = art(), out = [];
+        const { rect, circle, line, path } = art(), out = [];
         // data-moving: schematic-normalize.js enlarges small print, but leaves it in its place.
-        out.push('<g data-moving="">', rect(2, 2, 180, 316, { fill: HOUSING, color: EDGE, width: 2, r: 12 }));
-        // The display.
-        const off = s.sw === 'off', ink = { color: LCD_INK, plain: true, bold: true };
-        out.push(rect(9, 9, 166, 46, { fill: off ? '#6f7b74' : LCD[Number(s.light)], color: LCD_INK, width: 1.5, r: 4, mark: 'display' }));
-        if (!off) out.push(
-            r.number ? `<text x="134" y="43" font-size="31" font-weight="700" text-anchor="end" fill="${LCD_INK}" font-family="Consolas, Menlo, monospace" data-mark="reading">${r.number}</text>` : '',
-            text(140, 43, r.unit, { ...ink, size: 16, anchor: 'start', mark: 'unit' }), text(140, 23, r.kind || '', { ...ink, size: 12, anchor: 'start', mark: 'kind' }));
-        // The buttons.
-        BUTTONS.forEach((id, k) => {
-            const x = 7 + (k % 4) * 43, y = k < 4 ? 61 : 90, mx = x + 20.5, my = y + 13, [face, name] = FACES[id], rows = [].concat(face || []);
-            const body = id !== 'light' ? rect(x, y, 41, 26, { fill: id === 'yellow' ? YELLOW : '#33465f', color: EDGE, width: 1.2, r: 4 })
-                : circle(mx, my, 12, { fill: '#33465f', color: EDGE, width: 1.2 }) + circle(mx, my, 3.5, { color: PRINT, width: 1.4 }) + Array.from({ length: 8 }, (_, i) => { const [c, q] = [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]; return line(mx + 5.8 * c, my + 5.8 * q, mx + 8.2 * c, my + 8.2 * q, { color: PRINT, width: 1.3 }); }).join('');
-            out.push(key(id, name, body + (id === 'beep' ? waves(mx - 4, my) : rows.map((t, i) => label(mx, my + (rows.length > 1 ? 12.5 * i - 2.5 : 4), t, { size: 11.5 })).join('')), id === 'yellow' ? s.dc : undefined));
-        });
-        // The switch. Its pointer shows the position.
-        const turn = SWITCH.find(p => p.id === s.sw).angle * Math.PI / 180, tip = d => [CX + d * Math.sin(turn), CY - d * Math.cos(turn)];
-        out.push(circle(CX, CY, 34, { fill: '#33465f', color: EDGE, width: 1.6 }), line(...tip(-24), ...tip(20), { color: '#8aa0b8', width: 13 }), line(...tip(16), ...tip(28), { color: '#ffffff', width: 4, mark: 'pointer' }));
+        out.push('<g data-moving="">', housing(), display(s, r));
+        BUTTONS.forEach((id, k) => out.push(key(id, FACES[id][1], rubber(id, k), id === 'yellow' ? s.dc : undefined)));
+        out.push(knob(SWITCH.find(p => p.id === s.sw).angle));
+        // A printed line at each position. The chosen one is longer, and its label has a frame.
         for (const p of SWITCH) {
-            const [x, y, w, h] = AROUND[p.id], here = p.id === s.sw;
-            out.push(key('sw-' + p.id, 'Switch: ' + p.name, (here ? rect(x - w / 2, y - h / 2, w, h, { color: '#ffffff', width: 1.4, r: 5 }) : '') + LABELS[p.id](x, y), here));
+            const [x, y, w, h] = AROUND[p.id], here = p.id === s.sw, a = p.angle * Math.PI / 180, ring = d => [CX + d * Math.sin(a), CY - d * Math.cos(a)];
+            out.push(line(...ring(KNOB + 3.2), ...ring(KNOB + 5.6), { color: here ? '#ffffff' : SOFT, width: here ? 3 : 1.5 }));
+            out.push(key('sw-' + p.id, 'Switch: ' + p.name, (here ? rect(x - w / 2, y - h / 2, w, h, { fill: '#101317', color: '#ffffff', width: 1.6, r: 5 }) : '') + LABELS[p.id](x, y), here));
         }
         // The sockets, with the printed lines to COM and the two fuses.
-        const flowing = Math.abs(r.flow || 0) > 1e-9, wires = { A: 'M 40 260 H 122 V 293 H 146', mA: 'M 40 301 H 144' };
-        for (const [k, d] of Object.entries(wires)) out.push(path(d, { color: s.red === k && flowing ? BAND : '#6d8097', width: s.red === k && flowing ? 5 : 1.5, mark: s.red === k && flowing ? 'inside' : '' }));
-        out.push(rect(62, 252, 36, 16, { fill: HOUSING, color: PRINT, width: 1.3, r: 2 }), label(80, 264.5, '10 A'), label(80, 281, 'FUSED', { bold: false, color: '#c4d0dc' }));
-        out.push(rect(56, 285, 48, 16, { fill: HOUSING, color: s.blown ? RED : PRINT, width: 1.3, r: 2, mark: 'fuse' }), label(80, 297.5, '400 mA', { color: s.blown ? RED : PRINT }), label(80, 313, s.blown ? 'BLOWN' : 'FUSED', { bold: s.blown, color: s.blown ? RED : '#c4d0dc' }));
-        if (s.blown) out.push(line(58, 303, 102, 283, { color: RED, width: 2 }));
-        const names = { A: ['A', 30, 246], mA: ['mA µA', 30, 285], V: ['V Ω', 145, 245], COM: ['COM', 154, 284] };
+        const flowing = Math.abs(r.flow || 0) > 1e-9, wires = { A: 'M 36 275 H 122 V 305.5 H 148', mA: 'M 36 311.5 H 148' };
+        for (const [k, d] of Object.entries(wires)) out.push(path(d, { color: s.red === k && flowing ? BAND : '#97a4b1', width: s.red === k && flowing ? 5 : 1.4, mark: s.red === k && flowing ? 'inside' : '' }));
+        out.push(rect(62, 267, 36, 16, { fill: '#23272c', color: PRINT, width: 1.3, r: 2 }), label(80, 279.5, '10 A'), label(80, 296, 'FUSED', { bold: false, color: SOFT }));
+        out.push(rect(56, 300, 48, 16, { fill: '#23272c', color: s.blown ? RED : PRINT, width: 1.3, r: 2, mark: 'fuse' }), label(80, 312.5, '400 mA', { color: s.blown ? RED : PRINT }), label(80, 327, s.blown ? 'BLOWN' : 'FUSED', { bold: s.blown, color: s.blown ? RED : SOFT }));
+        if (s.blown) out.push(line(58, 318, 102, 298, { color: RED, width: 2 }));
+        const names = { A: ['A', 30, 261], mA: ['mA µA', 30, 300], V: ['V Ω', 141, 260], COM: ['COM', 154, 299.5] };
         for (const [k, [x, y]] of Object.entries(JACK)) {
-            const used = k === 'COM' || k === s.red, [name, nx, ny] = names[k];
+            const [name, nx, ny] = names[k];
             out.push(key(k === 'COM' ? 'com' : 'plug-' + k, k === 'COM' ? 'Socket COM' : 'Red plug into the socket ' + name,
-                circle(x, y, 9.5, { fill: used ? (k === 'COM' ? BLACK : RED) : '#0b0f16', color: k === 'COM' ? '#c9d7e6' : RED, width: 2 }) + (used ? '' : circle(x, y, 3, { fill: '#8aa0b8' })) + label(nx, ny, name) + (k === 'V' ? diode(x + 4, y - 19) : ''), k === 'COM' ? undefined : used));
+                circle(x, y, 11.4, { fill: '#08090b' }) + circle(x, y, 10.4, { fill: paint(k === 'COM' ? 'black' : 'red'), color: k === 'COM' ? '#aab4bf' : '#ff9ba3', width: 0.9 }) + circle(x, y, 6.6, { fill: paint('hole'), color: '#050607', width: 1.2 }) + `<circle cx="${x}" cy="${y}" r="3.6" fill="none" stroke="#8b949f" stroke-width="1.1"/>` +
+                label(nx, ny, name) + (k === 'V' ? diode(x + 1, y - 19) : ''), k === 'COM' ? undefined : k === s.red));
         }
         return out.join('') + '</g>';
     }
 
-    /* The two leads. A probe that is on no point lies beside the meter. Each lead has a light edge, so that it reads as
+    // ---------- The leads ----------
+    const LEAD = { red: { edge: '#5c0f19', body: '#dc3b48', shine: '#ffa3aa' }, black: { edge: '#7b8793', body: '#22272d', shine: '#717b86' } };
+    /* A probe with its tip at 0, 0, seen from the front. It points up, or to the right after a quarter turn. */
+    function probeAt(x, y, color, flat) {
+        const { rect, path } = art(), fill = paint(color + '-across'), edge = { color: LEAD[color].edge, width: 0.9 };
+        return `<g transform="translate(${x} ${y})${flat ? ' rotate(90)' : ''}">` + path('M 0 0 L 1.3 4 V 12 H -1.3 V 4 Z', { fill: paint('metal-across'), color: '#dfe7ef', width: 0.5 }) + rect(-2.6, 8.5, 5.2, 7, { fill, ...edge, r: 1.2 }) +
+            path('M -3.6 17 C -5.4 24 -5.2 30 -4.6 38 L -3.6 52 Q -3.4 54.5 0 54.5 Q 3.4 54.5 3.6 52 L 4.6 38 C 5.2 30 5.4 24 3.6 17 Z', { fill, ...edge }) + rect(-6.4, 14.2, 12.8, 3.8, { fill, ...edge, r: 1.9 }) +
+            [23, 26.4, 29.8, 33.2].map(v => `<path d="M -3.4 ${v} H 3.4" stroke="#0a0b0d" stroke-width="1.3" stroke-linecap="round" opacity="0.5"/>`).join('') + '</g>';
+    }
+    // From each socket: the end of the arm of the plug, and the way of its cable around the meter.
+    const WAY = { V: [[170.5, 276.5]], COM: [[170.5, 316]], mA: [[37.5, 327], 'C 42 336 48 341 62 341 L 170 341 C 200 341'], A: [[16, 277], 'C 3 279 4 290 4 300 L 4 318 C 4 336 12 341 26 341 L 170 341 C 200 341'] };
+    /* The arm of a plug, a little thinner at its end. */
+    function armAt([sx, sy], [x, y], { edge, body, shine }) {
+        const long = Math.hypot(x - sx, y - sy), [u, v] = [(sy - y) / long, (x - sx) / long], side = u + v > 0 ? -1 : 1, corner = (px, py, wide) => `${(px + u * wide).toFixed(1)} ${(py + v * wide).toFixed(1)}`;
+        return `<path d="M ${corner(sx, sy, 6)} L ${corner(x, y, 4.2)} L ${corner(x, y, -4.2)} L ${corner(sx, sy, -6)} Z" fill="${body}" stroke="${edge}" stroke-width="1.4" stroke-linejoin="round"/><path d="M ${corner(sx, sy, 4 * side)} L ${corner(x, y, 2.6 * side)}" stroke="${shine}" stroke-width="1.3" stroke-linecap="round" opacity="0.8"/>`;
+    }
+    /* The two leads. A probe that is on no point lies beside the meter. Each lead has an edge of its own, so that it reads as
        a cable where the two cross. */
     function leads(s, r) {
-        const { path, line, rect, circle, text } = art(), out = [], both = s.at.red && s.at.red === s.at.black, flowing = Math.abs(r.flow || 0) > 1e-9, bands = [];
+        const { circle, text } = art(), out = [], both = s.at.red && s.at.red === s.at.black, flowing = Math.abs(r.flow || 0) > 1e-9, bands = [];
         for (const probe of ['black', 'red']) {
-            const n = s.at[probe], color = probe === 'red' ? RED : BLACK, edge = probe === 'red' ? '#ffc2c7' : '#c9d7e6', [sx, sy] = JACK[probe === 'red' ? s.red : 'COM'], left = sx < 90;
-            const from = left ? `M ${sx} ${sy} C ${sx - 44} ${sy + 4} ${sx - 32} 325 ${sx + 20} 324 L 170 324 C 200 324` : `M ${sx} ${sy} C ${sx + 34} ${sy + 22}`;
+            const n = s.at[probe], { edge, body, shine } = LEAD[probe], socket = probe === 'red' ? s.red : 'COM', [end, way] = WAY[socket], [sx, sy] = JACK[socket], to = n ? OX + SPOT[n][0] + (both ? (probe === 'red' ? -7 : 7) : 0) : 249;
+            // A point close by needs a tighter bend.
+            const from = `M ${end[0]} ${end[1]} ${way || `C ${Math.min(206, 170 + (to - 170) * 0.6).toFixed(1)} ${end[1] + 3}`}`, low = (252 + Math.min(48, (to - 170) * (way ? 1.5 : 0.8))).toFixed(1);
             let d, handle;
             if (n) {
-                const x = OX + SPOT[n][0] + (both ? (probe === 'red' ? -7 : 7) : 0), y = OY + SPOT[n][1] + 10;
-                d = `${from} ${x} 300 ${x} ${Math.max(y + 48, 236)} L ${x} ${y + 40}`;
-                handle = line(x, y - 4, x, y + 12, { color: '#dfe7ef', width: 2.4 }) + rect(x - 5, y + 12, 10, 30, { fill: color, color: edge, width: 1.3, r: 4 });
+                const y = OY + SPOT[n][1] + 6;
+                d = `${from} ${to} ${low} ${to} ${Math.max(y + 48, 250)} L ${to} ${y + 53}`;
+                handle = probeAt(to, y, probe);
             } else {
-                const y = probe === 'red' ? 262 : 292;
-                d = `${from} 200 ${y} 246 ${y}`;
-                handle = rect(244, y - 6, 40, 12, { fill: color, color: edge, width: 1.3, r: 5 }) + line(284, y, 302, y, { color: '#dfe7ef', width: 2.4 }) + text(308, y + 4.5, probe, { size: 12, anchor: 'start' });
+                const y = probe === 'red' ? 266 : 300;
+                d = `${from} 200 ${y} ${to} ${y}`;
+                handle = probeAt(302, y, probe, true) + text(308, y + 4.5, probe, { size: 12, anchor: 'start' });
             }
-            // The outline is a style, because schematic-normalize.js brightens dark strokes.
-            if (flowing) bands.push(`<path d="${d}" fill="none" stroke="${BAND}" stroke-width="10" stroke-linecap="round" opacity="0.75" data-mark="band"/>`);
-            out.push(`<path d="${d}" fill="none" stroke="${edge}" stroke-width="5" stroke-linecap="round"/><path d="${d}" fill="none" style="stroke:${color}" stroke-width="3" stroke-linecap="round" data-mark="lead-${probe}"/>`, handle);
+            const cable = (color, width, more = '') => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" ${more}/>`;
+            if (flowing) bands.push(cable(BAND, 8.8, 'stroke-linecap="round" opacity="0.75" data-mark="band"'));
+            // The cable, its sleeve with ribs next to the plug, the arm and the cap of the plug.
+            out.push(cable(edge, 6), cable(body, 4.4, `data-mark="lead-${probe}"`), cable(shine, 1.1, 'transform="translate(-0.8 -0.8)" opacity="0.75"'),
+                cable(edge, 7.4, 'stroke-dasharray="13.5 999"'), cable(body, 8.4, 'stroke-dasharray="0 1 2 1.4 2 1.4 2 1.4 2 999"'),
+                armAt([sx, sy], end, LEAD[probe]), circle(sx, sy, 8.8, { fill: paint(probe), color: edge, width: 1 }), circle(sx, sy, 5.4, { fill: 'none', color: shine, width: 0.8 }), handle);
         }
         return `<g pointer-events="none">${bands.join('')}${out.join('')}</g>`;      // a tap on a tip belongs to the point below it
     }
@@ -385,7 +493,7 @@
         if (!r.unknown && normal.wires[1] > 1e-6) d.arrows = [{ x: 160, y: 95, dir: 'N' }, { x: 18, y: 95, dir: 'S' }];
         const inner = models().diagram(d).replace('<svg ', `<svg x="${OX}" y="${OY}" width="${WIDE}" height="${TALL}" `).replace(/ style="max-width[^"]*"/, '');
         const said = words(s, r);
-        return { r, words: said, svg: `<svg viewBox="0 0 ${W} ${H}" class="ga" role="group" aria-label="A multimeter and a circuit. ${said}">${front(s, r)}${inner}${points(s)}${leads(s, r)}</svg>` };
+        return { r, words: said, svg: `<svg viewBox="0 0 ${W} ${H}" class="ga" role="group" aria-label="A multimeter and a circuit. ${said}">${defs()}${front(s, r)}${inner}${points(s)}${leads(s, r)}</svg>` };
     }
 
     // ---------- On the page ----------
@@ -423,6 +531,8 @@
         function act(id) {
             press(id, s);
             draw();
+            // A key of rubber goes down under the finger and comes back.
+            view.querySelector(`[data-id="${id}"] [data-mark="face"]`)?.animate?.([{ transform: 'translate(0.7px, 1.5px)' }, { transform: 'translate(0.7px, 1.5px)', offset: 0.5 }, { transform: 'none' }], 220);
             if (id === 'fuse') buttons['pick-red'].focus({ preventScroll: true });      // the button that was pressed is gone
         }
         view.addEventListener('click', e => { const k = e.target.closest('[data-id]'); if (k) act(k.getAttribute('data-id')); });

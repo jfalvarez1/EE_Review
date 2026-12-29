@@ -14,7 +14,9 @@
  * and the tables for AC and DC current. Page 8 warns that the fuse can blow with
  * the switch on volts or ohms. That it can blow on OFF and µA too stands in the
  * service manual of the 87V of July 2004, pages 12 and 13. Page 22 there says that
- * LEAd stays away when the fuse of that socket has blown.
+ * LEAd stays away when the fuse of that socket has blown. The bar below the digits is
+ * from pages 7, 27 and 38 of the users manual: 33 segments, relative to the end of the
+ * range, with the scale in quarters. It does not say how the meter rounds the last one.
  *
  * The most important check is follow(). A reader begins in any state of the meter
  * and does what the words say. No sentence may blow the fuse, make a short circuit
@@ -359,7 +361,7 @@ function drawing(P) {
     for (const row of KEYS) row.slice(1).forEach((k, i) => assert(at[k][0] > at[row[i]][0] && Math.abs(at[k][1] - at[row[i]][1]) < 1, `${k} does not stand right of ${row[i]}`));
     assert(at.light[1] > at.yellow[1] && at['sw-ohm'][1] > at.light[1], 'the rows of buttons');
     assert(at['plug-A'][0] < at['plug-V'][0] && at['plug-mA'][0] < at.com[0] && at['plug-A'][1] < at['plug-mA'][1] && at['plug-V'][1] < at.com[1], 'the four sockets');
-    const center = [92, 194], clock = p => (Math.atan2(p[0] - center[0], center[1] - p[1]) * 180 / Math.PI);
+    const center = [92, 209], clock = p => (Math.atan2(p[0] - center[0], center[1] - p[1]) * 180 / Math.PI);
     DIAL.slice(1).forEach((k, i) => assert(clock(at['sw-' + k]) > clock(at['sw-' + DIAL[i]]), `${k} does not follow ${DIAL[i]} clockwise`));
     for (const p of P.SWITCH) {
         const m = /<line x1="([-\d.]+)" y1="([-\d.]+)" x2="([-\d.]+)" y2="([-\d.]+)"[^>]*data-mark="pointer"/.exec(shot(...(p.id === 'vdc' ? [] : ['sw-' + p.id])).svg), turned = clock([+m[3], +m[4]]);
@@ -370,11 +372,9 @@ function drawing(P) {
     const words = [...start.matchAll(/<text[^>]*>([\s\S]*?)<\/text>/g)].map(m => m[1].replace(/<[^>]+>/g, ''));
     for (const t of PRINTED) assert(words.includes(t), 'the label ' + t + ' is missing');
     assert.equal(words.filter(t => t === 'FUSED').length, 2, 'two sockets have a fuse');
-    assert(!/fluke|brymen|keysight/i.test(start), 'the name of a maker');
     for (const m of start.replace(/<svg x=[\s\S]*?<\/svg>/, '').matchAll(/<text[^>]*font-size="([\d.]+)"/g)) assert(+m[1] >= 11, 'letters of ' + m[1]);      // the browser part measures those of the circuit
     // The display shows what read() says, and nothing with the switch on OFF.
-    const lcd = svg => /data-mark="reading">([^<]*)</.exec(svg)?.[1] || '';
-    assert.equal(lcd(shot('point-1', 'point-3').svg), '9.00'); assert.equal(lcd(shot('sw-off').svg), '');
+    assert.equal(lcd(shot('point-1', 'point-3').svg).number, '9.00'); assert.deepEqual(lcd(shot('sw-off').svg), { said: 'off', number: '', words: '', lit: 0, scale: [], minus: false });
     // The path of the current: a band on both leads and inside the meter, and pale wires where nothing flows.
     const band = svg => (svg.match(/data-mark="band"/g) || []).length + '/' + (svg.match(/data-mark="inside"/g) || []).length, pale = svg => (svg.match(/#5d6f86/gi) || []).length;
     const gap = ['loop', 'sw-ma', 'yellow', 'plug-mA', 'point-1', 'point-2'];
@@ -394,6 +394,83 @@ function drawing(P) {
     assert.equal(new Set(Object.values(P.SPOT).map(p => p[1])).size, 1, 'the points are not on one wire');
 }
 
+// ---------- The display and the housing ----------
+const MARKED = (svg, mark) => [...svg.matchAll(new RegExp(`<path d="([^"]+)"[^>]*data-mark="${mark}"`, 'g'))].map(m => m[1]);
+/** The middle and the edges of each closed part of a path. h and v are steps, all other numbers are places. */
+const pieces = d => (d.match(/M[^Z]+Z/g) || []).map(p => {
+    const pts = []; let x, y;
+    for (const [, c, args] of p.matchAll(/([MLhv]) ([^MLhvZ]+)/g)) { const n = args.trim().split(' ').map(Number); if (c === 'h') x += n[0]; else if (c === 'v') y += n[0]; else [x, y] = n; pts.push([x, y]); }
+    const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]), [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    return { left, right, top, bottom, x: (left + right) / 2, y: (top + bottom) / 2 };
+});
+// Which segments make which sign: top, upper left, upper right, middle, lower left, lower right, bottom.
+const SHAPES = { '1110111': '0', '0010010': '1', '1011101': '2', '1011011': '3', '0111010': '4', '1101011': '5', '1101111': '6', '1010010': '7', '1111111': '8', '1111011': '9', '0100101': 'L', '1101101': 'E', '1111110': 'A', '0011111': 'd' };
+/** The display as the eye reads it, from the shapes alone. */
+function lcd(svg) {
+    const said = /aria-label="Display: ([^"]*)" data-mark="reading">/.exec(svg)[1], part = svg.slice(svg.indexOf('data-mark="reading">'), svg.indexOf('data-id=')), texts = mark => [...part.matchAll(new RegExp(`<text x="([\\d.]+)"[^>]*data-mark="${mark}"[^>]*>([^<]*)<`, 'g'))].map(m => ({ x: +m[1], text: m[2] }));
+    const words = [...texts('unit'), ...texts('kind')].map(t => t.text).filter(Boolean).join(' '), scale = texts('scale').map(t => t.text), lit = MARKED(part, 'bar').flatMap(pieces);
+    const cells = pieces(MARKED(part, 'unlit')[0] || ''), found = { said, number: '', words, lit: lit.length, scale, minus: MARKED(part, 'minus-bar').length > 0 };
+    if (!cells.length) return found;
+    assert.equal(cells.length, 28, 'four digits of seven segments');
+    const signs = [], points = MARKED(part, 'point').flatMap(pieces), on = MARKED(part, 'digit').flatMap(pieces);
+    for (let k = 0; k < 4; k++) {
+        const seven = cells.slice(k * 7, k * 7 + 7).sort((a, b) => Math.abs(a.y - b.y) > 2 ? a.y - b.y : a.x - b.x), code = seven.map(c => Number(on.some(o => Math.hypot(o.x - c.x, o.y - c.y) < 0.1))).join('');
+        assert(k === 0 || seven[0].left > cells[(k - 1) * 7].right, 'the digits stand on each other');
+        const right = Math.max(...seven.map(c => c.right));
+        if (code !== '0000000') { assert(SHAPES[code], 'segments that make no sign: ' + code); signs.push(SHAPES[code]); }
+        if (points.some(p => p.x > seven[6].x && p.x < right + 7.9 && p.left > seven[6].right)) signs.push('.');
+    }
+    return { ...found, number: (MARKED(part, 'minus').length ? '−' : '') + signs.join('').replace('0L', 'OL') };
+}
+// The ranges of the specifications, pages 40 to 44. The meter picks the first one that holds the reading. OL is past the last one.
+const RANGES = { mV: [600], V: [6, 60, 600, 1000], 'Ω': [600], 'kΩ': [6, 60, 600], 'MΩ': [6, 50], 'µA': [600, 6000], mA: [60, 400], A: [6, 10] };
+const MAKERS = /fluke|brymen|keysight|agilent|hioki|gossen|metrahit|amprobe|klein|uni-t\b|sanwa|extech|\b8[3789]\b|87 ?v/i;
+/** Yellow and orange, from a reddish orange to a greenish yellow, unless it is almost gray. */
+function yellowish(hex) {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)), most = Math.max(r, g, b), spread = most - Math.min(r, g, b);
+    if (most < 40 || spread < 0.18 * most) return false;
+    const hue = 60 * (most === r ? ((g - b) / spread + 6) % 6 : most === g ? (b - r) / spread + 2 : (r - g) / spread + 4);
+    return hue >= 15 && hue <= 75;
+}
+function looks(P) {
+    assert(['#f2c230', '#ffd200', '#f59e0b', '#e8792b', '#b98500'].every(yellowish) && !['#3d6c82', '#30343a', '#abb7a1', '#d93845', '#e3f1d6'].some(yellowish), 'the check of the colors');
+    const seen = new Set(), signs = new Set();
+    for (const s of states(P)) {
+        const r = P.read(s), id = [s.sw === 'off', s.sw === 'diode', r.number, r.unit, r.kind, r.below].join('|');
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const { svg } = P.picture(s), shown = lcd(svg), where = `the display for ${r.number} ${r.unit}: `, value = Math.abs(Number(r.number.replace('−', '-')));
+        assert.equal(shown.number, r.number, where + 'the segments show ' + shown.number); assert.equal(shown.words, [r.unit, r.kind].filter(Boolean).join(' '), where + 'the small letters');
+        assert.equal(shown.said, s.sw === 'off' ? 'off' : [r.number || 'no number', r.unit, r.kind].filter(Boolean).join(' '), where + 'a screen reader hears something else');
+        if (!r.number || r.number === 'LEAd') { assert.equal(shown.lit + shown.scale.length, 0, where + 'a bar without a reading'); continue; }
+        const all = s.sw === 'diode' ? [2] : RANGES[r.unit], end = r.number === 'OL' ? all[all.length - 1] : all.find(x => value < x);
+        assert.deepEqual(shown.scale, [0, 1, 2, 3, 4].map(i => String(end * i / 4)), where + 'the scale'); assert.equal(shown.lit, r.number === 'OL' ? 33 : Math.round(33 * value / end), where + 'the bar'); // The sign of an overload comes from the same probes on a setting that can show the number.
+        const sign = r.number !== 'OL' || !'mV µA'.includes(r.unit) ? r.number : P.read({ ...s, sw: r.unit === 'mV' ? 'vdc' : 'ma' }).number;
+        assert.equal(shown.minus, sign.startsWith('−'), where + 'the sign of the bar'); if (r.number === 'OL') signs.add(r.unit + shown.minus);
+        // The marks stand at the quarters of the whole bar, so the bar ends where the reading lies on the scale.
+        const part = svg.slice(0, svg.indexOf('data-id=')), bar = pieces(/<path d="((?:M [\d.]+ 49 h 3 v 6 h -3 Z ?)+)"[^>]*opacity/.exec(part)[1]), marks = [...part.matchAll(/<line x1="([\d.]+)" y1="56"/g)].map(m => +m[1]);
+        assert.equal(bar.length, 33, 'the manual gives 33 segments'); marks.forEach((x, i) => assert(Math.abs(x - (bar[0].left + (bar[32].right + 1 - bar[0].left) * i / 4)) < 1, 'a mark of the scale at the wrong place'));
+    }
+    assert(seen.size > 15, 'only ' + seen.size + ' displays');
+    for (const id of ['mVtrue', 'mVfalse', 'µAtrue', 'µAfalse']) assert(signs.has(id), 'no overload was drawn for ' + id);
+    // The colors, the names and the ids, in every state that draws something else.
+    const shine = svg => { const id = /url\(#([\w-]+)\)"[^>]*data-mark="display"/.exec(svg)[1], stops = new RegExp(`id="${id}"[\\s\\S]*?</linearGradient>`).exec(svg)[0].match(/#[0-9a-f]{6}/g); return stops.reduce((sum, c) => sum + parseInt(c.slice(3, 5), 16), 0) / stops.length; };
+    const [off, normal, light] = [['sw-off'], [], ['light']].map(ids => shine(P.picture(run(P, ...ids)).svg)); assert(off < normal && normal < light, 'the light of the display');
+    for (const ids of [[], ['sw-off'], ['light'], ['point-1', 'point-3'], ['point-3', 'point-1'], ['sw-ohm'], ['plug-A'], ['point-1', 'point-3', 'sw-ma', 'plug-mA'], ['loop', 'sw-ma', 'yellow', 'plug-mA', 'point-1', 'point-2'], ['loop', 'sw-ma', 'yellow', 'plug-A', 'point-1', 'point-2']]) {
+        const { svg } = P.picture(run(P, ...ids)), where = ' after ' + (ids.join(', ') || 'the start');
+        assert(!MAKERS.test(svg.replace(/<[^>]*>/g, '|') + [...svg.matchAll(/(?:aria-label|data-mark|id|href)="([^"]*)"/g)].map(m => m[1]).join('|')) && !/<image|<use/.test(svg), 'the name of a maker, or a picture from elsewhere' + where);
+        const made = [...svg.matchAll(/ id="([^"]+)"/g)].map(m => m[1]), used = [...svg.matchAll(/url\(#([^)]+)\)/g)].map(m => m[1]);
+        assert.equal(new Set(made).size, made.length, 'an id that appears twice' + where); assert(used.length > 20 && used.every(id => made.includes(id)), 'a color that is not there' + where);
+        // Everything but the circuit, the yellow button and the band of the current.
+        const meter = svg.replace(/<svg x=[\s\S]*?<\/svg>/, '').replace(/<g role="button"[^>]*data-id="yellow"[\s\S]*?data-mark="hit"\/><\/g>/, '').replace(/<linearGradient id="meter-yellow"[\s\S]*?<\/linearGradient>/, '').replace(/<path [^>]*data-mark="(?:band|inside)"\/>/g, '');
+        for (const [, color] of meter.matchAll(/(?:fill|stroke|stop-color)[=:]"?([^";]+)/g)) {
+            assert(/^(#[0-9a-f]{6}|none|transparent|url\(#meter-[\w-]+\))$/i.test(color), 'a color that the check cannot read: ' + color);
+            assert(color !== 'url(#meter-yellow)' && !(color[0] === '#' && yellowish(color)), `yellow or orange (${color}) outside the function button` + where);
+        }
+        assert(yellowish(/id="meter-yellow"[\s\S]*?offset="0.42" stop-color="(#\w+)"/.exec(svg)[1]) && /data-id="yellow"[\s\S]*?url\(#meter-yellow\)[\s\S]*?data-mark="hit"/.test(svg), 'the lesson calls it the yellow button');
+    }
+}
+
 function registered() {
     for (const [file, what] of [['index.html', /assets\/live-circuit\.js\?v=\w+"><\/script>\s*<script src="assets\/meter-panel\.js\?v=/], ['tools/build-standalone.js', /'assets\/live-circuit\.js',\s*'assets\/meter-panel\.js'/], ['tools/validate-schematics.js', /'live-circuit\.js', 'meter-panel\.js'/], ['tools/audit.js', /'test-meter-panel\.js'/]])
         assert.match(read(file), what, file + ' does not load the meter');
@@ -404,7 +481,7 @@ function registered() {
     assert.equal((9000 / (1000 + BURDEN.ma)).toFixed(2), '8.98'); assert.match(lesson, /9&nbsp;mA became 8\.98&nbsp;mA/);
     for (const words of ['Do not try the wrong settings with a real meter.', 'The 400&nbsp;mA at the socket is the most that you should measure there. The fuse is made for 0.44&nbsp;A', 'straight line above a dashed line', 'A wavy line means AC']) assert(lesson.includes(words), 'the lesson has lost: ' + words);
 }
-const all = (P, vectors) => { const n = everyState(P, vectors); controls(P); tasks(P); drawing(P); return n; };
+const all = (P, vectors) => { const n = everyState(P, vectors); controls(P); tasks(P); drawing(P); looks(P); return n; };
 
 // ---------- On the page ----------
 async function browser() {
@@ -451,6 +528,7 @@ async function browser() {
             };
             assert.deepEqual(await page.evaluate(P => [...document.querySelectorAll('#fc9-meter .lc-task, #fc9-meter .lc-say')].map(e => e.getAttribute('aria-live')), 0), ['polite', 'polite']);
             await tidy('at the start');
+            assert.deepEqual(await page.evaluate(() => { const ids = [...document.querySelectorAll('[id]')].map(e => e.id); return ids.filter((id, i) => id.startsWith('meter-') && ids.indexOf(id) !== i); }), [], 'an id that the page has twice');
             const tall = (await frame.boundingBox()).height;
             await press('point-1'); await press('point-3'); assert.match(clean(await say()), /^9\.00 V across the battery/); await tidy('volts');
             assert.match(clean(await page.locator('#fc9-meter .lc-task').innerText()), /^1 of 3 done\. Next, measure the current/);
@@ -476,7 +554,7 @@ async function browser() {
 
 const count = all(load(), ALL_DONE), followed = follow(load());
 registered();
-// A fourth part names what the check has to say, so that no other check hides that this one is blind.
+// A fourth part names what the check has to say, so that no other check hides that this one is blind. With all as the fifth, it is looks().
 const FUSE_GOES = /the advice blows the fuse/, CIRCLE = /around in a circle/, AGAIN = /a step that is done already/;
 const mistakes = [
     [`Take the probes off, then move the plug to mA µA.'`, `Move the plug to mA µA.'`, 'the old advice about the plug', FUSE_GOES],
@@ -504,7 +582,16 @@ const mistakes = [
     [`\${n} of 3 done. Next, measure`, `\${n + 1} of 3. Now measure`, 'a line that does not say that the last one was right'],
     [`? \`Take the \${s.next} probe off\` : `, `? \`Put the \${s.next} probe here\` : `, 'a wrong name for a screen reader'],
     [`<g pointer-events="none">`, `<g>`, 'a probe that catches the tap'],
-    [`[6 + (k % 4) * 43, k < 4 ? 58 : 88.5, 49 + (k % 4) * 43, k < 4 ? 88.5 : 117.5]`, `[7 + (k % 4) * 43, k < 4 ? 61 : 90, 48 + (k % 4) * 43, k < 4 ? 87 : 116]`, 'buttons with a dead strip between them'],
+    [`label(80, 279.5, '10 A')`, `label(80, 279.5, '10 A') + label(92, 9, 'FLUKE')`, 'the name of a maker', /the name of a maker/, all],
+    [`holster: ['#6a9bb0', '#3d6c82', '#22495a']`, `holster: ['#ffd54a', '#f5b800', '#b98500']`, 'a yellow holster', /yellow or orange/, all],
+    [`color: paint('edge'), width: 1.2`, `color: '#e8792b', width: 1.2`, 'an orange rim around the case', /yellow or orange/, all],
+    [`fill: paint('bezel'), color: '#59616b'`, `fill: paint('bezel'), color: 'gold'`, 'a frame in a color that has only a name', /cannot read/, all],
+    [`8: 'abcdefg'`, `8: 'abcdef'`, 'an 8 that looks like a 0', /the segments show/, all],
+    [`point(first + dot - 1)`, `point(first + dot)`, 'a point at the wrong place', /the segments show/, all],
+    [`if (minus) out.push(on(MINUS, 'minus'));`, ``, 'a minus sign that nobody sees', /the segments show/, all],
+    [`Math.round(BARS * Math.abs(`, `Math.round(2 * BARS * Math.abs(`, 'a bar twice as long as the reading', /the bar/, all],
+    [`String(full * i / 4)`, `String(full * i / 5)`, 'a scale that does not fit the bar', /the scale/, all],
+    [`[6 + (k % 4) * 43, k < 4 ? 73 : 103.5, 49 + (k % 4) * 43, k < 4 ? 103.5 : 132.5]`, `[7 + (k % 4) * 43, k < 4 ? 76 : 105, 48 + (k % 4) * 43, k < 4 ? 102 : 131]`, 'buttons with a dead strip between them'],
     [`s.sw === 'diode' ? ['OL', 'V'] : show.ohm(Infinity)`, `show.ohm(Infinity)`, 'a diode test in ohms'],
     [`{ id: 'vac', angle: -90, name: 'AC volts', say: 'AC volts' },\n        { id: 'vdc', angle: -60, name: 'DC volts', say: 'DC volts' },`, `{ id: 'vdc', angle: -90, name: 'DC volts', say: 'DC volts' },\n        { id: 'vac', angle: -60, name: 'AC volts', say: 'AC volts' },`, 'two settings in the wrong order'],
     [`s.sw === 'ma' ? '1.8 Ω'`, `s.sw === 'ma' ? '18 Ω'`, 'a meter with ten times its resistance'],
@@ -514,13 +601,15 @@ const mistakes = [
     [`[SPOT[s.at.red], [a.x, a.y]], [SPOT[s.at.black], [b.x, b.y]]`, `[SPOT[s.at.red], [b.x, b.y]], [SPOT[s.at.black], [a.x, a.y]]`, 'probes the wrong way around'],
     [`Math.abs(a) > 6000e-6 ? ['OL', 'µA'] : `, ``, 'a µA setting without an end'],
     [`Math.abs(v) > 0.6 ? ['OL', 'mV'] : `, ``, 'a mV setting without an end'],
+    [`{ kind, below: v < 0 }`, `{ kind }`, 'an overload in mV without its sign', /the sign of the bar|no overload was drawn/, all],
+    [`below: path.amps < 0 }`, `below: false }`, 'an overload in µA without its sign', /the sign of the bar|no overload was drawn/, all],
     [`{ s.blown = true; s.note = r.words; }`, `s.note = r.words;`, 'a fuse that heals itself'],
     [`s.blown = false; s.at = { red: 0, black: 0 };`, `s.blown = false;`, 'a new fuse that blows at once'],
     [`            if (!s.dc && (wait || s.red === 'V')) return out('acfirst', none, more);\n`, ``, 'no word about the yellow button'],
     [`            if (s.at.red === s.at.black) return out('point', none, more);\n`, ``, 'an open loop that is called closed'],
     [`            if (touched) return out('alive');\n`, ``, 'a resistance measured with the battery in'],
     [`1: [106, 138], 2: [138, 138], 3: [18, 138]`, `1: [106, 138], 2: [138, 138], 3: [88, 52]`, 'a point that is somewhere else'],
-    [`\${Math.max(y + 48, 236)}`, `\${y - 60}`, 'a lead that crosses the circuit'],
+    [`\${Math.max(y + 48, 250)}`, `\${y - 60}`, 'a lead that crosses the circuit'],
     [`r.unknown || normal.wires[i] > 1e-6 ? '' : PALE`, `''`, 'a wire that looks the same without a current'],
     [`FUSED', { bold: false`, `', { bold: false`, 'a socket without its fuse'],
     [`const BUTTONS = ['yellow', 'minmax', 'range',`, `const BUTTONS = ['yellow', 'range', 'minmax',`, 'two buttons in the wrong places'],
@@ -531,7 +620,7 @@ let caught = 0;
 for (const [from, to, what, says, done = NONE_DONE] of mistakes) {
     const P = load(from, to);
     let failed = '';
-    try { if (says) follow(P, { dial: [...DIAL].reverse(), vectors: [done] }); else all(P); } catch (e) { failed = e.message; }
+    try { if (done === all) looks(P); else if (says) follow(P, { dial: [...DIAL].reverse(), vectors: [done] }); else all(P); } catch (e) { failed = e.message; }
     assert(failed, 'the checks do not notice ' + what); if (says) assert.match(failed, says, 'the wrong check notices ' + what); caught++;
 }
 console.log(`PASS - the multimeter: ${count} states, the words lead from each one to a finished task in at most ${followed.most} sentences, without a blown fuse in ${followed.walks} ways to follow them, every state with the display and the words worked out separately, 23 controls in the arrangement of the real front, three tasks, ${caught} planted mistakes found.`);
