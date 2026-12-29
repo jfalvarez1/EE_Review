@@ -4108,7 +4108,9 @@ const Router = {
      */
     scrollToTop() {
         const main = document.getElementById('content');
-        if (main) main.scrollTop = 0;
+        // Safari carries the glide of a swipe over to the next page, which then opens partway down. A box that cannot scroll for one frame ends the glide.
+        // Back still finds its place: returnToPlace() watches the size of the page, and its first call comes after this frame.
+        if (main) { main.style.overflowY = 'hidden'; main.scrollTop = 0; requestAnimationFrame(() => { main.style.overflowY = ''; main.scrollTop = 0; }); }
         if (window.scrollTo) window.scrollTo(0, 0);
         if (document.documentElement) document.documentElement.scrollTop = 0;
         if (document.body) document.body.scrollTop = 0;

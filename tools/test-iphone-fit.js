@@ -2,11 +2,12 @@
 /**
  * THE PAGE ON AN IPHONE
  *
- * Three mistakes that were on the site. Sideways, the camera cutout covered the first letters of lines or the end of a
+ * Mistakes that were on the site. Sideways, the camera cutout covered the first letters of lines or the end of a
  * slider row. In Lesson 36-7, a tap on a byte put its explanation below the screen. The arrow of a drop-down list was
- * almost black on the dark background.
+ * almost black on the dark background. The header slid under the address bar of Safari. A lesson opened partway down
+ * after a swipe.
  *
- *   node tools/test-iphone-fit.js             the three rules in the files
+ *   node tools/test-iphone-fit.js             the rules in the files
  *   node tools/test-iphone-fit.js --browser   the real pages with a simulated cutout, and taps with a finger
  *
  * The browser part plants each mistake again and has to notice it. It needs a browser that knows the command
@@ -22,18 +23,33 @@ const FRAME = 'body.study-site{padding-left:env(safe-area-inset-left);padding-ri
 const ARROW = '#lesson-content select:not([multiple], [size]) {';
 const ANSWER = 'Router.showAnswer(say, words);';
 
+const HEIGHT = 'height:100vh;height:100dvh;min-height:0;', HOME = 'body.study-site{display:block;height:auto;min-height:100vh;min-height:100dvh;';
+const FREE = "main.style.overflowY = '';";
+
+/** Chromium has no glide after a swipe, so this reads the function. The box must not scroll while it goes to the top, and it is free again one frame later. */
+function endsTheGlide(source) {
+    const body = (/\n    scrollToTop\(\) \{([\s\S]*?)\n    \},/.exec(source) || [])[1]; assert(body, 'scrollToTop() was not found');
+    const stop = body.indexOf("main.style.overflowY = 'hidden'"), top = body.indexOf('main.scrollTop = 0', stop), frame = body.indexOf('requestAnimationFrame(', top);
+    return stop >= 0 && top > stop && frame > top && body.indexOf(FREE, frame) > frame;
+}
+
 function files() {
     assert(read('index.html').includes('viewport-fit=cover'), 'index.html has lost viewport-fit=cover');
     assert(read('assets/study.css').includes(FRAME), 'the frame of the page does not keep clear of the cutout');
     assert(read('assets/styles.css').includes(ARROW), 'the drop-down lists have no drawn arrow');
     assert(read('lessons/module-36/lesson-07.html').includes(ANSWER), 'Lesson 36-7 does not show the explanation of a byte');
-    console.log('files: the three rules are there');
+    assert(read('assets/study.css').includes(HEIGHT), 'the body of a lesson can be higher than the screen, so the header slides under the address bar');
+    assert(read('assets/study.css').includes(HOME), 'the home page counts the room behind the address bar');
+    const router = read('assets/curriculum.js');
+    assert(endsTheGlide(router), 'the glide of a swipe goes on in the next lesson');
+    for (const line of ["main.style.overflowY = 'hidden'; ", FREE]) { assert(router.includes(line)); assert(!endsTheGlide(router.replace(line, '')), 'the check does not notice a glide that goes on'); }
+    console.log('files: the rules are there');
 }
 
 /* ---------- In the browser ---------- */
 
 // The header has a menu button only below 875 px, so the open menu is tried on a smaller phone held sideways.
-const CUT = 62, SIDEWAYS = { width: 956, height: 370 }, SMALLER = { width: 844, height: 390 };
+const CUT = 62, SIDEWAYS = { width: 956, height: 370 }, SMALLER = { width: 844, height: 390 }, LOW = { width: 956, height: 330 }, UPRIGHT = { width: 440, height: 700 };
 const PAGES = { 'start page': '', '36-5': 'module-36/lesson-5', '36-7': 'module-36/lesson-7', '7-6': 'module-7/lesson-6', '33-9': 'module-33/lesson-9', 'open menu': 'module-36/lesson-7', 'all lessons': 'module-36/lesson-7', 'Learn': 'study/learn' };
 
 async function browser() {
@@ -153,6 +169,32 @@ async function browser() {
         return { bad, sums };
     }
 
+    /** The frame of the page: nothing but the lesson scrolls, Back finds the old place, and the open list of goals fills the screen. */
+    async function frame(plant) {
+        const bad = [];
+        for (const size of [LOW, UPRIGHT, { width: 1280, height: 900 }]) {
+            const { page, errors, context } = await open(PAGES['36-5'], size, { plant }), where = ` at ${size.width}x${size.height}`;
+            const now = await page.evaluate(async () => {
+                const root = document.documentElement, content = document.getElementById('content'), body = getComputedStyle(document.body);
+                root.scrollTop = 50; document.body.scrollTop = 50; content.scrollTop = 1500; await new Promise(done => setTimeout(done, 100));
+                return { least: body.minHeight, root: root.scrollTop, body: document.body.scrollTop, flow: getComputedStyle(content).overflowY, lesson: content.scrollTop };
+            });
+            if (now.least !== '0px') bad.push('the least height of the body is ' + now.least + where);
+            if (now.root || now.body) bad.push('the page scrolls as well as the lesson' + where);
+            if (now.flow !== 'auto' || now.lesson !== 1500) { bad.push(`the lesson does not scroll: ${now.flow}, ${now.lesson}${where}`); await context.close(); continue; }
+            await page.evaluate(() => { location.hash = '#module-36/lesson-7'; }); await page.waitForSelector('.lesson-content[data-lesson="7"] h2'); await page.waitForTimeout(400);
+            const fresh = await page.evaluate(() => document.getElementById('content').scrollTop); if (fresh) bad.push(`the next lesson opens at ${fresh}${where}`);
+            await page.goBack(); await page.waitForSelector('.lesson-content[data-lesson="5"] h2'); await page.waitForTimeout(1500);
+            const back = await page.evaluate(() => document.getElementById('content').scrollTop); if (Math.abs(back - 1500) > 30) bad.push(`Back returns to ${back} and not to 1500${where}`);
+            await page.click('.goal-link'); await page.waitForSelector('#workbench.switching18'); await page.waitForTimeout(300);
+            const list = await page.evaluate(() => { const ink = e => getComputedStyle(e).backgroundColor, r = document.getElementById('workbench').getBoundingClientRect(); return { top: r.top, root: ink(document.documentElement), body: ink(document.body) }; });
+            // The color of the body fills the window only while the root element has none.
+            if (Math.abs(list.top) > 0.5 || list.root !== 'rgba(0, 0, 0, 0)' || list.body !== 'rgb(7, 20, 39)') bad.push(`the list of goals does not fill the window: ${JSON.stringify(list)}${where}`);
+            assert.deepEqual(errors, []); await context.close();
+        }
+        return bad;
+    }
+
     /** The drop-down lists of some lessons: the drawn arrow, and room for the longest entry. */
     async function lists(plant) {
         const bad = [];
@@ -182,9 +224,10 @@ async function browser() {
         const tapped = await bytes(), arrows = await lists();
         console.log(`36-7: ${tapped.sums.length} taps, ${tapped.bad.length} faults`); for (const line of tapped.bad.slice(0, 8)) console.log('  ' + line);
         if (process.env.SUMS) for (const s of tapped.sums) console.log('  ' + JSON.stringify(s));
+        const pages = await frame(); console.log(`frame of the page: ${pages.length} faults`); for (const line of pages.slice(0, 8)) console.log('  ' + line);
         console.log(`drop-down lists: ${arrows.length} faults`); for (const line of arrows.slice(0, 4)) console.log('  ' + line);
         assert.equal(Object.values(under).flat().length, 0, 'something lies under the cutout');
-        assert.deepEqual(tapped.bad, []); assert.deepEqual(arrows, []);
+        assert.deepEqual(tapped.bad, []); assert.deepEqual(arrows, []); assert.deepEqual(pages, []);
         // The planted mistakes. Each one has to be noticed.
         const planted = await cutouts(['assets/study.css', FRAME], ['36-5']);
         assert(Object.values(planted).every(found => found.length), 'the check does not notice a page without its frame');
@@ -192,7 +235,9 @@ async function browser() {
         assert((await lists(['assets/styles.css', ARROW, '#no-such-list {'])).length, 'the check does not notice a list without its arrow');
         const under6 = await lists(['assets/styles.css', 'padding-right: 21px !important;', 'padding-right: 16px !important;']); assert(under6.some(line => line.includes('at 360: no drawn arrow')), 'the check does not notice letters under the arrow');
         const narrow = await lists(['assets/styles.css', '#lesson-content select { font-family: inherit; }', '#lesson-content select { font-family: inherit; max-width: 60px !important; }']); assert(narrow.some(line => line.includes('is cut off before the arrow')), 'the check does not notice an entry that is cut off');
-        console.log('planted mistakes: all five noticed');
+        assert((await frame(['assets/study.css', HEIGHT, 'height:100vh;height:100dvh;'])).some(line => line.includes('least height')), 'the check does not notice a body higher than the screen');
+        assert((await frame(['assets/curriculum.js', FREE])).some(line => line.includes('does not scroll')), 'the check does not notice a lesson that cannot scroll');
+        console.log('planted mistakes: all seven noticed');
     } finally { await app.close(); server.close(); }
 }
 
