@@ -1797,7 +1797,8 @@ Object.assign(BusModels, { i3c, spmi, NUMBERS });
         speed.innerHTML = '<option value="0.5">slow</option><option value="1" selected>normal</option><option value="2">fast</option>'; speed.value = '1';
         add(bar, back, play, next, scrub, count, add(make('span', 'bp-speeds'), speedLabel, speed));
         add(more, make('summary', '', 'The whole message as a table'), table);
-        // On a phone, the sentence and the buttons stand between the two pictures.
+        // On a phone, the sentence and the buttons stand between the two pictures. After a tap on Next, one of the pictures is in view with them.
+        [over, chipsNow].forEach(p => p.box.setAttribute('data-answer', ''));
         add(pictures, over.figure, words, bar, chipsNow.figure);
         if (presets.length) add(panel, add(make('div', 'bp-presets'), ...presets));
         add(panel, settings, result, strip, keys, pictures, more);

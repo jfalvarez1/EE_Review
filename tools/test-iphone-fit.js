@@ -5,10 +5,11 @@
  * Mistakes that were on the site. Sideways, the camera cutout covered the first letters of lines or the end of a
  * slider row. In Lesson 36-7, a tap on a byte put its explanation below the screen. The arrow of a drop-down list was
  * almost black on the dark background. The header slid under the address bar of Safari. A lesson opened partway down
- * after a swipe.
+ * after a swipe. A tap on a button of a lab changed a drawing or a sentence that nobody could see.
  *
  *   node tools/test-iphone-fit.js             the rules in the files
  *   node tools/test-iphone-fit.js --browser   the real pages with a simulated cutout, and taps with a finger
+ *   node tools/test-iphone-fit.js --browser 36-5,37-4   only the taps in the labs of these lessons, without planted mistakes
  *
  * The browser part plants each mistake again and has to notice it. It needs a browser that knows the command
  * Emulation.setSafeAreaInsetsOverride. It does not replace a look at a real iPhone.
@@ -22,9 +23,9 @@ const ROOT = path.join(__dirname, '..'), read = file => fs.readFileSync(path.joi
 const FRAME = 'body.study-site{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}';
 const ARROW = '#lesson-content select:not([multiple], [size]) {';
 const ANSWER = 'Router.showAnswer(say, words);';
-
 const HEIGHT = 'height:100vh;height:100dvh;min-height:0;', HOME = 'body.study-site{display:block;height:auto;min-height:100vh;min-height:100dvh;';
-const FREE = "main.style.overflowY = '';";
+const SHOW = 'this.showLab(tapped, lab);', PATH = "e.composedPath().find(x => x.tagName === 'BUTTON')", FREE = "main.style.overflowY = '';";
+const BESIDE = '@media (pointer: coarse) and (max-height: 500px) and (min-width: 640px) {';
 
 /** Chromium has no glide after a swipe, so this reads the function. The box must not scroll while it goes to the top, and it is free again one frame later. */
 function endsTheGlide(source) {
@@ -49,7 +50,14 @@ function files() {
 /* ---------- In the browser ---------- */
 
 // The header has a menu button only below 875 px, so the open menu is tried on a smaller phone held sideways.
+// Safari keeps its bars, so a large iPhone shows 330 px sideways and about 700 px upright.
 const CUT = 62, SIDEWAYS = { width: 956, height: 370 }, SMALLER = { width: 844, height: 390 }, LOW = { width: 956, height: 330 }, UPRIGHT = { width: 440, height: 700 };
+// The labs with taps: every lesson of Modules 36 and 37 and three others with the same kind of lab.
+const LABS = ['36', '37'].flatMap(m => fs.readdirSync(path.join(ROOT, 'lessons/module-' + m)).filter(f => /^lesson-\d+\.html$/.test(f)).map(f => m + '-' + Number(f.match(/\d+/)[0]))).concat('35-9', '32-35', '20-21');
+// The lessons with a player of a serial bus.
+const PLAYERS = ['20-15', '20-16', '20-17', '20-18', '20-19', '20-20', '20-21', '20-22', '36-5'], STAGE = "'.lab-beside, .bp-stage'";
+// The part of a drawing that the sentence talks about. In all other labs it is the whole drawing.
+const NAMED = { 'trip37-lab': '[data-mark^="dot-"]', 'read37-curve': '[data-mark="part"]', 'read37-steps': '[data-answer]' };
 const PAGES = { 'start page': '', '36-5': 'module-36/lesson-5', '36-7': 'module-36/lesson-7', '7-6': 'module-7/lesson-6', '33-9': 'module-33/lesson-9', 'open menu': 'module-36/lesson-7', 'all lessons': 'module-36/lesson-7', 'Learn': 'study/learn' };
 
 async function browser() {
@@ -64,9 +72,9 @@ async function browser() {
     const base = `http://127.0.0.1:${server.address().port}/index.html`;
     const app = await chromium.launch({ channel: process.env.BROWSER_CHANNEL });
 
-    /** A new page. `cut` is the width of the cutout on each side. `plant` takes one rule out of one file. */
-    async function open(hash, size, { cut = {}, plant } = {}) {
-        const context = await app.newContext({ viewport: size, hasTouch: size.width < 1000, isMobile: size.width < 1000 });
+    /** A new page. `cut` is the width of the cutout on each side. `plant` takes one rule out of one file. `still` turns off moving pictures and slow scrolling. */
+    async function open(hash, size, { cut = {}, plant, still } = {}) {
+        const context = await app.newContext({ viewport: size, hasTouch: size.width < 1000, isMobile: size.width < 1000, reducedMotion: still ? 'reduce' : 'no-preference' });
         const page = await context.newPage(), errors = [];
         page.on('pageerror', e => errors.push(e.message));
         if (plant) await page.route('**/' + plant[0] + '*', route => {
@@ -138,7 +146,7 @@ async function browser() {
     /** Taps bytes of Lesson 36-7 with a finger. Returns what is out of view afterwards. */
     async function bytes(plant) {
         const bad = [], sums = [];
-        for (const size of [{ width: 390, height: 664 }, { width: 440, height: 763 }, SIDEWAYS]) {
+        for (const size of [{ width: 390, height: 664 }, { width: 440, height: 763 }, SIDEWAYS, LOW]) {
             const { page, errors, context } = await open(PAGES['36-7'], size, { plant });
             for (const pick of ['0,0', '0,5', '1,7', '3,5', '4,3']) for (const at of [0.25, 0.85]) {
                 await page.tap('#read-reset');
@@ -156,17 +164,90 @@ async function browser() {
                     const top = pane === document.scrollingElement ? 0 : Math.max(0, pane.getBoundingClientRect().top);
                     const words = document.createRange(); words.selectNodeContents(say);
                     const text = words.getBoundingClientRect(), byte = e.getBoundingClientRect();
-                    return { top, bottom: innerHeight, chosen: say.textContent !== 'Nothing is selected yet.', first: text.top, last: text.bottom, byte: byte.top, both: text.bottom - byte.top };
+                    return { top, bottom: innerHeight, chosen: say.textContent !== 'Nothing is selected yet.', first: text.top, last: text.bottom, byte: byte.top, end: byte.bottom, both: text.bottom - byte.top };
                 }, pick);
                 const where = `${size.width}x${size.height} byte ${pick} at ${at}`;
                 sums.push({ where, explanation: [Math.round(now.first), Math.round(now.last)], byte: Math.round(now.byte), view: [Math.round(now.top), now.bottom] });
                 if (!now.chosen) bad.push(where + ': the tap chose nothing');
                 if (now.first < now.top - 0.5 || now.last > now.bottom + 0.5) bad.push(`${where}: the explanation is at ${Math.round(now.first)} to ${Math.round(now.last)}, the view at ${Math.round(now.top)} to ${now.bottom}`);
+                // Sideways, the explanation stands beside the bytes, so there is room for both.
+                else if (size.height < 500 && (now.byte < now.top - 0.5 || now.end > now.bottom + 0.5)) bad.push(`${where}: the tapped byte is at ${Math.round(now.byte)} to ${Math.round(now.end)}, the view at ${Math.round(now.top)} to ${now.bottom}`);
                 else if (now.both + 16 <= now.bottom - now.top && now.byte < now.top - 0.5) bad.push(`${where}: the tapped byte left the screen although both fit`);
             }
             assert.deepEqual(errors, []); await context.close();
         }
         return { bad, sums };
+    }
+
+    /**
+     * Taps the buttons of the labs with a finger. The sentence has to be in view afterwards.
+     * So does the part of the drawing that it talks about, if the screen is high enough for the button, the sentence and this part.
+     */
+    async function labs(ids, plant, sizes = [LOW, UPRIGHT]) {
+        const bad = [], met = new Set(); let taps = 0, both = 0;
+        for (const size of sizes) for (const id of ids) for (const at of [0.25, 0.85]) {
+            const { page, errors, context } = await open('module-' + id.replace('-', '/lesson-'), size, { plant, still: true });
+            const count = await page.evaluate(() => {
+                const all = [...document.querySelectorAll('#lesson-content :is(.response-lab, .ga-steps)')].filter(e => e.querySelector('[aria-live]')); let n = 0;
+                for (const lab of all) {
+                    const free = [...lab.querySelectorAll('button')].filter(b => !b.closest('.lab-header') && !/reset|^loop35-next$/.test(b.id) && b.getClientRects().length), next = free.find(b => /^Next$/.test(b.textContent.trim()));
+                    // Some buttons of each row, and Next four times. The button to the next signal of Lesson 32-35 moves the top of the lab into view, which test-plant-lessons checks.
+                    const rows = new Map(); for (const b of free) { const r = b.closest('[role="group"]') || b.parentElement; rows.set(r, [...(rows.get(r) || []), b]); }
+                    const pick = [...rows.values()].flatMap(r => r.length > 4 ? [r[0], r[1], r[r.length >> 1], r[r.length - 1]] : r).filter(b => b !== next);
+                    for (const b of [...(next ? [next, next, next, next] : []), ...pick]) { b.dataset.tries = (b.dataset.tries || '') + ' t' + n++; lab.dataset.lab = lab.id || lab.parentElement.id || lab.querySelector('[aria-live]').id; }
+                }
+                return n;
+            });
+            assert(count, 'no lab with buttons in ' + id);
+            for (let i = 0; i < count; i++) {
+                const spot = await page.evaluate(([i, at]) => {
+                    const b = document.querySelector(`[data-tries~="t${i}"]`); if (!b) return null; if (b.disabled) return 'off';
+                    const pane = Router.scrollerOf(b), top = pane === document.scrollingElement ? 0 : pane.getBoundingClientRect().top; let r = b.getBoundingClientRect();
+                    pane.scrollBy({ top: r.top + r.height / 2 - top - at * (innerHeight - top), behavior: 'instant' }); r = b.getBoundingClientRect();
+                    window.was = b.closest('[data-lab]').querySelector('[aria-live]').textContent; return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+                }, [i, at]);
+                assert(spot, `button ${i} of ${id} is gone`); if (spot === 'off') continue;
+                await page.waitForTimeout(60); await page.touchscreen.tap(spot.x, spot.y); await page.waitForTimeout(140); taps++;
+                const now = await page.evaluate(([i, NAMED]) => {
+                    const b = document.querySelector(`[data-tries~="t${i}"]`), lab = b.closest('[data-lab]'), say = lab.querySelector('[aria-live]'), pane = Router.scrollerOf(b), words = document.createRange(); words.selectNodeContents(say);
+                    const parts = NAMED[lab.dataset.lab] ? [...lab.querySelectorAll(NAMED[lab.dataset.lab])] : [lab.querySelector('.lab-drawing, .ga-step-picture, .lc-view')].filter(Boolean), boxes = parts.map(e => e.getBoundingClientRect());
+                    const span = list => [Math.min(...list.map(r => r.top)), Math.max(...list.map(r => r.bottom))], text = words.getBoundingClientRect();
+                    return { lab: lab.dataset.lab, name: b.id || b.textContent.trim(), changed: say.textContent !== window.was, text: [text.top, text.bottom], part: boxes.length ? span(boxes) : null, tap: span([b.getBoundingClientRect()]), top: pane === document.scrollingElement ? 0 : Math.max(0, pane.getBoundingClientRect().top), bottom: innerHeight };
+                }, [i, NAMED]);
+                const where = `${id} ${now.lab}, ${now.name} at ${at} of ${size.width}x${size.height}`, out = ([a, b]) => a < now.top - 1 || b > now.bottom + 1, show = v => v.map(Math.round).join(' to ');
+                if (now.changed && out(now.text)) bad.push(`${where}: the sentence is at ${show(now.text)}, the view at ${show([now.top, now.bottom])}`);
+                if (now.part && NAMED[now.lab]) met.add(now.lab);
+                const all = now.part && [Math.min(now.part[0], now.text[0], now.tap[0]), Math.max(now.part[1], now.text[1], now.tap[1])];
+                if (now.changed && all && all[1] - all[0] <= now.bottom - now.top) { both++; if (out(now.part)) bad.push(`${where}: the drawing is at ${show(now.part)}, the view at ${show([now.top, now.bottom])}`); }
+            }
+            assert.deepEqual(errors, []); await context.close();
+        }
+        return { bad, taps, both, met };
+    }
+
+    /** Next in the player of a serial bus. The sentence is in view, and so is one of its two pictures. The state map of Lesson 20-19 is too high for that, so 85% of what fits is enough. */
+    async function players(ids, plant, sizes = [LOW, UPRIGHT]) {
+        const bad = [];
+        for (const size of sizes) for (const id of ids) {
+            const { page, errors, context } = await open('module-' + id.replace('-', '/lesson-'), size, { plant, still: true });
+            for (const at of [0.25, 0.85]) {
+                const spot = await page.evaluate(at => {
+                    const b = [...document.querySelectorAll('.bp-bar button')].find(b => b.textContent.trim() === 'Next'), pane = Router.scrollerOf(b), top = pane.getBoundingClientRect().top; let r = b.getBoundingClientRect();
+                    pane.scrollBy({ top: r.top + r.height / 2 - top - at * (innerHeight - top), behavior: 'instant' }); r = b.getBoundingClientRect();
+                    window.was = b.closest('.bp').querySelector('.bp-count').textContent; return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+                }, at);
+                await page.waitForTimeout(60); await page.touchscreen.tap(spot.x, spot.y); await page.waitForTimeout(300);
+                const now = await page.evaluate(() => {
+                    const bp = document.querySelector('.bp'), top = document.getElementById('content').getBoundingClientRect().top, words = document.createRange(); words.selectNodeContents(bp.querySelector('[aria-live]')); const r = words.getBoundingClientRect();
+                    const pictures = [...bp.querySelectorAll('.bp-stage figure svg')].map(e => { const r = e.getBoundingClientRect(); return (Math.min(r.bottom, innerHeight) - Math.max(r.top, top)) / Math.min(r.height, innerHeight - top); });
+                    return { stepped: bp.querySelector('.bp-count').textContent !== window.was, text: r.top >= top - 1 && r.bottom <= innerHeight + 1, pictures };
+                });
+                assert(now.stepped && now.pictures.length === 2, 'Next did nothing in ' + id);
+                if (!now.text || Math.max(...now.pictures) < 0.85) bad.push(`${id}, Next at ${at} of ${size.width}x${size.height}: the sentence is ${now.text ? '' : 'not '}in view, of the pictures ${now.pictures.map(v => Math.round(100 * Math.max(0, v)) + '%').join(' and ')}`);
+            }
+            assert.deepEqual(errors, []); await context.close();
+        }
+        return bad;
     }
 
     /** The frame of the page: nothing but the lesson scrolls, Back finds the old place, and the open list of goals fills the screen. */
@@ -195,6 +276,25 @@ async function browser() {
         return bad;
     }
 
+    /** A tap on Check in Lesson 36-5 shows its verdict, and a tap on a drawn breaker in Lesson 37-2 its sentence. */
+    async function others() {
+        const bad = [];
+        for (const size of [LOW, UPRIGHT]) for (const [id, pick, answer] of [['36-5', '#study-36-5-p1 .exercise-check', '#study-36-5-p1-feedback'], ['37-2', '#line37-view svg', '#line37-say']]) for (const at of [0.25, 0.85]) {
+            const { page, errors, context } = await open('module-' + id.replace('-', '/lesson-'), size);
+            if (id === '36-5') await page.fill('#study-36-5-p1 input', '200');
+            const spot = await page.evaluate(([pick, at]) => {
+                const e = document.querySelector(pick), pane = Router.scrollerOf(e), top = pane.getBoundingClientRect().top, place = () => { const r = e.getBoundingClientRect(); if (e.tagName !== 'svg') return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; const b = [...e.querySelectorAll('text')].find(t => t.textContent.trim() === 'M').getBoundingClientRect(); return { x: b.right + 10, y: b.top + b.height / 2 }; };
+                pane.scrollBy({ top: place().y - top - at * (innerHeight - top), behavior: 'instant' }); return place();
+            }, [pick, at]);
+            const was = await page.textContent(answer); await page.touchscreen.tap(spot.x, spot.y); await page.waitForTimeout(900);
+            const now = await page.evaluate(answer => { const e = document.querySelector(answer), w = document.createRange(); w.selectNodeContents(e); const r = w.getBoundingClientRect(); return { text: e.textContent, first: r.top, last: r.bottom, top: Router.scrollerOf(e).getBoundingClientRect().top, bottom: innerHeight }; }, answer);
+            assert(now.text !== was, `${id}: the tap at ${Math.round(spot.x)}, ${Math.round(spot.y)} changed nothing`);
+            if (now.first < now.top - 1 || now.last > now.bottom + 1) bad.push(`${id} ${pick} at ${at} of ${size.width}x${size.height}: the answer is at ${Math.round(now.first)} to ${Math.round(now.last)}`);
+            assert.deepEqual(errors, []); await context.close();
+        }
+        return bad;
+    }
+
     /** The drop-down lists of some lessons: the drawn arrow, and room for the longest entry. */
     async function lists(plant) {
         const bad = [];
@@ -218,16 +318,22 @@ async function browser() {
         return bad;
     }
 
+    const told = r => { console.log(`labs: ${r.taps} taps, ${r.both} of them with room for the sentence and the drawing, ${r.bad.length} faults`); for (const line of r.bad.slice(0, +process.env.LINES || 8)) console.log('  ' + line); };
     try {
+        const only = (process.argv[process.argv.indexOf('--browser') + 1] || '').split(',').filter(id => /^\d+-\d+$/.test(id));
+        if (only.length) { const r = await labs(only); told(r); assert.deepEqual(r.bad, []); return; }
+        const pages = await frame(); console.log(`frame of the page: ${pages.length} faults`); for (const line of pages.slice(0, 8)) console.log('  ' + line);
+        const tried = await labs(LABS), rest = await others(), buses = await players(PLAYERS); told(tried); console.log(`bus players: ${buses.length} faults`); for (const line of buses.slice(0, 8)) console.log('  ' + line); console.log(`Check in 36-5 and the drawn breaker in 37-2: ${rest.length} faults`); for (const line of rest) console.log('  ' + line);
         const under = await cutouts();
         for (const [name, found] of Object.entries(under)) console.log(`${name}: ${found.length} under the cutout${found.length ? '  e.g. ' + found.slice(0, 3).join(' | ') : ''}`);
         const tapped = await bytes(), arrows = await lists();
         console.log(`36-7: ${tapped.sums.length} taps, ${tapped.bad.length} faults`); for (const line of tapped.bad.slice(0, 8)) console.log('  ' + line);
         if (process.env.SUMS) for (const s of tapped.sums) console.log('  ' + JSON.stringify(s));
-        const pages = await frame(); console.log(`frame of the page: ${pages.length} faults`); for (const line of pages.slice(0, 8)) console.log('  ' + line);
         console.log(`drop-down lists: ${arrows.length} faults`); for (const line of arrows.slice(0, 4)) console.log('  ' + line);
         assert.equal(Object.values(under).flat().length, 0, 'something lies under the cutout');
-        assert.deepEqual(tapped.bad, []); assert.deepEqual(arrows, []); assert.deepEqual(pages, []);
+        assert.deepEqual(tapped.bad, []); assert.deepEqual(arrows, []);
+        assert.deepEqual(pages, []); assert.deepEqual(tried.bad, []); assert.deepEqual(rest, []); assert.deepEqual(buses, []);
+        assert.deepEqual([...tried.met].sort(), Object.keys(NAMED).sort(), 'a named part of a drawing was never found');
         // The planted mistakes. Each one has to be noticed.
         const planted = await cutouts(['assets/study.css', FRAME], ['36-5']);
         assert(Object.values(planted).every(found => found.length), 'the check does not notice a page without its frame');
@@ -237,7 +343,11 @@ async function browser() {
         const narrow = await lists(['assets/styles.css', '#lesson-content select { font-family: inherit; }', '#lesson-content select { font-family: inherit; max-width: 60px !important; }']); assert(narrow.some(line => line.includes('is cut off before the arrow')), 'the check does not notice an entry that is cut off');
         assert((await frame(['assets/study.css', HEIGHT, 'height:100vh;height:100dvh;'])).some(line => line.includes('least height')), 'the check does not notice a body higher than the screen');
         assert((await frame(['assets/curriculum.js', FREE])).some(line => line.includes('does not scroll')), 'the check does not notice a lesson that cannot scroll');
-        console.log('planted mistakes: all seven noticed');
+        assert((await labs(['36-5'], ['assets/curriculum.js', SHOW, ';'], [UPRIGHT])).bad.length, 'the check does not notice an answer below the screen');
+        assert((await labs(['37-1'], ['assets/curriculum.js', PATH, "e.target.closest('button')"], [UPRIGHT])).bad.length, 'the check does not notice a button that forgets the tap');
+        assert((await labs(['36-5', '37-4'], ['assets/styles.css', BESIDE, '@media (max-height: 1px) {'], [LOW])).bad.some(line => line.includes('the sentence') || line.includes('the drawing')), 'the check does not notice a drawing far from its sentence');
+        assert((await players(['20-16'], ['assets/curriculum.js', STAGE, "'.lab-beside'"], [LOW])).length, 'the check does not notice a bus player without its picture');
+        console.log('planted mistakes: all eleven noticed');
     } finally { await app.close(); server.close(); }
 }
 

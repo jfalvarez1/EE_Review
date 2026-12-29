@@ -58,7 +58,7 @@ function open(html) {
     for (const script of extractScripts(html)) { new vm.Script(script).runInContext(context); runQueuedTasks(); }
     // The test document invents an element for every id, so look in the page whether it is there.
     const el = id => { assert(html.includes(`id="${id}"`), `there is no element #${id}`); return document.getElementById(id); };
-    const fire = (id, type) => { el(id).focus = () => focused.push(id); const all = el(id)._listeners.get(type); assert(all && all.length, `#${id} does not listen for ${type}`); all.forEach(f => f({ type, target: el(id) })); };
+    const fire = (id, type) => { el(id).focus = () => focused.push(id); const all = el(id)._listeners.get(type); assert(all && all.length, `#${id} does not listen for ${type}`); all.forEach(f => f({ type, target: el(id), preventDefault() {} })); };
     return {
         html, asked, shows, el, focused, scrolled, pressed: id => el(id).getAttribute('aria-pressed') === 'true', lit: id => el(id).getAttribute('data-on') === 'true', circuit: () => circuits[circuits.length - 1], pins: (key, p) => vm.runInContext('ComponentModels', context).draw(key, p).pins,
         press: id => fire(id, 'click'), set: (id, value, type = 'input') => { el(id).value = String(value); fire(id, type); },

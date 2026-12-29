@@ -217,12 +217,15 @@
         root.document.fonts?.ready.then(settle);
     }
     /* One picture that advances a step at a time.
-       list: [{ title, text, svg }]. Returns a function that shows step i. */
+       list: [{ title, text, svg }]. Returns a function that shows step i.
+       beside: on a phone held sideways, the picture stands beside the text. For pictures up to 360 units wide.
+       least: the least height of the picture there, in pixels, so that its letters stay readable. */
     function steps(host, list, o = {}) {
         const el = hostOf(host);
         if (!el) return () => {};
-        const frame = make('div', 'ga-steps'), pic = make('div', 'ga-step-picture'), bar = make('div', 'ga-step-bar'), say = make('div', 'ga-step-text');
+        const frame = make('div', o.beside ? 'ga-steps lab-beside' : 'ga-steps'), pic = make('div', 'ga-step-picture'), bar = make('div', 'ga-step-bar'), say = make('div', 'ga-step-text');
         const back = make('button', 'ga-step-button', 'Back'), next = make('button', 'ga-step-button ga-step-next', 'Next'), where = make('span', 'ga-step-count');
+        if (o.least) frame.setAttribute('style', `--least:${o.least}px`);
         back.type = next.type = 'button';
         bar.setAttribute('data-clear-navigation', '');   // the round next-lesson button makes room for this row
         say.setAttribute('aria-live', 'polite');

@@ -3969,6 +3969,14 @@ const Router = {
             if (fold && !fold.open) requestAnimationFrame(() => requestAnimationFrame(() => { if (fold.open) this.showAnswer(summary, fold); }));
         });
 
+        // In a lab with the class lab-beside, a button changes the drawing and the sentence, and both can lie outside the screen.
+        document.getElementById('lesson-content').addEventListener('click', e => {
+            // A button that has just written its label again no longer contains the element that was tapped, so ask for the path of the tap.
+            const tapped = e.composedPath().find(x => x.tagName === 'BUTTON'), lab = tapped && tapped.closest('.lab-beside, .bp-stage');
+            // preventDefault() marks a button that moves the page itself, such as one that goes on to the next task.
+            if (lab && !e.defaultPrevented && !tapped.closest('.lab-header')) this.showLab(tapped, lab);
+        });
+
         // Clicking a link to the lesson you are ALREADY reading changes no
         // hash, so no hashchange fires and nothing above runs - the reader
         // clicks the highlighted sidebar entry and stays stranded wherever
@@ -4163,6 +4171,40 @@ const Router = {
     answerDistance(tapped, end, edge, free, first = 0) {
         const gap = 8;
         return end <= edge ? 0 : Math.max(0, Math.min(end + gap - free, Math.max(tapped - gap, first + gap - free)));
+    },
+
+    /**
+     * After a tap on a button of a lab, bring its sentence and its drawing into view. The page moves no further than that.
+     * If the screen is too low for both, the tapped button counts first, then the sentence, then the drawing.
+     * data-answer marks the part of a high drawing that counts.
+     */
+    showLab(tapped, lab) {
+        requestAnimationFrame(() => {
+            const say = lab.querySelector('[aria-live]'), parts = [...lab.querySelectorAll('[data-answer]')];
+            if (!say || !tapped.isConnected) return;
+            const pane = this.scrollerOf(lab), box = pane === document.scrollingElement ? null : pane.getBoundingClientRect();
+            const top = box ? Math.max(0, box.top) : 0, bottom = box ? Math.min(innerHeight, box.bottom) : innerHeight;
+            // Of two pictures, the one in view is enough. Otherwise the last one explains the step.
+            const drawing = parts.find(e => { const r = e.getBoundingClientRect(); return r.top >= top && r.bottom <= bottom; }) || parts.pop() || lab.querySelector('.lab-drawing, .ga-step-picture, .lc-view');
+            const range = document.createRange(), side = say.closest('.lc-side'), from = tapped.getBoundingClientRect(), room = say.getBoundingClientRect();
+            range.selectNodeContents(say);
+            const words = range.getBoundingClientRect(), picture = drawing ? drawing.getBoundingClientRect() : words;
+            // Beside a high drawing, this column stays on the screen until the lab ends.
+            const travel = side ? Math.max(0, side.parentElement.getBoundingClientRect().bottom - side.getBoundingClientRect().bottom - 16) : 0, stays = e => side && side.contains(e) ? travel : 0;
+            // The box of the sentence keeps room for the longest one. So the page moves once and not again at each longer sentence.
+            const first = Math.min(words.top, picture.top), end = words.bottom > bottom && room.bottom - first <= bottom - top ? room.bottom : words.bottom, last = Math.max(end, picture.bottom);
+            // Up to 8 px of air above and below, less where the screen is just high enough.
+            const air = (from, to) => Math.max(0, Math.min(8, (bottom - top - to + from) / 2)), gap = air(first, last);
+            const edge = last - first <= bottom - top ? gap : air(Math.min(words.top, from.top), Math.max(end, from.bottom));
+            let by = last > bottom ? last + gap - bottom : first < top ? Math.min(0, Math.max(first - gap - top, last + gap - bottom)) : 0;
+            const keep = (low, high) => {
+                if (low > bottom + by) by = low + edge - bottom;
+                if (high < top + by) by = Math.min(by, Math.max(high - edge - top, Math.min(0, high - top)));
+            };
+            keep(end, words.top + stays(say));
+            keep(from.bottom, from.top + stays(tapped));
+            if (Math.abs(by) >= 1) pane.scrollBy({ top: by, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        });
     },
 
     landmarks(root) {

@@ -287,7 +287,7 @@ const checks = {
         assert.deepEqual(table(html, 'Windows').map(r => [r[0].slice(0, 2), r[1], r[2]]), Object.entries(DRIVERS).sort().map(([c, d]) => [c, ...d]));
         says(html, ['They are 03 01 01, near the end of the line for interface 0.', 'They have the class 03 for input devices', 'Only the two bytes 34 12 in the second row change.', 'the low one comes first, so 34 12 means 1234', `so 12 means ${worked(0x12)}`, '02 02 is a serial port, and 02 0D is a network adapter', 'FA is 250, and this means 0.5 A.', 'also offer 08 06 62, and then Windows uses Uaspstor.sys and Linux uses uas', 'A mouse has 01 02 in the same place.', 'The first part is the device descriptor, and it has 18 bytes. The computer fetches it with one request and the rest with another.']);
         // The three words of the figure are explained above it.
-        for (const name of ['interface', 'class', 'driver']) { const at = html.indexOf(`<strong>${name}</strong>`); assert(at > 0 && at < html.indexOf('class="response-lab"'), `the word "${name}" is not explained above the figure`); }
+        for (const name of ['interface', 'class', 'driver']) { const at = html.indexOf(`<strong>${name}</strong>`); assert(at > 0 && at < html.indexOf('class="response-lab'), `the word "${name}" is not explained above the figure`); }
         near(0xFA * 2 / 1000, 0.5, 'the byte FA'); const three = page.tasks['study-36-7-p2'].question.match(/07 05 81 03 08 00 04/); assert(three); const [end] = parse(three[0].split(' ').map(v => parseInt(v, 16))); assert.equal(end.f.type[0], 3);
         assert.equal(totals.keyboard, 34); return { 'study-36-7-p1': 0x64 * 2 / 1000, 'study-36-7-p2': 1000 / end.f.interval[0], 'study-36-7-p3': LONG[2][0] + 2 * (LONG[4][0] + LONG[33][0] + LONG[5][0]) };
     }

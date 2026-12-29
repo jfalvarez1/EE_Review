@@ -533,11 +533,11 @@ const LOOKS = {
 };
 const HIDES = [
     ['line', 'the buttons stand below each other', 'repeat(auto-fit,minmax(max(70px,25% - 5px),1fr))', '1fr'],
-    ['line', 'the symbols of the drawing do not answer a tap', 'flip(key);\n        const whole', 'const whole'],
+    ['line', 'the symbols of the drawing do not answer a tap', 'flip(key);\n        // The page enlarges', '// The page enlarges'],
     ['panel', 'the circuits stand in one column', 'grid-template-columns:minmax(0,1fr) 20px minmax(0,1fr)', 'grid-template-columns:1fr'],
     ['study', 'the drawing pushes the sentence out of the window', 'width: 340, height: 369, title:', 'width: 340, height: 620, title:'],
     ['trip', 'the places on the drawing are too small for a finger', 'TALL = 45,', 'TALL = 38,'],
-    ['trip', 'the buttons do not lie on the drawing', '<div style="position:relative;max-width:430px;', '<div style="position:relative;padding-top:40px;max-width:430px;']
+    ['trip', 'the buttons do not lie on the drawing', '<div style="position:relative;max-width:min(430px,', '<div style="position:relative;padding-top:40px;max-width:min(430px,']
 ];
 const once = ([name, what, from]) => assert.equal(PAGES[LOOKS[name][0]].split(from).length, 2, `the planted mistake "${what}" has to replace a text that occurs once`);
 HIDES.forEach(once);      // also without a browser, so that a changed page does not break the browser part unnoticed
