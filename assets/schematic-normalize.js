@@ -609,6 +609,8 @@
 
     function fit(svg, updated) {
         if (!svg.closest('#lesson-content') || svg.ownerSVGElement || svg.closest('mjx-container')) return;
+        // The oscilloscope panel draws its screen to the pixel and sets its own colors.
+        if (svg.closest('.scope7')) return;
         if (!watched.has(svg)) {
             watched.add(svg);
             if (!svg.classList.contains('ga')) {

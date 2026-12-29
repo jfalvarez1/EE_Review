@@ -10,7 +10,7 @@ There is nothing to install and no account to make. It works on a phone too.
 
 ## What is in it
 
-37 modules and 574 lessons. The lessons use drawn circuits and examples worked through with numbers. Many add a calculator, practice questions or a lab.
+38 modules and 579 lessons. The lessons use drawn circuits and examples worked through with numbers. Many add a calculator, practice questions or a lab.
 
 | Subject | Modules |
 | --- | --- |
@@ -24,6 +24,7 @@ There is nothing to install and no account to make. It works on a phone too.
 | Troubleshooting and complete designs | 23 to 26 |
 | Power systems, the grid and power in buildings | 27, 37 |
 | Engineering mathematics | 31 |
+| Curious circuits: a signal that never repeats, a signal far below the noise, and a metal detector | 38 |
 
 It also has:
 

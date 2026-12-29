@@ -156,6 +156,7 @@ assetBytes += inlineStylesheet('assets/study.css');
     'assets/curriculum.js',
     'assets/exercises.js',
     'assets/scope-panel.js',
+    'assets/scope-bench.js',
     'assets/study.js'
 ].forEach(s => { assetBytes += inlineScript(s); });
 

@@ -105,7 +105,7 @@ assert(caseTitles.size>=78);
 console.log('Checked %d interview cases, source labels, follow-ups and lesson links.',caseTitles.size);
 for (const key of links.flat()) checkLink(key);
 assert(links.flat().includes('27.0'));
-assert(subjects.length >= 19);
+assert(subjects.length >= 20);
 for (const subject of subjects) {
     for (const [key, title] of subject[3]) checkLink(key, title);
 }
@@ -911,7 +911,7 @@ async function checkHome(live) {
                 assert(!(await first.locator('details p').first().isVisible()));
                 await first.locator('details summary').first().click();
                 const shown=await first.innerText();
-                assert(shown.replaceAll('\u00a0',' ').includes(cases[0][3]));
+                assert(shown.replaceAll('\u00a0',' ').replaceAll('\u2060','').includes(cases[0][3]),cases[0][0]+': the page shows another answer than the source');
                 if(/\d (?:V|A|W|MHz) /.test(cases[0][3]))assert(shown.includes('\u00a0'),cases[0][0]+': a value and its unit can be separated');
                 assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
             }

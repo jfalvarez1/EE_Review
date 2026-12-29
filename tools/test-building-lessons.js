@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// Lessons 37-1 to 37-4: the power system of a building, from the list of loads to the settings of a breaker.
+// Lessons 37-1 to 37-5: the power system of a building, from the list of loads to the settings of a breaker, and a ghost voltage.
 //
 //   37-1  the panel after each of the 66 swaps of two circuits, and after the two swaps that the text names. The neutral
 //         current is added up from three arrows. The bars are read from their own axis. The demand and the size window.
@@ -16,6 +16,10 @@
 //         transformer and from the ohms of the cable. The curves and the dots are read back from the chart, and a
 //         second model takes the heat that a cable may get. The drawn breakers have to be open where the sentence says so,
 //         nothing below an open breaker may be drawn live, and each button has to lie on its place in the drawing.
+//   37-5  the voltages of the text and of the table, from the admittances of the cable and of the meter. tools/test-meter-panel.js
+//         checks the two figures. The lesson says what is assumed and what "Take C2 out" means.
+//         Nothing on the page, and nothing in the interview case about it, may take a low reading or a dark light for a dead
+//         wire: the lesson shows the live wire behind a broken ground, and each such reading ends with a wire that counts as live.
 //   all   the practice questions, the results that stand in the page before a script runs, and the sentences about the owner's rules.
 //
 //   --browser   opens the lessons in a window as small as a phone (390 by 664). After each tap the drawing, the button and the
@@ -25,7 +29,7 @@
 const assert = require('assert/strict'), fs = require('fs'), path = require('path'), vm = require('vm');
 const { applyControlDefaults, createLessonContext, extractScripts } = require('./validate-schematics');
 const ROOT = path.dirname(__dirname), read = f => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r\n/g, '\n');
-const PANEL = 'lessons/module-37/lesson-01.html', LINE = 'lessons/module-37/lesson-02.html', STUDY = 'lessons/module-37/lesson-03.html', TRIP = 'lessons/module-37/lesson-04.html';
+const PANEL = 'lessons/module-37/lesson-01.html', LINE = 'lessons/module-37/lesson-02.html', STUDY = 'lessons/module-37/lesson-03.html', TRIP = 'lessons/module-37/lesson-04.html', GHOST = 'lessons/module-37/lesson-05.html';
 const SYMBOLS = read('assets/component-models.js');
 
 const attr = (tag, name) => { const m = new RegExp(`\\s${name}="([^"]*)"`).exec(tag); return m ? m[1] : null; }, num = (tag, name) => Number(attr(tag, name));
@@ -422,8 +426,95 @@ function owner(html) {
     assert.match(start, /the local electrical code/); assert.match(start, /the rules of one owner/); assert.match(start, /invented/); assert(!/\b(?:NEC|NFPA|IEEE)\b/.test(plain(html)), 'a number or a name from a standard that nobody here has read');
 }
 
-const CHECKS = { panel: [PANEL, panel], line: [LINE, line], study: [STUDY, study], trip: [TRIP, trip], owner1: [PANEL, owner], owner2: [LINE, owner], owner3: [STUDY, owner], owner4: [TRIP, owner] }, PAGES = Object.fromEntries([PANEL, LINE, STUDY, TRIP].map(f => [f, read(f)]));
+/* The voltage at an open wire: the current through C1, divided by everything that leads from the wire to ground. */
+function ghost(html) {
+    const page = open(html), W = 2 * Math.PI * 60, volts = ({ feet, per = 20, grounded = true, ratio = 1, leak = Infinity, loz = false }) => { const c = feet * per * 1e-12, [ohms, farads] = loz ? [3e3, 500e-12] : [5e6, 100e-12]; return 120 * Math.hypot(1 / leak, W * c) / Math.hypot(1 / leak + 1 / ohms, W * (c + (grounded ? ratio * c : 0) + farads)); };
+    const words = page.words, v = volts({ feet: 50 }), low = volts({ feet: 50, loz: true }), most = 120 * W * 1000e-12;
+    tells(page, `the meter shows ${v.toFixed(2)} V on AC volts and ${low.toFixed(1)} V on LoZ. With S1 closed, it shows 120.0 V on both. After the break, it shows ${v.toFixed(2)} V and ${low.toFixed(1)} V again, but now the wire is live.`, `With C2 out, a good ground and S1 open, AC volts shows ${volts({ feet: 50, grounded: false }).toFixed(1)} V.`, `The lab sets it to zero, so ${volts({ feet: 50, grounded: false }).toFixed(1)} V is the most that 50 ft of this cable can make in this lab.`, `= ${(low * 1000).toFixed(1)} mV`, `= ${(most * 1e6).toFixed(2)} µA`, 'The display still says ' + low.toFixed(1) + ' V, but the wire has 120.0 V now.', '120 V ÷ 3 kΩ = 40 mA');
+    for (const [per, feet] of [[10, 25], [20, 50], [40, 100]]) { near(volts({ feet: 50, per }), volts({ feet }), 1e-9, 'the slider stands for another cable'); tells(page, `${per} pF ${comma(50 * per)} pF ${feet} ft ${volts({ feet }).toFixed(2)} V ${volts({ feet, loz: true }).toFixed(1)} V`); }
+    // Flat cable with an assumed ratio of 4, a leak of 1 MΩ, the error of the display near zero (2% and 3 steps of 0.1 V), and a GFCI against the 40 mA.
+    tells(page, `20 pF, flat cable C1 1,000 pF, C2 4,000 pF not in the lab ${volts({ feet: 50, ratio: 4 }).toFixed(2)} V ${volts({ feet: 50, ratio: 4, loz: true }).toFixed(1)} V`, 'For the last row, we assume a C2 four times as large as C1.', `give ${volts({ feet: 50, leak: 1e6 }).toFixed(0)} V on AC volts and ${volts({ feet: 50, leak: 1e6, loz: true }).toFixed(1)} V on LoZ. So the comparison does not prove that a cable is good.`);
+    tells(page, `a real meter may show ${Math.max(0, low - 0.02 * low - 0.3).toFixed(1)} V or ${(1.02 * low + 0.3).toFixed(1)} V where the table says ${low.toFixed(1)} V`, 'opens if about 5 mA are missing', 'The trip follows from the two currents. We did not test it.', 'warns against LoZ in circuits that 3 kΩ could damage');
+    assert(html.includes('href="#module-27/lesson-34"') && /about 5 mA/.test(plain(read('lessons/module-27/lesson-34.html'))), 'the 5 mA do not stand in Lesson 27-34');
+    near(Number(/= (\d+\.\d+)\\ \\text\{V\}/.exec(html)[1]), v, 0.005, 'the worked example');
+    // A low reading or a dark light is no proof. The page says so before the first lab, below it and in the list of mistakes.
+    assert.match(first(html), /A live wire can give a low reading too/);
+    tells(page, 'A low reading never proves that a wire is dead.', 'Whatever the display shows, treat the wire as live and do not touch it.', 'So a dark light never proves that a wire is dead, and the manual says so too. The wire still counts as live.', 'A live wire can show 0.1 V on LoZ, and the detector can stay dark beside it.', 'Whatever we read, we treat the wire as live.', 'After the break, LoZ shows no mark although the wire is live.', 'before the measurement and again after it', 'It reports only AC.', 'a DC voltage or a wire without a voltage give the same result', 'Damaged insulation can look almost like a ghost voltage.', 'We assume that C3 is as large as C1, so 1,000 pF at 50 ft.');
+    tells(page, 'So the cut wire is dangerous as well. On AC volts, it is not on ground either.', 'It is the high sensitivity, for outlets with contacts deep inside.');
+    // How a wire is shown to be dead: off, locked, tested, with a lesson for each part. A proven meter is no proof of the ground, so the other wires count too. Both lessons have to teach what the page says about them.
+    const RULE = 'Only a qualified person can show that it is dead, by switching the power off, locking it off and then testing the wire. Lesson 27-14 has the steps for a power line, and Lesson 27-19 the checks for a meter.', rule = html.split('<p>').find(p => p.includes('Only a qualified person can show that it is dead')) || '';
+    tells(page, RULE, 'Lesson 27-19 calls this live, dead, live. It proves the meter, but not the ground at the black probe. So that lesson also measures each wire against every other wire.');
+    for (const n of [14, 19]) assert(rule.includes(`<a href="#module-27/lesson-${n}">Lesson 27-${n}</a>`), 'the rule has no link to Lesson 27-' + n);
+    const steps = plain(read('lessons/module-27/lesson-14.html')), checks = plain(read('lessons/module-27/lesson-19.html').replace(/&ndash;/g, '-')); assert(/Test before touch\. Test every phase conductor/.test(steps) && /lock/i.test(steps), 'the steps do not stand in Lesson 27-14'); assert(/live, dead, live/i.test(checks) && /test every conductor to earth and to every other conductor, prove the meter again/i.test(checks), 'the checks do not stand in Lesson 27-19');
+    // The rule stands right below the first lab, and the word "safe" only where the page takes it back.
+    const below = plain(html.slice(html.indexOf('id="ghost37-meter"'), html.indexOf('<h3>Why can a live wire read 0.1 V?</h3>'))); for (const rule of ['A low reading never proves that a wire is dead.', 'treat the wire as live and do not touch it. ' + RULE]) assert(below.includes(rule), 'the rule is not right below the first lab: ' + rule);
+    assert.match(first(html), /So a low reading never means that a wire is safe to touch\./); assert.doesNotMatch(words.replace('never means that a wire is safe to touch', '').replace('It is safe if a second try gives 0.1 V again', ''), /\bsafe(?:ly)?\b|harmless/i, 'words that sound like safe to touch');
+    // The question about both readings. Its right option does not stand out, and every option has a reason.
+    const quiz = /data-answer="(\w)">\s*<p class="cp-q">On a wire, a meter shows 55 V on AC volts and 0\.1 V on LoZ\.[^<]*<\/p>([\s\S]*?)<\/ol>/.exec(html); assert(quiz, 'the question about both readings is missing');
+    const options = [...quiz[2].matchAll(/<li data-k="(\w)">([^<]*)<div class="cp-why">([^<]*)<\/div>/g)].map(m => ({ k: m[1], text: m[2].trim(), why: m[3] })), right = options.find(o => o.k === quiz[1]), sizes = options.map(o => o.text.length); assert.equal(options.length, 4);
+    assert.match(right.text, /^It can be open or live\. The meter cannot tell$/, 'the right option does not say that the wire can be live'); assert.doesNotMatch(right.text, /ghost|nothing feeds|safe|\bbut\b|because/i, 'the right option'); assert(options.every(o => o.why.length > 40), 'an option without a reason');
+    assert(Math.max(...sizes) - Math.min(...sizes) <= 8 && right.text.length < Math.max(...sizes) && right.text.length > Math.min(...sizes), 'the length of an option gives the answer away: ' + sizes); assert.match(options.find(o => /ghost voltage/.test(o.text)).why, /a live wire with a broken ground gives the same two numbers/);
+    for (const wrong of [/until the cause is clear/i, /only says that nothing feeds/i, /it was a ghost voltage/i, /(?<!that a |that the )wire is dead(?!\. A live)/i, /calling a wire live/i, /has to decide/i, /\bdefinitely dead\b/i]) assert.doesNotMatch(words.replace(/Calling a wire dead because/, ''), wrong, 'a low reading as a proof');
+    task(page, 'ghost-37-5-p1', 120 * W * 1600e-12 * 1e6); task(page, 'ghost-37-5-p2', 120 * W * 1600e-12 * 3e3 * 1000); task(page, 'ghost-37-5-p3', volts({ feet: 30, grounded: false }));
+    const before = html.slice(0, html.indexOf('id="ghost37-meter"'));
+    assert(before.length < html.indexOf('id="near37-detector"') && !/<svg|<img|<input/.test(before), 'the meter is not the first figure');
+    assert.match(first(html), /Everything here is a simulation/); assert.match(first(html), /Tests in a real building are for qualified people/); assert.match(words, /"Take C2 out" does not remove a part\. It stands for another cable, one without a grounded wire\. The line on the right is then a ground outside the cable\./); assert.match(first(html), /its other end is open too/);
+    assert(html.includes("meter.mount('ghost37-meter')") && html.includes("meter.detector.mount('near37-detector')"), 'a figure is missing');
+    tells(page, 'The 20 pF for each foot is an assumption.', 'about 10 to 40 pF for each foot', 'Fluke did not make or endorse this drawing.', 'The manual does not explain how the detector works. In our lab, we assume');
+    assert.match(words, /And someone can close S1 a second later/);
+    tells(page, 'The manual calls the detector VoltAlert.'); for (const link of ['https://static.rapidonline.com/pdf/85-3564.pdf', 'https://www.nema.org/docs/default-source/technical-document-library/phantom-voltages_rev_aug_2020.pdf']) assert(html.includes(link), 'the source is missing: ' + link); assert(!/blog\.se\.com/.test(html));
+    assert(!/\b(?:NEC|NFPA|IEEE|IEC)\b/.test(words), 'a standard that nobody here has read');
+}
+/* The text above the first figure. */
+function first(html) { return plain(html.slice(0, html.indexOf('id="ghost37-meter"'))); }
+/* The interview case about the spare wire: 58 V, 0.3 V on LoZ, and a wire that counts as live whatever the display shows. */
+function spare(code) {
+    const at = code.indexOf('["A spare wire shows 58 volts"'), answer = [...code.slice(at, code.indexOf(']', at)).matchAll(/"((?:[^"\\]|\\.)*)"/g)][3][1], W = 2 * Math.PI * 60, c = W * 2000e-12;
+    assert(at > 0, 'the case is missing'); near(120 * c / Math.hypot(1 / 5e6, 2 * c + W * 100e-12), 58, 0.1, 'the 58 V'); near(120 * c / Math.hypot(1 / 3e3, 2 * c + W * 500e-12), 0.3, 0.05, 'the 0.3 V');
+    assert.match(answer, /about 0\.3 V\. A live wire can read that low too, if the ground at the black probe is broken\. So treat the wire as live, whatever the display shows\.$/, 'the first answer of the case does not end with the live wire');
+}
+const STUDY_JS = 'assets/study.js';
+
+const CHECKS = { ghost: [GHOST, ghost], spare: [STUDY_JS, spare], panel: [PANEL, panel], line: [LINE, line], study: [STUDY, study], trip: [TRIP, trip], owner1: [PANEL, owner], owner2: [LINE, owner], owner3: [STUDY, owner], owner4: [TRIP, owner] }, PAGES = Object.fromEntries([PANEL, LINE, STUDY, TRIP, GHOST, STUDY_JS].map(f => [f, read(f)]));
 const PLANTED = [
+    ['ghost', 'the table belongs to another cable', '<td>49.13 V</td>', '<td>54.13 V</td>'],
+    ['ghost', 'the worked example forgets the resistance', '= 55.40\\ \\text{V}', '= 57.14\\ \\text{V}'],
+    ['ghost', 'the answer of the third question forgets the 5 MΩ', 'expected: 81.97,', 'expected: 102.9,'],
+    ['ghost', 'the 20 pF look like a fact', 'The 20 pF for each foot is an assumption.', 'Building cable has 20 pF for each foot.'],
+    ['ghost', 'C2 looks like a part that someone installed', 'does not remove a part. It stands for another cable, one without a grounded wire.', 'removes the lower capacitor.'],
+    ['ghost', 'a dark light as a proof', 'So a dark light never proves that a wire is dead', 'So a dark light proves that a wire is dead'],
+    ['ghost', 'the lesson does not say that it is a simulation', 'Everything here is a simulation.', 'You can try this at home.'],
+    ['ghost', 'a low reading as a proof', 'A low reading never proves that a wire is dead.', 'So the wire is dead.'],
+    ['ghost', 'a low reading on LoZ that calls every wire dead', 'a ghost voltage is the likely cause', 'it was a ghost voltage'],
+    ['ghost', 'the reader does not hear of it before the first lab', 'A live wire can give a low reading too.', ''],
+    ['ghost', 'a measurement that decides alone', 'but a broken ground can fool it too', 'and it has to decide'],
+    ['ghost', 'the row for flat cable belongs to another ratio', '<td>23.40 V</td>', '<td>37.61 V</td>'],
+    ['ghost', 'the ratio of 4 looks like a fact', 'For the last row, we assume a C2 four times as large as C1.', 'In flat cable, C2 is four times as large as C1.'],
+    ['ghost', 'a leak that looks harmless', '89 V on AC volts and 0.4 V on LoZ', '55 V on AC volts and 0.4 V on LoZ'],
+    ['ghost', 'the detector sounds as if it could find DC', 'It reports only AC.', 'It reports every voltage.'],
+    ['ghost', 'the test on a known voltage comes only once', 'before the measurement and again after it', 'before the measurement'],
+    ['ghost', 'the trip looks like a test that somebody made', 'We did not test it.', ''],
+    ['ghost', 'the rule for every reading is missing', ' Whatever the display shows, treat the wire as live and do not touch it.', ''],
+    ['ghost', 'the rule below the first lab does not say "do not touch"', 'treat the wire as live and do not touch it.', 'treat the wire as live.'],
+    ['ghost', 'the rule ends when somebody has found a cause', 'treat the wire as live and do not touch it.', 'treat the wire as live and do not touch it until the cause is clear.'],
+    ['ghost', 'the rule stands only in the list of mistakes', '<h3>What do the two readings tell you?</h3>', '<h3>Why can a live wire read 0.1 V?</h3>'],
+    ['ghost', 'a low reading that sounds safe', 'So a low reading never means that a wire is safe to touch.', 'So a low reading means that a wire is safe to touch.'],
+    ['ghost', 'the ghost voltage is the right answer', '<li data-k="b">It can be open or live. The meter cannot tell', '<li data-k="b">It is a ghost voltage, so nothing feeds it'],
+    ['ghost', 'the letter of the ghost voltage is the right one', 'data-answer="b">\n            <p class="cp-q">On a wire, a meter shows', 'data-answer="a">\n            <p class="cp-q">On a wire, a meter shows'],
+    ['ghost', 'the right option is by far the longest', 'It can be open or live. The meter cannot tell', 'It can be open or live. The meter cannot tell, and the two readings alone do not help you'],
+    ['ghost', 'the right option is as long as the longest one', 'because the 55 V need a source', 'because 55 V needs a source'],
+    ['ghost', 'the rule leaves out the test', 'locking it off and then testing the wire.', 'and locking it off.'],
+    ['ghost', 'the rule leaves out the lock', 'by switching the power off, locking it off and then testing', 'by switching the power off and then testing'],
+    ['ghost', 'the rule leaves out the switch', 'by switching the power off, locking it off and then testing', 'by locking it off and then testing'],
+    ['ghost', 'the steps for a power line look like steps for a building', 'has the steps for a power line, and', 'has the steps, and'],
+    ['ghost', 'the rule has no link to the checks for a meter', '<a href="#module-27/lesson-19">Lesson 27-19</a> the checks', 'Lesson 27-19 the checks'],
+    ['ghost', 'a proven meter looks like a proof of the ground', ' It proves the meter, but not the ground at the black probe.', ''],
+    ['ghost', 'the test against the other wires is missing', ' So that lesson also measures each wire against every other wire.', ''],
+    ['ghost', 'the 98.3 V look like the limit of a real meter', 'can make in this lab.', 'can make on this meter.'],
+    ['ghost', 'the cut wire looks grounded on AC volts', ' On AC volts, it is not on ground either.', ''],
+    ['ghost', 'Hi without the word sensitivity', 'It is the high sensitivity, for outlets', 'It is the setting for outlets'],
+    ['spare', 'the case takes a low reading for a dead wire', 'So treat the wire as live, whatever the display shows.', 'Until then, the wire counts as live.'],
+    ['ghost', 'the drawing looks like one from the maker', 'Fluke did not make or endorse this drawing.', ''],
     ['panel', 'places 1 and 2 are on two phases', 'PHASES[Math.floor(place / 2) % 3]', 'PHASES[place % 3]'],
     ['panel', 'the neutral is the sum of the currents', '- a * b - b * c - c * a', '+ a * b + b * c + c * a'],
     ['panel', 'the imbalance counts from the smallest phase', 'Math.max(...va.map(v => Math.abs(v - mean)))', 'Math.min(...va.map(v => Math.abs(v - mean)))'],
@@ -541,7 +632,7 @@ const HIDES = [
 ];
 const once = ([name, what, from]) => assert.equal(PAGES[LOOKS[name][0]].split(from).length, 2, `the planted mistake "${what}" has to replace a text that occurs once`);
 HIDES.forEach(once);      // also without a browser, so that a changed page does not break the browser part unnoticed
-console.log(`PASS - lessons 37-1 to 37-4: 66 swaps in the panel, 128 states of the one-line diagram, 71 impedances at two boards, 24 states of two trip curves and the one-line diagram beside them, and every practice answer against a second calculation. ${PLANTED.length} planted mistakes are noticed.`);
+console.log(`PASS - lessons 37-1 to 37-5: 66 swaps in the panel, 128 states of the one-line diagram, 71 impedances at two boards, 24 states of two trip curves and the one-line diagram beside them, the ghost voltages of five cables, a live wire that reads like one of them, and every practice answer against a second calculation. ${PLANTED.length} planted mistakes are noticed.`);
 
 async function browser() {
     const { chromium } = require('playwright'), http = require('http');

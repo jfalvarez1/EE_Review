@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 37 Modules, 574 Lessons, in teaching order, except module 33, which comes first.
+ * 38 Modules, 579 Lessons, in teaching order, except module 33, which comes first.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -2233,6 +2233,12 @@ const CURRICULUM = {
                     title: 'The Single-Tuned Amplifier',
                     description: 'Amplify one narrow band with a transistor and an LC tank, and choose the coil, the capacitor and the tap',
                     topics: ['LC tank as a load', 'Bandwidth and loaded Q', 'Tapped coil', 'Cascode']
+                },
+                {
+                    id: 18,
+                    title: 'How can one cheap stick receive so many kinds of radio?',
+                    description: 'See how software-defined radio (SDR) gets AM, FM and a whole slice of the band from two numbers, I and Q',
+                    topics: ['I and Q', 'Signals below the oscillator', 'AM and FM in a program', 'Aliasing of I and Q', '8-bit noise']
                 }
             ]
         },
@@ -3637,7 +3643,7 @@ const CURRICULUM = {
         {
             id: 37,
             title: 'Building Power',
-            description: 'Size and check the power system of a building: the load list, the one-line diagram, the study and the settings of the breakers',
+            description: 'Size and check the power system of a building: the load list, the one-line diagram, the study, the settings of the breakers and a voltage measurement that misleads',
             lessons: [
                 {
                     id: 1,
@@ -3662,6 +3668,37 @@ const CURRICULUM = {
                     title: 'Why does a new breaker open every time a motor starts?',
                     description: 'Read two trip curves, choose the settings and see which breaker opens in a fault',
                     topics: ['Trip curve', 'Instantaneous pickup', 'Selective coordination', 'Table of settings']
+                },
+                {
+                    id: 5,
+                    title: 'Why does a wire show a voltage when nothing feeds it?',
+                    description: 'Turn the switch of a multimeter, compare a ghost voltage with a live wire, and find out when a low reading or a dark light is wrong',
+                    topics: ['Ghost voltage', 'Input impedance of a meter', 'LoZ', 'Non-contact voltage detector']
+                }
+            ]
+        },
+        {
+            id: 38,
+            title: 'Curious Circuits',
+            description: 'A circuit whose signal never repeats, an amplifier that finds a signal far below the noise, and a coil that tells metals apart',
+            lessons: [
+                {
+                    id: 1,
+                    title: 'How can five parts make a signal that never repeats?',
+                    description: 'Turn one resistor and watch a dot become a loop, two loops and then a curve that never repeats',
+                    topics: ['Chua\'s circuit', 'Chaos', 'Period doubling', 'Negative resistance']
+                },
+                {
+                    id: 2,
+                    title: 'How can you find a signal that is far smaller than the noise?',
+                    description: 'Turn on a lock-in amplifier, choose how long it averages and see what the wait buys',
+                    topics: ['Lock-in amplifier', 'Reference and phase', 'Noise bandwidth', 'Analog switch']
+                },
+                {
+                    id: 3,
+                    title: 'How can a coil tell a nickel from a quarter, and why can it never say gold?',
+                    description: 'Move a search head over buried coins, a gold ring and an iron ball, and see what the arrow and the bar can tell',
+                    topics: ['Metal detector', 'Eddy currents', 'Phase of a target', 'Induction balance']
                 }
             ]
         },

@@ -25,7 +25,7 @@ const ARROW = '#lesson-content select:not([multiple], [size]) {';
 const ANSWER = 'Router.showAnswer(say, words);';
 const HEIGHT = 'height:100vh;height:100dvh;min-height:0;', HOME = 'body.study-site{display:block;height:auto;min-height:100vh;min-height:100dvh;';
 const SHOW = 'this.showLab(tapped, lab);', PATH = "e.composedPath().find(x => x.tagName === 'BUTTON')", FREE = "main.style.overflowY = '';";
-const BESIDE = '@media (pointer: coarse) and (max-height: 500px) and (min-width: 640px) {';
+const BESIDE = '@media (pointer: coarse) and (max-height: 500px) and (min-width: 640px), (hover: none) and (max-height: 500px) and (min-width: 640px) {';
 
 /** Chromium has no glide after a swipe, so this reads the function. The box must not scroll while it goes to the top, and it is free again one frame later. */
 function endsTheGlide(source) {

@@ -25,6 +25,7 @@
  *   - the drawn switches and transistors, which have to react to a tap like their buttons
  *   - the broad line below everything that carries a current, and its color above the limit of a part
  *   - the current ramp of a coil and the scale of a bar, against the values worked out here by hand
+ *   - the solver for one frequency, against the formulas of an RC divider and of a ghost voltage
  *
  * At the end it plants mistakes and requires that each of them is found.
  *
@@ -687,8 +688,76 @@ function solver(kit = KIT) {
     for (const x of [null, undefined, NaN, Infinity]) assert.throws(() => L.number(x), /no number to print/, 'prints a missing value as ' + (() => { try { return L.number(x); } catch { return ''; } })());
 }
 
+/* The solver for one frequency. Every expected number comes from the formula of a divider, worked out here with a
+   calculator, and not from another solver:
+     RC divider: 10 V, 50 Hz, 1 kΩ and 1 µF. x = 2π × 50 × 1000 × 10⁻⁶ = 0.314159, across C 10 / √(1 + x²) = 9.5403 V,
+     across R 10x / √(1 + x²) = 2.9972 V, and C lags the source by atan x = 17.4406°.
+     Ghost voltage: 120 V, 60 Hz, 20 pF for each foot from the live wire to the open one (C1) and as much from there to the
+     grounded one (C2). U = 120 × ωC1R / √(1 + (ωR(C1 + C2 + Cm))²), with R and Cm inside the meter. */
+const GHOST = {      // feet: [V AC without C2, V AC with C2, LoZ without C2, LoZ with C2], in volts
+    1: [4.4124, 4.3741, 0.0027, 0.0027], 10: [39.3788, 32.9216, 0.0271, 0.0271], 25: [74.9153, 49.1301, 0.0679, 0.0679],
+    50: [98.2601, 55.4023, 0.1357, 0.1357], 100: [110.8046, 58.0526, 0.2714, 0.2714]
+};
+/* C1 to the open wire, C2 back to ground, and the two parts inside the meter, drawn like any other circuit. */
+function ghost(feet, grounded, [ohms, farads], source = {}) {
+    const lead = [[100, 40], [160, 40]];
+    return {
+        width: 300, height: 180,
+        parts: [
+            { key: 'acsource', x: 30, y: 90, label: '120 V', value: '60 Hz', ...source }, { key: 'capacitor', x: 75, y: 40, label: 'C1', value: feet * 20 + ' pF' },
+            ...(grounded ? [{ key: 'capacitor', x: 160, y: 90, rotate: 90, label: 'C2', value: feet * 20 + ' pF' }] : []),
+            { key: 'resistor', x: 210, y: 90, rotate: 90, label: 'Rm', value: ohms }, { key: 'capacitor', x: 260, y: 90, rotate: 90, label: 'Cm', value: farads },
+            { key: 'ground', x: 100, y: 150 }
+        ],
+        wires: [
+            [[30, 65], [30, 40], [50, 40]], lead, [[160, 40], [210, 40], [210, 65]], [[210, 40], [260, 40], [260, 65]], ...(grounded ? [[[160, 40], [160, 65]], [[160, 115], [160, 140]]] : []),
+            [[30, 115], [30, 140], [100, 140]], [[100, 140], [160, 140], [210, 140], [210, 115]], [[210, 140], [260, 140], [260, 115]]
+        ],
+        dots: [[210, 40], [210, 140]]
+    };
+}
+function sines(kit = KIT) {
+    const box = {};
+    box.window = box;
+    vm.runInNewContext(MODELS + '\n' + kit, box);
+    const L = box.LiveCircuit, near = (a, b, what, room = 6e-5) => assert(Math.abs(a - b) < room, `${what}: ${a} instead of ${b}`);
+    const rc = (more = {}, two = {}) => ({
+        width: 220, height: 160, wires: [[[30, 55], [30, 30], [65, 30]], [[115, 30], [170, 30], [170, 55]], [[30, 105], [30, 130], [170, 130], [170, 105]]],
+        parts: [{ key: 'acsource', x: 30, y: 80, label: '10 V', value: '50 Hz', ...more }, { key: 'resistor', x: 90, y: 30, label: 'R1', value: '1 kΩ' }, { key: 'capacitor', x: 170, y: 80, rotate: 90, label: 'C1', value: '1 µF', ...two }]
+    });
+    const r = L.sine(rc());
+    near(r.across('C1'), 9.5403, 'RC divider, across C1'); near(r.across('R1'), 2.9972, 'RC divider, across R1'); near(r.across('10 V'), 10, 'RC divider, the source');
+    near(r.through('R1') * 1000, 2.9972, 'RC divider, milliamperes'); near(r.through('C1') * 1000, 2.9972, 'RC divider, milliamperes through C1');
+    near(r.phase.across('C1'), -17.4406, 'RC divider, degrees of C1'); near(r.phase.across('R1'), 90 - 17.4406, 'RC divider, degrees of R1'); near(r.phase.through('C1'), 90 - 17.4406, 'RC divider, degrees of the current');
+    near(r.at(170, 30), 9.5403, 'RC divider, the node'); near(r.phase.at(170, 30), -17.4406, 'RC divider, degrees of the node');
+    assert.deepEqual([...r.wires].map(a => (a * 1000).toFixed(4)), ['2.9972', '2.9972', '2.9972']);
+    // The same divider with a source of 10 mV and 5 kHz and a capacitor of 10 nF: a thousandth of each voltage.
+    const small = L.sine(rc({ label: '10 mV', value: '5 kHz' }, { value: '10 nF' }));
+    near(small.across('C1') * 1000, 9.5403, 'the units mV, kHz and nF');
+    // Ghost voltages, for every length of the table.
+    for (const [feet, row] of Object.entries(GHOST)) [[false, '5 MΩ', '100 pF'], [true, '5 MΩ', '100 pF'], [false, '3 kΩ', '500 pF'], [true, '3 kΩ', '500 pF']].forEach(([grounded, ...inside], k) => {
+        const g = L.sine(ghost(+feet, grounded, inside));
+        near(g.across('Rm'), row[k], `ghost voltage at ${feet} ft${grounded ? ' with C2' : ''}, ${inside[0]}`); near(g.at(210, 40), row[k], `ghost voltage at ${feet} ft, the open wire`);
+    });
+    const at50 = [['5 MΩ', '100 pF', false], ['5 MΩ', '100 pF', true], ['3 kΩ', '500 pF', true]].map(([ohms, farads, grounded]) => L.sine(ghost(50, grounded, [ohms, farads])).across('Rm'));
+    assert.deepEqual([at50[0].toFixed(1), at50[1].toFixed(1), at50[2].toFixed(2)], ['98.3', '55.4', '0.14'], 'the numbers of the lesson');
+    // Values far apart: 1 Ω across the source, and beside it two capacitors of 0.1 pF at 0.1 Hz. Each takes half of the voltage.
+    const slow = rc({ label: '120 V', value: '0.1 Hz' }, { value: '0.1 pF' }), tiny = L.sine({ ...slow, parts: [slow.parts[0], { ...slow.parts[2], x: 90, y: 30, rotate: 0, label: 'C2' }, slow.parts[2], { key: 'resistor', x: -20, y: 80, rotate: 90, label: 'R1', value: '1 Ω' }], wires: [...slow.wires, [[30, 55], [-20, 55]], [[30, 105], [-20, 105]]] });
+    near(tiny.across('C1'), 60, 'two very small capacitors'); near(tiny.through('C2') * 1e12, 3.7699, 'a very small current');
+    // A gap: no current, the whole voltage across it, and no voltage against a wire that hangs in the air.
+    const alone = L.sine({ width: 100, height: 160, parts: [rc().parts[0], { key: 'switch_spst', x: 55, y: 30, label: 'S1', pressed: false }], wires: [[[30, 55], [30, 30]]] });
+    near(alone.across('S1') === null ? alone.at(30, 30) : NaN, 10, 'a source without a load'); near(alone.wires[0], 0, 'the current of a source without a load');
+    const cut = pressed => L.sine({ ...rc(), parts: [...rc().parts, { key: 'switch_spst', x: 260, y: 30, label: 'S1', pressed }, { key: 'resistor', x: 330, y: 80, rotate: 90, label: 'R2', value: '1 kΩ' }], wires: [...rc().wires, [[170, 30], [235, 30]], [[285, 30], [330, 30], [330, 55]]], dots: [[170, 30]] });
+    assert.equal(cut(false).at(330, 30), null, 'a voltage on a wire that hangs in the air'); near(cut(false).through('R2'), 0, 'a current through an open switch'); near(cut(true).at(330, 105), cut(true).at(330, 30), 'a resistor without a current');
+    assert.throws(() => L.sine(rc({ key: 'battery' })), /no sine source/); assert.throws(() => L.sine({ ...rc(), parts: [...rc().parts, { key: 'battery', x: 300, y: 80, label: '9 V' }] }), /one frequency.*battery/);
+    assert.throws(() => L.sine({ ...rc(), parts: [...rc().parts, { key: 'acsource', x: 300, y: 80, label: '5 V', value: '60 Hz' }] }), /more than one frequency/);
+    assert.throws(() => L.sine(rc({ value: '' })), /shows no value in Hz/); assert.throws(() => L.sine(rc({}, { value: '' })), /shows no value in pF/);
+    assert.throws(() => L.sine({ ...rc(), wires: [...rc().wires, [[30, 55], [10, 55], [10, 105], [30, 105]]] }), /no single solution/);
+    assert.throws(() => L.solve(rc()), /cannot solve a acsource/, 'the solver for direct current accepts a sine source');
+}
+
 // ---------- Planted mistakes ----------
-const swap = (from, to) => text => { assert.equal(text.split(from).length, 2, 'the planted mistake no longer fits: ' + from); assert.notEqual(from, to, 'the planted mistake changes nothing: ' + from); return text.replace(from, () => to); };
+const swap =(from, to) => text => { assert.equal(text.split(from).length, 2, 'the planted mistake no longer fits: ' + from); assert.notEqual(from, to, 'the planted mistake changes nothing: ' + from); return text.replace(from, () => to); };
 function plant() {
     const kit = (what, lesson, from, to, reason) => [what, lesson, { kit: swap(from, to)(KIT) }, reason], page = (what, lesson, from, to, reason) => [what, lesson, { html: swap(from, to)(read(fileOf(lesson))) }, reason];
     const list = [
@@ -805,7 +874,36 @@ function plant() {
     let zero = null;
     try { solver(swap("if (!Number.isFinite(x)) throw Error('no number to print');", 'x = +x;')(KIT)); } catch (e) { zero = e; }
     assert.match(String(zero), /prints a missing value as 0/, 'planted and not found: a missing value printed as 0');
-    return list.length + 1;
+    return list.length + 1 + plantSines();
+}
+function plantSines() {
+    const list = [
+        ['the frequency without 2π', '2 * Math.PI * hertz * p.v', 'hertz * p.v', /RC divider, across C1/],
+        ['a capacitor that is a resistor', "[1 / p.v, 0] : [0, 2 * Math.PI * hertz * p.v]", "[1 / p.v, 0] : [2 * Math.PI * hertz * p.v, 0]", /RC divider, across C1/],
+        ['a current that lags the voltage of a capacitor', ': [0, 2 * Math.PI', ': [0, -2 * Math.PI', /degrees of C1/],
+        ['the imaginary part with one sign for both halves', 'A[2 * r][2 * c + 1] -= im', 'A[2 * r][2 * c + 1] += im', /RC divider/],
+        ['a peak value in the place of the RMS value', 'Math.hypot(a, b)), phase', 'Math.SQRT2 * Math.hypot(a, b)), phase', /RC divider, across C1/],
+        ['only the real part of a voltage', 'Math.hypot(a, b)), phase', 'Math.abs(a)), phase', /RC divider, across C1/],
+        ['radians in the place of degrees', 'Math.atan2(b, a) * 180 / Math.PI', 'Math.atan2(b, a)', /degrees of C1/],
+        ['the current of a wire in the wrong unit', 'pair(k++).map(q => q * unit)', 'pair(k++)', /2.9972/],
+        ['the current of a capacitor against its voltage', '[u * g - v * s, u * s + v * g]', '[u * g + v * s, v * g - u * s]', /degrees of the current/],
+        ['picofarads read as nanofarads', 'pF: 1e-12', 'pF: 1e-9', /ghost voltage at 1 ft/],
+        ['nanofarads read as microfarads', 'nF: 1e-9', 'nF: 1e-6', /units mV, kHz and nF/],
+        ['kilohertz read as hertz', 'kHz: 1e3', 'kHz: 1', /units mV, kHz and nF/],
+        ['the largest part as the unit', 'Math.sqrt(Math.min(...sizes) * Math.max(...sizes))', 'Math.max(...sizes)', /no single solution/],
+        ['the smallest part as the unit', 'Math.sqrt(Math.min(...sizes) * Math.max(...sizes))', 'Math.min(...sizes)', /no single solution/],
+        ['no unit without a resistor or a capacitor', '* Math.max(...sizes)) || 1', '* Math.max(...sizes))', /a source without a load/],
+        ['the first frequency for all sources', "if (hertz.size > 1) throw Error('more than one frequency');", '', /Missing expected exception/],
+        ['a wire in the air with 0 V', 'return { volts: node => find(node) === find(reference) ? level(node) : null, between: (a, b) => find(a) === find(b) ? minus(', 'return { volts: node => level(node), between: (a, b) => find(a) === find(b) ? minus(', /hangs in the air/]
+    ];
+    for (const [what, from, to, reason] of list) {
+        let found = null;
+        try { sines(swap(from, to)(KIT)); } catch (e) { found = e; }
+        assert(found, 'planted and not found: ' + what);
+        assert.match(found.message, reason, 'found for another reason: ' + what);
+        if (process.argv.includes('--list')) console.log(`one frequency, ${what}: ${String(found.message).split('\n')[0].slice(0, 150)}`);
+    }
+    return list.length;
 }
 
 // ---------- On the page ----------
@@ -1151,6 +1249,7 @@ async function browser() {
 
 if (require.main === module) (async () => {
     solver();
+    sines();
     // Every lesson with a live circuit is in the list above, and every page loads the file.
     const users = fs.readdirSync('lessons').filter(d => /^module-\d+$/.test(d)).flatMap(d => fs.readdirSync(path.join('lessons', d)).filter(f => /LiveCircuit\.mount\(/.test(read(path.join('lessons', d, f)))).map(f => `${+d.slice(7)}-${+/\d+/.exec(f)[0]}`));
     assert.deepEqual(users.sort(), Object.keys(LESSONS).sort(), 'lessons with a live circuit');
@@ -1160,6 +1259,6 @@ if (require.main === module) (async () => {
     const planted = plant(), waiting = pagePlants().length;
     assert.throws(() => pagePlants(f => read(f).replace('const labels = ', 'const words = ')), /no longer fits: const labels = /);
     const page = process.argv.includes('--browser') && await browser();
-    console.log(`PASS - live circuits in ${users.length} lesson(s): ${total.states} states read from the picture and solved again with fractions, ${total.numbers} printed numbers and ${total.arrows} arrows agree. ${planted} planted mistakes are all found, and ${waiting} more for the browser part still fit their files.` + (page ? ` In the browser ${page.touched} states were set by touch, mouse and keyboard, with the answer in view, and ${page.planted} planted mistakes are all found.` : ' The browser part needs --browser.'));
+    console.log(`PASS - live circuits in ${users.length} lesson(s): ${total.states} states read from the picture and solved again with fractions, ${total.numbers} printed numbers and ${total.arrows} arrows agree. The solver for one frequency gives the ghost voltages of the formula. ${planted} planted mistakes are all found, and ${waiting} more for the browser part still fit their files.` + (page ? ` In the browser ${page.touched} states were set by touch, mouse and keyboard, with the answer in view, and ${page.planted} planted mistakes are all found.` : ' The browser part needs --browser.'));
 })().catch(e => { console.error('FAIL - ' + e.message); process.exit(1); });
 module.exports = { inspect, scan, solve, LESSONS };

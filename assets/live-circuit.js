@@ -6,8 +6,9 @@
    gets its value from the label that the reader sees, and the wires say what is
    connected. So a picture cannot show another circuit than the one that was solved.
 
-   Direct current only. A converter is solved at one moment of its period, with the coil
-   as a source of the current that flows in it just then. tools/solve-dc.js uses nodal() for the build tables of the
+   solve() is for direct current. A converter is solved at one moment of its period, with the coil
+   as a source of the current that flows in it just then. sine() is for sine sources of one frequency. It reads the
+   same kind of drawing, but mount() does not use it yet. tools/solve-dc.js uses nodal() for the build tables of the
    labs, and tools/test-live-circuits.js solves every state again in another way. */
 (function (root) {
     'use strict';
@@ -76,10 +77,8 @@
         return linear(A, rhs);
     }
 
-    /* All voltages and currents of a circuit of R, V, I, OA, T, short and open. volts(node) is null where no part leads to
-       the reference, and between(a, b) where none leads from a to b. amps[k] flows through part k from its first node to
-       its second. */
-    function operate(parts, reference) {
+    /* Which nodes hang together, and the row of each unknown one. */
+    function nodes(parts, reference) {
         const parent = new Map(), find = a => { while (parent.has(a) && parent.get(a) !== a) a = parent.get(a); return a; };
         const tie = (p, q) => { const [a, b] = [find(p), find(q)]; parent.set(a, b); if (!parent.has(b)) parent.set(b, b); };
         for (const p of parts) {
@@ -92,6 +91,14 @@
             if (!base.has(find(node))) base.set(find(node), node);
             if (base.get(find(node)) !== node && !rows.has(node)) rows.set(node, rows.size);
         }
+        return { find, rows };
+    }
+
+    /* All voltages and currents of a circuit of R, V, I, OA, T, short and open. volts(node) is null where no part leads to
+       the reference, and between(a, b) where none leads from a to b. amps[k] flows through part k from its first node to
+       its second. */
+    function operate(parts, reference) {
+        const { find, rows } = nodes(parts, reference);
         for (const p of parts) if (p.type === 'I' && find(p.n[0]) !== find(p.n[1])) throw Error('a current source without a way back');
         const x = nodal(parts, rows.size, node => rows.has(node) ? rows.get(node) : -1);
         if (!x || !x.every(Number.isFinite)) throw Error('the circuit has no single solution');
@@ -115,9 +122,44 @@
         throw trouble;
     }
 
+    /* The same for one frequency, with R, C, V, short and open. C in farads. Every voltage and current is a pair [a, b] for
+       a + jb. In the matrix this number is the block [a, −b], [b, a], so linear() can stay as it is. It takes a pivot below
+       1e-12 for zero, and 20 pF at 60 Hz let only 7.5e-9 A flow for each volt. So the unit lies in the middle between the smallest part and the largest. */
+    function sway(parts, reference, hertz) {
+        const { find, rows } = nodes(parts, reference), row = node => rows.has(node) ? rows.get(node) : -1;
+        const admits = p => p.type === 'R' ? [1 / p.v, 0] : [0, 2 * Math.PI * hertz * p.v];
+        const sizes = parts.filter(p => p.type === 'R' || p.type === 'C').map(p => Math.hypot(...admits(p))), unit = Math.sqrt(Math.min(...sizes) * Math.max(...sizes)) || 1;
+        const size = rows.size + parts.filter(p => p.type === 'V' || p.type === 'short').length;
+        const A = Array.from({ length: 2 * size }, () => new Array(2 * size).fill(0)), rhs = new Array(2 * size).fill(0);
+        const add = (r, c, [re, im]) => { if (r < 0 || c < 0) return; A[2 * r][2 * c] += re; A[2 * r][2 * c + 1] -= im; A[2 * r + 1][2 * c] += im; A[2 * r + 1][2 * c + 1] += re; };
+        let k = rows.size;
+        for (const p of parts) {
+            const a = row(p.n[0]), b = row(p.n[1]);
+            if (p.type === 'R' || p.type === 'C') {
+                const y = admits(p).map(q => q / unit), back = y.map(q => -q);
+                add(a, a, y); add(b, b, y); add(a, b, back); add(b, a, back);
+            } else if (p.type !== 'open') {
+                add(a, k, [1, 0]); add(b, k, [-1, 0]);
+                add(k, a, [1, 0]); add(k, b, [-1, 0]);
+                rhs[2 * k++] = p.type === 'V' ? p.v : 0;
+            }
+        }
+        const x = linear(A, rhs);
+        if (!x || !x.every(Number.isFinite)) throw Error('the circuit has no single solution');
+        const pair = r => [x[2 * r], x[2 * r + 1]], level = node => rows.has(node) ? pair(rows.get(node)) : [0, 0], minus = (p, q) => [p[0] - q[0], p[1] - q[1]];
+        k = rows.size;
+        const amps = parts.map(p => {
+            if (p.type === 'open') return [0, 0];
+            if (p.type !== 'R' && p.type !== 'C') return pair(k++).map(q => q * unit);
+            const [u, v] = minus(level(p.n[0]), level(p.n[1])), [g, s] = admits(p);
+            return [u * g - v * s, u * s + v * g];
+        });
+        return { volts: node => find(node) === find(reference) ? level(node) : null, between: (a, b) => find(a) === find(b) ? minus(level(a), level(b)) : null, amps };
+    }
+
     // ---------- From a drawing to its circuit ----------
     const NONE = 1e-9;                  // amperes. Below this no current flows.
-    const UNITS = { V: 1, mV: 1e-3, A: 1, mA: 1e-3, 'Ω': 1, 'kΩ': 1e3, 'MΩ': 1e6, 'µH': 1e-6 };
+    const UNITS = { V: 1, mV: 1e-3, A: 1, mA: 1e-3, 'Ω': 1, 'kΩ': 1e3, 'MΩ': 1e6, 'µH': 1e-6, pF: 1e-12, nF: 1e-9, 'µF': 1e-6, Hz: 1, kHz: 1e3 };
     /* The number in a printed value such as "4.7 kΩ". */
     function printed(p, units) {
         for (const text of [p.value, p.label]) {
@@ -165,6 +207,26 @@
         return from + (to - from) * (t - a) / (b - a);
     }
 
+    /* The pins of each part, by name in drawn and as a list in pins. */
+    function pinsOf(d) {
+        const drawn = d.parts.map(p => models().draw(p.key, p).pins);
+        return { drawn, pins: d.parts.map((p, k) => LEGS[p.key] ? LEGS[p.key].map(leg => drawn[k][leg]) : Object.values(drawn[k])) };
+    }
+    /* Adds each stretch of wire and each ground sign to parts. Returns the stretches, and the nodes with a ground sign. */
+    function lay(d, pins, parts) {
+        const pieces = [], points = [...pins.flat().map(q => [q.x, q.y]), ...d.wires.flatMap(w => [w[0], w[w.length - 1]]), ...(d.dots || []), ...(d.arrows || []).map(a => [a.x, a.y])];
+        d.wires.forEach((wire, w) => wire.slice(1).forEach((b, i) => {
+            const a = wire[i], along = p => (p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1]), far = along(b);
+            const on = p => Math.abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) < 1e-6 && along(p) > 0 && along(p) < far;
+            const stops = [a, ...points.filter(on).sort((p, q) => along(p) - along(q)), b].filter((p, j, all) => !j || spot(...p) !== spot(...all[j - 1]));
+            stops.slice(1).forEach((q, j) => { pieces.push({ wire: w, from: stops[j], to: q, k: parts.length }); parts.push({ type: 'short', n: [spot(...stops[j]), spot(...q)] }); });
+        }));
+        const grounds = d.parts.flatMap((p, k) => p.key === 'ground' ? [spot(pins[k][0].x, pins[k][0].y)] : []);
+        grounds.forEach(g => parts.push({ type: 'short', n: [ZERO, g] }));
+        return { pieces, grounds };
+    }
+    const place = (d, label) => { const k = d.parts.findIndex(p => name(p) === label); if (k < 0) throw Error('no part ' + label); return k; };
+
     /* Solves a drawing. d is a spec of ComponentModels.diagram(). Each stretch of wire becomes a part without resistance,
        so the current is known at every place. Wires join at their ends, at a dot and at the pin of a part.
        coil is the current in the coil at this moment. With two coils it is the magnetizing current of the first one. Their
@@ -172,8 +234,7 @@
        spin: 'M' asks another question: which way is open for the current of a motor that still turns? Every supply counts
        as 0 V then, and the motor drives 1 A. */
     function solve(d, { coil, spin } = {}) {
-        const drawn = d.parts.map(p => models().draw(p.key, p).pins), pins = d.parts.map((p, k) => LEGS[p.key] ? LEGS[p.key].map(leg => drawn[k][leg]) : Object.values(drawn[k])), arrows = d.arrows || [], parts = [], pieces = [];
-        const points = [...pins.flat().map(q => [q.x, q.y]), ...d.wires.flatMap(w => [w[0], w[w.length - 1]]), ...(d.dots || []), ...arrows.map(a => [a.x, a.y])];
+        const { drawn, pins } = pinsOf(d), arrows = d.arrows || [], parts = [];
         d.parts.forEach((p, k) => {
             if (SILENT.includes(p.key)) return;
             if (!KINDS[p.key]) throw Error('live-circuit.js cannot solve a ' + p.key);
@@ -200,16 +261,8 @@
             amount.set(coils[0].k, amps => coil - first * amps[parts.indexOf(T)] / T.v);
             amount.set(coils[1].k, amps => amps[parts.indexOf(T)] * (spot(pins[coils[1].k][0].x, pins[coils[1].k][0].y) === ends[1][0] ? 1 : -1));
         }
-        d.wires.forEach((wire, w) => wire.slice(1).forEach((b, i) => {
-            const a = wire[i], along = p => (p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1]), far = along(b);
-            const on = p => Math.abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) < 1e-6 && along(p) > 0 && along(p) < far;
-            const stops = [a, ...points.filter(on).sort((p, q) => along(p) - along(q)), b].filter((p, j, all) => !j || spot(...p) !== spot(...all[j - 1]));
-            stops.slice(1).forEach((q, j) => { pieces.push({ wire: w, from: stops[j], to: q, k: parts.length }); parts.push({ type: 'short', n: [spot(...stops[j]), spot(...q)] }); });
-        }));
-        const grounds = d.parts.flatMap((p, k) => p.key === 'ground' ? [spot(pins[k][0].x, pins[k][0].y)] : []);
-        grounds.forEach(g => parts.push({ type: 'short', n: [ZERO, g] }));
-        const source = parts.find(p => p.type === 'V'), { volts, between, amps } = settle(parts, grounds.length ? ZERO : source.n[1]);
-        const part = label => { const k = d.parts.findIndex(p => name(p) === label); if (k < 0) throw Error('no part ' + label); return k; };
+        const { pieces, grounds } = lay(d, pins, parts), source = parts.find(p => p.type === 'V'), { volts, between, amps } = settle(parts, grounds.length ? ZERO : source.n[1]);
+        const part = label => place(d, label);
         const flow = d.parts.map((p, k) => { if (amount.has(k)) return amount.get(k)(amps); const q = parts.findIndex(e => e.of === k); return q < 0 || p.key === 'opamp' ? null : amps[q]; });
         return {
             at: (x, y) => volts(spot(x, y)),
@@ -227,6 +280,34 @@
             // Every stretch of the way, through wires and through parts with two ends.
             ways: [...pieces.map(p => ({ from: p.from, to: p.to, amps: Math.abs(amps[p.k]) })), ...d.parts.flatMap((p, k) => flow[k] === null || pins[k].length !== 2 ? [] : [{ from: [pins[k][0].x, pins[k][0].y], to: [pins[k][1].x, pins[k][1].y], amps: Math.abs(flow[k]) }])]
         };
+    }
+
+    /* Solves a drawing with sine sources. The source shows its RMS voltage and its frequency, such as "120 V" and "60 Hz",
+       and a capacitor its value, such as "20 pF". Every result is an RMS value and so never negative: at(x, y) against
+       ground, or against the lower end of the first source without one, across(label), through(label), and wires with the
+       largest current in each wire. phase has at, across and through too, in degrees ahead of the sources. at and across
+       give null where no part leads from one end to the other. A meter in the drawing is ideal, so what its inside does to
+       the circuit has to be drawn as a resistor and a capacitor. */
+    const SINES = { acsource: p => ['V', printed(p, ['V', 'mV'])], resistor: KINDS.resistor, switch_spst: KINDS.switch_spst, meter: KINDS.meter, capacitor: p => ['C', printed(p, ['pF', 'nF', 'µF'])] };
+    function sine(d) {
+        const { pins } = pinsOf(d), hertz = new Set(d.parts.filter(p => p.key === 'acsource').map(p => printed(p, ['Hz', 'kHz']))), parts = [], at = new Map();
+        if (!hertz.size) throw Error('no sine source');
+        if (hertz.size > 1) throw Error('more than one frequency');
+        d.parts.forEach((p, k) => {
+            if (p.key === 'ground' || p.key === 'port') return;
+            if (!SINES[p.key]) throw Error('live-circuit.js cannot solve at one frequency a ' + p.key);
+            const [type, v] = SINES[p.key](p);
+            at.set(k, parts.length);
+            parts.push({ type: type === 'R' && v === 0 ? 'short' : type, v, n: pins[k].map(q => spot(q.x, q.y)) });
+        });
+        const { pieces, grounds } = lay(d, pins, parts), { volts, between, amps } = sway(parts, grounds.length ? ZERO : parts.find(p => p.type === 'V').n[1], [...hertz][0]);
+        const pairs = {
+            at: (x, y) => volts(spot(x, y)),
+            across: label => between(...pins[place(d, label)].map(q => spot(q.x, q.y))),
+            through: label => amps[at.get(place(d, label))]
+        };
+        const each = change => Object.fromEntries(Object.entries(pairs).map(([key, get]) => [key, (...of) => { const z = get(...of); return z && change(z); }]));
+        return { ...each(([a, b]) => Math.hypot(a, b)), phase: each(([a, b]) => Math.atan2(b, a) * 180 / Math.PI), wires: d.wires.map((_, w) => Math.max(...pieces.filter(p => p.wire === w).map(p => Math.hypot(...amps[p.k])))) };
     }
 
     // ---------- The picture ----------
@@ -480,7 +561,7 @@
         art().roomFor(frame, say, () => [live.wait || '', ...states(live).map(s => picture(live, s).words)]);
     }
 
-    const LiveCircuit = { linear, nodal, operate, solve, ramp, picture, markup, states, cut, number, mount };
+    const LiveCircuit = { linear, nodal, operate, solve, sine, ramp, picture, markup, states, cut, number, mount };
     root.LiveCircuit = LiveCircuit;
     if (typeof module !== 'undefined' && module.exports) module.exports = LiveCircuit;
 })(typeof window !== 'undefined' ? window : globalThis);

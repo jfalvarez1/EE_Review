@@ -382,6 +382,17 @@ if (!lit.length && !unlit.length) ok.push('no button that looks chosen because i
 else findings.push({ id: 'LIT AFTER A TOUCH', detail: unlit.length ? 'The search is wrong about: ' + unlit.join(' | ') : lit.join(' | ') });
 
 // ---------------------------------------------------------------------------
+// 15. A phone whose screen also takes a pen can report a fine pointer, so a rule
+//     for (pointer: coarse) alone leaves it with the small buttons of a desktop.
+//     Each such query needs a twin that asks for (hover: none).
+// ---------------------------------------------------------------------------
+const penless = css => [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/@media([^{]*)\{/g)].flatMap(m => { const all = m[1].split(',').map(q => q.replace(/\s+/g, '')); return all.filter(q => q.includes('(pointer:coarse)') && !all.includes(q.replace('(pointer:coarse)', '(hover:none)'))); });
+const PEN = ['@media (pointer: coarse) { a { color: red } }', '@media (pointer:coarse) and (max-height: 500px), (hover: none) { a { color: red } }'], PENS = ['@media (pointer: coarse), (hover: none) { a { color: red } }', '@media (hover:none) and (max-height:500px),(pointer: coarse) and (max-height: 500px) { a { color: red } }', '@media (hover: hover) { a { color: red } }'];
+const penWrong = PEN.filter(x => penless(x).length !== 1).concat(PENS.filter(x => penless(x).length)), pens = [SHEET, ...OTHERS].flatMap(penless);
+if (!pens.length && !penWrong.length) ok.push('every rule for a finger also reaches a phone that takes a pen');
+else findings.push({ id: 'PEN SCREEN LEFT OUT', detail: penWrong.length ? 'The search is wrong about: ' + penWrong.join(' | ') : pens.join(' | ') });
+
+// ---------------------------------------------------------------------------
 
 console.log(ok.length + ' layout invariants hold');
 ok.forEach(o => console.log('    ' + o));

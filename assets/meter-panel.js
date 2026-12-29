@@ -1,4 +1,4 @@
-/* meter-panel.js - a multimeter to operate (Lesson 33-9).
+/* meter-panel.js - two multimeters to operate: MeterPanel (Lesson 33-9) and MeterPanel.electrician, further below.
 
    The front has every control of a real handheld meter in the same arrangement
    and with the same labels: the display, eight buttons, a rotary switch with
@@ -317,8 +317,8 @@
         'point-3': [181, 118, 222, 166], 'point-1': [270, 118, 306, 166], 'point-2': [306, 118, 350, 166],
         ...Object.fromEntries(BUTTONS.map((id, k) => [id, [6 + (k % 4) * 43, k < 4 ? 73 : 103.5, 49 + (k % 4) * 43, k < 4 ? 103.5 : 132.5]]))
     };
-    function key(id, name, marks, pressed) {
-        const [x, y, right, bottom] = REACH[id], w = right - x, h = bottom - y;
+    function key(id, name, marks, pressed, area = REACH[id]) {
+        const [x, y, right, bottom] = area, w = right - x, h = bottom - y;
         return `<g role="button" tabindex="0" data-id="${id}" aria-label="${name}"${pressed === undefined ? '' : ` aria-pressed="${pressed}"`} style="cursor:pointer">${marks}${art().rect(x, y, w, h, { fill: 'transparent', mark: 'hit' })}</g>`;
     }
 
@@ -335,15 +335,17 @@
         'C 11 334.6 0.6 324 0.6 306 V 280 C 0.6 273 4.2 273 4.2 266 C 4.2 244 5.4 236 5.4 206 V 130',
         'C 5.4 100 4.2 92 4.2 64 C 4.2 57 0.6 57 0.6 50 V 29 C 0.6 11 11 0.6 29 0.6 H 52 C 58 0.6 58 3.4 64 3.4 Z'
     ].join(' ');
-    function housing() {
-        const { path } = art(), bends = 'M 4.4 44 V 28 C 4.4 12 12 4.4 28 4.4 H 46 M 138 4.4 H 156 C 172 4.4 179.6 12 179.6 28 V 44 M 179.6 286 V 307 C 179.6 323 172 330.8 156 330.8 H 138 M 46 330.8 H 28 C 12 330.8 4.4 323 4.4 307 V 286', groove = (color, width, move) => `<path d="${bends}" fill="none" stroke="${color}" stroke-width="${width}" stroke-dasharray="1.3 4" stroke-dashoffset="${move}" opacity="0.6"/>`;
-        return '<g data-mark="housing">' + `<g transform="translate(0 1.4)">${path(HOLSTER, { fill: '#10232c', color: '#10232c', width: 0.8 })}</g>` + path(HOLSTER, { fill: paint('holster'), color: '#86b0c1', width: 0.6 }) + groove('#132c38', 4.4, 0) + groove('#a9cbd8', 4.4, 1.2).replace('1.3 4', '0.5 4.8').replace('0.6', '0.45') +
-            path(shell(7.4, 8, 7.2, 328.6, 18), { fill: '#08090b', color: '#08090b', width: 1.6 }) + path(shell(8.4, 9, 8.2, 327.6, 17), { fill: paint('case'), color: paint('edge'), width: 1.2 }) + '</g>';
+    /* The same outline with everything below the waist moved down. All of these paths use M, H, V and C with absolute numbers. */
+    const longer = (d, by) => !by ? d : d.replace(/([MHVC])([^MHVCZ]*)/g, (_, c, list) => c + ' ' + list.trim().split(/\s+/).map((n, i) => (c === 'V' || c !== 'H' && i % 2) && n > 240 ? +(+n + by).toFixed(1) : n).join(' ') + ' ');
+    function housing(by = 0) {
+        const { path } = art(), bends = 'M 4.4 44 V 28 C 4.4 12 12 4.4 28 4.4 H 46 M 138 4.4 H 156 C 172 4.4 179.6 12 179.6 28 V 44 M 179.6 286 V 307 C 179.6 323 172 330.8 156 330.8 H 138 M 46 330.8 H 28 C 12 330.8 4.4 323 4.4 307 V 286', groove = (color, width, move) => `<path d="${longer(bends, by)}" fill="none" stroke="${color}" stroke-width="${width}" stroke-dasharray="1.3 4" stroke-dashoffset="${move}" opacity="0.6"/>`;
+        return '<g data-mark="housing">' + `<g transform="translate(0 1.4)">${path(longer(HOLSTER, by), { fill: '#10232c', color: '#10232c', width: 0.8 })}</g>` + path(longer(HOLSTER, by), { fill: paint('holster'), color: '#86b0c1', width: 0.6 }) + groove('#132c38', 4.4, 0) + groove('#a9cbd8', 4.4, 1.2).replace('1.3 4', '0.5 4.8').replace('0.6', '0.45') +
+            path(longer(shell(7.4, 8, 7.2, 328.6, 18), by), { fill: '#08090b', color: '#08090b', width: 1.6 }) + path(longer(shell(8.4, 9, 8.2, 327.6, 17), by), { fill: paint('case'), color: paint('edge'), width: 1.2 }) + '</g>';
     }
 
     // ---------- The display ----------
     /* Seven segments: a on top, then clockwise to f, and g in the middle. */
-    const SEGMENTS = { 0: 'abcdef', 1: 'bc', 2: 'abdeg', 3: 'abcdg', 4: 'bcfg', 5: 'acdfg', 6: 'acdefg', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', O: 'abcdef', L: 'def', E: 'adefg', A: 'abcefg', d: 'bcdeg' };
+    const SEGMENTS = { H: 'bcefg', i: 'c', o: 'cdeg', 0: 'abcdef', 1: 'bc', 2: 'abdeg', 3: 'abcdg', 4: 'bcfg', 5: 'acdfg', 6: 'acdefg', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', O: 'abcdef', L: 'def', E: 'adefg', A: 'abcefg', d: 'bcdeg' };
     const DIGIT = { x: 35, y: 18.6, w: 15.5, h: 26.5, step: 23.4, t: 3.5 };
     function segment(name, k) {
         const { x, y, w, h, step, t } = DIGIT, q = t / 2, at = { a: [q, q], b: [w - q, q], c: [w - q, h / 2], d: [q, h - q], e: [q, h / 2], f: [q, q], g: [q, h / 2] }[name], flat = 'adg'.includes(name), long = (flat ? w : h / 2 + q) - t - 0.5;
@@ -357,19 +359,27 @@
     /* 33 segments, as the manual says: the lit ones are to all of them as the reading is to the end of the scale. OL is past the end. */
     const BARS = 33, barPath = n => Array.from({ length: n }, (_, i) => `M ${25 + i * 4} 49 h 3 v 6 h -3 Z`).join(' ');
     const lit = r => r.number === 'OL' ? BARS : fullScale(r) ? Math.round(BARS * Math.abs(Number(r.number.replace('−', '-'))) / fullScale(r)) : 0;
+    const ghost = d => `<path d="${d}" fill="${LCD_INK}" opacity="0.07"/>`, on = (d, mark) => `<path d="${d}" fill="${LCD_INK}" data-mark="${mark}"/>`;
+    /* All segments, points and the minus sign, as faint as on a display that shows nothing. */
+    const unlit = () => ghost([0, 1, 2, 3].map(k => [...'abcdefg'].map(c => segment(c, k)).join(' ')).join(' ')).replace('/>', ' data-mark="unlit"/>') + ghost([0, 1, 2].map(point).join(' ') + MINUS);
+    /* The lit ones for a number such as −8.98, which ends at the right. */
+    function written(number) {
+        const out = [], chars = [...number.replace(/[−.]/g, '')], first = 4 - chars.length, minus = number.startsWith('−'), dot = number.indexOf('.') - (minus ? 1 : 0);
+        chars.forEach((c, i) => out.push(on([...SEGMENTS[c]].map(name => segment(name, first + i)).join(' '), 'digit')));
+        if (dot > 0) out.push(on(point(first + dot - 1), 'point'));
+        if (minus) out.push(on(MINUS, 'minus'));
+        return out.join('');
+    }
     function display(s, r) {
-        const { rect, line, text } = art(), off = s.sw === 'off', ink = { color: LCD_INK, plain: true }, ghost = d => `<path d="${d}" fill="${LCD_INK}" opacity="0.07"/>`, on = (d, mark) => `<path d="${d}" fill="${LCD_INK}" data-mark="${mark}"/>`, out = [];
+        const { rect, line, text } = art(), off = s.sw === 'off', ink = { color: LCD_INK, plain: true }, out = [];
         out.push(rect(10, 9.6, 164, 63, { fill: paint('bezel'), color: '#59616b', width: 1, r: 9 }), rect(14.5, 13.8, 155, 55.8, { fill: paint(off ? 'dark' : s.light ? 'lit' : 'lcd'), color: '#050607', width: 1.4, r: 4, mark: 'display' }));
         // A faint reflection, below the digits, so that it makes none of them paler.
         out.push(`<path d="M 112 14.5 H 137 L 101 69 H 76 Z M 143 14.5 H 150 L 114 69 H 107 Z" fill="#ffffff" opacity="${off ? 0.07 : 0.12}"/>`);
         if (!off) {
-            const chars = [...r.number.replace(/[−.]/g, '')], first = 4 - chars.length, full = fullScale(r), minus = r.number.startsWith('−'), dot = r.number.indexOf('.') - (minus ? 1 : 0), n = lit(r);
-            out.push(ghost([0, 1, 2, 3].map(k => [...'abcdefg'].map(c => segment(c, k)).join(' ')).join(' ')).replace('/>', ' data-mark="unlit"/>'), ghost([0, 1, 2].map(point).join(' ') + MINUS), ghost(barPath(BARS)));
-            chars.forEach((c, i) => out.push(on([...SEGMENTS[c]].map(name => segment(name, first + i)).join(' '), 'digit')));
-            if (dot > 0) out.push(on(point(first + dot - 1), 'point'));
-            if (minus) out.push(on(MINUS, 'minus'));
+            const full = fullScale(r), n = lit(r);
+            out.push(unlit(), ghost(barPath(BARS)), written(r.number));
             // The bar shows the sign of the input, also when the number is OL.
-            if (minus || r.below) out.push(on('M 17 51.2 h 5 v 1.8 h -5 Z', 'minus-bar'));
+            if (r.number.startsWith('−') || r.below) out.push(on('M 17 51.2 h 5 v 1.8 h -5 Z', 'minus-bar'));
             if (n) out.push(on(barPath(n), 'bar'));
             // The scale in quarters, as the manual describes it for 60 V: 0, 15, 30, 45 and 60.
             if (full) for (let i = 0; i < 5; i++) {
@@ -385,8 +395,8 @@
 
     // ---------- The front ----------
     /* A key of rubber in its opening. The part with the mark face moves when it is pressed. */
-    function rubber(id, k) {
-        const { rect, circle, line } = art(), x = [10.5, 52, 93.7, 135.3][k % 4], y = k < 4 ? 75 : 104.8, mx = x + 19, my = y + 13.2, rows = [].concat(FACES[id][0] || []), round = id === 'light';
+    function rubber(id, k, faces = FACES) {
+        const { rect, circle, line } = art(), x = [10.5, 52, 93.7, 135.3][k % 4], y = k < 4 ? 75 : 104.8, mx = x + 19, my = y + 13.2, rows = [].concat(faces[id][0] || []), round = id === 'light';
         const well = round ? circle(mx, my, 14, { fill: '#0a0b0d', color: '#565e68', width: 0.8 }) : rect(x - 0.6, y - 0.6, 39.2, 27.8, { fill: '#0a0b0d', color: '#565e68', width: 0.8, r: 7.5 });
         const fill = paint(id === 'yellow' ? 'yellow' : 'rubber'), top = id === 'yellow' ? '#fff3c4' : '#a3acb7';
         const body = round ? circle(mx, my, 12.4, { fill }) + `<path d="M ${mx - 10.6} ${my + 3.4} A 11.2 11.2 0 0 1 ${mx + 3.4} ${my - 10.6}" fill="none" stroke="${top}" stroke-width="1" stroke-linecap="round" opacity="0.8"/>`
@@ -404,8 +414,12 @@
             shape(grip(2.2), '#08090b', ' opacity="0.6"') + shape(grip(0), paint('grip')) + [-22, -18, -14, -10, -6, -2, 2, 6].map(u => [-1, 1].map(v => line(...at(u, v * 4.6), ...at(u, v * 8), { color: '#15181c', width: 1.7 })).join('')).join('') +
             line(...at(-24, 8.9 * sunny), ...at(13, 8.9 * sunny), { color: '#d5dbe2', width: 0.8 }) + line(...at(13, 0), ...at(28.5, 0), { color: '#ffffff', width: 4, mark: 'pointer' });
     }
+    function hole(x, y, color) {
+        const { circle } = art();
+        return circle(x, y, 11.4, { fill: '#08090b' }) + circle(x, y, 10.4, { fill: paint(color), color: color === 'black' ? '#aab4bf' : '#ff9ba3', width: 0.9 }) + circle(x, y, 6.6, { fill: paint('hole'), color: '#050607', width: 1.2 }) + `<circle cx="${x}" cy="${y}" r="3.6" fill="none" stroke="#8b949f" stroke-width="1.1"/>`;
+    }
     function front(s, r) {
-        const { rect, circle, line, path } = art(), out = [];
+        const { rect, line, path } = art(), out = [];
         // data-moving: schematic-normalize.js enlarges small print, but leaves it in its place.
         out.push('<g data-moving="">', housing(), display(s, r));
         BUTTONS.forEach((id, k) => out.push(key(id, FACES[id][1], rubber(id, k), id === 'yellow' ? s.dc : undefined)));
@@ -426,7 +440,7 @@
         for (const [k, [x, y]] of Object.entries(JACK)) {
             const [name, nx, ny] = names[k];
             out.push(key(k === 'COM' ? 'com' : 'plug-' + k, k === 'COM' ? 'Socket COM' : 'Red plug into the socket ' + name,
-                circle(x, y, 11.4, { fill: '#08090b' }) + circle(x, y, 10.4, { fill: paint(k === 'COM' ? 'black' : 'red'), color: k === 'COM' ? '#aab4bf' : '#ff9ba3', width: 0.9 }) + circle(x, y, 6.6, { fill: paint('hole'), color: '#050607', width: 1.2 }) + `<circle cx="${x}" cy="${y}" r="3.6" fill="none" stroke="#8b949f" stroke-width="1.1"/>` +
+                hole(x, y, k === 'COM' ? 'black' : 'red') +
                 label(nx, ny, name) + (k === 'V' ? diode(x + 1, y - 19) : ''), k === 'COM' ? undefined : k === s.red));
         }
         return out.join('') + '</g>';
@@ -448,12 +462,20 @@
         const long = Math.hypot(x - sx, y - sy), [u, v] = [(sy - y) / long, (x - sx) / long], side = u + v > 0 ? -1 : 1, corner = (px, py, wide) => `${(px + u * wide).toFixed(1)} ${(py + v * wide).toFixed(1)}`;
         return `<path d="M ${corner(sx, sy, 6)} L ${corner(x, y, 4.2)} L ${corner(x, y, -4.2)} L ${corner(sx, sy, -6)} Z" fill="${body}" stroke="${edge}" stroke-width="1.4" stroke-linejoin="round"/><path d="M ${corner(sx, sy, 4 * side)} L ${corner(x, y, 2.6 * side)}" stroke="${shine}" stroke-width="1.3" stroke-linecap="round" opacity="0.8"/>`;
     }
+    const strand = (d, color, width, more = '') => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" ${more}/>`;
+    /* A lead without its probe: the cable, its sleeve with ribs next to the plug, the arm and the cap of the plug. */
+    function lead(d, probe, [sx, sy], end) {
+        const { circle } = art(), { edge, body, shine } = LEAD[probe];
+        return [strand(d, edge, 6), strand(d, body, 4.4, `data-mark="lead-${probe}"`), strand(d, shine, 1.1, 'transform="translate(-0.8 -0.8)" opacity="0.75"'),
+            strand(d, edge, 7.4, 'stroke-dasharray="13.5 999"'), strand(d, body, 8.4, 'stroke-dasharray="0 1 2 1.4 2 1.4 2 1.4 2 999"'),
+            armAt([sx, sy], end, LEAD[probe]), circle(sx, sy, 8.8, { fill: paint(probe), color: edge, width: 1 }), circle(sx, sy, 5.4, { fill: 'none', color: shine, width: 0.8 })].join('');
+    }
     /* The two leads. A probe that is on no point lies beside the meter. Each lead has an edge of its own, so that it reads as
        a cable where the two cross. */
     function leads(s, r) {
-        const { circle, text } = art(), out = [], both = s.at.red && s.at.red === s.at.black, flowing = Math.abs(r.flow || 0) > 1e-9, bands = [];
+        const { text } = art(), out = [], both = s.at.red && s.at.red === s.at.black, flowing = Math.abs(r.flow || 0) > 1e-9, bands = [];
         for (const probe of ['black', 'red']) {
-            const n = s.at[probe], { edge, body, shine } = LEAD[probe], socket = probe === 'red' ? s.red : 'COM', [end, way] = WAY[socket], [sx, sy] = JACK[socket], to = n ? OX + SPOT[n][0] + (both ? (probe === 'red' ? -7 : 7) : 0) : 249;
+            const n = s.at[probe], socket = probe === 'red' ? s.red : 'COM', [end, way] = WAY[socket], to = n ? OX + SPOT[n][0] + (both ? (probe === 'red' ? -7 : 7) : 0) : 249;
             // A point close by needs a tighter bend.
             const from = `M ${end[0]} ${end[1]} ${way || `C ${Math.min(206, 170 + (to - 170) * 0.6).toFixed(1)} ${end[1] + 3}`}`, low = (252 + Math.min(48, (to - 170) * (way ? 1.5 : 0.8))).toFixed(1);
             let d, handle;
@@ -466,12 +488,8 @@
                 d = `${from} 200 ${y} ${to} ${y}`;
                 handle = probeAt(302, y, probe, true) + text(308, y + 4.5, probe, { size: 12, anchor: 'start' });
             }
-            const cable = (color, width, more = '') => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" ${more}/>`;
-            if (flowing) bands.push(cable(BAND, 8.8, 'stroke-linecap="round" opacity="0.75" data-mark="band"'));
-            // The cable, its sleeve with ribs next to the plug, the arm and the cap of the plug.
-            out.push(cable(edge, 6), cable(body, 4.4, `data-mark="lead-${probe}"`), cable(shine, 1.1, 'transform="translate(-0.8 -0.8)" opacity="0.75"'),
-                cable(edge, 7.4, 'stroke-dasharray="13.5 999"'), cable(body, 8.4, 'stroke-dasharray="0 1 2 1.4 2 1.4 2 1.4 2 999"'),
-                armAt([sx, sy], end, LEAD[probe]), circle(sx, sy, 8.8, { fill: paint(probe), color: edge, width: 1 }), circle(sx, sy, 5.4, { fill: 'none', color: shine, width: 0.8 }), handle);
+            if (flowing) bands.push(strand(d, BAND, 8.8, 'stroke-linecap="round" opacity="0.75" data-mark="band"'));
+            out.push(lead(d, probe, JACK[socket], end), handle);
         }
         return `<g pointer-events="none">${bands.join('')}${out.join('')}</g>`;      // a tap on a tip belongs to the point below it
     }
@@ -499,6 +517,27 @@
     // ---------- On the page ----------
     const LONGEST = 140;                                           // letters in three lines on a phone. The test holds every text to it.
     const make = (tag, cls, txt) => { const e = document.createElement(tag); e.className = cls; if (txt) e.textContent = txt; return e; };
+    /* Draws again, and the control that has the focus of the keyboard keeps it. */
+    function redraw(view, svg) {
+        const active = document.activeElement, focus = active && view.contains?.(active) && active.getAttribute('data-id');
+        view.innerHTML = svg;
+        const next = focus && view.querySelector(`[data-id="${focus}"]`);
+        if (!next) return;
+        // The ring of the browser is for the keyboard. After a tap it would run through the letters beside the control.
+        if (view.tapped) {
+            next.style.outline = 'none';
+            next.addEventListener('blur', () => { next.style.outline = ''; }, { once: true });
+        }
+        next.focus({ preventScroll: true });
+    }
+    // A key of rubber goes down under the finger and comes back.
+    const sink = (view, id) => view.querySelector(`[data-id="${id}"] [data-mark="face"]`)?.animate?.([{ transform: 'translate(0.7px, 1.5px)' }, { transform: 'translate(0.7px, 1.5px)', offset: 0.5 }, { transform: 'none' }], 220);
+    function listen(view, act) {
+        view.addEventListener('pointerdown', () => { view.tapped = true; });
+        view.addEventListener('keydown', e => { view.tapped = false; e.target.style.outline = ''; });
+        view.addEventListener('click', e => { const k = e.target.closest('[data-id]'); if (k) act(k.getAttribute('data-id')); });
+        view.addEventListener('keydown', e => { const k = e.target.closest('[data-id]'); if (k && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); act(k.getAttribute('data-id')); } });
+    }
     function mount(host) {
         const el = typeof host === 'string' ? document.getElementById(host) : host;
         if (!el) return;
@@ -517,9 +556,8 @@
         [goal, say].forEach(e => e.setAttribute('aria-live', 'polite'));
         frame.setAttribute('data-clear-navigation', '');       // the round next-lesson button would cover the controls
         function draw() {
-            const active = document.activeElement, focus = active && view.contains?.(active) && active.getAttribute('data-id'), p = picture(s);
-            view.innerHTML = p.svg;
-            if (focus) view.querySelector(`[data-id="${focus}"]`)?.focus({ preventScroll: true });
+            const p = picture(s);
+            redraw(view, p.svg);
             if (shown !== task(s)) goal.textContent = shown = task(s);
             say.textContent = p.words;
             for (const probe of ['red', 'black']) buttons['pick-' + probe].setAttribute('aria-pressed', String(s.next === probe));
@@ -531,12 +569,10 @@
         function act(id) {
             press(id, s);
             draw();
-            // A key of rubber goes down under the finger and comes back.
-            view.querySelector(`[data-id="${id}"] [data-mark="face"]`)?.animate?.([{ transform: 'translate(0.7px, 1.5px)' }, { transform: 'translate(0.7px, 1.5px)', offset: 0.5 }, { transform: 'none' }], 220);
+            sink(view, id);
             if (id === 'fuse') buttons['pick-red'].focus({ preventScroll: true });      // the button that was pressed is gone
         }
-        view.addEventListener('click', e => { const k = e.target.closest('[data-id]'); if (k) act(k.getAttribute('data-id')); });
-        view.addEventListener('keydown', e => { const k = e.target.closest('[data-id]'); if (k && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); act(k.getAttribute('data-id')); } });
+        listen(view, act);
         [goal, say, ...rows].forEach(e => side.appendChild(e));
         [view, side].forEach(e => frame.appendChild(e));
         el.innerHTML = '';
@@ -550,7 +586,402 @@
         });
     }
 
-    const MeterPanel = { SWITCH, SOCKETS, BUTTONS, POINTS, SAYS, TEXT, GOALS, SPOT, FUSE, REACH, LONGEST, inside, fresh, press, read, words, task, circuit, picture, mount };
+    // ---------- A second meter, for electricians ----------
+    /* The controls, their arrangement and their labels come from the users manual of the 110 to 117 of March 2020 (pages 3
+       to 11). Its figures show nine places of the switch. OFF, AUTO-V LoZ, the yellow of the function button and the word
+       Lo/Hi come from a photo of the real one. The maker has a trademark on its name for the detector without contact. So the
+       drawing says NCV.
+
+       Both probes stay on a wire that lies beside a live one. LiveCircuit.sine solves the drawn circuit together with the
+       resistance and the capacitance inside the meter. The manual gives limits for them (page 17), such as "> 5 MΩ" and
+       "< 100 pF", and the drawing uses the limits as values. It gives none for mV, so there the display shows no number.
+
+       The ground at the black probe can break. The wire below the break then has only C3, its capacitance to everything
+       grounded around it, assumed as large as C1 and C2. With S1 closed, the wire at the red probe has 120 V, and the meter
+       shows the numbers of a ghost voltage. This is the state that can hurt somebody, so the drawing and the words name the
+       120 V, and no sentence takes a low reading for a dead wire. */
+    const electrician = (() => {
+        const SWITCH = [
+            { id: 'autov', angle: -22.5, say: 'Auto volts, LoZ' }, { id: 'off', angle: 0, say: 'OFF' }, { id: 'vac', angle: 22.5, say: 'AC volts' }, { id: 'vdc', angle: 45, say: 'DC volts' },
+            { id: 'mv', angle: 67.5, say: 'Millivolts' }, { id: 'ohm', angle: 90, say: 'Ohms' }, { id: 'beep', angle: 112.5, say: 'Continuity beeper' }, { id: 'diode', angle: 135, say: 'Diode test and capacitance' },
+            { id: 'aac', angle: 157.5, say: 'AC amperes' }, { id: 'adc', angle: 180, say: 'DC amperes' }, { id: 'ncv', angle: 202.5, say: 'Detector without contact' }
+        ];
+        const KEYS = ['hold', 'minmax', 'range', 'yellow', 'light'], AMPS = ['aac', 'adc'];
+        const INSIDE = { autov: ['3 kΩ', '500 pF'], vac: ['5 MΩ', '100 pF'] };
+        const PER_FOOT = 20, LONG = 100;                              // picofarads between two wires of the cable, assumed, and the longest cable in feet
+        const fresh = more => ({ sw: 'vac', feet: 50, live: false, grounded: true, alt: false, low: false, near: false, held: null, lead: false, light: false, note: '', turned: false, broken: false, ...more });
+
+        const SAYS = {
+            minmax: 'MIN MAX keeps the smallest, the largest and the average reading, for example while a voltage changes.',
+            range: 'The meter picks its range itself. Hold RANGE for one second to pick it by hand.',
+            onerange: 'This setting has only one range.',
+            rangeheld: 'During HOLD the range stays as it is. Press HOLD first.',
+            light: 'This button lights the display.',
+            hold: 'HOLD keeps a reading on the display. This setting shows none here.',
+            com: 'The black plug always stays in COM.',
+            A: 'This socket is for a current of up to 10 A. Here the red plug stays in V Ω, because the lab measures only voltage.',
+            V: 'The red plug stays here, in the socket for volts, ohms, capacitors and diodes.',
+            none: 'The yellow button does nothing on this setting.'
+        };
+        /* {} is the reading, {now} the voltage of the wire at this moment. */
+        const TEXT = {
+            off: 'The meter is off. Turn the switch to what you want to measure.',
+            ghost: '{}, but S1 is open and nothing feeds this wire. A tiny current through C1 makes this voltage. Turn to AUTO-V LoZ.',
+            loz: '{}. S1 is open. C1 lets only a tiny current into the 3 kΩ. A low reading does not prove a dead wire. Now close S1.',
+            live: '{}. S1 is closed, so the source feeds this wire. Turn to AUTO-V LoZ and compare.',
+            liveloz: '{}. S1 is closed, so the source feeds this wire. The reading stays high with only 3 kΩ inside. Now break the ground.',
+            cutlive: '{}, but S1 is closed and the wire has 120 V. The ground at the black probe is broken. Turn to AUTO-V LoZ.',
+            cutliveloz: '{}, but S1 is closed and both probes have 120 V. The ground at the black probe is broken. A low reading does not prove a dead wire.',
+            cut: '{}. S1 is open, and the ground at the black probe is broken. This reading cannot tell you if the wire is live. Close S1.',
+            cutloz: '{}. S1 is open, and the ground at the black probe is broken. A live wire would read almost nothing here too. Close S1.',
+            hz: '{}. The voltage repeats 60 times in one second. Press the yellow button again for volts.',
+            dc: '{} DC. This setting shows 0 for AC, also on a live wire. Turn to V with the wavy line.',
+            mv: 'No number. This setting is not made for 120 V, and the manual gives no input values for it. Turn to V with the wavy line.',
+            parts: 'No number. This setting is only for parts without a voltage. Turn to V with the wavy line.',
+            amps: 'For a current, the red plug belongs in the socket A. LEAd reminds you of that for a moment. Turn to V.',
+            ncv: 'No light, because this meter is not at the cable. A dark light does not prove that the wire is dead. The second lab has more.',
+            near: 'The light and the beep say that there is an AC voltage close to the top of the meter.',
+            held: 'HOLD is on, so the display stays at {}. Press HOLD again before you go on.',
+            heldon: 'HOLD is on, so the display stays at {}. S1 is closed and the wire has 120 V. Press HOLD again.',
+            heldlive: 'HOLD is on, so the display stays at {}. S1 is closed and the wire has 120 V. The ground is broken. Press HOLD again.',
+            heldwrong: 'HOLD is on, so the display stays at {}. The wire now has {now}. Press HOLD again.',
+            heldcut: 'HOLD is on, so the display stays at {}. Without HOLD, it would show {now}. Press HOLD again.',
+            heldcutlive: 'HOLD is on, so the display stays at {}. Without HOLD, it would show {now}. But the wire has 120 V. Press HOLD again.'
+        };
+
+        // ---------- The circuit ----------
+        /* Three wires of a cable run down. The left one is live, the right one is grounded and the middle one ends at the
+           meter. C1 and C2 stand for the capacitance between them. The probes come from below and cross no wire. A broken
+           ground leaves a gap in the right wire, and C3 from the part below the gap to a ground. */
+        const OX = 181, OY = 2, WIDE = 175, TALL = 244, LEFT = 18, MIDDLE = 82, RIGHT = 146, TOP = 52, NODE = 66, JOIN = 112, NEXT = 140, ROW = 199, END = 236, SPOTS = [[MIDDLE, END], [RIGHT, END]];
+        const GAP = [79, 103];                                        // the two ends of the broken wire
+        function circuit(s) {
+            const value = s.feet * PER_FOOT + ' pF';
+            return {
+                width: WIDE, height: TALL,
+                title: `A live wire and a wire that ${s.live ? 'S1 connects to it' : 'nothing feeds'}, side by side for ${s.feet} feet.${s.broken ? ' The ground at the black probe is broken.' : ''}`,
+                parts: [
+                    { key: 'acsource', x: MIDDLE, y: TOP, rotate: 90, label: '120 V', value: '60 Hz', labelPos: 'top' },
+                    { key: 'switch_spst', x: (LEFT + MIDDLE) / 2, y: NEXT, label: 'S1', labelPos: 'top', labelDy: 8, pressed: s.live },
+                    { key: 'capacitor', x: (LEFT + MIDDLE) / 2, y: ROW, label: 'C1', value, labelPos: 'top', labelDy: -3 },
+                    ...(s.grounded ? [{ key: 'capacitor', x: (MIDDLE + RIGHT) / 2, y: ROW, label: 'C2', value, labelPos: 'top', labelDy: -3 }] : []),
+                    { key: 'ground', x: 162, y: NODE + 10 },
+                    ...(s.broken ? [{ key: 'capacitor', x: 117, y: JOIN, label: 'C3', value, labelPos: 'top', labelDx: -14, labelDy: -2 }, { key: 'ground', x: 84, y: JOIN + 10 }] : [])
+                ],
+                // The first wire is the one to the meter, so it carries the whole current of the meter.
+                wires: [
+                    [[MIDDLE, ROW], SPOTS[0]], [[MIDDLE - 25, TOP], [LEFT, TOP], [LEFT, NEXT]], [[LEFT, NEXT], [LEFT, ROW], [25, ROW]], [[LEFT, NEXT], [25, NEXT]], [[75, NEXT], [MIDDLE, NEXT], [MIDDLE, ROW]], [[75, ROW], [MIDDLE, ROW]],
+                    [[MIDDLE + 25, TOP], [RIGHT, TOP], [RIGHT, NODE]], [[RIGHT, NODE], [162, NODE]],
+                    ...(s.broken ? [[[RIGHT, NODE], [RIGHT, GAP[0]]], [[RIGHT, GAP[1]], SPOTS[1]]] : [[[RIGHT, NODE], SPOTS[1]]]), ...(s.broken ? [[[142, JOIN], [RIGHT, JOIN]], [[92, JOIN], [84, JOIN]]] : []), ...(s.grounded ? [[[MIDDLE, ROW], [89, ROW]], [[139, ROW], [RIGHT, ROW]]] : [])
+                ],
+                dots: [[LEFT, NEXT], [MIDDLE, ROW], [RIGHT, NODE], ...(s.grounded ? [[RIGHT, ROW]] : []), ...(s.broken ? [[RIGHT, JOIN]] : [])],
+                texts: [{ x: 20, y: 45, text: 'live', anchor: 'start' }, ...(s.live ? [{ x: 74, y: 222, text: 'live', anchor: 'end', color: BAND, weight: 'bold' }, { x: 74, y: 239, text: '120 V', anchor: 'end', color: BAND, weight: 'bold' }] : [{ x: 74, y: 222, text: 'nothing', anchor: 'end' }, { x: 74, y: 239, text: 'feeds it', anchor: 'end' }])],
+                opens: s.broken ? [...SPOTS, ...GAP.map(y => [RIGHT, y])] : SPOTS
+            };
+        }
+        /* The solution with the two parts inside the meter, which the picture names and does not draw. */
+        function solved(s) {
+            const d = circuit(s), [ohms, farads] = INSIDE[s.sw] || [], [red, black] = SPOTS;
+            const parts = ohms ? [{ key: 'resistor', x: 300, y: 300, label: 'inside', value: ohms }, { key: 'capacitor', x: 300, y: 400, label: 'beside', value: farads }] : [];
+            return live().sine({ ...d, parts: [...d.parts, ...parts], wires: [...d.wires, ...parts.flatMap(p => [[red, [275, p.y]], [black, [325, p.y]]])] });
+        }
+
+        // ---------- The reading ----------
+        const RANGES = [[6, 3], [60, 2], [600, 1]];
+        /* number, unit and kind for the display, end: the end of the range, bar: the share of it, volts and amps: at the meter. */
+        function read(s) {
+            const r = solved(s), measured = !!INSIDE[s.sw], v = measured ? r.across('inside') : 0, more = { wires: r.wires, volts: v, amps: measured ? r.wires[0] : 0, cut: r.at(...SPOTS[1]), number: '', unit: '', kind: '', end: 0, bar: 0, signs: [] };
+            const out = (code, shown) => ({ code, ...more, ...shown });
+            const present = () => {
+                const danger = v >= 30 ? ['bolt'] : [];
+                if (s.sw === 'off') return out('off');
+                if (s.sw === 'autov') return out(s.broken ? s.live ? 'cutliveloz' : 'cutloz' : s.live ? 'liveloz' : 'loz', { number: digits(v, 1), unit: 'V', kind: 'AC', end: 600, bar: v / 600, signs: ['loz', 'auto', ...danger] });
+                if (s.sw === 'vac') {
+                    const [end, places] = RANGES.find(([most, n]) => Number(v.toFixed(n)) <= most);
+                    return out(s.alt ? 'hz' : s.broken ? s.live ? 'cutlive' : 'cut' : s.live ? 'live' : 'ghost', { number: s.alt ? '60.00' : digits(v, places), unit: s.alt ? 'Hz' : 'V', kind: 'AC', end, bar: v / end, signs: ['auto', ...danger] });
+                }
+                if (s.sw === 'vdc') return out('dc', { number: '0.000', unit: 'V', kind: 'DC', end: 6, signs: ['auto'] });
+                if (s.sw === 'mv') return out('mv', { number: '', unit: 'mV', kind: s.alt ? 'DC' : 'AC', end: 600 });
+                if (AMPS.includes(s.sw)) return out('amps', { kind: s.sw === 'aac' ? 'AC' : 'DC', ...(s.alt ? {} : { number: '0.000', unit: 'A', end: 6, signs: ['auto'] }) });
+                if (s.sw === 'ncv') return out(s.near ? 'near' : 'ncv', { number: s.low ? 'Lo' : 'Hi', signs: ['ncv'] });
+                return out('parts', { signs: s.sw === 'beep' ? ['beep'] : s.sw === 'diode' && !s.alt ? ['diode'] : [] });
+            };
+            if (s.held) return { ...more, ...s.held, code: s.held.number === present().number ? s.live ? s.broken ? 'heldlive' : 'heldon' : 'held' : s.live ? s.broken ? 'heldcutlive' : 'heldwrong' : 'heldcut', now: present() };
+            return s.lead ? { ...present(), number: 'LEAd', unit: '', kind: '', end: 0, bar: 0, signs: [] } : present();
+        }
+        const spoken = r => r.number + (r.unit ? ' ' + r.unit : ''), say = (code, r) => TEXT[code].replace('{}', spoken(r)).replace('{now}', r.now ? spoken(r.now) : '');
+        function words(s, r) {
+            if (s.note) return s.note;
+            const text = say(r.code, s.lead ? read({ ...s, lead: false }) : r), whole = SWITCH.find(p => p.id === s.sw).say + '. ' + text;
+            return s.turned && s.sw !== 'off' && whole.length <= LONGEST ? whole : text;
+        }
+
+        // ---------- What the reader does ----------
+        /* One action. The ids: sw-<position>, a key, plug-A, com, plug-V, s1, c2, gnd and feet-<length>. */
+        function press(id, s) {
+            const [what, which] = id.split('-');
+            s.note = '';
+            s.lead = false;
+            s.turned = what === 'sw';
+            if (what === 'sw' && SWITCH.some(p => p.id === which)) {
+                if (which !== s.sw) { s.lead = which !== 'off' && AMPS.includes(which) !== AMPS.includes(s.sw); s.alt = s.low = false; }      // the manual, page 4
+                s.sw = which;
+                s.held = null;
+            } else if (what === 'feet' && which >= 1 && which <= LONG) s.feet = Number(which);
+            else if (id === 's1') s.live = !s.live;
+            else if (id === 'c2') s.grounded = !s.grounded;
+            else if (id === 'gnd') s.broken = !s.broken;
+            else if (id === 'light') { s.light = !s.light; s.note = SAYS.light; }
+            else if (id === 'com') s.note = SAYS.com;
+            else if (what === 'plug' && SAYS[which]) s.note = SAYS[which];
+            else if (!KEYS.includes(id)) throw Error('no control ' + id);
+            else if (s.sw === 'off') s.note = TEXT.off;
+            else if (id === 'hold') {
+                const r = read(s);
+                if (s.held) s.held = null;
+                else if (r.number) s.held = { number: r.number, unit: r.unit, kind: r.kind, end: r.end, bar: r.bar, signs: [...r.signs, 'hold'] };
+                else s.note = SAYS.hold;
+            } else if (id === 'range' && s.held) s.note = SAYS.rangeheld;
+            else if (id === 'range' && s.sw === 'ncv') s.low = !s.low;
+            else if (id === 'range' && (['autov', 'mv', 'beep'].includes(s.sw) || s.sw === 'diode' && !s.alt)) s.note = SAYS.onerange;      // the manual, page 16
+            else if (id !== 'yellow') s.note = SAYS[id];
+            else if (s.held) s.note = SAYS.rangeheld.replace('range', 'function');
+            else if (['vac', 'mv', 'diode', 'aac'].includes(s.sw)) s.alt = !s.alt;
+            else s.note = SAYS.none;
+            return s;
+        }
+
+        // ---------- The picture ----------
+        const W = 356, H = 378, LOWER = 30, CENTER = [64, 226], RED_ON = '#ff4d5e', YELLOW = '#f2c230';
+        // The place and the size of each label around the switch, and the area for a finger around it.
+        const AROUND = { autov: [29.3, 165, 37, 27], off: [64, 165, 31, 20], vac: [101, 165, 34, 26], vdc: [134, 176, 28, 24], mv: [137, 201, 44, 25], ohm: [137, 226, 26, 22], beep: [137, 251, 28, 22], diode: [139, 277, 38, 22], aac: [103, 287, 34, 26], adc: [64, 287, 28, 26], ncv: [28, 287, 34, 20] };
+        const REACH = {
+            ...Object.fromEntries(['autov', 'off', 'vac'].map((id, k) => ['sw-' + id, [[10, 48, 84][k], 151.5, [48, 84, 120][k], 178.5]])), ...Object.fromEntries(['ncv', 'adc', 'aac'].map((id, k) => ['sw-' + id, [[10, 46, 82][k], 273.5, [46, 82, 120][k], 300.5]])),
+            ...Object.fromEntries(['vdc', 'mv', 'ohm', 'beep', 'diode'].map((id, k) => ['sw-' + id, [[120, 114, 114, 114, 120][k], 163.5 + 25 * k, 178, 188.5 + 25 * k]])),
+            ...Object.fromEntries(KEYS.slice(0, 4).map((id, k) => [id, [6 + k * 43, 92.5, 49 + k * 43, 134]])), light: [126, 134, 178, 163.5],
+            'plug-A': [8, 300.5, 50, 352], com: [68, 300.5, 120, 352], 'plug-V': [120, 288.5, 178, 352], s1: [OX + 14, OY + NEXT - 30, OX + 78, OY + NEXT + 11]
+        };
+        const JACKS = { 'plug-A': [30, 334], com: [92, 334], 'plug-V': [154, 334] };
+        const moved = (marks, x, y, size) => `<g transform="translate(${x} ${y})${size ? ` scale(${size})` : ''}">${marks}</g>`;
+        const second = marks => `<g data-mark="second">${marks.split(PRINT).join(YELLOW)}</g>`;      // what the yellow button chooses
+        const barWave = (x, y) => bar(x, y - 6.2, 13) + acSign(x, y);        // AC together with DC (pages 8 and 10)
+        const LABELS = {
+            autov: (x, y) => label(x, y - 1.9, 'AUTO-V', { size: 11, wide: 29 }) + label(x, y + 11.3, 'LoZ', { size: 11 }),
+            off: (x, y) => label(x, y + 4, 'OFF', { wide: 25 }),
+            vac: (x, y) => label(x - 8, y + 9, 'V') + acSign(x - 14.5, y - 5) + second(label(x + 7.5, y + 9, 'Hz', { size: 11 })),
+            vdc: (x, y) => label(x, y + 9, 'V') + dcSign(x - 6.5, y - 5),
+            mv: (x, y) => label(x - 8, y + 10, 'mV') + barWave(x - 14.5, y - 2.6) + second(dcSign(x + 6, y + 6)),
+            ohm: (x, y) => label(x, y + 4.5, 'Ω', { size: 13 }),
+            beep: (x, y) => waves(x - 5, y),
+            diode: (x, y) => diode(x - 17, y) + second(cap(x + 6, y)),
+            aac: (x, y) => label(x - 8, y + 10, 'A') + barWave(x - 14.5, y - 2.6) + second(label(x + 7.5, y + 10, 'Hz', { size: 11 })),
+            adc: (x, y) => label(x, y + 9, 'A') + dcSign(x - 6.5, y - 5),
+            ncv: (x, y) => label(x, y + 4, 'NCV', { size: 11 })
+        };
+        const FACES = { hold: ['HOLD', 'HOLD'], minmax: [['MIN', 'MAX'], 'MIN MAX'], range: ['RANGE', 'RANGE'], yellow: ['', 'Yellow button'], light: ['', 'Light of the display'] };
+
+        /* From the top: signs, digits, the range, and the bar. The places are those of the manual (page 3). */
+        function display(s, r) {
+            const { rect, text, poly, path } = art(), off = s.sw === 'off', ink = { color: LCD_INK, plain: true, bold: true }, has = sign => r.signs.includes(sign), out = [], dark = marks => marks.split(PRINT).join(LCD_INK);
+            out.push(rect(10, 25.5, 164, 65.5, { color: '#59616b', fill: paint('bezel'), width: 1, r: 9 }), rect(14.5, 29.5, 155, 57.5, { fill: paint(off ? 'dark' : s.light ? 'lit' : 'lcd'), color: '#050607', width: 1.4, r: 4, mark: 'display' }));
+            if (!off) {
+                const mark = (sign, svg) => has(sign) ? `<g data-mark="${sign}">${svg}</g>` : '', n = Math.round(BARS * r.bar);
+                out.push(moved(unlit() + written(r.number), 0, 23), moved(ghost(barPath(BARS)) + (n ? on(barPath(n), 'bar') : ''), 0, 31));
+                out.push(mark('hold', rect(16.6, 30.2, 36.4, 10.6, { fill: LCD_INK, r: 2, mark: 'here' }) + label(34.8, 39.4, 'HOLD', { ...ink, color: '#c9d3bf', size: 11, wide: 27 })), mark('loz', text(155.5, 41, 'LoZ', { ...ink, size: 12 })));
+                out.push(mark('bolt', poly([[26, 45], [20.5, 53], [24, 53], [21, 61], [28.5, 50.5], [24.8, 50.5]], { close: true, fill: LCD_INK, color: LCD_INK, width: 0.6 })));
+                out.push(mark('beep', dark(moved(waves(0, 0), 18, 64))), mark('diode', dark(moved(diode(0, 0), 17, 64, 0.8))), mark('ncv', text(30, 78.4, 'NCV', { ...ink, size: 11 })));
+                out.push(mark('auto', text(76, 78.4, has('loz') ? 'Auto Volts' : 'Auto', { ...ink, size: 11 })), mark('over', path('M 158 80.2 V 86 L 163 83.1 Z', { fill: LCD_INK, color: LCD_INK, width: 0.6 })));
+                if (r.end) out.push(text(27, 78.4, '0', { ...ink, size: 11 }), text(157, 78.4, String(r.end), { ...ink, size: 11, anchor: 'end', mark: 'range' }));
+                out.push(text(131, 50.8, r.unit, { ...ink, size: 15, anchor: 'start', mark: 'unit' }), text(131, 65.2, r.kind, { ...ink, size: 12, anchor: 'start', mark: 'kind' }));
+            }
+            out.push(`<path d="M 16 85.5 V 34 Q 16 31 19.2 31 H 168" fill="none" stroke="#000000" stroke-width="2" opacity="${s.light && !off ? 0.16 : 0.3}"/>`);
+            return `<g role="img" aria-label="Display: ${off ? 'off' : [r.number || 'no number', r.unit, r.kind, has('hold') && 'HOLD'].filter(Boolean).join(' ')}" data-mark="reading">${out.join('')}</g>`;
+        }
+        /* cut: the picture ends so far below the top of the meter, above the switch. */
+        function front(s, r, cut) {
+            const { rect, line, path } = art(), out = ['<g data-moving="">', housing(LOWER), display(s, r)], [cx, cy] = CENTER, small = { bold: false, color: SOFT, size: 11 };
+            // The light of the detector, at the top of the housing.
+            out.push(label(66, 21, 'NCV', { size: 11 }), rect(82, 13.6, 36, 7, { fill: s.sw === 'ncv' && s.near ? RED_ON : '#4a161c', color: '#0c0e10', width: 1, r: 3.5, mark: 'lamp' }));
+            out.push(label(112.7, 103.4, 'Lo/Hi', { ...small, wide: 25 }));
+            KEYS.filter(id => !(REACH[id][3] > cut)).forEach((id, k) => { const at = id === 'light' ? 7 : k; out.push(key(id, FACES[id][1], moved(rubber(id, at, FACES), 0, 31), id === 'yellow' ? s.alt : id === 'hold' ? !!s.held : undefined, REACH[id])); });
+            if (cut) return out.join('') + (cut > 178 ? ['autov', 'off', 'vac'].map(id => LABELS[id](...AROUND[id])).join('') : '') + '</g>';
+            const size = 1.17, edge = (KNOB + 1.8) * size;
+            out.push(`<g transform="translate(${cx} ${cy}) scale(${size}) translate(${-CX} ${-CY})">${knob(SWITCH.find(p => p.id === s.sw).angle)}</g>`);
+            for (const p of SWITCH) {
+                const [x, y, w, h] = AROUND[p.id], here = p.id === s.sw, a = p.angle * Math.PI / 180, ring = d => [cx + d * Math.sin(a), cy - d * Math.cos(a)];
+                out.push(line(...ring(edge + 1), ...ring(edge + 4), { color: here ? '#ffffff' : SOFT, width: here ? 3 : 1.5 }));
+                out.push(key('sw-' + p.id, 'Switch: ' + p.say, (here ? rect(x - w / 2, y - h / 2, w, h, { fill: '#101317', color: '#ffffff', width: 1.6, r: 5, mark: 'here' }) : '') + LABELS[p.id](x, y), here, REACH['sw-' + p.id]));
+            }
+            // The three sockets, and what is printed between them.
+            const names = { 'plug-A': label(30, 315, 'A'), com: label(92, 315, 'COM'), 'plug-V': label(147, 306, 'V Ω') + moved(waves(0, 0), 160.5, 302) + moved(cap(0, 0), 139.5, 315) + moved(diode(0, 0), 155.5, 315, 0.75) };      // two lines (page 4)
+            for (const [id, [x, y]] of Object.entries(JACKS)) out.push(key(id, { 'plug-A': 'Socket A', com: 'Socket COM', 'plug-V': 'Socket V Ω' }[id], hole(x, y, id === 'com' ? 'black' : 'red') + names[id], undefined, REACH[id]));
+            out.push(label(61, 331.5, '10 A', { size: 11 }), label(61, 344.7, 'FUSED', { ...small, wide: 32 }));
+            out.push(path('M 116 329.5 L 121 320.5 L 126 329.5 Z', { color: PRINT, width: 1.2 }), line(121, 323.5, 121, 326.5, { color: PRINT, width: 1.2 }), path('M 133 320.5 V 324.5 M 128.5 324.5 H 137.5 M 130 327 H 136 M 131.6 329.5 H 134.4', { color: PRINT, width: 1.2 }));
+            out.push(label(123, 341.4, 'CAT III', { ...small, wide: 31 }), label(123, 354.6, '600 V', { ...small, wide: 30 }));
+            return out.join('') + '</g>';
+        }
+        /* Red from V Ω to the wire that nobody feeds, and black from COM below the meter to the grounded wire. */
+        function leads(s) {
+            const { text } = art(), ends = [[170.5, 341], [100, 351]], y = OY + END + 4.5, [red, black] = SPOTS.map(p => OX + p[0]), inside = INSIDE[s.sw];
+            const ways = [`M 170.5 341 C 214 350 ${red} 348 ${red} 312 L ${red} ${y + 53}`, `M 100 351 C 106 371 124 372 150 372 L 262 372 C 312 372 ${black} 340 ${black} 300 L ${black} ${y + 53}`];
+            const drawn = ['red', 'black'].map((probe, k) => lead(ways[k], probe, JACKS[k ? 'com' : 'plug-V'], ends[k]) + probeAt([red, black][k], y, probe)).reverse().join('');
+            return `<g data-mark="leads" pointer-events="none">${drawn}</g>` + (inside ? ['inside', 'meter:', ...inside].map((t, k) => text((red + black) / 2, 282 + 15 * k, t, { size: 12, plain: true, bold: k > 1, color: SOFT })).join('') : '');
+        }
+        /* The place where the right wire is broken. Its two ends get this cross and not the circles of the probes. */
+        const cross = () => { const { line } = art(), x = OX + RIGHT, y = OY + (GAP[0] + GAP[1]) / 2; return `<g data-mark="break" pointer-events="none">${line(x - 5, y - 5, x + 5, y + 5, { color: RED_ON, width: 2.6 })}${line(x - 5, y + 5, x + 5, y - 5, { color: RED_ON, width: 2.6 })}</g>`; };
+        function picture(s) {
+            const r = read(s), d = { ...circuit(s), opens: SPOTS }, said = words(s, r), lifted = s.broken && s.live && s.sw === 'autov';
+            d.wireColors = d.wires.map((w, i) => w.every(([x, y]) => x <= (s.live ? 89 : 57) || lifted && x >= 139 && y >= GAP[1]) ? BAND : r.wires[i] > 1e-12 ? '' : PALE);      // yellow: live, as in the second lab
+            // The wire below the break is not on ground. With S1 closed, the 3 kΩ of LoZ lift it to the 120 V of the live wire.
+            if (lifted) d.texts = [...d.texts, { x: 138, y: 239, text: Math.round(r.cut) + ' V', anchor: 'end', color: BAND, weight: 'bold' }];
+            else if (s.broken) d.texts = [...d.texts, { x: 138, y: 222, text: 'not on', anchor: 'end' }, { x: 138, y: 239, text: 'ground', anchor: 'end' }];
+            const inner = models().diagram(d).replace('<svg ', `<svg x="${OX}" y="${OY}" width="${WIDE}" height="${TALL}" `).replace(/ style="max-width[^"]*"/, '');
+            return { r, words: said, svg: `<svg viewBox="0 0 ${W} ${H}" class="ga" role="group" aria-label="A multimeter and a circuit. ${said}">${defs()}${front(s, r)}${inner}${(s.broken ? cross() : '')}${key('s1', s.live ? 'Open S1' : 'Close S1', '', s.live, REACH.s1)}${leads(s)}</svg>` };
+        }
+
+        // ---------- On the page ----------
+        /* Three buttons share one row, also on a phone. Each asks for the pixels of its longest label, so that a new label moves
+           none of them. In the narrow column beside the picture, the last button gets a row of its own. */
+        const ROOM = { s1: 74, c2: 94, gnd: 130, close: 90, shield: 110 };
+        function toggle(buttons, id, row, act) {
+            const b = buttons[id] = row.appendChild(make('button', 'ga-step-button'));
+            b.type = 'button';
+            b.style.flex = `${ROOM[id]} 1 ${ROOM[id]}px`;
+            b.style.paddingInline = '6px';
+            b.addEventListener('click', () => act(id));
+        }
+        /* start: what is different from fresh(), such as { sw: 'autov', live: true }. */
+        function mount(host, start) {
+            const el = typeof host === 'string' ? document.getElementById(host) : host;
+            if (!el) return;
+            const s = fresh(start), frame = make('div', 'ga-steps lc is-large lab-beside'), view = make('div', 'lc-view'), side = make('div', 'lc-side'), say = make('div', 'ga-step-text lc-say'), long = make('div', 'lc-row'), row = make('div', 'lc-row lc-toggles');
+            const name = make('label', 'lc-name', 'Cable length'), out = make('output', 'lc-value'), slider = make('input', 'lc-slider'), named = make('div', ''), buttons = {};
+            let timer = 0;
+            slider.id = el.id + '-feet';
+            for (const e of [name, out]) e.setAttribute('for', slider.id);
+            for (const [k, v] of [['type', 'range'], ['min', 1], ['max', LONG], ['step', 1], ['value', s.feet]]) slider.setAttribute(k, v);
+            slider.addEventListener('input', () => act('feet-' + slider.value));
+            for (const id of ['s1', 'c2', 'gnd']) toggle(buttons, id, row, act);
+            // On a phone, the meter, the words and all controls have to fit into one window. So the slider stands beside its name.
+            named.style.cssText = 'flex:none;display:grid;line-height:1.35';
+            long.style.cssText = 'flex-wrap:nowrap;column-gap:14px;margin-top:6px';
+            slider.style.flex = '1 1 0';
+            slider.style.minWidth = '0';
+            [name, out].forEach(e => named.appendChild(e));
+            [named, slider].forEach(e => long.appendChild(e));
+            say.setAttribute('aria-live', 'polite');
+            frame.setAttribute('data-clear-navigation', '');
+            frame.setAttribute('style', '--least:385px');
+            function draw() {
+                const p = picture(s), length = s.feet === 1 ? '1 foot' : s.feet + ' feet';
+                redraw(view, p.svg);
+                if (say.textContent !== p.words) say.textContent = p.words;
+                slider.value = s.feet;
+                out.textContent = length;
+                slider.setAttribute('aria-valuetext', length);
+                buttons.s1.textContent = s.live ? 'Open S1' : 'Close S1';
+                buttons.c2.textContent = s.grounded ? 'Take C2 out' : 'Put C2 back';
+                buttons.gnd.textContent = s.broken ? 'Repair the ground' : 'Break the ground';
+            }
+            function act(id) {
+                press(id, s);
+                draw();
+                sink(view, id);
+                // The manual says "briefly" and gives no time. Two seconds are our choice.
+                clearTimeout(timer);
+                if (s.lead) timer = setTimeout(() => { s.lead = false; draw(); }, 2000);
+            }
+            listen(view, act);
+            [say, long, row].forEach(e => side.appendChild(e));
+            [view, side].forEach(e => frame.appendChild(e));
+            el.innerHTML = '';
+            el.appendChild(frame);
+            draw();
+            art().roomFor(frame, say, () => { const texts = Object.keys(TEXT).map(code => TEXT[code].replace('{}', '120.0 V').replace('{now}', '120.0 V')); return [...texts, ...Object.values(SAYS), ...SWITCH.flatMap(p => texts.map(t => `${p.say}. ${t}`)).filter(t => t.length <= LONGEST)]; });
+        }
+
+        // ---------- The detector without contact ----------
+        /* A wire behind S1, a shield around it and the top of the meter. Assumed: the detector answers to the electric field
+           around the wire, and a grounded shield keeps the field inside. The manual does not say how the detector works. It
+           says that it has to be close (page 11), and that it is not for shielded wire. */
+        const detector = (() => {
+            const WIDTH = 340, HEIGHT = 254, WIRE = 54, LEFT = 150, TOPS = [118, 74];      // the top of the meter: far and close
+            const WORDS = {
+                far: 'No light. S1 is open. From here, a live wire would give no light either.',
+                farlive: 'No light, but the wire is live. The meter is too far away.',
+                dead: 'No light. S1 is open, and nothing feeds this wire. But the light alone cannot tell you that.',
+                lit: 'The red light is on and the meter beeps. There is an AC voltage close to its top.',
+                hidden: 'No light, but the wire is live. The grounded shield keeps the electric field inside.',
+                range: 'Lo and Hi set the sensitivity, not a voltage. Lo is for cords and flush outlets, Hi for recessed ones. In this lab, both work the same.'
+            };
+            const fresh = more => ({ close: false, live: true, shield: false, low: false, held: null, light: false, note: '', ...more });
+            const lit = s => s.close && s.live && !s.shield;
+            const meter = s => electrician.fresh({ sw: 'ncv', near: lit(s), low: s.low, held: s.held, light: s.light });
+            const words = s => s.note || WORDS[lit(s) ? 'lit' : !s.live ? s.close ? 'dead' : 'far' : s.close ? 'hidden' : 'farlive'];
+            function press(id, s) {
+                s.note = '';
+                if (['close', 'shield'].includes(id)) s[id] = !s[id];
+                else if (id === 's1') s.live = !s.live;
+                else {
+                    const m = electrician.press(id, meter(s));
+                    if (id === 'range' && !m.note) m.note = WORDS.range;
+                    if (id === 'hold' && m.held) m.note = say('held', electrician.read(m));
+                    for (const k of ['low', 'held', 'light', 'note']) s[k] = m[k];
+                }
+                return s;
+            }
+            function circuit(s) {
+                return {
+                    width: WIDTH, height: HEIGHT, title: `A wire that ${s.live ? 'S1 connects to a source' : 'nothing feeds'}${s.shield ? ', inside a grounded shield' : ''}.`,
+                    parts: [{ key: 'acsource', x: 40, y: 155, label: '120 V', value: '60 Hz', labelPos: 'right' }, { key: 'switch_spst', pressed: s.live, x: 85, y: WIRE, label: 'S1', labelPos: 'top', labelDy: 8 }, { key: 'ground', x: 40, y: 205 }, ...(s.shield ? [{ key: 'ground', x: 134, y: WIRE + 21 }] : [])],
+                    wires: [[[40, 180], [40, 195]], [[40, 130], [40, WIRE], [60, WIRE]], ...(s.shield ? [[[134, WIRE + 11], [124, WIRE + 11], [124, WIRE - 11], [312, WIRE - 11], [312, WIRE + 11], [134, WIRE + 11]]] : []), [[110, WIRE], [326, WIRE]]], opens: [[326, WIRE]],
+                    wireColors: ['', BAND, ...(s.shield ? [SOFT] : []), s.live ? BAND : PALE], texts: [{ x: 232, y: 32, text: s.live ? 'live' : 'nothing feeds it' }]
+                };
+            }
+            // Its outline and its ground symbol are parts of the drawing.
+            const shield = () => {
+                const { rect, text } = art(), name = { color: SOFT, plain: true, anchor: 'end', size: 12 };
+                return `<g data-mark="shield" pointer-events="none">${rect(124, WIRE - 11, 188, 22, { r: 0, fill: 'rgba(196,208,220,.22)' })}${text(118, 88, 'grounded', name)}${text(118, 103, 'shield', name)}</g>`;
+            };
+            /* bare: without the colors, if another meter on the page has brought them. */
+            function picture(s, bare) {
+                const m = meter(s), top = TOPS[+s.close], tall = HEIGHT - top, said = words(s);
+                const inner = models().diagram(circuit(s)).replace('<svg ', `<svg x="0" y="0" width="${WIDTH}" height="${HEIGHT}" `).replace(/ style="max-width[^"]*"/, '');
+                return { words: said, svg: `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" class="ga" role="group" aria-label="The top of a multimeter below a wire. ${said}">${bare ? '' : defs()}${inner}${(s.shield ? shield() : '')}${key('s1', s.live ? 'Open S1' : 'Close S1', '', s.live, [58, 24, 112, 74])}<svg x="${LEFT}" y="${top}" width="184" height="${tall}" viewBox="0 0 184 ${tall}" data-mark="meter">${front(m, electrician.read(m), tall)}</svg></svg>` };
+            }
+            function mount(host) {
+                const el = typeof host === 'string' ? document.getElementById(host) : host;
+                if (!el) return;
+                const s = fresh(), bare = !!document.querySelector('[id^="meter-"]'), frame = make('div', 'ga-steps lc lab-beside'), view = make('div', 'lc-view'), side = make('div', 'lc-side'), saying = make('div', 'ga-step-text lc-say'), row = make('div', 'lc-row lc-toggles'), buttons = {};
+                for (const id of ['close', 's1', 'shield']) toggle(buttons, id, row, act);
+                saying.setAttribute('aria-live', 'polite');
+                frame.setAttribute('data-clear-navigation', '');
+                frame.setAttribute('style', '--least:265px');
+                function draw() {
+                    const p = picture(s, bare);
+                    redraw(view, p.svg);
+                    if (saying.textContent !== p.words) saying.textContent = p.words;
+                    buttons.close.textContent = s.close ? 'Move away' : 'Move close';
+                    buttons.s1.textContent = s.live ? 'Open S1' : 'Close S1';
+                    buttons.shield.textContent = s.shield ? 'Take shield off' : 'Add a shield';
+                }
+                function act(id) { press(id, s); draw(); sink(view, id); }
+                listen(view, act);
+                [saying, row].forEach(e => side.appendChild(e));
+                [view, side].forEach(e => frame.appendChild(e));
+                el.innerHTML = '';
+                el.appendChild(frame);
+                draw();
+                art().roomFor(frame, saying, () => [...Object.values(WORDS), ...Object.values(SAYS), say('held', { number: 'Hi' })]);
+            }
+            return { fresh, press, words, circuit, picture, mount };
+        })();
+
+        const electrician = { SWITCH, KEYS, INSIDE, SAYS, TEXT, SPOTS, AROUND, REACH, CENTER, LONGEST, fresh, press, read, words, circuit, picture, mount, detector };
+        return electrician;
+    })();
+
+    const MeterPanel = { electrician, SWITCH, SOCKETS, BUTTONS, POINTS, SAYS, TEXT, GOALS, SPOT, FUSE, REACH, LONGEST, inside, fresh, press, read, words, task, circuit, picture, mount };
     root.MeterPanel = MeterPanel;
     if (typeof module !== 'undefined' && module.exports) module.exports = MeterPanel;
 })(typeof window !== 'undefined' ? window : globalThis);

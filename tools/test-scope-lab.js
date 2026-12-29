@@ -19,16 +19,29 @@ const ROOT = path.join(__dirname, '..');
 const FILE = path.join(ROOT, 'assets', 'scope-panel.js');
 const SOURCE = fs.readFileSync(FILE, 'utf8').replace(/\r\n/g, '\n'); // a Windows checkout has CRLF
 
-/** Load the panel, with one planted mistake if a pair of texts is given. */
+const BENCH = fs.readFileSync(path.join(ROOT, 'assets', 'scope-bench.js'), 'utf8').replace(/\r\n/g, '\n');
+/** Load the panel and the bench of the lessons, with one planted mistake in one of them if a pair of texts is given. */
 function load(from, to) {
-    let code = SOURCE;
+    let code = SOURCE, more = BENCH;
     if (from !== undefined) {
-        assert.equal(code.split(from).length, 2, 'the planted mistake does not fit: ' + from);
-        code = code.replace(from, () => to);
+        assert.equal(code.split(from).length + more.split(from).length, 3, 'the planted mistake does not fit: ' + from);
+        code = code.replace(from, () => to); more = more.replace(from, () => to);
     }
-    const module = { exports: {} };
-    vm.runInNewContext(code, { module, window: {} });
-    return module.exports;
+    // heard: who listens to clicks on the page. made: the elements that the bench creates.
+    const module = { exports: {} }, bench = { exports: {} }, heard = [], made = [], document = { addEventListener: (name, f) => { if (name === 'click') heard.push(f); }, createElement: () => { made.push(element()); return made.at(-1); } };
+    vm.runInNewContext(code, { module, window: {}, document });
+    vm.runInNewContext(more, { module: bench, window: { ScopePanel: module.exports }, document, setTimeout: () => 0 });
+    return Object.assign(module.exports, { Bench: bench.exports, heard, made });
+}
+/** As much of an element as the panel asks for. It keeps its text and its listeners. tap() is a click on a part of it that fits the selector. */
+function element() {
+    const found = new Map(), on = {}, nothing = () => {};
+    return {
+        on, dataset: { hint7: '' }, attributes: [], childNodes: [], nodeName: 'X', nodeType: 1, textContent: '', innerHTML: '', isConnected: true, clientWidth: 600, clientHeight: 400,
+        classList: { add: nothing }, setAttribute: nothing, after: nothing, focus: nothing, scrollIntoView: nothing, getClientRects: () => [1], cloneNode: () => element(), querySelectorAll: () => [],
+        addEventListener(name, f) { (on[name] = on[name] || []).push(f); }, querySelector(sel) { if (!found.has(sel)) found.set(sel, element()); return found.get(sel); },
+        tap(sel, dataset = {}) { for (const f of on.click || []) f({ target: { closest: s => s === sel ? { dataset } : null } }); }
+    };
 }
 
 const ms = 1e-3, us = 1e-6;
@@ -255,15 +268,483 @@ function instrument(P) {
     for (const [got, want] of [[P.volts(.58613), '586.1 mV'], [P.volts(1), '1 V'], [P.volts(-.3), '−300 mV'], [P.time(2e-4), '200 µs'], [P.time(1e-3), '1 ms'], [P.time(5e-8), '50 ns'], [P.hertz(1000), '1 kHz'], [P.hertz(1e7), '10 MHz'], [P.volts(10 * 5e-3), '50 mV']]) assert.equal(got, want);
 }
 
+/** The signals of the lessons on the same panel: probe, coupling, bandwidth limit, holdoff and measurements. */
+function signals(P) {
+    const B = P.Bench;
+    const bench = over => { const s = B.fresh(over), run = P.fresh(), b = { s, run, get live() { return B.live(s); } }; P.acquire(s, run, b.live); return b; };
+    const act = (b, ...ids) => { for (const id of ids) { P.press(id, b.s, b.run, b.live); P.acquire(b.s, b.run, b.live); } };
+    const turn = (b, id, n) => { P.turn(id, n, b.s, b.run, b.live); P.acquire(b.s, b.run, b.live); };
+    const push = (b, id) => { P.push(id, b.s, b.run, b.live); P.acquire(b.s, b.run, b.live); };
+    const again = b => P.acquire(b.s, b.run, b.live);
+    const shot = b => P.screen(b.s, b.run, b.live, W, H);
+    const lines = b => [...shot(b).svg.matchAll(/<path d="([^"]+)"[^>]*data-ch="1"/g)].map(m => m[1].slice(1).split('L').map(p => p.split(' ').map(Number)));
+    const heights = b => { const y = lines(b)[0].map(p => p[1]); return [Math.min(...y), Math.max(...y)]; };
+    const read = (b, name) => (P.readings(b.s, b.run, shot(b).clipped).find(r => r[0].startsWith(name)) || [])[1];
+    const number = t => { const m = /(−?[\d.]+) (n|µ|m|k|M)?(s|V|Hz)$/.exec(t); assert(m, 'no number in ' + t); return Number(m[1].replace('−', '-')) * ({ n: 1e-9, 'µ': 1e-6, m: 1e-3, k: 1e3, M: 1e6 }[m[2]] || 1); };
+    const sig = name => B.KINDS.findIndex(k => k.id === name), freq = f => B.FREQS.indexOf(f), sweepTo = (b, t) => { b.s.time = b.live.seconds.indexOf(t); b.s.ft = 0; again(b); };
+    const add = (b, type) => { act(b, 'measure', 'pane-' + B.paneOf(type), 'pick-' + type, 'add'); };
+
+    // 1. Every signal at every frequency: Autoset shows whole waves that hold still, inside the screen.
+    for (const kind of B.KINDS) for (const f of B.FREQS) {
+        const b = bench({ sig: sig(kind.id), hz: freq(f) }); act(b, 'autoset');
+        const [top, low] = heights(b), cycles = 10 * P.sweep(b.s, b.live) * b.live.f, where = kind.id + ' at ' + f + ' Hz';
+        assert(P.crosses(b.s, b.live), 'Autoset does not trigger on ' + where);
+        assert(top >= -.01 && low <= H + .01 && !shot(b).clipped.length, 'Autoset cuts off ' + where + ': ' + top + ' to ' + low);
+        assert(low - top > 2 * H / 10, 'Autoset leaves the trace flat: ' + where);
+        assert(cycles >= 2 && cycles <= 5.5, 'Autoset shows ' + cycles + ' patterns: ' + where);
+    }
+    // 2. The rise time, against a step by step simulation of the same stages.
+    const rise = stages => {
+        const dt = 1e-12, v = stages.map(() => 0); let t = 0, a = 0;
+        for (; ; t += dt) { let u = 1; for (let i = 0; i < v.length; i++) { v[i] += (u - v[i]) * dt / stages[i]; u = v[i]; } if (!a && u >= .1) a = t; if (u >= .9) return t - a; }
+    };
+    const pole = hz => 1 / (2 * Math.PI * hz), source = 10e-9 / Math.log(9);
+    for (const [over, stages, what] of [[{}, [source, pole(100e6)], '100 MHz'], [{ bwl: 1 }, [source, pole(20e6)], 'the 20 MHz limit'], [{ tip: 1, att: 1 }, [source, pole(6e6), pole(100e6)], 'a 1X probe']]) {
+        const b = bench({ sig: sig('square'), ...over }); act(b, 'autoset'); add(b, 'rise'); sweepTo(b, 4e-8);
+        near(number(read(b, 'Rise Time')) / rise(stages), 1, 'the rise time with ' + what, .01);
+        sweepTo(b, 4e-4); assert.match(read(b, 'Rise Time'), /^under /, 'a slow sweep claims to know the rise time');
+        sweepTo(b, 4e-8); act(b, 'set-fall-1'); assert.equal(read(b, 'Rise Time'), 'no rising edge');
+    }
+    // 3. Coupling. DC shows the average, AC takes it away.
+    {
+        const b = bench({ sig: sig('square'), off: 2 }), middle = () => { const [a, z] = heights(b); return (a + z) / 2; };
+        act(b, 'autoset'); b.s.y0 = 0; b.s.v0 = b.live.volts.indexOf(1); again(b);
+        near(middle(), H / 2 - 2 * H / 10, 'DC coupling puts the average in the wrong place', .01);
+        act(b, 'badge1', 'set-cpl-1'); near(middle(), H / 2, 'AC coupling leaves the average in', .01);
+        assert.match(b.run.msg, /average/);
+    }
+    // 4. The switch on the probe and the setting of the channel. Only the numbers change with the setting.
+    {
+        const b = bench({ sig: sig('square') }); add(b, 'pkpk');
+        const right = number(read(b, 'Peak-to-Peak')), tall = heights(b);
+        near(right, 2, 'the amplitude', .01);
+        act(b, 'badge1', 'set-att-1'); near(number(read(b, 'Peak-to-Peak')) / .2, 1, 'a 10X probe with the channel at 1X', .01);
+        near(heights(b)[0], tall[0], 'the setting changes the height of the trace', .001);
+        act(b, 'set-att-0'); b.s.tip = 1; again(b); b.s.v0 = b.live.volts.length - 1; again(b);
+        near(number(read(b, 'Peak-to-Peak')), 20, 'a 1X probe with the channel at 10X', .02);
+    }
+    // 5. The limit takes noise away and hides ringing.
+    for (const name of ['noisy', 'ringing']) {
+        const b = bench({ sig: sig(name) }); add(b, 'pkpk'); act(b, 'autoset'); if (name === 'ringing') sweepTo(b, 4e-8);
+        const wide = number(read(b, 'Peak-to-Peak')); act(b, 'badge1', 'set-bwl-1'); const small = number(read(b, 'Peak-to-Peak'));
+        assert(wide > 2.15 && small < wide - .1 && small > 1.95, name + ': ' + wide + ' V becomes ' + small + ' V');
+        assert(P.crosses(b.s, b.live));
+    }
+    // 6. A burst needs holdoff. Its cycles all cross the level.
+    {
+        const b = bench({ sig: sig('burst') }); sweepTo(b, 1e-3);
+        assert(lines(b).length > 1, 'the burst holds still without holdoff'); assert.match(P.note(b.s, b.run, b.live, []), /Holdoff/);
+        act(b, 'badget', 'set-hold-1'); assert(lines(b).length > 1); assert.match(b.run.msg, /shorter than the sweep/);
+        act(b, 'set-hold-2'); assert.equal(lines(b).length, 1, 'the burst does not hold still with holdoff');
+        assert(!/Holdoff/.test(b.run.msg) || /still/.test(b.run.msg));
+        act(b, 'set-hold-0', 'single'); assert.equal(lines(b).length, 1, 'Single / Seq draws several sweeps');
+    }
+    // 7. Level: out of the wave there is no trigger, and the push finds the middle, also with an offset.
+    {
+        const b = bench({ sig: sig('square'), off: 1.5 }); push(b, 'level'); near(P.levelOf(b.s, b.live), 1.5, 'the push of Level', .11);
+        turn(b, 'level', 30); assert(!P.crosses(b.s, b.live)); assert(lines(b).length > 1); push(b, 'level'); assert.equal(lines(b).length, 1);
+        act(b, 'set-fall-2'); assert.equal(lines(b).length, 2, 'Either does not show both edges');
+    }
+    // 8. No dead control, no broken value and no maker on the panel, with each signal and each menu.
+    for (const kind of B.KINDS) {
+        for (const id of Object.values(P.PANEL).flat()) {
+            const b = bench({ sig: sig(kind.id) }), was = JSON.stringify([b.s, b.run.state, b.run.menu, b.run.power]);
+            if (P.KNOBS[id]) turn(b, id, 1); else act(b, id);
+            assert(b.run.msg || JSON.stringify([b.s, b.run.state, b.run.menu, b.run.power]) !== was, id + ' does nothing for ' + kind.id);
+        }
+        for (const menu of ['', 'ch', 't', 'h', 'cur', 'file', 'meas']) {
+            const b = bench({ sig: sig(kind.id) }); add(b, 'freq'); b.run.menu = menu; if (menu === 'cur') b.s.cur = 1;
+            const html = P.front(b.s, b.run, b.live), panel = html.split('<p class="below7">')[0];
+            assert(!/undefined|NaN|\[object/.test(html), 'a broken value with ' + kind.id + ' and menu ' + menu);
+            assert(!/tektronix|\btek\b|mso|keysight|rigol/i.test(panel), 'the name of a maker is on the instrument');
+        }
+    }
+    // 9. Each task is open at its start and after a wrong step, and done after the right one.
+    const RIGHT = { edge: b => { add(b, 'rise'); sweepTo(b, 4e-8); }, average: b => { act(b, 'badge1', 'set-cpl-1'); b.s.v0 = b.live.volts.indexOf(.05); b.s.y0 = 0; push(b, 'level'); }, burst: b => act(b, 'badget', 'set-hold-2'), tenth: b => act(b, 'badge1', 'set-att-0'), noise: b => act(b, 'badge1', 'set-bwl-1'), ring: b => { sweepTo(b, 2e-8); act(b, 'cursors'); b.s.ca = 520; b.s.cb = 645; } };
+    const WRONG = { ring: b => { sweepTo(b, 2e-8); act(b, 'cursors'); }, edge: b => add(b, 'rise'), average: b => act(b, 'badge1', 'set-cpl-1'), burst: b => push(b, 'level'), tenth: b => turn(b, 'vscale', 3), noise: b => act(b, 'set-cpl-1') };
+    assert.equal(B.TASKS.length, 6);
+    for (const task of B.TASKS) {
+        const done = b => task.done(b.s, b.run, b.live, shot(b)), start = () => bench(task.start);
+        assert(!done(start()), 'task ' + task.id + ' is done before anyone did anything');
+        const wrong = start(); WRONG[task.id](wrong); assert(!done(wrong), 'task ' + task.id + ' accepts a wrong step');
+        const right = start(); RIGHT[task.id](right); assert(done(right), 'task ' + task.id + ' does not notice the right step');
+    }
+    // 10. Each task again, on both panels, with the keys and knobs that the panel shows at that moment. One task once accepted only the cursors of panel 1.
+    {
+        const shows = b => { const p = P.parts(b.s, b.run, b.live, []); return [p.bar, p.results, p.settings, p.menu, p.column, p.strip].join(''); }, on = (b, mark) => assert(shows(b).includes(mark), 'panel ' + (b.s.face + 1) + ' does not show ' + mark);
+        const tap = (b, ...ids) => { for (const id of ids) { on(b, 'press7-' + id + '"'); act(b, id); } }, spin = (b, id, n) => { on(b, 'data-knob7="' + id + '"'); turn(b, id, n); }, sink = (b, id) => { on(b, 'push7-' + id + '"'); push(b, id); };
+        const same = f => [f, f], WAYS = {
+            edge: [b => { tap(b, 'measure', 'pane-time', 'pick-rise', 'add'); spin(b, 'hscale', 13); }, b => { tap(b, 'kmeasure', 'pick-rise', 'add'); spin(b, 'hscale', 13); }],
+            average: same(b => { tap(b, 'badge1', 'set-cpl-1', 'close'); sink(b, 'level'); spin(b, 'vscale', 4); }), burst: same(b => tap(b, 'badget', 'set-hold-2')),
+            ring: [b => { spin(b, 'hscale', 13); tap(b, 'cursors'); spin(b, 'a', 11); spin(b, 'b', -3); }, b => { spin(b, 'hscale', 13); tap(b, 'markers'); spin(b, 'mx', 22); sink(b, 'mx'); spin(b, 'mx', -5); }],
+            tenth: same(b => tap(b, 'badge1', 'set-att-0')), noise: same(b => tap(b, 'badge1', 'set-bwl-1'))
+        };
+        for (const task of B.TASKS) for (const face of [0, 1]) {
+            const b = bench({ ...task.start, face }), done = () => task.done(b.s, b.run, b.live, shot(b)), where = 'task ' + task.id + ' on panel ' + (face + 1);
+            assert(!done(), where + ' is done at its start'); WAYS[task.id][face](b); assert(done(), where + ' cannot be solved: ' + P.note(b.s, b.run, b.live, shot(b).clipped));
+            if (task.id === 'ring' && !face) { tap(b, 'badgec', 'set-cur-3'); assert(done(), where + ' refuses V&H Bars'); }
+        }
+    }
+    // 11. Autoset names the level that it chose.
+    for (const [over, says] of [[{ off: 3 }, / to 3 V,/], [{}, / to 0 V,/], [{ sig: sig('square'), off: -2 }, / to −2 V,/]]) { const b = bench(over); act(b, 'autoset'); assert.match(b.run.msg, says); assert(b.run.msg.includes(P.volts(P.levelOf(b.s, b.live)) + ','), 'Autoset names another level: ' + b.run.msg); }
+    // 12. A push of Level finds the wave at each step of the Offset slider, also for the smallest signals.
+    {
+        const [, , min, max, step] = B.SLIDERS.find(k => k[0] === 'off'); let tried = 0;
+        for (const kind of B.KINDS) for (const pp of [0, 1]) for (let k = 0; k <= Math.round((max - min) / step); k++) {
+            const b = bench({ sig: sig(kind.id), pp, off: Number((min + k * step).toFixed(9)) }); push(b, 'level'); tried++;
+            assert(P.crosses(b.s, b.live), 'a push of Level misses the ' + kind.id + ' of ' + B.PEAKS[pp] + ' V at ' + b.s.off + ' V');
+        }
+        assert(tried >= 200); for (const task of B.TASKS) { const n = ((task.start.off || 0) - min) / step; near(n, Math.round(n), 'the Offset slider has no step for ' + task.id); }
+    }
+    // 13. What looks right and is not: a burst that holds still by luck, a wrong probe, and a slower channel.
+    for (const face of [0, 1]) {
+        const find = id => B.TASKS.find(t => t.id === id) || B.SIX.find(t => t.id === id), open = (id, over = {}) => bench({ ...find(id).start, face, ...over }), done = (id, b) => find(id).done(b.s, b.run, b.live, shot(b)), hint = (id, b) => String(find(id).almost(b.s, b.run, b.live, shot(b)) || '');
+        const lucky = open('burst'); assert(!hint('burst', lucky)); turn(lucky, 'hscale', 1); assert.equal(lines(lucky).length, 1); assert(!done('burst', lucky), 'the burst is held still without Holdoff'); assert.match(hint('burst', lucky), /by luck.*Holdoff/);
+        const reset = open('burst'); act(reset, 'default'); assert(!done('burst', reset), 'Default Setup solves the burst');
+        act(lucky, 'set-hold-1'); assert(done('burst', lucky), 'a Holdoff longer than the sweep does not count');
+        const probe = open('volts', { tip: 1 }); assert(!done('volts', probe), 'a wave with wrong numbers is accepted'); assert.match(hint('volts', probe), /have to agree/); probe.s.att = 1; again(probe); assert(done('volts', probe) && !hint('volts', probe));
+        const both = open('tenth', { tip: 1 }); assert(!done('tenth', both), 'a wave far above the screen is accepted'); assert.match(hint('tenth', both), /far too tall.*back to 10X/); turn(both, 'vscale', -2); assert(!shot(both).clipped.length && !done('tenth', both)); assert.match(hint('tenth', both), /agree, but a 1X probe slows fast edges down\. .*back to 10X/, 'a wave that fits is called too tall'); const ten = open('tenth'); assert.equal(P.perDiv(ten.s, ten.live, 0), .05); near(heights(ten)[1] - heights(ten)[0], 4 * H / 10, 'the wave of the task is not four divisions tall', .01);
+        const wide = open('ring'); act(wide, face ? 'markers' : 'cursors'); sweepTo(wide, 1e-7); assert.match(hint('ring', wide), /further to the right/); sweepTo(wide, 2e-8); assert(!hint('ring', wide));
+        for (const id of ['edge', 'rise']) for (const [over, says] of [[{ tip: 1, att: 1 }, /probe.*10X/], [{ bwl: 1 }, /20 MHz.*Full/]]) { const b = open(id, over); add(b, 'rise'); assert(!hint(id, b)); sweepTo(b, 4e-8); if (over.tip) { assert.equal(read(b, 'Rise Time'), 'clipped'); turn(b, 'vscale', -3); } assert(!done(id, b), id + ' is done with a reading of ' + read(b, 'Rise Time')); assert.match(hint(id, b), says); }
+    }
+    // A band of cycles comes with the way out of it.
+    { const b = bench({ hz: freq(1e6) }), says = () => P.note(b.s, b.run, b.live, []); assert.match(says(), /into a band\. Turn Horizontal Scale to the right/); b.s.face = 1; assert.match(says(), /Turn the large Horizontal knob to the right/); b.s.hz = 0; again(b); assert.doesNotMatch(says(), /band/); }
+    // 14. The first panel prints Rise Time, as its maker does. A trace saved by mistake leads on to the picture.
+    {
+        const b = bench({}); b.run.saveType = ''; act(b, 'measure', 'pane-time'); assert(/pick-rise"[^>]*>Rise Time</.test(P.parts(b.s, b.run, b.live, []).menu), 'the Measure menu has no Rise Time');
+        act(b, 'close', 'save', 'stype-wave', 'savenow'); assert.match(b.run.msg, /press File, then Save As/); act(b, 'file', 'saveas', 'stype-pic', 'savenow'); assert.equal(b.run.shots, 1, 'File and Save As do not save a picture');
+        act(b, 'comp'); assert.match(b.run.msg, /probe compensation in Lesson 10-1/);
+    }
+}
+
+/** What the panel draws for each signal, frequency and sweep. */
+function amount(P) {
+    const B = P.Bench, sig = name => B.KINDS.findIndex(k => k.id === name);
+    const bench = over => { const s = B.fresh(over), run = P.fresh(), b = { s, run, get live() { return B.live(s); } }; P.acquire(s, run, b.live); return b; };
+    const lines = b => [...P.screen(b.s, b.run, b.live, W, H).svg.matchAll(/<path d="([^"]+)"[^>]*data-ch="1"/g)].map(m => m[1].slice(1).split('L').map(p => p.split(' ').map(Number)));
+    // The amount of drawing. One move of the Frequency slider once asked for millions of points. The trace keeps its height, and a crowd of cycles is a filled band.
+    for (const kind of B.KINDS) for (let hz = 0; hz < B.FREQS.length; hz++) for (let time = 0; time < B.live(B.fresh()).seconds.length; time++) {
+        const b = bench({ sig: sig(kind.id), hz, time }), where = kind.id + ' at ' + B.FREQS[hz] + ' Hz and ' + b.live.seconds[time] + ' s per division', cycles = 10 * b.live.seconds[time] * b.live.carrier;
+        // Count the rough need first, so that a drawing without a limit fails here and does not fill the memory.
+        const all = lines(b), points = all.reduce((n, l) => n + l.length, 0); assert(points <= 20000, points + ' points for ' + where);
+        const flat = all.flat(), y = flat.map(p => p[1]), own = b.live.shape[0], up = v => H / 2 - v * H / (10 * P.perDiv(b.s, b.live, 0));
+        if (10 * b.live.seconds[time] * b.live.f >= 1 && kind.id !== 'noisy') for (const [got, want, what] of [[Math.min(...y), up(own.high), 'top'], [Math.max(...y), up(own.low), 'bottom']]) assert(Math.abs(got - want) <= 1, 'the ' + what + ' of the trace is at ' + got + ' px instead of ' + want + ', ' + where);
+        if (cycles <= 2 * W || kind.id === 'burst') continue;
+        const line = all[0], end = line.map(p => p[0]); near(Math.min(...end), 0, 'the band begins late, ' + where, 1); near(Math.max(...end) / W, 1, 'the band ends early, ' + where, .003);
+        for (let x = 2; x < W - 2; x += 40) { const near2 = line.filter(p => Math.abs(p[0] - x) <= 1.2).map(p => p[1]); assert(Math.max(...near2) - Math.min(...near2) > .97 * (up(own.low) - up(own.high)), 'a gap in the band at ' + x + ', ' + where); }
+    }
+    {
+        // The start picture: 960 steps, each on the sine of 1 kHz, 2 V from low to high, that rises through 0 V in the center.
+        const line = lines(bench({}))[0]; assert.equal(line.length, W * 1.6 + 1, 'the start picture has other points');
+        line.forEach(([x, y], j) => { assert(Math.abs(x - j / 1.6) < .006, 'a step of the start picture'); near(y, H / 2 - 2 * H / 10 * Math.sin(2 * Math.PI * 1000 * (j / 960 - .5) * 10 * 4e-4), 'the start picture at ' + x, 1e-4); });
+    }
+}
+
+/** The second panel: other places, other names, the same instrument behind it. */
+function second(P) {
+    const B = P.Bench, texts = html => html.replace(/<[^>]*>/g, ' ');
+    const lab = (live = rc(), rf = 0) => { const s = { ...P.setup(rf), rf, kind: 0, view: 0, face: 1 }, run = P.fresh(); P.acquire(s, run, live); return { s, run, live }; };
+    const bench = over => { const s = B.fresh({ face: 1, ...over }), run = P.fresh(), b = { s, run, get live() { return B.live(s); } }; run.saveType = ''; P.acquire(s, run, b.live); return b; };
+    const act = (b, ...ids) => { for (const id of ids) { P.press(id, b.s, b.run, b.live); P.acquire(b.s, b.run, b.live); } };
+    const turn = (b, id, n) => { P.turn(id, n, b.s, b.run, b.live); P.acquire(b.s, b.run, b.live); };
+    const push = (b, id) => { P.push(id, b.s, b.run, b.live); P.acquire(b.s, b.run, b.live); };
+    const shot = b => P.screen(b.s, b.run, b.live, W, H), note = b => P.note(b.s, b.run, b.live, shot(b).clipped), waves = b => [...shot(b).svg.matchAll(/ d="([^"]+)"[^>]*data-ch=/g)].map(m => m[1]).join();
+    const all = Object.values(P.PANELS[1]).flat(), state = b => JSON.stringify([b.s, { ...b.run, turns: 0, msg: 0, last: 0 }]);
+
+    // 1. Every control once, with a name. No maker on the housing, one line about it below.
+    assert(all.length === 37 && new Set(all).size === 37, 'the second panel has ' + all.length + ' controls');
+    for (const make of [() => lab(), () => lab(amp(), 1), () => bench({ sig: 1 })]) for (const menu of ['', 'ch', 't', 'h', 'file', 'meas', 'save']) {
+        const b = make(); b.run.menu = menu; b.s.cur = 3;
+        const html = P.front(b.s, b.run, b.live), panel = html.split('<p class="below7">')[0], below = html.slice(panel.length), column = P.parts(b.s, b.run, b.live, []), own = column.column + column.strip;
+        for (const c of all) assert.equal(own.split(P.KNOBS[c] ? 'data-knob7="' + c + '"' : 'data-action="press7-' + c + '"').length, 2, 'the second panel does not have ' + c + ' once');
+        assert(!/tektronix|\btek\b|mso|keysight|rigol|infinii|\bhd3\b/i.test(panel), 'the name of a maker is on the second instrument');
+        assert(/follows the Keysight HD3/.test(below) && /not made or endorsed by Keysight/.test(below) && !/Tektronix/.test(below), 'the line about the maker of the second panel is wrong');
+        assert(!/undefined|NaN|\[object/.test(html), 'a broken value on the second panel with menu ' + menu);
+        for (const m of panel.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)) assert(/aria-label="[^"]+"/.test(m[0]) || texts(m[1]).trim(), 'a key has no name: ' + m[0].slice(0, 120));
+        for (const word of ['Run/Stop', 'Single', 'Auto Scale', 'Clear Display', 'Default Setup', 'Slope', 'Mode', 'Force', 'Wave Gen', 'Save Screen', 'Touch', 'Markers', 'Measure', 'Digital', 'Protocol Decode', 'Zoom', 'Entry', 'Level']) assert(texts(own).includes(word), 'the second panel has no ' + word);
+        assert(!/Autoset|Single \/ Seq|Touch Off|Aux In|>Math<|>Bus</.test(own), 'a control of the first panel is on the second');
+    }
+    // 2. The switch changes the panel and nothing else.
+    for (const make of [() => lab(), () => bench({ sig: 3 })]) {
+        const b = make(); turn(b, 'hscale', 1); act(b, 'measure', 'add'); const kept = state(b), was = waves(b);
+        b.s.face = 0; assert.equal(waves(b), was, 'the switch changes the signal'); b.s.face = 1; assert.equal(state(b), kept);
+        const colors = [0, 1, 2, 3].map(i => P.tint({ face: 1 })[i]); assert.equal(new Set(colors).size, 4);
+        // Yellow, green, blue, red. The largest share of each color says which it is.
+        const top = c => { const [r, g, z] = [1, 3, 5].map(k => parseInt(c.slice(k, k + 2), 16)); return z > r && z > g ? 'blue' : g > r ? 'green' : g > 180 ? 'yellow' : 'red'; };
+        assert.equal(colors.map(top).join(), 'yellow,green,blue,red', 'the channels have the wrong colors');
+    }
+    // 3. No dead control, and no name of the first panel in an answer.
+    const foreign = /1\/Δt|Run \/ Stop|Single \/ Seq|Autoset|Normal mode|Touch Off|[Cc]ursors?\b|knobs A and B|2 Series|HORIZONTAL|VERTICAL|(?:Horizontal|Vertical) Scale/;
+    for (const make of [() => lab(), () => lab(amp(), 1), () => bench({ sig: 1 }), () => bench({ sig: 5 })]) for (const before of [[], ['run'], ['mode'], ['touch'], ['markers'], ['kmeasure'], ['power']]) for (const id of all) {
+        const b = make(); act(b, ...before); const was = state(b);
+        if (P.KNOBS[id]) turn(b, id, 1); else act(b, id);
+        assert(b.run.msg || state(b) !== was, id + ' does nothing after ' + before);
+        for (const text of [note(b), shot(b).label]) assert(!foreign.test(text), id + ' answers with a name of the first panel: ' + text);
+        if (P.KNOBS[id]) { push(b, id); assert(!foreign.test(note(b)), id + ', pushed: ' + note(b)); }
+    }
+    // The tasks name only controls that the chosen panel has. Its Trig’d lamp stands for a mode, so no text may call it the sign of a trigger.
+    for (const job of [...B.TASKS, ...B.SIX]) for (const text of [job.text, job.why || '']) { const told = P.words({ face: 1 }, text); assert(!foreign.test(told) && !/Trig’d lamp|Ready lamp/.test(told), job.id + ' names a control of the first panel: ' + told); }
+    // What the guide of the second instrument says: 1-2-5 steps for time too, the ground terminal below Probe Comp, only channel 1 on after Default Setup, no waiting time.
+    {
+        const b = bench(); push(b, 'hscale'); assert.match(note(b), /steps of the real knob are 1, 2 and 5/); push(b, 'hscale'); assert.match(note(b), /^Fine is off\./);
+        push(b, 'vscale'); assert.doesNotMatch(note(b), /real knob/); act(b, 'power'); assert.doesNotMatch(note(b), /second/); act(b, 'power', 'gnd'); assert.match(note(b), /below Probe Comp/);
+        act(b, 'set-bwl-1'); assert.match(note(b), /on the real instrument to 40 MHz/);
+        act(b, 'default'); assert.match(note(b), /only channel 1 is on/); act(b, 'markers'); assert.doesNotMatch(note(b), /markers markers/);
+        const first = bench({ face: 0 }); push(first, 'hscale'); assert.match(note(first), /the usual 1, 2 and 4/); act(first, 'power'); assert.match(note(first), /ten seconds/);
+    }
+    // 4. Markers: a push chooses the line, a turn moves it, and both together keep their distance.
+    {
+        const b = bench(), at = () => [b.s.ca, b.s.cb, b.s.ha, b.s.hb].join();
+        turn(b, 'mx', 1); assert.match(note(b), /Press Markers/); act(b, 'markers'); assert.equal(b.s.cur, 3);
+        const [a, c] = [b.s.ca, b.s.cb]; turn(b, 'mx', 3); assert(b.s.ca > a && b.s.cb === c && at().endsWith('300,700'), 'the X knob moves the wrong line'); assert.match(note(b), /X1/);
+        push(b, 'mx'); turn(b, 'mx', -2); assert(b.s.cb < c); push(b, 'mx'); const gap = b.s.cb - b.s.ca; turn(b, 'mx', 99); assert.equal(b.s.cb - b.s.ca, gap); assert.equal(b.s.cb, 1000);
+        const x = [b.s.ca, b.s.cb].join(); turn(b, 'my', 2); assert(b.s.ha > 300 && [b.s.ca, b.s.cb].join() === x, 'the Y knob moves the wrong line');
+        for (const word of ['X1', 'X2', 'Y1', 'Y2', 'ΔX', 'ΔY']) assert(shot(b).svg.includes(word), 'the screen does not show ' + word);
+    }
+    // Single waits for a crossing in Auto mode too, and Force ends the wait. The user's guide says so on pages 32 and 161. The first panel takes a sweep.
+    for (const make of [() => bench(), () => lab()]) {
+        const b = make(), key = () => /class="([^"]*)" data-action="press7-single"/.exec(P.parts(b.s, b.run, b.live, []).column)[1]; turn(b, 'level', 20); assert.equal(b.s.tmode, 0);
+        act(b, 'single'); assert.equal(b.run.state, 'wait', 'Single does not wait in Auto mode'); assert(key().includes('amber7'), 'the Single key is not yellow'); assert.match(note(b), /waits for a crossing in Auto mode too/);
+        act(b, 'force'); assert.equal(b.run.state, 'stop', 'Force does nothing while Single waits'); assert(b.run.held && !b.run.held.good); assert.match(note(b), /Force took one sweep/); assert(!key().includes('amber7'));
+        act(b, 'single'); push(b, 'level'); assert.equal(b.run.state, 'stop'); assert(b.run.held.good, 'Single does not take the crossing');
+        act(b, 'run'); turn(b, 'level', 20); act(b, 'force'); assert.match(note(b), /Auto mode already/);
+        const first = make(); first.s.face = 0; turn(first, 'level', 20); act(first, 'single'); assert.equal(first.run.state, 'stop'); assert.match(note(first), /Auto mode took one sweep/);
+    }
+    // Lights. Each key of a channel that is on is lit, a small light beside it shows the selected one, and no knob has a colored ring. The arrow beside Entry is lit while the knob can be used.
+    {
+        const b = bench({ on: 5, sel: 0 }), column = () => P.parts(b.s, b.run, b.live, []).column, lit = () => [...column().matchAll(/class="key7 chan7 ([^"]*)" data-action="press7-ch(\d)"[^>]*>\d<\/button><i class="led7( on7)?"/g)].map(m => [m[2], /lit7 chosen7/.test(m[1]), Boolean(m[3])].join());
+        assert.deepEqual(lit(), ['1,true,true', '2,false,false', '3,true,false', '4,false,false'], 'the lights of the channel keys'); act(b, 'ch3'); assert.deepEqual(lit(), ['1,true,false', '2,false,false', '3,true,true', '4,false,false']);
+        act(b, 'markers', 'kmeasure'); const rings = [...column().matchAll(/<circle r="22" fill="#0a1119" stroke="([^"]+)"/g)].map(m => m[1]); assert.equal(rings.length, 8); assert(rings.every(c => c === '#4a5665'), 'a knob of the second panel has a colored ring: ' + rings);
+        const curl = () => /class="curl7( on7)?"/.exec(column()); assert(curl()[1], 'the arrow beside Entry is dark'); act(b, 'close'); assert(!curl()[1], 'the arrow beside Entry is always lit'); turn(b, 'entry', 1); assert.match(note(b), /curved arrow beside it is lit/);
+        act(b, 'power'); assert(!/ on7|lit7/.test(column()), 'a light is on in standby');
+        const first = { ...bench().s, face: 0 }; assert(/stroke="#ffda39"/.test(P.parts(first, b.run = P.fresh(), rc(), []).column), 'the first panel has lost its rings');
+        act(b, 'ksetup'); assert.match(note(b), /horizontal, acquisition and display settings\./);
+        const maker = P.parts(b.s, b.run, b.live, []).maker; for (const fact of [/only the Level knob/, /eight divisions from bottom to top/]) assert.match(maker, fact);
+    }
+    // 5. Slope and Mode with their lamps.
+    {
+        const b = bench(), lamps = () => [...P.parts(b.s, b.run, b.live, []).column.matchAll(/<span class="(on7)?">(Rising|Falling|Auto|Trig’d)/g)].filter(m => m[1]).map(m => m[2]).join();
+        assert.equal(lamps(), 'Rising,Auto'); act(b, 'slope'); assert.equal(lamps(), 'Falling,Auto'); act(b, 'mode'); assert.equal(lamps(), 'Falling,Trig’d'); assert.match(note(b), /Trig’d mode/); act(b, 'slope'); assert.equal(b.s.fall, 0);
+    }
+    // 6. The six jobs. On both panels each is open at its start and after a wrong step, and done after the steps in the table.
+    const same = f => [f, f], RIGHT = {
+        level: same(b => push(b, 'level')), volts: same(b => turn(b, 'vscale', 2)), time: same(b => turn(b, 'hscale', 5)),
+        rise: [b => { act(b, 'measure', 'src-0', 'pane-time', 'pick-rise', 'add'); turn(b, 'hscale', 13); }, b => { act(b, 'kmeasure', 'pick-rise', 'src-0', 'add'); turn(b, 'hscale', 13); }],
+        lines: [b => { act(b, 'cursors'); turn(b, 'a', -2); turn(b, 'b', 3); }, b => { act(b, 'markers'); turn(b, 'mx', -5); push(b, 'mx'); turn(b, 'mx', 5); }],
+        save: [b => act(b, 'save', 'stype-pic', 'savenow'), b => act(b, 'savescreen')]
+    }, WRONG = { level: b => turn(b, 'level', 2), volts: b => turn(b, 'vscale', -1), time: b => turn(b, 'hscale', 1), rise: b => { act(b, 'measure', 'pick-rise', 'add'); }, lines: b => act(b, 'cursors'), save: b => { b.run.menu = 'save'; act(b, 'stype-wave', 'savenow'); } };
+    assert.equal(B.SIX.length, 6);
+    for (const job of B.SIX) for (const face of [0, 1]) {
+        const start = () => bench({ ...job.start, face }), done = b => job.done(b.s, b.run, b.live, shot(b)), where = job.id + ' on panel ' + (face + 1);
+        assert(!done(start()), where + ' is done at its start'); assert(job.why && job.why.length > 30, where + ' ends without an explanation');
+        if (job.id === 'level') assert(shot(start()).svg.includes('data-level'), 'the job speaks of a triangle that is not on the screen');
+        const wrong = start(); WRONG[job.id](wrong); assert(!done(wrong), where + ' accepts a wrong step');
+        const right = start(); RIGHT[job.id][face](right); assert(done(right), where + ' does not notice the right steps: ' + note(right));
+        assert(job.way[face].length > 8 && (job.id !== 'rise' || job.way[face].includes('Rise Time')), 'the table does not name the entry Rise Time');
+    }
+}
+
+/** A link in another lesson can open a task. The lesson behind it has to offer this task. */
+function links(P) {
+    const folder = path.join(ROOT, 'lessons'), read = file => fs.readFileSync(path.join(folder, file), 'utf8'), from = new Set();
+    for (const dir of fs.readdirSync(folder)) for (const file of fs.statSync(path.join(folder, dir)).isDirectory() ? fs.readdirSync(path.join(folder, dir)) : []) for (const [tag, id] of read(dir + '/' + file).matchAll(/<a\b[^>]*data-scope-job="([^"]*)"[^>]*>/g)) {
+        const to = /href="#(module-\d+\/lesson-\d+)"/.exec(tag); assert(to, 'a link to a task leads nowhere: ' + tag);
+        const one = P.Bench.SIX.some(t => t.id === id); assert(one || P.Bench.TASKS.some(t => t.id === id), 'no task ' + id); assert(new RegExp(one ? 'six: ' : "tasks: \\[[^\\]]*'" + id + "'").test(read(to[1] + '.html')), to[1] + ' does not offer ' + id); from.add(dir + '/' + file);
+    }
+    assert(from.size >= 3, 'only ' + from.size + ' lessons lead to a task on the panel');
+}
+
+/** The panel in its lesson, without a browser: the button for the first scope, the line above the panel and the answer below it. */
+function onPage(P) {
+    const B = P.Bench, open = file => {
+        // This runs the line of the lesson that puts the panel there.
+        const call = /^\s*ScopeBench\.mount\(.*\);$/m.exec(fs.readFileSync(path.join(ROOT, 'lessons', file), 'utf8').replace(/\r\n/g, '\n')), parts = {}, at = P.made.length; assert(call, file + ' has no panel');
+        new Function('ScopeBench', 'document', call[0])(B, { getElementById: id => parts[id] = parts[id] || element() });
+        const host = parts['scope-bench']; return { host, next: P.made[at], line: () => host.querySelector('.job7').textContent, says: () => host.querySelector('.condition5').textContent, tap: (...ids) => { for (const action of ids) host.tap('button[data-action]', { action }); } };
+    };
+    // The button for the first scope stands before the tasks, only where the six jobs are.
+    const ten = open('module-10/lesson-01.html'), debug = open('module-24/lesson-11.html');
+    assert.match(ten.host.innerHTML, /^<div class="jobs7"[^>]*><button type="button" data-first7>First scope\? Start here<\/button><button[^>]*data-job7="edge"/, 'Lesson 10-1 has no button for the first scope before its tasks');
+    assert(debug.host.innerHTML.includes('data-job7="ring"') && !debug.host.innerHTML.includes('data-first7'), 'Lesson 24-11 offers six jobs that it does not have');
+    assert(!P.front(P.setup(0), P.fresh(), rc()).includes('data-first7'), 'the lab offers six jobs that it does not have');
+    // From this button through all jobs on both panels. The line above names the place of the control and at the end what happened. The answer below says it too, because on a phone the line above is out of view.
+    const many = (n, id) => Array(n).fill(id), STEPS = {
+        level: [['push7-level'], ['push7-level']], volts: [many(2, 'turn7-vscale-cw'), many(2, 'turn7-vscale-cw')], time: [many(5, 'turn7-hscale-cw'), many(5, 'turn7-hscale-cw')],
+        rise: [['press7-measure', 'press7-src-0', 'press7-pane-time', 'press7-pick-rise', 'press7-add', ...many(13, 'turn7-hscale-cw')], ['press7-kmeasure', 'press7-pick-rise', 'press7-src-0', 'press7-add', ...many(13, 'turn7-hscale-cw')]],
+        lines: [['press7-cursors', ...many(2, 'turn7-a-ccw'), ...many(3, 'turn7-b-cw')], ['press7-markers', ...many(5, 'turn7-mx-ccw'), 'push7-mx', ...many(5, 'turn7-mx-cw')]], save: [['press7-save', 'press7-stype-pic', 'press7-savenow'], ['press7-savescreen']]
+    };
+    ten.host.tap('[data-first7]');
+    for (const job of B.SIX) for (const face of [0, 1]) {
+        const what = job.id + ' on panel ' + (face + 1); if (job !== B.SIX[0] || face) ten.next.on.click[0]();
+        assert.equal(ten.line(), P.words({ face }, job.text) + ' Where: ' + job.way[face], 'the line above the panel does not say where the control is: ' + what);
+        assert.doesNotMatch(ten.says(), /Both Vertical knobs/, 'the line below the panel names other knobs: ' + what);
+        ten.tap(...STEPS[job.id][face]);
+        assert.equal(ten.line(), 'Done. ' + job.why, what + ' ends without its explanation'); assert(ten.says().startsWith('Task done. ' + P.words({ face }, job.why)), 'the answer below the panel does not explain ' + what + ': ' + ten.says());
+    }
+    assert.match(ten.says(), /All six jobs are done on both panels/);
+    // A link with the name of a job opens it where the six jobs are, and nowhere else.
+    const follow = scopeJob => { for (const f of P.heard) f({ target: { closest: () => ({ dataset: { scopeJob } }) } }); };
+    follow('level'); assert(open('module-10/lesson-01.html').line().startsWith(B.SIX[0].text), 'a link does not open the first job'); follow('level'); assert.equal(open('module-24/lesson-11.html').line(), '');
+    // On a phone, an open menu pushes the knobs of the next view down. Only Measure stays, because the Entry knob needs it.
+    const s = B.fresh(), run = P.fresh(), drive = P.drive(element(), { s: () => s, run: () => run, live: () => B.live(s) });
+    for (const [key, view, left] of [['badge1', 3, ''], ['badge1', 1, 'ch'], ['measure', 3, 'meas']]) { run.menu = ''; drive.control('press7', key); drive.control('view7', view); assert.equal(run.menu, left, 'the menu of ' + key + ' in view ' + view); }
+}
+
+/** The numbers and the advice in the text of the lessons. */
+function told(swap = t => t) {
+    const folder = path.join(ROOT, 'lessons'), plain = t => t.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/g, ' ').replace(/<[^>]+>/g, '').replace(/&nbsp;|\u00a0/g, ' ').replace(/\s+/g, ' ');
+    const read = file => swap(fs.readFileSync(path.join(folder, file), 'utf8').replace(/\r\n/g, '\n')), ten = plain(read('module-10/lesson-01.html')), debug = plain(read('module-24/lesson-11.html'));
+    // The rise times come from the panel, the rule from its formula. Signals and panel are checked above.
+    const P = load(), B = P.Bench, reading = over => { const s = B.fresh({ sig: B.KINDS.findIndex(k => k.id === 'square'), time: 1, ...over }), run = P.fresh(); P.acquire(s, run, B.live(s)); return P.measured('rise', 0, s, run, []); };
+    const full = reading({}), slow = reading({ bwl: 1 }), one = reading({ tip: 1, att: 1 }), rule = (t, hz) => Number(Math.sqrt(parseFloat(t) ** 2 - (Math.round(3500 / hz * 100) / 1000) ** 2).toPrecision(3));
+    assert(ten.includes('The edge that read ' + full + ' now reads ' + one + '.'), 'Lesson 10-1 names other rise times than the panel: ' + full + ', ' + one);
+    assert(ten.includes('From the reading of ' + full + ' it gives ' + rule(full, 100) + ' ns instead of 10 ns.') && ten.includes('it turns ' + slow + ' into ' + rule(slow, 20) + ' ns.'), 'the rule with the squares gives ' + rule(full, 100) + ' and ' + rule(slow, 20) + ' ns');
+    for (const text of [ten, debug]) assert(/2,000 samples/.test(text) && /[Aa]liasing/.test(text) && /not load the circuit/.test(text), 'a lesson does not say what the panel leaves out');
+    for (const fact of [/Scale knobs have small waves/, /words with Push are our help/, /trigger level on the left/]) assert.match(ten, fact);
+    // Resonance of a lead with the tip of a probe, in MHz. The tip is the series connection of trimmer and cable.
+    const ring = (nH, pF) => Math.round(1e3 / (2 * Math.PI * Math.sqrt(nH * pF * 1e-3)) ), tip = 115 * (115 / 9) / (115 + 115 / 9);
+    assert.equal(tip.toFixed(1), '11.5'); assert(debug.includes('the tip has about 11.5 pF, and 100 nH rings near ' + ring(100, tip) + ' MHz'), 'Lesson 24-11 does not say what the cable does: ' + ring(100, tip));
+    assert(Math.abs(ring(150, 10) - 130) < 1 && /150 nH and rings near 130 MHz with the 10 pF/.test(B.TASKS.find(t => t.id === 'ring').why), 'the answer about the ringing names another lead');
+    // A slower sweep lowers the sample rate. So no lesson may give it as the cure for an alias, and no lesson may call a frequency too high for a scope that passes it.
+    let rows = 0;
+    for (const dir of fs.readdirSync(folder)) for (const file of fs.statSync(path.join(folder, dir)).isDirectory() ? fs.readdirSync(path.join(folder, dir)) : []) {
+        const text = read(dir + '/' + file);
+        for (const [part] of text.matchAll(/<(tr|li|p)\b[^>]*>[\s\S]*?<\/\1>/g)) if (/alias/i.test(part)) { rows++; assert(!/\b(increase|raise|more|longer|slower)( the)? (time ?\/ ?div|time per division|time ?base|sweep)/i.test(part), dir + '/' + file + ' cures an alias with a slower sweep: ' + plain(part)); }
+        for (const [, scope, rest] of text.matchAll(/On a (\d+)&nbsp;MHz scope([\s\S]*?)<\/script>/g)) for (const [, f] of rest.replace(/' \+\s*'/g, '').matchAll(/(\d+)&nbsp;MHz[^.]{0,30}above the scope/g)) assert(Number(f) > Number(scope), dir + '/' + file + ' says that ' + f + ' MHz is above ' + scope + ' MHz');
+    }
+    assert(rows > 10, 'only ' + rows + ' passages about aliasing');
+}
+
 /** Every class of the panel belongs to it. styles.css once widened the channel keys, because both used the name c2. */
 function names(P) {
     const s = { ...P.setup(0), view: 0, kind: 0, rf: 0, math: 1, cur: 1, on: 15 }, run = P.fresh(), live = rc();
     P.acquire(s, run, live);
-    const page = P.front(s, run, live) + ['ch', 'h', 't', 'cur', 'file'].map(menu => P.parts(s, { ...run, menu }, live, []).menu).join('');
+    const page = [0, 1].map(face => P.front({ ...s, face }, run, live) + ['ch', 'h', 't', 'cur', 'file', 'meas', 'save'].map(menu => P.parts({ ...s, face }, { ...run, menu }, live, []).menu).join('')).join('');
     const used = new Set([...page.matchAll(/class="([^"]*)"/g)].flatMap(m => m[1].split(/\s+/)).filter(Boolean));
     assert(used.size > 40, 'the panel shows only ' + used.size + ' class names');
     const lessons = fs.readFileSync(path.join(ROOT, 'assets', 'styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     for (const name of used) assert(!new RegExp('\\.' + name + '(?![\\w-])').test(lessons), 'assets/styles.css has a rule for .' + name + ' too');
+}
+
+/** The same panel in the lessons: every task can be solved by hand, and the answer is in view on a phone. */
+async function inLessons(app, at) {
+    const press = id => async page => page.click('.scope7 [data-action="press7-' + id + '"]');
+    // On a phone, a control of the panel stands in its own view.
+    const spin = (knob, view, n) => async (page, phone) => {
+        if (phone) await page.click('.scope7 [data-action="view7-' + view + '"]');
+        for (let i = 0; i < Math.abs(n); i++) await page.click('.scope7 [data-action="turn7-' + knob + (n > 0 ? '-cw' : '-ccw') + '"]');
+    };
+    const hit = (id, view) => async (page, phone) => { if (phone) await page.click('.scope7 [data-action="view7-' + view + '"]'); await page.click('.scope7 [data-action="' + id + '"]'); };
+    const S = async (page, phone) => { if (phone) await page.click('.scope7 [data-action="view7-1"]'); };
+    const WAY = {
+        edge: [press('measure'), press('pane-time'), press('pick-rise'), press('add'), spin('hscale', 4, 12)],
+        average: [press('badge1'), press('set-cpl-1'), press('close'), hit('push7-level', 3), spin('vscale', 5, 4)],
+        burst: [press('badget'), press('set-hold-2')],
+        tenth: [press('badge1'), press('set-att-0')],
+        noise: [press('badge1'), press('set-bwl-1')],
+        ring: [spin('hscale', 4, 13), S, press('cursors'), hit('push7-a', 2), hit('push7-b', 2), async page => { for (const [id, n] of [['a', 'ArrowRight'], ['b', 'ArrowLeft']]) { const [from, to] = id === 'a' ? [300, 520] : [700, 648]; for (let i = 0; i < Math.abs(to - from) / 2; i++) await page.press('.scope7 [data-knob7="' + id + '"]', n); } }]
+    };
+    // What a reader cannot see on a phone when the trace stands at the top of the window. Each part has to be there, inside the window and not under something else.
+    const lost = (page, want) => page.evaluate(want => {
+        document.querySelector('.scope7 #trace5').scrollIntoView({ block: 'start' });
+        return want.filter(sel => { const el = document.querySelector('.scope7 ' + sel), r = el && el.getBoundingClientRect(); return !r || !r.width || !r.height || [r.top + 2, (r.top + r.bottom) / 2, r.bottom - 2].some(y => { const hit = document.elementFromPoint(r.left + r.width / 2, y); return !hit || !el.contains(hit); }); });
+    }, want);
+    // The reader turns the knob until the reading no longer says "under". So the trace, the number and the knob have to be in view together, step by step. When the job is done, the answer may take the place of the knob.
+    const readable = async page => {
+        const bad = [];
+        for (const [face, knobs, menu, steps] of [[0, 4, ['measure', 'src-0', 'pane-time', 'pick-rise', 'add'], 13], [1, 2, ['kmeasure', 'pick-rise', 'src-0', 'add'], 13]]) {
+            await page.click('[data-six7="rise' + face + '"]'); await page.click('.scope7 [data-action="view7-' + (face ? 5 : 1) + '"]');
+            for (const id of menu) await press(id)(page); await page.click('.scope7 [data-action="view7-' + knobs + '"]');
+            for (let i = 0; i <= steps; i++) {
+                if (i) await page.click('.scope7 [data-action="turn7-hscale-cw"]');
+                const solved = /^Task done\. /.test(await page.textContent('.says7')), gone = await lost(page, ['#trace5', '.meas7'].concat(solved ? [] : ['[data-turn="hscale"]']));
+                if (gone.length) bad.push('panel ' + (face + 1) + ', step ' + i + ': ' + gone.join(' and '));
+            }
+            assert.match(await page.textContent('.says7'), /^Task done\. /, 'the edge is not timed on panel ' + (face + 1));
+        }
+        return bad;
+    };
+    for (const [lesson, tasks] of [['module-10/lesson-01', ['edge', 'average', 'burst', 'tenth', 'noise']], ['module-24/lesson-11', ['ring', 'tenth', 'noise']]]) for (const [width, height] of [[1280, 900], [1043, 900], [390, 664]]) {
+        const page = await app.newPage({ viewport: { width, height } }), errors = [], phone = width < 700, where = lesson + ' at ' + width + ' px';
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(at + lesson); await page.waitForSelector('.scope-host #trace5 path');
+        assert.deepEqual(await page.$$eval('[data-job7]', all => all.map(b => b.dataset.job7)), tasks, 'the tasks of ' + where);
+        assert.equal(await page.locator('[data-first7]:visible').count(), lesson === 'module-10/lesson-01' ? 1 : 0, 'the button for the first scope in ' + where);
+        const size = () => page.$eval('.scope7', el => el.offsetHeight), tall = await size();
+        await page.waitForTimeout(400); assert.equal(await size(), tall, 'the panel keeps growing in ' + where);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, where + ' slides to the side');
+        // While the panel goes on below the window, the line with the answer stands at the lower edge and nothing shows below it.
+        const foot = () => page.evaluate(() => { document.querySelector('.scope7').scrollIntoView({ block: 'start' }); const r = document.querySelector('.says7').getBoundingClientRect(), free = innerHeight - r.bottom; return document.querySelector('.scope7').getBoundingClientRect().bottom > innerHeight ? free : 0; });
+        assert(Math.abs(await foot()) <= 1, 'the line with the answer stands ' + Math.round(await foot()) + ' px above the lower edge in ' + where);
+        if (phone) { const old = await page.addStyleTag({ content: '.scope-host .says7{bottom:0 !important}' }); assert(await foot() > 8, 'the check of the lower edge does not notice the old rule in ' + where); await old.evaluate(e => e.remove()); }
+        for (const id of tasks) {
+            await page.click('[data-job7="' + id + '"]');
+            assert(await page.isVisible('.job7') && !await page.$('[data-job7="' + id + '"].done7'), id + ' is done at its start in ' + where);
+            for (const step of WAY[id]) await step(page, phone);
+            if (phone && id === 'edge') assert(await page.isVisible('.scope7 .meas7'), 'the reading is hidden beside the knob in ' + where);
+            assert(await page.$('[data-job7="' + id + '"].done7'), id + ' is not noticed in ' + where + ': ' + await page.textContent('.says7'));
+            const line = await page.$eval('.says7', el => { const r = el.getBoundingClientRect(), top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { text: el.textContent, inView: r.top >= 0 && r.bottom <= innerHeight + 1, free: el === top || el.contains(top) }; });
+            assert.match(line.text, /^Task done\. /);
+            if (phone) assert(line.inView && line.free, 'the answer to ' + id + ' is out of sight in ' + where);
+        }
+        // The signal below the panel: a slider, a list and the switch on the probe change the screen.
+        const label = () => page.getAttribute('#trace5', 'aria-label') , path = () => page.getAttribute('#trace5 [data-ch="1"]', 'd');
+        for (const [k, v] of [['sig', '1'], ['hz', '1'], ['pp', '2'], ['off', '1'], ['tip', '1']]) {
+            const was = [await label(), await path()].join();
+            await page.$eval('[data-signal7="' + k + '"]', (el, to) => { el.value = to; el.dispatchEvent(new Event('input', { bubbles: true })); }, v);
+            assert.notEqual([await label(), await path()].join(), was, k + ' does not change the screen in ' + where);
+        }
+        // The same six jobs on both panels. The table starts the first one, the button below the panel leads on.
+        if (lesson === 'module-10/lesson-01') {
+            const steps = (...all) => async (p, small) => { for (const step of all) await step(p, small); };
+            const TWICE = {
+                level: [hit('push7-level', 3), hit('push7-level', 3)], volts: [spin('vscale', 5, 2), spin('vscale', 4, 2)], time: [spin('hscale', 4, 5), spin('hscale', 2, 5)],
+                rise: [steps(S, press('measure'), press('src-0'), press('pane-time'), press('pick-rise'), press('add'), spin('hscale', 4, 13)), steps(hit('press7-kmeasure', 5), press('pick-rise'), press('src-0'), press('add'), spin('hscale', 2, 13))],
+                lines: [steps(S, press('cursors'), spin('a', 2, -2), spin('b', 2, 3)), steps(hit('press7-markers', 5), spin('mx', 5, -5), hit('push7-mx', 5), spin('mx', 5, 5))],
+                save: [steps(hit('press7-save', 6), press('stype-pic'), press('savenow')), hit('press7-savescreen', 6)]
+            };
+            assert.equal(await page.textContent('.count7'), '0 of 12 done'); let count = 0;
+            for (const id of Object.keys(TWICE)) for (const face of [0, 1]) {
+                if (!count) await page.click('[data-six7="level0"]'); else await page.click('.next7');
+                const what = id + ' on panel ' + (face + 1) + ' in ' + where, button = '[data-six7="' + id + face + '"]';
+                assert.equal(await page.getAttribute('.scope7', 'data-face7'), String(face), what); assert.equal(await page.textContent(button), 'Try it', what + ' is done at its start');
+                const top = await page.$eval('.job7', el => el.getBoundingClientRect().top); assert(top >= 0 && top < 300, 'the task is out of view: ' + what + ', ' + top);
+                assert(await page.isHidden('.next7'), 'the way on is open too early: ' + what);
+                await TWICE[id][face](page, phone);
+                assert.equal(await page.textContent(button), 'Done. Again?', what + ' is not noticed: ' + await page.textContent('.says7')); assert.equal(await page.textContent('.count7'), ++count + ' of 12 done');
+                const line = await page.$eval('.says7', el => { const r = el.getBoundingClientRect(); return { text: el.textContent, inView: r.top >= 0 && r.bottom <= innerHeight + 1 }; });
+                assert.match(line.text, /^Task done\. /); assert(line.inView, 'the answer is out of sight: ' + what);
+            }
+            assert.match(await page.textContent('.says7'), /All six jobs are done on both panels/); assert(await page.isHidden('.next7'));
+            for (const [name, w, h] of await page.$$eval('.six7 button, .faces7 button', all => all.map(e => [e.textContent, e.getBoundingClientRect().width, e.getBoundingClientRect().height]))) assert(w >= 43.9 && h >= 43.9, name + ' is too small: ' + w + ' by ' + h);
+            const thin = await page.$$eval('.six7 :is(td,th)', all => all.filter(e => e.getClientRects().length).map(e => [e.textContent.slice(0, 24), Math.round(e.getBoundingClientRect().width), e.scrollWidth - e.clientWidth]).filter(([, w, over]) => w < 110 || over > 1));
+            assert.deepEqual(thin, [], 'columns of the table that are too narrow in ' + where);
+            const rows = await page.$$eval('.six7 tr', all => all.map(e => e.getBoundingClientRect().height)); assert(Math.max(...rows) < 600, 'a row of the table is ' + Math.max(...rows) + ' pixels high');
+        }
+        const small = await page.$$eval('.scope-host *', all => all.filter(e => !e.childElementCount && e.textContent.trim() && e.getClientRects().length && parseFloat(getComputedStyle(e).fontSize) < 9).map(e => e.textContent));
+        assert.deepEqual(small, [], 'letters below 9 pixels in ' + where);
+        if (phone) for (const [name, w, h] of await page.$$eval('.jobs7 button, .source7 select, .source7 input', all => all.map(e => [e.textContent.slice(0, 20) || e.dataset.signal7, e.getBoundingClientRect().width, e.getBoundingClientRect().height]))) assert(w >= 43.9 && h >= 43.9, name + ' is too small for a finger: ' + w + ' x ' + h);
+        assert.deepEqual(errors, [], where); await page.close();
+    }
+    // The reading beside the knob on a phone. The same check has to fail without the rule of the style sheet that shows it there.
+    const sheet = fs.readFileSync(path.join(ROOT, 'assets', 'study.css'), 'utf8').replace(/\r\n/g, '\n'), rule = /^\.scope-host[^\n]*\.results7:has\(\.meas7\)\{[^\n]*\n/m; assert(rule.test(sheet), 'the planted mistake does not fit: ' + rule);
+    for (const planted of [false, true]) {
+        const page = await app.newPage({ viewport: { width: 390, height: 664 } }); if (planted) await page.route('**/assets/study.css*', r => r.fulfill({ contentType: 'text/css', body: sheet.replace(rule, '') }));
+        await page.goto(at + 'module-10/lesson-01'); await page.waitForSelector('.scope-host #trace5 path'); const bad = await readable(page);
+        if (planted) assert(bad.length >= 2 && bad.every(b => b.includes('.meas7')), 'the checks do not notice a reading that is hidden on a phone: ' + bad); else assert.deepEqual(bad, [], 'out of view on a phone while the knob is turned');
+        await page.close();
+    }
+    // A link in another lesson opens the right task, with the panel in view.
+    for (const [lesson, id, target] of [['module-24/lesson-10', 'burst', 'module-10/lesson-01'], ['module-10/lesson-14', 'ring', 'module-24/lesson-11'], ['module-01/lesson-01', 'level', 'module-10/lesson-01']]) for (const [width, height] of [[1280, 900], [390, 664]]) {
+        const page = await app.newPage({ viewport: { width, height } }), what = id + ' from ' + lesson + ' at ' + width + ' px';
+        await page.goto(at + lesson); await page.waitForSelector('[data-scope-job="' + id + '"]', { state: 'attached' });
+        await page.$eval('[data-scope-job="' + id + '"]', a => { for (let d = a.closest('details'); d; d = d.parentElement.closest('details')) d.open = true; }); await page.click('[data-scope-job="' + id + '"]');
+        await page.waitForSelector('.scope-host #trace5 path'); await page.waitForTimeout(900); assert(page.url().endsWith(target), what + ' leads to ' + page.url());
+        if (id === 'level') assert.match(await page.textContent('.job7'), /^You see several pale waves/, what + ' does not start the job'); else assert.equal(await page.getAttribute('[data-job7="' + id + '"]', 'aria-pressed'), 'true', what + ' does not start the task');
+        const top = await page.$eval('.job7', el => el.getBoundingClientRect().top); assert(top >= 0 && top < 300, what + ': the task is out of view, ' + top);
+        await page.close();
+    }
+    console.log('PASS - the panel in the lessons: 8 tasks and the six jobs on both panels at three widths, solved with the controls.');
 }
 
 async function browser() {
@@ -287,6 +768,17 @@ async function browser() {
         ['autoset', 'default', 'left'], ['default', 'touch', 'left'], ['touch', 'save', 'left'],
         ['in1', 'in2', 'left'], ['in2', 'in3', 'left'], ['in3', 'in4', 'left'], ['in4', 'auxin', 'left'], ['auxin', 'comp', 'left'], ['comp', 'pg', 'left'], ['pg', 'afg', 'left'], ['afg', 'power', 'left'],
     ];
+    // The second panel, after the figure of the front panel in the user's guide of the HD3 Series.
+    const ORDER2 = [
+        ['.glass7', '.column7', 'left'], ['.glass7', '.strip7', 'above'], ['.column7', '.strip7', 'above'],
+        ['.k7-run', '.k7-hor', 'above'], ['.k7-hor', 'autoset', 'above'], ['autoset', '.k7-trig', 'above'], ['.k7-trig', 'wavegen', 'above'], ['wavegen', '.k7-mark', 'above'], ['.k7-mark', 'kmeasure', 'above'], ['kmeasure', '.k7-vert', 'above'],
+        ['run', 'single', 'left'], ['hscale', 'zoomk', 'left'], ['zoomk', 'hpos', 'left'], ['autoset', 'clear', 'left'], ['clear', 'default', 'left'],
+        ['slope', 'mode', 'left'], ['slope', 'entry', 'above'], ['mode', 'level', 'above'], ['entry', 'force', 'left'], ['force', 'level', 'left'],
+        ['wavegen', 'savescreen', 'left'], ['savescreen', 'touch', 'left'], ['my', 'markers', 'left'], ['markers', 'mx', 'left'], ['kmeasure', 'digital', 'left'], ['digital', 'decode', 'left'],
+        ['ch1', 'ch2', 'above'], ['ch2', 'ch3', 'above'], ['ch3', 'ch4', 'above'], ['ch1', 'vscale', 'left'], ['ch4', 'vpos', 'left'], ['vscale', 'vpos', 'above'],
+        ['power', 'in1', 'left'], ['in1', 'in2', 'left'], ['in2', 'comp', 'left'], ['comp', 'gnd', 'above'], ['comp', 'in3', 'left'], ['gnd', 'in3', 'left'], ['in3', 'in4', 'left'], ['in4', 'usb1', 'left'], ['usb1', 'usb2', 'left'],
+    ];
+    const VIEW2 = { 2: 'hscale', 3: 'level', 4: 'ch3', 5: 'mx', 6: 'savescreen', 7: 'usb2' };
     const VIEW_OF = { 2: 'run', 3: 'level', 4: 'hscale', 5: 'ch3', 6: 'autoset', 7: 'power' };
     let seen = 0;
     try {
@@ -344,6 +836,30 @@ async function browser() {
                 await page.locator('[data-action="view7-0"]').click(); await page.locator('[data-zone7="4"]').click();
                 assert.equal(await page.locator('[data-action="view7-4"]').getAttribute('aria-pressed'), 'true', 'the picture of the panel leads nowhere' + where);
             }
+            // The switch above the instrument brings the second panel. The settings and the traces stay.
+            const settings = async () => [await badge('badge1'), await badge('badge2'), await badge('badgeh'), await page.locator('#trace5 [data-ch="1"]').first().getAttribute('d')].join('|');
+            if (phone) await page.locator('[data-action="view7-1"]').click();
+            const first = (await settings()).split('|').slice(0, 3).join(); await page.locator('[data-action="face7-1"]').click(); assert.equal((await settings()).split('|').slice(0, 3).join(), first, 'the switch changes a setting' + where);
+            assert.equal(await page.locator('[data-action="face7-1"]').getAttribute('aria-pressed'), 'true'); await tidy('the second panel');
+            assert.doesNotMatch(await page.locator('[data-hint7]').innerText(), /VERTICAL/, 'the hint names a place of the first panel' + where);
+            if (!phone) assert(await page.locator('.scope7').evaluate(el => el.offsetHeight) <= 780, 'the second panel is too tall for the answer below it' + where);
+            if (!phone) for (const [one, two, how] of ORDER2) {
+                const a = await box(one), b = await box(two); assert(a && b, 'not found on the second panel: ' + one + ' or ' + two + where);
+                assert(how === 'left' ? a.r <= b.l + 1 : a.b <= b.t + 1, one + ' does not stand ' + how + ' of ' + two + ' on the second panel' + where);
+            }
+            if (phone) {
+                for (let v = 1; v <= 7; v++) {
+                    await page.locator('[data-action="view7-' + v + '"]').click(); await tidy('the second panel, view ' + v);
+                    for (const [n, id] of Object.entries(VIEW2)) assert.equal(Boolean(await box(id)), Number(n) === v, 'view ' + v + ' and ' + id + ' of the second panel' + where);
+                }
+                await page.locator('[data-action="view7-0"]').click(); await tidy('the map of the second panel'); await page.locator('[data-zone7="3"]').click();
+                assert.equal(await page.locator('[data-action="view7-3"]').getAttribute('aria-pressed'), 'true', 'the map of the second panel leads nowhere' + where);
+                await page.locator('[data-action="view7-1"]').click();
+            }
+            for (const id of ['kmeasure', 'markers']) { await page.locator('[data-part7="column"] [data-action="press7-' + id + '"]').evaluate(k => k.click()); await tidy('the second panel with ' + id); }
+            await page.locator('[data-part7="column"] [data-action="press7-markers"]').evaluate(k => k.click());
+            await page.locator('[data-action="face7-0"]').click(); assert.equal((await settings()).split('|').slice(0, 3).join(), first, 'the way back changes a setting' + where);
+            if (phone) await page.locator('[data-action="view7-4"]').click();
             // A knob turns with a click on its sides, with the keyboard and by dragging.
             const start = await badge('badgeh'); assert.equal(start.replace(/\s/g, ' '), '200 µs/div');
             const side = page.locator('[data-action="turn7-hscale-cw"]');
@@ -392,13 +908,20 @@ async function browser() {
         await page.goto(at); await page.waitForSelector('.scope7 #trace5 path');
         const text = async id => (await page.locator('[data-action="press7-' + id + '"] span').first().innerText()).replace(/\s/g, ' ');
         assert.deepEqual([await text('badge1'), await text('badge2'), await text('badgeh')], ['100 mV/div', '1 V/div', '1 ms/div'], 'older settings'); assert.deepEqual(errors, []);
-        console.log('PASS - the panel on the page: ' + seen + ' states at four widths, ' + ORDER.length + ' places as on the real panel, keyboard, dragging, menus, saved settings.');
+        await inLessons(app, at.replace(/#.*/, '#'));
+        console.log('PASS - the panel on the page: ' + seen + ' states at four widths, ' + (ORDER.length + ORDER2.length) + ' places as on the two real panels, keyboard, dragging, menus, saved settings.');
     } finally { await app.close(); server.close(); }
 }
 
 instrument(load());
 names(load());
-// Each planted mistake has to be found.
+signals(load());
+second(load());
+links(load());
+onPage(load());
+told();
+amount(load());
+// Each planted mistake has to be found. A name at the end is the only part that is tried, which saves time.
 const mistakes = [
     ["afg: 'This", "agf: 'This", 'a connector without an answer'],
     ["if (run.state === 'wait') { run.state = 'stop'; run.msg = 'Single / Seq took one sweep and stopped. Press Run / Stop to run again.'; }\n        } else if", '} else if', 'Single that never stops'],
@@ -423,12 +946,71 @@ const mistakes = [
     ["if (!run.touch && ON_SCREEN.test(id))", 'if (false)', 'Touch Off without effect'],
     ["s['v' + i], s['f' + i]", "s.v0, s.f0", 'one scale for all channels'],
     ["'chan7 tone' + i +", "'chan7 c' + i +", 'a class name that the lessons use too'],
+    ['s.cpl ? average : 0', '0', 'AC coupling that keeps the average'],
+    ['s.bwl ? LIMIT : FULL', 'FULL', 'a bandwidth limit without effect'],
+    ['(s.att ? .1 : 1)', '1', 'an attenuation setting without effect'],
+    ['tip ? [pole(SLOW)] : []', '[]', 'a 1X probe as fast as a 10X probe'],
+    ['Math.max(wide, live.holds[s.hold])', 'wide', 'Holdoff without effect'],
+    ["'under ' + ", "'' + ", 'a rise time that the sweep cannot show'],
+    ['Math.round(middle(live, s.tsrc) / live.step)', '0', 'a push of Level that forgets the offset'],
+    ['lone ? starts.slice(0, 1) : starts', 'starts', 'Single / Seq with several sweeps'],
+    ["['#ffda39', '#84dd87', '#7db7ff', '#ff8f8f']", "['#ffda39', '#7db7ff', '#84dd87', '#ff8f8f']", 'channel 2 in blue and channel 3 in green on the second panel'],
+    ["my: markerKnob('y'), mx: markerKnob('x')", "my: markerKnob('x'), mx: markerKnob('y')", 'swapped Markers knobs'],
+    ["+ key('decode', 'Protocol Decode')", '', 'a missing key on the second panel'],
+    ["[/Normal mode/g, 'Trig’d mode']", "[/Normal mode/g, 'Normal mode']", 'a mode with the name of the first panel'],
+    ["follows the Keysight HD3", "follows the Tektronix HD3", 'the wrong maker below the second panel'],
+    ['Math.max(-Math.min(...at), Math.min(1000 - Math.max(...at), n * 10))', 'n * 10', 'a pair of markers that leaves the screen'],
+    ["if (type !== 'pic') ", 'if (false) ', 'a saved trace that counts as a picture'],
+    ["'The scope triggers, but the waves overlap.'", "'The Trig’d lamp is lit, but the waves overlap.'", 'a task on the second panel with a lamp of the first'],
+    ["'between 1, 2 and 4. The steps of the real knob are 1, 2 and 5.'", "'between the usual 1, 2 and 4.'", 'steps that the second instrument does not have'],
+    ["s.cur % 2 === 1 && Boolean(steady(run))", "s.cur === 1 && Boolean(steady(run))", 'a task that refuses the markers of the second panel', signals],
+    ["if (s.face) return; // On", "// On", 'Single that does not wait on the second panel', second],
+    ["!s.tmode && !(s.face && run.state === 'wait')", "!s.tmode", 'Force that does nothing while Single waits', second],
+    ["the trigger level to ' + volts(levelOf(s, live)) + ', about", "the trigger level to 0 V, about", 'Autoset that names another level', signals],
+    ["-4, 4, .2, v", "-4, 4, .5, v", 'an offset at which a push of Level misses the wave', signals],
+    ["Boolean(steady(run)) && holds(s, now)", "Boolean(steady(run))", 'a burst that is solved without Holdoff', signals],
+    ["tall(s, run, now, shot) && s.att === s.tip", "tall(s, run, now, shot)", 'a task that accepts wrong numbers', signals],
+    ["timed(s, run, shot) && !s.tip && !s.bwl", "timed(s, run, shot)", 'an answer that does not fit the reading', signals],
+    ["rise: ['Rise Time', 'time']", "rise: ['Rising edge', 'time']", 'a measurement without its name', signals],
+    ["(s.face || s.sel === i) ? ' chosen7'", "s.sel === i ? ' chosen7'", 'a dark key of a channel that is on', second],
+    ["shown(s, i) && s.sel === i ? ' on7'", "shown(s, i) ? ' on7'", 'a light beside each channel that is on', second],
+    ["live, '', pushed), lit = run.power", "live, '#7cc0ff', pushed), lit = run.power", 'colored rings on the second panel', second],
+    ["on(run.menu === 'meas') ? ' on7'", "lit ? ' on7'", 'an arrow beside Entry that is always lit', second],
+    [" To save a picture instead, press File, then Save As.", "", 'a dead end after a trace was saved', signals],
+    ["if (DIVS * T * (pic.live.carrier || pic.live.f) * 68 > w * 4) return crowd(pic, angle, value, place);", "", 'a drawing without a limit', amount],
+    ["y[n] = place(value(pic, 2 * Math.PI * m * f, n));", "", 'a spike that gets lost between two samples', amount],
+    ["most = y.indexOf(Math.max(...y));", "most = least;", 'a band without a height', amount],
+    ["start: { level: 10 }", "start: { level: 15 }", 'a first job that speaks of a triangle off the screen', second],
+    ["done: s => !s.att && !s.tip,", "done: s => s.att === s.tip,", 'a wave far above the screen that counts as solved', signals],
+    ["P.sweep(s, now) > 5e-8 && ", "false && ", 'lines that cannot meet the peaks, without a word', signals],
+    [" why: 'The picture keeps the trace together with its scales, so you can still read it later.',", "", 'a job without its explanation', second],
+    ["return task.why + ' ' + (", "return '' + (", 'an explanation that a phone does not show', onPage],
+    ["(task.way ? ' Where: ' + task.way[s.face || 0] : '')", "''", 'a job that does not say where its control is', onPage],
+    ["' Where: ' + task.way[s.face || 0]", "' Where: ' + task.way[0]", 'a job on the second panel with the place of the first', onPage],
+    ["return live.shape ? 'Press a key or turn a knob.", "return false ? 'Press a key or turn a knob.", 'a line that names other knobs than the job', onPage],
+    ["(six ? '<button type=\"button\" data-first7>", "(false ? '<button type=\"button\" data-first7>", 'Lesson 10-1 without the button for the first scope', onPage],
+    ["(six ? '<button type=\"button\" data-first7>", "(true ? '<button type=\"button\" data-first7>", 'Lesson 24-11 with the button for the first scope', onPage],
+    ["begin(SIX[0], 0); return;", "begin(SIX[3], 0); return;", 'a button for the first scope that opens another job', onPage],
+    [" || six && SIX.find(t => t.id === wanted)", "", 'a link to the first job that opens nothing', onPage],
+    ["if (s.view > 1 && run.menu !== 'meas') run.menu = '';", "", 'a menu that covers the next view of a phone', onPage],
+    ["id: 'level', name: 'Set the trigger level'", "id: 'height', name: 'Set the trigger level'", 'a link to a job that does not exist', links],
+];
+// Mistakes in the text of the lessons.
+const slips = [
+    ['now reads 59.92 ns', 'now reads 58.28 ns', 'a rise time that the panel does not show'], ['into 12.3 ns', 'into 12.0 ns', 'a wrong result of the rule with the squares'], ['near 148 MHz', 'near 411 MHz', 'a resonance without the cable'],
+    ['It leaves out aliasing, and its probe', 'Its probe', 'a limit of the panel that the lesson does not name'], ['<td>Turn to less time per division, so', '<td>Aliasing: increase time/div, so', 'a slower sweep against aliasing'],
+    ["460&nbsp;MHz. The scope could ' +", "460&nbsp;MHz, above the scope’s bandwidth ' +", 'a frequency that is called too high for the scope']
 ];
 let caught = 0;
-for (const [from, to, what] of mistakes) {
+for (const [from, to, what, part] of mistakes) {
     let failed = false;
-    try { instrument(load(from, to)); names(load(from, to)); } catch (e) { if (/planted mistake does not fit/.test(e.message)) throw e; failed = true; }
+    try { for (const run of part ? [part] : [instrument, names, signals, second]) run(load(from, to)); } catch (e) { if (/planted mistake does not fit/.test(e.message)) throw e; failed = true; }
     assert(failed, 'the checks do not notice ' + what); caught++;
 }
-console.log('PASS - the digital oscilloscope: ' + Object.values(load().PANEL).flat().length + ' controls answer, trigger, Autoset, cursors, Math and Ref are right, and ' + caught + ' planted mistakes are found.');
+for (const [from, to, what] of slips) {
+    let seen = 0, failed = false;
+    try { told(t => { if (!t.includes(from)) return t; seen++; return t.replace(from, () => to); }); } catch { failed = true; }
+    assert(seen, 'the planted mistake does not fit: ' + from); assert(failed, 'the checks do not notice ' + what); caught++;
+}
+console.log('PASS - the digital oscilloscope: ' + Object.values(load().PANEL).flat().length + ' controls on the first panel and ' + Object.values(load().PANELS[1]).flat().length + ' on the second answer, trigger, Autoset, cursors, Math and Ref are right, and ' + caught + ' planted mistakes are found.');
 if (process.argv.includes('--browser')) browser().catch(e => { console.error('FAIL - ' + (e.stack || e)); process.exit(1); });

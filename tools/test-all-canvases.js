@@ -23,15 +23,17 @@ const vm = require('vm');
 const { applyControlDefaults, createLessonContext, extractScripts } = require('./validate-schematics');
 
 // The simulator on 05-01 writes these fields itself, so they are not in the page source.
-const builtByScript = { 'lessons/module-05/lesson-01.html': /^calc-(ic|vce|temp)$/ };
+// The oscilloscope of 10-1 comes from assets/scope-bench.js with its screen, trace5.
+const builtByScript = { 'lessons/module-05/lesson-01.html': /^calc-(ic|vce|temp)$/, 'lessons/module-10/lesson-01.html': /^trace5$/ };
 // A script can also write a numbered id, such as id="simlab-${i}-schematic". The words around the number have to be in the page.
 const numbered = html => [...html.matchAll(/id="([\w-]{4,})\$\{\w+\}([\w-]*)"/g)].map(([, before, after]) => new RegExp('^' + before + '\\d+' + after + '$'));
 
 // Never delete a name from fixtures/reviewed-canvases.json alone. Move it here and name the text that took its place.
-// Pictures that held nothing but text, and one that is an SVG drawing now. Each one names a sentence that must stay in the lesson.
+// Pictures that held nothing but text, one that is an SVG drawing now, and one that became an oscilloscope to operate. Each one names a sentence that must stay in the lesson.
 const turnedIntoText = {
     'lessons/module-17/lesson-18.html#testing-methodology-canvas': 'The histogram cannot show this, because it counts the codes and forgets their order.',
     'lessons/module-17/lesson-18.html#design-checklist-canvas': 'Test the codes where many bits change at once,',
+    'lessons/module-10/lesson-01.html#scope-canvas': 'This panel has the controls of a real bench oscilloscope in the same places.',
     'lessons/module-29/lesson-02.html#st-canvas': 'Each arrow starts at a signal layer and ends at the plane that carries its return current.'
 };
 const CANVASES = 240;
