@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 38 Modules, 579 Lessons, in teaching order, except module 33, which comes first.
+ * 38 Modules, 582 Lessons, in teaching order, except module 33, which comes first.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -1719,6 +1719,24 @@ const CURRICULUM = {
                     title: 'Audio Measurement and Test',
                     description: 'THD, noise floor, and frequency response',
                     topics: ['Key measurements', 'Test equipment', 'Measurement techniques', 'Standards']
+                },
+                {
+                    id: 15,
+                    title: 'Why does an 8 Ω speaker measure 6 Ω?',
+                    description: 'Push the cone of a woofer with a current, find its resonance and put it into a box',
+                    topics: ['Voice coil and force factor', 'Impedance and resonance', 'Closed box', 'Power, heat and hearing']
+                },
+                {
+                    id: 16,
+                    title: 'Why does a crossover for 8 Ω miss with a real speaker?',
+                    description: 'Share the music between two speakers with a coil and a capacitor, then repair the filter for a real woofer',
+                    topics: ['Passive crossover', 'Speaker as a load', 'Compensation network', 'Heat in the parts']
+                },
+                {
+                    id: 17,
+                    title: 'How does a distortion pedal make one note sound like many?',
+                    description: 'Clip a guitar signal with diodes, see the new harmonics and listen to them',
+                    topics: ['Soft and hard clipping', 'Odd and even harmonics', 'Tone control', 'Power chords']
                 }
             ]
         },
@@ -3966,6 +3984,7 @@ const Navigation = {
                 else if (open) group.classList.toggle('collapsed', !open.includes(group) && !group.querySelector('.lesson-link.active'));
             });
             if (!query) open = null;
+            document.getElementById('search-none').hidden = !query || groups.some(group => group.style.display !== 'none');
         });
     },
 
@@ -3978,9 +3997,20 @@ const Navigation = {
         );
         if (activeLink) {
             activeLink.classList.add('active');
-            // Expand parent module
-            activeLink.closest('.module-group').classList.remove('collapsed');
+            // Only the module of the open lesson stays open. A search keeps its own results open.
+            const home = activeLink.closest('.module-group'), searching = document.getElementById('search-input').value.trim();
+            document.querySelectorAll('#module-nav .module-group').forEach(group => { if (group === home || !searching) group.classList.toggle('collapsed', group !== home); });
+            this.showPlace();
         }
+    },
+
+    // Moves the list until the module of the open lesson is at its top and the lesson itself is in view.
+    showPlace() {
+        const list = document.getElementById('module-nav'), here = list && list.querySelector('.lesson-link.active');
+        if (!here) return;
+        const top = list.getBoundingClientRect().top, head = here.closest('.module-group').getBoundingClientRect().top - top;
+        const low = here.getBoundingClientRect().bottom - top - list.clientHeight;
+        list.scrollTop += low > head ? Math.min(here.getBoundingClientRect().top - top, low + list.clientHeight / 3) : head;
     }
 };
 

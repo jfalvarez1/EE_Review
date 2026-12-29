@@ -1187,7 +1187,7 @@ function pagePlants(get = read) {
         ['a frame that changes its height', '33-2', kit, "art().roomFor(frame, say, ", '(() => {})(frame, say, ', /the frame moves or changes its height/],
         ['a slider 30 px high', '33-4', css, 'height: 44px; margin: 0; padding: 19px 0;', 'height: 30px; margin: 0; padding: 12px 0;', /a target of \d+ by 30 px/],
         ['a sentence below the window', '33-7', css, '.lc { display: grid; gap: 6px 32px;', '.lc { display: grid; gap: 190px 32px;', /is outside the window/],
-        ['a choice that looks like the others', '33-8', css, '[aria-pressed="true"] { background: var(--accent);', '[aria-pressed="true"] {', /cannot be told from the others/],
+        ['a choice that looks like the others', '33-8', css, '.lc-row .ga-step-button[aria-pressed="true"] { background: var(--accent);', '.lc-row .ga-step-button[aria-pressed="true"] {', /cannot be told from the others/],
         ['letters that are too small', '33-2', 'assets/schematic-normalize.js', '(svg.dataset.figureStyle ? 13 : 12)/pixels', '9/pixels', /px high/],
         ['numbers without room, which are moved away', '33-7', kit, 'texts.push({ x: o.x, y: o.y,', 'texts.push({ x: 100, y: 100,', /px beside its place/],
         ['labels that lie on each other', '33-7', 'assets/schematic-normalize.js', 'const labels = [], boxes = [], moving = [];', "for (const e of svg.querySelectorAll('.cm-label text')) e.setAttribute('y', 100);\n        return;", / lies on /],

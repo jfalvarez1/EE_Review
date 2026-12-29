@@ -138,7 +138,7 @@ function nodesOf(cell) {
 
     // terminal-named forms: collector X, base Y, emitter Z / anode / cathode /
     // drain / gate / source / + input / - input / output / control
-    const term = /\b(?:collector|base|emitter|drain|gate|source|anode|cathode|output|input|control|clock|clk|reset|out|in)\b\s*:?\s*([A-Za-z0-9_+\-]{1,20})/gi;
+    const term = /\b(?:collector|base|emitter|drain|gate|source|anode|cathode|output|input|control|clock|clk|reset|out|in|iabc)\b\s*:?\s*([A-Za-z0-9_+\-]{1,20})/gi;
     let t;
     while ((t = term.exec(s))) {
         // "+ input vp" and "- input vm" both land here; so does "output vout".
@@ -157,6 +157,10 @@ function nodesOf(cell) {
     // Gates: "inputs A and B, output C".
     m = /\binputs\s+([^\s,]+)\s+and\s+([^\s,.]+)/i.exec(s);
     if (m) { matched = true; add(m[1]); add(m[2]); }
+
+    // A potentiometer: "pin 1 A, pin 2 B, wiper C". Without this rule its three nodes looked like loose ends.
+    m = /\bpin 1\s+([^\s,]+)\s*,\s*pin 2\s+([^\s,]+)\s*,\s*wiper\s+([^\s,.]+)/i.exec(s);
+    if (m) { [m[1], m[2], m[3]].forEach(n => add(n)); return out; }
 
     // pins a, b, c, ground
     m = /\bpins?\s+(.+)$/i.exec(s);

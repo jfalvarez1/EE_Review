@@ -5,6 +5,42 @@
         <p>A balanced line has two signal wires with the same impedance to ground. Hum reaches both wires alike, and the receiver removes it by subtracting one wire from the other. Most professional audio equipment uses balanced connections for microphones and line-level signals. The usual plugs are XLR, a round plug with three pins, and TRS, a jack plug with tip, ring and sleeve. AES3 digital audio uses them too. The two wires are never perfectly equal, so a little hum is left.</p>
         <details><summary>Recall first: what does “balanced” describe?</summary><p>Equal impedance from each of the two signal wires to ground. It does not mean equal and opposite signals. <a href="#module-16/lesson-11">Lesson 16-11</a> explains it.</p></details>
 
+        <section class="response-lab" data-clear-navigation aria-label="Put hum on both wires and watch the receiver subtract them">
+            <div class="lab-header"><span>Calculated · 1 V of music on each wire</span><button type="button" id="pair-reset">Reset</button></div>
+            <div class="response-pair">
+                <div class="lab-drawing" id="pair-wires"></div>
+                <div class="lab-drawing" id="pair-out"></div>
+            </div>
+            <p class="lab-result" aria-live="polite" id="pair-result">No hum reaches the wires. The receiver gives 2 V of music.</p>
+            <div class="controls lab-sliders">
+                <div><label for="pair-hum">Hum on the hot wire</label><output class="range-value" id="pair-hum-val" for="pair-hum">0 V</output>
+                    <input type="range" id="pair-hum" min="0" max="2" step="0.5" value="0"></div>
+                <div><label for="pair-same">Hum on the cold wire</label><output class="range-value" id="pair-same-val" for="pair-same">100% of it</output>
+                    <input type="range" id="pair-same" min="50" max="100" step="10" value="100"></div>
+            </div>
+            <p><label for="pair-still"><input type="checkbox" id="pair-still"> No music on the cold wire</label></p>
+            <p>The two signal wires are called hot and cold. Neither of them carries mains voltage. Put 2 V of hum on the hot wire. The cold wire gets the same hum. What does the receiver give? Now take the music off the cold wire. Does the hum come back? At the end, give the cold wire less hum.</p>
+            <details><summary>Check your answer</summary><p>As long as both wires carry the same hum, it disappears in the subtraction. It stays away even without music on the cold wire. Only the music gets half as large. If the cold wire carries less hum, the difference is left over.</p></details>
+        </section>
+        <script>
+            (function () {
+                const K = GridArt.INK, L = AudioLab, get = id => document.getElementById(id), volts = v => String(Number(v.toFixed(2)));
+                L.room('pair-result', 3, 2);
+                function draw() {
+                    const hum = Number(get('pair-hum').value), same = Number(get('pair-same').value) / 100, still = get('pair-still').checked, music = u => Math.sin(24 * Math.PI * u), slow = u => Math.sin(4 * Math.PI * u);
+                    const hot = u => music(u) + hum * slow(u), cold = u => (still ? 0 : -music(u)) + same * hum * slow(u), left = hum * (1 - same), marks = [-3, -2, -1, 0, 1, 2, 3], out = still ? 1 : 2;
+                    get('pair-wires').innerHTML = L.waves(`The voltages of the two wires, with ${volts(hum)} volts of hum on the hot one and ${volts(same * hum)} volts on the cold one`, 'voltage in V', marks, [{ name: 'hot wire', f: hot, color: K.warn }, { name: 'cold wire', f: cold, color: K.steel, dash: '4 3' }], { height: 112 });
+                    get('pair-out').innerHTML = L.waves(`Hot minus cold, with ${out} volts of music and ${volts(left)} volts of hum`, 'voltage in V', marks, [{ name: 'hot minus cold', f: u => hot(u) - cold(u), color: K.wire }, { name: 'hum that is left', f: u => left * slow(u), color: K.hot, dash: '6 4' }], { height: 112 });
+                    get('pair-hum-val').textContent = volts(hum) + ' V'; get('pair-hum').setAttribute('aria-valuetext', volts(hum) + ' volts');
+                    get('pair-same-val').textContent = Math.round(100 * same) + '% of it'; get('pair-same').setAttribute('aria-valuetext', Math.round(100 * same) + ' percent of the hum on the hot wire');
+                    get('pair-result').textContent = hum ? `The wires carry ${volts(hum)} V and ${volts(same * hum)} V of hum. The receiver gives ${out} V of music and ${volts(left)} V of hum.` : `No hum reaches the wires. The receiver gives ${out} V of music.`;
+                }
+                ['pair-hum', 'pair-same'].forEach(id => get(id).addEventListener('input', draw)); get('pair-still').addEventListener('change', draw);
+                get('pair-reset').addEventListener('click', () => { ['pair-hum', 'pair-same'].forEach(id => { get(id).value = get(id).defaultValue; }); get('pair-still').checked = false; draw(); });
+                draw();
+            })();
+        </script>
+
         <div class="kv">
             <div class="box">
                 <h4>Balanced Advantages</h4>
@@ -187,8 +223,45 @@
             <li><strong>Compare it with the signal.</strong> +4 dBu is 1.228 V. The hum lies 104.7 dB below it.</li>
             <li><strong>Now use an unbalanced output.</strong> It has 100 Ω in the hot wire and 0 Ω in the cold wire, so ΔRs = 100 Ω. The rejection falls to 20 log (50,000 / 100) = 54.0 dB. The mismatch alone now lets 200 µV through.</li>
         </ol>
+        <div id="hum-parts"></div>
+        <script>
+            (function () {
+                const A = GridArt, K = A.INK, wide = 24, bar = (at, y, micro, fill, mark) => A.rect(112 + wide * at, y, wide * micro, 18, { fill, r: 0, mark }), row = (y, name, micro) => A.text(4, y + 14, name, { size: 12.5, anchor: 'start' }) + A.text(120 + wide * micro, y + 14, micro.toFixed(1) + ' µV', { size: 12.5, anchor: 'start' });
+                A.panels('hum-parts', [{ title: 'Two errors add up', text: 'The output resistors and the chip both let some hum through. For the unbalanced output of step 8, the lowest bar would be about 28 times as long.',
+                    svg: A.svg(340, 112, 'The hum behind the receiver. The output resistors let 4.0 microvolts through and the chip 3.2 microvolts, together 7.2 microvolts',
+                        row(8, 'the resistors', 4), bar(0, 8, 4, K.warn, 'hum-0'), row(42, 'the chip', 3.2), bar(0, 42, 3.2, K.steel, 'hum-1'), row(76, 'together', 7.2), bar(0, 76, 4, K.warn, 'both-0'), bar(4, 76, 3.2, K.steel, 'both-1')) }], { min: 290 });
+            })();
+        </script>
         <p>With 1% output resistors and a typical INA134 this link rejects ground hum by 82.9 dB. The data sheet guarantees only 74 dB for the chip. With such a chip the link rejects 72.4 dB, and 24 µV of hum are left. Enter 74 as the receiver’s own CMRR to see it. A 100 Ω, 1% resistor in the cold wire of step 8 would raise the rejection from about 54 dB to 82.9 dB.</p>
         <p>The data sheet of the INA134 confirms the formula. It says that a mismatch of 10 Ω lowers the CMRR to about 74 dB, and 20 log (50,000 / 10) = 74.0 dB.</p>
+        <section class="response-lab" data-clear-navigation aria-label="Change the difference between the output resistors and read the hum rejection">
+            <div class="lab-header"><span>Calculated · 100 mV of hum, chip with 90 dB</span><button type="button" id="match-reset">Reset</button></div>
+            <div class="lab-drawing" id="match-view"></div>
+            <p class="lab-result" aria-live="polite" id="match-result">With 2 Ω of difference, the link rejects 82.9 dB. That leaves 7.2 µV of hum.</p>
+            <div class="controls lab-sliders">
+                <div><label for="match-ohms">Difference between the output resistors</label><output class="range-value" id="match-ohms-val" for="match-ohms">2 Ω</output>
+                    <input type="range" id="match-ohms" min="0" max="8" step="1" value="3"></div>
+            </div>
+            <p>More rejection leaves less hum. Make the difference smaller and smaller. Where do better resistors stop helping?</p>
+            <details><summary>Check your answer</summary><p>Below about 1 Ω. There the curve bends toward 90 dB, the limit of the chip itself. From then on, only a better chip helps.</p></details>
+        </section>
+        <script>
+            (function () {
+                const K = GridArt.INK, L = AudioLab, get = id => document.getElementById(id), OHMS = [0.2, 0.5, 1, 2, 5, 10, 20, 50, 100], ZCM = 50000, CHIP = 90, VCM = 0.1;
+                const part = ohms => ohms / ZCM + Math.pow(10, -CHIP / 20), dB = v => -20 * Math.log10(v);
+                L.room('match-result', 2, 2);
+                function draw() {
+                    const ohms = OHMS[Number(get('match-ohms').value)], left = VCM * part(ohms) * 1e6, said = left < 10 ? left.toFixed(1) : String(Math.round(left));
+                    get('match-view').innerHTML = L.sweep(`The hum rejection for differences from 0.2 to 100 ohms. At ${ohms} ohms it is ${dB(part(ohms)).toFixed(1)} decibels`, 'rejection in dB', [40, 60, 80, 100, 120], [{ name: 'the resistors alone', f: x => dB(x / ZCM), color: K.warn, dash: '6 4' }, { name: 'the whole link', f: x => dB(part(x)), color: K.wire }, { name: 'the chip alone', f: () => CHIP, color: K.steel, dash: '2 4', level: true }],
+                        { at: ohms, low: 0.2, high: 100, names: [[0.2, '0.2'], [1, '1'], [10, '10'], [100, '100']], xName: 'difference in Ω', height: 140 });
+                    get('match-ohms-val').textContent = ohms + ' Ω'; get('match-ohms').setAttribute('aria-valuetext', ohms + ' ohms');
+                    get('match-result').textContent = `With ${ohms} Ω of difference, the link rejects ${dB(part(ohms)).toFixed(1)} dB. That leaves ${said} µV of hum.`;
+                }
+                get('match-ohms').addEventListener('input', draw);
+                get('match-reset').addEventListener('click', () => { get('match-ohms').value = get('match-ohms').defaultValue; draw(); });
+                draw();
+            })();
+        </script>
     </div>
 
     <div class="card">
@@ -220,6 +293,18 @@
         <div id="bl-results" class="results"></div>
 
         <h4>Connector Standards</h4>
+        <div id="trs-view"></div>
+        <script>
+            (function () {
+                const A = GridArt, K = A.INK, name = (x, part, wire, color) => A.line(x, 76, x, 98, { color, width: 1.4 }) + A.text(x, 114, part, { size: 13, color, bold: true }) + A.text(x, 131, wire, { size: 12.5, color: K.soft });
+                A.panels('trs-view', [{ title: 'A TRS plug', text: 'TRS stands for tip, ring and sleeve. Two rings of plastic keep the three contacts apart. A TS plug has no ring contact. It has only two contacts, so it cannot carry a balanced line.',
+                    svg: A.svg(340, 142, 'A jack plug from the side. From the cable to its end it has a long sleeve, a narrow ring and a round tip, separated by two plastic rings',
+                        A.line(2, 60, 24, 60, { color: K.steel, width: 7 }), A.rect(24, 36, 84, 48, { color: K.steel, r: 6 }),
+                        A.rect(108, 46, 80, 28, { fill: K.ok, r: 0 }), A.rect(188, 48, 7, 24, { color: K.steel, r: 0, width: 1.2 }), A.rect(195, 46, 30, 28, { fill: K.steel, r: 0 }), A.rect(225, 48, 7, 24, { color: K.steel, r: 0, width: 1.2 }),
+                        A.path('M232 46 H262 L272 53 Q282 42 298 46 Q318 52 320 60 Q318 68 298 74 Q282 78 272 67 L262 74 H232 Z', { fill: K.warn, color: K.warn, width: 1 }),
+                        name(148, 'sleeve', 'ground', K.ok), name(210, 'ring', 'cold (−)', K.steel), name(278, 'tip', 'hot (+)', K.warn)) }], { min: 290 });
+            })();
+        </script>
         <table class="data-table">
             <tr>
                 <th>Connector</th>
@@ -257,6 +342,38 @@
                 <td>Digital audio</td>
             </tr>
         </table>
+    </div>
+
+    <!-- toy: 16-12 -->
+    <div class="card">
+        <h3>Build it in Circuit Toy</h3>
+        <p>Build this circuit in <a href="https://github.com/jfalvarez1/circuit_toy" target="_blank" rel="noopener">Circuit Toy</a> from the table below. Points with the same node name are connected.</p>
+        <details><summary>First time in Circuit Toy?</summary><p>The program runs on Windows. Press <strong>Ctrl+K</strong> and type the name of a part to place it. The sine source is called AC Voltage. Press <strong>N</strong>, click a pin and type its node name from the table. Pins with the same name are connected. For ground, press <strong>G</strong> to place the symbol and <strong>W</strong> to wire it to the pin. Click a part to change its value under <strong>Properties</strong>.</p></details>
+
+        <p><strong>Balanced input with unequal wires</strong></p>
+
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Part</th><th>What</th><th>Value</th><th>Connect</th></tr></thead>
+                <tbody>
+                    <tr><td class="mono">VCM</td><td>Voltage source</td><td>sine 141.4&nbsp;mV amplitude at 60&nbsp;Hz</td><td>from <span class="mono">hum</span> to ground</td></tr>
+                    <tr><td class="mono">RS1</td><td>Resistor</td><td>100&nbsp;&Omega;</td><td>between <span class="mono">hum</span> and <span class="mono">hot</span></td></tr>
+                    <tr><td class="mono">RS2</td><td>Resistor</td><td>102&nbsp;&Omega;</td><td>between <span class="mono">hum</span> and <span class="mono">cold</span></td></tr>
+                    <tr><td class="mono">R1</td><td>Resistor</td><td>25&nbsp;k&Omega;</td><td>between <span class="mono">cold</span> and <span class="mono">m</span></td></tr>
+                    <tr><td class="mono">R2</td><td>Resistor</td><td>25&nbsp;k&Omega;</td><td>between <span class="mono">m</span> and <span class="mono">out</span></td></tr>
+                    <tr><td class="mono">R3</td><td>Resistor</td><td>25&nbsp;k&Omega;</td><td>between <span class="mono">hot</span> and <span class="mono">p</span></td></tr>
+                    <tr><td class="mono">R4</td><td>Resistor</td><td>25&nbsp;k&Omega;</td><td>between <span class="mono">p</span> and ground</td></tr>
+                    <tr><td class="mono">U1</td><td>Op-amp</td><td><span class="mono">Op-Amp</span></td><td>+ input <span class="mono">p</span>, &minus; input <span class="mono">m</span>, output <span class="mono">out</span></td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <ol>
+            <li>The source VCM is the hum on both wires, 100&nbsp;mV RMS. Put a probe on <span class="mono">out</span>. Click <strong>Analysis</strong> on the scope, then <strong>Bode</strong>. The output is a flat line at &minus;88.0&nbsp;dB. So the hum there is about 25,000 times smaller than on the wires, 4.0&nbsp;&micro;V RMS.</li>
+            <li>Change RS2 to 200&nbsp;&Omega;. The output rises to &minus;54.1&nbsp;dB, because the two wires now differ by 100&nbsp;&Omega;.</li>
+            <li>Change RS2 to 100&nbsp;&Omega;. The hum is gone.</li>
+        </ol>
+        <p>The four resistors of 25&nbsp;k&Omega; are exactly equal here. In a real chip they are not, so some hum gets through even with equal wires.</p>
     </div>
 
     <div class="card">

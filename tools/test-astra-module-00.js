@@ -496,6 +496,7 @@ const topicModules = JSON.parse(source.match(/const topicModules=(\[[\s\S]*?\n\]
 const topicGroups = vm.runInNewContext('(' + source.match(/function topicGroups\(i\)\{[\s\S]*?\n\}/)[0] + ')', {
     topicModules, studySteps: steps, subjectInfo: subjects, outline5: catalogue.modules.map(m => [m.id, m.title, m.lessons.map(l => [l.id, l.title])])});
 const topicLessons = subjects.map((_, i) => [...topicGroups(i)].flatMap(group => [...group[2]]));
+const audioTopic = JSON.parse(source.match(/const library=(\[[\s\S]*?\]\]\]);/)[1]).flat().findIndex(row => row[0].startsWith('Audio'));
 {
     assert.equal(topicModules.length, subjects.length, 'Each topic needs an entry in topicModules');
     const everyLesson = [...catalogue.modules].flatMap(m => m.lessons.map(l => m.id + '.' + l.id));
@@ -517,6 +518,11 @@ const topicLessons = subjects.map((_, i) => [...topicGroups(i)].flatMap(group =>
     goals.forEach((goal, i) => assert(!goal || i === 4 || buttons.includes(subjects[i][4]), 'The closing task of topic ' + (i + 1) + ' has a button without a name'));
     const homes = topicModules.flatMap(entry => [...entry[0]]);
     assert.deepEqual(homes.slice().sort((a, b) => a - b), [...catalogue.modules].map(m => m.id).sort((a, b) => a - b), 'Each module needs exactly one home topic');
+    // The audio lessons have a topic of their own. It answers the words that people type for it, and each entry with other words exists.
+    assert.deepEqual(topicModules[audioTopic]?.[0], [16, 28], 'The modules on audio need the topic Audio');
+    const otherWords = JSON.parse(source.match(/const otherWords=(\{.*?\});/)[1]);
+    for (const word of ['music', 'guitar', 'synthesizer']) assert(otherWords['field-' + audioTopic]?.split(' ').includes(word), 'The topic Audio does not answer the word ' + word);
+    for (const key of Object.keys(otherWords)) assert(key.startsWith('field-') ? subjects[+key.slice(6)] : everyLesson.includes(key.replace('pick-', '')), 'otherWords names ' + key + ', which the search does not list');
 }
 const careerLists = vm.runInNewContext('(' + source.match(/const pathLessons=(\{[\s\S]*?\n\});/)[1] + ')');
 const careerCases = JSON.parse(source.match(/const careerCases=(\{[\s\S]*?\n\});/)[1]);
@@ -1169,6 +1175,31 @@ async function checkHome(live) {
                 assert(few >= 20 && all >= few, 'The search finds ' + few + ' results for ' + one + ' and ' + all + ' for ' + many);
                 assert.match(first, /^(field|pick)-/, 'The search for ' + one + ' starts with ' + first);
             }
+            // The search forgives. Other words lead to the topic Audio. A close spelling and a word too many are mended, and the page says so.
+            const asked = async words => {
+                await open('#study/search'); await p.locator('.efind input').fill(words); await p.waitForTimeout(60);
+                const rows = p.locator('#eed-results > button');
+                return [await rows.count() ? await rows.first().getAttribute('data-action') : '', await p.locator('#eed-results').innerText()];
+            };
+            for (const word of ['audio', 'synthesizer', 'guitar', 'music', 'speaker']) assert.equal((await asked(word))[0], 'field-' + audioTopic, 'The search for ' + word + ' does not start with the topic Audio');
+            for (const [typed, meant, first] of [['ocilloscope', 'oscilloscope', 'scope'], ['amplifer', 'amplifier'], ['voltage divider calculator', 'voltage divider', 'field-1']]) {
+                const [top, said] = await asked(typed);
+                assert(said.includes('These results are for “' + meant + '”.'), 'The search for ' + typed + ' does not say that it shows ' + meant);
+                if (first) assert.equal(top, first, 'The search for ' + typed + ' starts with ' + top);
+            }
+            const [nothing, said] = await asked('qwzxj');
+            assert(!nothing && said.includes('Nothing found for “qwzxj”') && await p.locator('#eed-results [data-action="learn"]').isVisible(), 'A search without a result shows no way on');
+            // The number of results stands above them, and the button to the next ones below.
+            await asked('audio');
+            assert.deepEqual(await p.locator('#eed-results').evaluate(e => [e.firstElementChild.querySelectorAll('button').length, e.lastElementChild.innerText.trim()]), [0, 'Next results'], 'Next results does not stand below the results');
+            // Back from a result returns to the same words. Closing the search then opens the page below it, never a lesson that the reader did not open.
+            await open('#study/learn'); await p.locator('.esearch').click(); await p.locator('.efind input').fill('audio');
+            await p.locator('#eed-results [data-action="pick-16.1"]').click(); await at('#module-16/lesson-1');
+            await p.goBack(); await at('#study/search'); await p.waitForTimeout(300);
+            assert.equal(await p.locator('.efind input').inputValue(), 'audio', 'Back from a result forgets the words of the search');
+            assert.equal(await p.locator('#eed-results > button').first().getAttribute('data-action'), 'field-' + audioTopic);
+            await p.keyboard.press('Escape'); await p.waitForTimeout(500);
+            assert.equal(new URL(p.url()).hash, '#study/learn', 'Closing the search after Back opens another page than the one below it');
             // Back returns to the same place, with the same case open.
             await open('#study/interviews/protection');
             const fifth = p.locator('.case26').nth(4);
@@ -1209,6 +1240,15 @@ async function checkHome(live) {
             assert.equal(await arrow(), '#module-33/lesson-1');
             await p.evaluate(() => { location.hash = '#path'; }); await p.locator('.path-hero a[href="#module-1/lesson-1"]').waitFor();
             assert.equal(await arrow(), null, 'the learning path shows the arrow of the last lesson');
+            // The side list shows where the reader is: only the module of the open lesson is open, and the lesson is in view. On a phone the list is a drawer.
+            for (const key of ['16.1', '27.20', '38.1', '1.3']) {
+                await lesson('module-' + key.replace('.', '/lesson-'));
+                if (width < 981) await p.locator('.phoneLessons5').click();
+                await p.waitForTimeout(400);
+                assert.deepEqual(await p.evaluate(() => { const list = document.getElementById('module-nav'), box = list.getBoundingClientRect(), r = list.querySelector('.lesson-link.active').getBoundingClientRect(); return [[...list.querySelectorAll('.module-group:not(.collapsed)')].map(g => g.dataset.module).join(), r.top >= box.top && r.bottom <= Math.min(box.bottom, innerHeight)]; }),
+                    [key.split('.')[0], true], 'The side list does not show where Lesson ' + key + ' is');
+                if (width < 981) await p.keyboard.press('Escape');
+            }
             // The menu search. Titles hold 48 V with an unbreakable space, and a match in a closed module must come into sight.
             const found = typed => p.evaluate(v => {
                 const box = document.getElementById('search-input'), shown = e => getComputedStyle(e).display !== 'none'; box.value = v; box.dispatchEvent(new Event('input'));
@@ -1219,7 +1259,9 @@ async function checkHome(live) {
                 const wanted = await p.evaluate(w => CURRICULUM.modules.flatMap(m => m.lessons.filter(l => l.title.toLowerCase().includes(w.toLowerCase())).map(l => m.id + '-' + l.id)), words);
                 assert(wanted.length, 'no title has ' + words); assert.deepEqual(await found('  ' + words), wanted, 'the search for ' + words);
             }
-            assert.deepEqual(await found('no such words'), []); assert.deepEqual(await found(''), inSight, 'the menu is not as it was before the search');
+            const told = () => p.evaluate(() => !document.getElementById('search-none').hidden);
+            assert.deepEqual(await found('no such words'), []); assert(await told(), 'a menu search without a result says nothing');
+            assert.deepEqual(await found(''), inSight, 'the menu is not as it was before the search'); assert(!await told(), 'the menu still says that nothing was found');
             // A number that a script writes later joins the unit that waits behind its tag.
             assert.equal(await p.evaluate(async () => { const box = document.createElement('p'); box.innerHTML = '<span></span> Ω'; document.body.append(box); await new Promise(r => setTimeout(r, 30)); box.firstChild.textContent = '50'; await new Promise(r => setTimeout(r, 30)); const says = box.textContent; box.remove(); return says; }), '50\u00a0Ω');
             assert.deepEqual(errors, []);

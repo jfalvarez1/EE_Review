@@ -43,7 +43,7 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), path = re
 const ROOT = path.resolve(__dirname, '..'), record = require('./fixtures/operable.json');
 process.chdir(ROOT);   // the simulated page loads the libraries from here
 
-const LISTED = { still: 44, unseen: 54, walls: 30, exempt: 13 }, WORDS = 1000;
+const LISTED = { still: 41, unseen: 54, walls: 30, exempt: 13 }, WORDS = 1000;
 const REASONS = ['interview page', 'problem set', 'selection guide', 'placement quiz'];
 const QUIZ = '.checkpoint, .exercise, .exercise-slot, .design-brief, .fault-find, .sim-check, .checklist, #sim-labs-container, [id^="exercise"], .ga-part-quiz';
 
