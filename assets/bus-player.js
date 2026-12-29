@@ -1861,7 +1861,11 @@ Object.assign(BusModels, { i3c, spmi, NUMBERS });
             Object.keys(fields).forEach(k => { fields[k](shown[k], inputs); groups[k].hidden = idle.includes(k); });
             settings.hidden = Object.keys(fields).every(k => idle.includes(k));
             result.textContent = tl.result.text;
-            chips = tl.fields.map((f, k) => button('bp-chip', f.label, () => { stop(); go(tl.steps.findIndex(s => s.field === k)); }));
+            chips = tl.fields.map((f, k) => button('bp-chip', f.label, () => {
+                stop(); go(tl.steps.findIndex(s => s.field === k));
+                // On a phone the explanation can lie below the screen.
+                if (typeof Router !== 'undefined') Router.showAnswer(say, say);
+            }));
             chips.forEach((c, k) => { if (!tl.steps.some(s => s.field === k)) c.disabled = true; });
             strip.innerHTML = ''; if (strip.replaceChildren) strip.replaceChildren(); add(strip, make('span', 'bp-label', 'Jump to'), ...chips);
             scrub.setAttribute('max', String(tl.steps.length - 1));

@@ -4776,7 +4776,7 @@ const Router = {
             });
             for (const [box, on] of wide) box.toggleAttribute('data-wide', on);
             for (const [box, old, full, fit] of formulas) {
-                box.toggleAttribute('data-wide', full * fit > box.clientWidth + 1);
+                box.toggleAttribute('data-wide', Math.round(full * fit) > box.clientWidth + 1);
                 if (fit === old || (fit > old && fit - old < 0.02)) continue;
                 if (!box.dataset.size) box.dataset.size = box.style.fontSize || '100%';
                 box.dataset.fit = fit;

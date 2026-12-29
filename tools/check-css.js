@@ -301,7 +301,8 @@ const lost = [
     [/td\[data-long\]\s*\{[^}]*min-width:\s*1[89]\d|td\[data-long\]\s*\{[^}]*min-width:\s*2\d\d/.test(bare) && /toggleAttribute\('data-long'/.test(router), 'a cell with a sentence has no width of its own'],
     // Inside :is() the strongest selector counts for all of them, so the text for a table must not name formulas.
     [[...bare.matchAll(/([^{}]+)\{([^}]*)\}/g)].every(([, who, what]) => !/Scroll this table/.test(what) || !/mjx-container/.test(who)) && /mjx-container\[data-wide\]::before\s*\{[^}]*Scroll sideways to see all of it/.test(bare), 'a wide formula is called a table'],
-    [/className = 'math-end'/.test(holds) && /matches\('mjx-container'\)[^\n]*forEach\(hold\)/.test(holds), 'nothing holds the period behind a formula']
+    [/className = 'math-end'/.test(holds) && /matches\('mjx-container'\)[^\n]*forEach\(hold\)/.test(holds), 'nothing holds the period behind a formula'],
+    [/mjx-container mjx-assistive-mml\s*\{[^}]*width:\s*1px !important/.test(bare), 'the hidden copy of a formula takes up room and makes the lesson slide']
 ].filter(([fine]) => !fine).map(([, what]) => what);
 if (!lost.length) ok.push('formulas and long table cells keep their place on a phone');
 else findings.push({ id: 'PHONE LAYOUT', detail: lost.join(' | ') });
@@ -342,6 +343,20 @@ const DROPPED = ['.a{grid-template:"a b" auto / repeat(2, 1fr)}', ".a { display:
 const unsure = DROPPED.filter(x => !unread(x).length).concat(READ.filter(x => unread(x).length)), dropped = [SHEET, ...OTHERS].flatMap(unread);
 if (!dropped.length && !unsure.length) ok.push('no grid rule that a browser drops');
 else findings.push({ id: 'RULE THE BROWSER DROPS', detail: unsure.length ? 'The search is wrong about: ' + unsure.join(' | ') : dropped.join(' | ') });
+
+// ---------------------------------------------------------------------------
+// A displayed formula hides what sticks out of its box, and letters stick out
+// by a pixel or two. Without room above and below, more than half of the
+// formulas of the course lost the edge of a letter.
+// ---------------------------------------------------------------------------
+function cramped(css) {
+    const rooms = rulesOf(css).filter(([names]) => names.split(',').some(s => s.trim() === 'mjx-container[display="true"]')).flatMap(([, body]) => [...body.matchAll(/(?:^|;)\s*padding(?:-block|-top|-bottom)?\s*:\s*([^;!]+)/g)].map(m => parseFloat(m[1])));
+    return !rooms.length || rooms.some(px => !(px >= 3));
+}
+const ROOMY = ['mjx-container[display="true"] { padding-block: 3px; margin: 0 }'], TIGHT = ['mjx-container[display="true"] { margin: 0 }', ROOMY[0] + ' @media (max-width: 9px) { mjx-container[display="true"] { padding: 0 } }', 'mjx-container[display="true"] { padding-block: 1px }'];
+const misjudged = TIGHT.filter(x => !cramped(x)).concat(ROOMY.filter(cramped));
+if (!cramped(SHEET) && !misjudged.length) ok.push('room for the letters above and below a displayed formula');
+else findings.push({ id: 'FORMULA WITHOUT ROOM', detail: misjudged.length ? 'The search is wrong about: ' + misjudged.join(' | ') : 'mjx-container[display="true"] needs padding-block: 3px in every rule that sets its padding' });
 
 // ---------------------------------------------------------------------------
 // 14. A phone keeps :hover on the button that was touched last. When :hover has

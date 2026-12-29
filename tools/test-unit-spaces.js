@@ -34,7 +34,8 @@ assert.equal(join(join('50 Ω')), join('50 Ω'), 'a second pass changes nothing'
 }
 // A browser may end a line after a slash when a Greek letter or a root follows. _ stands for the mark that forbids it.
 for (const [text, want] of [['Slew rate (V/µs)', 'Slew rate (V/_µs)'], ['5 nV/√Hz', '5~nV/_√Hz'], ['100 A/μs', '100~A/_μs'], ['3 V/s and/or', '3~V/s and/or'], ['\\(V/µ\\)', '\\(V/µ\\)'],
-    ['See Lesson 32-5.', 'See Lesson 32-_5.'], ['Industrial 4-20 mA Loop', 'Industrial 4-_20~mA Loop'], ['Lessons 20-15 and 20-16', 'Lessons 20-_15 and 20-_16'], ['a 2-input gate', 'a 2-input gate'], ['\\(3-2\\)', '\\(3-2\\)']]) {
+    ['See Lesson 32-5.', 'See Lesson 32-_5.'], ['Industrial 4-20 mA Loop', 'Industrial 4-_20~mA Loop'], ['Lessons 20-15 and 20-16', 'Lessons 20-_15 and 20-_16'], ['a 2-input gate', 'a 2-input gate'],
+    ['a TO-92 or a SOT-23-5 package', 'a TO-_92 or a SOT-_23-_5 package'], ['PDIP-8 and SOIC-8', 'PDIP-_8 and SOIC-_8'], ['a TO-DO list of 3', 'a TO-DO list of 3'], ['AUTO-2 mode', 'AUTO-2 mode'], ['\\(3-2\\)', '\\(3-2\\)']]) {
     assert.equal(join(text).replace(/\u00a0/g, '~').replace(/\u2060/g, '_'), want, JSON.stringify(text));
     assert.equal(join(join(text)), join(text), 'a second pass changes nothing in ' + text);
 }

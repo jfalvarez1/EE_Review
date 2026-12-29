@@ -8,7 +8,7 @@
  * the slash of V/µs and nV/√Hz, where a browser would otherwise end a line.
  * A period or comma behind a finished formula goes into one unbreakable box with it.
  * The C arrow in SCB->AIRCR stays whole too, because a browser may end a line after its hyphen.
- * So does the number of a lesson, such as 32-5.
+ * So does the number of a lesson, such as 32-5, and the name of a package, such as TO-92.
  *
  * Formulas, code, drawings and drop-down lists are left alone. A formula
  * has its own spacing, text in a drawing never wraps, and an <option> without a
@@ -18,7 +18,7 @@
     'use strict';
 
     const NAMES = 'V|A|Ω|[Oo]hms?|Hz|W|F|H|s|S|J|C|T|N|m|g|K|B|b|VA|VAR|VAr|Vpp|Vrms|Vp|eV|Wh|Ah|bps|Bd|SPS|Pa|rad|cd';
-    const OTHERS = '°C|°F|°|dB[A-Za-zµμ]*|ppm|ppb|pu|pf|mils?|kcmil|AWG|oz|lbs?|LSBs?|UI|FIT|FFs?|bits?|bytes?|KB|KiB|MiB|GiB|rpm|lx|lux|lm|psi|baud|MIPS|mL|inch(?:es)?|ft|mi|min|h|k|M|√Hz|aF|[µμ]ε'
+    const OTHERS = '°C|°F|°|dB[A-Za-zµμ]*|ppm|ppb|pu|pf|mils?|kcmil|AWG|oz|lbs?|LSBs?|UI|FIT|FFs?|bits?|bytes?|KB|KiB|MiB|GiB|rpm|HP|lx|lux|lm|psi|baud|MIPS|mL|inch(?:es)?|ft|mi|min|h|k|M|√Hz|aF|[µμ]ε'
         // Anything with a slash, such as GSa/s, lb/ft or cal/cm².
         + '|[A-Za-zµμΩ]+\\/[A-Za-zµμ√]+';
     const UNIT = `(?:[kMGTPmµμunpfhcd]?(?:${NAMES})|${OTHERS})(?![A-Za-z0-9])`;
@@ -27,6 +27,7 @@
     const NUMBER_LAST = /[\d½¼¾⁰¹²³⁴-⁹]$/, NUMBER_SPACE = /([\d½¼¾⁰¹²³⁴-⁹])[ \t\r\n]+$/;
     const SLASH = /([A-Za-zµμΩ]\/)(?=[µμ√Ω])/g;
     const LESSON = /(\b\d{1,2}-)(?=\d{1,2}\b)/g;
+    const PACKAGE = /(\b(?:TO|SOT|SOD|SOIC|SO|DO|QFN|DFN|TSSOP|MSOP|P?DIP|BGA)-)(?=\d)/g;
     // Text between these marks is a formula for MathJax.
     const FORMULA = /(\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|\$\$[\s\S]*?\$\$)/;
     const MARK_FIRST = /^[.,;:!?)%]+/;
@@ -35,7 +36,7 @@
     /** The same text with an unbreakable space between each number and its unit, and no break inside a unit. */
     function join(text) {
         if (!/\d|[½¼¾]|\/[µμ√Ω]/.test(text)) return text;
-        return text.split(FORMULA).map((part, i) => i % 2 ? part : part.replace(INSIDE, '$1\u00a0').replace(SLASH, '$1\u2060').replace(LESSON, '$1\u2060')).join('');
+        return text.split(FORMULA).map((part, i) => i % 2 ? part : part.replace(INSIDE, '$1\u00a0').replace(SLASH, '$1\u2060').replace(LESSON, '$1\u2060').replace(PACKAGE, '$1\u2060')).join('');
     }
 
     function fix(node) {

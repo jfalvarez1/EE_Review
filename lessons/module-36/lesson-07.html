@@ -270,14 +270,21 @@
     const title = document.createElement('span'); title.textContent = 'Maker'; title.style.alignSelf = 'center'; row.appendChild(title);
     for (const [id, [name]] of Object.entries(MAKERS)) makers[id] = button(row, 'read-' + id, 'number ' + name, () => { s.maker = id; draw(); });
     const view = get('read-view');
-    function pick(text) { const [line, group] = text.split(',').map(Number), g = group === undefined ? null : group, same = s.line === line && s.group === g; s.line = same ? null : line; s.group = same ? null : g; draw(); }
+    // On a phone the explanation can lie below the screen. The page moves to the end of its words, not of its box,
+    // which keeps room for a long sentence. So the tapped byte stays in view more often.
+    function answer() {
+        // The tests run this script on a page of stand-ins, which cannot measure words.
+        if (typeof Router === 'undefined' || !document.createRange) return;
+        const say = get('read-result'), words = document.createRange(); words.selectNodeContents(say); Router.showAnswer(say, words);
+    }
+    function pick(text) { const [line, group] = text.split(',').map(Number), g = group === undefined ? null : group, same = s.line === line && s.group === g; s.line = same ? null : line; s.group = same ? null : g; draw(); if (!same) answer(); }
     const target = e => e.target && e.target.closest ? e.target.closest('[data-pick]') : null;
     view.addEventListener('click', e => { const t = target(e); if (t) pick(t.getAttribute('data-pick')); });
     // With the keyboard: Enter chooses a line, and the arrows to the left and right go through its bytes.
     view.addEventListener('keydown', e => {
         const t = target(e); if (!t) return; const at = t.getAttribute('data-pick'), line = +at.split(',')[0], size = read(s)[line].groups.length;
         if (e.key === 'Enter' || e.key === ' ') pick(at);
-        else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const step = e.key === 'ArrowRight' ? 1 : -1, from = s.line === line && s.group !== null ? s.group : step > 0 ? -1 : size; s.line = line; s.group = (from + step + size) % size; draw(); }
+        else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const step = e.key === 'ArrowRight' ? 1 : -1, from = s.line === line && s.group !== null ? s.group : step > 0 ? -1 : size; s.line = line; s.group = (from + step + size) % size; draw(); answer(); }
         else return;
         e.preventDefault(); const again = view.querySelector(`[data-pick="${line}"]`); if (again) again.focus();
     });

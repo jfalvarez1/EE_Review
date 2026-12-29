@@ -1514,12 +1514,14 @@ AD.parallelPair = function () {
         const canFit=['tia','sense','droop','bridge','log','band','ce','cs','cb','cg','diff','gain','invert'].includes(key);
         let auto=false;
         let separate=['ce','cs','cb','cg','diff'].includes(key);
-        card.innerHTML='<div class="lab-header"><span>Signal lab</span><div>'+(canFit?'<button class="lab-fit" type="button">Auto fit</button>':'')+(canZoom?'<button class="lab-zoom" type="button"></button>':'')+'<button class="lab-reset" type="button">Reset</button></div></div>'+
+        card.innerHTML='<div class="lab-header"><span>Signal lab</span></div>'+
             '<h3>'+m.name+'</h3><p>'+m.prompt+'</p>'+
             '<div class="response-pair"><div class="lab-drawing">'+circuit(key)+'</div><div class="ga-figure lab-plot"></div></div>'+
             '<div class="lab-sliders">'+m.inputs.map(([label,min,max,step,value],i)=>
                 '<div><label for="response-var-'+i+'">'+label+'</label><output for="response-var-'+i+'"></output>'+
                 '<input id="response-var-'+i+'" type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'"></div>').join('')+'</div>'+
+            // The buttons stand under the sliders, so a reader sees what they reset.
+            '<div class="lab-header lab-buttons"><div>'+(canFit?'<button class="lab-fit" type="button">Auto fit</button>':'')+(canZoom?'<button class="lab-zoom" type="button"></button>':'')+'<button class="lab-reset" type="button">Reset</button></div></div>'+
             `<p class="lab-result"></p><p class="figure-caption"><span class="lab-scale"></span> Solid traces show the current setting. When a trace changes, its original shape appears in dashed violet. ${m.scope}</p>`;
         const fields=[...card.querySelectorAll('input')],values=card.querySelectorAll('output');
         function refresh(){

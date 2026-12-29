@@ -9,6 +9,7 @@
 // Report the smallest observed canvas font separately from SVG geometry.
 // --strict-canvas also fails on unlabelled canvases or text below 11 CSS px.
 // This samples drawing commands and can include earlier animation frames.
+// --strict also looks at four phone sizes in a touch browser.
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
@@ -28,6 +29,8 @@ for (const dir of fs.readdirSync('lessons').filter(d => /^module-\d+$/.test(d)))
     }
 }
 if (!queue.length) throw Error('No matching lessons');
+// iPhone Pro Max, Pixel Pro, Pixel 9 and 10, and a large phone held sideways.
+const PHONES = [[440,763],[412,816],[360,732],[932,394]];
 
 // Record text in a test browser before figure-quality.js virtualizes the
 // backing store. Keep scale factors, not DPR-specific font sizes. A rotated
@@ -224,7 +227,10 @@ function inspect() {
     }
     // A box the reader types in must be on screen, not past the edge of a scrolling table.
     // It must also show its whole value, and a slider needs room to move.
-    const ruler = document.createElement('canvas').getContext('2d');
+    // A canvas does not take every list of fonts and then measures with a narrower one, so the text itself is measured.
+    const pen = document.createElement('canvas').getContext('2d'), ruler = document.createElement('span');
+    ruler.style.cssText = 'position:absolute;visibility:hidden;white-space:pre';
+    const wide = text => { ruler.textContent = text; return ruler.getBoundingClientRect().width; };
     for (const e of root.querySelectorAll('input,select,textarea')) {
         const b = e.getBoundingClientRect();
         if (!b.width || !b.height || getComputedStyle(e).visibility === 'hidden') continue;
@@ -240,11 +246,14 @@ function inspect() {
         if (/^(text|number)$/.test(e.type) && e.value && e.scrollWidth > e.clientWidth + 1)
             problems.push([name,'cut value',e.value,e.clientWidth]);
         if (e.localName !== 'select' || !e.options.length) continue;
-        // A list reports no overflow, so measure its longest entry. The marker takes about 16 px.
-        ruler.font = css.font;
-        const room = e.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - 16;
-        const longest = [...e.options].map(o => o.text).sort((a, b) => ruler.measureText(b).width - ruler.measureText(a).width)[0];
-        if (ruler.measureText(longest).width > room + 1) problems.push([name,'cut value',longest,Math.round(room)]);
+        // A list reports no overflow, so measure its longest entry. The marker of the browser takes about 16 px. A drawn arrow stands in the padding.
+        pen.font = css.font;
+        for (const part of ['fontFamily','fontSize','fontWeight','fontStyle','letterSpacing']) ruler.style[part] = css[part];
+        document.body.append(ruler);
+        const room = e.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - (css.appearance === 'none' ? 0 : 16);
+        const longest = [...e.options].map(o => o.text).sort((a, b) => wide(b) - wide(a))[0];
+        if (wide(longest) > room + 1) problems.push([name,'cut value',longest,Math.round(room)]);
+        ruler.remove();
     }
     return {checked, problems, canvasLabels, title:root.querySelector('h1,h2,h3')?.textContent.slice(0,46)};
 }
@@ -345,8 +354,22 @@ function cutHints() {
     return out.slice(0,4);
 }
 
-async function run(browser, results) {
-    const page = await browser.newPage({viewport:{width:1043,height:844}, serviceWorkers:'block'});
+/** Only for a touch screen. Safari zooms the page into a box with small text, and a finger misses a small control. */
+function touchFindings() {
+    const out = [], name = e => e.id || e.dataset.probe || e.getAttribute('class') || e.getAttribute('aria-label') || e.localName;
+    for (const e of document.querySelectorAll('input,select,textarea,button')) {
+        const b = e.getBoundingClientRect(), css = getComputedStyle(e);
+        if (!b.width || !b.height || css.visibility === 'hidden') continue;
+        const typed = e.localName !== 'button' && !/^(range|checkbox|radio|button|submit|reset|color|file|image|hidden)$/.test(e.type);
+        if (typed && parseFloat(css.fontSize) < 16) out.push([name(e),'small input text',css.fontSize]);
+        if ((e.localName === 'button' || e.localName === 'select' || e.type === 'range') && Math.min(b.width, b.height) < 23.5)
+            out.push([name(e),'small touch area',Math.round(b.width),Math.round(b.height)]);
+    }
+    return out;
+}
+
+async function openPage(browser, options, errors) {
+    const page = await browser.newPage({...options, serviceWorkers:'block'});
     await page.addInitScript(watchCanvasLabels);
     await page.route('**/*', route => {
         const u = new URL(route.request().url());
@@ -359,33 +382,43 @@ async function run(browser, results) {
         if (!file.startsWith(root+path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return route.abort();
         return route.fulfill({path:file});
     });
-    const errors = [];
     page.on('pageerror', e => errors.push(e.message.slice(0,160)));
+    return page;
+}
+
+async function openLesson(page, m, l) {
+    await page.goto('http://localhost/index.html#module-'+m+'/lesson-'+l,{waitUntil:'domcontentloaded'});
+    await page.waitForSelector('.lesson-content :is(h1,h2,h3)',{timeout:7000});
+    await page.waitForFunction(() => window.MathJax && MathJax.typesetPromise && MathJax.startup && MathJax.startup.promise,null,{timeout:20000});
+    await page.evaluate(async () => {
+        document.querySelectorAll('.lesson-content details').forEach(e=>e.open=true);
+        // The lesson has asked for its formulas already. A second, empty request ends after the first.
+        await MathJax.startup.promise;
+        await new Promise(done=>setTimeout(done,120));
+        await MathJax.typesetPromise([document.createElement('p')]);
+        await document.fonts.ready;
+        const container = document.querySelector('.lesson-content');
+        await Promise.all([...container.querySelectorAll('img,svg image')].map(async node=>{
+            const image = node.localName==='img' ? node : new Image();
+            image.loading='eager';
+            if (node!==image) image.src=node.href.baseVal;
+            try { await image.decode(); }
+            catch (error) { throw Error('Could not decode '+image.src.slice(0,110)); }
+            if (!image.naturalWidth || !image.naturalHeight) throw Error('Empty picture '+image.src.slice(0,110));
+        }));
+    });
+}
+
+async function run(browser, results) {
+    const errors = [];
+    const page = await openPage(browser, {viewport:{width:1043,height:844}}, errors);
+    const phone = strict && await openPage(browser, {viewport:{width:PHONES[0][0],height:PHONES[0][1]}, isMobile:true, hasTouch:true, deviceScaleFactor:2}, errors);
     while (queue.length) {
         const [m,l] = queue.shift();
         errors.length = 0;
         try {
             await page.setViewportSize({width:1043,height:844});
-            await page.goto('http://localhost/index.html#module-'+m+'/lesson-'+l,{waitUntil:'domcontentloaded'});
-            await page.waitForSelector('.lesson-content :is(h1,h2,h3)',{timeout:7000});
-            await page.waitForFunction(() => window.MathJax && MathJax.typesetPromise && MathJax.startup && MathJax.startup.promise,null,{timeout:20000});
-            await page.evaluate(async () => {
-                document.querySelectorAll('.lesson-content details').forEach(e=>e.open=true);
-                // The lesson has asked for its formulas already. A second, empty request ends after the first.
-                await MathJax.startup.promise;
-                await new Promise(done=>setTimeout(done,120));
-                await MathJax.typesetPromise([document.createElement('p')]);
-                await document.fonts.ready;
-                const container = document.querySelector('.lesson-content');
-                await Promise.all([...container.querySelectorAll('img,svg image')].map(async node=>{
-                    const image = node.localName==='img' ? node : new Image();
-                    image.loading='eager';
-                    if (node!==image) image.src=node.href.baseVal;
-                    try { await image.decode(); }
-                    catch (error) { throw Error('Could not decode '+image.src.slice(0,110)); }
-                    if (!image.naturalWidth || !image.naturalHeight) throw Error('Empty picture '+image.src.slice(0,110));
-                }));
-            });
+            await openLesson(page, m, l);
             for (const w of [1280,1043,390]) {
                 await page.setViewportSize({width:w,height:844});
                 await page.waitForTimeout(300);
@@ -400,16 +433,31 @@ async function run(browser, results) {
                 }
                 results.push({m,l,w,...view,errors:errors.slice()});
             }
+            if (phone) {
+                errors.length = 0;
+                await phone.setViewportSize({width:PHONES[0][0],height:PHONES[0][1]});
+                await openLesson(phone, m, l);
+                for (const [w, h] of PHONES) {
+                    await phone.setViewportSize({width:w,height:h});
+                    await phone.waitForTimeout(300);
+                    const view = await phone.evaluate(inspect);
+                    for (const find of [sideways, stickingOut, cutHints, touchFindings]) view.problems.push(...await phone.evaluate(find));
+                    view.problems.push(...await phone.evaluate(coveredSteps, true));
+                    results.push({m,l,w,h,...view,errors:errors.slice()});
+                }
+            }
         } catch(e) {
             results.push({m,l,error:e.message.slice(0,160)});
         }
         await page.goto('about:blank');
+        if (phone) await phone.goto('about:blank');
     }
     await page.close();
+    if (phone) await phone.close();
 }
 
 (async () => {
-    const results = [], expected = queue.length*3;
+    const results = [], expected = queue.length*(3 + (strict ? PHONES.length : 0));
     const browser = await chromium.launch({channel:process.env.BROWSER_CHANNEL});
     try {
         await Promise.all(Array.from({length:3},()=>run(browser,results)));
