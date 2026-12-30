@@ -608,7 +608,7 @@
     }) : null;
 
     function fit(svg, updated) {
-        if (!svg.closest('#lesson-content') || svg.ownerSVGElement || svg.closest('mjx-container')) return;
+        if (!svg.closest('#lesson-content') || svg.ownerSVGElement || svg.closest('mjx-container') || svg.closest('.sd')) return; // .sd: an instrument of synth-lab.js draws in real pixels, up to 60 times a second
         // The oscilloscope panel draws its screen to the pixel and sets its own colors.
         if (svg.closest('.scope7')) return;
         if (!watched.has(svg)) {

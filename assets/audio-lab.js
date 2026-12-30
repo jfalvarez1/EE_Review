@@ -142,7 +142,7 @@
         const show = () => { sounds.forEach((_, i) => find(i).setAttribute('aria-pressed', String(i === playing))); stop.disabled = playing < 0; };
         function play(i) {
             const Audio = device || (device = new Device()), tone = sounds[i].tone(), wave = samples(tone, Audio.sampleRate), size = factor(tone, same === 'scale' ? sounds[0].tone() : tone, Number(volume.value), wave);
-            silence();
+            silence(); if (root.SynthLab) root.SynthLab.stop();
             if (Audio.state === 'suspended') Audio.resume();
             const buffer = Audio.createBuffer(1, wave.length, Audio.sampleRate), source = Audio.createBufferSource(), gain = Audio.createGain(), t = Audio.currentTime + AHEAD;
             buffer.getChannelData(0).set(wave.map(v => v * size));
@@ -161,7 +161,7 @@
     if (root.addEventListener) { root.addEventListener('hashchange', silence); root.addEventListener('pagehide', silence); }
     if (root.document && root.document.addEventListener) root.document.addEventListener('visibilitychange', () => { if (root.document.hidden) silence(); });
 
-    const api = { cx: { add, mul, div, abs, beside }, woofer, boxed, impedance, clip, harmonics, filtered, sweep, waves, thousands, room, listen, note, samples, factor, LIMIT, LEVELS, SECONDS };
+    const api = { cx: { add, mul, div, abs, beside }, woofer, boxed, impedance, clip, harmonics, filtered, sweep, waves, thousands, room, listen, stop: silence, note, samples, factor, LIMIT, LEVELS, SECONDS };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     root.AudioLab = api;
 })(typeof window !== 'undefined' ? window : globalThis);

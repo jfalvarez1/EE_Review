@@ -13,6 +13,7 @@
  *   5. The lesson behind an interview case teaches the topic of the case. Cases marked "open" still wait for it, and
  *      there can only be fewer of them. A term that fits many lessons says nothing, so it is refused.
  *   6. Every tool named in AGENTS.md exists, and the checks in its table run in the audit.
+ *      Its list of browser parts names each script that has one, and counts them right.
  *
  *   node tools/check-course-rules.js            the gate
  *   node tools/check-course-rules.js --accept   lowers the record of rule 4 after a cleanup, never raises it
@@ -114,7 +115,7 @@ for (const dir of fs.readdirSync(path.join(ROOT, 'lessons'))) for (const file of
     // The reading list names books and pages on a topic. That does not teach it.
     pages[id] = pageText(html.replace(/<h\d[^>]*>\s*(?:Sources?|References?|Further (?:reading|study))\b[\s\S]*?(?=<h\d|<script|$)/gi, ' ')) + ' ' + scriptText(html);
 }
-assert(lessons >= 582, `only ${lessons} lessons were read`);
+assert(lessons >= 586, `only ${lessons} lessons were read`);
 for (const file of fs.readdirSync(path.join(ROOT, 'assets')).filter(f => f.endsWith('.js'))) { const html = `<script>${read('assets/' + file).replace(/<\/script>/g, '')}</script>`; faults.push(...writing('assets/' + file, html)); weigh('assets/' + file, html); }
 for (const file of ['index.html', 'components.html']) { faults.push(...writing(file, read(file))); weigh(file, read(file)); }
 for (const id of Object.keys(record.marks)) if (!now[id] && !notes.includes(id)) notes.push(id);
@@ -149,6 +150,14 @@ const named = [...new Set([...rules.matchAll(/tools\/([\w-]+\.(?:js|py))/g)].map
 for (const file of named) if (!fs.existsSync(path.join(__dirname, file))) faults.push(`AGENTS.md names tools/${file}, which does not exist`);
 for (const gate of gates) if (!audit.includes(`'${gate}.js'`)) faults.push(`AGENTS.md says that ${gate} enforces a rule, but tools/audit.js does not run it`);
 assert(gates.length >= 15, `the table of rules in AGENTS.md names only ${gates.length} checks`);
+// The audit skips the browser parts, so a script that is not in this list is run by nobody.
+const inWords = n => ['twenty', 'thirty', 'forty', 'fifty'][Math.floor(n / 10) - 2] + (n % 10 ? '-' + 'one two three four five six seven eight nine'.split(' ')[n % 10 - 1] : '');
+const parts = fs.readdirSync(__dirname).filter(f => /^(?:test|check)-.*\.js$/.test(f) && /argv\.includes\('--browser'\)/.test(read('tools/' + f))), told = [...rules.matchAll(/`node tools\/([\w-]+\.js) --browser`/g)].map(m => m[1]);
+for (const file of parts) if (!told.includes(file)) faults.push(`tools/${file} has a browser part that AGENTS.md does not list`);
+for (const [i, file] of told.entries()) if (!parts.includes(file) || told.indexOf(file) !== i) faults.push(`AGENTS.md lists the browser part of tools/${file}, which has none or is listed twice`);
+if (!rules.toLowerCase().includes(inWords(parts.length) + ' scripts have a second part') || !rules.includes('skip all ' + inWords(parts.length + 1) + ',')) faults.push(`AGENTS.md counts the browser parts wrong. There are ${inWords(parts.length)}, and ${inWords(parts.length + 1)} with the strict browser audit`);
+// The table does not name the test of each lesson of Module 39, so nothing else would miss one.
+for (const file of fs.readdirSync(__dirname).filter(f => /^test-music-.*\.js$/.test(f))) if (!audit.includes(`'${file}'`)) faults.push(`tools/${file} does not run in the audit`);
 
 if (accept) {
     for (const id of Object.keys(record.marks)) { record.marks[id] = record.marks[id].map((n, k) => Math.min(n, (now[id] || NONE)[k])); if (!record.marks[id].some(Boolean)) delete record.marks[id]; }

@@ -20,6 +20,9 @@
  *                    sits between two pins of that chip
  *   SINGLETON NET    a net with exactly one member
  *
+ *   SUPPLY GAP       a wire that stops at the undrawn supply pin of an op-amp,
+ *                    short of its triangle
+ *
  *   SHORT            both ends of a passive or both op-amp inputs joined
  *   DIAGONAL         a non-orthogonal electrical wire
  *   UNPARSED         the call could not be resolved, including computed data
@@ -447,6 +450,19 @@ function checkDrawings(file, specs) {
                 tag, kind: 'FLOATING PIN',
                 msg: (e.part.label || e.part.key) + '.' + e.pin.name +
                      ' at (' + px + ',' + py + ') touches no wire'
+            });
+        });
+
+        // ---- a supply or control pin of the triangle: the symbol leaves these two pins undrawn, 7.5 units outside its edge.
+        // A wire that ends on the pin is connected in the list of nets and still leaves a gap on the page.
+        parts.forEach(p => {
+            if (p.key !== 'opamp') return;
+            (pinsOf(p) || []).filter(pin => ['vcc', 'vee'].includes(pin.name)).forEach(pin => {
+                if (!onAnySeg(pin.x, pin.y) && pinAt.get(key(pin.x, pin.y)).length < 2) return;
+                const dx = p.x - pin.x, dy = p.y - pin.y, step = 7.5 * (p.scale || 1), upright = Math.abs(dy) > Math.abs(dx);
+                const edge = [pin.x + (upright ? 0 : Math.sign(dx) * step), pin.y + (upright ? Math.sign(dy) * step : 0)];
+                if (!onAnySeg(edge[0], edge[1])) findings.push({ tag, kind: 'SUPPLY GAP',
+                    msg: (p.label || p.id || 'opamp') + '.' + pin.name + ': the wire ends at (' + pin.x + ',' + pin.y + ') and the edge of the triangle is at (' + edge + ')' });
             });
         });
 

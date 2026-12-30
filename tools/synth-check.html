@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The sound of the instruments, measured in this browser</title>
+<style>body { font: 16px/1.5 system-ui, sans-serif; margin: 16px; max-width: 900px } pre { font: 14px/1.6 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere }</style>
+</head>
+<body>
+<h1>The sound of the instruments, measured in this browser</h1>
+<p>This page calculates the sounds of assets/synth-lab.js with the sound system of your browser and measures them. You hear nothing. Each line begins with PASS or FAIL. Wait for the line that begins with DONE. With ?plant in the address, one part is wrong on purpose, and its line has to say FAIL. Open it from a server, for example with python tools/serve.py.</p>
+<pre id="lines" role="log"></pre>
+<script>
+(async () => {
+    const lines = document.getElementById('lines'), say = text => { lines.textContent += text + '\n'; }, asked = new URLSearchParams(location.search), plant = asked.has('plant') ? asked.get('plant') || 'echo' : '';
+    /* The planted mistakes, each for one line. */
+    const PLANTS = { echo: ['s.time / 1000', 's.time / 990'], pitch: ['1200 * octave +', '1190 * octave +'], cutoff: ['w * cutoff / MIDDLE', '1.05 * w * cutoff / MIDDLE'], envelope: ['set.release / 3', 'set.release / 2'], vibrato: ['CENTS * lfo(', '1.2 * CENTS * lfo('], limit: ['limit = shaper(ctx, ceiling, 4)', 'limit = shaper(ctx, v => v, 4)'], click: ['param.setTargetAtTime(value, ctx.currentTime, slow)', 'param.setValueAtTime(value, ctx.currentTime)'] };
+    const run = code => { const s = document.createElement('script'); s.textContent = code; document.head.append(s); }, load = async file => { const r = await fetch(file, { cache: 'no-store' }); if (!r.ok) throw new Error(file + ' did not load: ' + r.status); return r.text(); };
+    let fails = 0, count = 0; const dB = v => 20 * Math.log10(v), cents = (a, b) => 1200 * Math.log2(a / b);
+    /* what: the name of the line. f returns [good, the measured values]. A line that throws is a FAIL as well. */
+    async function line(what, f) { let good = false, words; try { [good, words] = await f(); } catch (e) { words = 'broke off: ' + (e && e.message || e); } count++; if (!good) fails++; say(`${good ? 'PASS' : 'FAIL'}  ${what}: ${words}`); await new Promise(done => setTimeout(done, 0)); }
+    try {
+        say('Browser: ' + navigator.userAgent);
+        for (const f of ['../assets/component-models.js', '../assets/synth-circuits.js']) run(await load(f));
+        let library = await load('../assets/synth-lab.js'); if (plant) { const p = PLANTS[plant]; if (!p || library.split(p[0]).length !== 2) throw new Error(`no planted mistake "${plant}". There are ${Object.keys(PLANTS).join(', ')}`); library = library.replace(p[0], () => p[1]); say('Planted mistake: ' + plant); }
+        run(library); run(await load('fixtures/synth-measure.js')); const E = SynthLab.engine;
+        say(`One round of a loop needs ${await E.rounds()} samples more than its delay in this browser.`);
+        for (const [time, repeats, echo] of [[342, 0.8, 1], [100, 0.5, 0.5], [32, 0.4, 1]]) await line(`echo ${time} ms`, async () => { const p = await Desk.echoes({ time, repeats, echo }), a = 1000 * (p[1][0] - p[0][0]), b = 1000 * (p[2][0] - p[1][0]); return [Math.abs(a - time) <= 0.5 && Math.abs(b - time) <= 0.5, `the first after ${a.toFixed(2)} ms, the second ${b.toFixed(2)} ms later (limit 0.5 ms)`]; });
+        await line('pitch', async () => { const off = Math.max(...(await Desk.keys()).map(Math.abs)); return [off <= 3, `75 keys, at most ${off.toFixed(2)} cents away (limit 3)`]; });
+        await line('cutoff', async () => { const l = await Desk.filter({ cutoff: 400, resonance: 0 }), of = f => dB(l.find(v => v[0] === f)[1]), slope = of(3200) - of(1600); return [Math.abs(of(400) + 12.04) <= 0.3 && Math.abs(slope + 24) <= 1.2, `${of(400).toFixed(2)} dB at 400 Hz (12.04 within 0.3), ${slope.toFixed(2)} dB for an octave (24 within 1.2)`]; });
+        await line('envelope', async () => { const set = { attack: 0.3, decay: 0.4, sustain: 0.5, release: 0.6 }, hold = 1.18, l = await Desk.envelope(set, hold, 2.1), top = l.reduce((a, b) => b[1] > a[1] ? b : a), at = l.filter(v => v[0] < hold - 0.002).pop()[1], end = l.find(v => v[0] > hold && v[1] <= 0.05 * at)[0] - hold; return [Math.abs(top[0] - 0.3) <= 0.011 && Math.abs(at - 0.5) <= 0.01 && Math.abs(end - 0.6) <= 0.026, `attack ${top[0].toFixed(3)} s (0.3), sustain ${at.toFixed(3)} (0.5), release ${end.toFixed(3)} s (0.6)`]; });
+        await line('vibrato', async () => { const l = (await Desk.lfo('pitch', 2, 1)).map(v => cents(v[1], 1000)), up = Math.max(...l), down = Math.min(...l); return [Math.abs(up - 50) <= 2 && Math.abs(down + 50) <= 2, `${up.toFixed(1)} and ${down.toFixed(1)} cents (50 within 2)`]; });
+        await line('limit', async () => { let most = 0; for (const set of [{ wave: 'square', resonance: 3.9, detune: 30, cutoff: 10000, sweep: 5 }, { wave: 'saw', resonance: 3.9, detune: 30, cutoff: 1000, sweep: 5, octave: -2 }]) most = Math.max(most, await Desk.loudest(set, 5)); most = Math.max(most, await Desk.loudestBoard({ fuzz: true, overdrive: true, wah: true, delay: true, chorus: true, phaser: true, repeats: 0.8, echo: 1, peak: 14 }, 5)); return [most > 0.2 && most <= 0.25 + 1e-6, `the highest sample is ${most.toFixed(4)} (limit 0.25)`]; });
+        await line('click', async () => { let most = 0; for (const [name, a, b] of [['cutoff', 50, 10000], ['sustain', 1, 0], ['octave', -2, 1]]) most = Math.max(most, await Desk.click({ filter: true, envelope: true, sustain: 0.8, [name]: a }, name, b)); return [most < 1.6, `the sharpest step is ${most.toFixed(2)} times as sharp as the sound (limit 1.6)`]; });
+        await line('wah', async () => { const top = (await Desk.response({ wah: true, rock: 0, toe: 1000, peak: 4.7 })).reduce((a, b) => b[1] > a[1] ? b : a)[0]; return [Math.abs(top / 1000 - 1) <= 0.06, `the band stands at ${top.toFixed(0)} Hz (1000 within 6%)`]; });
+        say(`DONE: ${count} lines, ${fails} FAIL`);
+    } catch (e) { say('FAIL  the page: ' + (e && e.message || e)); say('DONE: broken off'); }
+})();
+</script>
+</body>
+</html>

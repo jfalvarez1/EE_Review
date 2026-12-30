@@ -138,7 +138,7 @@ function nodesOf(cell) {
 
     // terminal-named forms: collector X, base Y, emitter Z / anode / cathode /
     // drain / gate / source / + input / - input / output / control
-    const term = /\b(?:collector|base|emitter|drain|gate|source|anode|cathode|output|input|control|clock|clk|reset|out|in|iabc)\b\s*:?\s*([A-Za-z0-9_+\-]{1,20})/gi;
+    const term = /\b(?:collector|base|emitter|drain|gate|source|anode|cathode|output|input|control|clock|clk|reset|out|in|iabc|ctl)\b\s*:?\s*([A-Za-z0-9_+\-]{1,20})/gi;
     let t;
     while ((t = term.exec(s))) {
         // "+ input vp" and "- input vm" both land here; so does "output vout".

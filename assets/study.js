@@ -46,10 +46,9 @@ host.innerHTML=String.raw`<svg width="0" height="0" aria-hidden="true" style="po
 </defs></svg>
 <svg aria-hidden="true" width="0" height="0" style="position:absolute;pointer-events:none"><defs><filter id="etch4" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".82" numOctaves="3" stitchTiles="stitch" result="noise"/><feColorMatrix in="noise" type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope="1.9" intercept="-.43"/><feFuncG type="linear" slope="1.9" intercept="-.43"/><feFuncB type="linear" slope="1.9" intercept="-.43"/><feFuncA type="linear" slope="0" intercept="1"/></feComponentTransfer></filter><pattern id="frost4" patternUnits="userSpaceOnUse" width="148" height="148"><rect width="148" height="148" filter="url(#etch4)"/></pattern></defs></svg>
 <header class="ehdr"><svg aria-hidden="true" focusable="false" class="glass-noise"><rect width="100%" height="100%" fill="url(#frost4)"/></svg>
-<button class="emob emenubtn" data-action="menu" aria-expanded="false" aria-label="Navigation" aria-controls="ee-menu"></button>
+<button class="emob emenubtn" data-action="menu" aria-expanded="false" aria-controls="ee-menu"></button>
 
-<div class="elogo"><a class="home-link" href="#" aria-label="EE Review home" title="Home">EE<span>Review</span></a>
-<button type="button" class="goal-link" data-action="goals" aria-controls="switch18"><small>Change goal</small></button></div>
+<div class="elogo"><a class="home-link" href="#" aria-label="EE Review home" title="Home"><b>EE<span>Review</span></b><small>Home</small></a></div>
 <div class="eside"></div><button type="button" data-action="tree5" class="phoneLessons5" aria-expanded="false" aria-controls="tree-list5">All lessons<svg class="eico" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 7 7-7 7"/></svg></button>
 <button class="esearch" data-action="search" aria-label="Search lessons, equations and paths"></button>
 <div class="etool"><button class="ecur" data-action="ref" aria-label="Quick reference"></button></div>
@@ -175,7 +174,6 @@ host.innerHTML=String.raw`<svg width="0" height="0" aria-hidden="true" style="po
 </g></g></svg></template>
 
 <p role="status" class="storage-message" hidden>Browser storage is unavailable. Use Learning data to download your work before closing this page.</p>
-<section id="switch18" aria-label="Change goal" hidden></section>
 <div class="elayout">
 
 <aside id="tree-list5" class="outline5" hidden aria-label="Lesson navigation"></aside><main class="emain"></main>
@@ -197,7 +195,7 @@ const q=s=>host.querySelector(s), main=q(".emain"), paths={
  close:"M5 5l14 14M19 5 5 19",key:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 11v5m0-9v.5"
 };
 const ico=k=>'<svg aria-hidden="true" class="eico" viewBox="0 0 24 24"><path d="'+paths[k]+'"/></svg>';
-const actions={path:"Learning path",goals:"Choose a goal",fe:"FE study guide",scope:"Oscilloscope lab",tuned:"Tuned MOSFET design",outline:"Lesson",learn:"Learn",ref:"Reference",practice:"Practice",jobs:"Career paths",prep:"Interview prep",work:"Projects",interviews:"Interviews",projects:"Projects"};
+const actions={path:"Learning path",goals:"Choose a goal",fe:"FE exam",scope:"Oscilloscope lab",tuned:"Tuned MOSFET design",outline:"Lesson",learn:"Learn",ref:"Reference",practice:"Practice",jobs:"Career paths",prep:"Interview prep",work:"Projects",interviews:"Interviews",projects:"Projects"};
 const frac=(a,b)=>'<span class="efrac"><span>'+a+'</span><span>'+b+'</span></span>';
 const cut='<span>f<sub>c</sub> = </span>'+frac("1","2πRC");
 const book={
@@ -244,9 +242,7 @@ const feTopics17=feSpec17.topics;
 const feGroups17=[["Foundations",0,4],["Circuits and signals",4,8],["Electronics and systems",8,13],["Computing",13,17]];
 const feGroup17=id=>feGroups17.findIndex(([,a,b])=>id>=a&&id<b);
 function welcome17(){
- const entries=options18.slice(0,4);
- const rows=entries.map(([act,icon,n,t])=>btn(act,ico(icon)+"<span><strong>"+n+"</strong><small>"+t+"</small></span>"+ico("next"),"intent17")).join("");
- return '<div class="arrival17"><div class="choices17"><h1>What would you like to do?</h1><p class="note18">You can change this later. After you choose, Change goal appears at the top.</p><nav aria-label="Choose your goal">'+rows+'</nav></div>'+
+ return '<div class="arrival17"><div class="choices17"><h1>What would you like to do?</h1><nav aria-label="Areas of the site">'+areaRows()+'</nav></div>'+
  '<section class="peek17" aria-label="Interactive circuit preview">'+texture+'<div class="peektitle17"><h2>RC low-pass filter</h2><span>10 kΩ · 22 nF</span></div><div class="screen17"><div class="key17"><span>Input · 1 V peak</span><span id="vout17"></span></div><svg id="signal17" role="img"></svg><div class="times17"><span>0 ms</span><span>1 ms</span><span>2 ms</span></div></div><div class="eknobs preview17"><label for="sweep17"><span>Input frequency<output id="hz17" for="sweep17"></output></span><input id="sweep17" type="range" min="200" step="50" max="2000" value="'+state.tryHz+'"></label></div><div class="erow eapart"><span class="lag17" aria-live="polite"></span>'+go("enterlab","Open lesson")+'</div></section></div>';
 }
 function paint17(){
@@ -284,7 +280,7 @@ const relatedFE=[
 ];
 function chapter(key){
  const v=pickRow5(key);
- return v?'<a class="chapter-link" href="#module-'+v.id+'/lesson-'+v.n+'">'+v.id+'.'+v.n+' · '+v.row[1]+'</a>':"";
+ return v?'<a class="chapter-link" href="#module-'+v.id+'/lesson-'+v.n+'">'+v.id+'-'+v.n+' · '+v.row[1]+'</a>':"";
 }
 // Each case names its assumptions and keeps its controls separate from the scored quick check.
 const caseControls={
@@ -930,7 +926,7 @@ function examList(){
  '<p>Reviewed '+examChecked+'. '+(Date.now()-Date.parse(examChecked)>90*864e5?"This review is over 90 days old. ":"")+'Confirm your exam date and edition on the '+examExternal(key==="fe"?"https://ncees.org/exams/fe-exam/":"https://ncees.org/exams/pe-exam/electrical-and-computer/","official exam page")+'.</p></details>'+codes+
  '<div class="view24"><label><span>Show</span><select id="coverage24"><option value="all">All objectives</option><option value="G">Gaps only</option><option value="L">Related material only</option><option value="D">Starter only</option><option value="P">Course practice</option><option value="drill">Try a problem</option></select></label>'+
  '<span role="status" id="count24">'+all.length+' objectives</span></div>'+coverage+
- '<div class="erow">'+go("fe","FE study guide")+go("ref","Quick reference")+'</div>'+handbookLinks()+'</section>';
+ '<div class="erow">'+go("fe","FE exam")+go("ref","Quick reference")+'</div>'+handbookLinks()+'</section>';
 }
 function filterExam(value){
  const drills=new Set();
@@ -979,7 +975,7 @@ function fe17(){
 // The settings of the digital oscilloscope come from assets/scope-panel.js. run7 is what a reload may lose: running or stopped, the last sweep, an open menu.
 const Panel7=window.ScopePanel,bounds5=Panel7.BOUNDS;
 let run7=Panel7.fresh();
-const defaultState=()=>({page:"goals",exam:"fe",round:"",caseValues:caseSettings(),caseOpen:-1,quiz18:-1,legend18:false,plan18:false,tryHz:1000,pace:3,fid:0,feVersion:feSpec17.id,fans:feTopics17.map(()=>-1),axis:0,family:"silicon",filter:"",chosen:"perf",review:"",progress:{},done:[],unit:"chip",unitTab:0,from:"",returnPractice:false,byModule:0,field:1,tab:0,topic:"",mode:0,r:10,c:22,f:1000,marked:["ohm","power"],scope:defaultScope(),compact:false,entry:"10.1",lastModule:0,range17:0});
+const defaultState=()=>({page:"goals",exam:"fe",round:"",caseValues:caseSettings(),caseOpen:-1,quiz18:-1,legend18:false,plan18:false,tryHz:1000,pace:3,fid:0,feVersion:feSpec17.id,fans:feTopics17.map(()=>-1),axis:0,family:"silicon",filter:"",chosen:"perf",review:"",progress:{},done:[],unit:"chip",unitTab:0,from:"",returnPractice:false,byModule:0,field:1,group:0,tab:0,topic:"",mode:0,r:10,c:22,f:1000,marked:["ohm","power"],scope:defaultScope(),compact:false,entry:"",lastModule:0,range17:0});
 let state=defaultState(),answer=-1,key=false,menu=false;
 // The course router owns lesson URLs. The workbench owns #study/... views.
 // Store progress once. The history entry contains only the view a reader left.
@@ -991,7 +987,7 @@ function routeKey(s){
  if(s.page==="path")return "path";
  const id=({exams:s.exam,interviews:s.round,fe:s.fid+1,field:s.field+1,sample:s.unit,ref:s.topic,
  role:s.chosen,prep:s.chosen,work:s.chosen,family:s.family})[s.page];
- return "study/"+s.page+(id?"/"+id:"");
+ return "study/"+s.page+(id?"/"+id:"")+(s.page==="field"&&s.group?"/"+s.group:"");
 }
 function historyEntry(s){
  const slot=place18(s);
@@ -1023,7 +1019,6 @@ function selectReader(active){
  document.getElementById("sidebar").hidden=!active;
  document.getElementById("content").hidden=!active;
  q(".elayout").hidden=active;
- q("#switch18").hidden=true;
  if(active){
  observer.disconnect();main.replaceChildren();q(".outline5").replaceChildren();
  document.getElementById("mark-complete").hidden=state.page==="path";
@@ -1032,6 +1027,8 @@ function selectReader(active){
 function openLocation(hash){
  // Home is a view of the last activity. Visiting it must never replace that activity.
  atHome=false;
+ // The page with the four goals was here once.
+ if(hash==="study/goals")hash="";
  if(!hash&&goal18){
  apply18(activity18());
  render(true);
@@ -1044,15 +1041,16 @@ function openLocation(hash){
  if(state.range17!==3)state.range17=moduleRange(state.lastModule);
  }
  state.page=lesson?"outline":"path";goal18=goal18||"learn";
- choosing18=false;mobileRail=false;manual17=false;menu=false;
+ mobileRail=false;manual17=false;menu=false;
  selectReader(true);chrome();save();
  document.title=label18(state)+" · EE Review";
  return false;
  }
- const match=/^study\/([a-z]+)(?:\/([a-z0-9]+))?$/.exec(hash);
+ // A topic can have the number of one of its modules behind it: study/field/21/16.
+ const match=/^study\/([a-z]+)(?:\/([a-z0-9]+)(?:\/(\d+))?)?$/.exec(hash);
  if(match){
  // An address without a career path means the whole list.
- const [,asked,id]=match,page=!id&&{prep:"interviews",work:"projects",courses:"learn"}[asked]||asked;
+ const [,asked,id,part]=match,page=!id&&{prep:"interviews",work:"projects",courses:"learn"}[asked]||asked;
  const previous=history.state?.view;
  const saved=previous&&typeof previous==="object"&&previous.page===page?decode18(previous):null;
  let next=state;
@@ -1066,7 +1064,7 @@ function openLocation(hash){
  }else if(hash!==routeKey(state)){
  const change={page};
  if(page==="fe")Object.assign(change,{fid:Number(id||1)-1,plan18:false});
- if(page==="field")change.field=Number(id)-1;
+ if(page==="field")Object.assign(change,{field:Number(id)-1,group:Number(part||0)});
  if(page==="family")change.family=id;
  if(page==="ref")change.topic=id||"";
  if(page==="exams")change.exam=id;
@@ -1101,17 +1099,17 @@ function start(){
  const saved=storage.readObject(storageKey);
  if(saved.visit18===1)restore(saved);
  if(!goal18){
- const resume=/^module-(\d+)\/lesson-(\d+)$/.exec(AD.getLastVisited()||"");
- if(resume&&CURRICULUM.getLesson(+resume[1],+resume[2])){
- state.page="outline";state.entry=Number(resume[1])+"."+Number(resume[2]);goal18="learn";
- }
+ const key=lastLesson();
+ if(key){state.page="outline";state.entry=key;goal18="learn"}
  }
  // Leave the root URL intact even when migrating a pre-study lesson.
  q(".storage-message").hidden=!storage.hasFailed();
  storage.subscribe(()=>{q(".storage-message").hidden=false});
 }
 let routing=false,shown="",atHome=false;
-window.EEStudy={route,start};
+// The list at the side of a lesson hands its words over to the search.
+const find=words=>{navigate("search");lastFind=q(".efind input").value=words;findResults(words)};
+window.EEStudy={route,start,find};
 function decode18(o){
  const s=defaultState(),all=["rc",...Object.keys(units)];
  if(["goals","path","fe","scope","tuned","outline","learn","lesson","search","field","paths","role","sample","compare","practice","family","work","prep","ref","exams","interviews","projects"].includes(o.page))s.page=o.page;
@@ -1119,6 +1117,7 @@ function decode18(o){
  if(interviewSets.some(set=>set[0]===o.round))s.round=o.round;
  if(typeof o.exam==="string"&&Object.hasOwn(examTargets,o.exam))s.exam=o.exam;
  if(Number.isInteger(o.field)&&fields[o.field])s.field=o.field;
+ if(topicModules[s.field][0].includes(o.group))s.group=o.group;
  s.family="";if(roleFor(o.chosen))s.chosen=o.chosen;
  if(roleFor(o.review))s.review=o.review;
  if(typeof o.topic==="string"&&Object.hasOwn(book,o.topic))s.topic=o.topic;
@@ -1176,7 +1175,13 @@ const options18=[
 ];
 const option18=k=>options18.find(v=>v[0]===k);
 const defaultGoal18=p=>({paths:"jobs",family:"jobs",compare:"jobs",role:"jobs",prep:"jobs",work:"jobs",interviews:"jobs",projects:"jobs",exams:"fe",fe:"fe",scope:"practice",practice:"practice"})[p]||"learn";
-let goal18="",places18={},choosing18=false,origin18=null;
+// The areas of the site, as Home and the first page show them. Interviews and projects belong to the career paths.
+const areas18=[...options18,
+ ["interviews","prep","Prepare for an interview","Questions, follow-ups and model answers"],
+ ["projects","work","Work on a project","One project for each career path"]
+];
+const areaRows=()=>areas18.map(([act,icon,n,t])=>btn(act,ico(icon)+"<span><strong>"+n+"</strong><small>"+t+"</small></span>"+ico("next"),"intent17")).join("");
+let goal18="",places18={};
 function place18(s){
  const {progress,done,marked,pace,fans,caseValues,tryHz,...place}=s;
  return JSON.parse(JSON.stringify(place));
@@ -1209,10 +1214,10 @@ function restore(o){
 }
 function apply18(s){
  state=s;answer=s.quiz18;key=s.legend18;menu=false;mobileRail=false;manual17=false;
- choosing18=false;lastPage=s.page;usedAnalog17=s.page==="scope"&&s.scope.kind===1;
+ lastPage=s.page;usedAnalog17=s.page==="scope"&&s.scope.kind===1;
 }
 function label18(s){
- if(s.page==="outline")return s.entry+" · "+pickRow5(s.entry).row[1];
+ if(s.page==="outline")return lessonNo(s.entry)+" · "+pickRow5(s.entry).row[1];
  if(s.page==="lesson")return unitName("rc")+" · "+["Explore","Derivation","Example","Practice","Guided lab"][s.tab];
  if(s.page==="sample")return unitName(s.unit)+" · "+["Concept","Worked example","Guided lab"][s.unitTab];
  if(s.page==="fe")return "FE · "+feTopics17[s.fid][0];
@@ -1226,11 +1231,25 @@ function label18(s){
  if(s.page==="paths"&&s.family)return "Careers · "+directoryOf(s.family)[0];
  return ({paths:"Career paths",compare:"How five grid teams share a project"})[s.page]||actions[s.page]||"Learn";
 }
-function otherGoals(){
- return options18.filter(([id])=>id!==goal18).map(([id,icon,title,desc])=>{
- const last=places18[id];
- return btn("choose18-"+id,ico(icon)+"<span><strong>"+title+"</strong><small>"+(last&&last.page!==option18(id)[4]?"Resume · "+label18(last):desc)+"</small></span>"+ico("next"),"intent17");
- }).join("");
+// The lesson that the reader opened last, such as 5.7. Nothing for a reader who has not opened one.
+function lastLesson(){
+ const m=/^module-(\d+)\/lesson-(\d+)$/.exec(AD.getLastVisited()||"");
+ return m&&CURRICULUM.getLesson(+m[1],+m[2])?+m[1]+"."+ +m[2]:"";
+}
+// The first page of an area is only a list. Nobody left work there.
+const front18=p=>["goals","learn","path","paths","projects","practice"].includes(p.page)||p.page==="interviews"&&!p.round||p.page==="ref"&&!p.topic;
+// What Home offers to go on with: the page that was open last, or the last lesson if that page is a list.
+function resume18(){
+ const current=activity18(),entry=lastLesson(),lesson=entry?{...current,page:"outline",entry}:null;
+ return current.page==="outline"||front18(current)||lesson&&["field","family"].includes(current.page)?lesson:current;
+}
+// Other places that the reader left, one for each area. An older version saved Lesson 10-1 for readers who had never opened it.
+function earlier18(resumed){
+ const opened=key=>key!=="10.1"||key===lastLesson()||AD.isLessonDone(10,1);
+ const rows=options18.filter(([id])=>id!==goal18&&places18[id]).map(([id])=>["choose18-"+id,places18[id]]);
+ rows.unshift(["stay18",activity18()]);
+ const names=new Set(resumed?[label18(resumed)]:[]);
+ return rows.filter(([,p])=>!front18(p)&&(p.page!=="outline"||opened(p.entry))&&!names.has(label18(p))&&names.add(label18(p))).map(([act,p])=>btn(act,label18(p),"elink")).join("");
 }
 function lessonsDone(){
  const done=AD.getProgress().lessons;
@@ -1252,17 +1271,15 @@ function homeProgress(current){
  return count?count+" of "+CURRICULUM.modules.reduce((n,m)=>n+m.lessons.length,0)+" lessons complete":"";
 }
 function returningHome(){
- const current=activity18(),group=option18(goal18),progress=homeProgress(current);
- const label=current.page==="outline"?"Module "+pickRow5(current.entry).id:group[2];
+ const current=resume18(),group=option18(goal18),more=earlier18(current);
+ const lesson=current?.page==="outline"?pickRow5(current.entry):null,progress=current?homeProgress(current):"";
+ const card=lesson?'<span>'+ico("learn")+'Module '+lesson.id+'</span><h2>'+label18(current)+'</h2><p>'+progress+'</p><a class="ebutton" data-action="resume" href="#module-'+current.entry.replace(".","/lesson-")+'">Continue this lesson'+ico("link")+'</a>':
+ current?'<span>'+ico(group[1])+group[2]+'</span><h2>'+label18(current)+'</h2>'+(progress?'<p>'+progress+'</p>':'')+btn("resume","Continue where you left off"+ico("link"),"ebutton"):
+ '<span>'+ico("learn")+'Start at the beginning</span><h2>First Circuits</h2><p>Seven questions show which of the nine beginner lessons you need.</p><a class="ebutton" href="#module-33/lesson-0">Start here'+ico("link")+'</a>';
  return '<div class="returning"><h1>Welcome back</h1><div class="switch18">'+
- '<section class="current18">'+texture+'<span>'+ico(group[1])+label+'</span><h2>'+label18(current)+'</h2>'+
- (progress?'<p>'+progress+'</p>':'')+btn("resume",(current.page==="outline"?"Continue this lesson":"Continue where you left off")+ico("link"),"ebutton")+'</section>'+
- '<section class="choices17"><h2>Or pick another goal</h2><nav aria-label="Other goals">'+otherGoals()+'</nav></section></div>'+
+ '<section class="current18">'+texture+card+(more?'<div class="earlier18"><small>You were also here</small>'+more+'</div>':'')+'</section>'+
+ '<section class="choices17"><h2>Or do something else</h2><nav aria-label="Areas of the site">'+areaRows()+'</nav></section></div>'+
  '<footer class="course-tools"><a href="#path">Learning path</a>'+btn("records","Learning data","elink")+'</footer></div>';
-}
-function picker18(){
- const current=option18(goal18),options=otherGoals();
- return '<div class="switch18"><div class="current18">'+texture+'<span>'+ico(current[1])+current[2]+'</span><h2>'+label18(activity18())+'</h2>'+btn("back18","Continue"+ico("link"),"ebutton")+'</div><section class="choices17"><h1>Change goal</h1><p class="note18">Your progress stays with you.</p><nav aria-label="Switch goals">'+options+'</nav></section></div>';
 }
 function choose18(id){
  const option=option18(id);if(!option||id===goal18)return;
@@ -1273,36 +1290,18 @@ function choose18(id){
  const first=[...main.querySelectorAll("button,summary,input,select")].find(n=>n.offsetHeight&&!n.disabled);
  first?.focus({preventScroll:true});
 }
-function toggle18(){
- if(!goal18)return;
- if(!choosing18)origin18=document.activeElement;
- choosing18=!choosing18;menu=false;mobileRail=false;manual17=false;
- if(!choosing18){
- chrome();sidebar5();q("#switch18").hidden=true;q(".elayout").hidden=inReader();
- const origin=origin18?.isConnected&&origin18.offsetHeight?origin18:q(".goal-link");
- origin.focus({preventScroll:true});return;
- }
- chrome();sidebar5();q(".elayout").hidden=true;
- const region=q("#switch18");region.hidden=false;region.innerHTML=picker18();
- region.querySelector("button").focus({preventScroll:true});
-}
 const saved=k=>btn("save-"+k,ico("save")+(state.marked.includes(k)?"Saved":"Save"),"ebutton",'aria-pressed="'+state.marked.includes(k)+'" aria-label="Bookmark '+book[k][0]+'"');
 
 function chrome(){
  host.classList.toggle("start17",state.page==="goals");
- host.classList.toggle("switching18",choosing18);
- const picker=q(".goal-link");
- picker.disabled=!goal18;picker.setAttribute("aria-expanded",String(choosing18));
- picker.setAttribute("aria-label",choosing18?"Close goal switcher":goal18?"Change goal, currently "+option18(goal18)[2]:"EE Review");
- picker.hidden=!goal18||atHome&&!started18();
- picker.querySelector("small").textContent=choosing18?"Close":"Change goal";
+ q(".home-link small").hidden=atHome||state.page==="goals";
 
  q(".ecur").innerHTML=ico("ref")+"<span>Reference</span>";q(".ecur").setAttribute("aria-pressed",!atHome&&state.page==="ref");
 
  q(".esearch").innerHTML=ico("search")+'<span>Search topics, equations, career paths…</span><b>Search</b><kbd>/</kbd>';
- q(".emenubtn").innerHTML=ico(menu?"close":"menu");q(".emenubtn").setAttribute("aria-expanded",menu);
+ q(".emenubtn").innerHTML=ico(menu?"close":"menu")+"<span>Menu</span>";q(".emenubtn").setAttribute("aria-expanded",menu);
  const area=({scope:"practice",tuned:"practice",outline:"learn",path:"learn",lesson:state.returnPractice?"practice":"learn",sample:state.returnPractice?"practice":"learn",family:"jobs",field:"learn",compare:"jobs",paths:"jobs",role:"jobs",exams:"fe",prep:"interviews",work:"projects"})[state.page]||state.page;
- const links=[["learn","Learn"],["jobs","Career paths"],["fe","FE prep"],["practice","Practice"],["interviews","Interviews"],["projects","Projects"]];
+ const links=[["learn","Learn"],["jobs","Career paths"],["fe","FE exam"],["practice","Practice"],["interviews","Interviews"],["projects","Projects"]];
  const active=atHome?"":area;
  const nav='<nav class="enav" aria-label="Main">'+links.map(([k,n])=>btn(k,ico({practice:"labs",interviews:"prep",projects:"work"}[k]||k)+n,"",k===active?'aria-current="page"':"")).join("")+'</nav>';
  const sidebar=nav;
@@ -1420,8 +1419,8 @@ const library=[
 ["Industry applications","Case studies and complete designs: sensors, power supplies, motor drives, batteries, audio, cars, medical devices and factories.",""],
 ["Screens, PCs and games","What happens inside the cables and boxes that you use every day. It starts with HDMI: its wires, its bits and its version numbers.",""],
 ["Curious circuits","A circuit draws a curve that never repeats. An amplifier finds a signal far below the noise. A coil tells a nickel from a quarter.",""],
-["Audio","From the microphone to the loudspeaker: preamplifiers, filters, power amplifiers, crossovers, a distortion pedal and hum. You can listen to some of the circuits.",""]]];
-const subjectInfo=[["Phasors, calculus & probability","Algebra and trigonometry",["Phase, phasors and geometry","Counting and test coverage","Calculus and differential equations","Matrices and vector fields","Probability and uncertainty"],[["31-1","Sinusoids, phase and threshold crossings"],["31-2","Complex gain and phasors"],["31-3","Counting, sets and test coverage"],["31-4","Coordinate geometry and acceptance limits"],["31-5","Derivatives, integrals and power sensitivity"],["31-6","Differential equations and settling time"],["31-7","Matrices, eigenvectors and calibration"],["31-8","Vectors, flux and circulation"],["3-3","Poles, Zeros and Bode Plots by Hand"],["27-0","AC Power: RMS, Phasors and the Power Triangle"],["11-15","Tolerance Analysis: Worst Case, RSS and Monte Carlo"]],"topic-tau"],["Ohm’s law, dividers & filters","Basic algebra",["Voltage and current","Dividers and impedance","First-order filters"],[["33-1","What moves in a circuit, and is any of it used up?"],["33-2","What does 9 V on a battery mean?"],["33-3","What decides how much current flows?"],["33-4","How do parts in one loop share the voltage?"],["33-5","What happens to the battery current when you add a branch?"],["33-6","How do you read a schematic?"],["33-7","How do two resistors make a smaller voltage?"],["33-8","Why does the voltage drop when you connect something?"],["33-9","How do you measure voltage, current and resistance?"],["31-10","Node voltages and equivalent sources"],["31-6","Differential equations and settling time"],["31-20","Coils in DC circuits"],["31-21","Series and parallel RLC resonance"],["31-22","The ideal transformer"],["2-3","Active Filters"],["3-3","Poles, Zeros and Bode Plots by Hand"],["14-7","Power Supply Filtering"]],"lesson"],["Sampling, spectra & Fourier analysis","Complex numbers",["Frequency and phase","Convolution and Fourier analysis","Sampling and reconstruction"],[["17-2","ADC Fundamentals"],["17-9","Anti-Aliasing and Reconstruction Filters"],["9-7","Jitter and Phase Noise"]],"labs"],["Fields, waves & transmission lines","Vector calculus",["Electric and magnetic fields","Faraday’s law and induction","Propagation and reflection"],[["21-6","Transmission Lines and S-Parameters"],["21-11","Antennas, and the Board They Sit On"],["30-1","Lossy Lines: Why the Eye Closes"]],"topic-cap"],["Junctions, carriers & band diagrams","Circuit analysis",["Carrier transport","PN junctions and diodes","BJT and MOSFET operation"],[["4-4","How carriers move: drift, diffusion and the band diagram"],["4-1","The pn Junction and the Exponential"],["4-2","Diodes in Practice: an Overview"],["5-1","BJT as Voltage-Controlled Current Source"],["6-1","MOSFET Fundamentals"]],"topic-ohm"],["PID, Bode plots & root locus","Complex numbers and differential equations",["Transfer functions and feedback","Stability, Nyquist and root locus","PID and digital control"],[["3-1","Feedback Fundamentals"],["3-3","Poles, Zeros and Bode Plots by Hand"],["3-4","Stability Analysis"],["3-9","Nyquist Stability Criterion"],["3-10","Root Locus Analysis"],["3-13","Digital control: when the loop only looks now and then"],["3-14","How do you cancel a disturbance before the loop sees it?"],["3-15","Why does the loop stop short of the target?"],["3-16","State-space control: matrices, pole placement and observers"],["3-17","The Kalman filter: combining a model with a noisy sensor"],["26-8","Motor Control System"]],"load-bode"],["Op-amps, BJTs, MOSFETs & filters","Circuit analysis",["Bias and small-signal models","Feedback and op-amps","Active filters and noise"],[["1-2","Golden Rules and Basic Configurations"],["2-3","Active Filters"],["2-16","Noise: the Floor You Cannot Design Below"]],"lesson"],["Logic, timing & FPGA design","Voltage and current",["Binary representation and Boolean algebra","Karnaugh maps and gate networks","Registers, state machines and FPGA design","Timing and hazards","From RTL to gates","From gates to a layout"],[["32-1","Binary, hexadecimal and signed fixed point"],["32-2","Boolean algebra and active-low controls"],["32-3","Gates, full adders and overflow"],["32-4","Karnaugh maps and static hazards"],["32-5","Flip-flops, resets and modulo counters"],["32-6","FPGA lookup tables and Verilog"],["32-7","Finite-state machines and sequence detection"],["32-8","Setup, hold and clock skew"],["32-29","Synthesizable Verilog: modules, assignments and latch traps"],["32-30","Finite-state machines and datapaths in Verilog"],["32-31","Self-checking testbenches and verification"],["19-1","Logic Level Fundamentals"],["9-10","Clock Domain Crossing"],["20-2","SPI Signal Integrity"]],"role-chip"],["Microcontrollers, I2C, SPI & RTOS","Digital logic and binary numbers",["Startup, memory-mapped registers and GPIO","Timer outputs, interrupts and serial buses","Read a serial bus message bit by bit","Concurrency, watchdogs and real-time scheduling"],[["19-4","GPIO Electrical Characteristics"],["20-1","I2C Physical Layer & Analog Challenges"],["20-2","SPI Signal Integrity"],["20-14","Which serial bus fits the job? A map of eight buses"],["9-12","Watchdog Timers"],["32-32","Bare-metal C: memory-mapped registers, bit masks and interrupts"],["32-33","Direct memory access (DMA): circular buffers, throughput and cache coherency"],["32-34","First RTOS steps: tasks, queues, mutexes and ISR handoff"]],"role-firm"],["Power supplies, converters & drives","Circuit analysis and MOSFETs",["Switching topologies","Control loops and magnetics","Thermal and transient design"],[["13-2","Buck Converter Basics"],["13-7","Control Loop Fundamentals"],["14-14","Choosing a Core, an Air Gap and a Wire"],["14-15","Core Loss, Skin Depth and Transformer Windings"],["25-16","DC-DC Converter Loop Compensation"],["25-20","Thermal Management for Power Electronics"]],"project-0"],["RF amplifiers, mixers & antennas","Signals and waves",["Matching and S-parameters","Noise figure and link budgets","Receiver architecture"],[["21-6","Transmission Lines and S-Parameters"],["21-7","Noise Figure, the Cascade and Receiver Sensitivity"],["21-10","Receiver and Transmitter Architectures"],["21-17","The Single-Tuned Amplifier"]],"role-rf"],["PCB layout, EMC & signal integrity","Analog and digital circuits",["Schematic review and layout","Power and signal integrity","Board bring-up and validation"],[["10-3","PCB Layout for Analog Circuits"],["29-8","Capacitor Banks: Package, Bias and Antiresonance"],["30-3","The Power Network from Regulator to Die"],["24-13","Signal Integrity Debugging: Measurement and Fixes"],["29-13","From layout to assembled board: Gerber files, surface finishes and reflow"],["29-14","Testing and debugging a board: inspection, test points, JTAG and SWD"]],"related-0"],["Power flow, relays & substations","AC circuits and phasors",["Three-phase and per-unit models","Faults, protection and substations","Load flow and contingencies"],[["27-1","Three-Phase Power and the Per-Unit System"],["27-4","Symmetrical Components and Fault Analysis"],["27-5","Power Flow and the Power-Angle Equation"],["27-9","Substation Engineering"],["27-22","Transmission planning under NERC and ERCOT standards"],["27-23","Relay loadability, coordination and event review"]],"project-2"],["Sensors, PLCs & SCADA","Signals and digital logic",["Field instruments and I/O","PLC sequences and interlocks","SCADA and commissioning"],[["32-9","Motor control, ladder logic and PLC scans"],["32-35","The plant is built. Why not just press Start?"],["32-36","You press Stop. What if the contact is stuck?"],["3-18","The loop keeps swinging. Is it the tuning or the valve?"],["23-4","Industrial Sensor Interface"],["25-12","Industrial 4-20 mA Current Loop"],["26-8","Motor Control System"],["27-24","Substation automation and commissioning evidence"]],"case-1"],["Cells, battery packs & BMS","DC circuits",["Cell behavior and state of charge","Pack protection and balancing","Energy management"],[["15-1","Fuel Gauge Algorithms"],["15-2","Cell Balancing Circuits"],["15-7","Pack Architecture: Series, Parallel and the C-Rate"],["25-2","Battery Management System"]],"role-bms"],["Trade-offs, requirements & testing","A small design project",["Requirements and architecture","Interface control","Verification and validation"],[["11-4","System-Level Trade-offs"],["11-16","Trade Studies and Requirements"],["24-10","Systematic Debug Methodology"]],"related-0"],["Measurement, debug & reliability","Circuit analysis",["Instrument fundamentals","Tolerance and uncertainty","Failure analysis and design reviews"],[["10-5","Test Equipment Essentials"],["10-13","Environmental Testing and Reliability"],["11-15","Tolerance Analysis: Worst Case, RSS and Monte Carlo"],["24-14","Debug Decision Trees and Test-Point Strategy"]],"case-0"],["Sensors, power, audio, cars & medical","Analog and digital systems",["Application requirements","Electrical architecture","Qualification and integration"],[["23-5","Automotive Power System"],["23-6","Medical Instrumentation"],["25-13","Automotive 48 V Mild Hybrid"],["27-21","How the Power Grid Works in Texas"]],"role-air"],["HDMI: wires, bits and versions","Binary numbers and serial buses",["What the cable carries","What the display tells the source","Versions, rates and cables"],[["35-1","What travels through an HDMI cable?"],["35-2","The box says HDMI 2.1. What does that promise?"],["20-17","I2C: who holds the wire during each of the nine clocks?"]],"role-firm"],["Chaos with op-amps, signals below the noise, and metal detectors","Capacitors, coils and op-amps",["A curve that never repeats","Two runs that part","A resistor that gives energy","A signal below the noise","A coil that tells metals apart"],[["38-1","How can five parts make a signal that never repeats?"],["38-2","How can you find a signal that is far smaller than the noise?"],["38-3","How can a coil tell a nickel from a quarter, and why can it never say gold?"],["9-1","LC Oscillators (Colpitts, Hartley)"],["31-21","Series and parallel RLC resonance"]],"role-test"],["Microphones, amplifiers & speakers","Circuit analysis",["From the microphone to the power amplifier","Filters and loudspeakers","Distortion and hum"],[["16-1","Audio Amplifier Fundamentals"],["16-15","Why does an 8 Ω speaker measure 6 Ω?"],["16-16","Why does a crossover for 8 Ω miss with a real speaker?"],["16-17","How does a distortion pedal make one note sound like many?"],["28-3","The Audio Signal Chain"],["2-3","Active Filters"]],"role-firm"]];
+["Audio and music electronics","From the microphone to the loudspeaker: preamplifiers, filters, power amplifiers, crossovers, a distortion pedal and hum. You can play a synthesizer while you change its circuits, and listen to some of the other circuits.",""]]];
+const subjectInfo=[["Phasors, calculus & probability","Algebra and trigonometry",["Phase, phasors and geometry","Counting and test coverage","Calculus and differential equations","Matrices and vector fields","Probability and uncertainty"],[["31-1","Sinusoids, phase and threshold crossings"],["31-2","Complex gain and phasors"],["31-3","Counting, sets and test coverage"],["31-4","Coordinate geometry and acceptance limits"],["31-5","Derivatives, integrals and power sensitivity"],["31-6","Differential equations and settling time"],["31-7","Matrices, eigenvectors and calibration"],["31-8","Vectors, flux and circulation"],["3-3","Poles, Zeros and Bode Plots by Hand"],["27-0","AC Power: RMS, Phasors and the Power Triangle"],["11-15","Tolerance Analysis: Worst Case, RSS and Monte Carlo"]],"topic-tau"],["Ohm’s law, dividers & filters","Basic algebra",["Voltage and current","Dividers and impedance","First-order filters"],[["33-1","What moves in a circuit, and is any of it used up?"],["33-2","What does 9 V on a battery mean?"],["33-3","What decides how much current flows?"],["33-4","How do parts in one loop share the voltage?"],["33-5","What happens to the battery current when you add a branch?"],["33-6","How do you read a schematic?"],["33-7","How do two resistors make a smaller voltage?"],["33-8","Why does the voltage drop when you connect something?"],["33-9","How do you measure voltage, current and resistance?"],["31-10","Node voltages and equivalent sources"],["31-6","Differential equations and settling time"],["31-20","Coils in DC circuits"],["31-21","Series and parallel RLC resonance"],["31-22","The ideal transformer"],["2-3","Active Filters"],["3-3","Poles, Zeros and Bode Plots by Hand"],["14-7","Power Supply Filtering"]],"lesson"],["Sampling, spectra & Fourier analysis","Complex numbers",["Frequency and phase","Convolution and Fourier analysis","Sampling and reconstruction"],[["17-2","ADC Fundamentals"],["17-9","Anti-Aliasing and Reconstruction Filters"],["9-7","Jitter and Phase Noise"]],"labs"],["Fields, waves & transmission lines","Vector calculus",["Electric and magnetic fields","Faraday’s law and induction","Propagation and reflection"],[["21-6","Transmission Lines and S-Parameters"],["21-11","Antennas, and the Board They Sit On"],["30-1","Lossy Lines: Why the Eye Closes"]],"topic-cap"],["Junctions, carriers & band diagrams","Circuit analysis",["Carrier transport","PN junctions and diodes","BJT and MOSFET operation"],[["4-4","How carriers move: drift, diffusion and the band diagram"],["4-1","The pn Junction and the Exponential"],["4-2","Diodes in Practice: an Overview"],["5-1","BJT as Voltage-Controlled Current Source"],["6-1","MOSFET Fundamentals"]],"topic-ohm"],["PID, Bode plots & root locus","Complex numbers and differential equations",["Transfer functions and feedback","Stability, Nyquist and root locus","PID and digital control"],[["3-1","Feedback Fundamentals"],["3-3","Poles, Zeros and Bode Plots by Hand"],["3-4","Stability Analysis"],["3-9","Nyquist Stability Criterion"],["3-10","Root Locus Analysis"],["3-13","Digital control: when the loop only looks now and then"],["3-14","How do you cancel a disturbance before the loop sees it?"],["3-15","Why does the loop stop short of the target?"],["3-16","State-space control: matrices, pole placement and observers"],["3-17","The Kalman filter: combining a model with a noisy sensor"],["26-8","Motor Control System"]],"load-bode"],["Op-amps, BJTs, MOSFETs & filters","Circuit analysis",["Bias and small-signal models","Feedback and op-amps","Active filters and noise"],[["1-2","Golden Rules and Basic Configurations"],["2-3","Active Filters"],["2-16","Noise: the Floor You Cannot Design Below"]],"lesson"],["Logic, timing & FPGA design","Voltage and current",["Binary representation and Boolean algebra","Karnaugh maps and gate networks","Registers, state machines and FPGA design","Timing and hazards","From RTL to gates","From gates to a layout"],[["32-1","Binary, hexadecimal and signed fixed point"],["32-2","Boolean algebra and active-low controls"],["32-3","Gates, full adders and overflow"],["32-4","Karnaugh maps and static hazards"],["32-5","Flip-flops, resets and modulo counters"],["32-6","FPGA lookup tables and Verilog"],["32-7","Finite-state machines and sequence detection"],["32-8","Setup, hold and clock skew"],["32-29","Synthesizable Verilog: modules, assignments and latch traps"],["32-30","Finite-state machines and datapaths in Verilog"],["32-31","Self-checking testbenches and verification"],["19-1","Logic Level Fundamentals"],["9-10","Clock Domain Crossing"],["20-2","SPI Signal Integrity"]],"role-chip"],["Microcontrollers, I2C, SPI & RTOS","Digital logic and binary numbers",["Startup, memory-mapped registers and GPIO","Timer outputs, interrupts and serial buses","Read a serial bus message bit by bit","Concurrency, watchdogs and real-time scheduling"],[["19-4","GPIO Electrical Characteristics"],["20-1","I2C Physical Layer & Analog Challenges"],["20-2","SPI Signal Integrity"],["20-14","Which serial bus fits the job? A map of eight buses"],["9-12","Watchdog Timers"],["32-32","Bare-metal C: memory-mapped registers, bit masks and interrupts"],["32-33","Direct memory access (DMA): circular buffers, throughput and cache coherency"],["32-34","First RTOS steps: tasks, queues, mutexes and ISR handoff"]],"role-firm"],["Power supplies, converters & drives","Circuit analysis and MOSFETs",["Switching topologies","Control loops and magnetics","Thermal and transient design"],[["13-2","Buck Converter Basics"],["13-7","Control Loop Fundamentals"],["14-14","Choosing a Core, an Air Gap and a Wire"],["14-15","Core Loss, Skin Depth and Transformer Windings"],["25-16","DC-DC Converter Loop Compensation"],["25-20","Thermal Management for Power Electronics"]],"project-0"],["RF amplifiers, mixers & antennas","Signals and waves",["Matching and S-parameters","Noise figure and link budgets","Receiver architecture"],[["21-6","Transmission Lines and S-Parameters"],["21-7","Noise Figure, the Cascade and Receiver Sensitivity"],["21-10","Receiver and Transmitter Architectures"],["21-17","The Single-Tuned Amplifier"]],"role-rf"],["PCB layout, EMC & signal integrity","Analog and digital circuits",["Schematic review and layout","Power and signal integrity","Board bring-up and validation"],[["10-3","PCB Layout for Analog Circuits"],["29-8","Capacitor Banks: Package, Bias and Antiresonance"],["30-3","The Power Network from Regulator to Die"],["24-13","Signal Integrity Debugging: Measurement and Fixes"],["29-13","From layout to assembled board: Gerber files, surface finishes and reflow"],["29-14","Testing and debugging a board: inspection, test points, JTAG and SWD"]],"related-0"],["Power flow, relays & substations","AC circuits and phasors",["Three-phase and per-unit models","Faults, protection and substations","Load flow and contingencies"],[["27-1","Three-Phase Power and the Per-Unit System"],["27-4","Symmetrical Components and Fault Analysis"],["27-5","Power Flow and the Power-Angle Equation"],["27-9","Substation Engineering"],["27-22","Transmission planning under NERC and ERCOT standards"],["27-23","Relay loadability, coordination and event review"]],"project-2"],["Sensors, PLCs & SCADA","Signals and digital logic",["Field instruments and I/O","PLC sequences and interlocks","SCADA and commissioning"],[["32-9","Motor control, ladder logic and PLC scans"],["32-35","The plant is built. Why not just press Start?"],["32-36","You press Stop. What if the contact is stuck?"],["3-18","The loop keeps swinging. Is it the tuning or the valve?"],["23-4","Industrial Sensor Interface"],["25-12","Industrial 4-20 mA Current Loop"],["26-8","Motor Control System"],["27-24","Substation automation and commissioning evidence"]],"case-1"],["Cells, battery packs & BMS","DC circuits",["Cell behavior and state of charge","Pack protection and balancing","Energy management"],[["15-1","Fuel Gauge Algorithms"],["15-2","Cell Balancing Circuits"],["15-7","Pack Architecture: Series, Parallel and the C-Rate"],["25-2","Battery Management System"]],"role-bms"],["Trade-offs, requirements & testing","A small design project",["Requirements and architecture","Interface control","Verification and validation"],[["11-4","System-Level Trade-offs"],["11-16","Trade Studies and Requirements"],["24-10","Systematic Debug Methodology"]],"related-0"],["Measurement, debug & reliability","Circuit analysis",["Instrument fundamentals","Tolerance and uncertainty","Failure analysis and design reviews"],[["10-5","Test Equipment Essentials"],["10-13","Environmental Testing and Reliability"],["11-15","Tolerance Analysis: Worst Case, RSS and Monte Carlo"],["24-14","Debug Decision Trees and Test-Point Strategy"]],"case-0"],["Sensors, power, audio, cars & medical","Analog and digital systems",["Application requirements","Electrical architecture","Qualification and integration"],[["23-5","Automotive Power System"],["23-6","Medical Instrumentation"],["25-13","Automotive 48 V Mild Hybrid"],["27-21","How the Power Grid Works in Texas"]],"role-air"],["HDMI: wires, bits and versions","Binary numbers and serial buses",["What the cable carries","What the display tells the source","Versions, rates and cables"],[["35-1","What travels through an HDMI cable?"],["35-2","The box says HDMI 2.1. What does that promise?"],["20-17","I2C: who holds the wire during each of the nine clocks?"]],"role-firm"],["Chaos with op-amps, signals below the noise, and metal detectors","Capacitors, coils and op-amps",["A curve that never repeats","Two runs that part","A resistor that gives energy","A signal below the noise","A coil that tells metals apart"],[["38-1","How can five parts make a signal that never repeats?"],["38-2","How can you find a signal that is far smaller than the noise?"],["38-3","How can a coil tell a nickel from a quarter, and why can it never say gold?"],["9-1","LC Oscillators (Colpitts, Hartley)"],["31-21","Series and parallel RLC resonance"]],"role-test"],["Microphones, speakers & synthesizers","Circuit analysis",["From the microphone to the power amplifier","Filters and loudspeakers","Distortion and hum","The circuits of a synthesizer"],[["16-1","Audio Amplifier Fundamentals"],["16-15","Why does an 8 Ω speaker measure 6 Ω?"],["16-16","Why does a crossover for 8 Ω miss with a real speaker?"],["16-17","How does a distortion pedal make one note sound like many?"],["28-3","The Audio Signal Chain"],["2-3","Active Filters"],["39-1","How can one capacitor play every note?"]],"role-firm"]];
 const extraRoles=[["test","Electrical integration & test","Turn a requirement into a repeatable test with a fixture drawing, measurement uncertainty and unambiguous pass criteria.","Script instrument commands and data capture with a mock instrument. Exercise timeouts, invalid samples and a second board revision.","Compare lots, isolate a regression, document containment and prove the fix with a repeat run.","Submit a test plan, annotated traces, reproducible CSV, defect report and a short decision memo.","Every unit fails on fixture B and passes on A. Would you stop shipments?","Contain suspect results. Cross the same units, channels and fixtures in random order. Check the reference, calibration and contact resistance. Quantify repeatability before releasing retested units."],["sys","Electrical systems & requirements","Convert a customer need into operating modes, measurable requirements, interface limits, acceptance methods and owners.","Learn model-based systems engineering with SysML context, sequence, requirements and state diagrams. Allocate current, latency and reliability budgets.","Run a trade study, failure modes and effects analysis, and change review. Separate product verification from validation in realistic use.","Hand over an interface control document, architecture, requirements-to-test matrix and signed-off change proposal for a power module.","Two suppliers meet their specifications. Why does the complete system reset?","Draw the interface and timing assumptions. Include harness drop, startup order and reset duration. Allocate a measurable system limit, identify who owns it and name the regression test."],["field","Data-center electrical & commissioning","Read a one-line from utility to rack. Map switchgear, generators, automatic transfers, uninterruptible power supplies, static bypass and redundant paths.","Calculate kW, kVA, capacity after one loss and energy reserve. Evaluate shared failure points and coordination assumptions.","Review simulated transfer records, monitoring alarms, acceptance criteria and corrective action. Learn how to identify applicable project codes and who approves procedures.","Deliver a marked one-line, capacity sheet, failure matrix, simulated integrated test report and corrective-action ticket.","A site has N+1 UPS modules. Can one downstream breaker still take down both racks?","Trace each energized path to the load in normal, bypass and maintenance states. Find shared distribution and dependencies. Use the failed-state load and rating basis before claiming redundancy."],["automation","Industrial automation & controls","Read a piping and instrumentation diagram. Derive a point list, loop diagram, scaling, alarm limits and failure indications for a simulated pump.","Implement a PLC scan, timers, permissives, interlocks and modes in ladder and structured text. Add a human-machine interface and trace a stale input.","Tune a sampled PID controller with saturation, anti-windup and delay. Test sensor failure, manual transfer and restart in a simulator. Distinguish process control from independent safety functions.","Build a virtual station with an I/O list, sequence chart, trend history, fault log and factory acceptance tests.","The tank level rises while the displayed value stays fixed. What would you check before tuning the loop?","Compare simulated process truth, raw signal, scaled value, timestamp, quality flag and controller mode. Check for a frozen input and a saturated output. Show a defined fault response and recovery."],["store","Grid batteries & plant controls","Distinguish battery management, inverter control, plant controller and energy management. Define command authority, units, signs and capability limits.","Translate dispatch to a feasible plant command with state-of-charge, thermal and grid limits. Reconcile meter data at the interconnection.","Simulate communications loss, stale measurements and a curtailed inverter. Link tests to vendor interfaces and acceptance criteria.","Create a plant control diagram, signal dictionary, dispatch trace, vendor discrepancy and acceptance report.","The operator requests 50 MW but the meter shows 42 MW. Is this a battery fault?","Compare available power and energy, active limits, inverter status, point of measurement, losses, units and timestamps. Trace one command end to end and show what data would distinguish clipping from stale feedback."],["bms","Battery management & pack validation","Identify simple cell model parameters from pulse data, calibrate a current sensor, reconcile charge balance and quantify drift and uncertainty.","Model pack variation, thermal derating, balancing, contactor state and diagnostic coverage using synthetic data.","Replay a battery controller test with injected sensor bias, communication loss and voltage sag. Compare the modeled plant with controller decisions.","Provide cell-model residuals, a fault matrix, annotated telemetry and a design verification plan and report.","One cell looks weak only on acceleration. Capacity loss or measurement error?","Compare relaxed voltage, load-dependent sag, temperature, current direction and sensor offsets. Fit an effective resistance and test a second pulse. Use a controlled capacity dataset before diagnosing lost capacity."],["ev","Automotive electronics & vehicle integration","Extend CAN wiring to message databases, arbitration, counters, timeouts, diagnostics and wake/sleep state machines.","Create a requirements-based test plan for a controller revision. Introduce Automotive SPICE and ISO 26262 concepts with explicit scope checks.","Analyze timestamps from a simulated vehicle network. Inject a stuck-awake module, lost frame and reset. Track software versions and regression results.","Submit a power-state chart, decoded network capture, traceable tests, failed-case replay and release recommendation.","The parked vehicle drains its battery after a software update. Where do you start?","Align current with network wake events, gateway requests and reset causes. Estimate charge lost per night, isolate one change at a time and prove normal sleep plus valid wake behavior."],["air","Avionics & aerospace electrical systems","Allocate power, bonding, signal return and connector limits. Read a harness drawing and identify common-cause failures in redundant channels.","Use bus timing and fault evidence. Compare a commercial aircraft assurance example with a space qualification case, keeping standards tied to the actual program.","Build an environmental qualification matrix, separate acceptance from qualification, and defend an anomaly disposition after a design change.","Deliver an electrical interface specification, harness table, qualification rationale and review-board presentation.","Two redundant channels fail at the same instant during a thermal cycle. What is your first hypothesis?","List shared supplies, references, harnesses, software and test fixtures. Verify timing and instrument validity. Choose a reversible discriminating test, then revisit the independence claim."],["power","Power electronics & conversion","Reconcile an efficiency map with switching, conduction and magnetic losses. Budget thermal rise and worst-case tolerances.","Compare averaged loop response to step data with defined load slew, probe point and parasitics. Evaluate safe operating area and alternatives.","Branch to multiphase rail tuning or inverter control, sampled delay and grid events. Defend the model limits and propose validation.","Produce a loss model, transient overlay, thermal budget, trade study and a measurement plan with acceptance criteria.","A rail passes steady load but resets on a fast step. Should we double the capacitance?","Compare immediate resistive and inductive drop, charge deficit and loop recovery. Check effective capacitance and stability. Predict a change and test it at the load."],["firm","Embedded firmware & board bring-up","Bring up a peripheral in bare-metal C, check the pin with a scope and isolate a timing fault.","Trace reset to main, then follow a volatile register write to a pin. Check bit masks, interrupts, shared buffers, task deadlines and watchdog recovery against captured edges.","Bisect an intermittent initialization failure across board revisions. Add reproducible build, recovery and regression procedures.","Submit a tested driver, logic trace, timing budget, build instructions and bug postmortem.","Why does adding a log line fix first boot?","Test timing, uninitialized state and concurrency hypotheses. Replace text output with a timestamped event trace, reproduce on cold starts and prove the actual ordering requirement."],["chip","Digital design verification","Build sequential and combinational logic in a hardware description language. Read timing diagrams and analyze crossings between clock domains.","Write a scoreboard, assertions and constrained-random tests. Introduce SystemVerilog and Universal Verification Methodology (UVM) concepts.","Reproduce a failing seed, close a coverage hole, review vacuous passes and distinguish design defects from testbench defects.","Hand in a verified FIFO or bus peripheral, coverage report, failing seed, waveform and defect fix.","All tests pass, yet data is occasionally lost under backpressure. Why?","Inspect protocol assumptions and concurrent full, read and write conditions. Add an independent transaction model and assertion. Force the uncovered combination and check that an intentionally broken implementation fails."],["rf","RF systems & test","Build a link budget with losses, noise figure and compression headroom. Model instrument dynamic range.","Interpret network analyzer files. Move the calibration plane, estimate fixture loss and compare conducted with radiated results.","Sweep temperature and channel. Separate interference, nonlinearity and measurement artifacts with controlled tests.","Submit a reference-plane drawing, budget, traceable sweep and failed-unit investigation.","A receiver loses 3 dB of sensitivity after a fixture change. How do you isolate it?","Check the calibration plane and source level at the device. Repeat with a reference unit, interchange cables and compare loss versus frequency before changing the receiver."],["fae","Field applications & technical sales","Translate a customer complaint to a reproducer and a measurable design objective. Compare options with supply, cost and support constraints.","Review a schematic against datasheet limits, design an evaluation plan and prioritize the smallest change that tests your hypothesis.","Practice a customer call, write an escalation packet and defend a technically honest recommendation when your product is a poor fit.","Deliver a redlined schematic, two-page application note, test evidence and a five-minute customer briefing.","A customer insists the converter is defective but the evaluation board is clean. What can you promise?","Align on a pass criterion and shared setup. Compare layout, supply, firmware and measurement method. Offer a time-bound next test, explicit uncertainty and an escalation owner."],["server","Server & AI platform integration","Compare client and server power-up. Trace standby rails, board management controller logs, firmware handshakes, reset and peripheral enumeration.","Triangulate board capture, Linux events, PCIe link state and telemetry. Track known-good configuration, firmware revision, load and temperature.","Automate a cold-start test matrix. Compare failure rates and affected populations, control confounders and defend release or containment.","Publish a synthetic platform block diagram, interface budget, fault timeline, regression summary and supplier-facing issue report.","One card disappears after cold boot on one firmware version. What would distinguish power, timing, signal integrity and enumeration?","Start with a reproducible baseline. Correlate power-good, clock and reset to link training, firmware and OS logs. Cross board, image and slot independently. Retest the fix across corners with explicit sample limits."]];
 const fields=library.flat();
 // Every module has one home topic, so a new lesson shows up under its topic by itself.
@@ -1448,13 +1447,17 @@ const topicModules=[
  [[18,23,25,26],"29.12"],
  [[35,36],"20.9 20.14 20.17 29.3"],
  [[38],""],
- [[16,28],"2.3 2.5 2.6 2.16 5.16 5.29 7.2 17.9 18.4 23.8 25.1 26.9 31.13 31.21"]
+ [[16,28,39],"2.3 2.5 2.6 2.16 5.16 5.29 7.2 17.9 18.4 23.8 25.1 26.9 31.13 31.21"]
 ];
 // The topic for the line above a lesson: the one whose page the reader opened last, if it lists the lesson, or else the topic of the module.
 let openTopic=-1;
+const homeOf=id=>topicModules.findIndex(row=>row[0].includes(id));
+// The way through a topic follows its own modules. The curriculum asks for the one before and the one after.
+window.wayOfTopic=id=>{const i=homeOf(id);if(i<0)return null;const row=topicModules[i][0],at=row.indexOf(id);return {name:fields[i][0],href:"#study/field/"+(i+1),before:row[at-1],next:row[at+1]}};
+const moduleHref=id=>"#study/field/"+(homeOf(id)+1)+"/"+id;
 window.topicOfLesson=(id,n)=>{
- const i=openTopic>=0&&topicGroups(openTopic).some(g=>g[2].includes(id+"."+n))?openTopic:topicModules.findIndex(row=>row[0].includes(id));
- return i<0?null:{href:"#study/field/"+(i+1),name:fields[i][0]};
+ const i=openTopic>=0&&topicGroups(openTopic).some(g=>g[2].includes(id+"."+n))?openTopic:homeOf(id);
+ return i<0?null:{href:"#study/field/"+(i+1),name:fields[i][0],module:moduleHref(id)};
 };
 // The groups of lessons on a topic page: its own modules first, then single lessons from other modules.
 // A lesson that the study guide or the search names for the topic is always in the list.
@@ -1470,8 +1473,10 @@ const doneIn=keys=>{const done=AD.getProgress().lessons;return keys.filter(key=>
 const countOf=keys=>{const done=doneIn(keys).length;return keys.length+" lessons"+(done?" · "+done+" done":"")};
 function lessonRows(keys,named){
  const done=doneIn(keys);
- return '<div class="lesson-rows">'+keys.map(key=>'<a href="#module-'+key.replace(".","/lesson-")+'"><small>'+key+'</small><span>'+pickRow5(key).row[1]+(named?'<small>'+pickRow5(key).mod[1]+'</small>':"")+'</span>'+(done.includes(key)?'<span class="done-index" aria-label="Complete">✓</span>':"")+'</a>').join("")+'</div>';
+ return '<div class="lesson-rows">'+keys.map(key=>'<a href="#module-'+key.replace(".","/lesson-")+'"><small>'+lessonNo(key)+'</small><span>'+pickRow5(key).row[1]+(named?'<small>'+pickRow5(key).mod[1]+'</small>':"")+'</span>'+(done.includes(key)?'<span class="done-index" aria-label="Complete">✓</span>':"")+'</a>').join("")+'</div>';
 }
+// The order of the tiles in Learn. The index of a topic is its address, so a new topic goes to the end of library and to its place here.
+const tileOrder=[[0,1,2,3,4,5],[6,20,7,8,9,10,11],[12,13,14,15,16,17,18,19]];
 const roleNames=["Hardware integration","Protection & control","Transmission planning"];
 const glyphs=[
  "M18 5c-1-3-5-3-6 1l-3 12c-1 4-5 4-6 1m3-9h12m-3 4 6 7m0-7-6 7",
@@ -1494,7 +1499,7 @@ const glyphs=[
  "M12 12c-2-6-9-6-9 0s7 6 9 0 9-6 9 0-7 6-9 0",
  "M4 9h4l6-5v16l-6-5H4zM17 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"
 ];
-const prompts=[["How do phase and geometry determine where a signal crosses a threshold?","Which board pairings would a pilot test miss?","How does a differential equation predict capacitor voltage after a step?","How does a change of coordinates reveal the direction of an error or current?","When will a worst-case budget differ from a statistical estimate?"],[],["How can a filter change phase while passing almost the full amplitude?","What can the response to a short pulse tell you about an arbitrary input?","Which unwanted frequencies could alias into a sensor measurement?"],["Where does a capacitor store energy?","How does a changing magnetic flux induce voltage in a loop?","When should a wire be treated as a transmission line?"],["Why do electrons and holes move when a voltage is applied?","What changes in a diode as temperature rises?","How do gate drive and base drive differ?"],["How does negative feedback change sensitivity to gain variation?","How do pole locations, root locus and phase margin relate to ringing?","How does actuator saturation affect a PID loop?"],["How do you choose a bias point with sufficient output swing?","What sets closed-loop gain and usable bandwidth?","What noise could a filter remove before the ADC?"],["How can two instruments assign different meanings to the same byte?","When can a truth table miss a logic glitch?","How do you program a voter and count events without missing an overlap?","Why can delaying a clock help one constraint and hurt another?","How do a few lines of code turn into a list of gates?","How does a gate from the netlist become shapes on a chip?"],["After reset, what must happen before a register write becomes a voltage change at a pin?","How can a timer toggle a pin while the CPU is busy handling a serial interrupt?","How do you find the address and the data in a recording of two wires?","Which work belongs in an interrupt handler? How would you bound latency and recover from a stalled task?"],["Which path carries inductor current when the switch opens?","How do inductance and feedback affect a load transient?","Can a converter meet its voltage limit and still overheat?"],["How much of an incident wave reflects at a mismatched load?","Which stage has the greatest effect on receiver noise?","Where can an interfering tone enter the signal chain?"],["How would you locate a missing return path?","Does a rail droop come from the load, layout or probe?","Which measurements establish whether a board is ready to ship?"],["How do you convert MW and power factor to line current?","Which protection zone should clear a fault, and what provides backup?","After a line outage, which loading or voltage constraint binds first?"],["How do you tell a failed sensor from a frozen display?","What should happen after power returns in the middle of a sequence?","How can you verify the source and age of a remote indication?"],["How does a small current-sensor offset affect charge estimates?","What could make one cell appear weak under load?","Why might a plant deliver less power than the dispatch request?"],["How do you turn a customer need into a measurable requirement?","What happens when two subsystems assume different startup delays?","Which tests verify a requirement and which validate a use case?"],["Can the probe change the behavior you are measuring?","Does a passing measurement still pass after uncertainty is included?","What evidence would rule out your preferred explanation?"],["Which environment creates the tightest design constraint?","Where can a shared supply defeat redundant channels?","How should a proposed component change affect the qualification plan?"],["How many bits per second does a 1080p picture need on the cable?","On which wires does a TV tell the console what it can show?","Why can two HDMI 2.1 devices stop at 60 pictures per second?"],["What happens to the curve of Chua’s circuit when its resistor is turned down?","Why can nobody predict the voltage of a chaotic circuit for long?","How can op-amps make a resistor that gives energy?","How can you measure 10 nV under noise that is 158 times as large?","How does a metal detector tell a nickel from a quarter?"],["How does a microphone signal of a few millivolts get strong enough for a loudspeaker?","Why can a crossover for 8 Ω miss with a speaker that says 8 Ω?","Where do new tones and hum in an audio signal come from?"]],relatedPaths=[["related-2","role-chip"],["related-0","role-test"],["role-rf","role-firm"],["role-rf","related-0"],["role-chip","role-power"],["role-automation","role-power"],["role-fae","related-0"],["role-chip","role-firm"],["role-firm","role-ev"],["role-power","role-bms"],["role-rf","role-air"],["related-0","role-server"],["related-1","related-2","role-field"],["role-automation","related-1"],["role-bms","role-store"],["role-sys","related-0"],["role-test","role-fae"],["role-air","role-ev"],["role-firm","related-0"],["role-test","related-0"],["route-audio","route-instrument"]];
+const prompts=[["How do phase and geometry determine where a signal crosses a threshold?","Which board pairings would a pilot test miss?","How does a differential equation predict capacitor voltage after a step?","How does a change of coordinates reveal the direction of an error or current?","When will a worst-case budget differ from a statistical estimate?"],[],["How can a filter change phase while passing almost the full amplitude?","What can the response to a short pulse tell you about an arbitrary input?","Which unwanted frequencies could alias into a sensor measurement?"],["Where does a capacitor store energy?","How does a changing magnetic flux induce voltage in a loop?","When should a wire be treated as a transmission line?"],["Why do electrons and holes move when a voltage is applied?","What changes in a diode as temperature rises?","How do gate drive and base drive differ?"],["How does negative feedback change sensitivity to gain variation?","How do pole locations, root locus and phase margin relate to ringing?","How does actuator saturation affect a PID loop?"],["How do you choose a bias point with sufficient output swing?","What sets closed-loop gain and usable bandwidth?","What noise could a filter remove before the ADC?"],["How can two instruments assign different meanings to the same byte?","When can a truth table miss a logic glitch?","How do you program a voter and count events without missing an overlap?","Why can delaying a clock help one constraint and hurt another?","How do a few lines of code turn into a list of gates?","How does a gate from the netlist become shapes on a chip?"],["After reset, what must happen before a register write becomes a voltage change at a pin?","How can a timer toggle a pin while the CPU is busy handling a serial interrupt?","How do you find the address and the data in a recording of two wires?","Which work belongs in an interrupt handler? How would you bound latency and recover from a stalled task?"],["Which path carries inductor current when the switch opens?","How do inductance and feedback affect a load transient?","Can a converter meet its voltage limit and still overheat?"],["How much of an incident wave reflects at a mismatched load?","Which stage has the greatest effect on receiver noise?","Where can an interfering tone enter the signal chain?"],["How would you locate a missing return path?","Does a rail droop come from the load, layout or probe?","Which measurements establish whether a board is ready to ship?"],["How do you convert MW and power factor to line current?","Which protection zone should clear a fault, and what provides backup?","After a line outage, which loading or voltage constraint binds first?"],["How do you tell a failed sensor from a frozen display?","What should happen after power returns in the middle of a sequence?","How can you verify the source and age of a remote indication?"],["How does a small current-sensor offset affect charge estimates?","What could make one cell appear weak under load?","Why might a plant deliver less power than the dispatch request?"],["How do you turn a customer need into a measurable requirement?","What happens when two subsystems assume different startup delays?","Which tests verify a requirement and which validate a use case?"],["Can the probe change the behavior you are measuring?","Does a passing measurement still pass after uncertainty is included?","What evidence would rule out your preferred explanation?"],["Which environment creates the tightest design constraint?","Where can a shared supply defeat redundant channels?","How should a proposed component change affect the qualification plan?"],["How many bits per second does a 1080p picture need on the cable?","On which wires does a TV tell the console what it can show?","Why can two HDMI 2.1 devices stop at 60 pictures per second?"],["What happens to the curve of Chua’s circuit when its resistor is turned down?","Why can nobody predict the voltage of a chaotic circuit for long?","How can op-amps make a resistor that gives energy?","How can you measure 10 nV under noise that is 158 times as large?","How does a metal detector tell a nickel from a quarter?"],["How does a microphone signal of a few millivolts get strong enough for a loudspeaker?","Why can a crossover for 8 Ω miss with a speaker that says 8 Ω?","Where do new tones and hum in an audio signal come from?","How do the circuits of a synthesizer make a note and shape its sound?"]],relatedPaths=[["related-2","role-chip"],["related-0","role-test"],["role-rf","role-firm"],["role-rf","related-0"],["role-chip","role-power"],["role-automation","role-power"],["role-fae","related-0"],["role-chip","role-firm"],["role-firm","role-ev"],["role-power","role-bms"],["role-rf","role-air"],["related-0","role-server"],["related-1","related-2","role-field"],["role-automation","related-1"],["role-bms","role-store"],["role-sys","related-0"],["role-test","role-fae"],["role-air","role-ev"],["role-firm","related-0"],["role-test","related-0"],["route-audio","route-music","route-instrument"]];
 glyphs.forEach((d,i)=>paths["g"+i]=d);
 const ink=["var(--a)","var(--b)","var(--ok)","var(--reference)"];
 function tile(i){
@@ -1504,9 +1509,10 @@ function tile(i){
 const trail=(act,tag,cur)=>'<div class="etrail">'+btn("learn","Learn")+ico("next")+(act?btn(act,tag)+ico("next"):"")+'<b>'+cur+'</b></div>';
 function home(){
  const row=(href,icon,name,text)=>'<a class="field" href="'+href+'"><span class="emblem">'+ico(icon)+'</span><span><b>'+name+'</b><small>'+text+'</small></span>'+ico("next")+'</a>';
- const start='<div class="fields starts">'+row("#module-33/lesson-0","learn","First Circuits","Seven questions, then nine lessons from the beginning")+row("#path","courses","Learning path",LEARNING_PATH.total()+" steps in four semesters, starting with First Circuits")+'</div>';
+ const start='<div class="fields starts">'+row("#module-33/lesson-0","learn","First Circuits","Seven questions show which of the nine beginner lessons you need")+row("#path","courses","Learning path",LEARNING_PATH.total()+" steps in four semesters, starting with First Circuits")+'</div>';
+ const [newest,newestName]=outline5.reduce((a,b)=>b[0]>a[0]?b:a);
  const views=modes("browse-",[fields.length+" topics",outline5.length+" modules"],state.byModule);
- return title("Learn")+'<p>'+(state.byModule===1?"Open a module to see its lessons. The module numbers are not a reading order.":"Pick a topic. Some lessons belong to more than one.")+'</p>'+start+views+(state.byModule===1?moduleList():topicList());
+ return title("Learn")+'<p>'+(state.byModule===1?"Open a module to see its lessons. The module numbers are not a reading order.":"Pick a topic. Some lessons belong to more than one.")+'</p><p class="newest">The newest module is <a href="'+moduleHref(newest)+'">'+newestName+'</a>.</p>'+start+views+(state.byModule===1?moduleList():topicList());
 }
 function moduleList(){
  return '<div class="unitWrap module-set">'+outline5.map(([id,name,rows])=>{
@@ -1515,7 +1521,7 @@ function moduleList(){
  }).join("")+'</div>';
 }
 function topicList(){
- return ["Foundations","Electronics","Industry & practice"].map((name,g)=>'<section class="dest"><div class="erow eapart"><h2>'+name+'</h2></div><div class="fields">'+library[g].map((_,i)=>tile(g*6+i)).join("")+'</div></section>').join("");
+ return ["Foundations","Electronics","Industry & practice"].map((name,g)=>'<section class="dest"><div class="erow eapart"><h2>'+name+'</h2></div><div class="fields">'+tileOrder[g].map(tile).join("")+'</div></section>').join("");
 }
 // Keep destinations beside the question. The longer catalog below is optional.
 const studySteps={
@@ -1606,11 +1612,12 @@ const studySteps={
  20:[
   ["28.3 16.3 16.1 16.8","It takes several stages. A quiet preamplifier comes first, because its own noise is amplified by all the others. The volume control follows. At the end, a power amplifier supplies the current for the loudspeaker."],
   ["16.15 16.16 16.7 2.3","A crossover is the filter that sends the low notes to the large speaker of a box and the high notes to the small one. The impedance of a speaker changes with the frequency. A large speaker for 8 Ω can have 28 Ω at 36 Hz and 24 Ω at 10,000 Hz. The filter then shares the voltage differently than planned."],
-  ["16.17 16.11 16.12 16.14","A stage that cuts off the top of the wave adds harmonics, tones at multiples of its frequency. A guitar pedal does this on purpose. Hum often comes from a current that flows around a loop of cables. On a balanced line, the hum reaches both signal wires alike, so it cancels when the receiver subtracts one from the other."]]
+  ["16.17 16.11 16.12 16.14","A stage that cuts off the top of the wave adds harmonics, tones at multiples of its frequency. A guitar pedal does this on purpose. Hum often comes from a current that flows around a loop of cables. On a balanced line, the hum reaches both signal wires alike, so it cancels when the receiver subtracts one from the other."],
+  ["39.1 39.2 39.3 39.4","A steady current fills a capacitor, a switch empties it, and this repeats. The size of the current sets the note. A filter then takes harmonics away. The voltage of another capacitor makes each note rise and fade. A slow wave can move the pitch or the loudness up and down."]]
 };
 function studyLink(key){
  const [mod,n]=key.split(".").map(Number),lesson=CURRICULUM.getLesson(mod,n);
- return '<a class="chapter-link study-link" href="#module-'+mod+'/lesson-'+n+'"><span>'+key+' · '+caseText(lesson.title)+'</span>'+ico("link")+'<small>'+caseText(lesson.description)+'</small></a>';
+ return '<a class="chapter-link study-link" href="#module-'+mod+'/lesson-'+n+'"><span>'+lessonNo(key)+' · '+caseText(lesson.title)+'</span>'+ico("link")+'<small>'+caseText(lesson.description)+'</small></a>';
 }
 function driftGuide(){
  return '<figure class="drift-guide"><svg viewBox="0 0 320 120" role="img" aria-label="The field points right. Holes drift right and electrons drift left.">'+
@@ -1634,7 +1641,7 @@ function subjectPage(){
  const routes={"load-bode":"Explore the Bode plot","topic-tau":"Look up the RC time constant","topic-cap":"Look up capacitor impedance","topic-ohm":"Look up Ohm’s law","project-0":"Board release project","project-2":"Campus load project","case-0":"Try a validation interview","case-1":"Try a protection interview"};
  const nextPaths=relatedPaths[i].map(dest=>{const [type,id]=dest.split("-");const text=type==="role"?extraRoles.find(t=>t[0]===id)[1]:type==="route"?roleFor(id).name:roleNames[id];return list(dest,text,"")}).join("");
  let order=i===1?"":subjectOrder(i,info);
- if(i===1)order='<div class="eunit"><span class="eunit-n">01</span><div><a class="elink" href="#module-33/lesson-0">First Circuits'+ico("link")+'</a><span class="enote">Nine lessons from the beginning · Seven questions show where to start</span></div></div>'+[["basics","Voltage and current","Guided lab · Ohm’s law and a practice question"],["33.7","Voltage dividers","Lesson 33.7 · How two resistors make a smaller voltage"],["31.2","Capacitor impedance","Lesson 31.2 · Complex gain and phasors"],["31.6","RC time constant","Lesson 31.6 · Differential equations and settling time"],["lesson","RC low-pass filter","Guided lab · Derivation, example and practice"]].map(([to,t,desc],j)=>'<div class="eunit"><span class="eunit-n">0'+(j+2)+'</span><div>'+(to.includes(".")?'<a class="elink" href="#module-'+to.replace(".","/lesson-")+'">'+t+ico("link")+'</a>':go(to,t))+'<span class="enote">'+desc+'</span></div></div>').join("");
+ if(i===1)order='<div class="eunit"><span class="eunit-n">01</span><div><a class="elink" href="#module-33/lesson-0">First Circuits'+ico("link")+'</a><span class="enote">Nine beginner lessons · Seven questions show which ones you need</span></div></div>'+[["basics","Voltage and current","Guided lab · Ohm’s law and a practice question"],["33.7","Voltage dividers","Lesson 33-7 · How two resistors make a smaller voltage"],["31.2","Capacitor impedance","Lesson 31-2 · Complex gain and phasors"],["31.6","RC time constant","Lesson 31-6 · Differential equations and settling time"],["lesson","RC low-pass filter","Guided lab · Derivation, example and practice"]].map(([to,t,desc],j)=>'<div class="eunit"><span class="eunit-n">0'+(j+2)+'</span><div>'+(to.includes(".")?'<a class="elink" href="#module-'+to.replace(".","/lesson-")+'">'+t+ico("link")+'</a>':go(to,t))+'<span class="enote">'+desc+'</span></div></div>').join("");
  const prereq=["31.1","33.3","31.2","31.8","field-1","31.6","field-1","basics","32.1","6.1","31.15","19.1","ac","32.2","basics","11.16","field-1","19.1","20.14","9.1","31.2"][i];
  const before=[0,1,15].includes(i)?"":'<div class="erule eshort"><div class="mini">Optional review</div>'+(prereq.includes(".")?'<p>'+info[1]+'</p>'+chapter(prereq):go(prereq,info[1]))+'</div>';
  const path=roleFor(state.review);
@@ -1723,12 +1730,12 @@ group("grid","Network studies",[
  ["inter","Generation & load interconnection","utility compute","grid","Evaluate a new plant or large load connection.","Write a study scope with network assumptions and affected equipment."],
  ["ops","Grid operations & modeling","utility","grid","Reconcile topology, outages and real-time limits.","Compare a dispatch case against the active network model."],
  ["ship","Shipboard power systems","sea","energy","Balance propulsion and auxiliary power on a vessel.","Prepare a generation and battery budget for two operating modes."],
- ["facility","Industrial power & power quality","factory rail sea telecom","grid","Review loading, harmonics and supply redundancy.","Mark up a one-line diagram like the one in <a href=\"#module-37/lesson-2\">Lesson 37.2</a>. Then list the harmonic and short-circuit studies that are missing. <a href=\"#module-37/lesson-3\">Lesson 37.3</a> shows what a study contains."],
- ["building","Building power","factory med telecom","energy","Size the transformer and the panels of a building from its list of loads, and draw the one-line diagram. Check that every board can handle a short circuit where it is installed. Make sure that the breakers open in the right order.","Make a list of loads for a building you know and choose its transformer as in <a href=\"#module-37/lesson-1\">Lesson 37.1</a>. Draw a one-line diagram of the building with the labels from <a href=\"#module-37/lesson-2\">Lesson 37.2</a>. Then the supplier offers a transformer with a lower impedance. Write down what you check first, and which boards and studies the change affects. <a href=\"#module-37/lesson-3\">Lesson 37.3</a> lists the programs that do this work."]
+ ["facility","Industrial power & power quality","factory rail sea telecom","grid","Review loading, harmonics and supply redundancy.","Mark up a one-line diagram like the one in <a href=\"#module-37/lesson-2\">Lesson 37-2</a>. Then list the harmonic and short-circuit studies that are missing. <a href=\"#module-37/lesson-3\">Lesson 37-3</a> shows what a study contains."],
+ ["building","Building power","factory med telecom","energy","Size the transformer and the panels of a building from its list of loads, and draw the one-line diagram. Check that every board can handle a short circuit where it is installed. Make sure that the breakers open in the right order.","Make a list of loads for a building you know and choose its transformer as in <a href=\"#module-37/lesson-1\">Lesson 37-1</a>. Draw a one-line diagram of the building with the labels from <a href=\"#module-37/lesson-2\">Lesson 37-2</a>. Then the supplier offers a transformer with a lower impedance. Write down what you check first, and which boards and studies the change affects. <a href=\"#module-37/lesson-3\">Lesson 37-3</a> lists the programs that do this work."]
 ]);
 group("grid","Protection, substations & lines",[
  ["sub","Substation design","utility factory","event","Choose and place the transformers, breakers and buses of a substation. Design its grounding and lightning protection.","Draw a one-line diagram and a layout of a small substation. Explain the ratings of its breakers and buses."],
- ["line","Transmission line engineering","utility","sag","Propose routes for a transmission line. Choose its wire and its poles or towers, and keep the wire high enough above the ground on a hot day.","Take the wire from Lesson 27.16 and three spans of 700, 900 and 1,100 ft. The poles hold it 80 ft above flat ground. Find the ruling span, then the sag and the ground clearance at 100 °C. Say which tension you assume at 15 °C. Then move one pole and explain what changes."],
+ ["line","Transmission line engineering","utility","sag","Propose routes for a transmission line. Choose its wire and its poles or towers, and keep the wire high enough above the ground on a hot day.","Take the wire from Lesson 27-16 and three spans of 700, 900 and 1,100 ft. The poles hold it 80 ft above flat ground. Find the ruling span, then the sag and the ground clearance at 100 °C. Say which tension you assume at 15 °C. Then move one pole and explain what changes."],
  ["scada","Substation automation & SCADA","utility","event","Trace status from field contacts to the control room.","Check time quality, data age and point mapping for a disputed indication."]
 ]);
 group("conversion","Converter design",[
@@ -1751,6 +1758,7 @@ group("hardware","Board engineering",[
  ["pcb","PCB layout, SI & power integrity","consumer compute car med telecom","droop","Follow high-current paths, return currents and interface limits.","Review stackup, decoupling placement and a measured supply disturbance."],
  ["instrument","Analog hardware & instrumentation","med factory consumer","rc","Design a sensor front end with a defined bandwidth.","Estimate loading error and compare two filter choices."],
  ["audio","Audio electronics","consumer car telecom","rc","Carry a weak signal through preamplifiers, filters and power amplifiers to a loudspeaker.","Measure a speaker box and explain why its crossover misses the plan."],
+ ["music","Music electronics","consumer","rc","Design the circuits that make and shape the sound of synthesizers and guitar pedals.","Build the soft clipping stage of Lesson 16-17 with a 9 V battery and compare the top of its wave with the calculated voltage."],
  ["avionics","Spaceflight avionics integration","space","orbit","Link payload interfaces to spacecraft energy constraints.","Prepare an operating-mode and verification matrix for a payload."],
  ["emc","EMC & environmental qualification","flight car med consumer rail","limit","Separate test setup effects from genuine margin problems.","Write a repeatability study for a borderline emissions result."]
 ]);
@@ -1786,6 +1794,7 @@ const pathLessons={
  pcb:"29.1 29.2 29.3 29.5 14.1 30.3",
  instrument:"1.2 1.5 2.2 2.3 2.16 17.9",
  audio:"16.1 2.3 16.3 16.4 16.15 16.16",
+ music:"31.6 2.3 16.17 39.1 39.2 39.3",
  avionics:"11.16 23.1 20.9 11.12 29.12 10.13",
  emc:"10.8 22.5 22.6 22.3 24.8 31.18",
  safe:"11.17 9.12 11.18 31.9 11.19 11.20",
@@ -1847,7 +1856,7 @@ const pathLessons={
  antenna:"21.6 21.1 21.11 21.7 31.18 21.15"
 };
 // The subject behind a path. It does not follow the practice unit, which several fields share.
-const pathSubject=r=>({mixed:6,analog:6,instrument:6,audio:20,pmic:9,fab:4,automation:13,shipauto:13,scada:13,medical:17})[r.id]??(r.discipline==="silicon"?7:disciplines[r.discipline][2]);
+const pathSubject=r=>({mixed:6,analog:6,instrument:6,audio:20,music:20,pmic:9,fab:4,automation:13,shipauto:13,scada:13,medical:17})[r.id]??(r.discipline==="silicon"?7:disciplines[r.discipline][2]);
 const countRoles=catalog.length;
 const routeTo=id=>"route-"+id;
 const units={
@@ -1861,7 +1870,7 @@ const units={
  marine:["Propulsion drive transients","Investigate a DC bus dip","A ship’s propulsion demand changes faster than its source can respond. The DC link supplies the current deficit. Compare two source delays using a 750 V starting bus.","ΔV = ΔI × Δt / C. Hold link capacitance at 20 mF and assume a constant shortfall through the delay.","A 100 A deficit for 4 ms draws 0.4 C. At 20 mF that causes a 20 V drop.","With the same shortfall, which change reduces the dip?",["A faster source response","A longer delay"],0,"Use a 150 A deficit. Find the longest listed delay that limits the drop to 30 V.",["Current deficit",50,250,25,100,"A"],["Response delay",1,8,1,6,"ms"],(i,t)=>[i*t/20,30,100,"V","DC link dip",i===150&&t===4,"Final bus = "+(750-i*t/20).toFixed(1)+" V."],"Which records would best separate a load increase from a slow source?",["Bus voltage alone","Time-aligned source and load currents"],1,"The net current drives capacitor discharge. Measure both contributions on the same clock.",9],
  thermal:["Power conversion & heat","Locate a cooling limit","Some of the electrical input becomes heat. Compare converter losses to a fixed illustrative cooling budget of 400 W at steady state.","Loss = output power × (1 / efficiency − 1). Express efficiency as a fraction. Treat it as constant at each selected point.","At 10 kW output and 96% efficiency, input is 10.417 kW and loss is about 417 W.","At fixed output power, increasing efficiency will…",["Increase heat loss","Decrease heat loss"],1,"At 15 kW output, find the lowest listed efficiency that keeps losses within 400 W.",["Output power",5,25,1,10,"kW"],["Efficiency",94,99,0.5,96,"%"],(p,e)=>{const loss=p*1000*(100/e-1);return [loss,400,1600,"W","Heat loss",p===15&&e===97.5,"Cooling margin = "+Math.round(400-loss)+" W."]},"Can this determine peak junction temperature?",["No, thermal impedance and duty cycle still matter.","Yes, efficiency alone sets it."],0,"Loss is the heat input to a thermal model. Include ambient, thermal path and operating duration.",9],
  grid:["Transmission contingency screening","Study a line outage","Two identical paths share a load equally. One is lost. Each path has a 20 MVA limit in this example. Set the demand and power factor to see the before and after cases.","Apparent power = MW / power factor. Assume equal sharing, a fixed load and no losses. This is a screening calculation.","At 24 MW and 0.96 power factor, the load is 25 MVA. Each line starts at 12.5 MVA. The survivor rises to 125% of its rating.","Can correcting power factor alone bring a 24 MW load below a single 20 MVA rating?",["Yes","No"],1,"Set power factor to 0.96 and find the highest demand the remaining line can carry.",["Demand",12,30,0.2,24,"MW"],["Power factor",0.8,1,0.01,0.96,""],(p,k)=>[p/k,20,40,"MVA","After outage",p===19.2&&k===0.96,"Before outage · "+(p/k/2).toFixed(2)+" MVA each. After · "+(5*p/k).toFixed(1)+"% of rating."],"What is missing from this screening calculation?",["Voltages, losses, controls and applicable limits","Only the case name"],0,"Validate with an appropriate network model, operating assumptions and study criteria before drawing a planning conclusion.",12],
- sag:["Sag of a power line","Keep the wire high enough","A wire hangs lower in the middle of a span than at the poles that hold it. This drop is the sag. A longer span sags more, and a wire under more tension sags less. Here the poles hold the wire 55 ft above flat ground, and it must stay at least 23 ft high.","Sag = weight × span² / (8 × tension). One foot of this wire weighs 1.094 lb, like the wire in <a href=\"#module-27/lesson-16\">Lesson 27.16</a>. The slider sets the tension of the hot wire. In the calculator of that lesson, the tension rises with the span, so a long span sags less than here.","With a span of 500 ft and a tension of 3,400 lb, the sag is 1.094 × 500² / (8 × 3,400) = 10.1 ft. With a span of 1,000 ft it is 40.2 ft.","If the span doubles and the tension stays the same, the sag becomes…",["Twice as large","Four times as large"],1,"Set the span to 1,000 ft. Find the lowest listed tension that keeps the wire at least 23 ft high.",["Span",400,1000,100,500,"ft"],["Tension",3000,6000,100,3400,"lb"],(s,t)=>{const sag=Math.round(1.094*s*s/(8*t)*10)/10;return [sag,32,50,"ft","Sag",s===1000&&t===4300,"Height above the ground = "+(55-sag).toFixed(1)+" ft."]},"What happens to the tension when the wire cools down?",["It rises.","It falls."],0,"A cold wire is shorter and pulls harder on its poles. An engineer therefore also checks the tension on a cold day and under ice and wind.",12],
+ sag:["Sag of a power line","Keep the wire high enough","A wire hangs lower in the middle of a span than at the poles that hold it. This drop is the sag. A longer span sags more, and a wire under more tension sags less. Here the poles hold the wire 55 ft above flat ground, and it must stay at least 23 ft high.","Sag = weight × span² / (8 × tension). One foot of this wire weighs 1.094 lb, like the wire in <a href=\"#module-27/lesson-16\">Lesson 27-16</a>. The slider sets the tension of the hot wire. In the calculator of that lesson, the tension rises with the span, so a long span sags less than here.","With a span of 500 ft and a tension of 3,400 lb, the sag is 1.094 × 500² / (8 × 3,400) = 10.1 ft. With a span of 1,000 ft it is 40.2 ft.","If the span doubles and the tension stays the same, the sag becomes…",["Twice as large","Four times as large"],1,"Set the span to 1,000 ft. Find the lowest listed tension that keeps the wire at least 23 ft high.",["Span",400,1000,100,500,"ft"],["Tension",3000,6000,100,3400,"lb"],(s,t)=>{const sag=Math.round(1.094*s*s/(8*t)*10)/10;return [sag,32,50,"ft","Sag",s===1000&&t===4300,"Height above the ground = "+(55-sag).toFixed(1)+" ft."]},"What happens to the tension when the wire cools down?",["It rises.","It falls."],0,"A cold wire is shorter and pulls harder on its poles. An engineer therefore also checks the tension on a cold day and under ice and wind.",12],
  event:["Event timestamps & indication","Reconstruct a status conflict","A controller issued a command at 0 ms. Local status changed at 60 ms. At 100 ms the remote display still reports the old state. Compare the sample time to the local status transition.","Sample time = display time − sample age. Assume synchronized clocks. An old sample cannot establish the latest state.","At 100 ms a sample aged 70 ms was captured at 30 ms, before the local change.","Does an old remote indication prove that a command failed?",["Yes","No"],1,"Find the oldest sample captured strictly after 60 ms, in steps of 5 ms.",["Sample age",0,120,5,70,"ms"],null,(age)=>[100-age,60,100,"ms","Sample time",age===35,age>40?"Captured before the local change.":age===40?"Same timestamp. Sequence unresolved.":"Captured after the local change. Check mapping and quality."],"What should be checked when a fresh sample disagrees?",["Point identity, quality, clock and source","Assume the newest display is correct"],0,"A timestamp establishes timing under the stated assumptions. It does not validate the mapping or measurement.",13],
  energy:["Usable battery energy","Budget time on battery","Only part of stored energy is available to the load. Leave a reserve and account for conversion losses.","Time = nameplate energy × usable fraction × efficiency / load power. Assume 10 kWh, 90% efficiency and constant power.","With 20% reserve and 3 kW load, the load receives 7.2 kWh and runs for 2.4 hours.","At constant power, increasing reserve will…",["Shorten runtime","Extend runtime"],0,"Keep 20% in reserve. Find the highest listed load that can run for at least 2 hours.",["Load",1,6,0.2,3,"kW"],["Reserve",0,50,5,20,"%"],(p,r)=>[9*(1-r/100)/p,2,9,"h","Runtime",p===3.6&&r===20,"Delivered energy = "+(9*(1-r/100)).toFixed(2)+" kWh."],"Which effect can reduce actual runtime?",["A lower load at fixed efficiency","Lower usable capacity in the cold"],1,"Nameplate energy can overstate available energy. Check temperature, aging and rate limits.",14],
  orbit:["Eclipse energy balance","Budget a spacecraft payload","During eclipse, solar generation falls away. A fictional spacecraft has 120 Wh available after reserve. The base load draws 100 W. Payload power is additional.","Battery draw in Wh = (base + payload) × minutes / (60 × efficiency). Use 90% conversion efficiency.","A 60 W payload running for 30 minutes draws about 88.9 Wh including the base load.","What happens to battery draw if eclipse duration doubles at the same load?",["It doubles","It remains fixed"],0,"At 36 minutes of eclipse, find the largest listed payload power within 120 Wh.",["Payload",20,160,10,60,"W"],["Eclipse",20,50,2,30,"min"],(p,t)=>[(100+p)*t/54,120,250,"Wh","Energy drawn",p===80&&t===36,"Reserve beyond this budget is excluded."],"What else must an orbital energy budget cover?",["Only payload peak power","Sunlit recharge, aging and peak load limits"],1,"An eclipse calculation alone cannot establish that the next orbit starts with enough charge.",14],
@@ -2610,7 +2619,7 @@ const interviewSets=[
 ];
 const interviewHow='Answer each case aloud before you open the model answer under Compare your reasoning. Then take the follow-up. EE Review wrote the questions and chose the numbers. The links under Sources for this topic support many of the themes and facts.';
 function interviewTopic26(r){
- const byRole={t1:"protection",sub:"protection",scada:"protection",analog:"analog",mixed:"analog",instrument:"analog",pmic:"conversion",
+ const byRole={t1:"protection",sub:"protection",scada:"protection",analog:"analog",mixed:"analog",instrument:"analog",music:"analog",pmic:"conversion",
   chip:"digital",rtl:"digital",fpga:"digital",physical:"digital",dft:"digital",powercontrol:"conversion",test:"board",bring:"silicon"};
  const byField={hardware:"board",silicon:"silicon",grid:"planning",embedded:"firmware",conversion:"conversion",control:"automation",battery:"battery",radio:"radio",system:"systems"};
  return byRole[r.id]||byField[r.discipline]||"systems";
@@ -2663,6 +2672,7 @@ const careerCases={
  "pcb":["29.1","A fast clock now crosses a gap in its reference plane. The trace length stayed the same. Why might a nearby sensor pick up more noise?","Trace the return current as well as the clock. The gap can force the return around its edge and enlarge the loop. That can couple more magnetic flux into the sensor wiring.","How would you isolate the effect of the gap?","Compare otherwise identical boards with and without the gap. Keep the clock trace, sensor wiring, edge rate and probe positions fixed."],
  "instrument":["1.1","A sensor gives 40 mV with no load. Its source resistance and the instrument input resistance are both 10 kΩ. What should the instrument read?","The two resistances divide the voltage equally. The input sees 20 mV. Check the input resistance before changing the gain calibration.","What if the instrument input rises to 90 kΩ?","It now takes 90 of the total 100 kΩ, so the reading rises to 36 mV. The source voltage has stayed the same."],
  "audio":["16.16","A crossover for 8 Ω works correctly with an 8 Ω resistor. With the real woofer, too much treble gets through. What do you check?","Measure the impedance of the woofer at low and at high frequencies. It rises in the treble. Behind the coil of the crossover, the woofer then keeps a larger share of the voltage than the resistor did. A compensation network keeps the impedance flat. It is a resistor and a capacitor in series, connected in parallel with the woofer. Calculate the coil again for the new load.","How would you show that the change works without trusting your ears?","Measure the voltage across the woofer at several frequencies, before and after the change. Plot both next to the curve for the 8 Ω resistor. Check the temperature of the added resistor too, because it turns power into heat."],
+ "music":["39.2","The filter of a synthesizer has four equal low-pass stages. A resistor RQ leads the output back to the input, and the feedback is r = 100 kΩ ÷ RQ. At the end of the Resonance knob, RQ is 25.6 kΩ. One instrument of a new batch whistles at this setting, even when nobody plays. What do you check?","I measure RQ with the knob at its end, and then the 100 kΩ resistor. Together they set the feedback r. At the cutoff, each stage delays the wave by 45°. Four stages turn it upside down and leave a quarter of its height. The filter subtracts this wave from the input, so the two add up. At r = 4, the wave keeps going without an input. The design stops at 100 ÷ 25.6 = 3.91, only 2% below that. If RQ is 5% too low, 24.3 kΩ, r is 4.12 and the filter whistles.","How would you show that the tone comes from the filter and not from an oscillator?","I disconnect the oscillators from the input of the filter. The tone stays. Then I turn Cutoff, and the pitch of the tone moves with it. When I turn Resonance down a little, the tone dies away."],
  "avionics":["10.13","A payload test calls for ten minutes at the target board temperature. The chamber reached its setpoint ten minutes ago. Is the dwell complete?","Pull the board sensor record. The board can lag the chamber, so the chamber timestamp alone cannot establish how long the board spent in the specified band.","The board entered the band four minutes after the chamber and stayed there. How much dwell counts?","Six minutes count. Record both timestamps, the sensor location and the allowed band alongside the result."],
  "emc":["22.6","An emissions peak moves when you rearrange a cable. What would you record before comparing two revisions of the board?","Photograph the cable route and record the terminations, orientation and operating mode. Current on the cable can make it radiate. Changing the route between runs can mask a board change.","How would you check whether the route alone explains a 2 dB difference?","Test the same board with both routes, returning to the original route between trials. Compare the spread with 2 dB before attributing the change to the board."],
  "safe":["9.12","A task hangs in a fault injection test, yet a timer interrupt keeps servicing the watchdog. Why didn’t the watchdog reset the system?","The timer still runs while the task has stopped. Record a fresh completion from each required task before authorizing the next watchdog service. Clear those records each cycle.","Would a windowed watchdog alone catch this hang?","A service pulse inside every allowed window can still hide a stalled task. Repeat the injection and capture task completions, service pulses and the reset signal together."],
@@ -2958,7 +2968,7 @@ const mapLines=[
 const teamIntro="When a power utility builds a new substation, five engineering teams often share the work. Follow them through a made-up project for a growing town in Texas. Transmission lines carry power over long distances at high voltage. A distribution substation is the site where transformers lower this voltage for the feeders, the lines that serve the neighborhoods.";
 const teamOrder=[
  "This order is our own summary, because no single source shows all of it. The last three teams often work at the same time, and utilities divide and name the work in different ways.",
- "Other teams buy the land, get the permits, plan the fiber optic links and build the substation and the line. A section of the existing transmission line may have to be out of service while the new one is connected. In most of Texas, the grid operator ERCOT has to approve this outage first. See <a href=\"#module-27/lesson-42\">Lesson 27.42</a> for who decides on a new line."
+ "Other teams buy the land, get the permits, plan the fiber optic links and build the substation and the line. A section of the existing transmission line may have to be out of service while the new one is connected. In most of Texas, the grid operator ERCOT has to approve this outage first. See <a href=\"#module-27/lesson-42\">Lesson 27-42</a> for who decides on a new line."
 ];
 const planningMeets=[
  "Distribution planning can often add a feeder, or shift load from one feeder to another, without transmission planning. A new or larger substation can change where the transmission grid delivers power, and how much, so transmission planning joins the project. It uses the load forecast of distribution planning, often along with a forecast of its own. The two teams share their studies.",
@@ -3025,14 +3035,14 @@ function searchView(){
 }
 // The description of a topic without the sentence that points to another topic.
 // Words that readers type and the course does not use. Add a word to the entry that it should find.
-const otherWords={"field-20":"music sound stereo hifi guitar synthesizer synth turntable vinyl","pick-8.8":"synthesizer synth VCO VCF","pick-16.10":"synthesizer synth","pick-2.11":"synthesizer synth"};
+const otherWords={"field-20":"music sound stereo hifi guitar synthesizer synth pedal effects turntable vinyl","pick-8.8":"synthesizer synth VCO VCF","pick-16.10":"synthesizer synth","pick-2.11":"synthesizer synth","pick-16.17":"stompbox overdrive fuzz effects","pick-39.1":"synthesizer synth VCO","pick-39.2":"synthesizer synth VCF","pick-39.3":"synthesizer synth envelope ADSR VCA","pick-39.4":"synthesizer synth LFO"};
 // The number of letters to change, add or remove to get from one word to the other.
 const apart=(a,b)=>{let row=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let left=row[0];row[0]=i;for(let j=1;j<=b.length;j++){const up=row[j];row[j]=Math.min(up+1,row[j-1]+1,left+(a[i-1]!==b[j-1]));left=up}}return row[b.length]};
 let lastFind="";
 const aboutTopic=i=>fields[i][1].replace(/ For [^.]*, see [^.]*\./,"");
 function findResults(v,page=0){
  let entries=[["lessonunit-timer","Bare-metal C · Timers and pins","Embedded systems · Guided lab","embedded firmware GPIO peripheral microcontroller programming registers bare metal C interrupt timer divider driver pin mux"],["scope","Oscilloscope techniques","Equipment lab · Learner","scope digital CRT lab trigger volts per division equipment"],["tuned","Single-tuned MOSFET amplifier","Design lab · RF","single tuned design amplifier LC tank Q gain frequency resonance MOSFET tuned bandwidth"],["basics","Voltage and current","Guided lab · Circuit analysis","voltage current resistance beginner ohms law basics"],["ac","AC circuits and phasors","Prerequisite · Power systems","phasor phase angles rms power factor"],["compare","How five grid teams share a project","Career paths · Power systems","compare grid careers five utility engineering teams share a project distribution planning transmission planning substation station engineering transmission line design protection and controls"],["lesson","RC low-pass filter","Lesson · Circuit analysis","sine RC time filter example passive"],["practice","Practice","Guided labs within lessons","replay experiments"],["learn","Learn","All topics and modules with their lessons","start beginner first circuits subjects topics lessons modules engineering foundations"],["interviews","Interviews","Practice by topic or career path","interview questions prep"],["projects","Projects","One project for each career path","project portfolio"],["path","Learning path",LEARNING_PATH.total()+" steps in four semesters","order steps start semester"],["paths","Career paths","By discipline or industry","work career roles industry specialization"],...Object.entries(book).map(([k,t])=>["topic-"+k,t[0],"Reference · "+t[3],t[2]]),...Object.entries({...disciplines,...industries}).map(([k,v])=>["family-"+k,v[0],industries[k]?"Industry":"Discipline",v[1]]),...catalog.map(r=>["open-"+r.id,r.name,"Career path · "+disciplines[r.discipline][0],r.cluster+" "+r.summary+" "+r.ind.map(k=>industries[k][0]).join(" ")]),...fields.map((t,i)=>["field-"+i,t[0],"Topic · "+subjectInfo[i][0],aboutTopic(i)+" "+subjectInfo[i][2].join(" ")+" "+subjectInfo[i][3].flat().join(" ")+(i===12?" AEP ERCOT NERC protection coordination planning TPL":"")]),...["rc",...Object.keys(units)].map(k=>["repeat-"+k,unitName(k),"Guided lab",k==="rc"?"filter amplitude frequency sine bode gain":units[k][1]])];
- entries.push(["fe","FE Electrical and Computer","Study guide · NCEES","FE exam study guide fundamentals of engineering exam prep"],["ref","FE &amp; PE reference handbooks","NCEES · Official exam resources","handbook reference electrical computer engineering exam free download myncees pdf power electronics controls communications standards"],...feTopics17.map(([n,r,topics],i)=>["fesel-"+i,n,"FE prep · "+r+" questions",topics.replaceAll("|"," ")]),...summaries5);
+ entries.push(["fe","FE Electrical and Computer","Study guide · NCEES","FE exam study guide fundamentals of engineering exam prep"],["ref","FE &amp; PE reference handbooks","NCEES · Official exam resources","handbook reference electrical computer engineering exam free download myncees pdf power electronics controls communications standards"],...feTopics17.map(([n,r,topics],i)=>["fesel-"+i,n,"FE exam · "+r+" questions",topics.replaceAll("|"," ")]),...summaries5);
  for(const [key,label,,,cases] of interviewSets){
   entries.push(["round-"+key,label,"Interview practice · "+cases.length+" cases","interview questions follow up "+cases.map(c=>c[0]).join(" ")]);
  }
@@ -3040,10 +3050,14 @@ function findResults(v,page=0){
  const terms=spec.groups.map(([name,,rows])=>[name,...rows.map(r=>r[0])].join(" ")).join(" ");
  entries.push(["exammap-"+id,spec.name,"Study map · Course coverage and problems","ncees exam practice topics gaps specification "+(id==="ecc"?"ecc ":"")+terms]);
  }
+ for(const [id,name,rows] of outline5)entries.push(["module-"+id,"Module "+id+" · "+name,rows.length+" lessons · "+fields[homeOf(id)][0],""]);
  const compact=t=>t.normalize("NFKC").toLowerCase().replace(/&/g," and ").replace(/[-–—]/g," ").replace(/[’']/g,"").trim().split(/\s+/).join(" ");
  const query=compact(v);
  const alias={"learn":"learn","interview":"interviews","interviews":"interviews","interview questions":"interviews","project":"projects","projects":"projects","practice":"practice","labs":"practice","learning path":"path","career paths":"paths","careers":"paths","subjects":"learn","topics":"learn","lessons":"learn","modules":"learn","reference":"ref","fe":"fe","fe exam":"fe","fe prep":"fe","pe":"ref","pe exam":"ref","pe power":"exammap-power","pe computer":"exammap-computer","pe ecc":"exammap-ecc","exam coverage":"exammap-fe","study map":"exammap-fe","handbook":"ref","silicon validation":"family-silicon","post silicon validation":"family-silicon","nerc":"field-12","aep":"family-grid","aerospace":"family-flight","power electronics":"family-conversion","marine":"family-sea","p and c":"open-t1","p c":"open-t1","p&c":"open-t1","protection and control":"open-t1","protection and controls":"open-t1","protection and control engineering":"open-t1","protection and controls engineering":"open-t1","p and c engineering":"open-t1","pce":"open-t1","distribution planning":"open-dist","station engineering":"open-sub","substation engineering":"open-sub","transmission line engineering":"open-line","transmission line design":"open-line","line design":"open-line","t planning":"open-t2","tplanning":"open-t2","transmission planning":"open-t2","phasors":"ac","voltage and current":"basics","rc filter":"topic-rc","cutoff":"topic-rc","cutoff frequency":"topic-rc"};
- const top=Object.hasOwn(alias,query)?alias[query]:null;
+ // The number of a lesson, written 5-7, 5.7 or lesson 5-7. This lesson comes first. After it come only entries that have the same number in their text, such as 4-20 mA.
+ const [,no1,no2]=query.replace(/\u2060/g,"").match(/^(?:lesson |module )?(\d{1,2})(?:\.| | lesson )(\d{1,2})$/)||[],numbered=no1&&pickRow5(+no1+"."+ +no2)?"pick-"+ +no1+"."+ +no2:null;
+ const sameNumber=numbered&&new RegExp("(?:^|[^\\d.–-])"+ +no1+"[-–.]"+ +no2+"(?![\\d.–-])");
+ const top=numbered||(Object.hasOwn(alias,query)?alias[query]:/^module \d+$/.test(query)?query.replace(" ","-"):null);
  const phrase=top==="open-t1"?"protection and control":top==="open-t2"?"transmission planning":query;
  let terms=phrase.split(" ").filter(w=>w!=="and"),told="";
  const single=w=>{w=w.replace(/[^a-z0-9]+$/,"");return w.length>3?w.replace(/ies$/,"y").replace(/(ss|sh|ch|x|bus)es$/,"$1").replace(/([^isu])s$/,"$1"):w};
@@ -3052,6 +3066,7 @@ function findResults(v,page=0){
  const find=()=>entries.filter((e,i)=>{
  const words=bag[i];
  if(e[0]===top)return true;
+ if(numbered)return sameNumber.test(e.slice(1).join(" ").replace(/\u2060/g,""));
  if(top==="open-t1")return ["compare","topic-ct","field-12"].includes(e[0]);
  if(top==="open-t2")return ["compare","field-12","topic-power"].includes(e[0]);
  return terms.every(w=>holds(words,w));
@@ -3066,8 +3081,8 @@ function findResults(v,page=0){
  if(matches.length)told='<p class="enote">Nothing has '+(asked.length>1?"all of the words":"the word")+' “'+caseText(asked.join(" "))+'”. These results are for “'+caseText(terms.join(" "))+'”.</p>';
  }
  const hits=text=>{const words=compact(text).split(" ");return terms.every(w=>holds(words,w))},inTitle=e=>hits(e[1]);
- // Topics come first: those with the words in their name or short line, then those whose description has them, then the rest.
- const rank=e=>e[0]===top?0:e[0].startsWith("field-")?(inTitle(e)?.9:hits(e[1]+" "+e[2])?1:hits(aboutTopic(+e[0].slice(6)))?1.3:1.6):/^(pick|lessonunit|topic)-|^(lesson|basics|ac|scope|tuned)$/.test(e[0])?(inTitle(e)?2:3):4;
+ // Topics come first: those with the words in their name or short line, then those whose description has them, then the rest. A module with the words in its name follows.
+ const rank=e=>e[0]===top?0:e[0].startsWith("field-")?(inTitle(e)?.9:hits(e[1]+" "+e[2])?1:hits(aboutTopic(+e[0].slice(6)))?1.3:1.6):e[0].startsWith("module-")?(inTitle(e)?1.7:3.5):/^(pick|lessonunit|topic)-|^(lesson|basics|ac|scope|tuned)$/.test(e[0])?(inTitle(e)?2:3):4;
  if(query)matches.sort((x,y)=>rank(x)-rank(y));
  const n=matches.length,offset=page*18,limit=v.trim()?18:8;
  const count=v.trim()&&n?'<div class="pager17"><span>'+(offset+1)+'–'+Math.min(n,offset+limit)+' of '+n+' results</span></div>':"";
@@ -3309,7 +3324,7 @@ function tunedPage(){
  '<div class="erule"><h3>2 · Choose a bias point</h3><p>Assume a 5 V supply and a device with transconductance gₘ = 5 mS at the chosen drain current. This means 10 mV of gate signal produces 50 µA of drain signal. Use the device curves or model to set the gate bias. The inductor supplies DC to the drain. Check saturation and swing at both peaks.</p></div>'+
  '<div class="erule"><h3>3 · Tune the parallel LC network</h3><p>Choose L = 2.533 µH. Total capacitance C = 1 / [(2πf₀)²L] ≈ 100 pF. Allow 15 pF for the device and board, then fit about 85 pF. The supply is bypassed, so it is ground for small AC signals.</p></div>'+
  '<div class="erule"><h3>4 · Include the following stage</h3><p>At resonance the gain is −gₘRₚ. For a magnitude of 8, Rₚ must be 1.6 kΩ. Assume 8 kΩ of effective parallel resistance from tank loss and transistor output resistance. A 2 kΩ load in parallel gives 1.6 kΩ. Then BW = 1 / (2πRₚC) ≈ 995 kHz. The minus sign means the drain signal is inverted at resonance.</p></div></article>';
- return '<div class="etrail">'+btn("practice","Practice")+ico("next")+'<b>Tuned MOSFET lab</b></div>'+title("Single-tuned MOSFET amplifier")+'<p>Design a narrowband amplifier and compare the gate and drain signals. G, D and S label the gate, drain and source. <a class="elink" href="#module-21/lesson-17">Lesson 21.17</a> explains the circuit step by step.</p>'+
+ return '<div class="etrail">'+btn("practice","Practice")+ico("next")+'<b>Tuned MOSFET lab</b></div>'+title("Single-tuned MOSFET amplifier")+'<p>Design a narrowband amplifier and compare the gate and drain signals. G, D and S label the gate, drain and source. <a class="elink" href="#module-21/lesson-17">Lesson 21-17</a> explains the circuit step by step.</p>'+
  '<section class="einstrument"><div class="einstHead"><h3>Common-source stage</h3>'+btn("tunezero",ico("reset")+"Reset design","ecorner")+'</div><div class="tankCanvas"><div><p>AC model · L, C and Rₚ in parallel</p><svg id="tank-net5" role="img"></svg></div><div><p>Gain magnitude (V/V) · Frequency (MHz)</p><svg id="tank-curve5" role="img"></svg></div></div><div class="tankKey"><span>Rₚ includes losses and load</span><span>−3 dB band</span><span>Input tone</span></div>'+scopeInputs()+'<div class="ereads tankResults" aria-live="polite"></div></section>'+
  '<div class="scopeTip"><p class="toneInfo"></p>'+btn("tunedbench",ico("wave")+"Probe on the scope"+ico("link"),"lab-launch")+'</div>'+
  '<p class="hinted">Calculated small-signal response. The source is grounded. The bias network and DC blocking at the load are omitted. The fixed 15 pF estimate is included in C.</p>'+build+
@@ -3350,9 +3365,11 @@ function drawTank(){
 }
 const outline5=CURRICULUM.modules.map(m=>[m.id,m.title,m.lessons.map(l=>[l.id,l.title,l.description])]);
 let mobileRail=false,manual17=false,usedAnalog17=false;
+/** The number of a lesson as the reader sees it. Inside, the key is 5.7. */
+const lessonNo=key=>key.replace(".","-");
 const pickRow5=key=>{if(typeof key!=="string")return null;const [id,n]=key.split(".").map(Number),mod=outline5.find(v=>v[0]===id),row=mod?.[2].find(v=>v[0]===n);return row&&key===id+"."+n?{id,n,mod,row}:null};
-const summaries5=outline5.flatMap(([id,mod,rows])=>rows.map(([n,t,d])=>["pick-"+id+"."+n,t,id+"."+n+" · "+mod,d]));
-const pub5=(id,n)=>'<a class="pub5" href="#module-'+id+'/lesson-'+n+'">Read lesson '+id+'.'+n+ico("link")+'</a>';
+const summaries5=outline5.flatMap(([id,mod,rows])=>rows.map(([n,t,d])=>["pick-"+id+"."+n,t,id+"-"+n+" · "+mod,d]));
+const pub5=(id,n)=>'<a class="pub5" href="#module-'+id+'/lesson-'+n+'">Read lesson '+id+'-'+n+ico("link")+'</a>';
 function sidebar5(){
  const el=q(".outline5"),wrap=q(".elayout");
  const present=!atHome&&["sample","lesson","scope","tuned","outline"].includes(state.page);
@@ -3406,7 +3423,7 @@ function render(landing=false){
  selectReader(false);
  if(changed||routing)window.scrollTo(0,0);
  document.title=atHome?"Home · EE Review":state.page==="goals"?"EE Review · Electrical engineering":label18(state)+" · EE Review";
- observer.disconnect();q("#switch18").hidden=true;q("#switch18").replaceChildren();q(".elayout").hidden=false;
+ observer.disconnect();q(".elayout").hidden=false;
  chrome();sidebar5();
  if(atHome&&started18()){main.innerHTML=returningHome();return}
  if(atHome){main.innerHTML=welcome17();paint17();observer.observe(q("#signal17"));return}
@@ -3432,21 +3449,20 @@ function render(landing=false){
  case "search":main.innerHTML=searchView();q(".efind input").value=routing?lastFind:lastFind="";findResults(lastFind);q(".efind input").focus({preventScroll:true});break;
  default:main.innerHTML=projectView(state.page==="prep");
  }
- if(state.page!=="goals")main.insertAdjacentHTML("beforeend",'<footer class="course-tools"><span>'+AppState.getOverallProgress()+'% of lessons complete</span><a href="#path">Learning path</a>'+btn("records","Learning data","elink")+btn("goals","Change goal","elink")+'</footer>');
+ if(state.page!=="goals")main.insertAdjacentHTML("beforeend",'<footer class="course-tools"><span>'+AppState.getOverallProgress()+'% of lessons complete</span><a href="#path">Learning path</a>'+btn("records","Learning data","elink")+'<a href="#">Home</a></footer>');
  main.querySelectorAll(".inline-lab>header,.einstHead,.path-section>.module-link,.lab-launch,.begin").forEach(el=>el.insertAdjacentHTML("afterbegin",texture));
  if(q("#eed-net")){redraw();observer.observe(q("#eed-net"));observer.observe(q("#eed-trace"))}
+ // A topic that was opened at a module begins there. Back finds its old place afterwards, see returnToPlace().
+ const head=state.page==="field"&&state.group&&(changed||routing)&&main.querySelector('[data-group="'+state.group+'"] h2');
+ if(head){head.parentElement.scrollIntoView({block:"start"});head.focus({preventScroll:true})}
 }
 let lastPage="goals";
 // Both ends of a jump have the same address, so the browser sends no hashchange.
 window.addEventListener("popstate",()=>{if(!inReader()&&!atHome&&location.hash==="#"+shown&&history.state?.place&&history.state.place!==Router.place)Router.handleRoute()});
 function navigate(a){
- if(a==="back18"&&choosing18&&state.page==="search"){state.page=lastPage;choosing18=false;render();persist();q(".goal-link").focus({preventScroll:true});return}
- if(a==="back18"&&atHome){choosing18=false;render();persist();return}
- if(a==="goals"||a==="back18"){toggle18();return}
- if(a.startsWith("choose18-")){if(choosing18||atHome)choose18(a.split("-")[1]);return}
- if(a==="resume"&&atHome&&!choosing18){render();persist();return}
- if(choosing18)return;
- if(atHome&&!started18()&&(option18(a)||a==="enterlab"))goal18="";
+ if(a.startsWith("choose18-")){if(atHome)choose18(a.split("-")[1]);return}
+ if((a==="resume"||a==="stay18")&&atHome){render();persist();return}
+ if(atHome&&!started18()&&(areas18.some(v=>v[0]===a)||a==="enterlab"))goal18="";
  if(!goal18){goal18=option18(a)?.[0]||"learn";delete places18[goal18]}
  const to18=option18(a)?.[0]||({interviews:"jobs",projects:"jobs"})[a];
  if(to18&&to18!==goal18){places18[goal18]=place18(activity18());goal18=to18;delete places18[to18]}
@@ -3544,8 +3560,9 @@ function navigate(a){
  }
  if(cmd==="answer")answer=+arg;
  if(cmd==="browse")state.byModule=+arg;
- if(cmd==="field"){state.page="field";state.field=+arg;state.review=""}
- if(cmd==="review"){const r=roleFor(arg);state.page="field";state.field=pathSubject(r);state.review=r.id}
+ if(cmd==="field"){state.page="field";state.field=+arg;state.group=0;state.review=""}
+ if(cmd==="module"){state.page="field";state.field=homeOf(+arg);state.group=+arg;state.review=""}
+ if(cmd==="review"){const r=roleFor(arg);state.page="field";state.field=pathSubject(r);state.group=0;state.review=r.id}
 
  if(a==="load-example"||a==="double"||a==="reset"){
  Object.assign(state,{r:10,c:22,f:1000});
@@ -3556,7 +3573,7 @@ function navigate(a){
  }
  render();
  const visible17=s=>[...host.querySelectorAll(s)].find(n=>n.getClientRects().length&&n.getBoundingClientRect().height>0);
- if(state.page!=="search"){
+ if(state.page!=="search"&&cmd!=="module"){
  let target=prior===state.page?visible17('.emain [data-action="'+a+'"]'):null;
  if(cmd==="fesel")target=visible17('.topic17[aria-current="true"],#feJump17');
  if(cmd==="fetry")target=visible17('.ans17');
@@ -3578,8 +3595,8 @@ host.addEventListener("click",e=>{
  navigate(b.dataset.action);if(top)window.scrollTo(0,0);
 });
 document.addEventListener("keydown",e=>{
- if(!choosing18&&e.key==="/"&&!e.target.closest("input,select,textarea,[contenteditable],dialog")&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();navigate("search")}
- if(e.key==="Escape"&&!document.querySelector("dialog[open]")){if(choosing18)toggle18();else if(menu)navigate("menu");else if(mobileRail||manual17)navigate("hiderail");else if(state.page==="search"){state.page=lastPage;render();persist()}}
+ if(e.key==="/"&&!e.target.closest("input,select,textarea,[contenteditable],dialog")&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();navigate("search")}
+ if(e.key==="Escape"&&!document.querySelector("dialog[open]")){if(menu)navigate("menu");else if(mobileRail||manual17)navigate("hiderail");else if(state.page==="search"){state.page=lastPage;render();persist()}}
 });
 host.addEventListener("input",e=>{
  const el=e.target;

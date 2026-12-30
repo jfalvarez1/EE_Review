@@ -250,6 +250,13 @@ function check(library = LIBRARY, pages = PAGES) {
     return count;
 }
 
+/* No page and no script of the course makes sound in another way than with the two libraries. */
+const { foreign, LIBRARIES } = require('./fixtures/sound-sources.js'), source = (name, text) => assert.equal(foreign(text), '', name + ' has ');
+let looked = 0; for (const folder of fs.readdirSync(path.join(ROOT, 'lessons'))) if (fs.statSync(path.join(ROOT, 'lessons', folder)).isDirectory()) for (const f of fs.readdirSync(path.join(ROOT, 'lessons', folder))) if (f.endsWith('.html')) { source(folder + '/' + f, fs.readFileSync(path.join(ROOT, 'lessons', folder, f), 'utf8')); looked++; }
+for (const f of fs.readdirSync(path.join(ROOT, 'assets'))) if (f.endsWith('.js') && !LIBRARIES.includes(f)) { source(f, fs.readFileSync(path.join(ROOT, 'assets', f), 'utf8')); looked++; }
+assert(looked > 100, 'the lessons were not found'); source('a page with both instruments', "<script>AudioLab.listen('a', []); SynthLab.synth('b', { blocks: ['oscillator'] }); SynthLab.pedals('c');</script>");
+for (const bad of ['new AudioContext()', 'new webkitAudioContext()', '<audio src="a.mp3">', "SynthLab.engine.voice(ctx, {})"]) assert.throws(() => source('planted', PAGES[15].replace('<script>', () => '<script>' + bad + ';')), /planted has/, 'not noticed: ' + bad);
+
 const good = check(), planted = [
     ['library', "coil * Math.sin(turn)", "coil * Math.cos(turn)"], ['library', 'Math.sqrt(1 + woofer.liters / box)', '(1 + woofer.liters / box)'], ['library', 'qe: 0.66', 'qe: 0.52'], ['library', 'STEP = 0.05', 'STEP = 0.04'], ['library', '(gain - 1) * R1', 'gain * R1'], ['library', 'v / ahead) : -leads(-v)', 'v) : -leads(-v)'], ['library', '2 * a / total', 'a / total'],
     ['library', 'LIMIT = 0.25', 'LIMIT = 0.9'], ['library', 'linearRampToValueAtTime(level, t)', 'setValueAtTime(gain.gain.value, t)'], ['library', 'linearRampToValueAtTime(level, t)', 'setValueAtTime(level, t)'], ['library', 'AHEAD = 0.02', 'AHEAD = 0'], ['library', 'LEVELS = [0.01,', 'LEVELS = [0.05,'], ['library', 'Audio.currentTime >= until || ', ''], ['library', "root.addEventListener('hashchange', silence);", ''], ['library', "root.addEventListener('pagehide', silence);", ''], ['library', 'if (root.document.hidden) silence();', ''], ['library', '!box.isConnected || ', ''], ['library', ' || !box.getClientRects().length', ''], ['library', "update() { if (playing >= 0) play(playing); }", 'update() { play(0); }'], ['library', 'gain.gain.setValueAtTime(0, t);', 'gain.gain.setValueAtTime(1, t);'], ['library', 'min="1" max="5" step="1" value="1"', 'min="1" max="5" step="1" value="5"'], ['library', "stop.addEventListener('click', silence);", ''],
@@ -302,10 +309,10 @@ async function browser() {
             const side = () => page.evaluate(() => { let pane = document.querySelector('.lesson-content'); while (pane && !(/auto|scroll/.test(getComputedStyle(pane).overflowY) && pane.scrollHeight > pane.clientHeight + 5)) pane = pane.parentElement; pane = pane || document.scrollingElement; return Math.max(pane.scrollWidth - pane.clientWidth, document.documentElement.scrollWidth - innerWidth); });
             await page.evaluate(() => document.querySelectorAll('.lesson-content details').forEach(d => { d.open = true; })); await page.waitForTimeout(200); assert(await side() <= 0, where + ': the page scrolls sideways'); assert.deepEqual(errors, [], where); await page.close();
         }
-        // The career path leads to the topic, and the topic lists all lessons of both modules.
-        { const page = await app.newPage({ viewport: { width: 390, height: 664 } }); await page.goto(`http://127.0.0.1:${server.address().port}/index.html#study/role/audio`); await page.getByText('More on Audio', { exact: true }).click(); await page.waitForTimeout(400);
-            assert.equal(await page.evaluate(() => location.hash), '#study/field/21'); assert.equal((await page.locator('.emain h1').innerText()).trim(), 'Audio'); const links = await page.locator('.emain a[href^="#module-"]').evaluateAll(all => all.map(a => a.getAttribute('href')));
-            for (const [m, last] of [[16, 17], [28, 7]]) for (let n = 1; n <= last; n++) assert(links.includes(`#module-${m}/lesson-${n}`), `the topic "Audio" does not list ${m}-${n}`); await page.close(); }
+        // The career path leads to the topic, and the topic lists all lessons of its modules.
+        { const page = await app.newPage({ viewport: { width: 390, height: 664 } }); await page.goto(`http://127.0.0.1:${server.address().port}/index.html#study/role/audio`); await page.getByText('More on Audio and music electronics', { exact: true }).click(); await page.waitForTimeout(400);
+            assert.equal(await page.evaluate(() => location.hash), '#study/field/21'); assert.equal((await page.locator('.emain h1').innerText()).trim(), 'Audio and music electronics'); const links = await page.locator('.emain a[href^="#module-"]').evaluateAll(all => all.map(a => a.getAttribute('href')));
+            for (const [m, last] of [[16, 17], [28, 7], [39, 4]]) for (let n = 1; n <= last; n++) assert(links.includes(`#module-${m}/lesson-${n}`), `the topic "Audio" does not list ${m}-${n}`); await page.close(); }
     } finally { await app.close(); server.close(); server.closeAllConnections(); }
     console.log(`PASS - in a browser at 3 widths: ${settings} settings watched, no control moves, ${played} sounds started with a tap, none before it, and each one ended. On a phone, the first drawing of a lab begins at ${Math.round(least)} pixels or lower when its last control is at the lower edge.`);
 }

@@ -223,8 +223,8 @@ function signals(html) {
     assert.equal(marked(page.el('loop35-view').innerHTML, 'break').length, 0, 'the reset keeps the found errors');
     page.press('loop35-next');
     assert.equal(page.el('loop35-signal').value, '1', 'after the first signal comes the second one');
-    // Table below the sentence, and the three steps in their order.
-    const order = ['1. Choose a signal.', '2. Set the true value.', 'id="loop35-view"', '3. What is wrong with this signal?', 'id="loop35-result"', 'id="loop35-next"', 'id="loop35-table"'].map(k => html.indexOf(k));
+    // The three steps in their order. The sentence stands right below the drawing and above the last buttons, so a phone shows it after a tap on any button. The table comes last.
+    const order = ['1. Choose a signal.', '2. Set the true value.', 'id="loop35-view"', 'id="loop35-result"', '3. What is wrong with this signal?', 'id="loop35-reversed"', 'id="loop35-next"', 'id="loop35-table"'].map(k => html.indexOf(k));
     assert(order.every((v, i) => v > (order[i - 1] || 0)), `the order of the lab: ${order.join(', ')}`);
 }
 

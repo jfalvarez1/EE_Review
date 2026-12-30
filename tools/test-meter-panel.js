@@ -756,6 +756,8 @@ async function browser() {
             page.on('pageerror', e => errors.push(e.message));
             await page.goto(`http://127.0.0.1:${server.address().port}/index.html#module-33/lesson-9`);
             await page.waitForSelector('#fc9-meter [data-mark="reading"]');
+            // A new page is locked for one frame and then stands at the top, see Router.scrollToTop. Before that, a scroll of this test would be undone.
+            await page.waitForFunction(() => document.getElementById('content').style.overflowY !== 'hidden');
             await page.evaluate(() => document.fonts.ready);
             const frame = page.locator('#fc9-meter .lc');
             await frame.evaluate(f => f.scrollIntoView({ block: 'start' }));
@@ -826,6 +828,7 @@ async function browser2() {
             page.on('pageerror', e => errors.push(e.message));
             await page.goto(`http://127.0.0.1:${server.address().port}/index.html#module-37/lesson-5`);
             await page.waitForSelector('#ghost37-meter [data-mark="reading"]'); await page.waitForSelector('#near37-detector [data-mark="lamp"]');
+            await page.waitForFunction(() => document.getElementById('content').style.overflowY !== 'hidden');
             await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(400);
             assert.deepEqual(await page.evaluate(() => { const ids = [...document.querySelectorAll('[id]')].map(e => e.id); return ids.filter((id, i) => id && ids.indexOf(id) !== i); }), [], 'an id that the page has twice' + at);
             /* One figure of the page: its controls, its words, and whether everything has its place. */

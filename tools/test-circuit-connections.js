@@ -114,6 +114,17 @@ for (const folder of fs.readdirSync('lessons').filter(d => d.startsWith('module-
     }
 }
 
+// The circuits behind the synthesizer and the pedals are drawn by assets/synth-circuits.js. A swapped part that changes the drawing is a drawing of its own.
+const { CIRCUITS } = require('../assets/synth-circuits.js'), { start, SYNTH } = require('../assets/synth-lab.js').engine;
+for (const [id, c] of Object.entries(CIRCUITS)) {
+    const first = start[SYNTH[c.of || id] ? 'synth' : 'pedals'], swaps = Object.entries(c.picks).flatMap(([key, [, list]]) => list.map(([value]) => [key, value]));
+    for (const [key, value] of [[], ...swaps]) {
+        const set = key ? { ...first, [key]: value } : first, figure = { spec: c.draw(c.parts(set), set) }, r = record(figure), name = 'synth-circuits#' + id + (key ? `-${key}-${value}` : ''), plain = now.get('synth-circuits#' + id);
+        if (key && r.parts === plain.parts && r.nets === plain.nets) continue;
+        now.set(name, r); figures.set(name, figure);
+    }
+}
+
 const on = fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FILE, 'utf8')) : {};
 const [flag, ...names] = process.argv.slice(2);
 if (flag) {

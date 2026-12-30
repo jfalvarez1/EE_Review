@@ -17,7 +17,7 @@ const { join, arrow } = require('../assets/unit-spaces.js');
 // ~ stands for the non-breaking space.
 for (const [text, want] of [
     ['R = 50 Ω here', 'R = 50~Ω here'], ['4.7 kΩ and 10 nF', '4.7~kΩ and 10~nF'], ['at 25 °C', 'at 25~°C'], ['1 + 1 + 1 µF', '1 + 1 + 1~µF'],
-    ['5 nV/√Hz', '5~nV/√Hz'], ['2 V/µs, 3 dBm', '2~V/µs, 3~dBm'], ['10\n    kHz', '10~kHz'], ['24 bits', '24~bits'], ['½ W', '½~W'], ['5 A.', '5~A.'],
+    ['5 nV/√Hz', '5~nV/√Hz'], ['2 V/µs, 3 dBm', '2~V/µs, 3~dBm'], ['10\n    kHz', '10~kHz'], ['24 bits', '24~bits'], ['±30 cents or 1 cent', '±30~cents or 1~cent'], ['265 µS, 635 μS', '265~µS, 635~μS'], ['½ W', '½~W'], ['5 A.', '5~A.'],
     ['1 GSa/s, 62.8 krad/s', '1~GSa/s, 62.8~krad/s'], ['133 KB', '133~KB'], ['8 cal/cm², 1 lb/ft', '8~cal/cm², 1~lb/ft'], ['12 inches', '12~inches'], ['50 ohms, 10 kohm', '50~ohms, 10~kohm'], ['25.6 GBd at 0.5 UI', '25.6~GBd at 0.5~UI'], ['115200 baud, 48 MIPS, 5 mL', '115200~baud, 48~MIPS, 5~mL'], ['6 in/ns, 6 in two', '6~in/ns, 6 in two'],
     ['5 mm × 3 mm', '5~mm × 3~mm'], ['1.6 pu', '1.6~pu'], ['5 more', '5 more'], ['3 steps', '3 steps'], ['2 Values', '2 Values'], ['in 1995 Shannon', 'in 1995 Shannon'],
     ['\\(5 V\\) or 5 V', '\\(5 V\\) or 5~V'], ['\\[ 10 kHz \\]', '\\[ 10 kHz \\]'], ['$$2 A$$', '$$2 A$$'], ['3 × 4 = 12', '3 × 4 = 12'], ['no number V', 'no number V']
@@ -48,7 +48,7 @@ for (const [textContent, listing, want] of [['SCB->AIRCR', null, 'nowrap'], ['a 
 }
 
 // Every value in the lessons, found with another list of units.
-const VALUE = /\d\s+((?:[kMGTmµμunpf]?(?:V|A|Ω|[Oo]hms?|Hz|W|F|H|s|S|J|m|g|VA|VAR|Wh|Ah|bps|Bd|SPS|C|T|rad)|°C|dB[a-zA-Z]*|ppm|mil|oz|LSBs?|bits?|pu|ft|KB|aF|UI|FIT|AWG|inch(?:es)?|lbs?|lm|lux|psi|pf)(?![A-Za-z0-9]))/g;
+const VALUE = /\d\s+((?:[kMGTmµμunpf]?(?:V|A|Ω|[Oo]hms?|Hz|W|F|H|s|S|J|m|g|VA|VAR|Wh|Ah|bps|Bd|SPS|C|T|rad)|°C|dB[a-zA-Z]*|ppm|mil|oz|LSBs?|bits?|pu|ft|KB|aF|UI|FIT|cents?|AWG|inch(?:es)?|lbs?|lm|lux|psi|pf)(?![A-Za-z0-9]))/g;
 // A slash, a Greek letter or a capital in second place looks like a unit. These are known and are none.
 const LOOKS = /\d\s+((?:[A-Za-z]*[Ωµμ°√²³][A-Za-zΩµμ°√²³/]*|[A-Za-z]+\/[A-Za-z√]+|[A-Za-z][A-Z][a-z]?)(?![A-Za-z0-9]))/g, NO_UNIT = new Set('RC NC VT UL US DC HS IC ICs IB CT CTs PTs TQ CM FB √'.split(' '));
 const letters = { '&deg;': '°', '&Omega;': 'Ω', '&micro;': 'µ', '&mu;': 'μ', '&nbsp;': '\u00a0', '&minus;': '−' };

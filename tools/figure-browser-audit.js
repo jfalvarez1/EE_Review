@@ -242,7 +242,9 @@ function inspect() {
         }
         if (hidden) problems.push([e.id || e.dataset.probe || e.className || e.localName,'hidden input',Math.round(b.left),Math.round(b.right)]);
         const css = getComputedStyle(e), name = e.id || e.dataset.probe || e.className || e.localName;
-        if (e.type === 'range' && Math.max(b.width, b.height) < 100) problems.push([name,'narrow slider',Math.round(b.width)]);
+        // A finger moves farther on a knob than the knob is wide. data-reach is this way in pixels, and test-synth-lab --browser drags each knob to see whether it is true.
+        const way = e.closest('.sd-dial') ? Number(e.dataset.reach) || 0 : Math.max(b.width, b.height);
+        if (e.type === 'range' && way < 100) problems.push([name,'narrow slider',Math.round(way)]);
         if (/^(text|number)$/.test(e.type) && e.value && e.scrollWidth > e.clientWidth + 1)
             problems.push([name,'cut value',e.value,e.clientWidth]);
         if (e.localName !== 'select' || !e.options.length) continue;
@@ -357,10 +359,12 @@ function cutHints() {
 /** Only for a touch screen. Safari zooms the page into a box with small text, and a finger misses a small control. */
 function touchFindings() {
     const out = [], name = e => e.id || e.dataset.probe || e.getAttribute('class') || e.getAttribute('aria-label') || e.localName;
-    for (const e of document.querySelectorAll('input,select,textarea,button')) {
+    for (const e of document.querySelectorAll('input,select,textarea,button,summary')) {
         const b = e.getBoundingClientRect(), css = getComputedStyle(e);
         if (!b.width || !b.height || css.visibility === 'hidden') continue;
-        const typed = e.localName !== 'button' && !/^(range|checkbox|radio|button|submit|reset|color|file|image|hidden)$/.test(e.type);
+        // The list of nets beside a board has up to 52 short rows. The keys of the oscilloscope have a test of their own, 44 px on an upright phone and 24 px on the wide panel (test-scope-lab --browser). Both stay above the 24 px of the rule below.
+        if (/^(button|select|summary)$/.test(e.localName) && b.height < 43.5 && e.closest('.lesson-content') && !e.closest('.bv-legend') && !e.matches('.key7,.push7,.half7')) out.push([name(e),'too low for a finger',Math.round(b.width),Math.round(b.height)]);
+        const typed = !/^(button|summary)$/.test(e.localName) && !/^(range|checkbox|radio|button|submit|reset|color|file|image|hidden)$/.test(e.type);
         if (typed && parseFloat(css.fontSize) < 16) out.push([name(e),'small input text',css.fontSize]);
         if ((e.localName === 'button' || e.localName === 'select' || e.type === 'range') && Math.min(b.width, b.height) < 23.5)
             out.push([name(e),'small touch area',Math.round(b.width),Math.round(b.height)]);

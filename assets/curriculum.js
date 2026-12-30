@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 38 Modules, 582 Lessons, in teaching order, except module 33, which comes first.
+ * 39 Modules, 586 Lessons, in teaching order, except module 33, which comes first.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -3721,6 +3721,37 @@ const CURRICULUM = {
             ]
         },
         {
+            id: 39,
+            title: 'Music Electronics',
+            description: 'The circuits of a synthesizer, one at a time. Play the instrument in each lesson, change a part and hear what it does.',
+            lessons: [
+                {
+                    id: 1,
+                    title: 'How can one capacitor play every note?',
+                    description: 'A steady current fills a capacitor, and a switch empties it again. Play the circuit, choose the current for a note, cut a pulse from the sawtooth and see which harmonics it lacks.',
+                    topics: ['Sawtooth oscillator', 'Current and pitch', 'Pulse width and harmonics', 'Reset time and cents']
+                },
+                {
+                    id: 2,
+                    title: 'How does one knob turn a buzz into a wow?',
+                    description: 'Turn the cutoff and the resonance of a synthesizer filter, hear the harmonics come and go, and see how a current sets the cutoff',
+                    topics: ['Low-pass filter and harmonics', 'Transconductance amplifier', 'Four-pole filter, 24 dB per octave', 'Resonance and feedback']
+                },
+                {
+                    id: 3,
+                    title: 'Why does one note sound plucked and the next one like an organ?',
+                    description: 'The voltage of one capacitor sets the loudness of a note. Choose its resistors, watch the note rise, hold and fade, and follow this voltage into the amplifier.',
+                    topics: ['Attack, decay, sustain, release', 'Charging and discharging one capacitor', 'Decibels of a fading note', 'Voltage-controlled amplifier']
+                },
+                {
+                    id: 4,
+                    title: 'What is the difference between vibrato and tremolo?',
+                    description: 'One slow wave can move the pitch or the loudness of a tone up and down. Build it with two op-amps, choose its rate, find the right place to add it, and play the complete synthesizer.',
+                    topics: ['Vibrato and tremolo', 'Triangle oscillator', 'Cents and hertz', 'Sidebands']
+                }
+            ]
+        },
+        {
             id: 33,
             title: 'First Circuits',
             description: 'Current, voltage, resistance and simple circuits from the start, for readers who have never taken a circuits course',
@@ -3897,10 +3928,10 @@ const Navigation = {
             const isActive = AppState.currentModule === mod.id;
             html += `
                 <div class="module-group ${isActive ? '' : 'collapsed'}" data-module="${mod.id}">
-                    <div class="module-header">
+                    <button type="button" class="module-header" aria-expanded="${isActive}">
                         <span class="module-title">${mod.id}. ${mod.title}</span>
                         <span class="module-progress">${modProgress}%</span>
-                    </div>
+                    </button>
                     <div class="lesson-list">
             `;
             mod.lessons.forEach(les => {
@@ -3923,9 +3954,15 @@ const Navigation = {
         // Bind module headers for collapse
         container.querySelectorAll('.module-header').forEach(header => {
             header.addEventListener('click', () => {
-                header.parentElement.classList.toggle('collapsed');
+                this.fold(header.parentElement, !header.parentElement.classList.contains('collapsed'));
             });
         });
+    },
+
+    // Closes or opens a module of the list, and its button says so.
+    fold(group, closed) {
+        group.classList.toggle('collapsed', closed);
+        group.querySelector('.module-header').setAttribute('aria-expanded', String(!closed));
     },
 
     updateProgress() {
@@ -3963,7 +4000,7 @@ const Navigation = {
     },
 
     bindSearch() {
-        const input = document.getElementById('search-input');
+        const input = document.getElementById('search-input'), site = document.getElementById('search-site');
         if (!input) return;
         // A title holds 48 V with an unbreakable space and 4-20 mA with an invisible mark after the hyphen. A reader types neither.
         const plain = text => text.toLowerCase().replace(/\u2060/g, '').replace(/\s+/g, ' ').trim();
@@ -3980,12 +4017,16 @@ const Navigation = {
                 const visibleLessons = group.querySelectorAll('.lesson-link:not([style*="display: none"])');
                 group.style.display = visibleLessons.length > 0 ? '' : 'none';
                 // A match in a closed module would stay out of sight. Afterwards the menu is as it was.
-                if (query) group.classList.toggle('collapsed', visibleLessons.length === 0);
-                else if (open) group.classList.toggle('collapsed', !open.includes(group) && !group.querySelector('.lesson-link.active'));
+                if (query) this.fold(group, visibleLessons.length === 0);
+                else if (open) this.fold(group, !open.includes(group) && !group.querySelector('.lesson-link.active'));
             });
             if (!query) open = null;
-            document.getElementById('search-none').hidden = !query || groups.some(group => group.style.display !== 'none');
+            site.hidden = !query;
+            const none = groups.every(group => group.style.display === 'none');
+            site.textContent = (none ? 'No lesson title fits. ' : '') + 'Search the whole site for “' + input.value.trim() + '”';
         });
+        site.addEventListener('click', () => EEStudy.find(input.value.trim()));
+        input.addEventListener('keydown', e => { if (e.key === 'Enter' && !site.hidden) site.click(); });
     },
 
     setActiveLesson(moduleId, lessonId) {
@@ -3999,7 +4040,7 @@ const Navigation = {
             activeLink.classList.add('active');
             // Only the module of the open lesson stays open. A search keeps its own results open.
             const home = activeLink.closest('.module-group'), searching = document.getElementById('search-input').value.trim();
-            document.querySelectorAll('#module-nav .module-group').forEach(group => { if (group === home || !searching) group.classList.toggle('collapsed', group !== home); });
+            document.querySelectorAll('#module-nav .module-group').forEach(group => { if (group === home || !searching) this.fold(group, group !== home); });
             this.showPlace();
         }
     },
@@ -4404,7 +4445,7 @@ const Router = {
                 makes each one make sense.</p>
 
                 <a class="path-cta" href="${ctaHref}">
-                    <span class="path-cta-kicker">${resuming ? 'Continue where you left off' : 'Start here'}</span>
+                    <span class="path-cta-kicker">${resuming ? 'Next unfinished step' : 'Start here'}</span>
                     <span class="path-cta-title">${ctaTitle}</span>
                     <span class="path-cta-go">Read it &rarr;</span>
                 </a>
@@ -4555,7 +4596,7 @@ const Router = {
         const topic = window.topicOfLesson && window.topicOfLesson(module.id, lesson.id);
         document.getElementById('breadcrumb').innerHTML = `
             ${topic ? `<a class="breadcrumb-topic" href="${topic.href}">${topic.name}</a> <span class="breadcrumb-sep">›</span>` : ''}
-            <span class="breadcrumb-module">Module ${module.id}: ${module.title}</span>
+            ${topic ? `<a class="breadcrumb-module" href="${topic.module}">Module ${module.id}: ${module.title}</a>` : `<span class="breadcrumb-module">Module ${module.id}: ${module.title}</span>`}
             <span class="breadcrumb-sep">›</span>
             <span class="breadcrumb-lesson">${lesson.title}</span>
         `;
@@ -4720,6 +4761,8 @@ const Router = {
                 if (window.Checkpoints) window.Checkpoints.scan(content);
                 if (window.ResponseLabs) window.ResponseLabs.mount(content, module.id, lesson.id);
 
+                this.introduceSimulator(content);
+
                 // After the scripts, because they build the step figures.
                 this.clearLessonFigures(content);
                 this.watchWideTables(content);
@@ -4827,12 +4870,14 @@ const Router = {
         const next = i === -1 ? null : steps.slice(i + 1).find(s => s.ref), foot = this.nextFrom(module, lesson);
         const href = next && `#module-${next.ref[0]}/lesson-${next.ref[1]}`;
         if (!next || (foot && foot.href === href)) return '';
-        return `<p class="path-next">Next on the learning path: <a href="${href}">Lesson ${next.ref.join('-')}, ${next.title}</a>.</p>`;
+        return `<p class="path-next">The learning path goes on with <a href="${href}">Lesson ${next.ref.join('-')}, ${next.title}</a>.</p>`;
     },
 
     /**
-     * Where "next" goes from here: the next lesson in this module, or the first
-     * lesson of the next module. Returns null at the very end of the course.
+     * Where "next" goes from here: the next lesson in this module, then the first
+     * lesson of the next module of the same topic, and at the end of the topic its page.
+     * First Circuits is the start of the course, so it leads on to Module 1.
+     * Without the topics of assets/study.js the next module by number follows.
      *
      * Factored out because two things need it - the nav strip at the foot of a
      * lesson and the floating arrow - and they must never disagree about what
@@ -4844,6 +4889,17 @@ const Router = {
             const n = module.lessons[i + 1];
             return { href: `#module-${module.id}/lesson-${n.id}`, title: n.title, sameModule: true };
         }
+        const way = module.id !== 33 && window.wayOfTopic && window.wayOfTopic(module.id);
+        if (way) {
+            const on = CURRICULUM.modules.find(m => m.id === way.next);
+            return on ? { href: `#module-${on.id}/lesson-${on.lessons[0].id}`, title: on.lessons[0].title, sameModule: false, topic: way.name }
+                : { href: way.href, title: 'All lessons in ' + way.name, sameModule: false, end: true };
+        }
+        return this.nextByNumber(module);
+    },
+
+    /** The first lesson of the module with the next number. Returns null at the very end of the course. */
+    nextByNumber(module) {
         const mi = CURRICULUM.modules.findIndex(m => m.id === module.id);
         // First Circuits is the last module of the catalogue and the first stage of the path.
         const nm = CURRICULUM.modules.filter(m => m.id !== 33)[module.id === 33 ? 0 : mi + 1];
@@ -4851,7 +4907,7 @@ const Router = {
             const first = nm.lessons[0];
             if (first) {
                 return { href: `#module-${nm.id}/lesson-${first.id}`,
-                         title: first.title, sameModule: false, module: nm.title };
+                         title: first.title, sameModule: false, id: nm.id, module: nm.title };
             }
         }
         return null;
@@ -4931,6 +4987,29 @@ const Router = {
      * a figure with data-clear-navigation is on the screen, which stays free as a whole.
      * The regular previous and next links stay at the foot of every lesson.
      */
+    /** A lesson that builds in Circuit Toy says what the program is and how to begin. A lesson with names of its own parts brings its own text. */
+    introduceSimulator(content) {
+        const named = e => /Circuit\s+Toy/.test(e.textContent);       // a line of the file can end between the two words
+        if (/First time in Circuit Toy\?/.test(content.textContent)) return;
+        const heading = [...content.querySelectorAll('h2, h3, h4')].find(named);
+        // A link in the caption of a figure or in a table is no place for a fold: it would cut the sentence.
+        const first = content.querySelector(':is(p, ol, ul) a[href*="/circuit_toy"]:not(figure *, table *)') || (heading && heading.nextElementSibling) || [...content.querySelectorAll('p')].find(named);
+        if (!first) return;
+        const after = first.closest('p, ol, ul') || first, help = document.createElement('details');
+        help.className = 'toy-help';
+        help.innerHTML = this.simulatorHelp([...content.querySelectorAll('th')].some(h => h.textContent.trim() === 'Connect'));
+        after.after(help);
+    },
+
+    /** table: the lesson has a table that says where each part connects. Without one, it describes its circuit or names a ready-made one. */
+    simulatorHelp(table) {
+        const begin = '<summary>First time in Circuit Toy? How to begin on Windows</summary><p>It is a free program. Without a Windows PC, skip the building and read the steps. With one, ';
+        const value = 'Click a part to change its value under <strong>Properties</strong>.</p><p>To see a voltage on the scope, press <strong>P</strong> and click a pin. Then press <strong>Run</strong>.</p>';
+        return begin + (table
+            ? 'press <strong>Ctrl+K</strong> and type the name of a part to place it. Press <strong>N</strong>, click a pin and type its node name from the table. Pins with the same name are connected. For ground, press <strong>G</strong> to place the symbol and <strong>W</strong> to wire it to the pin. '
+            : 'see if the lesson names a ready-made circuit from the gallery. The gallery is the tab <strong>Circuits</strong> on the left. Click a circuit there, and it opens and runs.</p><p>To build a circuit yourself, press <strong>Ctrl+K</strong> and type the name of a part to place it. Press <strong>W</strong> and click two pins to wire them together, or press <strong>N</strong> and give both pins the same name. For ground, press <strong>G</strong> to place the symbol. ') + value;
+    },
+
     clearLessonFigures(content) {
         const fab = document.getElementById('next-lesson-fab');
         if (!fab || fab.hidden || typeof IntersectionObserver === 'undefined') return;
@@ -5002,22 +5081,22 @@ const Router = {
         fab.href = next.href;
         fab.querySelector('.fab-title').textContent = next.title;
         fab.querySelector('.fab-kicker').textContent =
-            next.sameModule ? 'Next lesson' : 'Next: ' + next.module;
-        fab.setAttribute('aria-label', 'Next lesson: ' + next.title);
+            next.sameModule ? 'Next lesson' : next.end ? 'End of the topic' : next.topic ? 'Next in ' + next.topic : 'Next: ' + next.module;
+        fab.setAttribute('aria-label', next.end ? next.title : 'Next lesson: ' + next.title);
     },
 
     renderLessonNav(module, lesson) {
         const lessons = module.lessons;
         const currentIndex = lessons.findIndex(l => l.id === lesson.id);
         const prevLesson = currentIndex > 0 ? lessons[currentIndex - 1] : null;
-        const nextLesson = currentIndex < lessons.length - 1 ? lessons[currentIndex + 1] : null;
+        const next = this.nextFrom(module, lesson), way = window.wayOfTopic && window.wayOfTopic(module.id);
 
-        // Check for next module
+        // The module before this one: the one of the topic, or else the one by number.
         const moduleIndex = CURRICULUM.modules.findIndex(m => m.id === module.id);
-        const nextModule = CURRICULUM.modules.filter(m => m.id !== 33)[module.id === 33 ? 0 : moduleIndex + 1] || null;
-        const prevModule = module.id === 33 ? null
+        const numberedBefore = module.id === 33 ? null
             : moduleIndex > 0 ? CURRICULUM.modules[moduleIndex - 1]
             : CURRICULUM.modules.find(m => m.id === 33) || null;
+        const prevModule = way && CURRICULUM.modules.find(m => m.id === way.before) || numberedBefore;
 
         // The floating arrow makes room for these two links, because it names the same lesson.
         let html = '<div class="lesson-nav" data-clear-navigation>';
@@ -5035,20 +5114,19 @@ const Router = {
             html += '<span class="nav-btn disabled">← Start</span>';
         }
 
-        if (nextLesson) {
-            html += `<a href="#module-${module.id}/lesson-${nextLesson.id}" class="nav-btn next">
-                ${nextLesson.title} →
-            </a>`;
-        } else if (nextModule) {
-            const firstLesson = nextModule.lessons[0];
-            html += `<a href="#module-${nextModule.id}/lesson-${firstLesson.id}" class="nav-btn next">
-                ${nextModule.title} →
+        if (next) {
+            html += `<a href="${next.href}" class="nav-btn next">
+                ${next.topic ? 'Next in ' + next.topic + ': ' + next.title : next.module || next.title} →
             </a>`;
         } else {
             html += '<span class="nav-btn disabled">End →</span>';
         }
 
         html += '</div>';
+        // For a reader who follows the numbers of the modules.
+        const numbered = currentIndex === lessons.length - 1 ? this.nextByNumber(module) : null;
+        if (numbered && numbered.href !== next.href) html += `<p class="path-next">Next module by number: <a href="${numbered.href}">Module ${numbered.id}, ${numbered.module}</a>.</p>`;
+        if (!prevLesson && numberedBefore && numberedBefore !== prevModule) html += `<p class="path-next">Previous module by number: <a href="#module-${numberedBefore.id}/lesson-${numberedBefore.lessons.at(-1).id}">Module ${numberedBefore.id}, ${numberedBefore.title}</a>.</p>`;
         return html;
     }
 };

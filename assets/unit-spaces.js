@@ -18,7 +18,7 @@
     'use strict';
 
     const NAMES = 'V|A|Ω|[Oo]hms?|Hz|W|F|H|s|S|J|C|T|N|m|g|K|B|b|VA|VAR|VAr|Vpp|Vrms|Vp|eV|Wh|Ah|bps|Bd|SPS|Pa|rad|cd';
-    const OTHERS = '°C|°F|°|dB[A-Za-zµμ]*|ppm|ppb|pu|pf|mils?|kcmil|AWG|oz|lbs?|LSBs?|UI|FIT|FFs?|bits?|bytes?|KB|KiB|MiB|GiB|rpm|HP|lx|lux|lm|psi|baud|MIPS|mL|inch(?:es)?|ft|mi|min|h|k|M|√Hz|aF|[µμ]ε'
+    const OTHERS = '°C|°F|°|dB[A-Za-zµμ]*|ppm|ppb|pu|pf|mils?|kcmil|AWG|oz|lbs?|LSBs?|cents?|UI|FIT|FFs?|bits?|bytes?|KB|KiB|MiB|GiB|rpm|HP|lx|lux|lm|psi|baud|MIPS|mL|inch(?:es)?|ft|mi|min|h|k|M|√Hz|aF|[µμ]ε'
         // Anything with a slash, such as GSa/s, lb/ft or cal/cm².
         + '|[A-Za-zµμΩ]+\\/[A-Za-zµμ√]+';
     const UNIT = `(?:[kMGTPmµμunpfhcd]?(?:${NAMES})|${OTHERS})(?![A-Za-z0-9])`;

@@ -15,6 +15,7 @@ new vm.Script(source);
 const topics = JSON.parse(source.match(/const feSpec17=.*topics:(\[[\s\S]*?\n\])};/)[1]);
 const links = JSON.parse(source.match(/const relatedFE=(\[[\s\S]*?\n\]);/)[1]);
 const subjects = JSON.parse(source.match(/const subjectInfo=(.*);/)[1]);
+const topicNames = JSON.parse(source.match(/const library=(\[[\s\S]*?\]\]\]);/)[1]).flat().map(row => row[0]);
 const ranges = '11–17 4–6 4–6 5–8 4–6 11–17 5–8 5–8 7–11 8–12 4–6 6–9 5–8 4–6 8–12 5–8 4–6'.split(' ');
 const answers = ['5 V', '3 s', 'Record the gap and escalate it', '$1,000', '4R',
     '8 V', '220 µs', '3 kHz', '−5', '6.65 kW', '+⅓', '0.1', '10 kHz',
@@ -464,7 +465,7 @@ console.log('Verified the four exam maps, 202 objective entries, course targets 
     const menu=JSON.parse(source.match(/const links=(\[\["learn".*?\]\]);/)[1]);
     assert.deepEqual(menu.slice(-2),[['interviews','Interviews'],['projects','Projects']]);
     // One entry leads to the lessons. There were three once: Learn, Lessons and Subjects.
-    assert.deepEqual(menu.map(entry=>entry[1]),['Learn','Career paths','FE prep','Practice','Interviews','Projects']);
+    assert.deepEqual(menu.map(entry=>entry[1]),['Learn','Career paths','FE exam','Practice','Interviews','Projects']);
     const page={state:{round:''},interviewSets:interviews,catalog:[{id:'t1',name:'Protection'}],examText:String,ico:()=>'',title:t=>'<h1>'+t+'</h1>',btn:(act,text)=>'['+act+']'+text,go:(act,text)=>'['+act+']'+text,back:(act,text)=>'['+act+']'+text,chapter:key=>'lesson '+key,prepLessons:['1.17'],interviewHow:source.match(/const interviewHow='([^']+)';/)[1],foot:(a,b)=>a+b,roundList26:key=>'cases of '+key};
     vm.runInNewContext(source.match(/function interviewsPage\(\)\{[\s\S]*?\n\}/)[0],page);
     const list=page.interviewsPage();
@@ -519,10 +520,12 @@ const audioTopic = JSON.parse(source.match(/const library=(\[[\s\S]*?\]\]\]);/)[
     const homes = topicModules.flatMap(entry => [...entry[0]]);
     assert.deepEqual(homes.slice().sort((a, b) => a - b), [...catalogue.modules].map(m => m.id).sort((a, b) => a - b), 'Each module needs exactly one home topic');
     // The audio lessons have a topic of their own. It answers the words that people type for it, and each entry with other words exists.
-    assert.deepEqual(topicModules[audioTopic]?.[0], [16, 28], 'The modules on audio need the topic Audio');
+    assert.deepEqual(topicModules[audioTopic]?.[0], [16, 28, 39], 'The modules on audio and music need the topic Audio');
     const otherWords = JSON.parse(source.match(/const otherWords=(\{.*?\});/)[1]);
-    for (const word of ['music', 'guitar', 'synthesizer']) assert(otherWords['field-' + audioTopic]?.split(' ').includes(word), 'The topic Audio does not answer the word ' + word);
+    for (const word of ['music', 'guitar', 'synthesizer', 'pedal']) assert(otherWords['field-' + audioTopic]?.split(' ').includes(word), 'The topic Audio does not answer the word ' + word);
     for (const key of Object.keys(otherWords)) assert(key.startsWith('field-') ? subjects[+key.slice(6)] : everyLesson.includes(key.replace('pick-', '')), 'otherWords names ' + key + ', which the search does not list');
+    // The short names that players use lead to the lesson that teaches the circuit.
+    for (const [word, key] of [['VCO', '39.1'], ['VCF', '39.2'], ['ADSR', '39.3'], ['VCA', '39.3'], ['LFO', '39.4'], ['stompbox', '16.17']]) assert(otherWords['pick-' + key]?.split(' ').includes(word), 'The word ' + word + ' does not lead to Lesson ' + key);
 }
 const careerLists = vm.runInNewContext('(' + source.match(/const pathLessons=(\{[\s\S]*?\n\});/)[1] + ')');
 const careerCases = JSON.parse(source.match(/const careerCases=(\{[\s\S]*?\n\});/)[1]);
@@ -628,7 +631,7 @@ const teamWords = {
         const [, most] = items[3].match(/A line of up to (\w+) miles to a substation like this one can do without this step if every affected landowner agrees in writing and the utility has bought all the land rights/) || [], count = ['zero', 'one', 'two', 'three', 'four', 'five', 'six'];
         assert(most === 'five' && count.indexOf(items[3].match(/is (\w+) miles away/)[1]) <= 5, 'The exception for short lines in Texas is missing or does not fit the line');
         assert(/growing town in Texas/.test(view), 'The introduction does not say why Texas rules apply');
-        assert(view.includes('See <a href="#module-27/lesson-42">Lesson 27.42</a> for who decides on a new line') && read('lessons/module-27/lesson-42.html').includes('<h2>Who Decides on a New Power Line?</h2>'), 'The comparison does not lead to the lesson on who decides');
+        assert(view.includes('See <a href="#module-27/lesson-42">Lesson 27-42</a> for who decides on a new line') && read('lessons/module-27/lesson-42.html').includes('<h2>Who Decides on a New Power Line?</h2>'), 'The comparison does not lead to the lesson on who decides');
     }
     // A rule in the text needs its source in the list below.
     for (const [rule, url] of [['FAC-002', 'fac-002-4.pdf'], ['TPL-001', 'tpl-001-5.1.pdf'], ['only line that feeds them', 'nerc.com/glossary-of-terms'], ['Public Utility Commission', 'UT.37.htm'], ['ERCOT', 'Nodal.docx']])
@@ -671,7 +674,7 @@ const teamWords = {
         assert(x === 1000 && real(x, y) <= 32 && real(x, y - ystep) > 32, 'The sag lab accepts another tension than the lowest one');
         assert(xstart === 500 && lab[4].includes('= ' + real(xstart, ystart).toFixed(1) + ' ft') && lab[4].includes('it is ' + real(1000, ystart).toFixed(1) + ' ft') && lab[6][lab[7]] === 'Four times as large');
         assert(/^ \["line","Transmission line engineering","utility","sag",/m.test(source), 'The line path has a lab of another team');
-        assert(lab[3].includes('<a href="#module-27/lesson-16">Lesson 27.16</a>'), 'The sag lab does not link to its lesson');
+        assert(lab[3].includes('<a href="#module-27/lesson-16">Lesson 27-16</a>'), 'The sag lab does not link to its lesson');
         // The drawing has one scale for all settings, and the wire hangs as low as its number says.
         const draw = vm.runInNewContext('(' + source.match(/function sagWire\([\s\S]*?\n\}/)[0] + ')', {GridArt: require('../assets/grid-art.js')}), first = lab[11](xstart, ystart)[0];
         const curve = (svg, name) => svg.match(new RegExp('<path d="M ([\\d.]+) ([\\d.]+) Q ([\\d.]+) ([\\d.]+) ([\\d.]+) ([\\d.]+)"[^>]*stroke="([^"]*)"[^>]*data-mark="' + name + '"')).slice(1), level = (svg, name) => +svg.match(new RegExp('<line [^>]*y1="([\\d.]+)"[^>]*data-mark="' + name + '"'))[1];
@@ -738,10 +741,10 @@ async function checkHome(live) {
                 assert(await p.locator('[data-action="resume"]').isVisible());
                 assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
             };
-            // A visitor who only looks around finds every goal on the home page again, and can take another one.
-            const goals = [['Learn a topic', '#study/learn'], ['Explore career paths', '#study/paths'], ['Study for the FE exam', '#study/fe/1'], ['Practice in a lab', '#study/practice']];
+            // A visitor who only looks around finds all six areas on the home page again, and can take another one.
+            const goals = [['Learn a topic', '#study/learn'], ['Explore career paths', '#study/paths'], ['Study for the FE exam', '#study/fe/1'], ['Practice in a lab', '#study/practice'], ['Prepare for an interview', '#study/interviews'], ['Work on a project', '#study/projects']];
             const start = async () => {
-                await p.locator('.arrival17').waitFor({timeout: 4000}).catch(() => assert.fail('The home page does not offer the goals again'));
+                await p.locator('.arrival17').waitFor({timeout: 4000}).catch(() => assert.fail('The home page does not offer the areas again'));
                 assert.equal(new URL(p.url()).hash, '');
                 assert.deepEqual(await p.locator('.arrival17 nav strong').allInnerTexts(), goals.map(g => g[0]));
                 assert.equal(await p.locator('.returning').count(), 0);
@@ -754,35 +757,34 @@ async function checkHome(live) {
             for (const [i, [name, hash]] of [...goals, goals[0]].entries()) {
                 await p.locator('.arrival17 nav button').filter({hasText: name}).click();
                 await p.waitForFunction(h => location.hash === h, hash);
-                assert.equal(await chosen(), ['learn', 'jobs', 'fe', 'practice', 'learn'][i]);
+                assert.equal(await chosen(), ['learn', 'jobs', 'fe', 'practice', 'jobs', 'jobs', 'learn'][i]);
                 if (i % 2) await open(); else await p.locator('.home-link').click();
                 await start();
             }
-            // The page itself is the place to choose, so the header does not name a goal that nobody chose.
-            assert.equal(await p.locator('[aria-label^="Change goal"]').filter({visible: true}).count(), 0);
+            // Home took the place of the page "Change goal". Nothing on the page has that name any more.
+            assert.equal(await p.locator('text=/goal/i').filter({visible: true}).count(), 0); assert.equal(await p.locator('[aria-label*="goal" i], [data-action="goals"]').count(), 0);
             // The lesson behind the picture on the start page is a lesson too. The home page leads back to it.
             await p.locator('.arrival17 button, .arrival17 a').filter({hasText: 'Open lesson'}).click();
             await p.waitForFunction(() => location.hash.startsWith('#study/'));
             const inside = new URL(p.url()).hash;
             await p.locator('.home-link').click();
             await home();
-            await p.evaluate(() => [...document.querySelectorAll('button')].find(b => /^Change goal/.test(b.getAttribute('aria-label') || '')).click());
-            await p.locator('button').filter({hasText: /^\s*Continue\s*$/}).filter({visible: true}).first().click();
+            await p.locator('button[data-action="resume"]').filter({hasText: /^\s*Continue where you left off\s*$/}).filter({visible: true}).first().click();
             await p.waitForFunction(h => location.hash === h, inside);
-            // From the first lesson on, the home page offers to go on, and the other goals beside it.
+            // From the first lesson on, the home page offers to go on, and all areas beside it.
             await open('#module-1/lesson-1');
             await p.locator('#lesson-content .card').first().waitFor();
             await open();
             await home();
-            assert.equal(await p.locator('.returning .choices17 h2').innerText(), 'Or pick another goal');
-            assert.equal(await p.locator('.returning .choices17 nav button').count(), 3);
-            // The menu leads to another goal. The first goal keeps its lesson.
-            await p.evaluate(() => [...document.querySelectorAll('header button, header a, nav button, nav a')].find(b => b.textContent.trim() === 'FE prep').click());
+            assert.equal(await p.locator('.returning .choices17 h2').innerText(), 'Or do something else');
+            assert.deepEqual(await p.locator('.returning .choices17 nav strong').allInnerTexts(), goals.map(g => g[0]));
+            // The menu leads to another area. Home still knows the lesson.
+            await p.evaluate(() => [...document.querySelectorAll('header button, header a, nav button, nav a')].find(b => b.textContent.trim() === 'FE exam').click());
             await p.waitForFunction(() => location.hash.startsWith('#study/fe'));
             await p.locator('.home-link').click();
             await home();
-            await p.locator('.returning .choices17 nav button').filter({hasText: 'Learn a topic'}).click();
-            await p.waitForFunction(() => location.hash === '#module-1/lesson-1', null, {timeout: 4000}).catch(() => assert.fail('The goal Learn a topic lost its lesson'));
+            await p.locator('.returning .earlier18 button').filter({hasText: /^1\u2060?-\u2060?1 /}).click();
+            await p.waitForFunction(() => location.hash === '#module-1/lesson-1', null, {timeout: 4000}).catch(() => assert.fail('Home lost the lesson after a look at FE exam'));
             await open();
             await home();
             // An answer in a lab is work too. A new visitor who gives one finds the lab on the home page.
@@ -799,7 +801,7 @@ async function checkHome(live) {
             await guest.locator('[data-action="resume"]').click();
             await guest.waitForFunction(h => location.hash === h, bench);
             await guest.close();
-            // Reproduce a returning reader whose last visit predates the goal chooser.
+            // Reproduce a returning reader whose last visit predates the page with the areas.
             await p.evaluate(() => {
                 CourseStorage.clear();
                 AD.setLastVisited('module-27/lesson-0');
@@ -807,7 +809,7 @@ async function checkHome(live) {
             });
             await open();
             await home();
-            assert.match(await p.locator('.returning .current18 h2').innerText(), /^27\.0/);
+            assert.match(await p.locator('.returning .current18 h2').innerText(), /^27\u2060?-\u2060?0/);
             assert.match(await p.locator('.returning .current18 p').innerText(), /^1 of /);
             await p.reload({waitUntil: 'domcontentloaded'});
             await home();
@@ -817,7 +819,7 @@ async function checkHome(live) {
             assert.equal(await p.locator('#mark-complete').innerText(), 'Mark Incomplete');
             await p.goBack();
             await home();
-            await p.locator('[data-action="choose18-fe"]').click();
+            await p.locator('.returning nav button').filter({hasText: 'Study for the FE exam'}).click();
             await p.locator('.focus17').waitFor();
             await open('#study/fe/4');
             await p.locator('.fe-case > summary').click();
@@ -934,10 +936,10 @@ async function checkHome(live) {
             await tap('Learn'); await at('#study/learn');
             await p.evaluate(() => AD.toggleLessonDone(5, 7));
             const done = ['5.7', '27.0']; // The reader of the first part finished 27.0.
-            const names = await p.locator('.emain .dest .field b').allInnerTexts();
-            assert.equal(names.length, subjects.length, 'Learn does not show every topic');
+            const shownNames = await p.locator('.emain .dest .field b').allInnerTexts(), names = topicNames;
+            assert.equal(shownNames.length, subjects.length, 'Learn does not show every topic'); assert.deepEqual([...shownNames].sort(), [...names].sort(), 'Learn shows other topics than the list');
             for (const [i, name] of names.entries()) {
-                const row = p.locator('.emain .dest .field').nth(i), wanted = topicLessons[i];
+                const row = p.locator('.emain .dest .field').nth(shownNames.indexOf(name)), wanted = topicLessons[i];
                 assert((await row.innerText()).replaceAll('\u00a0', ' ').includes(wanted.length + ' lessons'), name + ' has another number of lessons');
                 await row.click(); await at('#study/field/' + (i + 1));
                 assert.equal(await p.locator('.emain h1').innerText(), name);
@@ -952,8 +954,8 @@ async function checkHome(live) {
                 const last = p.locator('.emain .lesson-rows a').last(), opened = await last.evaluate(a => a.hash);
                 await last.click(); await at(opened);
                 await p.waitForFunction(n => document.querySelector('#breadcrumb a')?.innerText === n, name).catch(() => {});
-                assert.equal(await p.locator('#breadcrumb a').innerText(), name, name + ': the line above its last lesson names another topic');
-                await p.locator('#breadcrumb a').click(); await at('#study/field/' + (i + 1));
+                assert.equal(await p.locator('#breadcrumb a').first().innerText(), name, name + ': the line above its last lesson names another topic');
+                await p.locator('#breadcrumb a').first().click(); await at('#study/field/' + (i + 1));
                 await p.waitForFunction(n => document.querySelector('.emain h1')?.innerText === n && document.querySelector('.emain .lesson-rows'), name);
                 const back = p.locator('.emain [data-action="jump-top"]');
                 assert.equal(await back.count() > 0, await p.locator('.emain .topic-jumps').count() > 0, name + ': a long list needs a way back to its links');
@@ -967,7 +969,7 @@ async function checkHome(live) {
             // The line above a lesson title leads to the topic of its module.
             for (const [i, [home]] of topicModules.entries()) for (const id of home.slice(0, 1)) {
                 await open('#module-' + id + '/lesson-1');
-                const link = p.locator('#breadcrumb a');
+                const link = p.locator('#breadcrumb a').first();
                 assert.equal(await link.innerText(), names[i], 'the line above lesson ' + id + '.1 names another topic');
                 await link.click(); await at('#study/field/' + (i + 1));
                 assert.equal(await p.locator('.emain h1').innerText(), names[i]);
@@ -986,7 +988,7 @@ async function checkHome(live) {
             await open('#study/courses');
             await p.locator('.emain .dest .field').first().waitFor();
             assert.equal(await p.locator('.emain .dest .field').count(), subjects.length, 'an old address of the topic list opens another page');
-            // The old list was the open goal of the first reader. The second one had moved on to FE prep.
+            // The old list was the open goal of the first reader. The second one had moved on to FE exam.
             for (const goal of ['courses', 'fe']) {
                 const reader = await browser.newPage({viewport: {width, height: 900}});
                 reader.setDefaultTimeout(12000); waitOutside(reader);
@@ -1000,7 +1002,7 @@ async function checkHome(live) {
                 }, goal);
                 await reader.goto('about:blank'); await reader.goto(base);
                 await reader.locator('.returning').waitFor();
-                assert.match(await reader.locator(goal === 'fe' ? '.returning' : '.returning .current18 h2').innerText(), goal === 'fe' ? /Learn a topic\s+Resume · 5\.7/ : /^5\.7/, 'a reader of the old topic list lost the last lesson');
+                assert.match(await reader.locator(goal === 'fe' ? '.returning' : '.returning .current18 h2').innerText(), goal === 'fe' ? /You were also here\s+5\u2060?-\u2060?7/ : /^5\u2060?-\u2060?7/, 'a reader of the old topic list lost the last lesson');
                 await reader.close();
             }
             // The list at the side of a lab can be closed, and opened again.
@@ -1181,7 +1183,7 @@ async function checkHome(live) {
                 const rows = p.locator('#eed-results > button');
                 return [await rows.count() ? await rows.first().getAttribute('data-action') : '', await p.locator('#eed-results').innerText()];
             };
-            for (const word of ['audio', 'synthesizer', 'guitar', 'music', 'speaker']) assert.equal((await asked(word))[0], 'field-' + audioTopic, 'The search for ' + word + ' does not start with the topic Audio');
+            for (const word of ['audio', 'synthesizer', 'guitar', 'music', 'music electronics', 'pedal', 'speaker']) assert.equal((await asked(word))[0], 'field-' + audioTopic, 'The search for ' + word + ' does not start with the topic Audio');
             for (const [typed, meant, first] of [['ocilloscope', 'oscilloscope', 'scope'], ['amplifer', 'amplifier'], ['voltage divider calculator', 'voltage divider', 'field-1']]) {
                 const [top, said] = await asked(typed);
                 assert(said.includes('These results are for “' + meant + '”.'), 'The search for ' + typed + ' does not say that it shows ' + meant);
@@ -1259,9 +1261,9 @@ async function checkHome(live) {
                 const wanted = await p.evaluate(w => CURRICULUM.modules.flatMap(m => m.lessons.filter(l => l.title.toLowerCase().includes(w.toLowerCase())).map(l => m.id + '-' + l.id)), words);
                 assert(wanted.length, 'no title has ' + words); assert.deepEqual(await found('  ' + words), wanted, 'the search for ' + words);
             }
-            const told = () => p.evaluate(() => !document.getElementById('search-none').hidden);
-            assert.deepEqual(await found('no such words'), []); assert(await told(), 'a menu search without a result says nothing');
-            assert.deepEqual(await found(''), inSight, 'the menu is not as it was before the search'); assert(!await told(), 'the menu still says that nothing was found');
+            const told = () => p.evaluate(() => { const row = document.getElementById('search-site'); return !row.hidden && row.textContent; });
+            assert.deepEqual(await found('no such words'), []); assert.equal(await told(), 'No lesson title fits. Search the whole site for “no such words”', 'a menu search without a result offers no way on');
+            assert.deepEqual(await found(''), inSight, 'the menu is not as it was before the search'); assert.equal(await told(), false, 'the menu still offers a search without words');
             // A number that a script writes later joins the unit that waits behind its tag.
             assert.equal(await p.evaluate(async () => { const box = document.createElement('p'); box.innerHTML = '<span></span> Ω'; document.body.append(box); await new Promise(r => setTimeout(r, 30)); box.firstChild.textContent = '50'; await new Promise(r => setTimeout(r, 30)); const says = box.textContent; box.remove(); return says; }), '50\u00a0Ω');
             assert.deepEqual(errors, []);

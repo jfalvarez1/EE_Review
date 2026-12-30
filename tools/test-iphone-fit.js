@@ -9,6 +9,7 @@
  *
  *   node tools/test-iphone-fit.js             the rules in the files
  *   node tools/test-iphone-fit.js --browser   the real pages with a simulated cutout, and taps with a finger
+ *   node tools/test-iphone-fit.js --browser header      only the color of the header at both edges of the screen
  *   node tools/test-iphone-fit.js --browser 36-5,37-4   only the taps in the labs of these lessons, without planted mistakes
  *
  * The browser part plants each mistake again and has to notice it. It needs a browser that knows the command
@@ -21,6 +22,7 @@ const ROOT = path.join(__dirname, '..'), read = file => fs.readFileSync(path.joi
 
 // The text of each rule. The planted mistakes take it out again.
 const FRAME = 'body.study-site{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}';
+const EDGES = '#workbench .ehdr:before{content:"";position:absolute;z-index:-1;inset:0 calc(-1*env(safe-area-inset-right)) -1px calc(-1*env(safe-area-inset-left));background:inherit;border-bottom:inherit;pointer-events:none}';
 const ARROW = '#lesson-content select:not([multiple], [size]) {';
 const ANSWER = 'Router.showAnswer(say, words);';
 const HEIGHT = 'height:100vh;height:100dvh;min-height:0;', HOME = 'body.study-site{display:block;height:auto;min-height:100vh;min-height:100dvh;';
@@ -97,8 +99,9 @@ async function browser() {
     }
 
     /** Every letter, control and drawing that reaches under a cutout. A box that scrolls hides what is outside it. */
-    const covered = (page, cut) => page.evaluate(([left, right]) => {
-        const from = left, to = innerWidth - right, found = [];
+    const covered = (page, cut) => page.evaluate(([left, right, wide]) => {
+        // The edge comes from the window that this test opened. A page that is too wide makes innerWidth grow, and its last buttons would then seem to stand clear of the cutout.
+        const from = left, to = wide - right, found = innerWidth > wide + 0.5 ? [`the page is ${innerWidth} wide in a window of ${wide}`] : [];
         const check = (element, rect, what) => {
             let l = rect.left, r = rect.right;
             if (rect.width < 1 || rect.height < 1) return;
@@ -110,7 +113,7 @@ async function browser() {
                 }
             }
             // Outside the window as a whole: the closed drawer.
-            if (r - l < 1 || r <= 0 || l >= innerWidth) return;
+            if (r - l < 1 || r <= 0 || l >= wide) return;
             if (l < from - 0.5 || r > to + 0.5) found.push(`${what} ${Math.round(l)} to ${Math.round(r)}`);
         };
         const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -122,7 +125,7 @@ async function browser() {
         for (const e of document.querySelectorAll('button,a[href],input,select,textarea,summary,canvas,img,svg,mjx-container'))
             check(e, e.getBoundingClientRect(), e.tagName.toLowerCase() + (e.id ? '#' + e.id : ''));
         return found;
-    }, [cut.left || 0, cut.right || 0]);
+    }, [cut.left || 0, cut.right || 0, page.viewportSize().width]);
 
     async function cutouts(plant, only) {
         const out = {};
@@ -141,6 +144,38 @@ async function browser() {
             }
         }
         return out;
+    }
+
+    /** The color and the lower line of the header reach both edges of the screen, its text and buttons stay beside the cutout, and nothing scrolls sideways. */
+    async function header(plant) {
+        const bad = [], places = [];
+        for (const [name, hash, size, cut] of [['a lesson', PAGES['36-5'], SIDEWAYS, CUT], ['a lesson with its side list', PAGES['36-5'], SIDEWAYS, CUT], ['Learn', 'study/learn', SMALLER, CUT], ['the first page', '', SIDEWAYS, CUT], ['a lesson upright', PAGES['36-5'], UPRIGHT, 0], ['a lesson on a desk', PAGES['36-5'], { width: 1280, height: 860 }, 0]]) {
+            const { page, errors, context } = await open(hash, size, { cut: { left: cut, right: cut }, plant, still: true }); await page.waitForTimeout(400);
+            const look = async () => {
+                const box = await page.evaluate(() => { const r = document.querySelector('#workbench .ehdr').getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
+                // The picture of the header, read back point by point: its middle and its lowest row, at both edges and just inside the safe area.
+                const shot = (await page.screenshot({ clip: { x: 0, y: box.top, width: size.width, height: Math.round(box.bottom - box.top) } })).toString('base64');
+                return page.evaluate(async ([shot, wide, cut]) => {
+                    const img = new Image(); img.src = 'data:image/png;base64,' + shot; await img.decode();
+                    const c = document.createElement('canvas'), zoom = img.width / wide; c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+                    const at = (x, y) => [...g.getImageData(Math.round(x * zoom), y, 1, 1).data].slice(0, 3).join(), rows = { color: Math.round(4 * zoom), line: img.height - 1 }, out = {};
+                    for (const [row, y] of Object.entries(rows)) out[row] = [1, cut / 2, cut + 2, wide / 2, wide - cut - 2, wide - cut / 2 - 1, wide - 2].map(x => at(x, y));
+                    const box = document.getElementById('content');
+                    return { out, sideways: [document.documentElement, document.body, box].some(e => e.scrollWidth > e.clientWidth + 0.5 && e.getClientRects().length), items: [...document.querySelectorAll('#workbench .ehdr :is(button,a,b,span)')].filter(e => e.getClientRects().length).map(e => { const r = e.getBoundingClientRect(); return [r.left, r.right, r.top].map(n => Math.round(n * 10) / 10); }) };
+                }, [shot, size.width, cut]);
+            };
+            const seen = await look(); places.push([name, seen.items]);
+            // The closed side list casts a soft shadow on the first pixels. So a point counts when it is nearer to the color of the header than to the one of the page.
+            const page0 = [7, 20, 39], far = (a, b) => Math.hypot(...a.split(',').map((n, i) => n - b[i]));
+            for (const [row, colors] of Object.entries(seen.out)) if (colors.some(c => far(c, colors[3].split(',')) >= far(c, page0) / 2)) bad.push(`${name}: the ${row} of the header changes on its way to the edge: ${colors.join(' ')}`);
+            if (seen.out.color[3] === seen.out.line[3]) bad.push(name + ': the header has no lower line');
+            if (seen.items.some(([left, right]) => left < cut || right > size.width - cut)) bad.push(name + ': a button of the header lies beside the safe area');
+            if (name.endsWith('side list')) { await page.tap('.phoneLessons5'); await page.waitForTimeout(500); }
+            const slid = await page.evaluate(() => { const root = document.documentElement; root.scrollLeft = 40; document.body.scrollLeft = 40; return [root.scrollLeft, document.body.scrollLeft, scrollX]; });
+            if (seen.sideways || slid.some(Boolean)) bad.push(name + ': the page scrolls sideways');
+            assert.deepEqual(errors, []); await context.close();
+        }
+        return { bad, places };
     }
 
     /** Taps bytes of Lesson 36-7 with a finger. Returns what is out of view afterwards. */
@@ -250,7 +285,7 @@ async function browser() {
         return bad;
     }
 
-    /** The frame of the page: nothing but the lesson scrolls, Back finds the old place, and the open list of goals fills the screen. */
+    /** The frame of the page: nothing but the lesson scrolls, Back finds the old place, and Home fills the screen. */
     async function frame(plant) {
         const bad = [];
         for (const size of [LOW, UPRIGHT, { width: 1280, height: 900 }]) {
@@ -267,10 +302,10 @@ async function browser() {
             const fresh = await page.evaluate(() => document.getElementById('content').scrollTop); if (fresh) bad.push(`the next lesson opens at ${fresh}${where}`);
             await page.goBack(); await page.waitForSelector('.lesson-content[data-lesson="5"] h2'); await page.waitForTimeout(1500);
             const back = await page.evaluate(() => document.getElementById('content').scrollTop); if (Math.abs(back - 1500) > 30) bad.push(`Back returns to ${back} and not to 1500${where}`);
-            await page.click('.goal-link'); await page.waitForSelector('#workbench.switching18'); await page.waitForTimeout(300);
+            await page.click('.home-link'); await page.waitForSelector('#workbench .returning'); await page.waitForTimeout(300);
             const list = await page.evaluate(() => { const ink = e => getComputedStyle(e).backgroundColor, r = document.getElementById('workbench').getBoundingClientRect(); return { top: r.top, root: ink(document.documentElement), body: ink(document.body) }; });
             // The color of the body fills the window only while the root element has none.
-            if (Math.abs(list.top) > 0.5 || list.root !== 'rgba(0, 0, 0, 0)' || list.body !== 'rgb(7, 20, 39)') bad.push(`the list of goals does not fill the window: ${JSON.stringify(list)}${where}`);
+            if (Math.abs(list.top) > 0.5 || list.root !== 'rgba(0, 0, 0, 0)' || list.body !== 'rgb(7, 20, 39)') bad.push(`Home does not fill the window: ${JSON.stringify(list)}${where}`);
             assert.deepEqual(errors, []); await context.close();
         }
         return bad;
@@ -320,6 +355,13 @@ async function browser() {
 
     const told = r => { console.log(`labs: ${r.taps} taps, ${r.both} of them with room for the sentence and the drawing, ${r.bad.length} faults`); for (const line of r.bad.slice(0, +process.env.LINES || 8)) console.log('  ' + line); };
     try {
+        const edges = await header(); console.log(`header: ${edges.bad.length} faults`); for (const line of edges.bad.slice(0, 8)) console.log('  ' + line);
+        if (process.argv.includes('header')) { assert.deepEqual(edges.bad, []); }
+        // Without the rule, the color stops at the cutout, and every button stands where it stands with it.
+        const bare = await header(['assets/study.css', EDGES]); assert(['a lesson', 'Learn', 'the first page'].every(name => ['color', 'line'].every(row => bare.bad.some(line => line.startsWith(name + ': the ' + row)))), 'the check does not notice a header that ends at the cutout');
+        assert.deepEqual(edges.places, bare.places, 'the color of the header moves its buttons');
+        const wide = await header(['assets/study.css', EDGES, EDGES.replaceAll('-1*env(safe-area-inset-right)', '-40px - env(safe-area-inset-right)')]); assert(wide.bad.some(line => line.includes('scrolls sideways')), 'the check does not notice a header wider than the screen');
+        if (process.argv.includes('header')) return;
         const only = (process.argv[process.argv.indexOf('--browser') + 1] || '').split(',').filter(id => /^\d+-\d+$/.test(id));
         if (only.length) { const r = await labs(only); told(r); assert.deepEqual(r.bad, []); return; }
         const pages = await frame(); console.log(`frame of the page: ${pages.length} faults`); for (const line of pages.slice(0, 8)) console.log('  ' + line);
@@ -330,13 +372,14 @@ async function browser() {
         console.log(`36-7: ${tapped.sums.length} taps, ${tapped.bad.length} faults`); for (const line of tapped.bad.slice(0, 8)) console.log('  ' + line);
         if (process.env.SUMS) for (const s of tapped.sums) console.log('  ' + JSON.stringify(s));
         console.log(`drop-down lists: ${arrows.length} faults`); for (const line of arrows.slice(0, 4)) console.log('  ' + line);
-        assert.equal(Object.values(under).flat().length, 0, 'something lies under the cutout');
+        assert.equal(Object.values(under).flat().length, 0, 'something lies under the cutout'); assert.deepEqual(edges.bad, []);
         assert.deepEqual(tapped.bad, []); assert.deepEqual(arrows, []);
         assert.deepEqual(pages, []); assert.deepEqual(tried.bad, []); assert.deepEqual(rest, []); assert.deepEqual(buses, []);
         assert.deepEqual([...tried.met].sort(), Object.keys(NAMED).sort(), 'a named part of a drawing was never found');
         // The planted mistakes. Each one has to be noticed.
         const planted = await cutouts(['assets/study.css', FRAME], ['36-5']);
-        assert(Object.values(planted).every(found => found.length), 'the check does not notice a page without its frame');
+        assert(Object.values(planted).every(found => found.some(line => !line.startsWith('the page is'))), 'the check does not notice a page without its frame');
+        assert(planted['36-5, cutout right'].some(line => line.startsWith('the page is')), 'the check does not notice a page wider than the screen');
         assert((await bytes(['lessons/module-36/lesson-07.html', ANSWER])).bad.length, 'the check does not notice an explanation below the screen');
         assert((await lists(['assets/styles.css', ARROW, '#no-such-list {'])).length, 'the check does not notice a list without its arrow');
         const under6 = await lists(['assets/styles.css', 'padding-right: 21px !important;', 'padding-right: 16px !important;']); assert(under6.some(line => line.includes('at 360: no drawn arrow')), 'the check does not notice letters under the arrow');
@@ -347,7 +390,7 @@ async function browser() {
         assert((await labs(['37-1'], ['assets/curriculum.js', PATH, "e.target.closest('button')"], [UPRIGHT])).bad.length, 'the check does not notice a button that forgets the tap');
         assert((await labs(['36-5', '37-4'], ['assets/styles.css', BESIDE, '@media (max-height: 1px) {'], [LOW])).bad.some(line => line.includes('the sentence') || line.includes('the drawing')), 'the check does not notice a drawing far from its sentence');
         assert((await players(['20-16'], ['assets/curriculum.js', STAGE, "'.lab-beside'"], [LOW])).length, 'the check does not notice a bus player without its picture');
-        console.log('planted mistakes: all eleven noticed');
+        console.log('planted mistakes: all thirteen noticed');
     } finally { await app.close(); server.close(); }
 }
 

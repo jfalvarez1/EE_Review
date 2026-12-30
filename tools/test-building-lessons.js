@@ -577,7 +577,7 @@ const PLANTED = [
     ['trip', 'the lengths stand at the wrong currents', 'FEET = [25, 100, 200, 300]', 'FEET = [25, 200, 100, 300]'],
     ['trip', 'the cable has the ohms of another size', '0.025 Ω', '0.062 Ω'],
     ['trip', 'the flash stands at another place', 'amps === s.amps ? A.circle(27, y, 10', 'amps === 15700 && s.amps !== START ? A.circle(27, y, 10'],
-    ['trip', 'the buttons lie beside their places', '((y - TALL / 2 + 1) / HIGH * 100)', '((y - TALL / 2 + 11) / HIGH * 100)'],
+    ['trip', 'the buttons lie beside their places', '((y - TALL / 2 + 0.5) / HIGH * 100)', '((y - TALL / 2 + 10.5) / HIGH * 100)'],
     ['trip', 'the time falls with the current and not with its square', 'd.tr * (6 * d.Ir / amps) ** 2', 'd.tr * (6 * d.Ir / amps)'],
     ['trip', 'the study leaves the instantaneous part of the main on', 'study: { Ir: 1600, tr: 9, Isd: 6400, tsd: 0.3, Ii: Infinity }', 'study: { Ir: 1600, tr: 9, Isd: 6400, tsd: 0.3, Ii: 24000 }'],
     ['trip', 'the main opens at once at every place before the study', 'tsd: 0.3, Ii: 24000 }', 'tsd: 0.3, Ii: 3200 }'],
@@ -619,7 +619,7 @@ const LOOKS = {
     trip: [TRIP, 'trip37-lab', async ({ press, tapDrawn, seen, read }) => {
         for (const id of ['trip37-feeder-study', 'trip37-amps-15700', 'trip37-main-study', 'trip37-amps-28100', 'trip37-amps-1120']) { await press(id); await seen('after ' + id, '#trip37-view svg', '#' + id, '#trip37-say'); }
         // A tap on the drawing itself, at the height of each place.
-        for (const [y, start] of [[93, 'The fault on the bus is 31,400 A.'], [165, 'The fault 25 ft from the switchboard is 28,100 A.'], [210, 'The fault 100 ft from the switchboard is 21,100 A.'], [255, 'The fault 200 ft from the switchboard is 15,700 A.'], [300, 'The fault 300 ft from the switchboard is 12,500 A.'], [345, 'The motor start is 1,120 A.']]) { await tapDrawn('#trip37-view svg', 27, y); assert((await read('#trip37-say')).startsWith(start), `a tap at ${y} of the drawing`); await seen('after a tap at ' + y, '#trip37-view svg', '#trip37-say'); }
+        for (const [y, start] of [[89, 'The fault on the bus is 31,400 A.'], [161, 'The fault 25 ft from the switchboard is 28,100 A.'], [208, 'The fault 100 ft from the switchboard is 21,100 A.'], [255, 'The fault 200 ft from the switchboard is 15,700 A.'], [302, 'The fault 300 ft from the switchboard is 12,500 A.'], [349, 'The motor start is 1,120 A.']]) { await tapDrawn('#trip37-view svg', 27, y); assert((await read('#trip37-say')).startsWith(start), `a tap at ${y} of the drawing`); await seen('after a tap at ' + y, '#trip37-view svg', '#trip37-say'); }
     }]
 };
 const HIDES = [
@@ -627,7 +627,7 @@ const HIDES = [
     ['line', 'the symbols of the drawing do not answer a tap', 'flip(key);\n        // The page enlarges', '// The page enlarges'],
     ['panel', 'the circuits stand in one column', 'grid-template-columns:minmax(0,1fr) 20px minmax(0,1fr)', 'grid-template-columns:1fr'],
     ['study', 'the drawing pushes the sentence out of the window', 'width: 340, height: 369, title:', 'width: 340, height: 620, title:'],
-    ['trip', 'the places on the drawing are too small for a finger', 'TALL = 45,', 'TALL = 38,'],
+    ['trip', 'the places on the drawing are too small for a finger', 'TALL = 47,', 'TALL = 38,'],
     ['trip', 'the buttons do not lie on the drawing', '<div style="position:relative;max-width:min(430px,', '<div style="position:relative;padding-top:40px;max-width:min(430px,']
 ];
 const once = ([name, what, from]) => assert.equal(PAGES[LOOKS[name][0]].split(from).length, 2, `the planted mistake "${what}" has to replace a text that occurs once`);
