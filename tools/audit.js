@@ -78,6 +78,8 @@ const GATING = [
     ['test-music-39-06.js', 'Lesson 39-6: samples passed on through the chain switch by switch, the delay of each number of chips, every echo in the loop, and the pitch of the chorus'],
     ['test-music-39-07.js', 'Lesson 39-7: Miller capacitance on one shared voltage scale, 50 RP×RQ nodal solves, wah promises and Circuit Toy schematic'],
     ['test-music-39-08.js', 'Lesson 39-8: 41 phasor-arrow frequencies, 33 VGS×stage sweeps, Shockley JFET model, phaser gap promises and Circuit Toy schematic'],
+    ['test-music-39-09.js', 'Lesson 39-9: 10 R2 bias waveforms, 8 temperature states with live fuzz coupling, 4 even-harmonic promises, 6-pedal board and Circuit Toy schematic'],
+    ['test-music-39-10.js', 'Lesson 39-10: 28 bench states, 62 unclamped temperature×tempco drift curves, kT/q physics, 5 pitch/beat promises and compensated expo schematic'],
     ['test-synth-lab.js', 'the synthesizer and the pedal board: the filter against its formula, the envelope, the pitch of 25 keys, 27 knobs against their sources, the limit of the loudness and what the name of each ready sound promises'],
     ['test-astra-module-05.js', 'BJT bias, matched-pair polarity, steering current, LED drive and derating'],
     ['test-astra-module-28.js', 'Mic preamp input polarity, feedback, subtraction and noise controls'],

@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 39 Modules, 595 Lessons, in teaching order, except module 33, which comes first.
+ * 39 Modules, 597 Lessons, in teaching order, except module 33, which comes first.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -3797,6 +3797,18 @@ const CURRICULUM = {
                     title: 'Where do the moving gaps of a phaser come from?',
                     description: 'Four all-pass stages leave every frequency at full height while shifting its phase. Mixing the shifted wave back with the dry guitar cancels odd half-turns into moving notches steered by JFETs.',
                     topics: ['All-pass phase shifter', 'Notch cancellation', 'JFET as voltage-controlled resistor', '2, 4 and 6 stages']
+                },
+                {
+                    id: 9,
+                    title: 'Why does a germanium fuzz sound different on a warm day?',
+                    description: 'Two germanium PNP transistors clip one half of a guitar wave first. Warming raises junction leakage, lowering the resting voltage and shifting the balance between odd and even harmonics.',
+                    topics: ['Germanium fuzz', 'Asymmetric clipping and even harmonics', 'Saturation current temperature drift', 'Complete six-pedal board']
+                },
+                {
+                    id: 10,
+                    title: 'Why does a synthesizer drift out of tune as it warms up?',
+                    description: 'A matched NPN pair turns a 1 V/oct keyboard voltage into an exponential current, while thermal voltage VT = kT/q shrinks every octave as the case warms until a tempco resistor cancels the drift.',
+                    topics: ['1 V/oct exponential converter', 'Matched transistor pair', 'Thermal voltage scale drift', 'Tempco resistor compensation']
                 }
             ]
         },

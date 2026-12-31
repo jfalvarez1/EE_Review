@@ -75,8 +75,8 @@
     };
     /* The settings at the start, in the units of the sound. */
     const START = {
-        synth: { wave: 'saw', width: 0.5, detune: 8, octave: 0, filter: true, cutoff: 420, resonance: 2.2, sweep: 2.5, envelope: true, attack: 0.003, decay: 0.35, sustain: 0.25, release: 0.15, lfo: false, target: 'filter', rate: 0.5, depth: 0.6, tempo: 130, notes: [1, 1, 6, 1, 5, 0, 4, 2], root: 0, ...CIRCUITS.START.synth },
-        pedals: { wah: false, toe: 2250, rock: 1.6, peak: 4.7, fuzz: false, gain: 800, bias: 1.6, overdrive: true, drive: 18, tone: 2600, phaser: false, swirl: 0.6, wide: 0.9, chorus: false, later: 8, wave: 0.8, drift: 1.4, delay: true, time: 227, repeats: 0.4, echo: 0.5, ...CIRCUITS.START.pedals }
+        synth: { wave: 'saw', width: 0.5, detune: 8, octave: 0, filter: true, cutoff: 420, resonance: 2.2, sweep: 2.5, envelope: true, attack: 0.003, decay: 0.35, sustain: 0.25, release: 0.15, lfo: false, target: 'filter', rate: 0.5, depth: 0.6, tempo: 130, notes: [1, 1, 6, 1, 5, 0, 4, 2], root: 0, drift: 0, reference: false, ...CIRCUITS.START.synth },
+        pedals: { wah: false, toe: 2250, rock: 1.6, peak: 4.7, fuzz: false, gain: 800, bias: 1.6, warm: 0, overdrive: true, drive: 18, tone: 2600, phaser: false, swirl: 0.6, wide: 0.9, chorus: false, later: 8, wave: 0.8, drift: 1.4, delay: true, time: 227, repeats: 0.4, echo: 0.5, ...CIRCUITS.START.pedals }
     };
     /* The switch of the fuzz pedal and its first knob would share a name, so the knob is called gain. */
     PEDALS.fuzz.knobs = { gain: PEDALS.fuzz.knobs.fuzz, bias: PEDALS.fuzz.knobs.bias };
@@ -195,7 +195,8 @@
             return { saw, triangle, part, up, down, even };
         });
         const around = amplify(ctx, 0), entry = amplify(ctx, 0), stages = [0, 1].map(() => biquad(ctx, 'lowpass', MIDDLE, 1)), through = amplify(ctx, 1), sum = amplify(ctx, 1);
-        chain(mix, around, sum); chain(mix, entry, ...stages, through, sum);
+        const ref = run(swing(ctx, 'sine', hertzOf(0))), refGain = amplify(ctx, 0);
+        chain(mix, around, sum); chain(mix, entry, ...stages, through, sum); chain(ref, refGain, sum);
         const level = run(constant(ctx, 0)), vca = amplify(ctx, 0), load = amplify(ctx, 1), tremble = amplify(ctx, 1), sweep = amplify(ctx, 0), shape = envelope(level.offset, ctx.sampleRate);
         chain(sum, vca, load, tremble, out); level.connect(vca.gain); level.connect(sweep);
         const slow = run(swing(ctx, 'triangle', 1)), toPitch = amplify(ctx, 0), toFilter = amplify(ctx, 0), toLoudness = amplify(ctx, 0);
@@ -207,14 +208,36 @@
             chain(place, into, stop, back); back.connect(s.detune); sweep.connect(into); toFilter.connect(into); return place;
         });
         let held = false;
+        let driftUsed = false, baseOct = 0, plannedOcts = [], detuneKey = null;
+        const nowOct = () => {
+            if (held || !plannedOcts.length) return baseOct;
+            const now = ctx.currentTime;
+            while (plannedOcts.length > 1 && plannedOcts[1].t <= now) plannedOcts.shift();
+            return plannedOcts[0].t <= now ? plannedOcts[0].oct : baseOct;
+        };
 
         function apply() {
             const { cutoff, resonance, octave, detune, width, rate, depth, full } = real(set), share = detune ? Math.SQRT1_2 : 1, saw = set.wave === 'saw', square = set.wave === 'square';
+            const drift = set.drift || 0, nextKey = `${octave}|${detune}|${drift}`, detuneChanged = nextKey !== detuneKey;
+            if (drift) driftUsed = true;
+            const driftCents = set.drift ? set.drift * (nowOct() + octave) : 0;
+            const now = ctx.currentTime;
             tones.forEach((t, i) => {
-                const own = !i || detune ? share : 0, cents = 1200 * octave + (i ? detune : 0);
-                aim(t.saw.detune, cents); aim(t.triangle.detune, cents); aim(t.part.gain, width * Math.pow(2, -octave));
+                const own = !i || detune ? share : 0, baseCents = 1200 * octave + (i ? detune : 0), cents = baseCents + driftCents;
+                if (detuneKey === null) {
+                    t.saw.detune.value = cents; t.triangle.detune.value = cents;
+                } else if (detuneChanged) {
+                    for (const p of [t.saw.detune, t.triangle.detune]) {
+                        if (driftUsed) p.cancelScheduledValues(now);
+                        p.setTargetAtTime(cents, now, GLIDE);
+                        if (!held && driftUsed) for (const e of plannedOcts) if (e.t > now) p.setValueAtTime(baseCents + drift * (e.oct + octave), e.t);
+                    }
+                }
+                aim(t.part.gain, width * Math.pow(2, -octave));
                 aim(t.up.gain, own * (saw ? 0.7 : square ? -0.5 : 0)); aim(t.down.gain, square ? 0.5 * own : 0); aim(t.even.gain, set.wave === 'triangle' ? 0.8 * own : 0);
             });
+            detuneKey = nextKey;
+            aim(ref.detune, 1200 * octave); aim(refGain.gain, set.reference ? 0.35 : 0);
             const lfo = target => set.lfo && set.target === target ? depth : 0;
             aim(around.gain, set.filter ? 0 : 1); aim(through.gain, set.filter ? 1 : 0); aim(entry.gain, refund(resonance) / (1 + resonance));
             pairs(resonance).forEach(([w, q], i) => { aim(places[i].offset, 1200 * Math.log2(w * cutoff / MIDDLE)); aim(stages[i].Q, dB(q)); });
@@ -229,7 +252,15 @@
                 if (held && ['attack', 'decay', 'sustain'].some(k => before[k] !== after[k])) shape.change(ctx.currentTime, after);
             },
             press(hz, t, hold = true) {
+                const oct = Math.log2(hz / hertzOf(0));
+                if (hold) { baseOct = oct; plannedOcts = []; } else { plannedOcts = plannedOcts.filter(e => e.t < t).concat({ t, oct }).slice(-12); }
                 for (const { saw, triangle } of tones) for (const p of [saw.frequency, triangle.frequency]) { p.cancelScheduledValues(t); p.setValueAtTime(hz, t); }
+                ref.frequency.cancelScheduledValues(t); ref.frequency.setValueAtTime(hz, t);
+                if (set.drift || driftUsed) {
+                    if (set.drift) driftUsed = true;
+                    const { octave, detune } = real(set), driftCents = set.drift ? set.drift * (oct + octave) : 0;
+                    tones.forEach((n, i) => { const c = octave * 1200 + driftCents + (i === 0 ? 0 : detune); for (const p of [n.saw.detune, n.triangle.detune]) { p.cancelScheduledValues(t); p.setValueAtTime(c, t); } });
+                }
                 period.offset.cancelScheduledValues(t); period.offset.setValueAtTime(1 / hz, t); shape.press(t, shapeOf(set)); held = hold;
             },
             release(t) { shape.release(t, shapeOf(set)); held = false; },
@@ -306,15 +337,17 @@
 
     /* One RC stage. The browser has only filters with two poles, so the second one lies at 20 kHz, where it does no harm. */
     const FAR = 20000, two = f => { const w = Math.sqrt(f * FAR); return [w, dB(w / (f + FAR))]; }, once = (ctx, f) => { const n = ctx.createBiquadFilter(), [w, q] = two(f); n.type = 'lowpass'; n.frequency.value = w; n.Q.value = q; return n; }, aimOnce = (aim, node, f) => { const [w, q] = two(f); aim(node.frequency, w); aim(node.Q, q); };
-    /* A bent line that can change while it plays: the new curve fades in as the old one fades out. The last request wins. */
-    const FADING = 0.03;
+    /* A bent line that can change while it plays: the new curve fades in as the old one fades out. The last request wins.
+       A 4x-oversampled WaveShaper starts with an empty resampling filter, so hold the new branch silent for 5 ms before crossfading. */
+    const FADING = 0.03, PRIME = 0.005;
     function bender(ctx, reach) {
         const input = amplify(ctx, 1), output = amplify(ctx, 1); let now = null, key = '', free = 0, wait = 0;
-        function to(name, f) {
-            if (name === key) return; clearTimeout(wait); const t = ctx.currentTime; if (now && t < free) { wait = setTimeout(() => to(name, f), (free - t) * 1000 + 4); return; }
-            const old = now; key = name; now = { bend: shaper(ctx, f, reach, true), level: amplify(ctx, old ? 0 : 1) }; chain(input, now.bend, now.level, output); if (!old) return;
-            for (const [p, from, goal] of [[now.level.gain, 0, 1], [old.level.gain, 1, 0]]) { p.setValueAtTime(from, t); p.linearRampToValueAtTime(goal, t + FADING); }
-            free = t + FADING; setTimeout(() => { input.disconnect(old.bend); old.level.disconnect(); }, FADING * 1000 + 100);
+        function to(name, f, scale = 1) {
+            if (name === key) return; clearTimeout(wait); const t = ctx.currentTime; if (now && t < free) { wait = setTimeout(() => to(name, f, scale), (free - t) * 1000 + 4); return; }
+            const old = now; key = name; now = { bend: shaper(ctx, f, reach, true), level: amplify(ctx, old ? 0 : scale), scale }; chain(input, now.bend, now.level, output); if (!old) return;
+            const at = t + PRIME;
+            for (const [p, from, goal] of [[now.level.gain, 0, scale], [old.level.gain, old.scale, 0]]) { p.setValueAtTime(from, at); p.linearRampToValueAtTime(goal, at + FADING); }
+            free = at + FADING; setTimeout(() => { input.disconnect(old.bend); old.level.disconnect(); }, (PRIME + FADING) * 1000 + 100);
         }
         return { input, output, to };
     }
@@ -345,9 +378,9 @@
         },
         /* The voltage at the collector of the second transistor, less what it is at rest. */
         fuzz(ctx, a, b) {
-            const small = amplify(ctx, 1 / REACH.fuzz), bend = bender(ctx, REACH.fuzz), block = biquad(ctx, 'highpass', 25, 0.7), dark = biquad(ctx, 'lowpass', 5000, 0.6), size = amplify(ctx, 0);
-            chain(a, small, bend.input); chain(bend.output, block, dark, size, b);
-            return (aim, s) => { const f = v => s.collector(v * s.volts); bend.to(s.pull, f); aim(size.gain, QUIET / strength(f)); };
+            const small = amplify(ctx, 1 / REACH.fuzz), bend = bender(ctx, REACH.fuzz), block = biquad(ctx, 'highpass', 25, 0.7), dark = biquad(ctx, 'lowpass', 5000, 0.6);
+            chain(a, small, bend.input); chain(bend.output, block, dark, b);
+            return (aim, s) => { const f = v => s.collector(v * s.volts); bend.to(s.pull, f, QUIET / strength(f)); };
         },
         /* The op-amp gives the guitar itself plus the voltage across RF and the diodes. That voltage has less bass, because C1 stands in the way. */
         overdrive(ctx, a, b) {
@@ -393,8 +426,9 @@
             aim(hits.gain, set.drums ? 1 : 0); aim(plain.gain, set.compare ? 1 : 0); aim(full.gain, set.compare ? 0 : 1);
         }
         /* Play does not wait for the measurement. A board that starts before it has ended gets the right time a moment later. */
+        let started = false;
         apply(); aim(even.gain, 1); rounds().then(apply);
-        return { out, before, after, begin: t => running.forEach(n => n.start(t)), set(change) { Object.assign(set, change); apply(); }, match: v => aim(even.gain, v), stop: t => running.forEach(n => n.stop(t)) };
+        return { out, before, after, begin: t => { started = true; running.forEach(n => n.start(t)); }, set(change) { Object.assign(set, change); apply(); }, match: v => aim(even.gain, v), stop: t => { if (started) running.forEach(n => n.stop(t)); } };
     }
 
     // ---------- Calculated in advance ----------

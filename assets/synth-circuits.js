@@ -350,9 +350,9 @@
     /* The voltages of the four nodes b, c (base and collector of Q1), e and d (emitter and collector of Q2), found as a circuit simulator does: each transistor is replaced by
        a straight line at the present voltages, and the step is repeated until nothing moves. from holds the last answer. Without a source it is the circuit at rest.
        Returns the nodes and how fast each one follows the source. */
-    function nodes(kind, R2, RP, from, source, wiper) {
-        const [is, bf, br, nf, nr] = TYPES[kind], x = from.slice(), side = wiper === undefined ? 1 / POT : 1 / Math.max(RP, 1e-3), top = wiper === undefined ? BATTERY : wiper;
-        const curve = (v, n) => { const at = v / n / WARM, most = Math.min(at, 40), e = Math.exp(most); return [is * (e - 1), is * e / n / WARM]; };
+    function nodes(kind, R2, RP, from, source, wiper, warm = 0) {
+        const [is0, bf, br, nf, nr] = TYPES[kind], vt = warm ? WARM * (295.92 + warm) / 295.92 : WARM, is = warm ? is0 * Math.pow(2, warm / 8.9) : is0, x = from.slice(), side = wiper === undefined ? 1 / POT : 1 / Math.max(RP, 1e-3), top = wiper === undefined ? BATTERY : wiper;
+        const curve = (v, n) => { const at = v / n / vt, most = Math.min(at, 40), e = Math.exp(most); return [is * (e - 1), is * e / n / vt]; };
         for (let turn = 0; ; turn++) {
             const A = [0, 1, 2, 3].map(() => [0, 0, 0, 0]), y = [0, 0, 0, 0], tie = (i, g, v) => { A[i][i] += g; y[i] += g * (v - x[i]); };
             tie(1, 1 / FUZZ_R1, 0); tie(3, 1 / R2, 0); tie(2, side, top); if (source !== undefined) tie(0, 1 / PICKUP, source); const link = (x[2] - x[0]) / FUZZ_RF; y[0] += link; y[2] -= link; A[0][0] += 1 / FUZZ_RF; A[2][2] += 1 / FUZZ_RF; A[0][2] -= 1 / FUZZ_RF; A[2][0] -= 1 / FUZZ_RF;
@@ -368,9 +368,9 @@
     }
     /* The voltage at the collector of Q2 for v volts from the guitar. The capacitors keep the voltage that they have at rest. */
     const kept = {};
-    function bent(kind, R2, RP) {
-        const name = [kind, R2, RP].join(); if (kept[name]) return kept[name]; const rest = nodes(kind, R2, RP, [8.87, 8.5, 8.7, 2]).x, wiper = rest[2] + (BATTERY - rest[2]) * RP / POT, FINE = 5e-4, points = [];
-        for (const way of [-1, 1]) { let x = rest; for (let k = way < 0 ? 1 : 0; k <= 142; k++) { const v = way * FINE * Math.sinh(k * 0.06), n = nodes(kind, R2, RP, x, rest[0] + v, wiper); x = n.x; points.push([v, x[3], n.slope[3]]); } } points.sort((a, b) => a[0] - b[0]);
+    function bent(kind, R2, RP, warm = 0) {
+        const name = warm ? [kind, R2, RP, warm].join() : [kind, R2, RP].join(); if (kept[name]) return kept[name]; const rest = nodes(kind, R2, RP, [8.87, 8.5, 8.7, 2], undefined, undefined, warm).x, wiper = rest[2] + (BATTERY - rest[2]) * RP / POT, FINE = 5e-4, points = [];
+        for (const way of [-1, 1]) { let x = rest; for (let k = way < 0 ? 1 : 0; k <= 142; k++) { const v = way * FINE * Math.sinh(k * 0.06), n = nodes(kind, R2, RP, x, rest[0] + v, wiper, warm); x = n.x; points.push([v, x[3], n.slope[3]]); } } points.sort((a, b) => a[0] - b[0]);
         /* Between two points a cubic line with the right slope at both ends. */
         const at = v => { const last = points.length - 1; if (v <= points[0][0]) return points[0][1]; if (v >= points[last][0]) return points[last][1]; let a = 0, b = last; while (b - a > 1) { const m = (a + b) >> 1; if (points[m][0] <= v) a = m; else b = m; } const [v0, y0, s0] = points[a], [v1, y1, s1] = points[b], h = v1 - v0, t = (v - v0) / h; return y0 + t * (h * s0 + t * (3 * (y1 - y0) - h * (2 * s0 + s1) + t * (2 * (y0 - y1) + h * (s0 + s1)))); };
         const all = Object.keys(kept); if (all.length > 40) delete kept[all[0]]; return kept[name] = { rest, at, gain: points.find(p => p[0] === 0)[2] };
@@ -382,10 +382,11 @@
         picks: { pair: ['Q1 and Q2', [['OC44', 'OC44'], ['AC128', 'AC128']]] },
         parts(set) {
             /* Both knobs name what the OC44 gives, the gain at a bias of 1.6 V. */
-            const usual = pairOf('OC44'), full = usual.S * three(1.6 / usual.I2), { I2, S, half } = pairOf(set.pair), R2 = three(set.bias / usual.I2), RP = three(Math.round(10 * clampTo(usual.half * (full / set.gain - 1), POT)) / 10), V = three(I2 * R2), line = bent(set.pair, R2, RP);
-            return { kind: set.pair, R2, RP, I2, S, half, V, A: whole(S * R2 / (1 + RP / half)), low: three(line.at(-0.3)), top: three(line.at(0.3)), line };
+            const warm = set.warm || 0, usual = pairOf('OC44'), full = usual.S * three(1.6 / usual.I2), { I2, S, half } = pairOf(set.pair), R2 = three(set.bias / usual.I2), RP = three(Math.round(10 * clampTo(usual.half * (full / set.gain - 1), POT)) / 10), line = bent(set.pair, R2, RP, warm), cur = warm ? three(line.rest[3] / R2) : I2;
+            let V = three(I2 * R2); if (warm) V = three(cur * R2);
+            return { kind: set.pair, warm, R2, RP, I2: cur, S, half, V, A: whole(warm ? line.gain : S * R2 / (1 + RP / half)), low: three(line.at(-0.3)), top: three(line.at(0.3)), line };
         },
-        sound: p => ({ gain: p.A, bias: p.V, collector: v => p.line.at(v) - p.line.rest[3], pull: [p.kind, p.R2, p.RP].join() }),
+        sound: p => ({ gain: p.A, bias: p.V, collector: v => p.line.at(v) - p.line.rest[3], pull: p.warm ? [p.kind, p.R2, p.RP, p.warm].join() : [p.kind, p.R2, p.RP].join() }),
         draw: p => ({
             title: 'The guitar goes through C1 to the base of Q1. The collector of Q1 leads to R1 and to the base of Q2. The collector of Q2 leads to R2 and to the output. The pot RP lies between the emitter of Q2 and the 9 V supply, and C2 leads from its arrow to ground. RF leads from the emitter of Q2 back to the base of Q1.', width: 350, height: 257,
             parts: [
@@ -400,7 +401,7 @@
                 { x: 154, y: 111, text: 'Q1', size: 12, weight: 'bold', anchor: 'start', color: '#e6edf3' }, { x: 151, y: 125, text: p.kind, size: 12, anchor: 'start' }, { x: 254, y: 132, text: 'Q2', size: 12, weight: 'bold', anchor: 'start', color: '#e6edf3' }, { x: 251, y: 146, text: p.kind, size: 12, anchor: 'start' }, { x: 4, y: 124, text: 'guitar', size: 12, anchor: 'start' }, { x: 338, y: 159, text: 'out', size: 12 }]
         }),
         knobs: {
-            gain: { tone: 1, part: 'RP', shows: p => unit(p.RP, 'Ω'), sum: p => `Gain A = {${p.S}${NB}S · R2|1 + RP/${unit(p.half, 'Ω')}} = {${p.S}${NB}S · ${unit(p.R2, 'Ω')}|1 + ${unit(p.RP, 'Ω')}/${unit(p.half, 'Ω')}} = ${p.A}`, also: p => `With RP at 0${NB}Ω, Q2 gives ${p.S}${NB}A more for each volt from the guitar, written ${p.S}${NB}S. At ${unit(p.half, 'Ω')}, A is half as large. A larger A cuts the wave harder. The page keeps the loudness the same.` },
+            gain: { tone: 1, part: 'RP', shows: p => unit(p.RP, 'Ω'), sum: p => p.warm ? `Gain A = ${p.A} (at ${p.warm > 0 ? '+' : '−'}${Math.abs(p.warm)} K)` : `Gain A = {${p.S}${NB}S · R2|1 + RP/${unit(p.half, 'Ω')}} = {${p.S}${NB}S · ${unit(p.R2, 'Ω')}|1 + ${unit(p.RP, 'Ω')}/${unit(p.half, 'Ω')}} = ${p.A}`, also: p => p.warm ? `At ${p.warm > 0 ? '+' : '−'}${Math.abs(p.warm)} K, temperature shifted Q2’s current and small-signal gain to ${p.A}. A larger A cuts the wave harder. The page keeps the loudness the same.` : `With RP at 0${NB}Ω, Q2 gives ${p.S}${NB}A more for each volt from the guitar, written ${p.S}${NB}S. At ${unit(p.half, 'Ω')}, A is half as large. A larger A cuts the wave harder. The page keeps the loudness the same.` },
             bias: { tone: 2, part: 'R2', shows: p => unit(p.R2, 'Ω'), sum: p => `V = I2 · R2 = ${unit(p.I2, 'A')} · ${unit(p.R2, 'Ω')} = ${unit(p.V, 'V')}`, also: p => {
                 const up = three(p.top - p.V), down = three(p.V - p.low), even = down / up, loud = p.A * VOLTS > 5 * Math.max(up, down);
                 return `While no string sounds, out rests at V. From there it can fall by ${unit(down, 'V')} and rise by ${unit(up, 'V')}. ${even < 0.8 || even > 1.25 ? (loud ? `A loud note hits both ends. As it fades, the ${even < 1 ? 'lower' : 'upper'} end cuts more, and that makes even harmonics.` : `The wave hits the ${even < 1 ? 'lower' : 'upper'} end first and gets lopsided. That makes even harmonics.`) : 'Both sides have about the same room, so the even harmonics get weak.'}`;
@@ -408,7 +409,7 @@
         },
         tells: {
             V9: 'The emitter of Q1 is at 9 V. Q1 conducts when its base is about 0.1 V lower.', V10: 'The same 9 V battery. The current of Q2 comes from here through the whole pot, 1 kΩ, wherever its arrow stands.', C1: 'C1 lets the guitar through and keeps the voltage at the base of Q1 away from it.',
-            RF: 'RF brings Q1 the small current for its base. It comes from the emitter of Q2, so both transistors hold each other at their place. A larger RP lets this emitter move, and RF carries that back to Q1, against the guitar.', Q1: 'Q1 makes the guitar larger and turns it upside down. Its input resistance is low, so the 10 kΩ of the pickup take about half of a soft note or more.', R1: 'R1 turns the current of Q1 into a voltage. That voltage moves the base of Q2.',
+            RF: 'RF carries the small base current leaving Q1 down to the emitter of Q2, so both transistors hold each other at their place. A larger RP lets this emitter move, and RF carries that back to Q1, against the guitar.', Q1: 'Q1 makes the guitar larger and turns it upside down. Its input resistance is low, so the 10 kΩ of the pickup take about half of a soft note or more.', R1: 'R1 turns the current of Q1 into a voltage. That voltage moves the base of Q2.',
             Q2: 'Q2 makes the wave larger again. When it is shut, only a small leakage current is left, and out is near 0 V. When it is wide open, out is almost at the voltage of its emitter. There the wave is cut off.', C2: 'C2 holds the arrow of the pot still. What lies between the arrow and Q2 can move, and that is RP.'
         },
         ask: { question: 'What do you hear with two AC128 in place of the OC44?', change: { pair: 'AC128' }, back: { pair: 'OC44' }, answer: p => `A more lopsided fuzz, and a weaker one on soft notes. An AC128 leaks more, so less current has to come through RF. That turns Q2 down: V is only ${unit(p.V, 'V')} now, and the gain A is ${p.A}. The knob Bias can bring V back up.` },
