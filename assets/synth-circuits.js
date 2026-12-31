@@ -425,7 +425,7 @@
     const timeKnob = { tone: 1, part: 'RT', shows: p => unit(p.RT, 'Ω'), sum: p => `t = {N|2 · f} = {${p.N}|2 · ${unit(p.f, 'Hz', four)}} = ${unit(p.t, 's')}`,
         also: p => `f = {1|2 · RT · CT} = {1|2 · ${unit(p.RT, 'Ω')} · ${unit(CLOCK_C, 'F')}} = ${unit(p.f, 'Hz', four)}. That is the clock. Each half period moves every sample one stage on, and the sound comes out after the time t.` };
     const chainTells = {
-        M1: 'M1 takes one sample in each clock period, and C1 keeps it. Only sounds below half of the clock f come through right. A filter in front of the chain takes away the rest. So a slower clock makes the copy later and also darker.', C1: 'C1 holds the sample while M1 is shut. Then M2 passes it on.',
+        M1: 'M1 takes one sample in each clock period, and C1 keeps it. Only sounds below half of the clock f come through right. A filter in front of the chain takes away the rest. In a real chain, a slower clock makes the copy later and also darker.', C1: 'C1 holds the sample while M1 is shut. Then M2 passes it on.',
         M2: 'M2 and C2 are one stage. A plain switch would stop halfway, with half of the sample left in C1. M2 conducts until C1 is back at its starting voltage, and then the whole sample is in C2.', C2: 'The lower end of C2 is not at ground. The clock lifts it together with the gate of M2, and that makes room for the whole sample.',
         others: 'All other stages look like M2 and C2, and neighbors take turns. One such chip, the MN3207, has 1024 stages. More stages are several of them in a row, or a longer chip. There are chips with 4096 stages.', clock: 'The clock makes two square waves. M1 conducts in the first half of each period and M2 in the second half, never both at the same time.', CT: 'The current through RT fills CT and empties it again. At each turn the two square waves change places.'
     };
@@ -470,7 +470,7 @@
         },
         tells: { ...chainTells, sum: 'The adder puts the guitar and its late copy together. Your ear hears two players who are never quite in tune.', slow: 'Two op-amps with RL and CL make a triangle, and this block rounds it into a sine.', CL: 'The current through RL fills CL and empties it again. That makes the slow wave.' },
         ask: { question: 'What do you hear with 4096 stages in place of 1024?', change: { buckets: '4096' }, back: { buckets: '1024' }, answer: p => `The copy has four times as many stages to pass, so it comes ${unit(p.t, 's')} late. You hear it more and more as a second note, and its pitch sways four times as far.` },
-        leaves: `${CHIP} has 1024 stages and a clock of 10 to 200 kHz. All part values are chosen for this page. Simplified: the delay follows the slow wave at once. That holds only while the delay is much shorter than one round of the slow wave. Not drawn: the filters around the chain, the supplies, the resistors that keep the guitar above 0 V, and a second transistor in each stage.`
+        leaves: `${CHIP} has 1024 stages and a clock of 10 to 200 kHz. All part values are chosen for this page. A real clock chip needs another RT for the same clock. Simplified: the delay follows the slow wave at once. That holds only while the delay is much shorter than one round of the slow wave. Not drawn: the filters around the chain, the supplies, the resistors that keep the guitar above 0 V, and a second transistor in each stage.`
     };
     const delay = {
         name: 'a long chain of capacitors with a way back',
@@ -488,12 +488,12 @@
         }),
         knobs: {
             time: timeKnob,
-            repeats: { tone: 2, part: 'RR', shows: p => unit(p.RR, 'Ω'), sum: p => `{RR|10${NB}kΩ} = {${unit(p.RR, 'Ω')}|10${NB}kΩ} = ${three(100 * p.RR / SHARE)}%`, also: p => p.RR ? `This part of each echo goes back into the chain. So every echo is ${three(p.RR / SHARE)} times as strong as the one before. The knob stops at 8${NB}kΩ, so the echoes always fade.` : 'Nothing goes back into the chain, so there is only one echo.' },
+            repeats: { tone: 2, part: 'RR', shows: p => unit(p.RR, 'Ω'), sum: p => `{RR|10${NB}kΩ} = {${unit(p.RR, 'Ω')}|10${NB}kΩ} = ${three(100 * p.RR / SHARE)}%`, also: p => p.RR ? `This part of each echo goes back into the chain. So every echo is ${three(p.RR / SHARE)} times as strong as the one before. The knob stops at 8${NB}kΩ, and this chain does not amplify, so the echoes always fade.` : 'Nothing goes back into the chain, so there is only one echo.' },
             echo: { tone: 3, part: 'RV', shows: p => unit(p.RV, 'Ω'), sum: p => `{RV|10${NB}kΩ} = {${unit(p.RV, 'Ω')}|10${NB}kΩ} = ${three(100 * p.RV / SHARE)}%`, also: p => p.RV ? `This part of the late sound reaches the adder at the output. The first echo is ${p.RV < SHARE ? three(p.RV / SHARE) + ' times ' : ''}as strong as the guitar.` : 'The late sound does not reach the adder at the output, so only the guitar is left.' }
         },
         tells: { ...chainTells, sum: 'This adder puts the guitar and its echoes together.', back: 'This adder sends the guitar into the chain, together with the part of the last echo that RR sends back. So each echo makes the next one.' },
         ask: { question: 'What do you hear with 4096 stages in place of 8192?', change: { chain: '4096' }, back: { chain: '8192' }, answer: p => `The echoes come twice as fast, every ${unit(three(4096 / (2 * p.f)), 's')} in place of ${unit(p.all, 's')}. The clock is the same, but each sample has only half as many stages to pass.` },
-        leaves: `${CHIP} has 1024 stages and a clock of 10 to 200 kHz, so 8192 stages are eight chips. All part values are chosen for this page. Not drawn: the filters, the supplies, the resistors that keep the guitar above 0 V, and a second transistor in each stage. One filter, at 3.5 kHz on the way back, darkens each echo.`
+        leaves: `${CHIP} has 1024 stages and a clock of 10 to 200 kHz, so 8192 stages are eight chips. All part values are chosen for this page, and a real clock chip needs another RT. Not drawn: the filters, an amplifier before the two pots, capacitors blocking the chip's steady voltage on the way back, supplies, the resistors that keep the guitar above 0 V, and a second transistor in each stage. One filter, at 3.5 kHz on the way back, darkens each echo.`
     };
 
     const CIRCUITS = { oscillator, filter, envelope, amplifier, lfo, wah, fuzz, overdrive, phaser, chorus, delay };

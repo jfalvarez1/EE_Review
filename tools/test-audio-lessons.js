@@ -312,7 +312,7 @@ async function browser() {
         // The career path leads to the topic, and the topic lists all lessons of its modules.
         { const page = await app.newPage({ viewport: { width: 390, height: 664 } }); await page.goto(`http://127.0.0.1:${server.address().port}/index.html#study/role/audio`); await page.getByText('More on Audio and music electronics', { exact: true }).click(); await page.waitForTimeout(400);
             assert.equal(await page.evaluate(() => location.hash), '#study/field/21'); assert.equal((await page.locator('.emain h1').innerText()).trim(), 'Audio and music electronics'); const links = await page.locator('.emain a[href^="#module-"]').evaluateAll(all => all.map(a => a.getAttribute('href')));
-            for (const [m, last] of [[16, 17], [28, 7], [39, 4]]) for (let n = 1; n <= last; n++) assert(links.includes(`#module-${m}/lesson-${n}`), `the topic "Audio" does not list ${m}-${n}`); await page.close(); }
+            for (const [m, last] of [[16, 17], [28, 7], [39, 6]]) for (let n = 1; n <= last; n++) assert(links.includes(`#module-${m}/lesson-${n}`), `the topic "Audio" does not list ${m}-${n}`); await page.close(); }
     } finally { await app.close(); server.close(); server.closeAllConnections(); }
     console.log(`PASS - in a browser at 3 widths: ${settings} settings watched, no control moves, ${played} sounds started with a tap, none before it, and each one ended. On a phone, the first drawing of a lab begins at ${Math.round(least)} pixels or lower when its last control is at the lower edge.`);
 }

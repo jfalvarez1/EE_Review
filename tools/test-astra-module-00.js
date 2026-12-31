@@ -525,7 +525,7 @@ const audioTopic = JSON.parse(source.match(/const library=(\[[\s\S]*?\]\]\]);/)[
     for (const word of ['music', 'guitar', 'synthesizer', 'pedal']) assert(otherWords['field-' + audioTopic]?.split(' ').includes(word), 'The topic Audio does not answer the word ' + word);
     for (const key of Object.keys(otherWords)) assert(key.startsWith('field-') ? subjects[+key.slice(6)] : everyLesson.includes(key.replace('pick-', '')), 'otherWords names ' + key + ', which the search does not list');
     // The short names that players use lead to the lesson that teaches the circuit.
-    for (const [word, key] of [['VCO', '39.1'], ['VCF', '39.2'], ['ADSR', '39.3'], ['VCA', '39.3'], ['LFO', '39.4'], ['stompbox', '16.17']]) assert(otherWords['pick-' + key]?.split(' ').includes(word), 'The word ' + word + ' does not lead to Lesson ' + key);
+    for (const [word, key] of [['VCO', '39.1'], ['VCF', '39.2'], ['ADSR', '39.3'], ['VCA', '39.3'], ['LFO', '39.4'], ['beat', '39.5'], ['rhythm', '39.5'], ['repeater', '39.6'], ['delay', '39.6'], ['BBD', '39.6'], ['stompbox', '16.17']]) assert(otherWords['pick-' + key]?.split(' ').includes(word), 'The word ' + word + ' does not lead to Lesson ' + key);
 }
 const careerLists = vm.runInNewContext('(' + source.match(/const pathLessons=(\{[\s\S]*?\n\});/)[1] + ')');
 const careerCases = JSON.parse(source.match(/const careerCases=(\{[\s\S]*?\n\});/)[1]);

@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 39 Modules, 588 Lessons, in teaching order, except module 33, which comes first.
+ * 39 Modules, 590 Lessons, in teaching order, except module 33, which comes first.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -3731,7 +3731,7 @@ const CURRICULUM = {
         {
             id: 39,
             title: 'Music Electronics',
-            description: 'The circuits of a synthesizer, one at a time. Play the instrument in each lesson, change a part and hear what it does.',
+            description: 'The circuits of a synthesizer and of an echo pedal, one at a time. Play the instrument in each lesson, change a part and hear what it does.',
             lessons: [
                 {
                     id: 1,
@@ -3756,6 +3756,18 @@ const CURRICULUM = {
                     title: 'What is the difference between vibrato and tremolo?',
                     description: 'One slow wave can move the pitch or the loudness of a tone up and down. Build it with two op-amps, choose its rate, find the right place to add it, and play the complete synthesizer.',
                     topics: ['Vibrato and tremolo', 'Triangle oscillator', 'Cents and hertz', 'Sidebands']
+                },
+                {
+                    id: 5,
+                    title: 'How can a box play a tune by itself?',
+                    description: 'A clock, a counter and eight knobs play eight notes in a loop. This is a step sequencer. Follow the counter, store each note as a voltage, and choose the resistor that sets the tempo.',
+                    topics: ['Step sequencer', 'Clock and counter', 'One volt per octave', 'Tempo of a 555 timer']
+                },
+                {
+                    id: 6,
+                    title: 'How can a chain of capacitors make an echo?',
+                    description: 'Thousands of small capacitors hand a sound on, and it comes out late. See why every second one is empty, choose the clock and the chips, set the echoes, and use the same kind of chain for a chorus.',
+                    topics: ['Bucket-brigade delay', 'Echo and feedback', 'Clock and bandwidth', 'Chorus']
                 }
             ]
         },

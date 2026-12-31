@@ -147,7 +147,7 @@ window.Desk = (() => {
            A pedal with a slow wave is louder in one round of the phrase than in the next. Without `rounds`, the round of the survey has to do. */
         async heard(kind, set, how, rounds = 0) {
             let x, from = 0, rate = RATE; if (kind === 'synth') { x = await (how === undefined ? tune(set) : voice(set, 4, v => v.press(L().hertz(how), 0.05))); if (how === undefined) from = x.length >> 1; }
-            else { const all = { ...L().start.pedals, drums: how === 'drums', ...set }, found = await L().survey(all), p = L().phrase(), n = p.guitar.length; rate = p.rate; from = n;
+            else { const all = { ...L().start.pedals, ...set, drums: how === 'drums' }, found = await L().survey(all), p = L().phrase(), n = p.guitar.length; rate = p.rate; from = n;
                 if (rounds) { const ctx = new OfflineAudioContext(1, rounds * n, rate), b = L().board(ctx, all, p); b.match(found.match); b.out.connect(ctx.destination); b.begin(0); x = (await ctx.startRendering()).getChannelData(0); from = 0; }
                 else { x = (all.compare ? found.before : found.after).map((v, i) => v * (all.compare ? 1 : found.match) + (all.drums ? p.drums[i % n] : 0)); from = x.length - n; } }
             const { ceiling, LEVELS } = L(); return { top: top(x) / 4, loud: loudness(x.map(v => ceiling(v / 4) * LEVELS[4]), from, rate) };

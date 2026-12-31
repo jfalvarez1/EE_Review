@@ -684,16 +684,18 @@
         const voiceOf = () => me.running() && me.running().made.voice;
         /* A key that goes down plays its note, or moves the whole tune while the tune plays. The last key wins, and the one before it comes back when it goes up. */
         function light() { const lit = tune ? [set.root] : down.slice(-1).map(d => d.key); me.$$('[data-key]').forEach(k => k.toggleAttribute('data-down', lit.includes(Number(k.dataset.key)))); }
+        /* A note without the tune. The tune starts from the key that was played last, so the key goes into the settings. change() shows it at once in the columns, on the keyboard and in the open circuit. */
+        function note(key) { me.change({ root: key }); voiceOf().press(hertzOf(key), me.device().currentTime); }
         function press(by, key) {
             const at = down.findIndex(d => d.by === by); if (at >= 0) { if (down[at].key === key) return; down.splice(at, 1); }
             down.push({ by, key }); if (!me.begin()) return light();
-            if (tune) me.change({ root: key }); else { set.root = key; voiceOf().press(hertzOf(key), me.device().currentTime); } light();
+            if (tune) me.change({ root: key }); else note(key); light();
         }
         function release(by) {
             const at = down.findIndex(d => d.by === by); if (at < 0) return; const [gone] = down.splice(at, 1), v = voiceOf(), dev = me.device(); light(); if (!v || tune) return;
             /* The first tap on an iPhone: the device wakes up only now, so the note is played a moment late. */
             if (dev.state !== 'running') { dev.resume().then(() => { if (voiceOf() === v && !tune && !down.length) { v.press(hertzOf(gone.key), dev.currentTime + 0.01); v.release(dev.currentTime + 0.3); } }); return; }
-            if (down.length) v.press(hertzOf(down[down.length - 1].key), dev.currentTime); else v.release(dev.currentTime);
+            if (down.length) note(down[down.length - 1].key); else v.release(dev.currentTime);
         }
         const releaseAll = () => { for (const d of [...down]) release(d.by); };
 
@@ -708,7 +710,7 @@
             input(name, value) { if (name === 'tempo') me.change({ tempo: TEMPO.value(value) }); else if (/^step-/.test(name)) { set.notes[Number(name.slice(5))] = value; me.change({}); } },
             paint() {
                 const tempo = me.$(`#${id}-tempo`); tempo.value = position(TEMPO, set.tempo); tempo.setAttribute('aria-valuetext', TEMPO.show(set.tempo)); tempo.parentNode.querySelector('output').textContent = TEMPO.show(set.tempo);
-                me.$$('.sd-step').forEach((e, i) => { const n = set.notes[i], text = n ? nameOf(set.root + SCALE[n]) : 'rest'; e.querySelector('i').style.height = (n / 11 * 100).toFixed(1) + '%'; e.querySelector('span').textContent = text; e.querySelector('input').setAttribute('aria-valuetext', text); }); links();
+                me.$$('.sd-step').forEach((e, i) => { const n = set.notes[i], text = n ? nameOf(set.root + SCALE[n]) : 'rest'; e.querySelector('i').style.height = (n / 11 * 100).toFixed(1) + '%'; e.querySelector('span').textContent = text; e.querySelector('input').setAttribute('aria-valuetext', text); }); links(); light();
             },
             layout(width, wide) { keyboard(wide); links(); }
         });

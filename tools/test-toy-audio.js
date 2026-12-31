@@ -19,7 +19,7 @@ const flag = process.argv.indexOf('--dir'), DIR = flag > 0 ? process.argv[flag +
 
 /* The catalogue lives in check-toy-parts.js. Parts that Circuit Toy has and the catalogue lacks stand here until they are added there. */
 const words = fs.readFileSync(path.join(__dirname, 'check-toy-parts.js'), 'utf8').split('const CATALOGUE = {')[1].split('};')[0];
-const CATALOGUE = new Set([...words.matchAll(/'([^']+)':/g)].map(m => m[1]).concat('Pulse Current'));
+const CATALOGUE = new Set([...words.matchAll(/'([^']+)':/g)].map(m => m[1]).concat('Pulse Current', '555 Timer'));
 const PRESETS = new Set(['1N4148', '2N3906', '2N3904', 'TL072']);
 
 // ---------- Reading a table ----------
@@ -28,7 +28,8 @@ const SI = { T: 1e12, G: 1e9, M: 1e6, k: 1e3, '': 1, m: 1e-3, 'µ': 1e-6, n: 1e-
 /* The first number with this unit. */
 const read = (s, unit) => { const m = new RegExp('(-?[\\d.,]+) ?([TGMkmµnp]?)' + unit + '(?![A-Za-z])').exec(s); return m ? Number(m[1].replace(/,/g, '')) * SI[m[2]] : NaN; };
 const PINS = [[/^between (\S+) and (\S+)$/, 2], [/^from (\S+) to (\S+)$/, 2], [/^from (\S+) into (\S+)$/, 2], [/^\+ input (\S+), - input (\S+), output (\S+), Iabc (\S+)$/, 4], [/^\+ input (\S+), - input (\S+), output (\S+)$/, 3], [/^anode (\S+), cathode (\S+)$/, 2],
-    [/^IN (\S+), OUT (\S+), CTL (\S+)$/, 3], [/^pin 1 (\S+), pin 2 (\S+), wiper (\S+)$/, 3], [/^collector (\S+), base (\S+), emitter (\S+)$/, 3], [/^drain (\S+), gate (\S+), source (\S+)$/, 3], [/^output (\S+) to (\S+), sensing (\S+) to (\S+)$/, 4]];
+    [/^IN (\S+), OUT (\S+), CTL (\S+)$/, 3], [/^pin 1 (\S+), pin 2 (\S+), wiper (\S+)$/, 3], [/^collector (\S+), base (\S+), emitter (\S+)$/, 3], [/^drain (\S+), gate (\S+), source (\S+)$/, 3], [/^output (\S+) to (\S+), sensing (\S+) to (\S+)$/, 4],
+    [/^pins VCC (\S+), GND (\S+), TRG (\S+), THR (\S+), OUT (\S+)$/, 5], [/^pins CLK (\S+), RST (\S+), Q0 (\S+), Q1 (\S+), Q2 (\S+) \(Q3 and CY stay free\)$/, 5], [/^pins C (\S+), NC (\S+), CTL (\S+) \(NO stays free\)$/, 3], [/^pins C (\S+), NC (\S+), NO (\S+), CTL (\S+)$/, 4]];
 function tableOf(html) {
     const body = /<tbody>([\s\S]*?)<\/tbody>/.exec(html); if (!body) throw new Error('no build table');
     return [...body[1].matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map(r => {
@@ -37,18 +38,24 @@ function tableOf(html) {
         return { ref, what, value, nodes: shape.slice(1).map(n => n === 'ground' ? '0' : n), named: [...raw[2].matchAll(/<span class="mono">([^<]+)<\/span>/g)].map(m => m[1]) };
     });
 }
-function faults(rows) {
-    const out = [], uses = {}, refs = new Set();
+/* The nets that the section tells the reader to look at: V(name) in the first sentence of "What to watch", and the place of each probe in the steps. */
+function lookedAt(html) {
+    const name = '<span class="mono">[^<]+</span>', places = new RegExp('\\b(?:probes?|one) on (' + name + '(?:(?:,| and|, and) ' + name + ')*)', 'g'), steps = (/<ol>([\s\S]*?)<\/ol>/.exec(html) || ['', ''])[1], watch = (/What to watch:([\s\S]*?)(?:\.\s|<\/p>)/.exec(html) || ['', ''])[1];
+    const probed = steps.split(/(?<=[.:])\s|<\/li>/).filter(s => /\bprobes?\b/.test(s)).flatMap(s => [...s.matchAll(places)]).flatMap(m => [...m[1].matchAll(/"mono">([^<]+)</g)].map(n => n[1]));
+    return new Set([...probed, ...[...plain(watch).matchAll(/V\((\w+)\)/g)].map(m => m[1])]);
+}
+function faults(rows, seen) {
+    const out = [], uses = {}, holder = {}, refs = new Set();
     for (const r of rows) {
         if (refs.has(r.ref)) out.push(r.ref + ' stands there twice'); refs.add(r.ref);
         for (const n of r.named) if (!CATALOGUE.has(n) && !PRESETS.has(n)) out.push(`${r.ref}: Circuit Toy has no part "${n}"`);
-        for (const n of new Set(r.nodes)) uses[n] = (uses[n] || 0) + 1;
+        for (const n of new Set(r.nodes)) { uses[n] = (uses[n] || 0) + 1; holder[n] = r; }
         const unit = { Resistor: 'Ω', Capacitor: 'F', Inductor: 'H' }[r.what]; if (unit && !(read(r.value, unit) > 0)) out.push(r.ref + ': no value in ' + unit);
         if (r.nodes.length === 2 && r.nodes[0] === r.nodes[1]) out.push(r.ref + ' has both ends on ' + r.nodes[0]);
     }
     if (!uses[0]) out.push('nothing is connected to ground');
-    /* A net on one part only is a loose end. The square and the wiper of the slow wave are there for the probe. */
-    for (const [n, k] of Object.entries(uses)) if (k < 2 && !['sq', 'out'].includes(n)) out.push(`the net "${n}" leads to one part only`);
+    /* A net on one part only is a loose end, unless the section tells the reader to look at it. Even then, the part has to have three pins or more, as an op-amp or a pot has. At the free end of a resistor there is nothing to see. */
+    for (const [n, k] of Object.entries(uses)) if (k < 2 && !(seen.has(n) && holder[n].nodes.length > 2)) out.push(`the net "${n}" leads to one part only`);
     if (rows.length > 12) out.push(rows.length + ' parts, 12 are the most');
     return out;
 }
@@ -87,6 +94,14 @@ const wired = (rows, ref, ...nodes) => { const r = by(rows, ref); if (r.nodes.jo
 // ---------- The main numbers ----------
 /* Each entry: [the number as the step prints it, the number from the table, the share by which they may differ]. */
 const CASES = {
+    'synth-sequencer': t => {
+        wired(t, 'V1', 'vcc', '0'); wired(t, 'RA', 'vcc', 'dis'); wired(t, 'RB', 'dis', 'cap'); wired(t, 'C1', 'cap', '0'); wired(t, 'U1', 'vcc', '0', 'cap', 'cap', 'clk'); wired(t, 'S1', 'dis', '0', 'clk'); wired(t, 'U2', 'clk', 'q2', 'q0', 'q1', 'q2'); wired(t, 'S2', 'mid', 'w1', 'w2', 'q0'); wired(t, 'S3', 'cv', 'mid', 'w3', 'q1');
+        const high = val(t, 'V1', 'V'), volts = [1, 2, 3].map(i => { wired(t, 'RV' + i, '0', 'vcc', 'w' + i); return high * Number(/wiper at ([\d.]+)/.exec(by(t, 'RV' + i).value)[1]); });
+        for (const s of ['S1', 'S2', 'S3']) { const at = read(by(t, s).value.split('Throw at')[1], 'V'); if (!(at > 0.1 * high && at < 0.9 * high)) throw new Error(s + ' does not move between 0 V and ' + high + ' V'); }
+        /* C1 rises from a third to two thirds of the supply through RA and RB, and falls back through RB. Both times half of the way is left, so ln 2. */
+        const C = val(t, 'C1', 'F'), RA = val(t, 'RA', 'Ω'), RB = val(t, 'RB', 'Ω'), up = Math.LN2 * (RA + RB) * C, down = Math.LN2 * RB * C, step = up + down;
+        return [['about 4&nbsp;Hz', 1 / step, 0.005], ['130&nbsp;ms', 1e3 * up, 0.02], ['120&nbsp;ms', 1e3 * down, 0.02], ['from 0.25 to', volts[0], 0.005], ['to 0.58 and', volts[1], 0.01], ['to 1.00&nbsp;V', volts[2], 0.005], ['0.25&nbsp;s each', step, 0.005], ['0.5&nbsp;s, because', 2 * step, 0.005],
+            ['RB to 35.5&nbsp;k&Omega;', (2 * step / Math.LN2 / C - RA) / 2e3, 0.005], ['falls to 2&nbsp;Hz', 1 / (2 * step), 0.005], ['to 0.0833', (volts[0] + 2 / 12) / high, 0.001], ['0.42&nbsp;V, two semitones', volts[0] + 2 / 12, 0.01]]; },
     '16-05': t => { const g = f => db(size(small(t, f)('out'))), r = g(1000); return [['&minus;19.9&nbsp;dB', r, 0.005], ['16.95&nbsp;dB higher', g(50) - r, 0.005], ['13.73&nbsp;dB lower', r - g(10000), 0.005]]; },
     '16-06': t => { const g = (f, s) => db(size(small(t, f, s)('out'))); return [['19.8&nbsp;dB higher', g(20, { RB: 0 }), 0.01], ['13.3&nbsp;dB higher', g(10000, { RT: 0 }), 0.01], ['flat at 0&nbsp;dB', g(1000), 0.01]]; },
     '16-07': t => { const g = (f, n) => db(size(small(t, f)(n))); return [['&minus;3.0&nbsp;dB', g(1000, 'mid'), 0.01], ['&minus;6.0&nbsp;dB', g(1000, 'out'), 0.01], ['&minus;24.6&nbsp;dB', g(2000, 'out'), 0.01]]; },
@@ -121,12 +136,12 @@ const CASES = {
         let x = [8.87, 8.7, 8.8, 1.6]; for (let turn = 0; turn < 200; turn++) { const y = miss(x), J = y.map((_, i) => x.map((_, j) => { const z = x.slice(); z[j] += 1e-7; return (miss(z)[i] - y[i]) / 1e-7; })).map((r, i) => [...r, -y[i]]); for (let i = 0; i < 4; i++) { let p = i; for (let q = i; q < 4; q++) if (Math.abs(J[q][i]) > Math.abs(J[p][i])) p = q; [J[i], J[p]] = [J[p], J[i]]; for (let q = 0; q < 4; q++) if (q !== i) { const m = J[q][i] / J[i][i]; for (let j = i; j < 5; j++) J[q][j] -= m * J[i][j]; } } const s = J.map((r, i) => r[4] / r[i]), far = Math.max(...s.map(Math.abs)); x = x.map((v, i) => v + s[i] * Math.min(1, 0.02 / far)); if (far < 1e-10) break; }
         return [['1.6&nbsp;V', x[3], 0.02]]; },
     'synth-chorus': t => { wired(t, 'TD1', 'near', 'far'); wired(t, 'R1', 'in', 'out'); wired(t, 'R2', 'far', 'out'); const d = read(by(t, 'TD1').value, 's'); if (val(t, 'R1', 'Ω') !== val(t, 'R2', 'Ω')) throw new Error('unequal shares, so no gap reaches zero'); return [['62.5', 1 / 2 / d, 0.001], ['187.5', 3 / 2 / d, 0.001], ['125&nbsp;Hz', 1 / 2 / 4e-3, 0.001]]; },
-    'synth-delay': t => { wired(t, 'R1', 'in', 'x'); wired(t, 'R2', 'far', 'x'); wired(t, 'U1', 'x', 'near', 'near'); wired(t, 'TD1', 'near', 'far'); const a = val(t, 'R1', 'Ω'), b = val(t, 'R2', 'Ω'), first = b / (a + b), back = a / (a + b); return [['0.60&nbsp;V', first, 0.005], ['0.24', first * back, 0.005], ['0.095', first * back ** 2, 0.02], ['227&nbsp;ms', 1e3 * read(by(t, 'TD1').value, 's'), 0.001], ['20% comes back', 100 * a / (a + 40e3), 0.001]]; }
+    'synth-delay': t => { wired(t, 'R1', 'in', 'x'); wired(t, 'R2', 'far', 'x'); wired(t, 'U1', 'x', 'near', 'near'); wired(t, 'TD1', 'near', 'far'); const a = val(t, 'R1', 'Ω'), b = val(t, 'R2', 'Ω'), first = b / (a + b), back = a / (a + b); return [['0.60&nbsp;V', first, 0.005], ['0.24', first * back, 0.005], ['0.096', first * back ** 2, 0.005], ['227&nbsp;ms', 1e3 * read(by(t, 'TD1').value, 's'), 0.001], ['20% comes back', 100 * a / (a + 40e3), 0.001]]; }
 };
 /* Everything that is wrong with one card. */
 function check(name, html, below = '') {
     try {
-        const rows = tableOf(html), out = faults(rows), steps = html.split('</table>')[1]; if (out.length) return out;
+        const rows = tableOf(html), out = faults(rows, lookedAt(html)), steps = html.split('</table>')[1]; if (out.length) return out;
         for (const [says, is, share] of CASES[name](rows, below)) {
             const m = /(&minus;)?([\d.,]*\d)/.exec(says), want = Number(m[2].replace(/,/g, '')) * (m[1] ? -1 : 1), off = Math.abs(is - want);
             if (!steps.includes(says)) out.push(`the steps do not say "${plain(says)}"`); if (!(off <= Math.max(share * Math.abs(want), want ? 0 : share))) out.push(`the steps say ${plain(says)}, the table gives ${Number(is.toPrecision(4))}`);
@@ -143,14 +158,21 @@ const swap = (html, from, to) => { if (!html.includes(from)) throw new Error('th
 const PLANTS = [['a wrong value', '16-16', h => swap(h, '15&nbsp;&micro;F', '1.5&nbsp;&micro;F')], ['a missing row', '16-16', h => h.replace(/<tr><td class="mono">RB<[\s\S]*?<\/tr>/, '')], ['a missing connection', '16-16', h => swap(h, 'between <span class="mono">z</span> and ground', 'between <span class="mono">y</span> and ground')],
     ['a part that does not exist', 'synth-filter', h => swap(h, '<span class="mono">OTA</span>', '<span class="mono">LM13700</span>')], ['a number in a step that does not follow from the table', '16-15', h => swap(h, '26.9&nbsp;mV', '29.6&nbsp;mV')], ['both diodes in one direction', '16-17', h => swap(h, 'anode <span class="mono">out</span>, cathode <span class="mono">fb</span>', 'anode <span class="mono">fb</span>, cathode <span class="mono">out</span>')],
     ['a wrong setting of the switch', 'synth-oscillator', h => swap(h, 'On above 5&nbsp;V', 'On above 2.5&nbsp;V')], ['swapped inputs', 'synth-lfo', h => swap(h, '+ input ground, &minus; input <span class="mono">x</span>', '+ input <span class="mono">x</span>, &minus; input ground')],
-    ['a second switch that is still closed when the key goes up', 'synth-envelope', h => h, b => swap(b, 'a width of 890&nbsp;ms', 'a width of 997&nbsp;ms')], ['a first switch that opens too early', 'synth-envelope', h => h, b => swap(b, 'G1 gets a width of 110&nbsp;ms', 'G1 gets a width of 3&nbsp;ms')]];
+    ['a second switch that is still closed when the key goes up', 'synth-envelope', h => h, b => swap(b, 'a width of 890&nbsp;ms', 'a width of 997&nbsp;ms')], ['a first switch that opens too early', 'synth-envelope', h => h, b => swap(b, 'G1 gets a width of 110&nbsp;ms', 'G1 gets a width of 3&nbsp;ms')],
+    ['a counter that nothing sets back', 'synth-sequencer', h => swap(h, '<em>RST</em> <span class="mono">q2</span>', '<em>RST</em> ground')], ['two pots at each other\'s switch', 'synth-sequencer', h => swap(h, '<em>NC</em> <span class="mono">w1</span>, <em>NO</em> <span class="mono">w2</span>', '<em>NC</em> <span class="mono">w2</span>, <em>NO</em> <span class="mono">w1</span>')],
+    ['a clock that is ten times too fast', 'synth-sequencer', h => swap(h, '<td>10&nbsp;&micro;F</td>', '<td>1&nbsp;&micro;F</td>')], ['a wiper one semitone too high', 'synth-sequencer', h => swap(h, 'wiper at 0.1167', 'wiper at 0.1333')], ['a switch that never moves', 'synth-sequencer', h => swap(h, 'Throw at 2.5&nbsp;V', 'Throw at 7.5&nbsp;V')],
+    ['a misspelled net at the output', 'synth-sequencer', h => swap(h, '<em>C</em> <span class="mono">cv</span>', '<em>C</em> <span class="mono">vc</span>'), undefined, /the net "vc" leads to one part only/],
+    ['an output that the page no longer names', 'synth-sequencer', h => swap(swap(h, 'V(clk), V(cv) and V(q2)', 'V(clk) and V(q2)'), 'Put a second probe on <span class="mono">cv</span> and a third one on', 'Put a second probe on'), undefined, /the net "cv" leads to one part only/],
+    ['a misspelled net at a probe', 'synth-oscillator', h => swap(h, 'output <span class="mono">sq</span>', 'output <span class="mono">sqq</span>'), undefined, /the net "sqq" leads to one part only/],
+    ['a step that no longer names the place of the probe', 'synth-lfo', h => swap(h, 'Put a probe on <span class="mono">out</span>', 'Look at the wiper'), undefined, /the net "out" leads to one part only/],
+    ['a probe at the free end of a capacitor', '16-16', h => h.replace(/<tr><td class="mono">RT<[\s\S]*?<\/tr>/, ''), undefined, /the net "tweeter" leads to one part only/]];
 const found = cards(), bad = []; let plants = 0;
 for (const [name, c] of Object.entries(found)) { if (!CASES[name]) { bad.push(name + ': no case in tools/test-toy-audio.js'); continue; } if (c.twice) bad.push(name + ' stands there twice'); check(name, c.html, c.below).forEach(f => bad.push(`${name}: ${f}`)); }
 /* The tables of the synthesizer that stand in lessons. Without this list, a lost table would go unnoticed. */
-const HOME = { 'synth-oscillator': 'module-39/lesson-01.html', 'synth-filter': 'module-39/lesson-02.html', 'synth-envelope': 'module-39/lesson-03.html', 'synth-amplifier': 'module-39/lesson-03.html', 'synth-lfo': 'module-39/lesson-04.html' };
+const HOME = { 'synth-oscillator': 'module-39/lesson-01.html', 'synth-filter': 'module-39/lesson-02.html', 'synth-envelope': 'module-39/lesson-03.html', 'synth-amplifier': 'module-39/lesson-03.html', 'synth-lfo': 'module-39/lesson-04.html', 'synth-sequencer': 'module-39/lesson-05.html', 'synth-delay': 'module-39/lesson-06.html', 'synth-chorus': 'module-39/lesson-06.html' };
 if (!ALL) for (const [name, file] of Object.entries(HOME)) if (!found[name] || path.relative(path.join(DIR, file), found[name].file)) bad.push(`${name}: the table is not in lessons/${file}`);
 if (ALL) Object.keys(CASES).filter(n => !found[n]).forEach(n => bad.push(n + ': the table is missing'));
-for (const [what, name, spoil, last = b => b] of PLANTS) { if (!found[name]) continue; plants++; try { const f = check(name, spoil(found[name].html), last(found[name].below)); if (!f.length) bad.push(`planted mistake not found: ${what} (${name})`); else if (process.argv.includes('--plants')) console.log(`found: ${what}: ${f[0]}`); } catch (e) { bad.push(`planted mistake: ${e.message}`); } }
+for (const [what, name, spoil, last = b => b, why = /./] of PLANTS) { if (!found[name]) continue; plants++; try { const f = check(name, spoil(found[name].html), last(found[name].below)); if (!f.some(m => why.test(m))) bad.push(`planted mistake not found: ${what} (${name})`); else if (process.argv.includes('--plants')) console.log(`found: ${what}: ${f[0]}`); } catch (e) { bad.push(`planted mistake: ${e.message}`); } }
 if (!Object.keys(found).length) { console.log('PASS - no audio table for Circuit Toy on the pages yet.'); process.exit(0); }
 bad.forEach(b => console.log('FAIL ' + b)); if (!bad.length) console.log(`PASS - ${Object.keys(found).length} audio tables work out, ${plants} planted mistakes found.`);
 process.exit(bad.length ? 1 : 0);
