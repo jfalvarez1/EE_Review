@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 39 Modules, 586 Lessons, in teaching order, except module 33, which comes first.
+ * 39 Modules, 588 Lessons, in teaching order, except module 33, which comes first.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -117,6 +117,12 @@ const CURRICULUM = {
                     title: 'Interview Prep — Op-Amps',
                     description: 'The whole module as it gets asked on a whiteboard',
                     topics: ['Derive from the golden rules', 'Trace a strange circuit', 'Noise gain', 'The standard traps']
+                },
+                {
+                    id: 18,
+                    title: 'Why does an LM358 single-supply op amp clip early and distort at zero crossing?',
+                    description: 'Trace the LM358 Class-B Darlington and PNP output stage, size a pull-down resistor for Class-A operation, and avoid negative-input phase reversal',
+                    topics: ['LM358 crossover distortion', '40 µA current sink knee', 'Output pull-down sizing', 'Input phase reversal']
                 }
             ]
         },
@@ -3080,6 +3086,8 @@ const CURRICULUM = {
                 {id: 13, title: 'From layout to assembled board: Gerber files, surface finishes and reflow', description: 'Send out complete manufacturing files, choose a surface finish and size the stencil openings', topics: ['Gerber X2 and drill files', 'Solder mask and finishes', 'Stencil area ratio', 'Thermal pads and reflow']
                 },
                 {id: 14, title: 'Testing and debugging a board: inspection, test points, JTAG and SWD', description: 'Find assembly faults with cameras, X-rays and probes, and reach the chips through a debug connector', topics: ['Optical and X-ray inspection', 'Flying probe and in-circuit test', 'JTAG boundary scan', 'SWD debug port']
+                },
+                {id: 15, title: 'Can you put vias on the SW node of a buck converter?', description: 'Separate the high di/dt input capacitor hot loop from the continuous-current SW-to-inductor path, and see when SW vias help or inject capacitive noise', topics: ['Buck converter hot loop', 'SW node vias', 'Switch-node ringing', 'Capacitive dV/dt coupling']
                 }
             ]
         },

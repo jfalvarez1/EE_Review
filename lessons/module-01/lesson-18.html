@@ -1,0 +1,432 @@
+<div class="lesson-content" data-module="1" data-lesson="18">
+    <div class="card">
+        <h2>Why does an LM358 single-supply op amp clip early and distort at zero crossing?</h2>
+        <p>You wire an LM358 unity-gain buffer on a single 5 V supply (negative supply at 0 V ground) driving a 10 kΩ AC-coupled load. A 0.50 V to 3.30 V, 10 kHz sine looks clean in older SPICE simulators.</p>
+        <p>An AC-coupled load links OUT to a 10 kΩ resistor through a series coupling capacitor charged to the 1.90 V DC midpoint. Above 1.90 V, the op amp sources (pushes) current out. Below 1.90 V, the capacitor pushes current back in, so the op amp sinks (pulls) current. On a bench scope, the wave shows a flat step near 1.50 V at every zero-current crossing, floors near 0.65 V, and clips near 3.5 V to 3.8 V at larger swings.</p>
+        <div class="checkpoint" data-kind="predict" data-answer="c">
+            <p class="cp-q">Your 5 V LM358 buffer drives a 10 kΩ AC-coupled load from 0.50 V to 3.30 V at 10 kHz and shows a flat step on each crossing below its 0.3 V/µs slew limit. Which board change removes the step while keeping the full 0.50 V to 3.30 V swing?</p>
+            <ol class="cp-options">
+                <li data-k="a">Add a larger 100 µF decoupling capacitor across the 5 V supply pins
+                    <div class="cp-why">Extra supply decoupling quiets the 5 V rail, but the flat step comes from the output stage whenever load current reverses.</div></li>
+                <li data-k="b">Add a 4.7 kΩ pull-up resistor from the output pin to 5 V
+                    <div class="cp-why">A 4.7 kΩ pull-up to 5 V forces constant sinking and removes the crossover step, but it swamps the 40 µA internal sink and clamps the bottom near 0.65 V instead of 0.50 V.</div></li>
+                <li data-k="c">Add a 1.8 kΩ pull-down resistor from the output pin to ground
+                    <div class="cp-why">A 1.8 kΩ pull-down keeps the output sourcing current across the whole cycle so the upper transistor stays on and never hands off across the dead band.</div></li>
+                <li data-k="d">Lower the signal frequency to 1 kHz while keeping the same AC load
+                    <div class="cp-why">Lowering frequency shrinks the step as a share of the period, but a multi-microsecond dead band still occurs at every current reversal and stretches slightly longer because the slower slope takes longer to reach full slew rate.</div></li>
+            </ol>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>See all four LM358 bench limits on one fixed scope</h3>
+        <p>Switch modes and drag the slider for a 5 V LM358 buffer at 10 kHz on fixed axes (-1.5 V to 5 V, 0 to 200 µs). Compare the colored LM358 output with the dashed ideal input to see all four bench limits.</p>
+        <section class="response-lab lab-beside" data-clear-navigation aria-label="Explore LM358 crossover distortion, pull-down Class-A fix, pull-up low-side knee and negative-input phase reversal on a fixed voltage scale">
+            <div class="lab-header"><span>Model · 5 V LM358 unity-gain buffer (10 kHz, 0.3 V/µs)</span><button type="button" id="op18-reset">Reset</button></div>
+            <div id="op18-modes" role="group" aria-label="Choose a load or input condition" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;margin:8px 0;max-width:560px">
+                <button type="button" class="bp-button" id="op18-ac" aria-pressed="true">10 kΩ AC load</button>
+                <button type="button" class="bp-button" id="op18-pd" aria-pressed="false">Add 1.8 kΩ to GND</button>
+                <button type="button" class="bp-button" id="op18-pu" aria-pressed="false">16 kΩ pull-up</button>
+                <button type="button" class="bp-button" id="op18-rev" aria-pressed="false">Input &lt; -0.3 V</button>
+            </div>
+            <div class="lab-sliders" style="grid-template-columns:minmax(0,1fr)">
+                <div>
+                    <label for="op18-amp">Input peak amplitude</label>
+                    <output id="op18-amp-val" for="op18-amp">1.4 V</output>
+                    <input type="range" id="op18-amp" min="0.6" max="2.0" step="0.2" value="1.4">
+                </div>
+            </div>
+            <div class="lab-drawing" id="op18-view"></div>
+            <p class="lab-result" aria-live="polite" id="op18-result">10 kΩ AC load at 1.4 V peak, 0.50 V to 3.30 V in: output stalls at 1.50 V for 6.9 µs per crossing, floors at 0.65 V (0.65 V to 3.30 V out).</p>
+            <p>Hold 1.4 V peak, switch from 10 kΩ AC load to Add 1.8 kΩ to GND, then raise amplitude to 2.0 V. Which two flaws disappear at 1.4 V, and which two limits appear at 2.0 V?</p>
+            <details><summary>Check your answer</summary><p>At 1.4 V peak, adding 1.8 kΩ to ground removes both the 6.9 µs crossover shelf at 1.50 V and the 0.65 V low-side floor, giving a clean 0.50 V to 3.30 V sine. Raising amplitude to 2.0 V clips the top flat at 3.50 V (the upper ceiling stays unchanged) and also stalls the bottom at 0.23 V once 1.8 kΩ can no longer overcome the 10 kΩ AC load.</p></details>
+        </section>
+    </div>
+
+    <div class="card">
+        <h3>Inside the LM358 output stage</h3>
+        <p>The LM358 and LM324 target low idle supply current, called quiescent current, not rail-to-rail swing (TI SLOA277B, pp. 9 to 12 and 16).</p>
+        <div class="canvas-wrap"><div id="op18-schem"></div></div>
+        <p class="fig-note">Simplified LM358 output stage (current limiter omitted). Drive node V<sub>drv</sub> feeds Darlington NPN Q1 and Q2 from V<sub>CC</sub> and PNP Q3 to GND, with no Class-AB bias diodes. The circled arrow is the 40 µA constant-current sink I<sub>sink</sub>.</p>
+        <p>Upper driver Q1 and Q2 form a Darlington NPN emitter follower whose current gains multiply. An emitter follower tracks its base minus one diode drop V<sub>BE</sub> (0.65 V to 0.7 V at 25 °C). Stacking Q1 and Q2 drops about 1.35 V plus bias headroom.</p>
+        <p>Into 2 kΩ to ground on 5 V at 25 °C, guaranteed V<sub>OH</sub> stops at V<sub>CC</sub> - 1.5 V, or 3.5 V, falling further at heavier loads or cold temperatures at about 4 mV/°C (TI SLOA277B, pp. 11 and 12).</p>
+        <p>Input common-mode range stops 1.5 V below V<sub>CC</sub> at 25 °C in the LM358 datasheet and 2.0 V below over temperature, leaving 0 V to 1.0 V on 3 V at -40 °C on LM358B or LM2904 parts since plain LM358 is rated 0 °C to 70 °C (TI SLOA277B, pp. 3, 6 and 20).</p>
+        <h3>Low-side sink limit near ground</h3>
+        <p>Lower driver Q3 is a PNP emitter follower. Since Q3's base cannot drop below ground, Q3 cannot pull OUT lower than one V<sub>BE</sub> (0.6 V to 0.7 V at 25 °C). To reach V<sub>OL</sub> of 5 mV typical, or 20 mV max, with 10 kΩ or less tied to ground, TI adds I<sub>sink</sub> rated 12 µA min and 40 µA typical at V<sub>OL</sub> = 200 mV, with no max limit (50 µA min on LM358B, TI SLOA277B, pp. 5 and 9).</p>
+        <p>Any pull-up or feedback path pushing more than I<sub>sink</sub> into OUT hits the sink current limit and hands control to Q3 above 0.6 V. A 16 kΩ pull-up to 5 V pushes 272 µA at 0.65 V, stalling V<sub>OL</sub> near 0.65 V (TI SLOA277B, p. 10). A 300 kΩ pull-up pushes 16 µA and clears 0.1 V on a typical 40 µA unit, yet exceeds the 12 µA minimum. Keep a 5 V pull-up at 400 kΩ or larger to guarantee V<sub>OL</sub> at or below 200 mV.</p>
+        <h3>Why Class-B handoff creates a shelf that old SPICE hides</h3>
+        <p>In a Class-AB stage (<a href="#module-1/lesson-10">Lesson 1-10</a>), bias diodes hold both output transistors slightly on at zero load current. The LM358 omits those diodes to save supply current, making its output Class B. Switching from Q1 and Q2 to Q3 forces V<sub>drv</sub> to slew across three V<sub>BE</sub> drops, about 2.0 V at 25 °C:</p>
+        <p>\[ T_{\text{delay}} = \frac{3 V_{\text{BE}}}{\text{SR}} \]</p>
+        <p>At typical slew rate SR = 0.5 V/µs, an LM324 stalls for 2.0 V / 0.5 V/µs = 4.0 µs (TI SLOA277B, p. 17). At SR = 0.3 V/µs, an LM358 stalls for 2.0 V / 0.3 V/µs = 6.7 µs (TI SLOA277B, p. 18). During that dead time, only I<sub>sink</sub> pulls on OUT, pinning a 10 kΩ AC load at 1.90 V - 40 µA × 10 kΩ = 1.50 V.</p>
+        <p>That formula is a fast-signal lower bound at 25 °C. Slow inputs like 100 Hz keep error small, so V<sub>drv</sub> slews slower than SR and the shelf stretches past 30 µs over a tiny share of the cycle. Slew rate is typical and untested, LM358B parts slew faster (0.5 V/µs, 4.0 µs), 3 V<sub>BE</sub> rises about 6 mV/°C cold, and I<sub>sink</sub> spread shifts the 1.50 V shelf.</p>
+        <p>Older SPICE macromodels, which are simplified circuit models, omit this handoff delay. TI added it in models dated 2018 or later (TI SLOA277B, p. 17).</p>
+    </div>
+
+    <div class="card">
+        <h3>Negative inputs trigger phase reversal</h3>
+        <p>An AC-coupled input or ground-wire spike (ground bounce) can pull an LM358 input below ground. Inside the silicon chip (die), transistors share a grounded base layer called the substrate. Driving either input past the -0.3 V absolute max rating can forward-bias an unintended substrate diode on the input PNP base, conducting near -0.4 V to -0.5 V at 25 °C (TI SLOA277B, pp. 7 and 8).</p>
+        <p>Unwanted silicon transistor paths, called parasitic NPN transistors, steal bias current and snap OUT to V<sub>OL</sub> or V<sub>OH</sub> while the input stays negative, causing output phase reversal (Horowitz and Hill, The Art of Electronics, 3rd ed., &sect;4.4.1F, p. 245, fn. 22). Do not trust one unit's threshold. A series resistor keeping current below 1 mA protects the die without stopping reversal, so clamp the input or pick a phase-reversal-free op amp like the LT1013 (TI SLOA277B, p. 8).</p>
+        <h3>How to size one pull-down resistor for Class-A operation</h3>
+        <p>To remove crossover distortion on an LM358, add a pull-down resistor R<sub>PD</sub> from OUT to ground so Q1 and Q2 source current across the whole cycle (Class-A operation, where the upper driver stays on). Size R<sub>PD</sub> at minimum output V<sub>min</sub>, where the AC load pushes peak current I<sub>load,in</sub> into OUT, plus sourcing margin I<sub>margin</sub>:</p>
+        <p>\[ R_{\text{PD}} \le \frac{V_{\text{min}}}{I_{\text{load,in}} + I_{\text{margin}}} \]</p>
+        <p>For 0.50 V to 3.30 V into a 10 kΩ AC load at 1.90 V DC, the load pushes (1.90 V - 0.50 V) / 10 kΩ = 140 µA into OUT at V<sub>min</sub> = 0.50 V. Adding I<sub>margin</sub> = 110 µA sets pull-down current to 250 µA, giving R<sub>PD</sub> ≤ 0.50 V / 250 µA = 2.0 kΩ.</p>
+        <p>A 1.8 kΩ resistor draws 278 µA at 0.50 V, leaving 138 µA of external sourcing plus internal I<sub>sink</sub>. Q1 and Q2 stay on all cycle, and peak external current hits 3.30 V / 1.8 kΩ + 0.14 mA = 1.97 mA at 3.30 V, raising DC draw without lifting the 3.5 V ceiling.</p>
+        <div class="canvas-wrap"><div id="op18-pd-schem"></div></div>
+        <p class="fig-note">Class-A pull-down circuit at the 0.50 V bottom peak. Resistor R<sub>PD</sub> sinks 278 µA to ground, absorbing the 140 µA returning from C<sub>c</sub> and R<sub>L</sub> while keeping U1 sourcing 138 µA through Q1 and Q2.</p>
+        <p>This needs V<sub>min</sub> well above 0 V and a mostly resistive load, and non-buffer stages must add feedback current to I<sub>load,in</sub>. R<sub>PD</sub> also has a lower bound. Swinging to 0.10 V forces R<sub>PD</sub> below 0.10 V / 290 µA = 345 Ω, drawing nearly 10 mA at 3.30 V and dropping V<sub>OH</sub> over temperature (TI SLOA277B, p. 12).</p>
+        <details>
+            <summary>Pull-ups and replacement parts when a pull-down is not enough</summary>
+            <ul>
+                <li>On an inverting stage where both inputs stay inside the common-mode range, a pull-up to V<sub>CC</sub> can raise V<sub>OH</sub> above V<sub>CC</sub> - 1.5 V while raising V<sub>OL</sub> near 0.6 V, though TI prefers pull-downs on newer B-suffix revisions such as the LM358B (TI SLOA277B, pp. 20 and 21).</li>
+                <li>For a 3.3 V or 5 V circuit needing rail-to-rail swing and low crossover distortion, pick a rail-to-rail CMOS part such as the OPA340 or rail-to-rail bipolar part such as the LM6132. For ground-sensing bipolar operation on 5 V or higher without crossover distortion or phase reversal, the LT1013 fixes both flaws while still stopping below V<sub>CC</sub> on top (Horowitz and Hill, pp. 266 and 271).</li>
+            </ul>
+        </details>
+    </div>
+
+    <div class="card">
+        <h3>Practice</h3>
+        <div id="study-1-18-p1"></div>
+        <div id="study-1-18-p2"></div>
+        <div class="checkpoint" data-kind="choose" data-answer="b">
+            <p class="cp-q">A 5 V LM358 unity-gain buffer drives a 15 kΩ pull-up resistor tied to 5 V. You set the non-inverting input to 0.10 V at 25 °C. What output voltage do you measure?</p>
+            <ol class="cp-options">
+                <li data-k="a">0.10 V, following the input
+                    <div class="cp-why">The output reaches within 20 mV of ground only when the load ties to ground or pushes less than I<sub>sink</sub> (12 µA minimum, 40 µA typical) into OUT. A 15 kΩ pull-up to 5 V forces far more sink current.</div></li>
+                <li data-k="b">0.6 V to 0.7 V at the PNP knee
+                    <div class="cp-why">At 0.65 V the 15 kΩ pull-up pushes 290 µA into OUT, past the 40 µA sink limit, so the PNP emitter follower Q3 sets the minimum output near one V<sub>BE</sub>.</div></li>
+                <li data-k="c">3.5 V after input phase reversal
+                    <div class="cp-why">Input phase reversal starts only when an input is pulled below -0.3 V relative to ground. Positive 0.10 V sits cleanly inside the valid input range.</div></li>
+                <li data-k="d">5.0 V pulled up to the supply rail
+                    <div class="cp-why">Once OUT rises above roughly 0.6 V, the internal PNP emitter follower easily sinks milliamps and clamps the 15 kΩ pull-up near 0.65 V.</div></li>
+            </ol>
+        </div>
+        <div id="study-1-18-f1"></div>
+    </div>
+
+    <div class="card">
+        <h3>Further study</h3>
+        <p>See op-amp output stages in <a href="#module-1/lesson-10">Lesson 1-10</a>, slew rate in <a href="#module-1/lesson-4">Lesson 1-4</a>, reading datasheets in <a href="#module-1/lesson-7">Lesson 1-7</a>, and op-amp selection in <a href="#module-1/lesson-16">Lesson 1-16</a>.</p>
+        <ul>
+            <li>Texas Instruments: <a href="https://www.ti.com/lit/an/sloa277b/sloa277b.pdf" target="_blank" rel="noopener">Application Design Guidelines for LM324 and LM358 Devices</a>, SLOA277B, revised July 2023 (pp. 3, 5 to 12, 14, 16 to 18, 20 and 21).</li>
+            <li>Paul Horowitz and Winfield Hill: The Art of Electronics, 3rd Edition, Cambridge University Press, 2015 (&sect;4.4.1F p. 245 fn. 22, &sect;4.6.3 p. 266 and &sect;4.6.7 Table 4.2a p. 271).</li>
+        </ul>
+    </div>
+</div>
+
+<script>
+(function(){
+    const A = GridArt, K = A.INK, get = id => document.getElementById(id);
+
+    // 1. Simplified LM358 output-stage block drawn with ComponentModels.diagram (zero crossings, >= 20 px Q3/Isink gap)
+    if (typeof ComponentModels !== 'undefined' && ComponentModels.diagram) {
+        get('op18-schem').innerHTML = ComponentModels.diagram({
+            width: 332, height: 252,
+            title: 'Simplified LM358 Class-B output stage with Darlington NPN Q1 and Q2, PNP emitter follower Q3 and 40 µA constant-current sink Isink',
+            outlines: [[[54, 42], [296, 42], [296, 226], [54, 226]]],
+            parts: [
+                { key: 'vcc', x: 150, y: 39, label: 'VCC', labelPos: 'right' },
+                { key: 'npn', x: 115, y: 84, label: 'Q1', value: 'NPN', labelPos: 'left', labelDy: -18 },
+                { key: 'npn', x: 170, y: 119, label: 'Q2', value: 'NPN', labelPos: 'right' },
+                { key: 'pnp', x: 170, y: 189, mirror: true, rotate: 180, label: 'Q3', value: 'PNP', labelPos: 'left', labelDy: -18 },
+                { key: 'isource', x: 230, y: 189, rotate: 180, label: 'Isink', value: '40 µA', labelPos: 'right' },
+                { key: 'ground', x: 185, y: 234, label: 'GND', labelPos: 'left', labelDy: 10 }
+            ],
+            wires: [
+                [[130, 49], [185, 49]],
+                [[185, 49], [185, 84]],
+                [[130, 119], [145, 119]],
+                [[64, 84], [90, 84]],
+                [[64, 84], [64, 189], [145, 189]],
+                [[40, 134], [64, 134]],
+                [[185, 154], [316, 154]],
+                [[230, 154], [230, 164]],
+                [[230, 214], [230, 224], [185, 224]]
+            ],
+            wireColors: ['#fbbf24', '#fbbf24', '#6ee7ff', '#a78bfa', '#a78bfa', '#a78bfa', '#34d399', '#9fb0c0', '#9fb0c0'],
+            dots: [[150, 49], [64, 134], [185, 154], [230, 154], [185, 224]],
+            opens: [[40, 134], [316, 154]],
+            texts: [
+                { x: 290, y: 60, text: 'Output stage', size: 12.6, anchor: 'end', color: '#9fb0c0' },
+                { x: 33, y: 138, text: 'Vdrv', size: 12.6, anchor: 'end', color: '#a78bfa' },
+                { x: 328, y: 144, text: 'OUT', size: 12.6, anchor: 'end', color: '#34d399' },
+                { x: 68, y: 142, text: 'No AB bias', size: 12.6, anchor: 'start', color: '#9fb0c0' }
+            ]
+        });
+
+        get('op18-pd-schem').innerHTML = ComponentModels.diagram({
+            width: 350, height: 176,
+            title: '5 V LM358 buffer with 1.8 kΩ pull-down RPD keeping U1 sourcing 138 µA while 140 µA returns from the 10 µF coupling capacitor and 10 kΩ load at 0.50 V',
+            parts: [
+                { key: 'opamp', x: 95, y: 76, label: 'U1', value: 'LM358', labelPos: 'bottom' },
+                { key: 'resistor', x: 185, y: 115, rotate: 90, label: 'RPD', value: '1.8 kΩ', labelPos: 'left' },
+                { key: 'ground', x: 185, y: 150 },
+                { key: 'capacitor', x: 250, y: 76, label: 'Cc', value: '10 µF' },
+                { key: 'resistor', x: 295, y: 115, rotate: 90, label: 'RL', value: '10 kΩ', labelPos: 'right' },
+                { key: 'ground', x: 295, y: 150 }
+            ],
+            wires: [
+                [[30, 86], [60, 86]],
+                [[130, 76], [225, 76]],
+                [[145, 76], [145, 36], [60, 36], [60, 66]],
+                [[185, 76], [185, 90]],
+                [[275, 76], [295, 76], [295, 90]]
+            ],
+            dots: [[145, 76], [185, 76]],
+            opens: [[30, 86]],
+            arrows: [
+                { x: 165, y: 76, dir: 'E' },
+                { x: 205, y: 76, dir: 'W' }
+            ],
+            texts: [
+                { x: 24, y: 90, text: 'Vin', size: 12.6, anchor: 'end' },
+                { x: 95, y: 148, text: '5 V, 0 V', size: 12.6, color: '#9fb0c0' },
+                { x: 152, y: 58, text: '138 µA', size: 11.5, anchor: 'start', color: '#34d399' },
+                { x: 208, y: 98, text: '140 µA', size: 11.5, color: '#fbbf24' },
+                { x: 202, y: 124, text: '278 µA', size: 11.5, anchor: 'start', color: '#6ee7ff' }
+            ]
+        });
+    }
+
+    // 2. Physical time-domain model of LM358 internal drive node Vdrv(t) (TI SLOA277B Figs 3-1, 3-4, 4-4; GBW=0.7 MHz)
+    const VCC = 5.0, V_2BE = 1.35, V_BE = 0.65, V_DRV_MAX = 4.85, V_DRV_MIN = 0.0;
+    const V_CM_MAX = 3.50, V_REV_TH = -0.30, SR = 0.3, GBW = 0.7, I_SINK = 40e-6;
+    const R_AC = 10e3, R_PD = 1.8e3, R_PU = 16e3, V_MID = 1.90, F_KHZ = 10.0;
+
+    const MODES = {
+        ac:  { label: '10 kΩ AC load',    bias: V_MID, vFree: V_MID - I_SINK * R_AC, color: K.hot },
+        pd:  { label: 'With 1.8 kΩ to GND', bias: V_MID, vFree: Math.max(0, V_MID * (R_PD / (R_AC + R_PD)) - I_SINK * (R_AC * R_PD / (R_AC + R_PD))), color: K.ok },
+        pu:  { label: '16 kΩ pull-up',     bias: V_MID, vFree: VCC - I_SINK * R_PU, color: K.warn },
+        rev: { label: 'Input < -0.3 V',    bias: 0.80,  vFree: 0.0, color: K.violet }
+    };
+
+    let mode = 'ac', ampV = 1.4;
+    const btns = { ac: get('op18-ac'), pd: get('op18-pd'), pu: get('op18-pu'), rev: get('op18-rev') };
+    const ampIn = get('op18-amp'), ampOut = get('op18-amp-val');
+    const select = (b, on) => { b.setAttribute('aria-pressed', String(on)); b.style.borderColor = on ? K.wire : ''; b.style.background = on ? '#143247' : ''; };
+
+    function simulate(mKey, amp) {
+        const cfg = MODES[mKey], dt = 0.05, vFree = cfg.vFree;
+        const voutOf = vd => (vd - V_2BE > vFree) ? (vd - V_2BE) : ((vd + V_BE < vFree) ? (vd + V_BE) : vFree);
+        let vd = Math.min(V_DRV_MAX, Math.max(V_DRV_MIN, cfg.bias + V_2BE));
+        const warm = 2000, rec = 4000; // 100 us warmup + 200 us (2 cycles at 10 kHz), 2*pi*0.7*0.05 = 0.22 < 1
+        let vMax = -9, vMin = 9, deadUs = 0, revHit = false;
+        const inPts = [], outPts = [];
+        for (let i = 0; i <= warm + rec; i++) {
+            const t = (i - warm) * dt;
+            const vin = cfg.bias + amp * Math.sin(2 * Math.PI * (F_KHZ * 1e-3) * t);
+            const vo = voutOf(vd);
+            let slope;
+            if (mKey === 'rev' && vin < V_REV_TH) {
+                slope = SR;
+                if (i >= warm) revHit = true;
+            } else {
+                const target = Math.min(V_CM_MAX, Math.max(0, vin));
+                slope = Math.max(-SR, Math.min(SR, 2 * Math.PI * GBW * (target - vo)));
+            }
+            if (i >= warm) {
+                if (vo > vMax) vMax = vo;
+                if (vo < vMin) vMin = vo;
+                if (Math.abs(vo - vFree) < 1e-6 && Math.abs(vin - vFree) > 0.02 && mKey !== 'rev') deadUs += dt;
+                if ((i - warm) % 20 === 0) {
+                    inPts.push([t, Math.max(-1.5, Math.min(5, vin))]);
+                    outPts.push([t, Math.max(-1.5, Math.min(5, vo))]);
+                }
+            }
+            vd = Math.max(V_DRV_MIN, Math.min(V_DRV_MAX, vd + slope * dt));
+        }
+        return { cfg, vMin, vMax, inMin: cfg.bias - amp, inMax: cfg.bias + amp, deadPerCross: deadUs / 4, revHit, inPts, outPts };
+    }
+
+    function draw() {
+        const res = simulate(mode, ampV);
+        const parts = [];
+        const x0 = 42, x1 = 304, y1 = 36, y0 = 196;
+        const X = t => x0 + t / 200 * (x1 - x0);
+        const Y = v => y0 - (v + 1.5) / 6.5 * (y0 - y1);
+
+        parts.push(A.text(x0, 14, 'Buffer output Vout (V) vs ideal input', { size: 12.6, anchor: 'start', color: K.soft }));
+        for (const v of [-1, 0, 1, 2, 3, 4, 5]) {
+            parts.push(
+                A.line(x0, Y(v), x1, Y(v), { color: v === 0 ? K.steel : K.faint, width: v === 0 ? 1.1 : 0.9 }),
+                A.text(x0 - 6, Y(v) + 4, String(v), { size: 12.6, anchor: 'end', color: K.soft })
+            );
+        }
+        // Subtle dotted reference lines with color-matched right-margin labels: 3.5 V ceiling always, plus mode-specific threshold
+        parts.push(
+            A.line(x0, Y(3.5), x1, Y(3.5), { color: K.warn, width: 1.0, dash: '2 4', mark: 'voh-line' }),
+            A.text(x1 + 5, Y(3.5) + 4, '3.5 V', { size: 12.6, anchor: 'start', color: K.warn })
+        );
+        if (mode === 'ac' || mode === 'pu') {
+            parts.push(
+                A.line(x0, Y(0.65), x1, Y(0.65), { color: K.soft, width: 1.0, dash: '2 4', mark: 'knee-line' }),
+                A.text(x1 + 5, Y(0.65) + 4, '0.65 V', { size: 12.6, anchor: 'start', color: K.soft })
+            );
+        }
+        if (mode === 'ac') {
+            parts.push(
+                A.line(x0, Y(1.5), x1, Y(1.5), { color: K.hot, width: 1.0, dash: '2 4', mark: 'shelf-line' }),
+                A.text(x1 + 5, Y(1.5) + 4, '1.5 V', { size: 12.6, anchor: 'start', color: K.hot })
+            );
+        } else if (mode === 'rev') {
+            parts.push(
+                A.line(x0, Y(-0.3), x1, Y(-0.3), { color: K.violet, width: 1.0, dash: '2 4', mark: 'rev-line' }),
+                A.text(x1 + 5, Y(-0.3) + 4, '-0.3 V', { size: 12.6, anchor: 'start', color: K.violet })
+            );
+        }
+
+        parts.push(
+            A.line(x0, y0, x1, y0, { color: K.steel, width: 1.2 }),
+            A.line(x0, y1, x0, y0, { color: K.steel, width: 1.2 })
+        );
+        for (const [t, anc] of [[0, 'start'], [100, 'middle'], [200, 'end']]) {
+            parts.push(A.text(X(t), y0 + 16, t + ' µs', { size: 12.6, anchor: anc, color: K.soft }));
+        }
+
+        const toPts = arr => arr.map(([t, v]) => [X(t), Y(v)]);
+        parts.push(
+            A.poly(toPts(res.inPts), { color: K.soft, width: 1.5, dash: '4 3', mark: 'ideal-in' }),
+            A.poly(toPts(res.outPts), { color: res.cfg.color, width: 2.2, mark: 'actual-out' })
+        );
+
+        const hiClip = res.inMax > 3.501;
+        const loKnee = res.inMin < 0.65;
+        const loDrop = res.inMin < res.cfg.vFree - 0.001;
+        let tag;
+        if (mode === 'ac') {
+            tag = `${res.deadPerCross.toFixed(1)} µs shelf at 1.50 V`;
+        } else if (mode === 'pd') {
+            if (hiClip && loDrop) tag = 'Clips 3.50 V · stalls 0.23 V';
+            else if (hiClip) tag = 'No shelf · clips at 3.50 V';
+            else if (loDrop) tag = 'Stalls at 0.23 V';
+            else tag = 'Clean Class-A output';
+        } else if (mode === 'pu') {
+            if (loKnee && hiClip) tag = 'Floors 0.65 V · clips 3.50 V';
+            else if (loKnee) tag = 'Floors at 0.65 V (PNP)';
+            else if (hiClip) tag = 'Clips at 3.50 V';
+            else tag = 'Sinks via PNP cleanly';
+        } else {
+            if (res.revHit) tag = `Phase reversal to ${res.vMax.toFixed(2)} V`;
+            else if (res.inMin < 0) tag = 'Clamps at 0 V (no reversal)';
+            else tag = 'Above -0.30 V (no reversal)';
+        }
+
+        // Status tag sits cleanly in the header band above the 5 V axis (y = 30), and legend sits below time axis (y = 232)
+        parts.push(
+            A.text(x1, 30, tag, { size: 12.6, anchor: 'end', bold: true, color: res.cfg.color, mark: 'status-tag' }),
+            A.line(x0, 229, x0 + 16, 229, { color: res.cfg.color, width: 2.2 }),
+            A.text(x0 + 21, 233, 'LM358 Vout', { size: 12.6, anchor: 'start', color: K.text }),
+            A.line(174, 229, 190, 229, { color: K.soft, width: 1.5, dash: '4 3' }),
+            A.text(195, 233, 'Ideal input Vin', { size: 12.6, anchor: 'start', color: K.soft })
+        );
+
+        const desc = `${res.cfg.label} at ${ampV.toFixed(1)} V peak amplitude. Output spans ${res.vMin.toFixed(2)} V to ${res.vMax.toFixed(2)} V on a fixed -1.5 V to 5 V scale.`;
+        get('op18-view').innerHTML = A.svg(362, 240, desc, parts);
+        ampOut.textContent = ampV.toFixed(1) + ' V';
+
+        let msg;
+        if (mode === 'ac') {
+            const notes = [];
+            if (loKnee) notes.push('floors at 0.65 V');
+            if (hiClip) notes.push('clips at 3.50 V');
+            const tail = notes.length ? ', ' + notes.join(' and ') : '';
+            msg = `10 kΩ AC load at ${ampV.toFixed(1)} V peak, ${res.inMin.toFixed(2)} V to ${res.inMax.toFixed(2)} V in: output stalls at 1.50 V for ${res.deadPerCross.toFixed(1)} µs per crossing${tail} (${res.vMin.toFixed(2)} V to ${res.vMax.toFixed(2)} V out).`;
+        } else if (mode === 'pd') {
+            let note;
+            if (hiClip && loDrop) note = 'clips at the 3.50 V ceiling and stalls at 0.23 V when the bottom drops out of Class A';
+            else if (hiClip) note = 'still clips at the 3.50 V Darlington ceiling';
+            else if (loDrop) note = 'stalls at 0.23 V once the pull-down can no longer overcome the AC load';
+            else note = 'stays in Class A with zero crossover shelf';
+            msg = `With 1.8 kΩ to GND at ${ampV.toFixed(1)} V peak, ${res.inMin.toFixed(2)} V to ${res.inMax.toFixed(2)} V in: output ${note} (${res.vMin.toFixed(2)} V to ${res.vMax.toFixed(2)} V out).`;
+        } else if (mode === 'pu') {
+            let note;
+            if (loKnee && hiClip) note = 'stalls at the 0.65 V PNP knee and clips at the 3.50 V ceiling';
+            else if (loKnee) note = 'stalls at the 0.65 V PNP knee because sink current exceeds 40 µA';
+            else if (hiClip) note = 'clips at the 3.50 V ceiling';
+            else note = 'tracks cleanly while sinking through the PNP follower';
+            msg = `16 kΩ pull-up at ${ampV.toFixed(1)} V peak, ${res.inMin.toFixed(2)} V to ${res.inMax.toFixed(2)} V in: output ${note} (${res.vMin.toFixed(2)} V to ${res.vMax.toFixed(2)} V out).`;
+        } else {
+            let note;
+            if (res.revHit) note = `dips below -0.30 V and triggers phase reversal up to ${res.vMax.toFixed(2)} V`;
+            else if (res.inMin < 0) note = 'stays above -0.30 V, so output clamps at 0 V without inverting';
+            else note = 'stays above the -0.30 V reversal threshold with no inversion';
+            msg = `Negative-dip test centered at 0.80 V, ${ampV.toFixed(1)} V peak, ${res.inMin.toFixed(2)} V to ${res.inMax.toFixed(2)} V in: input ${note} (${res.vMin.toFixed(2)} V to ${res.vMax.toFixed(2)} V out).`;
+        }
+        get('op18-result').textContent = msg;
+        for (const [k, b] of Object.entries(btns)) select(b, mode === k);
+    }
+
+    get('op18-result').style.minHeight = '4.4em';
+    for (const k of Object.keys(btns)) btns[k].addEventListener('click', () => { mode = k; draw(); });
+    ampIn.addEventListener('input', () => { ampV = Number(ampIn.value); draw(); });
+    get('op18-reset').addEventListener('click', () => { mode = 'ac'; ampV = 1.4; ampIn.value = '1.4'; draw(); });
+    draw();
+
+    new ExerciseWidget('study-1-18-p1', {
+        id: 'study-1-18-p1',
+        question: 'A single-supply op amp with a Class-B Darlington and PNP output stage has a 2.1 V dead band (3 V<sub>BE</sub>) and a 0.35 V/µs slew rate. How long does each fast-signal crossover flat shelf last, in microseconds?',
+        expected: 6.0, tolerance: 0.02, unit: 'µs',
+        hint: 'Find how long the internal drive node takes to slew across the 2.1 V dead band.',
+        solution: 'T<sub>delay</sub> = 2.1 V ÷ 0.35 V/µs = 6.0 µs.'
+    });
+    new ExerciseWidget('study-1-18-p2', {
+        id: 'study-1-18-p2',
+        question: 'A 5 V LM358 buffer swings from 0.90 V to 2.90 V into an AC load that pushes 150 µA into OUT at the bottom peak. To keep 150 µA of net sourcing margin across the cycle, what is the largest pull-down resistor to ground, in kilohms?',
+        expected: 3.0, tolerance: 0.02, unit: 'kΩ',
+        hint: 'Size the resistor at the lowest output voltage so it carries both the load return current and the sourcing margin.',
+        solution: 'Total pull-down current at 0.90 V is 150 µA + 150 µA = 300 µA, so R<sub>PD</sub> = 0.90 V ÷ 300 µA = 3.0 kΩ.'
+    });
+
+    new FaultFindWidget("study-1-18-f1", {
+        id: 'm01l18-lm358-crossover',
+        title: 'Flat steps on a 12 V LM358 buffer that passed simulation',
+        symptom: 'A 12 V LM358 unity-gain buffer drives a 10 kΩ AC-coupled load with a 20 kHz, 3.0 Vpp sine centered at 4.0 V. Pre-2018 simulation looks clean, but the bench scope shows flat shelves near 3.60 V on every edge.',
+        figure: ComponentModels.diagram({
+                width: 336, height: 162,
+                title: '12 V LM358 unity-gain buffer driving a 10 µF coupling capacitor Cc and 10 kΩ load RL to ground',
+                parts: [
+                    { key: 'opamp', x: 115, y: 76, label: 'U1', value: 'LM358', labelPos: 'bottom' },
+                    { key: 'capacitor', x: 208, y: 76, label: 'Cc', value: '10 µF' },
+                    { key: 'resistor', x: 266, y: 112, rotate: 90, label: 'RL', value: '10 kΩ', labelPos: 'right' },
+                    { key: 'ground', x: 266, y: 147 }
+                ],
+                wires: [
+                    [[40, 86], [80, 86]],
+                    [[150, 76], [183, 76]],
+                    [[165, 76], [165, 36], [80, 36], [80, 66]],
+                    [[233, 76], [266, 76], [266, 87]]
+                ],
+                dots: [[165, 76]],
+                opens: [[40, 86]],
+                texts: [
+                    { x: 32, y: 90, text: 'Vin', size: 12.6, anchor: 'end' },
+                    { x: 165, y: 98, text: 'OUT', size: 12.6, color: '#34d399' },
+                    { x: 115, y: 148, text: '12 V, 0 V', size: 12.6, color: '#9fb0c0' }
+                ]
+            }),
+        notes: 'after',
+        probes: [
+            { id: 'shelf', label: 'Measure flat-shelf duration at 3.60 V', reading: '6.7 µs',
+              note: 'A 2.0 V Class-B dead band at 0.3 V/µs creates a 6.7 µs shelf 40 µA × 10 kΩ = 0.40 V below 4.0 V, at 3.60 V.' },
+            { id: 'vcc', label: 'Measure supply voltage VCC at U1', reading: '12.0 V',
+              note: 'On 12.0 V, guaranteed V<sub>OH</sub> reaches 10.5 V, leaving 5.0 V of headroom above the 5.50 V peak.' },
+            { id: 'vinmin', label: 'Measure lowest input voltage at Vin', reading: '2.50 V',
+              note: 'The 2.50 V bottom stays far above the -0.30 V phase-reversal rating.' }
+        ],
+        causes: [
+            { id: 'classb', text: 'LM358 Class-B crossover dead band with no pull-down resistor.', correct: true,
+              why: 'Bidirectional current in the 10 kΩ AC load forces V<sub>drv</sub> to slew 2.0 V at 0.3 V/µs (6.7 µs) on each crossing, with VCC healthy at 12.0 V.' },
+            { id: 'vohclip', text: 'Supply rail drooped to 6.0 V, clipping the top at V<sub>OH</sub>.',
+              why: 'A 6.0 V supply still gives a 6.7 µs shelf on an LM358, yet measuring VCC shows 12.0 V instead of 6.0 V.' },
+            { id: 'slewlim', text: 'Slew rate degraded to 0.10 V/µs on a Class-AB output.',
+              why: 'Pure slew-rate limiting turns a sine into ramps with 0.0 µs flat shelves, whereas this scope shows 6.7 µs shelves.' },
+            { id: 'phaserev', text: 'Input DC bias drifted down to 0.80 V, triggering negative phase reversal.',
+              why: 'A 0.80 V center dips Vin to -0.70 V and causes upward inversion spikes with 0.0 µs crossover shelves, not 6.7 µs shelves at 2.50 V minimum.' }
+        ],
+        order: [
+            { probe: 'shelf', why: 'Measuring 6.7 µs shelves rules out slew limiting and phase reversal (both 0.0 µs).' },
+            { probe: 'vcc', why: 'Measuring 12.0 V rules out a drooped 6.0 V rail clipping V<sub>OH</sub>, leaving Class-B crossover alone.' }
+        ],
+        lesson: 'Add a pull-down resistor to ground so the LM358 sources current across the cycle, or choose a Class-AB op amp.'
+    });
+})();
+</script>

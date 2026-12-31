@@ -5,7 +5,7 @@
 // Output of the plain LM358, section 5.7: at a supply of 5 V it reaches up to 1.5 V below the plus supply.
 // LM741: Texas Instruments SNOSC25D (October 2015), section 6.5: 1 mV, 80 nA and 20 nA typical, and 5 mV at most, at 25 °C.
 // LM741C, section 6.7: 2 mV typical and 6 mV at most. The order list of 10-Nov-2025 at its end names only LM741C parts.
-const assert = require('node:assert/strict'), { solve } = require('../lesson-numbers');
+const assert = require('node:assert/strict'), { solve } = require('../lesson-numbers'), { pinsOf } = require('../check-diagram-nets');
 const TYPICAL = 10e-9, MOST = 35e-9, HOT = 50e-9, SOURCE = 47e3;
 const E24 = [1, 1.1, 1.2, 1.3, 1.5, 1.6, 1.8, 2, 2.2, 2.4, 2.7, 3, 3.3, 3.6, 3.9, 4.3, 4.7, 5.1, 5.6, 6.2, 6.8, 7.5, 8.2, 9.1];
 const num = (x, n) => String(+x.toPrecision(n)), ohms = r => r < 1e6 ? num(r / 1e3, 4) + ' kΩ' : num(r / 1e6, 4) + ' MΩ';
@@ -46,6 +46,25 @@ const bandwidth = gain => { const at = f => 1 / Math.hypot(1 / gain, f / 700); l
 // The largest step of a 20 kHz sine in 1 ns, in V/µs.
 const steepest = peak => { let most = 0; for (let k = -100; k < 100; k++) { const w = 2 * Math.PI * 20e3 * 1e-9, step = peak * (Math.sin(w * (k + 1)) - Math.sin(w * k)); most = Math.max(most, step * 1e3); } return most; };
 const once = f => { const seen = new Map(); return (v, circuit) => { const k = JSON.stringify(v) + circuit.values; if (!seen.has(k)) seen.set(k, f(v, circuit)); return seen.get(k); }; };
+
+// Lesson 1-18: LM358 12 V 20 kHz 3.0 Vpp unity-gain buffer ODE (TI SLOA277B: GBW = 0.7 MHz, SR = 0.3 V/µs, 3 VBE = 2.0 V, Isink = 40 µA).
+const lm358Fault = (spec, s) => {
+    const op = spec.parts.find(p => p.key === 'opamp'), pins = pinsOf(op), neg = pins.find(p => p.name === 'in_neg'), out = pins.find(p => p.name === 'out');
+    const negFb = spec.wires.some(w => w.some(([x, y]) => x === neg.x && y === neg.y) && w.some(([x, y]) => x === 165 && y === out.y));
+    const vcc = s.vcc || 12.0, voh = vcc - 1.5, sr = s.sr || 0.3, gbw = 0.7, classAB = Boolean(s.classAB);
+    if (!negFb) return { shelf: 0, vcc, vinmin: (s.vMid !== undefined ? s.vMid : 4.0) - 1.5 };
+    const v2be = classAB ? 0.0 : 1.35, vbe = classAB ? 0.0 : 0.65, vMid = s.vMid !== undefined ? s.vMid : 4.0, amp = 1.5;
+    const vFree = vMid - 40e-6 * 10e3, dt = 0.02, warm = 2500, rec = 5000;
+    const voutOf = vd => classAB ? vd : ((vd - v2be > vFree) ? (vd - v2be) : ((vd + vbe < vFree) ? (vd + vbe) : vFree));
+    let vd = vMid + v2be, deadUs = 0;
+    for (let i = 0; i <= warm + rec; i++) {
+        const t = (i - warm) * dt, vin = vMid + amp * Math.sin(2 * Math.PI * 0.02 * t), vo = voutOf(vd);
+        const slope = vin < -0.30 ? sr : Math.max(-sr, Math.min(sr, 2 * Math.PI * gbw * (Math.min(voh, Math.max(0, vin)) - vo)));
+        if (i >= warm && !classAB && Math.abs(vo - vFree) < 1e-6 && Math.abs(vin - vFree) > 0.02) deadUs += dt;
+        vd = Math.max(0, Math.min(voh + v2be, vd + slope * dt));
+    }
+    return { shelf: deadUs / 4, vcc, vinmin: vMid - amp };
+};
 
 module.exports = [{
     lesson: '1-1', id: 'm01l01-pulldown', unit: 'MΩ', picture: ['47 kilohms', '47 kΩ'], labels: ['sensor', '47 kΩ', 'pull-down = ?'],
@@ -223,5 +242,34 @@ module.exports = [{
         `10 kΩ ∥ 200 kΩ = ${num(200 / 21, 3)} kΩ`, `Through Rf, 80 nA causes 80 nA × 200 kΩ = ${alone(circuit, { bias: 80e-9 })} mV at the output. Through Rcomp it causes 80 nA × 9.1 kΩ = ${num(0.08 * 9.1, 3)} mV at the + input. The noise gain turns that into 21 × 0.728 mV = ${num(16 - alone(circuit, { bias: 80e-9 }, 9.1), 5)} mV at the output, in the other direction. ${alone(circuit, { bias: 80e-9 }, 9.1)} mV is left.`,
         `One input takes 10 nA more than the average, and the other takes 10 nA less. Through Rf that adds 10 nA × 200 kΩ = ${alone(circuit, { difference: 20e-9 })} mV, and through Rcomp 21 × 10 nA × 9.1 kΩ = ${num(alone(circuit, { difference: 20e-9 }, 9.1) - 2, 3)} mV. The formula from the lesson gives nearly the same: 20 nA × 200 kΩ = 4 mV. All three errors add up to ${own({ R1: 10, Rcomp: 9.1 })[1]}.`,
         'R1 = 10 kΩ and Rcomp = 9.1 kΩ. R1 can also be 12 kΩ, and Rcomp can also be 11 kΩ, in any combination.', `Of these ${own({ R1: 10, Rcomp: 9.1 })[1]}, ${alone(circuit, { offset: 1e-3 })} mV comes from the offset voltage. Neither resistor changes that part.`, `allows this grade up to 5 mV at 25 °C, and 5 mV × 21 = ${num(largest(circuit, { R1: 10, Rcomp: 200 / 21 }, { offset: 5e-3, bias: 0, difference: 0 }), 3)} mV.`, `In November 2025 the data sheet listed only one grade for ordering, the LM741C. It typically has 2 mV. That alone gives 2 mV × 21 = ${alone(circuit, { offset: 2e-3 })} mV. To stay below 30 mV on every board without adjusting it, choose an op-amp with a maximum offset voltage well below 30 mV ÷ 21 = ${num(30 / 21, 3)} mV.`
+    ]
+},
+{
+    lesson: '1-18', id: 'm01l18-lm358-crossover',
+    parts: ['U1 LM358', 'Cc 10 µF', 'RL 10 kΩ'],
+    picture: ['12 V', '10 µF', '10 kΩ', '12 V', '0 V'],
+    fault: {}, right: 'classb',
+    wrong: { vohclip: { vcc: 6.0 }, slewlim: { classAB: true, sr: 0.10 }, phaserev: { classAB: true, vMid: 0.80 } },
+    worded: {
+        classb: 'LM358 Class-B crossover dead band with no pull-down resistor.',
+        vohclip: 'Supply rail drooped to 6.0 V, clipping the top at VOH.',
+        slewlim: 'Slew rate degraded to 0.10 V/µs on a Class-AB output.',
+        phaserev: 'Input DC bias drifted down to 0.80 V, triggering negative phase reversal.'
+    },
+    probes: (spec, s) => lm358Fault(spec, s),
+    print: (id, x) => id === 'shelf' ? x.toFixed(1) + ' µs' : id === 'vcc' ? x.toFixed(1) + ' V' : x.toFixed(2) + ' V',
+    says: ({ faulty: f, others: { vohclip: [a], slewlim: [b], phaserev: [c] }, print }) => [
+        'Flat steps on a 12 V LM358 buffer that passed simulation',
+        'A 12 V LM358 unity-gain buffer drives a 10 kΩ AC-coupled load with a 20 kHz, 3.0 Vpp sine centered at 4.0 V. Pre-2018 simulation looks clean, but the bench scope shows flat shelves near 3.60 V on every edge.',
+        'Measure flat-shelf duration at 3.60 V',
+        `A 2.0 V Class-B dead band at 0.3 V/µs creates a ${print('shelf', f.shelf)} shelf 40 µA × 10 kΩ = 0.40 V below 4.0 V, at 3.60 V.`,
+        `On ${print('vcc', f.vcc)}, guaranteed VOH reaches 10.5 V, leaving 5.0 V of headroom above the 5.50 V peak.`,
+        `The ${print('vinmin', f.vinmin)} bottom stays far above the -0.30 V phase-reversal rating.`,
+        `Bidirectional current in the 10 kΩ AC load forces Vdrv to slew 2.0 V at 0.3 V/µs (${print('shelf', f.shelf)}) on each crossing, with VCC healthy at ${print('vcc', f.vcc)}.`,
+        `A ${print('vcc', a.vcc)} supply still gives a ${print('shelf', a.shelf)} shelf on an LM358, yet measuring VCC shows ${print('vcc', f.vcc)} instead of ${print('vcc', a.vcc)}.`,
+        `Pure slew-rate limiting turns a sine into ramps with ${print('shelf', b.shelf)} flat shelves, whereas this scope shows ${print('shelf', f.shelf)} shelves.`,
+        `A 0.80 V center dips Vin to ${print('vinmin', c.vinmin)} and causes upward inversion spikes with ${print('shelf', c.shelf)} crossover shelves, not ${print('shelf', f.shelf)} shelves at ${print('vinmin', f.vinmin)} minimum.`,
+        `Measuring ${print('shelf', f.shelf)} shelves rules out slew limiting and phase reversal (both ${print('shelf', b.shelf)}).`,
+        `Measuring ${print('vcc', f.vcc)} rules out a drooped ${print('vcc', a.vcc)} rail clipping VOH, leaving Class-B crossover alone.`
     ]
 }];

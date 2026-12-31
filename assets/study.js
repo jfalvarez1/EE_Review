@@ -3035,7 +3035,7 @@ function searchView(){
 }
 // The description of a topic without the sentence that points to another topic.
 // Words that readers type and the course does not use. Add a word to the entry that it should find.
-const otherWords={"field-20":"music sound stereo hifi guitar synthesizer synth pedal effects turntable vinyl","pick-8.8":"synthesizer synth VCO VCF","pick-16.10":"synthesizer synth","pick-2.11":"synthesizer synth","pick-16.17":"stompbox overdrive fuzz effects","pick-39.1":"synthesizer synth VCO","pick-39.2":"synthesizer synth VCF","pick-39.3":"synthesizer synth envelope ADSR VCA","pick-39.4":"synthesizer synth LFO"};
+const otherWords={"field-20":"music sound stereo hifi guitar synthesizer synth pedal effects turntable vinyl","pick-1.18":"LM358 LM324 LM2904 single supply crossover distortion phase reversal pull-down Darlington","pick-8.8":"synthesizer synth VCO VCF","pick-16.10":"synthesizer synth","pick-2.11":"synthesizer synth","pick-16.17":"stompbox overdrive fuzz effects","pick-29.15":"buck converter switch node SW via vias hot loop ringing EMI","pick-39.1":"synthesizer synth VCO","pick-39.2":"synthesizer synth VCF","pick-39.3":"synthesizer synth envelope ADSR VCA","pick-39.4":"synthesizer synth LFO"};
 // The number of letters to change, add or remove to get from one word to the other.
 const apart=(a,b)=>{let row=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let left=row[0];row[0]=i;for(let j=1;j<=b.length;j++){const up=row[j];row[j]=Math.min(up+1,row[j-1]+1,left+(a[i-1]!==b[j-1]));left=up}}return row[b.length]};
 let lastFind="";
