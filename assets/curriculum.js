@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 39 Modules, 593 Lessons, in teaching order, except module 33, which comes first.
+ * 39 Modules, 595 Lessons, in teaching order, except module 33, which comes first.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -3748,7 +3748,7 @@ const CURRICULUM = {
         {
             id: 39,
             title: 'Music Electronics',
-            description: 'The circuits of a synthesizer and of an echo pedal, one at a time. Play the instrument in each lesson, change a part and hear what it does.',
+            description: 'The circuits of a synthesizer and of guitar pedals, one at a time. Play the instrument in each lesson, change a part and hear what it does.',
             lessons: [
                 {
                     id: 1,
@@ -3785,6 +3785,18 @@ const CURRICULUM = {
                     title: 'How can a chain of capacitors make an echo?',
                     description: 'Thousands of small capacitors hand a sound on, and it comes out late. See why every second one is empty, choose the clock and the chips, set the echoes, and use the same kind of chain for a chorus.',
                     topics: ['Bucket-brigade delay', 'Echo and feedback', 'Clock and bandwidth', 'Chorus']
+                },
+                {
+                    id: 7,
+                    title: 'How does a pedal make a guitar say wah?',
+                    description: 'A foot potentiometer drives an inverted copy of the coil voltage back through a 10 nF capacitor so it acts up to 30 times larger, sweeping one resonant peak from 410 Hz to 2.25 kHz.',
+                    topics: ['Wah pedal', 'Miller capacitance', 'Parallel RLC Q and bandwidth', 'Pot taper and coil loss']
+                },
+                {
+                    id: 8,
+                    title: 'Where do the moving gaps of a phaser come from?',
+                    description: 'Four all-pass stages leave every frequency at full height while shifting its phase. Mixing the shifted wave back with the dry guitar cancels odd half-turns into moving notches steered by JFETs.',
+                    topics: ['All-pass phase shifter', 'Notch cancellation', 'JFET as voltage-controlled resistor', '2, 4 and 6 stages']
                 }
             ]
         },

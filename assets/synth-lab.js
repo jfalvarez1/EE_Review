@@ -407,14 +407,15 @@
         return y;
     }
     const size = (x, from, to) => { let s = 0; for (let i = from; i < to; i++) s += x[i] * x[i]; return Math.sqrt(s / (to - from)); };
+    const moment = (x, from, rate) => { const y = loudness(x, rate), n = Math.round(0.4 * rate); let most = 0; for (let i = from; i + n <= y.length; i += n >> 3) most = Math.max(most, size(y, i, i + n)); return most; };
     /* Plays one round of the phrase through the board without a loudspeaker. match is the factor that makes the pedals as loud as the plain guitar.
-       The narrow band of the wah needs higher peaks for the same loudness, up to 0.63 in front of the last curve, which bends from KNEE on. So the factor gives way until the highest sample fits with a hair of room, but by 1 dB at most. guard() divides by 4. */
+       The narrow band of the wah needs higher peaks for the same loudness, up to 0.63 in front of the last curve, which bends from KNEE on, and a clean phaser can push one chord above the loudest 0.4 s of the plain guitar. So the factor gives way until both the highest sample and the loudest 0.4 s fit, by 1 dB at most. guard() divides by 4. */
     const SURVEY = 1.2;
     async function survey(now) {
         const set = { ...now }; await rounds();
         const p = phrase(), count = p.guitar.length, extra = Math.round(SURVEY * p.rate), Device = root.OfflineAudioContext || root.webkitOfflineAudioContext, ctx = new Device(2, count + extra, p.rate), b = board(ctx, set, p), m = ctx.createChannelMerger(2);
         b.before.connect(m, 0, 0); b.after.connect(m, 0, 1); m.connect(ctx.destination); b.begin(0);
-        return ctx.startRendering().then(out => { const before = out.getChannelData(0), after = out.getChannelData(1), of = x => size(loudness(x, p.rate), extra, count + extra), match = clamp(of(before) / Math.max(1e-6, of(after)), 0.05, 8), room = clamp(3.99 * KNEE / (match * after.reduce((most, v) => Math.max(most, Math.abs(v)), 1e-6)), 0.892, 1); return { before, after, match: match * room, rate: p.rate }; });
+        return ctx.startRendering().then(out => { const before = out.getChannelData(0), after = out.getChannelData(1), of = x => size(loudness(x, p.rate), extra, count + extra), match = clamp(of(before) / Math.max(1e-6, of(after)), 0.05, 8), room = clamp(Math.min(3.99 * KNEE / (match * after.reduce((most, v) => Math.max(most, Math.abs(v)), 1e-6)), moment(before, extra, p.rate) / Math.max(1e-6, match * moment(after, extra, p.rate))), 0.892, 1); return { before, after, match: match * room, rate: p.rate }; });
     }
     /* The wave of a held note at its loudest moment, from its harmonics. It needs no sound system. */
     function still(set, count, rate) {

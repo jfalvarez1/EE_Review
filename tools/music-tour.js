@@ -42,7 +42,15 @@ const CHECKS = {
         for (const [kind, at, text] of found) { const p = read(kind, at, text, list), got = await page.evaluate(p.measure, p.set); p.check(got, m => assert.fail(`M7: ${kind} "${text.trim()}" (${at}): ${m}`)); out.push(`${kind} ${text.trim()}`); } return out.join(', ');
     },
     async M8({ page, list }) {
-        const out = []; for (const { kind, blocks, host } of list) for (const { name, set } of await page.evaluate(([h, k, b]) => { const E = SynthLab.engine, names = [...document.querySelectorAll(`#${h} [data-preset]`)].map(e => e.textContent), all = k === 'synth' ? E.SYNTH : E.PEDAL; return E.sounds(k, Object.fromEntries(b.map(g => [g, all[g]]))).filter(s => names.includes(s.name)); }, [host, kind, blocks])) { const [kept, words] = await PROMISE[name]((f, x) => page.evaluate(f, x), set); assert(kept, `M8: ${name} on ${host}: ${words}`); out.push(name); } return out.join(', ') || 'no ready sound is offered';
+        const out = []; for (const { kind, blocks, host } of list) {
+            const { offered, missing } = await page.evaluate(([h, k, b]) => {
+                const E = SynthLab.engine, names = [...document.querySelectorAll(`#${h} [data-preset]`)].map(e => e.textContent), all = k === 'synth' ? E.SYNTH : E.PEDAL;
+                const missing = E.READY[k].filter(s => names.includes(s.name)).flatMap(({ name, set }) => Object.entries(all).filter(([g, { knobs, pick }]) => !b.includes(g) && Object.keys(set).some(key => key === g || key in knobs || (pick && pick.of === key))).map(([g]) => `${name} needs ${g}`));
+                return { offered: E.sounds(k, Object.fromEntries(b.map(g => [g, all[g]]))).filter(s => names.includes(s.name)), missing };
+            }, [host, kind, blocks]);
+            assert.equal(missing.length, 0, `M8: ${host}: ${missing.join(', ')}`);
+            for (const { name, set } of offered) { const [kept, words] = await PROMISE[name]((f, x) => page.evaluate(f, x), set); assert(kept, `M8: ${name} on ${host}: ${words}`); out.push(name); }
+        } return out.join(', ') || 'no ready sound is offered';
     },
     async M9({ page, hosts, play, stop, quiet, playing }) {
         for (const a of hosts) for (const b of hosts) if (a !== b) { await play(a); await play(b); assert.deepEqual(await playing(), [b], `M9: ${a} goes on under ${b}`); await stop(b); await quiet('M9: after Stop'); }
@@ -114,7 +122,7 @@ const PLANTS = [
     ['M7', 'a printed number that is off by a fifth', 'lesson', html => html.replace(/(data-promise="[^"]*"[^>]*>)([\d.,]+)/, (_, a, n) => a + Number((n.replace(',', '') * 1.2).toPrecision(4)))],
     ['M7', 'a lesson without a promise', 'lesson', html => html.replace(/ data-promise="[^"]*"/g, '')],
     ['M7', 'a setting that does not exist', 'lesson', html => html.replace(/data-at="/, 'data-at="cutof:3,')],
-    ['M7', 'a sound that no longer follows the parts', ENGINE, text => text.replace("440 * Math.pow(2, (48 + key - 69) / 12)", '444 * Math.pow(2, (48 + key - 69) / 12)').replace('w * cutoff / MIDDLE', '1.05 * w * cutoff / MIDDLE').replace('aim(slow.frequency, rate)', 'aim(slow.frequency, 1.1 * rate)').replace('const time = s.time / 1000', 'const time = s.time / 990').replace('set.release / 3', 'set.release / 2').replace('set.attack / Math.log(3)', 'set.attack / 1')],
+    ['M7', 'a sound that no longer follows the parts', ENGINE, text => text.replace("440 * Math.pow(2, (48 + key - 69) / 12)", '444 * Math.pow(2, (48 + key - 69) / 12)').replace('w * cutoff / MIDDLE', '1.05 * w * cutoff / MIDDLE').replace('aim(slow.frequency, rate)', 'aim(slow.frequency, 1.1 * rate)').replace('const time = s.time / 1000', 'const time = s.time / 990').replace('set.release / 3', 'set.release / 2').replace('set.attack / Math.log(3)', 'set.attack / 1').replace('aim(band.frequency, s.rock ? s.heel * Math.pow(2, span / 2400) : s.toe)', 'aim(band.frequency, 1.15 * (s.rock ? s.heel * Math.pow(2, span / 2400) : s.toe))').replace('pairs.forEach(n => aim(n.frequency, (s.highest + s.lowest) / 2))', 'pairs.forEach(n => aim(n.frequency, 1.15 * (s.highest + s.lowest) / 2))')],
     /* 26.8 of 30 cents at 6 Hz, and 29.97 at 0.5 Hz. */
     ['M7', 'a vibrato that gets shallower at 6 Hz and not at 0.5 Hz', ENGINE, swap("aim(toPitch.gain, CENTS * lfo('pitch'))", "aim(toPitch.gain, CENTS * lfo('pitch') / Math.hypot(1, rate / 12))"), html => html.replace(/(data-promise="depth"[^>]*data-at="[^"]*)"/g, '$1,rate:6"'), 'depth', 'M7: depth'],
     ['M7', 'a slow wave that runs 10% too fast above 20 Hz', ENGINE, swap('aim(slow.frequency, rate);', 'aim(slow.frequency, rate > 20 ? 1.1 * rate : rate);'), null, 'fast', 'M7: rate'],
