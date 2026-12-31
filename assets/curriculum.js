@@ -1,6 +1,6 @@
 /**
  * Curriculum Data - Analog Design Refresher Course
- * 39 Modules, 590 Lessons, in teaching order, except module 33, which comes first.
+ * 39 Modules, 593 Lessons, in teaching order, except module 33, which comes first.
  * Counts are derived at runtime from this array (CURRICULUM.totalModules /
  * CURRICULUM.totalLessons) - keep one entry here per lessons/module-NN/lesson-NN.html
  * file or the lesson will exist on disk but never appear in the sidebar.
@@ -1155,6 +1155,18 @@ const CURRICULUM = {
                     title: 'How much current can a connector carry?',
                     description: 'Find out why 40 contacts carry less than ten times the current of 4, and read the limit in a data sheet',
                     topics: ['Current per contact', 'Supply and return contacts', 'Heating above the air', 'Matings of a connector']
+                },
+                {
+                    id: 17,
+                    title: 'How do you turn a log file into a verdict?',
+                    description: 'Read a production CSV log in Python, handle missing readings and mixed units, and separate valid yield from invalid rows',
+                    topics: ['Python csv module', 'Unit scaling', 'PASS, FAIL and INVALID verdicts', 'Yield and float boundaries']
+                },
+                {
+                    id: 18,
+                    title: 'How does a script talk to a bench meter?',
+                    description: 'Send SCPI commands and line endings, read replies and the error queue, and avoid timeouts and stale errors',
+                    topics: ['SCPI queries', 'Line endings and timeouts', 'SYST:ERR? queue', 'PyVISA automation']
                 }
             ]
         },
@@ -2468,7 +2480,12 @@ const CURRICULUM = {
                     description: 'A repeatable procedure, and designing the board so it can be debugged',
                     topics: ['Decision trees', 'Test point placement', 'Design for debug', 'Common mistakes']
                 },
-                
+                {
+                    id: 15,
+                    title: 'The yield dropped. Is it the boards or the tester?',
+                    description: 'Group a verdict log by lot, fixture and test order in Python to separate board failures from drifting test equipment',
+                    topics: ['Grouping by lot and fixture', 'Trend in test order', 'Fixture drift diagnosis', 'Retest confirmation and containment']
+                }
             ]
         },
         // ========== MODULE 25: Real-World System Design ==========

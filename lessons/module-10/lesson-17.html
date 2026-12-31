@@ -1,0 +1,467 @@
+<div class="lesson-content" data-module="10" data-lesson="17">
+    <div class="card">
+        <h2>How do you turn a log file into a verdict?</h2>
+        <p>The automated tester on the production line writes one row per board into a comma-separated values (CSV) file named <code>boards.csv</code>. At 4 pm, your lead asks how many of today's 120 boards passed the 3.3 V supply rail check and which ones failed. A short Python script pulls both answers straight from the file.</p>
+        <p>Each line of a CSV file separates its columns with commas. The file has five columns: board serial number, supplier lot (one production batch), test fixture, measured rail voltage and unit. The test fixture is the contact jig holding each board, and the pass band is 3.300 V plus or minus 5% (3.135 V to 3.465 V). Its first two lines look like this:</p>
+        <pre class="code-block"><code>serial,lot,fixture,v_rail,unit
+B0001,L1,A,3.282,V</code></pre>
+        <div class="checkpoint" data-kind="predict" data-answer="a">
+            <p class="cp-q">One row in <code>boards.csv</code> has no voltage reading, and another row was logged in millivolts. A script tries to convert each <code>v_rail</code> text entry into a decimal number with Python's <code>float()</code> function. What happens?</p>
+            <ol class="cp-options">
+                <li data-k="a">It stops at the empty field with a conversion error
+                    <div class="cp-why">Board B0017 has an empty string in that column. Calling <code>float("")</code> raises a <code>ValueError</code>, so the script ends before printing any count.</div></li>
+                <li data-k="b">It turns the empty field into zero volts
+                    <div class="cp-why">Some spreadsheets treat blank cells as zero during sums. Python does not guess a number when text is empty.</div></li>
+                <li data-k="c">It skips any row that it cannot convert
+                    <div class="cp-why">Python stops on a conversion error unless your code handles it. Silent skipping would also hide board B0017 from the report.</div></li>
+                <li data-k="d">It reads the unit column and converts millivolts to volts automatically
+                    <div class="cp-why">The CSV reader knows nothing about the unit column. Every field arrives as plain text until your code converts and scales it.</div></li>
+            </ol>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Toggle the two rules and watch the report change</h3>
+        <p>Start with both switches off, then turn them on one at a time. The vertical axis stays fixed from 3.00 V to 3.50 V so you can compare the same boards across every setting.</p>
+        <section class="response-lab lab-beside" data-clear-navigation aria-label="Toggle data cleaning rules on 120 board readings and inspect verdicts and mean">
+            <div class="lab-header"><span>Model log · 120 boards from boards.csv</span><button type="button" id="py17-reset">Reset</button></div>
+            <div id="py17-controls" role="group" aria-label="Cleaning rules" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:6px;margin:8px 0;max-width:560px">
+                <button type="button" class="bp-button" id="py17-skip" aria-pressed="false">Handle empty readings</button>
+                <button type="button" class="bp-button" id="py17-unit" aria-pressed="false">Use the unit column</button>
+            </div>
+            <div class="lab-drawing" id="py17-view"></div>
+            <p class="lab-result" aria-live="polite" id="py17-result">Both rules are off. The script crashes at board B0017 with ValueError: could not convert string to float: ''.</p>
+            <p>Turn on only the first switch. Look at the mean and the fail count, then turn on the second switch too. Which number changed most, and which one barely moved?</p>
+            <details><summary>Check your answer</summary><p>The mean dropped from 30.408 V to 3.259 V when board B0058 was scaled from 3234 mV to 3.234 V. The fail count moved only from 14 to 13, so a unit error can hide in the yield (percentage of valid boards that pass) while skewing the mean.</p></details>
+        </section>
+    </div>
+
+    <div class="card">
+        <h3>Every CSV field arrives as text</h3>
+        <p>Python's built-in <code>csv</code> module reads every field as a string (text) by default, without converting numbers unless you pass <code>quoting=csv.QUOTE_NONNUMERIC</code>. Pass <code>newline=""</code> to <code>open()</code> so Python does not alter line endings before <code>csv</code> reads or writes them. The <code>DictReader</code> class turns each row into a dictionary keyed by the column header.</p>
+        <p>A first script that converts every reading without checks crashes on row 17. Long lines in the code boxes below scroll sideways.</p>
+        <pre class="code-block"><code>"""Lesson 1, first try: the script that most people write first."""
+import csv
+
+values = []
+with open("boards.csv", newline="") as f:
+    for row in csv.DictReader(f):
+        values.append(float(row["v_rail"]))
+
+print("mean:", sum(values) / len(values))</code></pre>
+        <p>Running <code>p1_naive.py</code> ends with exit code 1, meaning an error, and a traceback (error report) naming line 7:</p>
+        <pre class="code-block"><code>ValueError: could not convert string to float: ''</code></pre>
+        <p>Skipping blank fields prevents the crash, but the next script still ignores the <code>unit</code> column. Its last line also tests a common interview string-comparison bug: <code>"3.30" == "3.3"</code> is <code>False</code> because text comparison checks characters, while <code>float("3.30") == float("3.3")</code> is <code>True</code>.</p>
+        <pre class="code-block"><code>"""Lesson 1, second try: skip the empty field and do nothing else."""
+import csv
+
+LOW, HIGH = 3.135, 3.465
+
+values = []
+with open("boards.csv", newline="") as f:
+    for row in csv.DictReader(f):
+        if row["v_rail"] == "":
+            continue
+        values.append(float(row["v_rail"]))
+
+passed = sum(1 for v in values if LOW &lt;= v &lt;= HIGH)
+print("readings:", len(values))
+print("pass:", passed, "fail:", len(values) - passed)
+print(f"mean: {sum(values) / len(values):.3f} V")
+print(f"max: {max(values):.3f} V")
+
+# The text trap of the interview question:
+print("3.30" == "3.3", float("3.30") == float("3.3"))</code></pre>
+        <p>Output of <code>p1_naive2.py</code>:</p>
+        <pre class="code-block"><code>readings: 119
+pass: 105 fail: 14
+mean: 30.408 V
+max: 3234.000 V
+False True</code></pre>
+    </div>
+
+    <div class="card">
+        <h3>Three verdicts and one conversion function</h3>
+        <p>Add a third verdict, <code>INVALID</code>, with a reason whenever a row has a missing reading or an unknown unit. An invalid row is neither a pass nor a fail, and keeping it in the report stops an unmeasured board from disappearing.</p>
+        <p>The helper <code>volts(row)</code> handles all parsing and unit conversion. It wraps <code>float()</code> in <code>try/except</code> to catch bad text instead of crashing, and returns a scaled float with <code>None</code> (Python's marker for no value), or <code>None</code> with a reason string. The <code>TO_VOLTS</code> dictionary maps each known unit to its scale factor, so an unexpected unit becomes <code>INVALID</code> instead of corrupting the math.</p>
+        <p>Wide code lines below scroll sideways. <code>p1_verdict.py</code> starts with the pass limits and <code>volts(row)</code>:</p>
+        <pre class="code-block"><code>"""Lesson 1, the script that gives a verdict for every row and says why."""
+import csv
+import statistics
+
+NOMINAL = 3.300
+TOLERANCE = 0.05                      # 5%
+LOW = NOMINAL * (1 - TOLERANCE)       # 3.135 V
+HIGH = NOMINAL * (1 + TOLERANCE)      # 3.465 V
+TO_VOLTS = {"V": 1.0, "mV": 0.001}
+
+
+def volts(row):
+    """Returns (value in volts, None) or (None, reason)."""
+    text = row["v_rail"].strip()
+    if text == "":
+        return None, "no reading"
+    if row["unit"] not in TO_VOLTS:
+        return None, "unknown unit " + row["unit"]
+    try:
+        number = float(text)
+    except ValueError:
+        return None, "not a number: " + text
+    return number * TO_VOLTS[row["unit"]], None</code></pre>
+        <p>The loop then assigns a verdict to every row and writes all 120 results to <code>verdicts.csv</code> (121 lines including the header <code>serial,lot,fixture,volts,verdict,reason</code>, starting with <code>B0001,L1,A,3.282,PASS,</code>):</p>
+        <pre class="code-block"><code>results = []
+with open("boards.csv", newline="") as f:
+    for row in csv.DictReader(f):
+        value, reason = volts(row)
+        if value is None:
+            verdict = "INVALID"
+        elif LOW &lt;= value &lt;= HIGH:
+            verdict = "PASS"
+        else:
+            verdict = "FAIL"
+            reason = "low" if value &lt; LOW else "high"
+        results.append((row, value, verdict, reason))
+
+with open("verdicts.csv", "w", newline="") as f:
+    out = csv.writer(f)
+    out.writerow(["serial", "lot", "fixture", "volts", "verdict", "reason"])
+    for row, value, verdict, reason in results:
+        shown = "" if value is None else f"{value:.3f}"
+        out.writerow([row["serial"], row["lot"], row["fixture"], shown, verdict, reason or ""])</code></pre>
+        <div class="canvas-wrap"><div id="py17-flow"></div></div>
+        <p class="fig-note">Verdict flow in <code>p1_verdict.py</code>. Each row passes through parsing and unit scaling before limit checking, keeping invalid rows separate from passing and failing boards.</p>
+        <p>The last block counts all three verdicts, computes summary statistics on the valid readings, and prints the report:</p>
+        <pre class="code-block"><code>count = {"PASS": 0, "FAIL": 0, "INVALID": 0}
+for _, _, verdict, _ in results:
+    count[verdict] += 1
+valid = [value for _, value, _, _ in results if value is not None]
+
+print(f"limits: {LOW:.3f} V to {HIGH:.3f} V")
+print("rows:", len(results))
+print("pass:", count["PASS"], "fail:", count["FAIL"], "invalid:", count["INVALID"])
+print(f"yield of the valid readings: {100 * count['PASS'] / len(valid):.1f}%")
+print(f"mean: {statistics.mean(valid):.3f} V")
+print(f"standard deviation: {statistics.stdev(valid):.3f} V")
+print(f"min: {min(valid):.3f} V  max: {max(valid):.3f} V")
+for row, value, verdict, reason in results:
+    if verdict == "INVALID":
+        print("invalid:", row["serial"], reason)
+print("failed:", " ".join(row["serial"] for row, _, verdict, _ in results if verdict == "FAIL"))</code></pre>
+        <p>Output of <code>p1_verdict.py</code>:</p>
+        <pre class="code-block"><code>limits: 3.135 V to 3.465 V
+rows: 120
+pass: 106 fail: 13 invalid: 1
+yield of the valid readings: 89.1%
+mean: 3.259 V
+standard deviation: 0.073 V
+min: 3.062 V  max: 3.325 V
+invalid: B0017 no reading
+failed: B0094 B0096 B0100 B0102 B0104 B0106 B0108 B0110 B0112 B0114 B0116 B0118 B0120</code></pre>
+        <p>Here <code>statistics.stdev</code> computes the sample standard deviation (how widely readings scatter around the mean, dividing by n − 1). On a drifting tester that single number mixes random noise with drift, which <a href="#module-24/lesson-15">Lesson 24-15</a> separates.</p>
+        <h3>Boundary values and the yield denominator</h3>
+        <p>Board B0098 reads 3.135 V, right on the lower limit. Because <code>LOW &lt;= value</code> includes the limit, B0098 passes, and a test specification must always state whether boundary readings pass or fail. Python evaluates <code>3.300 * (1 - 0.05)</code> to the same binary floating-point value as <code>3.135</code>, but do not assume that exact match holds for other tolerances: <code>3.300 * (1 + 0.01)</code> evaluates to <code>3.3329999999999997</code> and would fail a reading of 3.333 V. Production checks avoid that trap by comparing integer millivolts or using Python's <code>decimal.Decimal</code>.</p>
+        <p>Yield is reported as 106 of 119 valid readings, which is 89.1%. Always state which count sits in the denominator so nobody confuses valid boards with total rows.</p>
+        <h3>Why one unscaled row shifted the mean by 27.149 V</h3>
+        <p>Reading 3234 mV as 3234 V adds extra volts to the sum of all 119 readings:</p>
+        <p>\[ 3234 - 3.234 = 3230.766\ \text{V} \]</p>
+        <p>Dividing that error across 119 readings shifts the mean by 27.149 V:</p>
+        <p>\[ \frac{3230.766\ \text{V}}{119} = 27.149\ \text{V} \]</p>
+        <p>Adding that shift to the true mean reproduces the broken script's output: 3.259 V + 27.149 V = 30.408 V.</p>
+    </div>
+
+    <div class="card">
+        <h3>Practice</h3>
+        <div id="study-10-17-p1"></div>
+        <div id="study-10-17-p2"></div>
+        <div class="checkpoint" data-kind="choose" data-answer="c">
+            <p class="cp-q">Suppose a later row <code>B0150</code> is logged as <code>3180</code> with unit <code>mV</code>. What is its verdict in <code>p1_verdict.py</code>?</p>
+            <ol class="cp-options">
+                <li data-k="a">FAIL high
+                    <div class="cp-why">That happens only when the script ignores the unit column and compares 3180 V against 3.465 V.</div></li>
+                <li data-k="b">INVALID
+                    <div class="cp-why">Millivolts are listed in <code>TO_VOLTS</code>. Known units are scaled into volts rather than rejected.</div></li>
+                <li data-k="c">PASS
+                    <div class="cp-why">Multiplying 3180 by 0.001 gives 3.180 V, which sits inside 3.135 V to 3.465 V.</div></li>
+                <li data-k="d">Skipped from the file
+                    <div class="cp-why"><code>p1_verdict.py</code> writes a verdict row for every input board, including invalid ones.</div></li>
+            </ol>
+        </div>
+        <h3>Extend the lookup table</h3>
+        <p>Next month, one test station will log microvolts using the unit string <code>uV</code>. Change one line of <code>p1_verdict.py</code> so that a row <code>B0200,L4,A,3300000,uV</code> receives a verdict.</p>
+        <details><summary>Check your answer</summary>
+            <p>Add <code>"uV"</code> to the unit lookup table:</p>
+            <pre class="code-block"><code>TO_VOLTS = {"V": 1.0, "mV": 0.001, "uV": 0.000001}</code></pre>
+            <p>Running that rule on <code>B0200,L4,A,3300000,uV</code> multiplies 3,300,000 by 0.000001 to get 3.300 V and assigns <code>PASS</code>.</p>
+        </details>
+    </div>
+
+    <div class="card">
+        <h3>Try it on your own computer</h3>
+        <p>Create an empty folder and run <code>make_log.py</code> to generate <code>boards.csv</code>. Open <code>boards.csv</code> in a plain text editor and spot boards B0017 and B0058 by eye before running <code>p1_naive.py</code>, <code>p1_naive2.py</code> and <code>p1_verdict.py</code>. No hardware is needed.</p>
+        <details><summary>Show make_log.py (55 lines in three blocks)</summary>
+            <p>Copy all three blocks into <code>make_log.py</code> and run <code>python make_log.py</code>. Wide lines scroll sideways.</p>
+            <pre class="code-block"><code>"""Creates boards.csv, the log file of the three lessons.
+
+No random module: a small generator written out here gives the same file on
+every computer and in every Python version, and a page script can repeat it.
+"""
+
+MODULUS = 2147483647          # 2**31 - 1
+MULTIPLIER = 48271
+state = 2027                  # the seed
+
+
+def uniform():
+    """Next number between 0 and 1."""
+    global state
+    state = (state * MULTIPLIER) % MODULUS
+    return state / MODULUS
+
+
+def noise():
+    """Between -0.030 and +0.030 V, more often near 0."""
+    return (uniform() + uniform() - 1.0) * 0.030</code></pre>
+            <pre class="code-block"><code>rows = []
+uses_of_b = 0
+for i in range(1, 121):
+    serial = f"B{i:04d}"
+    lot = "L1" if i &lt;= 40 else ("L2" if i &lt;= 80 else "L3")
+    fixture = "A" if i % 2 == 1 else "B"
+    true_volts = 3.300 + noise()
+
+    drop = 0.0
+    if fixture == "B":
+        uses_of_b += 1
+        if uses_of_b &gt; 20:                      # the contact starts to wear
+            drop = 0.006 * (uses_of_b - 20)
+    measured = true_volts - drop
+
+    value, unit = f"{measured:.3f}", "V"
+    if i == 17:
+        value = ""                              # the tester lost this reading
+    if i == 58:
+        value, unit = f"{measured * 1000:.0f}", "mV"   # one station logged millivolts
+    rows.append([serial, lot, fixture, value, unit])</code></pre>
+            <pre class="code-block"><code>with open("boards.csv", "w", newline="") as f:
+    f.write("serial,lot,fixture,v_rail,unit\n")
+    for r in rows:
+        f.write(",".join(r) + "\n")
+
+print("rows written:", len(rows))
+print("first:", ",".join(rows[0]))
+print("row 17:", ",".join(rows[16]))
+print("row 58:", ",".join(rows[57]))
+print("last:", ",".join(rows[-1]))</code></pre>
+        </details>
+        <h3>Further study</h3>
+        <p>Related lessons cover process limits in <a href="#module-31/lesson-18">Lesson 31-18</a>, test data and failure rates in <a href="#module-31/lesson-9">Lesson 31-9</a>, and tolerance analysis in <a href="#module-11/lesson-15">Lesson 11-15</a>. Continue with <a href="#module-10/lesson-18">Lesson 10-18</a> on talking to a meter and <a href="#module-24/lesson-15">Lesson 24-15</a> on finding why the yield dropped.</p>
+        <ul>
+            <li>Python Software Foundation: <a href="https://docs.python.org/3/library/csv.html" target="_blank" rel="noopener">csv: CSV File Reading and Writing</a> (Python 3 documentation: rows arrive as strings by default, <code>newline=""</code> and <code>DictReader</code>).</li>
+        </ul>
+    </div>
+</div>
+
+<script>
+(function(){
+    const A = GridArt, K = A.INK, get = id => document.getElementById(id);
+
+    // Exact JavaScript copy of make_log.py (matches boards.csv byte for byte).
+    function buildBoards() {
+        const MODULUS = 2147483647, MULTIPLIER = 48271;
+        let state = 2027, usesOfB = 0;
+        const uniform = () => { state = (state * MULTIPLIER) % MODULUS; return state / MODULUS; };
+        const noise = () => (uniform() + uniform() - 1.0) * 0.030;
+        const out = [];
+        for (let i = 1; i <= 120; i++) {
+            const serial = 'B' + String(i).padStart(4, '0');
+            const lot = i <= 40 ? 'L1' : (i <= 80 ? 'L2' : 'L3');
+            const fixture = i % 2 === 1 ? 'A' : 'B';
+            const trueVolts = 3.300 + noise();
+            let drop = 0.0;
+            if (fixture === 'B') { usesOfB += 1; if (usesOfB > 20) drop = 0.006 * (usesOfB - 20); }
+            const measured = trueVolts - drop;
+            let value = measured.toFixed(3), unit = 'V';
+            if (i === 17) value = '';
+            if (i === 58) { value = (measured * 1000).toFixed(0); unit = 'mV'; }
+            out.push({ i, serial, lot, fixture, v_rail: value, unit });
+        }
+        return out;
+    }
+
+    const BOARDS = buildBoards(), LOW = 3.300 * (1 - 0.05), HIGH = 3.300 * (1 + 0.05);
+    const TO_VOLTS = { V: 1.0, mV: 0.001 };
+    const state = { skip: false, unit: false };
+    const skipBtn = get('py17-skip'), unitBtn = get('py17-unit');
+    const select = (b, on) => { b.setAttribute('aria-pressed', String(on)); b.style.borderColor = on ? K.wire : ''; b.style.background = on ? '#143247' : ''; };
+
+    function evaluate(s) {
+        if (!s.skip) return { crash: true };
+        const pts = []; let pass = 0, fail = 0, invalid = 0, sum = 0;
+        for (const r of BOARDS) {
+            if (r.v_rail === '') { invalid++; continue; }
+            const raw = Number(r.v_rail);
+            const v = s.unit ? raw * TO_VOLTS[r.unit] : raw;
+            const ok = LOW <= v && v <= HIGH;
+            if (ok) pass++; else fail++;
+            sum += v;
+            pts.push({ i: r.i, serial: r.serial, v, ok, offScale: v > 3.50 || v < 3.00 });
+        }
+        return { crash: false, pts, pass, fail, invalid: s.unit ? invalid : 0, mean: sum / pts.length, validCount: pts.length };
+    }
+
+    function draw() {
+        const r = evaluate(state);
+        const x0 = 46, x1 = 308, y0 = 166, y1 = 20;
+        const X = i => x0 + (i - 1) / 119 * (x1 - x0);
+        const Y = v => y0 - (v - 3.00) / 0.50 * (y0 - y1);
+        const parts = [];
+
+        // Fixed axes and horizontal grid (3.00 V to 3.50 V)
+        for (const v of [3.00, 3.25, 3.50]) {
+            parts.push(A.line(x0, Y(v), x1, Y(v), { color: K.faint, width: 1 }),
+                A.text(x0 - 6, Y(v) + 4, v.toFixed(2), { size: 12.6, anchor: 'end', color: K.soft }));
+        }
+        parts.push(A.text(18, 13, 'V', { size: 12.6, color: K.soft }));
+        parts.push(A.line(x0, y0, x1, y0, { color: K.steel, width: 1.2 }), A.line(x0, y1, x0, y0, { color: K.steel, width: 1.2 }));
+        for (const t of [1, 40, 80, 120]) {
+            parts.push(A.line(X(t), y0, X(t), y0 + 4, { color: K.steel, width: 1.2 }),
+                A.text(X(t) - (t === 120 ? 8 : 0), y0 + 17, String(t), { size: 12.6, color: K.soft }));
+        }
+        parts.push(A.text((x0 + x1) / 2, y0 + 33, 'Board number', { size: 12.6, color: K.soft }));
+
+        // Named pass-band limit lines placed clear of gridlines, dots and missing-17
+        parts.push(
+            A.line(x0, Y(HIGH), x1, Y(HIGH), { color: K.warn, width: 1.2, dash: '5 4', mark: 'high-limit' }),
+            A.text(x1 - 4, Y(HIGH) + 13, 'upper limit 3.465 V', { size: 12.6, anchor: 'end', color: K.warn }),
+            A.line(x0, Y(LOW), x1, Y(LOW), { color: K.warn, width: 1.2, dash: '5 4', mark: 'low-limit' }),
+            A.text(88, Y(LOW) + 15, 'lower limit 3.135 V', { size: 12.6, anchor: 'start', color: K.warn })
+        );
+
+        if (r.crash) {
+            parts.push(
+                A.rect(x0 + 8, 46, x1 - x0 - 16, 86, { fill: '#2a1218', color: K.hot, r: 4, width: 1.5, mark: 'crash-box' }),
+                A.text((x0 + x1) / 2, 66, 'ValueError on board B0017', { size: 12.6, bold: true, color: K.hot, plain: true }),
+                A.text((x0 + x1) / 2, 85, 'could not convert string', { size: 12.6, color: K.text, plain: true }),
+                A.text((x0 + x1) / 2, 102, "to float: ''", { size: 12.6, color: K.text, plain: true }),
+                A.text((x0 + x1) / 2, 121, state.unit ? 'Unit rule on, stopped at row 17' : 'Script stopped. No verdicts.', {
+                    size: 12.6, color: state.unit ? K.warn : K.soft, plain: true, mark: 'crash-note'
+                })
+            );
+            parts.push(
+                A.rect(x0, 207, x1 - x0, 14, { fill: K.fill, color: K.faint, r: 2, width: 1 }),
+                A.text((x0 + x1) / 2, 238, 'No verdict bar without valid rows', { size: 12.6, color: K.soft, plain: true, mark: 'mean-line' })
+            );
+        } else {
+            if (state.unit) {
+                parts.push(
+                    A.line(X(17), y1, X(17), y0, { color: K.violet, width: 1.1, dash: '3 3', mark: 'missing-17' }),
+                    A.text(X(17) + 5, 57, 'B0017 no reading', { size: 12.6, anchor: 'start', color: K.violet })
+                );
+            }
+            for (const p of r.pts) {
+                if (p.offScale) continue;
+                parts.push(A.circle(X(p.i), Y(p.v), 2.1, { fill: p.ok ? K.ok : K.hot, mark: p.ok ? 'pass-dot' : 'fail-dot' }));
+            }
+            if (!state.unit) {
+                parts.push(
+                    A.rect(x0 + 4, 47, x1 - x0 - 8, 20, { fill: '#2b220d', color: K.warn, r: 3, width: 1.2, mark: 'offscale-note' }),
+                    A.text((x0 + x1) / 2, 61, 'B0058 sits at 3234 V, above 3.50 V', { size: 12.6, color: K.warn, plain: true })
+                );
+            }
+
+            // Verdict bar clamped strictly to [x0, x1] with separate color-coded legend row below
+            const bw = x1 - x0, tot = r.pass + r.fail + r.invalid;
+            const wInv = r.invalid ? Math.max(bw * r.invalid / tot, 6) : 0;
+            const wFail = bw * r.fail / tot;
+            const wPass = bw - wFail - wInv;
+            parts.push(
+                A.rect(x0, 207, wPass, 14, { fill: '#12463a', color: K.ok, r: 0, width: 1.2, mark: 'bar-pass' }),
+                A.rect(x0 + wPass, 207, wFail, 14, { fill: '#4c1824', color: K.hot, r: 0, width: 1.2, mark: 'bar-fail' })
+            );
+            if (r.invalid) {
+                parts.push(A.rect(x0 + wPass + wFail, 207, wInv, 14, { fill: '#2e1f4d', color: K.violet, r: 0, width: 1.2, mark: 'bar-invalid' }));
+            }
+            parts.push(
+                A.circle(x0 + 4, 232, 3.2, { fill: K.ok }),
+                A.text(x0 + 12, 236, `PASS ${r.pass}`, { size: 12.6, anchor: 'start', bold: true, color: K.ok, plain: true }),
+                A.circle(x0 + 96, 232, 3.2, { fill: K.hot }),
+                A.text(x0 + 104, 236, `FAIL ${r.fail}`, { size: 12.6, anchor: 'start', bold: true, color: K.hot, plain: true })
+            );
+            if (r.invalid) {
+                parts.push(
+                    A.circle(x0 + 178, 232, 3.2, { fill: K.violet }),
+                    A.text(x0 + 186, 236, `INVALID ${r.invalid}`, { size: 12.6, anchor: 'start', bold: true, color: K.violet, plain: true })
+                );
+            }
+            parts.push(
+                A.text(x0, 255, `Mean of ${r.validCount} readings: ${r.mean.toFixed(3)} V`, { size: 12.6, anchor: 'start', bold: true, color: state.unit ? K.ok : K.warn, mark: 'mean-line' })
+            );
+        }
+
+        const desc = r.crash
+            ? 'Empty chart from 3.00 V to 3.50 V because the script stopped with a ValueError at board B0017'
+            : `Chart of ${r.validCount} board readings from 3.00 V to 3.50 V. PASS ${r.pass}, FAIL ${r.fail}, INVALID ${r.invalid}. Mean ${r.mean.toFixed(3)} V`;
+        get('py17-view').innerHTML = A.svg(320, 262, desc, parts);
+
+        if (!state.skip && !state.unit) {
+            get('py17-result').textContent = "Both rules are off. The script crashes at board B0017 with ValueError: could not convert string to float: ''.";
+        } else if (!state.skip && state.unit) {
+            get('py17-result').textContent = "Using units alone still crashes on board B0017 with ValueError: could not convert string to float: '', because row 17 arrives before row 58.";
+        } else if (state.skip && !state.unit) {
+            get('py17-result').textContent = `Empty row skipped, units ignored. PASS ${r.pass}, FAIL ${r.fail}. Board B0058 stays at 3234 V off the chart and pulls the mean up to ${r.mean.toFixed(3)} V.`;
+        } else {
+            get('py17-result').textContent = `Full verdict rules on. PASS ${r.pass}, FAIL ${r.fail}, INVALID ${r.invalid} (B0017 recorded as invalid instead of skipped). Board B0058 appears at 3.234 V, mean is ${r.mean.toFixed(3)} V, and all 13 failed boards sit at the right end.`;
+        }
+        select(skipBtn, state.skip);
+        select(unitBtn, state.unit);
+    }
+
+    get('py17-result').style.minHeight = '4.8em';
+    skipBtn.addEventListener('click', () => { state.skip = !state.skip; draw(); });
+    unitBtn.addEventListener('click', () => { state.unit = !state.unit; draw(); });
+    get('py17-reset').addEventListener('click', () => { state.skip = false; state.unit = false; draw(); });
+    draw();
+
+    (() => {
+        const p = [];
+        const box = (x, y, w, h, top, bot, col, fill) => {
+            p.push(
+                A.rect(x, y, w, h, { fill: fill || K.fill, color: col, r: 4, width: 1.4 }),
+                A.text(x + w / 2, y + 18, top, { size: 11.5, bold: true, color: col, plain: true }),
+                A.text(x + w / 2, y + 34, bot, { size: 11, color: K.soft, plain: true })
+            );
+        };
+        box(8, 14, 84, 42, 'CSV row', '120 boards', K.wire);
+        box(114, 14, 104, 42, 'volts(row)', 'parse + scale', K.cyan);
+        box(240, 14, 108, 42, 'Limit check', '3.135 to 3.465 V', K.wire);
+        p.push(
+            A.line(92, 35, 114, 35, { color: K.steel, width: 1.5 }),
+            A.line(218, 35, 240, 35, { color: K.steel, width: 1.5 }),
+            A.poly([[166, 56], [166, 78], [60, 78], [60, 100]], { color: K.warn, width: 1.4 }),
+            A.poly([[294, 56], [294, 78], [180, 78], [180, 100]], { color: K.ok, width: 1.4 }),
+            A.line(294, 78, 294, 100, { color: K.hot, width: 1.4 }),
+            A.text(110, 72, 'blank / bad', { size: 11, color: K.warn, plain: true })
+        );
+        box(8, 100, 104, 44, 'INVALID: 1', 'B0017 blank', K.warn, '#3a2a10');
+        box(128, 100, 104, 44, 'PASS: 106', 'in pass band', K.ok, '#12382c');
+        box(244, 100, 104, 44, 'FAIL: 13', 'below 3.135 V', K.hot, '#421722');
+        p.push(A.text(178, 166, 'Valid yield = 106 / 119 = 89.1% (mean 3.259 V)', { size: 11.5, bold: true, color: K.text, plain: true }));
+        get('py17-flow').innerHTML = A.svg(356, 178, 'Pipeline from 120 CSV rows through volts(row) parsing and scaling to 1 INVALID, 106 PASS and 13 FAIL verdicts, giving 89.1% valid yield', p);
+    })();
+
+    new ExerciseWidget('study-10-17-p1', {
+        id: 'study-10-17-p1',
+        question: 'In a second shift log, 142 boards pass, 8 fail and 2 are marked INVALID. What is the yield of the valid readings, in percent?',
+        expected: 94.7, tolerance: 0.005, unit: '%',
+        hint: 'Divide passing boards by valid readings and multiply by 100. Leave the 2 invalid rows out of the denominator.',
+        solution: 'There are 142 + 8 = 150 valid readings. 142 ÷ 150 × 100 = 94.67%, which rounds to 94.7%.'
+    });
+    new ExerciseWidget('study-10-17-p2', {
+        id: 'study-10-17-p2',
+        question: 'Suppose the pass band tightens to plus or minus 3% around 3.300 V, which is 3.201 V to 3.399 V. How many valid boards in boards.csv fail?',
+        expected: 23, tolerance: 0.02, unit: 'boards',
+        hint: 'Change TOLERANCE from 0.05 to 0.03 in p1_verdict.py and run it on boards.csv, or filter verdicts.csv for values below 3.201 V.',
+        solution: 'With limits of 3.201 V to 3.399 V, 23 of the 119 valid boards fail. The first failure moves earlier to B0070, and the valid yield drops to 80.7%.'
+    });
+})();
+</script>

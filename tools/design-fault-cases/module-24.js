@@ -124,4 +124,77 @@ module.exports = [{
             'If the wall adapter switched off or the joint in the 12 V line opened, the input would drop first. So both are good.', 'This is half of what the regulator can deliver, so nothing at its output overloads it.', 'The timer would switch the output off with a fan too, so heat is the cause. The input and the load are good. That leaves the regulator itself.'
         ];
     }
+},
+{
+    lesson: '24-15',
+    id: 'm24l15-yield-drop',
+    parts: ['3.3 V'],
+    picture: ['3.300 V'],
+    fault: { kind: 'fixture' },
+    right: 'fixture',
+    wrong: { lot: { kind: 'lot' }, limit: { kind: 'limit' }, units: { kind: 'units' } },
+    worded: {
+        lot: 'Supplier lot L3 has out-of-spec voltage regulators.',
+        fixture: 'A worn contact on fixture B pulls readings down with use.',
+        limit: 'The verdict script applied the wrong lower limit.',
+        units: 'A unit scaling mix-up distorted the failure counts.'
+    },
+    probes: (spec, s) => {
+        const MULTIPLIER = 48271, MODULUS = 2147483647;
+        let state = 2027;
+        const uni = () => { state = (state * MULTIPLIER) % MODULUS; return state / MODULUS; };
+        const low = s.kind === 'limit' ? 3.29 : 3.135;
+        const rows = [];
+        let bUse = 0;
+        for (let i = 1; i <= 120; i++) {
+            const lot = i <= 40 ? 'L1' : i <= 80 ? 'L2' : 'L3';
+            const fixture = i % 2 === 1 ? 'A' : 'B';
+            const noise = (uni() + uni() - 1.0) * 0.030;
+            let v = 3.300 + noise;
+            if (fixture === 'B') {
+                bUse++;
+                if (s.kind === 'fixture' && bUse > 20) v -= 0.006 * (bUse - 20);
+            }
+            if (s.kind === 'lot' && lot === 'L3') v -= 0.20;
+            if (s.kind === 'units' && i === 96) v *= 1000;
+            if (i === 17) continue;
+            v = Number(v.toFixed(3));
+            rows.push({ lot, fixture, v, fail: v < low || v > 3.465 });
+        }
+        const pct = list => {
+            const raw = 100 * list.filter(r => r.fail).length / list.length;
+            return Math.abs(raw - Math.floor(raw) - 0.5) < 1e-9 ? (Math.floor(raw) % 2 === 0 ? Math.floor(raw) : Math.ceil(raw)) : Math.round(raw);
+        };
+        const blk = fix => {
+            const vals = rows.filter(r => r.fixture === fix).map(r => r.v), out = [];
+            for (let k = 0; k < vals.length; k += 10) {
+                const sl = vals.slice(k, k + 10);
+                out.push(Number((sl.reduce((a, b) => a + b, 0) / sl.length).toFixed(3)));
+            }
+            return out;
+        };
+        const l1 = pct(rows.filter(r => r.lot === 'L1')), l2 = pct(rows.filter(r => r.lot === 'L2')), l3 = pct(rows.filter(r => r.lot === 'L3'));
+        const l3a = rows.filter(r => r.lot === 'L3' && r.fixture === 'A'), l3b = rows.filter(r => r.lot === 'L3' && r.fixture === 'B');
+        const bA = blk('A'), bB = blk('B');
+        const tag = (n, text) => Object.assign(new Number(n), { text });
+        return {
+            lot: tag(l1 * 10000 + l2 * 100 + l3, `L1 ${l1}%, L2 ${l2}%, L3 ${l3}%`),
+            both: tag(pct(l3a) * 1000 + pct(l3b), `L3 A: ${l3a.filter(r => r.fail).length} of ${l3a.length} failed, ${pct(l3a)}%. L3 B: ${l3b.filter(r => r.fail).length} of ${l3b.length} failed, ${pct(l3b)}%.`),
+            trend: tag((bB[0] - bB[5]) * 1000 + (Math.min(...bA) < 3.20 ? 500 : 0) + (Math.max(...bB) > 10 ? 900 : 0), `A: ${Math.min(...bA).toFixed(3)} to ${Math.max(...bA).toFixed(3)} V. B: ${bB.map(x => x.toFixed(3)).join(', ')} V`)
+        };
+    },
+    print: (id, x) => x.text,
+    says: ({ faulty }) => {
+        assert.equal(faulty.lot.text, 'L1 0%, L2 0%, L3 32%');
+        assert.equal(faulty.both.text, 'L3 A: 0 of 20 failed, 0%. L3 B: 13 of 20 failed, 65%.');
+        assert.equal(faulty.trend.text, 'A: 3.295 to 3.308 V. B: 3.306, 3.302, 3.259, 3.208, 3.142, 3.088 V');
+        return [
+            'Today’s log shows 13 failed boards, all in lot L3 and below 3.135 V.',
+            'Only fixture B fails in L3 while all 20 L3 boards on A pass.',
+            'Fixture A stays near 3.30 V while fixture B drops steadily after use 20 to 3.088 V.',
+            'Only fixture B fails, its block means drop steadily from lot L2 onward, and all 20 L3 boards on A pass.',
+            'A unit mix-up leaves isolated rows off by a factor of 1,000, shifting a ten-use block mean by roughly 0.33 V or 330 V per bad row.',
+            'Ten-use means for both fixtures show fixture A staying near 3.30 V while fixture B drops steadily after use 20 to 3.088 V, ruling out a bad lot, a wrong limit and a 1,000-fold unit mix-up in one check.'
+        ];
+    }
 }];

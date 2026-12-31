@@ -1,0 +1,466 @@
+<div class="lesson-content" data-module="24" data-lesson="15">
+    <div class="card">
+        <h2>The yield dropped. Is it the boards or the tester?</h2>
+        <p>In <code>verdicts.csv</code> from <a href="#module-10/lesson-17">Lesson 10-17</a>, all 13 failed boards came from supplier lot L3, dropping the shift yield (percentage of valid boards that pass) to 89.1%. Purchasing wants to return lot L3. Check whether the fault is in the boards or the tester first.</p>
+        <p>That file lists 119 valid boards across lots L1, L2 and L3 (each lot is one supplier batch), tested on bench fixtures A and B. Each fixture is a contact jig holding a board. Row B0017 in L1 is <code>INVALID</code> and excluded, and the 3.300 V rail passes from 3.135 V to 3.465 V (plus or minus 5%).</p>
+        <div class="checkpoint" data-kind="predict" data-answer="c">
+            <p class="cp-q">All 13 failed boards belong to lot L3. What should you do before calling the supplier?</p>
+            <ol class="cp-options">
+                <li data-k="a">Reject lot L3 because lots L1 and L2 had zero failures
+                    <div class="cp-why">The first grouping that separates passes from fails does not prove a cause. Two factors can shift together.</div></li>
+                <li data-k="b">Widen the pass band from 5% to 10% so lot L3 passes
+                    <div class="cp-why">Loosening limits to fit bad data ships marginal parts instead of finding what shifted.</div></li>
+                <li data-k="c">Split lot L3 by fixture and check the readings in test order
+                    <div class="cp-why">Lot and fixture are mixed in the lot summary. Checking both variables and test order below separates board and tester faults.</div></li>
+                <li data-k="d">Retest the 13 failed boards on the same fixture and ship passes
+                    <div class="cp-why">Retesting until noise pushes a board over the limit teaches nothing and hides tester drift.</div></li>
+            </ol>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Slice the same file four ways, then retest</h3>
+        <p>Start with the lot view, then step through the other views. Retesting on fixture A unlocks after you inspect either the combined table or test order.</p>
+        <section class="response-lab lab-beside" data-clear-navigation aria-label="Group verdicts.csv by lot, by fixture, by lot and fixture, in test order, and retest on fixture A">
+            <div class="lab-header"><span>Model log · 119 valid boards from verdicts.csv</span><button type="button" id="py15-reset">Reset</button></div>
+            <div id="py15-views" role="group" aria-label="Choose a view" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;margin:8px 0;max-width:560px">
+                <button type="button" class="bp-button" id="py15-lot" aria-pressed="true">By lot</button>
+                <button type="button" class="bp-button" id="py15-fix" aria-pressed="false">By fixture</button>
+                <button type="button" class="bp-button" id="py15-both" aria-pressed="false">By lot and fixture</button>
+                <button type="button" class="bp-button" id="py15-order" aria-pressed="false">In test order</button>
+                <button type="button" class="bp-button" id="py15-retest" aria-pressed="false" aria-disabled="true">Retest on fixture A (locked)</button>
+            </div>
+            <div class="lab-drawing" id="py15-view"></div>
+            <p class="lab-result" aria-live="polite" id="py15-result">By lot: L1 and L2 have 0% failures, while L3 shows 32% (13 of 40, about a third). Open By lot and fixture or In test order to unlock Retest on fixture A.</p>
+            <p>Compare view 1 with views 3 and 4. When did fixture B start drifting, and what happened on fixture A?</p>
+            <details><summary>Check your answer</summary><p>View 1 blames lot L3, while view 3 shows 0% failure on L3 A and 65% on L3 B. In test order, fixture B already dropped during lot L2 (blocks 3 and 4), before B0094 failed. On fixture A, all 13 retested boards pass between 3.279 V and 3.324 V.</p></details>
+        </section>
+    </div>
+
+    <div class="card">
+        <h3>Split by every column, then plot in order</h3>
+        <p><code>p3_cause.py</code> reads <code>verdicts.csv</code> and drops invalid row B0017, leaving 39 boards in L1. Below, <code>(r["verdict"] == "FAIL")</code> adds 1 when true and 0 when false, and <code>lambda r: ...</code> is a one-line function pulling a grouping key. Wide code lines below scroll sideways. One helper builds all three grouping tables:</p>
+        <pre class="code-block"><code>"""Lesson 3: from the list of failed boards to a cause that the data supports."""
+import csv
+
+with open("verdicts.csv", newline="") as f:
+    rows = [r for r in csv.DictReader(f) if r["verdict"] != "INVALID"]
+
+
+def table(title, key):
+    """Counts the tested and the failed boards for each value of key(row)."""
+    tested, failed = {}, {}
+    for r in rows:
+        k = key(r)
+        tested[k] = tested.get(k, 0) + 1
+        failed[k] = failed.get(k, 0) + (r["verdict"] == "FAIL")
+    print(title)
+    for k in sorted(tested):
+        print(f"  {k:&lt;6} tested {tested[k]:&gt;3}  failed {failed[k]:&gt;2}  ({100 * failed[k] / tested[k]:.0f}%)")
+
+
+table("By lot", lambda r: r["lot"])
+table("By fixture", lambda r: r["fixture"])
+table("By lot and fixture", lambda r: r["lot"] + " " + r["fixture"])</code></pre>
+        <p>The next block averages each ten uses per fixture and fits fixture B's slope after use 20 by least squares (minimizing squared vertical errors). Fixture A has 59 valid boards, so its last block holds 9 readings:</p>
+        <pre class="code-block"><code># The same boards in the order of the test. Mean of each block of ten uses of a fixture.
+for fixture in "AB":
+    volts = [float(r["volts"]) for r in rows if r["fixture"] == fixture]
+    means = []
+    for start in range(0, len(volts), 10):
+        block = volts[start:start + 10]
+        means.append(f"{sum(block) / len(block):.3f}")
+    print(f"Fixture {fixture}, mean of each ten uses:", " ".join(means))
+
+# Slope of fixture B after its 20th use, by least squares, in millivolts per use.
+b = [float(r["volts"]) for r in rows if r["fixture"] == "B"]
+uses = list(range(21, len(b) + 1))
+late = b[20:]
+mean_x = sum(uses) / len(uses)
+mean_y = sum(late) / len(late)
+slope = sum((x - mean_x) * (y - mean_y) for x, y in zip(uses, late)) / sum((x - mean_x) ** 2 for x in uses)
+print(f"Fixture B after use 20: {1000 * slope:.1f} mV per use")</code></pre>
+        <p>The last block models retesting the 13 failed boards on fixture A. Those retest readings are synthetic model data generated with a new starting seed, just like <code>boards.csv</code>:</p>
+        <pre class="code-block"><code># The check that turns a guess into a cause: the failed boards again, on fixture A.
+# The retest log is created here from the same generator as boards.csv,
+# with the seed moved on, and with no drop because fixture A has none.
+MODULUS, MULTIPLIER = 2147483647, 48271
+state = 4051
+
+
+def uniform():
+    global state
+    state = (state * MULTIPLIER) % MODULUS
+    return state / MODULUS
+
+
+failed = [r["serial"] for r in rows if r["verdict"] == "FAIL"]
+retest = []
+for serial in failed:
+    volts_again = 3.300 + (uniform() + uniform() - 1.0) * 0.030
+    retest.append((serial, volts_again))
+passed_again = sum(1 for _, v in retest if 3.135 &lt;= v &lt;= 3.465)
+print(f"Retest on fixture A: {passed_again} of {len(retest)} pass,"
+      f" lowest {min(v for _, v in retest):.3f} V, highest {max(v for _, v in retest):.3f} V")</code></pre>
+        <div class="canvas-wrap"><div id="py15-split"></div></div>
+        <p class="fig-note">Root-cause split of the 13 lot L3 failures. Separating lot L3 by fixture isolates all failures to fixture B, and retesting on fixture A confirms the boards pass.</p>
+        <p>Output of <code>p3_cause.py</code>:</p>
+        <pre class="code-block"><code>By lot
+  L1     tested  39  failed  0  (0%)
+  L2     tested  40  failed  0  (0%)
+  L3     tested  40  failed 13  (32%)
+By fixture
+  A      tested  59  failed  0  (0%)
+  B      tested  60  failed 13  (22%)
+By lot and fixture
+  L1 A   tested  19  failed  0  (0%)
+  L1 B   tested  20  failed  0  (0%)
+  L2 A   tested  20  failed  0  (0%)
+  L2 B   tested  20  failed  0  (0%)
+  L3 A   tested  20  failed  0  (0%)
+  L3 B   tested  20  failed 13  (65%)
+Fixture A, mean of each ten uses: 3.295 3.300 3.308 3.299 3.301 3.305
+Fixture B, mean of each ten uses: 3.306 3.302 3.259 3.208 3.142 3.088
+Fixture B after use 20: -5.8 mV per use
+Retest on fixture A: 13 of 13 pass, lowest 3.279 V, highest 3.324 V</code></pre>
+        <p>In that printout, 13 of 40 is 32.5%, printed as 32% by round-to-even (ties at .5 round to the nearest even integer). Contact wear in <code>make_log.py</code> is −6.0 mV per use, and noise shifts the fitted slope to −5.8 mV per use.</p>
+        <p>Checking <code>verdicts.csv</code> shows fixture A averages 3.301 V and fixture B averages 3.217 V. The first failure is B0094 (fixture B use 47), while B0098 passed right at 3.135 V between failed neighbors because noise crosses a limit in both directions.</p>
+        <h3>Checking the drift slope from two block means</h3>
+        <p>Uses 21 to 30 average 3.259 V, and uses 51 to 60 average 3.088 V, 30 uses apart:</p>
+        <p>\[ \frac{3.088\ \text{V} - 3.259\ \text{V}}{30\ \text{uses}} = \frac{-0.171\ \text{V}}{30\ \text{uses}} = -0.0057\ \text{V/use} = -5.7\ \text{mV/use} \]</p>
+        <p>That −5.7 mV per use slope sits within 0.1 mV per use of the −5.8 mV per use fit.</p>
+    </div>
+
+    <div class="card">
+        <h3>From root cause to corrective action</h3>
+        <p>Guides from the U.S. Food and Drug Administration (FDA) and NASA follow five steps after a nonconformance. A nonconformance is any board or process outside specification:</p>
+        <ol>
+            <li>State the problem. Thirteen of 119 valid boards failed low on the 3.3 V rail, all on fixture B and all in lot L3.</li>
+            <li>Contain the risk (containment). Stop using fixture B and retest all 40 boards measured after use 20 (even serials B0042 to B0120), including the 27 that passed, because a low-reading fixture can pass an over-voltage board.</li>
+            <li>Record the cause with proof. Fixture B drops about 5.8 mV per use after use 20 while fixture A stays level. Zero of 20 L3 boards failed on A, and 13 of 13 failed boards passed on A.</li>
+            <li>Take corrective action. Repair fixture B's contact. Measure a reference board on both fixtures each shift, and have the script compare A and B every 20 boards and stop the line on drift.</li>
+            <li>Verify that the fix worked and caused no new trouble. After repair, the reference board matches on both fixtures and the next lot shows no A-to-B offset.</li>
+        </ol>
+    </div>
+
+    <div class="card">
+        <h3>Practice</h3>
+        <div id="study-24-15-p1"></div>
+        <div id="study-24-15-p2"></div>
+        <div class="checkpoint" data-kind="choose" data-answer="b">
+            <p class="cp-q">Which single finding from <code>p3_cause.py</code> points away from a bad supplier lot L3?</p>
+            <ol class="cp-options">
+                <li data-k="a">Lots L1 and L2 had zero failures
+                    <div class="cp-why">L1 and L2 ran before fixture B drifted past the lower limit, so they do not clear L3.</div></li>
+                <li data-k="b">Lot L3 on fixture A had 0 failures in 20 boards
+                    <div class="cp-why">All 20 L3 boards on fixture A passed while 13 of 20 on B failed, pointing to fixture B. Drift and retesting then confirm it.</div></li>
+                <li data-k="c">All 13 failed boards read below the lower limit
+                    <div class="cp-why">A low reading could come from a bad regulator or from extra contact resistance in the fixture.</div></li>
+                <li data-k="d">Fixture B had an overall failure rate of 22% across all three lots
+                    <div class="cp-why">A 22% rate across all 60 uses of B does not show whether lot L3 boards on A also failed.</div></li>
+            </ol>
+        </div>
+        <div id="study-24-15-f1"></div>
+    </div>
+
+    <div class="card">
+        <h3>Try it on your own computer</h3>
+        <p>Change <code>state = 2027</code> in <code>make_log.py</code> to another positive integer below 2147483647, such as 2028, and run all three scripts again. Counts shift with the new noise, while fixture B's downward trend stays because the wear is built into the fixture model.</p>
+        <h3>Further study</h3>
+        <p>Related lessons cover debug decision trees in <a href="#module-24/lesson-14">Lesson 24-14</a>, power supply debugging in <a href="#module-24/lesson-12">Lesson 24-12</a>, process limits in <a href="#module-31/lesson-18">Lesson 31-18</a>, and reliability testing in <a href="#module-10/lesson-13">Lesson 10-13</a>. Earlier steps are <a href="#module-10/lesson-17">Lesson 10-17</a> and <a href="#module-10/lesson-18">Lesson 10-18</a>.</p>
+        <ul>
+            <li>U.S. FDA: <a href="https://www.fda.gov/files/Guide-to-Inspections-of-Quality-Systems.pdf" target="_blank" rel="noopener">Guide to Inspections of Quality Systems</a>, PDF, August 1999 (corrective and preventive action narrative PDF pp. 50 to 59, verification and adverse-effect check p. 57). Replaced by Compliance Program 7382.850 under the Quality Management System Regulation on February 2, 2026.</li>
+            <li>NASA: <a href="https://nodis3.gsfc.nasa.gov/npg_img/N_PR_8553_001A_/Appendix_Z4.pdf" target="_blank" rel="noopener"><code>NPR 8553.1A</code>, Appendix Z Part 4</a>, PDF, April 2006 (p. 38: mitigate, find root cause beyond the last step, correct and prevent recurrence). Archived environmental guidance, superseded by <code>NPR 8553.1C</code>.</li>
+        </ul>
+    </div>
+</div>
+
+<script>
+(function(){
+    const A = GridArt, K = A.INK, get = id => document.getElementById(id);
+
+    // Exact generator matching make_log.py, p1_verdict.py and p3_cause.py
+    function computeData() {
+        const MODULUS = 2147483647, MULTIPLIER = 48271;
+        let state = 2027, usesOfB = 0;
+        const uniform = () => { state = (state * MULTIPLIER) % MODULUS; return state / MODULUS; };
+        const noise = () => (uniform() + uniform() - 1.0) * 0.030;
+        const LOW = 3.300 * (1 - 0.05), HIGH = 3.300 * (1 + 0.05);
+        const rows = [];
+        for (let i = 1; i <= 120; i++) {
+            const serial = 'B' + String(i).padStart(4, '0');
+            const lot = i <= 40 ? 'L1' : (i <= 80 ? 'L2' : 'L3');
+            const fixture = i % 2 === 1 ? 'A' : 'B';
+            const trueVolts = 3.300 + noise();
+            let drop = 0.0;
+            if (fixture === 'B') { usesOfB += 1; if (usesOfB > 20) drop = 0.006 * (usesOfB - 20); }
+            const measured = trueVolts - drop;
+            if (i === 17) continue; // INVALID row excluded
+            const volts = i === 58 ? Number((measured * 1000).toFixed(0)) * 0.001 : Number(measured.toFixed(3));
+            rows.push({ serial, lot, fixture, volts, fail: !(LOW <= volts && volts <= HIGH) });
+        }
+        const group = fn => {
+            const m = new Map();
+            for (const r of rows) {
+                const k = fn(r), cur = m.get(k) || { label: k, tested: 0, failed: 0 };
+                cur.tested++; if (r.fail) cur.failed++;
+                m.set(k, cur);
+            }
+            return [...m.values()].sort((a, b) => a.label.localeCompare(b.label)).map(g => {
+                // Match Python's round-to-even for whole percent display (32.5 -> 32)
+                const raw = 100 * g.failed / g.tested;
+                const pct = Math.abs(raw - Math.floor(raw) - 0.5) < 1e-9
+                    ? (Math.floor(raw) % 2 === 0 ? Math.floor(raw) : Math.ceil(raw))
+                    : Math.round(raw);
+                return Object.assign(g, { pct });
+            });
+        };
+        const blocks = fix => {
+            const vals = rows.filter(r => r.fixture === fix).map(r => r.volts), out = [];
+            for (let s = 0; s < vals.length; s += 10) {
+                const sl = vals.slice(s, s + 10);
+                out.push(Number((sl.reduce((a, b) => a + b, 0) / sl.length).toFixed(3)));
+            }
+            return out;
+        };
+        // Retest on fixture A (seed 4051, matching p3_cause.py)
+        let rState = 4051;
+        const rUni = () => { rState = (rState * MULTIPLIER) % MODULUS; return rState / MODULUS; };
+        const failedRows = rows.filter(r => r.fail);
+        const retest = failedRows.map(r => ({
+            serial: r.serial,
+            before: r.volts,
+            after: Number((3.300 + (rUni() + rUni() - 1.0) * 0.030).toFixed(3))
+        }));
+        return {
+            byLot: group(r => r.lot),
+            byFix: group(r => r.fixture),
+            byBoth: group(r => r.lot + ' ' + r.fixture),
+            blocksA: blocks('A'),
+            blocksB: blocks('B'),
+            retest
+        };
+    }
+
+    const DATA = computeData();
+    let mode = 'lot', unlocked = false;
+    const buttons = {
+        lot: get('py15-lot'), fix: get('py15-fix'), both: get('py15-both'),
+        order: get('py15-order'), retest: get('py15-retest')
+    };
+    const select = (b, on) => { b.setAttribute('aria-pressed', String(on)); b.style.borderColor = on ? K.wire : ''; b.style.background = on ? '#143247' : ''; };
+
+    function barChart(items, caption) {
+        const x0 = 52, wide = 148, top = 26, bottom = 182, rowH = (bottom - top) / items.length, parts = [];
+        parts.push(A.text(x0, 15, 'Share failed (0% to 100% scale)', { size: 12.6, anchor: 'start', color: K.soft }));
+        for (const p of [0, 50, 100]) {
+            const x = x0 + wide * p / 100;
+            parts.push(A.line(x, top, x, bottom, { color: K.faint, width: 1 }),
+                A.text(x, bottom + 17, p + '%', { size: 12.6, color: K.soft }));
+        }
+        items.forEach((g, i) => {
+            const y = top + i * rowH + (rowH - 18) / 2, w = wide * g.pct / 100;
+            parts.push(
+                A.text(x0 - 8, y + 13.5, g.label, { size: 12.6, anchor: 'end', bold: true, color: K.text }),
+                A.rect(x0, y, wide, 18, { fill: K.fill, color: K.faint, r: 2, width: 1 }),
+                w > 0 ? A.rect(x0, y, w, 18, { fill: '#4c1824', color: K.hot, r: 2, width: 1.4, mark: 'fail-bar' }) : '',
+                A.text(x0 + wide + 6, y + 13.5, `${g.failed}/${g.tested} (${g.pct}%)`, { size: 12.6, anchor: 'start', bold: g.pct > 0, color: g.pct > 0 ? K.hot : K.ok, mark: 'pct-' + g.label })
+            );
+        });
+        return A.svg(320, 214, caption, parts);
+    }
+
+    function orderChart() {
+        const x0 = 48, x1 = 302, y0 = 166, y1 = 34, parts = [];
+        const X = k => x0 + k / 5 * (x1 - x0);
+        const Y = v => y0 - (v - 3.00) / 0.40 * (y0 - y1);
+        parts.push(
+            A.text(22, 24, 'V', { size: 12.6, color: K.soft }),
+            A.text(x0, 15, 'Axis changed to volts (3.00 V to 3.40 V)', { size: 12.6, anchor: 'start', color: K.warn })
+        );
+        for (const v of [3.00, 3.20, 3.40]) {
+            parts.push(A.line(x0, Y(v), x1, Y(v), { color: K.faint, width: 1 }),
+                A.text(x0 - 6, Y(v) + 4, v.toFixed(2), { size: 12.6, anchor: 'end', color: K.soft }));
+        }
+        parts.push(A.line(x0, y0, x1, y0, { color: K.steel, width: 1.2 }), A.line(x0, y1, x0, y0, { color: K.steel, width: 1.2 }));
+        parts.push(
+            A.line(x0, Y(3.135), x1, Y(3.135), { color: K.warn, width: 1.2, dash: '5 4', mark: 'low-limit' }),
+            A.text(x0 + 4, Y(3.135) + 16, 'lower limit 3.135 V', { size: 12.6, anchor: 'start', color: K.warn })
+        );
+        const labels = ['10', '20', '30', '40', '50', '60'];
+        labels.forEach((lb, k) => parts.push(A.text(X(k) - (k === 5 ? 6 : 0), y0 + 17, lb, { size: 12.6, color: K.soft })));
+        parts.push(A.text((x0 + x1) / 2, y0 + 36, 'Fixture uses (mean per 10 uses)', { size: 12.6, color: K.soft }));
+
+        const ptsA = DATA.blocksA.map((v, k) => [X(k), Y(v)]);
+        const ptsB = DATA.blocksB.map((v, k) => [X(k), Y(v)]);
+        parts.push(
+            A.poly(ptsA, { color: K.wire, width: 2, mark: 'line-a' }),
+            A.poly(ptsB, { color: K.hot, width: 2, mark: 'line-b' }),
+            ...ptsA.map(([x, y]) => A.circle(x, y, 3.2, { fill: K.wire, mark: 'dot-a' })),
+            ...ptsB.map(([x, y]) => A.circle(x, y, 3.2, { fill: K.hot, mark: 'dot-b' })),
+            A.text(x1 - 4, Y(DATA.blocksA[5]) - 10, 'Fixture A', { size: 12.6, anchor: 'end', bold: true, color: K.wire }),
+            A.text(x1 - 4, Y(DATA.blocksB[5]) + 17, 'Fixture B', { size: 12.6, anchor: 'end', bold: true, color: K.hot })
+        );
+        return A.svg(320, 214, 'Mean voltage of each ten fixture uses on a fixed 3.00 V to 3.40 V scale. Fixture A stays near 3.30 V while Fixture B falls from 3.302 V down to 3.088 V', parts);
+    }
+
+    function retestChart() {
+        const x0 = 48, x1 = 302, y0 = 166, y1 = 34, parts = [];
+        const X = k => x0 + 12 + k / 12 * (x1 - x0 - 24);
+        const Y = v => y0 - (v - 3.00) / 0.40 * (y0 - y1);
+        parts.push(
+            A.text(22, 24, 'V', { size: 12.6, color: K.soft }),
+            A.text(x0, 15, 'Model retest on A (3.00 V to 3.40 V)', { size: 12.6, anchor: 'start', color: K.ok })
+        );
+        for (const v of [3.00, 3.20, 3.40]) {
+            parts.push(A.line(x0, Y(v), x1, Y(v), { color: K.faint, width: 1 }),
+                A.text(x0 - 6, Y(v) + 4, v.toFixed(2), { size: 12.6, anchor: 'end', color: K.soft }));
+        }
+        parts.push(A.line(x0, y0, x1, y0, { color: K.steel, width: 1.2 }), A.line(x0, y1, x0, y0, { color: K.steel, width: 1.2 }));
+        // Draw vertical drop lines and dots first so limit label with backing stays readable
+        DATA.retest.forEach((r, k) => {
+            const x = X(k);
+            parts.push(
+                A.line(x, Y(r.before), x, Y(r.after), { color: K.faint, width: 1.1 }),
+                A.circle(x, Y(r.before), 3, { fill: K.hot, mark: 'orig-fail' }),
+                A.circle(x, Y(r.after), 3.3, { fill: K.ok, mark: 'retest-pass' })
+            );
+        });
+        parts.push(
+            A.line(x0, Y(3.135), x1, Y(3.135), { color: K.warn, width: 1.2, dash: '5 4', mark: 'low-limit' }),
+            A.rect(x0 + 3, Y(3.135) - 17, 130, 15, { fill: K.bg, color: K.bg, r: 2, width: 0 }),
+            A.text(x0 + 6, Y(3.135) - 5, 'lower limit 3.135 V', { size: 12.6, anchor: 'start', color: K.warn, plain: true }),
+            A.text(x1 - 4, Y(3.324) - 11, 'Retest on A: 13 pass', { size: 12.6, anchor: 'end', bold: true, color: K.ok }),
+            A.text(x0 + 4, 154, 'Original on B: 13 fail', { size: 12.6, anchor: 'start', color: K.hot }),
+            A.text((x0 + x1) / 2, y0 + 24, '13 failed boards (B0094 to B0120)', { size: 12.6, color: K.soft })
+        );
+        return A.svg(320, 214, 'Original fixture B readings below 3.135 V and model retest readings on fixture A between 3.279 V and 3.324 V', parts);
+    }
+
+    function draw() {
+        const view = get('py15-view'), res = get('py15-result');
+        if (mode === 'lot') {
+            view.innerHTML = barChart(DATA.byLot, 'Failure share by lot: L1 0%, L2 0%, L3 32%');
+            res.textContent = 'By lot: L1 and L2 have 0% failures, while L3 shows 32% (13 of 40, about a third). Open By lot and fixture or In test order to unlock Retest on fixture A.';
+        } else if (mode === 'fix') {
+            view.innerHTML = barChart(DATA.byFix, 'Failure share by fixture: A 0%, B 22%');
+            res.textContent = 'By fixture: fixture A has 0 failures in 59 boards, or 0%, and fixture B has 13 in 60, or 22%. Open By lot and fixture or In test order to unlock Retest on fixture A.';
+        } else if (mode === 'both') {
+            view.innerHTML = barChart(DATA.byBoth, 'Failure share by lot and fixture: five groups at 0%, L3 B at 65%');
+            res.textContent = 'By lot and fixture: five of the six groups have 0% failure, including all 20 boards of L3 on fixture A. Only L3 on fixture B fails, at 65% (13 of 20). Retest on fixture A is now unlocked.';
+        } else if (mode === 'order') {
+            view.innerHTML = orderChart();
+            res.textContent = 'In test order: fixture A stays near 3.30 V across all 59 boards. Fixture B drops from 3.302 V down to 3.259 V in uses 21 to 30 (still inside lot L2) and reaches 3.088 V in uses 51 to 60. Retest on fixture A is now unlocked.';
+        } else {
+            view.innerHTML = retestChart();
+            res.textContent = 'Model retest on fixture A: 13 of 13 previously failed boards pass between 3.279 V and 3.324 V. Lot L3 is good, and the fault is in fixture B.';
+        }
+        for (const [k, btn] of Object.entries(buttons)) select(btn, mode === k);
+        buttons.retest.setAttribute('aria-disabled', String(!unlocked));
+        buttons.retest.textContent = unlocked ? 'Retest on fixture A' : 'Retest on fixture A (locked)';
+        buttons.retest.style.opacity = unlocked ? '1' : '0.55';
+    }
+
+    get('py15-result').style.minHeight = '5.2em';
+    buttons.lot.addEventListener('click', () => { mode = 'lot'; draw(); });
+    buttons.fix.addEventListener('click', () => { mode = 'fix'; draw(); });
+    buttons.both.addEventListener('click', () => { unlocked = true; mode = 'both'; draw(); });
+    buttons.order.addEventListener('click', () => { unlocked = true; mode = 'order'; draw(); });
+    buttons.retest.addEventListener('click', () => {
+        if (!unlocked) {
+            get('py15-result').textContent = 'Retest on fixture A stays locked until you inspect By lot and fixture or In test order.';
+            return;
+        }
+        mode = 'retest'; draw();
+    });
+    get('py15-reset').addEventListener('click', () => { mode = 'lot'; unlocked = false; draw(); });
+    draw();
+
+    (() => {
+        const p = [];
+        const box = (x, y, w, h, top, bot, col, fill) => {
+            p.push(
+                A.rect(x, y, w, h, { fill: fill || K.fill, color: col, r: 4, width: 1.4 }),
+                A.text(x + w / 2, y + 18, top, { size: 11.5, bold: true, color: col, plain: true }),
+                bot ? A.text(x + w / 2, y + 34, bot, { size: 11, color: K.soft, plain: true }) : ''
+            );
+        };
+        box(72, 10, 212, 42, '13 fails in lot L3 (32% of L3)', 'all below 3.135 V', K.hot, '#421722');
+        p.push(
+            A.poly([[178, 52], [178, 66], [90, 66], [90, 82]], { color: K.ok, width: 1.4 }),
+            A.poly([[178, 66], [266, 66], [266, 82]], { color: K.hot, width: 1.4 }),
+            A.line(266, 126, 266, 142, { color: K.ok, width: 1.4 })
+        );
+        box(10, 82, 160, 44, 'L3 on Fixture A', '0 / 20 fail (3.301 V avg)', K.ok, '#12382c');
+        box(186, 82, 160, 44, 'L3 on Fixture B', '13 / 20 fail (-5.8 mV/use)', K.hot, '#421722');
+        box(22, 142, 312, 34, 'Retest on A: 13 / 13 pass (3.279 to 3.324 V)', '', K.ok, '#12382c');
+        get('py15-split').innerHTML = A.svg(356, 186, 'Root cause split showing 13 lot L3 failures splitting into 0 of 20 on fixture A and 13 of 20 on drifting fixture B, confirmed by 13 of 13 passing retest on fixture A', p);
+    })();
+
+    new ExerciseWidget('study-24-15-p1', {
+        id: 'study-24-15-p1',
+        question: 'On another station, 11 of 25 boards on fixture B failed while all 25 on fixture A passed. What share of fixture B boards failed, in percent?',
+        expected: 44, tolerance: 0.01, unit: '%',
+        hint: 'Divide 11 failed boards by 25 tested on fixture B, then multiply by 100.',
+        solution: '11 ÷ 25 × 100 = 44%.'
+    });
+    new ExerciseWidget('study-24-15-p2', {
+        id: 'study-24-15-p2',
+        question: 'A fixture drifted after use 15 and measured 65 boards before stopping. How many boards need retesting for containment?',
+        expected: 50, tolerance: 0.01, unit: 'boards',
+        hint: 'Count every board from use 16 through use 65, including passes.',
+        solution: '65 − 15 = 50 boards. A low-reading fixture can mask an over-voltage rail, so passing boards need retesting too.'
+    });
+
+    new FaultFindWidget("study-24-15-f1", {
+        id: 'm24l15-yield-drop',
+        title: 'Thirteen boards failed in lot L3',
+        symptom: 'Today’s log shows 13 failed boards, all in lot L3 and below 3.135 V. Inspect the tables before naming the cause.',
+        figure: ComponentModels.diagram({
+                width: 326, height: 116,
+                title: 'Boards from lot L3 connect through fixture A or B to a bench meter checking the 3.300 V rail',
+                parts: [
+                    { key: 'port', x: 25, y: 55, rotate: 180, label: '3.3 V', labelPos: 'top', labelDy: 8 },
+                    { key: 'ground', x: 95, y: 100 },
+                    { key: 'ground', x: 280, y: 100 }
+                ],
+                blocks: [
+                    { x: 95, y: 55, w: 76, h: 46, label: 'Board', sub: 'lot L3' },
+                    { x: 190, y: 55, w: 74, h: 46, label: 'Fixture', sub: 'A or B' },
+                    { x: 280, y: 55, w: 64, h: 46, label: 'Meter' }
+                ],
+                wires: [
+                    [[40, 55], [57, 55]],
+                    [[133, 55], [153, 55]],
+                    [[227, 55], [248, 55]],
+                    [[95, 78], [95, 90]],
+                    [[280, 78], [280, 90]]
+                ],
+                texts: []
+            }),
+        notes: 'after',
+        probes: [
+            { id: 'lot', label: 'Failure rate by lot', reading: 'L1 0%, L2 0%, L3 32%',
+              note: 'Failures appear only in L3, mixing lot and fixture.' },
+            { id: 'both', label: 'Failure rate by lot and fixture', reading: 'L3 A: 0 of 20 failed, 0%. L3 B: 13 of 20 failed, 65%.',
+              note: 'Only fixture B fails in L3 while all 20 L3 boards on A pass.' },
+            { id: 'trend', label: 'Ten-use means on fixtures A and B', reading: 'A: 3.295 to 3.308 V. B: 3.306, 3.302, 3.259, 3.208, 3.142, 3.088 V',
+              note: 'Fixture A stays near 3.30 V while fixture B drops steadily after use 20 to 3.088 V.' }
+        ],
+        causes: [
+            { id: 'lot', text: 'Supplier lot L3 has out-of-spec voltage regulators.',
+              why: 'A bad lot would cause failures on both fixture A and fixture B inside L3.' },
+            { id: 'fixture', text: 'A worn contact on fixture B pulls readings down with use.', correct: true,
+              why: 'Only fixture B fails, its block means drop steadily from lot L2 onward, and all 20 L3 boards on A pass.' },
+            { id: 'limit', text: 'The verdict script applied the wrong lower limit.',
+              why: 'A wrong lower limit would flag boards across all three lots and both fixtures rather than one group.' },
+            { id: 'units', text: 'A unit scaling mix-up distorted the failure counts.',
+              why: 'A unit mix-up leaves isolated rows off by a factor of 1,000, shifting a ten-use block mean by roughly 0.33 V or 330 V per bad row.' }
+        ],
+        order: [
+            { probe: 'trend', why: 'Ten-use means for both fixtures show fixture A staying near 3.30 V while fixture B drops steadily after use 20 to 3.088 V, ruling out a bad lot, a wrong limit and a 1,000-fold unit mix-up in one check.' }
+        ],
+        lesson: 'Split by every test variable, plot in test order and confirm with a retest on a known-good fixture.'
+    });
+})();
+</script>

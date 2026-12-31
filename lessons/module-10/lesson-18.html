@@ -1,0 +1,541 @@
+<div class="lesson-content" data-module="10" data-lesson="18">
+    <div class="card">
+        <h2>How does a script talk to a bench meter?</h2>
+        <p>Your team inherits a Python script that collected the 120 rail readings in <a href="#module-10/lesson-17">Lesson 10-17</a> from a bench multimeter. On your first run, the script stops without printing a voltage, even though the meter display shows a steady reading.</p>
+        <p>Bench instruments speak text commands defined by SCPI, short for Standard Commands for Programmable Instruments. A command ending in a question mark asks for a reply: <code>MEAS:VOLT:DC? 10</code> asks for DC voltage on the 10 V range, and <code>read()</code> waits for the answer.</p>
+        <div class="checkpoint" data-kind="predict" data-answer="b">
+            <p class="cp-q">The script sends <code>MEAS:VOLT:DV? 10</code>, with <code>DV</code> in place of <code>DC</code>, and calls <code>read()</code>. What comes back?</p>
+            <ol class="cp-options">
+                <li data-k="a">An error message returned right away in place of the voltage
+                    <div class="cp-why">Web services return error text in the reply. SCPI meters place errors in a separate queue instead of replying to a broken query.</div></li>
+                <li data-k="b">Nothing until timeout, while the meter stores an error in its queue
+                    <div class="cp-why">The meter answers only queries it accepts. The error waits in its queue until a separate <code>SYST:ERR?</code> query reads it.</div></li>
+                <li data-k="c">The voltage reading anyway, after the meter fixes the typo
+                    <div class="cp-why">Instrument parsers match headers strictly and never guess what a misspelled command meant.</div></li>
+                <li data-k="d">A reading of 0 V to signal that the query could not run
+                    <div class="cp-why">Zero volts is a real measurement on a dead rail, so returning zero would disguise a typo as a hardware fault.</div></li>
+            </ol>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Watch messages, replies and the error queue</h3>
+        <p>This lab runs a software model whose commands and formats follow the RIGOL DM858 guide and SCPI-99 error codes. Nobody here tested a real meter after a bad command, so treat the error behavior as a model.</p>
+        <p><code>*IDN?</code> asks the meter's identity, <code>MEAS:VOLT:DC? 10</code> asks for DC volts on the 10 V range (7 is invalid), and <code>SYST:ERR?</code> reads the oldest error. A line feed (<code>\n</code>) ends a command. Send a command, then press Read.</p>
+        <section class="response-lab lab-beside" data-clear-navigation aria-label="Send SCPI commands to a simulated meter and watch its output buffer and error queue">
+            <div class="lab-header"><span>Model · Script and meter messages</span><button type="button" id="py18-reset">Reset</button></div>
+            <div id="py18-cmds" role="group" aria-label="Send a command" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:6px;margin:8px 0;max-width:560px">
+                <button type="button" class="bp-button" id="py18-idn">*IDN?</button>
+                <button type="button" class="bp-button" id="py18-dc">MEAS:VOLT:DC? 10</button>
+                <button type="button" class="bp-button" id="py18-dv">MEAS:VOLT:DV? 10</button>
+                <button type="button" class="bp-button" id="py18-bad">MEAS:VOLT:DC? 7</button>
+                <button type="button" class="bp-button" id="py18-err">SYST:ERR?</button>
+            </div>
+            <div id="py18-opts" role="group" aria-label="Line ending and read controls" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(95px,1fr));gap:6px;margin:8px 0;max-width:560px">
+                <button type="button" class="bp-button" id="py18-lf" aria-pressed="true">LF: on</button>
+                <button type="button" class="bp-button" id="py18-send-lf">Send \n</button>
+                <button type="button" class="bp-button" id="py18-read">Read</button>
+            </div>
+            <div class="lab-drawing" id="py18-view"></div>
+            <p class="lab-result" aria-live="polite" id="py18-result">Both meter boxes are empty. Send a command to see how the meter reacts.</p>
+            <p>Send <code>MEAS:VOLT:DV? 10</code> and press Read, then send <code>MEAS:VOLT:DC? 10</code> and press Read. Does the valid reading work, and what stays in Meter errors?</p>
+            <details><summary>Check your answer</summary><p>The misspelled query times out on Read and pushes <code>-113,"Undefined header"</code> into Meter errors. The valid <code>DC?</code> query still returns a voltage, while <code>-113</code> stays in the queue until <code>SYST:ERR?</code> reads it.</p></details>
+        </section>
+    </div>
+
+    <div class="card">
+        <h3>Line endings, scientific notation and silent queues</h3>
+        <p>The model in <code>fake_meter.py</code> supports five commands: <code>*IDN?</code>, <code>*CLS</code>, <code>*RST</code> (resets settings without clearing stored errors), <code>MEASure:VOLTage:DC?</code> and <code>SYSTem:ERRor?</code>. Capital letters mark the required short form (<code>MEAS:VOLT:DC?</code>), while the full word is the optional long form.</p>
+        <p>Unlike a real DM858 (which allows a resolution setting and caps its queue at 20 errors), this model accepts one range, has no 20-error cap and raises timeouts without waiting. It also lists unread replies without standard IEEE 488.2 query errors, whereas a real meter can drop an unread reply with <code>-410,"Query INTERRUPTED"</code> if you write before reading, or log <code>-420,"Query UNTERMINATED"</code> on an empty read.</p>
+        <p>Wide code lines below scroll sideways. <code>p2_instrument.py</code> runs 16 steps against that model. Steps 1 to 3 check identity, convert scientific notation (<code>E+00</code> means times 10 to the power 0, so <code>3.29810000E+00</code> is 3.2981 V) with <code>float()</code>, and test long forms:</p>
+        <pre class="code-block"><code>"""Lesson 2: a script that talks to an instrument, and what it does when no answer comes."""
+import statistics
+from fake_meter import FakeMeter
+
+meter = FakeMeter([3.2981, 3.3012, 3.2996, 3.3040, 3.2968, 3.3005, 3.3021, 3.2990,
+                   3.3008, 3.2979, 3.3001, 3.2994, 3.3017, 3.2986])
+
+
+def query(command, timeout_s=2.0):
+    """Sends one command with its line feed and returns the answer."""
+    meter.write(command + "\n")
+    return meter.read(timeout_s)
+
+
+print("1.", query("*IDN?"))
+
+answer = query("MEAS:VOLT:DC? 10")
+print("2.", answer, "-&gt;", float(answer), "V")
+
+print("3.", query("measure:voltage:dc? 10"))</code></pre>
+        <p>Steps 4 to 10 trigger three common causes of a timeout: a missing line feed, a misspelled header such as <code>DV?</code>, and an invalid range (<code>7</code> V is not a DM858 range, so the model queues <code>-224</code>):</p>
+        <pre class="code-block"><code>meter.write("MEAS:VOLT:DC? 10")              # the line feed is missing
+try:
+    print(meter.read(2.0))
+except TimeoutError as problem:
+    print("4.", "TimeoutError:", problem)
+meter.write("\n")                            # now the message is complete
+print("5.", meter.read(2.0))
+
+try:
+    print(query("MEAS:VOLT:DV? 10"))         # a typing mistake
+except TimeoutError as problem:
+    print("6.", "TimeoutError:", problem)
+print("7.", query("SYST:ERR?"))
+print("8.", query("SYST:ERR?"))
+
+try:
+    print(query("MEAS:VOLT:DC? 7"))          # the meter has no 7 V range
+except TimeoutError as problem:
+    print("9.", "TimeoutError:", problem)
+print("10.", query("SYST:ERR?"))</code></pre>
+        <p>Steps 11 to 14 wrap readings in <code>measure(count)</code>, using <code>from None</code> so only the meter's error appears instead of the earlier timeout traceback. An unchecked typo (<code>DX?</code>) leaves an unread error in the queue while the next three valid readings still return voltages:</p>
+        <pre class="code-block"><code>def measure(count):
+    """Takes count readings. Stops with the meter's own message if one fails."""
+    values = []
+    for _ in range(count):
+        try:
+            values.append(float(query("MEAS:VOLT:DC? 10")))
+        except TimeoutError:
+            raise RuntimeError("meter error " + query("SYST:ERR?")) from None
+    return values
+
+
+values = measure(5)
+print("11.", values)
+print(f"12. mean {statistics.mean(values):.4f} V, spread {max(values) - min(values):.4f} V")
+
+meter.write("MEAS:VOLT:DX? 10\n")            # a mistake that nobody reads back
+print("13.", measure(3))                     # the next readings look fine
+print("14.", query("SYST:ERR?"))             # the old error is still waiting</code></pre>
+        <p>Steps 15 and 16 fix the hidden-error trap: send <code>*CLS</code> at the start to clear stale errors, then query <code>SYST:ERR?</code> after every command:</p>
+        <pre class="code-block"><code>def measure_checked(count):
+    """Clears old errors first and asks for the error after every reading."""
+    meter.write("*CLS\n")
+    values = []
+    for _ in range(count):
+        values.append(float(query("MEAS:VOLT:DC? 10")))
+        error = query("SYST:ERR?")
+        if not error.startswith("+0"):
+            raise RuntimeError("meter error " + error)
+    return values
+
+
+meter.write("MEAS:VOLT:DX? 10\n")            # the same mistake again
+print("15.", measure_checked(3))
+print("16.", query("SYST:ERR?"))</code></pre>
+        <p>Two bench caveats apply to <code>measure_checked</code>. SCPI-99 (PDF p. 518) defines an empty queue as <code>0,"No error"</code> without a plus sign, so portable code checks <code>int(error.split(",")[0]) != 0</code>. Real scripts also wrap the measurement in <code>try/except TimeoutError</code> so a timeout still queries <code>SYST:ERR?</code>.</p>
+        <p>Running <code>python p2_instrument.py</code> produces these 16 lines:</p>
+        <pre class="code-block"><code>1. EE REVIEW,SIM-METER,0001,1.0
+2. 3.29810000E+00 -&gt; 3.2981 V
+3. 3.30120000E+00
+4. TimeoutError: no answer within 2.0 s
+5. 3.29960000E+00
+6. TimeoutError: no answer within 2.0 s
+7. -113,"Undefined header"
+8. +0,"No error"
+9. TimeoutError: no answer within 2.0 s
+10. -224,"Illegal parameter value"
+11. [3.304, 3.2968, 3.3005, 3.3021, 3.299]
+12. mean 3.3005 V, spread 0.0072 V
+13. [3.3008, 3.2979, 3.3001]
+14. -113,"Undefined header"
+15. [3.2994, 3.3017, 3.2986]
+16. +0,"No error"</code></pre>
+        <h3>Checking step 12 by hand</h3>
+        <p>The five readings in step 11 sum to 16.5024 V:</p>
+        <p>\[ \frac{3.3040 + 3.2968 + 3.3005 + 3.3021 + 3.2990}{5}\ \text{V} = \frac{16.5024\ \text{V}}{5} = 3.30048\ \text{V} \approx 3.3005\ \text{V} \]</p>
+        <p>Spread is highest minus lowest: 3.3040 V − 3.2968 V = 0.0072 V.</p>
+    </div>
+
+    <div class="card">
+        <h3>Talking to a real bench meter with PyVISA</h3>
+        <p>On a real bench, Python talks to USB, Ethernet or GPIB (General Purpose Interface Bus) meters through PyVISA. PyVISA wraps VISA (Virtual Instrument Software Architecture) drivers. Wide lines scroll sideways. The seven lines below come from the PyVISA docs and were <strong>not run here</strong>:</p>
+        <pre class="code-block"><code>import pyvisa
+
+rm = pyvisa.ResourceManager()
+meter = rm.open_resource("GPIB0::14::INSTR")   # the address of your own meter
+meter.read_termination = "\n"
+meter.write_termination = "\n"
+print(meter.query("*IDN?"))</code></pre>
+        <p>In PyVISA, <code>query</code> writes then reads. A wrong termination character (end-of-line character) usually causes a <code>VisaIOError</code> timeout, like step 4. Check your manual, because some meters expect carriage return (<code>\r</code>) or <code>\r\n</code> instead of <code>\n</code>. PyVISA-sim offers a simulated driver with no hardware.</p>
+    </div>
+
+    <div class="card">
+        <h3>Practice</h3>
+        <div class="checkpoint" data-kind="choose" data-answer="a">
+            <p class="cp-q">Right after step 6 sends <code>MEAS:VOLT:DV? 10</code>, what do the first and second <code>SYST:ERR?</code> queries return?</p>
+            <ol class="cp-options">
+                <li data-k="a"><code>-113,"Undefined header"</code>, then <code>+0,"No error"</code>
+                    <div class="cp-why">Each <code>SYST:ERR?</code> removes the oldest entry. Once that error is read, the queue reports no error.</div></li>
+                <li data-k="b"><code>-113,"Undefined header"</code> both times
+                    <div class="cp-why">Reading removes the entry from the queue, so the same code does not repeat.</div></li>
+                <li data-k="c">The pending voltage reading, then <code>+0,"No error"</code>
+                    <div class="cp-why">Measurement replies go into the output buffer while errors go into the error queue.</div></li>
+                <li data-k="d">Nothing at all until the meter is reset
+                    <div class="cp-why"><code>SYST:ERR?</code> is valid, so the meter always answers with the oldest error or <code>+0,"No error"</code>.</div></li>
+            </ol>
+        </div>
+        <div class="checkpoint" data-kind="choose" data-answer="d">
+            <p class="cp-q">Which command empties the error queue on the meter?</p>
+            <ol class="cp-options">
+                <li data-k="a"><code>*RST</code>
+                    <div class="cp-why">In the DM858 guide, <code>*RST</code> restores default settings while keeping the error queue.</div></li>
+                <li data-k="b"><code>*IDN?</code>
+                    <div class="cp-why">Identity returns maker, model, serial number and software version, leaving errors untouched.</div></li>
+                <li data-k="c"><code>MEAS:VOLT:DC? 10</code>
+                    <div class="cp-why">A valid measurement puts a voltage into the output buffer without clearing older errors.</div></li>
+                <li data-k="d"><code>*CLS</code>
+                    <div class="cp-why"><code>*CLS</code> (Clear Status) clears the meter's status bits and empties the error queue.</div></li>
+            </ol>
+        </div>
+        <div id="study-10-18-p1"></div>
+        <div id="study-10-18-f1"></div>
+    </div>
+
+    <div class="card">
+        <h3>Try it on your own computer</h3>
+        <p>Put <code>fake_meter.py</code> and <code>p2_instrument.py</code> in one folder and run <code>python p2_instrument.py</code>. Next, add one reading (such as 3.3000) to <code>FakeMeter</code>, change <code>"MEAS:VOLT:DV? 10"</code> to <code>"MEAS:VOLT:DC? 10"</code> and predict which lines change before running again. Without a 15th reading, <code>FakeMeter</code> raises <code>IndexError</code> (empty readings list) at step 15. Compare the real syntax in the RIGOL DM858 guide on printed pages 42, 58 and 130.</p>
+        <details><summary>Show fake_meter.py (54 lines in three blocks)</summary>
+            <p>Copy all three blocks into <code>fake_meter.py</code> in the same folder as <code>p2_instrument.py</code>. Wide lines scroll sideways.</p>
+            <pre class="code-block"><code>"""A multimeter that exists only in this file.
+
+It answers a few SCPI commands. The command names and the answer formats follow an
+open programming guide for a bench multimeter. How it behaves after a mistake is our
+own model, kept simple. It does not wait in real time: a timeout is reported at once.
+"""
+
+RANGES = {"0.1", "1", "10", "100", "1000", "AUTO", "MIN", "MAX", "DEF"}
+
+
+def matches(word, long_form):
+    """True if word is the short or the long form of a keyword such as MEASure."""
+    short = "".join(c for c in long_form if not c.islower())
+    return word.upper() in (short.upper(), long_form.upper())</code></pre>
+            <pre class="code-block"><code>class FakeMeter:
+    def __init__(self, readings):
+        self.readings = list(readings)   # the volts that the next measurements return
+        self.buffer = ""                 # characters received so far
+        self.answers = []                # answers waiting to be read
+        self.errors = []                 # the error queue, oldest first
+
+    def write(self, text):
+        self.buffer += text
+        while "\n" in self.buffer:       # a message ends with a line feed
+            message, self.buffer = self.buffer.split("\n", 1)
+            self._run(message.strip())
+
+    def read(self, timeout_s=2.0):
+        if not self.answers:
+            raise TimeoutError(f"no answer within {timeout_s:.1f} s")
+        return self.answers.pop(0)</code></pre>
+            <pre class="code-block"><code>    def _run(self, message):
+        header, _, parameter = message.partition(" ")
+        words = header.lstrip(":").split(":")
+        if header.upper() == "*IDN?":
+            self.answers.append("EE REVIEW,SIM-METER,0001,1.0")
+        elif header.upper() == "*CLS":
+            self.errors.clear()
+        elif header.upper() == "*RST":
+            pass                         # settings back to default, error queue kept
+        elif (len(words) == 2 and matches(words[0], "SYSTem")
+              and matches(words[1].rstrip("?"), "ERRor") and words[1].endswith("?")):
+            self.answers.append(self.errors.pop(0) if self.errors else '+0,"No error"')
+        elif (len(words) == 3 and matches(words[0], "MEASure") and matches(words[1], "VOLTage")
+              and matches(words[2].rstrip("?"), "DC") and words[2].endswith("?")):
+            if parameter and parameter.upper() not in RANGES:
+                self.errors.append('-224,"Illegal parameter value"')
+            else:
+                self.answers.append(f"{self.readings.pop(0):.8E}")
+        else:
+            self.errors.append('-113,"Undefined header"')</code></pre>
+        </details>
+        <h3>Further study</h3>
+        <p>Related lessons cover test equipment in <a href="#module-10/lesson-5">Lesson 10-5</a>, oscilloscope basics in <a href="#module-10/lesson-1">Lesson 10-1</a>, log verdicts in <a href="#module-10/lesson-17">Lesson 10-17</a>, and yield troubleshooting in <a href="#module-24/lesson-15">Lesson 24-15</a>.</p>
+        <ul>
+            <li>RIGOL: <a href="https://download.rigol.com/en/Manual/Digital%20Multimeters/DM858/DM858_ProgrammingGuide_EN.pdf" target="_blank" rel="noopener">DM858 Series Programming Guide</a>, PGC11101-1110 (case rules p. 5, <code>*CLS</code> p. 40, <code>*IDN?</code> p. 42, <code>*RST</code> p. 43, <code>MEASure:VOLTage:DC?</code> p. 58, <code>SYSTem:ERRor?</code> p. 130).</li>
+            <li>SCPI Consortium: <a href="https://www.ivifoundation.org/downloads/SCPI/scpi-99.pdf" target="_blank" rel="noopener">Standard Commands for Programmable Instruments</a>, SCPI-99, 1999 (error codes PDF pp. 517 to 531).</li>
+            <li>PyVISA: <a href="https://pyvisa.readthedocs.io/en/latest/introduction/communication.html" target="_blank" rel="noopener">Communicating with your instrument</a> (<code>ResourceManager</code>, termination characters, <code>query</code> and <code>VisaIOError</code>).</li>
+            <li>PyVISA-sim: <a href="https://pyvisa.readthedocs.io/projects/pyvisa-sim/en/latest/" target="_blank" rel="noopener">Simulator backend for PyVISA</a>.</li>
+        </ul>
+    </div>
+</div>
+
+<script>
+(function(){
+    const A = GridArt, K = A.INK, get = id => document.getElementById(id);
+
+    const INITIAL_READINGS = [3.2981, 3.3012, 3.2996, 3.3040, 3.2968, 3.3005, 3.3021, 3.2990,
+                              3.3008, 3.2979, 3.3001, 3.2994, 3.3017, 3.2986];
+    const RANGES = new Set(['0.1', '1', '10', '100', '1000', 'AUTO', 'MIN', 'MAX', 'DEF']);
+    const matches = (w, longForm) => {
+        const shortForm = longForm.replace(/[a-z]/g, '');
+        return w.toUpperCase() === shortForm.toUpperCase() || w.toUpperCase() === longForm.toUpperCase();
+    };
+    const sci = v => {
+        const [m, e] = v.toExponential(8).split('e');
+        const sign = e[0], exp = e.slice(1).padStart(2, '0');
+        return `${m}E${sign}${exp}`;
+    };
+
+    function createMeter() {
+        let idx = 0, buffer = '', answers = [], errors = [];
+        const run = msg => {
+            const sp = msg.indexOf(' ');
+            const header = sp < 0 ? msg : msg.slice(0, sp);
+            const param = sp < 0 ? '' : msg.slice(sp + 1);
+            const words = header.replace(/^:+/, '').split(':');
+            if (header.toUpperCase() === '*IDN?') {
+                answers.push('EE REVIEW,SIM-METER,0001,1.0');
+            } else if (header.toUpperCase() === '*CLS') {
+                errors = [];
+            } else if (header.toUpperCase() === '*RST') {
+                // Settings restored, error queue kept.
+            } else if (words.length === 2 && matches(words[0], 'SYSTem') && matches(words[1].replace(/\?+$/, ''), 'ERRor') && words[1].endsWith('?')) {
+                answers.push(errors.length ? errors.shift() : '+0,"No error"');
+            } else if (words.length === 3 && matches(words[0], 'MEASure') && matches(words[1], 'VOLTage') && matches(words[2].replace(/\?+$/, ''), 'DC') && words[2].endsWith('?')) {
+                if (param && !RANGES.has(param.toUpperCase())) {
+                    errors.push('-224,"Illegal parameter value"');
+                } else {
+                    const val = INITIAL_READINGS[idx % INITIAL_READINGS.length];
+                    idx++;
+                    answers.push(sci(val));
+                }
+            } else {
+                errors.push('-113,"Undefined header"');
+            }
+        };
+        return {
+            write(text) {
+                buffer += text;
+                while (buffer.includes('\n')) {
+                    const at = buffer.indexOf('\n');
+                    const message = buffer.slice(0, at).trim();
+                    buffer = buffer.slice(at + 1);
+                    run(message);
+                }
+            },
+            read() {
+                if (!answers.length) return { ok: false, text: 'TimeoutError: no answer within 2.0 s' };
+                return { ok: true, text: answers.shift() };
+            },
+            snapshot() { return { buffer, answers: [...answers], errors: [...errors] }; }
+        };
+    }
+
+    let meter = createMeter(), lf = true, log = [], statusText = 'Both meter boxes are empty. Send a command to see how the meter reacts.';
+    const lfBtn = get('py18-lf');
+    const select = (b, on) => { b.setAttribute('aria-pressed', String(on)); b.style.borderColor = on ? K.wire : ''; b.style.background = on ? '#143247' : ''; };
+
+    function describeWrite(label, snapBefore, after) {
+        if (after.answers.length > snapBefore.answers.length) {
+            return `Sent ${label}. The meter placed "${after.answers[after.answers.length - 1]}" into Meter output.`;
+        }
+        if (after.errors.length > snapBefore.errors.length) {
+            return `Sent ${label}. Nothing went to Meter output. The meter added ${after.errors[after.errors.length - 1]} to Meter errors.`;
+        }
+        return `Sent ${label}.`;
+    }
+
+    function sendCmd(cmd) {
+        const snapBefore = meter.snapshot();
+        if (!lf) {
+            meter.write(cmd);
+            log.push({ dir: 'half', text: cmd + ' (no \\n)' });
+            statusText = `Sent "${cmd}" without a line feed. The meter holds it in its input buffer until a line feed arrives.`;
+        } else {
+            meter.write(cmd + '\n');
+            log.push({ dir: 'send', text: cmd + '\\n' });
+            const after = meter.snapshot();
+            statusText = snapBefore.buffer
+                ? describeWrite(`"${cmd}\\n" behind waiting "${snapBefore.buffer}"`, snapBefore, after)
+                : describeWrite(cmd, snapBefore, after);
+        }
+        draw();
+    }
+
+    function sendLineFeed() {
+        const snapBefore = meter.snapshot();
+        meter.write('\n');
+        const after = meter.snapshot();
+        if (snapBefore.buffer) {
+            log.push({ dir: 'send', text: '\\n finishes buffer' });
+            statusText = describeWrite(`line feed to complete "${snapBefore.buffer}"`, snapBefore, after);
+        } else {
+            log.push({ dir: 'send', text: '\\n (empty line)' });
+            statusText = describeWrite('bare line feed with no waiting command', snapBefore, after);
+        }
+        draw();
+    }
+
+    function readReply() {
+        const res = meter.read();
+        if (res.ok) {
+            log.push({ dir: 'reply', text: res.text });
+            statusText = `Read returned "${res.text}".`;
+        } else {
+            log.push({ dir: 'timeout', text: 'timeout (2.0 s)' });
+            const snap = meter.snapshot();
+            statusText = snap.buffer
+                ? 'TimeoutError: no answer within 2.0 s. The waiting message still lacks a line feed.'
+                : snap.errors.length
+                    ? 'TimeoutError: no answer within 2.0 s. Meter output is empty while an unread error waits in Meter errors.'
+                    : 'TimeoutError: no answer within 2.0 s. Meter output is empty.';
+        }
+        draw();
+    }
+
+    function draw() {
+        const snap = meter.snapshot(), parts = [];
+        const clip = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
+
+        // Top lanes: Script (x=46) and Meter (x=274), plus live line-feed mode indicator
+        parts.push(
+            A.box(8, 4, 76, 24, 'Script', { size: 12.6, bold: true, color: K.wire }),
+            A.box(236, 4, 76, 24, 'Meter', { size: 12.6, bold: true, color: K.warn }),
+            A.text(160, 20, lf ? 'Mode: ends with \\n' : 'Mode: no \\n', { size: 12.6, color: lf ? K.wire : K.warn, mark: 'lf-mode' }),
+            A.line(46, 28, 46, 140, { color: K.faint, width: 1.4 }),
+            A.line(274, 28, 274, 140, { color: K.faint, width: 1.4 })
+        );
+
+        const shown = log.slice(-3);
+        if (!shown.length) {
+            parts.push(A.text(160, 86, 'No messages sent yet', { size: 12.6, color: K.soft }));
+        } else {
+            shown.forEach((ev, i) => {
+                const y = 52 + i * 31;
+                if (ev.dir === 'send') {
+                    parts.push(
+                        A.line(52, y, 266, y, { color: K.wire, width: 1.8, arrow: 'end', mark: 'msg-send' }),
+                        A.text(160, y - 6, clip(ev.text, 24), { size: 12.6, color: K.text })
+                    );
+                } else if (ev.dir === 'half') {
+                    parts.push(
+                        A.line(52, y, 168, y, { color: K.warn, width: 1.8, dash: '5 4', arrow: 'end', mark: 'msg-half' }),
+                        A.text(160, y - 6, clip(ev.text, 24), { size: 12.6, color: K.warn })
+                    );
+                } else if (ev.dir === 'reply') {
+                    parts.push(
+                        A.line(266, y, 52, y, { color: K.ok, width: 1.8, arrow: 'end', mark: 'msg-reply' }),
+                        A.text(160, y - 6, clip(ev.text, 24), { size: 12.6, color: K.ok })
+                    );
+                } else {
+                    parts.push(
+                        A.line(52, y, 128, y, { color: K.hot, width: 2.2, mark: 'msg-timeout' }),
+                        A.line(128, y - 5, 128, y + 5, { color: K.hot, width: 2 }),
+                        A.text(138, y + 4, ev.text, { size: 12.6, anchor: 'start', bold: true, color: K.hot })
+                    );
+                }
+            });
+        }
+        if (snap.buffer) {
+            parts.push(A.text(160, 136, 'Buffered: ' + clip(snap.buffer, 16), { size: 12.6, color: K.warn, mark: 'buf-waiting' }));
+        }
+
+        // Stacked full-width boxes clearly owned by the meter (zero truncation of full SCPI strings)
+        parts.push(
+            A.rect(8, 146, 304, 46, { fill: K.fill, color: snap.answers.length ? K.ok : K.faint, r: 4, width: 1.4, mark: 'box-output' }),
+            A.text(16, 163, `Meter output (${snap.answers.length})`, { size: 12.6, anchor: 'start', bold: true, color: snap.answers.length ? K.ok : K.soft, plain: true }),
+            A.rect(8, 198, 304, 46, { fill: K.fill, color: snap.errors.length ? K.hot : K.faint, r: 4, width: 1.4, mark: 'box-errors' }),
+            A.text(16, 215, `Meter errors (${snap.errors.length})`, { size: 12.6, anchor: 'start', bold: true, color: snap.errors.length ? K.hot : K.soft, plain: true })
+        );
+        if (!snap.answers.length) {
+            parts.push(A.text(16, 183, 'empty', { size: 12.6, anchor: 'start', color: K.soft, plain: true }));
+        } else {
+            parts.push(A.text(16, 183, clip(snap.answers[0], 34), { size: 12.6, anchor: 'start', color: K.text, plain: true }));
+            if (snap.answers.length > 1) {
+                parts.push(A.text(304, 163, `+${snap.answers.length - 1} more`, { size: 12.6, anchor: 'end', color: K.soft, plain: true }));
+            }
+        }
+        if (!snap.errors.length) {
+            parts.push(A.text(16, 235, 'empty', { size: 12.6, anchor: 'start', color: K.soft, plain: true }));
+        } else {
+            parts.push(A.text(16, 235, clip(snap.errors[0], 34), { size: 12.6, anchor: 'start', color: K.hot, plain: true }));
+            if (snap.errors.length > 1) {
+                parts.push(A.text(304, 215, `+${snap.errors.length - 1} more`, { size: 12.6, anchor: 'end', color: K.soft, plain: true }));
+            }
+        }
+
+        const desc = `Message exchange between Script and Meter. Line feed mode is ${lf ? 'on' : 'off'}. Meter output holds ${snap.answers.length} waiting replies. Meter errors holds ${snap.errors.length} waiting entries.`;
+        get('py18-view').innerHTML = A.svg(320, 248, desc, parts);
+        get('py18-result').textContent = statusText;
+        select(lfBtn, lf);
+        lfBtn.textContent = lf ? 'LF: on' : 'LF: off';
+    }
+
+    get('py18-result').style.minHeight = '3.6em';
+    get('py18-idn').addEventListener('click', () => sendCmd('*IDN?'));
+    get('py18-dc').addEventListener('click', () => sendCmd('MEAS:VOLT:DC? 10'));
+    get('py18-dv').addEventListener('click', () => sendCmd('MEAS:VOLT:DV? 10'));
+    get('py18-bad').addEventListener('click', () => sendCmd('MEAS:VOLT:DC? 7'));
+    get('py18-err').addEventListener('click', () => sendCmd('SYST:ERR?'));
+    lfBtn.addEventListener('click', () => {
+        lf = !lf;
+        statusText = lf ? 'Line feed turned on. New commands will end with \\n.' : 'Line feed turned off. New commands will wait in the meter buffer until \\n arrives.';
+        draw();
+    });
+    get('py18-send-lf').addEventListener('click', sendLineFeed);
+    get('py18-read').addEventListener('click', readReply);
+    get('py18-reset').addEventListener('click', () => {
+        meter = createMeter(); lf = true; log = [];
+        statusText = 'Both meter boxes are empty. Send a command to see how the meter reacts.';
+        draw();
+    });
+    draw();
+
+    new ExerciseWidget('study-10-18-p1', {
+        id: 'study-10-18-p1',
+        question: 'Five readings are 3.2980 V, 3.3045 V, 3.3010 V, 3.2960 V and 3.3025 V. What is the spread (highest minus lowest) in millivolts?',
+        expected: 8.5, tolerance: 0.01, unit: 'mV',
+        hint: 'Subtract the smallest reading from the largest, then multiply volts by 1,000.',
+        solution: '3.3045 − 3.2960 = 0.0085 V, or 8.5 mV.'
+    });
+
+    new FaultFindWidget("study-10-18-f1", {
+        id: 'm10l18-stale-error',
+        title: 'An unexpected error code after a query',
+        symptom: 'A script calls MEAS:VOLT:DC? 10 and then queries SYST:ERR?, which prints -113,"Undefined header".',
+        figure: ComponentModels.diagram({
+                width: 326, height: 112,
+                title: 'A Python script sends SCPI commands to a bench meter on the 10 V range measuring a 3.3 V rail',
+                parts: [
+                    { key: 'port', x: 300, y: 56, label: '3.3 V', labelPos: 'top', labelDy: 8 }
+                ],
+                blocks: [
+                    { x: 64, y: 56, w: 92, h: 48, label: 'Script', sub: 'Python' },
+                    { x: 212, y: 56, w: 100, h: 48, label: 'Meter', sub: '10 V range' }
+                ],
+                wires: [
+                    [[110, 56], [162, 56]],
+                    [[262, 56], [285, 56]]
+                ],
+                texts: [
+                    { x: 136, y: 45, text: 'SCPI', size: 11.5, color: '#6ee7ff' }
+                ]
+            }),
+        notes: 'after',
+        probes: [
+            { id: 'reading', label: 'Reply from MEAS:VOLT:DC? 10', reading: '3.3008 V',
+              note: 'The command returned a normal voltage.' },
+            { id: 'second', label: 'Second SYST:ERR? right after', reading: '+0,"No error"',
+              note: 'The queue is empty once -113 is removed.' },
+            { id: 'cls', label: '*CLS, then MEAS:VOLT:DC? 10 and SYST:ERR?', reading: '3.2994 V, then +0,"No error"',
+              note: 'Clearing the queue at the start removes -113.' }
+        ],
+        causes: [
+            { id: 'broken', text: 'The multimeter hardware has failed.',
+              why: 'A failed meter would still return bad readings or errors after *CLS.' },
+            { id: 'range', text: 'The 10 V range is not valid on this meter.',
+              why: 'An invalid range times out with no reading and queues -224,"Illegal parameter value".' },
+            { id: 'stale', text: 'An earlier misspelled command left its error in the queue.', correct: true,
+              why: 'Old errors wait until read or cleared. Start with *CLS and query SYST:ERR? after each command.' },
+            { id: 'newline', text: 'The script left out the line feed on the command.',
+              why: 'A missing line feed causes a timeout and adds no -113 entry.' }
+        ],
+        order: [
+            { probe: 'cls', why: 'Running *CLS first returns 3.2994 V and +0,"No error", ruling out hardware failure, bad range and missing line feed in one check.' }
+        ],
+        lesson: 'A valid command succeeds while an older error waits in the queue. Start with *CLS and check SYST:ERR? after every step.'
+    });
+})();
+</script>
